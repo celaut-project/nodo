@@ -146,8 +146,8 @@ code, not of the contract.
   (`opinions.py`, `peers.py`, `proof_validation.py`, `utils.py`). The boxes of
   `celaut-node` on the chain already hold the raw bytes, so they do not change. A
   `plain-text` box whose text looked like base 16 digits reads as other text. The web
-  application of reputation-systems uses the same rule (`hexOrUtf8ToBytes`): send it a
-  pull request.
+  application of reputation-systems uses the same rule (`hexOrUtf8ToBytes`): see
+  section 7.
 - **The reader of the owner attestation** (`attested_proof_owner`,
   `src/reputation_system/proof_attestation.py`) accepts a public key in upper case and
   with spaces at its ends (`.strip().lower()`). It must accept only the lowercase base 16
@@ -200,6 +200,26 @@ The contract is complete before nodo implements all of it (REASON 1.7).
   `--include_source_info` (`celaut.proto`, `extensions/observe.proto`,
   `extensions/chat.proto`) must be equal byte for byte (`cmp`) before and after the
   change. Without `--include_imports`, the set does not hold `buffer.proto`.
-- `buffer.proto` is a copy of the file of bee-rpc. Its comments changed in
-  bee-rpc-protocol/bee-rpc-over-grpc-py#14 and bee-rpc-over-grpc-rs#22. When they are
-  merged, the copies are equal again (the copy here ends with a newline).
+
+## 7. Work in other repositories
+
+Each item must be done before the code of nodo follows the contract.
+
+- **The comments of `buffer.proto` in bee-rpc.** `contract/buffer.proto` is a copy of the
+  file of bee-rpc. Its comments changed here (REASON 5.4), and the same change is in two
+  pull requests. Merge them in this order:
+  1. bee-rpc-protocol/bee-rpc-over-grpc-py#14
+     (https://github.com/bee-rpc-protocol/bee-rpc-over-grpc-py/pull/14);
+  2. bee-rpc-protocol/bee-rpc-over-grpc-rs#22
+     (https://github.com/bee-rpc-protocol/bee-rpc-over-grpc-rs/pull/22). Its
+     `crates/bee-rpc/protos/SOURCE` names the commit of the first pull request.
+
+  Then the copies are equal again (the copy here ends with a newline), and nodo can
+  require the new version of bee-rpc-over-grpc-py (`bash/requirements.txt`).
+- **The encoding of R5 in reputation-systems.** The web application encodes the object
+  of an opinion with `hexOrUtf8ToBytes`: the bytes of base 16 digits if the text looks
+  like them, else UTF-8. So two objects can have the same R5. The protocol
+  `contracts/reputation/ergo-reputation-proof` says that R5 holds the bytes of the
+  object with no change. Issue: reputation-systems/reputation-system#19
+  (https://github.com/reputation-systems/reputation-system/issues/19).
+
