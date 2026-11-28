@@ -9,9 +9,13 @@ Example: /__config__. The file holds the bytes of the ConfigurationFile, encoded
 schema of the Service of the instance defines the message (Service.schema). So the
 service reads the message of the version of the contract that it was built with.
 
-The node writes the file before the first process of the instance starts, at each
-start and at each wake. A change that the instance makes to the file has no effect on
-the node. With no setting, the node does not give a ConfigurationFile to the instance.
+The node writes the file one time, before the first process of the instance starts.
+The file shows the instance at its start. A wake starts the process again on the same
+disk, which keeps the file: the node does not write it again. A change during the life
+of the instance (a device, the peers of a network, the resources) comes as an event,
+as the setting notice does, or as the answer of an RPC of the gateway. The node keeps
+the gateway of the file reachable for the life of the instance. A change that the
+instance makes to the file has no effect on the node. With no setting, the node does not give a ConfigurationFile to the instance.
 A node refuses the service if the path is already an entry of the filesystem of the
 service, or if it cannot encode the message in the schema of the service.
 
@@ -19,8 +23,9 @@ service, or if it cannot encode the message in the schema of the service.
 class=setting
 content=the bytes of the message ConfigurationFile of the instance, encoded as the schema in Service.schema of the instance defines it
 default=absent: the node does not give a ConfigurationFile to the instance
+gateway=the node keeps the gateway of the file reachable by the instance for the life of the instance
 name=config-file
 place=service.container.init
 refuse=the node refuses the service if the path is an entry of the filesystem of the service, or if the node cannot encode the message in the schema of the service
 value=a path, as UTF-8 text: the character / and then one or more names separated by the character /; a name is one or more bytes that are not / and not the byte 0, and is not . or ..
-when=the node writes the file before the first process of the instance starts, at each start and at each wake; a change that the instance makes to the file has no effect on the node
+when=the node writes the file one time, before the first process of the instance starts; it does not write it again at a wake; a change that the instance makes to the file has no effect on the node
