@@ -29,8 +29,8 @@ The public name of the document (for example "RFC 768"), its version and where i
 comes from go in the tags and the prose. A document can have any license. The prose
 ends with its license notice: a paragraph that starts with `License notice:` and gives
 who holds the copyright and the license, as the document gives them. The document goes
-on the wire, in `Descriptor.uses`: each node and each operator decides from the notice
-if it can keep or send it. If the document changes (a new version, a correction), it is
-a new file. Copy the bytes with
-no change: a document that ends with a newline keeps it, and the file then ends with
-two newlines.
+on the wire, in the bibliography of a message: each node and each operator decides from
+the notice if it can keep or send it. A node that cannot send the document does not
+send the message: it cannot remove the entry (REASON 2.9). If the document changes (a
+new version, a correction), it is a new file. Copy the bytes with no change: a document
+that ends with a newline keeps it, and the file then ends with two newlines.

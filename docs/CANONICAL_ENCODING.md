@@ -69,6 +69,17 @@ A writer follows all of these. A reader refuses bytes that break one.
    of the `Service` and of the `Filesystem` and fails if such a field enters it
    (`tests/test_canonical_proto.py`). A key and value list is a list of messages.
 
+## Lists that the contract orders
+
+Some fields of `celaut.proto` have rules for their content and their order, so that a
+service has one set of bytes. For example, a list of `Policy` is sorted by formal, and
+`Service.bibliography` holds exactly the descriptors that the formals of the service name,
+each one time, sorted by id (`contract/REASON.md`, rule 2.9). The comment of each field gives
+these rules. They are not a part of this encoding. The bibliography is a part of the bytes,
+so it is a part of the id: a node that stores or forwards a service does not add or remove
+an entry. A node that does not know a field of the service cannot check these rules in full
+(see the next section).
+
 ## Fields that the reader does not know
 
 A node that has an older schema can get a service from a newer writer. It skips the field

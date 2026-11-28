@@ -3,8 +3,10 @@
 A descriptor file holds one ``celaut.Descriptor``: a ``tags:`` line, the prose, and the
 formal after the first line ``=== formal``. The formal is the bytes after that line, up to
 the end of the file, without the last newline. Only these bytes are the identity of the
-descriptor: a change to the tags or to the prose does not change its id. The file does not
-hold ``Descriptor.uses``: ``uses`` gives the files that a writer puts in it.
+descriptor: a change to the tags or to the prose does not change its id. A descriptor does
+not hold the descriptors that its formal names by their ids: the bibliography of the message
+holds them (``Service.bibliography``, ``Signed.Body.bibliography``, REASON 2.9).
+``bibliography`` gives the files that a writer puts in it.
 
 The formal of a document (folder ``documents/``) is the exact bytes of the document. It
 is not ``key=value`` lines, and it can hold any byte.
@@ -19,7 +21,7 @@ id of each formal that changed since ``HEAD`` with its new id, in all the files.
 import hashlib
 import os
 import re
-from typing import List, NamedTuple, Optional, Tuple
+from typing import Dict, Iterable, List, NamedTuple, Optional, Tuple
 
 SUFFIX = ".descriptor"
 TAGS_PREFIX = b"tags:"
@@ -98,8 +100,9 @@ def is_document(rel: str) -> bool:
 def references(formal: bytes) -> List[str]:
     """The ids in a formal of ``key=value`` lines, in the order of their first occurrence.
 
-    ``Descriptor.uses`` holds one descriptor for each of them, in this order (REASON 2.9).
-    Do not use it on a document: its bytes are not a formal of ``key=value`` lines.
+    The bibliography of the message holds one descriptor for each of them (REASON 2.9).
+    Do not use it on a document: its bytes are not a formal of ``key=value`` lines, and a
+    document names no descriptor.
     """
     out: List[str] = []
     for m in ID.finditer(formal):
@@ -109,22 +112,51 @@ def references(formal: bytes) -> List[str]:
     return out
 
 
-def uses(formal: bytes, root: str = ROOT) -> List[str]:
-    """The files whose formals are the references of ``formal``, in the order of ``uses``.
+def id_key(fid: str) -> Tuple[bytes, bytes]:
+    """The order of an id in a bibliography: the bytes of the type, then of the digest."""
+    typ, digest = fid.split(":")
+    return bytes.fromhex(typ), bytes.fromhex(digest)
 
-    It raises ``KeyError`` for an id that no file of ``root`` has, or whose type is not an
-    algorithm of ``ALGORITHMS``.
+
+def bibliography(formals: Iterable[bytes], root: str = ROOT) -> List[Tuple[str, str]]:
+    """The bibliography of a message whose descriptors have ``formals`` (REASON 2.9).
+
+    It is the closure: each file whose id is in one of ``formals``, or in the formal of a
+    file of the closure. The formal of a document names no file. The result has one
+    ``(id, file)`` pair for each file, sorted by ``id_key``. When the formals name one file
+    by ids of more than one type, its pair has the smallest of these ids.
+
+    It raises ``KeyError`` with the id, for an id that no file of ``root`` has, or whose
+    type is not an algorithm of ``ALGORITHMS``.
     """
-    formals = {rel: read(os.path.join(root, rel)).formal for rel in files(root)}
-    out = []
-    for fid in references(formal):
+    contents = {rel: read(os.path.join(root, rel)).formal for rel in files(root)}
+    digests: Dict[str, Dict[str, str]] = {}
+
+    def find(fid: str) -> str:
         typ, digest = fid.split(":")
         algorithm = ALGORITHMS.get(typ)
-        found = [rel for rel, f in formals.items() if algorithm and algorithm(f) == digest]
-        if not found:
+        if algorithm is None:
             raise KeyError(fid)
-        out.append(found[0])
-    return out
+        if typ not in digests:
+            digests[typ] = {}
+            for rel, f in contents.items():
+                digests[typ].setdefault(algorithm(f), rel)
+        if digest not in digests[typ]:
+            raise KeyError(fid)
+        return digests[typ][digest]
+
+    found: Dict[str, str] = {}
+    todo = list(formals)
+    while todo:
+        for fid in references(todo.pop()):
+            rel = find(fid)
+            if rel not in found:
+                found[rel] = fid
+                if not is_document(rel):
+                    todo.append(contents[rel])
+            elif id_key(fid) < id_key(found[rel]):
+                found[rel] = fid
+    return sorted(((fid, rel) for rel, fid in found.items()), key=lambda e: id_key(e[0]))
 
 
 def formal_id(formal: bytes) -> str:

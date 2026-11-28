@@ -142,8 +142,9 @@ message that goes directly between two parties needs no schema: the layers of th
 address give it.
 
 The schema is a formal like any other (rule 2.2). It names the type, and the source
-files that define it: the `.proto` files, with their comments, as documents in its
-`uses` (rule 2.9), and the document of the language of those files. So the schema
+files that define it: the `.proto` files, with their comments, as documents that it
+names by their ids (the bibliography of the message holds them, rule 2.9), and the
+document of the language of those files. So the schema
 gives the structure of each message, the name of each field, and what each field
 means. A comment is a part of the schema. Nobody can know if two different comments
 are a correction of one meaning or two meanings: only equal bytes show that two schemas
@@ -222,29 +223,59 @@ it then does not touch the other branches. A protocol that a celaut service impl
 such protocols: two nodes work together without them, so they are not in
 `celaut.proto`.
 
-**Rule 2.9. A descriptor holds what its formal names.** A formal names other formals
-by their ids (rule 6.3). `Descriptor.uses` holds them: one `Descriptor` for each id, in
-the order of the first occurrence of the id in the formal, each with its own `uses`. So
-each `Descriptor` is complete alone, in every message. A reader needs no network, no
-catalog and no other part of the message to read it. The order lets a reader match an
-entry to its id by the position, with no hash algorithm.
+**Rule 2.9. A message holds what its formals name.** A formal names other formals by
+their ids (rule 6.3). A `Descriptor` does not hold them. The bibliography of the
+message holds them: `Service.bibliography`, and `Signed.Body.bibliography` for a signed
+message. The bibliography is the closure: each descriptor whose id is in a formal of
+the message, or in a formal of an entry of the bibliography, also the documents. It
+holds each of them one time and no other descriptor, sorted by id. So a `Service` and a
+signed message are complete alone. A reader needs no network and no catalog to read
+them.
 
-- `uses` is not the identity (rule 2.2). But it is in the bytes of a `Service`, so the id
-  of the service covers it.
-- A reader checks that `uses` has one entry for each id, and that the digest of each
-  formal, with the algorithm of the type of the id, is the id. If not, it refuses the
-  descriptor (rule 3.7).
-- A document is a descriptor whose formal is the exact bytes of the document. A
-  document has no `uses`.
-- One descriptor can repeat in the `uses` of many others. This is correct (rule 7.5).
+- The id of a descriptor is the digest of its formal (rule 2.2). The bibliography is
+  not a part of the id of a descriptor. But it is a part of the bytes of a `Service`,
+  so the id of the service covers it, as it covers each other field. In a signed
+  message it is in the `Body`, so the signature covers it.
+- So the bibliography is canonical: exactly the closure, each descriptor one time,
+  sorted by id. Otherwise one service could have two ids. A node that stores or
+  forwards the message keeps the bibliography with no change: it does not remove an
+  entry that the receiver already has.
+- A reader calculates the digest of the formal of each entry, with the algorithm of
+  the type of each id, and so finds the entry of each id. It refuses the message if an
+  entry is outside the closure, if two entries have the same formal, if the entries are
+  not in the order of their ids, or if an id has no entry. Then it gives the id in the
+  error (rule 3.7). It refuses an id with no entry also when it has the descriptor in
+  its own cache: the bytes are not canonical. Without the refusal of an entry outside
+  the closure, a sender could fill a message with entries.
+- A reader that does not know a field of the message, or the algorithm of the type of
+  an id, cannot calculate the full closure. A signed message is an announcement, so its
+  reader keeps a field that it does not know, and a node that only stores or forwards a
+  `Service` keeps all its bytes (rule 3.6). Such a reader does not refuse an entry that
+  it cannot join to an id, or an order that it cannot check. It keeps the bytes with no
+  change, and it reads a formal that names an id of an unknown algorithm as a formal
+  that it does not know (rule 3.2). Otherwise a node refuses a peer because the peer
+  knows more, and a new service cannot go through an older node. A node that runs a
+  `Service` refuses a field that it does not know (a requirement), so it calculates the
+  full closure of each formal that it knows.
+- A document is a descriptor whose formal is the exact bytes of the document. Its
+  formal names no descriptor.
+- A `Service` that a `Dependency` holds, and a `Signed` in the content of a signed
+  message, hold their own bibliographies. Their id or their signature covers them, so
+  their formals add no entry to the bibliography of the outer message. A descriptor
+  that a formal of the outer message also names is in both.
+- A descriptor in another message (a request or an answer between two parties) has
+  no bibliography. The reader finds the descriptors that its formal names in its own
+  cache. If it does not find one, it does not know the formal (rule 3.2).
+- Many formals can name one descriptor. It is one time in the bibliography (rule 7.5).
 
 **The test of the probe.** Put the bytes of a service in a probe, and send the probe
 into deep space. A reader finds it. That reader knows only ASD-STE100, `celaut.proto`
 and the encoding of protobuf, and has no network. Can the reader read each formal, and
 build a machine that runs the service? A term that only a person of our world knows
 ("NVIDIA", "x86-64", "the behavior of Linux") fails the test. Its meaning must be in the
-bytes: in a descriptor or in a document in `uses`. To identify a thing is not enough: a
-test that a machine passes does not tell how to build that machine.
+bytes: in a descriptor or in a document of the bibliography of the service. To identify
+a thing is not enough: a test that a machine passes does not tell how to build that
+machine.
 
 ## 3. Lists
 
@@ -560,6 +591,21 @@ layer by the id of a descriptor in place of the descriptor). The same bytes can 
 To compress or to remove repeated bytes in storage or on the wire is the work of a
 layer above (for example the blocks of bee-rpc, which are not part of the protobuf).
 
+The bibliography (rule 2.9) is not such a trick. It is the form of the graph of the
+formals. A formal holds the ids of its parts, and an id is the digest of the formal of
+the part, so the formals are a Merkle DAG. A flat list of the nodes of a DAG, each one
+time, is the normal form of a graph. A tree of the same DAG (each descriptor with its
+parts inside it) repeats each shared part at each path to it, so the tree grows
+exponentially with the depth of the closure. Issue #697 measured it: to resolve each
+term to ASD-STE100, the closure has approximately 20,000 descriptors (approximately
+45 MB), a formal names approximately 5 ids, and a chain to the base has a depth of 14 to
+18. Then the tree of one service is approximately 1 TB to 55 TB, much more than the
+limit of one protobuf message (2 GiB), and its hash takes from 18 minutes to 4 months at
+1 GB/s. The bibliography of the same service is approximately 45 MB. So the tree is not
+a larger form of the same message: nobody can send it, hash it or check it. The place of
+a descriptor still holds the full descriptor (not only its id), and a descriptor still
+repeats in two places and in two messages.
+
 `Buffer.skip` in `buffer.proto` is a part of that layer: the receiver of a block tells
 the sender that it holds the block already. It is a field of its own so that a reader
 never confuses it with `block`, whose meaning on an inbound stream is already taken
@@ -625,7 +671,10 @@ Follow these steps for each change:
 - One address announced more than one time to give more protocols (rule 2.7).
 - An optional protocol in `celaut.proto` (rule 2.8).
 - A field or a reference whose only purpose is to make a message smaller (rule 7.5).
-- An id in a formal with no entry in `uses`, or a term whose meaning is only in the
-  world of the writer: a name of a brand, of a product, of a program (rule 2.9).
+- An id in a formal of a `Service` or of a signed message with no entry in its
+  bibliography, or a term whose meaning is only in the world of the writer: a name of a
+  brand, of a product, of a program (rule 2.9).
+- A descriptor that holds the descriptors that its formal names (a tree), or a
+  bibliography that a node changes when it stores or passes on the message (rule 2.9).
 - A message that a third party reads, or that has an id, with no schema (rule 1.8). A
   schema in a message that goes only between two parties.

@@ -10,7 +10,9 @@ Class: `fault-reason`.
 `FaultEvidence.reason` of a fault report (the opinion type
 `../opinion_types/celaut-node-fault`). The content of the opinion holds the id of the
 reason. On a ledger, the box holds only that id: an Ergo box holds at most 4096 bytes,
-so the full descriptor goes only off the ledger.
+so the full descriptor goes only off the ledger. Off the ledger, `FaultEvidence.reason`
+holds the full descriptor, and the bibliography of the `Signed` that holds the
+`ReputationProof` holds the descriptors that its formal names (REASON 2.9).
 
 ## Value
 

@@ -16,12 +16,12 @@ contract.
 
 - `tags`: names, for a reader;
 - `prose`: the text, for an implementer;
-- `formal`: the bytes that nodes compare;
-- `uses`: the descriptors that the formal names by their ids (REASON 2.9).
+- `formal`: the bytes that nodes compare.
 
-The file holds the first three. It does not hold `uses`: a writer builds it from the
-ids of the formal, with the files of this folder (`uses` in
-`src/utils/descriptor_file.py`).
+A `Descriptor` does not hold the descriptors that its formal names by their ids. The
+bibliography of the message holds them (REASON 2.9). A writer builds the bibliography
+from the ids of the formals of the message, with the files of this folder
+(`bibliography` in `src/utils/descriptor_file.py`).
 
 Every entry of the contract holds a `Descriptor`: a `Policy`, a `Quantity`, a `Rate` and
 a `Limit` are a `Descriptor` plus a value (REASON 2.1). The value (and the scope of a
@@ -75,10 +75,11 @@ unit=byte
 the reader do not agree, report it.
 
 **Rule 2.3. The prose goes on the wire.** A writer copies the tags and the prose of the
-file into the `Descriptor` that it sends, and adds the `uses`. They are also in the bytes
-of a `Service` that holds the descriptor, so a change to the prose changes the id of a
-service packed after the change. Send the full prose: the reader of the test of the
-probe (rule 3.11) has no other text.
+file into the `Descriptor` that it sends, at its place or as an entry of the
+bibliography of the message. They are also in the bytes of a `Service` that holds the
+descriptor, so a change to the prose changes the id of a service packed after the
+change. Send the full prose: the reader of the test of the probe (rule 3.11) has no
+other text.
 
 ## 3. The formal
 
@@ -156,11 +157,11 @@ three:
 
 A technical name that is none of these (for example "x86-64-v1", "UDP", "virtio
 console") becomes a descriptor or a document. The test: **can that reader find the
-meaning of each term of the formal in `uses`, and build a machine that does what the
-formal says?** If not, the formal is not complete (rule 3.4): two implementers can read
-the same bytes in two ways, and nothing finds it. A test that a machine passes (for
-example bits of CPUID) identifies the machine, but does not tell how to build it: the
-formal also names the document that defines the thing.
+meaning of each term of the formal in the bibliography, and build a machine that does
+what the formal says?** If not, the formal is not complete (rule 3.4): two implementers
+can read the same bytes in two ways, and nothing finds it. A test that a machine passes
+(for example bits of CPUID) identifies the machine, but does not tell how to build it:
+the formal also names the document that defines the thing.
 
 **Rule 3.12. A concept or a document.** Make a descriptor of `concepts/` for a term only
 when the term has variants (so the variant is one leaf, and a change of it is a change
@@ -173,15 +174,16 @@ The descriptors make a graph: a formal names its parts by their ids, and the par
 be shared. It is not the tree of the layers of an address (REASON 2.7). In that tree,
 the children of a layer are alternatives. In a formal, the parts are all true together.
 Nodes still compare only the bytes of the formal that is in the place of the contract;
-its parts change its bytes, because their ids are in it.
+its parts change its bytes, because their ids are in it. The bibliography of a message
+holds the descriptors of this graph, each one time (REASON 2.9).
 
 **Rule 3.13. A document is a descriptor whose formal is the document.** The formal is
 the exact bytes of the document: a specification, a file of the source of a program, a
 program. It is not `key=value` lines, and it has no `class=` and no `name=` line. The
 reader knows that it is a document from the formal that names it ("the rows of the
-document <id>"). A document has no `uses`: its bytes are not read as a formal. If a
-document needs another document, the formal that names the first one also names the
-second one.
+document <id>"). A document names no descriptor: its bytes are not read as a formal,
+and no id in it brings an entry into the bibliography. If a document needs another
+document, the formal that names the first one also names the second one.
 
 Any document can be a document, with any license. The prose of a document gives its
 license notice: who holds the copyright, and the license, as the document gives them.
@@ -322,7 +324,9 @@ it from that list.
 sections 2 and 3, that it is in a folder with a `REASON.md` and a class, that its
 `class=` line is the class of its folder, that the generated part of `INDEX.md` is
 current, and that each id in a formal is the digest of a formal of
-`contract/descriptors/`, so that `uses` can hold it (REASON 2.9). When the code of nodo uses a descriptor, the code reads the
+`contract/descriptors/`, so that a bibliography can hold it (REASON 2.9). It also checks
+that the bibliography of a set of formals is sorted by id, holds each id one time, and
+is closed. When the code of nodo uses a descriptor, the code reads the
 file, or holds the same bytes and a test pins them to the file.
 
 **Rule 6.4. The legacy descriptors.** A formal that nodo sends today (on the wire, or in
@@ -367,6 +371,6 @@ Do these steps for each new descriptor:
   unit of the base, or an id (rule 3.11).
 - A formal that only nodo can read: its meaning is in the code, not in the text.
 - A term that names a thing of our world (a brand, a product, a program, "the
-  behavior of Linux") with no document in `uses` that defines it (rule 3.11).
-- An id of bytes that no file of this folder holds: `uses` cannot hold them.
+  behavior of Linux") with no document in the bibliography that defines it (rule 3.11).
+- An id of bytes that no file of this folder holds: a bibliography cannot hold them.
 - A descriptor for each member of a group, in a place that has a value.

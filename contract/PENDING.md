@@ -14,19 +14,37 @@ yet. Remove this file when the code follows the proto.
   `Peer` as protobuf JSON, with its signature in it, an unsigned `Peer` if it cannot
   sign, or the text "No IP available." (`_self_network_data`,
   `src/reputation_system/contracts/ergo/transaction.py:234`). The new contract has only the
-  `Signed` form of a `Peer`. Decide what this box holds.
+  `Signed` form of a `Peer`. Decide what this box holds. A new input: a `Signed` `Peer`
+  now holds in `Signed.Body.bibliography` the descriptors that the formals of its schema,
+  of its scheme and of each descriptor of the `Peer` name, at all depths (REASON 2.9).
+  The signature covers the bibliography, so a box cannot hold the signed `Peer` without
+  it. An Ergo box holds at most 4096 bytes. So the size of a `Signed` `Peer` with its
+  bibliography is a part of this decision.
 - **The owner attestation signs a text that the node makes by hand**
   ("celaut-ledger-attestation:" and the peer_id; REASON 6.2). The new contract has no
   type for it. See "ledger attestation" in part 2 of `contract/descriptors/INDEX.md`.
 
-- **How the reader of the test of the probe reads a document** (REASON 2.9, rule 3.13
-  of `contract/descriptors/REASON.md`). The reader finds the document in `uses` by its
-  position. But a document names other documents by their public names (for example
-  "IEEE 754"), and uses terms that it does not define. Two proposals: (a) the formal
-  that names a document also gives a glossary, which joins each name and term of the
-  part that it uses to an id; (b) the base of the reader of a document is the language
-  of the document (for example English), not only ASD-STE100. Also, the formal must
-  say how to read the part that applies, not only where it is.
+- **How the reader of the test of the probe reads a document** (REASON 2.9, rule 3.13 of
+  `contract/descriptors/REASON.md`). The reader finds the document in the bibliography
+  of the message by its id. But a document names other documents by their public names
+  (for example "IEEE 754"), and uses terms that it does not define. Two proposals: (a)
+  the formal that names a document also gives a glossary, which joins each name and term
+  of the part that it uses to an id; (b) the base of the reader of a document is the
+  language of the document (for example English), not only ASD-STE100. Also, the formal
+  must say how to read the part that applies, not only where it is. Also, a reader knows
+  that an entry of the bibliography is a document only from the formal that names it
+  (rule 3.13 of `contract/descriptors/REASON.md`). A reader that does not know that
+  formal cannot tell if the bytes of the entry hold ids of the closure, so it cannot
+  check that the bibliography is exactly the closure. Decide how a reader knows a
+  document from its entry.
+- **Only the formal or the id at the place of a descriptor** (the second step of
+  celaut-project/nodo#697). Today the place of a descriptor (`Policy.descriptor`,
+  `Service.schema`, ...) holds the full descriptor, and the bibliography holds the
+  descriptors that its formal names. The proposal: the place holds only the formal (or
+  only the id), and the tags and the prose are only in the bibliography. With one
+  policy on each of 60,000 entries of a filesystem, the issue measures approximately
+  +72 MB today and approximately +2 MB with this change. Decide if the contract does it
+  (REASON 7.5).
 
 ## 2. The descriptors to write
 
@@ -47,18 +65,19 @@ These descriptors do not pass the test of the probe yet (REASON 2.9, rule 3.11 o
   6.12". The source of Linux (GPL-2.0) can be a document, but it is large: find the
   smallest document that defines the behavior.
 - **The tool of the benchmarks** (the six files of `quantities/benchmarks/`, the set
-  `NOT_IN_USES` of `tests/test_descriptor_files.py`). They name a container image of
-  busybox by the digest of its image index, and no file holds those bytes. Name a
-  static binary of busybox (GPL-2.0) as a document.
+  `NOT_IN_BIBLIOGRAPHY` of `tests/test_descriptor_files.py`). They name a container
+  image of busybox by the digest of its image index, and no file holds those bytes.
+  Name a static binary of busybox (GPL-2.0) as a document.
 - **The identity of a PCI or a USB model** (`concepts/pci-function-id`,
   `concepts/usb-device-id`). "Configuration space" and "device descriptor" are terms of
   the specifications of PCI-SIG and USB-IF.
 - **The reputation protocol on Ergo** (`contracts/reputation/ergo-reputation-proof`).
   Its formal uses terms of Ergo (ErgoTree, `Coll[Byte]`, propositionBytes, data input,
-  creation height) and of secp256k1 (SEC compressed form), with no document in `uses`.
-  It names the script of a type box by its id, and no file holds the bytes of that
-  script (the set `NOT_IN_USES` of `tests/test_descriptor_files.py`). The ledger
-  `ergo-mainnet` and the payment protocol `ergo-p2pk` have the same gap of terms.
+  creation height) and of secp256k1 (SEC compressed form), with no document in the
+  bibliography. It names the script of a type box by its id, and no file holds the
+  bytes of that script (the set `NOT_IN_BIBLIOGRAPHY` of
+  `tests/test_descriptor_files.py`). The ledger `ergo-mainnet` and the payment
+  protocol `ergo-p2pk` have the same gap of terms.
 
 ## 3. Facts of nodo today that the implementation must change
 
@@ -107,10 +126,13 @@ code, not of the contract.
   measure refuses. The receipt fields of its proto diff become `facts`. The PR writes
   the formals of `architectures/devices/` for the families that it can attach and
   test: one for each member (for example one for each CUDA compute capability).
-- **`Descriptor.uses`.** The code sends no `uses` and does not check them. A writer must
-  build them from the ids of the formal (`uses` of `src/utils/descriptor_file.py`
-  gives the files), and a reader must refuse a descriptor whose `uses` do not match its
-  formal (REASON 2.9).
+- **The bibliography.** The code sends no `Service.bibliography` and no
+  `Signed.Body.bibliography`, and does not check them. A writer must build each one
+  from the ids of the formals of the message (`bibliography` of
+  `src/utils/descriptor_file.py` gives the files, sorted by id), and a reader must
+  refuse a message whose bibliography is not exactly the closure of its formals, sorted
+  by id (REASON 2.9). The bibliography is a part of the id of a service, so the id of
+  each service changes when the packer adds it.
 - **Schemas.** `src/identity/protocol_schema.py` writes a schema as lines of
   structure (`schema.<name>=<num>:<cardinality>:<type>,...`), and the formal of
   `celaut-gateway` holds them. A schema names the `.proto` files as documents

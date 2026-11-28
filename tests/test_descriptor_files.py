@@ -29,11 +29,11 @@ LEGACY = {
     "protocols/address/tor-onion-v3.descriptor",
     "signatures/schemes/ed25519.descriptor",
 }
-# The formals that do not pass the test of the probe yet (contract/PENDING.md, section 2):
-# the benchmarks name a container image by its digest, and no file holds the bytes of the
-# image. The reputation protocol on Ergo names the script of a type box by its digest, and
-# no file holds the bytes of the script.
-NOT_IN_USES = {
+# The formals that do not pass the test of the probe yet (contract/PENDING.md, section 2),
+# so no bibliography can hold what they name: the benchmarks name a container image by its
+# digest, and no file holds the bytes of the image. The reputation protocol on Ergo names
+# the script of a type box by its digest, and no file holds the bytes of the script.
+NOT_IN_BIBLIOGRAPHY = {
     "contracts/reputation/ergo-reputation-proof.descriptor",
     "quantities/benchmarks/float-ops.descriptor",
     "quantities/benchmarks/int-ops.descriptor",
@@ -136,21 +136,61 @@ class FormalRulesTests(unittest.TestCase):
             seen[formal] = rel
 
     def test_each_reference_resolves_to_a_file(self):
-        # REASON 2.9: Descriptor.uses holds the formal of each id in the formal. So each id
-        # must be the digest of a formal of this folder, with the algorithm of its type.
+        # REASON 2.9: the bibliography of a message holds the formal of each id in its
+        # formals, at all depths. So each id must be the digest of a formal of this folder,
+        # with the algorithm of its type.
         for rel in df.files():
-            if df.is_document(rel) or rel in NOT_IN_USES:
+            if df.is_document(rel) or rel in NOT_IN_BIBLIOGRAPHY:
                 continue
             with self.subTest(rel):
-                df.uses(df.read(os.path.join(ROOT, rel)).formal)
+                df.bibliography([df.read(os.path.join(ROOT, rel)).formal])
 
     def test_the_exceptions_still_fail(self):
-        for rel in NOT_IN_USES:
+        for rel in NOT_IN_BIBLIOGRAPHY:
             with self.subTest(rel):
                 with self.assertRaises(KeyError):
-                    df.uses(df.read(os.path.join(ROOT, rel)).formal)
+                    df.bibliography([df.read(os.path.join(ROOT, rel)).formal])
 
-    def test_uses_follows_the_first_occurrence(self):
+    def test_the_bibliography_is_sorted_with_no_repeat_and_closed(self):
+        formals = [
+            df.read(os.path.join(ROOT, rel)).formal
+            for rel in df.files()
+            if not df.is_document(rel) and rel not in NOT_IN_BIBLIOGRAPHY
+        ]
+        entries = df.bibliography(formals)
+        self.assertTrue(entries)
+        ids = [fid for fid, _ in entries]
+        self.assertEqual(ids, sorted(ids, key=df.id_key))
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertEqual(len(entries), len({rel for _, rel in entries}))
+        # Each entry is the descriptor of its id.
+        for fid, rel in entries:
+            typ, digest = fid.split(":")
+            self.assertEqual(df.ALGORITHMS[typ](df.read(os.path.join(ROOT, rel)).formal), digest)
+        # Closed: each id of each formal, and of each entry that is not a document, is the
+        # digest of the formal of an entry. Exact: each entry is the descriptor of such an id.
+        held = {rel: df.read(os.path.join(ROOT, rel)).formal for _, rel in entries}
+        named = set()
+        for formal in formals + [f for rel, f in held.items() if not df.is_document(rel)]:
+            for fid in df.references(formal):
+                typ, digest = fid.split(":")
+                match = {rel for rel, f in held.items() if df.ALGORITHMS[typ](f) == digest}
+                self.assertEqual(len(match), 1, fid)
+                named |= match
+        self.assertEqual(named, set(held))
+        # The order of the formals does not change the bibliography.
+        self.assertEqual(df.bibliography(list(reversed(formals))), entries)
+
+    def test_the_bibliography_holds_one_entry_for_two_occurrences(self):
+        sub = next(
+            rel for rel in df.files()
+            if not df.is_document(rel) and rel not in NOT_IN_BIBLIOGRAPHY
+            and df.references(df.read(os.path.join(ROOT, rel)).formal)
+        )
+        formal = df.read(os.path.join(ROOT, sub)).formal
+        self.assertEqual(df.bibliography([formal, formal]), df.bibliography([formal]))
+
+    def test_the_references_follow_the_first_occurrence(self):
         a, b = df.formal_id(b"a"), df.formal_id(b"b")
         self.assertEqual(df.references(f"x={b} {a}\ny={a}".encode()), [b, a])
 
