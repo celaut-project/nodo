@@ -151,7 +151,10 @@ class FormalRulesTests(unittest.TestCase):
                 with self.assertRaises(KeyError):
                     df.bibliography([df.read(os.path.join(ROOT, rel)).formal])
 
-    def test_the_bibliography_is_sorted_with_no_repeat_and_closed(self):
+    def test_the_bibliography_of_nodo_is_sorted_with_no_repeat_and_closed(self):
+        # The contract does not fix the order or require the closure (REASON 2.9): this is
+        # what nodo writes, so that its services are self-contained and its builds give
+        # the same id from the same source.
         formals = [
             df.read(os.path.join(ROOT, rel)).formal
             for rel in df.files()
@@ -160,8 +163,9 @@ class FormalRulesTests(unittest.TestCase):
         entries = df.bibliography(formals)
         self.assertTrue(entries)
         ids = [fid for fid, _ in entries]
-        self.assertEqual(ids, sorted(ids, key=df.id_key))
-        self.assertEqual(len(ids), len(set(ids)))
+        held_formals = [df.read(os.path.join(ROOT, rel)).formal for _, rel in entries]
+        self.assertEqual(held_formals, sorted(held_formals))
+        self.assertEqual(len(held_formals), len(set(held_formals)))
         self.assertEqual(len(entries), len({rel for _, rel in entries}))
         # Each entry is the descriptor of its id.
         for fid, rel in entries:

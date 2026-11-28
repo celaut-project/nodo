@@ -112,19 +112,15 @@ def references(formal: bytes) -> List[str]:
     return out
 
 
-def id_key(fid: str) -> Tuple[bytes, bytes]:
-    """The order of an id in a bibliography: the bytes of the type, then of the digest."""
-    typ, digest = fid.split(":")
-    return bytes.fromhex(typ), bytes.fromhex(digest)
-
-
 def bibliography(formals: Iterable[bytes], root: str = ROOT) -> List[Tuple[str, str]]:
-    """The bibliography of a message whose descriptors have ``formals`` (REASON 2.9).
+    """The full bibliography that nodo writes for a message whose descriptors have
+    ``formals``, so that the message is self-contained (REASON 2.9).
 
     It is the closure: each file whose id is in one of ``formals``, or in the formal of a
     file of the closure. The formal of a document names no file. The result has one
-    ``(id, file)`` pair for each file, sorted by ``id_key``. When the formals name one file
-    by ids of more than one type, its pair has the smallest of these ids.
+    ``(id, file)`` pair for each file, with the first id that names it, sorted by the bytes
+    of the formals. The contract does not fix the order: this one is the choice of nodo,
+    so that the same formals give the same bibliography (a reproducible build).
 
     It raises ``KeyError`` with the id, for an id that no file of ``root`` has, or whose
     type is not an algorithm of ``ALGORITHMS``.
@@ -154,9 +150,7 @@ def bibliography(formals: Iterable[bytes], root: str = ROOT) -> List[Tuple[str, 
                 found[rel] = fid
                 if not is_document(rel):
                     todo.append(contents[rel])
-            elif id_key(fid) < id_key(found[rel]):
-                found[rel] = fid
-    return sorted(((fid, rel) for rel, fid in found.items()), key=lambda e: id_key(e[0]))
+    return sorted(((fid, rel) for rel, fid in found.items()), key=lambda e: contents[e[1]])
 
 
 def formal_id(formal: bytes) -> str:

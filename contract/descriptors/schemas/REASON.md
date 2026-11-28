@@ -33,7 +33,7 @@ comment, is a new schema.
 The files are documents of `../documents/` (rule 3.13 of `../REASON.md`): their exact
 bytes, with their comments. The comments give the meaning of each field, so they are a
 part of the schema. The bibliography of the message (`Service.bibliography`,
-`Signed.Body.bibliography`) holds these documents (REASON 2.9).
+`Signed.Body.bibliography`) can hold these documents (REASON 2.9).
 
 ## Notes
 

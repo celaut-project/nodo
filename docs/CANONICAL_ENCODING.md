@@ -72,13 +72,16 @@ A writer follows all of these. A reader refuses bytes that break one.
 ## Lists that the contract orders
 
 Some fields of `celaut.proto` have rules for their content and their order, so that a
-service has one set of bytes. For example, a list of `Policy` is sorted by formal, and
-`Service.bibliography` holds exactly the descriptors that the formals of the service name,
-each one time, sorted by id (`contract/REASON.md`, rule 2.9). The comment of each field gives
-these rules. They are not a part of this encoding. The bibliography is a part of the bytes,
-so it is a part of the id: a node that stores or forwards a service does not add or remove
-an entry. A node that does not know a field of the service cannot check these rules in full
-(see the next section).
+service has one set of bytes. For example, a list of `Policy` is sorted by formal. The
+comment of each field gives these rules. They are not a part of this encoding. A node that
+does not know a field of the service cannot check these rules in full (see the next
+section).
+
+`Service.bibliography` has no such rule: the writer selects its entries and their order
+(`contract/REASON.md`, rule 2.9). It is a part of the bytes, so it is a part of the id: a
+node that stores or forwards a service does not add or remove an entry, and does not change
+the order. A packer that wants the same id from the same source selects a fixed order for
+itself.
 
 ## Fields that the reader does not know
 

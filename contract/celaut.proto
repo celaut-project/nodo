@@ -18,10 +18,10 @@ import "buffer.proto";
 // compare by tag, the place says so.
 //
 // A formal names other descriptors by their ids. A Descriptor does not hold them. The
-// bibliography of the Service or of the Signed.Body that holds the Descriptor holds them
-// (Service.bibliography, Signed.Body.bibliography). In another message, the reader finds
-// them only in its own cache, by id. If it does not find one, it does not know the
-// formal that names it. The formal of a document is the bytes of the document, and it
+// bibliography of the Service or of the Signed.Body that holds the Descriptor can hold
+// them (Service.bibliography, Signed.Body.bibliography). A reader looks for an id in that
+// bibliography and in what it already knows. If it does not find it, it does not know
+// the formal that names it. The formal of a document is the bytes of the document, and it
 // names no descriptor. The id of a descriptor is the digest of its formal, with the
 // algorithm of the type of the id. The tags and the prose are not a part of the id.
 message Descriptor {
@@ -398,34 +398,20 @@ message Service {
     // possible_environment_workload, and in the cost: EstimatedCost.cost includes the
     // builds of these children. Each child gets its balance in its own start.
     repeated Clause initial_environment_workload = 7;
-    // The bibliography of the service: the full descriptors that its formals name by
-    // their ids. It holds each descriptor whose id is in the formal of a Descriptor of
-    // the service, or in the formal of an entry of the bibliography, also the documents.
-    // It holds each of them one time, and no other descriptor. The sender sorts the
-    // entries by their ids: by the bytes of the type, then by the bytes of the digest,
-    // ascending. When the formals name one descriptor by ids of more than one type, its
-    // entry has the place of the smallest of these ids. A Service that a Dependency
-    // holds has its own bibliography: the formals of that Service add no entry to this
-    // list.
+    // The bibliography of the service: descriptors that the formals of the service name
+    // by their ids, at any depth, also documents. The writer selects the entries and
+    // their order. The order has no meaning for a reader. The list is a part of the bytes
+    // of the service, so the id of the service covers it, as it covers each other field.
+    // A node that stores or forwards a Service keeps the list with no change.
     //
-    // The list is a part of the bytes of the service, so the id of the service covers
-    // it, as it covers each other field. A node that stores or forwards a Service keeps
-    // the list with no change: an entry more or an entry less is another service.
+    // A reader calculates the id of each entry with its own algorithm, and uses the list
+    // as a source of descriptors, with what it already knows. A reader does not refuse a
+    // service because of its bibliography: an entry that no formal names, or a repeated
+    // entry, has no effect. A formal that names an id that the reader does not find is a
+    // formal that it does not know, and its place gives what the reader does.
     //
-    // A reader calculates the digest of the formal of each entry, with the algorithm of
-    // the type of each id that the formals name, to find the entry of each id. The
-    // reader refuses the service if an entry is not the descriptor of an id of the
-    // formals, if two entries have the same formal, or if the entries are not in the
-    // order of their ids. It also refuses the service if an id has no entry, also when
-    // the reader has the descriptor of the id in its own cache. Then it gives the id in
-    // the error.
-    //
-    // A node that only stores or forwards a Service, and does not know a field of it or
-    // the algorithm of the type of an id, cannot calculate the full closure. It does not
-    // refuse an entry that it cannot join to an id, or an order that it cannot check. It
-    // keeps the bytes with no change. A node that runs the service refuses a field that
-    // it does not know, and reads a formal that names an id of an algorithm that it does
-    // not know as a formal that it does not know.
+    // A service whose bibliography holds each descriptor that its formals name, at any
+    // depth, is self-contained: a reader with no other knowledge can read it.
     repeated Descriptor bibliography = 8;
 }
 
@@ -1141,7 +1127,7 @@ message TunnelCheckpoint {
 message FaultEvidence {
     // The reason of the fault: the full descriptor. Its formal gives which signed
     // messages show the fault, and how a reader checks them. The bibliography of the
-    // Signed that holds the ReputationProof holds the descriptors that this formal
+    // Signed that holds the ReputationProof can hold the descriptors that this formal
     // names.
     Descriptor reason = 1;
     // Messages that the accused node signed, each as that node sent it: for example
@@ -1161,7 +1147,7 @@ message ReputationOpinion {
     // that it knows, and keeps the others. For example, the types of a registry of
     // objectives (objective, coverage, benchmark, result) are for the clients, and a
     // node does not need to know them. The bibliography of the Signed that holds the
-    // ReputationProof holds the descriptors that the formal of the type names.
+    // ReputationProof can hold the descriptors that the formal of the type names.
     Descriptor type = 1;
     // The object of the opinion, as the bytes that the formal of the type gives. Two
     // objects are the same only if their bytes are equal.
@@ -1184,7 +1170,7 @@ message ReputationOpinion {
 // ledgers (ledger_proofs). A receiver keeps only the newest proof of each publisher.
 //
 // The bibliography of the proof is the bibliography of the Signed.Body that holds it.
-// It holds the descriptors that the formals of the reasons, of the opinion types, and
+// It can hold the descriptors that the formals of the reasons, of the opinion types, and
 // of the ledger and the protocol of each pointer name. A proof on a ledger has no
 // bibliography: its protocol gives the ids that it holds.
 message ReputationProof {
@@ -1205,7 +1191,7 @@ message ReputationProof {
     // pointers: the opinions of such a proof are on the ledger, not here. A reader
     // credits a pointer only when the attestation verifies for the publisher. The list
     // is empty when the publisher has no proof on a ledger. The bibliography of the
-    // Signed that holds the proof holds the descriptors that the formals of the ledger
+    // Signed that holds the proof can hold the descriptors that the formals of the ledger
     // and of the protocol of each pointer name.
     repeated Contract ledger_proofs = 4;
 }
@@ -1252,23 +1238,16 @@ message Signed {
         Descriptor scheme = 3;
         // The serialized message of the type that context gives.
         bytes content = 4;
-        // The bibliography of the body: the full descriptors that the formals of
-        // context, of scheme and of each Descriptor in content name by their ids. It
-        // has the rules of Service.bibliography: each descriptor of the closure one
-        // time, also the documents, no other descriptor, sorted by id. A Service or a
-        // Signed in content has its own bibliography: its formals add no entry to this
-        // list. A reader checks the list as it checks Service.bibliography, and refuses
-        // the message for the same causes. A reader that does not know the context, a
-        // field of content, or the algorithm of the type of an id, cannot calculate the
-        // full closure. It does not refuse an entry that it cannot join to an id, or an
-        // order that it cannot check, and it reads a formal that names an id of an
-        // algorithm that it does not know as a formal that it does not know.
+        // The bibliography of the body: descriptors that the formals of context, of scheme
+        // and of each Descriptor in content name by their ids, at any depth. It has the
+        // rules of Service.bibliography: the writer selects the entries and their order,
+        // the signature covers the list, and a reader uses it as a source of descriptors
+        // and does not refuse the message because of it.
         repeated Descriptor bibliography = 5;
     }
     // A serialized Body: the exact bytes that the signer signed. A reader verifies the
     // signature on these bytes as they came, and never on a second serialization of
-    // them. A node that passes the message on sends these bytes with no change, also
-    // all the entries of the bibliography.
+    // them. A node that passes the message on sends these bytes with no change.
     bytes body = 1;
     // The signature of body, as the bytes that the scheme defines. A reader that cannot
     // verify the scheme, by itself or with a service that it trusts for that scheme,

@@ -14,12 +14,10 @@ yet. Remove this file when the code follows the proto.
   `Peer` as protobuf JSON, with its signature in it, an unsigned `Peer` if it cannot
   sign, or the text "No IP available." (`_self_network_data`,
   `src/reputation_system/contracts/ergo/transaction.py:234`). The new contract has only the
-  `Signed` form of a `Peer`. Decide what this box holds. A new input: a `Signed` `Peer`
-  now holds in `Signed.Body.bibliography` the descriptors that the formals of its schema,
-  of its scheme and of each descriptor of the `Peer` name, at all depths (REASON 2.9).
-  The signature covers the bibliography, so a box cannot hold the signed `Peer` without
-  it. An Ergo box holds at most 4096 bytes. So the size of a `Signed` `Peer` with its
-  bibliography is a part of this decision.
+  `Signed` form of a `Peer`. Decide what this box holds. A new input: the writer of a `Signed`
+  selects the entries of `Signed.Body.bibliography` (REASON 2.9), so a node can sign a
+  `Peer` with an empty bibliography for this box. An Ergo box holds at most 4096 bytes.
+  So the size of a `Signed` `Peer` with no bibliography is a part of this decision.
 - **The owner attestation signs a text that the node makes by hand**
   ("celaut-ledger-attestation:" and the peer_id; REASON 6.2). The new contract has no
   type for it. See "ledger attestation" in part 2 of `contract/descriptors/INDEX.md`.
@@ -31,12 +29,7 @@ yet. Remove this file when the code follows the proto.
   the formal that names a document also gives a glossary, which joins each name and term
   of the part that it uses to an id; (b) the base of the reader of a document is the
   language of the document (for example English), not only ASD-STE100. Also, the formal
-  must say how to read the part that applies, not only where it is. Also, a reader knows
-  that an entry of the bibliography is a document only from the formal that names it
-  (rule 3.13 of `contract/descriptors/REASON.md`). A reader that does not know that
-  formal cannot tell if the bytes of the entry hold ids of the closure, so it cannot
-  check that the bibliography is exactly the closure. Decide how a reader knows a
-  document from its entry.
+  must say how to read the part that applies, not only where it is. 
 - **Only the formal or the id at the place of a descriptor** (the second step of
   celaut-project/nodo#697). Today the place of a descriptor (`Policy.descriptor`,
   `Service.schema`, ...) holds the full descriptor, and the bibliography holds the
@@ -127,12 +120,14 @@ code, not of the contract.
   the formals of `architectures/devices/` for the families that it can attach and
   test: one for each member (for example one for each CUDA compute capability).
 - **The bibliography.** The code sends no `Service.bibliography` and no
-  `Signed.Body.bibliography`, and does not check them. A writer must build each one
-  from the ids of the formals of the message (`bibliography` of
-  `src/utils/descriptor_file.py` gives the files, sorted by id), and a reader must
-  refuse a message whose bibliography is not exactly the closure of its formals, sorted
-  by id (REASON 2.9). The bibliography is a part of the id of a service, so the id of
-  each service changes when the packer adds it.
+  `Signed.Body.bibliography`, and does not read them. The packer and each writer of a
+  signed message must build the full bibliography, so that the message is
+  self-contained (REASON 2.9): `bibliography` of `src/utils/descriptor_file.py` gives
+  the files of the closure, each one time, in the order of the bytes of the formals.
+  That fixed order is a choice of nodo, for reproducible builds: the same source gives
+  the same id. A reader uses the bibliography as a source of descriptors, with what it
+  already knows, and never refuses a message because of it. The bibliography is a part
+  of the id of a service, so the id of each service changes when the packer adds it.
 - **Schemas.** `src/identity/protocol_schema.py` writes a schema as lines of
   structure (`schema.<name>=<num>:<cardinality>:<type>,...`), and the formal of
   `celaut-gateway` holds them. A schema names the `.proto` files as documents

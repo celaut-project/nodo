@@ -18,7 +18,7 @@ know them.
 ## Value
 
 None: a type is a `Descriptor`. Two types are one only if their formals are equal. The
-bibliography of the `Signed` that holds the `ReputationProof` holds the descriptors that
+bibliography of the `Signed` that holds the `ReputationProof` can hold the descriptors that
 the formal of a type names (REASON 2.9). On a ledger, the protocol gives the mark of the
 type, and the box holds no descriptor.
 
