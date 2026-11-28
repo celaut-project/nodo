@@ -219,9 +219,11 @@ The folders, by use:
 | `dependency_sources/` | source | `Workload.Dependency.sources` |
 | `protocols/address/` | layer | `Layer.protocol`, `Service.Network.protocol_stack` |
 | `protocols/node_gateway/` | layer | `Container.node_protocol_stack` |
-| `contracts/payment/` | payment-protocol | `Contract.protocol` |
+| `contracts/payment/` | payment-protocol | `Contract.protocol` of a payment contract |
+| `contracts/reputation/` | reputation-protocol | `Contract.protocol` of a pointer to a reputation proof (`ReputationProof.ledger_proofs`) |
 | `ledgers/` | ledger | `Contract.ledger` |
 | `signatures/schemes/` | signature-scheme | `Signed.Body.scheme` |
+| `opinion_types/` | opinion-type | `ReputationOpinion.type` |
 | `schemas/` | schema | `Service.schema`, `Signed.Body.context` |
 | `environment_formats/` | format | `DescriptorKeyValue.value` of `Container.environment_variables` |
 | `proof_of_work/` | proof-of-work | `PoWRequired.descriptor` |
@@ -250,8 +252,10 @@ What the formal of each class must give:
 | `layer` | `Descriptor` | `Layer.protocol`, `Container.node_protocol_stack`, `Network.protocol_stack` | the protocol, and the value that selects it in its parent layer (REASON 2.7) |
 | `schema` | `Descriptor` | `Service.schema`, `Signed.Body.context` | the type, the `.proto` files that define it as documents, and their language (REASON 1.8) |
 | `signature-scheme` | `Descriptor` | `Signed.Body.scheme` | the algorithm, the key form and the signature form |
-| `ledger` | `Descriptor` | `Contract.ledger` | the network, the units, and the keys of a proof |
-| `payment-protocol` | `Descriptor` | `Contract.protocol` | the keys of `Contract.xattrs`, and the way to pay |
+| `ledger` | `Descriptor` | `Contract.ledger` | the network and its units, and nothing about a use of it |
+| `payment-protocol` | `Descriptor` | `Contract.protocol` of a payment contract | the keys of `Contract.xattrs`, and the way to pay |
+| `reputation-protocol` | `Descriptor` | `Contract.protocol` of a pointer to a reputation proof | the ledger (its id), the layout of a proof, the keys of `Contract.xattrs`, the owner attestation, and the mark of each opinion type that it knows |
+| `opinion-type` | `Descriptor` | `ReputationOpinion.type` | what the object is (`object`) and what the opinion says about it (`about`) |
 | `format` | `Descriptor` | `DescriptorKeyValue.value` (environment variables) | the form of the bytes |
 | `proof-of-work` | `Descriptor` | `PoWRequired.descriptor` | the rule of the work, and the unit of the difficulty |
 | `concept` | (none) | no place: only in another formal | what the term is, in terms of the base (rule 3.11), and its variant |

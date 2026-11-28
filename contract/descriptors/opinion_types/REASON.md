@@ -1,0 +1,25 @@
+# Opinion types
+
+What the object of an opinion is: the kind of thing that an opinion of a reputation
+proof is about, and how the object is written. A type does not depend on a ledger:
+the same type is valid in an opinion that a node signs (`ReputationProof`) and in an
+opinion box on any ledger. The protocol of each ledger gives the mark of the type on
+that ledger (`../contracts/reputation/`).
+
+Class: `opinion-type`.
+
+## Places
+
+`ReputationOpinion.type`: an announcement. A reader uses the opinions of the types that
+it knows, and keeps the others. For example, the types of a registry of objectives
+(objective, coverage, benchmark, result) are for the clients: a node does not need to
+know them.
+
+## Value
+
+None: a type is a `Descriptor`. Two types are one only if their formals are equal.
+
+## The formal must give
+
+- `object`: what `ReputationOpinion.object` holds for this type, and its form.
+- `about`: what the opinion says about the object.

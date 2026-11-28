@@ -30,8 +30,11 @@ LEGACY = {
     "signatures/schemes/ed25519.descriptor",
 }
 # The formals that do not pass the test of the probe yet (contract/PENDING.md, section 2):
-# they name a container image by its digest, and no file holds the bytes of the image.
+# the benchmarks name a container image by its digest, and no file holds the bytes of the
+# image. The reputation protocol on Ergo names the script of a type box by its digest, and
+# no file holds the bytes of the script.
 NOT_IN_USES = {
+    "contracts/reputation/ergo-reputation-proof.descriptor",
     "quantities/benchmarks/float-ops.descriptor",
     "quantities/benchmarks/int-ops.descriptor",
     "quantities/benchmarks/memory-bandwidth-1gib.descriptor",

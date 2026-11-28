@@ -8,11 +8,28 @@ yet. Remove this file when the code follows the proto.
 
 ## 1. Decisions that are still open
 
-- **The Ergo reputation ledger.** Its formal holds the R4 type ids of the
-  configuration of the node (`src/utils/ledger_descriptors.py:184-224`). Decide if the
-  ids are a part of the ledger, or values.
 - **The ledger tag `bitcoin` as a network with no addresses**
   (`src/manager/networks.py:149`). Decide if it is still necessary.
+- **How to read R5 back as `ReputationOpinion.object`** (protocol
+  `contracts/reputation/ergo-reputation-proof`; the code writes R5 in `_id_bytes`,
+  `src/reputation_system/contracts/ergo/transaction.py:61-70`). The protocol gives only
+  how to write R5 and how to find the boxes of an object. From R5 alone, a reader cannot
+  know the case of the digits, and cannot tell a text of base 16 digits of the type
+  `plain-text` from bytes. Decide if each type gives its encoding in R5, or if R5 is
+  always UTF-8.
+- **Fault reports on a ledger.** On the chain, a fault is a box of 1 token with R8 false
+  (`add_fault_boxes`, `src/reputation_system/contracts/ergo/transaction.py:169-191`).
+  Off the chain, `ReputationOpinion.amount` of a fault is 0, and `evidence` has no part
+  on the ledger. The protocol does not say how a fault is on the ledger. Decide if the
+  protocol gives it.
+- **What R9 of the box about the publisher itself holds.** The code writes the old
+  `Peer` as protobuf JSON, with its signature in it, an unsigned `Peer` if it cannot
+  sign, or the text "No IP available." (`_self_network_data`,
+  `src/reputation_system/contracts/ergo/transaction.py:234`). The new contract has only the
+  `Signed` form of a `Peer`. Decide what this box holds.
+- **The owner attestation signs a text that the node makes by hand**
+  ("celaut-ledger-attestation:" and the peer_id; REASON 6.2). The new contract has no
+  type for it. See "ledger attestation" in part 2 of `contract/descriptors/INDEX.md`.
 
 - **How the reader of the test of the probe reads a document** (REASON 2.9, rule 3.13
   of `contract/descriptors/REASON.md`). The reader finds the document in `uses` by its
@@ -48,6 +65,12 @@ These descriptors do not pass the test of the probe yet (REASON 2.9, rule 3.11 o
 - **The identity of a PCI or a USB model** (`concepts/pci-function-id`,
   `concepts/usb-device-id`). "Configuration space" and "device descriptor" are terms of
   the specifications of PCI-SIG and USB-IF.
+- **The reputation protocol on Ergo** (`contracts/reputation/ergo-reputation-proof`).
+  Its formal uses terms of Ergo (ErgoTree, `Coll[Byte]`, propositionBytes, data input,
+  creation height) and of secp256k1 (SEC compressed form), with no document in `uses`.
+  It names the script of a type box by its id, and no file holds the bytes of that
+  script (the set `NOT_IN_USES` of `tests/test_descriptor_files.py`). The ledger
+  `ergo-mainnet` and the payment protocol `ergo-p2pk` have the same gap of terms.
 
 ## 3. Facts of nodo today that the implementation must change
 
@@ -111,6 +134,23 @@ code, not of the contract.
   value, and encode it in the schema of the service. The packer must write the setting
   `config-file` with the value `/__config__` for each service that reads the
   configuration (for example each service with `uses_gateway`).
+- **Reputation proofs.** The code builds the Ergo reputation ledger as the network plus
+  the layout of a proof plus the two type token ids of its configuration
+  (`src/utils/ledger_descriptors.py:184-249`, keys `ledgers.ergo.reputation.*_TYPE_NFT_ID`).
+  The pointer of a proof must carry the ledger `ergo-mainnet` (the network only) and the
+  protocol `contracts/reputation/ergo-reputation-proof`, which gives the token id of each
+  opinion type. `ReputationOpinion.type` is a `Descriptor` of `opinion_types/`, not a
+  token id: the code maps it to R4 with the protocol, and back. The two configuration
+  keys go away. The reader of a pointer (`proof_validation.explain_contract_ledger`)
+  compares the ledger with the old formal: it must compare the ledger with
+  `ergo-mainnet` and the protocol with the file.
+- **`_looks_like_hex`** (`src/reputation_system/contracts/ergo/transaction.py:50-58`)
+  accepts ASCII whitespace, because `bytes.fromhex` skips it. It must accept only base 16
+  digits, as R5 of the protocol `ergo-reputation-proof` says.
+- **The reader of the owner attestation** (`attested_proof_owner`,
+  `src/reputation_system/proof_attestation.py`) accepts a public key in upper case and
+  with spaces at its ends (`.strip().lower()`). It must accept only the lowercase base 16
+  text that the protocol gives.
 - **`TunnelRequest.slot`** is still a decimal text: it is not signed.
 - **The proof of work of `GenerateClient`** sends a line of pseudo-code as its formal
   (`src/gateway/client_pow.py:52`). It must send the formal of

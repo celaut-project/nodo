@@ -1,7 +1,8 @@
 # Ledgers
 
-A ledger: the network, its consensus, its units, and the keys of a reputation proof on
-it.
+A ledger: the network, its consensus and its units. A use of the ledger (a payment, a
+reputation proof) is not a part of it: it is the protocol of the contract
+(`../contracts/`).
 
 Class: `ledger`.
 

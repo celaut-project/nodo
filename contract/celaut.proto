@@ -82,28 +82,27 @@ message DescriptorKeyValue {
 }
 
 // A payment contract or a reputation proof on a ledger. The ledger gives the chain and
-// its rules. The protocol gives the kind of payment contract on that ledger. The xattrs
-// give the values of this contract.
+// its rules. The protocol gives the kind of contract on that ledger. The xattrs give the
+// values of this contract.
 //
-// The formal field of the protocol of a payment contract defines the keys of xattrs of
-// that contract: what they mean, how they are encoded and which of them are required.
-// A reputation proof has no protocol. The formal field of its ledger defines its keys.
-// They include the owner attestation: the key that published the proof, and its
-// signature on a text that contains the id of the peer that announces the proof. The
+// The formal field of the protocol defines the keys of xattrs of the contract: what
+// they mean, how they are encoded and which of them are required. The keys of a
+// reputation proof include the owner attestation: the key that published the proof, and
+// its signature on a text that contains the id of the peer that announces the proof. The
 // attestation proves only that the owner of the key accepts this peer as the holder of
 // the proof. If the attestation is missing or does not verify, the reader does not
 // credit the proof to the peer.
 message Contract {
     // The ledger of the contract. Its formal gives the network, the units and the rules.
     Descriptor ledger = 1;
-    // The kind of payment contract on the ledger. A ledger can have more than one kind
-    // of contract. Its formal defines the keys of xattrs and the way to pay. A node that
-    // does not know the formal cannot pay to the contract, and it does not use the
-    // contract. A payment contract has a protocol with a formal that is not empty. A
-    // reputation proof does not have one.
+    // The kind of contract on the ledger. A ledger can have more than one kind of
+    // contract. Its formal defines the keys of xattrs. For a payment contract, it also
+    // defines the way to pay. For a reputation proof, it also defines the layout of the
+    // proof on the ledger and the mark of each opinion type. A node that does not know
+    // the formal does not use the contract: it does not pay to it, and it does not
+    // credit the proof. A contract has a protocol with a formal that is not empty.
     Descriptor protocol = 2;
-    // The values of this contract. The formal field of the protocol defines the keys. On
-    // a reputation proof, the formal field of the ledger defines them.
+    // The values of this contract. The formal field of the protocol defines the keys.
     repeated BytesKeyValue xattrs = 3;
 }
 
@@ -123,8 +122,7 @@ message ContractRate {
     Contract contract = 1;
     // The MU for one base unit of the asset: one nanoERG, one satoshi, or one smallest
     // unit of a token. It is not the MU for one whole ERG or BTC. The value is an
-    // integer. The ledger declaration of the contract can give the same rule
-    // (payment.rate.unit).
+    // integer. The protocol of the contract can give the same rule.
     Amount mu_per_unit = 2;
 }
 
@@ -1123,25 +1121,24 @@ message FaultEvidence {
     repeated Signed evidence = 3;
 }
 
-// One opinion of a ReputationProof. It has the same parts as an opinion box of a
-// reputation proof on a ledger.
+// One opinion of a ReputationProof. A reputation proof on a ledger also holds opinions:
+// its protocol (Contract.protocol) gives their form on that ledger.
 message ReputationOpinion {
-    // What kind of object the opinion is about, as R4 on the ledger. A node is the
-    // CELAUT_NODE_TYPE_NFT_ID that the celaut-gateway layer gives. The opinions are an
-    // announcement: a reader uses only the types that it knows, and keeps the others.
-    // For example, the types of a registry of objectives (objective, coverage,
-    // benchmark, result) are for the clients, and a node does not need to know them.
-    string type = 1;
-    // The object of the opinion, as R5 on the ledger. For a node, its peer_id.
+    // What kind of object the opinion is about. The type does not depend on a ledger:
+    // on a ledger, the protocol of the proof (Contract.protocol) gives the mark of each
+    // type that it knows. The opinions are an announcement: a reader uses only the types
+    // that it knows, and keeps the others. For example, the types of a registry of
+    // objectives (objective, coverage, benchmark, result) are for the clients, and a
+    // node does not need to know them.
+    Descriptor type = 1;
+    // The object of the opinion, in the form that the formal of the type gives.
     string object = 2;
     // How much of its opinion the publisher puts on the object, on the scale of the
     // reputation of the publisher. A fault report has 0.
     uint64 amount = 3;
-    // True for an opinion for the object, false for an opinion against it, as R8 on
-    // the ledger.
+    // True for an opinion for the object, false for an opinion against it.
     bool positive = 4;
-    // Free content, as R9 on the ledger. For a fault report, UTF-8 JSON with the key
-    // "reason".
+    // Free content. For a fault report, UTF-8 JSON with the key "reason".
     bytes content = 5;
     // Only in a fault report: the signed messages that prove the fault. Absent when
     // the fault rests on what only the publisher knows.
@@ -1164,9 +1161,9 @@ message ReputationProof {
 
     // The opinions.
     repeated ReputationOpinion opinions = 3;
-    // The proofs of the publisher on ledgers, as pointers: each Contract names the ledger,
-    // the script and the token of one proof, and carries the owner attestation (in its
-    // xattrs) by which the wallet that owns the proof vouches for the publisher. They are
+    // The proofs of the publisher on ledgers, as pointers: each Contract names the ledger
+    // and the protocol of one proof. Its xattrs give the proof, and the owner attestation
+    // by which the wallet that owns the proof vouches for the publisher. They are
     // pointers: the opinions of such a proof are on the ledger, not here. A reader
     // credits a pointer only when the attestation verifies for the publisher. The list
     // is empty when the publisher has no proof on a ledger.
