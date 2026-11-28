@@ -1,6 +1,6 @@
 # Settings of the start of a process
 
-How the node starts a process of the service, how it continues one on a state that it kept (after a hibernation), where the service reads the notices of the node, and the guest kernel that the instance boots.
+How the node starts a process of the service, how it continues one on a state that it kept (after a hibernation), where the service reads the notices of the node, the guest kernel that the instance boots, and the file where the node writes the ConfigurationFile of the instance.
 
 Class: `setting`.
 
@@ -15,4 +15,4 @@ and its `place`. See `../REASON.md` for the rules of all the settings.
 
 ## Notes
 
-No file yet. Until a setting is defined here, a node refuses any policy in this place.
+A node refuses a policy in this place that it does not know.

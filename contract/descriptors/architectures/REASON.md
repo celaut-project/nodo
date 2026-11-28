@@ -38,6 +38,12 @@ in the announcement, not in the match:
 - Do not write a formal for a combination of variants ("4096 or 65536"): the number
   of combinations grows with no limit.
 
+An architecture is what is the same for all the instances that a node runs on it, so
+the node announces it one time, with its resources and its benchmarks. What the node
+puts in one instance is not a part of it: the guest kernel that the instance boots, or
+the file where the node writes the ConfigurationFile of the instance. Each of these is
+a setting of `policies/container_init/`.
+
 The page size is a part of the architecture: the software sees it (`sysconf`, the
 alignment of `mmap` and of the segments of a binary). The setting `guest-kernel`
 cannot change it: a node refuses a kernel whose page size the architecture does not

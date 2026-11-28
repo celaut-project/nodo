@@ -8,9 +8,6 @@ yet. Remove this file when the code follows the proto.
 
 ## 1. Decisions that are still open
 
-- **`config-file`.** The proto removed `Container.config_declaration`, and the node
-  always writes `/__config__`. Decide if a setting of `Init` is necessary, or if the
-  path is a part of the architecture.
 - **The Ergo reputation ledger.** Its formal holds the R4 type ids of the
   configuration of the node (`src/utils/ledger_descriptors.py:184-224`). Decide if the
   ids are a part of the ledger, or values.
@@ -108,6 +105,12 @@ code, not of the contract.
   `celaut-gateway` holds them. A schema names the `.proto` files as documents
   (REASON 1.8). The lines of structure can stay only as the check of a reader that
   decides that two schemas agree (REASON 2.5).
+- **The configuration file.** The node always writes the ConfigurationFile to
+  `/__config__` (`src/virtualizers/microvm/rootfs.py:41-44`). It must write it only when
+  the service has the setting `policies/container_init/config-file`, at the path of its
+  value, and encode it in the schema of the service. The packer must write the setting
+  `config-file` with the value `/__config__` for each service that reads the
+  configuration (for example each service with `uses_gateway`).
 - **`TunnelRequest.slot`** is still a decimal text: it is not signed.
 - **The proof of work of `GenerateClient`** sends a line of pseudo-code as its formal
   (`src/gateway/client_pow.py:52`). It must send the formal of

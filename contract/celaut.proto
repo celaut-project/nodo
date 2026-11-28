@@ -555,9 +555,9 @@ message Configuration {
     optional Signed offer = 4;
 }
 
-// What the node gives to an instance when it starts it. The node writes it, serialized,
-// to the file "/__config__" in the root of the instance. The path is the same for all
-// services: a service does not declare it.
+// What the node gives to an instance when it starts it. A setting of
+// Container.Init.policies says how the node gives it. With no such setting, the node
+// does not give it.
 message ConfigurationFile {
     // The peers of one network of the service.
     message NetworkResolution {
