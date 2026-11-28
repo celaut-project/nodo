@@ -10,14 +10,6 @@ yet. Remove this file when the code follows the proto.
 
 - **The ledger tag `bitcoin` as a network with no addresses**
   (`src/manager/networks.py:149`). Decide if it is still necessary.
-- **What R9 of the box about the publisher itself holds.** The code writes the old
-  `Peer` as protobuf JSON, with its signature in it, an unsigned `Peer` if it cannot
-  sign, or the text "No IP available." (`_self_network_data`,
-  `src/reputation_system/contracts/ergo/transaction.py:234`). The new contract has only the
-  `Signed` form of a `Peer`. Decide what this box holds. A new input: the writer of a `Signed`
-  selects the entries of `Signed.Body.bibliography` (REASON 2.9), so a node can sign a
-  `Peer` with an empty bibliography for this box. An Ergo box holds at most 4096 bytes.
-  So the size of a `Signed` `Peer` with no bibliography is a part of this decision.
 - **The owner attestation signs a text that the node makes by hand**
   ("celaut-ledger-attestation:" and the peer_id; REASON 6.2). The new contract has no
   type for it. See "ledger attestation" in part 2 of `contract/descriptors/INDEX.md`.
@@ -178,6 +170,15 @@ code, not of the contract.
   configuration (for example `reputation.PUBLISH_FAULTS_ON_LEDGER`, true by default).
   When it is false, the node puts its fault reports only in its `ReputationProof`, and
   `add_fault_boxes` adds no box.
+- **The box about the node itself, and the discovery of peers on a ledger.** The code
+  publishes an opinion about the node itself with its `Peer` as JSON in R9, or the text
+  "No IP available." (`_self_network_data`,
+  `src/reputation_system/contracts/ergo/transaction.py:234`), and finds peers from these
+  boxes (`src/reputation_system/contracts/ergo/peers.py`). R9 is now the content of the
+  opinion only. The node must publish a locator (`opinion_types/celaut-node-locator`)
+  for each address of its gateway, and find peers from the locators of any publisher:
+  it connects, asks `GetPeerInfo`, and accepts the `Peer` only if its signer is the
+  object of the locator.
 - **`TunnelRequest.slot`** is still a decimal text: it is not signed.
 - **The proof of work of `GenerateClient`** sends a line of pseudo-code as its formal
   (`src/gateway/client_pow.py:52`). It must send the formal of
@@ -247,6 +248,10 @@ Each item must be done before the code of nodo follows the contract.
   as `contract.type_box` of `contracts/reputation/ergo-reputation-proof` says), then add
   the type to the line `types` of that protocol. Until then, a node does not put fault
   reports on Ergo.
+- **The token of the type `celaut-node-locator` on Ergo.** As for `celaut-node-fault`:
+  mint its type token, then add the type to the line `types` of
+  `contracts/reputation/ergo-reputation-proof`. Until then, a node does not publish
+  locators on Ergo.
 - **The encoding of R5 in reputation-systems.** The web application encodes the object
   of an opinion with `hexOrUtf8ToBytes`: the bytes of base 16 digits if the text looks
   like them, else UTF-8. So two objects can have the same R5. The protocol

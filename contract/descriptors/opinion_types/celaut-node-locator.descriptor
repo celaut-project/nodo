@@ -1,0 +1,28 @@
+tags: celaut-node-locator, locator, peer source
+
+Where a reader can get the signed Peer of a node of the celaut network. The object is
+the bytes of the public key that signs the Peer of the node (Signed.Body.signer). The
+content is one address: the ip or the host name, the port, and the path of layers, by
+their ids, from the root (the transport) to the layer of the gateway of the node.
+
+Any publisher can publish a locator of any node, for example a node that knows a relay
+or an onion address of a peer. A locator does not need trust: a reader connects, asks
+the gateway for the Peer (GetPeerInfo), and accepts it only if the signer of the Peer
+is the object. A false locator costs the reader one try. The weight of the box and the
+reputation of the publisher let a reader select which locators to try first.
+
+A positive locator says that the publisher got the signed Peer of the node at this
+address. A negative locator, with the same object and content, says that it did not.
+One box holds one address. The owner of the box can make the box again with another
+content when the address changes.
+
+=== formal
+about=where a reader can get the signed Peer of the node: positive, the publisher got it at this address; negative, the publisher did not
+class=opinion-type
+content=three lines of key=value, sorted by the bytes of the key, separated by one byte 10, with no byte 10 at the end: ip, path, port
+content.ip=the IP address or the host name, as Uri.ip gives it
+content.path=the ids of the protocols of the layers, as <type>:<digest> in lowercase base 16 text, separated by the character comma, in order: the first is a root of Uri.layers, and each next one is in Layer.above of the one before it; the last one is the layer that carries the gateway of the node
+content.port=the port, as Uri.port gives it, in base 10
+name=celaut-node-locator
+object=the bytes of Signed.Body.signer of the Peer of the node
+reader=a reader accepts a Peer that it gets at the address only if Signed.Body.signer of the Peer is the object; the locator itself is not a proof of anything
