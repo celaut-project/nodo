@@ -224,6 +224,7 @@ The folders, by use:
 | `ledgers/` | ledger | `Contract.ledger` |
 | `signatures/schemes/` | signature-scheme | `Signed.Body.scheme` |
 | `opinion_types/` | opinion-type | `ReputationOpinion.type` |
+| `fault_reasons/` | fault-reason | `FaultEvidence.reason` |
 | `schemas/` | schema | `Service.schema`, `Signed.Body.context` |
 | `environment_formats/` | format | `DescriptorKeyValue.value` of `Container.environment_variables` |
 | `proof_of_work/` | proof-of-work | `PoWRequired.descriptor` |
@@ -256,6 +257,7 @@ What the formal of each class must give:
 | `payment-protocol` | `Descriptor` | `Contract.protocol` of a payment contract | the keys of `Contract.xattrs`, and the way to pay |
 | `reputation-protocol` | `Descriptor` | `Contract.protocol` of a pointer to a reputation proof | the ledger (its id), the layout of a proof, the keys of `Contract.xattrs`, the owner attestation, and the mark of each opinion type that it knows |
 | `opinion-type` | `Descriptor` | `ReputationOpinion.type` | what the object is (`object`) and what the opinion says about it (`about`) |
+| `fault-reason` | `Descriptor` | `FaultEvidence.reason` | which signed messages show the fault (`messages`), how a reader checks them (`check`), and the account and the movement of the fault (`place`) |
 | `format` | `Descriptor` | `DescriptorKeyValue.value` (environment variables) | the form of the bytes |
 | `proof-of-work` | `Descriptor` | `PoWRequired.descriptor` | the rule of the work, and the unit of the difficulty |
 | `concept` | (none) | no place: only in another formal | what the term is, in terms of the base (rule 3.11), and its variant |

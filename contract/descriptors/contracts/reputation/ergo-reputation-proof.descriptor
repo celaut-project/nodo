@@ -19,6 +19,11 @@ The owner of the proof attests the peer that announces it: the owner signs the t
 key and the signature in its attributes owner_public_key and owner_signature. A reader
 credits the proof to the peer only if the attestation verifies.
 
+An Ergo box holds at most 4096 bytes, so a box holds only what R4 to R9 give. A fault
+report (the type celaut-node-fault) holds its content in R9, with the id of its reason:
+the full descriptor of the reason and the signed messages of the proof are only in the
+ReputationProof of the publisher, off the ledger.
+
 The ErgoTree is the compiled contract reputation_proof.es of the reputation system of
 Ergo, with the digest of the script of a type box (digital_public_good.es) in its
 placeholder.
@@ -29,7 +34,7 @@ R5=Coll[Byte]: the bytes of the object, as the opinion type gives them (Reputati
 R6=Boolean: true if the box is locked: a transaction that spends a locked box makes a box of the proof with R6 true, the same R4, R5 and R9, and at least the same amount of the proof token; the owner cannot spend a box without R6
 R7=Coll[Byte]: the propositionBytes of the owner: 0008cd followed by the 33-byte compressed public key
 R8=Boolean: true for a positive opinion
-R9=Coll[Byte]: UTF-8 content; in the box about the publisher itself, its Peer as protobuf JSON, signed if the publisher could sign it, or the text No IP available. when it announces no address
+R9=Coll[Byte]: the content of the opinion (ReputationOpinion.content), with no change; in the box about the publisher itself, its Peer as protobuf JSON, signed if the publisher could sign it, or the text No IP available. when it announces no address
 attestation.challenge=e is the digest, with the hash of type 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8, of the 33 bytes of a, then the bytes of the message, then the 33 bytes of the public key; read e as a two's complement big-endian integer
 attestation.message=the UTF-8 bytes of the text celaut-ledger-attestation: followed by the peer_id of the publisher (the signer of the ReputationProof that holds the pointer), with no hash before the signature
 attestation.public_key=a secp256k1 public key, 33 bytes, SEC compressed form, as lowercase base 16 text

@@ -24,7 +24,7 @@ algorithm that nodo uses. Another algorithm gives other ids for the same bytes.
 | [`concepts/x86-64-v1.descriptor`](concepts/x86-64-v1.descriptor) | x86-64-v1 | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:3e2c7446847b54830d81095ae3e2243a5da80c05556252bc25044a84837993b5` |
 | [`contracts/payment/bitcoin-p2wpkh.descriptor`](contracts/payment/bitcoin-p2wpkh.descriptor) | bitcoin-p2wpkh | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5495a6f5fc350871eb78b8251ca0b45addf48d385d96176911ba5da6c07cc35e` |
 | [`contracts/payment/ergo-p2pk.descriptor`](contracts/payment/ergo-p2pk.descriptor) | ergo-p2pk | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:0e8ccfee22f3d3494097be8757c5fea6e1ca299d304823e8f79c391181dd88a6` |
-| [`contracts/reputation/ergo-reputation-proof.descriptor`](contracts/reputation/ergo-reputation-proof.descriptor) | ergo-reputation-proof, reputation proof | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a01ab09e44f25beebe7752fd786e0a44b217707010b0a85cf17f4c162e83e8fd` |
+| [`contracts/reputation/ergo-reputation-proof.descriptor`](contracts/reputation/ergo-reputation-proof.descriptor) | ergo-reputation-proof, reputation proof | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:51fc36c6fd8e9c19cd4741de2447cb09ad549ee6d75cef4e975e0b0e92bd2621` |
 | [`dependency_sources/service-file.descriptor`](dependency_sources/service-file.descriptor) | service-file, on_filesystem | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b941f5b9e824d666cf2a3b50aa25139bfb8ba108796e8cde0f2b4d4a60cb6c0a` |
 | [`documents/linux-6.12-arm64-syscall-abis.descriptor`](documents/linux-6.12-arm64-syscall-abis.descriptor) | linux-6.12-arm64-syscall-abis | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:4257487cc31b94c834b2a0853520e43f14017904a93139d9794fae66aad6f13f` |
 | [`documents/linux-6.12-syscall-64-table.descriptor`](documents/linux-6.12-syscall-64-table.descriptor) | linux-6.12-syscall-64-table | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:da80dd0e7e4809297615e93a242849a073bc3b47fdcc404dd44223d0b8ecb044` |
@@ -53,6 +53,7 @@ algorithm that nodo uses. Another algorithm gives other ids for the same bytes.
 | [`networks/celaut-instances.descriptor`](networks/celaut-instances.descriptor) | celaut-instances | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a82825a2cd5e7acf69279d824ebaf835f408ecf442b39fdf35dcbda19519f3bf` |
 | [`networks/host-name.descriptor`](networks/host-name.descriptor) | host-name, domain, dns | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6236bd35a58a755b506c50942fb49c83868712c8fe5cef9472a9d391b0075590` |
 | [`networks/proof-of-work.descriptor`](networks/proof-of-work.descriptor) | proof-of-work, pow | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ac37fb1f604bd95a4fc3f6a4195188cf1053d89681b04b27050b60f6d80907ec` |
+| [`opinion_types/celaut-node-fault.descriptor`](opinion_types/celaut-node-fault.descriptor) | celaut-node-fault, fault report | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:97162f4324f756c627113d4db7ef44371379ba364fe29474553e91ce84964d34` |
 | [`opinion_types/celaut-node.descriptor`](opinion_types/celaut-node.descriptor) | celaut-node, node | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:710be1f8901153903a089729ecf990ae0e06bd0d194ac1d87b0107052b173aa0` |
 | [`opinion_types/plain-text.descriptor`](opinion_types/plain-text.descriptor) | plain-text, text | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:72a5128292bef6d9ac373c8f7c778c2816f386bd9d303ef006bad069296c863e` |
 | [`policies/api_slot/access.descriptor`](policies/api_slot/access.descriptor) | access | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5344aac7355624c44adb896f24d835327efdb5fe6b0826a14a0b570b496cd37e` |
@@ -239,6 +240,21 @@ objective.
 | `service` | New | For `Service.schema`. |
 | `peer`, `estimated-cost`, `start-receipt`, `tunnel-checkpoint`, `balance-statement`, `reputation-proof`, `client`, `observe-checkpoint` | Today each signed type has a text prefix (`celaut-price-offer:`, `celaut-execution-receipt:`, ...; `node_identity.py:63-91`) | One for each signed type, for `Signed.Body.context`. |
 | chat entry, ledger attestation | prefixes `celaut-chat-signature:`, `celaut-ledger-attestation:` | The new contract has no type for them yet. |
+
+### `fault_reasons/`
+
+The reasons that `src/reputation_system/fault_proofs.py` checks. Its docstring gives the
+messages of each one; `src/reputation_system/reasons.py` gives the meaning. Write the
+`check` from the code, so that a reader with no database gets the same answer.
+
+| Name | Today | Notes |
+| --- | --- | --- |
+| `statement-inconsistent` | `Reason.STATEMENT_INCONSISTENT`; `statement_check.verify_chain` | One statement whose chain does not hold in the page, or two statements of one account that disagree (a seq with two hashes, a head that went back). |
+| `killed-with-mu` | `Reason.KILLED_WITH_MU`; `fault_proofs.killed_with_mu` | One statement with a `stop` row that keeps MU of an orphan. |
+| `statement-contradicts-receipt` | `Reason.STATEMENT_CONTRADICTS_RECEIPT`; `receipt_statement.check` | Statements of one account and receipts of its `DescendantTunnel` that do not agree. |
+| `maintenance-overcharged` | `Reason.MAINTENANCE_OVERCHARGED` | The page with movement 1, the `start` with the quote (`detail.quote`), and the page with the charges. |
+| `instance-hibernated-unannounced` | `Reason.INSTANCE_HIBERNATED_UNANNOUNCED`; `closing_check` | The same messages as `maintenance-overcharged`. |
+| `instance-stopped-unannounced` | `Reason.INSTANCE_STOPPED_UNANNOUNCED`; `closing_check` | The same messages as `maintenance-overcharged`. |
 
 ### `proof_of_work/`
 

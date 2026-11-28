@@ -1,0 +1,29 @@
+tags: celaut-node-fault, fault report
+
+A fault report about a node of the celaut network: the node did a thing that its own
+signed messages show to be wrong (for example two balance statements of one account
+that do not agree), or a thing that the publisher states with no proof.
+
+The object is the bytes of the public key that signs the Peer of the accused node
+(Signed.Body.signer). The amount is always 1: it is not a weight, and a reader does not
+use it. The opinion is always against the node (positive is false).
+
+The content is four lines of key=value, sorted by the key: account_ref (the account
+where the fault shows), evidence (the id of the proof, or empty), reason (the id of the
+descriptor of the reason) and seq (the movement where the fault shows). Off a ledger,
+the opinion also holds FaultEvidence, with the full descriptor of the reason and the
+signed messages of the proof. On a ledger, the box holds the content only.
+
+=== formal
+about=a fault of the accused node: its own signed messages show it, or the publisher states it with no proof
+amount=1; it is not a weight, and a reader does not use it
+class=opinion-type
+content=four lines of key=value, sorted by the bytes of the key, separated by one byte 10, with no byte 10 at the end: account_ref, evidence, reason, seq
+content.account_ref=the account where the fault shows (BalanceStatement.account_ref), as <type>:<value>, each as lowercase base 16 text
+content.evidence=the id of the proof, as <type>:<digest> in lowercase base 16 text, or empty when FaultEvidence.evidence is empty; the digest is of the bytes of each Signed of FaultEvidence.evidence, in their order: for each one, the length of body as 8 bytes big-endian, body, the length of signature as 8 bytes big-endian, signature; the type names the hash
+content.reason=the id of the formal of FaultEvidence.reason, as <type>:<digest> in lowercase base 16 text
+content.seq=the seq of the movement where the fault shows, in base 10
+evidence=off a ledger, the opinion holds FaultEvidence; its reason is the full descriptor whose id is content.reason, and its evidence is the signed messages of the proof, or none; a reader refuses an opinion whose reason has another id, or whose evidence has another id than content.evidence
+name=celaut-node-fault
+object=the bytes of Signed.Body.signer of the Peer of the accused node
+positive=false

@@ -1106,18 +1106,19 @@ message TunnelCheckpoint {
     Amount mu_charged = 9;
 }
 
-// Signed messages of one node that show a fault of that node. A receiver checks them
-// with the public key of that node only, and does not trust the node that sends them.
+// The reason of a fault report, and the signed messages of the accused node that show
+// the fault. The accused node is the object of the opinion. A receiver checks the
+// messages with the public key of that node only, and does not trust the node that
+// sends them.
 message FaultEvidence {
-    // The reason of the fault, as the reasons of the reputation events.
-    string reason = 1;
-    // The peer_id of the node that the evidence accuses. That node signed each message
-    // of the evidence.
-    string accused = 2;
-    // Messages that the accused node signed, each as that node sent it: pages of balance
-    // statements in the order of their seqs, execution receipts, offers. The definition
-    // of each reason gives which messages it needs. A receiver reads the type of each
-    // message in its Signed.Body.context.
+    // The reason of the fault. Its formal gives which signed messages show the fault, and
+    // how a reader checks them.
+    Descriptor reason = 1;
+    // Messages that the accused node signed, each as that node sent it: for example
+    // pages of balance statements in the order of their seqs, execution receipts,
+    // offers. The formal of the reason gives which messages it needs. A receiver reads
+    // the type of each message in its Signed.Body.context. Empty when the publisher
+    // gives no proof: then a reader has only the word of the publisher.
     repeated Signed evidence = 3;
 }
 
@@ -1135,14 +1136,14 @@ message ReputationOpinion {
     // objects are the same only if their bytes are equal.
     bytes object = 2;
     // How much of its opinion the publisher puts on the object, on the scale of the
-    // reputation of the publisher. A fault report has 0.
+    // reputation of the publisher. The formal of the type can give another meaning.
     uint64 amount = 3;
     // True for an opinion for the object, false for an opinion against it.
     bool positive = 4;
-    // Free content. For a fault report, UTF-8 JSON with the key "reason".
+    // Content of the opinion. The formal of the type gives its form.
     bytes content = 5;
-    // Only in a fault report: the signed messages that prove the fault. Absent when
-    // the fault rests on what only the publisher knows.
+    // The reason and the proof of a fault report. The formal of the type says when it
+    // is present. Absent in an opinion of another type.
     FaultEvidence evidence = 6;
 }
 

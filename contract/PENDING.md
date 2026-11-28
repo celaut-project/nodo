@@ -10,11 +10,6 @@ yet. Remove this file when the code follows the proto.
 
 - **The ledger tag `bitcoin` as a network with no addresses**
   (`src/manager/networks.py:149`). Decide if it is still necessary.
-- **Fault reports on a ledger.** On the chain, a fault is a box of 1 token with R8 false
-  (`add_fault_boxes`, `src/reputation_system/contracts/ergo/transaction.py:169-191`).
-  Off the chain, `ReputationOpinion.amount` of a fault is 0, and `evidence` has no part
-  on the ledger. The protocol does not say how a fault is on the ledger. Decide if the
-  protocol gives it.
 - **What R9 of the box about the publisher itself holds.** The code writes the old
   `Peer` as protobuf JSON, with its signature in it, an unsigned `Peer` if it cannot
   sign, or the text "No IP available." (`_self_network_data`,
@@ -152,6 +147,20 @@ code, not of the contract.
   `src/reputation_system/proof_attestation.py`) accepts a public key in upper case and
   with spaces at its ends (`.strip().lower()`). It must accept only the lowercase base 16
   text that the protocol gives.
+- **Fault reports.** The code writes a fault as an opinion of the type `celaut-node`
+  with amount 0, a JSON content (`{"reason", "account_ref", "seq"}`) and, only when it
+  has a proof, a `FaultEvidence` with a text reason and the `accused`
+  (`src/reputation_system/offchain_proof.py:295-330`). On Ergo it writes a box of 1
+  token with the reason and the digest of the evidence in R9
+  (`add_fault_boxes`, `src/reputation_system/contracts/ergo/transaction.py:169-191`). It
+  must follow `opinion_types/celaut-node-fault`: the type `celaut-node-fault`, amount
+  1, the content as four lines of key=value, a `FaultEvidence` in each fault with the
+  full descriptor of the reason (`fault_reasons/`), and R9 equal to the content. The
+  reasons become descriptors (`src/reputation_system/reasons.py`, `fault_proofs.py`).
+- **A setting of the node to publish faults on a ledger.** Add a key of the
+  configuration (for example `reputation.PUBLISH_FAULTS_ON_LEDGER`, true by default).
+  When it is false, the node puts its fault reports only in its `ReputationProof`, and
+  `add_fault_boxes` adds no box.
 - **`TunnelRequest.slot`** is still a decimal text: it is not signed.
 - **The proof of work of `GenerateClient`** sends a line of pseudo-code as its formal
   (`src/gateway/client_pow.py:52`). It must send the formal of
@@ -216,6 +225,11 @@ Each item must be done before the code of nodo follows the contract.
 
   Then the copies are equal again (the copy here ends with a newline), and nodo can
   require the new version of bee-rpc-over-grpc-py (`bash/requirements.txt`).
+- **The token of the type `celaut-node-fault` on Ergo.** A fault report on Ergo needs a
+  type token of its own, as `celaut-node` and `plain-text` have. Mint it (a type box,
+  as `contract.type_box` of `contracts/reputation/ergo-reputation-proof` says), then add
+  the type to the line `types` of that protocol. Until then, a node does not put fault
+  reports on Ergo.
 - **The encoding of R5 in reputation-systems.** The web application encodes the object
   of an opinion with `hexOrUtf8ToBytes`: the bytes of base 16 digits if the text looks
   like them, else UTF-8. So two objects can have the same R5. The protocol
