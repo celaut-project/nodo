@@ -1,11 +1,13 @@
 tags: celaut-node, node
 
 An opinion about a node of the celaut network: how the node does what it announces.
-The object is the peer_id of the node. A positive opinion says that the node did what
+The object is the bytes of the public key that signs the Peer of the node
+(Signed.Body.signer). The peer_id, the base 16 text of these bytes, is only for a
+person. A positive opinion says that the node did what
 it announced; a negative opinion, or a fault report, says that it did not.
 
 === formal
 about=how the node does what its Peer announces
 class=opinion-type
 name=celaut-node
-object=the peer_id of the node: the lowercase base 16 text of Signed.Body.signer of its Peer
+object=the bytes of Signed.Body.signer of the Peer of the node

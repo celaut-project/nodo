@@ -1131,8 +1131,9 @@ message ReputationOpinion {
     // objectives (objective, coverage, benchmark, result) are for the clients, and a
     // node does not need to know them.
     Descriptor type = 1;
-    // The object of the opinion, in the form that the formal of the type gives.
-    string object = 2;
+    // The object of the opinion, as the bytes that the formal of the type gives. Two
+    // objects are the same only if their bytes are equal.
+    bytes object = 2;
     // How much of its opinion the publisher puts on the object, on the scale of the
     // reputation of the publisher. A fault report has 0.
     uint64 amount = 3;

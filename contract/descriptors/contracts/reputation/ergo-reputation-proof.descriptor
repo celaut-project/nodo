@@ -25,7 +25,7 @@ placeholder.
 
 === formal
 R4=Coll[Byte]: the 32 bytes of the token id that types gives for the opinion type
-R5=Coll[Byte]: the object of the opinion; if the object is not empty, has only the characters 0-9, a-f and A-F, and has an even number of them, R5 holds the bytes that each pair of digits gives, in order; else the UTF-8 bytes of the object; a reader encodes an object in the same way to find its boxes; if R5 is the proof token id, the box is a reserve box and not an opinion
+R5=Coll[Byte]: the bytes of the object, as the opinion type gives them (ReputationOpinion.object), with no change; a reader finds the boxes of an object by these bytes; if R5 is the proof token id, the box is a reserve box and not an opinion
 R6=Boolean: true if the box is locked: a transaction that spends a locked box makes a box of the proof with R6 true, the same R4, R5 and R9, and at least the same amount of the proof token; the owner cannot spend a box without R6
 R7=Coll[Byte]: the propositionBytes of the owner: 0008cd followed by the 33-byte compressed public key
 R8=Boolean: true for a positive opinion
@@ -42,7 +42,7 @@ contract.spend=a box of the proof is a box with the ErgoTree of contract.ergo_tr
 contract.type_box=the type box of a token of the line types: a box whose first token is that token, with the ErgoTree whose id is 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ceea52651b6b206381ea28a2e59f775367cef567c0c2f089dc7e09356b64ef61; as a data input, its creation height is less than the height of the block of the transaction
 ledger=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:003ec055b8a277e480cb04389b4a5c54eb7bf4e4596ce89959515d1707d98b7f
 name=ergo-reputation-proof
-types=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:28f438b78318c8b8f9f9b2ca603b9fdcc6b45dfca526e7d45a484098df2fcce9 8299d98e15ebee7fa39ad716de7c8bb191790a1bf4b7c3f91af35a0e36187706,0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e3c92ba3d4b7d7f4cb273bf162c7bc3b0904d530e4f3a2570c2801b4564630bb 64060577c3393e0e3cf8938ec8e6a2002ded27ece17750aa5add7d5c3e1227ba
+types=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:72a5128292bef6d9ac373c8f7c778c2816f386bd9d303ef006bad069296c863e 8299d98e15ebee7fa39ad716de7c8bb191790a1bf4b7c3f91af35a0e36187706,0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:710be1f8901153903a089729ecf990ae0e06bd0d194ac1d87b0107052b173aa0 64060577c3393e0e3cf8938ec8e6a2002ded27ece17750aa5add7d5c3e1227ba
 types.item=the id of an opinion type, one space, then the id of the token that marks the type in R4, as lowercase base 16 text; the items are sorted by their bytes
 xattr.owner_public_key=attestation.public_key, as UTF-8 text
 xattr.owner_signature=attestation.signature, as UTF-8 text

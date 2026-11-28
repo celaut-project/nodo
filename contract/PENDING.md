@@ -10,13 +10,6 @@ yet. Remove this file when the code follows the proto.
 
 - **The ledger tag `bitcoin` as a network with no addresses**
   (`src/manager/networks.py:149`). Decide if it is still necessary.
-- **How to read R5 back as `ReputationOpinion.object`** (protocol
-  `contracts/reputation/ergo-reputation-proof`; the code writes R5 in `_id_bytes`,
-  `src/reputation_system/contracts/ergo/transaction.py:61-70`). The protocol gives only
-  how to write R5 and how to find the boxes of an object. From R5 alone, a reader cannot
-  know the case of the digits, and cannot tell a text of base 16 digits of the type
-  `plain-text` from bytes. Decide if each type gives its encoding in R5, or if R5 is
-  always UTF-8.
 - **Fault reports on a ledger.** On the chain, a fault is a box of 1 token with R8 false
   (`add_fault_boxes`, `src/reputation_system/contracts/ergo/transaction.py:169-191`).
   Off the chain, `ReputationOpinion.amount` of a fault is 0, and `evidence` has no part
@@ -144,9 +137,17 @@ code, not of the contract.
   keys go away. The reader of a pointer (`proof_validation.explain_contract_ledger`)
   compares the ledger with the old formal: it must compare the ledger with
   `ergo-mainnet` and the protocol with the file.
-- **`_looks_like_hex`** (`src/reputation_system/contracts/ergo/transaction.py:50-58`)
-  accepts ASCII whitespace, because `bytes.fromhex` skips it. It must accept only base 16
-  digits, as R5 of the protocol `ergo-reputation-proof` says.
+- **R5 and the object of an opinion.** The code writes R5 with `_id_bytes`
+  (`src/reputation_system/contracts/ergo/transaction.py:50-70`): the bytes of base 16
+  digits if the object looks like them, else UTF-8. Two objects can then give the same
+  R5 ("ab" and "6162"). R5 must hold the bytes of the object, as the opinion type gives
+  them, with no change: remove `_looks_like_hex` and `_id_bytes`, make
+  `ReputationOpinion.object` bytes, and compare bytes when the code reads R5
+  (`opinions.py`, `peers.py`, `proof_validation.py`, `utils.py`). The boxes of
+  `celaut-node` on the chain already hold the raw bytes, so they do not change. A
+  `plain-text` box whose text looked like base 16 digits reads as other text. The web
+  application of reputation-systems uses the same rule (`hexOrUtf8ToBytes`): send it a
+  pull request.
 - **The reader of the owner attestation** (`attested_proof_owner`,
   `src/reputation_system/proof_attestation.py`) accepts a public key in upper case and
   with spaces at its ends (`.strip().lower()`). It must accept only the lowercase base 16

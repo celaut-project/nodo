@@ -1,7 +1,7 @@
 # Opinion types
 
 What the object of an opinion is: the kind of thing that an opinion of a reputation
-proof is about, and how the object is written. A type does not depend on a ledger:
+proof is about, and the bytes that are the object. A type does not depend on a ledger:
 the same type is valid in an opinion that a node signs (`ReputationProof`) and in an
 opinion box on any ledger. The protocol of each ledger gives the mark of the type on
 that ledger (`../contracts/reputation/`).
@@ -21,5 +21,7 @@ None: a type is a `Descriptor`. Two types are one only if their formals are equa
 
 ## The formal must give
 
-- `object`: what `ReputationOpinion.object` holds for this type, and its form.
+- `object`: the bytes that `ReputationOpinion.object` holds for this type. The object
+  is always bytes, so that one object has one form, on a ledger and off it. A text
+  form of the object (for example base 16 digits) is only for a person.
 - `about`: what the opinion says about the object.
