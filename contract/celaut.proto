@@ -25,9 +25,6 @@ import "buffer.proto";
 // names no descriptor. The id of a descriptor is the digest of its formal, with the
 // algorithm of the type of the id. The tags and the prose are not a part of the id.
 message Descriptor {
-    reserved 4;
-    reserved "uses";
-
     // Names, for a reader.
     repeated string tags = 1;
     // The text, for an implementer.
