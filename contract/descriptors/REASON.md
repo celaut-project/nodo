@@ -191,6 +191,29 @@ license notice: who holds the copyright, and the license, as the document gives 
 The contract does not decide if a party can keep or send a document: each node and each
 operator decides it from the notice.
 
+**Rule 3.14. A formal does not define a thing by its own name.** A formal that says
+`chain=bitcoin` in the descriptor `bitcoin-mainnet`, or `spec=RFC9113` with no document,
+names the thing: it does not define it. A reader that does not know the name learns
+nothing, and two things with two names but the same definition have two formals for
+nothing. Each name in a formal must resolve to what the thing is (rule 3.11):
+
+- a value that identifies it with no name (for example the hash of the first block of a
+  chain, or a number with a unit);
+- the id of a document or of a concept that defines it (for example the rules of
+  consensus of a chain, written as a concept, or the specification of a protocol);
+- the facts, written in the formal.
+
+The name of the thing stays in the tags and in the prose, for a person. A name that is
+the only content of a line (`name=`, `network=mainnet`) is not a definition. The test:
+**remove every tag, the name and the prose. Does the formal still say what the thing
+is?** If not, it is not complete.
+
+A document that explains a thing (for example a paper) is not always its definition. The
+definition is what an implementation must do to agree with the others: the rules that a
+node checks, written as facts (for example the layout of a block, the rule of the work,
+the rule of the adjustment of the difficulty). Write these rules as concepts, and name the
+paper as a document only for the reasons.
+
 ## 4. The classes and the folders
 
 The class says in which places of the contract the descriptor is valid. The contract
@@ -362,6 +385,7 @@ Do these steps for each new descriptor:
 - A hash algorithm named by a name, not by the digest of the empty input.
 - A term that is not a word of ASD-STE100, a name of `celaut.proto`, a number with a
   unit of the base, or an id (rule 3.11).
+- A formal that defines a thing by its own name (rule 3.14).
 - A formal that only nodo can read: its meaning is in the code, not in the text.
 - A term that names a thing of our world (a brand, a product, a program, "the
   behavior of Linux") with no document in the bibliography that defines it (rule 3.11).
