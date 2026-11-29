@@ -15,4 +15,4 @@ and its `place`. See `../REASON.md` for the rules of all the settings.
 
 ## Notes
 
-A node refuses a service that has `wake=on_tunnel` or `tunnel_auth=address` on a slot with `access=direct`. How the tunnel uses them is in `docs/TUNNELING.md`. The files here came before `../../REASON.md` (rule 6.4).
+A node refuses a service that has `wake=on_tunnel` or `tunnel_auth=address` on a slot with `access=direct`. How the tunnel uses them is in `docs/TUNNELING.md`.

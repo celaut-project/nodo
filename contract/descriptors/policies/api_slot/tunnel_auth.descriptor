@@ -5,7 +5,8 @@ or address. The default is token. With address, the caller gives the address of 
 instance that it knows, with no token.
 
 === formal
+class=setting
 default=token
+name=tunnel_auth
 place=api.slot
-setting=tunnel_auth
 values=address,token

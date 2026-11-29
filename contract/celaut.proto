@@ -80,26 +80,18 @@ message DescriptorKeyValue {
     Descriptor value = 2;
 }
 
-// A payment contract or a reputation proof on a ledger. The ledger gives the chain and
-// its rules. The protocol gives the kind of contract on that ledger. The xattrs give the
-// values of this contract.
+// A payment contract on a ledger. The ledger gives the chain and its rules. The protocol
+// gives the kind of contract on that ledger. The xattrs give the values of this contract.
 //
 // The formal field of the protocol defines the keys of xattrs of the contract: what
-// they mean, how they are encoded and which of them are required. The keys of a
-// reputation proof include the owner attestation: the key that published the proof, and
-// its signature on a text that contains the id of the peer that announces the proof. The
-// attestation proves only that the owner of the key accepts this peer as the holder of
-// the proof. If the attestation is missing or does not verify, the reader does not
-// credit the proof to the peer.
+// they mean, how they are encoded and which of them are required.
 message Contract {
     // The ledger of the contract. Its formal gives the network, the units and the rules.
     Descriptor ledger = 1;
     // The kind of contract on the ledger. A ledger can have more than one kind of
-    // contract. Its formal defines the keys of xattrs. For a payment contract, it also
-    // defines the way to pay. For a reputation proof, it also defines the layout of the
-    // proof on the ledger and the mark of each opinion type. A node that does not know
-    // the formal does not use the contract: it does not pay to it, and it does not
-    // credit the proof. A contract has a protocol with a formal that is not empty.
+    // contract. Its formal defines the keys of xattrs and the way to pay. A node that
+    // does not know the formal does not use the contract: it does not pay to it. A
+    // contract has a protocol with a formal that is not empty.
     Descriptor protocol = 2;
     // The values of this contract. The formal field of the protocol defines the keys.
     repeated BytesKeyValue xattrs = 3;
@@ -1166,13 +1158,13 @@ message ReputationOpinion {
 
 // The opinions of a node, signed with its identity key (Signed). The signer is the
 // publisher, and its peer_id is the id of the proof. It is the off-chain form of a
-// reputation proof on a ledger, and it holds the pointers to the proofs of the node on
-// ledgers (ledger_proofs). A receiver keeps only the newest proof of each publisher.
+// reputation proof on a ledger. Nothing joins it to a proof on a ledger: on a ledger, the
+// owner of a proof is a key of that ledger, and a reader weighs each proof by what the
+// ledger shows. A receiver keeps only the newest proof of each publisher.
 //
 // The bibliography of the proof is the bibliography of the Signed.Body that holds it.
-// It can hold the descriptors that the formals of the reasons, of the opinion types, and
-// of the ledger and the protocol of each pointer name. A proof on a ledger has no
-// bibliography: its protocol gives the ids that it holds.
+// It can hold the descriptors that the formals of the reasons and of the opinion types
+// name.
 message ReputationProof {
     // When the publisher signed, in unix seconds. A receiver refuses a proof that is
     // not newer than the last proof that it accepted from the same publisher.
@@ -1185,15 +1177,9 @@ message ReputationProof {
 
     // The opinions.
     repeated ReputationOpinion opinions = 3;
-    // The proofs of the publisher on ledgers, as pointers: each Contract names the ledger
-    // and the protocol of one proof. Its xattrs give the proof, and the owner attestation
-    // by which the wallet that owns the proof vouches for the publisher. They are
-    // pointers: the opinions of such a proof are on the ledger, not here. A reader
-    // credits a pointer only when the attestation verifies for the publisher. The list
-    // is empty when the publisher has no proof on a ledger. The bibliography of the
-    // Signed that holds the proof can hold the descriptors that the formals of the ledger
-    // and of the protocol of each pointer name.
-    repeated Contract ledger_proofs = 4;
+
+    reserved 4;
+    reserved "ledger_proofs";
 }
 
 // The answer of StartService.

@@ -17,5 +17,5 @@ magic=the 4 bytes 1, 0, 2, 4 (the main network of Ergo)
 message=the 4 bytes of magic, then 1 byte of code, then the length of the data as a 4-byte signed integer, big-endian, 0 or more; if the length is more than 0: 4 bytes of checksum, then the data
 name=ergo-p2p
 selected_by=the port of the address
-transport=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:db518cc9d8ba091449934c4a67fa56ae72c2823720e25355c092e25b823694ce
+transport=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:3ee99c503b60af9e85f276d68c848178873f669c4d31d6fffba69dbe76b3b8d8
 use=a node does not read the codes or the data: it only lets an instance connect to the address

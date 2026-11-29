@@ -8,8 +8,8 @@ Class: `ledger`.
 
 ## Places
 
-`Contract.ledger` of a payment contract or of a pointer to a reputation proof
-(`ReputationProof.ledger_proofs`).
+`Contract.ledger` of a payment contract. A reputation protocol also names its ledger by
+its id (`../contracts/reputation/`).
 
 ## Value
 

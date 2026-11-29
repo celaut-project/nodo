@@ -21,4 +21,3 @@ Class: `payment-protocol`.
   payer (`payment.min_confirmations`, `payment.too_early`). Nodes do not compare these
   lines, and they are not in the identity of the protocol. The files here are the
   identity, without them.
-- The files here came before `../../REASON.md` (rule 6.4).

@@ -6,29 +6,6 @@ import unittest
 from src.utils import descriptor_file as df
 
 ROOT = df.ROOT
-# REASON rule 6.4: these files came before the rules of the formal. Their bytes are on
-# the wire, so they have no class= and no name= line until the code follows the contract.
-LEGACY = {
-    "contracts/payment/bitcoin-p2wpkh.descriptor",
-    "contracts/payment/ergo-p2pk.descriptor",
-    "policies/api_slot/access.descriptor",
-    "policies/api_slot/tunnel_auth.descriptor",
-    "policies/api_slot/wake.descriptor",
-    "policies/filesystem_entry/share.descriptor",
-    "policies/filesystem_root/entry_metadata.descriptor",
-    "policies/filesystem_root/read_mode.descriptor",
-    # The formals that the code builds today (#693): the files copy their bytes.
-    "ledgers/bitcoin-mainnet.descriptor",
-    "ledgers/ergo-mainnet.descriptor",
-    "protocols/address/bee-rpc.descriptor",
-    "protocols/address/celaut-gateway.descriptor",
-    "protocols/address/grpc.descriptor",
-    "protocols/address/http2.descriptor",
-    "protocols/address/tcp.descriptor",
-    "protocols/address/tls.descriptor",
-    "protocols/address/tor-onion-v3.descriptor",
-    "signatures/schemes/ed25519.descriptor",
-}
 # The formals that do not pass the test of the probe yet (contract/PENDING.md, section 2),
 # so no bibliography can hold what they name: the benchmarks name a container image by its
 # digest, and no file holds the bytes of the image. The reputation protocol on Ergo names
@@ -106,7 +83,7 @@ class FormalRulesTests(unittest.TestCase):
 
     def test_a_new_file_has_its_class_and_its_name(self):
         for rel in df.files():
-            if rel in LEGACY or df.is_document(rel):
+            if df.is_document(rel):
                 continue
             with self.subTest(rel):
                 pairs = dict(
@@ -114,9 +91,6 @@ class FormalRulesTests(unittest.TestCase):
                 )
                 self.assertEqual(pairs.get("class"), df.folder_class(os.path.dirname(rel)))
                 self.assertEqual(os.path.basename(rel), f"{pairs.get('name')}{df.SUFFIX}")
-
-    def test_the_legacy_files_exist(self):
-        self.assertLessEqual(LEGACY, set(df.files()))
 
     def test_each_folder_gives_a_known_class_or_is_a_group(self):
         classes = set(re.findall(r"^\| `([a-z-]+)` \|", open(

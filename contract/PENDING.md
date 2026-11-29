@@ -10,9 +10,6 @@ yet. Remove this file when the code follows the proto.
 
 - **The ledger tag `bitcoin` as a network with no addresses**
   (`src/manager/networks.py:149`). Decide if it is still necessary.
-- **The owner attestation signs a text that the node makes by hand**
-  ("celaut-ledger-attestation:" and the peer_id; REASON 6.2). The new contract has no
-  type for it. See "ledger attestation" in part 2 of `contract/descriptors/INDEX.md`.
 
 - **How the reader of the test of the probe reads a document** (REASON 2.9, rule 3.13 of
   `contract/descriptors/REASON.md`). The reader finds the document in the bibliography
@@ -74,11 +71,15 @@ code, not of the contract.
   `src/utils/policies.py`. The architectures, the resources, the benchmarks, the
   rates, the terms, the networks and the facts are tags, keys of `service.json` or
   keys of the configuration.
-- **The legacy descriptor files** (the `LEGACY` set of
-  `tests/test_descriptor_files.py`: settings, payment protocols, layers of an address,
-  ledgers, the signature scheme) need the lines `class=` and `name=`. Their bytes are
-  on the wire today, so this change goes with the code. The code must then read the
-  tags and the prose from the files (for example `policies.make`), not make them.
+- **The code holds the bytes of descriptors.** `src/utils/policies.py`,
+  `src/utils/ledger_descriptors.py`, `src/identity/transport_stack.py` (the layers and
+  the gateway), `src/identity/node_identity.py` (the signature scheme) and
+  `src/utils/shared_filesystems.py` build the formals, the tags and the prose of the
+  settings, the payment protocols, the ledgers, the layers and the signature scheme
+  from constants. The files of `contract/descriptors/` are the contract: the code must
+  read them (for example `policies.make`) and hold no copy. The files differ from the
+  old bytes: each has `class=` and `name=`, the layers hold no `schema.*` lines, and
+  the layer `celaut-gateway` has no file yet (part 2 of `INDEX.md`).
 - **`scarcity_max_multiplier` is sent in `Peer.rates`.** It is a promise, not a
   price.
 - **The announced rates are truncated.** The configuration is in MU for each hour,
@@ -134,13 +135,17 @@ code, not of the contract.
 - **Reputation proofs.** The code builds the Ergo reputation ledger as the network plus
   the layout of a proof plus the two type token ids of its configuration
   (`src/utils/ledger_descriptors.py:184-249`, keys `ledgers.ergo.reputation.*_TYPE_NFT_ID`).
-  The pointer of a proof must carry the ledger `ergo-mainnet` (the network only) and the
-  protocol `contracts/reputation/ergo-reputation-proof`, which gives the token id of each
-  opinion type. `ReputationOpinion.type` is a `Descriptor` of `opinion_types/`, not a
-  token id: the code maps it to R4 with the protocol, and back. The two configuration
-  keys go away. The reader of a pointer (`proof_validation.explain_contract_ledger`)
-  compares the ledger with the old formal: it must compare the ledger with
-  `ergo-mainnet` and the protocol with the file.
+  It must use the protocol `contracts/reputation/ergo-reputation-proof`, which gives the
+  layout and the token id of each opinion type. `ReputationOpinion.type` is a
+  `Descriptor` of `opinion_types/`, not a token id: the code maps it to R4 with the
+  protocol, and back. The two configuration keys go away.
+- **No owner attestation and no `ledger_proofs`** (REASON 6.8). Remove the owner
+  attestation and the pointers to proofs on ledgers: `ReputationProof.ledger_proofs`
+  (`src/reputation_system/offchain_proof.py`), `src/reputation_system/proof_attestation.py`,
+  `attestation_payload` (`src/identity/node_identity.py`), the xattrs `owner_public_key`
+  and `owner_signature` (`src/utils/contract_xattrs.py`), `manager.validate_reputation_proof`,
+  `proof_validation.explain_contract_ledger`, the command `verify_reputation`, and the
+  text of `docs/CONCEPTS.md` and `docs/ERGO.md` about them.
 - **R5 and the object of an opinion.** The code writes R5 with `_id_bytes`
   (`src/reputation_system/contracts/ergo/transaction.py:50-70`): the bytes of base 16
   digits if the object looks like them, else UTF-8. Two objects can then give the same
@@ -152,10 +157,6 @@ code, not of the contract.
   `plain-text` box whose text looked like base 16 digits reads as other text. The web
   application of reputation-systems uses the same rule (`hexOrUtf8ToBytes`): see
   section 7.
-- **The reader of the owner attestation** (`attested_proof_owner`,
-  `src/reputation_system/proof_attestation.py`) accepts a public key in upper case and
-  with spaces at its ends (`.strip().lower()`). It must accept only the lowercase base 16
-  text that the protocol gives.
 - **Fault reports.** The code writes a fault as an opinion of the type `celaut-node`
   with amount 0, a JSON content (`{"reason", "account_ref", "seq"}`) and, only when it
   has a proof, a `FaultEvidence` with a text reason and the `accused`
@@ -184,9 +185,10 @@ code, not of the contract.
   (`src/gateway/client_pow.py:52`). It must send the formal of
   `proof_of_work/blake2b-trailing-zeros.descriptor`.
 - **A network share** names its network by its tag, and its id is sha256 over the tag
-  (`src/utils/shared_filesystems.py:397-433`). The code follows `share-v2` (second part
-  of `INDEX.md`): the position of the network in `Service.network`, and an id over
-  the bytes of the domain, with the hash that the formal names by its type.
+  (`src/utils/shared_filesystems.py:397-433`). The code must follow
+  `policies/filesystem_entry/share`: the key `network` is the position of the network
+  in `Service.network`, and the id is a SHA-256 over the bytes of the domain, as the
+  formal says (key `share_id.network`).
 - **The packer writes the setting `notice` by default** (`src/utils/notice.py:120`).
   It must write it only when the author asks for it: a setting fails closed, and a
   service works with no notice.
@@ -215,8 +217,7 @@ The contract is complete before nodo implements all of it (REASON 1.7).
 4. Terms: pricing, schedule, receipts, balance movements.
 5. Resources: cgroups and the virtual machine from the formals.
 6. Placement: availability, benchmarks, devices.
-7. CLI, TUI, docs, `compat.json`, and the `class=` and `name=` lines of the legacy
-   descriptor files.
+7. CLI, TUI, docs and `compat.json`.
 
 ## 6. Work on the `.proto` files before the freeze
 

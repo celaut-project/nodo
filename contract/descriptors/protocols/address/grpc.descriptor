@@ -10,11 +10,13 @@ A status that is not OK tells that the server refused the call or that the call 
 
 === formal
 call=bidirectional-stream
+class=layer
 content_type=application/grpc
 error=status-not-ok
 error_details=human-readable
 message=buffer.Buffer
 message_encoding=identity
 metadata=none
+name=grpc
 path=/<package>.<service>/<method>
 spec=grpc/PROTOCOL-HTTP2

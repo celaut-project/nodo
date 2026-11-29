@@ -8,7 +8,8 @@ node, so for it the value tunnel is a declaration for the callers. A node refuse
 service that has wake=on_tunnel or tunnel_auth=address on a slot with access=direct.
 
 === formal
+class=setting
 default=any
+name=access
 place=api.slot
-setting=access
 values=any,direct,tunnel

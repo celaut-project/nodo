@@ -4,9 +4,11 @@ EdDSA over edwards25519, as specified in RFC 8032 (PureEdDSA, no context, no pre
 
 === formal
 algorithm=eddsa
+class=signature-scheme
 context=none
 curve=edwards25519
 message=as-given
+name=ed25519
 prehash=none
 private_key_bytes=32
 public_key_bytes=32

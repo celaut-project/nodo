@@ -15,4 +15,4 @@ and its `place`. See `../REASON.md` for the rules of all the settings.
 
 ## Notes
 
-The rules of a share are in `docs/SHARED_FILESYSTEMS.md`. The file here came before `../../REASON.md` (rule 6.4).
+The rules of a share are in `docs/SHARED_FILESYSTEMS.md`.

@@ -223,7 +223,7 @@ The folders, by use:
 | `protocols/address/` | layer | `Layer.protocol`, `Service.Network.protocol_stack` |
 | `protocols/node_gateway/` | layer | `Container.node_protocol_stack` |
 | `contracts/payment/` | payment-protocol | `Contract.protocol` of a payment contract |
-| `contracts/reputation/` | reputation-protocol | `Contract.protocol` of a pointer to a reputation proof (`ReputationProof.ledger_proofs`) |
+| `contracts/reputation/` | reputation-protocol | no place: the nodes that write and read reputation proofs on one ledger use it |
 | `ledgers/` | ledger | `Contract.ledger` |
 | `signatures/schemes/` | signature-scheme | `Signed.Body.scheme` |
 | `opinion_types/` | opinion-type | `ReputationOpinion.type` |
@@ -258,7 +258,7 @@ What the formal of each class must give:
 | `signature-scheme` | `Descriptor` | `Signed.Body.scheme` | the algorithm, the key form and the signature form |
 | `ledger` | `Descriptor` | `Contract.ledger` | the network and its units, and nothing about a use of it |
 | `payment-protocol` | `Descriptor` | `Contract.protocol` of a payment contract | the keys of `Contract.xattrs`, and the way to pay |
-| `reputation-protocol` | `Descriptor` | `Contract.protocol` of a pointer to a reputation proof | the ledger (its id), the layout of a proof, the keys of `Contract.xattrs`, the owner attestation, and the mark of each opinion type that it knows |
+| `reputation-protocol` | (none) | no place: the nodes that write and read proofs on its ledger | the ledger (its id), the layout of a proof, and the mark of each opinion type that it knows |
 | `opinion-type` | `Descriptor` | `ReputationOpinion.type` | what the object is (`object`) and what the opinion says about it (`about`) |
 | `fault-reason` | `Descriptor` | `FaultEvidence.reason` | which signed messages show the fault (`messages`), how a reader checks them (`check`), and the account and the movement of the fault (`place`) |
 | `format` | `Descriptor` | `DescriptorKeyValue.value` (environment variables) | the form of the bytes |
@@ -328,17 +328,8 @@ current, and that each id in a formal is the digest of a formal of
 `contract/descriptors/`, so that a bibliography can hold it and a service that uses it
 can be self-contained (REASON 2.9). It also checks that the bibliography that nodo
 builds for a set of formals holds each descriptor one time, in the order of the bytes
-of the formals, and is closed. When the code of nodo uses a descriptor, the code reads the
-file, or holds the same bytes and a test pins them to the file.
-
-**Rule 6.4. The legacy descriptors.** A formal that nodo sends today (on the wire, or in
-the databases of the nodes that run today) is copied byte for byte, with no `class=`
-and no `name=` line: the settings of `policies/filesystem_root/`,
-`policies/filesystem_entry/` and `policies/api_slot/`, the payment protocols, the layers
-of an address, the ledgers and the signature scheme. They get the two lines when the
-code follows the new contract (stage 7 of `contract/PENDING.md`). The test knows them by
-their paths (the set `LEGACY`), and `tests/test_descriptor_legacy_formals.py` pins each
-one to the bytes that the code builds.
+of the formals, and is closed. The code of nodo does not hold the bytes of a descriptor: it reads the file (the
+contract is the reference, and the code follows it).
 
 ## 7. The process
 

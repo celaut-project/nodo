@@ -15,4 +15,4 @@ and its `place`. See `../REASON.md` for the rules of all the settings.
 
 ## Notes
 
-The keys of the `xattrs` of an entry (mode, uid, gid, mtime, device) are defined by the setting `entry_metadata.descriptor`. Without it, a node reads none of them, and refuses a tree where an entry carries one of the keys. A node reads no other setting from `xattrs`. The files here came before `../../REASON.md` (rule 6.4).
+The keys of the `xattrs` of an entry (mode, uid, gid, mtime, device) are defined by the setting `entry_metadata.descriptor`. Without it, a node reads none of them, and refuses a tree where an entry carries one of the keys. A node reads no other setting from `xattrs`.

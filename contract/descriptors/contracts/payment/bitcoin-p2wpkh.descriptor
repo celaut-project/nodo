@@ -14,6 +14,8 @@ transaction has the number of confirmations that the payee selects (a payee para
 payment.min_confirmations, not a part of this formal).
 
 === formal
+class=payment-protocol
+name=bitcoin-p2wpkh
 payment.accepted=the transaction is confirmed; the payee selects how many confirmations
 payment.deposit_token=an OP_RETURN output of the same transaction; its data is the UTF-8 deposit token, at most 80 bytes
 payment.kind=p2wpkh: pay-to-witness-public-key-hash

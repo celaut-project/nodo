@@ -4,7 +4,6 @@ The scenarios of the specification `service/policies`: how a node identifies, va
 and refuses the settings of a service, the two settings defined now (`share`,
 `read_mode`), and what the packer writes.
 """
-import os
 import unittest
 
 IMPORT_ERROR = None
@@ -14,7 +13,7 @@ try:
     load_example_config()
 
     from protos import celaut_pb2 as celaut
-    from src.utils import descriptor_file, keyvalue, policies
+    from src.utils import keyvalue, policies
     from src.utils import shared_filesystems as sf
     from src.utils.filesystem_xattrs import (
         assert_complete_filesystem_metadata,
@@ -27,7 +26,6 @@ except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
 
 Filesystem = celaut.Service.Container.Filesystem if IMPORT_ERROR is None else None
-DOCS = os.path.join(os.path.dirname(__file__), "..", "contract", "descriptors", "policies")
 
 
 def _policy(formal, value=b"", tags=()):
@@ -103,15 +101,6 @@ class IdentifiedByFormalTests(unittest.TestCase):
         service = _service([_policy(b"", b"ro", tags=["read_mode"])])
         with self.assertRaisesRegex(ValueError, "empty formal"):
             sf.declarations_for_service(service)
-
-    def test_the_formal_bytes_are_the_ones_published_in_docs(self):
-        for name, formal in (
-            ("filesystem_entry/share", policies.SHARE_FORMAL),
-            ("filesystem_root/read_mode", policies.READ_MODE_FORMAL),
-            ("filesystem_root/entry_metadata", policies.ENTRY_METADATA_FORMAL),
-        ):
-            path = os.path.join(DOCS, f"{name}.descriptor")
-            self.assertEqual(descriptor_file.read(path).formal, formal, name)
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"imports unavailable: {IMPORT_ERROR}")

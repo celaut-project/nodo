@@ -19,5 +19,6 @@ formal, announced with the old one while the old one has users.
 
 ## Notes
 
-The gateway layer of a node is a wire schema (REASON 2.5): split each rule that two
-nodes must agree on into a formal of its own.
+The gateway layer of a node (`celaut-gateway`) is a wire schema (REASON 2.5): each rule
+that two nodes must agree on is a formal of its own. It is the first item of part 2 of
+`../../INDEX.md`.

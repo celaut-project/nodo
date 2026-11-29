@@ -1,6 +1,6 @@
 tags: bee-rpc
 
-This layer is bee-rpc. It carries objects of any size in a stream of buffer.Buffer messages. The formal field gives the schema of buffer.Buffer.
+This layer is bee-rpc. It carries objects of any size in a stream of buffer.Buffer messages. The message buffer.Buffer is the one that the file buffer.proto defines.
 
 OBJECTS. One stream carries one or more objects. An object starts at a Buffer and stops at the first Buffer with separator set to true. The bytes of the object are the chunk fields of these Buffers, in sequence. A receiver must accept a chunk of any size. The first Buffer of an object can contain a head. The index of the head tells the type of the object. The celaut-gateway layer gives the types of each method. Index 0 is always raw bytes. If an object has no head, its index is 1. If the method has no index 1, its index is 0. An object with no bytes is not an object. The receiver ignores it, but buffer.Empty is an exception. Thus, if you send a message with all fields at their default values, the receiver does not get it.
 
@@ -25,19 +25,15 @@ block.overlap=forbidden
 block.previous_lengths_position=offsets, in the expanded content of the enclosing block or object, of the length varints that enclose the block
 block.start=Buffer.block naming the block
 block.verify=the receiver stores a block only if its expanded bytes hash to its id
+class=layer
 empty_object=absent, except buffer.Empty
 head.index=selects the type of the object it starts; per method in celaut-gateway
 head.index.0=raw bytes, never a message
 head.partitions=unused: senders do not set it, receivers ignore it
 headless_object=index 1, or index 0 when the method has no index 1
+name=bee-rpc
 object=concat(chunk) from first buffer to separator=true
 objects_per_stream=many
-schema.buffer.Buffer=1:optional:bytes,2:optional:bool,3:optional:bool,4:optional:buffer.Buffer.Head,5:optional:buffer.Buffer.Block,6:optional:buffer.Buffer.Block
-schema.buffer.Buffer.Block=1:repeated:buffer.Buffer.Block.Hash,2:repeated:uint64
-schema.buffer.Buffer.Block.Hash=1:singular:bytes,2:singular:bytes
-schema.buffer.Buffer.Head=1:singular:int32,2:repeated:buffer.Buffer.Head.Partition
-schema.buffer.Buffer.Head.Partition=1:map:map<int32,buffer.Buffer.Head.Partition>
-schema.buffer.Empty=
 signal=each signal=true toggles: first pauses the peer's sending, next resumes it
 signal_only_buffer=carries no object
 skip=receiver to sender: Buffer.skip names a block the receiver holds

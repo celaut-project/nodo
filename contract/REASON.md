@@ -523,9 +523,8 @@ is not a definition of MU.
 
 **Rule 6.8. The identity of a node is a key of its own, on no ledger.** The identity
 is not a wallet. A wallet key is bound to what its ledger can verify and spend, so an
-identity that is a wallet key can never be another thing. The link to a ledger is an
-owner attestation on each reputation proof (`Contract.xattrs`). It costs one
-signature, and the node can change, add or remove a wallet with no change to its name.
+identity that is a wallet key can never be another thing. The node can change, add or
+remove a wallet with no change to its name.
 
 - One signature scheme for each `Peer`, so one public key. A second key is a second
   identity: it divides the reputation of the node, its deposits and the attribution of
@@ -537,24 +536,19 @@ signature, and the node can change, add or remove a wallet with no change to its
   encoding holds both keys.
 - `Peer.payment_contracts` is a list on purpose: it is a menu, and the payer selects
   one item from it.
-- The owner attestation (`owner_public_key`, `owner_signature`) is in the xattrs of
-  the `Contract` of a reputation proof, not in the `Peer`. The pair attributes a fact
-  on a ledger to a peer, and the name of the peer does not have to be an object on the
-  ledger. For example, a reputation proof on Ergo names its owner in R7, and R7 is the
-  spending clause of the reputation contract (`INPUTS.exists { b.propositionBytes ==
-  SELF.R7[Coll[Byte]].get }`). So R7 can hold only an Ergo proposition. If a reader
-  read R7 as the id of the peer, the identity of every celaut node would be an Ergo
-  key. With the attestation, a reader checks two links: R7 is the attested owner, and
-  that owner signed this peer_id. It is the same fact. A reader can still verify it
-  from the box of the proof alone, with no request to the node (R9 of the box holds
-  the full signed `Peer`). It applies also to the reputation system of a second
-  ledger, and no ledger has a privilege.
-- The attestation is a part of the proof, not of the `Peer`, because the owner is a
-  property of the proof. A node can hold many proofs, and they do not need to have one
-  owner. One attestation for each ledger in the announcement cannot describe two proofs
-  on one ledger from two different wallets.
-- A fault report has `ReputationOpinion.amount` 0, because the score of the same object
-  already counts the fault.
+- Nothing joins a node to a reputation proof on a ledger. On a ledger, the owner of a
+  proof is a key of that ledger: on Ergo, R7 is the spending clause of the reputation
+  contract (`INPUTS.exists { b.propositionBytes == SELF.R7[Coll[Byte]].get }`), so it
+  can hold only an Ergo proposition. A join of the two (a signature of the wallet on
+  the id of the node) was not necessary: an opinion about a node names the key of the
+  node as its object, and each opinion has the weight of the proof that publishes it,
+  as the ledger shows. A node that wants weight for its opinions publishes them on the
+  ledger with its own proof. Its opinions off the ledger (a `ReputationProof`) have only
+  the reputation of its key. Also, the join was a signature on a text that the node
+  built by hand (rule 6.2).
+- A fault report is an opinion of its own type (`celaut-node-fault`), not a negative
+  opinion with a special amount: its type tells it from an opinion about how the node
+  works, so a reader never reads a value to know what the opinion is.
 - The signature of a `ReputationProof` covers `pow_nonce`, so a node that passes the
   proof on cannot change it.
 

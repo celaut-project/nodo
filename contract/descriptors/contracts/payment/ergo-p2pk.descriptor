@@ -14,6 +14,8 @@ R4, as Coll[Byte] of its UTF-8 bytes. The payee accepts the payment when this bo
 exists and is not spent. The box can be in a block or in the mempool.
 
 === formal
+class=payment-protocol
+name=ergo-p2pk
 payment.accepted=that box exists and is unspent, in a block or in the mempool
 payment.deposit_token=R4 of that box: Coll[Byte], UTF-8 of the deposit token
 payment.kind=p2pk: proveDlog(decodePoint())

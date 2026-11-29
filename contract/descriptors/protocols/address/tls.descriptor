@@ -19,6 +19,7 @@ To open a connection, do these steps:
 === formal
 alpn=h2
 certificate=self-signed,p-256,ca:true
+class=layer
 client_auth=none
 host_key_critical=false
 host_key_extension=ascii:<identity_public_key_hex>:<signature_hex>
@@ -26,6 +27,7 @@ host_key_oid=2.25.276125094420857322236898758448456352855
 host_key_signature_scheme=Peer.signature_scheme
 host_key_signed=CELAUT<subject_public_key_info_der_hex>
 min_version=1.3
+name=tls
 server_name=celaut-node
 spec=RFC8446
 verification=read-certificate,verify-extension,pin-exact-certificate
