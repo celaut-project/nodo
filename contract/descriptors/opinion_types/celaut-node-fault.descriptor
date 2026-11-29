@@ -12,7 +12,18 @@ The content is four lines of key=value, sorted by the key: account_ref (the acco
 where the fault shows), evidence (the id of the proof, or empty), reason (the id of the
 descriptor of the reason) and seq (the movement where the fault shows). Off a ledger,
 the opinion also holds FaultEvidence, with the full descriptor of the reason and the
-signed messages of the proof. On a ledger, the box holds the content only.
+signed messages of the proof. On a ledger, the box holds the content only, and it is
+locked: the publisher cannot change the fault after it publishes it.
+
+The proof is a file: the bytes over which content.evidence is the digest. A reader of a
+fault on a ledger finds the file by that id, in any source that gives a file by its
+hash, for example a FILE_SOURCE box of the source application. A publisher that puts a
+fault with a proof on a ledger also makes the file available by its id. The publisher
+can be any wallet, not only a node. When the reader already knows the node of the
+publisher (its ReputationProof points to this proof on the ledger, with an owner
+attestation that verifies), that ReputationProof gives the proof too. The signatures of
+the accused show that the proof is true, whoever gives it. A fault whose proof a reader
+cannot get has only the word of the publisher.
 
 === formal
 about=a fault of the accused node: its own signed messages show it, or the publisher states it with no proof
@@ -24,6 +35,10 @@ content.evidence=the id of the proof, as <type>:<digest> in lowercase base 16 te
 content.reason=the id of the formal of FaultEvidence.reason, as <type>:<digest> in lowercase base 16 text
 content.seq=the seq of the movement where the fault shows, in base 10
 evidence=off a ledger, the opinion holds FaultEvidence; its reason is the full descriptor whose id is content.reason, and its evidence is the signed messages of the proof, or none; a reader refuses an opinion whose reason has another id, or whose evidence has another id than content.evidence
+find=a reader finds the file of the proof by the id in content.evidence, in any source that gives a file by its hash (for example a FILE_SOURCE of the source application); a publisher that puts a fault with a proof on a ledger also makes the file of the proof available by its id; when the reader knows the node of the publisher (its ReputationProof points to this proof on the ledger, with an owner attestation that verifies), the ReputationProof gives the proof too; the signatures of the accused show that the proof is true, whoever gives it
+ledger=on a ledger whose protocol can lock a box, the box is locked
 name=celaut-node-fault
 object=the bytes of Signed.Body.signer of the Peer of the accused node
 positive=false
+proof.file=the bytes over which content.evidence is the digest; a reader gets each Signed back from the lengths
+unproved=a fault whose proof a reader cannot get has only the word of the publisher, as a fault with no proof
