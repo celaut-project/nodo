@@ -256,6 +256,12 @@ signed message. The writer selects the entries and their order.
   publishers judge.
 - A `Service` that a `Dependency` holds, and a `Signed` in the content of a signed
   message, hold their own bibliographies.
+- A place can hold a descriptor with only its formal: empty tags and prose. A reader
+  that needs the tags or the prose finds the entry of the bibliography with the same
+  formal. A formal is never left out of the place, because nodes compare it there
+  (rule 2.2). This is a choice of the writer, not a rule of the contract: it saves bytes
+  only where one descriptor repeats at many places, for example the policies of the
+  entries of a filesystem. It does not change the id of a descriptor.
 - A descriptor in another message (a request or an answer between two parties) has
   no bibliography. The reader finds the descriptors that its formal names in what it
   already knows.

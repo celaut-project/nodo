@@ -8,9 +8,6 @@ yet. Remove this file when the code follows the proto.
 
 ## 1. Decisions that are still open
 
-- **The ledger tag `bitcoin` as a network with no addresses**
-  (`src/manager/networks.py:149`). Decide if it is still necessary.
-
 - **How the reader of the test of the probe reads a document** (REASON 2.9, rule 3.13 of
   `contract/descriptors/REASON.md`). The reader finds the document in the bibliography
   of the message by its id. But a document names other documents by their public names
@@ -19,14 +16,6 @@ yet. Remove this file when the code follows the proto.
   of the part that it uses to an id; (b) the base of the reader of a document is the
   language of the document (for example English), not only ASD-STE100. Also, the formal
   must say how to read the part that applies, not only where it is. 
-- **Only the formal or the id at the place of a descriptor** (the second step of
-  celaut-project/nodo#697). Today the place of a descriptor (`Policy.descriptor`,
-  `Service.schema`, ...) holds the full descriptor, and the bibliography holds the
-  descriptors that its formal names. The proposal: the place holds only the formal (or
-  only the id), and the tags and the prose are only in the bibliography. With one
-  policy on each of 60,000 entries of a filesystem, the issue measures approximately
-  +72 MB today and approximately +2 MB with this change. Decide if the contract does it
-  (REASON 7.5).
 
 ## 2. The descriptors to write
 
@@ -180,6 +169,18 @@ code, not of the contract.
   for each address of its gateway, and find peers from the locators of any publisher:
   it connects, asks `GetPeerInfo`, and accepts the `Peer` only if its signer is the
   object of the locator.
+- **Networks are selected by their domain, not by a tag.** `src/manager/networks.py`
+  resolves a network by tag, and `LEDGERS_WITHOUT_URIS = ("bitcoin",)` (line 149) skips
+  the tag `bitcoin`. A ledger is not a network of the service: no domain descriptor
+  `bitcoin` exists, so a node that does not know the domain of a network refuses the
+  service (REASON 1.6). Remove `LEDGERS_WITHOUT_URIS` and select the network by the
+  formal of its domain (`networks/`).
+- **A packer can keep only the formal at the place of a descriptor** (REASON 2.9). With
+  one policy on each of 60,000 entries, the full descriptor at each place costs
+  approximately 72 MB; only the formal at each place and the full descriptor one time in
+  the bibliography costs approximately 2 MB (#697). The packer should do this for a
+  descriptor that repeats at many places (for example the policies of the entries of a
+  filesystem).
 - **`TunnelRequest.slot`** is still a decimal text: it is not signed.
 - **The proof of work of `GenerateClient`** sends a line of pseudo-code as its formal
   (`src/gateway/client_pow.py:52`). It must send the formal of
