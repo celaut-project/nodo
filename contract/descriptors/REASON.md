@@ -79,7 +79,7 @@ the reader do not agree, report it.
 file into the `Descriptor` that it sends, at its place or as an entry of the
 bibliography of the message. They are also in the bytes of a `Service` that holds the
 descriptor, so a change to the prose changes the id of a service packed after the
-change. Send the full prose: the reader of the test of the probe (rule 3.11) has no
+change. Send the full prose: the reader of the future (REASON 2.10) has no
 other text.
 
 ## 3. The formal
@@ -143,9 +143,9 @@ of the configuration of nodo, no name of this project. A formal is for all
 implementations.
 
 **Rule 3.11. Each term of a formal resolves to a base.** A formal is for the reader of
-the test of the probe (REASON 2.9): a reader that knows only ASD-STE100, `celaut.proto`
-and the encoding of protobuf, and has no network. Each term of a formal is one of these
-three:
+the future (REASON 2.10): a reader that knows only ASD-STE100, `celaut.proto`, the
+encoding of protobuf and, for a document, the natural language of that document, and
+has no network. Each term of a formal is one of these three:
 
 1. a word of ASD-STE100 with its approved meaning, or a name that `celaut.proto`
    defines (a message, a field, an RPC): the reader of a descriptor reads the
@@ -154,7 +154,8 @@ three:
    as a multiple (1073741824 bytes, 3600 seconds);
 3. the id of another descriptor. A document is a descriptor (rule 3.13): its id is the
    digest of the bytes of the document. Give the part of the document that applies
-   (for example a section).
+   (for example a section), and how to read it: which rows, which columns, which
+   tables, which symbols. A position alone is not enough.
 
 A technical name that is none of these (for example "x86-64-v1", "UDP", "virtio
 console") becomes a descriptor or a document. The test: **can that reader find the
@@ -183,8 +184,12 @@ the exact bytes of the document: a specification, a file of the source of a prog
 program. It is not `key=value` lines, and it has no `class=` and no `name=` line. The
 reader knows that it is a document from the formal that names it ("the rows of the
 document <id>"). A document names no descriptor: its bytes are not read as a formal,
-and nodo does not follow an id in it when it builds a bibliography. If a document needs another
-document, the formal that names the first one also names the second one.
+and nodo does not follow an id in it when it builds a bibliography. A document is written in a
+natural language, and the reader of the future knows that language (rule 3.11). The terms
+that the document itself defines need no descriptor. If a document names another document
+by its public name (for example "IEEE 754"), the formal that names the first one also gives
+the id of the second one, in a line `refs`: `<public name> is <id>`, separated by `;` and
+sorted. Give only the names that the part that applies uses.
 
 Any document can be a document, with any license. The prose of a document gives its
 license notice: who holds the copyright, and the license, as the document gives them.

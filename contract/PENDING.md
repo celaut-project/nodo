@@ -8,14 +8,7 @@ yet. Remove this file when the code follows the proto.
 
 ## 1. Decisions that are still open
 
-- **How the reader of the test of the probe reads a document** (REASON 2.9, rule 3.13 of
-  `contract/descriptors/REASON.md`). The reader finds the document in the bibliography
-  of the message by its id. But a document names other documents by their public names
-  (for example "IEEE 754"), and uses terms that it does not define. Two proposals: (a)
-  the formal that names a document also gives a glossary, which joins each name and term
-  of the part that it uses to an id; (b) the base of the reader of a document is the
-  language of the document (for example English), not only ASD-STE100. Also, the formal
-  must say how to read the part that applies, not only where it is. 
+None.
 
 ## 2. The descriptors to write
 
@@ -24,7 +17,7 @@ The list of the descriptors that nodo needs, with where nodo implements each one
 today, is the second part of `contract/descriptors/INDEX.md`. It is the work for the
 agents that write the descriptors.
 
-These descriptors do not pass the test of the probe yet (REASON 2.9, rule 3.11 of
+These descriptors do not pass the test of the probe yet (REASON 2.10, rule 3.11 of
 `contract/descriptors/REASON.md`). Each one needs a document, with its license notice
 (rule 3.13):
 

@@ -272,15 +272,28 @@ its formals name, at any depth, also the documents, is self-contained: a reader 
 other knowledge can read it. The descriptors of `contract/descriptors/` are written so
 that each service that uses them can be self-contained.
 
-**The test of the probe.** Put the bytes of a service in a probe, and send the probe
-into deep space. A reader finds it. That reader knows only ASD-STE100, `celaut.proto`
-and the encoding of protobuf, and has no network. Can the reader read each formal, and
-build a machine that runs the service? A term that only a person of our world knows
-("NVIDIA", "x86-64", "the behavior of Linux") fails the test. Its meaning must be in the
-bytes: in a descriptor or in a document of the bibliography of the service. A service
-that passes the test is self-contained. To identify
-a thing is not enough: a test that a machine passes does not tell how to build that
-machine.
+**Rule 2.10. The reader of the future.** A service must not depend on what only the
+world of its writer knows. If it does, it dies with that world: the name of a company,
+a format that nobody writes, a program that nobody builds. The service carries what it
+needs to be read, in its bibliography (rule 2.9). Two imagined readers set the limit:
+
+- **The alien.** A probe with the bytes of a service goes into deep space. A reader
+  finds it. That reader knows nothing of our world: only the rules of the contract
+  (ASD-STE100, `celaut.proto` and the encoding of protobuf), and it has no network. This
+  reader finds each name that only our world knows (for example "NVIDIA", "x86-64", "the
+  behavior of Linux"), because it learns nothing from it.
+- **The later civilization.** The people of the Earth, after a long middle age, find the
+  bytes. They know how to read, to count and to build, and they know a natural language,
+  but not our names, our companies or our machines. This reader sets what is realistic:
+  a document in a natural language is readable, and a name that the document does not
+  define is not.
+
+**The test of the probe.** Can this reader read each formal of the service, and build a
+machine that runs it, from the bytes of the service only? A term fails the test if its
+meaning is not in a descriptor or in a document of the bibliography of the service, or in
+a word of the language of that document. To identify a thing is not enough: a test that a
+machine passes does not tell how to build that machine. A service that passes the test
+is self-contained. The base of the reader is in rule 3.11 of `contract/descriptors/REASON.md`.
 
 ## 3. Lists
 
