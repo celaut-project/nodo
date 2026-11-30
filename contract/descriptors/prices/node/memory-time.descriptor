@@ -16,6 +16,6 @@ instance.
 base=1073741824 bytes of the resource for 3600 seconds
 class=rate
 name=memory-time
-of=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:dbc1dc07783ac6870cea3746ec3dbfe3632f5e7d076dccde917b46c6773656db
+of=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b9e949fa0fc46d704cc9dc1b8b5e7eeadc3c899ed48a98df335768255ecac2cf
 rounding=the node computes each charge in proportion and rounds it down to a whole MU
 scope=the id <type>:<digest> of the formal of an architecture, as ASCII; the rate applies to the instances of that architecture; empty: the general rate
