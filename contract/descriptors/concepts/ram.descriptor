@@ -1,0 +1,10 @@
+tags: ram, memory
+
+RAM: the memory that the processors read and write by address, with their instructions,
+with no file and no device between. Its bytes are lost when the machine stops.
+
+=== formal
+class=concept
+lost=the bytes are lost when the machine stops
+name=ram
+ram=the memory that the cores (the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6e6619d136a304ea8e01671587030bfc9a0f3ea85542da1298552c9cf3cbe2e8) of a machine read and write by address with their instructions of load and store, with no file and no device between them
