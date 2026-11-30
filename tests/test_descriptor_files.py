@@ -7,15 +7,8 @@ from src.utils import descriptor_file as df
 
 ROOT = df.ROOT
 # The formals that do not pass the test of the probe yet (contract/PENDING.md, section 2),
-# so no bibliography can hold what they name: the benchmarks name a container image by its
-# digest, and no file holds the bytes of the image.
+# so no bibliography can hold what they name.
 NOT_IN_BIBLIOGRAPHY = {
-    "quantities/benchmarks/float-ops.descriptor",
-    "quantities/benchmarks/int-ops.descriptor",
-    "quantities/benchmarks/memory-bandwidth-1gib.descriptor",
-    "quantities/benchmarks/memory-bandwidth-256mib.descriptor",
-    "quantities/benchmarks/memory-bandwidth-64mib.descriptor",
-    "quantities/benchmarks/sha256-hashes.descriptor",
 }
 KEY = re.compile(r"^[A-Za-z0-9_.+-]+$")
 
