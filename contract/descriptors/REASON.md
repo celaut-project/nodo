@@ -106,10 +106,12 @@ by their bytes, unless the formal says that the order has a meaning.
   keys (for example two settings with `values=off,on`) are one formal.
 
 **Rule 3.4. The formal is complete.** A second implementer that reads only the formal
-and the prose must get the same behavior as nodo. Put in the formal each fact that two
+must get the same behavior as nodo. Remove the tags, the name and the prose: the formal
+must be specific enough to say all that it needs. Put in the formal each fact that two
 nodes must agree on: the unit, the form of the value, the default, the places where it
-is valid, how a node measures or checks it. Put the explanation and the examples in the
-prose.
+is valid, how a node measures or checks it. The prose gives context and examples, for a
+person. It does not define anything: a fact that only the prose says is not a fact of the
+descriptor (rule 3.14).
 
 **Rule 3.5. A property goes in the formal; a behavior does not** (REASON 2.4). "Memory
 is in bytes and is a total" is a property. "Release the memory when the instance
@@ -374,8 +376,9 @@ Do these steps for each new descriptor:
 5. Write the formal (section 3): `class`, `name`, the unit, the form of the value, the
    default, the references by id. Ask: can a second implementer get the same behavior
    from it?
-6. Write the tags and the prose. In the prose, say what the thing is, the form of the
-   value with an example, what an absent entry means, and who is bound.
+6. Write the tags and the prose. In the prose, give the context: what the thing is, an
+   example of the value, what an absent entry means, and who is bound. Each fact that the
+   behavior needs is already in the formal: the prose does not add one.
 7. Save the file at `<folder>/<name>.descriptor`. Remove the item from the second part
    of `INDEX.md`.
 8. Run `python -m src.utils.descriptor_file`, then the tests.
@@ -392,6 +395,8 @@ Do these steps for each new descriptor:
   unit of the base, or an id (rule 3.11).
 - A formal that defines a thing by its own name (rule 3.14).
 - A formal that only nodo can read: its meaning is in the code, not in the text.
+- A fact that only the prose says: remove the tags, the name and the prose, and the
+  formal is not enough to get the same behavior (rules 3.4 and 3.14).
 - A term that names a thing of our world (a brand, a product, a program, "the
   behavior of Linux") with no document in the bibliography that defines it (rule 3.11).
 - An id of bytes that no file of this folder holds: a bibliography cannot hold them, so
