@@ -14,8 +14,8 @@ algorithm that nodo uses. Another algorithm gives other ids for the same bytes.
 | File | Tags | Id |
 | --- | --- | --- |
 | [`architectures/linux-amd64.descriptor`](architectures/linux-amd64.descriptor) | linux-amd64, linux/amd64, amd64, x86_64 | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8638bb107179bf17b737046d045addb9b7a9feac61cc6d4af6547efb2a11f01d` |
-| [`architectures/linux-arm64-any-page.descriptor`](architectures/linux-arm64-any-page.descriptor) | linux-arm64-any-page, linux/arm64 | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:522466f4b5822a1f72a3dea95cf36af69fbb78ffe25aa59df2f4b11b4c926e55` |
-| [`architectures/linux-arm64.descriptor`](architectures/linux-arm64.descriptor) | linux-arm64, linux/arm64, arm64, aarch64 | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e1ace768d49fa0c70bf9693def560ddadf82fc31a4d1577c8947e42667928905` |
+| [`architectures/linux-arm64-any-page.descriptor`](architectures/linux-arm64-any-page.descriptor) | linux-arm64-any-page, linux/arm64 | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:86f3cc3dd4f349b5bd2f37e9f95d46f7394950a4c77783d76a38b22fe3e0ea07` |
+| [`architectures/linux-arm64.descriptor`](architectures/linux-arm64.descriptor) | linux-arm64, linux/arm64, arm64, aarch64 | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:591f8990ce86b774c1be87a11f2f84b2ba6f74554c12aba287023aca23b5f677` |
 | [`concepts/armv8.0-a.descriptor`](concepts/armv8.0-a.descriptor) | armv8.0-a, aarch64-baseline | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:324857b6ae6e777d4e74e8bfe72188355ea3a5f19563ceccdb6bdd4e07cbc0f2` |
 | [`concepts/block-device.descriptor`](concepts/block-device.descriptor) | block-device, disk | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:7969ba1ce70da693124cc3523c3837bb5cbcc58bf2c4f0e21d72aad5070c8aca` |
 | [`concepts/core.descriptor`](concepts/core.descriptor) | core, virtual cpu | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6e6619d136a304ea8e01671587030bfc9a0f3ea85542da1298552c9cf3cbe2e8` |

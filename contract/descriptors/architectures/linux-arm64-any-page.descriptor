@@ -22,8 +22,8 @@ Who is bound: the node that runs the service. An architecture has no value.
 abi=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:bee1a614bdb069a10602cc0975008a10bfb457fe1e54ca3b07724da6858f1aa2
 class=architecture
 isa=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:324857b6ae6e777d4e74e8bfe72188355ea3a5f19563ceccdb6bdd4e07cbc0f2
-kernel=the node boots a Linux guest kernel in a virtual machine for each instance; the processes of the instance do not share the kernel of the host
+kernel=the node starts a virtual machine (the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:af75186c8eaf77a802aeac07b3e3bba4a64f763fc27e4e36ece04cc7d192416c) for each instance, and boots in it a kernel image of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:13b759cdcc45ea1dabf596f7cbb90302d25cd8c01dfededc559a54c9735ff960; the processes of the instance do not share the kernel of the host
 kernel.setting=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b9ba18f0eea1ba621b926c6e68a747254fb4248d68c081a9fca18b25b658c016
 name=linux-arm64-any-page
-page=any of 4096, 16384 or 65536 bytes: the software reads the page size when it runs, and does not depend on it
-process=64-bit, little-endian
+page=any of 4096, 16384 or 65536 bytes: the software reads the page size (definition 3.249 (Page Size) of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5dd925be58ed836308859cb1796d9006a7ff6b32eaa1281fd0f28c4604773ed9) when it runs, and does not depend on it; the segments of its programs start at a multiple of 65536 bytes
+process=a process is as definition 3.279 (Process) of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5dd925be58ed836308859cb1796d9006a7ff6b32eaa1281fd0f28c4604773ed9 gives; 64-bit: the addresses and the general registers of a process have 64 bits; little-endian: in a number of more than one byte, the byte at the lowest address holds the 8 bits of lowest value
