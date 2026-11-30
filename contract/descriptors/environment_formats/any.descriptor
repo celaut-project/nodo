@@ -11,4 +11,6 @@ identifier. A node refuses a value with a NUL byte.
 === formal
 class=format
 name=any
-value=any bytes with no NUL byte; no other check
+refuse=a node refuses a value with a byte of the value 0
+value=any bytes with no byte of the value 0; no other check
+variable=the node gives the variable to the process of the service only if its name is one or more of the letters A to Z and a to z, the digits 0 to 9 and '_', and does not start with a digit
