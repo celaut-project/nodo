@@ -34,7 +34,8 @@ not change the identity. A change to one byte of the formal makes a new descript
 
 **Rule 1.4. A published formal never changes.** A new meaning, a new version or a fix
 is a new file with a new formal (REASON 2.5, 2.6). Do not edit the formal of a file that
-is in a commit of the branch `dev`.
+is in a commit of the branch `dev`. A fix that does not change the meaning is a new file too: a claim of synonym (REASON 2.11)
+lets the nodes treat the two formals as one thing.
 
 ## 2. The file
 

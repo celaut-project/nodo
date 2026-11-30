@@ -8,7 +8,32 @@ yet. Remove this file when the code follows the proto.
 
 ## 1. Decisions that are still open
 
-None.
+**Descriptor synonyms** (REASON 2.11, `opinion_types/descriptor-synonym`). The rule and the
+opinion type are written. These points are open:
+
+- **A document.** A new version of a document is a synonym only for the parts that a
+  formal uses. A claim has no way to say which part. Decide if a document needs a type of
+  claim of its own, or if a publisher only gives a negative opinion against a claim that
+  is too wide.
+- **A subset.** A node also needs "the formal A is a subset of the formal B" (REASON 2.5),
+  for example a gateway layer that is a subset of the layer of the node. It is a second
+  type of opinion, with its own direction. Write it when a use needs it.
+- **The service of a pair.** REASON 2.11 allows a service that answers "equal" or "not
+  equal" for two formals. Its formal (the input and the output) is not written. It needs
+  the binding of rule 1.6.
+- **A class that grows by mistake.** One false claim joins two classes. A node keeps the
+  claims, so that it can remove one. Decide if the contract gives a rule for a claim that
+  many publishers reject (a negative opinion with weight), or if it stays a decision of
+  each node.
+- **A box on Ergo.** A box holds 4096 bytes at most. A claim has two ids (about 260
+  bytes), and a derivation adds about 130 bytes for each pair. A derivation of more than
+  about 28 pairs does not fit. The protocol `ergo-reputation-proof` must give the mark of
+  the type `descriptor-synonym`, and say what a box does with a longer derivation (for
+  example: only the claim without the derivation, which a reader can build again).
+- **The code of nodo.** Nodo has no store of claims and no classes. It must read the
+  opinions of this type, keep the claims, build the classes, and use them where it
+  compares formals by their bytes: the match of the architectures and of the requirements
+  (REASON 2.5), with the risk of each place (REASON 2.11).
 
 ## 2. The descriptors to write
 
