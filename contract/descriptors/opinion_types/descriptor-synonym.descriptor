@@ -1,0 +1,30 @@
+tags: descriptor-synonym, synonym
+
+An opinion that two formals have one meaning although their bytes differ: for example a
+formal with a fixed typo, a new version of a document, or a formal that names a part
+with a new id. The object is the two ids. A positive opinion says that the two formals
+have one meaning. A negative opinion says that they do not: a publisher can use it
+against a false claim.
+
+A reader that accepts the claim treats the two ids as one thing. The ids and the bytes do
+not change (REASON 2.11). Any publisher can publish a claim. The reader decides which
+claims it accepts, and it can use a claim that it has checked itself. The weight of the
+opinion and the reputation of the publisher help it to decide.
+
+A claim with a derivation can be checked by any reader with the two formals, and needs
+no trust. Use it for each formal that names a formal that changed: the formal B is the
+formal A with the old ids replaced by the new ids, and a reader that accepts each pair
+of ids accepts the claim. A claim with no derivation (the content is empty) needs trust.
+Use it for the first fix, in a leaf or in a document.
+
+A reader that needs the formals gets them from the bibliography of the Signed that holds
+the proof. 
+
+=== formal
+about=the two formals have one meaning: positive, a party that implements one implements the other and a value of one is a value of the other; negative, they do not
+class=opinion-type
+content=empty (a claim with no derivation), or the lines of a derivation, separated by one byte 10, with no byte 10 at the end: the first line is from=<id>, where <id> is one of the two ids of the object; each next line is <old id>=<new id>, and the lines are sorted by their bytes
+derivation=a reader makes a formal from the formal that the line from gives: it replaces each old id by its new id, in all the places where the old id is, and it does not replace any other byte; the result must be equal, byte for byte, to the formal of the other id of the object; each pair <old id>=<new id> must be a pair that the reader accepts, and both ids of a pair have the hash type of the ids of the object
+name=descriptor-synonym
+object=the two ids <type>:<digest> of the two formals, as the text of rule 6.3, with the same type, sorted by their bytes as text and separated by one comma, with no other byte
+reader=a reader accepts a claim by its own decision; the claim is not a proof of anything, except a derivation that the reader checked

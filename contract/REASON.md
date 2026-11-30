@@ -295,6 +295,48 @@ a word of the language of that document. To identify a thing is not enough: a te
 machine passes does not tell how to build that machine. A service that passes the test
 is self-contained. The base of the reader is in rule 3.11 of `contract/descriptors/REASON.md`.
 
+**Rule 2.11. A synonym is a decision of a party that it can share.** Two formals with
+different bytes can have one meaning: a fix of a typo, a new version of a document, a
+formal that names a part with a new id. They are two descriptors (rule 2.2), and
+nobody edits one into the other. A *synonym claim* says that the two have one meaning:
+a party that implements one implements the other, and a value of one is a value of the
+other, with no loss. A claim that one formal is a subset of the other is not a synonym
+claim (rule 2.5).
+
+- **Nothing changes in the bytes.** The id of a descriptor, of a `Service` and of a
+  `Signed` is of the bytes. A synonym changes what a party does with two ids, not the
+  ids. So a message that holds the old formal and a message that holds the new formal
+  work together, and the network does not split. A formal does not need to name the
+  formal that it replaces (rule 2.6): a third party can make the claim, also after the
+  fact.
+- **A party keeps claims and classes.** A class is a set of ids that the party
+  treats as one thing. A party builds its classes only from the claims that it accepts,
+  and it keeps the claims, so that it can remove one and build the classes again. The
+  relation is symmetric and transitive inside a party. A class needs only the ids: the
+  bytes of the formals are in the bibliography when a party must check a claim. Both
+  ids of a claim have the same hash type, because the id depends on the algorithm
+  (rule 6.4).
+- **A derived claim needs no trust.** The formal B is the formal A with some ids
+  replaced, and each replaced id is a synonym pair that the party accepts. The meaning
+  of a formal is its text and the meaning of the ids that it names (rules 3.11 and 3.14
+  of `contract/descriptors/REASON.md`), so the replacement cannot change it. A party
+  checks it with the two formals. This is what stops the cascade: a fix of one formal
+  gives a new id to each formal that names it, and one claim for the fix gives the
+  derived claims for all of them.
+- **A declared claim needs trust.** It is the claim of a publisher with no derivation:
+  a fix in the bytes of a leaf, or of a document. The reader weighs it by the
+  reputation of the publisher and by the opinions against it.
+- **A party shares claims with reputation.** The opinion type `descriptor-synonym` has
+  the claim as an opinion: positive says that the two formals have one meaning,
+  negative says that they do not. Any publisher can publish one, and a node learns the
+  claims of its peers with the proofs that it already shares. A party can also use a
+  service for a pair of formals, with the answer "equal" or "not equal" (rule 1.6). The
+  trust is then in the binding of the service, not in the contract.
+- **The risk is in the place.** Where an unknown formal can hurt the caller (rule 3.2),
+  a party accepts a derived claim, or a declared claim that it checked itself. Where a
+  wrong answer costs only a refusal, a claim with enough reputation can be enough.
+  A party that accepts a wrong claim carries the risk (rule 2.5).
+
 ## 3. Lists
 
 **Rule 3.1. Lists of formals have the same rules.** Every list of entries that a
@@ -686,6 +728,8 @@ Follow these steps for each change:
 - A field or a reference whose only purpose is to make a message smaller (rule 7.5).
 - A term whose meaning is only in the world of the writer: a name of a brand, of a
   product, of a program (rule 2.9). A service that names it is not self-contained.
+- A formal that makes two formals with different bytes equal for all nodes: the identity
+  is the bytes (rule 2.2), and a synonym is the decision of each party (rule 2.11).
 - A descriptor that holds the descriptors that its formal names (a tree), a
   bibliography that a node changes when it stores or passes on the message, or a reader
   that refuses a message because of its bibliography (rule 2.9).
