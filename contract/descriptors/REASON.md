@@ -376,6 +376,11 @@ Do these steps for each new descriptor:
 5. Write the formal (section 3): `class`, `name`, the unit, the form of the value, the
    default, the references by id. Ask: can a second implementer get the same behavior
    from it?
+   Then do the check of rule 3.11. Make a list of each term of the formal. Mark each
+   term as one of these: a word of ASD-STE100, a name of `celaut.proto`, a number with a
+   unit of the base, or the id of a descriptor. If a term is none of these, make a
+   descriptor or a document for it (rule 3.12). If no document defines it, record the
+   gap in `PENDING.md`. Do not leave the term in the formal.
 6. Write the tags and the prose. In the prose, give the context: what the thing is, an
    example of the value, what an absent entry means, and who is bound. Each fact that the
    behavior needs is already in the formal: the prose does not add one.
