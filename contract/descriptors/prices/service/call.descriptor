@@ -11,7 +11,8 @@ An empty scope is the general rate for each call. The node does not read this ra
 
 === formal
 base=one call
+charged_by=the service charges it to the caller, not the node; the node does not read this rate
 class=rate
 name=call
 of=one call: one request of the protocol of the slot
-scope=the name of the method, UTF-8, as the protocol of the slot names it; empty: every call
+scope=the name of the method, as text of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f4daef988c2a937f8f3c4506cca9f22a9735b5208fdc4342028753ec537bd9da, as the protocol of the slot names it; empty: every call
