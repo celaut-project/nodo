@@ -10,8 +10,10 @@ A layer has no value. A reader that does not know the layer does not call the ad
 on it.
 
 === formal
+above=the port of the address selects the layer above; nothing in a datagram selects it
 class=layer
-kind=datagram
+kind=datagram: each message is one datagram of the line spec
 name=udp
 port=per-address
-spec=RFC768
+refs=IP is 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5efb1730c69ebce4f33d2d940d1e3e03f2fe3910fc0a49739f8c478c7f550bb7; TCP is 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f8a0a6609035df7f645e13152b1a325cfb13c31a7983d53a47b33dd827d8708c
+spec=the sections Format, Fields, IP Interface and Protocol Number of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:083a6588f875a29386e5aedfe5dd111ff4288a7d520cca210f12d577815074b1
