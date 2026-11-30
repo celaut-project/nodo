@@ -16,4 +16,5 @@ default=absent: no link
 link=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:9da861668dfd4e896249837f608203dc12e1aa0d71ae82c57723aeefe6355e78
 name=link
 place=service.container.devices.policies
+rule=the node gives devices whose facts of the line link name each other; it refuses the start if it has no such devices
 value=the positions of other entries of Container.devices, base 10, sorted as integers, separated by commas
