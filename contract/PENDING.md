@@ -30,23 +30,41 @@ today, is the second part of `contract/descriptors/INDEX.md`. It is the work for
 agents that write the descriptors.
 
 These descriptors do not pass the test of the probe yet (REASON 2.10, rule 3.11 of
-`contract/descriptors/REASON.md`). Each one needs a document, with its license notice
-(rule 3.13):
+`contract/descriptors/REASON.md`), or name a document that names a document that is not
+in the bibliography (rule 3.13):
 
-- **The instruction sets** (`concepts/x86-64-v1`, `concepts/armv8.0-a`). The bits of
-  CPUID and of AT_HWCAP identify a processor, but do not define its instructions. The
-  manuals of the makers define them.
-- **The behavior of the system calls** (`concepts/linux-syscalls-x86-64`,
-  `concepts/linux-syscalls-aarch64`). The line `behavior=` names "the behavior of Linux
-  6.12". The source of Linux (GPL-2.0) can be a document, but it is large: find the
-  smallest document that defines the behavior.
-- **The tool of the benchmarks** (the six files of `quantities/benchmarks/`, the set
-  `NOT_IN_BIBLIOGRAPHY` of `tests/test_descriptor_files.py`). They name a container
-  image of busybox by the digest of its image index, and no file holds those bytes.
-  Name a static binary of busybox (GPL-2.0) as a document.
-- **The identity of a PCI or a USB model** (`concepts/pci-function-id`,
-  `concepts/usb-device-id`). "Configuration space" and "device descriptor" are terms of
-  the specifications of PCI-SIG and USB-IF.
+- **How to read the configuration space of PCI** (`concepts/pci-function-id`). The
+  document `linux-6.12-pci-regs` gives the offsets and the sizes of the registers (for
+  example `PCI_VENDOR_ID` at 0x00, 16 bits), but not how a processor reads the
+  configuration space of a function. The PCI Local Bus Specification and the PCI Express
+  Base Specification of PCI-SIG define it, and PCI-SIG gives them only to its members.
+- **The benchmarks on other instruction sets** (`quantities/benchmarks/`). The static
+  BusyBox of the formals exists for the instruction sets of `concepts/x86-64-v1` (amd64)
+  and `concepts/armv8.0-a` (arm64) only. For another instruction set the benchmark is not
+  defined.
+- **The rules of the difficulty of a chain** (`networks/proof-of-work`). The formal
+  defines block, chain, height, cumulative difficulty and main chain in words, and each
+  chain by the id of its first block. The rules of the difficulty of each chain are in no
+  document. The network does not verify the proof of work, so a node does not need them.
+- **The names that a document gives with no document in the bibliography** (rule 3.13):
+  - `rfc-9112`, sections 1.2 to 6, names [RFC2045] and [RFC5322] (one time each, for
+    the forms of a message that a node does not use).
+  - `rfc-8259`, section 6, names [IEEE754]. IEEE sells it: there is no public copy.
+  - `openapi-3.0.2` names JSON Schema, CommonMark and RFC 3986, and `yaml-1.2.2` names
+    Unicode and other documents. They are documents of the second level: the formal of
+    `ergo-rest` names only the documents of the first level.
+  - `linux-6.12-psci-binding` names the PSCI specification of Arm (DEN 0022).
+  - `linux-6.12-x86-zero-page` names `asm/bootparam.h` (the struct boot_params). The
+    formal of `linux-kernel-image-x86-64` uses only the table of offsets of
+    `zero-page.rst`.
+  - Linux on AArch64 reads the address of the initial RAM disk from the properties
+    `linux,initrd-start` and `linux,initrd-end` of the node /chosen. The Devicetree
+    Specification v0.4 does not define them, and no document of the bibliography does.
+- **The format of the file of a document.** The reader of the future knows the natural
+  language of a document (rule 3.11), but the documents are also files of a format: PDF
+  (the manuals, the man pages, USB, ITU, the Devicetree Specification), HTML (POSIX,
+  virtio, YAML), a tar archive with bzip2 (the source of BusyBox), ELF programs
+  (BusyBox), YAML, Markdown, reStructuredText and C headers.
 - **The reputation protocol on Ergo** (`contracts/reputation/ergo-reputation-proof`).
   Its formal uses terms of Ergo (ErgoTree, `Coll[Byte]`, propositionBytes, register,
   nanoERG) and of secp256k1 (SEC compressed form), with no document in the
@@ -280,6 +298,11 @@ The contract is complete before nodo implements all of it (REASON 1.7).
 
 Each item must be done before the code of nodo follows the contract.
 
+- **The tool of the benchmark service** (celaut-basics, the service honesty-verifier, before
+  demo-service). It measures with the busybox of a container image. It must use the static
+  BusyBox that the benchmarks name (the release `guest-kernel`, pinned in
+  `bash/guest-kernel/SHA256SUMS.pinned`), so that the formal and the service measure with
+  the same program. This is a separate pull request.
 - **The contract `reputation_proof.es`** in
   `github.com/reputation-systems/reputation-system`. It replaces the old contract: the
   protocol `contracts/reputation/ergo-reputation-proof` describes only the
