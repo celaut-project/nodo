@@ -15,4 +15,4 @@ node can close.
 class=condition
 name=schedule
 rule=the node takes new work only inside a span
-value=the spans <start>-<end>, minutes from 00:00 UTC, 0 to 1439, base 10, sorted, separated by commas; start after end goes past midnight; not empty
+value=the spans <start>-<end>, each a number of minutes (of 60 seconds) after 00:00:00 of the day in the time of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:49f694b1ca4a4caccd22fa40c4d5d09baeae40f35158b14b3007882610dd8092, 0 to 1439, base 10, sorted, separated by commas; a start after its end goes past 00:00:00; not empty
