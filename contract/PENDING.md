@@ -261,8 +261,8 @@ Each item must be done before the code of nodo follows the contract.
      (https://github.com/bee-rpc-protocol/bee-rpc-over-grpc-rs/pull/22). Its
      `crates/bee-rpc/protos/SOURCE` names the commit of the first pull request.
 
-  Then the copies are equal again (the copy here ends with a newline), and nodo can
-  require the new version of bee-rpc-over-grpc-py (`bash/requirements.txt`).
+  Then the copies are equal again (the copy here has no newline at its end, as the
+  files of bee-rpc), and nodo can require the new version of bee-rpc-over-grpc-py (`bash/requirements.txt`).
 - **The token of the type `celaut-node-fault` on Ergo.** A fault report on Ergo needs a
   type token of its own, as `celaut-node` and `plain-text` have. Mint it (a type box,
   as `contract.type_box` of `contracts/reputation/ergo-reputation-proof` says), then add
