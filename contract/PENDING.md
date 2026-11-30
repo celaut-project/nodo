@@ -252,17 +252,6 @@ The contract is complete before nodo implements all of it (REASON 1.7).
 
 Each item must be done before the code of nodo follows the contract.
 
-- **The comments of `buffer.proto` in bee-rpc.** `contract/buffer.proto` is a copy of the
-  file of bee-rpc. Its comments changed here (REASON 5.4), and the same change is in two
-  pull requests. Merge them in this order:
-  1. bee-rpc-protocol/bee-rpc-over-grpc-py#14
-     (https://github.com/bee-rpc-protocol/bee-rpc-over-grpc-py/pull/14);
-  2. bee-rpc-protocol/bee-rpc-over-grpc-rs#22
-     (https://github.com/bee-rpc-protocol/bee-rpc-over-grpc-rs/pull/22). Its
-     `crates/bee-rpc/protos/SOURCE` names the commit of the first pull request.
-
-  Then the copies are equal again (the copy here has no newline at its end, as the
-  files of bee-rpc), and nodo can require the new version of bee-rpc-over-grpc-py (`bash/requirements.txt`).
 - **The token of the type `celaut-node-fault` on Ergo.** A fault report on Ergo needs a
   type token of its own, as `celaut-node` and `plain-text` have. Mint it (a type box,
   as `contract.type_box` of `contracts/reputation/ergo-reputation-proof` says), then add
