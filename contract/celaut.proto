@@ -196,7 +196,11 @@ message Service {
             // The service is complete only if its hash, with the algorithm of a type in
             // the hash field, is equal to the value of that type. A reader that knows
             // none of these types reads the service as partial.
-            Service service = 2;  // TODO ¿No debería de ser optional?
+            //
+            // The field has explicit presence, so a reader tells a service that is not
+            // there from a service with no fields: the second one is a partial service
+            // with no requirement.
+            optional Service service = 2;
             // Where a party can get the full service: a list of Policy in an
             // announcement. The formal of each entry defines a kind of source, and the
             // value gives the location. For example: a file in the filesystem of this
