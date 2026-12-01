@@ -17,7 +17,6 @@ from src.utils.verify import (
     get_service_hex_main_hash,
     get_service_list_of_hashes,
 )
-from protos.celaut_pb2 import Metadata
 
 
 class CalculateHashesTests(unittest.TestCase):
@@ -75,7 +74,7 @@ class MainHashResolutionUnaffectedTests(unittest.TestCase):
         hashes = calculate_hashes(b"content")
         by_type = {h.type: h.value for h in hashes}
         self.assertEqual(
-            get_service_hex_main_hash(metadata=Metadata(), other_hashes=hashes),
+            get_service_hex_main_hash(other_hashes=hashes),
             by_type[SHA3_256_ID].hex(),
         )
 
