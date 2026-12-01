@@ -59,15 +59,6 @@ code, not of the contract.
   `src/utils/policies.py`. The architectures, the resources, the benchmarks, the
   rates, the terms, the networks and the facts are tags, keys of `service.json` or
   keys of the configuration.
-- **The code holds the bytes of descriptors.** `src/utils/policies.py`,
-  `src/utils/ledger_descriptors.py`, `src/identity/transport_stack.py` (the layers and
-  the gateway), `src/identity/node_identity.py` (the signature scheme) and
-  `src/utils/shared_filesystems.py` build the formals, the tags and the prose of the
-  settings, the payment protocols, the ledgers, the layers and the signature scheme
-  from constants. The files of `contract/descriptors/` are the contract: the code must
-  read them (for example `policies.make`) and hold no copy. The files differ from the
-  old bytes: each has `class=` and `name=`, the layers hold no `schema.*` lines, and
-  the layer `celaut-gateway` has no file yet (part 2 of `INDEX.md`).
 - **`scarcity_max_multiplier` is sent in `Peer.rates`.** It is a promise, not a
   price.
 - **The announced rates are truncated.** The configuration is in MU for each hour,
@@ -107,15 +98,13 @@ code, not of the contract.
   measure refuses. The receipt fields of its proto diff become `facts`. The PR writes
   the formals of `architectures/devices/` for the families that it can attach and
   test: one for each member (for example one for each CUDA compute capability).
-- **The bibliography.** The code sends no `Service.bibliography` and no
-  `Signed.Body.bibliography`, and does not read them. The packer and each writer of a
-  signed message must build the full bibliography, so that the message is
-  self-contained (REASON 2.9): `bibliography` of `src/utils/descriptor_file.py` gives
-  the files of the closure, each one time, in the order of the bytes of the formals.
-  That fixed order is a choice of nodo, for reproducible builds: the same source gives
-  the same id. A reader uses the bibliography as a source of descriptors, with what it
-  already knows, and never refuses a message because of it. The bibliography is a part
-  of the id of a service, so the id of each service changes when the packer adds it.
+- **The bibliography.** The packer writes `Service.bibliography`, and each writer of a
+  signed message writes `Signed.Body.bibliography` (`src/identity/signed.py`): the
+  descriptors of the closure, each one time, in the order of the bytes of the formals,
+  with no document. At a descriptor that repeats, the packer keeps only the formal and
+  puts the full descriptor one time in the bibliography (#697). No reader refuses a
+  message because of it. Not done: a reader does not use the bibliography as a source
+  of descriptors yet; it uses only the files of `contract/descriptors/`.
 - **Schemas.** `src/identity/protocol_schema.py` writes a schema as lines of
   structure (`schema.<name>=<num>:<cardinality>:<type>,...`), and the formal of
   `celaut-gateway` holds them. A schema names the `.proto` files as documents
@@ -141,26 +130,21 @@ code, not of the contract.
     box (a type NFT in R4, R6 as one Boolean, another ErgoTree).
   - The two configuration keys `*_TYPE_NFT_ID` and the code that used them are removed.
   - The ledger text of `src/utils/ledger_descriptors.py` declares the layout of the contract.
-  Not done: `ReputationOpinion.type` is a `Descriptor` in the new proto, and the code
-  still builds the old message, where `type` is a text. When the proto is generated, the
-  off-chain proof must map each type to its `Descriptor`, and the Ergo layer must map
-  that `Descriptor` to R4 with the digest of its formal (it now maps the name of the type).
-- **No owner attestation and no `ledger_proofs`** (REASON 6.8). Remove the owner
-  attestation and the pointers to proofs on ledgers: `ReputationProof.ledger_proofs`
-  (`src/reputation_system/offchain_proof.py`), `src/reputation_system/proof_attestation.py`,
-  `attestation_payload` (`src/identity/node_identity.py`), the xattrs `owner_public_key`
-  and `owner_signature` (`src/utils/contract_xattrs.py`), `manager.validate_reputation_proof`,
-  `proof_validation.explain_contract_ledger`, the command `verify_reputation`, and the
-  text of `docs/CONCEPTS.md` and `docs/ERGO.md` about them.
+  `ReputationOpinion.type` is a `Descriptor`: the off-chain proof writes the descriptor
+  of the type, and the Ergo layer maps a `Descriptor` to R4 with the digest of its
+  formal (`opinion_types.type_of_descriptor`).
+- **No owner attestation and no `ledger_proofs`** (REASON 6.8). The code of the owner
+  attestation and of `ledger_proofs` is removed from `src/`. Not done: the TUI still
+  reads `ledger_proofs` (`src/commands/tui/src/peers.rs`, stage 7), and the tests that
+  use the old message must change (stage 7).
 - **R5 and the object of an opinion.** On Ergo, R5 now holds the bytes of the object, as
   the type gives them (done): `_looks_like_hex` and `_id_bytes` are removed. For the types
   of a node, the bytes are the bytes of the public key (the `peer_id` is their lowercase
   base 16 text), and for `plain-text` they are the UTF-8 bytes. The reader and the filters
   of the explorer use the same bytes. A `plain-text` box whose text looked like base 16
-  digits reads as other text. Not done: `ReputationOpinion.object` is still a text in the
-  old generated proto. It must be bytes, and `opinions.py` and `offchain_proof.py` must
-  compare bytes. The web application of reputation-systems uses the same rule
-  (`hexOrUtf8ToBytes`): see section 7.
+  digits reads as other text. `ReputationOpinion.object` is bytes, and the off-chain
+  proof compares bytes (`offchain_proof.scores`). The web application of
+  reputation-systems uses the same rule (`hexOrUtf8ToBytes`): see section 7.
 - **Fault reports.** Nodo writes no fault box on Ergo now (the faults stay in the
   off-chain proof), and it logs that one time. The type `celaut-node-fault` needs an
   opinion with amount 1 and a serialized `FaultEvidence` of the new schema: the full
@@ -216,16 +200,6 @@ code, not of the contract.
   example `concepts/ergo-proof-of-work`). The formal names no chain. Update
   `src/manager/pow_networks.py`, `src/packers/zip_with_dockerfile.py` and the tests that
   use `pow.chain`. A node that does not know the concept `pow.rules` refuses the service.
-- **A packer can keep only the formal at the place of a descriptor** (REASON 2.9). With
-  one policy on each of 60,000 entries, the full descriptor at each place costs
-  approximately 72 MB; only the formal at each place and the full descriptor one time in
-  the bibliography costs approximately 2 MB (#697). The packer should do this for a
-  descriptor that repeats at many places (for example the policies of the entries of a
-  filesystem).
-- **`TunnelRequest.slot`** is still a decimal text: it is not signed.
-- **The proof of work of `GenerateClient`** sends a line of pseudo-code as its formal
-  (`src/gateway/client_pow.py:52`). It must send the formal of
-  `proof_of_work/blake2b-trailing-zeros.descriptor`.
 - **A network share** names its network by its tag, and its id is sha256 over the tag
   (`src/utils/shared_filesystems.py:397-433`). The code must follow
   `policies/filesystem_entry/share`: the key `network` is the position of the network
