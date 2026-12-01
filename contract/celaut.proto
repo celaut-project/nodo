@@ -316,7 +316,13 @@ message Service {
         Descriptor architecture = 1;
         // The filesystem of the container: a serialized Filesystem, or a buffer.Block
         // that points to it.
-        bytes filesystem = 2;   // TODO ¿Todavía no es posible marcar este como Filesystem? ¿Sigue siendo pack.proto necesario realmente?
+        //
+        // The type is bytes and not Filesystem because the field has two forms, and a
+        // message type can hold only the first. The schema of the message gives only
+        // bytes for this field: it does not say which form the bytes have, and it does
+        // not link the field to Filesystem or to buffer.Block. A reader gets that
+        // information from this comment.
+        bytes filesystem = 2;
         // How the node starts the service.
         Init init = 3;
         // The resources of one instance.
