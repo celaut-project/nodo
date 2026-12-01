@@ -7,9 +7,8 @@ from src.utils import descriptor_file as df
 
 ROOT = df.ROOT
 # The formals that do not pass the test of the probe yet (contract/PENDING.md, section 2),
-# so no bibliography can hold what they name.
-NOT_IN_BIBLIOGRAPHY = {
-}
+# so no bibliography can hold what they name. No file is in it now.
+NOT_IN_BIBLIOGRAPHY: set = set()
 KEY = re.compile(r"^[A-Za-z0-9_.+-]+$")
 
 
