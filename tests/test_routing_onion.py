@@ -224,7 +224,6 @@ class AnnouncementTests(unittest.TestCase):
         # The announcement also reads payment contracts and proofs from the database.
         for target, value in (
             (gateway_utils, "_local_payment_contracts"),
-            ("src.reputation_system.fetch.local_proofs", None),
         ):
             patcher = (
                 mock.patch.object(target, value, return_value=[])

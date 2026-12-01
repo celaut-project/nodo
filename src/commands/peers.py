@@ -5,7 +5,6 @@ from src.utils import keyvalue
 from protos import celaut_pb2 as celaut
 from src.utils.logger import ssformat
 from src.utils.monetary import format_mu
-from src.utils.contract_xattrs import get_token_id
 from src.database.sql_connection import SQLConnection
 
 
@@ -82,7 +81,7 @@ def _peer_records(connection, peer_id=None):
         # Every proof the peer pointed to, not just one: a node can hold several, and
         # each is an opinion set it published (issue #281). They are in the
         # ``ReputationProof`` that this node kept, not in the ``Peer``.
-        proof_ids = _ledger_proof_ids(connection, peer_id_)
+        # No pointer to proofs on ledgers (REASON 6.8): the key stays, empty.
         endpoints = []
         if has_uri:
             endpoints = [
@@ -114,22 +113,6 @@ def _peer_records(connection, peer_id=None):
             "advertisement_error": advertisement_error,
         })
     return records
-
-
-def _ledger_proof_ids(connection, peer_id: str) -> list:
-    """The ids of the proofs on ledgers that the kept ``ReputationProof`` of ``peer_id``
-    points to. Empty when this node has not pulled a proof of the peer yet."""
-    from src.reputation_system.offchain_proof import ledger_proofs_of
-
-    if not _table_exists(connection, "offchain_proofs"):
-        return []
-    row = connection.execute(
-        "SELECT proof FROM offchain_proofs WHERE publisher = ?", (peer_id,)
-    ).fetchone()
-    return [
-        token_id for token_id in (get_token_id(c) for c in ledger_proofs_of(row[0] if row else None))
-        if token_id
-    ]
 
 
 def _table_exists(connection, name: str) -> bool:
@@ -223,7 +206,7 @@ def _print_peer(record) -> None:
     # Section: Reputation
     # Score/index are our own first-hand opinion of this peer, keyed by its
     # public key. The proof ids are the peer's opinions about others -- what
-    # it announced, unverified here (run `nodo verify_reputation <peer>`).
+    # it announced, unverified here.
     print("[Reputation]")
     if record["reputation_proofs"]:
         print(f"  Announced proof IDs ({len(record['reputation_proofs'])}):")

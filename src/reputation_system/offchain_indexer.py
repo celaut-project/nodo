@@ -72,7 +72,8 @@ def pull_once(source: str) -> Tuple[int, int]:
                     received += 1
                 else:
                     refused += 1
-                    LOGGER(f"[REPUTATION] refused a proof of {proof.publisher[:12]} "
+                    from src.utils.peer_gossip import signer_of
+                    LOGGER(f"[REPUTATION] refused a proof of {signer_of(proof)[:12]} "
                            f"from {source[:12]}: {why}")
         finally:
             close = getattr(replies, "close", None)
@@ -108,19 +109,21 @@ def pull_tick() -> bool:
         return True
 
 
-def _fault_key(proof: celaut_pb2.ReputationProof) -> str:
+def _fault_key(proof) -> str:
     """A digest of the fault reports in ``proof``: it changes when a fault is added."""
     import hashlib
 
     digest = hashlib.blake2b(digest_size=16)
     for opinion in proof.opinions:
         if not opinion.amount and not opinion.positive:
-            digest.update(opinion.object.encode("utf-8") + bytes(opinion.content))
+            digest.update(bytes(opinion.object) + bytes(opinion.content))
     return digest.hexdigest()
 
 
-def push_once(target: str, proof: celaut_pb2.ReputationProof) -> bool:
-    """Give ``proof`` to ``target``. True if it took it."""
+def push_once(target: str, proof) -> bool:
+    """Give ``proof`` (an ``offchain_proof.Kept`` or a ``Signed``) to ``target``. True if it
+    took it. The node sends the Signed as it is."""
+    proof = getattr(proof, "signed", proof)
     from src.identity.grpc_transport import peer_channel
     from src.manager.manager import get_client_id_on_other_peer
     from src.utils.bee_client import BeeClient
@@ -186,7 +189,7 @@ def push_tick() -> int:
         return 0
 
 
-def opinion_rows(proofs: List[celaut_pb2.ReputationProof], local: Dict[str, float],
+def opinion_rows(proofs: list, local: Dict[str, float],
                  half: float) -> List[Tuple[str, str, float, float]]:
     """``(subject, publisher, verdict, weight)`` of each score in ``proofs``.
 
@@ -229,10 +232,8 @@ def refresh() -> int:
         sql.delete_offchain_proofs_older_than(int(time.time()) - age)
     proofs = []
     for row in sql.get_offchain_proofs():
-        proof = celaut_pb2.ReputationProof()
-        try:
-            proof.ParseFromString(row["proof"])
-        except Exception:
+        proof = offchain_proof.read(row["proof"], verify=False)
+        if proof is None:
             continue
         if offchain_proof.pow_bits(proof) < offchain_proof.min_pow_bits():
             # The minimum rose after the proof was kept (#677).

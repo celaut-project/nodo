@@ -18,8 +18,8 @@ from src.utils.bee_client import BeeClient
 sc = SQLConnection()
 
 
-def _ack(reason: str = "") -> celaut_pb2.ReputationProofAck:
-    return celaut_pb2.ReputationProofAck(accepted=not reason, reason=reason)
+def _ack(reason: str = "") -> celaut_pb2.Ack:
+    return celaut_pb2.Ack(accepted=not reason, reason=reason)
 
 
 class PushReputationProofIterable:
@@ -27,7 +27,7 @@ class PushReputationProofIterable:
         self.request_iterator = request_iterator
         self.context = context
 
-    def _answer(self, proof, caller: str, client_id: str) -> celaut_pb2.ReputationProofAck:
+    def _answer(self, proof, caller: str, client_id: str) -> celaut_pb2.Ack:
         is_peer = bool(client_id) and sc.get_peer_id_by_local_client(client_id) is not None
         try:
             left = offchain_limits.admit_push(caller, is_peer)

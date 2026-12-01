@@ -230,8 +230,7 @@ class EncodingTests(unittest.TestCase):
         payload = node_identity.receipt_payload("p", "d")
         self.assertEqual(payload, "celaut-execution-receipt:p|d")
         for other in (node_identity.statement_payload("p", "d"),
-                      node_identity.client_binding_payload("p", "d"),
-                      node_identity.attestation_payload("p")):
+                      node_identity.client_binding_payload("p", "d")):
             self.assertFalse(other.startswith("celaut-execution-receipt:"))
 
     def test_the_scheme_is_carried_without_prose(self):

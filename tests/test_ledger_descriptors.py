@@ -205,26 +205,6 @@ class ForeignLedgerTests(unittest.TestCase):
         self.assertFalse(same_declaration(legacy, ours))
         self.assertFalse(same_declaration(legacy, legacy))  # two empty formals agree on nothing
 
-    def test_a_reputation_proof_declaring_only_its_tag_is_refused(self):
-        from src.reputation_system.contracts.ergo import proof_validation
-        from src.reputation_system.envs import REPUTATION_PROOF_ERGO_TREE
-        from src.utils.contract_xattrs import set_script
-
-        def proof(ledger):
-            contract = celaut_pb2.Contract(ledger=ledger)
-            set_script(contract, bytes.fromhex(REPUTATION_PROOF_ERGO_TREE))
-            return contract
-
-        legacy = proof_validation.explain_contract_ledger(
-            proof(celaut_pb2.Descriptor(tags=[ledger_descriptors.ergo_tag()], formal=b"")),
-            "00"
-        )
-        self.assertEqual(legacy, "Contract ledger not compatible: ledger=False script=True")
-        declared = proof_validation.explain_contract_ledger(
-            proof(ledger_descriptors.reputation_ledger(ledger_descriptors.ergo_tag())), "00"
-        )
-        self.assertNotIn("ledger=False", declared or "")
-
     def test_a_ledger_this_node_does_not_know_is_not_stored(self):
         ledger = celaut_pb2.Descriptor(tags=["dogecoin"], formal=b"chain=dogecoin")
         self.assertFalse(manager._accept_contract(self._contract(ledger), "p"))

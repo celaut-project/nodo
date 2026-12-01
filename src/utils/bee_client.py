@@ -242,9 +242,9 @@ class BeeClient:
 
     @staticmethod
     def push_reputation_proof(
-            channel, proof: celaut_pb2.ReputationProof, client_id: str = "",
+            channel, proof: celaut_pb2.Signed, client_id: str = "",
             timeout: Optional[float] = None,
-    ) -> Optional[celaut_pb2.ReputationProofAck]:
+    ) -> Optional[celaut_pb2.Ack]:
         """Give a peer one signed off-chain reputation proof (#652). Its answer says if it
         took the proof and, if not, why."""
         input_messages = [proof, celaut_pb2.Client(client_id=client_id)] if client_id else proof

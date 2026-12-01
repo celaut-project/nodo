@@ -243,13 +243,13 @@ def _print_declaration(declaration: Dict) -> None:
     _print_component("transport", declaration["transport"])
     for number, component in enumerate(declaration["protocol_stack"], start=1):
         _print_component(f"layer {number}", component)
-    print("Ledgers in payment_contracts (Contract.Ledger)")
+    print("Ledgers in payment_contracts (Contract.ledger)")
     for component in declaration["payment_ledgers"]:
         _print_component("ledger", component)
-    print("Payment protocols in payment_contracts (Contract.Protocol)")
+    print("Payment protocols in payment_contracts (Contract.protocol)")
     for component in declaration["payment_protocols"]:
         _print_component("protocol", component)
-    print("Ledgers in ledger_proofs (ReputationProof, Contract.Ledger)")
+    print("Ledgers of reputation proofs (Contract.ledger)")
     for component in declaration["reputation_ledgers"]:
         _print_component("ledger", component)
 

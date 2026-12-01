@@ -411,45 +411,17 @@ it is fixed as an Ergo key by construction, for every celaut node — which priv
 ledger's reputation system over any other, and makes Ergo a dependency of the
 peer-to-peer layer, down to a node with no wallet being unable to serve or dial at all.
 
-What links the two is an **owner attestation**: the wallet that published a proof signs
-the node's `peer_id`, and the pair rides in that proof's own `xattrs`
-(`owner_public_key`, `owner_signature`). A reader checks two links instead of comparing
-bytes:
+Nothing links the two (REASON 6.8). On a ledger, the owner of a reputation proof is a key
+of that ledger, and a reader weighs each proof by what the ledger shows: the ERG locked
+behind it, its age, and the opinions about it. The off-chain `ReputationProof` of a node is
+signed with its identity key, in a `Signed`, and it holds no pointer to a proof on a ledger.
+So the name of a node outlives its wallets: adding, dropping or rotating one leaves its
+peers, deposits and reputation intact, and no ledger is privileged.
 
-```
-R7  = the attested wallet (owner, and the only key that can spend the box)
-       │  signs peer_id ──────────────┐
-xattrs of the proof                   │   ← the attestation
-       (owner_public_key,             │
-        owner_signature)  ◄───────────┘
-       │  peer_id is the identity key, which signs
-       ▼
-   Peer: addresses, expiry, anti-replay, payment contracts, proofs
-```
-
-The first link is verifiable from the proof box and the attestation alone, with no
-round-trip to the node. The box has no `Peer`: the reader gets it from `GetPeerInfo`. What
-the indirection buys is
-that the node's name outlives its wallets: adding, dropping or rotating one leaves its
-peers, deposits and reputation intact, and a second ledger's reputation system attaches
-the same way without either being privileged.
-
-Note what R5 does, by contrast: it names the *subject* of an opinion, is plain
-`Coll[Byte]`, and so carries the identity key of the node being talked about —
-whatever cryptography that identity is in. R5 and R7 are not the same kind of thing,
-and only R7 is constrained by what the contract has to be able to spend.
-
-It lives on the proof rather than on the `Peer` because **ownership is a property of the
-proof**. A node holds as many proofs as it likes and nothing says they share an owner, so
-one attestation per ledger on the announcement could not describe two proofs on the same
-ledger published by different wallets. It rides in a pointer of `ReputationProof.ledger_proofs`,
-so the signature of that proof, made with the identity key, covers it.
-
-An attestation proves possession of a key, and nothing more. It does not say the node
-accepts payment on that ledger (`payment_contracts` does, and it carries its own address)
-nor that the key holds funds. A proof whose attestation does not verify is treated as
-announcing no owner at all: the peer's identity is untouched, and only what a reader
-would have credited for that proof is lost.
+Note what R5 does: it names the *subject* of an opinion, is plain `Coll[Byte]`, and so
+carries the identity key of the node being talked about, whatever cryptography that
+identity is in. R5 and R7 are not the same kind of thing, and only R7 is constrained by
+what the contract has to be able to spend.
 
 ### The signature scheme is declared, not assumed
 
@@ -523,14 +495,12 @@ What is singular and what is plural is deliberate, and the two do not conflict:
 
 | Field | Count | Why |
 |---|---|---|
-| `public_key`, `signature`, `signature_scheme` | one | The key is what **names** the node, so a second one at the same level is a second identity: reputation, deposits and payment attribution all split in two. Cross-signing two *names* does not heal the split — whoever needs the link speaks only one of the schemes, so they can verify only half of the proof. |
-| owner attestation, in the `xattrs` of each pointer in `ReputationProof.ledger_proofs` | one per proof | The wallet that **published that proof**, and its signature over the node's id. Not a second name: it vouches *for* the identity above, so there is a single root and nobody has to pick which key the node is. |
+| `Signed.Body.signer`, `Signed.Body.scheme` | one | The key is what **names** the node, so a second one at the same level is a second identity: reputation, deposits and payment attribution all split in two. Cross-signing two *names* does not heal the split — whoever needs the link speaks only one of the schemes, so they can verify only half of the proof. |
 | `payment_contracts` | many | What a node accepts is a **menu the payer picks one item from**, so a longer one costs nothing. Being named by a key of its own while accepting several ledgers is the expected shape. See [Balances and prices](#balances-and-prices). |
-| `ReputationProof.ledger_proofs` | many | A node holds as many proofs on ledgers as it has published opinions under. They are pointers in the `ReputationProof`, not in the `Peer`. See [Reputation proof](#reputation-proof). |
 
 The distinction that runs through the table is **root versus role**. A key in a
-different role, signed by the identity, is not a competing name: that is what a ledger
-owner attestation is, and what the transport certificate's own key is (see
+different role, signed by the identity, is not a competing name: that is what the
+transport certificate's own key is (see
 [Transport security](#transport-security)). One root, several keys under it. What must
 stay singular is the root.
 
@@ -578,8 +548,7 @@ key**, the same key that is its `peer_id` — and the token amount in the box is
 weight behind it.
 
 Read the direction carefully: a proof belongs to its *author*. The `ReputationProof` of a
-peer, and the pointers to its proofs on ledgers (`ledger_proofs`), are what that peer
-thinks of others, never a rating of the peer itself. The `Peer` does not carry them, and a
+peer is what that peer thinks of others, never a rating of the peer itself. The `Peer` does not carry them, and a
 single identity key may hold several proofs at once. What a node thinks of
 a peer is separate and local: a score plus the events that explain it, keyed by the
 peer's public key.

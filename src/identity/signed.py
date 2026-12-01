@@ -58,36 +58,48 @@ def signed_bibliography(formals) -> List[celaut.Descriptor]:
     return descriptor_file.bibliography_messages(formals, documents=False, strict=False)
 
 
-def wrap(content, context: Optional[celaut.Descriptor] = None) -> Optional[celaut.Signed]:
-    """Sign ``content`` as a ``Signed``. None if this node has no identity key.
+def body_of(content, context: Optional[celaut.Descriptor] = None) -> Optional[celaut.Signed.Body]:
+    """The ``Signed.Body`` of ``content`` by this node, before it is signed. None if this
+    node has no identity key.
 
     ``context`` is the schema of the content. Absent, it is the schema of the type of
     ``content`` (``src/identity/schemas.py``). The bibliography holds each descriptor
     that the formals of the context, of the scheme and of each ``Descriptor`` in the
-    content name, at any depth, in the order of the bytes of their formals
-    (``descriptor_file.bibliography``).
+    content name (:func:`signed_bibliography`).
     """
+    hex_key = get_node_public_key_hex()
+    if not hex_key or not get_identity_mnemonic():
+        return None
     if context is None:
         from src.identity import schemas
         context = schemas.of_message(content)
-    hex_key = get_node_public_key_hex()
-    mnemonic = get_identity_mnemonic()
-    if not hex_key or not mnemonic:
-        return None
     scheme = signature_scheme()
     formals = [bytes(context.formal), bytes(scheme.formal)]
     formals.extend(bytes(d.formal) for d in descriptors_in(content) if d.formal)
-    bibliography = signed_bibliography(formals)
-    body = celaut.Signed.Body(
+    return celaut.Signed.Body(
         context=context,
         signer=bytes.fromhex(hex_key),
         scheme=scheme,
         content=content.SerializeToString(),
-        bibliography=bibliography,
+        bibliography=signed_bibliography(formals),
     )
-    body_bytes = body.SerializeToString()
-    signature = _cached_keypair(mnemonic)[1].sign(body_bytes)
-    return celaut.Signed(body=body_bytes, signature=signature)
+
+
+def sign_body(body_bytes: bytes) -> Optional[celaut.Signed]:
+    """A ``Signed`` of the exact bytes ``body_bytes``. None if this node has no identity key."""
+    mnemonic = get_identity_mnemonic()
+    if not mnemonic:
+        return None
+    signature = _cached_keypair(mnemonic)[1].sign(bytes(body_bytes))
+    return celaut.Signed(body=bytes(body_bytes), signature=signature)
+
+
+def wrap(content, context: Optional[celaut.Descriptor] = None) -> Optional[celaut.Signed]:
+    """Sign ``content`` as a ``Signed`` (:func:`body_of`). None if this node has no identity key."""
+    body = body_of(content, context)
+    if body is None:
+        return None
+    return sign_body(body.SerializeToString())
 
 
 def knows_scheme(scheme: celaut.Descriptor) -> bool:

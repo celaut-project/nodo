@@ -894,10 +894,9 @@ class ConfigManager(metaclass=Singleton):
             # generated here on first load rather than left empty.
             #
             # Its own section, not a ledger's: the identity is on no ledger, and a key
-            # read out of `ledgers.ergo` would be a key Ergo owns. What ties the two
-            # together is an attestation the wallet signs onto each reputation proof,
-            # which costs one signature and leaves the node free to add, drop or rotate
-            # a wallet without changing its name.
+            # read out of `ledgers.ergo` would be a key Ergo owns. Nothing ties the two
+            # together (REASON 6.8): the node can add, drop or rotate a wallet without
+            # changing its name.
             identity = self._config.get("identity")
             if not isinstance(identity, dict):
                 identity = {}

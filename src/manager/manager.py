@@ -314,68 +314,6 @@ def descends_from_dev_client(id: Optional[str], max_depth: int = 64) -> bool:
     return False
 
 
-def validate_reputation_proof(contract_ledger, peer_id: str) -> bool:
-    """Check that the node ``peer_id`` really controls a reputation proof that it points to.
-
-    The pointer is one of ``ReputationProof.ledger_proofs``, in a proof that
-    ``peer_id`` signed (``offchain_proof.receive``). Nothing is stored here: the proof
-    is kept as it came. What this call is for is the check itself: a node that points
-    to a proof whose on-chain R7 owner is a key it cannot prove it holds is either
-    misconfigured or claiming someone else's reputation, and that is worth a log line
-    even though the node is still accepted (its identity rests on the signature of its
-    ``Peer``, see :func:`verified_peer_public_key`, not on any proof).
-
-    Ownership runs through the proof's own owner attestation rather than through the
-    peer's ``peer_id``: R7 is the reputation contract's spending clause, so it holds an
-    Ergo proposition and can never hold an identity that is not one. A proof announced
-    without an attestation its claimed owner signed proves nothing about who holds it.
-    """
-    from src.reputation_system.contracts.ergo.proof_validation import explain_contract_ledger
-    from src.identity.node_identity import normalize_public_key_hex
-    from src.reputation_system.proof_attestation import attested_proof_owner
-    from src.utils.contract_xattrs import get_owner_attestation
-
-    wallet_public_key = attested_proof_owner(contract_ledger, peer_id)
-    if not wallet_public_key:
-        # Two different things, and only one of them is a claim about ownership. A proof
-        # arriving with no attestation at all says nothing about who holds it -- there is
-        # nothing to disbelieve -- while one carrying an attestation that does not verify
-        # is a claim this node has checked and rejected. Reporting both as "does not own"
-        # blamed a peer for having stated nothing (issue #315).
-        _, signature = get_owner_attestation(contract_ledger)
-        if not normalize_public_key_hex(peer_id):
-            # The third case, and the only one that is not about the proof at all:
-            # `attested_proof_owner` has nothing to check the attestation *against*.
-            # Both call sites work on an already-verified peer, so this should be
-            # unreachable -- and saying "the attestation does not verify" if it ever is
-            # reached would be the same misattribution this branch exists to undo.
-            log.LOGGER(
-                f"Peer {peer_id} announced a reputation proof, but its own peer "
-                "id is not a usable key, so no attestation can be checked against it."
-            )
-        elif not signature:
-            log.LOGGER(
-                f"Peer {peer_id} announced a reputation proof with no owner "
-                "attestation, so this node cannot credit it."
-            )
-        else:
-            log.LOGGER(
-                f"Peer {peer_id} announced a reputation proof whose owner "
-                "attestation does not verify."
-            )
-        return False
-
-    # The reason, not just the verdict: the log used to say "Not supported reputation
-    # contract" for any of six different failures, which told an operator that
-    # something was wrong and nothing about what.
-    reason = explain_contract_ledger(contract_ledger, wallet_public_key)
-    if reason:
-        log.LOGGER(f"Peer {peer_id}: {reason}")
-        return False
-
-    return True
-
-
 def _store_peer_uris(peer: celaut_pb2.Peer, peer_id: str) -> List[Tuple[str, int]]:
     """Persist every address ``peer`` announced, each with the transport it declares.
 

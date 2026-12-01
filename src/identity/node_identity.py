@@ -11,16 +11,9 @@ nothing but an Ergo proposition -- an identity read out of it is an identity tha
 stay spendable on Ergo forever, which makes Ergo a dependency of the peer-to-peer
 layer, down to a node with no wallet being unable to serve or dial at all.
 
-What ties an identity to a ledger is an attestation: the wallet that published a
-reputation proof signs this node's ``peer_id``, and the pair rides in that proof's own
-xattrs -- per proof, because a node holds as many as it likes (issue #281) and nothing
-says they share an owner. A reader
-checks two links instead of comparing bytes -- the R7 owner is the attested wallet, and
-that wallet signed this ``peer_id`` -- which is the same fact, verifiable from the
-proof box alone with no round-trip to the node, and it holds for a second ledger
-without privileging the first. It is the shape payment already has
-(``Peer.payment_contracts`` is a menu the payer picks from), applied to reputation and
-identity.
+Nothing ties an identity to a ledger (REASON 6.8). On a ledger, the owner of a
+reputation proof is a key of that ledger, and a reader weighs each proof by what the
+ledger shows. The off-chain proof of a node is signed with its identity key.
 
 There is exactly ONE identity mnemonic per node, ``identity.MNEMONIC``, generated on
 first config load when unset. It never changes underneath the peers that recorded it,
@@ -57,16 +50,11 @@ IDENTITY_MNEMONIC_KEY: Final[str] = "identity.MNEMONIC"
 # the same reason the peer digest uses it: one hash family across the identity path.
 _SEED_PERSONALISATION: Final[bytes] = b"celaut-id"
 
-# Domain separation for a ledger attestation, so a wallet signature made to vouch for a
-# peer_id can never be replayed as a signature over something else that wallet signs
-# (an IOU note, a reputation payload) and the other way round.
-_ATTESTATION_PREFIX: Final[str] = "celaut-ledger-attestation:"
-
 # Domain separation for binding a client_id to the peer requesting it
 # (GenerateClient, see gateway.GenerateClient / manager.generate_client_or_pow_required),
 # for the same reason: this node's identity key also signs a Peer announcement
-# (canonical_peer_payload) and, for a ledger wallet, an attestation -- without a
-# distinct prefix a signature made for one could be replayed as another.
+# and other payloads -- without a distinct prefix a signature made for one could be
+# replayed as another.
 _CLIENT_BINDING_PREFIX: Final[str] = "celaut-client-binding:"
 
 # Domain separation for a balance statement (#570): the movements of an account that
@@ -721,17 +709,6 @@ def verify_peer_payload(public_key_hex: str, payload: str, signature_hex: str) -
     except (InvalidSignature, ValueError, TypeError):
         return False
     return True
-
-
-def attestation_payload(peer_id: str) -> str:
-    """The exact string a ledger wallet signs to vouch for ``peer_id``.
-
-    Prefixed so the signature cannot be lifted into any other context that wallet signs
-    -- a reputation payload, an IOU note -- nor one of those replayed as an attestation.
-    The peer_id alone would be 64 hex characters, which is also the shape of plenty of
-    other things an Ergo key is asked to sign.
-    """
-    return _ATTESTATION_PREFIX + peer_id
 
 
 def statement_payload(peer_id: str, statement_digest: str) -> str:

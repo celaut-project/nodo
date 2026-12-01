@@ -1,31 +1,28 @@
-"""The off-chain reputation proof of a node (#652).
+"""The off-chain reputation proof of a node (#652, #699).
 
 A ``ReputationProof`` holds the same opinions as a reputation proof on a ledger
-(``docs/ERGO.md``), signed with the identity key of the node: the ``peer_id`` is the id of
-the proof and its owner. Nobody pays for it, so it has no weight by itself: a receiver
-weighs each publisher by its own experience of it (``offchain_credit``).
+(``docs/ERGO.md``). The node signs it in a ``Signed`` envelope with its identity key: the
+signer is the publisher, and its ``peer_id`` is the id of the proof. Nobody pays for it, so
+it has no weight by itself: a receiver weighs each publisher by its own experience of it
+(``offchain_credit``). Nothing joins it to a proof on a ledger (REASON 6.8).
 
 The opinions of this node are:
 
 * one score for each peer: ``amount`` is ``|r|``, the event log of this node for that
   peer (``interface.compute_reputation``), and ``positive`` is ``r >= 0``;
-* one report for each fault that this node scored in a statement of a peer
-  (``statement_faults``), and for each fault that it holds the evidence of
-  (``fault_evidence``): ``amount`` 0, ``content`` the reason as JSON, and the evidence
-  when ``fault_proofs`` can prove the fault from it. The score already counts the fault.
+* one report for each fault that this node scored in a statement of a peer, or that it
+  holds the evidence of: ``amount`` 0, and ``content`` the reason as JSON. The score
+  already counts the fault.
 
-The signature covers a canonical text of every field, never ``SerializeToString()``,
-as for a statement: ``"celaut-reputation-proof:" + publisher + "|" + proof_digest``.
-
-The proof also points to the proofs of its publisher on ledgers (``ledger_proofs``): one
-``Contract`` for each, with the owner attestation of its wallet. The ``Peer`` does not
-carry them. A pointer is not an opinion, so it has no weight here: a reader checks the
-attestation (``manager.validate_reputation_proof``) and reads the opinions on the ledger.
+The type of each opinion is the descriptor ``opinion_types/celaut-node`` (tags and formal),
+and the object is the bytes of the public key of the subject. A reader compares both by
+their bytes.
 
 The proof also holds a proof of work (#677): ``pow_nonce``, which the signature covers.
-The work is the number of leading zero bits of ``proof_digest``. A receiver refuses a
-proof with fewer bits than ``reputation.MIN_OFFCHAIN_POW_BITS``, and weighs the others by
-``pow_factor``. A node looks for a nonce only when ``TARGET_OFFCHAIN_POW_BITS`` is above 0.
+The work is the number of leading zero bits of a hash of the signed bytes (the
+``Signed.body``, :func:`work_digest`). A receiver refuses a proof with fewer bits than
+``reputation.MIN_OFFCHAIN_POW_BITS``, and weighs the others by ``pow_factor``. A node looks
+for a nonce only when ``TARGET_OFFCHAIN_POW_BITS`` is above 0.
 """
 import hashlib
 import json
@@ -34,30 +31,20 @@ import time
 from typing import Dict, Iterable, List, Optional
 
 from protos import celaut_pb2
-from src.identity import execution_receipt
-from src.identity.node_identity import (
-    canonical_contract_message,
-    get_node_public_key_hex,
-    normalize_public_key_hex,
-    reputation_proof_payload,
-    sign_peer_payload,
-    verify_peer_payload,
-)
-from src.reputation_system import fault_proofs
+from src.identity import signed as signed_mod
+from src.identity.node_identity import get_node_public_key_hex
+from src.reputation_system.contracts.ergo import opinion_types
 from src.utils import logger as log
 from src.utils.config import ConfigManager
 
 env_manager = ConfigManager()
 
-# The type of an opinion about a node: the name of the descriptor ``celaut-node``.
-NODE_TYPE = "celaut-node"
+# The type of an opinion about a node: the descriptor ``opinion_types/celaut-node``.
+NODE_TYPE = opinion_types.CELAUT_NODE
 
-# The most opinions and the most ledger pointers that a received proof may hold, and the
-# most evidences in it that this node checks. More is refused, not cut: a cut proof does
-# not verify.
+# The most opinions that a received proof may hold. More is refused, not cut: a cut
+# proof does not verify.
 MAX_OPINIONS = 4096
-MAX_LEDGER_PROOFS = 64
-MAX_EVIDENCES_CHECKED = 64
 
 # The ledger tag of an opinion that comes from an off-chain proof, in reports.
 OFFCHAIN_LEDGER = "offchain"
@@ -66,8 +53,9 @@ OFFCHAIN_LEDGER = "offchain"
 OWN_PROOF_SECONDS = 300
 
 
-def node_type() -> str:
-    return NODE_TYPE
+def node_type() -> celaut_pb2.Descriptor:
+    """The descriptor of the type of an opinion about a node, read from its file."""
+    return opinion_types.descriptor_of(NODE_TYPE)
 
 
 def _setting(key: str, default):
@@ -98,14 +86,6 @@ def max_proof_age_seconds() -> int:
         return 30 * 86400
 
 
-def publish_fault_evidence() -> bool:
-    """``reputation.PUBLISH_FAULT_EVIDENCE``: whether this node puts the evidence of the
-    faults that it found itself in its proof (#658). It holds pages of the accused peer
-    about the accounts of this node: amounts, ``instance_ref``, ``execution_name`` and
-    receipt digests. When false, those faults go as reports with no evidence."""
-    return bool(_setting("PUBLISH_FAULT_EVIDENCE", True))
-
-
 def max_proofs() -> int:
     try:
         return max(0, int(_setting("MAX_OFFCHAIN_PROOFS_PER_RESPONSE", 25)))
@@ -117,53 +97,59 @@ def share_proofs() -> bool:
     return bool(_setting("SHARE_OFFCHAIN_PROOFS", True))
 
 
-# -- Signature --------------------------------------------------------------------------
-
-def _hex(text: str) -> str:
-    return text.encode("utf-8").hex()
+# -- The Signed envelope ----------------------------------------------------------------
 
 
-def _opinion_text(opinion: celaut_pb2.ReputationOpinion) -> str:
-    evidence = fault_proofs.digest(opinion.evidence) if opinion.HasField("evidence") else ""
-    return "~".join((_hex(opinion.type), _hex(opinion.object), str(int(opinion.amount)),
-                     "1" if opinion.positive else "0", bytes(opinion.content).hex(), evidence))
+class Kept:
+    """A ``Signed`` ``ReputationProof``: its publisher (the signer), its date and its
+    opinions. ``signed`` is the message as it came, and a node passes it on with no
+    change (``Signed.body``)."""
+
+    __slots__ = ("publisher", "ts", "proof", "signed")
+
+    def __init__(self, publisher: str, proof: celaut_pb2.ReputationProof,
+                 signed: celaut_pb2.Signed):
+        self.publisher = publisher
+        self.proof = proof
+        self.ts = int(proof.ts)
+        self.signed = signed
+
+    @property
+    def opinions(self):
+        return self.proof.opinions
 
 
-def _ledger_proofs_text(proof: celaut_pb2.ReputationProof) -> str:
-    """The pointers to the proofs on ledgers, sorted so the order does not matter."""
-    return "/".join(sorted(canonical_contract_message(c) for c in proof.ledger_proofs))
+def read(data, verify: bool = True) -> Optional[Kept]:
+    """``data`` (a ``Signed`` or its bytes) as a :class:`Kept`, or None.
+
+    With ``verify`` the signature, the scheme and the context are checked
+    (``signed.open_signed``). Without it the bytes are only parsed: for a proof that this
+    node verified when it kept it.
+    """
+    try:
+        signed = data if isinstance(data, celaut_pb2.Signed) else \
+            celaut_pb2.Signed.FromString(bytes(data))
+    except Exception:
+        return None
+    if verify:
+        opened = signed_mod.open_signed(signed, celaut_pb2.ReputationProof)
+        if opened is None:
+            return None
+        return Kept(opened.signer_hex, opened.content, signed)
+    try:
+        body = celaut_pb2.Signed.Body.FromString(signed.body)
+        proof = celaut_pb2.ReputationProof.FromString(body.content)
+    except Exception:
+        return None
+    return Kept(bytes(body.signer).hex(), proof, signed)
 
 
-def pow_base(proof: celaut_pb2.ReputationProof) -> str:
-    """Blake2b-256 hex of the canonical text of every field but the nonce and the
-    signature: ``publisher|scheme|ts|opinion/opinion/...|pointer/pointer/...``, in the order
-    of the numbers of the fields in ``celaut.proto``. An opinion is
-    ``hex(type)~hex(object)~amount~positive~hex(content)~evidence``, where ``evidence`` is
-    ``fault_proofs.digest`` of its evidence, or empty. The scheme is
-    ``execution_receipt.canonical_scheme``. The pointers are the sorted
-    ``node_identity.canonical_contract_message`` of each ``ledger_proofs``, joined by ``/``,
-    after the opinions. It is computed once when a node looks for a
-    nonce: only the last step of the digest depends on the nonce."""
-    text = "|".join((
-        proof.publisher, execution_receipt.canonical_scheme(proof.signature_scheme),
-        str(int(proof.ts)),
-        "/".join(_opinion_text(opinion) for opinion in proof.opinions),
-        _ledger_proofs_text(proof),
-    ))
-    return hashlib.blake2b(text.encode("utf-8"), digest_size=32).hexdigest()
-
-
-def _pow_hash(base: str, nonce: int) -> bytes:
-    return hashlib.blake2b(f"{base}|{int(nonce)}".encode("utf-8"), digest_size=32).digest()
-
-
-def proof_digest(proof: celaut_pb2.ReputationProof) -> str:
-    """Blake2b-256 hex of ``pow_base|pow_nonce``: it covers every field but the signature.
-    The nonce is the last part, and not in the place of its number: a node that looks for a
-    nonce hashes the base once and then only these last bytes, for each try.
-    The signature is over this digest, and the work of the proof (#677) is the number of
-    leading zero bits of it (:func:`pow_bits`)."""
-    return _pow_hash(pow_base(proof), proof.pow_nonce).hex()
+def _body_bytes(data) -> bytes:
+    if isinstance(data, Kept):
+        return bytes(data.signed.body)
+    if isinstance(data, celaut_pb2.Signed):
+        return bytes(data.body)
+    return bytes(data)
 
 
 # -- Proof of work (#677) -----------------------------------------------------------------
@@ -178,12 +164,21 @@ def zero_bits(raw: bytes) -> int:
     return len(raw) * 8 - value.bit_length()
 
 
-def pow_bits(proof: celaut_pb2.ReputationProof) -> int:
-    """The work of ``proof``: the leading zero bits of its digest. A proof with nonce 0
-    has the bits of that one hash, no more than any other single try. 0 if the digest
-    cannot be computed."""
+def work_digest(body: bytes) -> bytes:
+    """The hash of the signed bytes whose leading zero bits are the work of a proof.
+
+    ``ReputationProof.pow_nonce`` says that the ``celaut-gateway`` layer gives the hash.
+    The file of that layer does not give it yet (a question of issue #699), so nodo uses
+    blake2b-256, the algorithm of the ids of its descriptors.
+    """
+    return hashlib.blake2b(bytes(body), digest_size=32).digest()
+
+
+def pow_bits(data) -> int:
+    """The work of a proof (a :class:`Kept`, a ``Signed`` or the bytes of a body): the
+    leading zero bits of :func:`work_digest` of the signed bytes."""
     try:
-        return zero_bits(bytes.fromhex(proof_digest(proof)))
+        return zero_bits(work_digest(_body_bytes(data)))
     except Exception:
         return 0
 
@@ -209,70 +204,64 @@ def target_pow_bits() -> int:
 
 def pow_factor(bits: int) -> float:
     """The factor of the voice of a proof with ``bits`` of work: ``min(1, 2^(bits -
-    target))``. It is linear in the work (2^bits is the number of tries), so a publisher
-    that splits its work between N identities has the same voice in all, and no more.
-    1 when the weight by work is off (``target`` 0)."""
+    target))``. 1 when the weight by work is off (``target`` 0)."""
     target = target_pow_bits()
     if target <= 0:
         return 1.0
     return min(1.0, 2.0 ** (int(bits) - target))
 
 
-def mine(proof: celaut_pb2.ReputationProof, bits: int,
-         stop: Optional[threading.Event] = None, start: int = 0) -> bool:
-    """Look for a ``pow_nonce`` that gives ``proof`` at least ``bits`` of work, and set it.
-    False if ``stop`` was set first. The proof must have its ``publisher``, ``ts``,
-    opinions and scheme: it is signed after (:func:`sign`)."""
-    base = pow_base(proof)
+def mine(body: celaut_pb2.Signed.Body, proof: celaut_pb2.ReputationProof, bits: int,
+         stop: Optional[threading.Event] = None, start: int = 0) -> Optional[bytes]:
+    """The bytes of ``body`` with a ``pow_nonce`` in ``proof`` that gives at least ``bits``
+    of work, or None if ``stop`` was set first. The signature covers the nonce: sign
+    the result (``signed.sign_body``)."""
     nonce = int(start)
     while True:
-        if zero_bits(_pow_hash(base, nonce)) >= bits:
-            proof.pow_nonce = nonce
-            return True
+        proof.pow_nonce = nonce
+        body.content = proof.SerializeToString()
+        raw = body.SerializeToString()
+        if zero_bits(work_digest(raw)) >= bits:
+            return raw
         nonce += 1
         if stop is not None and nonce % 4096 == 0 and stop.is_set():
-            return False
+            return None
 
 
-def sign(proof: celaut_pb2.ReputationProof) -> Optional[celaut_pb2.ReputationProof]:
-    """Sign ``proof`` with the key of this node, in place. None with no identity key. The
-    signature covers ``pow_nonce``: set it first."""
-    publisher = get_node_public_key_hex()
-    if not publisher:
+def sign(proof: celaut_pb2.ReputationProof, bits: int = 0,
+         stop: Optional[threading.Event] = None) -> Optional[Kept]:
+    """``proof`` in a ``Signed`` by this node, with at least ``bits`` of work. None with no
+    identity key, or if ``stop`` was set first."""
+    body = signed_mod.body_of(proof)
+    if body is None:
         return None
-    proof.publisher = publisher
-    proof.signature_scheme.CopyFrom(execution_receipt.receipt_scheme())
-    signature = sign_peer_payload(reputation_proof_payload(publisher, proof_digest(proof)))
-    if not signature:
+    raw = mine(body, proof, bits, stop=stop) if bits else body.SerializeToString()
+    if raw is None:
         return None
-    proof.signature = signature
-    return proof
+    envelope = signed_mod.sign_body(raw)
+    if envelope is None:
+        return None
+    return Kept(bytes(body.signer).hex(), proof, envelope)
 
 
-def verify(proof: celaut_pb2.ReputationProof) -> bool:
-    """Whether ``proof.publisher`` signed exactly this proof, in a scheme of this node."""
-    try:
-        publisher = normalize_public_key_hex(proof.publisher)
-    except Exception:
-        return False
-    # The proto says lowercase hex, as for a receipt (#593): a second spelling of the same
-    # signature would be a second proof.
-    if publisher != proof.publisher or not proof.signature \
-            or proof.signature != proof.signature.lower():
-        return False
-    if not execution_receipt._scheme_is_ours(proof.signature_scheme):
-        return False
-    try:
-        digest = proof_digest(proof)
-    except Exception:
-        # For example an ``Amount.n`` of an evidence that is not a number: a proof that
-        # cannot be read is refused, and it does not stop the pull that holds it.
-        return False
-    return verify_peer_payload(publisher, reputation_proof_payload(publisher, digest),
-                               proof.signature)
+def verify(data) -> bool:
+    """Whether ``data`` is a ``Signed`` ``ReputationProof`` that verifies."""
+    return read(data, verify=True) is not None
 
 
-# -- The proof of this node -------------------------------------------------------------
+# -- The opinions of this node --------------------------------------------------------------
+
+def _node_type_at_place() -> celaut_pb2.Descriptor:
+    """The type of an opinion about a node, as a place holds it: tags and formal, no prose
+    (the bibliography of the Signed holds what its formal names, REASON 2.9)."""
+    full = node_type()
+    return celaut_pb2.Descriptor(tags=list(full.tags), formal=full.formal)
+
+
+def _object(peer_id: str) -> bytes:
+    """The object of an opinion about a node: the bytes of its public key."""
+    return opinion_types.object_to_bytes(opinion_types.CELAUT_NODE, peer_id)
+
 
 def _score_opinions(sql, exclude: str) -> List[celaut_pb2.ReputationOpinion]:
     from src.reputation_system.interface import compute_reputation
@@ -284,8 +273,13 @@ def _score_opinions(sql, exclude: str) -> List[celaut_pb2.ReputationOpinion]:
         score = int(compute_reputation(peer_id))
         if score == 0:
             continue
+        try:
+            subject = _object(peer_id)
+        except ValueError:
+            continue
         opinions.append(celaut_pb2.ReputationOpinion(
-            type=node_type(), object=peer_id, amount=abs(score), positive=score > 0))
+            type=_node_type_at_place(), object=subject, amount=abs(score),
+            positive=score > 0))
     return opinions
 
 
@@ -295,39 +289,30 @@ def _fault_content(reason: str, account_ref: str, seq: int) -> bytes:
 
 
 def _fault_opinions(sql, exclude: str) -> List[celaut_pb2.ReputationOpinion]:
-    """The fault reports: first the faults with evidence, then the faults without it,
-    the newest first, at most ``reputation.MAX_FAULT_REPORTS`` in all."""
+    """The fault reports: an opinion about the node with amount 0 and the reason as JSON,
+    the newest first, at most ``reputation.MAX_FAULT_REPORTS`` in all.
+
+    The type ``celaut-node-fault`` with a ``FaultEvidence`` of the new schema is blocked
+    (``contract/PENDING.md``): until then the proof carries no evidence.
+    """
     limit = max_fault_reports()
     seen, opinions = set(), []
-    for row in sql.get_fault_evidence(limit):
-        key = (row["accused"], row["reason"], row["account_ref"], int(row["seq"]))
-        evidence = celaut_pb2.FaultEvidence()
-        try:
-            evidence.ParseFromString(row["evidence"])
-        except Exception:
-            continue
-        if row["accused"] == exclude or key in seen:
-            continue
-        seen.add(key)
-        if row.get("source") == "own" and not publish_fault_evidence():
-            # The pages show the accounts of this node. The fault is reported with no
-            # evidence, as a fault that rests on what only this node knows (#658).
-            opinions.append(celaut_pb2.ReputationOpinion(
-                type=node_type(), object=row["accused"], amount=0, positive=False,
-                content=_fault_content(*key[1:])))
-            continue
-        opinions.append(celaut_pb2.ReputationOpinion(
-            type=node_type(), object=row["accused"], amount=0, positive=False,
-            content=_fault_content(*key[1:]), evidence=evidence))
-    for row in sql.get_statement_faults(limit):
+    rows = [(r["accused"], r["reason"], r["account_ref"], int(r["seq"]))
+            for r in sql.get_fault_evidence(limit)]
+    rows += [(r["peer_id"], r["reason"], r["account_ref"], int(r["seq"]))
+             for r in sql.get_statement_faults(limit)]
+    for key in rows:
         if len(opinions) >= limit:
             break
-        key = (row["peer_id"], row["reason"], row["account_ref"], int(row["seq"]))
-        if row["peer_id"] == exclude or key in seen:
+        if key[0] == exclude or key in seen:
             continue
         seen.add(key)
+        try:
+            subject = _object(key[0])
+        except ValueError:
+            continue
         opinions.append(celaut_pb2.ReputationOpinion(
-            type=node_type(), object=row["peer_id"], amount=0, positive=False,
+            type=_node_type_at_place(), object=subject, amount=0, positive=False,
             content=_fault_content(*key[1:])))
     return opinions[:limit]
 
@@ -338,24 +323,7 @@ def own_pow_bits() -> int:
     return max(target_pow_bits(), min_pow_bits())
 
 
-def _own_ledger_proofs() -> List[celaut_pb2.Contract]:
-    """The pointers to the proofs of this node on ledgers, each with the attestation of its
-    wallet over the ``peer_id`` of this node (``fetch.local_proofs``). An error gives none:
-    the proof of this node is still built and signed."""
-    from src.reputation_system.fetch import local_proofs
-
-    try:
-        return list(local_proofs())[:MAX_LEDGER_PROOFS]
-    except Exception as e:
-        log.LOGGER(f"Cannot read the ledger proofs of this node: {e}")
-        return []
-
-
-def build_own_proof(mine_bits: Optional[int] = None) -> Optional[celaut_pb2.ReputationProof]:
-    """The signed proof of this node now, or None with no identity key.
-
-    With ``mine_bits`` above 0 the nonce is looked for here, and the call takes the time
-    that it takes (``own_proof`` does it in a thread). With None the proof has nonce 0."""
+def _unsigned_own_proof() -> celaut_pb2.ReputationProof:
     from src.database.sql_connection import SQLConnection
 
     sql = SQLConnection()
@@ -363,21 +331,24 @@ def build_own_proof(mine_bits: Optional[int] = None) -> Optional[celaut_pb2.Repu
     proof = celaut_pb2.ReputationProof(ts=int(time.time()))
     proof.opinions.extend(_score_opinions(sql, me))
     proof.opinions.extend(_fault_opinions(sql, me))
-    proof.ledger_proofs.extend(_own_ledger_proofs())
-    if mine_bits:
-        proof.publisher = me
-        proof.signature_scheme.CopyFrom(execution_receipt.receipt_scheme())
-        mine(proof, mine_bits)
-    return sign(proof)
+    return proof
+
+
+def build_own_proof(mine_bits: Optional[int] = None) -> Optional[Kept]:
+    """The Signed proof of this node now, or None with no identity key. With
+    ``mine_bits`` above 0 the nonce is looked for here (``own_proof`` does it in a
+    thread)."""
+    return sign(_unsigned_own_proof(), bits=int(mine_bits or 0))
 
 
 def _content_key(proof: celaut_pb2.ReputationProof) -> str:
     """What the proof says, with no date and no nonce: two proofs with the same key need no
     new work."""
-    return hashlib.blake2b(
-        ("/".join(_opinion_text(opinion) for opinion in proof.opinions)
-         + "|" + _ledger_proofs_text(proof)).encode("utf-8"),
-        digest_size=16).hexdigest()
+    digest = hashlib.blake2b(digest_size=16)
+    for opinion in proof.opinions:
+        digest.update(opinion.SerializeToString(deterministic=True))
+        digest.update(b"|")
+    return digest.hexdigest()
 
 
 def _reuse_seconds() -> int:
@@ -397,27 +368,22 @@ def _mine_in_background(unsigned: celaut_pb2.ReputationProof, key: str, bits: in
     this node when nothing newer took its place."""
     def work():
         try:
-            proof = celaut_pb2.ReputationProof()
-            proof.CopyFrom(unsigned)
-            if not mine(proof, bits, stop=stop) or sign(proof) is None:
+            kept = sign(unsigned, bits=bits, stop=stop)
+            if kept is None:
                 return
             with _own_lock:
                 if _own_cache["stop"] is stop and not stop.is_set():
-                    _own_cache.update(proof=proof, key=key)
+                    _own_cache.update(proof=kept, key=key)
         except Exception as e:
             log.LOGGER(f"Cannot look for the work of the reputation proof: {e}")
-
     threading.Thread(target=work, name="offchain-pow", daemon=True).start()
 
 
-def own_proof() -> Optional[celaut_pb2.ReputationProof]:
-    """The proof of this node, built again at most every ``OWN_PROOF_SECONDS``. A proof
-    is signed once for many callers, and its ``ts`` grows only when it is built again.
-
-    With work to do (``own_pow_bits`` above 0) a proof that says the same as the last one
-    is kept, and so is its nonce, until it is old (``_reuse_seconds``). A proof that
-    changed is mined in a thread, and the last proof is given until the new one is ready:
-    the tick never waits for the work (#677)."""
+def own_proof() -> Optional[Kept]:
+    """The proof of this node, built again at most every ``OWN_PROOF_SECONDS``. With work
+    to do (``own_pow_bits`` above 0) a proof that says the same as the last one is kept,
+    with its nonce, until it is old (``_reuse_seconds``). A proof that changed is mined
+    in a thread, and the last proof is given until the new one is ready (#677)."""
     with _own_lock:
         now = time.monotonic()
         cached = _own_cache["proof"]
@@ -425,16 +391,17 @@ def own_proof() -> Optional[celaut_pb2.ReputationProof]:
             return cached
         bits = own_pow_bits()
         try:
-            fresh = build_own_proof()
+            unsigned = _unsigned_own_proof()
         except Exception as e:
             log.LOGGER(f"Cannot build the reputation proof of this node: {e}")
             return cached
-        if fresh is None:
-            return cached
         if not bits:
+            fresh = sign(unsigned)
+            if fresh is None:
+                return cached
             _own_cache.update(at=now, proof=fresh, key=None)
             return fresh
-        key = _content_key(fresh)
+        key = _content_key(unsigned)
         if cached is not None and key == _own_cache["key"] \
                 and time.time() - cached.ts < _reuse_seconds():
             _own_cache.update(at=now)
@@ -443,14 +410,10 @@ def own_proof() -> Optional[celaut_pb2.ReputationProof]:
         if previous_stop is not None:
             previous_stop.set()
         stop = threading.Event()
-        # No proof yet: give the one with nonce 0 now. It is below the bits, and a peer
-        # that asks for them refuses it, but the node has one to answer with.
         if cached is None:
-            _own_cache.update(proof=fresh, key=None)
+            first = sign(celaut_pb2.ReputationProof.FromString(unsigned.SerializeToString()))
+            _own_cache.update(proof=first, key=None)
         _own_cache.update(at=now, stop=stop)
-        unsigned = celaut_pb2.ReputationProof()
-        unsigned.CopyFrom(fresh)
-        unsigned.ClearField("signature")
         _mine_in_background(unsigned, key, bits, stop)
         return _own_cache["proof"]
 
@@ -463,14 +426,13 @@ def forget_own_proof() -> None:
         _own_cache.update(at=0.0, proof=None, key=None, stop=None)
 
 
-# -- Proofs of other nodes --------------------------------------------------------------
-
-def serve(max_bytes: Optional[int] = None) -> Iterable[celaut_pb2.ReputationProof]:
-    """What ``GetReputationProofs`` sends: the proof of this node, then the kept proofs of
-    other nodes as they were received, at most ``MAX_OFFCHAIN_PROOFS_PER_RESPONSE`` in
-    all, and at most ``max_bytes`` bytes (default ``MAX_OFFCHAIN_BYTES_PER_RESPONSE``).
-    The proof of this node always goes first, and a proof that does not fit is skipped, not
-    cut. Nothing when ``SHARE_OFFCHAIN_PROOFS`` is false."""
+def serve(max_bytes: Optional[int] = None) -> Iterable[celaut_pb2.Signed]:
+    """What ``GetReputationProofs`` sends: the Signed proof of this node, then the kept
+    proofs of other nodes as they were received, at most
+    ``MAX_OFFCHAIN_PROOFS_PER_RESPONSE`` in all, and at most ``max_bytes`` bytes (default
+    ``MAX_OFFCHAIN_BYTES_PER_RESPONSE``). The proof of this node always goes first, and a
+    proof that does not fit is skipped, not cut. Nothing when ``SHARE_OFFCHAIN_PROOFS``
+    is false."""
     from src.database.sql_connection import SQLConnection
     from src.reputation_system import offchain_limits
 
@@ -484,161 +446,86 @@ def serve(max_bytes: Optional[int] = None) -> Iterable[celaut_pb2.ReputationProo
     sent = used = 0
     own = own_proof()
     if own is not None:
-        yield own
+        yield own.signed
         sent += 1
-        used += own.ByteSize()
+        used += own.signed.ByteSize()
     if sent >= limit:
         return
     sql = SQLConnection()
-    # Sizes first: the proofs are read only when they fit, so a call costs what it sends.
     for sample in sql.get_offchain_proof_samples(limit - sent):
         if used + int(sample["size"] or 0) > max_bytes:
             continue
         raw = sql.get_offchain_proof(sample["publisher"])
         if raw is None or used + len(raw) > max_bytes:
             continue
-        proof = celaut_pb2.ReputationProof()
         try:
-            proof.ParseFromString(raw)
+            signed = celaut_pb2.Signed.FromString(bytes(raw))
         except Exception:
             continue
         used += len(raw)
-        yield proof
-
-
-def apply_evidence(evidence: celaut_pb2.FaultEvidence, me: str, known: set) -> bool:
-    """Score the fault that ``evidence`` proves, as a fault that this node saw itself
-    (#652), once for each fault. Only a fault of a peer of this node, and never of this
-    node. True if it was scored now."""
-    from src.database.sql_connection import SQLConnection
-    from src.reputation_system import interface
-
-    accused = (evidence.accused or "").lower()
-    if not accused or accused == me or accused not in known:
-        return False
-    proven = fault_proofs.check(evidence)
-    if proven is None:
-        return False
-    sql = SQLConnection()
-    # A fault that this node scored itself (``statement_faults``, with no evidence then)
-    # is not scored again when the same fault comes with its evidence.
-    scored_here = sql.statement_fault_exists(
-        proven.accused, proven.account_ref, proven.reason, proven.seq)
-    if not sql.record_fault_evidence(
-            proven.accused, proven.reason, proven.account_ref, proven.seq,
-            fault_proofs.digest(evidence), evidence.SerializeToString(), "received"):
-        return False
-    if scored_here:
-        return False
-    log.LOGGER(f"[REPUTATION] A received proof shows that {accused} did {proven.reason} "
-               f"at movement {proven.seq}: {proven.problem}")
-    interface.update_peer_reputation(peer_id=accused, amount=proven.penalty,
-                                     reason=proven.reason)
-    return True
+        yield signed
 
 
 def receive(raw: bytes, known: Optional[set] = None) -> Optional[str]:
-    """Take a proof that a peer sent. Returns why it was refused, or None.
+    """Take a Signed proof that a peer sent. Returns why it was refused, or None.
 
-    The proof must be at most ``MAX_OFFCHAIN_PROOF_BYTES``, signed by its publisher, and
-    newer than the kept proof of the same publisher. It is kept only when the publisher is
-    a peer of this node: only a peer can have a weight. The evidence in it is checked in
-    every case, because valid evidence needs no trust in who sends it.
+    The proof must be at most ``MAX_OFFCHAIN_PROOF_BYTES``, a ``Signed`` that verifies,
+    and newer than the kept proof of the same publisher (the signer). It is kept only when
+    the publisher is a peer of this node: only a peer can have a weight. The node keeps
+    the bytes as they came.
     """
     from src.database.sql_connection import SQLConnection
 
     if len(raw) > max_proof_bytes():
         return "too large"
-    proof = celaut_pb2.ReputationProof()
-    try:
-        proof.ParseFromString(raw)
-    except Exception:
+    kept = read(raw, verify=False)
+    if kept is None:
         return "not readable"
-    if len(proof.opinions) > MAX_OPINIONS:
+    if len(kept.opinions) > MAX_OPINIONS:
         return "too many opinions"
-    if len(proof.ledger_proofs) > MAX_LEDGER_PROOFS:
-        return "too many ledger proofs"
-    if not verify(proof):
+    if not verify(kept.signed):
         return "not signed by its publisher"
     me = (get_node_public_key_hex() or "").lower()
-    if proof.publisher == me:
+    if kept.publisher == me:
         return "the proof of this node"
     sql = SQLConnection()
     if known is None:
         known = set(sql.get_peers_id())
-    if proof.ts > time.time() + 300:
+    if kept.ts > time.time() + 300:
         return "dated in the future"
     age = max_proof_age_seconds()
-    if age and proof.ts < time.time() - age:
+    if age and kept.ts < time.time() - age:
         return "too old"
-    if pow_bits(proof) < min_pow_bits():
+    if pow_bits(kept) < min_pow_bits():
         return "not enough work"
-    last = sql.offchain_proof_ts(proof.publisher)
-    if last is not None and proof.ts <= last:
+    last = sql.offchain_proof_ts(kept.publisher)
+    if last is not None and kept.ts <= last:
         return "not newer than the kept proof"
-    checked = 0
-    for opinion in proof.opinions:
-        if not opinion.HasField("evidence") or checked >= MAX_EVIDENCES_CHECKED:
-            continue
-        checked += 1
-        try:
-            apply_evidence(opinion.evidence, me, known)
-        except Exception as e:
-            log.LOGGER(f"Cannot check the evidence in the proof of {proof.publisher}: {e}")
-    if proof.publisher not in known:
+    if kept.publisher not in known:
         return None
-    check_ledger_proofs(proof)
-    sql.store_offchain_proof(proof.publisher, proof.ts, raw)
+    sql.store_offchain_proof(kept.publisher, kept.ts, bytes(raw))
     return None
 
 
-def ledger_proofs_of(raw: Optional[bytes]) -> List[celaut_pb2.Contract]:
-    """The ``ledger_proofs`` of a kept proof, from its bytes (the ``proof`` column of
-    ``offchain_proofs``). None, or bytes that cannot be read, give none."""
-    if not raw:
-        return []
-    proof = celaut_pb2.ReputationProof()
-    try:
-        proof.ParseFromString(bytes(raw))
-    except Exception:
-        return []
-    return list(proof.ledger_proofs)
-
-
-def stored_ledger_proofs(peer_id: str) -> List[celaut_pb2.Contract]:
-    """The pointers to the proofs on ledgers that ``peer_id`` gave in its kept proof, or
-    none: this node holds a proof only after a pull or a push took it, and only of a peer."""
-    from src.database.sql_connection import SQLConnection
-
-    return ledger_proofs_of(SQLConnection().get_offchain_proof((peer_id or "").lower()))
-
-
-def check_ledger_proofs(proof: celaut_pb2.ReputationProof) -> None:
-    """Log each pointer of ``proof`` that its publisher does not own. Nothing is refused:
-    the opinions of the proof are credited on their own, and a pointer that fails is only
-    a pointer that a reader does not credit (``manager.validate_reputation_proof`` logs
-    why)."""
-    from src.manager.manager import validate_reputation_proof
-
-    for contract in proof.ledger_proofs:
-        try:
-            validate_reputation_proof(contract_ledger=contract, peer_id=proof.publisher)
-        except Exception as e:
-            log.LOGGER(f"Uncontrolled error validating a ledger proof of "
-                       f"{proof.publisher}: {e}")
-
-
-def scores(proof: celaut_pb2.ReputationProof) -> Dict[str, tuple]:
+def scores(kept: Kept) -> Dict[str, tuple]:
     """``{subject: (amount, positive)}`` of the score opinions of a proof about nodes,
     without fault reports and without the publisher itself. A subject with more than one
-    score keeps the sum of the signed amounts."""
+    score keeps the sum of the signed amounts.
+
+    The type is compared by the bytes of its formal, and the object by its bytes: the
+    bytes of the public key of the subject, whose lowercase hexadecimal is its peer_id.
+    """
     out: Dict[str, int] = {}
-    kind = node_type()
-    for opinion in proof.opinions:
-        if opinion.type != kind or not opinion.amount or opinion.object == proof.publisher:
+    formal = bytes(node_type().formal)
+    publisher = bytes.fromhex(kept.publisher) if kept.publisher else b""
+    for opinion in kept.opinions:
+        if bytes(opinion.type.formal) != formal or not opinion.amount:
+            continue
+        subject = bytes(opinion.object)
+        if not subject or subject == publisher:
             continue
         signed = int(opinion.amount) if opinion.positive else -int(opinion.amount)
-        out[opinion.object] = out.get(opinion.object, 0) + signed
+        out[subject.hex()] = out.get(subject.hex(), 0) + signed
     return {subject: (abs(total), total >= 0) for subject, total in out.items() if total}
 
 
@@ -652,18 +539,16 @@ def opinions_about(node_id: str) -> list:
     node_id = (node_id or "").lower()
     out = []
     for row in SQLConnection().get_offchain_proofs():
-        proof = celaut_pb2.ReputationProof()
-        try:
-            proof.ParseFromString(row["proof"])
-        except Exception:
+        kept = read(row["proof"], verify=False)
+        if kept is None:
             continue
-        found = scores(proof)
+        found = scores(kept)
         if node_id not in found:
             continue
         amount, positive = found[node_id]
         assigned = sum(total for total, _ in found.values())
         out.append(Opinion(
-            ledger=OFFCHAIN_LEDGER, proof_id=proof.publisher, owner=proof.publisher,
+            ledger=OFFCHAIN_LEDGER, proof_id=kept.publisher, owner=kept.publisher,
             amount=int(amount), assigned_amount=int(assigned), positive=positive,
-            published_at=int(proof.ts), box_id="", burned_nanoerg=0))
+            published_at=int(kept.ts), box_id="", burned_nanoerg=0))
     return out

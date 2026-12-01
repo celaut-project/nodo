@@ -105,7 +105,6 @@ GROUPS: List[Group] = [
             ("chat_sync [<peer>]", "copy the answers of peers to our conversations now"),
             ("clients [<client>]", "list clients, or one with its history (--json)"),
             ("reputation [<peer>]", "what the network stakes on us (--json)"),
-            ("verify_reputation <peer>", "validate a peer's reputation proof and ownership"),
             ("receipt verify|hops", "check receipts (--statement <acct>), or list those of peers"),
             ("submit_reputation", "publish this node's reputation proof on-chain"),
             ("sync_reputation_proof", "reconcile the proof id with what the chain holds"),
