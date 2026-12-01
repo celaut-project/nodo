@@ -8,36 +8,26 @@ The object is the bytes of the public key that signs the Peer of the accused nod
 (Signed.Body.signer). The amount is always 1: it is not a weight, and a reader does not
 use it. The opinion is always against the node (positive is false).
 
-The content is four lines of key=value, sorted by the key: account_ref (the account
-where the fault shows), evidence (the id of the proof, or empty), reason (the id of the
-descriptor of the reason) and seq (the movement where the fault shows). Off a ledger,
-the opinion also holds FaultEvidence, with the full descriptor of the reason and the
-signed messages of the proof. On a ledger, the box holds the content only, and it is
-locked: the publisher cannot change the fault after it publishes it.
+The content is a serialized FaultEvidence: the full descriptor of the reason, and the
+signed messages of the accused that show the fault. The signatures of the accused show
+that the proof is true, whoever gives it. The publisher can be any wallet, not only a
+node. A fault with no messages has only the word of the publisher, for example when the
+publisher keeps the pages of its own accounts private.
 
-The proof is a file: the bytes over which content.evidence is the digest. A reader of a
-fault on a ledger finds the file by that id, in any source that gives a file by its
-hash, for example a FILE_SOURCE box of the source application. A publisher that puts a
-fault with a proof on a ledger also makes the file available by its id. The publisher
-can be any wallet, not only a node. When the publisher is a node, its ReputationProof
-holds the fault with its proof too. The signatures of
-the accused show that the proof is true, whoever gives it. A fault whose proof a reader
-cannot get has only the word of the publisher.
+The type does not depend on a ledger. On a ledger, the box holds the content or its
+digest. The reputation protocol of that ledger gives how a box tells which one, and
+the publisher selects it. The content with signed messages is large, so the publisher
+can select the digest. On a ledger whose protocol can lock a box, the box is locked:
+the publisher cannot change the fault after it publishes it.
 
 === formal
 about=a fault of the accused node: its own signed messages show it, or the publisher states it with no proof
 amount=1; it is not a weight, and a reader does not use it
 class=opinion-type
-content=four lines of key=value, sorted by the bytes of the key, separated by one byte 10, with no byte 10 at the end: account_ref, evidence, reason, seq
-content.account_ref=the account where the fault shows (BalanceStatement.account_ref), as <type>:<value>, each as lowercase base 16 text
-content.evidence=the id of the proof, as <type>:<digest> in lowercase base 16 text, or empty when FaultEvidence.evidence is empty; the digest is of the bytes of each Signed of FaultEvidence.evidence, in their order: for each one, the length of body as 8 bytes big-endian, body, the length of signature as 8 bytes big-endian, signature; the type names the hash
-content.reason=the id of the formal of FaultEvidence.reason, as <type>:<digest> in lowercase base 16 text
-content.seq=the seq of the movement where the fault shows, in base 10
-evidence=off a ledger, the opinion holds FaultEvidence; its reason is the full descriptor whose id is content.reason, and its evidence is the signed messages of the proof, or none; a reader refuses an opinion whose reason has another id, or whose evidence has another id than content.evidence
-find=a reader finds the file of the proof by the id in content.evidence, in any source that gives a file by its hash (for example a FILE_SOURCE of the source application); a publisher that puts a fault with a proof on a ledger also makes the file of the proof available by its id; off a ledger, the ReputationProof of a publisher that is a node holds the proof in FaultEvidence; the signatures of the accused show that the proof is true, whoever gives it
+content=the bytes of a serialized FaultEvidence: its reason is the full descriptor of the reason of the fault, and its evidence is the signed messages of the accused that show the fault, or none
 ledger=on a ledger whose protocol can lock a box, the box is locked
 name=celaut-node-fault
 object=the bytes of Signed.Body.signer of the Peer of the accused node
 positive=false
-proof.file=the bytes over which content.evidence is the digest; a reader gets each Signed back from the lengths
-unproved=a fault whose proof a reader cannot get has only the word of the publisher, as a fault with no proof
+reader=a reader refuses an opinion whose content is not a serialized FaultEvidence, or whose evidence holds a Signed that the object did not sign: its Signed.Body.signer is not the object, or its signature does not verify
+unproved=a fault with no evidence has only the word of the publisher

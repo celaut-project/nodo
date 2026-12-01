@@ -289,8 +289,8 @@ What the formal of each class must give:
 | `signature-scheme` | `Descriptor` | `Signed.Body.scheme` | the algorithm, the key form and the signature form |
 | `ledger` | `Descriptor` | `Contract.ledger` | the network and its units, and nothing about a use of it |
 | `payment-protocol` | `Descriptor` | `Contract.protocol` of a payment contract | the keys of `Contract.xattrs`, and the way to pay |
-| `reputation-protocol` | (none) | no place: the nodes that write and read proofs on its ledger | the ledger (its id), the layout of a proof, and the mark of each opinion type that it knows |
-| `opinion-type` | `Descriptor` | `ReputationOpinion.type` | what the object is (`object`) and what the opinion says about it (`about`) |
+| `reputation-protocol` | (none) | no place: the nodes that write and read proofs on its ledger | the ledger (its id), the layout of a proof, how a box marks its opinion type, and how a box tells if it holds the content or its digest |
+| `opinion-type` | `Descriptor` | `ReputationOpinion.type` | what the object is (`object`), what the opinion says about it (`about`), and the form of the content (`content`), which does not depend on a ledger |
 | `fault-reason` | `Descriptor` | `FaultEvidence.reason` | which signed messages show the fault (`messages`), how a reader checks them (`check`), and the account and the movement of the fault (`place`) |
 | `format` | `Descriptor` | `DescriptorKeyValue.value` (environment variables) | the form of the bytes |
 | `proof-of-work` | `Descriptor` | `PoWRequired.descriptor` | the rule of the work, and the unit of the difficulty |

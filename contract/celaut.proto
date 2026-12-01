@@ -1112,10 +1112,11 @@ message TunnelCheckpoint {
     Amount mu_charged = 9;
 }
 
-// The reason of a fault report, and the signed messages of the accused node that show
-// the fault. The accused node is the object of the opinion. A receiver checks the
-// messages with the public key of that node only, and does not trust the node that
-// sends them.
+// The content of an opinion of the type celaut-node-fault, serialized in
+// ReputationOpinion.content: the reason of a fault report, and the signed messages of
+// the accused node that show the fault. The accused node is the object of the opinion.
+// A receiver checks the messages with the public key of that node only, and does not
+// trust the node that sends them.
 message FaultEvidence {
     // The reason of the fault: the full descriptor. Its formal gives which signed
     // messages show the fault, and how a reader checks them. The bibliography of the
@@ -1131,15 +1132,15 @@ message FaultEvidence {
 }
 
 // One opinion of a ReputationProof. A reputation proof on a ledger also holds opinions:
-// its protocol (Contract.protocol) gives their form on that ledger.
+// its protocol gives their form on that ledger.
 message ReputationOpinion {
     // What kind of object the opinion is about. The type does not depend on a ledger:
-    // on a ledger, the protocol of the proof (Contract.protocol) gives the mark of each
-    // type that it knows. The opinions are an announcement: a reader uses only the types
-    // that it knows, and keeps the others. For example, the types of a registry of
-    // objectives (objective, coverage, benchmark, result) are for the clients, and a
-    // node does not need to know them. The bibliography of the Signed that holds the
-    // ReputationProof can hold the descriptors that the formal of the type names.
+    // on a ledger, the protocol of the proof gives how a box marks its type. The
+    // opinions are an announcement: a reader uses only the types that it knows, and
+    // keeps the others. For example, the types of a registry of objectives (objective,
+    // coverage, benchmark, result) are for the clients, and a node does not need to
+    // know them. The bibliography of the Signed that holds the ReputationProof can hold
+    // the descriptors that the formal of the type names.
     Descriptor type = 1;
     // The object of the opinion, as the bytes that the formal of the type gives. Two
     // objects are the same only if their bytes are equal.
@@ -1149,11 +1150,11 @@ message ReputationOpinion {
     uint64 amount = 3;
     // True for an opinion for the object, false for an opinion against it.
     bool positive = 4;
-    // Content of the opinion. The formal of the type gives its form.
+    // Content of the opinion. The formal of the type gives its full form, which does
+    // not depend on a ledger. On a ledger, the protocol of the proof gives how a box
+    // tells if it holds the content with no change or the digest of the content, and
+    // the publisher selects one of the two for each box.
     bytes content = 5;
-    // The reason and the proof of a fault report. The formal of the type says when it
-    // is present. Absent in an opinion of another type.
-    FaultEvidence evidence = 6;
 }
 
 // The opinions of a node, signed with its identity key (Signed). The signer is the
@@ -1177,9 +1178,6 @@ message ReputationProof {
 
     // The opinions.
     repeated ReputationOpinion opinions = 3;
-
-    reserved 4;
-    reserved "ledger_proofs";
 }
 
 // The answer of StartService.

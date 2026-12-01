@@ -5,12 +5,22 @@ The object is the bytes of the public key that signs the Peer of the node
 (Signed.Body.signer). The peer_id, the base 16 text of these bytes, is only for a
 person. A positive opinion says that the node did what
 it announced; a negative opinion says that it did not. A fault report is the type
-celaut-node-fault. The opinion holds no Peer and no address: the type celaut-node-locator
-gives where to get the signed Peer of the node.
+celaut-node-fault.
+
+The content is empty, or a signed Peer of the node: the announcement that the opinion
+judges, as the node signed it. The signer of that Peer is the object. A reader does not
+use a Peer with another signer, but the opinion still counts.
+
+The Peer of the content is not a way to find the node. It is fixed bytes, and the node
+can announce a newer Peer after it. The type celaut-node-locator gives where to get the
+signed Peer of the node: a reader connects to a live address and asks for the Peer of
+the key, so it gets the latest Peer. Fixed bytes, or their digest on a ledger, cannot
+do that.
 
 === formal
 about=how the node does what its Peer announces
 class=opinion-type
-content=free UTF-8 text for a person; a reader does not use it
+content=empty, or the bytes of a serialized Signed whose Signed.Body.content is the serialized Peer that the opinion judges, and whose Signed.Body.signer is the object; with this Peer, a positive opinion says that the node did what this Peer announces, and a negative opinion says that it did not; this Peer is not a source of the latest Peer of the node
 name=celaut-node
 object=the bytes of Signed.Body.signer of the Peer of the node
+reader=a reader does not use a content whose Signed.Body.signer is not the object, or whose signature does not verify; the other parts of the opinion still count

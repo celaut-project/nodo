@@ -7,12 +7,16 @@ Class: `fault-reason`.
 
 ## Places
 
-`FaultEvidence.reason` of a fault report (the opinion type
-`../opinion_types/celaut-node-fault`). The content of the opinion holds the id of the
-reason. On a ledger, the box holds only that id: an Ergo box holds at most 4096 bytes,
-so the full descriptor goes only off the ledger. Off the ledger, `FaultEvidence.reason`
-holds the full descriptor, and the bibliography of the `Signed` that holds the
-`ReputationProof` can hold the descriptors that its formal names (REASON 2.9).
+`FaultEvidence.reason`, in the content of a fault report (the opinion type
+`../opinion_types/celaut-node-fault`). The content is a serialized `FaultEvidence`, and
+its reason is the full descriptor. The type does not depend on a ledger: on a ledger,
+the box holds the content or its digest, as the protocol of the proof gives
+(`../contracts/reputation/`).
+
+The bibliography of the `Signed` that holds the `ReputationProof` can hold the
+descriptors that the formal of the reason names (REASON 2.9). A proof on a ledger has no
+bibliography: a reader finds these descriptors in what it already knows, or in the
+bibliography of a message that holds them.
 
 ## Value
 
@@ -25,8 +29,8 @@ None: a reason is a `Descriptor`.
   most of each.
 - `check`: how a reader decides from these messages alone that they show the fault,
   with no clock, no database and no trust in the publisher.
-- `place`: how the reason gives `account_ref` and `seq` of the content (the account and
-  the movement where the fault shows).
+- `place`: how a reader finds, in these messages, the account
+  (`BalanceStatement.account_ref`) and the movement (its seq) where the fault shows.
 
 A fault report can come with no proof, for example when the publisher keeps the pages
 of its own accounts private. The reason is the same: only the proof is absent, and a

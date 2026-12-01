@@ -26,10 +26,11 @@ opinion type are written. These points are open:
   many publishers reject (a negative opinion with weight), or if it stays a decision of
   each node.
 - **A box on Ergo.** A box holds 4096 bytes at most. A claim has two ids (about 260
-  bytes), and a derivation adds about 130 bytes for each pair. A derivation of more than
-  about 28 pairs does not fit. The protocol `ergo-reputation-proof` must give the mark of
-  the type `descriptor-synonym`, and say what a box does with a longer derivation (for
-  example: only the claim without the derivation, which a reader can build again).
+  bytes), and a derivation adds about 130 bytes for each pair. The publisher selects the
+  mode of each box (`contracts/reputation/REASON.md`). In mode `id`, R9 holds the digest
+  of the derivation. A derivation of any length goes on Ergo, and a reader gets it from
+  another source. In mode `inline`, a reader needs no other source, but a derivation of
+  more than about 28 pairs does not fit. The publisher must use the mode `id` for it.
 - **The code of nodo.** Nodo has no store of claims and no classes. It must read the
   opinions of this type, keep the claims, build the classes, and use them where it
   compares formals by their bytes: the match of the architectures and of the requirements
@@ -61,12 +62,10 @@ These descriptors do not pass the test of the probe yet (REASON 2.10, rule 3.11 
   `concepts/usb-device-id`). "Configuration space" and "device descriptor" are terms of
   the specifications of PCI-SIG and USB-IF.
 - **The reputation protocol on Ergo** (`contracts/reputation/ergo-reputation-proof`).
-  Its formal uses terms of Ergo (ErgoTree, `Coll[Byte]`, propositionBytes, data input,
-  creation height) and of secp256k1 (SEC compressed form), with no document in the
-  bibliography. It names the script of a type box by its id, and no file holds the
-  bytes of that script (the set `NOT_IN_BIBLIOGRAPHY` of
-  `tests/test_descriptor_files.py`). The ledger `ergo-mainnet` and the payment
-  protocol `ergo-p2pk` have the same gap of terms.
+  Its formal uses terms of Ergo (ErgoTree, `Coll[Byte]`, propositionBytes, register,
+  nanoERG) and of secp256k1 (SEC compressed form), with no document in the
+  bibliography. The ledger `ergo-mainnet` and the payment protocol `ergo-p2pk` have the
+  same gap of terms.
 
 ## 3. Facts of nodo today that the implementation must change
 
@@ -139,13 +138,24 @@ code, not of the contract.
   value, and encode it in the schema of the service. The packer must write the setting
   `config-file` with the value `/__config__` for each service that reads the
   configuration (for example each service with `uses_gateway`).
-- **Reputation proofs.** The code builds the Ergo reputation ledger as the network plus
-  the layout of a proof plus the two type token ids of its configuration
-  (`src/utils/ledger_descriptors.py:184-249`, keys `ledgers.ergo.reputation.*_TYPE_NFT_ID`).
-  It must use the protocol `contracts/reputation/ergo-reputation-proof`, which gives the
-  layout and the token id of each opinion type. `ReputationOpinion.type` is a
-  `Descriptor` of `opinion_types/`, not a token id: the code maps it to R4 with the
-  protocol, and back. The two configuration keys go away.
+- **Reputation proofs.** The Ergo layer of the code follows the protocol
+  `contracts/reputation/ergo-reputation-proof` (done):
+  - `src/reputation_system/envs.py` reads the ErgoTree from the descriptor when it loads
+    and derives the address of the tree (`src/utils/ergo_address.py`). The code holds no
+    copy. The test `tests/reputation_system/test_contract_identity.py` reads the descriptor
+    again and compares.
+  - R4 is the digest of the formal of the opinion type. The four types that nodo uses are
+    read from their descriptors when the module loads
+    (`src/reputation_system/contracts/ergo/opinion_types.py`). A box with another R4 is
+    skipped.
+  - R6 is a pair of Booleans, R9 holds the content or its digest. The reader skips an old
+    box (a type NFT in R4, R6 as one Boolean, another ErgoTree).
+  - The two configuration keys `*_TYPE_NFT_ID` and the code that used them are removed.
+  - The ledger text of `src/utils/ledger_descriptors.py` declares the layout of the contract.
+  Not done: `ReputationOpinion.type` is a `Descriptor` in the new proto, and the code
+  still builds the old message, where `type` is a text. When the proto is generated, the
+  off-chain proof must map each type to its `Descriptor`, and the Ergo layer must map
+  that `Descriptor` to R4 with the digest of its formal (it now maps the name of the type).
 - **No owner attestation and no `ledger_proofs`** (REASON 6.8). Remove the owner
   attestation and the pointers to proofs on ledgers: `ReputationProof.ledger_proofs`
   (`src/reputation_system/offchain_proof.py`), `src/reputation_system/proof_attestation.py`,
@@ -153,40 +163,59 @@ code, not of the contract.
   and `owner_signature` (`src/utils/contract_xattrs.py`), `manager.validate_reputation_proof`,
   `proof_validation.explain_contract_ledger`, the command `verify_reputation`, and the
   text of `docs/CONCEPTS.md` and `docs/ERGO.md` about them.
-- **R5 and the object of an opinion.** The code writes R5 with `_id_bytes`
-  (`src/reputation_system/contracts/ergo/transaction.py:50-70`): the bytes of base 16
-  digits if the object looks like them, else UTF-8. Two objects can then give the same
-  R5 ("ab" and "6162"). R5 must hold the bytes of the object, as the opinion type gives
-  them, with no change: remove `_looks_like_hex` and `_id_bytes`, make
-  `ReputationOpinion.object` bytes, and compare bytes when the code reads R5
-  (`opinions.py`, `peers.py`, `proof_validation.py`, `utils.py`). The boxes of
-  `celaut-node` on the chain already hold the raw bytes, so they do not change. A
-  `plain-text` box whose text looked like base 16 digits reads as other text. The web
-  application of reputation-systems uses the same rule (`hexOrUtf8ToBytes`): see
-  section 7.
-- **Fault reports.** The code writes a fault as an opinion of the type `celaut-node`
-  with amount 0, a JSON content (`{"reason", "account_ref", "seq"}`) and, only when it
-  has a proof, a `FaultEvidence` with a text reason and the `accused`
-  (`src/reputation_system/offchain_proof.py:295-330`). On Ergo it writes a box of 1
-  token with the reason and the digest of the evidence in R9
-  (`add_fault_boxes`, `src/reputation_system/contracts/ergo/transaction.py:169-191`). It
-  must follow `opinion_types/celaut-node-fault`: the type `celaut-node-fault`, amount
-  1, the content as four lines of key=value, a `FaultEvidence` in each fault with the
-  full descriptor of the reason (`fault_reasons/`), and R9 equal to the content. The
-  reasons become descriptors (`src/reputation_system/reasons.py`, `fault_proofs.py`).
-- **A setting of the node to publish faults on a ledger.** Add a key of the
-  configuration (for example `reputation.PUBLISH_FAULTS_ON_LEDGER`, true by default).
-  When it is false, the node puts its fault reports only in its `ReputationProof`, and
-  `add_fault_boxes` adds no box.
-- **The box about the node itself, and the discovery of peers on a ledger.** The code
-  publishes an opinion about the node itself with its `Peer` as JSON in R9, or the text
-  "No IP available." (`_self_network_data`,
-  `src/reputation_system/contracts/ergo/transaction.py:234`), and finds peers from these
-  boxes (`src/reputation_system/contracts/ergo/peers.py`). R9 is now the content of the
-  opinion only. The node must publish a locator (`opinion_types/celaut-node-locator`)
-  for each address of its gateway, and find peers from the locators of any publisher:
-  it connects, asks `GetPeerInfo`, and accepts the `Peer` only if its signer is the
-  object of the locator.
+- **R5 and the object of an opinion.** On Ergo, R5 now holds the bytes of the object, as
+  the type gives them (done): `_looks_like_hex` and `_id_bytes` are removed. For the types
+  of a node, the bytes are the bytes of the public key (the `peer_id` is their lowercase
+  base 16 text), and for `plain-text` they are the UTF-8 bytes. The reader and the filters
+  of the explorer use the same bytes. A `plain-text` box whose text looked like base 16
+  digits reads as other text. Not done: `ReputationOpinion.object` is still a text in the
+  old generated proto. It must be bytes, and `opinions.py` and `offchain_proof.py` must
+  compare bytes. The web application of reputation-systems uses the same rule
+  (`hexOrUtf8ToBytes`): see section 7.
+- **Fault reports.** Nodo writes no fault box on Ergo now (the faults stay in the
+  off-chain proof), and it logs that one time. The type `celaut-node-fault` needs an
+  opinion with amount 1 and a serialized `FaultEvidence` of the new schema: the full
+  descriptor of the reason (`fault_reasons/`) and the signed messages of the proof, or
+  none. `protos/celaut_pb2.py` still has the old `FaultEvidence`, so the code cannot build
+  the content. The signed messages make the content large, so the box must be in mode `id`
+  (R6 is (true, true), R9 is the digest of the content), and nodo cannot publish a file by
+  its digest yet (see the item about mode `id`). Before the code writes a fault, it must
+  also: build the opinion with the type `celaut-node-fault` and amount 1; replace the
+  reasons by descriptors (`src/reputation_system/reasons.py`, `fault_proofs.py`); and add
+  again the selection of the faults for the ledger (`ledger_fault_reports` and
+  `add_fault_boxes` are removed; they wrote the old JSON in R9). The off-chain proof
+  (`offchain_proof.py:295-330`) still writes a fault as an opinion of the type `celaut-node`
+  with amount 0, a JSON content and, only when it has a proof, an old `FaultEvidence`.
+- **A setting of the node to publish faults on a ledger.** The setting
+  `reputation.MAX_FAULT_REPORTS_ON_LEDGER` stays in the configuration, and it has no effect
+  now. When the code writes fault boxes again, it must read a setting to publish them (for
+  example `reputation.PUBLISH_FAULTS_ON_LEDGER`, true by default). When it is false, the
+  node puts its fault reports only in its `ReputationProof`.
+- **The content of a box in mode `id`** (`contracts/reputation/REASON.md`). Done: the
+  publisher chooses the mode of each box (`transaction.MAX_INLINE_CONTENT_BYTES`, 2048
+  bytes): inline when the content fits, and an error (`ContentNeedsModeId`) when it does
+  not, with no box written. The reader counts a box in mode `id` as an opinion with no
+  content (`Opinion.content` is None). Not done: (a) a node that publishes a box in mode
+  `id` must make the content available by its id, for example with a FILE_SOURCE box of
+  the source application of reputation-systems; (b) a reader must get the content by the id
+  in R9, from any source that gives a file by its hash, and use it only if its digest is the
+  id. Nodo has no file source reader yet.
+- **The box about the node itself, and the discovery of peers on a ledger.** Done: the box
+  about the node itself has an empty content, and nodo writes no `Peer` in R9
+  (`_self_network_data` is removed). The setting
+  `general_flags.SUBMIT_NETWORK_ADDRESS_TO_REPUTATION_PROOF` stays in the configuration, and
+  it has no effect now (the node will use it for its locators). `well_reputed_peers` returns no peer
+  from the chain, and logs that one time, so the other sources of peers do not change. Not
+  done: the node must publish a locator (`opinion_types/celaut-node-locator`) for each
+  address of its gateway, and find peers from the locators of any publisher: it connects,
+  asks `GetPeerInfo`, and accepts the `Peer` only if its signer is the object of the
+  locator. The content of a locator holds the path of layers of the new `Uri`, and
+  `protos/celaut_pb2.py` does not have it. The filter of ERG
+  (`ledgers.ergo.reputation.DISCOVERY_MIN_LOCKED_ERG`) stays for that reader.
+- **The explorer search of boxes of the contract.** The template hash of the ErgoTree
+  (`8fdacbc1...`, in `tests/test_node_reputation.py`) comes from the bytes of the tree. The
+  contract is not on the chain, so nobody has checked it, or the filter of R4 and R5 by
+  rendered value, against the explorer. Check both when the first box exists.
 - **Networks are selected by their domain, not by a tag.** `src/manager/networks.py`
   resolves a network by tag, and `LEDGERS_WITHOUT_URIS = ("bitcoin",)` (line 149) skips
   the tag `bitcoin`. A ledger is not a network of the service: no domain descriptor
@@ -252,15 +281,23 @@ The contract is complete before nodo implements all of it (REASON 1.7).
 
 Each item must be done before the code of nodo follows the contract.
 
-- **The token of the type `celaut-node-fault` on Ergo.** A fault report on Ergo needs a
-  type token of its own, as `celaut-node` and `plain-text` have. Mint it (a type box,
-  as `contract.type_box` of `contracts/reputation/ergo-reputation-proof` says), then add
-  the type to the line `types` of that protocol. Until then, a node does not put fault
-  reports on Ergo.
-- **The token of the type `celaut-node-locator` on Ergo.** As for `celaut-node-fault`:
-  mint its type token, then add the type to the line `types` of
-  `contracts/reputation/ergo-reputation-proof`. Until then, a node does not publish
-  locators on Ergo.
+- **The contract `reputation_proof.es`** in
+  `github.com/reputation-systems/reputation-system`. It replaces the old contract: the
+  protocol `contracts/reputation/ergo-reputation-proof` describes only the
+  contract of the script. The script has no check of the opinion type and no data input. R4 is the
+  digest of the formal of the opinion type. R6 is a pair (locked, id). R9 is the
+  content or its digest. A locked box keeps R8 too. The script and its ErgoTree are in
+  the protocol (compiled with `@fleet-sdk/compiler` 0.12.0, option `version: 1`; the
+  same setup gives back the ErgoTree of the old contract, byte for byte). A test with
+  `@fleet-sdk/mock-chain` passes 26 cases: the owner path, the locked box (R4, R5, R6,
+  R8, R9 and the amount of tokens), the public top-up, and a box with R6 as a Boolean.
+  The script is not reviewed by the authors of reputation-systems and it is not
+  deployed. Put the script and the test in that repository, and have them review it.
+  A node does not write boxes of the protocol until the authors accept the script.
+- **The web application and the source application of reputation-systems** must follow
+  the layout of the contract: R4 as the digest of the formal of the opinion type, and R6 as a pair
+  of Booleans. Each type of these applications that goes on the ledger (for example
+  FILE_SOURCE) needs a descriptor, because R4 is the digest of its formal.
 - **The encoding of R5 in reputation-systems.** The web application encodes the object
   of an opinion with `hexOrUtf8ToBytes`: the bytes of base 16 digits if the text looks
   like them, else UTF-8. So two objects can have the same R5. The protocol

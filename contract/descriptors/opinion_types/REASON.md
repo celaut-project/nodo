@@ -3,8 +3,9 @@
 What the object of an opinion is: the kind of thing that an opinion of a reputation
 proof is about, and the bytes that are the object. A type does not depend on a ledger:
 the same type is valid in an opinion that a node signs (`ReputationProof`) and in an
-opinion box on any ledger. The protocol of each ledger gives the mark of the type on
-that ledger (`../contracts/reputation/`).
+opinion box on any ledger. The protocol of each ledger gives how a box marks the type.
+It also gives how a box tells if it holds the content or its digest
+(`../contracts/reputation/`).
 
 Class: `opinion-type`.
 
@@ -19,8 +20,9 @@ know them.
 
 None: a type is a `Descriptor`. Two types are one only if their formals are equal. The
 bibliography of the `Signed` that holds the `ReputationProof` can hold the descriptors that
-the formal of a type names (REASON 2.9). On a ledger, the protocol gives the mark of the
-type, and the box holds no descriptor.
+the formal of a type names (REASON 2.9). On a ledger, the protocol gives how a box marks
+the type (on Ergo, with the digest of the formal). The box holds no descriptor of the
+type.
 
 ## The formal must give
 
@@ -28,3 +30,8 @@ type, and the box holds no descriptor.
   is always bytes, so that one object has one form, on a ledger and off it. A text
   form of the object (for example base 16 digits) is only for a person.
 - `about`: what the opinion says about the object.
+- `content`: the full form of `ReputationOpinion.content` for this type. The form does
+  not depend on a ledger. The protocol of each ledger gives how a box tells if it
+  holds the content or its digest, and the publisher selects one for each box. The
+  type never changes because of a ledger. A type with no line `content` has an empty
+  content.
