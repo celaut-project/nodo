@@ -9,6 +9,7 @@ and (when there are shares) the virtiofs mount plan -- and pull a share's seed
 data back out of it the same way, so this is one implementation, not a convention
 two backends each re-implement.
 """
+from __future__ import annotations
 import base64
 import posixpath
 import shutil

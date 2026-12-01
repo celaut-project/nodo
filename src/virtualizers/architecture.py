@@ -1,3 +1,4 @@
+from __future__ import annotations
 from typing import Optional, Set
 from protos import celaut_pb2
 from src.utils.architectures import SUPPORTED_ARCHITECTURES

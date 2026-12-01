@@ -25,6 +25,7 @@ hashing helpers). That is a different concern -- reading and writing packed serv
 blobs on disk -- from framing a gRPC call, and the files that do it keep importing
 ``bee_rpc`` directly.
 """
+from __future__ import annotations
 import concurrent.futures
 import itertools
 from typing import Any, Optional, Union

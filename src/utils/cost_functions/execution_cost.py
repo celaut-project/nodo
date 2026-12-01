@@ -15,6 +15,7 @@ first time.
 Amounts are MU (see src/utils/monetary.py). Nothing here deals in ERG or in floats:
 scarcity is the only fractional quantity and it travels as integer basis points.
 """
+from __future__ import annotations
 import time
 from decimal import Decimal
 from typing import Dict, Mapping, Optional

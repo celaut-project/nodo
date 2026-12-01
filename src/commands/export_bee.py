@@ -1,3 +1,4 @@
+from __future__ import annotations
 import os
 from typing import Generator, Any
 from bee_rpc.client import write_to_file, Dir

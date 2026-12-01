@@ -1,3 +1,4 @@
+from __future__ import annotations
 import json
 import traceback
 from typing import Optional, Callable, List, Dict, Sequence

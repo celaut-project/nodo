@@ -11,6 +11,7 @@ the ticks of the instance charge: the resources that the node reserved, at the p
 the launch, held to ``(1 + v)^k`` of the bound of the launch. A quote here is never lower
 than what a tick takes, so an honest node is never accused.
 """
+from __future__ import annotations
 from typing import Mapping, Optional
 
 from protos import celaut_pb2 as celaut

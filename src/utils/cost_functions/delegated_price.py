@@ -22,6 +22,7 @@ raise its rates to the level of its peers: its own price has no link to them. So
 price comes from the peers too (``delegating_price``, #684): for each figure, the
 higher of its own price and the median of the quotes of the peers.
 """
+from __future__ import annotations
 
 from typing import Iterable, Mapping, Optional, Tuple
 

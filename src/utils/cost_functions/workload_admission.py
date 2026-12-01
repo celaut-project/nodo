@@ -58,6 +58,7 @@ these hypothetical ones. It only proves existence: that a shape this big fits
 *somewhere* right now, exactly as confident as the single-service admission check it
 reuses and no more.
 """
+from __future__ import annotations
 from typing import Final, List, Optional, Tuple
 
 from protos import celaut_pb2 as celaut

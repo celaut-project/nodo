@@ -30,6 +30,7 @@ difference is held by the balloon from the moment the guest comes up
 Falls back to CH's cgroup-only behaviour (with an explicit best-effort caveat)
 for instances launched before the QMP socket existed.
 """
+from __future__ import annotations
 import time
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional

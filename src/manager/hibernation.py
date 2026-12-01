@@ -9,6 +9,7 @@ ends it -- and that it is charged for its disk, which is all it holds.
 the request: a field the request does not set keeps the value of the row, and a
 hibernated row holds 0 for both. So a request that sets only one of the two cannot wake it.
 """
+from __future__ import annotations
 
 from typing import Optional
 

@@ -14,6 +14,7 @@ The report has two parts:
   machine, network, interface, dependencies, filesystem, metadata. Each has its
   ``lines`` already rendered, so a front end only has to show them.
 """
+from __future__ import annotations
 from typing import Any, Dict, Iterable, List, Optional, Sequence
 
 from protos import celaut_pb2 as celaut

@@ -26,6 +26,7 @@ Two rules keep the start from a trap for the caller:
 This module is the one place that states both rules. The quote, the launch on this node
 and the check before a delegation use it, so they cannot disagree.
 """
+from __future__ import annotations
 
 from typing import Dict, Optional
 

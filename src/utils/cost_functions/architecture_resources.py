@@ -24,6 +24,7 @@ Two halves of one contract (#459, absorbing #454):
 The pre-filter only ever skips what can never fit. A request within the ceilings can
 still be refused for load, and that is what the call is for.
 """
+from __future__ import annotations
 from datetime import datetime
 from typing import Iterable, List, Optional, Sequence, Tuple
 

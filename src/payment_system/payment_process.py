@@ -1,3 +1,4 @@
+from __future__ import annotations
 from hashlib import sha3_256
 from threading import Thread
 from time import monotonic, sleep

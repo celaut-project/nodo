@@ -9,6 +9,7 @@ nothing but psutil and the memory pool. It is deliberately not part of
 asking "does this shape fit?" should not pull in a virtualizer, nor require stubbing one
 to test the answer.
 """
+from __future__ import annotations
 from typing import Any, Dict, Final, List, Optional, Tuple
 
 import psutil

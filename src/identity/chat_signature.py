@@ -16,6 +16,7 @@ so a node cannot remove or add a message in the middle without a break in the ch
 
 The signature binds the node and nobody else (docs/CHAT_EVIDENCE.md).
 """
+from __future__ import annotations
 import hashlib
 from typing import Iterable, Optional, Tuple
 

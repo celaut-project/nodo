@@ -36,6 +36,7 @@ holds what they share because they are the same kind of thing. The Docker
 virtualizer was removed, so the node no longer depends on a local Docker install;
 service packing is delegated to the external packer-service.
 """
+from __future__ import annotations
 from typing import Callable, Dict, Optional, Tuple
 
 from protos import celaut_pb2

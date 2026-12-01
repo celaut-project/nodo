@@ -29,6 +29,7 @@ The conventions are those of the identity path and of the balance statement:
 Verification needs no database, no config and no daemon: :func:`problems`,
 :func:`verify`, :func:`check_sequence` and the chain functions only read the message.
 """
+from __future__ import annotations
 import hashlib
 import os
 import string

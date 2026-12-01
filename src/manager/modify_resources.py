@@ -1,3 +1,4 @@
+from __future__ import annotations
 from protos import celaut_pb2
 from src.manager.resources import IOBigData, could_ve_this_extra_memory
 from src.database.sql_connection import SQLConnection

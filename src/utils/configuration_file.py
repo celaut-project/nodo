@@ -6,6 +6,7 @@ not Docker-specific (the Docker-specific `set_config`, which `docker cp`-ed the
 file into a container, stayed with the now-removed Docker virtualizer). They are
 used by the `ggconf` dev command, so they live in a neutral util module.
 """
+from __future__ import annotations
 from typing import List, Optional
 
 from protos import celaut_pb2 as celaut

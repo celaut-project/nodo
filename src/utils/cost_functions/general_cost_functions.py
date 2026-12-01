@@ -1,3 +1,4 @@
+from __future__ import annotations
 from typing import Dict, Mapping, Optional
 
 from protos import celaut_pb2 as celaut

@@ -1,3 +1,4 @@
+from __future__ import annotations
 from typing import Dict, Optional
 from protos import celaut_pb2 as celaut, celaut_pb2
 from src.utils.cost_functions.resource_availability import availability_reclaiming_disk

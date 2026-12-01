@@ -1,3 +1,4 @@
+from __future__ import annotations
 import contextlib
 from concurrent.futures import ThreadPoolExecutor
 from fractions import Fraction

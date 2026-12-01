@@ -10,6 +10,7 @@ creates the storage directory), no filesystem reads, nothing from the virtualize
 proper -- so the pricing layer can import this without importing a hypervisor, and
 so it stays unit-testable on a bare checkout.
 """
+from __future__ import annotations
 import math
 from typing import Dict, Optional, Tuple
 

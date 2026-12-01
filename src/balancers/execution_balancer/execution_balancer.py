@@ -1,3 +1,4 @@
+from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor, wait
 from typing import Dict, Generator, List, Optional
 

@@ -18,6 +18,7 @@ Rule:
   emulator + guest kernel/initramfs for that arch are present; otherwise the
   historical behaviour: :class:`UnsupportedArchitectureException`.
 """
+from __future__ import annotations
 from typing import Optional
 
 from protos import celaut_pb2

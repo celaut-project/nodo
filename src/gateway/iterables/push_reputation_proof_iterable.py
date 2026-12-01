@@ -6,6 +6,7 @@ database read. The bytes of a proof count against the client also when the proof
 refused, so a client cannot send invalid proofs for free. The checks of the proof itself
 are those of a proof that this node takes (``offchain_proof.receive``).
 """
+from __future__ import annotations
 from protos import celaut_pb2
 from protos.gateway_bee import rpc_output
 from src.database.sql_connection import SQLConnection

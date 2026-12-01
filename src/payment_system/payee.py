@@ -8,6 +8,7 @@ transaction does not. This module carries the payee's declaration from one to th
 other, for the duration of one payment, without a change to the contract interface
 (``process_payment`` and the awaiters keep their signatures).
 """
+from __future__ import annotations
 from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import Optional

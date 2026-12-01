@@ -10,6 +10,7 @@ This module holds what the packer, the node and the virtualizers share: the one
 combination that this version supports, the default declaration, the check that refuses
 the others, and the lines.
 """
+from __future__ import annotations
 
 import errno
 import http.client
