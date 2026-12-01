@@ -89,9 +89,24 @@ def ergo_tag() -> str:
     return f"{ERGO}-{genesis[:16] or 'unset'}"
 
 
+def _ledger_file(tag: str):
+    """The file ``ledgers/<tag>.descriptor``, or None when the contract has no file for it.
+
+    The contract has files for ``ergo-mainnet`` and ``bitcoin-mainnet`` only. A node
+    configured on another network (a testnet, signet, regtest or another genesis block)
+    declares no ledger for that chain: it does not announce a network that it is not on,
+    and it does not accept a contract on another network.
+    """
+    try:
+        return descriptor_file.load_message(f"ledgers/{tag}.descriptor")
+    except OSError:
+        return None
+
+
 def ergo_payment_ledger():
-    """Ergo, as a payment contract carries it: the network, and nothing more."""
-    return descriptor_file.load_message("ledgers/ergo-mainnet.descriptor")
+    """Ergo, as a payment contract carries it: the network, and nothing more. None on a
+    network that has no file (:func:`_ledger_file`)."""
+    return _ledger_file(ergo_tag())
 
 
 def ergo_payment_protocol():
@@ -105,8 +120,8 @@ def ergo_reputation_protocol():
 
 
 def ergo_reputation_ledger():
-    """Ergo mainnet, as a reputation proof carries it. The proof protocol is a separate descriptor."""
-    return descriptor_file.load_message("ledgers/ergo-mainnet.descriptor")
+    """The Ergo ledger of a reputation proof. The proof protocol is a separate descriptor."""
+    return _ledger_file(ergo_tag())
 
 
 # ---------------------------------------------------------------------------------
@@ -144,8 +159,8 @@ def bitcoin_min_confirmations() -> int:
 
 
 def bitcoin_payment_ledger():
-    """Bitcoin, as a payment contract carries it: the network, and nothing more."""
-    return descriptor_file.load_message("ledgers/bitcoin-mainnet.descriptor")
+    """Bitcoin, as a payment contract carries it. None on a network that has no file."""
+    return _ledger_file(bitcoin_tag())
 
 
 def bitcoin_payment_protocol():
@@ -250,7 +265,7 @@ def _by_tag(builders, tag: str) -> Optional[celaut_pb2.Descriptor]:
     if build is None:
         return None
     ledger = build()
-    return ledger if list(ledger.tags) == [tag] else None
+    return ledger if ledger is not None and list(ledger.tags) == [tag] else None
 
 
 def payment_ledger(tag: str) -> Optional[celaut_pb2.Descriptor]:
@@ -274,7 +289,7 @@ def reputation_ledger(tag: str) -> Optional[celaut_pb2.Descriptor]:
 
 
 def payment_ledgers():
-    return [build() for build in _PAYMENT_LEDGERS.values()]
+    return [ledger for ledger in (build() for build in _PAYMENT_LEDGERS.values()) if ledger]
 
 
 def payment_protocols():
@@ -282,4 +297,4 @@ def payment_protocols():
 
 
 def reputation_ledgers():
-    return [build() for build in _REPUTATION_LEDGERS.values()]
+    return [ledger for ledger in (build() for build in _REPUTATION_LEDGERS.values()) if ledger]

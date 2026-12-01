@@ -233,7 +233,7 @@ def ledger_tag() -> str:
     return ledger_descriptors.ergo_tag()
 
 
-def ledger() -> celaut_pb2.Contract.Ledger:
+def ledger() -> Optional[celaut_pb2.Descriptor]:
     """The ledger message this contract settles on, as peers receive it.
 
     The Ergo network as every place declares it, plus how a payment is made on it
@@ -353,8 +353,13 @@ def init():
     if assets:
         _warn_if_tokens_cannot_be_moved(assets)
     sql = sql_connection.SQLConnection()
+    ledger_message = _ergo_ledger()
+    if ledger_message is None:
+        LOGGER("The contract has no ledger file for this Ergo network, so this node "
+               "announces no Ergo payment contract.")
+        return
     for asset in (NATIVE_ASSET, *(a.token_id for a in assets)):
-        contract = celaut_pb2.Contract(ledger=_ergo_ledger(), protocol=_ergo_protocol())
+        contract = celaut_pb2.Contract(ledger=ledger_message, protocol=_ergo_protocol())
         set_token_id(contract, asset)
         # Canonical value: raw ErgoTree/propositionBytes of the wallet's P2PK payment boxes.
         set_script(contract, proposition_bytes)

@@ -374,7 +374,7 @@ def ledger_tag() -> str:
     return ledger_descriptors.bitcoin_tag()
 
 
-def ledger() -> celaut_pb2.Contract.Ledger:
+def ledger() -> Optional[celaut_pb2.Descriptor]:
     """The ledger message this contract settles on, as peers receive it."""
     return _bitcoin_ledger()
 
@@ -578,7 +578,12 @@ def init():
     if script is None:
         raise ValueError(f"{address} is not a segwit address, so it has no scriptPubKey")
 
-    contract = celaut_pb2.Contract(ledger=_bitcoin_ledger(), protocol=_bitcoin_protocol())
+    ledger_message = _bitcoin_ledger()
+    if ledger_message is None:
+        LOGGER("The contract has no ledger file for this Bitcoin network, so this node "
+               "announces no Bitcoin payment contract.")
+        return
+    contract = celaut_pb2.Contract(ledger=ledger_message, protocol=_bitcoin_protocol())
     set_token_id(contract, NATIVE_ASSET)
     # Canonical value: the raw scriptPubKey a payer builds its output against.
     set_script(contract, script)
