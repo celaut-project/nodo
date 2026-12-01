@@ -1,0 +1,19 @@
+tags: wake-failure-grace, revive_failure_grace
+
+A promise of the node: how long the node tries to start again an instance that has a
+balance and that it cannot start, before it stops the instance.
+
+The value is seconds, in base 10. Example: 86400 (24 hours). The value 0 means that the
+node can stop the instance at the first failure.
+
+The instance stays hibernated while the node tries. The node counts the time from the
+first failure of a series with no success. A start that works ends the series. After the
+time, the node can stop the instance and give back its balance.
+
+With no promise, the node can stop the instance at the first failure. The node is bound.
+
+=== formal
+class=promise
+name=wake-failure-grace
+rule=the node does not stop for this reason an instance that holds a balance for a maintenance period before value seconds pass, counted from the first failure of a series of failures to start its process with no start that worked between them; the instance stays hibernated and the node tries again; after value seconds the node can stop the instance and gives back its balance
+value=seconds, base 10; 0 is no wait

@@ -1,0 +1,30 @@
+tags: share-lifetime
+
+A promise of the node: when a share ends, and what a hibernation does to it.
+
+The value is empty. Any other value is not valid.
+
+A share ends when the node removes its directory. A hibernation does not end a share. The
+directory and its content stay while an instance of the share is hibernated, and the other
+members keep their access.
+
+A share with role=shared ends when its exporter stops for ever. A share with role=network
+ends when its last member stops for ever. A guest keeps running when its share ends.
+
+With no promise, the caller assumes that the node can end a share when an instance
+hibernates. The node is bound.
+
+=== formal
+class=promise
+ended=a guest keeps running when its share ends, and the node does not stop or hibernate it for this reason; a guest that is hibernated when its share ends stays hibernated, and its wake is refused with the reason that the share ended
+ends.network=a share with role=network ends when its last member stops for ever
+ends.shared=a share with role=shared ends when its exporter stops for ever
+exporter=the instance whose entry has role=shared
+guest=an instance whose entry has role=guest and that its exporter started
+hibernate=a hibernation of an instance does not end a share; the directory of the share keeps its content, and the other members keep their access
+name=share-lifetime
+rule=the node removes the directory of a share only when the share ends
+share=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f79286b09e649a35d52efbd32e1d8fed86dc73d5c1e28f51fdf856a90f28f002
+stops_for_ever=the node deletes the state of the instance; a hibernated instance is not stopped for ever
+value=empty
+wake=an instance that wakes is in its share again, with the content that the share holds, and the node does not check again the grant that its start had

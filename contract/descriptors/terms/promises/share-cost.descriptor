@@ -1,0 +1,29 @@
+tags: share-cost
+
+A promise of the node: who pays for the bytes of a share, and how much.
+
+The value is empty. Any other value is not valid.
+
+The bytes of a share are a part of the disk of the instances that are in the share. The
+node adds them to the value of the resource disk of the instance that pays them. The node
+then charges them with the rate disk-time while the instance runs, and with the rate
+kept-state while the instance is hibernated.
+
+An instance with role=shared pays all the bytes of its share. An instance with role=guest
+pays none. The members of a share with role=network pay equal parts.
+
+With no promise, the caller assumes nothing about the bytes of a share. The node is bound.
+
+=== formal
+class=promise
+disk=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:008f2aa6660721f0d586adfa635625860766f701fc5df1d3b142d2fc5374595c
+guest=an instance with role=guest pays no bytes of the share
+measure=at each charge, the node measures the bytes of a share as the sum of the sizes of the files in the directory of the share
+members=each member of a share with role=network pays the bytes of the share divided by the number of members, rounded down to a whole byte; the node counts the members at each charge, and a hibernated member is a member
+name=share-cost
+rate.hibernated=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e8a86f3230ea57c38721bc82d90325481ec62fd73c3e9d8395e693fe18fd9df7
+rate.running=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:990f304af56174d6fbb2292f05ad1415f2efef732bdb66f48ba31f70e3c958aa
+rule=the node adds the bytes that this promise gives to an instance to the value of the resource disk of that instance, and charges them with the rate in rate.running while the instance runs and with the rate in rate.hibernated while it is hibernated; the node charges no other part of a share
+share=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f79286b09e649a35d52efbd32e1d8fed86dc73d5c1e28f51fdf856a90f28f002
+shared=an instance with role=shared pays all the bytes of the share, also while it is hibernated, and also the bytes that a guest writes
+value=empty
