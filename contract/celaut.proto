@@ -148,7 +148,10 @@ message Service {
         message Slot {
             // The port inside the container.
             uint32 port = 1;
-            // What the port speaks: a tree of layers, as in Uri.layers.
+            // What the port speaks: a tree of layers, as in Uri.layers. The roots are
+            // the transports of the port, for example tcp and udp on the same port
+            // number. A slot is one port: two slots of one Api do not have the same
+            // port, and Instance.Uri_Slot.internal_port names one slot.
             repeated Layer layers = 2;
             // The settings of the slot: a list of Policy in a requirement. A node that
             // does not know a setting, or does not understand its value, does not run
@@ -157,8 +160,10 @@ message Service {
             repeated Policy policies = 3;
             // What the service charges a caller for the use of the slot. The formal of
             // each rate says what is charged, for example each call, each byte or a
-            // subscription. The scope is the name of a method. This list is for the
-            // callers of the service: a node does not read it and does not charge it.
+            // subscription. Rate.target says the layer of the tree of layers where a rate
+            // applies, and Rate.scope says where in that layer, for example a method.
+            // This list is for the callers of the service: a node does not read it and
+            // does not charge it.
             repeated Rate rates = 4;
         }
 
@@ -191,7 +196,7 @@ message Service {
             // The service is complete only if its hash, with the algorithm of a type in
             // the hash field, is equal to the value of that type. A reader that knows
             // none of these types reads the service as partial.
-            Service service = 2;
+            Service service = 2;  // TODO ¿No debería de ser optional?
             // Where a party can get the full service: a list of Policy in an
             // announcement. The formal of each entry defines a kind of source, and the
             // value gives the location. For example: a file in the filesystem of this
@@ -239,7 +244,7 @@ message Service {
                 }
                 // The name of the file, the link or the directory.
                 string name = 1;
-                oneof item {
+                oneof item {  // TODO ¿Se permiten oneofs?
                     // The content of a file, or a buffer.Block that points to the
                     // content. Empty for a device file.
                     bytes file = 2;
@@ -267,7 +272,7 @@ message Service {
         // How the node starts the service.
         message Init {
             // The path of the executable, as path segments. No arguments.
-            repeated string entry_path = 1;
+            repeated string entry_path = 1;  // TODO ¿Porque entry_path no es una política mas?
             // Settings of the start: a list of Policy in a requirement. A node that does
             // not know a policy does not run the service. The settings of this place say
             // how the node starts a process of the service, how it continues one on a
@@ -307,7 +312,7 @@ message Service {
         Descriptor architecture = 1;
         // The filesystem of the container: a serialized Filesystem, or a buffer.Block
         // that points to it.
-        bytes filesystem = 2;
+        bytes filesystem = 2;   // TODO ¿Todavía no es posible marcar este como Filesystem? ¿Sigue siendo pack.proto necesario realmente?
         // How the node starts the service.
         Init init = 3;
         // The resources of one instance.
@@ -353,7 +358,7 @@ message Service {
         // the service.
         Policy domain = 1;
         // The protocols that the peers in the domain must speak.
-        repeated Descriptor protocol_stack = 2;
+        repeated Descriptor protocol_stack = 2;  // TODO ¿Acaso no debería de ser Layer igual que en Api.Slot?
         // Settings of the network: a list of Policy in a requirement. A node that does not
         // know a setting does not run the service. A setting can change the value of the
         // domain at the start of an instance, for example with the values of
@@ -456,6 +461,7 @@ message Service {
 // pay is a promise of the offer (EstimatedCost.promises). With no such promise, the
 // caller assumes none: the node can stop the instance.
 
+// TODO ¿Acaso Layer no debería estar definido antes que Service? pues este es usado en Service.Api.Slot
 // One protocol that an address speaks, and the protocols that it carries. The layers of
 // an address make a tree. Its roots are the transports of the port (for example tcp and
 // udp on the same port number). Under a layer are the protocols that it can carry.
@@ -501,11 +507,11 @@ message Uri {
     uint32 port = 2;
     // The unix time, in seconds, after which the address can become incorrect. 0 means
     // no estimate.
-    uint64 expiry_unix_timestamp = 3;
+    uint64 expiry_unix_timestamp = 3;  // TODO ¿Este campo no debería de ser el primero de todos?
     // What the address speaks: the roots of its tree of layers, one for each transport.
     // In an address of an instance the list can be empty: Service.Api gives what the
     // port speaks.
-    repeated Layer layers = 4;
+    repeated Layer layers = 4;  // TODO La misma cuestión que en Service.Api.Slot.layers
 }
 
 // A running instance of a service, as a caller can reach it.
@@ -519,7 +525,7 @@ message Instance {
         repeated Uri uri = 2;
     }
     // The interface of the service.
-    Service.Api api = 1;
+    Service.Api api = 1;  // TODO Si Api tambien se utiliza aqui ¿no debería estar fuera de Service?
     // The addresses of each port of the instance.
     repeated Uri_Slot uri_slot = 2;
 }
@@ -591,6 +597,8 @@ message ConfigurationFile {
     repeated AttachedDevice devices = 5;
 }
 
+// ============= MARCADOR ===============
+
 // -----------------------
 // SYSTEM RESOURCES
 // Resource limits, requirements and measured scores.
@@ -643,18 +651,33 @@ message Quantity {
 // (Service.Api.Slot.rates). The formal names the thing and gives the unit of the price.
 // The rules of Quantity for the formal apply. A sender does not send a rate of 0. A list
 // of rates is an announcement: a reader keeps a rate that it does not know, and does
-// not use it. In one list, two rates do not have the same formal and scope. A sender
-// sorts the list by formal, then by scope (bytes, ascending).
+// not use it. In one list, two rates do not have the same formal, target and scope. A
+// sender sorts the list by formal, then by target (item by item, each item by the bytes
+// of its formal, ascending; a shorter target before a longer one that starts with it),
+// then by scope (bytes, ascending).
 message Rate {
-    // The thing that is priced and its unit. Its formal is what nodes compare.
+    // The model of the charge and its unit: for example each call, or an hour of use with
+    // no limit. Its formal is what nodes compare. A formal does not name a protocol: the
+    // target and the scope say where the rate applies.
     Descriptor descriptor = 1;
-    // The price, in MU, in the unit of the formal.
-    Amount value = 2;
-    // Where the rate applies, for a formal that has a scope. The formal defines the
-    // bytes of the scope and what they name. Nodes compare a scope by its exact bytes.
-    // An empty scope is the general rate. A rate with a scope replaces the general rate
-    // for that scope.
+    // The layer where the rate applies, in a rate of Service.Api.Slot.rates: the layers of
+    // the tree of Service.Api.Slot.layers, from a root to the layer, one Descriptor for
+    // each layer (Layer.protocol). A target is one branch: it has no more than one layer
+    // at each depth. Nodes compare each item by the exact bytes of its formal. An empty
+    // target is the whole slot. A rate for a layer applies also to the layers above it
+    // (the layers that it carries). If more than one rate with the same formal applies to
+    // a call, the rate with the longest target is used, and then the rate with a scope
+    // over the rate with an empty scope. A rate that is not for a slot (Peer.rates) has
+    // an empty target.
+    repeated Descriptor target = 2;
+    // Where the rate applies in the layer of the target, for a formal that has a scope.
+    // The formal of that layer defines the bytes of the scope and what they name (for
+    // example the name of a method). Nodes compare a scope by its exact bytes. An empty
+    // scope is the general rate of the layer. A rate with a scope replaces the general
+    // rate for that scope.
     bytes scope = 3;
+    // The price, in MU, in the unit of the formal.
+    Amount value = 4;
 }
 
 // What a node limits: a supply that is not the capacity of the node. The formal names
@@ -1232,7 +1255,7 @@ message Signed {
     // A serialized Body: the exact bytes that the signer signed. A reader verifies the
     // signature on these bytes as they came, and never on a second serialization of
     // them. A node that passes the message on sends these bytes with no change.
-    bytes body = 1;
+    bytes body = 1;  // TODO  Not a better way to express that type?
     // The signature of body, as the bytes that the scheme defines. A reader that cannot
     // verify the scheme, by itself or with a service that it trusts for that scheme,
     // reads the message as not signed. A message with an empty signature is not signed.

@@ -275,7 +275,7 @@ What the formal of each class must give:
 | --- | --- | --- | --- |
 | `resource` | `Quantity` | `Resources.at_init`, `Resources.at_most`, `ArchitectureResources.resources`, `StartReceipt.reserved`, `InstanceState.resources`, the resources of a request | `unit`, and how the node counts and enforces it (`measure`) |
 | `benchmark` | `Quantity` | `Resources.benchmarks`, `ArchitectureResources.benchmarks` | `unit`, the statistic (`stat`: a mean or a percentile, with its window), and how the node measures it (`method`) |
-| `rate` | `Rate` | `Peer.rates`, `Api.Slot.rates` | what is charged (`of`: the id of a resource, or an action), the unit of the base, and the meaning of the scope (`scope`, or `scope=none`) |
+| `rate` | `Rate` | `Peer.rates`, `Api.Slot.rates` | what is charged (`of`: the id of a resource, or an action), the unit of the base, and the meaning of the scope (`scope`, or `scope=none`). In `Api.Slot.rates`, also the meaning of the target (`target`): it selects the layer, so a formal does not name a protocol |
 | `limit` | `Limit` | `Peer.limits` | `unit`, for whom (`per`: one client, or all), and the meaning of the scope |
 | `setting` | `Policy` | the `policies` of `Api.Slot`, `Filesystem`, `ItemBranch`, `Init`, `Network`, `Device`, `Configuration` | `place` (the fields where it is valid), the form of the value, and the default when the setting is absent |
 | `condition` | `Policy` | `conditions` of `EstimatedCost` and `Peer` | the form of the value. A condition binds the caller |
