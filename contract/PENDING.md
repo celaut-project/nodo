@@ -53,11 +53,6 @@ in the bibliography (rule 3.13):
     Unicode and other documents. They are documents of the second level: the formal of
     `ergo-rest` names only the documents of the first level, so these names stay out of
     the bibliography.
-- **The format of the file of a document.** The reader of the future knows the natural
-  language of a document (rule 3.11), but the documents are also files of a format: PDF
-  (the manuals, the man pages, USB, ITU, the Devicetree Specification), HTML (POSIX,
-  virtio, YAML), a tar archive with bzip2 (the source of BusyBox), ELF programs
-  (BusyBox), YAML, Markdown, reStructuredText and C headers.
 - **The reputation protocol on Ergo** (`contracts/reputation/ergo-reputation-proof`).
   Its formal uses terms of Ergo (ErgoTree, `Coll[Byte]`, propositionBytes, register,
   nanoERG) and of secp256k1 (SEC compressed form), with no document in the

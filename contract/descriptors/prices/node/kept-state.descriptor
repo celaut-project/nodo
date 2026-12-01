@@ -16,7 +16,7 @@ instance.
 base=1073741824 bytes of the resource disk of a hibernated instance for 3600 seconds
 class=rate
 name=kept-state
-of=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:008f2aa6660721f0d586adfa635625860766f701fc5df1d3b142d2fc5374595c
+of=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:69f90e20550d13959bd1ce2ca5402c9756605ebc0a2953cebbcbd2a1a2c02973
 rounding=the node computes each charge in proportion and rounds it down to a whole MU
 scope=the id <type>:<digest> of the formal of an architecture, in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f4daef988c2a937f8f3c4506cca9f22a9735b5208fdc4342028753ec537bd9da; the rate applies to the instances of that architecture; empty: the general rate
 state=the disk of the hibernated instance, at its value in the resources of the instance

@@ -7,6 +7,6 @@ descriptor, which the maker of the device sets.
 class=concept
 name=usb-device-id
 product=the 16-bit number at bytes 10 and 11 of the device descriptor (idProduct), byte 10 with the 8 bits of lowest value
-spec=the device descriptor of section 9.6.1 of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:df7aa17857def18540ddc43303dd5a34d6fe02516cae9527f7735b55c145154a: the rows idVendor and idProduct of its table 9-8, with the columns Offset and Size
+spec=the device descriptor of section 9.6.1 of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:df7aa17857def18540ddc43303dd5a34d6fe02516cae9527f7735b55c145154a (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:accfb481cbcda00e6b0a11e59b3ae7b67a4069fa932bf7ceef9d6081272fe814): the rows idVendor and idProduct of its table 9-8, with the columns Offset and Size
 text=<vendor>:<product>, each as 4 characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f4daef988c2a937f8f3c4506cca9f22a9735b5208fdc4342028753ec537bd9da: the digits 0 to 9 and the letters a to f, base 16
 vendor=the 16-bit number at bytes 8 and 9 of the device descriptor (idVendor), byte 8 with the 8 bits of lowest value
