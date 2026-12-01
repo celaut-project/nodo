@@ -67,7 +67,7 @@ fi
 
 # Import the buffer_pb2 of bee-rpc, not a local one (see the comment at the top).
 sed -i 's/^import buffer_pb2 as buffer__pb2$/from bee_rpc import buffer_pb2 as buffer__pb2/' \
-  "${PROTO_DIR}/celaut_pb2.py"
+  "${PROTO_DIR}/celaut_pb2.py" "${PROTO_DIR}/celaut_pb2_grpc.py"
 
 # The node's protobuf runtime is pinned to 4.23.3 by bee-rpc, so the gencode has to
 # stay in the 4.x line. A protoc from the 5.x line onwards emits a

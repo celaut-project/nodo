@@ -22,9 +22,10 @@ class GatewayStub(object):
     client. Then the Client must be that parent. If the parent is another instance or
     a node, the token is the only credential and the Client is not read. The Client
     shares the rate limit of the client RPCs.
-    * client-in-message: Chat, with the client_id in the ChatMessage.
     * local-address: ModifyServiceSystemResources, only for a local instance.
     * none: GenerateClient, which can answer with a PoWRequired.
+    A node refuses a request with a status code. A message that a node signs travels as a
+    Signed.
     """
 
     def __init__(self, channel):
@@ -143,21 +144,6 @@ class GatewayStub(object):
                 request_serializer=buffer__pb2.Buffer.SerializeToString,
                 response_deserializer=buffer__pb2.Buffer.FromString,
                 )
-        self.Observe = channel.stream_stream(
-                '/celaut.Gateway/Observe',
-                request_serializer=buffer__pb2.Buffer.SerializeToString,
-                response_deserializer=buffer__pb2.Buffer.FromString,
-                )
-        self.Chat = channel.stream_stream(
-                '/celaut.Gateway/Chat',
-                request_serializer=buffer__pb2.Buffer.SerializeToString,
-                response_deserializer=buffer__pb2.Buffer.FromString,
-                )
-        self.GetChatThread = channel.stream_stream(
-                '/celaut.Gateway/GetChatThread',
-                request_serializer=buffer__pb2.Buffer.SerializeToString,
-                response_deserializer=buffer__pb2.Buffer.FromString,
-                )
 
 
 class GatewayServicer(object):
@@ -177,19 +163,23 @@ class GatewayServicer(object):
     client. Then the Client must be that parent. If the parent is another instance or
     a node, the token is the only credential and the Client is not read. The Client
     shares the rate limit of the client RPCs.
-    * client-in-message: Chat, with the client_id in the ChatMessage.
     * local-address: ModifyServiceSystemResources, only for a local instance.
     * none: GenerateClient, which can answer with a PoWRequired.
+    A node refuses a request with a status code. A message that a node signs travels as a
+    Signed.
     """
 
     def StartService(self, request_iterator, context):
-        """Starts a service. The caller sends a Client and the service as content hashes, as
-        Metadata or as the full Service. It can also send a Configuration and a
+        """Starts a service. The caller sends a Client and the service as content hashes or
+        as the full Service. It can also send a Configuration and a
         RecursionGuard, and a StartReference that makes the request idempotent. The node
         returns a ServiceInstance with the addresses of the instance, its token and a
         signed start receipt. The node can start the service on a peer and give the
         addresses of that instance. If the node does not have the service and the caller
-        does not send it, the node refuses with an error.
+        does not send it, the node refuses with an error. When the node refuses because it
+        does not know a formal, the error status carries the descriptor of each formal
+        that it does not know in its details. The celaut-gateway layer defines the exact
+        form.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -209,66 +199,60 @@ class GatewayServicer(object):
         """Changes the balance of an instance. The service_token gives the instance. The
         parent of the instance pays or gets the difference. If the parent is a client, the
         request must also have that Client, for a positive and for a negative difference.
+        The node returns an Ack.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
     def GetPeerInfo(self, request_iterator, context):
-        """Returns the Peer of the node. The Peer gives all the addresses of the node, the
-        payment contracts, the rates and the reputation proofs. The signature of the
-        Peer covers all of these.
+        """Returns the Signed Peer of the node.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
     def ListPeers(self, request_iterator, context):
-        """Returns a stream of Peer. Each Peer is a signed advertisement of a third party
-        that this node knows. The node sends the advertisement as it is, never changed,
-        because the signature covers all of it. The node does not send an advertisement
-        with a non-global address or a DNS name, and the number of Peers has a limit. If
-        the node does not share its known peers, the stream is empty.
+        """Returns a stream of Signed Peer. Each one is the advertisement of a third party
+        that this node knows. The node sends the advertisement as it is, never changed.
+        The number of Peers has a limit. If the node does not share its known peers, the
+        stream is empty.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
     def GetReputationProofs(self, request_iterator, context):
-        """Returns a stream of ReputationProof: first the proof of the node, then proofs of
-        other nodes that the node holds. The node sends each proof as its publisher
-        signed it, never changed. The number of proofs has a limit. If the node does not
-        share reputation proofs, the stream is empty.
+        """Returns a stream of Signed ReputationProof: first the proof of the node, then
+        proofs of other nodes that the node holds. The node sends each proof as its
+        publisher signed it, never changed. The number of proofs has a limit. If the node
+        does not share reputation proofs, the stream is empty.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
     def PushReputationProof(self, request_iterator, context):
-        """Gives the node one ReputationProof, in place of the node taking it with
-        GetReputationProofs. The proof is the proof of its publisher, signed as for
-        GetReputationProofs, and the node checks it in the same way. The node can refuse
-        the call before it reads the proof: it can accept the call only from a peer, and
-        it limits the calls and the bytes of each client and of all clients together. The
-        answer is a ReputationProofAck. A node that does not accept pushed proofs refuses
-        every call.
+        """Gives the node one Signed ReputationProof, in place of the node taking it with
+        GetReputationProofs. The node checks it in the same way. The node can refuse the
+        call before it reads the proof. The answer is an Ack. A node that does not accept
+        pushed proofs refuses every call.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
     def ResolveNetwork(self, request_iterator, context):
-        """Any Service.Network, not one kind of it. If the caller must know the kind first,
-        the caller does the resolution itself. A `pow:` network has no name to look up,
-        so the node must find its addresses (issue #78).
-
-        Takes a Service.Network and returns the addresses of the members of that network
+        """Takes a Service.Network and returns the addresses of the members of that network
         that the node can find. The node does not ask other nodes. This is what the node
         believes, not a proof: the caller must make sure that each address is correct.
-        The node refuses a network that its policy does not allow, and a network with an
-        unfilled ${VAR}. For a local instance, the request must agree with a network that
-        its service declares. The node then also opens the addresses in the firewall of
-        that instance.
+        The node refuses a network that it does not allow, and a network that it cannot
+        resolve. The request is a network as an instance uses it: the node refuses a
+        network with a setting that changes the value of its domain at a start. If the node
+        does not know the formal of the domain, the error gives it. For a local instance,
+        the request must agree with a network that its service declares, after the node
+        applies the settings of that network. The node then also lets that instance
+        connect to the addresses.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -277,18 +261,16 @@ class GatewayServicer(object):
     def LocateShare(self, request_iterator, context):
         """Takes a ShareLocationRequest with the id of a network share. Returns a
         ShareLocation that tells if the node holds that share now. The node does not ask
-        other nodes. A node that launches a member of a network share asks its peers, and
-        runs the member on the node that holds the share. Only a network share is
-        reported, never a share from a parent to its children.
+        other nodes. Only a network share is reported, never a share from a parent to its
+        children.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
     def IntroducePeer(self, request_iterator, context):
-        """Sends the Peer of the caller, with a Client. The node returns a RecursionGuard.
-        Its token is the peer id (the public key) of the caller if the node knows the
-        caller now, or "REFUSED".
+        """Sends the Signed Peer of the caller, with a Client. The node returns an Ack:
+        accepted is true if the node knows the caller now.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -296,11 +278,10 @@ class GatewayServicer(object):
 
     def GenerateClient(self, request_iterator, context):
         """Returns a new Client. The caller can send a Client with a proposed client_id. It
-        can also send a peer_id and a signature to bind the client to that peer. The node
-        binds it only if it already knows that peer. If not, use AssociateClient later.
-        If the node needs a proof of work, it returns a PoWRequired at index 2. Then the
-        caller sends the Client again, with the same client_id, the challenge and a
-        solution.
+        can also send a Signed Client to bind the client to a peer. The node binds it only
+        if it already knows that peer. If not, use AssociateClient later. If the node
+        needs a proof of work, it returns a PoWRequired. Then the caller sends the Client
+        again, with the same client_id, the challenge and a solution.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -308,7 +289,7 @@ class GatewayServicer(object):
 
     def AssociateClient(self, request_iterator, context):
         """Binds a client_id to the identity of the caller, after IntroducePeer stored the
-        caller as a peer. The Client gives the client_id, the peer_id and a signature.
+        caller as a peer. The caller sends a Signed Client. The node returns an Ack.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -318,8 +299,7 @@ class GatewayServicer(object):
         """Returns a TokenMessage with a new deposit token for the client. The payer writes
         this token in its ledger transaction. The payment contract gives where and how.
         A local instance of the node can call it with an empty client_id: the token then
-        pays into the balance of the caller, so a service that earns money recharges its
-        own MU. The node proves the payment on the ledger as always.
+        pays into the balance of the caller.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -335,124 +315,96 @@ class GatewayServicer(object):
         raise NotImplementedError('Method not implemented!')
 
     def ModifyServiceSystemResources(self, request_iterator, context):
-        """Changes the resource limits of an instance. A local instance of the node can call
-        it for itself: the node identifies it by its address. Anyone can call it for another
+        """Changes the resources of an instance, and hibernates or wakes it (see
+        ModifyServiceSystemResourcesInput). A local instance of the node can call it for
+        itself: the node identifies it by its address. Anyone can call it for another
         instance with its service_token (and the Client of its parent, if the parent is a
-        client). Resources of 0 hibernate the instance, and resources above 0 wake it (see
-        ModifyServiceSystemResourcesInput). The node takes a fee from the balance of the
-        instance that changes. It returns the new resources and the balance.
+        client). The node takes a fee from the balance of the instance that changes. It
+        returns the InstanceState.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
     def GetServiceEstimatedCost(self, request_iterator, context):
-        """Takes the same objects as StartService. Returns the cost to run the service on
-        this node, and starts nothing. A node that cannot run the service now refuses
-        with the reason. If the node does not have the service and the caller does not
-        send it, the node refuses with an error. The node ignores a RecursionGuard here.
+        """Takes the same objects as StartService. Returns a Signed EstimatedCost: the offer
+        of this node to run the service. It starts nothing. A node that cannot run the
+        service now refuses with the reason. If the node does not have the service and
+        the caller does not send it, the node refuses with an error. When the node refuses
+        because it does not know a formal, the error status carries the descriptor of
+        each formal that it does not know in its details. The celaut-gateway layer defines
+        the exact form. The node ignores a RecursionGuard here.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
     def GetResourceAvailability(self, request_iterator, context):
-        """Asks if the node can run one instance with the given architecture, resources and
-        devices now. The resources do not need to be those of a known service.
+        """Takes a Service.Container, complete or partial: the architecture, the resources,
+        the devices and the settings of one instance. Returns a ResourceAvailability that
+        tells if the node can run it now. The container does not need to be that of a
+        known service. The architecture is necessary, also in a partial container.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
     def GetService(self, request_iterator, context):
-        """Takes a content hash. Returns the hashes at index 4, the Metadata at index 5 and
-        the Service at index 6. These are the StartService indices, so the caller can send
-        them to StartService without a change.
+        """Takes a content hash. Returns the hashes and the Service, at the StartService
+        indices, so the caller can send them to StartService without a
+        change.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
     def GetMetrics(self, request_iterator, context):
-        """Takes an instance token. Returns the balance of the instance.
+        """Takes an instance token. Returns the InstanceState.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
     def GetClientMetrics(self, request_iterator, context):
-        """Takes a Client. Returns the balance of the client. The node does not charge for
-        the answer. The balance of a client is not available with an instance token.
+        """Takes a Client. Returns the balance of the client, as an Amount. The node does not
+        charge for the answer. The balance of a client is not available with an instance
+        token.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
     def GetBalanceStatement(self, request_iterator, context):
-        """Takes a BalanceStatementRequest and returns a BalanceStatement: the movements of
-        the balance of the caller, or of a child of the caller, or, with instance_ref, of
-        a descendant of one of them, signed by the node. The
-        caller pays for it: a fixed part and a part for each movement returned (the
-        rates "statement_query_mu" and "statement_row_mu"). The node writes the charge
-        as a "statement_query" movement before it answers. The node refuses with a status
-        code: RESOURCE_EXHAUSTED when the caller cannot pay for the answer,
-        PERMISSION_DENIED when the account is not the caller's or a child of it,
-        NOT_FOUND when the account does not exist, and UNIMPLEMENTED for an instance that
-        this node delegated to another node.
+        """Takes a BalanceStatementRequest and returns a Signed BalanceStatement: the
+        movements of the balance of the caller, or of a child of the caller, or, with
+        instance_ref, of a descendant of one of them. The caller pays for it, at the rates
+        of the node for a statement. The node writes the charge as a movement before it
+        answers. The node refuses with a status code: RESOURCE_EXHAUSTED when the caller
+        cannot pay for the answer, PERMISSION_DENIED when the account is not the caller's
+        or below it, NOT_FOUND when the account does not exist, and UNIMPLEMENTED for an
+        instance that this node delegated to another node.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
     def ServiceTunnel(self, request_iterator, context):
-        """Opens a byte stream to a declared slot of a local instance. First, the caller
-        sends a TokenMessage with the instance token and the internal port in slot. Then
-        each side sends raw bytes at index 0. For a TCP slot, when the stream of the
-        caller stops, the node closes the write side of the connection to the service.
-        For a UDP slot, each message is one datagram. The node takes the traffic cost
-        from the balance of the instance. If the TokenMessage has receipts, the node also
-        sends signed checkpoints of the execution receipt at index 2, and a "close"
-        checkpoint when the stream stops normally. A caller that holds the token of an
-        ancestor sends a DescendantTunnel at index 2 in place of the TokenMessage. The
-        node then opens the stream to the descendant, or relays it to the next node.
-        The node refuses with a status code: PERMISSION_DENIED when no chain below the
-        token links the descendant, RESOURCE_EXHAUSTED when the instance cannot pay or
-        the node has no traffic allowance left, UNAVAILABLE when the descendant does not
-        answer or is not alive, and INVALID_ARGUMENT for a request that is not correct.
-        When a node below refuses after the stream started, the stream stops with no
-        more bytes. A caller that has no token can send an Instance.Uri at index 3 in place
-        of the TokenMessage: the address that the node published for a slot. The node opens
-        the stream only if the slot declares the setting tunnel_auth=address (see Policy and
-        docs/policies/). If the slot declares wake=on_tunnel, the node wakes a hibernated
-        instance and waits for it. In this mode there are no receipts, and every failure is
-        UNAVAILABLE, with one text: the caller does not learn if the address is unknown, if
-        the slot is closed to this way, or if the instance is asleep.
-        """
-        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
-        context.set_details('Method not implemented!')
-        raise NotImplementedError('Method not implemented!')
-
-    def Observe(self, request_iterator, context):
-        """Takes an ObserveRequest and returns a stream of ObserveEvent. If the observation
-        starts, the first event is a session event. If not, the stream has only one
-        notice that tells why. The stream stops when the instance stops.
-        """
-        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
-        context.set_details('Method not implemented!')
-        raise NotImplementedError('Method not implemented!')
-
-    def Chat(self, request_iterator, context):
-        """Sends a ChatMessage to the operator of the node. The node returns a ChatAck. The
-        client_id is enough; a binding to a peer is optional (see ChatMessage).
-        """
-        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
-        context.set_details('Method not implemented!')
-        raise NotImplementedError('Method not implemented!')
-
-    def GetChatThread(self, request_iterator, context):
-        """Takes a Client (index 2) and a ChatThreadRequest (index 1). Returns the ChatThread
-        of that client: the messages that it sent with Chat and the answers of the
-        operator. It is free. A node gives only the thread of the client in the request.
+        """Opens a byte stream to a declared slot of an instance. First, the caller sends a
+        TunnelRequest. Then each side sends raw bytes. For a slot with a stream transport,
+        when the stream of the caller stops, the node closes the write side of the
+        connection to the service. For a slot with a datagram transport, each message is
+        one datagram. The node takes the traffic cost from the balance of the instance. If
+        the request has receipts, the node also sends Signed TunnelCheckpoint messages,
+        and a last one when the stream stops normally. The node refuses
+        with a status code: PERMISSION_DENIED when no chain below the token links the
+        descendant, RESOURCE_EXHAUSTED when the instance cannot pay or the node has no
+        traffic allowance left, UNAVAILABLE when the instance does not answer or is not
+        alive, and INVALID_ARGUMENT for a request that is not correct. When a node below
+        refuses after the stream started, the stream stops with no more bytes. A caller
+        that has no token can send a Uri in place of the TunnelRequest: the address that
+        the node published for a slot. The node opens the stream only if a policy of the
+        slot allows it. In this mode there are no receipts, and every failure is
+        UNAVAILABLE, with one text.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -571,21 +523,6 @@ def add_GatewayServicer_to_server(servicer, server):
                     request_deserializer=buffer__pb2.Buffer.FromString,
                     response_serializer=buffer__pb2.Buffer.SerializeToString,
             ),
-            'Observe': grpc.stream_stream_rpc_method_handler(
-                    servicer.Observe,
-                    request_deserializer=buffer__pb2.Buffer.FromString,
-                    response_serializer=buffer__pb2.Buffer.SerializeToString,
-            ),
-            'Chat': grpc.stream_stream_rpc_method_handler(
-                    servicer.Chat,
-                    request_deserializer=buffer__pb2.Buffer.FromString,
-                    response_serializer=buffer__pb2.Buffer.SerializeToString,
-            ),
-            'GetChatThread': grpc.stream_stream_rpc_method_handler(
-                    servicer.GetChatThread,
-                    request_deserializer=buffer__pb2.Buffer.FromString,
-                    response_serializer=buffer__pb2.Buffer.SerializeToString,
-            ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
             'celaut.Gateway', rpc_method_handlers)
@@ -610,9 +547,10 @@ class Gateway(object):
     client. Then the Client must be that parent. If the parent is another instance or
     a node, the token is the only credential and the Client is not read. The Client
     shares the rate limit of the client RPCs.
-    * client-in-message: Chat, with the client_id in the ChatMessage.
     * local-address: ModifyServiceSystemResources, only for a local instance.
     * none: GenerateClient, which can answer with a PoWRequired.
+    A node refuses a request with a status code. A message that a node signs travels as a
+    Signed.
     """
 
     @staticmethod
@@ -984,57 +922,6 @@ class Gateway(object):
             timeout=None,
             metadata=None):
         return grpc.experimental.stream_stream(request_iterator, target, '/celaut.Gateway/ServiceTunnel',
-            buffer__pb2.Buffer.SerializeToString,
-            buffer__pb2.Buffer.FromString,
-            options, channel_credentials,
-            insecure, call_credentials, compression, wait_for_ready, timeout, metadata)
-
-    @staticmethod
-    def Observe(request_iterator,
-            target,
-            options=(),
-            channel_credentials=None,
-            call_credentials=None,
-            insecure=False,
-            compression=None,
-            wait_for_ready=None,
-            timeout=None,
-            metadata=None):
-        return grpc.experimental.stream_stream(request_iterator, target, '/celaut.Gateway/Observe',
-            buffer__pb2.Buffer.SerializeToString,
-            buffer__pb2.Buffer.FromString,
-            options, channel_credentials,
-            insecure, call_credentials, compression, wait_for_ready, timeout, metadata)
-
-    @staticmethod
-    def Chat(request_iterator,
-            target,
-            options=(),
-            channel_credentials=None,
-            call_credentials=None,
-            insecure=False,
-            compression=None,
-            wait_for_ready=None,
-            timeout=None,
-            metadata=None):
-        return grpc.experimental.stream_stream(request_iterator, target, '/celaut.Gateway/Chat',
-            buffer__pb2.Buffer.SerializeToString,
-            buffer__pb2.Buffer.FromString,
-            options, channel_credentials,
-            insecure, call_credentials, compression, wait_for_ready, timeout, metadata)
-
-    @staticmethod
-    def GetChatThread(request_iterator,
-            target,
-            options=(),
-            channel_credentials=None,
-            call_credentials=None,
-            insecure=False,
-            compression=None,
-            wait_for_ready=None,
-            timeout=None,
-            metadata=None):
-        return grpc.experimental.stream_stream(request_iterator, target, '/celaut.Gateway/GetChatThread',
             buffer__pb2.Buffer.SerializeToString,
             buffer__pb2.Buffer.FromString,
             options, channel_credentials,
