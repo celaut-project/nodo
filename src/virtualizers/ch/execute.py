@@ -13,6 +13,7 @@ in ``src.virtualizers.microvm`` and is shared with QEMU, which boots the same
 bundles under emulation. See ``docs/BACKENDS.md`` for why that split is drawn
 where it is.
 """
+from __future__ import annotations
 import math
 import os
 import shutil

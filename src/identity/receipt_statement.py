@@ -32,6 +32,7 @@ What it does not judge: a session whose first row (the opening) is not among the
 (the range of a statement can start after it), and a receipt with no row of its execution.
 Those are ``skipped``, with the reason.
 """
+from __future__ import annotations
 
 from typing import Any, Dict, Iterable, List, NamedTuple, Optional, Sequence
 

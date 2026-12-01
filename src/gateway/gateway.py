@@ -1,7 +1,7 @@
 import grpc
 
 from protos import celaut_pb2
-from protos import chat_pb2_grpc, celaut_pb2
+from protos import celaut_pb2_grpc
 from protos.gateway_bee import rpc_input, rpc_output
 from src.database import ledger
 from src.database.sql_connection import SQLConnection

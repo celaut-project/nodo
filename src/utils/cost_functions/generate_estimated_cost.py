@@ -142,7 +142,7 @@ def generate_estimated_cost(
         # What the node does at closing time, from its own configuration and never from
         # its load (#344): the next close as an absolute time, 0 if none is scheduled.
         closes_at=activity_window.next_close(),
-        on_close=on_close.to_enum(activity_window.effective_on_close()),
+        on_close=on_close.to_value(activity_window.effective_on_close()),
 
         # The load of this price, for a start that keeps the offer (#657). The node signs
         # the offer when it sends it (`signed_offer.seal`) or clears this.

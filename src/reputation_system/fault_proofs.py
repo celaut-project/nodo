@@ -22,6 +22,7 @@ What each reason needs:
   The charges are judged after the first movement of their page: that movement is the
   mark, so no time before it counts.
 """
+from __future__ import annotations
 from dataclasses import dataclass
 from typing import Dict, Iterable, List, Optional, Sequence
 
