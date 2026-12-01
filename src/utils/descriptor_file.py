@@ -220,6 +220,70 @@ def bibliography_messages(
     ]
 
 
+
+def descriptor_places(message):
+    """Each ``celaut.Descriptor`` in ``message``, at any depth, as the message object.
+
+    A field named ``bibliography`` is not a place: it holds the entries, not the uses.
+    """
+    for field, value in message.ListFields():
+        if field.message_type is None or field.name == "bibliography":
+            continue
+        if field.message_type.GetOptions().map_entry:
+            if field.message_type.fields_by_name["value"].message_type is None:
+                continue
+            values = list(value.values())
+            kind = field.message_type.fields_by_name["value"].message_type.full_name
+        else:
+            values = list(value) if field.label == field.LABEL_REPEATED else [value]
+            kind = field.message_type.full_name
+        for item in values:
+            if kind == "celaut.Descriptor":
+                yield item
+            else:
+                yield from descriptor_places(item)
+
+
+def keep_formal_of_repeated(message, full: Dict[bytes, object]) -> None:
+    """At each place of a descriptor that repeats in ``message``, keep only its formal
+    (REASON 2.9, #697). The full descriptor goes one time into ``full`` (key: the bytes
+    of its formal), and the writer puts it in the bibliography. A reader finds it there
+    by the id of the formal. A descriptor that is at one place only does not change.
+    """
+    places = list(descriptor_places(message))
+    count: Dict[bytes, int] = {}
+    for d in places:
+        count[bytes(d.formal)] = count.get(bytes(d.formal), 0) + 1
+    for d in places:
+        formal = bytes(d.formal)
+        if count[formal] < 2:
+            continue
+        if (d.tags or d.prose) and formal not in full:
+            copy = type(d)()
+            copy.CopyFrom(d)
+            full[formal] = copy
+        d.ClearField("tags")
+        d.ClearField("prose")
+
+
+def message_bibliography(messages, full: Optional[Dict[bytes, object]] = None,
+                         root: str = ROOT):
+    """The bibliography that nodo writes for ``messages`` (for example a Service and its
+    filesystem): each descriptor of the contract that their formals name, at any depth,
+    and each descriptor of ``full`` (see ``keep_formal_of_repeated``) with what its
+    formal names. One entry for each formal, in the order of the bytes of the formals.
+    Documents are left out, as in a ``Signed.Body``: some are many megabytes, and the
+    message names them by their ids. An id that is not a file of the contract is left
+    out too.
+    """
+    formals = [bytes(d.formal) for m in messages for d in descriptor_places(m)]
+    formals += list((full or {}).keys())
+    entries = {bytes(d.formal): d for d in bibliography_messages(
+        formals, root, documents=False, strict=False)}
+    for formal, d in (full or {}).items():
+        entries.setdefault(formal, d)
+    return [entries[f] for f in sorted(entries)]
+
 def formal_value(formal: bytes, key: str) -> str:
     """The value of the line ``key=value`` of a formal of ``key=value`` lines.
 

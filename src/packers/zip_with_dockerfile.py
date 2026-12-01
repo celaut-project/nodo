@@ -28,6 +28,7 @@ from src.utils.arch_guard import ensure_native_arch
 # builder and come from the buildkit_env helper (no container library import), so
 # importing this worker never drags a builder into the CH-only runtime.
 from src.utils.architectures import PACKER_SUPPORTED_ARCHITECTURES
+from src.utils import descriptor_file
 from src.utils.buildkit_env import BUILDCTL_COMMAND, BUILDKIT_ENV
 from src.utils.filesystem_xattrs import (
     READ_MODE_RO,
@@ -219,6 +220,10 @@ class ZipContainerPacker:
         self.inline_len: int = 0
         self.block_count: int = 0
         self.service = pack_pb2.Service()
+        # The full descriptors that the packer took out of their places, and the
+        # filesystem whose formals the bibliography of the service also covers (REASON 2.9).
+        self.full_descriptors: dict = {}
+        self.root_filesystem = None
         self.metadata = celaut.Metadata()
         self.path = path
         # `json_object_hook` remembers a key an object repeats, so the objects that
@@ -786,6 +791,10 @@ class ZipContainerPacker:
             except ValueError as e:
                 raise ValueError(f"service.json: invalid policy: {e}") from e
 
+            # A policy repeats on many entries: each entry keeps only its formal, and
+            # the bibliography of the service holds the full descriptor one time (#697).
+            descriptor_file.keep_formal_of_repeated(root_filesystem, self.full_descriptors)
+            self.root_filesystem = root_filesystem
             self.filesystem_block = _install_as_block(
                 *block_builder.build_multiblock(
                     pf_object_with_block_pointers=root_filesystem,
@@ -1339,6 +1348,14 @@ class ZipContainerPacker:
         # this re-reads the same bytes under the schema that says `bytes`.
         spec = celaut.Service()
         spec.ParseFromString(self.service.SerializeToString())
+        # The bibliography makes the service self-contained (REASON 2.9). It is a part of
+        # the bytes of the service, so the id covers it.
+        descriptor_file.keep_formal_of_repeated(spec, self.full_descriptors)
+        spec.ClearField("bibliography")
+        spec.bibliography.extend(descriptor_file.message_bibliography(
+            [spec] + ([self.root_filesystem] if self.root_filesystem is not None else []),
+            self.full_descriptors,
+        ))
         # The top of what gets written to disk, so it states the hash type outright:
         # there is nothing above it to inherit from, and this is the pointer another
         # node has to be able to read without sharing this one's configuration.
