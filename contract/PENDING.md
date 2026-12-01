@@ -48,19 +48,11 @@ in the bibliography (rule 3.13):
   `asset.token` still name a thing and do not define it (rule 3.14): `chain` must be the
   id of the first block, and the others need a document or a concept.
 - **The names that a document gives with no document in the bibliography** (rule 3.13):
-  - `rfc-9112`, sections 1.2 to 6, names [RFC2045] and [RFC5322] (one time each, for
-    the forms of a message that a node does not use).
   - `rfc-8259`, section 6, names [IEEE754]. IEEE sells it: there is no public copy.
   - `openapi-3.0.2` names JSON Schema, CommonMark and RFC 3986, and `yaml-1.2.2` names
     Unicode and other documents. They are documents of the second level: the formal of
-    `ergo-rest` names only the documents of the first level.
-  - `linux-6.12-psci-binding` names the PSCI specification of Arm (DEN 0022).
-  - `linux-6.12-x86-zero-page` names `asm/bootparam.h` (the struct boot_params). The
-    formal of `linux-kernel-image-x86-64` uses only the table of offsets of
-    `zero-page.rst`.
-  - Linux on AArch64 reads the address of the initial RAM disk from the properties
-    `linux,initrd-start` and `linux,initrd-end` of the node /chosen. The Devicetree
-    Specification v0.4 does not define them, and no document of the bibliography does.
+    `ergo-rest` names only the documents of the first level, so these names stay out of
+    the bibliography.
 - **The format of the file of a document.** The reader of the future knows the natural
   language of a document (rule 3.11), but the documents are also files of a format: PDF
   (the manuals, the man pages, USB, ITU, the Devicetree Specification), HTML (POSIX,
