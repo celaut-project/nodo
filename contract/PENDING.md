@@ -42,11 +42,6 @@ in the bibliography (rule 3.13):
   BusyBox of the formals exists for the instruction sets of `concepts/x86-64-v1` (amd64)
   and `concepts/armv8.0-a` (arm64) only. For another instruction set the benchmark is not
   defined.
-- **The rest of the names in the formals of the ledgers** (`ledgers/`). The key
-  `consensus` now names the concepts `bitcoin-proof-of-work` and `ergo-proof-of-work`.
-  The keys `chain` (`ergo`, `bitcoin`), `network` (`mainnet`), `model`, `script` and
-  `asset.token` still name a thing and do not define it (rule 3.14): `chain` must be the
-  id of the first block, and the others need a document or a concept.
 - **The names that a document gives with no document in the bibliography** (rule 3.13):
   - `rfc-8259`, section 6, names [IEEE754]. IEEE sells it: there is no public copy.
   - `openapi-3.0.2` names JSON Schema, CommonMark and RFC 3986, and `yaml-1.2.2` names

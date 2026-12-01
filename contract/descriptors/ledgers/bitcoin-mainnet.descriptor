@@ -6,9 +6,9 @@ This ledger is Bitcoin mainnet. Bitcoin is a proof-of-work blockchain with a UTX
 asset.native=BTC
 asset.native.base_unit=satoshi
 asset.native.decimals=8
-chain=bitcoin
+chain=the id of the first block 000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f, as the field consensus.hashGenesisBlock of the class CMainParams of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:3bf917d379ab0a3c511a184de367980cc438808a3cdd88c30e8d20365a596566 gives, written as the line id of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:90704114bb95ffcedf86d9b5468a24fc77ad3cb09b9631bbadf3ed7cd0ee9ead
 class=ledger
 consensus=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:90704114bb95ffcedf86d9b5468a24fc77ad3cb09b9631bbadf3ed7cd0ee9ead
-model=utxo
+model=unspent transaction outputs: a later transaction spends the outputs of an earlier transaction that no transaction has spent yet; the ledger has one native asset and no second token
 name=bitcoin-mainnet
-network=mainnet
+network=the 4 bytes 249, 190, 180, 217: the field pchMessageStart of the class CMainParams of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:3bf917d379ab0a3c511a184de367980cc438808a3cdd88c30e8d20365a596566 (0xf9, 0xbe, 0xb4, 0xd9)
