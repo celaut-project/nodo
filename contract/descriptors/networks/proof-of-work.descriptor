@@ -5,9 +5,12 @@ member is a node of the chain, as it reports its own state. The node does not ve
 the proof of work.
 
 The value is key=value lines, sorted by key, separated by a newline. The required keys
-are pow.chain (the name of the chain, for example ergo), pow.block_id (a block, in
-lowercase hexadecimal) and pow.min_cumulative_difficulty (the work since the genesis
-block, base 10). The optional keys are pow.min_height (base 10) and pow.max_tip_age_s
+are pow.first_block (the id of the first block of the chain), pow.rules (the id of the
+concept that gives the rules of the chain: the id of a block, the height, the difficulty,
+the main chain), pow.block_id (a block, in lowercase hexadecimal) and
+pow.min_cumulative_difficulty (the work since the first block, base 10). The formal names
+no chain: any chain whose rules are in a concept can be used. Examples: the concepts
+ergo-proof-of-work and bitcoin-proof-of-work. The optional keys are pow.min_height (base 10) and pow.max_tip_age_s
 (seconds, base 10). Another key is not valid.
 
 A member reports that its main chain contains pow.block_id, that its cumulative
@@ -18,7 +21,7 @@ that cannot resolve the chain refuses. The node is bound.
 === formal
 check=what each node reports about its own chain; the proof of work is not verified
 class=domain
-members=the nodes of the chain pow.chain whose main chain contains the block pow.block_id, with a cumulative difficulty of at least pow.min_cumulative_difficulty, a height of at least pow.min_height and a last block not older than pow.max_tip_age_s seconds
+members=the nodes of the chain that has the first block pow.first_block and the rules pow.rules, whose main chain contains the block pow.block_id, with a cumulative difficulty of at least pow.min_cumulative_difficulty, a height of at least pow.min_height and a last block not older than pow.max_tip_age_s seconds
 name=proof-of-work
-terms=a block is a group of data that holds the id of the block before it; the id of a block is the digest that the nodes of the chain give to it; a chain is a sequence of blocks from one first block; the height of a block is the number of blocks before it in its chain; the difficulty of a block is the number that the rules of the chain give to the work of that block; the cumulative difficulty of a chain is the sum of the difficulties of its blocks; the main chain of a node is the chain with the largest cumulative difficulty that the node knows; the last block is the last block of the main chain, and its age is the time since the time that it holds
-value=key=value lines sorted by key: pow.chain (required: ergo, the chain whose first block has the id b0244dfc267baca974a4caee06120321562784303a8a688976ae56170e4d175b, or bitcoin, the chain whose first block has the id 000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f; each id in base 16, as the nodes of the chain write it), pow.block_id (required: the id of a block, in the digits 0 to 9 and the letters a to f, base 16), pow.min_cumulative_difficulty (required, base 10), pow.min_height (optional, base 10), pow.max_tip_age_s (optional, seconds, base 10); no other key
+terms=block, id of a block, height, difficulty, cumulative difficulty, main chain, time and work are those that the concept pow.rules gives; a chain is the sequence of blocks that starts at the block that has the id pow.first_block; the last block is the last block of the main chain, and its age is the time since the time of that block, in seconds
+value=key=value lines sorted by key: pow.block_id (required: the id of a block, as the concept pow.rules writes it), pow.first_block (required: the id of the first block of the chain, as the concept pow.rules writes it), pow.max_tip_age_s (optional, seconds, base 10), pow.min_cumulative_difficulty (required, base 10), pow.min_height (optional, base 10), pow.rules (required: the id of a descriptor of the class concept that gives the terms of terms); no other key

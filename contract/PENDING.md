@@ -42,10 +42,11 @@ in the bibliography (rule 3.13):
   BusyBox of the formals exists for the instruction sets of `concepts/x86-64-v1` (amd64)
   and `concepts/armv8.0-a` (arm64) only. For another instruction set the benchmark is not
   defined.
-- **The rules of the difficulty of a chain** (`networks/proof-of-work`). The formal
-  defines block, chain, height, cumulative difficulty and main chain in words, and each
-  chain by the id of its first block. The rules of the difficulty of each chain are in no
-  document. The network does not verify the proof of work, so a node does not need them.
+- **The rest of the names in the formals of the ledgers** (`ledgers/`). The key
+  `consensus` now names the concepts `bitcoin-proof-of-work` and `ergo-proof-of-work`.
+  The keys `chain` (`ergo`, `bitcoin`), `network` (`mainnet`), `model`, `script` and
+  `asset.token` still name a thing and do not define it (rule 3.14): `chain` must be the
+  id of the first block, and the others need a document or a concept.
 - **The names that a document gives with no document in the bibliography** (rule 3.13):
   - `rfc-9112`, sections 1.2 to 6, names [RFC2045] and [RFC5322] (one time each, for
     the forms of a message that a node does not use).
@@ -233,6 +234,11 @@ code, not of the contract.
   `bitcoin` exists, so a node that does not know the domain of a network refuses the
   service (REASON 1.6). Remove `LEDGERS_WITHOUT_URIS` and select the network by the
   formal of its domain (`networks/`).
+- **The value of a proof-of-work network has no `pow.chain`.** It has `pow.first_block`
+  (the id of the first block) and `pow.rules` (the id of the concept of the chain, for
+  example `concepts/ergo-proof-of-work`). The formal names no chain. Update
+  `src/manager/pow_networks.py`, `src/packers/zip_with_dockerfile.py` and the tests that
+  use `pow.chain`. A node that does not know the concept `pow.rules` refuses the service.
 - **A packer can keep only the formal at the place of a descriptor** (REASON 2.9). With
   one policy on each of 60,000 entries, the full descriptor at each place costs
   approximately 72 MB; only the formal at each place and the full descriptor one time in
@@ -251,6 +257,11 @@ code, not of the contract.
 - **The packer writes the setting `notice` by default** (`src/utils/notice.py:120`).
   It must write it only when the author asks for it: a setting fails closed, and a
   service works with no notice.
+- **The height of a block in a proof-of-work network** is the one that the concept of the
+  chain gives: the first block of Bitcoin has height 0, and the first block of Ergo has
+  height 1 (the field `height` of its header). `src/manager/pow_networks.py` must compare
+  `pow.min_height` with that number, and the id of a block with the form of the concept
+  (for Bitcoin, the bytes of the digest in the reverse order).
 - **A proof-of-work network keeps the `pow.*` keys that it does not know**, and does
   not enforce them (`src/manager/pow_networks.py`). It must refuse them, as the formal
   `networks/proof-of-work` says.

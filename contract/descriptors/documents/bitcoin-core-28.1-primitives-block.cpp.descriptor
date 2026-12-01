@@ -1,0 +1,41 @@
+tags: bitcoin-core-28.1-primitives-block.cpp
+
+The file src/primitives/block.cpp of the source of Bitcoin Core, at the release 28.1 (the tag v28.1 of the repository bitcoin/bitcoin): the function CBlockHeader::GetHash, which gives the hash of a block header.
+
+The formal is the exact bytes of the file: 870 bytes.
+
+License notice: the file gives its copyright as "Copyright (c) 2009-2010 Satoshi Nakamoto" and "Copyright (c) 2009-2019 The Bitcoin Core developers", and its license as the MIT software
+license.
+
+=== formal
+// Copyright (c) 2009-2010 Satoshi Nakamoto
+// Copyright (c) 2009-2019 The Bitcoin Core developers
+// Distributed under the MIT software license, see the accompanying
+// file COPYING or http://www.opensource.org/licenses/mit-license.php.
+
+#include <primitives/block.h>
+
+#include <hash.h>
+#include <tinyformat.h>
+
+uint256 CBlockHeader::GetHash() const
+{
+    return (HashWriter{} << *this).GetHash();
+}
+
+std::string CBlock::ToString() const
+{
+    std::stringstream s;
+    s << strprintf("CBlock(hash=%s, ver=0x%08x, hashPrevBlock=%s, hashMerkleRoot=%s, nTime=%u, nBits=%08x, nNonce=%u, vtx=%u)\n",
+        GetHash().ToString(),
+        nVersion,
+        hashPrevBlock.ToString(),
+        hashMerkleRoot.ToString(),
+        nTime, nBits, nNonce,
+        vtx.size());
+    for (const auto& tx : vtx) {
+        s << "  " << tx->ToString() << "\n";
+    }
+    return s.str();
+}
+
