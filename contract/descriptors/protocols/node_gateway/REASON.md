@@ -9,7 +9,8 @@ Class: `layer`.
 
 `Service.Container.node_protocol_stack`: a requirement, bottom to top. The node reads
 the formals and accepts the service if the gateway layer of the path is a subset of
-its own (REASON 2.5). An empty list declares that the service uses no RPC of the node.
+its own (REASON 2.5). It can use a claim of the opinion type
+`descriptor-subset` that it accepts, in place of its own reading. An empty list declares that the service uses no RPC of the node.
 
 ## Value
 

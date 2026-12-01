@@ -2,39 +2,25 @@
 
 This file records what is still to do for the redesign of `celaut.proto`. The proto is
 the reference for what is decided: its comments give each rule, and `contract/REASON.md`
-gives the reasons. The history of each decision is in git. The code (Python, Rust TUI),
-the generated `*_pb2.py` files, the tests and `compat.json` do not follow the proto
-yet. Remove this file when the code follows the proto.
+gives the reasons. The history of each decision is in git. The modules of `protos/` are
+generated from the proto (`bash/generate_protos.sh`). The code (Python, Rust TUI), the
+tests and `compat.json` do not follow the proto yet. Remove this file when the code
+follows the proto.
 
 ## 1. Decisions that are still open
 
-**Descriptor synonyms** (REASON 2.11, `opinion_types/descriptor-synonym`). The rule and the
-opinion type are written. These points are open:
+No decision is open now. The synonyms and the subsets of descriptors are settled
+(REASON 2.5 and 2.11, `opinion_types/descriptor-synonym` and `opinion_types/descriptor-subset`):
 
-- **A document.** A new version of a document is a synonym only for the parts that a
-  formal uses. A claim has no way to say which part. Decide if a document needs a type of
-  claim of its own, or if a publisher only gives a negative opinion against a claim that
-  is too wide.
-- **A subset.** A node also needs "the formal A is a subset of the formal B" (REASON 2.5),
-  for example a gateway layer that is a subset of the layer of the node. It is a second
-  type of opinion, with its own direction. Write it when a use needs it.
-- **The service of a pair.** REASON 2.11 allows a service that answers "equal" or "not
-  equal" for two formals. Its formal (the input and the output) is not written. It needs
-  the binding of rule 1.6.
-- **A class that grows by mistake.** One false claim joins two classes. A node keeps the
-  claims, so that it can remove one. Decide if the contract gives a rule for a claim that
-  many publishers reject (a negative opinion with weight), or if it stays a decision of
-  each node.
-- **A box on Ergo.** A box holds 4096 bytes at most. A claim has two ids (about 260
-  bytes), and a derivation adds about 130 bytes for each pair. The publisher selects the
-  mode of each box (`contracts/reputation/REASON.md`). In mode `id`, R9 holds the digest
-  of the derivation. A derivation of any length goes on Ergo, and a reader gets it from
-  another source. In mode `inline`, a reader needs no other source, but a derivation of
-  more than about 28 pairs does not fit. The publisher must use the mode `id` for it.
-- **The code of nodo.** Nodo has no store of claims and no classes. It must read the
-  opinions of this type, keep the claims, build the classes, and use them where it
-  compares formals by their bytes: the match of the architectures and of the requirements
-  (REASON 2.5), with the risk of each place (REASON 2.11).
+- A document has no type of claim of its own. A new version of a document is a synonym
+  only for the parts that a formal uses, and a publisher gives a negative opinion against
+  a claim that is too wide.
+- A subset is a claim of the opinion type `descriptor-subset`, with a direction.
+- The contract has no service for a pair of formals. The claims by opinion cover the case.
+- A claim that many publishers reject is a decision of each party. The contract fixes no
+  threshold.
+- A claim on Ergo goes in mode `inline` if it fits (about 28 pairs of a derivation) and
+  in mode `id` if not (`contracts/reputation/REASON.md`).
 
 ## 2. The descriptors to write
 
@@ -96,8 +82,15 @@ code, not of the contract.
 - **The facts `kernel` and `devices` of the start receipt are always empty**
   (`src/gateway/launcher/local_execution/local_execution.py:614`).
 - **`node_protocol_stack`.** The node checks only the tag `celaut-gateway`
-  (`src/virtualizers/microvm/rootfs.py:445-459`). The subset check is a TODO there.
-  The packer writes the full gateway stack when `service.json` has `uses_gateway`.
+  (`src/virtualizers/microvm/rootfs.py:445-459`). The subset check is a TODO there. It
+  can use the claims of the type `descriptor-subset` that the node accepts. The packer
+  writes the full gateway stack when `service.json` has `uses_gateway`.
+- **Claims of synonym and of subset.** Nodo has no store of claims and no classes. It
+  must read the opinions of the types `descriptor-synonym` and `descriptor-subset`, keep
+  the claims, build the classes of synonyms, and use them where it compares formals by
+  their bytes: the match of the architectures and of the requirements (REASON 2.5), with
+  the risk of each place (REASON 2.11). A claim in mode `id` on Ergo needs the reader of
+  the content by its digest (see the item on mode `id` below).
 - **Architectures** are matched by tag (`src/virtualizers/architecture.py:45-65`),
   and the configuration flag `TRUST_METADATA_ARCHITECTURE` reads tags from `Metadata`,
   which the proto removed. The node must announce each architecture that it can run,
@@ -246,12 +239,18 @@ code, not of the contract.
 
 ## 4. Known state of the branch
 
-- `celaut_pb2.py` is not generated from the new proto, so the code builds the old
-  messages.
-- `tests/identity/test_protocol_doc.py` fails: `celaut_doc.binpb` is not generated
-  from the new proto.
-- Ten other tests fail on this branch for reasons outside this work (install, help,
-  pricing, observe, update manifest).
+- The modules of `protos/` are generated from the new proto, also `chat_pb2`,
+  `chat_pb2_grpc`, `observe_pb2` and `observe_pb2_grpc` of the extensions. `src/` still
+  builds the old messages (for example `celaut_pb2.Metadata`, which does not exist now).
+  The full suite has 261 failures, 57 errors of collection and 3303 skipped tests. Before
+  the generation it had 14 failures.
+- The code uses `ChatMessage`, `ObserveEvent` and the other messages of the extensions
+  from `celaut_pb2`. They are now in the modules of the extensions, in the packages
+  `celaut.chat` and `celaut.observe`.
+- `tests/identity/test_protocol_doc.py` is skipped: the code needs a message that the new
+  proto does not have. `celaut_doc.binpb` is generated from the new proto.
+- Fourteen tests failed before the generation for reasons outside this work (install,
+  help, pricing, observe, update manifest, and others).
 
 ## 5. Implementation stages
 

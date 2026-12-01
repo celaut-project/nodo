@@ -1,0 +1,29 @@
+tags: descriptor-subset, subset
+
+An opinion that one formal is a subset of another formal: a party that implements the
+second formal also implements the first. For example, a service declares a small formal
+with the RPCs of the gateway that it uses (REASON 2.5), and the layer of a node is the
+full formal. The direction matters. The object is two ids in order: the first id is the
+subset and the second id is the whole. A positive opinion says that the first formal is a
+subset of the second. A negative opinion says that it is not: a publisher can use it
+against a false claim.
+
+A synonym claim (descriptor-synonym) is a subset in the two directions. A reader that
+accepts a synonym claim accepts the two subset claims. A subset claim does not give a
+synonym claim.
+
+Any publisher can publish a claim. The reader decides which claims it accepts. A reader
+that reads the two formals and checks the claim itself needs no trust. The weight of the
+opinion and the reputation of the publisher help the reader to decide when it does not
+check. The ids and the bytes do not change (REASON 2.11).
+
+A reader that needs the formals gets them from the bibliography of the Signed that holds
+the proof.
+
+=== formal
+about=the first formal is a subset of the second formal: positive, a party that implements the second implements the first, and a value of the first is a value of the second; negative, it is not
+class=opinion-type
+content=empty
+name=descriptor-subset
+object=the two ids <type>:<digest> of the two formals, as the text of rule 6.3, with the same type, in this order and separated by one comma, with no other byte: the id of the subset, then the id of the whole
+reader=a reader accepts a claim by its own decision; the claim is not a proof of anything, except a claim that the reader checked itself with the two formals
