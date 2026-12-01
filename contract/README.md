@@ -12,7 +12,7 @@ depend on nodo. Another implementation needs only this folder.
 | `REASON.md` | The rules to reason about the contract. Read it before a change. |
 | `PENDING.md` | What is still to do for the redesign of the contract. |
 
-Nodo compiles these files into its Python package `protos/` with
+Nodo compiles these files, and the extensions, into its Python package `protos/` with
 `bash/generate_protos.sh`, and the Rust TUI compiles `celaut.proto` from here
 (`src/commands/tui/build.rs`). The formats of nodo only (`pack.proto`, `invite.proto`)
 are in `protos/`, not here.

@@ -1,7 +1,9 @@
 # CELAUT Protos Hard Cutover Migration
 
 This folder is the Python package of nodo: the code generated from the contract
-(`celaut_pb2.py`, `celaut_pb2_grpc.py`, `celaut_doc.binpb`), the bee-rpc indices of the
+(`celaut_pb2.py`, `celaut_pb2_grpc.py`, `celaut_doc.binpb`, and the modules of the
+extensions `chat_pb2.py`, `chat_pb2_grpc.py`, `observe_pb2.py`, `observe_pb2_grpc.py`), the
+bee-rpc indices of the
 gateway (`gateway_bee.py`), and the formats of nodo only (`pack.proto`, `invite.proto`).
 The specification is in `contract/`: `celaut.proto`, its extensions, the descriptors and
 the rules (`contract/README.md`). The notes below are about the migration of the old
@@ -155,7 +157,8 @@ wire shapes for the same message.
 1. `grpc_tools.protoc` (if available)
 2. Native `protoc` (fallback for generating `*_pb2.py`)
 
-It compiles `celaut.proto`, `pack.proto` and `invite.proto` to Python — never
+It compiles `celaut.proto`, the extensions `chat.proto` and `observe.proto`, `pack.proto`
+and `invite.proto` to Python — never
 `buffer.proto` (see the note above). `contract/` is passed via `-I` so the import of
 `buffer.proto` in `celaut.proto` resolves. Generate with `grpcio-tools==1.56.0`
 (protoc 23.1): the script then points the `buffer_pb2` import of `celaut_pb2.py` at
