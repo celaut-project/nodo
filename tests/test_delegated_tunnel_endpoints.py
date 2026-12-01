@@ -15,6 +15,7 @@ from unittest.mock import patch
 IMPORT_ERROR = None
 try:
     from protos import celaut_pb2 as celaut
+    from tests.layers_for_tests import transport_layers
     from src.tunneling import delegated_endpoints
     from src.virtualizers.firewall import TransportProtocol
 except Exception as import_exc:  # pragma: no cover - environment-dependent
@@ -30,14 +31,14 @@ def _peer_instance(port: int, transport: str = "tcp", ip: str = "10.9.9.9") -> "
             slot=[
                 celaut.Service.Api.Slot(
                     port=port,
-                    transport=celaut.Service.Api.Protocol(tags=[transport]),
+                    layers=transport_layers(transport),
                 )
             ]
         ),
         uri_slot=[
             celaut.Instance.Uri_Slot(
                 internal_port=port,
-                uri=[celaut.Instance.Uri(ip=ip, port=port)],
+                uri=[celaut.Uri(ip=ip, port=port)],
             )
         ],
     )
@@ -205,7 +206,7 @@ class DelegatedEndpointPublishTests(unittest.TestCase):
             uri_slot=[
                 celaut.Instance.Uri_Slot(
                     internal_port=8080,
-                    uri=[celaut.Instance.Uri(ip="10.9.9.9", port=8080)],
+                    uri=[celaut.Uri(ip="10.9.9.9", port=8080)],
                 )
             ],
         )
@@ -263,12 +264,12 @@ class RestoreTests(unittest.TestCase):
         return celaut.Instance(
             api=celaut.Service.Api(
                 slot=[celaut.Service.Api.Slot(
-                    port=port, transport=celaut.Service.Api.Protocol(tags=["tcp"]),
+                    port=port, layers=transport_layers("tcp"),
                 )]
             ),
             uri_slot=[celaut.Instance.Uri_Slot(
                 internal_port=port,
-                uri=[celaut.Instance.Uri(ip="127.0.0.1", port=local_port)],
+                uri=[celaut.Uri(ip="127.0.0.1", port=local_port)],
             )],
         )
 
@@ -348,13 +349,13 @@ class RestoreTests(unittest.TestCase):
         two_slots = celaut.Instance(
             api=celaut.Service.Api(slot=[
                 celaut.Service.Api.Slot(
-                    port=port, transport=celaut.Service.Api.Protocol(tags=["tcp"]),
+                    port=port, layers=transport_layers("tcp"),
                 ) for port in (8080, 8081)
             ]),
             uri_slot=[
                 celaut.Instance.Uri_Slot(
                     internal_port=port,
-                    uri=[celaut.Instance.Uri(ip="127.0.0.1", port=local)],
+                    uri=[celaut.Uri(ip="127.0.0.1", port=local)],
                 ) for port, local in ((8080, 45123), (8081, 45124))
             ],
         )

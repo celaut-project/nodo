@@ -458,7 +458,7 @@ def _publish_locked(
         rewritten.uri_slot.append(
             celaut_pb2.Instance.Uri_Slot(
                 internal_port=internal_port,
-                uri=[celaut_pb2.Instance.Uri(ip=bind_ip, port=endpoint.local_port)],
+                uri=[celaut_pb2.Uri(ip=bind_ip, port=endpoint.local_port)],
             )
         )
 

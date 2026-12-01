@@ -15,7 +15,7 @@ What each reason needs:
 * ``killed_with_mu``: one statement with a ``stop`` row that keeps MU of an orphan
   (:func:`killed_with_mu`, the rule of ``balance_statement._judge_stop``).
 * ``statement_contradicts_receipt``: statements of one account and receipts of the
-  ``DescendantTunnel`` of that account that do not agree (``receipt_statement.check``).
+  descendant ``TunnelRequest`` of that account that do not agree (``receipt_statement.check``).
 * ``maintenance_overcharged``, ``instance_hibernated_unannounced``,
   ``instance_stopped_unannounced``: the page with movement 1 of the account, the ``start``
   that holds the quote of the accused (``detail.quote``), and the page with the charges.

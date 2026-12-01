@@ -13,6 +13,8 @@ try:
     load_example_config()
 
     from protos import celaut_pb2 as celaut
+
+    from tests.layers_for_tests import transport_layers
     from src.tunneling import rpc_tunnel
     from src.utils import policies
     from tests.test_service_tunnel import _charges_granted, _deadline, _echo, _start_server
@@ -24,13 +26,13 @@ IP = "127.0.0.1"
 
 def _instance(port: int, **settings) -> bytes:
     """An instance record with one slot on ``port`` that has the given slot policies."""
-    slot = celaut.Service.Api.Slot(port=port, transport=celaut.Service.Api.Protocol(tags=["tcp"]))
+    slot = celaut.Service.Api.Slot(port=port, layers=transport_layers("tcp"))
     for name, value in settings.items():
         policies.set_policy(slot.policies, policies.make(name, value.encode()))
     return celaut.Instance(
         api=celaut.Service.Api(slot=[slot]),
         uri_slot=[celaut.Instance.Uri_Slot(
-            internal_port=port, uri=[celaut.Instance.Uri(ip=IP, port=port + 1000)])],
+            internal_port=port, uri=[celaut.Uri(ip=IP, port=port + 1000)])],
     ).SerializeToString()
 
 
@@ -75,7 +77,7 @@ def _open(world: _World, payload: bytes = b"ping", **kwargs):
     for p in patchers:
         p.__enter__()
     try:
-        uri = celaut.Instance.Uri(ip=IP, port=world.port + 1000)
+        uri = celaut.Uri(ip=IP, port=world.port + 1000)
         conn, relay = rpc_tunnel.service_tunnel(iter([uri, payload]), is_active=_deadline())
         return b"".join(relay)
     finally:
@@ -86,13 +88,13 @@ def _open(world: _World, payload: bytes = b"ping", **kwargs):
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class HandshakeTests(unittest.TestCase):
     def test_a_uri_is_a_handshake_with_no_token(self):
-        handshake = rpc_tunnel._handshake(iter([celaut.Instance.Uri(ip="203.0.113.5", port=18333)]))
+        handshake = rpc_tunnel._handshake(iter([celaut.Uri(ip="203.0.113.5", port=18333)]))
         self.assertEqual(handshake.uri, ("203.0.113.5", 18333))
         self.assertEqual(handshake.token, "")
         self.assertFalse(handshake.receipts)
 
     def test_a_uri_without_an_address_is_refused(self):
-        for uri in (celaut.Instance.Uri(), celaut.Instance.Uri(ip=IP), celaut.Instance.Uri(port=1)):
+        for uri in (celaut.Uri(), celaut.Uri(ip=IP), celaut.Uri(port=1)):
             with self.assertRaises(rpc_tunnel.TunnelError):
                 rpc_tunnel._handshake(iter([uri]))
 
@@ -192,7 +194,7 @@ class WakeTests(unittest.TestCase):
         try:
             def run():
                 try:
-                    uri = celaut.Instance.Uri(ip=IP, port=world.port + 1000)
+                    uri = celaut.Uri(ip=IP, port=world.port + 1000)
                     _conn, relay = rpc_tunnel.service_tunnel(
                         iter([uri, b"ping"]), is_active=_deadline())
                     results.append(b"".join(relay))
@@ -284,7 +286,7 @@ class AccessDirectTests(unittest.TestCase):
                 _charges_granted():
             with self.assertRaises(rpc_tunnel.TunnelRefused):
                 rpc_tunnel.service_tunnel(
-                    iter([celaut.TokenMessage(token="tok", slot="1")]), is_active=_deadline())
+                    iter([celaut.TunnelRequest(token="tok", slot="1")]), is_active=_deadline())
 
     def test_a_slot_with_access_tunnel_is_reachable_by_token(self):
         port, _ = _start_server(_echo)
@@ -293,7 +295,7 @@ class AccessDirectTests(unittest.TestCase):
                 patch.object(rpc_tunnel.sc, "get_internal_ip", return_value=IP), \
                 _charges_granted():
             _conn, relay = rpc_tunnel.service_tunnel(
-                iter([celaut.TokenMessage(token="tok", slot=str(port)), b"x"]),
+                iter([celaut.TunnelRequest(token="tok", slot=str(port)), b"x"]),
                 is_active=_deadline())
             self.assertEqual(b"".join(relay), b"x")
 
@@ -302,7 +304,7 @@ class WireTests(unittest.TestCase):
     @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
     def test_service_tunnel_accepts_a_uri_at_index_3(self):
         from protos.gateway_bee import rpc_input
-        self.assertIs(rpc_input("ServiceTunnel")[3], celaut.Instance.Uri)
+        self.assertIs(rpc_input("ServiceTunnel")[3], celaut.Uri)
 
 
 if __name__ == "__main__":

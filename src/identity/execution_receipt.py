@@ -145,7 +145,7 @@ EXECUTION_REF_PREFIX = "celaut-execution-ref:"
 def execution_name_by_ref(instance_ref: str, peer_id: str) -> str:
     """``blake2b_256("celaut-execution-ref:" + instance_ref || peer_id)``, lowercase hex.
 
-    The name of an execution in the receipts of a ``DescendantTunnel`` (#631). The
+    The name of an execution in the receipts of a descendant ``TunnelRequest`` (#631). The
     caller holds the token of an ancestor and the ``instance_ref`` of the descendant,
     never the token of the descendant, so the name comes from the ``instance_ref``. The
     prefix keeps it apart from a name of a token: a token with the same text as an
@@ -508,7 +508,7 @@ class ReceiptChain:
             session: Optional[str] = None,
             instance_ref: Optional[str] = None,
     ) -> None:
-        # A stream of a DescendantTunnel names the execution by the instance_ref that the
+        # A stream of a descendant TunnelRequest names the execution by the instance_ref that the
         # caller gave, and ``token`` is not used for the name (#631).
         self.name = (execution_name_by_ref(instance_ref, peer_id) if instance_ref
                      else execution_name(token, peer_id))
@@ -654,7 +654,7 @@ def problems(receipt: celaut_pb2.ExecutionReceipt, *, peer_id: Optional[str] = N
 
     ``peer_id``, if given, is the node the receipt must be from. ``token``, if given,
     is the token the client holds: the name must be the one it gives. ``instance_ref``,
-    if given, is the descendant of a ``DescendantTunnel``: the name must be the one
+    if given, is the descendant of a descendant ``TunnelRequest``: the name must be the one
     that :func:`execution_name_by_ref` gives (#631). The shape checks
     are what make the canonical text have one reading, so they come before the
     signature.

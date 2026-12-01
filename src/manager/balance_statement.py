@@ -669,7 +669,7 @@ def _judge_unreachable(peer_id: str, statement: celaut_pb2.BalanceStatement,
                        instance_ref: str) -> None:
     """Score the peer that charges maintenance of a descendant that does not answer.
 
-    ``DescendantTunnel`` hops of this node to ``peer_id`` for ``instance_ref`` failed
+    descendant ``TunnelRequest`` hops of this node to ``peer_id`` for ``instance_ref`` failed
     with the descendant unavailable, and no hop worked after the first of them
     (``SQLConnection.descendant_tunnel_failure``: the first and the last failure). These
     failures are not recorded: a refusal of authorization, a slot that the service does
@@ -726,7 +726,7 @@ def _judge_receipt(peer_id: str, statement: celaut_pb2.BalanceStatement,
                    instance_ref: str) -> None:
     """Score the peer whose statement contradicts the receipt that it signed (#419).
 
-    A ``DescendantTunnel`` hop of this node to ``peer_id`` for ``instance_ref`` keeps the
+    A descendant ``TunnelRequest`` hop of this node to ``peer_id`` for ``instance_ref`` keeps the
     last valid receipt of the peer (``SQLConnection.descendant_receipt``). The rows of the
     statement are checked against it with ``receipt_statement.check``, the check that
     ``nodo receipt verify --statement`` prints. Two signatures of one peer that disagree

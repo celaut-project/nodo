@@ -23,6 +23,7 @@ try:
     import grpc
     from mnemonic import Mnemonic
     from protos import celaut_pb2 as celaut
+    from tests.layers_for_tests import transport_layers
     from src.database import ledger
     from src.database.migrate import create_tables
     from src.database.sql_connection import SQLConnection
@@ -68,7 +69,7 @@ def _echo_server() -> int:
 def _instance(port: int) -> bytes:
     return celaut.Instance(
         api=celaut.Service.Api(slot=[celaut.Service.Api.Slot(
-            port=port, transport=celaut.Service.Api.Protocol(tags=["tcp"]))]),
+            port=port, layers=transport_layers("tcp"))]),
         uri_slot=[celaut.Instance.Uri_Slot(internal_port=port)],
     ).SerializeToString()
 
@@ -158,8 +159,8 @@ class _Tree(unittest.TestCase):
         self.sc.bind_child(father, seq, alias)
 
     def open(self, token="p", ref="d", payload=(b"ping",), receipts=False, hops=None):
-        first = celaut.DescendantTunnel(token=token, instance_ref=ledger.instance_ref(ref),
-                                        slot=str(self.port), receipts=receipts)
+        first = celaut.TunnelRequest(token=token, slot=str(self.port), receipts=receipts)
+        first.instance_ref.CopyFrom(ledger.instance_ref_hash(ledger.instance_ref(ref)))
         if hops is not None:
             first.remaining_hops = hops
         return rpc_tunnel.service_tunnel(iter([first, *payload]), is_active=_deadline())
@@ -266,15 +267,15 @@ class DescendantTunnelTests(_Tree):
         conn.close()
         self.assertEqual({call.kwargs["id"] for call in self.spend.call_args_list}, {"d"})
 
-    def test_a_handshake_without_instance_ref_is_refused(self):
-        first = celaut.DescendantTunnel(token="p", slot="1")
+    def test_a_handshake_with_an_empty_instance_ref_is_refused(self):
+        first = celaut.TunnelRequest(token="p", slot="1", instance_ref=celaut.Hash())
         with self.assertRaises(rpc_tunnel.TunnelError) as raised:
             rpc_tunnel.service_tunnel(iter([first]))
         self.assertIn("instance_ref", str(raised.exception))
 
     def test_no_refusal_names_the_token_of_the_descendant(self):
         with self.assertRaises(rpc_tunnel.TunnelError) as raised:
-            rpc_tunnel.service_tunnel(iter([celaut.TokenMessage(token="d", slot="22")]))
+            rpc_tunnel.service_tunnel(iter([celaut.TunnelRequest(token="d", slot="22")]))
         self.assertNotIn("'d'", str(raised.exception))
         self.assertIn("not declared", str(raised.exception))
 
@@ -317,9 +318,9 @@ class DescendantTunnelTests(_Tree):
         self.assertEqual(replies, [b"pong"])
         self.dial.assert_called_once_with("peer-1")
         first = sent[0]
-        self.assertIsInstance(first, celaut.DescendantTunnel)
+        self.assertIsInstance(first, celaut.TunnelRequest)
         self.assertEqual(first.token, "peer-token")
-        self.assertEqual(first.instance_ref, ledger.instance_ref("peer-token"))
+        self.assertEqual(first.instance_ref.value.hex(), ledger.instance_ref("peer-token"))
         self.assertEqual(first.remaining_hops, 3)
         # The node asks the next node for receipts: it keeps the last valid one.
         self.assertTrue(first.receipts)
@@ -340,7 +341,7 @@ class DescendantTunnelTests(_Tree):
         self.delegate()
         sent, replies, error, _ = self.hop([b"pong"], ref="far")
         self.assertIsNone(error)
-        self.assertEqual(sent[0].instance_ref, ledger.instance_ref("far"))
+        self.assertEqual(sent[0].instance_ref.value.hex(), ledger.instance_ref("far"))
         self.assertEqual(sent[0].token, "peer-token")
 
     def test_a_hop_that_works_is_written_down(self):
@@ -574,10 +575,10 @@ class RelayChainTests(_Tree):
         self.assertEqual(b"".join(r for r in replies if isinstance(r, bytes)), b"ping")
         # Each node sends the token that it holds, and one hop less than it got.
         self.assertEqual(firsts["peer-1"].token, "peer-token")
-        self.assertEqual(firsts["peer-1"].instance_ref, ledger.instance_ref("b-alias"))
+        self.assertEqual(firsts["peer-1"].instance_ref.value.hex(), ledger.instance_ref("b-alias"))
         self.assertEqual(firsts["peer-1"].remaining_hops, 4)
         self.assertEqual(firsts["peer-2"].token, "t2")
-        self.assertEqual(firsts["peer-2"].instance_ref, ledger.instance_ref("t2"))
+        self.assertEqual(firsts["peer-2"].instance_ref.value.hex(), ledger.instance_ref("t2"))
         self.assertEqual(firsts["peer-2"].remaining_hops, 3)
 
     def test_each_node_meters_its_own_leg(self):

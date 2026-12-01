@@ -53,15 +53,13 @@ def open_stream(
     """Open a ServiceTunnel stream: handshake first, then ``outbound``'s payload.
 
     With ``instance_ref``, ``token`` is the token of an ancestor, and the stream goes to
-    the descendant that ``instance_ref`` names (a ``DescendantTunnel``, #631).
+    the descendant that ``instance_ref`` names (``TunnelRequest.instance_ref``, #631).
     """
 
     def with_handshake() -> Generator:
-        if instance_ref:
-            yield celaut_pb2.DescendantTunnel(
-                token=token, instance_ref=instance_ref, slot=str(slot))
-        else:
-            yield celaut_pb2.TokenMessage(token=token, slot=str(slot))
+        from src.tunneling.rpc_tunnel import tunnel_request
+
+        yield tunnel_request(token, slot, instance_ref=instance_ref)
         yield from outbound
 
     return BeeClient.service_tunnel(

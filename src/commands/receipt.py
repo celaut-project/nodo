@@ -20,7 +20,7 @@
 
     nodo receipt hops [--limit N] [--json]
         The receipts that this node keeps of its peers, one for each descendant that it
-        reached through a ``DescendantTunnel``, and whether each one is valid.
+        reached through a descendant ``TunnelRequest``, and whether each one is valid.
 
 Without ``--statement``, ``verify`` is read-only and needs nothing of the node: no database,
 no daemon, no network. A client checks receipts of a node that it does not run, so the check

@@ -9,7 +9,7 @@ Wire protocol (beeRPC, ``bee_rpc``)
 -----------------------------------
 The stream is ``TokenMessage | bytes -> bytes``:
 
-1. The caller sends exactly one ``TokenMessage(token, slot)`` as the first
+1. The caller sends exactly one ``TunnelRequest(token, slot)`` as the first
    message — the handshake. ``token`` is the instance token (the value
    ``StartService`` returns as ``ServiceInstance.token``) and ``slot`` is the
    decimal internal port to reach.
@@ -87,7 +87,7 @@ and nothing is hashed for it.
 
 Descendants (#631)
 ------------------
-A caller that holds the token of an ancestor sends a ``DescendantTunnel`` at index 2
+A caller that holds the token of an ancestor sends a ``TunnelRequest`` with ``instance_ref``
 in place of the ``TokenMessage``: the token, the ``instance_ref`` of a descendant, the
 slot, ``receipts`` and ``remaining_hops``. The node finds the descendant through the
 ``child_bound`` rows, as the read of its statement does
@@ -96,7 +96,7 @@ slot, ``receipts`` and ``remaining_hops``. The node finds the descendant through
 * A local descendant that is alive: the node opens the tunnel as for its own token.
   The descendant pays (the orphan pays its traffic).
 * A descendant on a peer: the node relays the bytes to the peer with a
-  ``DescendantTunnel`` of its own, with the token that the peer gave it and one hop
+  descendant ``TunnelRequest`` of its own, with the token that the peer gave it and one hop
   less. Each node meters its own leg. The leg is charged to the descendant when this
   node holds its account (the alias of a delegated descendant), else only the
   operator's ceilings apply. A node does not forward the receipts of the next node:
@@ -359,7 +359,7 @@ class TrafficMeter:
     def refund_open(self) -> None:
         """Give back the open charge of a relay leg that the next node refused (#631).
 
-        Only for a delegated payer (``delegated``): the leg of a ``DescendantTunnel`` to
+        Only for a delegated payer (``delegated``): the leg of a descendant ``TunnelRequest`` to
         a peer. The node charges the open before the next node checks the tunnel, and
         a node that refuses relays nothing. The refund is a positive ``tunnel`` row with
         ``detail.open_refund``. It is given once.
@@ -514,7 +514,7 @@ def _udp_idle_timeout() -> float:
 class Handshake:
     """The first message of a tunnel.
 
-    ``instance_ref`` is set for a ``DescendantTunnel``: then ``token`` is the token of
+    ``instance_ref`` is set for a descendant ``TunnelRequest``: then ``token`` is the token of
     the ancestor, and ``hops`` the ``remaining_hops`` that came (None if absent).
     """
     token: str
@@ -526,43 +526,66 @@ class Handshake:
     uri: Optional[Tuple[str, int]] = None
 
 
+def parse_slot(text: str) -> str:
+    """``TunnelRequest.slot``: the internal port as a decimal number, in a text.
+
+    The request is not signed, so the text has one form only: decimal digits, no sign,
+    no space, no leading zero, from 1 to 65535. Any other text is refused. The result is
+    the same text.
+    """
+    if not text:
+        raise TunnelError("TunnelRequest carries no slot; the target port is required.")
+    if not isinstance(text, str) or not text.isascii() or not text.isdigit():
+        raise TunnelError(f"TunnelRequest.slot {text!r} is not a port number in decimal.")
+    if text != str(int(text)) or not 0 < int(text) <= 65535:
+        raise TunnelError(f"TunnelRequest.slot {text!r} is not a port from 1 to 65535.")
+    return text
+
+
+def tunnel_request(token: str, slot, *, instance_ref: str = "", receipts: bool = False,
+                   remaining_hops: Optional[int] = None) -> celaut_pb2.TunnelRequest:
+    """The first message of a tunnel: ``slot`` as a decimal text, ``instance_ref`` (the
+    hexadecimal of the hash of a descendant) as a ``Hash``."""
+    from src.database.ledger import instance_ref_hash
+
+    request = celaut_pb2.TunnelRequest(
+        token=token, slot=parse_slot(str(slot)), receipts=bool(receipts),
+    )
+    if instance_ref:
+        request.instance_ref.CopyFrom(instance_ref_hash(instance_ref))
+    if remaining_hops is not None:
+        request.remaining_hops = int(remaining_hops)
+    return request
+
+
 def _handshake(iterator: Iterator) -> Handshake:
-    """Consume the leading ``TokenMessage``, ``DescendantTunnel`` or ``Uri`` and return it."""
+    """Consume the leading ``TunnelRequest`` or ``Uri`` and return it."""
     first = next(iterator, None)
 
     if first is None:
-        raise TunnelError("Empty tunnel stream: a TokenMessage must be sent first.")
+        raise TunnelError("Empty tunnel stream: a TunnelRequest must be sent first.")
 
-    if isinstance(first, celaut_pb2.DescendantTunnel):
-        if not first.token:
-            raise TunnelError("DescendantTunnel carries no token.")
-        if not first.instance_ref:
-            raise TunnelError("DescendantTunnel carries no instance_ref.")
-        if not first.slot:
-            raise TunnelError("DescendantTunnel carries no slot; the target port is required.")
-        return Handshake(
-            token=first.token, slot=first.slot, receipts=bool(first.receipts),
-            instance_ref=first.instance_ref,
-            hops=first.remaining_hops if first.HasField("remaining_hops") else None,
-        )
-
-    if isinstance(first, celaut_pb2.Instance.Uri):
+    if isinstance(first, celaut_pb2.Uri):
         if not first.ip or first.port <= 0:
             raise TunnelError("Uri carries no address: the ip and the port are required.")
         return Handshake(token="", slot="", receipts=False, uri=(first.ip, first.port))
 
-    if not isinstance(first, celaut_pb2.TokenMessage):
+    if not isinstance(first, celaut_pb2.TunnelRequest):
         raise TunnelError(
-            f"The first tunnel message must be a TokenMessage, got {type(first).__name__}."
+            f"The first tunnel message must be a TunnelRequest, got {type(first).__name__}."
         )
 
     if not first.token:
-        raise TunnelError("TokenMessage carries no token.")
-
-    if not first.HasField("slot") or not first.slot:
-        raise TunnelError("TokenMessage carries no slot; the target port is required.")
-
-    return Handshake(token=first.token, slot=first.slot, receipts=bool(first.receipts))
+        raise TunnelError("TunnelRequest carries no token.")
+    slot = parse_slot(first.slot)
+    instance_ref = bytes(first.instance_ref.value).hex() if first.HasField("instance_ref") else ""
+    if first.HasField("instance_ref") and not instance_ref:
+        raise TunnelError("TunnelRequest carries an empty instance_ref.")
+    return Handshake(
+        token=first.token, slot=slot, receipts=bool(first.receipts),
+        instance_ref=instance_ref,
+        hops=first.remaining_hops if first.HasField("remaining_hops") else None,
+    )
 
 
 def _declared_slot_ports(instance: celaut_pb2.Instance) -> set:
@@ -607,7 +630,7 @@ def _resolve_target(token: str, slot: str) -> Tuple[str, int, TransportProtocol]
         raise TunnelError(
             "No local instance for this token. Tunnels only reach instances "
             "running on this node; a delegated token must be tunnelled through the "
-            "node that runs it, or with a DescendantTunnel from an ancestor."
+            "node that runs it, or with a descendant TunnelRequest from an ancestor."
         )
 
     instance = celaut_pb2.Instance()
@@ -1086,7 +1109,7 @@ def service_tunnel(
     ``caller`` (the gateway passes ``context.peer()``) is who the stream is relayed
     for, as ``nodo tunnels --inbound`` lists it.
 
-    A ``DescendantTunnel`` handshake goes to ``_descendant_tunnel`` (#631). A ``Uri``
+    A descendant ``TunnelRequest`` handshake goes to ``_descendant_tunnel`` (#631). A ``Uri``
     handshake goes to ``_open_by_uri`` (#669).
     """
     handshake = _handshake(iterator)
@@ -1168,7 +1191,7 @@ def _receipts_and_cause(token: Optional[str], slot: str, want_receipts: bool,
     ``tunnel`` rows.
 
     The cause names the execution, as the receipts do, and the stream of the receipts:
-    a reader ties the charge to the receipt (#419). A stream of a ``DescendantTunnel``
+    a reader ties the charge to the receipt (#419). A stream of a descendant ``TunnelRequest``
     names the execution by ``instance_ref`` (#631).
     """
     receipts = None
@@ -1296,7 +1319,7 @@ def _open_peer(
     is_active: Callable[[], bool],
     caller: str,
 ):
-    """Relay a ``DescendantTunnel`` to the peer of the delegated instance ``row``.
+    """Relay a descendant ``TunnelRequest`` to the peer of the delegated instance ``row``.
 
     This node uses the token that the peer gave it for the instance
     (``token_delegation``) and sends ``ask_ref`` with the hop budget ``budget``. It
@@ -1332,8 +1355,8 @@ def _open_peer(
         raise TunnelExhausted(_NO_BALANCE)
     logger(f"{LOG_PREFIX} {target}: relaying to {peer_id}.")
 
-    first = celaut_pb2.DescendantTunnel(
-        token=row["token_delegation"], instance_ref=ask_ref, slot=handshake.slot,
+    first = tunnel_request(
+        row["token_delegation"], handshake.slot, instance_ref=ask_ref,
         receipts=True, remaining_hops=int(budget),
     )
     relay = _relay_peer(

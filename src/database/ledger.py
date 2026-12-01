@@ -132,6 +132,19 @@ def instance_ref(token: str) -> str:
     return _digest(_INSTANCE_PREFIX + token)
 
 
+def instance_ref_hash(ref: str):
+    """``ref`` (the lowercase hexadecimal of :func:`instance_ref`) as a ``celaut.Hash``.
+
+    The type is the digest of the empty input with blake2b-256, the algorithm of
+    :func:`_digest` (``BalanceMovement.instance_ref``).
+    """
+    from protos import celaut_pb2
+
+    return celaut_pb2.Hash(
+        type=hashlib.blake2b(b"", digest_size=32).digest(), value=bytes.fromhex(ref),
+    )
+
+
 def account_ref(account: str) -> str:
     """What a statement says about its account: a hash of the client_id or token."""
     return _digest(_ACCOUNT_PREFIX + account)
