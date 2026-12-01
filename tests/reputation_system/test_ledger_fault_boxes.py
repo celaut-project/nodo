@@ -1,27 +1,36 @@
-"""The fault boxes on the ledger are an opt-in (#660, follow-up of #656)."""
+"""Fault reports stay off the Ergo ledger until the proto and the file by digest exist.
+
+The type ``celaut-node-fault`` needs a serialized ``FaultEvidence`` of the new schema, and
+a big content needs the mode id (contract/PENDING.md). So the node writes no fault box, and
+the transaction code has no way to add one.
+"""
 import unittest
 from unittest.mock import patch
 
 from tests.reputation_system.test_offchain_reputation import IMPORT_ERROR
 
 if IMPORT_ERROR is None:
-    from src.reputation_system import offchain_proof
+    from src.reputation_system import interface, offchain_proof
+    from src.reputation_system.contracts.ergo import transaction
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
-class LedgerFaultBoxesDefaultTests(unittest.TestCase):
+class LedgerFaultBoxesWaitTests(unittest.TestCase):
 
-    def test_a_node_puts_no_fault_box_on_the_ledger_by_default(self):
-        with patch.object(offchain_proof, "_setting", side_effect=lambda key, default: default):
-            self.assertEqual(offchain_proof.ledger_fault_reports(), [])
+    def test_the_transaction_code_has_no_fault_box(self):
+        self.assertFalse(hasattr(transaction, "add_fault_boxes"))
+        self.assertFalse(hasattr(offchain_proof, "ledger_fault_reports"))
 
-    def test_the_operator_can_turn_them_on(self):
-        with patch.object(offchain_proof, "_setting", return_value=3), \
-                patch("src.database.sql_connection.SQLConnection") as sql:
-            sql.return_value.get_fault_evidence.return_value = []
-            self.assertEqual(offchain_proof.ledger_fault_reports(), [])
-            sql.return_value.get_fault_evidence.assert_called_once_with(3)
+    def test_the_submission_takes_only_the_opinions(self):
+        with patch.object(interface.sc, "submit_to_ledger", return_value=True) as submit:
+            self.assertTrue(interface.submit_reputation(force_submit=True))
+        submit.assert_called_once_with(
+            submit=transaction.submit_reputation_proof, force_submit=True)
 
-    def test_a_value_that_is_not_a_number_means_none(self):
-        with patch.object(offchain_proof, "_setting", return_value="many"):
-            self.assertEqual(offchain_proof.ledger_fault_reports(), [])
+    def test_the_node_says_one_time_that_the_faults_wait(self):
+        with patch.object(interface, "_fault_wait_logged", False), \
+                patch.object(interface, "LOGGER") as log:
+            interface._note_faults_stay_off_the_ledger()
+            interface._note_faults_stay_off_the_ledger()
+        self.assertEqual(log.call_count, 1)
+        self.assertIn("PENDING", log.call_args.args[0])

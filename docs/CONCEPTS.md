@@ -419,15 +419,17 @@ bytes:
 ```
 R7  = the attested wallet (owner, and the only key that can spend the box)
        │  signs peer_id ──────────────┐
-R9  = Peer{ public_key: <identity>,   │   ← the attestation
-            signature, ts }  ◄────────┘
-       │  signed by the identity key
+xattrs of the proof                   │   ← the attestation
+       (owner_public_key,             │
+        owner_signature)  ◄───────────┘
+       │  peer_id is the identity key, which signs
        ▼
-   addresses, expiry, anti-replay, payment contracts, proofs
+   Peer: addresses, expiry, anti-replay, payment contracts, proofs
 ```
 
-Both links are verifiable from the proof box alone, with no round-trip to the node, so
-the indirection costs nothing a direct byte comparison would have saved. What it buys is
+The first link is verifiable from the proof box and the attestation alone, with no
+round-trip to the node. The box has no `Peer`: the reader gets it from `GetPeerInfo`. What
+the indirection buys is
 that the node's name outlives its wallets: adding, dropping or rotating one leaves its
 peers, deposits and reputation intact, and a second ledger's reputation system attaches
 the same way without either being privileged.

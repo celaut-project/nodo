@@ -449,10 +449,10 @@ reputation:
   PUSH_OFFCHAIN_PROOFS: true
   PUSH_OFFCHAIN_FANOUT: 3
   PUSH_OFFCHAIN_MIN_INTERVAL_SECONDS: 300
-  # The most fault reports in the proof of this node, and in its proof on the ledger.
-  # A box on the ledger pays rent for each byte, so the evidence stays off the chain.
-  # Each report on the ledger is a box of 0.001 ERG, and its token comes from the largest
-  # positive opinion of the proof, so that score is lower. 0 (the default) puts none.
+  # The most fault reports in the proof of this node (off the chain), and the most that
+  # would go in its proof on the ledger. MAX_FAULT_REPORTS_ON_LEDGER has no effect now: the
+  # node writes no fault box on Ergo until the generated proto has the new FaultEvidence
+  # and the node can publish a file by its digest (contract/PENDING.md).
   MAX_FAULT_REPORTS: 64
   MAX_FAULT_REPORTS_ON_LEDGER: 0
   # Whether this node puts the evidence of the faults that it found itself in its proof.
@@ -1713,9 +1713,10 @@ publisher:
 general_flags:
   SIMULATE_PAYMENTS: false
   SUBMIT_REPUTATION_AT_INIT: false
-  # Publish how to reach this node (network.PUBLIC_IP or, if empty, the outbound IP
-  # when it is publicly routable) on its own reputation proof. Private/LAN addresses
-  # are never published, so a node behind NAT must set network.PUBLIC_IP to advertise.
+  # Publish how to reach this node on its own reputation proof. It has no effect now: the
+  # node writes no address on the ledger, because the opinion type celaut-node has an
+  # empty content. The address will go in a box of the type celaut-node-locator
+  # (contract/PENDING.md). Until then this setting only keeps its place.
   SUBMIT_NETWORK_ADDRESS_TO_REPUTATION_PROOF: true
 
 # Reputation and payments are configured per-ledger, under ledgers.<ledger>.
@@ -1762,13 +1763,12 @@ ledgers:
       LEDGER_REPUTATION_SUBMISSION_THRESHOLD: 10
       TOTAL_REPUTATION_TOKEN_AMOUNT: 1000000000
       REPUTATION_PROOF_ID: ""
-      PLAIN_TEXT_TYPE_NFT_ID: "8299d98e15ebee7fa39ad716de7c8bb191790a1bf4b7c3f91af35a0e36187706"
-      CELAUT_NODE_TYPE_NFT_ID: "64060577c3393e0e3cf8938ec8e6a2002ded27ece17750aa5add7d5c3e1227ba"
       # ERG (decimal string) that a proof must have locked behind its opinions for
       # `communication.DISCOVER_PEERS_ON_LEDGERS` to take the node that announced itself with
       # it: the ERG of its boxes at the contract, times the share of its tokens that is not
       # in a self-opinion. The ERG cannot be taken out of the proof, and minting a proof is
-      # free: this is the cost of a fake peer.
+      # free: this is the cost of a fake peer. It has no effect until the node reads the
+      # type celaut-node-locator: the node finds no peer on the Ergo chain now.
       DISCOVERY_MIN_LOCKED_ERG: "0.1"
       # ERG (decimal string) that this node keeps locked in its own proof, so that other
       # nodes find it on the ledger. `nodo reputation lock <ERG>` sets it and publishes.

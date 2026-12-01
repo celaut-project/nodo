@@ -209,22 +209,27 @@ address it was fetched from. Every peer id in the database is therefore a public
 
 ### Finding peers on the ledger
 
-A node needs at least one peer to start. The reputation contract holds the signed
-announcement of every node that published a proof with a network address, so a node reads
-them at its start and does not need a peer that the operator knows (issue #494).
+A node needs at least one peer to start. The reputation ledgers can give it a first set of
+peers, so it does not need a peer that the operator knows (issue #494).
 
-**Where the data is.** The box that declares a node has R4 = the CELAUT node type
-(`ledgers.ergo.reputation.CELAUT_NODE_TYPE_NFT_ID`), R5 = the identity public key of the
-node, and R9 = its signed `Peer` message (JSON). The reader is
-`src/reputation_system/contracts/ergo/peers.py`. A box whose R9 is not a `Peer`, or whose
-`Peer.public_key` is not R5, is not read.
+**Status: the node finds no peer on the Ergo chain now.** The old contract
+gave each node a box that declared it: R9 held its signed `Peer` as JSON. The new type
+`celaut-node` has no such content, and a `Peer` in an opinion is not a way to find a node.
+The replacement is the type `celaut-node-locator`. Its content is one address: the ip, the
+path of layers, and the port. A reader connects to the address, asks `GetPeerInfo`, and
+accepts the `Peer` only if its signer is the object of the locator. The path of layers
+needs the new `Uri` of `contract/celaut.proto`, and `protos/celaut_pb2.py` does not have it
+yet (see `contract/PENDING.md`). So `well_reputed_peers`
+(`src/reputation_system/contracts/ergo/peers.py`) returns no peers and logs the reason one
+time. It makes no request. The other sources of peers do not change. The text below is the
+rule that the reader will follow when it reads locators.
 
 **What the node does.** `src/manager/ledger_discovery.py`, on a daemon thread after the
 gateway is up:
 
-1. The explorer search for boxes of the node type, at the reputation contract (the box
-   must have its `ergoTree`). A box that cannot be read is skipped; it does not stop the
-   others. **One peer per proof**: a proof gives only its newest declaration, so one proof
+1. The explorer search for boxes of the type `celaut-node-locator`, at the reputation
+   contract (the box must have its `ergoTree`). A box that cannot be read is skipped; it
+   does not stop the others. A proof gives only a limited number of locators, so one proof
    cannot fill every slot of a new node. The nodes found are put in a random order, so
    that new nodes do not all choose the same peers.
 2. A claim that is expired, this node's own, or that has an address that is not global is
@@ -269,10 +274,11 @@ gateway is up:
 
 **Being found.** nodo writes 0.001 ERG in each box of its proof, which is below the
 default minimum. `nodo reputation lock 0.1` sets `ledgers.ergo.reputation.LOCKED_ERG`
-and publishes the proof with that ERG in the box that declares the node. The ERG stays
+and publishes the proof with that ERG in the box about the node itself. The ERG stays
 in the proof for ever: the contract does not let the owner take it out, and every later
-publication keeps at least what the proof held. A nodo proof has no self-opinion box, so
-all its ERG counts.
+publication keeps at least what the proof held. The box about the node itself is the reserve
+box of the proof (R5 is the proof token id). It is not an opinion, so all the ERG of the
+proof counts.
 
 **Failure is not fatal.** An explorer that does not answer, a deadline
 (`communication.LEDGER_DISCOVERY_TIMEOUT_SECONDS`, and 30 s for each request), a peer that
@@ -331,28 +337,55 @@ learns them when it pulls the proof of the peer. `nodo peers` lists every proof 
 proof of a peer points to; `nodo verify_reputation <peer_id>` checks, for each of them, that
 the peer actually controls it on-chain.
 
-The registers of an opinion box itself:
-- **R4** — `typeNftTokenId`: what kind of object R5 names. A node is `CELAUT_NODE_TYPE_NFT_ID`.
-- **R5** — `uniqueObjectData`: the target of the opinion. For a node, its **identity public key**.
-- **R6** — `isLocked`
+The registers of an opinion box itself (the contract,
+`contract/descriptors/contracts/reputation/ergo-reputation-proof.descriptor`). The first
+token of the box is the proof token, and its amount is the weight of the opinion. There is
+no type box, no type NFT and no data input.
+- **R4** — `Coll[Byte]`: the 32 bytes of the BLAKE2b-256 digest of the formal of the
+  opinion type (the digest part of the id `<type>:<digest>`). The box has no hash type. Nodo
+  maps R4 to a type only with the four digests that it pins in
+  `src/reputation_system/contracts/ergo/opinion_types.py`: `celaut-node`,
+  `celaut-node-fault`, `celaut-node-locator` and `plain-text`. A box with another R4 is of an
+  unknown type, and nodo skips it.
+- **R5** — `Coll[Byte]`: the bytes of the object, as the type gives them. For the types of a
+  node, they are the bytes of its **identity public key** (the peer id is their lowercase
+  base 16 text). For `plain-text`, they are the UTF-8 bytes of the text. If R5 is the
+  proof token id, the box is a reserve box.
+- **R6** — `(Boolean, Boolean)` = `(locked, id)`. `locked` is true for a locked box. `id` is
+  false if R9 is the content (mode inline), and true if R9 is the digest of the content
+  (mode id). The serialized values are `550000`, `550001`, `550100` and `550101`. A box
+  whose R6 is one Boolean is an old box, and nodo skips it.
 - **R7** — the owner's `propositionBytes` (`0008cd` + the *author's* public key)
-- **R8** — `customFlag`, carrying the sign of the amount
-- **R9** — free-form content; for a self-opinion, the node's signed `Peer` message; for a
-  fault report (R8 false, one token), JSON with `reason`, `account_ref`, `seq` and
-  `evidence`, the digest of the signed evidence that `GetReputationProofs` gives (#652, see
-  [`REPUTATION.md`](REPUTATION.md#on-ergo)). A node puts none by default. With
-  `reputation.MAX_FAULT_REPORTS_ON_LEDGER` = N it adds up to N of these boxes to each
-  submit. Each box holds `SAFE_MIN_BOX_VALUE` (0.001 ERG), so a submit costs up to
-  N × 0.001 ERG more, and the one token of each box comes from the largest positive
-  opinion of the proof (`add_fault_boxes`), so the on-chain score of that peer is lower.
-  The submit with fault boxes has not been tested on a test network (#660)
+- **R8** — `Boolean`: true for a positive opinion
+- **R9** — `Coll[Byte]`: in mode inline, the content with no change; in mode id, the digest
+  of the content. Nodo chooses the mode for each box: inline when the content has at most
+  `MAX_INLINE_CONTENT_BYTES` (2048) bytes. A bigger content needs mode id and a file that
+  is available by its digest. Nodo cannot publish a file by its digest yet, so it writes no
+  such box (`ContentNeedsModeId`). Nodo reads a box in mode id as an opinion with no
+  content: the amount, the object and the polarity still count.
+
+The opinion about a node (`celaut-node`) has an **empty content**: R9 is empty and `id` is
+false. Nodo writes no `Peer` in a box. Nodo writes no fault box on Ergo now: the type
+`celaut-node-fault` needs a serialized `FaultEvidence` of the new schema, which
+`protos/celaut_pb2.py` does not have, and a content with signed messages needs mode id
+(`contract/PENDING.md`). The faults stay in the off-chain proof. The setting
+`reputation.MAX_FAULT_REPORTS_ON_LEDGER` has no effect until then.
+
+The contract is the one of the descriptor. Nodo pins its ErgoTree and its P2S address in
+`src/reputation_system/envs.py`. The address comes from the bytes of the tree
+(`src/utils/ergo_address.py`), with no JVM. The test
+`tests/reputation_system/test_contract_identity.py` compares both with the descriptor, and
+`tests/ergo_contract/run.sh` compiles the script in a container and checks the ErgoTree.
+An old box has another ErgoTree, so nodo does not read it. A proof of the
+old contract, that this node still holds in its configuration, is not owned by the wallet
+for the contract: the node removes its id and makes a new proof at the next submission.
 
 ###### Reading the reputation held on a node
 
 The same registers, read the other way round. Every proof in the ecosystem lives on one
 P2S contract, so "what does the network think of this node" is a filter over that one
-contract: the boxes whose R4 is `CELAUT_NODE_TYPE_NFT_ID` and whose R5 is the node's
-identity public key. `nodo reputation` does exactly that
+contract: the boxes whose R4 is the digest of the formal of `celaut-node` and whose R5 is
+the bytes of the node's identity public key. `nodo reputation` does exactly that
 (`src/reputation_system/contracts/ergo/opinions.py`), and
 `reputation_system.interface.get_node_reputation` is the ledger-neutral way in.
 
@@ -365,11 +398,14 @@ this node":
 
 - `ergoTreeTemplateHash` is **required**. Omitting it (or sending `null`) is an HTTP 400.
   It is `sha256` of the ErgoTree *template* — the root expression with the segregated
-  constants stripped — derived from the pinned tree by
+  constants stripped — derived from the ErgoTree of the descriptor by
   `utils.ergo_tree_template_hash`, and pinned in the test suite against the value
   checked on mainnet.
-- register values are matched in their **rendered** form: the raw payload hex, with no
-  `0e`/length prefix. The serialized form matches zero boxes.
+- the values of R4 and R5 are matched in their **rendered** form: the raw payload hex, with
+  no `0e`/length prefix. The serialized form matches zero boxes (checked on boxes of the
+  old contract). R6 is not in the filter: a search matches a register by its whole value,
+  so a client cannot ask for `locked` alone. Nodo reads R6 from `serializedValue`, and
+  never from `renderedValue`.
 
 A template hash names a contract's *code*, not its exact tree: constant segregation
 makes it shared by every tree with the same code and different constants. So what comes

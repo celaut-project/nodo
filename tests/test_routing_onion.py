@@ -27,7 +27,6 @@ try:
     from protos import celaut_pb2
     from src.gateway import onion_server, utils as gateway_utils
     from src.identity import node_identity, transport_stack
-    from src.reputation_system.contracts.ergo import transaction
     from src.routing import onion_key, policy, registry
     from src.routing.base import RoutingUnavailable
     from src.tunneling import delegated_endpoints
@@ -288,45 +287,6 @@ class AnnouncementTests(unittest.TestCase):
             stored = manager._store_peer_uris(peer, "peer-1")
         self.assertEqual(stored, [(self.host, 8090)])
         self.assertEqual(added, ["tor-onion-v3"])
-
-
-@unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
-class LedgerRegisterTests(unittest.TestCase):
-    def _data(self, **config):
-        values = dict(
-            SUBMIT_NETWORK_ADDRESS_TO_REPUTATION_PROOF=True,
-            network__PUBLIC_IP=LAN_IP,
-            network__PUBLIC_TCP_PORT="",
-            identity__MNEMONIC=MNEMONIC,
-            routing__tor__ANNOUNCE="auto",
-        )
-        values.update(config)
-        with override(**values), \
-                mock.patch.object(ConfigManager, "get_gateway_port", return_value=8090), \
-                mock.patch("src.utils.network.get_local_ip", return_value=LAN_IP):
-            return transaction._self_network_data()
-
-    def test_a_hidden_node_publishes_the_onion_address_and_no_ip(self):
-        data = self._data(routing__HIDDEN=True)
-        self.assertNotIn(LAN_IP, data)
-        self.assertIn(onion_key.host_from_mnemonic(MNEMONIC), data)
-        self.assertIn("tor-onion-v3", data)
-
-    def test_a_node_that_is_not_hidden_and_does_not_announce_is_unchanged(self):
-        data = self._data(routing__HIDDEN=False, routing__tor__ENABLED="auto")
-        self.assertIn(LAN_IP, data)
-        self.assertNotIn(".onion", data)
-
-    def test_a_node_that_announces_publishes_both(self):
-        data = self._data(routing__HIDDEN=False, routing__tor__ENABLED=True)
-        self.assertIn(LAN_IP, data)
-        self.assertIn(onion_key.host_from_mnemonic(MNEMONIC), data)
-
-    def test_the_published_register_is_a_peer_a_reader_can_parse(self):
-        from google.protobuf import json_format
-        data = self._data(routing__HIDDEN=True)
-        peer = json_format.Parse(data, celaut_pb2.Peer())
-        self.assertEqual([list(u.transport.tags) for u in peer.uri], [["tor-onion-v3"]])
 
 
 class _Echo(grpc.GenericRpcHandler if IMPORT_ERROR is None else object):

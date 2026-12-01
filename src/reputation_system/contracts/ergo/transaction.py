@@ -1,44 +1,61 @@
 import json
 from typing import List, Optional, Tuple, TypedDict
 
-import requests
-
+from src.reputation_system.contracts.ergo import opinion_types
 from src.reputation_system.envs import REPUTATION_PROOF_ADDRESS
 from src.utils.config import ConfigManager
 from src.utils.ergo_node_url import ergo_node_url_problem
 from src.utils.java_dependency import ensure_ergpy_jvm, require_java_module
 from src.utils.logger import LOGGER
-from src.utils.network import resolve_public_port
 
 
 # Constants
 env_manager = ConfigManager()
 ERGO_NODE_URL = lambda: env_manager.get("ledgers.ergo.NODE_URL")
-SUBMIT_NETWORK_ADDRESS_TO_REPUTATION_PROOF = lambda: env_manager.get('SUBMIT_NETWORK_ADDRESS_TO_REPUTATION_PROOF')
 DEFAULT_FEE = 1_000_000
 SAFE_MIN_BOX_VALUE = 1_000_000
 DEFAULT_TOKEN_AMOUNT = int(env_manager.get('ledgers.ergo.reputation.TOTAL_REPUTATION_TOKEN_AMOUNT'))
-PLAIN_TEXT_TYPE_NFT_ID = env_manager.get(
-    "ledgers.ergo.reputation.PLAIN_TEXT_TYPE_NFT_ID",
-    "",
-)
-CELAUT_NODE_TYPE_NFT_ID = env_manager.get(
-    "ledgers.ergo.reputation.CELAUT_NODE_TYPE_NFT_ID",
-    "",
-)
+
+# The most bytes of content that nodo writes in R9 (mode inline). An Ergo box holds at most
+# 4096 bytes in all, and each byte pays storage rent. A bigger content needs the mode id: R9
+# holds its digest, and the file must be available by that digest. Nodo cannot publish a
+# file by its digest yet (contract/PENDING.md), so it refuses a bigger content.
+MAX_INLINE_CONTENT_BYTES = 2048
+
+# The most bytes of R5 that nodo writes. The types of a node have 32 bytes. The type
+# plain-text has the text of the object, with no limit of its own, and a box of Ergo has
+# at most 4096 bytes in all.
+MAX_OBJECT_BYTES = 1024
+
+
+class ContentNeedsModeId(ValueError):
+    """The content does not fit in R9 in mode inline, and nodo cannot write the mode id."""
 
 
 class ProofObject(TypedDict):
+    #: The name of the opinion type, from ``opinion_types``.
     type: str
+    #: The object as text: the ``peer_id`` for the types of a node, the text for ``plain-text``.
     value: str
+
+
+def require_inline(content: bytes) -> None:
+    """Raise :class:`ContentNeedsModeId` if the content does not fit in R9 in mode inline.
+
+    The content of a box has at most ``MAX_INLINE_CONTENT_BYTES`` bytes. A bigger content
+    needs the mode id, and nodo has no way to publish a file by its digest, so it writes no
+    box.
+    """
+    if len(content) > MAX_INLINE_CONTENT_BYTES:
+        raise ContentNeedsModeId(
+            f"The content has {len(content)} bytes, more than {MAX_INLINE_CONTENT_BYTES}. "
+            "It needs the mode id (R9 holds its digest), and this node cannot publish a "
+            "file by its digest yet, so the box is not written."
+        )
 
 
 def __input_box_to_dict(input_box) -> dict:
     return json.loads(str(input_box.toJson(True)))
-
-
-def _java_bytes_to_python_bytes(java_bytes) -> bytes:
-    return bytes((byte + 256) % 256 for byte in java_bytes)
 
 
 def _owner_proposition_bytes(sender_address) -> bytes:
@@ -47,75 +64,9 @@ def _owner_proposition_bytes(sender_address) -> bytes:
     return owner_proposition_bytes(sender_address)
 
 
-def _looks_like_hex(value: str) -> bool:
-    """True when ``value`` is an even-length string of hex digits (a token id / hash)."""
-    if not value or len(value) % 2 != 0:
-        return False
-    try:
-        bytes.fromhex(value)
-        return True
-    except ValueError:
-        return False
-
-
-def _id_bytes(value: str) -> bytes:
-    """
-    Encode a register payload the way the whole reputation ecosystem expects: token
-    ids / hex pointers are stored as their *raw bytes* (never as UTF-8 text of the
-    hex string), and only genuine free-text pointers fall back to UTF-8. Mirrors the
-    web app's ``hexOrUtf8ToBytes``. An empty string encodes to an empty Coll[Byte].
-    """
-    if _looks_like_hex(value):
-        return bytes.fromhex(value)
-    return (value or "").encode("utf-8")
-
-
 def _java_bytes(jpype, data: bytes):
     """Wrap Python ``bytes`` (0–255) as a Java signed ``byte[]`` for ErgoValue.of."""
     return jpype.JArray(jpype.JByte)(data)
-
-
-def _attach_data_inputs(tx_builder, data_inputs) -> None:
-    for method_name in ("withDataInputs", "addDataInputs"):
-        method = getattr(tx_builder, method_name, None)
-        if not method:
-            continue
-
-        call_attempts = [
-            lambda: method(data_inputs),
-            lambda: method(*data_inputs),
-        ]
-        for attempt in call_attempts:
-            try:
-                attempt()
-                return
-            except TypeError:
-                continue
-
-    raise RuntimeError("AppKit transaction builder does not expose withDataInputs/addDataInputs")
-
-
-def _build_unsigned_transaction(ergo, input_boxes, outputs, fee: int, sender_address, data_inputs: Optional[list] = None):
-    tx_kwargs = dict(
-        input_box=input_boxes,
-        outBox=outputs,
-        fee=fee / 10**9,
-        sender_address=sender_address,
-    )
-
-    if not data_inputs:
-        return ergo.buildUnsignedTransaction(**tx_kwargs)
-
-    # Prefer the higher-level ergpy API when available.
-    for kwarg in ("dataInput", "dataInputs"):
-        try:
-            return ergo.buildUnsignedTransaction(**tx_kwargs, **{kwarg: data_inputs})
-        except TypeError:
-            pass
-
-    tx_builder = ergo._ctx.newTxBuilder().boxesToSpend(input_boxes).outputs(outputs).fee(fee).sendChangeTo(sender_address.asP2PK())
-    _attach_data_inputs(tx_builder, data_inputs)
-    return tx_builder.build()
 
 
 LOCKED_ERG_KEY = "ledgers.ergo.reputation.LOCKED_ERG"
@@ -166,45 +117,35 @@ def wallet_need(values: List[int], proof_in: int, fee: int) -> int:
     return max(0, int(fee) + sum(values) - int(proof_in))
 
 
-def add_fault_boxes(objects: List[Tuple[Optional[str], float, Optional[str]]],
-                    faults: List[Tuple[str, str]]) -> List[Tuple[Optional[str], float, Optional[str]]]:
-    """``objects`` with one box for each fault report (#652): one token against the
-    accused (R8 false), with the reason and the digest of the evidence in R9. The
-    evidence stays off the chain: a reader gets it with ``GetReputationProofs``.
-
-    The tokens come from the largest opinion for a peer, so the proof keeps its supply.
-    When no opinion holds more tokens than the faults need, the faults are not
-    published, and ``objects`` does not change.
-    """
-    if not faults:
-        return list(objects)
-    largest = max((i for i, obj in enumerate(objects) if obj[0] and obj[1] > 0),
-                  key=lambda i: objects[i][1], default=None)
-    if largest is None or objects[largest][1] <= len(faults):
-        LOGGER(f"No opinion holds enough tokens for {len(faults)} fault reports; "
-               "they are not published on the ledger.")
-        return list(objects)
-    out = list(objects)
-    peer, amount, data = out[largest]
-    out[largest] = (peer, amount - len(faults), data)
-    out.extend((accused, -1, report) for accused, report in faults)
-    return out
-
-
 def __build_proof_box(
     ergo,
     proof_id: str,
     sender_address,
     token_amount: int = DEFAULT_TOKEN_AMOUNT,
     assigned_object: Optional[ProofObject] = None,
-    data: str = "",
+    content: bytes = b"",
     value: int = SAFE_MIN_BOX_VALUE,
 ):
+    """One box of the proof, with the registers of the contract.
+
+    The box is never locked. The mode is chosen for each box: inline, as long as the
+    content fits (``MAX_INLINE_CONTENT_BYTES``). A bigger content raises
+    :class:`ContentNeedsModeId` and no box is built.
+    """
+    type_name = assigned_object["type"] if assigned_object else opinion_types.PLAIN_TEXT
+    # Both raise a ValueError before anything is built.
+    r4 = opinion_types.r4_of(type_name)
+    r5 = opinion_types.object_to_bytes(type_name, assigned_object["value"] if assigned_object else "")
+    if len(r5) > MAX_OBJECT_BYTES:
+        raise ValueError(
+            f"The object has {len(r5)} bytes, more than {MAX_OBJECT_BYTES}. The box would be too big."
+        )
+    content = bytes(content or b"")
+    require_inline(content)
+
     jpype = require_java_module("jpype", feature="Ergo reputation")
     org_appkit = jpype.JPackage("org").ergoplatform.appkit
     LOGGER(f"Building proof box with token amount {token_amount}")
-    type_nft_id = str(assigned_object['type']) if assigned_object else PLAIN_TEXT_TYPE_NFT_ID
-    object_to_assign = str(assigned_object['value']) if assigned_object else ""
 
     owner_proposition = _owner_proposition_bytes(sender_address)
     try:
@@ -212,151 +153,33 @@ def __build_proof_box(
     except AttributeError:
         ergo_token_cls = jpype.JPackage("org").ergoplatform.sdk.ErgoToken
 
+    def boolean(flag: bool):
+        return org_appkit.ErgoValue.of(jpype.JBoolean(bool(flag)))
+
     return ergo._ctx.newTxBuilder() \
             .outBoxBuilder() \
                 .value(int(value)) \
                 .tokens([ergo_token_cls(proof_id, jpype.JLong(abs(int(token_amount))))]) \
                 .registers([
-                    org_appkit.ErgoValue.of(_java_bytes(jpype, _id_bytes(type_nft_id))),            # R4: typeNftTokenId (raw bytes)
-                    org_appkit.ErgoValue.of(_java_bytes(jpype, _id_bytes(object_to_assign))),       # R5: uniqueObjectData (raw bytes; the target node's identity public key)
-                    org_appkit.ErgoValue.of(jpype.JBoolean(False)),                                  # R6: isLocked
+                    org_appkit.ErgoValue.of(_java_bytes(jpype, r4)),                                 # R4: digest of the formal of the type
+                    org_appkit.ErgoValue.of(_java_bytes(jpype, r5)),                                 # R5: the bytes of the object, as the type gives them
+                    org_appkit.ErgoValue.pairOf(boolean(False), boolean(False)),                     # R6: (locked, id): not locked, mode inline
                     org_appkit.ErgoValue.of(_java_bytes(jpype, owner_proposition)),                  # R7: raw propositionBytes of the owner
-                    org_appkit.ErgoValue.of(jpype.JBoolean(int(token_amount) >= 0)),                # R8: customFlag (sign of the amount)
-                    org_appkit.ErgoValue.of(jpype.JString(data).getBytes("utf-8"))                 # R9: content
+                    boolean(int(token_amount) >= 0),                                                 # R8: positive (sign of the amount)
+                    org_appkit.ErgoValue.of(_java_bytes(jpype, content)),                            # R9: the content
                 ]) \
                 .contract(org_appkit.Address.create(REPUTATION_PROOF_ADDRESS).toErgoContract()) \
                 .build()
 
 
-NO_NETWORK_ADDRESS = "No IP available."
-
-
-def _self_network_data() -> str:
-    """Signed ``Peer`` JSON describing how to reach this node, for its self-pointing object.
-
-    A ``Peer``, not a bare ``Instance``: the envelope carries the node's identity
-    (``public_key``), the ``signature`` over its addresses, the anti-replay ``ts``
-    and the address-expiry estimate -- so a reader gets from the ledger the same
-    self-verifying claim GetPeerInfo serves, rather than an unattributed list of
-    addresses (issue #236).
-
-    It is verifiable *against this very box*, in two links rather than one: R7 holds
-    the owner propositionBytes, which are ``0008cd`` + the wallet key the envelope's
-    reputation proof names as its owner, and that attestation is the wallet's own
-    signature over the ``public_key`` the envelope is signed with. So a reader can go
-    from the box to the node's identity, and check the R9 signature, without contacting
-    the node at all. That is what makes the published expiry trustworthy -- otherwise
-    whoever relays the data could stretch or strip it.
-
-    Deliberately minimal: only the gateway URI. The payment contracts, rates and
-    reputation proofs are served by GetPeerInfo (and the proof is this box), and an
-    Ergo register is not the place to grow unbounded. The signature covers exactly
-    this minimal object, so it verifies as published.
-    """
-    if not SUBMIT_NETWORK_ADDRESS_TO_REPUTATION_PROOF():
-        return NO_NETWORK_ADDRESS
-
-    import time
-
-    from src.utils.keyvalue import message_to_json
-
-    from protos import celaut_pb2
-    from src.identity.node_identity import (
-    canonical_peer_content_digest,
-    canonical_peer_payload,
-    declare_signature_scheme,
-    get_node_public_key_hex,
-    sign_peer_payload,
-)
-    from src.utils.network import get_local_ip, resolve_public_host, uri_expiry
-    from src.identity.transport_stack import ONION_V3_TAG, declare_transport, share_prose_on_ledger
-    from src.routing.policy import hidden_mode
-    from src.routing.registry import announced_onion
-
-    # A hidden node publishes its onion address and nothing else. This register is
-    # public and permanent, so an IP written here cannot be taken back.
-    onion = announced_onion()
-    host = None
-    if hidden_mode():
-        if not onion:
-            LOGGER("Hidden mode: no onion address to advertise on the reputation proof.")
-            return NO_NETWORK_ADDRESS
-    else:
-        try:
-            outbound_ip = get_local_ip()
-        except Exception as e:
-            LOGGER(f"Could not resolve the outbound IP for the reputation proof: {e}")
-            outbound_ip = None
-
-        host = resolve_public_host(
-            configured=str(env_manager.get("network.PUBLIC_IP", "") or ""),
-            outbound_ip=outbound_ip,
-        )
-        if not host and not onion:
-            LOGGER("No public address to advertise (set network.PUBLIC_IP if the node is behind NAT).")
-            return NO_NETWORK_ADDRESS
-
-    peer = celaut_pb2.Peer()
-    uris = []
-    if host:
-        public_port = resolve_public_port(
-            env_manager.get("network.PUBLIC_TCP_PORT", ""), env_manager.get_gateway_port()
-        )
-        uris.append((host, public_port, "tcp"))
-    if onion:
-        uris.append((onion[0], onion[1], ONION_V3_TAG))
-    for uri_host, uri_port, tag in uris:
-        uri = peer.uri.add()
-        uri.ip = uri_host
-        uri.port = uri_port
-        declare_transport(uri, prose=share_prose_on_ledger(), tag=tag)
-
-    public_key_hex = get_node_public_key_hex()
-    if public_key_hex:
-        ts = int(time.time())
-        for uri in peer.uri:
-            uri.expiry_unix_timestamp = uri_expiry(ts)
-        # This one is read off the ledger by people who never contacted the node, so it
-        # is the announcement that most needs to say which cryptography it is asking
-        # them to verify -- but the tags say it. Spelling the scheme out in prose as
-        # well would be a third of this register, paid for in storage rent by every box
-        # that carries it, which is why communication.SHARE_PROSE_ON_LEDGER is off
-        # unless an operator decides that rent is worth paying.
-        declare_signature_scheme(peer, prose=share_prose_on_ledger())
-        # The attestation is what makes this box self-contained: R7 names the wallet
-        # that owns it, and the attestation is that same wallet vouching for the
-        # identity signing below, so a reader can go from the box to the peer_id without
-        # asking the node anything. Worth its couple of hundred bytes here for exactly
-        # that reason -- with it stripped, the box proves a wallet published something
-        # and says nothing about which node.
-        signature = sign_peer_payload(
-            canonical_peer_payload(
-                public_key_hex, ts, canonical_peer_content_digest(peer),
-            )
-        )
-        if signature:
-            peer.public_key = public_key_hex
-            peer.signature = signature
-            peer.ts = ts
-        else:
-            peer.ClearField("signature_scheme")
-    else:
-        LOGGER("No node identity available; publishing the address unsigned.")
-
-    LOGGER(
-        "Advertising " + ", ".join(f"{h}:{p}" for h, p, _ in uris) + " on the reputation proof."
-    )
-    return message_to_json(peer)
-
-
-def __create_reputation_proof_tx(node_url: str, wallet_mnemonic: str, proof_id: Optional[str], objects: List[Tuple[Optional[str], int, Optional[str]]],
-                                 faults: Optional[List[Tuple[str, str]]] = None):
+def __create_reputation_proof_tx(node_url: str, wallet_mnemonic: str, proof_id: Optional[str],
+                                 objects: List[Tuple[Optional[str], int, Optional[bytes]]]):
     ensure_ergpy_jvm(feature="Ergo reputation")
     appkit = require_java_module("ergpy.appkit", feature="Ergo reputation")
     jpype = require_java_module("jpype", feature="Ergo reputation")
     org_appkit = jpype.JPackage("org").ergoplatform.appkit
     from src.reputation_system.contracts.ergo.proof_validation import validate_reputation_proof_ownership
-    from src.reputation_system.contracts.ergo.utils import get_public_key, get_boxes_by_token_ids
+    from src.reputation_system.contracts.ergo.utils import get_public_key
 
     ergo = appkit.ErgoAppKit(node_url=node_url)
     fee = DEFAULT_FEE
@@ -369,7 +192,7 @@ def __create_reputation_proof_tx(node_url: str, wallet_mnemonic: str, proof_id: 
     # The most the wallet can have to put in: a new proof (nothing comes in from the
     # proof's boxes), plus one change box and the minimum left to the change of AppKit.
     most_needed = wallet_need(
-        proof_box_values(len(objects) + len(faults or ()), self_index, 0, target), 0, fee
+        proof_box_values(len(objects), self_index, 0, target), 0, fee
     ) + 2 * SAFE_MIN_BOX_VALUE
     wallet_input_boxes = ergo.getInputBoxCovering(amount_list=[most_needed], sender_address=sender_address)
     selected_input_box = min(
@@ -395,8 +218,6 @@ def __create_reputation_proof_tx(node_url: str, wallet_mnemonic: str, proof_id: 
             for obj in objects
         ]
 
-    # The fault reports after the split: each one is a box of one token, against (#652).
-    objects = add_fault_boxes(objects, list(faults or ()))
     # Tokens, whatever the polarity: a box against holds its tokens as one for.
     total_token_value = int(sum([abs(obj[1]) for obj in objects]))
     assert expected_total_reputation == total_token_value, (
@@ -462,9 +283,11 @@ def __create_reputation_proof_tx(node_url: str, wallet_mnemonic: str, proof_id: 
     # R5 and R7 name different things, and only R5 is free to. R7 is the contract's
     # spending clause, so it holds this wallet's propositionBytes and could hold
     # nothing else; R5 is plain Coll[Byte], which is what lets an opinion be addressed
-    # to a node's identity whatever cryptography that identity is in. A self-opinion
-    # goes to our own identity key, addressed exactly like any peer's, and the wallet
-    # spending the box vouches for it through the attestation in R9's Peer envelope.
+    # to a node's identity whatever cryptography that identity is in. The tokens
+    # that no peer gets go in a reserve box: its R5 is the proof token id, not a key.
+    # R5 of an opinion holds the bytes of the key, as the type ``celaut-node`` gives them.
+    #
+    # The content of an opinion of the type ``celaut-node`` is empty: R9 has no Peer.
     from src.identity.node_identity import get_node_public_key_hex
 
     node_public_key = get_node_public_key_hex()
@@ -476,21 +299,18 @@ def __create_reputation_proof_tx(node_url: str, wallet_mnemonic: str, proof_id: 
 
     for index, obj in enumerate(objects):
         self_info = not obj[0]
-        if self_info:
-            data = _self_network_data()
-        else:
-            data = obj[2]
-
         proof_box = __build_proof_box(
             ergo=ergo,
             proof_id=proof_id,
             sender_address=sender_address,
             assigned_object=ProofObject(
-                type=CELAUT_NODE_TYPE_NFT_ID,
-                value=node_public_key if self_info else obj[0]
+                type=opinion_types.CELAUT_NODE,
+                # No peer gets these tokens: the box is the reserve of the proof, a box
+                # whose R5 is the proof token id. It is not an opinion about the node.
+                value=proof_id if self_info else obj[0]
             ),
             token_amount=int(obj[1]),
-            data=data or "",
+            content=b"" if self_info else (obj[2] or b""),
             value=box_values[index],
         )
         outputs.append(proof_box)
@@ -498,19 +318,12 @@ def __create_reputation_proof_tx(node_url: str, wallet_mnemonic: str, proof_id: 
     output_boxes = ergo.buildOutBox(receiver_wallet_addresses=[sender_address.toString()], amount_list=[value_in_ergs])
     outputs.extend(output_boxes)
 
-    # Resolve and attach DPG type boxes as dataInputs.
-    java_data_inputs = get_boxes_by_token_ids(
-        ergo=ergo,
-        node_url=node_url,
-        token_ids=[CELAUT_NODE_TYPE_NFT_ID],
-    )
-    unsigned_tx = _build_unsigned_transaction(
-        ergo=ergo,
-        input_boxes=java_input_boxes,
-        outputs=outputs,
-        fee=fee,
+    # No data input: the contract has no type box to check.
+    unsigned_tx = ergo.buildUnsignedTransaction(
+        input_box=java_input_boxes,
+        outBox=outputs,
+        fee=fee / 10**9,
         sender_address=sender_address,
-        data_inputs=java_data_inputs,
     )
 
     mnemonic = ergo.getMnemonic(wallet_mnemonic=wallet_mnemonic, mnemonic_password=None)
@@ -524,8 +337,13 @@ def __create_reputation_proof_tx(node_url: str, wallet_mnemonic: str, proof_id: 
     return tx_id
 
 
-def submit_reputation_proof(objects: List[Tuple[str, int, str]],
-                            faults: Optional[List[Tuple[str, str]]] = None) -> bool:
+def submit_reputation_proof(objects: List[Tuple[Optional[str], int, Optional[bytes]]]) -> bool:
+    """Write the opinions ``objects`` as the boxes of the proof, in one transaction.
+
+    Each item is ``(peer_id, amount, content)``; ``peer_id`` None is this node, and the
+    content is empty (the type ``celaut-node``). A box with a content that does not fit in
+    mode inline is not written (:class:`ContentNeedsModeId`): the call returns False.
+    """
     try:
         from src.payment_system.contracts.ergo.interface import get_amount_by_addr
 
@@ -552,7 +370,6 @@ def submit_reputation_proof(objects: List[Tuple[str, int, str]],
             wallet_mnemonic=mnemonic,
             proof_id=proof_id,
             objects=objects,
-            faults=list(faults or ()),
         )
         LOGGER(f"Submitted tx -> {tx_id}")
         return tx_id is not None

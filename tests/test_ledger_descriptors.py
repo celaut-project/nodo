@@ -65,6 +65,29 @@ class DescriptorTests(unittest.TestCase):
             attestation_payload("") + "<peer_id>",
         )
 
+    def test_the_reputation_ledger_declares_the_layout_of_the_contract(self):
+        from src.reputation_system.contracts.ergo import opinion_types
+        from src.reputation_system.envs import REPUTATION_PROOF_ERGO_TREE
+
+        ledger = ledger_descriptors.ergo_reputation_ledger()
+        reputation = _formal(ledger)
+        self.assertEqual(reputation["reputation.contract.ergo_tree"], REPUTATION_PROOF_ERGO_TREE)
+        # R4 is the digest of the formal of the type: one value for each type that nodo uses.
+        self.assertEqual(reputation["reputation.R4.celaut_node"], opinion_types.CELAUT_NODE_R4.hex())
+        self.assertEqual(reputation["reputation.R4.celaut_node_fault"],
+                         opinion_types.CELAUT_NODE_FAULT_R4.hex())
+        self.assertEqual(reputation["reputation.R4.celaut_node_locator"],
+                         opinion_types.CELAUT_NODE_LOCATOR_R4.hex())
+        self.assertEqual(reputation["reputation.R4.plain_text"], opinion_types.PLAIN_TEXT_R4.hex())
+        self.assertIn("(Boolean, Boolean)", reputation["reputation.R6"])
+        self.assertIn("mode id", reputation["reputation.R9"])
+        # The type NFTs and the script hash of the old contract are gone, in the attributes
+        # and in the prose.
+        text = ledger.formal.decode("utf-8", "replace") + ledger.prose
+        for removed in ("dpg_script_hash", "type NFT", "TYPE_NFT"):
+            self.assertNotIn(removed, text)
+        self.assertNotIn("protobuf JSON", text)
+
     def test_the_protocol_defines_the_keys_of_xattrs(self):
         for protocol in ledger_descriptors.payment_protocols():
             formal = _formal(protocol)

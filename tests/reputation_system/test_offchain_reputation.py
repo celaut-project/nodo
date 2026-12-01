@@ -29,7 +29,6 @@ try:
     from src.reputation_system import (
         fault_proofs, offchain_credit, offchain_indexer, offchain_proof,
     )
-    from src.reputation_system.contracts.ergo.transaction import add_fault_boxes
     from src.reputation_system.reasons import Reason
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
@@ -493,22 +492,6 @@ class WeightTests(unittest.TestCase):
         local = score(cost_mu=10, offchain_reputation=1.0, offchain_weight=5.0, local_bias=0.0)
         peer = score(cost_mu=10, offchain_reputation=1.0, offchain_weight=5.0)
         self.assertAlmostEqual(peer - local, 5.0)
-
-
-@unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
-class LedgerFaultBoxTests(unittest.TestCase):
-    """Each fault report is a box of one token against the accused (#652)."""
-
-    def test_the_tokens_come_from_the_largest_opinion(self):
-        objects = [("a", 60.0, ""), ("b", 39.0, ""), (None, 1, None)]
-        out = add_fault_boxes(objects, [("c", '{"reason":"killed_with_mu"}')])
-        self.assertEqual(out[0], ("a", 59.0, ""))
-        self.assertEqual(out[-1], ("c", -1, '{"reason":"killed_with_mu"}'))
-        self.assertEqual(sum(abs(obj[1]) for obj in out), 100)
-
-    def test_no_opinion_with_enough_tokens_publishes_no_fault(self):
-        objects = [(None, 1, None)]
-        self.assertEqual(add_fault_boxes(objects, [("c", "{}")]), objects)
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")

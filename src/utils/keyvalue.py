@@ -296,9 +296,8 @@ def json_objects_to_entries(document: Any, descriptor: Any, path: str = "") -> A
 # JSON out: the shape that was published before the fields became lists
 # ---------------------------------------------------------------------------
 #
-# A Peer is published as JSON (the R9 of an on-chain reputation proof, and the record
-# submitted for a peer). Whoever reads that JSON was written against the object a map
-# produced -- ``"muPerCall": {"exec": {"n": "10"}}`` -- and parsing it back with
+# A Peer is published as JSON (the record submitted for a peer). Whoever reads that JSON
+# was written against the object a map produced -- ``"muPerCall": {"exec": {"n": "10"}}`` -- and parsing it back with
 # protobuf, or with a reader for the previous release, expects it. So the entry lists are
 # written back out as objects. ``json_objects_to_entries`` reads that shape in again.
 #

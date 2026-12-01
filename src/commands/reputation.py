@@ -235,13 +235,14 @@ def lock(args: List[str]) -> bool:
     """``nodo reputation lock <ERG>``: keep ``<ERG>`` locked in this node's proof.
 
     Sets ``ledgers.ergo.reputation.LOCKED_ERG`` and publishes the proof now. The ERG goes
-    into the box that declares this node, at the reputation contract. Nobody can take it
+    into the box about this node itself, at the reputation contract. Nobody can take it
     out, the owner too: the contract requires ``totalNativeOut >= totalNativeIn`` across
     the proof's boxes. So a later, lower value takes nothing back.
 
-    A peer finds this node on the ledger (``communication.DISCOVER_PEERS_ON_LEDGERS``)
+    A peer will find this node on the ledger (``communication.DISCOVER_PEERS_ON_LEDGERS``)
     when the ERG locked behind its opinions is at least
-    ``ledgers.ergo.reputation.DISCOVERY_MIN_LOCKED_ERG``.
+    ``ledgers.ergo.reputation.DISCOVERY_MIN_LOCKED_ERG``. No node finds a peer on the Ergo
+    chain until it reads the type ``celaut-node-locator`` (``contract/PENDING.md``).
     """
     from decimal import Decimal, InvalidOperation
 

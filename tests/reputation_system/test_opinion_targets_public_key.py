@@ -103,6 +103,16 @@ class PublishedOpinionTargetTests(unittest.TestCase):
 
         self.assertEqual(targets.count(None), 1)
 
+    def test_the_content_of_an_opinion_about_a_node_is_empty(self):
+        """The type ``celaut-node`` has an empty content: the Peer of the node is not
+        published in the box."""
+        self._peer(PEER_A)
+
+        contents = [content for _target, _amount, content in self._submitted()]
+
+        self.assertTrue(contents)
+        self.assertEqual(contents, [None] * len(contents))
+
     def test_the_amount_is_shared_out_by_score(self):
         """A peer's share of the token still tracks its score, not its proof."""
         self._peer(PEER_A, score=30)

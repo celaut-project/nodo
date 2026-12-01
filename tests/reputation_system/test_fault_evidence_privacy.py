@@ -66,13 +66,3 @@ class FaultEvidencePrivacyTests(_Db, unittest.TestCase):
         with _setting(PUBLISH_FAULT_EVIDENCE=False):
             reports = offchain_proof._fault_opinions(self.sql, self.me.peer_id)
         self.assertEqual(len(reports), 1)
-
-    def test_no_fault_box_goes_on_the_ledger_for_withheld_evidence(self):
-        self._keep(self.accused, "own")
-        self._keep(self.other, "received", account="d")
-        with _setting(PUBLISH_FAULT_EVIDENCE=False, MAX_FAULT_REPORTS_ON_LEDGER=8):
-            accused = [a for a, _ in offchain_proof.ledger_fault_reports()]
-        self.assertEqual(accused, [self.other.peer_id])
-        with _setting(MAX_FAULT_REPORTS_ON_LEDGER=8):
-            accused = {a for a, _ in offchain_proof.ledger_fault_reports()}
-        self.assertEqual(accused, {self.accused.peer_id, self.other.peer_id})

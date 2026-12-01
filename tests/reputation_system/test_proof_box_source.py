@@ -34,9 +34,9 @@ ConfigManager(config_path=str(_MODULE_CONFIG)).load_config()
 
 from src.reputation_system import envs  # noqa: E402
 from src.reputation_system.contracts.ergo import proof_validation  # noqa: E402
+from tests.reputation_system.ergo_boxes import proof_box  # noqa: E402
 
 CANONICAL_TREE = envs.REPUTATION_PROOF_ERGO_TREE
-TYPE_NFT = "64060577c3393e0e3cf8938ec8e6a2002ded27ece17750aa5add7d5c3e1227ba"
 PROOF_ID = "66099e54b78fa30d4fced623dd30c34fe4ff8bede78efc397fa05062b3b10fe5"
 P2PK_PROPOSITION = "0008cd" + "03" * 33
 
@@ -46,31 +46,21 @@ P2PK_PROPOSITION = "0008cd" + "03" * 33
 APPKIT_TREE_RENDERING = "ErgoTree(25,ArraySeq(IntConstant(0), IntConstant(0)), ...)"
 
 
-def _coll_byte(data: bytes) -> str:
-    """Serialize bytes as an Ergo Coll[Byte]: 0e + VLQ(len) + payload."""
-    n = len(data)
-    vlq = b""
-    while True:
-        chunk = n & 0x7F
-        n >>= 7
-        vlq += bytes([chunk | 0x80]) if n else bytes([chunk])
-        if not n:
-            break
-    return "0e" + vlq.hex() + data.hex()
-
-
 def _box(box_id: str = "abc", spent: str = None, ergo_tree: str = None) -> dict:
-    """A reputation box in the shape `GET /blockchain/box/byTokenId` returns."""
-    box = {
-        "boxId": box_id,
-        "ergoTree": CANONICAL_TREE if ergo_tree is None else ergo_tree,
-        "assets": [{"tokenId": PROOF_ID, "amount": 1000000000}],
-        "additionalRegisters": {
-            "R4": _coll_byte(bytes.fromhex(TYPE_NFT)),
-            "R5": _coll_byte(bytes.fromhex(PROOF_ID)),
-            "R7": _coll_byte(bytes.fromhex(P2PK_PROPOSITION)),
-        },
+    """A reputation box in the shape `GET /blockchain/box/byTokenId` returns:
+    the registers are bare serialized strings."""
+    box = proof_box(
+        box_id=box_id,
+        ergo_tree=CANONICAL_TREE if ergo_tree is None else ergo_tree,
+        token=PROOF_ID,
+        amount=1000000000,
+        r5=bytes.fromhex(PROOF_ID),
+        r7=bytes.fromhex(P2PK_PROPOSITION),
+    )
+    box["additionalRegisters"] = {
+        name: value["serializedValue"] for name, value in box["additionalRegisters"].items()
     }
+    box.pop("blockId")
     if spent:
         box["spentTransactionId"] = spent
     return box

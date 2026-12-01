@@ -153,6 +153,18 @@ def bibliography(formals: Iterable[bytes], root: str = ROOT) -> List[Tuple[str, 
     return sorted(((fid, rel) for rel, fid in found.items()), key=lambda e: contents[e[1]])
 
 
+def formal_value(formal: bytes, key: str) -> str:
+    """The value of the line ``key=value`` of a formal of ``key=value`` lines.
+
+    Raises DescriptorFileError if the formal has no such line or has more than one.
+    """
+    prefix = key.encode("utf-8") + b"="
+    values = [line[len(prefix):] for line in formal.split(b"\n") if line.startswith(prefix)]
+    if len(values) != 1:
+        raise DescriptorFileError(f"the formal must have one line '{key}=', and it has {len(values)}")
+    return values[0].decode("utf-8")
+
+
 def formal_id(formal: bytes) -> str:
     """The id of a formal, ``<type>:<digest>``, with the algorithm that nodo uses."""
     return f"{hash_type()}:{hashlib.blake2b(formal, digest_size=32).hexdigest()}"

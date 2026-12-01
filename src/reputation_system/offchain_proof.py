@@ -49,9 +49,8 @@ from src.utils.config import ConfigManager
 
 env_manager = ConfigManager()
 
-# The type of an opinion about a node: the same id as R4 on Ergo. Empty when the config
-# does not set it, and then the type is the text below, so an opinion always has one.
-NODE_TYPE_FALLBACK = "celaut-node"
+# The type of an opinion about a node: the name of the descriptor ``celaut-node``.
+NODE_TYPE = "celaut-node"
 
 # The most opinions and the most ledger pointers that a received proof may hold, and the
 # most evidences in it that this node checks. More is refused, not cut: a cut proof does
@@ -68,8 +67,7 @@ OWN_PROOF_SECONDS = 300
 
 
 def node_type() -> str:
-    return str(env_manager.get("ledgers.ergo.reputation.CELAUT_NODE_TYPE_NFT_ID", "")
-               or NODE_TYPE_FALLBACK)
+    return NODE_TYPE
 
 
 def _setting(key: str, default):
@@ -642,47 +640,6 @@ def scores(proof: celaut_pb2.ReputationProof) -> Dict[str, tuple]:
         signed = int(opinion.amount) if opinion.positive else -int(opinion.amount)
         out[opinion.object] = out.get(opinion.object, 0) + signed
     return {subject: (abs(total), total >= 0) for subject, total in out.items() if total}
-
-
-def ledger_fault_reports(limit: Optional[int] = None) -> List[tuple]:
-    """The faults that this node holds the evidence of, as ``(accused, R9 text)`` for the
-    boxes of the proof on the ledger (#652): the newest first, at most
-    ``reputation.MAX_FAULT_REPORTS_ON_LEDGER`` (default 0: none, #660). R9 is JSON with ``reason``,
-    ``account_ref``, ``seq`` and ``evidence``, the digest of the evidence
-    (``fault_proofs.digest``): a reader gets the evidence off the chain. A box pays rent
-    for each byte, so the evidence itself does not go on the ledger."""
-    from src.database.sql_connection import SQLConnection
-
-    if limit is None:
-        try:
-            limit = max(0, int(_setting("MAX_FAULT_REPORTS_ON_LEDGER", 0)))
-        except (TypeError, ValueError):
-            limit = 0
-    if limit <= 0:
-        return []
-    me = get_node_public_key_hex() or ""
-    reports = []
-    try:
-        rows = SQLConnection().get_fault_evidence(limit)
-    except Exception as e:
-        log.LOGGER(f"Cannot read the fault evidence for the ledger: {e}")
-        return []
-    for row in rows:
-        if row["accused"] == me:
-            continue
-        if row.get("source") == "own" and not publish_fault_evidence():
-            # The box would point at evidence that this node does not publish (#658).
-            continue
-        evidence = celaut_pb2.FaultEvidence()
-        try:
-            evidence.ParseFromString(row["evidence"])
-        except Exception:
-            continue
-        reports.append((row["accused"], json.dumps({
-            "reason": row["reason"], "account_ref": row["account_ref"],
-            "seq": int(row["seq"]), "evidence": fault_proofs.digest(evidence),
-        }, sort_keys=True, separators=(",", ":"))))
-    return reports
 
 
 def opinions_about(node_id: str) -> list:

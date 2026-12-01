@@ -275,7 +275,7 @@ prove it alone. See [`REPUTATION.md`](REPUTATION.md#off-chain-reputation).
 | `reputation.PUSH_OFFCHAIN_FANOUT` | `3` | The most peers that get a push. |
 | `reputation.PUSH_OFFCHAIN_MIN_INTERVAL_SECONDS` | `300` | The least time between two pushes. |
 | `reputation.MAX_FAULT_REPORTS` | `64` | The most fault reports in the proof of this node. Reports with evidence come first. |
-| `reputation.MAX_FAULT_REPORTS_ON_LEDGER` | `0` | The most fault reports in the proof of this node on Ergo. `0` puts none: the operator opts in. Each one is a box of one token against the accused peer, and costs 0.001 ERG (`SAFE_MIN_BOX_VALUE`) on each submit. Its token comes from the largest positive opinion of the proof, so the on-chain score of that peer is lower. The evidence stays off the chain. |
+| `reputation.MAX_FAULT_REPORTS_ON_LEDGER` | `0` | No effect now. The node writes no fault box on Ergo: the type `celaut-node-fault` needs the new `FaultEvidence` in the generated proto, and a content with signed messages needs mode id, which needs a file by its digest (`contract/PENDING.md`). The faults stay in the off-chain proof. |
 | `reputation.PUBLISH_FAULT_EVIDENCE` | `true` | Put the evidence of the faults that this node found itself in its off-chain proof. The evidence is pages that the accused peer signed about the accounts of this node: amounts, `instance_ref`, `execution_name` and receipt digests, so every node that gets the proof can read them. `false` reports those faults with no evidence: other nodes cannot check them and do not score the accused peer for them, and no box for them goes on Ergo. Evidence that this node received from other nodes is not covered: it is already public (#658). |
 | `reputation.MAX_OFFCHAIN_PROOF_AGE_DAYS` | `30` | The days that a kept off-chain proof of another node counts, from the date that its publisher signed. A proof that is older is refused when received, and dropped from the kept ones at the next scoring, so an old opinion does not keep its weight while its publisher is a peer (#659). `0` is no limit. |
 | `reputation.MIN_OFFCHAIN_POW_BITS` | `0` | The fewest bits of proof of work that an off-chain proof needs. The work is the number of leading zero bits of the digest of the proof, so each bit doubles the tries. A proof with fewer is refused when received and dropped from the kept ones. `0` keeps every proof. At most `32` (#677). |
@@ -350,20 +350,7 @@ detail and never costs a verifier its answer, so where it travels is a cost deci
 | Key | Default | Meaning |
 |---|---|---|
 | `communication.SHARE_PROSE_ON_GET_PEER_INFO` | `false` | Prose in what `GetPeerInfo` serves. Off: the RPC is unauthenticated and answers whoever asks, so the paragraphs are paid on every call to callers the node knows nothing about. On, an announcement is complete enough to implement the protocol from. |
-| `communication.SHARE_PROSE_ON_LEDGER` | `false` | Prose in what is written to a reputation box. Off: a box pays storage rent on every byte for as long as it exists. |
-
-The ledger setting also decides what happens to **peers' announcements**, which this node
-republishes so a reader can verify their signatures straight off the chain. Those are
-republished **exactly as received or not at all**: a peer's prose is inside what it
-signed, so editing one to save rent would break the signature that is the whole reason
-for carrying it — and a `Peer` that no longer matches what its author signed is not that
-peer's claim any more.
-
-So an announcement carrying prose is either published whole (setting `true`, and the rent
-paid) or left out. Leaving it out costs only R9: **the opinion is published either way**,
-since the opinion is the box's token, its sign and R5. An announcement that carries no
-prose is small already and is always republished whole — this decides about expensive
-announcements, not about peers.
+| `communication.SHARE_PROSE_ON_LEDGER` | `false` | No effect now. The node writes no `Peer` in a reputation box: the opinion type `celaut-node` has an empty content. |
 
 ## `packer` — how `nodo pack` builds
 
@@ -605,7 +592,7 @@ back to a direct connection. `nodo tor status` shows the state.
 ### Announcing an onion address
 
 With `routing.tor.ANNOUNCE` on, the node hosts its gateway as an onion service and
-announces the `.onion` name next to its other addresses (and on the Ergo register R9).
+announces the `.onion` name next to its other addresses.
 Peers that call Tor use it.
 
 - The name comes from `identity.MNEMONIC`. A node restored from its mnemonic has the
@@ -624,8 +611,8 @@ Peers that call Tor use it.
 
 `routing.HIDDEN: true` hides the IP address of the node from its peers. The node:
 
-- announces only its onion address, in `GetPeerInfo` and on the register R9. It never
-  writes an IP there;
+- announces only its onion address, in `GetPeerInfo`. The node writes no address on the
+  Ergo ledger now, so no IP goes there;
 - listens on `127.0.0.1` only, and opens no firewall port for the gateway;
 - calls every peer through Tor. A peer with only a clearnet address is not called,
   unless `routing.tor.CLEARNET_VIA_EXIT` is `true`. Then it is called through a Tor
@@ -1124,7 +1111,7 @@ swept to a cold wallet once thresholds are met. Payments/reputation require Java
 | `ledgers.ergo.NODE_URL` | `https://node.sigmaspace.io` | Ergo node used for chain access. |
 | `ledgers.ergo.payments.MU_PER_NANOERG` | `1` | What one nanoERG buys in MU — the one place the node's unit of account meets real money, and what peers are told as `ContractRate.mu_per_unit` (MU per base unit). A whole number. ERG↔nanoERG is fixed in code, not here. |
 | `ledgers.ergo.reputation.REPUTATION_PROOF_ID` | `""` | This node's reputation proof id (reconciled by `nodo sync_reputation_proof`). |
-| `ledgers.ergo.reputation.DISCOVERY_MIN_LOCKED_ERG` | `"0.1"` | ERG (decimal string) that a proof must have locked behind its opinions for the ledger peer search (`communication.DISCOVER_PEERS_ON_LEDGERS`) to take the node that announced itself with it: the ERG of the proof's boxes at the contract, times the share of its tokens that is not in a self-opinion. A value that is not a number gives the default. |
+| `ledgers.ergo.reputation.DISCOVERY_MIN_LOCKED_ERG` | `"0.1"` | ERG (decimal string) that a proof must have locked behind its opinions for the ledger peer search (`communication.DISCOVER_PEERS_ON_LEDGERS`) to take the node that announced itself with it: the ERG of the proof's boxes at the contract, times the share of its tokens that is not in a self-opinion. A value that is not a number gives the default. No effect now: the node finds no peer on the Ergo chain until it reads the type `celaut-node-locator` (`contract/PENDING.md`). |
 | `ledgers.ergo.reputation.LOCKED_ERG` | `"0"` | ERG (decimal string) that this node keeps locked in its own proof, in the box that declares it. `nodo reputation lock <ERG>` sets it and publishes the proof. The ERG cannot be taken out of the proof, so a lower value takes nothing back. |
 | `ledgers.ergo.payments.HOT_WALLET_LIMITS` | `100` | Max ERG kept in the operational wallet before sweeping. |
 | `ledgers.ergo.payments.COLD_WALLET` | `""` | Public address to sweep excess to. Empty disables sweeping. Never a mnemonic. |

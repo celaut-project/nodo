@@ -1,74 +1,30 @@
 from src.reputation_system import envs
-from src.reputation_system.contracts.ergo import proof_validation, transaction, utils
+from src.reputation_system.contracts.ergo import opinion_types, proof_validation, utils
+from tests.reputation_system.ergo_boxes import (
+    BOOLEAN_FALSE,
+    PAIR_TRUE_TRUE,
+    coll_byte as _coll_byte,
+    proof_box,
+)
 
 
-# Canonical reputation-proof register spec — enforced by reputation_proof.es and shared
-# by every ecosystem reader (reputation-systems web app, Game of Prompts, registry, forum):
-#   R4 Coll[Byte] = typeNftTokenId          (raw token-id bytes)
-#   R5 Coll[Byte] = uniqueObjectData         (raw bytes; for a node, its identity public key)
-#   R7 Coll[Byte] = owner propositionBytes   (raw ErgoTree — NOT blake2b256(propositionBytes))
-# Ids are stored as their RAW bytes, never as UTF-8 text of the hex string.
+# Register spec of the reputation proof contract, shared by every reader:
+#   R4 Coll[Byte]         = the 32 bytes of the digest of the formal of the opinion type
+#   R5 Coll[Byte]         = the bytes of the object, as the type gives them
+#   R6 (Boolean, Boolean) = (locked, id)
+#   R7 Coll[Byte]         = owner propositionBytes (raw ErgoTree, NOT blake2b256(propositionBytes))
+#   R8 Boolean            = positive
+#   R9 Coll[Byte]         = the content, or its digest in mode id
 
-TYPE_NFT = "64060577c3393e0e3cf8938ec8e6a2002ded27ece17750aa5add7d5c3e1227ba"
+NODE_R4 = opinion_types.CELAUT_NODE_R4
 PROOF_ID = "d4e7c77ca41e7a950cb6c46fcc5da4a91ae4021aceb718ba651f74b750ff4b2a"
 P2PK_PROPOSITION = "0008cd" + "02" * 33  # realistic owner ErgoTree (36 bytes)
 
 
-def _coll_byte(data: bytes) -> str:
-    """Serialize bytes as an Ergo Coll[Byte]: 0e + VLQ(len) + payload."""
-    n = len(data)
-    vlq = b""
-    while True:
-        b = n & 0x7F
-        n >>= 7
-        vlq += bytes([b | 0x80]) if n else bytes([b])
-        if not n:
-            break
-    return "0e" + vlq.hex() + data.hex()
-
-
-def test_reputation_contract_is_the_canonical_ecosystem_instance():
-    # nodo must mint/scan proofs on the exact ErgoTree-v1 contract that
-    # reputation-systems/reputation-system publishes. A different ErgoTree version,
-    # or a Digital-Public-Good hash derived from the .es source text instead of the
-    # compiled ErgoTree bytes, lands the box at a P2S address that system cannot read.
-    # These values are pinned and were verified against the on-chain contract holding
-    # every live proof (see the derivation notes in envs.py).
-    assert (
-        envs.DIGITAL_PUBLIC_GOOD_SCRIPT_HASH
-        == "ceea52651b6b206381ea28a2e59f775367cef567c0c2f089dc7e09356b64ef61"
-    )
-    assert len(envs.DIGITAL_PUBLIC_GOOD_SCRIPT_HASH) == 64
-    int(envs.DIGITAL_PUBLIC_GOOD_SCRIPT_HASH, 16)  # valid hex
-
-    assert envs.REPUTATION_PROOF_ADDRESS.startswith("6axptaZbz6n5h3MUjsWMf4pt")
-    assert len(envs.REPUTATION_PROOF_ADDRESS) == 1204
-
-    # The pinned ErgoTree is valid hex and an ErgoTree-v1 tree (header byte 0x19).
-    tree = envs.REPUTATION_PROOF_ERGO_TREE
-    assert tree.startswith("19")
-    assert bytes.fromhex(tree)  # no odd length / non-hex
-
-
-def test_id_bytes_encodes_hex_ids_as_raw_bytes():
-    # Token ids / hashes -> raw bytes (NOT UTF-8 of the hex string).
-    assert transaction._id_bytes(TYPE_NFT) == bytes.fromhex(TYPE_NFT)
-    assert len(transaction._id_bytes(TYPE_NFT)) == 32
-    # Genuine free-text pointers fall back to UTF-8 (mirrors hexOrUtf8ToBytes).
-    assert transaction._id_bytes("No IP available.") == b"No IP available."
-    assert transaction._id_bytes("") == b""
-
-
-def test_looks_like_hex():
-    assert transaction._looks_like_hex(TYPE_NFT)
-    assert not transaction._looks_like_hex("No IP available.")
-    assert not transaction._looks_like_hex("abc")  # odd length
-
-
 def test_decode_coll_byte_hex_roundtrips_ids_and_proposition():
-    # R4/R5 token ids round-trip: raw-byte encode -> serialized Coll[Byte] -> decode.
-    for value in (TYPE_NFT, PROOF_ID):
-        assert utils.decode_coll_byte_hex(_coll_byte(transaction._id_bytes(value))) == value
+    # R4/R5 round-trip: serialized Coll[Byte] -> decode.
+    for value in (NODE_R4.hex(), PROOF_ID):
+        assert utils.decode_coll_byte_hex(_coll_byte(bytes.fromhex(value))) == value
     # R7 raw propositionBytes (variable length) round-trips.
     assert (
         utils.decode_coll_byte_hex(_coll_byte(bytes.fromhex(P2PK_PROPOSITION)))
@@ -80,45 +36,33 @@ def test_decode_coll_byte_hex_handles_multibyte_vlq_and_rendered_form():
     big = bytes(range(200))  # payload > 127 bytes -> multi-byte VLQ length
     assert utils.decode_coll_byte_hex(_coll_byte(big)) == big.hex()
     # Explorer's already-rendered raw-hex form (no 0e tag) passes through.
-    assert utils.decode_coll_byte_hex(TYPE_NFT) == TYPE_NFT
+    assert utils.decode_coll_byte_hex(NODE_R4.hex()) == NODE_R4.hex()
 
 
-def test_decode_rejects_the_old_utf8_double_encoding():
-    # Regression guard for the bug this fixes: old nodo stored R4 as UTF-8 of the hex
-    # STRING, so a raw-byte reader (the whole ecosystem) decodes it to the hex-of-ASCII,
-    # never the real token id -> the proof is invisible in the web app.
-    legacy_utf8 = _coll_byte(TYPE_NFT.encode("utf-8"))
-    assert utils.decode_coll_byte_hex(legacy_utf8) != TYPE_NFT
-
-
-def test_validate_box_structure_accepts_canonical_registers():
-    box = {
-        "additionalRegisters": {
-            "R4": _coll_byte(bytes.fromhex(TYPE_NFT)),
-            "R5": _coll_byte(bytes.fromhex(PROOF_ID)),
-            "R6": "true",
-            "R7": _coll_byte(bytes.fromhex(P2PK_PROPOSITION)),
-            "R8": "false",
-            "R9": "0e20" + "04" * 32,
-        },
-        "assets": [{"tokenId": PROOF_ID, "amount": 1}],
-    }
+def test_validate_box_structure_accepts_the_registers_of_the_contract():
+    box = proof_box(r5=bytes.fromhex(PROOF_ID), r8=BOOLEAN_FALSE, r9=bytes([4]) * 32, r6=PAIR_TRUE_TRUE)
     assert proof_validation._validate_box_structure(box)
 
 
+def test_validate_box_structure_accepts_a_type_that_nodo_does_not_know():
+    # The proof can hold opinions of other types: they are valid boxes.
+    assert proof_validation._validate_box_structure(proof_box(r4=bytes([7]) * 32))
+
+
 def test_validate_box_structure_rejects_missing_r7():
-    box = {
-        "additionalRegisters": {
-            "R4": _coll_byte(bytes.fromhex(TYPE_NFT)),
-            "R5": _coll_byte(bytes.fromhex(PROOF_ID)),
-            "R6": "true",
-            "R7": "",  # empty -> undecodable owner
-            "R8": "false",
-            "R9": "0e20" + "04" * 32,
-        },
-        "assets": [{"tokenId": PROOF_ID, "amount": 1}],
-    }
+    box = proof_box(r7=b"")  # empty -> undecodable owner
     assert not proof_validation._validate_box_structure(box)
+
+
+def test_validate_box_structure_rejects_an_old_box():
+    # In the old contract, R6 was one Boolean.
+    assert not proof_validation._validate_box_structure(proof_box(r6="0100"))
+    assert not proof_validation._validate_box_structure(proof_box(r6=None))
+
+
+def test_validate_box_structure_rejects_a_missing_r8_or_r9():
+    assert not proof_validation._validate_box_structure(proof_box(r8=None))
+    assert not proof_validation._validate_box_structure(proof_box(r9=None))
 
 
 def test_off_canonical_contract_rejects_v0_and_accepts_v1():
@@ -148,10 +92,8 @@ def test_find_reputation_proof_id_uses_defined_owner_helper():
     assert "get_node_public_key_hex" in names
 
 
-# Real on-chain values from Nate's node (wallet 9fcwct…) — used to pin discovery selection.
 _OWNER = "0008cd02910cc52aa89e392d2715fc556aea54d5d4d81ccca937a11481771d37395c39b7"
-_NODE_TYPE = "64060577c3393e0e3cf8938ec8e6a2002ded27ece17750aa5add7d5c3e1227ba"
-_PROFILE_TYPE = "1820fd428a0b92d61ce3f86cd98240fdeeee8a392900f0b19a2e017d66f79926"
+_PROFILE_R4 = bytes.fromhex("1820fd428a0b92d61ce3f86cd98240fdeeee8a392900f0b19a2e017d66f79926")
 _NODE_PROOF = "34ad59463ca524f9a27dd9f549e6c81fda819e8772137ee800a0408b8214d1a4"
 _USER_PROFILE = "cd37aa0fa3d9e2b7af812b921fdb5e2b04e351afcd74aa71f0d80d2bf91f8e58"
 # Ed25519 identity keys: ours (R5 of our self-opinion) and a peer's (R5 of an edge).
@@ -159,31 +101,24 @@ _IDENTITY = "aa" * 32
 _PEER_IDENTITY = "de" * 32
 
 
-def _box(token, r4, r5, r7=_OWNER):
-    def coll(h):  # serialized Coll[Byte]: 0e + 1-byte VLQ length + payload (all < 128 bytes here)
-        return "0e" + format(len(h) // 2, "02x") + h
-    return {
-        "assets": [{"tokenId": token, "amount": 1}],
-        "additionalRegisters": {
-            "R4": {"serializedValue": coll(r4)},
-            "R5": {"serializedValue": coll(r5)},
-            "R7": {"serializedValue": coll(r7)},
-        },
-    }
+def _box(token, r4, r5, r7=_OWNER, **registers):
+    return proof_box(
+        token=token, r4=r4, r5=bytes.fromhex(r5), r7=bytes.fromhex(r7), **registers
+    )
 
 
 def test_discovery_adopts_only_the_nodes_own_proof():
     pick = proof_validation._node_own_proof_token_id
-    # The node's own proof: R4 = node-type NFT, R5 = our identity key, R7 = owner -> adopted.
-    assert pick(_box(_NODE_PROOF, _NODE_TYPE, _IDENTITY), _OWNER, _NODE_TYPE, _IDENTITY) == _NODE_PROOF
-    # A user PROFILE the same wallet owns (R4 = profile-type) -> rejected.
-    assert pick(_box(_USER_PROFILE, _PROFILE_TYPE, _IDENTITY), _OWNER, _NODE_TYPE, _IDENTITY) is None
+    # The node's own proof: R4 = celaut-node, R5 = our identity key, R7 = owner -> adopted.
+    assert pick(_box(_NODE_PROOF, NODE_R4, _IDENTITY), _OWNER, _IDENTITY) == _NODE_PROOF
+    # A box of another type that the same wallet owns (R4 = another formal) -> rejected.
+    assert pick(_box(_USER_PROFILE, _PROFILE_R4, _IDENTITY), _OWNER, _IDENTITY) is None
     # An opinion we hold about a peer (R5 names another node's key) -> rejected.
-    assert pick(_box(_NODE_PROOF, _NODE_TYPE, _PEER_IDENTITY), _OWNER, _NODE_TYPE, _IDENTITY) is None
+    assert pick(_box(_NODE_PROOF, NODE_R4, _PEER_IDENTITY), _OWNER, _IDENTITY) is None
     # A proof owned by a different wallet (R7 mismatch) -> rejected.
-    assert pick(_box(_NODE_PROOF, _NODE_TYPE, _IDENTITY, r7="00" * 36), _OWNER, _NODE_TYPE, _IDENTITY) is None
-    # With node type unconfigured, the identity key alone still rejects the peer edges.
-    assert pick(_box(_NODE_PROOF, _NODE_TYPE, _IDENTITY), _OWNER, "", _IDENTITY) == _NODE_PROOF
-    assert pick(_box(_NODE_PROOF, _NODE_TYPE, _PEER_IDENTITY), _OWNER, "", _IDENTITY) is None
-    # The pre-#281 layout, where R5 self-pointed to the proof's own token id -> rejected.
-    assert pick(_box(_NODE_PROOF, _NODE_TYPE, _NODE_PROOF), _OWNER, _NODE_TYPE, _IDENTITY) is None
+    assert pick(_box(_NODE_PROOF, NODE_R4, _IDENTITY, r7="00" * 36), _OWNER, _IDENTITY) is None
+    # The reserve box of the proof (R5 is the proof token id), where nodo writes the
+    # tokens that no peer gets -> adopted.
+    assert pick(_box(_NODE_PROOF, NODE_R4, _NODE_PROOF), _OWNER, _IDENTITY) == _NODE_PROOF
+    # An old box (R6 is one Boolean) -> rejected.
+    assert pick(_box(_NODE_PROOF, NODE_R4, _IDENTITY, r6="0100"), _OWNER, _IDENTITY) is None

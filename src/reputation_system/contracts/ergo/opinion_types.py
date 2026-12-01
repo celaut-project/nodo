@@ -1,0 +1,94 @@
+"""The opinion types that nodo uses on the Ergo reputation contract.
+
+R4 of a proof box holds the 32 bytes of the blake2b-256 digest of the formal of the
+opinion type (the digest part of the id ``<type>:<digest>``). The box holds no hash type.
+A reader maps R4 to a type only with the constants of this module. A box with another R4
+is of an unknown type, and a reader skips it.
+
+The digests are not copied into the code: this module reads the formal of each type from
+``contract/descriptors/opinion_types/<name>.descriptor`` and calculates its digest when it
+loads. The checkout of the node holds ``contract/``. If a file is missing or has a wrong
+format, the import fails and the node does not start.
+
+R5 holds the bytes of the object, as the type gives them. For the types of a node, they
+are the bytes of its public key: the ``peer_id`` is their lowercase base 16 text. For
+``plain-text``, they are the UTF-8 bytes of the text.
+"""
+import hashlib
+import os
+from typing import Dict, Optional
+
+from src.utils import descriptor_file
+
+CELAUT_NODE = "celaut-node"
+CELAUT_NODE_FAULT = "celaut-node-fault"
+CELAUT_NODE_LOCATOR = "celaut-node-locator"
+PLAIN_TEXT = "plain-text"
+
+TYPES_FOLDER = os.path.join(descriptor_file.ROOT, "opinion_types")
+
+
+def _r4_of_descriptor(name: str) -> bytes:
+    """The R4 of the type ``name``: the blake2b-256 digest of the formal of its descriptor."""
+    path = os.path.join(TYPES_FOLDER, name + descriptor_file.SUFFIX)
+    try:
+        formal = descriptor_file.read(path).formal
+    except (OSError, descriptor_file.DescriptorFileError) as e:
+        raise RuntimeError(f"Cannot read the descriptor of the opinion type {name!r} ({path}): {e}") from e
+    return hashlib.blake2b(formal, digest_size=32).digest()
+
+
+CELAUT_NODE_R4 = _r4_of_descriptor(CELAUT_NODE)
+CELAUT_NODE_FAULT_R4 = _r4_of_descriptor(CELAUT_NODE_FAULT)
+CELAUT_NODE_LOCATOR_R4 = _r4_of_descriptor(CELAUT_NODE_LOCATOR)
+PLAIN_TEXT_R4 = _r4_of_descriptor(PLAIN_TEXT)
+
+R4_OF_TYPE: Dict[str, bytes] = {
+    CELAUT_NODE: CELAUT_NODE_R4,
+    CELAUT_NODE_FAULT: CELAUT_NODE_FAULT_R4,
+    CELAUT_NODE_LOCATOR: CELAUT_NODE_LOCATOR_R4,
+    PLAIN_TEXT: PLAIN_TEXT_R4,
+}
+TYPE_OF_R4: Dict[bytes, str] = {r4: name for name, r4 in R4_OF_TYPE.items()}
+
+# The types whose object is the public key of a node.
+NODE_OBJECT_TYPES = frozenset({CELAUT_NODE, CELAUT_NODE_FAULT, CELAUT_NODE_LOCATOR})
+
+
+def r4_of(type_name: str) -> bytes:
+    """The R4 of the type ``type_name``. Raises ValueError for a type that nodo does not use."""
+    try:
+        return R4_OF_TYPE[type_name]
+    except KeyError:
+        raise ValueError(f"Unknown opinion type: {type_name!r}") from None
+
+
+def type_of(r4: bytes) -> Optional[str]:
+    """The name of the type with the R4 ``r4``, or None if nodo does not know it."""
+    return TYPE_OF_R4.get(bytes(r4))
+
+
+def object_to_bytes(type_name: str, value: str) -> bytes:
+    """The bytes of R5 for the object ``value`` of the type ``type_name``.
+
+    ``value`` is the ``peer_id`` (base 16 text of a public key) for the types of a node,
+    and the text itself for ``plain-text``. Raises ValueError if the value does not fit
+    the type.
+    """
+    if type_name in NODE_OBJECT_TYPES:
+        return bytes.fromhex(value)
+    if type_name == PLAIN_TEXT:
+        return value.encode("utf-8")
+    raise ValueError(f"Unknown opinion type: {type_name!r}")
+
+
+def object_of_bytes(type_name: str, data: bytes) -> Optional[str]:
+    """The object of R5 as text (the ``peer_id`` or the text), or None if it does not fit."""
+    if type_name in NODE_OBJECT_TYPES:
+        return bytes(data).hex()
+    if type_name == PLAIN_TEXT:
+        try:
+            return bytes(data).decode("utf-8")
+        except UnicodeDecodeError:
+            return None
+    return None

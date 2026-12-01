@@ -3,6 +3,8 @@ from typing import List, Optional
 from protos import celaut_pb2 as celaut
 
 from src.identity.node_identity import get_node_public_key_hex, same_declaration
+from src.reputation_system.contracts.ergo import opinion_types
+from src.reputation_system.contracts.ergo.proof_box import parse_proof_box
 from src.reputation_system.contracts.ergo.utils import (
     box_register,
     decode_coll_byte_hex,
@@ -57,38 +59,35 @@ def _boxes_off_canonical_contract(boxes: List[dict]) -> List[str]:
 
 
 def _node_own_proof_token_id(
-    box: dict, owner_proposition: str, node_type_nft: str, identity_key: str
+    box: dict, owner_proposition: str, identity_key: str
 ) -> Optional[str]:
     """
     If ``box`` is the node's OWN reputation proof owned by ``owner_proposition``, return its
     token id; otherwise None.
 
-    nodo mints its proof with R7 = owner propositionBytes, R4 = the CELAUT node-type NFT,
-    and R5 = the identity public key of the node the opinion is about (see transaction.py).
-    The box that names ``identity_key`` is the node's self-opinion, so it is the one that
-    identifies the proof. The wallet may also own unrelated proofs -- a user profile of a
-    different type, or opinion boxes about other peers -- which must NOT be adopted as the
-    node's own proof.
+    nodo mints its proof with R7 = owner propositionBytes, R4 = the digest of the formal of
+    the type ``celaut-node``, and R5 = the proof token id in the reserve box, or the bytes of the identity public
+    key of the node the opinion is about (see transaction.py). The reserve box, or a box
+    that names ``identity_key``, identifies the proof. The wallet may also own
+    unrelated proofs -- a user profile of a different type, or opinion boxes about other
+    peers -- which must NOT be adopted as the node's own proof. A box that does not
+    follow the layout of the contract is not one either.
     """
-    if decode_coll_byte_hex(str(box_register(box, "R7") or "")) != owner_proposition:
+    parsed = parse_proof_box(box)
+    if parsed is None or parsed.owner.hex() != owner_proposition:
         return None
-
-    assets = box.get("assets") or []
-    token_id = assets[0].get("tokenId") if assets else None
-    if not token_id:
+    # R5 must be the reserve of the proof (the proof token id, where nodo writes the
+    # tokens that no peer gets) or name us (a box of an older write). It is not an
+    # opinion we hold about another peer.
+    try:
+        if not parsed.is_reserve and parsed.object != bytes.fromhex(identity_key):
+            return None
+    except ValueError:
         return None
-
-    r4 = (decode_coll_byte_hex(str(box_register(box, "R4") or "")) or "").lower()
-    r5 = (decode_coll_byte_hex(str(box_register(box, "R5") or "")) or "").lower()
-
-    # R5 must name us: our self-opinion, not an opinion we hold about another peer.
-    if r5 != identity_key.lower():
+    # R4 must be the type of a node -- never another type of the wallet.
+    if parsed.type_name != opinion_types.CELAUT_NODE:
         return None
-    # When configured, R4 must be the node-type NFT — never a user PROFILE_TYPE_NFT etc.
-    if node_type_nft and r4 != node_type_nft.lower():
-        return None
-
-    return token_id
+    return parsed.proof_id
 
 
 def _get_unspent_boxes_by_token(token_id: str) -> List[dict]:
@@ -145,31 +144,29 @@ def _get_unspent_boxes_by_token(token_id: str) -> List[dict]:
 
 def _validate_box_structure(box: dict) -> bool:
     """
-    Structural validation of a single reputation box, replacing the former ``return True``.
+    Structural validation of a single reputation box.
 
-    Enforces the canonical register layout shared by the whole ecosystem
-    (reputation_proof.es):
-        R4 Coll[Byte] = type NFT token id    (present, decodable)
-        R5 Coll[Byte] = unique object data   (present, decodable)
-        R7 Coll[Byte] = owner propositionBytes (present, decodable, non-empty)
-    plus a reputation token in ``assets`` and — when the box carries an ``ergoTree`` — a
-    match against the canonical reputation contract ErgoTree. Boxes without an ``ergoTree``
-    field are deferred to :func:`_boxes_off_canonical_contract` / the ownership check.
+    Enforces the register layout of the contract (see ``proof_box``):
+        R4 Coll[Byte] = 32 bytes, the digest of the formal of the opinion type
+        R5 Coll[Byte] = the bytes of the object
+        R6 (Boolean, Boolean) = (locked, id)
+        R7 Coll[Byte] = owner propositionBytes (non-empty)
+        R8 Boolean = positive
+        R9 Coll[Byte] = the content or its digest
+    plus a reputation token in ``assets`` and -- when the box carries an ``ergoTree`` -- a
+    match against the ErgoTree of the contract. An old box (R6 as one
+    Boolean) does not pass. Boxes without an ``ergoTree`` field are deferred to
+    :func:`_boxes_off_canonical_contract` / the ownership check. An R4 that nodo does not
+    know is valid here: the proof can hold opinions of other types.
     """
-    for register in ("R4", "R5", "R7"):
-        decoded = decode_coll_byte_hex(str(box_register(box, register) or ""))
-        if not decoded:
-            logger(f"Reputation box structure invalid: register {register} missing or undecodable.")
-            return False
-
-    assets = box.get("assets") or []
-    token_id = assets[0].get("tokenId") if assets else None
-    if not token_id:
-        logger("Reputation box structure invalid: no reputation token in assets.")
+    if parse_proof_box(box) is None:
+        logger("Reputation box structure invalid: it does not follow the register layout of the contract.")
         return False
 
     ergo_tree = box.get("ergoTree")
-    if ergo_tree and ergo_tree.lower() != REPUTATION_PROOF_ERGO_TREE.lower():
+    if ergo_tree is not None and (
+        not isinstance(ergo_tree, str) or ergo_tree.lower() != REPUTATION_PROOF_ERGO_TREE.lower()
+    ):
         logger("Reputation box structure invalid: ergoTree does not match the canonical contract.")
         return False
 
@@ -247,8 +244,8 @@ def explain_contract_ledger(
 
     if not all(_validate_box_structure(box) for box in boxes):
         return (
-            f"Reputation proof {token_id} has a box without the canonical R4/R5/R7 "
-            "register structure (see the log for the offending register)"
+            f"Reputation proof {token_id} has a box that does not follow the register "
+            "layout of the contract (see the log)"
         )
 
     # Every box must declare the SAME R7 owner, and it must be the Ergo wallet the peer
@@ -423,7 +420,6 @@ def __find_reputation_proof_id_for_owner(mnemonic_phrase: str) -> Optional[str]:
     ergo = appkit.ErgoAppKit(node_url=node_url)
 
     owner_proposition = owner_proposition_bytes_hex(get_public_key(mnemonic_phrase=mnemonic_phrase))
-    node_type_nft = ConfigManager().get("ledgers.ergo.reputation.CELAUT_NODE_TYPE_NFT_ID") or ""
     contract_address = REPUTATION_PROOF_ADDRESS
 
     # The wallet says which proofs are ours to spend; the identity key says which of their
@@ -440,14 +436,14 @@ def __find_reputation_proof_id_for_owner(mnemonic_phrase: str) -> Optional[str]:
     filtered = _search_boxes_by_r7(str(ergo.get_api_url()), owner_proposition)
     if filtered is not None:
         for box in filtered:
-            token_id = _node_own_proof_token_id(box, owner_proposition, node_type_nft, identity_key)
+            token_id = _node_own_proof_token_id(box, owner_proposition, identity_key)
             if token_id:
                 return token_id
         return None
 
     # Fallback: bounded paginated scan, breaking on first match.
     for box in iter_unspent_boxes_by_address(str(ergo.get_api_url()), contract_address):
-        token_id = _node_own_proof_token_id(box, owner_proposition, node_type_nft, identity_key)
+        token_id = _node_own_proof_token_id(box, owner_proposition, identity_key)
         if token_id:
             return token_id
 

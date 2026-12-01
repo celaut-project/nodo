@@ -6,31 +6,34 @@ that is not the one the ecosystem would compute:
 * the arithmetic -- a stake is a *share* of the proof that published it, positives and
   negatives are kept apart, and one proof counts once however many boxes it splits into;
 * the register reading -- a box only counts when it is on the canonical contract, of the
-  node type, addressed to this node, and declares a polarity;
+  node type (R4 is the digest of its formal), addressed to this node, with the layout of the contract (R6 is a
+  pair of Booleans), and declares a polarity;
 * the periods -- a window contains the opinions *published* in it, and the standing
   total contains every opinion whenever it was published.
 
 No network: the box shapes are the ones the explorer really returns (see the R8 note in
-``decode_bool_register``), and the two chain lookups an opinion needs are stubbed.
+``decode_bool_serialized``), and the two chain lookups an opinion needs are stubbed.
 """
 
 import unittest
 from unittest import mock
 
 from src.commands.reputation import DAY_SECONDS, report
+from src.reputation_system.contracts.ergo import opinion_types
 from src.reputation_system.contracts.ergo import opinions as ergo_opinions
 from src.reputation_system.contracts.ergo.utils import (
     MAINNET_EXPLORER,
     ProofStanding,
     MAINNET_GENESIS_BLOCK_ID,
     TESTNET_EXPLORER,
-    decode_bool_register,
+    decode_bool_serialized,
     ergo_tree_template,
     ergo_tree_template_hash,
     explorer_api_url,
 )
 from src.reputation_system.envs import REPUTATION_PROOF_ERGO_TREE
 from src.utils.config import ConfigManager
+from tests.reputation_system.ergo_boxes import proof_box
 from src.reputation_system.opinions import (
     NodeReputation,
     Opinion,
@@ -41,7 +44,7 @@ from src.reputation_system.opinions import (
 )
 
 NODE_ID = "ed6df5dfbea1f0932dc7fdd25d0f0543f6086ef110fc888f1acd5c89af4c84b8"
-NODE_TYPE_NFT = "64060577c3393e0e3cf8938ec8e6a2002ded27ece17750aa5add7d5c3e1227ba"
+NODE_R4 = opinion_types.CELAUT_NODE_R4.hex()
 PROOF = "d4e7c77ca41e7a950cb6c46fcc5da4a91ae4021aceb718ba651f74b750ff4b2a"
 OWN_PROOF = "aa" * 32
 NOW = 1_800_000_000
@@ -61,13 +64,8 @@ def opinion(proof=PROOF, amount=1, assigned=4, positive=True, at=NOW, box="box",
     )
 
 
-def coll_byte(payload_hex: str) -> str:
-    """Serialize a hex payload as a Coll[Byte] register: 0e + VLQ(len) + payload."""
-    return "0e" + format(len(payload_hex) // 2, "02x") + payload_hex
-
-
 def box(
-    r4=NODE_TYPE_NFT,
+    r4=NODE_R4,
     r5=NODE_ID,
     r8="0101",
     token=PROOF,
@@ -75,19 +73,13 @@ def box(
     ergo_tree=REPUTATION_PROOF_ERGO_TREE,
     block="block",
     assets=None,
+    **registers,
 ):
-    return {
-        "boxId": "b0",
-        "blockId": block,
-        "ergoTree": ergo_tree,
-        "assets": [{"tokenId": token, "amount": amount}] if assets is None else assets,
-        "additionalRegisters": {
-            "R4": coll_byte(r4),
-            "R5": coll_byte(r5),
-            "R7": coll_byte("0008cd" + "02" * 33),
-            "R8": r8,
-        },
-    }
+    """A box of the contract as the explorer returns it (``ergo_boxes.proof_box``)."""
+    return proof_box(
+        r4=bytes.fromhex(r4), r5=bytes.fromhex(r5), r8=r8, token=token, amount=amount,
+        ergo_tree=ergo_tree, block=block, assets=assets, **registers,
+    )
 
 
 class StubChain(ergo_opinions._Chain):
@@ -266,25 +258,23 @@ class OpinionArithmeticTests(unittest.TestCase):
 
 
 class RegisterReadingTests(unittest.TestCase):
-    def test_polarity_is_read_from_both_forms_the_sources_render(self):
-        # The explorer's serializedValue (and the node) give the SBoolean encoding; the
-        # rendered form gives the word. Reading only the word made every real box read
-        # as negative.
-        self.assertIs(decode_bool_register("0101"), True)
-        self.assertIs(decode_bool_register("0100"), False)
-        self.assertIs(decode_bool_register("true"), True)
-        self.assertIs(decode_bool_register("False"), False)
+    def test_polarity_is_read_from_the_serialized_boolean(self):
+        # The explorer's serializedValue (and the node) give the SBoolean encoding: the type
+        # code 01 and the byte. The rendered word has no type, so nodo does not read it.
+        self.assertIs(decode_bool_serialized("0101"), True)
+        self.assertIs(decode_bool_serialized("0100"), False)
+        self.assertIsNone(decode_bool_serialized("true"))
 
     def test_no_declared_polarity_is_not_a_polarity(self):
-        for value in ("", "0e20aa", "maybe"):
-            self.assertIsNone(decode_bool_register(value), value)
+        for value in ("", "0e20aa", "maybe", "0102", "550101"):
+            self.assertIsNone(decode_bool_serialized(value), value)
 
     def test_a_canonical_box_addressed_to_us_is_an_opinion(self):
-        self.assertTrue(ergo_opinions._is_opinion_about(box(), NODE_TYPE_NFT, NODE_ID))
+        self.assertTrue(ergo_opinions._is_opinion_about(box(), NODE_ID))
 
     def test_a_box_addressed_to_somebody_else_is_not(self):
         self.assertFalse(
-            ergo_opinions._is_opinion_about(box(r5="bb" * 32), NODE_TYPE_NFT, NODE_ID)
+            ergo_opinions._is_opinion_about(box(r5="bb" * 32), NODE_ID)
         )
 
     def test_another_object_type_is_not_an_opinion_about_a_node(self):
@@ -292,7 +282,7 @@ class RegisterReadingTests(unittest.TestCase):
         # judgement on a node, and counting it would put somebody's comment in the
         # node's reputation.
         self.assertFalse(
-            ergo_opinions._is_opinion_about(box(r4="cc" * 32), NODE_TYPE_NFT, NODE_ID)
+            ergo_opinions._is_opinion_about(box(r4="cc" * 32), NODE_ID)
         )
 
     def test_a_box_off_the_canonical_contract_is_not_counted(self):
@@ -300,7 +290,7 @@ class RegisterReadingTests(unittest.TestCase):
         # other reader in the ecosystem sees it. Crediting it would report reputation
         # only this node can see.
         self.assertFalse(
-            ergo_opinions._is_opinion_about(box(ergo_tree="19aa"), NODE_TYPE_NFT, NODE_ID)
+            ergo_opinions._is_opinion_about(box(ergo_tree="19aa"), NODE_ID)
         )
 
     def test_an_opinion_carries_the_stake_the_supply_the_date_and_the_sacrifice(self):
@@ -318,7 +308,7 @@ class RegisterReadingTests(unittest.TestCase):
         # as reputation held on somebody — and old nodo minted exactly this shape, with
         # the proof id in R5 instead of the target's identity key.
         reserve = box(r5=PROOF, token=PROOF)
-        self.assertFalse(ergo_opinions._is_opinion_about(reserve, NODE_TYPE_NFT, PROOF))
+        self.assertFalse(ergo_opinions._is_opinion_about(reserve, PROOF))
 
     def test_a_box_with_no_polarity_or_no_token_is_not_an_opinion(self):
         self.assertIsNone(ergo_opinions._opinion(box(r8=""), StubChain()))
@@ -335,12 +325,13 @@ class ExplorerFilterTests(unittest.TestCase):
     matches rendered register values.
     """
 
-    # Verified against api.ergoplatform.com: with this as `ergoTreeTemplateHash`, an
-    # unfiltered search returns the reputation contract's boxes, and adding
-    # `{"R4": <node type NFT>, "R5": <identity key>}` narrows it to the one box that
-    # names that node. Derived below rather than trusted, so it cannot drift from the
-    # ErgoTree it belongs to.
-    TEMPLATE_HASH = "e84b95d84a30df33aa258fe2b9d24c3e75e27a67c6453983c19703029112d147"
+    # Derived from the ErgoTree of the contract, which is not on the chain
+    # yet, so this value is not checked against the explorer. The template of the old contract
+    # (e84b95d8...) was: with it as `ergoTreeTemplateHash`, adding
+    # `{"R4": <type>, "R5": <identity key>}` narrowed the search to the box of that node.
+    # The same filter, with R4 as the digest of the formal of the type, must be checked
+    # against the explorer when the first box of the contract exists.
+    TEMPLATE_HASH = "8fdacbc178edada3f97e8c5f404a50975216828182e57b7e0e4ea55b8aaac44d"
 
     def test_the_template_hash_the_search_needs_is_derived_from_the_pinned_tree(self):
         self.assertEqual(
@@ -351,7 +342,7 @@ class ExplorerFilterTests(unittest.TestCase):
         template = ergo_tree_template(REPUTATION_PROOF_ERGO_TREE)
         tree = bytes.fromhex(REPUTATION_PROOF_ERGO_TREE)
         # The tail of the tree, and shorter than it by the header, the size, the
-        # constant count and the 28 constants.
+        # constant count and the 26 constants.
         self.assertTrue(tree.endswith(template))
         self.assertLess(len(template), len(tree))
         # `d8` opens a BlockValue: the root of this contract, not a constant.
@@ -432,7 +423,7 @@ class ExplorerFilterTests(unittest.TestCase):
         # box is invisible to every other reader of the chain.
         look_alike = box(ergo_tree="19" + "ff" * 8)
         self.assertFalse(
-            ergo_opinions._is_opinion_about(look_alike, NODE_TYPE_NFT, NODE_ID)
+            ergo_opinions._is_opinion_about(look_alike, NODE_ID)
         )
 
 

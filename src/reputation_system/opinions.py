@@ -75,6 +75,10 @@ class Opinion:
     #: floor is the min-box value each of its boxes needs to exist, so a proof sitting
     #: at 0.001 ERG has had nothing sacrificed into it.
     burned_nanoerg: int = 0
+    #: The content of the opinion, as its type gives it. None when the box holds only the
+    #: digest of the content (mode id) and this node has no source for the file, or when
+    #: the ledger gives no content.
+    content: Optional[bytes] = None
 
     @property
     def weight(self) -> float:

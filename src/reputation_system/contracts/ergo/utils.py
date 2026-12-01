@@ -1,5 +1,7 @@
 from binascii import hexlify
-from typing import Iterator, List, NamedTuple, Optional
+from typing import Iterator, List, NamedTuple, Optional, Tuple
+import re
+
 import requests
 from src.routing import ledger_http
 
@@ -356,26 +358,6 @@ def decode_coll_byte_hex(register_value: str) -> Optional[str]:
     return value
 
 
-def decode_bool_register(register_value: str) -> Optional[bool]:
-    """A Boolean register's value, in whichever form the source rendered it.
-
-    Two forms reach this. Serialized -- what the Ergo node returns and what the
-    explorer puts in ``serializedValue`` -- is the ``01`` SBoolean type code followed
-    by the byte, so ``0101`` is true and ``0100`` false. Rendered is the plain word.
-
-    ``None`` when it is neither, which is a box that does not follow the canonical
-    layout. That is deliberately not the same answer as ``False``: R8 is the polarity
-    of an opinion, and reading "no declared polarity" as "against" would invent a
-    hostile stake nobody published.
-    """
-    value = (register_value or "").strip().lower()
-    if value in ("true", "false"):
-        return value == "true"
-    if value in ("0101", "0100"):
-        return value.endswith("01")
-    return None
-
-
 def box_register(box: dict, register: str) -> Optional[str]:
     """One register of a box, whichever shape the source renders it in.
 
@@ -396,6 +378,102 @@ def box_register(box: dict, register: str) -> Optional[str]:
         return reg.get("serializedValue") or reg.get("renderedValue")
 
     return None
+
+# The serialized constants of the registers of a proof box. The explorer gives
+# them in ``serializedValue``. A reader parses these, and never ``renderedValue``.
+#   Boolean         0100 (false), 0101 (true)
+#   (Boolean, Boolean)   55 followed by the two Booleans: 550000, 550001, 550100, 550101
+#   Coll[Byte]      0e, the length as a VLQ, then the bytes (an empty one is 0e00)
+_SERIALIZED_BOOLEAN = {"0100": False, "0101": True}
+_PAIR_TYPE_CODE = "55"
+
+
+def serialized_register(box: dict, register: str) -> Optional[str]:
+    """The serialized hex of one register of a box, or None if the box has no such value.
+
+    The node gives a bare serialized string. The explorer gives an object, and only its
+    ``serializedValue`` is used: ``renderedValue`` has no type, so it cannot tell a
+    ``Coll[Byte]`` from a pair of Booleans.
+    """
+    reg = (box.get("additionalRegisters") or {}).get(register)
+    if isinstance(reg, dict):
+        reg = reg.get("serializedValue")
+    if not isinstance(reg, str) or not reg:
+        return None
+    return reg.strip().lower()
+
+
+def decode_coll_byte(serialized: Optional[str]) -> Optional[bytes]:
+    """The bytes of a serialized ``Coll[Byte]``, or None if it is not exactly one.
+
+    An empty collection (``0e00``) gives ``b""``, which is not the same as None. The
+    length must be right: a value with bytes missing or bytes left over is not one.
+    """
+    value = (serialized or "").strip().lower()
+    if not value.startswith("0e") or not re.fullmatch(r"[0-9a-f]*", value):
+        return None
+    index = 2
+    length = 0
+    shift = 0
+    try:
+        while True:
+            byte = int(value[index:index + 2], 16)
+            if len(value[index:index + 2]) != 2:
+                return None
+            index += 2
+            length |= (byte & 0x7F) << shift
+            if not byte & 0x80:
+                break
+            shift += 7
+        payload = value[index:]
+        if len(payload) != 2 * length:
+            return None
+        return bytes.fromhex(payload)
+    except ValueError:
+        return None
+
+
+def encode_coll_byte(data: bytes) -> str:
+    """The serialized hex of ``data`` as a ``Coll[Byte]``."""
+    length = len(data)
+    vlq = b""
+    while True:
+        byte = length & 0x7F
+        length >>= 7
+        vlq += bytes([byte | 0x80 if length else byte])
+        if not length:
+            break
+    return "0e" + vlq.hex() + bytes(data).hex()
+
+
+def decode_bool_serialized(serialized: Optional[str]) -> Optional[bool]:
+    """A serialized ``Boolean`` (``0100`` or ``0101``), or None for any other value."""
+    return _SERIALIZED_BOOLEAN.get((serialized or "").strip().lower())
+
+
+def decode_bool_pair(serialized: Optional[str]) -> Optional[Tuple[bool, bool]]:
+    """A serialized ``(Boolean, Boolean)`` as a tuple, or None for any other value.
+
+    Only ``550000``, ``550001``, ``550100`` and ``550101`` are pairs of Booleans. A box
+    whose R6 is one Boolean (``0100`` or ``0101``) is an old box (a type NFT in R4, R6 as one
+    Boolean, another ErgoTree).
+    """
+    value = (serialized or "").strip().lower()
+    if len(value) != 6 or not value.startswith(_PAIR_TYPE_CODE):
+        return None
+    # In a pair, each Boolean is one byte: 00 or 01.
+    bytes_of_pair = {"00": False, "01": True}
+    first = bytes_of_pair.get(value[2:4])
+    second = bytes_of_pair.get(value[4:6])
+    if first is None or second is None:
+        return None
+    return first, second
+
+
+def encode_bool_pair(first: bool, second: bool) -> str:
+    """The serialized hex of the pair ``(first, second)`` of Booleans."""
+    return _PAIR_TYPE_CODE + ("01" if first else "00") + ("01" if second else "00")
+
 
 def get_public_key(mnemonic_phrase: str) -> object:
     """
@@ -437,48 +515,6 @@ def addr_to_pub_key_hex(address: str) -> str:
     python_bytes = bytes([(byte + 256) % 256 for byte in java_byte_array])
     public_key_hex = hexlify(python_bytes).decode('utf-8')
     return public_key_hex
-
-
-def get_boxes_by_token_ids(ergo, node_url: str, token_ids: List[str]) -> list:
-    """
-    Fetch boxes by token IDs using the node URL (for resolving IDs) and the ErgoAppKit context.
-    """
-    if not node_url:
-        raise ValueError("Missing configuration: ledgers.ergo.NODE_URL")
-
-    unique_ids = {token_id for token_id in token_ids if token_id}
-    if not unique_ids:
-        return []
-
-    box_ids = []
-    for token_id in unique_ids:
-        url = f"{node_url}/blockchain/box/byTokenId/{token_id}"
-        response = ledger_http.get(url, timeout=15)
-        if response.status_code != 200:
-            raise ValueError(f"Could not fetch token {token_id}: HTTP {response.status_code}")
-
-        payload = response.json()
-        items = payload.get("items") if isinstance(payload, dict) else None
-        if not items:
-            raise ValueError(f"Token {token_id} was not found in explorer response")
-
-        for item in items:
-            box_ids.append(item["boxId"])
-
-    if not box_ids:
-        return []
-
-    jpype = require_java_module("jpype", feature="Ergo reputation")
-    ctx = ergo._ctx
-
-    try:
-        jarray_cls = jpype.JArray(jpype.JString)
-        java_box_ids = jarray_cls(box_ids)
-        boxes = ctx.getBoxesById(java_box_ids)
-        return list(boxes)
-    except Exception as e:
-        LOGGER(f"BlockchainContext.getBoxesById failed: {e}")
-        raise RuntimeError(f"Failed to fetch boxes by ID via BlockchainContext: {e}")
 
 
 def owner_proposition_bytes(address) -> bytes:

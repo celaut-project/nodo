@@ -12051,7 +12051,7 @@ ergo: Cold Wallet: 9cold\n";
         assert!(is_secret_path("publisher.TOKEN"));
         assert!(is_secret_path("publisher.FALLBACK_TOKEN"));
         assert!(!is_secret_path("reputation.TOTAL_REPUTATION_TOKEN_AMOUNT"));
-        assert!(!is_secret_path("reputation.PLAIN_TEXT_TYPE_NFT_ID"));
+        assert!(!is_secret_path("reputation.REPUTATION_PROOF_ID"));
     }
 
     #[test]

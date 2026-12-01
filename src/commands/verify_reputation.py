@@ -11,7 +11,7 @@ credential we assigned it (issue #281) -- and checks two things about each:
   2. the node's own verdict on that proof, from
      :func:`explain_contract_ledger` -- the canonical ledger and ErgoTree, an
      announced token id, unspent boxes on the canonical contract instance, the
-     canonical R4/R5/R7 layout, and an R7 owner matching the attested one.
+     register layout of the contract (R4 to R9), and an R7 owner matching the attested one.
 
 Step 2 is the node's function, not a second implementation of it. It used to be one,
 and it had drifted: it never checked the ledger or the ErgoTree, so it printed PASS for

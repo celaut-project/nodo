@@ -52,34 +52,24 @@ from src.reputation_system.contracts.ergo import proof_validation  # noqa: E402
 from src.reputation_system.contracts.ergo.proof_validation import (  # noqa: E402
     ProofLookupUnavailable,
 )
+from tests.reputation_system.ergo_boxes import proof_box  # noqa: E402
 
 CANONICAL_TREE = envs.REPUTATION_PROOF_ERGO_TREE
-TYPE_NFT = "64060577c3393e0e3cf8938ec8e6a2002ded27ece17750aa5add7d5c3e1227ba"
-
-
-def _coll_byte(data: bytes) -> str:
-    n = len(data)
-    vlq = b""
-    while True:
-        chunk = n & 0x7F
-        n >>= 7
-        vlq += bytes([chunk | 0x80]) if n else bytes([chunk])
-        if not n:
-            break
-    return "0e" + vlq.hex() + data.hex()
 
 
 def _box(owner: str = OWNER) -> dict:
-    return {
-        "boxId": "abc",
-        "ergoTree": CANONICAL_TREE,
-        "assets": [{"tokenId": PROOF_ID, "amount": 1000000000}],
-        "additionalRegisters": {
-            "R4": _coll_byte(bytes.fromhex(TYPE_NFT)),
-            "R5": _coll_byte(bytes.fromhex(PROOF_ID)),
-            "R7": _coll_byte(bytes.fromhex(owner)),
-        },
+    box = proof_box(
+        token=PROOF_ID,
+        amount=1000000000,
+        r5=bytes.fromhex(PROOF_ID),
+        r7=bytes.fromhex(owner),
+        ergo_tree=CANONICAL_TREE,
+    )
+    box["additionalRegisters"] = {
+        name: value["serializedValue"] for name, value in box["additionalRegisters"].items()
     }
+    box.pop("blockId")
+    return box
 
 
 class _Response:

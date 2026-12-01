@@ -1,6 +1,5 @@
 """Peer discovery from the reputation ledgers (#494): the reader of the Ergo boxes and the
 run that registers what it finds."""
-import json
 import time
 from unittest.mock import MagicMock, patch
 
@@ -12,22 +11,19 @@ load_example_config()
 from src.manager import ledger_discovery as discovery
 from src.manager.ledger_discovery import Introduction
 from src.reputation_system.contracts.ergo import peers as ergo_peers
-from src.reputation_system.contracts.ergo.utils import ProofStanding
 from src.reputation_system.envs import REPUTATION_PROOF_ERGO_TREE
 from src.utils.config import ConfigManager
-from src.utils.keyvalue import message_to_dict
 from protos import celaut_pb2 as pb
 from src.identity import node_identity as identity
 from src.identity.transport_stack import declare_transport
 
-NFT = str(ConfigManager().get("ledgers.ergo.reputation.CELAUT_NODE_TYPE_NFT_ID"))
 ERG = 10 ** 9
 FAR = time.monotonic() + 3600
 
 
 def signed_peer(*addresses, ts=100, identity_index=0):
-    """A ``Peer`` as ``transaction._self_network_data`` publishes it: one transport
-    declaration per address, no prose, small enough for the register of a box."""
+    """A signed ``Peer`` as ``GetPeerInfo`` gives it: one transport declaration per
+    address, no prose."""
     from mnemonic import Mnemonic
     mnemonic = Mnemonic("english").to_mnemonic(identity_index.to_bytes(16, "big"))
     pubkey, key = identity._cached_keypair(mnemonic)
@@ -54,94 +50,28 @@ def _serialized(payload: bytes) -> str:
     return "0e" + out.hex() + payload.hex()
 
 
-def box(peer, proof="aa" * 32, r5=None, r9=None, nft=NFT):
-    data = r9 if r9 is not None else json.dumps(message_to_dict(peer))
-    registers = {
-        "R4": _serialized(bytes.fromhex(nft)),
-        "R5": _serialized(bytes.fromhex(r5 or peer.public_key)),
-        "R9": _serialized(data.encode()),
-    }
-    return {
-        "boxId": "b" * 64,
-        "ergoTree": REPUTATION_PROOF_ERGO_TREE,
-        "assets": [{"tokenId": proof, "amount": 1}],
-        "additionalRegisters": {k: {"serializedValue": v} for k, v in registers.items()},
-    }
+def test_the_chain_gives_no_peer_until_the_locator_type_is_read():
+    """On-chain discovery waits for the type celaut-node-locator (contract/PENDING.md): the
+    boxes of the old contract held a Peer in R9, and the new type has no such content."""
+    with patch.object(ergo_peers, "_waiting_logged", False), \
+            patch.object(ergo_peers, "logger") as log:
+        assert ergo_peers.well_reputed_peers(10, FAR) == []
+        assert ergo_peers.well_reputed_peers(10, FAR, frozenset({"aa" * 32})) == []
+    assert log.call_count == 1
+    assert "celaut-node-locator" in log.call_args.args[0]
 
 
-def read(boxes, burned, limit=10, exclude=frozenset(), deadline=FAR):
-    """``well_reputed_peers`` over ``boxes``; ``burned`` maps a proof id to nanoERG."""
-    standing = MagicMock(
-        side_effect=lambda api, token, deadline=None: ProofStanding(0, 0, burned[token])
-    )
-    with patch.object(ergo_peers, "_opinion_boxes", return_value=iter(boxes)), \
-            patch.object(ergo_peers, "proof_standing", standing), \
-            patch.object(ergo_peers, "explorer_api_url", return_value="http://explorer"):
-        return ergo_peers.well_reputed_peers(limit, deadline, exclude), standing
+def test_the_reader_of_the_chain_makes_no_request_while_it_waits():
+    with patch.object(ergo_peers, "_waiting_logged", True), \
+            patch("src.routing.ledger_http.get") as get, \
+            patch("src.routing.ledger_http.post") as post:
+        assert ergo_peers.well_reputed_peers(10, FAR) == []
+    assert get.call_count == 0 and post.call_count == 0
 
 
-def proof(n):
-    return f"{n:02x}" * 32
-
-
-def test_the_minimum_of_locked_erg_picks_the_peers():
-    low, high = signed_peer(identity_index=1), signed_peer(identity_index=2)
-    chosen, _ = read(
-        [box(low, proof(1)), box(high, proof(2))],
-        {proof(1): ERG // 20, proof(2): ERG // 2},
-    )
-    assert [p.public_key for p in chosen] == [high.public_key]
-
-
-def test_the_maximum_bounds_how_many_peers_are_read():
-    claims = [signed_peer(identity_index=i) for i in range(1, 6)]
-    boxes = [box(c, proof(i)) for i, c in enumerate(claims, 1)]
-    chosen, standing = read(boxes, {proof(i): ERG for i in range(1, 6)}, limit=2)
-    assert len(chosen) == 2
-    # It stops asking once it has enough.
-    assert standing.call_count == 2
-
-
-def test_a_box_that_does_not_declare_a_node_is_not_read():
-    good, other = signed_peer(identity_index=1), signed_peer(identity_index=2)
-    boxes = [
-        box(good, proof(1)),
-        box(other, proof(2), r9="No IP available."),                       # no address
-        box(other, proof(3), r5=good.public_key),                          # R5 is another key
-        box(other, proof(4), nft="cd" * 32),                               # another node type
-        box(other, proof(5), r9=json.dumps({"not": "a peer"})),            # not a Peer
-    ]
-    chosen, _ = read(boxes, {proof(n): ERG for n in range(1, 6)})
-    assert [p.public_key for p in chosen] == [good.public_key]
-
-
-def test_a_known_peer_costs_no_request():
-    known = signed_peer(identity_index=1)
-    chosen, standing = read([box(known, proof(1))], {proof(1): ERG},
-                            exclude=frozenset({known.public_key}))
-    assert chosen == [] and standing.call_count == 0
-
-
-def test_a_failed_proof_read_skips_that_peer_only():
-    broken, fine = signed_peer(identity_index=1), signed_peer(identity_index=2)
-
-    def standing(api, token, deadline=None):
-        if token == proof(1):
-            raise RuntimeError("explorer down")
-        return ProofStanding(0, 0, ERG)
-
-    with patch.object(ergo_peers, "_opinion_boxes",
-                      return_value=iter([box(broken, proof(1)), box(fine, proof(2))])), \
-            patch.object(ergo_peers, "proof_standing", side_effect=standing), \
-            patch.object(ergo_peers, "explorer_api_url", return_value="http://explorer"):
-        chosen = ergo_peers.well_reputed_peers(10, FAR)
-    assert [p.public_key for p in chosen] == [fine.public_key]
-
-
-def test_a_deadline_that_has_passed_returns_what_it_has():
-    chosen, standing = read([box(signed_peer(identity_index=1), proof(1))], {proof(1): ERG},
-                            deadline=time.monotonic() - 1)
-    assert chosen == [] and standing.call_count == 0
+def test_the_reader_of_the_chain_is_still_the_reader_of_the_ledger():
+    from src.reputation_system.interface import _peer_readers
+    assert _peer_readers() == {"ergo": ergo_peers.well_reputed_peers}
 
 
 @pytest.mark.parametrize("value, expected", [
@@ -432,29 +362,6 @@ def test_a_proof_with_only_a_self_opinion_has_nothing_locked():
     assert standing_of([]).burned_nanoerg == 0
 
 
-def test_b2_a_deeply_nested_r9_is_one_bad_box():
-    good = signed_peer(identity_index=1)
-    poison = box(signed_peer(identity_index=2), proof(2),
-                 r9='{"a":' + "[" * 2000 + "]" * 2000 + "}")
-    chosen, _ = read([poison, box(good, proof(1))], {proof(1): ERG, proof(2): ERG})
-    assert [p.public_key for p in chosen] == [good.public_key]
-
-
-def test_b2_any_error_in_one_box_does_not_stop_the_read():
-    good = signed_peer(identity_index=1)
-    real = ergo_peers.peer_of_box
-
-    def peer_of_box(found, nft):
-        if found.get("boxId") == "poison":
-            raise RecursionError("maximum recursion depth exceeded")
-        return real(found, nft)
-
-    poison = dict(box(signed_peer(identity_index=2), proof(2)), boxId="poison")
-    with patch.object(ergo_peers, "peer_of_box", side_effect=peer_of_box):
-        chosen, _ = read([poison, box(good, proof(1))], {proof(1): ERG, proof(2): ERG})
-    assert [p.public_key for p in chosen] == [good.public_key]
-
-
 def test_b3_a_peer_that_another_path_inserted_during_the_run_is_not_removed():
     peer = signed_peer(identity_index=1)
     result, _, _ = run([peer], introduce=lambda peer_id: Introduction.UNREACHABLE,
@@ -493,50 +400,6 @@ def test_b4_the_introduction_bounds_generate_client():
                   return_value=None) as get_client:
         discovery._introduce_self("peer", timeout=3)
     assert get_client.call_args.kwargs["timeout"] == 3
-
-
-def test_b4_the_proof_read_gets_the_deadline():
-    chosen, standing = read([box(signed_peer(identity_index=1), proof(1))], {proof(1): ERG})
-    assert standing.call_args.kwargs["deadline"] == FAR
-
-
-def test_b5_a_copy_under_an_empty_proof_does_not_hide_the_node():
-    honest = signed_peer(identity_index=1, ts=100)
-    chosen, _ = read(
-        [box(honest, proof(9)), box(honest, proof(1))],          # the copy comes first
-        {proof(9): 0, proof(1): ERG},
-    )
-    assert [p.public_key for p in chosen] == [honest.public_key]
-
-
-def test_one_proof_gives_one_peer():
-    claims = [signed_peer(identity_index=i, ts=i) for i in range(1, 11)]
-    chosen, _ = read([box(c, proof(1)) for c in claims], {proof(1): ERG})
-    # Its newest declaration only.
-    assert [p.public_key for p in chosen] == [claims[-1].public_key]
-
-
-def test_a_refused_claim_costs_no_request_and_no_slot():
-    refused, fine = signed_peer(identity_index=1), signed_peer(identity_index=2)
-    standing = MagicMock(side_effect=lambda api, token, deadline=None: ProofStanding(0, 0, ERG))
-    with patch.object(ergo_peers, "_opinion_boxes",
-                      return_value=iter([box(refused, proof(1)), box(fine, proof(2))])), \
-            patch.object(ergo_peers, "proof_standing", standing), \
-            patch.object(ergo_peers, "explorer_api_url", return_value="http://explorer"):
-        chosen = ergo_peers.well_reputed_peers(
-            1, FAR, accept=lambda peer: peer.public_key != refused.public_key
-        )
-    assert [p.public_key for p in chosen] == [fine.public_key]
-    assert [c.args[1] for c in standing.call_args_list] == [proof(2)]
-
-
-def test_a_box_without_its_ergo_tree_is_not_read():
-    peer = signed_peer(identity_index=1)
-    found = box(peer, proof(1))
-    del found["ergoTree"]
-    assert ergo_peers.peer_of_box(found, NFT) is None
-    found["ergoTree"] = "0008cd" + "33" * 33
-    assert ergo_peers.peer_of_box(found, NFT) is None
 
 
 @pytest.mark.parametrize("address", [

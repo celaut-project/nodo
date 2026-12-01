@@ -66,9 +66,6 @@ ERGO_MAINNET_GENESIS_BLOCK_ID = (
     "b0244dfc267baca974a4caee06120321562784303a8a688976ae56170e4d175b"
 )
 
-_CELAUT_NODE_TYPE_NFT_KEY = "ledgers.ergo.reputation.CELAUT_NODE_TYPE_NFT_ID"
-_PLAIN_TEXT_TYPE_NFT_KEY = "ledgers.ergo.reputation.PLAIN_TEXT_TYPE_NFT_ID"
-
 Part = Tuple[Dict[str, str], str]
 
 _BITCOIN_MIN_CONFIRMATIONS_CONFIG = "ledgers.bitcoin.payments.MIN_CONFIRMATIONS"
@@ -183,34 +180,41 @@ def _ergo_payment() -> Part:
 
 def _ergo_reputation() -> Part:
     from src.identity.node_identity import attestation_payload
-    from src.reputation_system.envs import (
-        DIGITAL_PUBLIC_GOOD_SCRIPT_HASH,
-        REPUTATION_PROOF_ERGO_TREE,
-    )
+    from src.reputation_system.contracts.ergo import opinion_types
+    from src.reputation_system.envs import REPUTATION_PROOF_ERGO_TREE
 
-    config = ConfigManager()
     attestation_prefix = attestation_payload("")
     return {
         "reputation.contract.ergo_tree": REPUTATION_PROOF_ERGO_TREE,
-        "reputation.contract.dpg_script_hash": DIGITAL_PUBLIC_GOOD_SCRIPT_HASH,
         "reputation.xattr.script": "reputation.contract.ergo_tree",
         "reputation.xattr.token_id": "the token id of the proof",
         "reputation.box.token": "the proof token; its amount is the weight of the opinion",
-        "reputation.R4": "Coll[Byte]: type NFT id, raw bytes",
-        # Which ids mark a celaut node's proof is a network-wide agreement the operator
-        # states: a node configured with another id reads and writes boxes no other
-        # node recognises, and its descriptor says so.
-        "reputation.R4.celaut_node": str(config.get(_CELAUT_NODE_TYPE_NFT_KEY, "") or ""),
-        "reputation.R4.plain_text": str(config.get(_PLAIN_TEXT_TYPE_NFT_KEY, "") or ""),
-        "reputation.R5": "Coll[Byte]: the object; raw bytes if it is hex, else UTF-8; "
-                         "for a celaut node, its peer id; the proof token id marks a "
-                         "reserve box",
-        "reputation.R6": "Boolean: is locked",
+        "reputation.R4": "Coll[Byte]: 32 bytes, the blake2b-256 digest of the formal of "
+                         "the opinion type; it is the digest part of the id "
+                         "<type>:<digest>; the box has no hash type",
+        # The types that nodo uses: a reader that finds another R4 skips the box.
+        "reputation.R4.celaut_node": opinion_types.CELAUT_NODE_R4.hex(),
+        "reputation.R4.celaut_node_fault": opinion_types.CELAUT_NODE_FAULT_R4.hex(),
+        "reputation.R4.celaut_node_locator": opinion_types.CELAUT_NODE_LOCATOR_R4.hex(),
+        "reputation.R4.plain_text": opinion_types.PLAIN_TEXT_R4.hex(),
+        "reputation.R5": "Coll[Byte]: the bytes of the object, as the opinion type gives "
+                         "them; the proof token id marks a reserve box",
+        "reputation.R5.celaut_node": "the bytes of the public key of the node; the peer "
+                                     "id is their lowercase base 16 text",
+        "reputation.R5.celaut_node_fault": "as celaut_node",
+        "reputation.R5.celaut_node_locator": "as celaut_node",
+        "reputation.R5.plain_text": "the UTF-8 bytes of the text",
+        "reputation.R6": "(Boolean, Boolean): (locked, id); the serialized values "
+                         "are 550000, 550001, 550100 and 550101",
+        "reputation.R6.locked": "the first Boolean: true if the box is locked",
+        "reputation.R6.id": "the second Boolean: false if R9 is the content (mode inline), "
+                            "true if R9 is the digest of the content (mode id)",
         "reputation.R7": "Coll[Byte]: owner propositionBytes, 0008cd || 33-byte "
                          "compressed public key",
         "reputation.R8": "Boolean: true for a positive opinion",
-        "reputation.R9": "Coll[Byte]: UTF-8 content; on the box about the node itself, "
-                         "its signed Peer in protobuf JSON",
+        "reputation.R9": "Coll[Byte]: in mode inline, the content with no change; in mode "
+                         "id, the 32-byte blake2b-256 digest of the content",
+        "reputation.R9.celaut_node": "empty",
         "reputation.attestation.payload": f"{attestation_prefix}<peer_id>",
         "reputation.attestation.xattrs": "owner_public_key, owner_signature",
         "reputation.attestation.message": "UTF-8 of the payload, not hashed first",
@@ -226,17 +230,24 @@ def _ergo_reputation() -> Part:
         "REPUTATION PROOFS. A reputation proof is a token. The boxes of a proof use the "
         "ErgoTree that the formal field gives. The token amount in a box is the weight "
         "of one opinion. The registers are:\n"
-        "R4: the type NFT id, as raw bytes. The formal field gives the id for a celaut "
-        "node and the id for plain text.\n"
-        "R5: the object of the opinion. If it is hexadecimal, use its raw bytes. If not, "
-        "use UTF-8. For a celaut node, it is the peer id. If R5 is the proof token id, "
-        "the box is a reserve box.\n"
-        "R6: a Boolean. True if the box is locked.\n"
+        "R4: Coll[Byte], 32 bytes. It is the BLAKE2b-256 digest of the formal of the "
+        "opinion type. The box has no hash type. The formal field gives the four digests "
+        "of the types that nodo uses: celaut-node, celaut-node-fault, "
+        "celaut-node-locator and plain-text. A reader that finds another R4 does not use "
+        "the box.\n"
+        "R5: Coll[Byte]. It is the bytes of the object, as the opinion type gives them. "
+        "For a type of a node, they are the bytes of the public key of the node. The peer "
+        "id is their lowercase base 16 text. For plain-text, they are the UTF-8 bytes of "
+        "the text. If R5 is the proof token id, the box is a reserve box.\n"
+        "R6: a pair of Booleans, (locked, id). The first is true if the box is locked. "
+        "The second is false if R9 is the content (mode inline), and true if R9 is the "
+        "digest of the content (mode id).\n"
         "R7: the propositionBytes of the owner: 0008cd, then the 33-byte compressed "
         "public key.\n"
         "R8: a Boolean. True for a positive opinion.\n"
-        "R9: UTF-8 content. In the box about the node itself, it is the signed Peer of "
-        "the node, in protobuf JSON.\n"
+        "R9: Coll[Byte]. In mode inline, it is the content with no change. In mode id, "
+        "it is the BLAKE2b-256 digest of the content. The content of an opinion about a "
+        "node (celaut-node) is empty.\n"
         "OWNER ATTESTATION. The owner of a proof signs the text "
         f"\"{attestation_prefix}<peer_id>\". The proof carries the result in its "
         "attributes owner_public_key and owner_signature. The public key is a 33-byte "

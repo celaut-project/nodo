@@ -2,9 +2,10 @@
 
 Until now a node learned a peer only from ``nodo connect``, from ``IntroducePeer``, from
 ``Gateway.ResolveNetwork`` or from gossip, and all of them need one peer that the operator
-knows. The reputation ledgers hold the signed announcements of nodes that put ERG in a
-proof. :func:`discover_peers_from_ledgers` reads them, registers the peers that pass, and
-introduces this node to them.
+knows. The reputation ledgers can give a first set of peers. :func:`discover_peers_from_ledgers`
+reads them, registers the peers that pass, and introduces this node to them. The reader of
+Ergo returns no peer now: it waits for the opinion type ``celaut-node-locator``
+(``contract/PENDING.md``). The rest of this module is ready for it.
 
 One function does the work, so that the start of the node, a CLI command and a button of
 the TUI can all call it. Only the start of the node calls it today

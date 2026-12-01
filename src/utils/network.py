@@ -50,9 +50,8 @@ def resolve_public_host(configured: str, outbound_ip: Optional[str]) -> Optional
     since a LAN address is meaningless to a remote reader. A non-IP string is taken
     as a DNS name and advertised as-is -- which is how a DDNS hostname reaches peers.
 
-    Lives here, not in the Ergo transaction module where it started, because both the
-    on-chain proof (R9) and the signed P2P announcement (GetPeerInfo) need it, and the
-    announce path must not have to import the Ergo/JVM stack to decide its own address.
+    Lives here, not in the Ergo transaction module where it started, because the
+    signed P2P announcement (GetPeerInfo) needs it, and the announce path must not have to import the Ergo/JVM stack to decide its own address.
     """
     host = (configured or "").strip() or (outbound_ip or "").strip()
     if not host:

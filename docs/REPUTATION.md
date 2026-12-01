@@ -845,12 +845,13 @@ node saw itself comes first.
 
 ### On Ergo
 
-`submit_to_ledger` also publishes the faults that the node can prove, at most
-`reputation.MAX_FAULT_REPORTS_ON_LEDGER`. Each one is a box of one token against the
-accused (R8 false). R9 is JSON with the reason, the account, the seq and the digest of
-the evidence (`fault_proofs.digest`). The token comes from the largest opinion of the
-proof, so the proof keeps its supply. The evidence stays off the chain, because a box
-pays rent for each byte: a reader gets it with `GetReputationProofs`.
+The node writes no fault box on Ergo now. The type `celaut-node-fault` of the contract
+needs a serialized `FaultEvidence` of the new schema of `contract/celaut.proto`, and
+`protos/celaut_pb2.py` still has the old one. A content with signed messages is large, so
+its box needs mode id (R9 is the digest of the content), and the node cannot publish a
+file by its digest yet (`contract/PENDING.md`). The faults stay in the off-chain proof,
+which a reader gets with `GetReputationProofs`. The setting
+`reputation.MAX_FAULT_REPORTS_ON_LEDGER` has no effect until then.
 
 ### What a father tells to third parties
 

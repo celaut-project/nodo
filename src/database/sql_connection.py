@@ -9,7 +9,6 @@ from decimal import Decimal, InvalidOperation
 from hashlib import sha3_256
 from threading import Lock
 from typing import Callable, Dict, Generator, Iterable, List, Mapping, Sequence, Tuple, Optional
-from src.utils.keyvalue import message_to_json
 
 from protos import celaut_pb2
 from src.database import ledger
@@ -20,7 +19,6 @@ from src.utils.payment_protocol import contract_protocol_id
 from src.utils.config import ConfigManager
 from src.utils.dead_instances import HIBERNATED, HIBERNATED_BY_WINDOW, HIBERNATED_OUT_OF_BALANCE
 from src.utils.singleton import Singleton
-from src.identity.transport_stack import carries_prose, share_prose_on_ledger
 from src.utils.utils import from_amount, generate_uris_by_peer_id
 from src.utils.monetary import format_mu
 
@@ -2223,35 +2221,31 @@ class SQLConnection(metaclass=Singleton):
         total_amount = total_amount_row['total_amount'] or 0
         return total_amount
 
-    def submit_to_ledger(self, submit: Callable[[List[Tuple[str, int, str]]], bool], force_submit: bool = False) -> bool:
+    def submit_to_ledger(self, submit: Callable[[List[Tuple[Optional[str], int, Optional[bytes]]]], bool], force_submit: bool = False) -> bool:
         """
         Submits the reputation data of all peers to the ledger if the condition
         (reputation_index - last_index_on_ledger > LEDGER_REPUTATION_SUBMISSION_THRESHOLD) is met.
 
         Args:
-            submit (Callable[[List[Tuple[str, int, str]]], bool]): A function that submits the peer's reputation data
-                to the ledger. It takes a list of tuples where the first element is the peer's public key -- the
-                target the opinion is about -- the second element is the amount (int), and the third
-                element is the peer's instance in JSON format (str). A first element of None means "ourselves".
+            submit (Callable[[List[Tuple[Optional[str], int, Optional[bytes]]]], bool]): A function that submits the
+                peer's reputation data to the ledger. It takes a list of tuples where the first element is the peer's
+                public key -- the target the opinion is about -- the second element is the amount (int), and the third
+                element is the content of the opinion. The content is always None: the opinion type ``celaut-node``
+                has an empty content, and the ``Peer`` of a node is not a part of it. A first element of None means
+                "ourselves".
 
         Returns:
             bool: True if the submission was successful, False otherwise.
         """
 
         try:
-            # Fetch all peers' data along with their URIs in one query
             result = self._execute('''
                 SELECT
                     p.id,
                     p.reputation_score,
                     p.reputation_index,
-                    p.last_index_on_ledger,
-                    p.advertisement,
-                    u.ip,
-                    u.port
+                    p.last_index_on_ledger
                 FROM peer p
-                -- Joining uri table to get the addresses this peer announced
-                LEFT JOIN uri u ON u.peer_id = p.id
             ''')
 
             rows = result.fetchall()
@@ -2262,70 +2256,14 @@ class SQLConnection(metaclass=Singleton):
             # Fetch the total sum of all reputation amounts from the table
             total_amount = self.total_peer_reputation()
 
-            # Dictionary to store the object published for each peer
+            # The reputation data of each peer
             peers_dict = {}
             for row in rows:
-                peer_id = row['id']
-                if peer_id not in peers_dict:
-                    # A peer that handshaked with an identity gave us a signed Peer.
-                    # Publishing it verbatim keeps that signature verifiable straight
-                    # off the ledger, so a reader can check the claim without ever
-                    # contacting the peer -- the same property the node's own R9 has.
-                    peer_msg = celaut_pb2.Peer()
-                    stored = False
-                    if row['advertisement']:
-                        try:
-                            peer_msg.ParseFromString(row['advertisement'])
-                            stored = True
-                        except Exception as e:
-                            logger.LOGGER(f'Peer {peer_id} has an unreadable advertisement: {e}')
-                            peer_msg = celaut_pb2.Peer()
-
-                    # Republish only a signature we ourselves verified. The stored blob
-                    # is whatever the peer last sent, and a message that failed
-                    # verification can still carry a non-empty `signature` field --
-                    # trusting that field alone would publish a forgery on-chain under
-                    # the "verifiable against the peer's key" promise.
-                    if peer_msg.signature and peer_msg.public_key != peer_id:
-                        peer_msg.ClearField('signature')
-                        peer_msg.ClearField('public_key')
-
-                    # A peer's announcement is republished exactly as it was received or
-                    # not at all. Editing it to save rent -- dropping the prose, which is
-                    # what makes it big -- would break the signature that is the entire
-                    # reason for republishing it, and a Peer that no longer matches what
-                    # its author signed is not that peer's claim any more. So the choice
-                    # is whole or nothing (communication.SHARE_PROSE_ON_LEDGER), and
-                    # "nothing" costs only R9: the opinion itself lives in the box's
-                    # token, its sign and R5, so it is published either way.
-                    #
-                    # A peer that announces no prose is small already and is always
-                    # published: this decides about the announcements that are expensive,
-                    # not about peers.
-                    publish_announcement = share_prose_on_ledger() or not carries_prose(peer_msg)
-                    if not publish_announcement:
-                        logger.LOGGER(
-                            f'Peer {peer_id} announced prose, which cannot be dropped '
-                            'without invalidating its signature; publishing the opinion '
-                            'without its announcement '
-                            '(communication.SHARE_PROSE_ON_LEDGER).'
-                        )
-
-                    peers_dict[peer_id] = {
-                        'peer': peer_msg,
-                        'publish_announcement': publish_announcement,
-                        # An address list rebuilt from our own rows would not match what
-                        # the peer signed, so only fill it in when we have no stored
-                        # message at all (a peer migrated from before advertisements).
-                        'needs_addresses': not stored,
-                        'reputation_score': row['reputation_score'] or 0,
-                        'reputation_index': row['reputation_index'] or 0,
-                        'last_index_on_ledger': row['last_index_on_ledger'] or 0
-                    }
-
-                entry = peers_dict[peer_id]
-                if entry['needs_addresses'] and row['ip'] and row['port']:
-                    entry['peer'].uri.add(ip=row['ip'], port=row['port'])
+                peers_dict[row['id']] = {
+                    'reputation_score': row['reputation_score'] or 0,
+                    'reputation_index': row['reputation_index'] or 0,
+                    'last_index_on_ledger': row['last_index_on_ledger'] or 0
+                }
 
             # List to hold data for peers that need to be submitted to the ledger
             needs_submit = force_submit
@@ -2345,22 +2283,19 @@ class SQLConnection(metaclass=Singleton):
                     # This used to be gated on knowing the peer's own proof id, which
                     # silently dropped every peer whose proof we had never validated --
                     # publishing an opinion set narrower than the one we actually held.
-                    instance_json = (
-                        message_to_json(data['peer']) if data['publish_announcement'] else ""
-                    )
 
                     # Calculate the percentage of the total reputation token amount
                     if reputation_index - last_index_on_ledger >= env_manager.get("ledgers.ergo.reputation.LEDGER_REPUTATION_SUBMISSION_THRESHOLD"):
                         logger.LOGGER(f'Peer {peer_id} meets the submission threshold.')
                         needs_submit = True
                         percentage_amount = ((reputation_score / total_amount) * token_amount) if total_amount else 0
-                        to_submit.append((peer_id, percentage_amount, instance_json))
+                        to_submit.append((peer_id, percentage_amount, None))
 
                     # Proof percentage doesn't need to be changed itself, but needs to be updated if others do.
                     elif last_index_on_ledger > 0:
                         logger.LOGGER(f'Peer {peer_id} does not meet the submission threshold, but is included in the proof.')
                         percentage_amount = ((reputation_score / total_amount) * token_amount) if total_amount else 0
-                        to_submit.append((peer_id, percentage_amount, instance_json))
+                        to_submit.append((peer_id, percentage_amount, None))
 
                 to_submit.append((None, 1, None))  # This will be treated as a pointer to itself, used to include the node instance in the proof
 
