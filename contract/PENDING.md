@@ -100,8 +100,12 @@ code, not of the contract.
   test: one for each member (for example one for each CUDA compute capability).
 - **The bibliography.** The packer writes `Service.bibliography`, and each writer of a
   signed message writes `Signed.Body.bibliography` (`src/identity/signed.py`): the
-  descriptors of the closure, each one time, in the order of the bytes of the formals,
-  with no document. At a descriptor that repeats, the packer keeps only the formal and
+  descriptors of the closure, each one time, in the order of the bytes of the formals.
+  The bibliography of a service is the full closure, with the documents (REASON 2.10 and
+  7.5). A signed message holds each descriptor of the closure and names each document
+  by its id only: a Peer goes to each peer at each hop, and a document with a
+  restrictive license must not stop a node from sending its own Peer (REASON 2.9, the
+  writer selects the entries). At a descriptor that repeats, the packer keeps only the formal and
   puts the full descriptor one time in the bibliography (#697). No reader refuses a
   message because of it. Not done: a reader does not use the bibliography as a source
   of descriptors yet; it uses only the files of `contract/descriptors/`.

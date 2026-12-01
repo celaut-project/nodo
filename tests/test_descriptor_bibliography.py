@@ -4,6 +4,7 @@ import unittest
 from protos import celaut_pb2 as celaut
 from src.utils import descriptor_file as df
 from src.utils import policies
+from src.utils.ledger_descriptors import bitcoin_payment_ledger
 
 
 def _filesystem(entries: int) -> celaut.Service.Container.Filesystem:
@@ -50,11 +51,21 @@ class KeepFormalOfRepeatedTests(unittest.TestCase):
         formals = [bytes(e.formal) for e in entries]
         self.assertEqual(formals, sorted(set(formals)))
 
-    def test_the_bibliography_has_the_closure_of_the_formals_and_no_document(self):
+    def test_the_bibliography_of_a_service_is_the_full_closure_with_the_documents(self):
+        # A contract on the Bitcoin ledger: the closure of the ledger has documents.
+        contract = celaut.Contract(ledger=bitcoin_payment_ledger())
+        formal = bytes(contract.ledger.formal)
+        entries = df.message_bibliography([contract])
+        rels = [r for _f, r in df.bibliography([formal], strict=False)]
+        self.assertEqual([bytes(e.formal) for e in entries],
+                         [bytes(df.load_message(r).formal) for r in rels])
+        self.assertTrue(any(df.is_document(r) for r in rels))
+
+    def test_without_documents_the_bibliography_has_no_document(self):
         fs = _filesystem(1)
-        entries = df.message_bibliography([fs])
-        rels = [r for _f, r in df.bibliography(
-            [bytes(fs.branch[0].policies[0].descriptor.formal)], documents=False, strict=False)]
+        formal = bytes(fs.branch[0].policies[0].descriptor.formal)
+        entries = df.message_bibliography([fs], documents=False)
+        rels = [r for _f, r in df.bibliography([formal], documents=False, strict=False)]
         self.assertEqual(len(entries), len(rels))
         self.assertFalse(any(df.is_document(r) for r in rels))
 

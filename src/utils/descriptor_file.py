@@ -267,19 +267,19 @@ def keep_formal_of_repeated(message, full: Dict[bytes, object]) -> None:
 
 
 def message_bibliography(messages, full: Optional[Dict[bytes, object]] = None,
-                         root: str = ROOT):
+                         root: str = ROOT, *, documents: bool = True):
     """The bibliography that nodo writes for ``messages`` (for example a Service and its
     filesystem): each descriptor of the contract that their formals name, at any depth,
     and each descriptor of ``full`` (see ``keep_formal_of_repeated``) with what its
     formal names. One entry for each formal, in the order of the bytes of the formals.
-    Documents are left out, as in a ``Signed.Body``: some are many megabytes, and the
-    message names them by their ids. An id that is not a file of the contract is left
-    out too.
+    The bibliography of a service holds the documents too (REASON 2.10 and 7.5): it is
+    the full closure. With ``documents`` false it has no document. An id that is not a
+    file of the contract is left out.
     """
     formals = [bytes(d.formal) for m in messages for d in descriptor_places(m)]
     formals += list((full or {}).keys())
     entries = {bytes(d.formal): d for d in bibliography_messages(
-        formals, root, documents=False, strict=False)}
+        formals, root, documents=documents, strict=False)}
     for formal, d in (full or {}).items():
         entries.setdefault(formal, d)
     return [entries[f] for f in sorted(entries)]
