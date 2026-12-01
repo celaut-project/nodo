@@ -276,7 +276,7 @@ message Service {
         // How the node starts the service.
         message Init {
             // The path of the executable, as path segments. No arguments.
-            repeated string entry_path = 1;  // TODO ¿Porque entry_path no es una política mas?
+            repeated string entry_path = 1;
             // Settings of the start: a list of Policy in a requirement. A node that does
             // not know a policy does not run the service. The settings of this place say
             // how the node starts a process of the service, how it continues one on a
