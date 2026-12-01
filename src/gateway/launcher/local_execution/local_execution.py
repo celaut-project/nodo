@@ -681,7 +681,7 @@ def _start_receipt(token: str, service_id: Optional[str],
     try:
         return execution_receipt.start_receipt(
             token=token,
-            service_id=celaut_pb2.Metadata.HashTag.Hash(
+            service_id=celaut_pb2.Hash(
                 type=get_configured_hash_id(), value=service_id_bytes,
             ),
             envs=keyvalue.to_dict(config.environment_variables),

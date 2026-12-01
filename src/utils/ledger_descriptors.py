@@ -47,6 +47,7 @@ from typing import Dict, Optional, Tuple
 from protos import celaut_pb2
 from src.identity.node_identity import component_formal, same_declaration
 from src.utils.config import ConfigManager
+from src.utils import descriptor_file
 from src.utils.payment_protocol import (
     MIN_CONFIRMATIONS_KEY,
     PAYEE_PARAMETERS,
@@ -78,20 +79,20 @@ _BITCOIN_MIN_CONFIRMATIONS_CONFIG = "ledgers.bitcoin.payments.MIN_CONFIRMATIONS"
 MAX_PAYEE_MIN_CONFIRMATIONS = 36
 
 
-def _ledger(tag: str, *parts: Part) -> celaut_pb2.Contract.Ledger:
+def _ledger(tag: str, *parts: Part):
     pairs: Dict[str, str] = {}
     for part_pairs, _ in parts:
         pairs.update(part_pairs)
     prose = "\n\n".join(part_prose for _, part_prose in parts)
-    return celaut_pb2.Contract.Ledger(tags=[tag], prose=prose, formal=component_formal(pairs))
+    return celaut_pb2.Descriptor(tags=[tag], prose=prose, formal=component_formal(pairs))
 
 
-def _protocol(tag: str, *parts: Part) -> celaut_pb2.Contract.Protocol:
+def _protocol(tag: str, *parts: Part):
     pairs: Dict[str, str] = {}
     for part_pairs, _ in parts:
         pairs.update(part_pairs)
     prose = "\n\n".join(part_prose for _, part_prose in parts)
-    return celaut_pb2.Contract.Protocol(tags=[tag], prose=prose, formal=component_formal(pairs))
+    return celaut_pb2.Descriptor(tags=[tag], prose=prose, formal=component_formal(pairs))
 
 
 # ---------------------------------------------------------------------------------
@@ -260,22 +261,19 @@ def _ergo_reputation() -> Part:
     )
 
 
-def ergo_payment_ledger() -> celaut_pb2.Contract.Ledger:
-    """Ergo, as a payment contract carries it: the network, and nothing more.
-
-    How a payment is made is the payment protocol (``ergo_payment_protocol``).
-    """
-    return _ledger(ergo_tag(), _ergo_network())
+def ergo_payment_ledger():
+    """Ergo, as a payment contract carries it: the network, and nothing more."""
+    return descriptor_file.load_message("ledgers/ergo-mainnet.descriptor")
 
 
-def ergo_payment_protocol() -> celaut_pb2.Contract.Protocol:
+def ergo_payment_protocol():
     """The Ergo P2PK payment contract: its keys and how a payment is made."""
-    return _protocol(f"{ERGO}-p2pk", _ergo_payment())
+    return descriptor_file.load_message("contracts/payment/ergo-p2pk.descriptor")
 
 
-def ergo_reputation_ledger() -> celaut_pb2.Contract.Ledger:
-    """Ergo, as a reputation proof carries it: the network and how a proof is laid out."""
-    return _ledger(ergo_tag(), _ergo_network(), _ergo_reputation())
+def ergo_reputation_ledger():
+    """Ergo mainnet, as a reputation proof carries it. The proof protocol is a separate descriptor."""
+    return descriptor_file.load_message("ledgers/ergo-mainnet.descriptor")
 
 
 # ---------------------------------------------------------------------------------
@@ -369,14 +367,14 @@ def _bitcoin_payment() -> Part:
     )
 
 
-def bitcoin_payment_ledger() -> celaut_pb2.Contract.Ledger:
+def bitcoin_payment_ledger():
     """Bitcoin, as a payment contract carries it: the network, and nothing more."""
-    return _ledger(bitcoin_tag(), _bitcoin_network())
+    return descriptor_file.load_message("ledgers/bitcoin-mainnet.descriptor")
 
 
-def bitcoin_payment_protocol() -> celaut_pb2.Contract.Protocol:
+def bitcoin_payment_protocol():
     """The Bitcoin p2wpkh payment contract: its keys and how a payment is made."""
-    return _protocol(f"{BITCOIN}-p2wpkh", _bitcoin_payment())
+    return descriptor_file.load_message("contracts/payment/bitcoin-p2wpkh.descriptor")
 
 
 # ---------------------------------------------------------------------------------
@@ -466,7 +464,7 @@ def ledger_tag(chain: str) -> str:
     return tag_of() if tag_of else str(chain or "")
 
 
-def _by_tag(builders, tag: str) -> Optional[celaut_pb2.Contract.Ledger]:
+def _by_tag(builders, tag: str) -> Optional[celaut_pb2.Descriptor]:
     """This node's declaration on ``tag``, or None when ``tag`` is not its network now.
 
     A tag of the same chain on another network (``bitcoin-mainnet`` on a regtest node)
@@ -479,12 +477,12 @@ def _by_tag(builders, tag: str) -> Optional[celaut_pb2.Contract.Ledger]:
     return ledger if list(ledger.tags) == [tag] else None
 
 
-def payment_ledger(tag: str) -> Optional[celaut_pb2.Contract.Ledger]:
+def payment_ledger(tag: str) -> Optional[celaut_pb2.Descriptor]:
     """This node's declaration of ``tag`` for a payment contract, or None."""
     return _by_tag(_PAYMENT_LEDGERS, tag)
 
 
-def payment_protocol(chain: str) -> Optional[celaut_pb2.Contract.Protocol]:
+def payment_protocol(chain: str) -> Optional[celaut_pb2.Descriptor]:
     """This node's payment protocol for ``chain`` (or a tag of it), or None.
 
     The protocol does not depend on the network: ``bitcoin-regtest`` and
@@ -494,7 +492,7 @@ def payment_protocol(chain: str) -> Optional[celaut_pb2.Contract.Protocol]:
     return build() if build else None
 
 
-def reputation_ledger(tag: str) -> Optional[celaut_pb2.Contract.Ledger]:
+def reputation_ledger(tag: str) -> Optional[celaut_pb2.Descriptor]:
     """This node's declaration of ``tag`` for a reputation proof, or None."""
     return _by_tag(_REPUTATION_LEDGERS, tag)
 

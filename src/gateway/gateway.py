@@ -1,6 +1,7 @@
 import grpc
 
-from protos import celaut_pb2_grpc, celaut_pb2
+from protos import celaut_pb2
+from protos import chat_pb2_grpc, celaut_pb2
 from protos.gateway_bee import rpc_input, rpc_output
 from src.database import ledger
 from src.database.sql_connection import SQLConnection
@@ -601,11 +602,11 @@ class Gateway(celaut_pb2_grpc.Gateway):
             # malformed request, not a message this RPC understood and rejected.
             log.LOGGER(f"Chat message from {context.peer()} refused: {e}")
             yield from BeeClient.respond(
-                celaut_pb2.ChatAck(stored=False, reason=str(e))
+                chat_pb2.ChatAck(stored=False, reason=str(e))
             )
             return
         yield from BeeClient.respond(
-            celaut_pb2.ChatAck(stored=True, entry=entry)
+            chat_pb2.ChatAck(stored=True, entry=entry)
         )
 
     def GetChatThread(self, request_iterator, context, **kwargs):
@@ -619,7 +620,7 @@ class Gateway(celaut_pb2_grpc.Gateway):
         # client: it has no thread.
         if require_caller(context, client_id) != client_id:
             raise ClientRequired("GetChatThread reads the thread of a client.")
-        request = request or celaut_pb2.ChatThreadRequest()
+        request = request or chat_pb2.ChatThreadRequest()
         yield from BeeClient.respond(
             message_iterator=get_client_thread(
                 client_id=client_id, after_sequence=request.after_sequence,

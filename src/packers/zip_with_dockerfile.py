@@ -1388,7 +1388,7 @@ class ZipContainerPacker:
                 break
         if not updated:
             self.metadata.hashtag.hash.extend(
-                [celaut.Metadata.HashTag.Hash(
+                [celaut.Hash(
                     type=hash_spec.id_bytes,
                     value=configured_digest
                 )]
@@ -1400,7 +1400,7 @@ class ZipContainerPacker:
                 and not any(item.type == companion_id for item in self.metadata.hashtag.hash)
             ):
                 self.metadata.hashtag.hash.extend(
-                    [celaut.Metadata.HashTag.Hash(
+                    [celaut.Hash(
                         type=companion_id,
                         value=digests[companion_id]
                     )]

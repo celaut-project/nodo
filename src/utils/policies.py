@@ -23,6 +23,7 @@ pins them to each other. A published ``formal`` never changes: a new meaning is 
 """
 from __future__ import annotations
 
+import os
 import re
 from dataclasses import dataclass
 from typing import Callable, Dict, FrozenSet, Iterable, List, Optional
@@ -33,6 +34,7 @@ from src.identity.node_identity import (
     component_formal,
     parse_component_formal,
 )
+from src.utils import descriptor_file
 
 # Places where a policy can be.
 PLACE_ENTRY_DIRECTORY = "filesystem.directory"  # a directory entry of a filesystem
@@ -49,56 +51,30 @@ ACCESS = "access"
 TUNNEL_AUTH = "tunnel_auth"
 WAKE = "wake"
 
-SHARE_FORMAL: bytes = component_formal({
-    "setting": SHARE,
-    "place": PLACE_ENTRY_DIRECTORY,
-    "keys": "access,env,network,role,tag",
-    "role.values": "guest,network,shared",
-    "access.default": "rw",
-})
-READ_MODE_FORMAL: bytes = component_formal({
-    "setting": READ_MODE,
-    "place": PLACE_ROOT,
-    "values": "ro,rw",
-    "default": "rw",
-})
-# The keys that `entry_metadata` defines for `ItemBranch.xattrs`, sorted as in its formal.
-ENTRY_METADATA_KEYS = (
-    "device.is_block",
-    "device.major",
-    "device.minor",
-    "gid",
-    "mode",
-    "mtime_ns",
-    "uid",
-)
-ENTRY_METADATA_FORMAL: bytes = component_formal({
-    "setting": ENTRY_METADATA,
-    "place": PLACE_ROOT,
-    "keys": ",".join(ENTRY_METADATA_KEYS),
-    "encoding": "base-10 integers as UTF-8 text",
-    "entry": "all keys or none",
-    "nondevice": "device.is_block, device.major and device.minor are 0",
-})
+_SETTING_FILES = {
+    SHARE: "policies/filesystem_entry/share.descriptor",
+    READ_MODE: "policies/filesystem_root/read_mode.descriptor",
+    ENTRY_METADATA: "policies/filesystem_root/entry_metadata.descriptor",
+    ACCESS: "policies/api_slot/access.descriptor",
+    TUNNEL_AUTH: "policies/api_slot/tunnel_auth.descriptor",
+    WAKE: "policies/api_slot/wake.descriptor",
+}
 
-ACCESS_FORMAL: bytes = component_formal({
-    "setting": ACCESS,
-    "place": PLACE_API_SLOT,
-    "values": "any,direct,tunnel",
-    "default": "any",
-})
-TUNNEL_AUTH_FORMAL: bytes = component_formal({
-    "setting": TUNNEL_AUTH,
-    "place": PLACE_API_SLOT,
-    "values": "address,token",
-    "default": "token",
-})
-WAKE_FORMAL: bytes = component_formal({
-    "setting": WAKE,
-    "place": PLACE_API_SLOT,
-    "values": "never,on_tunnel",
-    "default": "never",
-})
+
+def _setting_file(name: str):
+    return descriptor_file.read(os.path.join(descriptor_file.ROOT, _SETTING_FILES[name]))
+
+
+SHARE_FORMAL: bytes = _setting_file(SHARE).formal
+READ_MODE_FORMAL: bytes = _setting_file(READ_MODE).formal
+ENTRY_METADATA_FORMAL: bytes = _setting_file(ENTRY_METADATA).formal
+ACCESS_FORMAL: bytes = _setting_file(ACCESS).formal
+TUNNEL_AUTH_FORMAL: bytes = _setting_file(TUNNEL_AUTH).formal
+WAKE_FORMAL: bytes = _setting_file(WAKE).formal
+
+# The keys that `entry_metadata` defines for `ItemBranch.xattrs`, from its formal.
+_entry_keys = descriptor_file.formal_value(ENTRY_METADATA_FORMAL, "keys")
+ENTRY_METADATA_KEYS = tuple(k.strip() for k in _entry_keys.split(",") if k.strip())
 
 # Values of the settings of a slot (#669).
 ACCESS_DIRECT = "direct"
@@ -139,7 +115,7 @@ class PolicyError(ValueError):
 
 def describe(policy: celaut.Policy) -> str:
     """How an error names a policy: by its tags, or by saying that it has none."""
-    tags = [t for t in policy.tags if t]
+    tags = [t for t in policy.descriptor.tags if t]
     return "policy " + (", ".join(repr(t) for t in tags) if tags else "(no tags)")
 
 
@@ -257,7 +233,7 @@ def check_list(
     seen = set()
     for policy in policies:
         name = describe(policy)
-        formal = bytes(policy.formal)
+        formal = bytes(policy.descriptor.formal)
         if not formal:
             raise PolicyError(f"{name} on {where} has an empty formal, so it is not valid")
         if formal in seen:
@@ -287,10 +263,11 @@ def make(name: str, value: bytes) -> celaut.Policy:
     """A policy for a known setting, with its ``formal``. For the packer."""
     for setting in _SETTINGS.values():
         if setting.name == name:
+            d = _setting_file(name)
             return celaut.Policy(
-                tags=[name],
-                prose=f"The setting '{name}'. Its definition is in contract/descriptors/policies/.",
-                formal=setting.formal,
+                descriptor=celaut.Descriptor(
+                    tags=list(d.tags), prose=d.prose, formal=d.formal
+                ),
                 value=value,
             )
     raise KeyError(name)
@@ -324,9 +301,9 @@ def share_value(
 def set_policy(policies, policy: celaut.Policy) -> None:
     """Put ``policy`` in a ``repeated Policy`` field, replacing one of the same
     ``formal``, and leave the list sorted by ``formal`` bytes."""
-    kept = [p for p in policies if bytes(p.formal) != bytes(policy.formal)]
+    kept = [p for p in policies if bytes(p.descriptor.formal) != bytes(policy.descriptor.formal)]
     kept.append(policy)
-    kept.sort(key=lambda p: bytes(p.formal))
+    kept.sort(key=lambda p: bytes(p.descriptor.formal))
     copies = [celaut.Policy.FromString(p.SerializeToString()) for p in kept]
     del policies[:]
     policies.extend(copies)

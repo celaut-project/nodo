@@ -1,6 +1,7 @@
 from typing import Any, Dict, Generator, Optional
 
 from protos import celaut_pb2
+from protos import observe_pb2
 from protos.gateway_bee import rpc_input, rpc_output
 from src.commands.observe import observe_event_stream, ObserveInstanceError
 from src.identity import execution_receipt
@@ -8,7 +9,7 @@ from src.utils.bee_client import BeeClient, Buffer
 from src.utils.logger import LOGGER as logger
 
 
-def _event_to_proto(event: Dict[str, Any]) -> celaut_pb2.ObserveEvent:
+def _event_to_proto(event: Dict[str, Any]) -> observe_pb2.ObserveEvent:
     """Convert one :func:`observe_event_stream` dict into an ``ObserveEvent``.
 
     The dict's ``kind`` selects which oneof payload is populated. Optional proto
@@ -16,7 +17,7 @@ def _event_to_proto(event: Dict[str, Any]) -> celaut_pb2.ObserveEvent:
     the wire (mirroring the ``None`` fields in ``metrics.jsonl``).
     """
     kind = event.get("kind", "")
-    proto = celaut_pb2.ObserveEvent(kind=kind, time=event.get("time", ""))
+    proto = observe_pb2.ObserveEvent(kind=kind, time=event.get("time", ""))
 
     if kind == "session":
         proto.session.instance_id = event.get("instance_id", "")
@@ -126,8 +127,8 @@ def _record_packet(chain: execution_receipt.ReceiptChain, event: Dict[str, Any])
     )
 
 
-def _receipt_event(receipt: celaut_pb2.ExecutionReceipt) -> celaut_pb2.ObserveEvent:
-    return celaut_pb2.ObserveEvent(kind="receipt", receipt=receipt)
+def _receipt_event(receipt: celaut_pb2.ExecutionReceipt) -> observe_pb2.ObserveEvent:
+    return observe_pb2.ObserveEvent(kind="receipt", receipt=receipt)
 
 
 class ObserveIterable:
@@ -161,7 +162,7 @@ class ObserveIterable:
                 return False
         return False
 
-    def _events(self) -> Generator[celaut_pb2.ObserveEvent, None, None]:
+    def _events(self) -> Generator[observe_pb2.ObserveEvent, None, None]:
         request = BeeClient.parse_one(self.request_iterator, indices=rpc_input("Observe"))
 
         if request is None or not request.instance_id:
@@ -202,9 +203,9 @@ class ObserveIterable:
             # notice instead of aborting, so the client learns why.
             message = getattr(exc, "message", str(exc))
             logger(f'Observe: {message}')
-            yield celaut_pb2.ObserveEvent(
+            yield observe_pb2.ObserveEvent(
                 kind="notice",
-                notice=celaut_pb2.ObserveEvent.Notice(message=message, degraded=True),
+                notice=observe_pb2.ObserveEvent.Notice(message=message, degraded=True),
             )
         finally:
             logger(f'Observe stream for {instance_id} finished.')

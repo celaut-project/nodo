@@ -53,8 +53,8 @@ def get_grpc_uri(instance: celaut.Instance) -> celaut.Instance.Uri:
 
 
 def service_hashes(
-        hashes: typing.List[celaut_pb2.Metadata.HashTag.Hash]
-) -> Generator[celaut.Metadata.HashTag.Hash, None, None]:
+        hashes: typing.List[celaut_pb2.Hash]
+) -> Generator[celaut.Hash, None, None]:
     for _hash in hashes:
         yield _hash
 
@@ -116,18 +116,9 @@ def read_service_from_disk(service_hash: str) -> Optional[celaut.Service]:
         return None
 
 
-def read_metadata_from_disk(service_hash: str) -> Optional[celaut.Metadata]:
-    filename: str = os.path.join(METADATA_REGISTRY, service_hash)
-    if not os.path.exists(filename):
-        return None
-
-    try:
-        metadata = celaut.Metadata()
-        metadata.ParseFromString(read_file(filename=filename))
-        return metadata
-    except (IOError, FileNotFoundError):
-        log.LOGGER('The metadata was not on registry.')
-        return None
+def read_metadata_from_disk(service_hash: str):
+    """Metadata was removed from the contract. Callers should use hashes of the Service."""
+    return None
 
 
 def service_extended(

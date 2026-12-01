@@ -33,7 +33,8 @@ from bee_rpc import client as bee
 from bee_rpc import buffer_pb2
 from bee_rpc.control import StreamControl
 
-from protos import celaut_pb2, celaut_pb2_grpc
+from protos import celaut_pb2
+from protos import chat_pb2, celaut_pb2_grpc
 from protos.gateway_bee import (
     GetService_output_message_mode,
     rpc_input,
@@ -345,7 +346,7 @@ class BeeClient:
         )
 
     @staticmethod
-    def chat(channel, message: celaut_pb2.ChatMessage) -> Optional[celaut_pb2.ChatAck]:
+    def chat(channel, message: chat_pb2.ChatMessage) -> Optional[chat_pb2.ChatAck]:
         return BeeClient.call_one(
             method=celaut_pb2_grpc.GatewayStub(channel).Chat,
             input=message,
@@ -393,11 +394,11 @@ class BeeClient:
 
     @staticmethod
     def get_chat_thread(channel, client_id: str, after_sequence: int = 0,
-                        timeout: Optional[float] = None) -> celaut_pb2.ChatThread:
+                        timeout: Optional[float] = None) -> chat_pb2.ChatThread:
         """``Client & ChatThreadRequest -> ChatThread``: the support thread of the client."""
         return BeeClient.call_one(
             method=celaut_pb2_grpc.GatewayStub(channel).GetChatThread,
-            input=[celaut_pb2.ChatThreadRequest(after_sequence=after_sequence),
+            input=[chat_pb2.ChatThreadRequest(after_sequence=after_sequence),
                    celaut_pb2.Client(client_id=client_id)],
             indices_serializer=rpc_input("GetChatThread"),
             indices_parser=rpc_output("GetChatThread"),
@@ -545,7 +546,7 @@ class BeeClient:
     @staticmethod
     def get_service(
             channel,
-            hash_message: celaut_pb2.Metadata.HashTag.Hash,
+            hash_message: celaut_pb2.Hash,
             client_id: str = "",
             timeout: Optional[float] = None,
             tap=None,

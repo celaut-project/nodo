@@ -1,0 +1,67 @@
+tags: celaut-gateway
+
+This layer is the celaut.Gateway service. gRPC and bee-rpc carry it.
+
+AUTHENTICATION. The formal field gives the kind of each RPC.
+none: the call has no Client.
+client: the caller sends a Client at index 2 and the payload at index 1, in any order. A local instance of the node does not send a Client.
+token: the payload holds an instance token.
+token+client: the payload holds an instance token, and a Client is at index 2. The Client is necessary when the parent of the instance is a client. Then the Client must be that parent. If the parent is an instance or a node, the token is enough.
+local-address: the address of the caller must be a local instance of the node.
+
+CLIENT. A client_id has 32 lowercase hexadecimal characters.
+
+HASH. The type of a hash algorithm is the digest of an empty input with that algorithm. The formal field gives the hash types that a node can use as a service id. Send each hash that you have, with its type.
+
+KEY-VALUE. A sender sorts the entries by key as UTF-8 bytes. A sender writes one entry for each key. A sender writes no empty key. A reader uses the last entry of a key.
+
+PROOF OF WORK. GenerateClient can return a PoWRequired. The formal of PoWRequired.descriptor is the formal of the proof of work 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:275c10bb5c2f5ba2b21eee104c474d8e7e656badf902cdc5698e73d603fc1219. The caller sends the challenge again with no change, with the same client_id.
+
+TUNNEL. TunnelRequest.slot is the internal port as a decimal number in text. When the stream of the caller stops, the node closes the write side of the connection to the service.
+
+SIGNED. A message that a node signs travels as a Signed. The signature covers the bytes of Signed.body.
+
+METHODS. The formal field gives, for each RPC, the type of each bee-rpc index and the kind of authentication. The RPCs are in celaut.proto. Do not read the messages from this layer.
+
+=== formal
+auth.client=Client at index 2 beside the payload at 1, any order; a local instance of the node needs none
+auth.kinds=client,token,token+client,local-address,none
+auth.local-address=the address of the caller must be a local instance of the node
+auth.none=no Client
+auth.token=instance token in the payload
+auth.token+client=instance token in the payload at 1; Client at index 2, needed only when the parent of the instance is a client, and then it must be that parent
+class=layer
+client_id=32 lowercase hex characters
+hash.type=the algorithm's digest of the empty input
+keyvalue=producer: sorted by key (UTF-8 bytes), one entry per key, no empty key; reader: last entry of a key wins; BytesKeyValue.value has presence
+name=celaut-gateway
+pow.challenge=opaque; the caller sends it back unchanged
+pow.retry=same client_id
+pow.solution=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:275c10bb5c2f5ba2b21eee104c474d8e7e656badf902cdc5698e73d603fc1219
+rpc.AssociateClient=in:1=celaut.Signed;out:1=celaut.Ack;auth:client
+rpc.GenerateClient=in:1=celaut.Client;out:1=celaut.Client,2=celaut.PoWRequired;auth:none
+rpc.GenerateDepositToken=in:1=celaut.Client;out:1=celaut.TokenMessage;auth:client
+rpc.GetBalanceStatement=in:1=celaut.BalanceStatementRequest,2=celaut.Client;out:1=celaut.Signed;auth:client
+rpc.GetClientMetrics=in:1=celaut.Client;out:1=celaut.Amount;auth:client
+rpc.GetMetrics=in:1=celaut.TokenMessage;out:1=celaut.InstanceState;auth:token
+rpc.GetPeerInfo=in:1=celaut.Client;out:1=celaut.Signed;auth:client
+rpc.GetReputationProofs=in:1=celaut.Client;out:1=celaut.Signed;auth:client
+rpc.GetResourceAvailability=in:1=celaut.Service.Container,2=celaut.Client;out:1=celaut.ResourceAvailability;auth:client
+rpc.GetService=in:1=celaut.Hash,2=celaut.Client;out:4=celaut.Hash,6=celaut.Service;auth:client
+rpc.GetServiceEstimatedCost=in:1=celaut.Client,2=celaut.RecursionGuard,3=celaut.Configuration,4=celaut.Hash,6=celaut.Service,7=celaut.StartReference;out:1=celaut.Signed;auth:client
+rpc.IntroducePeer=in:1=celaut.Signed,2=celaut.Client;out:1=celaut.Ack;auth:client
+rpc.ListPeers=in:1=celaut.Client;out:1=celaut.Signed;auth:client
+rpc.LocateShare=in:1=celaut.ShareLocationRequest,2=celaut.Client;out:1=celaut.ShareLocation;auth:client
+rpc.ModifyDeposit=in:1=celaut.ModifyDepositInput,2=celaut.Client;out:1=celaut.Ack;auth:token+client
+rpc.ModifyServiceSystemResources=in:1=celaut.ModifyServiceSystemResourcesInput,2=celaut.Client;out:1=celaut.InstanceState;auth:token+client
+rpc.Payable=in:1=celaut.Payment,2=celaut.Client;out:1=buffer.Empty;auth:client
+rpc.PushReputationProof=in:1=celaut.Signed,2=celaut.Client;out:1=celaut.Ack;auth:client
+rpc.ResolveNetwork=in:1=celaut.Service.Network,2=celaut.Client;out:1=celaut.ConfigurationFile.NetworkResolution;auth:client
+rpc.ServiceTunnel=in:0=bytes,1=celaut.TunnelRequest,3=celaut.Uri;out:0=bytes,2=celaut.Signed;auth:token
+rpc.StartService=in:1=celaut.Client,2=celaut.RecursionGuard,3=celaut.Configuration,4=celaut.Hash,6=celaut.Service,7=celaut.StartReference;out:1=celaut.ServiceInstance;auth:client
+rpc.StopService=in:1=celaut.TokenMessage,2=celaut.Client;out:1=celaut.Refund;auth:token+client
+service=celaut.Gateway
+service_id=Hash entries, each with its hash.type
+service_id.hash_types=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8,46b9dd2b0ba88d13233b3feb743eeb243fcd52ea62b81b82b50c27646ed5762f,a7ffc6f8bf1ed76651c14756a061d662f580ff4de43b49fa82d80a4b80f8434a,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+tunnel.end=end of the caller's stream half-closes the service connection
+tunnel.slot=decimal internal port as text in TunnelRequest.slot

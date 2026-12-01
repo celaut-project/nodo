@@ -1011,9 +1011,7 @@ def generate_client_or_pow_required(client_id: str = "", challenge: str = "",
 
     log.LOGGER(f'Proof of work required for a new client, difficulty {difficulty}.')
     return celaut_pb2.PoWRequired(
-        tags=POW_TAGS,
-        prose=POW_PROSE,
-        formal=POW_FORMAL,
+        descriptor=celaut_pb2.Descriptor(tags=POW_TAGS, prose=POW_PROSE, formal=POW_FORMAL),
         challenge=make_challenge(
             client_id=client_id, difficulty=difficulty, secret=secret
         ),

@@ -209,33 +209,15 @@ class SignatureSchemeComponent(NamedTuple):
 # because `formal` beside it names the same parameters without describing any of them:
 # the two are one declaration read at two levels of detail, and only `formal` is
 # compared.
+def _ed25519_component() -> SignatureSchemeComponent:
+    from src.utils import descriptor_file
+    import os
+    d = descriptor_file.read(os.path.join(descriptor_file.ROOT, "signatures/schemes/ed25519.descriptor"))
+    return SignatureSchemeComponent(tuple(d.tags), d.prose, d.formal)
+
+
 SIGNATURE_SCHEME_COMPONENTS: Final[Tuple[SignatureSchemeComponent, ...]] = (
-    SignatureSchemeComponent(
-        ("ed25519",),
-        "EdDSA over edwards25519, as specified in RFC 8032 (PureEdDSA, no context, no "
-        "pre-hash). Private key: 32 uniformly random bytes. Public key: the 32-byte "
-        "compressed encoding of the corresponding curve point, lowercase hex. "
-        "Signature: the 64 bytes R || S of RFC 8032 section 5.1.6, lowercase hex, "
-        "verified by the procedure in section 5.1.7. Message: the payload bytes, "
-        "signed as given -- the algorithm hashes internally, so nothing pre-hashes "
-        "them here.",
-        component_formal({
-            "algorithm": "eddsa",
-            "curve": "edwards25519",
-            "variant": "pure",
-            "context": "none",
-            "prehash": "none",
-            "message": "as-given",
-            "private_key_bytes": "32",
-            "public_key_bytes": "32",
-            "public_key_encoding": "hex-lowercase",
-            "signature_bytes": "64",
-            "signature_layout": "R||S",
-            "signature_encoding": "hex-lowercase",
-            "spec": "RFC8032",
-            "verification": "RFC8032-5.1.7",
-        }),
-    ),
+    _ed25519_component(),
 )
 
 # Comparing two schemes is a search for a one-to-one pairing between their components

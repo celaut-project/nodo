@@ -33,7 +33,7 @@ def _upsert_metadata_hash(metadata: celaut_pb2.Metadata, hash_id: bytes, hash_he
             return
 
     metadata.hashtag.hash.append(
-        celaut_pb2.Metadata.HashTag.Hash(
+        celaut_pb2.Hash(
             type=hash_id,
             value=hash_bytes,
         )

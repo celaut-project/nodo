@@ -44,7 +44,7 @@ def _discard_received(path: str) -> None:
         os.remove(path)
 
 
-def find_service_hash(_hash: celaut.Metadata.HashTag.Hash) \
+def find_service_hash(_hash: celaut.Hash) \
         -> Tuple[Optional[str], bool]:
     if CONFIGURED_HASH_ID == _hash.type:
         value = _hash.value.hex()
@@ -55,7 +55,7 @@ def find_service_hash(_hash: celaut.Metadata.HashTag.Hash) \
 
 
 class Hash:
-    def __init__(self, _hash: celaut.Metadata.HashTag.Hash):
+    def __init__(self, _hash: celaut.Hash):
         self.type = _hash.type
         self.value = _hash.value
 
@@ -65,8 +65,8 @@ class Hash:
     def __eq__(self, other):
         return (self.type, self.value) == (other.type, other.value)
 
-    def proto(self) -> celaut.Metadata.HashTag.Hash:
-        return celaut.Metadata.HashTag.Hash(
+    def proto(self) -> celaut.Hash:
+        return celaut.Hash(
             type=self.type,
             value=self.value
         )
@@ -141,7 +141,7 @@ class AbstractInputServiceIterable:
                         f"{start_ref.MAX_BYTES}.")
                 self.start_ref = r.ref
 
-            case celaut.Metadata.HashTag.Hash:
+            case celaut.Hash:
                 self.hashes.add(Hash(r))
                 if not self.service_hash:
                     self.service_hash, self.service_saved = find_service_hash(_hash=r)

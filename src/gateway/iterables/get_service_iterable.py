@@ -61,7 +61,7 @@ class GetServiceIterable:
                 if type(r) is celaut_pb2.Client:
                     client_id = r.client_id
                     client_seen = True
-                elif type(r) is celaut_pb2.Metadata.HashTag.Hash:
+                elif type(r) is celaut_pb2.Hash:
                     _hash, _ = find_service_hash(r)
                     if _hash:
                         service_hash = _hash

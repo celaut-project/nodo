@@ -349,7 +349,7 @@ def fetch_service_from_peers(wanted: str) -> bool:
     sending anything, or does not finish within ``GET_SERVICE_TIMEOUT``, is penalised
     too, and the next one asked.
     """
-    _hash = celaut_pb2.Metadata.HashTag.Hash(
+    _hash = celaut_pb2.Hash(
             type=CONFIGURED_HASH_ID,
             value=bytes.fromhex(wanted)
         )

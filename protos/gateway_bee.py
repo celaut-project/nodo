@@ -8,17 +8,16 @@ StartService_input_indices = {
     1: celaut_pb2.Client,
     2: celaut_pb2.RecursionGuard,
     3: celaut_pb2.Configuration,
-    4: celaut_pb2.Metadata.HashTag.Hash,
-    5: celaut_pb2.Metadata,
+    4: celaut_pb2.Hash,
     6: celaut_pb2.Service,
     7: celaut_pb2.StartReference,
 }
-StartService_input_message_mode = {1: True, 2: True, 3: True, 4: True, 5: True, 6: False, 7: True}  # False yield a Dir.
+StartService_input_message_mode = {1: True, 2: True, 3: True, 4: True, 6: False, 7: True}
 
-# GetService answers with the StartService envelope's 4/5/6 (see GATEWAY_RPCS), and
+# GetService answers with the StartService envelope's 4/6 (see GATEWAY_RPCS), and
 # bee-rpc wants a message mode for exactly the indices it parses: the Service, index 6,
 # is stored as a Dir.
-GetService_output_message_mode = {4: True, 5: True, 6: False}
+GetService_output_message_mode = {4: True, 6: False}
 
 # GenerateClient answers with one of two messages (issue #361), so both ends need the
 # same index for each: bee-rpc numbers a lone message 1 by itself, which would put a
@@ -31,7 +30,7 @@ GenerateClient_output_indices = {
 
 PackOutput_indices = {
     1: pack_pb2.PackOutputServiceId,
-    2: celaut_pb2.Metadata,
+    2: celaut_pb2.Hash,
     3: pack_pb2.Service,
     4: pack_pb2.PackOutputError
 }
@@ -44,13 +43,11 @@ PackOutput_indices = {
 # so what a method actually takes and returns is not in celaut.proto at all: it is
 # which message type bee-rpc carries at which head index, in each direction. Both ends
 # have to agree on it byte for byte, which makes it protocol -- and it is declared as
-# such in what every address announces (src/identity/transport_stack.py, the
-# celaut-gateway layer), built from the table below. The server (src/gateway) and the
-# client (src/utils/bee_client.py) read it from here too, so the three cannot drift.
+# such in the celaut-gateway layer (contract/descriptors/protocols/address/celaut-gateway.descriptor).
+# The server (src/gateway) and the client (src/utils/bee_client.py) read it from here too.
 #
 # ``auth`` is how the method identifies its caller:
-#   client             a Client at index 2 next to the payload at 1 (client_gate)
-#   client-in-message  a client_id inside the payload itself (Chat)
+#   client             a Client at index 2 next to the payload at 1
 #   token              a bearer token inside the payload (an instance token)
 #   token+client       an instance token in the payload and a Client at index 2. The
 #                      Client is read only when the instance's father is a client: then
@@ -58,9 +55,9 @@ PackOutput_indices = {
 #                      father -- an instance, a node -- leaves the token as the only
 #                      credential
 #   local-address      the caller's address must be a local instance of the node
-#                      (no RPC uses it alone now; ModifyServiceSystemResources falls back
-#                      to it when the payload has no token)
 #   none               nobody is identified (GenerateClient, which mints the Client)
+#
+# A message that a node signs travels as a Signed.
 # ---------------------------------------------------------------------------------
 
 class GatewayRpc(NamedTuple):
@@ -69,7 +66,7 @@ class GatewayRpc(NamedTuple):
     auth: str
 
 
-AUTH_KINDS: Final = ("client", "client-in-message", "token", "token+client", "local-address", "none")
+AUTH_KINDS: Final = ("client", "token", "token+client", "local-address", "none")
 
 GATEWAY_RPCS: Final[Dict[str, GatewayRpc]] = {
     "StartService": GatewayRpc(
@@ -84,27 +81,27 @@ GATEWAY_RPCS: Final[Dict[str, GatewayRpc]] = {
     ),
     "ModifyDeposit": GatewayRpc(
         input={1: celaut_pb2.ModifyDepositInput, 2: celaut_pb2.Client},
-        output={1: celaut_pb2.ModifyDepositOutput},
+        output={1: celaut_pb2.Ack},
         auth="token+client",
     ),
     "GetPeerInfo": GatewayRpc(
         input={1: celaut_pb2.Client},
-        output={1: celaut_pb2.Peer},
+        output={1: celaut_pb2.Signed},
         auth="client",
     ),
     "ListPeers": GatewayRpc(
         input={1: celaut_pb2.Client},
-        output={1: celaut_pb2.Peer},
+        output={1: celaut_pb2.Signed},
         auth="client",
     ),
     "GetReputationProofs": GatewayRpc(
         input={1: celaut_pb2.Client},
-        output={1: celaut_pb2.ReputationProof},
+        output={1: celaut_pb2.Signed},
         auth="client",
     ),
     "PushReputationProof": GatewayRpc(
-        input={1: celaut_pb2.ReputationProof, 2: celaut_pb2.Client},
-        output={1: celaut_pb2.ReputationProofAck},
+        input={1: celaut_pb2.Signed, 2: celaut_pb2.Client},
+        output={1: celaut_pb2.Ack},
         auth="client",
     ),
     "ResolveNetwork": GatewayRpc(
@@ -118,8 +115,8 @@ GATEWAY_RPCS: Final[Dict[str, GatewayRpc]] = {
         auth="client",
     ),
     "IntroducePeer": GatewayRpc(
-        input={1: celaut_pb2.Peer, 2: celaut_pb2.Client},
-        output={1: celaut_pb2.RecursionGuard},
+        input={1: celaut_pb2.Signed, 2: celaut_pb2.Client},
+        output={1: celaut_pb2.Ack},
         auth="client",
     ),
     "GenerateClient": GatewayRpc(
@@ -128,8 +125,8 @@ GATEWAY_RPCS: Final[Dict[str, GatewayRpc]] = {
         auth="none",
     ),
     "AssociateClient": GatewayRpc(
-        input={1: celaut_pb2.Client},
-        output={1: celaut_pb2.AssociateClientOutput},
+        input={1: celaut_pb2.Signed},
+        output={1: celaut_pb2.Ack},
         auth="client",
     ),
     "GenerateDepositToken": GatewayRpc(
@@ -144,71 +141,49 @@ GATEWAY_RPCS: Final[Dict[str, GatewayRpc]] = {
     ),
     "ModifyServiceSystemResources": GatewayRpc(
         input={1: celaut_pb2.ModifyServiceSystemResourcesInput, 2: celaut_pb2.Client},
-        output={1: celaut_pb2.ModifyServiceSystemResourcesOutput},
+        output={1: celaut_pb2.InstanceState},
         auth="token+client",
     ),
     "GetServiceEstimatedCost": GatewayRpc(
         input=StartService_input_indices,
-        output={1: celaut_pb2.EstimatedCost},
+        output={1: celaut_pb2.Signed},
         auth="client",
     ),
     "GetResourceAvailability": GatewayRpc(
-        input={1: celaut_pb2.ResourceAvailabilityRequest, 2: celaut_pb2.Client},
+        input={1: celaut_pb2.Service.Container, 2: celaut_pb2.Client},
         output={1: celaut_pb2.ResourceAvailability},
         auth="client",
     ),
     "GetService": GatewayRpc(
-        input={1: celaut_pb2.Metadata.HashTag.Hash, 2: celaut_pb2.Client},
-        # The StartService envelope's own indices, so what GetService returns can be
-        # handed to StartService unchanged.
+        input={1: celaut_pb2.Hash, 2: celaut_pb2.Client},
         output={
-            4: celaut_pb2.Metadata.HashTag.Hash,
-            5: celaut_pb2.Metadata,
+            4: celaut_pb2.Hash,
             6: celaut_pb2.Service,
         },
         auth="client",
     ),
     "GetMetrics": GatewayRpc(
         input={1: celaut_pb2.TokenMessage},
-        output={1: celaut_pb2.Metrics},
+        output={1: celaut_pb2.InstanceState},
         auth="token",
     ),
     "GetClientMetrics": GatewayRpc(
         input={1: celaut_pb2.Client},
-        output={1: celaut_pb2.Metrics},
+        output={1: celaut_pb2.Amount},
         auth="client",
     ),
     "GetBalanceStatement": GatewayRpc(
         input={1: celaut_pb2.BalanceStatementRequest, 2: celaut_pb2.Client},
-        output={1: celaut_pb2.BalanceStatement},
+        output={1: celaut_pb2.Signed},
         auth="client",
     ),
     "ServiceTunnel": GatewayRpc(
-        # Index 2 in place of index 1 for a tunnel to a descendant (#631). An older node
-        # refuses an index that it does not know, so it never opens the wrong instance.
-        # Index 3 is an `Instance.Uri` for a tunnel with no token (#669), to a slot that
-        # declares `tunnel_auth=address`.
-        input={1: celaut_pb2.TokenMessage, 2: celaut_pb2.DescendantTunnel,
-               3: celaut_pb2.Instance.Uri, 0: bytes},
-        # Index 2 only for a caller that set TokenMessage.receipts (#419): an older
-        # client refuses an index it does not know, so the node never sends it unasked.
-        output={0: bytes, 2: celaut_pb2.ExecutionReceipt},
+        # Index 1 is TunnelRequest (token, optional instance_ref, slot). Index 3 is a
+        # Uri for a tunnel with no token, to a slot that declares tunnel_auth=address.
+        input={1: celaut_pb2.TunnelRequest, 3: celaut_pb2.Uri, 0: bytes},
+        # Index 2 only for a caller that set TunnelRequest.receipts: Signed TunnelCheckpoint.
+        output={0: bytes, 2: celaut_pb2.Signed},
         auth="token",
-    ),
-    "Observe": GatewayRpc(
-        input={1: celaut_pb2.ObserveRequest},
-        output={1: celaut_pb2.ObserveEvent},
-        auth="token",
-    ),
-    "Chat": GatewayRpc(
-        input={1: celaut_pb2.ChatMessage},
-        output={1: celaut_pb2.ChatAck},
-        auth="client-in-message",
-    ),
-    "GetChatThread": GatewayRpc(
-        input={1: celaut_pb2.ChatThreadRequest, 2: celaut_pb2.Client},
-        output={1: celaut_pb2.ChatThread},
-        auth="client",
     ),
 }
 

@@ -20,6 +20,7 @@ import hashlib
 from typing import Iterable, Optional, Tuple
 
 from protos import celaut_pb2
+from protos import chat_pb2
 from src.identity.node_identity import chat_entry_payload, verify_peer_payload
 
 _CLIENT_REF_PREFIX = "celaut-chat-client:"
@@ -65,7 +66,7 @@ def service_part(service: Optional[celaut_pb2.Metadata]) -> str:
     return f"{hashes}~{tags}"
 
 
-def entry_hash(client_ref_: str, entry: celaut_pb2.ChatEntry) -> str:
+def entry_hash(client_ref_: str, entry: chat_pb2.ChatEntry) -> str:
     """Blake2b-256 hex of the canonical text of every field of the entry but the signature.
 
     The text is ``celaut-chat-entry:`` and the parts, joined by ``|``: the ``client_ref``
@@ -82,14 +83,14 @@ def entry_hash(client_ref_: str, entry: celaut_pb2.ChatEntry) -> str:
     )))
 
 
-def verify_entry(entry: celaut_pb2.ChatEntry, client_ref_: str, peer_id: str) -> bool:
+def verify_entry(entry: chat_pb2.ChatEntry, client_ref_: str, peer_id: str) -> bool:
     """Whether ``peer_id`` signed exactly this entry, for the client of ``client_ref_``."""
     return verify_peer_payload(
         peer_id, chat_entry_payload(peer_id, entry_hash(client_ref_, entry)), entry.signature,
     )
 
 
-def verify_chain(entries: Iterable[celaut_pb2.ChatEntry], client_ref_: str,
+def verify_chain(entries: Iterable[chat_pb2.ChatEntry], client_ref_: str,
                  peer_id: str) -> Tuple[bool, bool, str]:
     """Check the entries of one conversation, in order of sequence.
 
@@ -101,7 +102,7 @@ def verify_chain(entries: Iterable[celaut_pb2.ChatEntry], client_ref_: str,
     cannot be checked: the entries are still signed. ``reason`` says what is wrong when
     ``valid`` is false.
     """
-    previous: Optional[celaut_pb2.ChatEntry] = None
+    previous: Optional[chat_pb2.ChatEntry] = None
     previous_hash = ""
     from_start = False
     for entry in entries:

@@ -184,6 +184,22 @@ def bibliography(formals: Iterable[bytes], root: str = ROOT) -> List[Tuple[str, 
     return sorted(((fid, rel) for rel, fid in found.items()), key=lambda e: contents[e[1]])
 
 
+def as_message(d: DescriptorFile):
+    """The file as a ``celaut.Descriptor``."""
+    from protos import celaut_pb2
+    return celaut_pb2.Descriptor(tags=list(d.tags), prose=d.prose, formal=d.formal)
+
+
+def load_message(rel: str, root: str = ROOT):
+    """The descriptor file ``rel`` (relative to ``root``) as a ``celaut.Descriptor``."""
+    return as_message(read(os.path.join(root, rel)))
+
+
+def bibliography_messages(formals: Iterable[bytes], root: str = ROOT):
+    """``bibliography`` as ``celaut.Descriptor`` messages, in the same order."""
+    return [load_message(rel, root) for _fid, rel in bibliography(formals, root)]
+
+
 def formal_value(formal: bytes, key: str) -> str:
     """The value of the line ``key=value`` of a formal of ``key=value`` lines.
 

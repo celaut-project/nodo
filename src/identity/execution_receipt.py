@@ -389,7 +389,7 @@ def node_execution_name(token: str) -> Optional[str]:
 
 def start_receipt(
         token: str,
-        service_id: celaut_pb2.Metadata.HashTag.Hash,
+        service_id: celaut_pb2.Hash,
         envs: Mapping[str, bytes],
         initial_mu: int,
         *,

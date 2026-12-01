@@ -227,7 +227,7 @@ def launch_local(service_id: str):
         yield celaut_pb2.Client(client_id=get_execute_client(amount_mu=DEV_CLIENT_FUNDING_MU))
         yield celaut_pb2.RecursionGuard(token=token)
         yield celaut_pb2.Configuration()
-        yield celaut_pb2.Metadata.HashTag.Hash(
+        yield celaut_pb2.Hash(
             type=get_configured_hash_id(_env_manager), value=bytes.fromhex(resolved)
         )
 

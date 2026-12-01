@@ -53,6 +53,7 @@ import time
 from typing import List, Optional, Tuple
 
 from protos import celaut_pb2
+from protos import chat_pb2
 from src.database.sql_connection import SQLConnection
 from src.identity import chat_signature, node_identity
 from src.identity.grpc_transport import peer_channel
@@ -210,7 +211,7 @@ def _seal(client_id: str, number: int, from_operator: bool, body: str,
     client_ref = chat_signature.client_ref(client_id)
 
     def seal(sequence: int, ts: int, previous_hash: Optional[str]):
-        entry = celaut_pb2.ChatEntry(
+        entry = chat_pb2.ChatEntry(
             sequence=sequence, conversation_id=number, ts=ts, from_operator=from_operator,
             body=body,
             prev_hash=previous_hash or chat_signature.genesis_hash(client_ref, number),
@@ -226,9 +227,9 @@ def _seal(client_id: str, number: int, from_operator: bool, body: str,
     return seal
 
 
-def _to_entry(row: dict) -> celaut_pb2.ChatEntry:
+def _to_entry(row: dict) -> chat_pb2.ChatEntry:
     """A ChatEntry from a row of ``get_chat_messages_after``."""
-    entry = celaut_pb2.ChatEntry(
+    entry = chat_pb2.ChatEntry(
         sequence=row["sequence"], conversation_id=row["conversation"], ts=row["ts"],
         from_operator=row["from_operator"], body=row["body"], prev_hash=row["prev_hash"],
         signature=row["signature"],
@@ -238,7 +239,7 @@ def _to_entry(row: dict) -> celaut_pb2.ChatEntry:
     return entry
 
 
-def receive_chat_message(message: celaut_pb2.ChatMessage) -> celaut_pb2.ChatEntry:
+def receive_chat_message(message: chat_pb2.ChatMessage) -> chat_pb2.ChatEntry:
     """Verify and store an incoming Chat message. Return the entry that was stored, signed.
 
     Raises :class:`ChatError` when ``client_id`` is not a client of this node, the
@@ -283,7 +284,7 @@ def receive_chat_message(message: celaut_pb2.ChatMessage) -> celaut_pb2.ChatEntr
     return _to_entry(stored)
 
 
-def get_client_thread(client_id: str, after_sequence: int = 0) -> celaut_pb2.ChatThread:
+def get_client_thread(client_id: str, after_sequence: int = 0) -> chat_pb2.ChatThread:
     """The ChatThread of ``client_id`` for ``GetChatThread``.
 
     The messages with a sequence over ``after_sequence``, in order, of all the
@@ -293,7 +294,7 @@ def get_client_thread(client_id: str, after_sequence: int = 0) -> celaut_pb2.Cha
     is the last sequence of the client whatever the cut, 0 if it has no message. Each
     entry carries the signature of this node.
     """
-    thread = celaut_pb2.ChatThread(latest=sc.get_chat_latest(client_id=client_id))
+    thread = chat_pb2.ChatThread(latest=sc.get_chat_latest(client_id=client_id))
     for row in sc.get_chat_messages_after(
         client_id=client_id, after_sequence=after_sequence,
         limit=MAX_THREAD_ENTRIES_PER_ANSWER,
@@ -346,7 +347,7 @@ def _client_id_on(peer_id: str) -> str:
 
 
 def _send_to_peer(peer_id: str, client_id: str, conversation_id: int, body: str,
-                  service: Optional[str] = None, topic: str = "") -> celaut_pb2.ChatEntry:
+                  service: Optional[str] = None, topic: str = "") -> chat_pb2.ChatEntry:
     """Send one message to ``peer_id`` in a conversation of ``client_id``.
 
     Returns the entry that the peer stored: its receipt. The signature of the receipt is
@@ -361,7 +362,7 @@ def _send_to_peer(peer_id: str, client_id: str, conversation_id: int, body: str,
     _validated_body(wire_body)
     topic = _validated_topic(topic)
 
-    chat_message = celaut_pb2.ChatMessage(
+    chat_message = chat_pb2.ChatMessage(
         client_id=client_id, conversation_id=int(conversation_id), body=wire_body,
     )
     if topic and not conversation_id:
@@ -417,7 +418,7 @@ def _sync_after_send(client_id: str, peer_id: str) -> None:
         log.LOGGER(f"Chat sync with peer {peer_id} failed after a send: {e}")
 
 
-def _copy_entry(client_id: str, peer_id: str, entry: celaut_pb2.ChatEntry) -> bool:
+def _copy_entry(client_id: str, peer_id: str, entry: chat_pb2.ChatEntry) -> bool:
     """Check one entry that a peer gave, and copy it to the mirror. Return whether it was copied.
 
     The entry is stored exactly as the peer signed it. It is refused, with a line in the
@@ -640,7 +641,7 @@ def verify_document(document: dict) -> dict:
         node, client_ref, number = document["node"], document["client_ref"], document["conversation_id"]
         entries = []
         for item in document["entries"]:
-            entry = celaut_pb2.ChatEntry(
+            entry = chat_pb2.ChatEntry(
                 sequence=item["sequence"], conversation_id=item["conversation_id"],
                 ts=item["ts"], from_operator=bool(item["from_operator"]), body=item["body"],
                 prev_hash=item["prev_hash"], signature=item["signature"],

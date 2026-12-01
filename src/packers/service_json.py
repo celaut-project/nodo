@@ -40,7 +40,7 @@ def _parse_hex(value: Any, path: str) -> bytes:
         ) from exc
 
 
-def _parse_hash(value: Any, path: str) -> celaut.Metadata.HashTag.Hash:
+def _parse_hash(value: Any, path: str) -> celaut.Hash:
     if isinstance(value, str):
         hash_type = "sha3_256"
         hash_value = value
@@ -56,7 +56,7 @@ def _parse_hash(value: Any, path: str) -> celaut.Metadata.HashTag.Hash:
     except ValueError as exc:
         raise ValueError(f"service.json {path}.type: {exc}") from exc
 
-    return celaut.Metadata.HashTag.Hash(
+    return celaut.Hash(
         type=hash_spec.id_bytes,
         value=_parse_hex(hash_value, _path(path, "value")),
     )
