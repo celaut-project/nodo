@@ -248,7 +248,7 @@ message Service {
                 }
                 // The name of the file, the link or the directory.
                 string name = 1;
-                oneof item {  // TODO ¿Se permiten oneofs?
+                oneof item {
                     // The content of a file, or a buffer.Block that points to the
                     // content. Empty for a device file.
                     bytes file = 2;
