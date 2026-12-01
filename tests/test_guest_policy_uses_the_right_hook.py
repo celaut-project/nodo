@@ -60,7 +60,7 @@ def _instance(ip, port=9053):
             )]
         ),
         uri_slot=[celaut.Instance.Uri_Slot(
-            internal_port=1, uri=[celaut.Instance.Uri(ip=ip, port=port)]
+            internal_port=1, uri=[celaut.Uri(ip=ip, port=port)]
         )],
     )
 

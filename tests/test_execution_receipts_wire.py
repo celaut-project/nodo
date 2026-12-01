@@ -93,7 +93,7 @@ def _instance(port):
         api=celaut_pb2.Service.Api(slot=[celaut_pb2.Service.Api.Slot(
             port=port, transport=celaut_pb2.Service.Api.Protocol(tags=["tcp"]))]),
         uri_slot=[celaut_pb2.Instance.Uri_Slot(
-            internal_port=port, uri=[celaut_pb2.Instance.Uri(ip="127.0.0.1", port=port)])],
+            internal_port=port, uri=[celaut_pb2.Uri(ip="127.0.0.1", port=port)])],
     ).SerializeToString()
 
 

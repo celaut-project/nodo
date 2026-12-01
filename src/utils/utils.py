@@ -43,7 +43,7 @@ def read_file(filename) -> bytes:
     return b''.join([b for b in generator(file=filename)])
 
 
-def get_grpc_uri(instance: celaut.Instance) -> celaut.Instance.Uri:
+def get_grpc_uri(instance: celaut.Instance) -> celaut.Uri:
     for slot in instance.api.slot:
         # if 'grpc' in slot.transport_protocol and 'http2' in slot.transport_protocol: # TODO
         # If the protobuf lib. supported map for this message it could be O(n).

@@ -2661,7 +2661,7 @@ class SQLConnection(metaclass=Singleton):
         ).fetchone()
         return bytes(row[0]) if row and row[0] else None
 
-    def add_peer_uri(self, uri: celaut_pb2.Peer.Uri, peer_id: str, transport: str):
+    def add_peer_uri(self, uri: celaut_pb2.Uri, peer_id: str, transport: str):
         """
         Adds or merges one of a peer's addresses into the database.
 
@@ -2672,16 +2672,17 @@ class SQLConnection(metaclass=Singleton):
         instead of losing every one but the last it happened to advertise (issue #236).
 
         Args:
-            uri (celaut_pb2.Peer.Uri): The address to add.
+            uri (celaut_pb2.Uri): The address to add.
             peer_id (str): The ID of the peer that announced it.
             transport (str): Host-supported transport this address speaks ("tcp"/"udp"),
-                resolved from ``uri.transport`` by the caller.
+                resolved from the root of ``uri.layers`` by the caller.
         """
         # Single atomic upsert against idx_uri_peer_ip_port. A SELECT-then-INSERT would
         # race: _execute commits per statement, so the lock is released in between and
         # two concurrent IntroducePeer threads would both insert.
-        protocol_stack = celaut_pb2.Peer.Uri()
-        protocol_stack.protocol_stack.extend(uri.protocol_stack)
+        # The column keeps its name: it holds a Uri with only the tree of layers.
+        protocol_stack = celaut_pb2.Uri()
+        protocol_stack.layers.extend(uri.layers)
         self._execute(
             "INSERT INTO uri (peer_id, ip, port, expiry_unix_timestamp, transport, protocol_stack) "
             "VALUES (?, ?, ?, ?, ?, ?) "
@@ -2993,14 +2994,14 @@ class SQLConnection(metaclass=Singleton):
         ).fetchone()
         return int(row[0]) if row and row[0] is not None else None
 
-    def uri_exists(self, uri: str|celaut_pb2.Instance.Uri) -> bool:
+    def uri_exists(self, uri: str|celaut_pb2.Uri) -> bool:
         """
         Checks if a URI (ip:port) exists in the database.
 
         Args:
-            uri (str | celaut_pb2.Instance.Uri): 
+            uri (str | celaut_pb2.Uri): 
                 The URI to check. It can be a string in the format 'ip:port' 
-                or an instance of `celaut_pb2.Instance.Uri` with `ip` and `port` attributes.
+                or an instance of `celaut_pb2.Uri` with `ip` and `port` attributes.
 
         Returns:
             bool: True if the URI exists, False otherwise.
@@ -3027,7 +3028,7 @@ class SQLConnection(metaclass=Singleton):
             logger.LOGGER(f'Invalid URI format: {uri}. Expected format is "ip:port".')
             return False
 
-    def claim_uri(self, uri: str | celaut_pb2.Instance.Uri, peer_id: str) -> List[str]:
+    def claim_uri(self, uri: str | celaut_pb2.Uri, peer_id: str) -> List[str]:
         """Take ``uri`` (ip:port) away from every peer other than ``peer_id``.
 
         An address reaches exactly one node, so two peers holding it means one of them
@@ -4542,7 +4543,7 @@ class SQLConnection(metaclass=Singleton):
 
     def record_descendant_tunnel(self, peer_id: str, instance_ref: str, ok: bool,
                                  ts: Optional[int] = None) -> None:
-        """Write the result of a ``DescendantTunnel`` hop to ``peer_id`` (#631).
+        """Write the result of a descendant ``TunnelRequest`` hop to ``peer_id`` (#631).
 
         ``ok`` True: the peer relayed bytes of the descendant (``last_ok_ts``). ``ok``
         False: the hop failed and the descendant was not available. ``failed_at`` is the
@@ -4562,7 +4563,7 @@ class SQLConnection(metaclass=Singleton):
 
     def descendant_tunnel_failure(self, peer_id: str, instance_ref: str
                                   ) -> Optional[Tuple[int, int]]:
-        """The first and the last failed ``DescendantTunnel`` hop to ``peer_id`` for
+        """The first and the last failed descendant ``TunnelRequest`` hop to ``peer_id`` for
         ``instance_ref`` after the last hop that worked: ``(failed_at,
         last_failed_at)``. None when there is no such failure."""
         row = self._execute(
@@ -4600,7 +4601,7 @@ class SQLConnection(metaclass=Singleton):
 
     def record_descendant_receipt(self, peer_id: str, instance_ref: str, receipt: bytes,
                                   ts: Optional[int] = None) -> None:
-        """Keep the last receipt that ``peer_id`` signed for a ``DescendantTunnel`` hop
+        """Keep the last receipt that ``peer_id`` signed for a descendant ``TunnelRequest`` hop
         of this node to the descendant (#631). A receipt names the execution by a hash:
         it holds no token."""
         self._upsert_descendant(peer_id, instance_ref, {

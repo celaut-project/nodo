@@ -247,13 +247,13 @@ class Gateway(celaut_pb2_grpc.Gateway):
         # (issue #427).
         peer_id = add_peer_instance(peer=peer, learned_via_gossip=True)
 
-        # Answer with the id the peer was stored under, or REFUSED when it was not.
-        # Refusal is a normal outcome now that an unverifiable announcement is turned
-        # down (issue #236) -- it used to be impossible, since the uuid4 fallback always
-        # succeeded, which is why "OK" was unconditional. A blanket "OK" would now tell a
-        # node self-announcing through connect's SELF_ANNOUNCE_TO_CONNECTING_PEERS that it
-        # is registered here while nothing was stored.
-        yield from BeeClient.respond(celaut_pb2.RecursionGuard(token=peer_id or "REFUSED"))  # Recursion guard shouldn't be used here, another message should be used. TODO
+        # An Ack: accepted is true if this node knows the caller now. Refusal is a normal
+        # outcome: an announcement that is not a Signed Peer that verifies is turned
+        # down (issue #236), and a node that self-announces must not read it as stored.
+        yield from BeeClient.respond(celaut_pb2.Ack(
+            accepted=bool(peer_id),
+            reason="" if peer_id else "the announcement is not a Signed Peer that verifies",
+        ))
 
     def GenerateClient(self, request_iterator, context, **kwargs):
         # The DoS protection this used to only have a TODO for (issue #361): the first
@@ -544,7 +544,7 @@ class Gateway(celaut_pb2_grpc.Gateway):
     def ServiceTunnel(self, request_iterator, context, **kwargs):
         try:
             # The stream carries three message types: the leading handshake, a
-            # TokenMessage (index 1), a DescendantTunnel (index 2, #631) or a Uri (index 3,
+            # TokenMessage (index 1), a descendant TunnelRequest (index 2, #631) or a Uri (index 3,
             # #669), and the raw
             # payload (index 0). All are parsed in memory — `partitions_message_mode=False`
             # would spill every payload chunk to a temporary file, which no byte pipe

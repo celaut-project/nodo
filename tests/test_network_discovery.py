@@ -98,7 +98,7 @@ def _instance(*addresses, tags=None):
         api=celaut.Service.Api(slot=slot),
         uri_slot=[celaut.Instance.Uri_Slot(
             internal_port=1,
-            uri=[celaut.Instance.Uri(ip=ip, port=port) for ip, port in addresses],
+            uri=[celaut.Uri(ip=ip, port=port) for ip, port in addresses],
         )],
     )
 

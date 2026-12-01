@@ -323,7 +323,7 @@ class ResolveNetworkWithLocalMembersTests(unittest.TestCase):
         with patch.object(nets, "sc", registry), patch.object(
             nets, "load_service_from_disk", registry.load_service_from_disk
         ), patch.object(
-            nets, "resolve_domain", return_value=[celaut.Instance.Uri(ip="198.51.100.1", port=443)]
+            nets, "resolve_domain", return_value=[celaut.Uri(ip="198.51.100.1", port=443)]
         ):
             peers = nets.resolve_network(_network(("db.example.test",), [PG]))
         self.assertEqual(

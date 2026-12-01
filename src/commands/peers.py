@@ -59,18 +59,19 @@ def _peer_records(connection, peer_id=None):
         protocol_stack = []
         advertisement_error = None
         if advertisement:
-            announced = celaut.Peer()
-            try:
-                announced.ParseFromString(advertisement)
-            except Exception as e:
-                advertisement_error = str(e)
+            from src.utils.peer_gossip import peer_of_advertisement
+            announced = peer_of_advertisement(advertisement)
+            if announced is None:
+                advertisement_error = "it is not a Signed Peer"
                 announced = celaut.Peer()
             # The stack is per-address now, so show the union across the peer's
             # addresses rather than a single gateway slot's.
+            from src.identity.transport_stack import layer_paths
             protocol_stack = sorted({
                 protocol.tags[0]
                 for uri in announced.uri
-                for protocol in uri.protocol_stack
+                for path in layer_paths(uri.layers)
+                for protocol in path
                 if protocol.tags
             })
             # Rates the peer advertised. Absent for peers running a version from

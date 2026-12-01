@@ -227,7 +227,7 @@ class ExecuteHostExposureNoteTests(unittest.TestCase):
         return celaut.ServiceInstance(
             token=VM_ID,
             instance=celaut.Instance(
-                uri_slot=[celaut.Instance.Uri_Slot(internal_port=5000, uri=[celaut.Instance.Uri(ip=ip, port=port)])]
+                uri_slot=[celaut.Instance.Uri_Slot(internal_port=5000, uri=[celaut.Uri(ip=ip, port=port)])]
             ),
         )
 

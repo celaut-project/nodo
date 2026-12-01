@@ -43,7 +43,7 @@ from typing import Dict, Optional
 
 from src.utils.config import ConfigManager
 from src.utils.logger import LOGGER
-from src.utils.peer_gossip import gossip_limit, relayable_peer
+from src.utils.peer_gossip import signer_of, gossip_limit, relayable_peer
 
 DEFAULT_MAX_PEERS = 10
 DEFAULT_TIMEOUT_SECONDS = 60
@@ -109,9 +109,9 @@ def acceptable_claim(peer, own_key: str) -> bool:
     Intact and with an address that has not expired (``relayable_peer``), not this node,
     and every address global (see :func:`acceptable_address`).
     """
-    if not relayable_peer(peer, getattr(peer, "public_key", "")):
+    if not relayable_peer(peer, signer_of(peer)):
         return False
-    if peer.public_key.lower() == own_key:
+    if signer_of(peer).lower() == own_key:
         return False
     return all(acceptable_address(uri.ip) for uri in peer.uri)
 
@@ -232,7 +232,7 @@ def discover_peers_from_ledgers(
                 try:
                     if not acceptable_claim(peer, own_key):
                         result.refused += 1
-                        LOGGER(f"[ledger-discovery] refused {peer.public_key} from {ledger}: "
+                        LOGGER(f"[ledger-discovery] refused {signer_of(peer)} from {ledger}: "
                                "not intact, expired, this node, or an address that is not global.")
                         continue
                     peer_id, inserted = register_peer_instance(
@@ -240,7 +240,7 @@ def discover_peers_from_ledgers(
                     )
                 except Exception as e:
                     peer_id, inserted = None, False
-                    LOGGER(f"[ledger-discovery] could not register {peer.public_key}: {e}")
+                    LOGGER(f"[ledger-discovery] could not register {signer_of(peer)}: {e}")
                 if not peer_id:
                     result.refused += 1
                     continue

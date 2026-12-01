@@ -50,11 +50,11 @@ def declared_protocol(peer_id: str, ledger_tag: str, contract_hash: str,
     from src.utils.payment_protocol import protocol_hash
 
     try:
-        blob = (connection or SQLConnection()).get_peer_advertisement(peer_id)
-        if not blob:
+        from src.utils.peer_gossip import peer_of_advertisement
+
+        peer = peer_of_advertisement((connection or SQLConnection()).get_peer_advertisement(peer_id))
+        if peer is None:
             return None
-        peer = celaut_pb2.Peer()
-        peer.ParseFromString(blob)
         for rate in peer.payment_contracts:
             contract = rate.contract
             tags = list(contract.ledger.tags)

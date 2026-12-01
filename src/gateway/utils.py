@@ -1,4 +1,5 @@
 from __future__ import annotations
+import hashlib
 import ipaddress
 import os
 import shutil
@@ -83,8 +84,8 @@ def _local_payment_contracts() -> list:
         return list(local_payment_methods())
 
 
-def _uri_for_network(network: str) -> celaut.Instance.Uri:
-    uri = celaut.Instance.Uri()
+def _uri_for_network(network: str) -> celaut.Uri:
+    uri = celaut.Uri()
     if network == "localhost":
         uri.ip = "127.0.0.1"
         log.LOGGER('Using localhost IP: 127.0.0.1')
@@ -167,7 +168,7 @@ def _is_guest_network(interface: str, ip: str) -> bool:
         return False
 
 
-def _uris_for_all_interfaces() -> List[celaut.Instance.Uri]:
+def _uris_for_all_interfaces() -> List[celaut.Uri]:
     """Every address this node is reachable at, not just one caller's subnet.
 
     Before issue #236, GetPeerInfo picked the single interface matching whoever
@@ -199,18 +200,18 @@ def _uris_for_all_interfaces() -> List[celaut.Instance.Uri]:
             log.LOGGER('Hidden mode: the onion service is not up yet; announcing no address.')
         return onion
 
-    uris: List[celaut.Instance.Uri] = []
+    uris: List[celaut.Uri] = []
     seen_ips = set()
 
     public_host = _public_host()
     if public_host:
         seen_ips.add(public_host)
         public_port = _public_port(_gateway_port())
-        uris.append(celaut.Instance.Uri(ip=public_host, port=public_port))
+        uris.append(celaut.Uri(ip=public_host, port=public_port))
         log.LOGGER(f'Announcing public host {public_host}:{public_port}')
 
     announce_private = bool(env_manager.get("network.ANNOUNCE_PRIVATE_ADDRESSES", False))
-    private: List[celaut.Instance.Uri] = []
+    private: List[celaut.Uri] = []
     for interface in ni.interfaces():
         if is_virtual_interface(interface):
             continue
@@ -222,9 +223,9 @@ def _uris_for_all_interfaces() -> List[celaut.Instance.Uri]:
             continue
         seen_ips.add(ip)
         if _is_globally_routable(ip):
-            uris.append(celaut.Instance.Uri(ip=ip, port=_gateway_port()))
+            uris.append(celaut.Uri(ip=ip, port=_gateway_port()))
         else:
-            private.append(celaut.Instance.Uri(ip=ip, port=_gateway_port()))
+            private.append(celaut.Uri(ip=ip, port=_gateway_port()))
 
     if announce_private:
         uris.extend(private)
@@ -245,7 +246,7 @@ def _uris_for_all_interfaces() -> List[celaut.Instance.Uri]:
     return uris
 
 
-def _onion_uris() -> List[celaut.Instance.Uri]:
+def _onion_uris() -> List[celaut.Uri]:
     """This node's onion address, once Tor is up and hosts the gateway there.
 
     Not before: an address announced while the service is down is one every peer
@@ -258,7 +259,7 @@ def _onion_uris() -> List[celaut.Instance.Uri]:
     host, port = registry.TOR.onion_host(), registry.TOR.onion_port()
     if not announce_onion() or not host or not port or not registry.TOR.available():
         return []
-    return [celaut.Instance.Uri(ip=host, port=port)]
+    return [celaut.Uri(ip=host, port=port)]
 
 
 # The last announcement this node signed, and the content it was signed over. A
@@ -305,26 +306,26 @@ def _signed_peer_ttl() -> float:
     return min(_SIGNED_PEER_TTL_S, validity * _SIGNED_PEER_TTL_FRACTION)
 
 
-def _cached_announcement(digest: str) -> Optional[celaut_pb2.Peer]:
-    """The stored announcement when it still describes ``digest``, else None.
+def _content_digest(peer: celaut_pb2.Peer) -> str:
+    """A digest of what ``peer`` announces, without its ``ts`` and the expiry of its uris.
 
-    Keyed on the content digest, which already covers every field that distinguishes
-    one announcement from another -- addresses, rates, payment contracts, proofs, the
-    declared scheme and each address's protocol stack. So a new address or a new proof
-    invalidates this, with nothing to remember to add here.
+    A key of the local cache only: never sent and never compared by another node. The
+    signature covers the exact bytes of the ``Signed.Body`` (REASON 6.2), so there is no
+    canonical digest of a Peer in the contract.
+    """
+    copy = celaut_pb2.Peer()
+    copy.CopyFrom(peer)
+    copy.ClearField("ts")
+    for uri in copy.uri:
+        uri.ClearField("expiry_unix_timestamp")
+    return hashlib.sha256(copy.SerializeToString(deterministic=True)).hexdigest()
 
-    That coverage is what makes answering a hit with ``CopyFrom`` safe, and it is
-    checked rather than assumed: ``canonical_peer_content_digest`` is built field by
-    field (protobuf's serialization is not canonical), so a field added to ``Peer``
-    and not wired into it would be a field whose fresh value this discards for the
-    cache's lifetime. ``tests/test_peer_content_digest_covers_every_field.py`` fails
-    on any such field until it is either covered or declared excluded (issue #330).
 
-    The caller holds ``_SIGNED_PEER_LOCK`` across this and the signing that may follow.
-    Guarding only the dictionary would leave the check and the signature separable, and
-    gRPC serves GetPeerInfo on several threads: four callers arriving together would
-    each find it empty and each pay for a signature, which is the cost this exists to
-    avoid.
+def _cached_announcement(digest: str) -> Optional[celaut_pb2.Signed]:
+    """The stored ``Signed`` announcement when it still describes ``digest``, else None.
+
+    The caller holds ``_SIGNED_PEER_LOCK`` across this and the signing that may follow,
+    so callers that arrive together pay for one signature.
     """
     entry = _signed_peers.get(digest)
     if entry is None:
@@ -333,148 +334,72 @@ def _cached_announcement(digest: str) -> Optional[celaut_pb2.Peer]:
     if time.monotonic() - signed_at > _signed_peer_ttl():
         del _signed_peers[digest]
         return None
-    restored = celaut_pb2.Peer()
-    restored.ParseFromString(blob)
-    return restored
+    return celaut_pb2.Signed.FromString(blob)
 
 
-def _sign_peer(peer: celaut_pb2.Peer) -> None:
-    """Sign ``peer`` with this node's identity key.
+def _sign_peer(peer: celaut_pb2.Peer) -> Optional[celaut_pb2.Signed]:
+    """``peer`` in a ``Signed`` by this node's identity key, or None with no key.
 
-    Issue #236: this signature is what a verifier checks instead of the old
-    interactive ``SignPublicKey`` ownership challenge -- GetPeerInfo alone now
-    proves the sender controls ``public_key``. There is no fallback behind it: a peer
-    refuses an announcement it cannot verify (``manager.add_peer_instance``), so an
-    unsigned node is invisible to the network rather than address-identified.
-
-    Both ways out without a signature should be unreachable -- every node derives an
-    identity key from the mnemonic ConfigManager generates on first load -- so each one
-    logs. The refusal itself is only ever logged by the *remote* peer, so staying quiet
-    here would leave an unreachable node with nothing locally to explain why.
+    The node stamps ``ts`` and the expiry of each address, then signs the exact bytes
+    of the body (``src/identity/signed.py``). The signer of the body is the identity of
+    the node, so the Peer holds no key and no signature of its own. A reader refuses a
+    Peer that is not in a Signed that verifies (``manager.open_peer``).
     """
-    from src.identity.node_identity import (
-    canonical_peer_content_digest,
-    canonical_peer_payload,
-    declare_signature_scheme,
-    get_node_public_key_hex,
-    sign_peer_payload,
-)
-
-    public_key_hex = get_node_public_key_hex()
-    if not public_key_hex:
-        log.LOGGER(
-            'No identity public key, so this node is announcing itself UNSIGNED and '
-            'every peer will refuse it. Check identity.MNEMONIC.'
-        )
-        return
-
-
+    from src.identity.signed import wrap
     from src.utils.network import uri_expiry
 
-    # Both are covered by the signature, so they go on before the digest is taken --
-    # signing first and declaring afterwards would produce an announcement whose own
-    # signature refuses it.
-    #
-    # One prose policy for the whole announcement (communication.SHARE_PROSE_ON_*): what
-    # a reader is handed to understand the message, as against what a verifier reads to
-    # decide about it, and the scheme is no different from the transport stack there.
-    declare_signature_scheme(peer, prose=share_prose_on_get_peer_info())
-
-    # The digest is taken before the expiry is stamped, so it describes what this node
-    # is announcing rather than when: an announcement whose content has not changed
-    # hits the cache instead of being signed again.
-    digest = canonical_peer_content_digest(peer)
+    digest = _content_digest(peer)
     with _SIGNED_PEER_LOCK:
         cached = _cached_announcement(digest)
         if cached is not None:
-            peer.CopyFrom(cached)
-            return
+            return cached
 
         ts = int(time.time())
         expiry = uri_expiry(ts)
+        peer.ts = ts
         for uri in peer.uri:
             uri.expiry_unix_timestamp = expiry
-
-        # Re-taken with the expiry in place: that is what the signature has to cover,
-        # or a relay could stretch it. The cache is keyed on the expiry-free digest
-        # above, since this one changes every second whether the announcement did or
-        # not.
-        signature = sign_peer_payload(
-            canonical_peer_payload(
-                public_key_hex, ts, canonical_peer_content_digest(peer)
-            )
-        )
-        if signature:
-            peer.public_key = public_key_hex
-            peer.signature = signature
-            peer.ts = ts
-            _signed_peers[digest] = (peer.SerializeToString(), time.monotonic())
+        signed = wrap(peer)
+        if signed is not None:
+            _signed_peers[digest] = (signed.SerializeToString(), time.monotonic())
             _signed_peers.move_to_end(digest)
             while len(_signed_peers) > _SIGNED_PEERS_MAX:
                 _signed_peers.popitem(last=False)
 
-    if not signature:
-        # Never leave a declared scheme or an attestation on an unsigned announcement:
-        # both are claims the signature is what vouches for, so on their own they state
-        # a fact about nothing.
-        peer.ClearField("signature_scheme")
+    if signed is None:
         log.LOGGER(
-            f'Could not sign this node\'s announcement as {public_key_hex}, so every '
-            'peer will refuse it. Check identity.MNEMONIC.'
+            'No identity key, so this node cannot sign its announcement and every peer '
+            'will refuse it. Check identity.MNEMONIC.'
         )
+    return signed
 
 
-def _build_peer(uris: List[celaut.Instance.Uri]) -> celaut_pb2.Peer:
-    peer = _unsigned_peer(uris)
-    _sign_peer(peer)
-    return peer
+def _build_peer(uris: List[celaut.Uri]) -> Optional[celaut_pb2.Signed]:
+    return _sign_peer(_unsigned_peer(uris))
 
 
-def _unsigned_peer(uris: List[celaut.Instance.Uri], *, quiet: bool = False) -> celaut_pb2.Peer:
+def _unsigned_peer(uris: List[celaut.Uri], *, quiet: bool = False) -> celaut_pb2.Peer:
     """Everything this node announces at ``uris``, before it is signed.
 
-    ``quiet`` drops the per-build log lines, for a caller that builds the announcement
-    on a timer only to see whether it changed (``announcement_digest``).
+    Each address gives its tree of layers (``Uri.layers``): the transport (``tcp``, or
+    ``tor-onion-v3`` for an onion name) and the stack of the gateway above it
+    (``src/identity/transport_stack.py``). ``quiet`` drops the log lines, for a caller
+    that builds the announcement on a timer only to see whether it changed.
+
+    ``Peer.rates``, ``Peer.limits``, ``Peer.resources``, ``Peer.devices`` and the
+    conditions and promises are written from the formals of ``contract/descriptors/``
+    (stages 4 to 6 of ``contract/PENDING.md``). Until those stages, a list that this node
+    cannot write from a formal stays empty: an empty list gives no data, and a reader
+    asks ``GetServiceEstimatedCost`` and ``GetResourceAvailability`` for the real answer.
     """
     peer = celaut_pb2.Peer()
-
-    # Every address this node serves its gateway at. The transport rides on the
-    # address itself rather than on a separate slot: tcp:8080 and udp:9000 would be
-    # different endpoints, so a reader needs to know which without matching the two
-    # by port number.
     prose = share_prose_on_get_peer_info()
     for uri in uris:
         announced = peer.uri.add(ip=uri.ip, port=uri.port)
-        # The network an address is reached over is part of its transport: an onion
-        # name is announced as tor-onion-v3, never as tcp.
-        declare_transport(
+        declare_transport_stack(
             announced, prose=prose,
             tag=ONION_V3_TAG if is_onion_host(uri.ip) else "tcp",
         )
-        # What the endpoint actually speaks, spelled out rather than named: the tags
-        # alone would let two nodes both write "tls" while disagreeing on the extension
-        # OID, on what the signature covers or on which RPCs exist, and neither could
-        # tell from the announcement. `formal` carries those parameters and is what a
-        # comparison reads; the prose is there so a reader can implement the thing (see
-        # src/identity/transport_stack.py). Covered by the signature below, so a relay can
-        # neither strip the declaration nor edit a parameter out of it.
-        declare_transport_stack(announced, prose=prose)
-
-    # Advertise what this node charges on a recurring basis, so a peer knows the
-    # rate before negotiating anything. The price of a *specific service* is not
-    # here: that is what GetServiceEstimatedCost is for. Values are base prices (the
-    # node scales RAM, CPU and disk up to scarcity_max_multiplier); see
-    # node_advertised_rates(). Node-wide rather than per-address, because a node's
-    # rates do not depend on which of its addresses you reach it through.
-    #
-    # Imported here, like local_proofs below: the cost-function package reaches the
-    # virtualizer stack, which imports this module back at import time.
-    from src.utils.cost_functions.general_cost_functions import node_advertised_rates
-
-    keyvalue.from_dict(peer.rates, {
-        rate: celaut.Amount(n=str(amount_mu))
-        for rate, amount_mu in node_advertised_rates().items()
-    })
 
     payment_contracts = _local_payment_contracts()
     if not quiet:
@@ -482,29 +407,35 @@ def _unsigned_peer(uris: List[celaut.Instance.Uri], *, quiet: bool = False) -> c
     if payment_contracts:
         peer.payment_contracts.extend(payment_contracts)
 
-    # The most this node supports per architecture it serves, measured benchmark scores
-    # included (#459). Covered by the signature like everything else here, and stable
-    # between announcements -- ceilings, not headroom -- so it does not defeat the
-    # announcement cache. Best-effort: a node that cannot work its ceilings out
-    # announces none, and is then called by peers as before.
-    try:
-        from src.utils.cost_functions.architecture_resources import announced_resources
-
-        peer.resources.extend(announced_resources())
-    except Exception as e:
-        log.LOGGER(f'Could not work out the resources to announce: {e}')
-
-    # The hours of the node and what it does at closing time (#344), in UTC. Built on
-    # every call from the current UTC offset, so a change of offset (daylight saving)
-    # changes the content digest and `announcement_change_tick` announces it again.
-    from src.utils import activity_window as window
-    from src.utils.on_close import to_enum
-
-    peer.activity_window.on_close = to_enum(window.effective_on_close())
-    for start_minute, end_minute in window.utc_spans():
-        peer.activity_window.spans.add(start_minute=start_minute, end_minute=end_minute)
-
+    _add_announced_terms(peer, quiet=quiet)
     return peer
+
+
+def _add_announced_terms(peer: celaut_pb2.Peer, *, quiet: bool) -> None:
+    """The rates, limits, resources and terms that this node can write from formals.
+
+    Each part is best effort: a part that fails is left out and logged, so the node
+    still announces its addresses.
+    """
+    for name, fill in _ANNOUNCED_TERMS:
+        try:
+            fill(peer)
+        except Exception as e:
+            if not quiet:
+                log.LOGGER(f'Could not write {name} in the announcement: {e}')
+
+
+# (name, function that fills that part of a Peer). The stages 4 to 6 add their parts.
+_ANNOUNCED_TERMS: List[Tuple[str, object]] = []
+
+
+def _fill_resources(peer: celaut_pb2.Peer) -> None:
+    from src.utils.cost_functions.architecture_resources import announced_resources
+
+    peer.resources.extend(announced_resources())
+
+
+_ANNOUNCED_TERMS.append(("the resources", _fill_resources))
 
 
 def peer_gateway_instance(peer: celaut_pb2.Peer) -> celaut.Instance:
@@ -534,7 +465,7 @@ def peer_gateway_instance(peer: celaut_pb2.Peer) -> celaut.Instance:
     uri_slot.internal_port = port
     # The peer's addresses, but at the port a service is meant to use: peer.uri carries
     # the announced (TLS) port, which is not the one being handed over here.
-    uri_slot.uri.extend(celaut.Instance.Uri(ip=u.ip, port=port) for u in peer.uri)
+    uri_slot.uri.extend(celaut.Uri(ip=u.ip, port=port) for u in peer.uri)
     return instance
 
 
@@ -581,19 +512,20 @@ def plaintext_gateway_host() -> str:
 
 
 def generate_node_peer_info(network: str) -> celaut_pb2.Peer:
-    """A Peer advertising a single, specific network's address.
+    """A Peer with the address of a single, specific network. Not signed.
 
-    For internal, non-discovery uses that need exactly one network's address (a
-    container's bridge network, a service's own gateway config) -- P2P discovery
-    uses :func:`generate_full_node_peer_info` instead.
+    For internal uses that need exactly one network's address (a container's bridge
+    network, a service's own gateway config, ``peer_gateway_instance``). It does not
+    leave this node as an announcement: P2P discovery uses
+    :func:`generate_full_node_peer_info`, which is signed.
     """
     log.LOGGER(f'Generating gateway instance for the network {network}')
-    return _build_peer([_uri_for_network(network)])
+    return _unsigned_peer([_uri_for_network(network)])
 
 
-def generate_full_node_peer_info(fresh: bool = False) -> celaut_pb2.Peer:
-    """A Peer advertising every address this node is reachable at, signed with its
-    identity key. Used for peer-to-peer discovery (GetPeerInfo, IntroducePeer
+def generate_full_node_peer_info(fresh: bool = False) -> Optional[celaut_pb2.Signed]:
+    """The Signed Peer with every address this node is reachable at, signed with its
+    identity key (None without a key). Used for peer-to-peer discovery (GetPeerInfo, IntroducePeer
     self-announce) -- see :func:`generate_node_peer_info` for the single-network form.
 
     ``fresh`` signs it now rather than re-serving a cached signature. A peer only stores
@@ -613,18 +545,12 @@ def generate_full_node_peer_info(fresh: bool = False) -> celaut_pb2.Peer:
 def announcement_digest() -> str:
     """A digest of what :func:`generate_full_node_peer_info` would announce right now.
 
-    The same ``canonical_peer_content_digest`` the signed-announcement cache keys on,
-    over the same content -- addresses, rates, payment contracts, resources, reputation
-    proofs, the declared signature scheme -- so two calls agree exactly when the
-    announcement a peer would receive has not changed. Nothing is signed: this is what
-    ``src/manager/announcement_change.py`` polls to decide whether known peers must be
-    told, and a signature would be spent on every poll for no one.
+    The same digest the signed-announcement cache keys on (``_content_digest``), so two
+    calls agree exactly when the announcement a peer would receive has not changed.
+    Nothing is signed: this is what ``src/manager/announcement_change.py`` polls to
+    decide whether known peers must be told.
     """
-    from src.identity.node_identity import canonical_peer_content_digest, declare_signature_scheme
-
-    peer = _unsigned_peer(_uris_for_all_interfaces(), quiet=True)
-    declare_signature_scheme(peer, prose=share_prose_on_get_peer_info())
-    return canonical_peer_content_digest(peer)
+    return _content_digest(_unsigned_peer(_uris_for_all_interfaces(), quiet=True))
 
 
 # If the service is not on the registry, save it.

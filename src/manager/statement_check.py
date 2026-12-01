@@ -319,13 +319,10 @@ def stored_rates(peer_id: str) -> Dict[str, int]:
     """The rates in the last ``Peer`` that this node stored for ``peer_id``."""
     from src.database.sql_connection import SQLConnection
 
-    raw = SQLConnection().get_peer_advertisement(peer_id=peer_id)
-    if not raw:
-        return {}
-    peer = celaut_pb2.Peer()
-    try:
-        peer.ParseFromString(raw)
-    except Exception:
+    from src.utils.peer_gossip import peer_of_advertisement
+
+    peer = peer_of_advertisement(SQLConnection().get_peer_advertisement(peer_id=peer_id))
+    if peer is None:
         return {}
     return advertised_rates(peer)
 

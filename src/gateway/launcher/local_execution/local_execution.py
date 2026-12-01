@@ -578,7 +578,7 @@ def local_execution(
             external = assigment_ports.get(internal)
             if _ip is not None and external is not None:
                 uri_slot.uri.append(
-                    celaut.Instance.Uri(
+                    celaut.Uri(
                         ip=_ip,
                         port=external
                     )

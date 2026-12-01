@@ -215,11 +215,11 @@ def stored_activity_window(peer_id: str):
     try:
         from src.database.sql_connection import SQLConnection
 
-        blob = SQLConnection().get_peer_advertisement(peer_id)
-        if not blob:
+        from src.utils.peer_gossip import peer_of_advertisement
+
+        peer = peer_of_advertisement(SQLConnection().get_peer_advertisement(peer_id))
+        if peer is None or not hasattr(peer, "activity_window"):
             return None
-        peer = celaut.Peer()
-        peer.ParseFromString(blob)
         return peer.activity_window if peer.HasField("activity_window") else None
     except Exception:
         return None
@@ -234,12 +234,10 @@ def stored_announcement(peer_id: str) -> List[celaut.ArchitectureResources]:
     try:
         from src.database.sql_connection import SQLConnection
 
-        blob = SQLConnection().get_peer_advertisement(peer_id)
-        if not blob:
-            return []
-        peer = celaut.Peer()
-        peer.ParseFromString(blob)
-        return list(peer.resources)
+        from src.utils.peer_gossip import peer_of_advertisement
+
+        peer = peer_of_advertisement(SQLConnection().get_peer_advertisement(peer_id))
+        return list(peer.resources) if peer is not None else []
     except Exception:
         return []
 

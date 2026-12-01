@@ -26,7 +26,7 @@ class ManagerTransportCleanupTests(unittest.TestCase):
             uri_slot=[
                 celaut.Instance.Uri_Slot(
                     internal_port=8080,
-                    uri=[celaut.Instance.Uri(ip="1.1.1.1", port=53)],
+                    uri=[celaut.Uri(ip="1.1.1.1", port=53)],
                 )
             ],
         )

@@ -342,10 +342,10 @@ class ResolveNetworkForPeerTests(unittest.TestCase):
             ]),
             uri_slot=[
                 celaut.Instance.Uri_Slot(internal_port=9030, uri=[
-                    celaut.Instance.Uri(ip="203.0.113.5", port=9030)
+                    celaut.Uri(ip="203.0.113.5", port=9030)
                 ]),
                 celaut.Instance.Uri_Slot(internal_port=9053, uri=[
-                    celaut.Instance.Uri(ip="203.0.113.5", port=9053)
+                    celaut.Uri(ip="203.0.113.5", port=9053)
                 ]),
             ],
         )

@@ -108,7 +108,7 @@ class PeerUriClaimTests(unittest.TestCase):
 
     def test_it_accepts_a_uri_message_as_well_as_a_string(self):
         self._add(OLD_PEER)
-        uri = celaut_pb2.Instance.Uri(ip="10.0.0.1", port=8080)
+        uri = celaut_pb2.Uri(ip="10.0.0.1", port=8080)
         self.assertEqual(self.sc.claim_uri(uri=uri, peer_id=NEW_PEER), [OLD_PEER])
         self.assertEqual(self._owners(), [])
 

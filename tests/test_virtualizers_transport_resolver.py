@@ -82,7 +82,7 @@ class TransportFirewallApplicationTests(unittest.TestCase):
         )
         uri_slot = celaut.Instance.Uri_Slot(
             internal_port=80,
-            uri=[celaut.Instance.Uri(ip="1.1.1.1", port=80)],
+            uri=[celaut.Uri(ip="1.1.1.1", port=80)],
         )
         return celaut.Instance(
             api=celaut.Service.Api(slot=[slot]),

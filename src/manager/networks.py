@@ -101,7 +101,7 @@ def hostname_ports(network: celaut.Service.Network) -> List[int]:
     return [int(value)]
 
 
-def resolve_domain(domain: str, ports=DEFAULT_HOSTNAME_PORTS) -> List[celaut.Instance.Uri]:
+def resolve_domain(domain: str, ports=DEFAULT_HOSTNAME_PORTS) -> List[celaut.Uri]:
     """A hostname's IPv4 addresses, one ``Uri`` per (address, port).
 
     What this grants is **addresses**, and only that. The guest is not given a way to
@@ -127,7 +127,7 @@ def resolve_domain(domain: str, ports=DEFAULT_HOSTNAME_PORTS) -> List[celaut.Ins
             ips = sorted(set(tor_dns.resolve_ipv4(domain)))
         except (RoutingUnavailable, ValueError, OSError) as e:
             raise ValueError(f"Cannot resolve domain through Tor: {domain} ({e})")
-        return [celaut.Instance.Uri(ip=ip, port=port) for ip in ips for port in ports]
+        return [celaut.Uri(ip=ip, port=port) for ip in ips for port in ports]
     try:
         ips = list({
             info[4][0]
@@ -135,7 +135,7 @@ def resolve_domain(domain: str, ports=DEFAULT_HOSTNAME_PORTS) -> List[celaut.Ins
             if info[0] == socket.AF_INET
         })
         return [
-            celaut.Instance.Uri(ip=ip, port=port)
+            celaut.Uri(ip=ip, port=port)
             for ip in ips
             for port in ports
         ]
@@ -422,7 +422,7 @@ def _peer_members(
         if not _reachable(ip, port):
             LOGGER(f"[NETWORKS] peer address {ip}:{port} did not accept a connection.")
             continue
-        uris.append(celaut.Instance.Uri(ip=ip, port=port))
+        uris.append(celaut.Uri(ip=ip, port=port))
     if not uris:
         return []
     return [celaut.Instance(
@@ -487,7 +487,7 @@ def resolve_network(
     # Wildcard "*" (open-internet egress) and any unresolved tag resolve to no
     # concrete peer instances; initialise uris so an unmatched loop cannot raise
     # UnboundLocalError (it previously did for tag "*").
-    uris: List[celaut.Instance.Uri] = []
+    uris: List[celaut.Uri] = []
     is_pow = any(tag.startswith(POW_TAG_PREFIX) for tag in network.tags)
     local = [] if is_pow else _local_peers(network, requester_id)
 
@@ -519,7 +519,7 @@ def resolve_network(
                     port=1, transport=celaut.Service.Api.Protocol(tags=["tcp"]),
                     protocol_stack=network.protocol_stack)]),
                 uri_slot=[celaut.Instance.Uri_Slot(internal_port=1,
-                    uri=[celaut.Instance.Uri(ip=ip, port=port)])],
+                    uri=[celaut.Uri(ip=ip, port=port)])],
             ) for ip, port in addresses]
             return pooled(local + peers)
 

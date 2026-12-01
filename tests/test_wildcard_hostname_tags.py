@@ -89,7 +89,7 @@ class UnresolvableTagsDoNotFailTheLaunchTests(unittest.TestCase):
         def dns(tag, ports=None):
             if tag == "down.test":
                 raise ValueError("Cannot resolve domain: down.test")
-            return [celaut.Instance.Uri(ip="203.0.113.4", port=443)]
+            return [celaut.Uri(ip="203.0.113.4", port=443)]
 
         with patch.object(nets, "resolve_domain", side_effect=dns), patch.object(nets, "LOGGER"):
             peers = nets.resolve_network(celaut.Service.Network(tags=["down.test", "up.test"]))
@@ -99,7 +99,7 @@ class UnresolvableTagsDoNotFailTheLaunchTests(unittest.TestCase):
 
     def test_a_resolving_hostname_is_untouched(self):
         with patch.object(
-            nets, "resolve_domain", return_value=[celaut.Instance.Uri(ip="203.0.113.2", port=443)]
+            nets, "resolve_domain", return_value=[celaut.Uri(ip="203.0.113.2", port=443)]
         ), patch.object(nets, "LOGGER") as logger:
             peers = nets.resolve_network(celaut.Service.Network(tags=["example.test"]))
         self.assertEqual(len(peers), 1)

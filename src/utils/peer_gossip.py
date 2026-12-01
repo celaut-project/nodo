@@ -1,9 +1,10 @@
 """The shared relay rule for ListPeers and proactive introductions.
 
-A Peer signature covers *every* URI, including its expiry. If a relay removes a URI,
-the signature becomes invalid. If it removes the signature, registration refuses the
-announcement. Thus a relay sends the claim exactly as the peer signed it, or does
-not send it. Private, loopback and DNS URIs travel as the peer declared them.
+A Peer travels in a ``Signed``: the signature covers the exact bytes of the body, so it
+covers *every* URI, with its expiry. A relay that changes a byte makes the signature
+invalid, and registration refuses the announcement. Thus a relay sends the ``Signed`` as
+the peer signed it, or does not send it (``Signed.body``). Private, loopback and DNS URIs
+travel as the peer declared them.
 """
 import random
 import time
@@ -20,10 +21,41 @@ def gossip_limit(config, key: str, default: int) -> int:
         return default
 
 
-def relayable_peer(peer, peer_id: str, now=None) -> bool:
-    """Is this intact advertisement signed by its subject and still useful?"""
-    if (not isinstance(peer, celaut_pb2.Peer) or not peer_id
-            or peer.public_key != peer_id or not peer.signature or not peer.uri):
+def peer_of_advertisement(blob):
+    """The Peer of a stored advertisement (a serialized ``Signed`` that this node
+    verified when it stored it), or None if the bytes are absent or do not parse."""
+    if not blob:
+        return None
+    try:
+        body = celaut_pb2.Signed.Body.FromString(celaut_pb2.Signed.FromString(blob).body)
+        return celaut_pb2.Peer.FromString(body.content)
+    except Exception:
+        return None
+
+
+def signer_of(signed) -> str:
+    """The lowercase hexadecimal of the signer of a ``Signed``, or an empty text."""
+    try:
+        return bytes(celaut_pb2.Signed.Body.FromString(signed.body).signer).hex()
+    except Exception:
+        return ""
+
+
+def relayable_peer(signed, peer_id: str, now=None) -> bool:
+    """Is this intact Signed Peer signed by its subject and still useful?
+
+    The receiver verifies the signature (``manager.open_peer``). This check is only
+    that the message names ``peer_id`` as its signer, carries a signature, and has an
+    address that did not expire.
+    """
+    if (not isinstance(signed, celaut_pb2.Signed) or not peer_id
+            or not signed.signature or signer_of(signed) != peer_id):
+        return False
+    try:
+        peer = celaut_pb2.Peer.FromString(celaut_pb2.Signed.Body.FromString(signed.body).content)
+    except Exception:
+        return False
+    if not peer.uri:
         return False
     now = time.time() if now is None else now
     return any(not uri.expiry_unix_timestamp or uri.expiry_unix_timestamp > now
@@ -52,7 +84,7 @@ def iter_gossip_peers(sc, limit: int, exclude_peer_id=None):
             blob = sc.get_peer_advertisement(peer_id)
             if not blob:
                 continue
-            peer = celaut_pb2.Peer.FromString(blob)
+            peer = celaut_pb2.Signed.FromString(blob)
             if not relayable_peer(peer, peer_id, now):
                 continue
         except Exception as exc:

@@ -944,7 +944,7 @@ def resolve_pow_network(
         )]
         uri_slots = [celaut.Instance.Uri_Slot(
             internal_port=address[1],
-            uri=[celaut.Instance.Uri(ip=address[0], port=address[1])],
+            uri=[celaut.Uri(ip=address[0], port=address[1])],
         )]
 
         rest_address = _rest_uri_for(url)
@@ -959,7 +959,7 @@ def resolve_pow_network(
             ))
             uri_slots.append(celaut.Instance.Uri_Slot(
                 internal_port=rest_address[1],
-                uri=[celaut.Instance.Uri(ip=rest_address[0], port=rest_address[1])],
+                uri=[celaut.Uri(ip=rest_address[0], port=rest_address[1])],
             ))
 
         peers.append(

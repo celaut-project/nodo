@@ -1004,11 +1004,11 @@ class NarrowInstancesForLocalGrantTests(unittest.TestCase):
             uri_slot=[
                 celaut.Instance.Uri_Slot(
                     internal_port=9030,
-                    uri=[celaut.Instance.Uri(ip="203.0.113.5", port=9030)],
+                    uri=[celaut.Uri(ip="203.0.113.5", port=9030)],
                 ),
                 celaut.Instance.Uri_Slot(
                     internal_port=9053,
-                    uri=[celaut.Instance.Uri(ip="203.0.113.5", port=9053)],
+                    uri=[celaut.Uri(ip="203.0.113.5", port=9053)],
                 ),
             ],
         )
@@ -1138,7 +1138,7 @@ class ResolveNetworkDispatchTests(unittest.TestCase):
         ), patch.object(
             self.networks,
             "resolve_domain",
-            return_value=[celaut.Instance.Uri(ip="203.0.113.1", port=80)],
+            return_value=[celaut.Uri(ip="203.0.113.1", port=80)],
         ) as dns:
             result = self.networks.resolve_network(network)
 
@@ -1151,7 +1151,7 @@ class ResolveNetworkDispatchTests(unittest.TestCase):
         with patch.object(
             self.networks,
             "resolve_domain",
-            return_value=[celaut.Instance.Uri(ip="203.0.113.2", port=443)],
+            return_value=[celaut.Uri(ip="203.0.113.2", port=443)],
         ):
             result = self.networks.resolve_network(
                 celaut.Service.Network(tags=["example.test"])
@@ -1289,7 +1289,7 @@ class ResolveForPeerTests(unittest.TestCase):
         with patch.object(self.networks, "enforce_network_policy"), \
              patch.object(
                  self.networks, "resolve_domain",
-                 return_value=[celaut.Instance.Uri(ip="203.0.113.2", port=443)],
+                 return_value=[celaut.Uri(ip="203.0.113.2", port=443)],
              ):
             resolution = self.networks.resolve_network_for_peer(
                 celaut.Service.Network(tags=["example.test"])

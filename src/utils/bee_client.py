@@ -269,9 +269,9 @@ class BeeClient:
 
     @staticmethod
     def introduce_peer(
-            channel, peer: celaut_pb2.Peer, client_id: str = "",
+            channel, peer: celaut_pb2.Signed, client_id: str = "",
             timeout: Optional[float] = None,
-    ) -> Optional[celaut_pb2.RecursionGuard]:
+    ) -> Optional[celaut_pb2.Ack]:
         input_messages = [peer, celaut_pb2.Client(client_id=client_id)] if client_id else peer
         return BeeClient.call_one(
             method=celaut_pb2_grpc.GatewayStub(channel).IntroducePeer,

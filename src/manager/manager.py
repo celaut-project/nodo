@@ -457,82 +457,53 @@ def _store_peer_uris(peer: celaut_pb2.Peer, peer_id: str) -> List[Tuple[str, int
     return stored
 
 
-def _peer_advertisement(peer: celaut_pb2.Peer) -> bytes:
-    """The bytes stored in ``peer.advertisement``: the message exactly as it arrived.
+def _peer_advertisement(signed: celaut_pb2.Signed) -> bytes:
+    """The bytes stored in ``peer.advertisement``: the ``Signed`` Peer as it arrived.
 
-    Kept verbatim rather than rebuilt from the stored columns so the signature it
-    carries stays verifiable -- ``submit_to_ledger`` republishes it on-chain, where a
-    reader can check it against the peer's public key without contacting the peer.
+    The body is kept with no change, so the signature stays verifiable: a node that
+    passes the message on sends these bytes (``Signed.body``, ``ListPeers``).
     """
-    return peer.SerializeToString()
+    return signed.SerializeToString()
 
 
-def verified_peer_public_key(peer: celaut_pb2.Peer) -> Optional[str]:
-    """The sender's public key, if ``peer`` carries a signature that verifies against it.
+def open_peer(signed: celaut_pb2.Signed) -> Optional[Tuple[str, celaut_pb2.Peer]]:
+    """``(peer_id, Peer)`` of a ``Signed`` Peer whose signature verifies, or None.
 
-    Issue #236: a node's identity is its public key, proven by a signature over
-    (public_key, ts, a digest of its advertised api and URIs) -- no interactive
-    challenge needed. The digest covers the advertised payment contracts and API
-    slots, not just the addresses, so a relayed message cannot have its payment
-    contract swapped out and still verify.
-
-    Returns None for a peer with no public_key/signature at all, None for a peer
-    signing with cryptography this node does not speak, None for a signature that does
-    not verify, and None for a non-canonical public key. There is no fallback behind
-    it: a peer that cannot be identified this way is refused (see
-    :func:`add_peer_instance`).
-
-    Public, not private, because that refusal is now an outcome callers have to report
-    on: :func:`add_peer_instance` returns None both for it and for a storage failure, so
-    ``commands.connect`` re-checks this to tell the two apart -- one is worth retrying
-    and the other never will be.
+    The peer id is the lowercase hexadecimal of the signer (``Signed.Body.signer``). A
+    reader refuses a Peer that is not in a ``Signed`` with a signature that verifies, a
+    scheme that it does not know, and a context that is not the schema of ``celaut.Peer``
+    (``src/identity/signed.py``). There is no fallback: a peer that cannot be identified
+    this way is refused (:func:`add_peer_instance`).
     """
-    if not peer.public_key or not peer.signature:
-        return None
+    from src.identity.node_identity import normalize_public_key_hex
+    from src.identity.signed import open_signed
 
-    from src.identity.node_identity import (
-    canonical_peer_content_digest,
-    canonical_peer_payload,
-    normalize_public_key_hex,
-    speaks_our_signature_scheme,
-    verify_peer_payload,
-)
-
-    if not speaks_our_signature_scheme(peer):
-        # The peer says it signs with cryptography other than this node's, so nothing
-        # below applies: the key length, the encodings and the verification procedure
-        # are all the scheme's to define. Refusing here rather than letting the
-        # signature check fail is the difference between "we do not speak that" and
-        # "that peer is broken or lying" -- and the peer said which one it is, so the
-        # log can too. Adding a scheme means implementing its verifier, not relaxing
-        # this (see the Peer.signature_scheme comment in celaut.proto).
-        components = [
-            ' '.join(c.tags) + (f" formal={bytes(c.formal).hex()}" if c.formal else "")
-            for c in peer.signature_scheme.components
-        ]
-        log.LOGGER(
-            f"Peer signs with scheme [{'; '.join(components) or 'no components'}], "
-            "which this node does not speak; ignoring it."
-        )
+    if not isinstance(signed, celaut_pb2.Signed):
         return None
-
-    public_key = normalize_public_key_hex(peer.public_key)
-    if public_key is None or public_key != peer.public_key:
-        # Not a canonical 66-char lowercase hex key. Refusing rather than normalizing
-        # keeps one spelling per identity: bytes.fromhex would happily accept "02AB…"
-        # or "02 ab…", each of which would otherwise become its own peer row.
-        log.LOGGER(f"Peer announced a non-canonical public_key {peer.public_key!r}; ignoring it.")
+    opened = open_signed(signed, celaut_pb2.Peer)
+    if opened is None:
+        log.LOGGER("Refusing a peer announcement: it is not a Signed Peer that verifies.")
         return None
-
-    payload = canonical_peer_payload(
-        public_key,
-        peer.ts,
-        canonical_peer_content_digest(peer),
-    )
-    if not verify_peer_payload(public_key, payload, peer.signature):
-        log.LOGGER(f"Peer signature failed to verify for claimed public_key {public_key}.")
+    if normalize_public_key_hex(opened.signer_hex) != opened.signer_hex:
+        log.LOGGER(f"Peer announced a non-canonical signer {opened.signer_hex!r}; ignoring it.")
         return None
-    return public_key
+    return opened.signer_hex, opened.content
+
+
+def stored_peer(advertisement: Optional[bytes]) -> Optional[celaut_pb2.Peer]:
+    """The Peer of a stored advertisement (``peer_gossip.peer_of_advertisement``)."""
+    from src.utils.peer_gossip import peer_of_advertisement
+    return peer_of_advertisement(advertisement)
+
+
+def verified_peer_public_key(signed: celaut_pb2.Signed) -> Optional[str]:
+    """The id of the signer of ``signed``, if it is a Signed Peer that verifies (:func:`open_peer`).
+
+    Public because ``commands.connect`` re-checks it to tell a refused announcement from
+    a storage failure.
+    """
+    opened = open_peer(signed)
+    return opened[0] if opened else None
 
 
 def _passes_anti_replay(peer_id: str, ts: int) -> bool:
@@ -549,13 +520,13 @@ def _passes_anti_replay(peer_id: str, ts: int) -> bool:
 
 
 # Insert the instance if it does not exist, refresh it otherwise.
-def add_peer_instance(peer: celaut_pb2.Peer,
+def add_peer_instance(peer: celaut_pb2.Signed,
                       learned_via_gossip: bool = False) -> Optional[str]:
-    """The id of the peer, as :func:`register_peer_instance` gives it."""
+    """The id of the peer, as :func:`register_peer_instance` gives it. ``peer`` is a Signed Peer."""
     return register_peer_instance(peer=peer, learned_via_gossip=learned_via_gossip)[0]
 
 
-def register_peer_instance(peer: celaut_pb2.Peer,
+def register_peer_instance(peer: celaut_pb2.Signed,
                            learned_via_gossip: bool = False) -> Tuple[Optional[str], bool]:
     """Register or refresh a peer, identified by the key it signed its announcement with.
 
@@ -578,13 +549,15 @@ def register_peer_instance(peer: celaut_pb2.Peer,
     ``nodo connect`` or a payment. It never touches a peer already known: an incoming
     claim cannot demote a peer the operator connected.
     """
-    peer_id = verified_peer_public_key(peer)
-    if not peer_id:
+    signed = peer
+    opened = open_peer(signed)
+    if not opened:
         log.LOGGER(
             "Refusing a peer announcement with no verifiable identity: a peer is "
             "identified by the key that signed it."
         )
         return None, False
+    peer_id, peer = opened
 
     from src.identity.node_identity import get_node_public_key_hex
 
@@ -599,14 +572,14 @@ def register_peer_instance(peer: celaut_pb2.Peer,
         if not _passes_anti_replay(peer_id, peer.ts):
             log.LOGGER(f"Peer {peer_id} sent a stale ts; ignoring the update.")
             return peer_id, False
-        stored = update_peer_instance(peer=peer, peer_id=peer_id)
+        stored = update_peer_instance(peer=peer, peer_id=peer_id, signed=signed)
         # Only a strictly-newer announcement may drop addresses, so a replayed message
         # can never prune a peer's real ones.
         sc.prune_peer_uris(peer_id=peer_id, keep=stored)
         sc.set_peer_last_ts(peer_id=peer_id, ts=peer.ts)
         return peer_id, False
 
-    if not sc.add_peer(peer_id=peer_id, advertisement=_peer_advertisement(peer),
+    if not sc.add_peer(peer_id=peer_id, advertisement=_peer_advertisement(signed),
                        learned_via_gossip=learned_via_gossip):
         return None, False
 
@@ -677,12 +650,13 @@ def _accept_contract(contract: celaut_pb2.Contract, peer_id: str) -> bool:
     return True
 
 
-def update_peer_instance(peer: celaut_pb2.Peer, peer_id: str) -> List[Tuple[str, int]]:
+def update_peer_instance(peer: celaut_pb2.Peer, peer_id: str,
+                         signed: celaut_pb2.Signed) -> List[Tuple[str, int]]:
     """Refresh a known peer; returns the addresses actually stored (see
     :func:`_store_peer_uris`), which is what a caller may then prune down to."""
     log.LOGGER(f"Updating peer {peer_id}")
 
-    sc.set_peer_advertisement(peer_id=peer_id, advertisement=_peer_advertisement(peer))
+    sc.set_peer_advertisement(peer_id=peer_id, advertisement=_peer_advertisement(signed))
 
     # Addresses. add_peer_uri upserts on (peer_id, ip, port), so re-registering a known
     # peer accumulates its reachable addresses instead of wiping them down to whatever
@@ -706,7 +680,7 @@ def update_peer_instance(peer: celaut_pb2.Peer, peer_id: str) -> List[Tuple[str,
     return stored
 
 
-def fetch_peer_info(channel, peer_id: str) -> Optional[celaut_pb2.Peer]:
+def fetch_peer_info(channel, peer_id: str) -> Optional[celaut_pb2.Signed]:
     """``GetPeerInfo`` from a known peer over ``channel``, under our client_id there.
 
     GetPeerInfo is gated like every RPC but GenerateClient (issue #428), so asking a
@@ -751,7 +725,7 @@ def refresh_peer_instance(peer_id: str) -> bool:
     return accept_peer_refresh(peer=peer, peer_id=peer_id)
 
 
-def accept_peer_refresh(peer: celaut_pb2.Peer, peer_id: str) -> bool:
+def accept_peer_refresh(peer: celaut_pb2.Signed, peer_id: str) -> bool:
     """Store a ``GetPeerInfo`` response we solicited from ``peer_id``, if it is genuinely theirs.
 
     Whoever answers at a stored address is not necessarily the peer we meant to reach:
@@ -765,16 +739,19 @@ def accept_peer_refresh(peer: celaut_pb2.Peer, peer_id: str) -> bool:
     key (``add_peer_instance`` registers no other kind), so there is no case left where
     there is no key to check the response against.
     """
-    if verified_peer_public_key(peer) != peer_id:
+    signed = peer
+    opened = open_peer(signed)
+    if not opened or opened[0] != peer_id:
         log.LOGGER(
             f"Refusing refresh for peer {peer_id}: response was not signed by that identity."
         )
         return False
+    peer = opened[1]
     if not _passes_anti_replay(peer_id, peer.ts):
         log.LOGGER(f"Refusing refresh for peer {peer_id}: stale ts.")
         return False
 
-    stored = update_peer_instance(peer=peer, peer_id=peer_id)
+    stored = update_peer_instance(peer=peer, peer_id=peer_id, signed=signed)
     sc.prune_peer_uris(peer_id=peer_id, keep=stored)
     sc.set_peer_last_ts(peer_id=peer_id, ts=peer.ts)
     return True

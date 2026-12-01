@@ -143,7 +143,9 @@ def resolve(fid: str, root: str = ROOT) -> Optional[str]:
     return None
 
 
-def bibliography(formals: Iterable[bytes], root: str = ROOT) -> List[Tuple[str, str]]:
+def bibliography(
+    formals: Iterable[bytes], root: str = ROOT, *, documents: bool = True, strict: bool = True,
+) -> List[Tuple[str, str]]:
     """The full bibliography that nodo writes for a message whose descriptors have
     ``formals``, so that the message is self-contained (REASON 2.9).
 
@@ -154,7 +156,13 @@ def bibliography(formals: Iterable[bytes], root: str = ROOT) -> List[Tuple[str, 
     so that the same formals give the same bibliography (a reproducible build).
 
     It raises ``KeyError`` with the id, for an id that no file of ``root`` has, or whose
-    type is not an algorithm of ``ALGORITHMS``.
+    type is not an algorithm of ``ALGORITHMS``. With ``strict`` false it leaves that id
+    out: a formal can name a file that is not a descriptor of ``root`` (for example a
+    schema names the ``.proto`` files).
+
+    With ``documents`` false the result has no document (``documents/``): the formal
+    of a document is the bytes of a file, and some are many megabytes. The message then
+    names them only by their ids. The writer selects the entries (REASON 2.9).
     """
     contents = {rel: read(os.path.join(root, rel)).formal for rel in files(root)}
     digests: Dict[str, Dict[str, str]] = {}
@@ -176,7 +184,14 @@ def bibliography(formals: Iterable[bytes], root: str = ROOT) -> List[Tuple[str, 
     todo = list(formals)
     while todo:
         for fid in references(todo.pop()):
-            rel = find(fid)
+            try:
+                rel = find(fid)
+            except KeyError:
+                if strict:
+                    raise
+                continue
+            if not documents and is_document(rel):
+                continue
             if rel not in found:
                 found[rel] = fid
                 if not is_document(rel):
@@ -195,9 +210,14 @@ def load_message(rel: str, root: str = ROOT):
     return as_message(read(os.path.join(root, rel)))
 
 
-def bibliography_messages(formals: Iterable[bytes], root: str = ROOT):
+def bibliography_messages(
+    formals: Iterable[bytes], root: str = ROOT, *, documents: bool = True, strict: bool = True,
+):
     """``bibliography`` as ``celaut.Descriptor`` messages, in the same order."""
-    return [load_message(rel, root) for _fid, rel in bibliography(formals, root)]
+    return [
+        load_message(rel, root)
+        for _fid, rel in bibliography(formals, root, documents=documents, strict=strict)
+    ]
 
 
 def formal_value(formal: bytes, key: str) -> str:
