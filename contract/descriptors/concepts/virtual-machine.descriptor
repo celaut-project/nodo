@@ -7,7 +7,7 @@ a program that executes the instructions of the instruction set of the architect
 
 === formal
 class=concept
-guest=the guest is the software that runs in the virtual machine: its kernel and its processes (definition 3.279 (Process) of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5dd925be58ed836308859cb1796d9006a7ff6b32eaa1281fd0f28c4604773ed9 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5f980917179793712721decccf7bc53b3402cab8bc8423669cd0ff48df272a4d))
+guest=the guest is the software that runs in the virtual machine: its kernel and its processes (definition 3.279 (Process) of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5dd925be58ed836308859cb1796d9006a7ff6b32eaa1281fd0f28c4604773ed9 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:db84e22d9099166de3be7bb1aa264279c5deccd087f9142159c009a534881b43))
 isolation=the guest cannot read or write the memory or the devices of the host or of another virtual machine; the host can stop the virtual machine at any time
 machine=the virtual machine has cores (the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6e6619d136a304ea8e01671587030bfc9a0f3ea85542da1298552c9cf3cbe2e8) that execute the instruction set of the architecture of the container, RAM (the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2bace50dc7ac6964c11c5403a51dc3072262530e65cd1f5d3ae170689f82f316), and the devices that the formals of the instance give; the guest sees them as a physical machine
 name=virtual-machine
