@@ -31,10 +31,10 @@ from src.utils import canonical_proto as cp  # noqa: E402
 from src.utils import service_canonical  # noqa: E402
 from src.utils.hashing import get_configured_hash_spec, hash_stream  # noqa: E402
 
-ARCH = celaut.Service.Container.Architecture.DESCRIPTOR
+ARCH = celaut.Descriptor.DESCRIPTOR  # Container.architecture
 SLOT = celaut.Service.Api.Slot.DESCRIPTOR
 DEPENDENCY = celaut.Service.Workload.Dependency.DESCRIPTOR
-SYSRESOURCES = celaut.Sysresources.DESCRIPTOR
+STATEMENT = celaut.BalanceStatement.DESCRIPTOR
 BRANCH = celaut.Service.Container.Filesystem.ItemBranch.DESCRIPTOR
 FILESYSTEM = celaut.Service.Container.Filesystem.DESCRIPTOR
 
@@ -66,7 +66,7 @@ def refuses(test, descriptor, data, *words, **kw):
 
 class WhatProtobufWritesIsCanonical(unittest.TestCase):
     def test_the_write_of_a_message_is_accepted(self):
-        message = celaut.Service.Container.Architecture(tags=["linux/amd64", ""], prose="x")
+        message = celaut.Descriptor(tags=["linux/amd64", ""], prose="x")
         cp.check(ARCH, message.SerializeToString())
 
     def test_an_empty_message_is_accepted(self):
@@ -77,9 +77,9 @@ class WhatProtobufWritesIsCanonical(unittest.TestCase):
         cp.check(celaut.Service.DESCRIPTOR, celaut.Service(container={}).SerializeToString())
 
     def test_an_optional_number_at_zero_is_written(self):
-        message = celaut.Sysresources(mem_limit=0)
+        message = celaut.TunnelRequest(remaining_hops=0)
         self.assertTrue(message.SerializeToString())
-        cp.check(SYSRESOURCES, message.SerializeToString())
+        cp.check(celaut.TunnelRequest.DESCRIPTOR, message.SerializeToString())
 
     def test_an_empty_file_is_not_a_directory(self):
         empty_file = celaut.Service.Container.Filesystem.ItemBranch(name="a", file=b"")
@@ -97,7 +97,7 @@ class AnotherEncodingOfTheSameValueIsRefused(unittest.TestCase):
 
     def test_the_canonical_bytes_are_what_protobuf_writes(self):
         self.assertEqual(
-            celaut.Service.Container.Architecture(tags=["linux/amd64"], prose="x").SerializeToString(),
+            celaut.Descriptor(tags=["linux/amd64"], prose="x").SerializeToString(),
             self.CANONICAL)
 
     def test_the_fields_in_another_order(self):
@@ -115,15 +115,18 @@ class AnotherEncodingOfTheSameValueIsRefused(unittest.TestCase):
         refuses(self, ARCH, length(2, b""), "default")
 
     def test_a_number_at_its_default(self):
-        refuses(self, DEPENDENCY, field(3, 0, b"\x00"), "default")
+        # BalanceStatement.ts: a number, field 1.
+        refuses(self, STATEMENT, field(1, 0, b"\x00"), "default")
 
     def test_a_negative_number(self):
-        negative = celaut.Service.Api.Slot(port=-1).SerializeToString()
+        # Slot.port is a uint32: the 10 bytes of the varint of -1 in an int32 do not fit.
+        negative = field(1, 0, b"\xff" * 9 + b"\x01")
         self.assertEqual(len(negative), 11)   # 10 bytes of varint
         refuses(self, SLOT, negative, "does not fit")
 
     def test_a_bool_that_is_not_0_or_1(self):
-        refuses(self, DEPENDENCY, field(3, 0, b"\x02"), "does not fit")
+        # BalanceStatement.relayed: a bool, field 2.
+        refuses(self, STATEMENT, field(2, 0, b"\x02"), "does not fit")
 
     def test_a_class_that_is_not_used(self):
         for klass in (1, 3, 4, 5):
@@ -298,7 +301,7 @@ def _setting(value):
 CANONICAL_SPEC = celaut.Service(prose="hello").SerializeToString()
 # The same service with its fields in another order (protobuf reads it as the same message).
 NOT_CANONICAL_SPEC = length(2, celaut.Service.Container(
-    architecture=celaut.Service.Container.Architecture(tags=["linux/amd64"])).SerializeToString()) \
+    architecture=celaut.Descriptor(tags=["linux/amd64"])).SerializeToString()) \
     + length(1, b"hello")
 
 
