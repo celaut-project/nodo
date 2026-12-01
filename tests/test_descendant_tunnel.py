@@ -159,7 +159,7 @@ class _Tree(unittest.TestCase):
         self.sc.bind_child(father, seq, alias)
 
     def open(self, token="p", ref="d", payload=(b"ping",), receipts=False, hops=None):
-        first = celaut.TunnelRequest(token=token, slot=str(self.port), receipts=receipts)
+        first = celaut.TunnelRequest(token=token, slot=int(self.port), receipts=receipts)
         first.instance_ref.CopyFrom(ledger.instance_ref_hash(ledger.instance_ref(ref)))
         if hops is not None:
             first.remaining_hops = hops
@@ -268,14 +268,14 @@ class DescendantTunnelTests(_Tree):
         self.assertEqual({call.kwargs["id"] for call in self.spend.call_args_list}, {"d"})
 
     def test_a_handshake_with_an_empty_instance_ref_is_refused(self):
-        first = celaut.TunnelRequest(token="p", slot="1", instance_ref=celaut.Hash())
+        first = celaut.TunnelRequest(token="p", slot=1, instance_ref=celaut.Hash())
         with self.assertRaises(rpc_tunnel.TunnelError) as raised:
             rpc_tunnel.service_tunnel(iter([first]))
         self.assertIn("instance_ref", str(raised.exception))
 
     def test_no_refusal_names_the_token_of_the_descendant(self):
         with self.assertRaises(rpc_tunnel.TunnelError) as raised:
-            rpc_tunnel.service_tunnel(iter([celaut.TunnelRequest(token="d", slot="22")]))
+            rpc_tunnel.service_tunnel(iter([celaut.TunnelRequest(token="d", slot=22)]))
         self.assertNotIn("'d'", str(raised.exception))
         self.assertIn("not declared", str(raised.exception))
 

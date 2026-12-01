@@ -526,30 +526,31 @@ class Handshake:
     uri: Optional[Tuple[str, int]] = None
 
 
-def parse_slot(text: str) -> str:
-    """``TunnelRequest.slot``: the internal port as a decimal number, in a text.
+def parse_slot(value) -> str:
+    """``TunnelRequest.slot``: the internal port, a ``uint32``.
 
-    The request is not signed, so the text has one form only: decimal digits, no sign,
-    no space, no leading zero, from 1 to 65535. Any other text is refused. The result is
-    the same text.
+    0 (no slot) and a value above 65535 are refused. The result is the port as a decimal
+    text, the form that the code of the tunnel uses inside.
     """
-    if not text:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise TunnelError(f"TunnelRequest.slot {value!r} is not a port number.")
+    if value == 0:
         raise TunnelError("TunnelRequest carries no slot; the target port is required.")
-    if not isinstance(text, str) or not text.isascii() or not text.isdigit():
-        raise TunnelError(f"TunnelRequest.slot {text!r} is not a port number in decimal.")
-    if text != str(int(text)) or not 0 < int(text) <= 65535:
-        raise TunnelError(f"TunnelRequest.slot {text!r} is not a port from 1 to 65535.")
-    return text
+    if not 0 < value <= 65535:
+        raise TunnelError(f"TunnelRequest.slot {value} is not a port from 1 to 65535.")
+    return str(value)
 
 
 def tunnel_request(token: str, slot, *, instance_ref: str = "", receipts: bool = False,
                    remaining_hops: Optional[int] = None) -> celaut_pb2.TunnelRequest:
-    """The first message of a tunnel: ``slot`` as a decimal text, ``instance_ref`` (the
-    hexadecimal of the hash of a descendant) as a ``Hash``."""
+    """The first message of a tunnel: ``slot`` (a port, as a number or a decimal text)
+    as a ``uint32``, ``instance_ref`` (the hexadecimal of the hash of a descendant) as a
+    ``Hash``."""
     from src.database.ledger import instance_ref_hash
 
+    port = int(slot) if isinstance(slot, str) and slot.isascii() and slot.isdigit() else slot
     request = celaut_pb2.TunnelRequest(
-        token=token, slot=parse_slot(str(slot)), receipts=bool(receipts),
+        token=token, slot=int(parse_slot(port)), receipts=bool(receipts),
     )
     if instance_ref:
         request.instance_ref.CopyFrom(instance_ref_hash(instance_ref))

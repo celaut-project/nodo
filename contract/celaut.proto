@@ -697,9 +697,9 @@ message TunnelRequest {
     // The descendant, by its instance_ref (BalanceMovement.instance_ref). Absent for the
     // instance of token.
     Hash instance_ref = 2;
-    // The internal port, as a decimal number. It must be one of the
-    // Instance.uri_slot.internal_port values of the instance of the tunnel.
-    string slot = 3;
+    // The internal port. It must be one of the Instance.uri_slot.internal_port values of
+    // the instance of the tunnel.
+    uint32 slot = 3;
     // True to also get the checkpoints of the stream, as Signed TunnelCheckpoint. For a
     // descendant, they name the execution by the instance_ref.
     bool receipts = 4;

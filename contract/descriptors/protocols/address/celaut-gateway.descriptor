@@ -17,7 +17,7 @@ KEY-VALUE. A sender sorts the entries by key as UTF-8 bytes. A sender writes one
 
 PROOF OF WORK. GenerateClient can return a PoWRequired. The formal of PoWRequired.descriptor is the formal of the proof of work 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:275c10bb5c2f5ba2b21eee104c474d8e7e656badf902cdc5698e73d603fc1219. The caller sends the challenge again with no change, with the same client_id.
 
-TUNNEL. TunnelRequest.slot is the internal port as a decimal number in text. When the stream of the caller stops, the node closes the write side of the connection to the service.
+TUNNEL. When the stream of the caller stops, the node closes the write side of the connection to the service.
 
 SIGNED. A message that a node signs travels as a Signed. The signature covers the bytes of Signed.body.
 
@@ -64,4 +64,3 @@ service=celaut.Gateway
 service_id=Hash entries, each with its hash.type
 service_id.hash_types=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8,46b9dd2b0ba88d13233b3feb743eeb243fcd52ea62b81b82b50c27646ed5762f,a7ffc6f8bf1ed76651c14756a061d662f580ff4de43b49fa82d80a4b80f8434a,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
 tunnel.end=end of the caller's stream half-closes the service connection
-tunnel.slot=decimal internal port as text in TunnelRequest.slot

@@ -286,7 +286,7 @@ class AccessDirectTests(unittest.TestCase):
                 _charges_granted():
             with self.assertRaises(rpc_tunnel.TunnelRefused):
                 rpc_tunnel.service_tunnel(
-                    iter([celaut.TunnelRequest(token="tok", slot="1")]), is_active=_deadline())
+                    iter([celaut.TunnelRequest(token="tok", slot=1)]), is_active=_deadline())
 
     def test_a_slot_with_access_tunnel_is_reachable_by_token(self):
         port, _ = _start_server(_echo)
@@ -295,7 +295,7 @@ class AccessDirectTests(unittest.TestCase):
                 patch.object(rpc_tunnel.sc, "get_internal_ip", return_value=IP), \
                 _charges_granted():
             _conn, relay = rpc_tunnel.service_tunnel(
-                iter([celaut.TunnelRequest(token="tok", slot=str(port)), b"x"]),
+                iter([celaut.TunnelRequest(token="tok", slot=int(port)), b"x"]),
                 is_active=_deadline())
             self.assertEqual(b"".join(relay), b"x")
 
