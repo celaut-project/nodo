@@ -1,9 +1,8 @@
-"""The celaut-gateway prose describes every RPC, message and field (``protocol_doc``).
+"""Every RPC, message and field of ``celaut.proto`` has a description (``protocol_doc``).
 
-``formal`` identifies a field only by its number. A reader who must decide if two
-declarations are the same protocol also needs what each element means. These pin that
-every element has a description, that the descriptions come from the comments of
-``celaut.proto`` and no other place, and that ``protos/celaut_doc.binpb`` is current.
+The descriptions come from the comments of ``celaut.proto`` and no other place, and
+``protos/celaut_doc.binpb`` is current. The ``celaut-gateway`` layer is a file of the
+contract: its prose is the prose of the file, and it does not copy the comments.
 """
 import os
 import subprocess
@@ -83,21 +82,24 @@ class GatewayProseTests(unittest.TestCase):
     def setUp(self):
         self.prose = transport_stack.gateway_component()[1]
 
-    def test_each_rpc_gives_its_indices_auth_and_description(self):
-        for name, rpc in GATEWAY_RPCS.items():
+    def test_each_rpc_has_a_description_in_the_proto(self):
+        for name in GATEWAY_RPCS:
             with self.subTest(rpc=name):
-                description = protocol_doc.method_prose("Gateway", name)
-                self.assertTrue(description)
-                line = next(l for l in self.prose.splitlines() if l.startswith(f"{name}. "))
-                self.assertIn(f"Authentication: {rpc.auth}.", line)
-                self.assertIn(description, line)
+                self.assertTrue(protocol_doc.method_prose("Gateway", name))
 
-    def test_each_field_gives_its_number_name_type_and_description(self):
-        client = protocol_doc.descriptions()["celaut.Client.client_id"]
-        self.assertIn(f"  Field 1, client_id: singular string. {client}", self.prose)
+    def test_the_prose_is_the_prose_of_the_file(self):
+        # The layer is a file of the contract (INDEX.md part 2). The code holds no copy.
+        from src.utils import descriptor_file
+        path = os.path.join(
+            descriptor_file.ROOT, "protocols/address/celaut-gateway.descriptor"
+        )
+        self.assertEqual(self.prose, descriptor_file.read(path).prose)
 
-    def test_a_oneof_is_named_by_its_field_numbers(self):
-        self.assertIn("  Fields 10, 11, 12, 13, 14 are one oneof", self.prose)
+    def test_the_prose_does_not_copy_the_comments_of_the_proto(self):
+        # The proto is a document that the schema names. The layer does not repeat it.
+        for name in GATEWAY_RPCS:
+            with self.subTest(rpc=name):
+                self.assertNotIn(protocol_doc.method_prose("Gateway", name), self.prose)
 
     def test_the_prose_is_not_part_of_formal(self):
         # The descriptions are for a reader. A reworded comment must not change what

@@ -15,7 +15,7 @@ try:
     from tests.config_bootstrap import load_example_config
     load_example_config()
     from protos import celaut_pb2
-    from src.identity.node_identity import attestation_payload, parse_component_formal
+    from src.identity.node_identity import parse_component_formal
     from src.utils import ledger_descriptors
     from src.utils.payment_protocol import protocol_id, same_payment_protocol
 except Exception as import_exc:  # pragma: no cover - environment-dependent
@@ -33,20 +33,23 @@ def _formal(ledger):
     return parse_component_formal(ledger.formal)
 
 
-NETWORK_KEYS = ("chain", "network", "consensus", "asset.native", "asset.native.base_unit")
+NETWORK_KEYS = (
+    "chain", "network", "consensus", "asset.native", "asset.native.base_unit", "class", "name",
+)
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class DescriptorTests(unittest.TestCase):
     def test_the_ergo_network_is_the_same_in_both_places(self):
-        # The definition of the ledger itself repeats, whole, wherever it appears.
-        payment = _formal(ledger_descriptors.ergo_payment_ledger())
-        reputation = _formal(ledger_descriptors.ergo_reputation_ledger())
-        network = {k: v for k, v in reputation.items() if not k.startswith("reputation.")}
-        self.assertEqual(payment, network)
+        # One ledger, one file: a payment and a reputation proof name the same ledger.
+        payment = ledger_descriptors.ergo_payment_ledger()
+        reputation = ledger_descriptors.ergo_reputation_ledger()
+        self.assertEqual(payment, reputation)
+        network = _formal(payment)
         for key in NETWORK_KEYS:
             self.assertIn(key, network)
-        self.assertEqual(network["network"], "mainnet")
+        self.assertEqual(network["class"], "ledger")
+        self.assertEqual(network["name"], "ergo-mainnet")
 
     def test_a_payment_ledger_is_the_network_only(self):
         # How to pay is the payment protocol (#671), not the ledger.
@@ -55,32 +58,32 @@ class DescriptorTests(unittest.TestCase):
 
     def test_each_place_carries_only_its_own_rules(self):
         payment = _formal(ledger_descriptors.ergo_payment_protocol())
-        reputation = _formal(ledger_descriptors.ergo_reputation_ledger())
-        self.assertFalse(any(k.startswith("reputation.") for k in payment))
+        ledger = _formal(ledger_descriptors.ergo_reputation_ledger())
+        reputation = _formal(ledger_descriptors.ergo_reputation_protocol())
+        self.assertFalse(any(k.startswith(("R4", "contract.")) for k in payment))
         self.assertFalse(any(k.startswith("payment.") for k in reputation))
+        self.assertFalse(any(k.startswith(("payment.", "R4", "contract.")) for k in ledger))
         self.assertIn("R4", payment["payment.deposit_token"])
-        self.assertIn("reputation.contract.ergo_tree", reputation)
-        self.assertEqual(
-            reputation["reputation.attestation.payload"],
-            attestation_payload("") + "<peer_id>",
-        )
+        self.assertIn("contract.ergo_tree", reputation)
+        # No owner attestation (REASON 6.8): the identity of a node is on no ledger.
+        for formal in (payment, ledger, reputation):
+            self.assertFalse([k for k in formal if "attestation" in k])
 
     def test_the_reputation_ledger_declares_the_layout_of_the_contract(self):
         from src.reputation_system.contracts.ergo import opinion_types
         from src.reputation_system.envs import REPUTATION_PROOF_ERGO_TREE
 
-        ledger = ledger_descriptors.ergo_reputation_ledger()
+        ledger = ledger_descriptors.ergo_reputation_protocol()
         reputation = _formal(ledger)
-        self.assertEqual(reputation["reputation.contract.ergo_tree"], REPUTATION_PROOF_ERGO_TREE)
-        # R4 is the digest of the formal of the type: one value for each type that nodo uses.
-        self.assertEqual(reputation["reputation.R4.celaut_node"], opinion_types.CELAUT_NODE_R4.hex())
-        self.assertEqual(reputation["reputation.R4.celaut_node_fault"],
-                         opinion_types.CELAUT_NODE_FAULT_R4.hex())
-        self.assertEqual(reputation["reputation.R4.celaut_node_locator"],
-                         opinion_types.CELAUT_NODE_LOCATOR_R4.hex())
-        self.assertEqual(reputation["reputation.R4.plain_text"], opinion_types.PLAIN_TEXT_R4.hex())
-        self.assertIn("(Boolean, Boolean)", reputation["reputation.R6"])
-        self.assertIn("mode id", reputation["reputation.R9"])
+        self.assertEqual(reputation["contract.ergo_tree"], REPUTATION_PROOF_ERGO_TREE)
+        # R4 is the digest of the formal of the type. The protocol says so, and the code
+        # reads each type that nodo uses from its file.
+        self.assertIn("R4", reputation)
+        self.assertEqual(len({opinion_types.CELAUT_NODE_R4, opinion_types.CELAUT_NODE_FAULT_R4,
+                              opinion_types.CELAUT_NODE_LOCATOR_R4,
+                              opinion_types.PLAIN_TEXT_R4}), 4)
+        self.assertIn("(Boolean, Boolean)", reputation["R6"])
+        self.assertIn("mode id", reputation["R9.id"])
         # The type NFTs and the script hash of the old contract are gone, in the attributes
         # and in the prose.
         text = ledger.formal.decode("utf-8", "replace") + ledger.prose
@@ -105,13 +108,13 @@ class DescriptorTests(unittest.TestCase):
 
     def test_the_tags_and_the_prose_never_decide(self):
         ergo = ledger_descriptors.ergo_payment_protocol()
-        other = celaut_pb2.Contract.Protocol(tags=["other"], prose="other", formal=ergo.formal)
+        other = celaut_pb2.Descriptor(tags=["other"], prose="other", formal=ergo.formal)
         self.assertTrue(same_payment_protocol(ergo, other))
-        self.assertFalse(same_payment_protocol(ergo, celaut_pb2.Contract.Protocol(tags=list(ergo.tags))))
+        self.assertFalse(same_payment_protocol(ergo, celaut_pb2.Descriptor(tags=list(ergo.tags))))
 
     def test_bitcoin_declares_how_a_payment_is_bound(self):
         formal = _formal(ledger_descriptors.bitcoin_payment_protocol())
-        self.assertEqual(_formal(ledger_descriptors.bitcoin_payment_ledger())["network"], "mainnet")
+        self.assertEqual(_formal(ledger_descriptors.bitcoin_payment_ledger())["name"], "bitcoin-mainnet")
         self.assertIn("OP_RETURN", formal["payment.deposit_token"])
         self.assertTrue(formal["payment.kind"].startswith("p2wpkh"))
 
@@ -281,7 +284,7 @@ class NetworkFromConfigTests(unittest.TestCase):
         from src.reputation_system.contracts.ergo.utils import MAINNET_GENESIS_BLOCK_ID
 
         with _configured(**{"ledgers.ergo.GENESIS_BLOCK_ID": MAINNET_GENESIS_BLOCK_ID.upper()}):
-            self.assertEqual(_formal(ledger_descriptors.ergo_payment_ledger())["network"], "mainnet")
+            self.assertEqual(_formal(ledger_descriptors.ergo_payment_ledger())["name"], "ergo-mainnet")
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
@@ -304,12 +307,12 @@ class ProtocolCommandLedgerTests(unittest.TestCase):
         rate.contract.ledger.CopyFrom(ledger_descriptors.ergo_payment_ledger())
         rate.contract.protocol.CopyFrom(ledger_descriptors.ergo_payment_protocol())
         rate.contract.ledger.formal = bytes(rate.contract.ledger.formal).replace(
-            b"network=mainnet", b"network=testnet"
+            b"name=ergo-mainnet", b"name=ergo-testnet"
         )
         report = protocol._compare_ledgers(peer)
         self.assertEqual([r["status"] for r in report],
                          ["differs", "match"])
-        self.assertEqual(list(report[0]["formal_difference"]), ["network"])
+        self.assertEqual(list(report[0]["formal_difference"]), ["name"])
         self.assertEqual(report[1]["where"], "payment_contracts[0].protocol")
 
 

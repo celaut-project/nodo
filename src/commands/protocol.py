@@ -176,25 +176,26 @@ def compare_with(peer, certificate_peer_id: Optional[str]) -> Dict:
     from src.identity.transport_stack import (
         compare_component_sets,
         compare_layer_stacks,
-        node_transport,
+        address_stack,
         node_transport_stack,
         speaks_our_transport_stack,
+        transport_tags,
     )
     from src.manager.manager import verified_peer_public_key
 
-    our_transport = node_transport()
-    our_stack = node_transport_stack(prose=False)
+    our_stack = node_transport_stack(prose=False)[1:]
+    our_transports = {"tcp", "tor-onion-v3"}
 
     uris: List[Dict] = []
     for uri in peer.uri:
         uris.append({
             "uri": f"{uri.ip}:{uri.port}",
             "transport": {
-                "tags": list(uri.transport.tags),
-                "match": same_component(uri.transport, our_transport),
+                "tags": transport_tags(uri),
+                "match": bool(our_transports & set(transport_tags(uri))),
             },
-            "speaks": speaks_our_transport_stack(uri.protocol_stack),
-            "layers": compare_layer_stacks(our_stack, uri.protocol_stack),
+            "speaks": speaks_our_transport_stack(uri),
+            "layers": compare_layer_stacks(our_stack, address_stack(uri)),
         })
 
     scheme = peer.signature_scheme

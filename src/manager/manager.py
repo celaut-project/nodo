@@ -395,12 +395,12 @@ def _store_peer_uris(peer: celaut_pb2.Peer, peer_id: str) -> List[Tuple[str, int
     """
     # Imported here, like node_identity below: reading this module at import time
     # would resolve the config before the process has one.
-    from src.identity.transport_stack import speaks_our_transport_stack
+    from src.identity.transport_stack import speaks_our_transport_stack, transport_tags
 
     stored: List[Tuple[str, int]] = []
     for uri in peer.uri:
         try:
-            routed = routing.routed_backend_for_tags(uri.transport.tags)
+            routed = routing.routed_backend_for_tags(transport_tags(uri))
             if routed is None and routing.routed_host(uri.ip):
                 raise ValueError("a .onion host must declare the tor-onion-v3 transport.")
             if routed is not None and not routed.handles_host(uri.ip):
@@ -421,7 +421,7 @@ def _store_peer_uris(peer: celaut_pb2.Peer, peer_id: str) -> List[Tuple[str, int
                 "host-supported transport. Skipping."
             )
             continue
-        if not speaks_our_transport_stack(uri.protocol_stack):
+        if not speaks_our_transport_stack(uri):
             # The address carries a transport this host speaks but layers something
             # else on top of it -- a different TLS extension OID, a different signed
             # payload, a different set of RPCs. Dialling it would reach a listener and
@@ -432,13 +432,15 @@ def _store_peer_uris(peer: celaut_pb2.Peer, peer_id: str) -> List[Tuple[str, int
             # The layers by name and which of them differ; the keys that differ are what
             # `nodo protocol <peer>` prints -- a formal carries the whole schema, far too
             # much for a log line.
-            from src.identity.transport_stack import compare_layer_stacks, node_transport_stack
+            from src.identity.transport_stack import (
+                address_stack, compare_layer_stacks, node_transport_stack,
+            )
             differing = [
                 "/".join(layer["tags"]) + f":{layer['status']}"
                 for layer in compare_layer_stacks(
-                    node_transport_stack(prose=False), uri.protocol_stack
+                    node_transport_stack(prose=False)[1:], address_stack(uri)
                 )
-                if layer["status"] not in ("match", "compatible")
+                if layer["status"] != "match"
             ]
             log.LOGGER(
                 f"[PEER][{peer_id}] Address {uri.ip}:{uri.port} speaks another protocol "
