@@ -17,11 +17,11 @@ exists and is not spent. The box can be in a block or in the mempool.
 class=payment-protocol
 name=ergo-p2pk
 payment.accepted=that box exists and is unspent, in a block or in the mempool
-payment.deposit_token=R4 of that box: Coll[Byte], UTF-8 of the deposit token
+payment.deposit_token=the register R4 of the object ErgoBox of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:23f88f99383676d843a7238eaf50eb9d72c03443a1428a28e0bcfc056e58c847, a collection of bytes (the trait Coll of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a565876d6d27b5e139363c5a2407088fb33db78272c10e395d6217f6007f7dcf, with the type parameter Byte), UTF-8 of the deposit token
 payment.kind=p2pk: proveDlog(decodePoint())
-payment.output=one box to payment.xattr.script with at least the amount: nanoERG for ERG, base units for a token
-payment.rate.unit=ContractRate.mu_per_unit is MU per base unit of the asset: one nanoERG, or one base unit of a token
+payment.output=one box to payment.xattr.script with at least the amount: one nanoERG (the unit of the value CoinsInOneErgo of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:59bdb72dc717f9116350fdfb4741b79b3af3b453e14ff75015303c5b8a76e465, 1000000000 nanoERG in one ERG) for ERG, base units for a token
+payment.rate.unit=ContractRate.mu_per_unit is MU per base unit of the asset: one nanoERG (the value CoinsInOneErgo of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:59bdb72dc717f9116350fdfb4741b79b3af3b453e14ff75015303c5b8a76e465), or one base unit of a token
 payment.xattr.address=informative; payment.xattr.script decides
 payment.xattr.required=script, token_id
-payment.xattr.script=ErgoTree bytes (propositionBytes) that receive the payment
-payment.xattr.token_id=ERG, or the EIP-4 token id of the asset
+payment.xattr.script=the bytes of the field propositionBytes of the class ErgoTree of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:d3a72912f56783a9203662444584205812fc333584a1e3f7aeb037373571cd15 that receive the payment
+payment.xattr.token_id=ERG, or the token id of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:72e7500a164dc084fd7460046675b9745306410ff911a02476eef4b7d5a1b55e (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:7bd88ca0fa924333392edd1f395232e922bc1b9e9a60c299498601b6218f279b)

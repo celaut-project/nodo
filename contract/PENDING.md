@@ -53,11 +53,6 @@ in the bibliography (rule 3.13):
     Unicode and other documents. They are documents of the second level: the formal of
     `ergo-rest` names only the documents of the first level, so these names stay out of
     the bibliography.
-- **The reputation protocol on Ergo** (`contracts/reputation/ergo-reputation-proof`).
-  Its formal uses terms of Ergo (ErgoTree, `Coll[Byte]`, propositionBytes, register,
-  nanoERG) and of secp256k1 (SEC compressed form), with no document in the
-  bibliography. The ledger `ergo-mainnet` and the payment protocol `ergo-p2pk` have the
-  same gap of terms.
 
 ## 3. Facts of nodo today that the implementation must change
 
