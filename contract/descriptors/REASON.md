@@ -32,10 +32,15 @@ rate or a limit) is of each use, so it is never in the file.
 exact bytes of their formals (REASON 2.2). A change to the tags or to the prose does
 not change the identity. A change to one byte of the formal makes a new descriptor.
 
-**Rule 1.4. A published formal never changes.** A new meaning, a new version or a fix
-is a new file with a new formal (REASON 2.5, 2.6). Do not edit the formal of a file that
-is in a commit of the branch `dev`. A fix that does not change the meaning is a new file too: a claim of synonym (REASON 2.11)
-lets the nodes treat the two formals as one thing.
+**Rule 1.4. A published formal never changes.** A formal is published when a service,
+a signed message or a node uses it outside this repository. Before the freeze of
+`celaut.proto` (REASON 7.4), no formal is published. Edit the file of a formal in place,
+then run `python -m src.utils.descriptor_file --cascade`: it replaces the old id of each
+formal that changed since `HEAD` with its new id, in all the files. After the freeze, a
+new meaning, a new version or a fix is a new file with a new formal (REASON 2.5, 2.6).
+Do not edit the formal of a published file. A fix that does not change the meaning is a
+new file too: a claim of synonym (REASON 2.11) lets the nodes treat the two formals as
+one thing.
 
 ## 2. The file
 

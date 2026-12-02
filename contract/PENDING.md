@@ -12,9 +12,7 @@ follows the proto.
 The stone (REASON 2.10, `base` in `descriptors/schemas/REASON.md`). The first version is
 `descriptors/documents/stone.descriptor`, written by `src/utils/stone.py`: raw bytes, then
 facts in protobuf, a stack machine, and programs for protobuf, UTF-8 and BLAKE2b. It is in
-`dev` as a draft: until these items are closed, a change to it edits the file and does
-not make a new file (rule 1.4 of `descriptors/REASON.md` does not apply to it yet), and no
-schema names it. The work is in issue #703. The open items:
+`dev`, and no schema names it yet. The work is in issue #703. The open items:
 
 - A test of the alien: a reader with no context gets only the bytes of the stone, and
   must write a decoder and the hash from them.
