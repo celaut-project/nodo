@@ -9,7 +9,26 @@ follows the proto.
 
 ## 1. Decisions that are still open
 
-No decision is open now. The synonyms and the subsets of descriptors are settled
+The stone (REASON 2.10, `base` in `descriptors/schemas/REASON.md`). The first version is
+`descriptors/documents/stone.descriptor`, written by `src/utils/stone.py`: raw bytes, then
+facts in protobuf, a stack machine, and programs for protobuf, UTF-8 and BLAKE2b. It is in
+`dev` as a draft: until these items are closed, a change to it edits the file and does
+not make a new file (rule 1.4 of `descriptors/REASON.md` does not apply to it yet), and no
+schema names it. The work is in issue #703. The open items:
+
+- A test of the alien: a reader with no context gets only the bytes of the stone, and
+  must write a decoder and the hash from them.
+- The physical constant that defines the second.
+- The words of ASD-STE100 that have no meaning in mathematics or in the machine. The
+  stone gives a meaning only to the numbers and to a short list of words.
+- The license of the stone. The repository has no license.
+- The documents in a natural language. The alien knows only the words that the stone
+  teaches (ASD-STE100). A document in English outside ASD-STE100, or in another
+  language, does not pass the test of the probe for the alien (rule 3.13 of
+  `descriptors/REASON.md`). Many documents of `descriptors/documents/` are of this kind.
+- If `prose-language` stays a key of the schema when the stone teaches ASD-STE100.
+
+The synonyms and the subsets of descriptors are settled
 (REASON 2.5 and 2.11, `opinion_types/descriptor-synonym` and `opinion_types/descriptor-subset`):
 
 - A document has no type of claim of its own. A new version of a document is a synonym
