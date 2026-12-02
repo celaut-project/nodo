@@ -146,15 +146,18 @@ of the configuration of nodo, no name of this project. A formal is for all
 implementations.
 
 **Rule 3.11. Each term of a formal resolves to a base.** A formal is for the reader of
-the future (REASON 2.10): a reader that knows only ASD-STE100, `celaut.proto`, the
-encoding of protobuf and, for a document, the natural language of that document, and
-has no network. Each term of a formal is one of these three:
+the future (REASON 2.10): the alien. It shares only the laws of the universe with us,
+and it has no network. It does not know a natural language, ASD-STE100, UTF-8, the
+encoding of protobuf or `celaut.proto`. The stone teaches these things (REASON 2.10),
+and the schema of the service names the stone (`base` in `schemas/REASON.md`). Each
+term of a formal is one of these three:
 
-1. a word of ASD-STE100 with its approved meaning, or a name that `celaut.proto`
-   defines (a message, a field, an RPC): the reader of a descriptor reads the
-   contract first;
-2. a number with a unit of the base: bit, byte (8 bits) or second. Write a larger unit
-   as a multiple (1073741824 bytes, 3600 seconds);
+1. a word of ASD-STE100 with its approved meaning, or a name that a document of the
+   schema defines (a message, a field, an RPC of `celaut.proto`): the reader learns
+   the words from the stone, and it reads the schema of the service before a
+   descriptor;
+2. a number with a unit of the base: bit, byte (8 bits) or second. The stone teaches
+   these units. Write a larger unit as a multiple (1073741824 bytes, 3600 seconds);
 3. the id of another descriptor. A document is a descriptor (rule 3.13): its id is the
    digest of the bytes of the document. Give the part of the document that applies
    (for example a section), and how to read it: which rows, which columns, which
@@ -188,7 +191,10 @@ program. It is not `key=value` lines, and it has no `class=` and no `name=` line
 reader knows that it is a document from the formal that names it ("the rows of the
 document <id>"). A document names no descriptor: its bytes are not read as a formal,
 and nodo does not follow an id in it when it builds a bibliography. A document is written in a
-natural language, and the reader of the future knows that language (rule 3.11). The terms
+natural language, except the stone (REASON 2.10). The alien knows only the words that the
+stone teaches: the words of ASD-STE100 (rule 3.11). A document in English outside
+ASD-STE100, or in another natural language, is readable for the later civilization but
+not for the alien: it does not pass the test of the probe (`contract/PENDING.md`). The terms
 that the document itself defines need no descriptor. If a document names another document
 by its public name (for example "IEEE 754"), the formal that names the first one also gives
 the id of the second one, in a line `refs`: `<public name> is <id>`, separated by `;` and

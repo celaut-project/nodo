@@ -389,13 +389,15 @@ message Service {
 
     // The schema of this message: a requirement. Its formal names the type and the
     // source files of the contract that define Service and the messages that it
-    // contains, with their comments, as documents, by their ids. Its tags give the
-    // full name of the type, for example "celaut.Service". A reader reads this field
-    // first. It reads the other fields only if it knows the formal, or if it reads the
-    // formal and decides that the two schemas agree. Otherwise it does not run the
-    // service and gives the formal in the error. The formal is not empty. A Service that
-    // a Dependency holds has its own schema too.
-    Descriptor schema = 1;  // TODO Maybe a repeater of descriptors? Acaso no debería comenzar describiendo el lenguaje mas simple e ir agregando capas de abstracción por encima? Pseudocodigo: [ASD100, protobuf3-simplified, celaut.proto->Service schema]
+    // contains, with their comments, as documents, by their ids. It also names the
+    // stone, the document that teaches a reader with no other knowledge to read the
+    // bytes (REASON 2.10). Its tags give the full name of the type, for example
+    // "celaut.Service". A reader reads this field first. It reads the other fields only
+    // if it knows the formal, or if it reads the formal and decides that the two
+    // schemas agree. Otherwise it does not run the service and gives the formal in the
+    // error. The formal is not empty. A Service that a Dependency holds has its own
+    // schema too.
+    Descriptor schema = 1;
     // A text that explains the service to a reader.
     string prose = 2;
     // The container of the service.
@@ -1248,11 +1250,11 @@ message Signed {
     message Body {
         // The schema of the content. Its formal names the type of the content and the
         // source files of the contract that define it and the messages that it
-        // contains, with their comments, as documents, by their ids. Its tags give the
-        // full name of the type, for example "celaut.Peer". A reader refuses a context
-        // that is not the type that the place needs. It reads the content only if it
-        // knows the formal, or if it reads the formal and decides that the two schemas
-        // agree. The formal is not empty.
+        // contains, with their comments, as documents, by their ids. It also names the
+        // stone (REASON 2.10). Its tags give the full name of the type, for example
+        // "celaut.Peer". A reader refuses a context that is not the type that the place
+        // needs. It reads the content only if it knows the formal, or if it reads the
+        // formal and decides that the two schemas agree. The formal is not empty.
         Descriptor context = 1;
         // The public key of the signer, as the bytes that the scheme defines. This
         // contract gives it no length and no encoding. Its lowercase hexadecimal is the
