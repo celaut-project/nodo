@@ -100,10 +100,22 @@ code, not of the contract.
   configuration only. A caller cannot know them.
 - **The facts `kernel` and `devices` of the start receipt are always empty**
   (`src/gateway/launcher/local_execution/local_execution.py:614`).
-- **`node_protocol_stack`.** The node checks only the tag `celaut-gateway`
+- **`node_protocol`.** The node checks only the tag `celaut-gateway`
   (`src/virtualizers/microvm/rootfs.py:445-459`). The subset check is a TODO there. It
   can use the claims of the type `descriptor-subset` that the node accepts. The packer
   writes the full gateway stack when `service.json` has `uses_gateway`.
+- **Fields that the proto renamed or typed again.** The code in `src/` (and `protos/`,
+  `pack.proto`, the tests, `docs/`) must follow each change:
+  - `Service.Api.Slot.layers` is now `Service.Api.Slot.protocol` (a new name).
+  - `Service.Network.protocol_stack` is now `Service.Network.protocol`: a new name, and
+    the type changes from `repeated Descriptor` to `repeated Layer`. The path from the
+    bottom to the top becomes a tree. The match with the port of a member is the rule of
+    a subset that the comment of the field gives.
+  - `Service.Container.node_protocol_stack` is now `Service.Container.node_protocol`: a
+    new name, and the type changes from `repeated Descriptor` to `repeated Layer`. The
+    subset check of the previous item applies to the tree.
+  - `Rate` has the new field `target` (`repeated Descriptor`, number 2). `scope` is now
+    number 3 and `value` is now number 4.
 - **Claims of synonym and of subset.** Nodo has no store of claims and no classes. It
   must read the opinions of the types `descriptor-synonym` and `descriptor-subset`, keep
   the claims, build the classes of synonyms, and use them where it compares formals by
@@ -289,7 +301,7 @@ The contract is complete before nodo implements all of it (REASON 1.7).
 2. The `Signed` envelope in nodo, the TUI and the Peer on the ledger. Remove the
    digest keys from the layer formal.
 3. The tree of layers: announce it, find a path in it by exact bytes, and the subset
-   check of `node_protocol_stack`. Move Chat and Observe to their own gRPC services.
+   check of `node_protocol`. Move Chat and Observe to their own gRPC services.
 4. Terms: pricing, schedule, receipts, balance movements.
 5. Resources: cgroups and the virtual machine from the formals.
 6. Placement: availability, benchmarks, devices.

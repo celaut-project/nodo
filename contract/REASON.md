@@ -193,7 +193,7 @@ obligation of the contract, and that party carries its risk. Nodo compares the l
 of a peer by exact bytes, and reads them only where it judges a requirement of a
 service (for example: is the gateway layer that a service declares a subset of its
 own? A party can share this decision with the opinion type `descriptor-subset`). A
-service declares in `Container.node_protocol_stack` only the RPCs of the
+service declares in `Container.node_protocol` only the RPCs of the
 gateway that it uses, as a small formal, and not the full layer of the node. So the id
 of a service does not change with each release of a node.
 

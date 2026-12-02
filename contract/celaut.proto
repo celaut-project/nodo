@@ -152,7 +152,7 @@ message Service {
             // the transports of the port, for example tcp and udp on the same port
             // number. A slot is one port: two slots of one Api do not have the same
             // port, and Instance.Uri_Slot.internal_port names one slot.
-            repeated Layer layers = 2;
+            repeated Layer protocol = 2;
             // The settings of the slot: a list of Policy in a requirement. A node that
             // does not know a setting, or does not understand its value, does not run
             // the service. A slot that does not set a setting has the default that the
@@ -327,16 +327,17 @@ message Service {
         Init init = 3;
         // The resources of one instance.
         optional Resources resources = 4;
-        // What the service uses of the node: a path, the protocols that it speaks to the
-        // gateway of the node, bottom to top. The node finds it in the tree of its own
-        // address (see Layer). The service declares only the RPCs of the gateway that it
+        // What the service uses of the node: a tree of layers, as in Service.Api.Slot.protocol,
+        // with the protocols that it speaks to the gateway of the node. It must be a subset
+        // of the tree of layers of the address of the node (see Network.protocol for the
+        // rule of a subset). The service declares only the RPCs of the gateway that it
         // uses, as a small formal. Here the node reads the formals: it accepts the
-        // gateway layer of the path if it is a subset of its own gateway layer. It does
+        // gateway layer of the tree if it is a subset of its own gateway layer. It does
         // not declare the full layer of the node. An empty list declares that the service
         // uses no RPC of the node: it does not change its own resources and does not
         // start dependencies. A node that does not speak a protocol of the list does not
         // run the service.
-        repeated Descriptor node_protocol_stack = 5;
+        repeated Layer node_protocol = 5;
         // The environment variables that the service declares, each with its format. A
         // caller gives the values in Configuration.environment_variables.
         repeated DescriptorKeyValue environment_variables = 6;
@@ -355,7 +356,7 @@ message Service {
 
     // A logical domain where the instances of the service find their peers. It gives
     // which peers the service wants (domain) and which protocols these peers must speak
-    // (protocol_stack).
+    // (protocol).
     message Network {
         // The domain: a requirement. Its formal defines a kind of domain: what a member
         // is, how a node finds the members, and which addresses the instance can reach.
@@ -367,8 +368,17 @@ message Service {
         // compares two domains by them. A node that does not know the formal does not run
         // the service.
         Policy domain = 1;
-        // The protocols that the peers in the domain must speak.
-        repeated Descriptor protocol_stack = 2;  // TODO ¿Acaso no debería de ser Layer igual que en Api.Slot?
+        // The protocols that the peers in the domain must speak: the roots of a tree of
+        // layers, as in Service.Api.Slot.protocol. The tree is a requirement, and it can
+        // have more than one branch: for example a peer that must speak http and grpc.
+        //
+        // The tree must be a subset of the tree of layers of the port of the peer instance 
+        // (Service.Api.Slot.protocol). A tree A is a subset of a tree B if each layer of A
+        // has a layer of B with the same formal (the exact bytes), at the same depth, under
+        // the layer of B that matches the parent of that layer of A, from the roots. The
+        // port can speak more than the tree: the layers of B that A does not name do not
+        // matter.
+        repeated Layer protocol = 2;
         // Settings of the network: a list of Policy in a requirement. A node that does not
         // know a setting does not run the service. A setting can change the value of the
         // domain at the start of an instance, for example with the values of
@@ -385,7 +395,7 @@ message Service {
     // formal and decides that the two schemas agree. Otherwise it does not run the
     // service and gives the formal in the error. The formal is not empty. A Service that
     // a Dependency holds has its own schema too.
-    Descriptor schema = 1;
+    Descriptor schema = 1;  // TODO Maybe a repeater of descriptors? Acaso no debería comenzar describiendo el lenguaje mas simple e ir agregando capas de abstracción por encima? Pseudocodigo: [ASD100, protobuf3-simplified, celaut.proto->Service schema]
     // A text that explains the service to a reader.
     string prose = 2;
     // The container of the service.
@@ -671,7 +681,7 @@ message Rate {
     // target and the scope say where the rate applies.
     Descriptor descriptor = 1;
     // The layer where the rate applies, in a rate of Service.Api.Slot.rates: the layers of
-    // the tree of Service.Api.Slot.layers, from a root to the layer, one Descriptor for
+    // the tree of Service.Api.Slot.protocol, from a root to the layer, one Descriptor for
     // each layer (Layer.protocol). A target is one branch: it has no more than one layer
     // at each depth. Nodes compare each item by the exact bytes of its formal. An empty
     // target is the whole slot. A rate for a layer applies also to the layers above it

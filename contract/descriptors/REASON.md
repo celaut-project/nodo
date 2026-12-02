@@ -251,8 +251,8 @@ The folders, by use:
 | `limits/` | limit | `Peer.limits` |
 | `networks/` | domain | `Service.Network.domain` |
 | `dependency_sources/` | source | `Workload.Dependency.sources` |
-| `protocols/address/` | layer | `Layer.protocol`, `Service.Network.protocol_stack` |
-| `protocols/node_gateway/` | layer | `Container.node_protocol_stack` |
+| `protocols/address/` | layer | `Layer.protocol`, `Service.Network.protocol` |
+| `protocols/node_gateway/` | layer | `Container.node_protocol` |
 | `contracts/payment/` | payment-protocol | `Contract.protocol` of a payment contract |
 | `contracts/reputation/` | reputation-protocol | no place: the nodes that write and read reputation proofs on one ledger use it |
 | `ledgers/` | ledger | `Contract.ledger` |
@@ -284,7 +284,7 @@ What the formal of each class must give:
 | `source` | `Policy` | `Dependency.sources` | the form of the value (the location) |
 | `domain` | `Policy` | `Network.domain` | the form of the value, and how a node finds the members |
 | `architecture` | `Descriptor` | `Container.architecture`, `Device.architecture`, `ArchitectureResources.architecture` | what the software programs against |
-| `layer` | `Descriptor` | `Layer.protocol`, `Container.node_protocol_stack`, `Network.protocol_stack` | the protocol, and the value that selects it in its parent layer (REASON 2.7) |
+| `layer` | `Descriptor` | `Layer.protocol`, `Container.node_protocol`, `Network.protocol` | the protocol, and the value that selects it in its parent layer (REASON 2.7) |
 | `schema` | `Descriptor` | `Service.schema`, `Signed.Body.context` | the type, the `.proto` files that define it as documents, and their language (REASON 1.8) |
 | `signature-scheme` | `Descriptor` | `Signed.Body.scheme` | the algorithm, the key form and the signature form |
 | `ledger` | `Descriptor` | `Contract.ledger` | the network and its units, and nothing about a use of it |

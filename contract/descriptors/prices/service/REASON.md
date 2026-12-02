@@ -19,7 +19,7 @@ An `Amount` in MU for one unit of the formal.
 The formal says what is charged and does not name a protocol. Two fields of `Rate` say
 where it applies:
 
-- `target`: one branch of the tree of `Service.Api.Slot.layers`, from a root to a layer,
+- `target`: one branch of the tree of `Service.Api.Slot.protocol`, from a root to a layer,
   one `Descriptor` for each layer. A rate for a layer applies also to the layers above
   it. An empty target is the whole slot.
 - `scope`: where in the layer of the target. The formal of that layer defines it (for

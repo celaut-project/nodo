@@ -9,7 +9,7 @@ key. The node does not read the keys. Example: app=chat-room and room=main.
 Two instances are in the same network only if their networks have equal domains (the
 formal and the value, after the settings of the network). The node finds the members
 in its own instances and in the instances of the peers that it knows. A member gives
-the ports of its API whose layers match Service.Network.protocol_stack. The node is
+the ports of its API whose layers match Service.Network.protocol (a subset of the layers of the port). The node is
 bound.
 
 === formal
