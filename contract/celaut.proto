@@ -483,7 +483,6 @@ message Service {
 // pay is a promise of the offer (EstimatedCost.promises). With no such promise, the
 // caller assumes none: the node can stop the instance.
 
-// TODO ¿Acaso Layer no debería estar definido antes que Service? pues este es usado en Service.Api.Slot
 // One protocol that an address speaks, and the protocols that it carries. The layers of
 // an address make a tree. Its roots are the transports of the port (for example tcp and
 // udp on the same port number). Under a layer are the protocols that it can carry.
@@ -533,7 +532,7 @@ message Uri {
     // What the address speaks: the roots of its tree of layers, one for each transport.
     // In an address of an instance the list can be empty: Service.Api gives what the
     // port speaks.
-    repeated Layer layers = 4;  // TODO La misma cuestión que en Service.Api.Slot.layers
+    repeated Layer layers = 4;  // TODO Rename to protocol
 }
 
 // A running instance of a service, as a caller can reach it.
@@ -547,7 +546,7 @@ message Instance {
         repeated Uri uri = 2;
     }
     // The interface of the service.
-    Service.Api api = 1;  // TODO Si Api tambien se utiliza aqui ¿no debería estar fuera de Service?
+    Service.Api api = 1;
     // The addresses of each port of the instance.
     repeated Uri_Slot uri_slot = 2;
 }
@@ -1277,7 +1276,7 @@ message Signed {
     // A serialized Body: the exact bytes that the signer signed. A reader verifies the
     // signature on these bytes as they came, and never on a second serialization of
     // them. A node that passes the message on sends these bytes with no change.
-    bytes body = 1;  // TODO  Not a better way to express that type?
+    bytes body = 1;
     // The signature of body, as the bytes that the scheme defines. A reader that cannot
     // verify the scheme, by itself or with a service that it trusts for that scheme,
     // reads the message as not signed. A message with an empty signature is not signed.
