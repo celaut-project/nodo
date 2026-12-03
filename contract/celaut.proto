@@ -52,7 +52,8 @@ message BytesKeyValue {
 // tags or its prose. In one list, two entries do not have the same formal, and a sender
 // sorts the list by formal (bytes, ascending). The order does not change the meaning,
 // and a reader does not refuse a list for its order. A reader refuses a list with a
-// repeated formal. An entry with an empty formal is not valid. A value has exact numbers only: a ratio is two integers.
+// repeated formal. An entry with an empty formal is not valid. A value has exact numbers
+// only: a ratio is two integers.
 //
 // The place of a list decides what a reader does with a formal that it does not know, or
 // with a value that it does not understand. Each list says which of the two it is:
@@ -111,9 +112,9 @@ message Amount {
 message ContractRate {
     // The contract that a payer pays into.
     Contract contract = 1;
-    // The MU for one base unit of the asset: one nanoERG, one satoshi, or one smallest
-    // unit of a token. It is not the MU for one whole ERG or BTC. The value is an
-    // integer. The protocol of the contract can give the same rule.
+    // The MU for the smallest unit of the asset that the ledger counts, and not for a
+    // whole unit of it. The value is an integer. The protocol of the contract can give
+    // the same rule.
     Amount mu_per_unit = 2;
 }
 
@@ -180,12 +181,6 @@ message Service {
         // reader does not refuse a list for its order.
         repeated ContractRate payment_contracts = 2;
     }
-
-    // The descendants of the service: the instances that it starts while it runs. A
-    // declaration is in conjunctive normal form over groups. It is an AND of clauses, a
-    // clause is an OR of groups, and a group is an AND of workloads that run at the same
-    // time. Unlike `container.resources` (which describe this instance), these describe
-    // its descendants.
 
     // One group of identical instances that run at the same time.
     message Workload {
@@ -329,28 +324,22 @@ message Service {
         // the node.
         Descriptor architecture = 1;
         // The filesystem of the container: a serialized Filesystem, or a buffer.Block
-        // that points to it.
-        //
-        // The type is bytes and not Filesystem because the field has two forms, and a
-        // message type can hold only the first. The schema of the message gives only
-        // bytes for this field: it does not say which form the bytes have, and it does
-        // not link the field to Filesystem or to buffer.Block. A reader gets that
-        // information from this comment.
+        // that points to it. The schema gives only bytes for this field.
         bytes filesystem = 2;
         // How the node starts the service.
         Init init = 3;
         // The resources of one instance.
         optional Resources resources = 4;
-        // What the service uses of the node: a tree of layers, as in Service.Api.Slot.protocol,
-        // with the protocols that it speaks to the gateway of the node. It must be a subset
-        // of the tree of layers of the address of the node (see Network.protocol for the
-        // rule of a subset). The service declares only the RPCs of the gateway that it
-        // uses, as a small formal. Here the node reads the formals: it accepts the
-        // gateway layer of the tree if it is a subset of its own gateway layer. It does
-        // not declare the full layer of the node. An empty list declares that the service
-        // uses no RPC of the node: it does not change its own resources and does not
-        // start dependencies. A node that does not speak a protocol of the list does not
-        // run the service.
+        // What the service uses of the node: a tree of layers, as in
+        // Service.Api.Slot.protocol, with the protocols that it speaks to the gateway of
+        // the node. It is a requirement. It must be a subset of the tree of layers of the
+        // address of the node (the rule of a subset is in Network.protocol). The service
+        // declares only the RPCs of the gateway that it uses, as a small formal, and not
+        // the full layer of the node. The node reads that formal: it accepts the gateway
+        // layer of the tree if it is a subset of its own gateway layer. An empty list
+        // declares that the service uses no RPC of the node: it does not change its own
+        // resources and does not start dependencies. A node that does not speak a
+        // protocol of the list does not run the service.
         repeated Layer node_protocol = 5;
         // The environment variables that the service declares, each with its format. A
         // caller gives the values in Configuration.environment_variables.
@@ -363,10 +352,6 @@ message Service {
         // attaches at the start refuses to start the service.
         repeated Device devices = 7;
     }
-
-    // Shared disks / VirtioFS / filesystem inheritance are NOT networks. Those are an
-    // execution-environment concern expressed through the policies of Container.Filesystem
-    // (the setting "share").
 
     // A logical domain where the instances of the service find their peers. It gives
     // which peers the service wants (domain) and which protocols these peers must speak
@@ -386,7 +371,7 @@ message Service {
         // layers, as in Service.Api.Slot.protocol. The tree is a requirement, and it can
         // have more than one branch: for example a peer that must speak http and grpc.
         //
-        // The tree must be a subset of the tree of layers of the port of the peer instance 
+        // The tree must be a subset of the tree of layers of the port of the peer instance
         // (Service.Api.Slot.protocol). A tree A is a subset of a tree B if each layer of A
         // has a layer of B with the same formal (the exact bytes), at the same depth, under
         // the layer of B that matches the parent of that layer of A, from the roots. The
@@ -405,7 +390,7 @@ message Service {
     // source files of the contract that define Service and the messages that it
     // contains, with their comments, as documents, by their ids. It also names the
     // stone, the document that teaches a reader with no other knowledge to read the
-    // bytes (REASON 2.10). Its tags give the full name of the type, for example
+    // bytes. Its tags give the full name of the type, for example
     // "celaut.Service". A reader reads this field first. It reads the other fields only
     // if it knows the formal, or if it reads the formal and decides that the two
     // schemas agree. Otherwise it does not run the service and gives the formal in the
@@ -423,15 +408,19 @@ message Service {
     // of the service names a network by it (for example a directory that the members of
     // a network share). A reader does not sort the list.
     repeated Network network = 5;
-    // The load that the service can ask for later, while it runs. Each clause must fit
-    // on the node or on a peer that it knows. If not, the node can refuse to start the
-    // service. It is in the admission only. It has no cost. The order of the clauses has
-    // no meaning. A reader does not refuse a list for its order.
+    // The descendants that the service can start later, while it runs: instances that
+    // are not this instance, unlike Container.resources. The list is an AND of clauses.
+    // A clause is an OR of groups, and a group is an AND of workloads that run at the
+    // same time. Each clause must fit on the node or on a peer that it knows. If not,
+    // the node can refuse to start the service. It is in the admission only. It has no
+    // cost. The order of the clauses has no meaning. A reader does not refuse a list for
+    // its order.
     repeated Clause possible_environment_workload = 6;
-    // The load that the service needs to start. It is in the admission, as
-    // possible_environment_workload, and in the cost: EstimatedCost.cost includes the
-    // builds of these children. Each child gets its balance in its own start. The order
-    // of the clauses has no meaning. A reader does not refuse a list for its order.
+    // The descendants that the service needs to start, with the form of
+    // possible_environment_workload. It is in the admission, and in the cost:
+    // EstimatedCost.cost includes the builds of these children. Each child gets its
+    // balance in its own start. The order of the clauses has no meaning. A reader does
+    // not refuse a list for its order.
     repeated Clause initial_environment_workload = 7;
     // The bibliography of the service: descriptors that the formals of the service name
     // by their ids, at any depth, also documents. The writer selects the entries and
@@ -450,55 +439,6 @@ message Service {
     repeated Descriptor bibliography = 8;
 }
 
-// The life of an instance.
-//
-// An instance is a process that the node runs on the container of a service. It has
-// two states, and no other: it runs (there is a process), or it is hibernated (there
-// is no process). Other ways to stop and continue are not new states: they are
-// policies of hibernation, with their own causes and costs.
-//
-// A hibernated instance keeps its identity: its token, its addresses and ports, its
-// account and its balance. It also keeps its state: the filesystem of its container
-// as the process left it. It has no process, and the node reserves none of its
-// resources. Its resources keep their values: they are what the node gives to the
-// instance when it wakes. Where the node keeps the state is its own decision.
-//
-// A hibernated instance has no devices: the node detaches all of them. Before the node
-// detaches a device by its own decision (a hibernation or a stop that the instance did
-// not ask for), it gives the notice that the settings of the device ask for. When the
-// instance wakes, the node attaches again the entries of Container.devices that it
-// attaches at the start, with the resources that they had. They can be other devices,
-// with new ids, but not for an entry where the caller selected a device
-// (Configuration.policies): the node gives that same device again, or the instance
-// stays hibernated and the answer says why. The node does not attach again a device of
-// an entry with a setting to attach on request: the new process asks for it.
-//
-// If a device fails or the node loses it, the node detaches it and stops its charge.
-// InstanceState no longer shows it. The instance can ask for the entry again
-// (DeviceChange.Attach).
-//
-// To wake an instance is to start a new process on the state that the node kept. By
-// default, the new process starts from the entrypoint of the service. A service that
-// needs another way to continue declares it with a policy in Container.Init. A node
-// that does not know that policy refuses the service. The node places the instance
-// again: it checks its capacity and the benchmarks of the service. If it cannot, the
-// instance stays hibernated, and the answer says why. A wake starts a new process, so
-// it has a StartReceipt. The statement of the account of the instance gives it
-// (BalanceStatement.receipts), also for a wake that no caller asked for.
-//
-// An instance hibernates when its parent asks (ModifyServiceSystemResources), when its
-// balance cannot pay the next maintenance period, or when a condition of the offer
-// that the caller accepted says so (EstimatedCost.conditions). It wakes when its parent
-// asks, when a deposit pays a maintenance period, or when a condition of the offer or a
-// policy of the service says so. A node that cannot hibernate an instance refuses the request and
-// gives the reason.
-//
-// The node charges a hibernated instance for the state that it keeps, at a Rate of
-// Peer.rates. The formal of that rate defines the base of the charge, for example the
-// size of the kept state. How long the node keeps a hibernated instance that cannot
-// pay is a promise of the offer (EstimatedCost.promises). With no such promise, the
-// caller assumes none: the node can stop the instance.
-
 // One protocol that an address speaks, and the protocols that it carries. The layers of
 // an address make a tree. Its roots are the transports of the port (for example tcp and
 // udp on the same port number). Under a layer are the protocols that it can carry.
@@ -508,8 +448,7 @@ message Service {
 // includes the value by which its parent selects it.
 //
 // For example, the gRPC layer of a node has these children: the bee-rpc layer, with the
-// layer celaut-gateway over it, and normal gRPC services of optional protocols (for
-// example celaut-chat and celaut-observe, in contract/extensions/).
+// layer celaut-gateway over it, and the gRPC services of optional protocols.
 //
 // By default, a party compares two layers by the exact bytes of their formal. A
 // published layer never changes. A new version of a protocol, or a variant of it, is a
@@ -520,8 +459,7 @@ message Service {
 //
 // A party can also read two formals and decide that they are compatible, for example
 // when one is a subset of the other. That is a decision of that party, not of the
-// contract, and that party carries its risk. Two nodes compare their layers by the exact
-// bytes, and a node uses the sibling layers for its versions.
+// contract, and that party carries its risk.
 //
 // The children of a layer follow the rules of a list of formals: no two with the same
 // formal, sorted by formal. A reader does not refuse a list for its order. A reader can
@@ -647,14 +585,14 @@ message ConfigurationFile {
 // There are two classes of formal, and the class is part of the definition of the
 // formal. A list that holds quantities says which class it takes:
 // - A resource is consumed. A node reserves it for the instance, adds the resources of
-//   all its instances and keeps the sum within its capacity, enforces it (for example
-//   with cgroups), and charges for it (Peer.rates). Examples: memory, disk, CPU quota.
+//   all its instances and keeps the sum within its capacity, enforces it, and charges
+//   for it (Peer.rates). For example: memory, disk, CPU quota.
 // - A benchmark is not consumed. It is a score that the node measures. A node compares
 //   the score with the minimum of each service on its own, and never adds scores. A
-//   benchmark is not enforced, is not charged, and has no sense as a maximum. Examples:
-//   integer operations per second of one core, bandwidth of the memory. Each formal
-//   gives a statistic of the measures: a mean, or a percentile for a score that must be
-//   stable.
+//   benchmark is not enforced, is not charged, and has no sense as a maximum. For
+//   example: integer operations per second of one core, bandwidth of the memory. Each
+//   formal gives a statistic of the measures: a mean, or a percentile for a score that
+//   must be stable.
 // A node refuses a formal in a list of the wrong class.
 //
 // Nodes compare a quantity by the exact bytes of its formal, and never by its tags or
@@ -663,7 +601,8 @@ message ConfigurationFile {
 // A thing that is better when it is less (a latency) is a rate (operations per second).
 // In one list, two quantities do not have the same formal, and a sender sorts the list
 // by formal (bytes, ascending). The order does not change the meaning, and a reader does
-// not refuse a list for its order. A quantity with an empty formal is not valid. A quantity without a value says nothing. It is not 0.
+// not refuse a list for its order. A quantity with an empty formal is not valid. A
+// quantity without a value says nothing. It is not 0.
 //
 // What a node does with a formal that it does not know depends on the place:
 // - In a requirement or a limit (Container.Resources, Device.resources, a
@@ -730,40 +669,216 @@ message Limit {
     bytes scope = 3;
 }
 
-// -----------------------
-// GATEWAY MESSAGES
-// -----------------------
-
-// A token.
-message TokenMessage {
-    // The token. In StopService and GetMetrics: an instance token. In the response of
-    // GenerateDepositToken: a new deposit token.
-    string token = 1;
+// A device of the node that the node gives to one instance at a time: the node gives
+// the access and takes it back, and it charges for the device. The way from the device
+// to the guest does not matter (for example a bus, or a network of the node that the
+// node opens only to the instance). A thing that the instance reaches through a
+// network, and whose access the node does not control, is not a Device: the service
+// declares it as a Network. One Device is one device as the guest sees it: a physical
+// device, or a part of one. A service that needs two devices has two Device entries.
+message Device {
+    // The architecture of the device: what the software of the service programs
+    // against, as for the architecture of the container. Its formal fixes the
+    // granularity: for example a family of devices that the same software drives, or
+    // one model of device. A model that the software does not need is not part of it:
+    // it is a fact of the device (ArchitectureResources.facts), and a rate of a device
+    // can use it as its scope (Rate.scope). What the service needs to drive the device
+    // (for example the guest kernel) is not part of it either: it is a setting of the
+    // start, in Container.Init.policies. A device of a node matches the entry when the
+    // two architectures have the same formal. A service that must run on more than one
+    // architecture is a set of services, one for each architecture. A Device with no
+    // architecture is not valid.
+    Descriptor architecture = 1;
+    // The resources that the service needs from the device, with the same meaning as in
+    // Container.resources, but with formals of devices. A node refuses a formal that
+    // its definition does not allow for a device.
+    Service.Container.Resources resources = 2;
+    // Settings of the device: a list of Policy in a requirement. For example: when the
+    // node attaches the device, the notice that the service needs before the node
+    // detaches it, or the other entries of Container.devices that the device must be
+    // linked to, by their positions. With no setting, the node attaches the device before
+    // the instance starts, and the instance has it until it stops or hibernates. A node
+    // that does not know a setting refuses to start the service.
+    repeated Policy policies = 3;
 }
 
-// The first message of a ServiceTunnel: the instance and the port to reach. The instance
-// is the instance of token, or a descendant of it. The node finds a descendant below
-// the instance of token, as GetBalanceStatement does with instance_ref. The caller needs
-// no token of the descendant, and the node gives no token. The descendant can be on
-// another node. Then the node relays the bytes to that node, one hop at a time, each hop
-// with the token that the node holds there. The descendant pays the traffic on the node
-// that runs it.
-message TunnelRequest {
-    // The token of an instance that the caller holds. For a tunnel to a descendant, it
-    // can be the token of an instance that stopped, while the node keeps its row.
-    string token = 1;
-    // The descendant, by its instance_ref (BalanceMovement.instance_ref). Absent for the
-    // instance of token.
-    Hash instance_ref = 2;
-    // The port of the slot to reach. It must be one of the Instance.uri_slot.internal_port
-    // values of the instance of the tunnel.
-    uint32 port = 3;
-    // Settings of the tunnel, from the caller: a list of Policy in a requirement. A node
-    // that does not know a setting, or does not understand its value, refuses the
-    // request. For example: the checkpoints of the stream, or how many nodes the tunnel
-    // can still go into.
-    repeated Policy policies = 4;
+// The resources and the scores of one architecture, as a node announces or reports
+// them. In Peer.resources and Peer.devices: the most that the node supports for that
+// architecture, and the scores that it measured. In AttachedDevice: what the node gave
+// to the instance. Each list follows the rules of a list of Quantity.
+message ArchitectureResources {
+    // The architecture.
+    Descriptor architecture = 1;
+    // The resources, as Quantity with formals of resources.
+    repeated Quantity resources = 2;
+    // The scores, as Quantity with formals of benchmarks. If the node did not measure a
+    // score, the score is absent, never 0.
+    repeated Quantity benchmarks = 3;
+    // Other facts of the machine or of the device: a list of Policy in an
+    // announcement. For example: the model, a stable id that a caller can select
+    // (Configuration.policies), where the device is, or the devices that it is linked
+    // to. A reader keeps a fact that it does not know.
+    repeated Policy facts = 4;
 }
+
+// -----------------------
+// NAMES
+// What each name that identifies a thing in the gateway messages means.
+// -----------------------
+
+// A credential is a secret. A signed message never holds one: it holds a reference.
+//   * client_id: the identity of a caller (Client.client_id).
+//   * instance token: the credential of one instance (ServiceInstance.token).
+//   * deposit token: the label of one payment (TokenMessage, Payment.deposit_token).
+//
+// A reference is a Hash of a prefix followed by a credential, with the algorithm of its
+// type. The party that holds the credential calculates the reference.
+//   * account_ref: the hash of "celaut-ledger-account:" followed by the client_id or by
+//     the instance token. It names an account.
+//   * instance_ref: the hash of "celaut-ledger-instance:" followed by the instance token.
+//     It names an instance in a signed message. It names a descendant in a request, for a
+//     caller that has no token of the descendant.
+//   * execution_name: the hash of the UTF-8 bytes of the instance token followed by the
+//     bytes of the signer (Signed.Body.signer). It names one execution in a receipt. For
+//     a descendant, it is the hash of "celaut-execution-ref:" and the lowercase
+//     hexadecimal of the value of the instance_ref, followed by the bytes of the signer.
+//
+// peer_id: the id of a node, as Signed.Body.signer defines it.
+
+// -----------------------
+// IDENTITY AND SIGNATURE
+// The signed envelope, the identity of a caller and the announcement of a node.
+// -----------------------
+
+// A message that a party signed, as the exact bytes that it signed. One form is for
+// every signed message of this contract: a Peer, an offer, a balance statement, an
+// execution receipt, a reputation proof, the binding of a client to a peer.
+message Signed {
+    // What the party signed.
+    message Body {
+        // The schema of the content. Its formal names the type of the content and the
+        // source files of the contract that define it and the messages that it
+        // contains, with their comments, as documents, by their ids. It also names the
+        // stone. Its tags give the full name of the type, for example "celaut.Peer". A
+        // reader refuses a context that is not the type that the place needs. It reads
+        // the content only if it knows the formal, or if it reads the formal and decides
+        // that the two schemas agree. The formal is not empty.
+        Descriptor context = 1;
+        // The public key of the signer, as the bytes that the scheme defines. This
+        // contract gives it no length and no encoding. Its lowercase hexadecimal is the
+        // id of the signer: for a node, its peer_id.
+        bytes signer = 2;
+        // The signature scheme: the cryptography of signer and of signature. Nodes
+        // compare it by the exact bytes of its formal. A scheme with more than one key
+        // or algorithm is one scheme with one formal. A reader refuses a scheme with an
+        // empty formal.
+        Descriptor scheme = 3;
+        // The serialized message of the type that context gives.
+        bytes content = 4;
+        // The bibliography of the body: descriptors that the formals of context, of scheme
+        // and of each Descriptor in content name by their ids, at any depth. It has the
+        // rules of Service.bibliography: the writer selects the entries and their order,
+        // the signature covers the list, and a reader uses it as a source of descriptors
+        // and does not refuse the message because of it.
+        repeated Descriptor bibliography = 5;
+    }
+    // A serialized Body: the exact bytes that the signer signed. A reader verifies the
+    // signature on these bytes as they came, and never on a second serialization of
+    // them. A node that passes the message on sends these bytes with no change.
+    bytes body = 1;
+    // The signature of body, as the bytes that the scheme defines. A reader that cannot
+    // verify the scheme, by itself or with a service that it trusts for that scheme,
+    // reads the message as not signed. A message with an empty signature is not signed.
+    bytes signature = 2;
+}
+
+// A client of the node: the identity of a caller. The node gives balance and limits
+// calls for each client. To bind a client to a peer, the caller also sends a Signed
+// Client that has only the client_id, signed by the identity key of that peer.
+message Client {
+    // The identifier of the client: 32 lowercase hexadecimal characters.
+    string client_id = 1;
+    // The challenge of a PoWRequired, without a change. Only in the GenerateClient
+    // request that answers a PoWRequired.
+    optional string challenge = 2;
+    // The solution of the proof of work. Only with challenge.
+    optional string pow_solution = 3;
+}
+
+// The answer of GenerateClient when the node needs a proof of work before it gives a
+// new client.
+message PoWRequired {
+    // The proof of work. Its formal is the rule of the work, as a text that a program
+    // can read.
+    Descriptor descriptor = 1;
+    // The challenge. Send it back without a change, with the solution.
+    string challenge = 2;
+    // The difficulty of the work, as a number in the unit that the formal defines. It is
+    // a copy for the caller: the node uses the difficulty in the challenge.
+    uint32 difficulty = 3;
+}
+
+// What a node announces about itself: its addresses, its prices and its resources. The
+// node signs it (Signed): the signer is the identity of the node. A reader refuses a
+// Peer that is not in a Signed with a signature that verifies. Each list of a Peer is an
+// announcement: a reader keeps an entry that it does not know, and does not use it.
+message Peer {
+    // The unix time of the announcement, in seconds. A reader accepts a Peer only if its
+    // ts is more than the ts of the last Peer that it accepted from the same signer.
+    uint64 ts = 1;
+
+    // Where the node is.
+    // All the addresses of the node.
+    repeated Uri uri = 2;
+
+    // What the node charges, and what it limits.
+    // The payment contracts that the node accepts, and the value of each in MU. They are
+    // the same for all the addresses. No two entries have the same contract (the same
+    // ledger, the same protocol and the same xattrs): a sender writes one entry for each
+    // contract, and a reader uses the last entry of a contract. The order has no meaning.
+    repeated ContractRate payment_contracts = 3;
+    // The rates of the node: what it charges for each resource and for each action.
+    // Each rate is a base price. A condition or a promise of the node can say how the
+    // price changes.
+    repeated Rate rates = 4;
+    // The limits of the node. They are for one client (the caller that pays for the
+    // instance), or as their formal says.
+    repeated Limit limits = 5;
+
+    // What the node can run.
+    // The maximum resources that the node supports, one entry for each architecture
+    // that it runs. If the list is not empty, the node does not run an architecture
+    // that is not in it. If the list is empty, the node gives no data about its
+    // resources. Each value is a limit of capacity, not the free capacity now. The node
+    // can refuse a request that fits, because of load. The node always refuses a
+    // request that does not fit. Before a caller asks for a cost or for availability,
+    // it can skip a node whose entry does not fit the request.
+    repeated ArchitectureResources resources = 6;
+    // The devices that the node can give to an instance (see Device). One entry is one
+    // device as the guest sees it, as the node is configured now: a physical device or
+    // a part of one. The node repeats an entry for each device that it has, so this
+    // list can have two entries with the same architecture. The order of the list has
+    // no meaning. The values are a limit of capacity, not the free capacity now.
+    // GetResourceAvailability gives the real answer. This list is not Peer.resources:
+    // a reader does not read a device architecture as a main architecture.
+    repeated ArchitectureResources devices = 7;
+
+    // How the node behaves. The two lists have the meaning of the lists of
+    // EstimatedCost, but here they are announcements: they say what the node does now.
+    // The lists of the offer are the authority for one instance.
+    // The conditions of the node: a list of Policy in an announcement. For example: the
+    // hours in which it takes new work, or how its price changes when a resource is
+    // scarce.
+    repeated Policy conditions = 8;
+    // The promises of the node: a list of Policy in an announcement. For example: the
+    // maximum scarcity multiplier, or a notice period before a stop.
+    repeated Policy promises = 9;
+}
+
+// -----------------------
+// OFFER AND START
+// The offer of a node, and the messages of StartService.
+// -----------------------
 
 // The offer of a node to run a service: the cost, and the terms that the node keeps.
 // The node that answers sets it and signs it (Signed).
@@ -816,58 +931,292 @@ message EstimatedCost {
     repeated Policy promises = 7;
 }
 
-// A device of the node that the node gives to one instance at a time: the node gives
-// the access and takes it back, and it charges for the device. The way from the device
-// to the guest does not matter: PCI, USB, a bus of a board, or a network of the node
-// (for example a camera on a private segment that the node opens only to the
-// instance). A thing that the instance reaches through a network, and whose access the
-// node does not control (for example a camera on the internet), is not a Device: the
-// service declares it as a Network. One Device is one device as the guest sees it: a
-// physical device, or a part of one (for example a virtual function or a partition of
-// a GPU). A service that needs two devices has two Device entries.
-message Device {
-    // The architecture of the device: what the software of the service programs
-    // against, as for the architecture of the container. Its formal fixes the
-    // granularity: for example a family of GPUs with one compute capability, a USB
-    // video class camera, or one model of robot arm. A model that the software does not
-    // need is not part of it: it is a fact of the device (ArchitectureResources.facts),
-    // and a rate of a device can use it as its scope (Rate.scope). What the service
-    // needs to drive the device (for example the guest kernel) is not part of it
-    // either: it is a setting of the start, in Container.Init.policies. A device of a
-    // node matches the entry when the two architectures have the same formal. A
-    // service that must run on more than one architecture is a set of services, one
-    // for each architecture. A Device with no architecture is not valid.
-    Descriptor architecture = 1;
-    // The resources that the service needs from the device, with the same meaning as in
-    // Container.resources, but with formals of devices. A node refuses a formal that
-    // its definition does not allow for a device.
-    Service.Container.Resources resources = 2;
-    // Settings of the device: a list of Policy in a requirement. For example: when the
-    // node attaches the device, the notice that the service needs before the node
-    // detaches it, or the other entries of Container.devices that the device must be
-    // linked to, by their positions. With no setting, the node attaches the device before
-    // the instance starts, and the instance has it until it stops or hibernates. A node
-    // that does not know a setting refuses to start the service.
-    repeated Policy policies = 3;
+// The reference of a StartService request, chosen by the caller. With it, the
+// request is idempotent: a caller that lost the answer asks again with the same
+// reference and learns what the node did.
+//
+// The node keys the reference by the caller: its client_id, or the local instance that
+// asks. The same reference from another caller is another start. A second request with
+// the same reference and caller does not start anything and charges nothing:
+//   * after the first start succeeded, the node returns the same ServiceInstance;
+//   * while the first start runs, the node refuses with ABORTED, and the caller asks
+//     again later;
+//   * after the first start failed, the node refuses with FAILED_PRECONDITION and the
+//     error of that start.
+// A request that the node answers from its reference needs no service: a Client and a
+// StartReference are enough. The StartReference must come before the hashes of the
+// service: the node can begin the start at the first one, and a reference that comes
+// after that is ignored.
+//
+// A start with a reference whose call ends before the answer keeps its instance: the
+// caller can ask for it again. With no reference, the node stops that instance.
+//
+// The node keeps a reference while its instance lives, and after the start ended as long
+// as it keeps the movement that pays the start (see BalanceStatement.retention_days).
+// The movement that pays the start carries the reference in its kind. A caller can then
+// tell which request caused each start that it paid for.
+message StartReference {
+    // From 1 to 64 bytes. The node refuses a longer reference.
+    bytes ref = 1;
 }
 
-// The resources and the scores of one architecture, as a node announces or reports
-// them. In Peer.resources and Peer.devices: the most that the node supports for that
-// architecture, and the scores that it measured. In AttachedDevice: what the node gave
-// to the instance. Each list follows the rules of a list of Quantity.
-message ArchitectureResources {
-    // The architecture.
-    Descriptor architecture = 1;
-    // The resources, as Quantity with formals of resources.
-    repeated Quantity resources = 2;
-    // The scores, as Quantity with formals of benchmarks. If the node did not measure a
-    // score, the score is absent, never 0.
-    repeated Quantity benchmarks = 3;
-    // Other facts of the machine or of the device: a list of Policy in an
-    // announcement. For example: the model, a stable id that a caller can select
-    // (Configuration.policies), where the device is, or the devices that it is linked
-    // to. A reader keeps a fact that it does not know.
-    repeated Policy facts = 4;
+// The guard of a StartService request that a node can forward to its peers. It stops a
+// request that comes back to a node, and it limits the depth of the tree. The node
+// ignores the guard of a request from one of its local instances. That request starts
+// a new tree.
+message RecursionGuard {
+    // The name of the whole tree of requests. A node forwards it without a change.
+    // While a node answers a request with this token, it refuses each other request
+    // with the same token. If the token is empty, the node starts a new tree with a new
+    // token. The node refuses a token that is longer than 128 characters, or that has
+    // characters other than A-Z, a-z, 0-9, ".", "_", ":" and "-".
+    string token = 1;
+    // Settings of the guard: a list of Policy in a requirement. A node that does not
+    // know a setting, or does not understand its value, refuses the request. For
+    // example: how many nodes the tree can still go into.
+    repeated Policy policies = 2;
+}
+
+// The answer of StartService.
+message ServiceInstance {
+    // The instance token. It is the credential for StopService, ModifyDeposit,
+    // GetMetrics, ServiceTunnel and the optional protocol celaut-observe.
+    string token = 1;
+    // The addresses of the instance.
+    Instance instance = 2;
+    // 16 random bytes that the node selects for each start: the salt of
+    // StartReceipt.envs_digest. No signature covers it. A verifier refuses a salt of
+    // another length.
+    bytes envs_salt = 3;
+    // The start receipt of the instance: a Signed StartReceipt of the node that
+    // answers. When the node gave the start to a peer, it signs the receipt as the
+    // executor, with the token that the caller got.
+    Signed receipt = 4;
+}
+
+// What a node attests about a new process of an instance. The node signs one (Signed)
+// for each process: the answer of StartService gives the first one. Each wake of the
+// instance has one more, with the same envs_salt as the first one.
+// BalanceStatement.receipts gives all of them. A receipt is evidence against the node,
+// never for the node. The celaut-gateway layer gives how to calculate each hash.
+message StartReceipt {
+    // When the node signed, in unix seconds, on the clock of the node.
+    uint64 ts = 1;
+    // The execution_name of the process (see Names).
+    Hash execution_name = 2;
+    // The service of the instance, as the content hash with which the registry of the
+    // node keeps it.
+    Hash service_id = 3;
+    // The hash, with the algorithm of its type, of the salt of the start
+    // (ServiceInstance.envs_salt) followed by the UTF-8 of the canonical text of the
+    // environment variables that the service got. The celaut-gateway layer gives the
+    // canonical text.
+    Hash envs_digest = 4;
+    // The Configuration.initial_mu of the start, in MU: what the node charged the caller,
+    // the build included. It is the amount of the movement that gives the MU to the
+    // instance, in its balance statement. 0 for a wake.
+    Amount initial_mu = 5;
+    // What the node reserved for the process: the resolved figures, with the floors of
+    // the node applied, and not what the manifest declared. They are what the maintenance
+    // charge prices. A list of Quantity, with only formals of resources. Empty in a start
+    // that the node gave to a peer: the executor reserved them and this node does not
+    // attest them.
+    repeated Quantity reserved = 6;
+    // Other facts of the start that the node attests: a list of Policy in an
+    // announcement. For example: the guest kernel that the instance boots, and the model
+    // of each device that the node attached. A reader keeps a fact that it does not know.
+    repeated Policy facts = 7;
+}
+
+// -----------------------
+// INSTANCE MANAGEMENT
+// The messages that act on an instance, and the answers that more than one RPC uses.
+// -----------------------
+
+// The life of an instance.
+//
+// An instance is a process that the node runs on the container of a service. It has
+// two states, and no other: it runs (there is a process), or it is hibernated (there
+// is no process). Other ways to stop and continue are not new states: they are
+// policies of hibernation, with their own causes and costs.
+//
+// A hibernated instance keeps its identity: its token, its addresses and ports, its
+// account and its balance. It also keeps its state: the filesystem of its container
+// as the process left it. It has no process, and the node reserves none of its
+// resources. Its resources keep their values: they are what the node gives to the
+// instance when it wakes. Where the node keeps the state is its own decision.
+//
+// A hibernated instance has no devices: the node detaches all of them. Before the node
+// detaches a device by its own decision (a hibernation or a stop that the instance did
+// not ask for), it gives the notice that the settings of the device ask for. When the
+// instance wakes, the node attaches again the entries of Container.devices that it
+// attaches at the start, with the resources that they had. They can be other devices,
+// with new ids, but not for an entry where the caller selected a device
+// (Configuration.policies): the node gives that same device again, or the instance
+// stays hibernated and the answer says why. The node does not attach again a device of
+// an entry with a setting to attach on request: the new process asks for it.
+//
+// If a device fails or the node loses it, the node detaches it and stops its charge.
+// InstanceState no longer shows it. The instance can ask for the entry again
+// (DeviceChange.Attach).
+//
+// To wake an instance is to start a new process on the state that the node kept. By
+// default, the new process starts from the entrypoint of the service. A service that
+// needs another way to continue declares it with a policy in Container.Init. A node
+// that does not know that policy refuses the service. The node places the instance
+// again: it checks its capacity and the benchmarks of the service. If it cannot, the
+// instance stays hibernated, and the answer says why. A wake starts a new process, so
+// it has a StartReceipt. The statement of the account of the instance gives it
+// (BalanceStatement.receipts), also for a wake that no caller asked for.
+//
+// An instance hibernates when its parent asks (ModifyServiceSystemResources), when its
+// balance cannot pay the next maintenance period, or when a condition of the offer
+// that the caller accepted says so (EstimatedCost.conditions). It wakes when its parent
+// asks, when a deposit pays a maintenance period, or when a condition of the offer or a
+// policy of the service says so. A node that cannot hibernate an instance refuses the
+// request and gives the reason.
+//
+// The node charges a hibernated instance for the state that it keeps, at a Rate of
+// Peer.rates. The formal of that rate defines the base of the charge, for example the
+// size of the kept state. How long the node keeps a hibernated instance that cannot
+// pay is a promise of the offer (EstimatedCost.promises). With no such promise, the
+// caller assumes none: the node can stop the instance.
+
+// A token.
+message TokenMessage {
+    // The token. In StopService and GetMetrics: an instance token. In the response of
+    // GenerateDepositToken: a new deposit token.
+    string token = 1;
+}
+
+// The answer of StopService.
+message Refund {
+    // The balance that the instance did not use, in MU. The node gives it back to the
+    // caller that started the instance.
+    Amount amount = 1;
+}
+
+// The answer of a request that a node accepts or refuses: IntroducePeer,
+// AssociateClient, ModifyDeposit and PushReputationProof.
+message Ack {
+    // True if the node did what the request asked.
+    bool accepted = 1;
+    // Why the node refused. Empty if accepted is true. For a person: do not parse it.
+    string reason = 2;
+}
+
+// The request of ModifyDeposit.
+message ModifyDepositInput {
+    // The change of the balance of the instance, in MU. A positive value moves balance
+    // from the parent of the instance to the instance. The parent is the client or the
+    // instance that started it. A negative value moves balance from the instance back
+    // to the parent.
+    Amount difference = 1;
+    // The instance token.
+    string service_token = 2;
+}
+
+// The request of ModifyServiceSystemResources. A node that cannot change a resource of a
+// running instance refuses the request, and its reason names the formal of that
+// resource.
+message ModifyServiceSystemResourcesInput {
+    // The resources that the instance asks for, as a list of Quantity with only
+    // formals of resources. A resource that is not in the list keeps the value of the
+    // instance. Each value must not be more than the at_most of the service. A request
+    // has no benchmarks. A value never hibernates or wakes the instance: only the field
+    // hibernated does. For a hibernated instance, the resources are the ones that it
+    // gets when it wakes.
+    repeated Quantity resources = 1;
+    // The instance token. Optional. If it is set, the node changes that instance, whoever
+    // sends the request, and the instance that the token names pays for the call. If the
+    // parent of the instance is a client, the request must also have that Client. If it
+    // is not set, the node changes the local instance that sends the request, which it
+    // finds by the address of the caller.
+    string service_token = 2;
+    // A change of the devices of the instance. If it is not set, the devices do not
+    // change. A node that cannot do a part of the change refuses the request, and
+    // never ignores a part. The change is only for an instance that runs: the node
+    // refuses it for a hibernated instance, also in a request that wakes it. The new
+    // process asks after the wake.
+    DeviceChange devices = 3;
+    // The state that the instance asks for. True: the node hibernates the instance.
+    // False: the node wakes it. Absent: the state does not change. A request can set
+    // the resources and the state together: the node applies the resources first. A
+    // request that asks for the state that the instance has already is not an error.
+    // A node that cannot hibernate the instance refuses, and gives the reason. See "The
+    // life of an instance".
+    optional bool hibernated = 4;
+}
+
+// A change of the devices of an instance. The node never changes a device that the
+// change does not name.
+message DeviceChange {
+    // A device to attach.
+    message Attach {
+        // The position of the entry in Container.devices. The instance must not have
+        // a device for that entry now: the entry has a setting to attach the device on
+        // request, or its device failed.
+        uint32 entry = 1;
+        // The resources that the instance asks for, as a list of Quantity with only
+        // formals of resources of the device. A resource that is not in the list has
+        // its value in at_init of the entry. Each value must not be more than at_most
+        // of the entry.
+        repeated Quantity resources = 2;
+    }
+
+    // A new value for the resources of a device that the instance has now.
+    message Resize {
+        // The id of the device (AttachedDevice.id). An unknown id is an error.
+        string id = 1;
+        // The resources that the instance asks for, as in Attach.resources. A resource
+        // that is not in the list keeps the value of the device.
+        repeated Quantity resources = 2;
+    }
+
+    // The devices to attach. One entry is one new device.
+    repeated Attach attach = 1;
+    // The ids (AttachedDevice.id) of the devices to detach. Only a device of an entry
+    // with a setting to attach on request. The service must have released each device
+    // in the guest before it asks. An unknown id is an error.
+    repeated string detach = 2;
+    // The devices to resize. Any device that the instance has, also one that the node
+    // attached at the start. A node that cannot change a resource of a device refuses,
+    // and its reason names the formal of that resource.
+    repeated Resize resize = 3;
+}
+
+// A device that is attached to an instance now.
+message AttachedDevice {
+    // The identifier of the device for this instance. The node makes it when it
+    // attaches the device. It stays the same until the node detaches the device. An id
+    // is not valid for another instance.
+    string id = 1;
+    // The architecture, the resources and the facts of the device that the node gave.
+    ArchitectureResources device = 2;
+    // The address of the device in the guest, in the form that the architecture of the
+    // device defines. The service finds the device with it.
+    string guest_address = 3;
+    // The position of the entry of Container.devices that this device fills.
+    uint32 entry = 4;
+}
+
+// The state of an instance now: the answer of GetMetrics and of
+// ModifyServiceSystemResources.
+message InstanceState {
+    // The resources of the instance now, as a list of Quantity with only formals of
+    // resources.
+    repeated Quantity resources = 1;
+    // The balance of the instance, in MU.
+    Amount balance = 2;
+    // The devices that the instance has now, also the ones that the node attached at
+    // the start. Empty if the instance has none.
+    repeated AttachedDevice devices = 3;
+    // True if the instance is hibernated now: it has no process (see "The life of an
+    // instance").
+    bool hibernated = 4;
+    // The addresses of the instance now. They can change when the node places the
+    // instance again.
+    Instance instance = 5;
 }
 
 // The answer of GetResourceAvailability.
@@ -899,12 +1248,10 @@ message ShareLocation {
     bool held = 1;
 }
 
-// The answer of StopService.
-message Refund {
-    // The balance that the instance did not use, in MU. The node gives it back to the
-    // caller that started the instance.
-    Amount amount = 1;
-}
+// -----------------------
+// ACCOUNT
+// Payments, and the balance of an account as a chain of movements.
+// -----------------------
 
 // A payment on a ledger, which the payer tells to the node with Payable.
 message Payment {
@@ -934,11 +1281,11 @@ message BalanceStatementRequest {
     // The account of a descendant to read, by its instance_ref: the value of
     // BalanceMovement.instance_ref that the account of its parent holds for it. Absent to
     // read the account that token names. The node looks for it below the account that
-    // token names (the caller's own account if token is empty). It answers PERMISSION_DENIED if the account is
-    // not found there. The statement is of the descendant, and can be of an instance
-    // that has stopped. The instance_ref of the account that token names is also
-    // accepted: it reads that account, also when the instance stopped. A statement that
-    // another node wrote comes with relayed set.
+    // token names (the caller's own account if token is empty). It answers
+    // PERMISSION_DENIED if the account is not found there. The statement is of the
+    // descendant, and can be of an instance that has stopped. The instance_ref of the
+    // account that token names is also accepted: it reads that account, also when the
+    // instance stopped. A statement that another node wrote comes with relayed set.
     Hash instance_ref = 4;
     // Settings of the read, from the caller: a list of Policy in a requirement. A node
     // that does not know a setting, or does not understand its value, refuses the
@@ -965,9 +1312,8 @@ message BalanceMovement {
     // proof of a fault.
     Policy kind = 5;
     // The instance that the movement concerns, when it is not the account, or the account
-    // that the movement read: the formal of the kind says which. It is a hash of the
-    // token, never the token: the hash, with the algorithm of its type, of
-    // "celaut-ledger-instance:" followed by the token.
+    // that the movement read: the formal of the kind says which. It is an instance_ref
+    // (see Names).
     Hash instance_ref = 6;
     // The hash of the movement before this one. For the first movement, the genesis
     // hash of the account: the hash, with the algorithm of its type, of
@@ -991,9 +1337,7 @@ message BalanceStatement {
     bool relayed = 2;
 
     // Which account.
-    // The account, as a hash: the hash, with the algorithm of its type, of
-    // "celaut-ledger-account:" followed by the client_id or the instance token. Never
-    // the credential itself.
+    // The account_ref of the account (see Names).
     Hash account_ref = 3;
     // In the answer to a read with instance_ref: the service of the instance that the
     // statement is about, as its content hash. The caller can then know which service
@@ -1042,58 +1386,40 @@ message BalanceStatement {
     uint32 retention_days = 13;
     // The start receipts of the processes whose movements are in this statement: the
     // start of the instance and each wake, as the node signed them (a Signed
-    // StartReceipt). The movement of each start and each wake names
-    // its receipt in its kind. It is the way to get the receipt of a process that no
-    // caller asked for, for example a wake by a deposit or by the activity window of the
-    // node. Empty if no process started in the movements of this statement.
+    // StartReceipt). The movement of each start and each wake names its receipt in its
+    // kind. It is the way to get the receipt of a process that no caller asked for, for
+    // example a wake by a deposit or by the activity window of the node. Empty if no
+    // process started in the movements of this statement.
     repeated Signed receipts = 14;
 }
 
-// The execution receipts are statements that a node signs (Signed) about one execution
-// that it runs. They give a client evidence against the node. They are never evidence
-// for the node. The celaut-gateway layer gives how to calculate each hash. There are two
-// receipts: StartReceipt for each process, and TunnelCheckpoint for each part of a
-// ServiceTunnel stream. An optional protocol can define its own checkpoint (for example
-// contract/extensions/observe.proto).
-//
-// The name of an execution is in each receipt: the hash, with the algorithm of its type,
-// of the UTF-8 bytes of the instance token followed by the bytes of the signer
-// (Signed.Body.signer). A receipt never contains the token. In a tunnel to a descendant,
-// the name is the hash, with the algorithm of its type, of the UTF-8 bytes of
-// "celaut-execution-ref:" and the lowercase hexadecimal of the value of the
-// instance_ref, followed by the bytes of the signer.
+// -----------------------
+// TUNNEL
+// The stream to a slot of an instance, and its checkpoints.
+// -----------------------
 
-// What a node attests about a new process of an instance. The node signs one for each
-// process: the answer of StartService gives the first one. Each wake of the instance has
-// one more, with the same envs_salt as the first one. BalanceStatement.receipts gives
-// all of them.
-message StartReceipt {
-    // When the node signed, in unix seconds, on the clock of the node.
-    uint64 ts = 1;
-    // The name of the execution.
-    Hash execution_name = 2;
-    // The service of the instance, as the content hash with which the registry of the
-    // node keeps it.
-    Hash service_id = 3;
-    // The hash, with the algorithm of its type, of the salt of the start
-    // (ServiceInstance.envs_salt) followed by the UTF-8 of the canonical text of the
-    // environment variables that the service got. The celaut-gateway layer gives the
-    // canonical text.
-    Hash envs_digest = 4;
-    // The Configuration.initial_mu of the start, in MU: what the node charged the caller,
-    // the build included. It is the amount of the movement that gives the MU to the
-    // instance, in its balance statement. 0 for a wake.
-    Amount initial_mu = 5;
-    // What the node reserved for the process: the resolved figures, with the floors of
-    // the node applied, and not what the manifest declared. They are what the maintenance
-    // charge prices. A list of Quantity, with only formals of resources. Empty in a start
-    // that the node gave to a peer: the executor reserved them and this node does not
-    // attest them.
-    repeated Quantity reserved = 6;
-    // Other facts of the start that the node attests: a list of Policy in an
-    // announcement. For example: the guest kernel that the instance boots, and the model
-    // of each device that the node attached. A reader keeps a fact that it does not know.
-    repeated Policy facts = 7;
+// The first message of a ServiceTunnel: the instance and the port to reach. The instance
+// is the instance of token, or a descendant of it. The node finds a descendant below
+// the instance of token, as GetBalanceStatement does with instance_ref. The caller needs
+// no token of the descendant, and the node gives no token. The descendant can be on
+// another node. Then the node relays the bytes to that node, one hop at a time, each hop
+// with the token that the node holds there. The descendant pays the traffic on the node
+// that runs it.
+message TunnelRequest {
+    // The token of an instance that the caller holds. For a tunnel to a descendant, it
+    // can be the token of an instance that stopped, while the node keeps its row.
+    string token = 1;
+    // The descendant, by its instance_ref (BalanceMovement.instance_ref). Absent for the
+    // instance of token.
+    Hash instance_ref = 2;
+    // The port of the slot to reach. It must be one of the Instance.uri_slot.internal_port
+    // values of the instance of the tunnel.
+    uint32 port = 3;
+    // Settings of the tunnel, from the caller: a list of Policy in a requirement. A node
+    // that does not know a setting, or does not understand its value, refuses the
+    // request. For example: the checkpoints of the stream, or how many nodes the tunnel
+    // can still go into.
+    repeated Policy policies = 4;
 }
 
 // The events of one direction of a stream, up to a checkpoint.
@@ -1107,13 +1433,15 @@ message EventChain {
     Hash head = 3;
 }
 
-// What a node attests about a ServiceTunnel stream, up to a point. The node sends one
-// from time to time when a setting of the TunnelRequest asks for them. The chains cover all the
-// messages of the tunnel that the meter accepted, and nothing else.
+// What a node attests about a ServiceTunnel stream, up to a point. The node signs it
+// (Signed), and sends one from time to time when a setting of the TunnelRequest asks
+// for them. The chains cover all the messages of the tunnel that the meter accepted,
+// and nothing else. A checkpoint is evidence against the node, never for the node. The
+// celaut-gateway layer gives how to calculate each hash.
 message TunnelCheckpoint {
     // When the node signed, in unix seconds, on the clock of the node.
     uint64 ts = 1;
-    // The name of the execution.
+    // The execution_name of the stream (see Names).
     Hash execution_name = 2;
     // A random identifier of the stream, that the node selects when the stream starts.
     bytes session = 3;
@@ -1135,6 +1463,11 @@ message TunnelCheckpoint {
     // this session in the balance statement.
     Amount mu_charged = 9;
 }
+
+// -----------------------
+// REPUTATION
+// Opinions about nodes, and the evidence of a fault.
+// -----------------------
 
 // The content of an opinion of the type celaut-node-fault, serialized in
 // ReputationOpinion.content: the reason of a fault report, and the signed messages of
@@ -1202,317 +1535,6 @@ message ReputationProof {
 
     // The opinions.
     repeated ReputationOpinion opinions = 3;
-}
-
-// The answer of StartService.
-message ServiceInstance {
-    // The instance token. It is the credential for StopService, ModifyDeposit,
-    // GetMetrics, ServiceTunnel and the optional protocol celaut-observe.
-    string token = 1;
-    // The addresses of the instance.
-    Instance instance = 2;
-    // 16 random bytes that the node selects for each start: the salt of
-    // StartReceipt.envs_digest. No signature covers it. A verifier refuses a salt of
-    // another length.
-    bytes envs_salt = 3;
-    // The start receipt of the instance: a Signed StartReceipt of the node that
-    // answers. When the node gave the start to a peer, it signs the receipt as the
-    // executor, with the token that the caller got.
-    Signed receipt = 4;
-}
-
-// A message that a party signed, as the exact bytes that it signed. One form is for
-// every signed message of this contract: a Peer, an offer, a balance statement, an
-// execution receipt, a reputation proof, the binding of a client to a peer.
-message Signed {
-    // What the party signed.
-    message Body {
-        // The schema of the content. Its formal names the type of the content and the
-        // source files of the contract that define it and the messages that it
-        // contains, with their comments, as documents, by their ids. It also names the
-        // stone (REASON 2.10). Its tags give the full name of the type, for example
-        // "celaut.Peer". A reader refuses a context that is not the type that the place
-        // needs. It reads the content only if it knows the formal, or if it reads the
-        // formal and decides that the two schemas agree. The formal is not empty.
-        Descriptor context = 1;
-        // The public key of the signer, as the bytes that the scheme defines. This
-        // contract gives it no length and no encoding. Its lowercase hexadecimal is the
-        // id of the signer: for a node, its peer_id.
-        bytes signer = 2;
-        // The signature scheme: the cryptography of signer and of signature. Nodes
-        // compare it by the exact bytes of its formal. A scheme with more than one key
-        // or algorithm is one scheme with one formal. A reader refuses a scheme with an
-        // empty formal.
-        Descriptor scheme = 3;
-        // The serialized message of the type that context gives.
-        bytes content = 4;
-        // The bibliography of the body: descriptors that the formals of context, of scheme
-        // and of each Descriptor in content name by their ids, at any depth. It has the
-        // rules of Service.bibliography: the writer selects the entries and their order,
-        // the signature covers the list, and a reader uses it as a source of descriptors
-        // and does not refuse the message because of it.
-        repeated Descriptor bibliography = 5;
-    }
-    // A serialized Body: the exact bytes that the signer signed. A reader verifies the
-    // signature on these bytes as they came, and never on a second serialization of
-    // them. A node that passes the message on sends these bytes with no change.
-    bytes body = 1;
-    // The signature of body, as the bytes that the scheme defines. A reader that cannot
-    // verify the scheme, by itself or with a service that it trusts for that scheme,
-    // reads the message as not signed. A message with an empty signature is not signed.
-    bytes signature = 2;
-}
-
-// What a node announces about itself: its addresses, its prices and its resources. The
-// node signs it (Signed): the signer is the identity of the node. A reader refuses a
-// Peer that is not in a Signed with a signature that verifies. Each list of a Peer is an
-// announcement: a reader keeps an entry that it does not know, and does not use it.
-message Peer {
-    // The unix time of the announcement, in seconds. A reader accepts a Peer only if its
-    // ts is more than the ts of the last Peer that it accepted from the same signer.
-    uint64 ts = 1;
-
-    // Where the node is.
-    // All the addresses of the node.
-    repeated Uri uri = 2;
-
-    // What the node charges, and what it limits.
-    // The payment contracts that the node accepts, and the value of each in MU. They are
-    // the same for all the addresses. No two entries have the same contract (the same
-    // ledger, the same protocol and the same xattrs): a sender writes one entry for each
-    // contract, and a reader uses the last entry of a contract. The order has no meaning.
-    repeated ContractRate payment_contracts = 3;
-    // The rates of the node: what it charges for each resource and for each action.
-    // Each rate is a base price. A condition or a promise of the node can say how the
-    // price changes.
-    repeated Rate rates = 4;
-    // The limits of the node. They are for one client (the caller that pays for the
-    // instance), or as their formal says.
-    repeated Limit limits = 5;
-
-    // What the node can run.
-    // The maximum resources that the node supports, one entry for each architecture
-    // that it runs. If the list is not empty, the node does not run an architecture
-    // that is not in it. If the list is empty, the node gives no data about its
-    // resources. Each value is a limit of capacity, not the free capacity now. The node
-    // can refuse a request that fits, because of load. The node always refuses a
-    // request that does not fit. Before a caller asks for a cost or for availability,
-    // it can skip a node whose entry does not fit the request.
-    repeated ArchitectureResources resources = 6;
-    // The devices that the node can give to an instance (see Device). One entry is one
-    // device as the guest sees it, as the node is configured now: a physical device or
-    // a part of one. The node repeats an entry for each device that it has, so this
-    // list can have two entries with the same architecture. The order of the list has
-    // no meaning. The values are a limit of capacity, not the free capacity now.
-    // GetResourceAvailability gives the real answer. This list is not Peer.resources:
-    // a reader does not read a device architecture as a main architecture.
-    repeated ArchitectureResources devices = 7;
-
-    // How the node behaves. The two lists have the meaning of the lists of
-    // EstimatedCost, but here they are announcements: they say what the node does now.
-    // The lists of the offer are the authority for one instance.
-    // The conditions of the node: a list of Policy in an announcement. For example: the
-    // hours in which it takes new work, or how its price changes when a resource is
-    // scarce.
-    repeated Policy conditions = 8;
-    // The promises of the node: a list of Policy in an announcement. For example: the
-    // maximum scarcity multiplier, or a notice period before a stop.
-    repeated Policy promises = 9;
-}
-
-// A client of the node: the identity of a caller. The node gives balance and limits
-// calls for each client. To bind a client to a peer, the caller also sends a Signed
-// Client that has only the client_id, signed by the identity key of that peer.
-message Client {
-    // The identifier of the client: 32 lowercase hexadecimal characters.
-    string client_id = 1;
-    // The challenge of a PoWRequired, without a change. Only in the GenerateClient
-    // request that answers a PoWRequired.
-    optional string challenge = 2;
-    // The solution of the proof of work. Only with challenge.
-    optional string pow_solution = 3;
-}
-
-// The answer of GenerateClient when the node needs a proof of work before it gives a
-// new client.
-message PoWRequired {
-    // The proof of work. Its formal is the rule of the work, as a text that a program
-    // can read.
-    Descriptor descriptor = 1;
-    // The challenge. Send it back without a change, with the solution.
-    string challenge = 2;
-    // The difficulty of the work, as a number in the unit that the formal defines. It is
-    // a copy for the caller: the node uses the difficulty in the challenge.
-    uint32 difficulty = 3;
-}
-
-// The guard of a StartService request that a node can forward to its peers. It stops a
-// request that comes back to a node, and it limits the depth of the tree. The node
-// ignores the guard of a request from one of its local instances. That request starts
-// a new tree.
-message RecursionGuard {
-    // The name of the whole tree of requests. A node forwards it without a change.
-    // While a node answers a request with this token, it refuses each other request
-    // with the same token. If the token is empty, the node starts a new tree with a new
-    // token. The node refuses a token that is longer than 128 characters, or that has
-    // characters other than A-Z, a-z, 0-9, ".", "_", ":" and "-".
-    string token = 1;
-    // Settings of the guard: a list of Policy in a requirement. A node that does not
-    // know a setting, or does not understand its value, refuses the request. For
-    // example: how many nodes the tree can still go into.
-    repeated Policy policies = 2;
-}
-
-// The reference of a StartService request, chosen by the caller. With it, the
-// request is idempotent: a caller that lost the answer asks again with the same
-// reference and learns what the node did.
-//
-// The node keys the reference by the caller: its client_id, or the local instance that
-// asks. The same reference from another caller is another start. A second request with
-// the same reference and caller does not start anything and charges nothing:
-//   * after the first start succeeded, the node returns the same ServiceInstance;
-//   * while the first start runs, the node refuses with ABORTED, and the caller asks
-//     again later;
-//   * after the first start failed, the node refuses with FAILED_PRECONDITION and the
-//     error of that start.
-// A request that the node answers from its reference needs no service: a Client and a
-// StartReference are enough. The StartReference must come before the hashes of the
-// service: the node can begin the start at the first one, and a reference that comes
-// after that is ignored.
-//
-// A start with a reference whose call ends before the answer keeps its instance: the
-// caller can ask for it again. With no reference, the node stops that instance.
-//
-// The node keeps a reference while its instance lives, and after the start ended as long
-// as it keeps the movement that pays the start (see BalanceStatement.retention_days).
-// The movement that pays the start carries the reference in its kind. A caller can then
-// tell which request caused each start that it paid for.
-message StartReference {
-    // From 1 to 64 bytes. The node refuses a longer reference.
-    bytes ref = 1;
-}
-
-// The answer of a request that a node accepts or refuses: IntroducePeer,
-// AssociateClient, ModifyDeposit and PushReputationProof.
-message Ack {
-    // True if the node did what the request asked.
-    bool accepted = 1;
-    // Why the node refused. Empty if accepted is true. For a person: do not parse it.
-    string reason = 2;
-}
-
-// A device that is attached to an instance now.
-message AttachedDevice {
-    // The identifier of the device for this instance. The node makes it when it
-    // attaches the device. It stays the same until the node detaches the device. An id
-    // is not valid for another instance.
-    string id = 1;
-    // The architecture, the resources and the facts of the device that the node gave.
-    ArchitectureResources device = 2;
-    // The address of the device in the guest, in the form that the architecture of the
-    // device defines. The service finds the device with it.
-    string guest_address = 3;
-    // The position of the entry of Container.devices that this device fills.
-    uint32 entry = 4;
-}
-
-// A change of the devices of an instance. The node never changes a device that the
-// change does not name.
-message DeviceChange {
-    // A device to attach.
-    message Attach {
-        // The position of the entry in Container.devices. The instance must not have
-        // a device for that entry now: the entry has a setting to attach the device on
-        // request, or its device failed.
-        uint32 entry = 1;
-        // The resources that the instance asks for, as a list of Quantity with only
-        // formals of resources of the device. A resource that is not in the list has
-        // its value in at_init of the entry. Each value must not be more than at_most
-        // of the entry.
-        repeated Quantity resources = 2;
-    }
-
-    // A new value for the resources of a device that the instance has now.
-    message Resize {
-        // The id of the device (AttachedDevice.id). An unknown id is an error.
-        string id = 1;
-        // The resources that the instance asks for, as in Attach.resources. A resource
-        // that is not in the list keeps the value of the device.
-        repeated Quantity resources = 2;
-    }
-
-    // The devices to attach. One entry is one new device.
-    repeated Attach attach = 1;
-    // The ids (AttachedDevice.id) of the devices to detach. Only a device of an entry
-    // with a setting to attach on request. The service must have released each device
-    // in the guest before it asks. An unknown id is an error.
-    repeated string detach = 2;
-    // The devices to resize. Any device that the instance has, also one that the node
-    // attached at the start. A node that cannot change a resource of a device refuses,
-    // and its reason names the formal of that resource.
-    repeated Resize resize = 3;
-}
-
-// The state of an instance now: the answer of GetMetrics and of
-// ModifyServiceSystemResources.
-message InstanceState {
-    // The resources of the instance now, as a list of Quantity with only formals of
-    // resources.
-    repeated Quantity resources = 1;
-    // The balance of the instance, in MU.
-    Amount balance = 2;
-    // The devices that the instance has now, also the ones that the node attached at
-    // the start. Empty if the instance has none.
-    repeated AttachedDevice devices = 3;
-    // True if the instance is hibernated now: it has no process (see "The life of an
-    // instance").
-    bool hibernated = 4;
-    // The addresses of the instance now. They can change when the node places the
-    // instance again.
-    Instance instance = 5;
-}
-
-// The request of ModifyServiceSystemResources. A node that cannot change a resource of a
-// running instance refuses the request, and its reason names the formal of that
-// resource.
-message ModifyServiceSystemResourcesInput {
-    // The resources that the instance asks for, as a list of Quantity with only
-    // formals of resources. A resource that is not in the list keeps the value of the
-    // instance. Each value must not be more than the at_most of the service. A request
-    // has no benchmarks. A value never hibernates or wakes the instance: only the field
-    // hibernated does. For a hibernated instance, the resources are the ones that it
-    // gets when it wakes.
-    repeated Quantity resources = 1;
-    // The instance token. Optional. If it is set, the node changes that instance, whoever
-    // sends the request, and the instance that the token names pays for the call. If the
-    // parent of the instance is a client, the request must also have that Client. If it
-    // is not set, the node changes the local instance that sends the request, which it
-    // finds by the address of the caller.
-    string service_token = 2;
-    // A change of the devices of the instance. If it is not set, the devices do not
-    // change. A node that cannot do a part of the change refuses the request, and
-    // never ignores a part. The change is only for an instance that runs: the node
-    // refuses it for a hibernated instance, also in a request that wakes it. The new
-    // process asks after the wake.
-    DeviceChange devices = 3;
-    // The state that the instance asks for. True: the node hibernates the instance.
-    // False: the node wakes it. Absent: the state does not change. A request can set
-    // the resources and the state together: the node applies the resources first. A
-    // request that asks for the state that the instance has already is not an error.
-    // A node that cannot hibernate the instance refuses, and gives the reason. See "The
-    // life of an instance".
-    optional bool hibernated = 4;
-}
-
-// The request of ModifyDeposit.
-message ModifyDepositInput {
-    // The change of the balance of the instance, in MU. A positive value moves balance
-    // from the parent of the instance to the instance. The parent is the client or the
-    // instance that started it. A negative value moves balance from the instance back
-    // to the parent.
-    Amount difference = 1;
-    // The instance token.
-    string service_token = 2;
 }
 
 // -----------------------
@@ -1657,8 +1679,8 @@ service Gateway {
     // connection to the service. For a slot with a datagram transport, each message is
     // one datagram. The node takes the traffic cost from the balance of the instance. If
     // a setting of the request asks for them, the node also sends Signed
-    // TunnelCheckpoint messages, and a last one when the stream stops normally. The node refuses
-    // with a status code: PERMISSION_DENIED when no chain below the token links the
+    // TunnelCheckpoint messages, and a last one when the stream stops normally. The node
+    // refuses with a status code: PERMISSION_DENIED when no chain below the token links the
     // descendant, RESOURCE_EXHAUSTED when the instance cannot pay or the node has no
     // traffic allowance left, UNAVAILABLE when the instance does not answer or is not
     // alive, and INVALID_ARGUMENT for a request that is not correct. When a node below
