@@ -915,14 +915,10 @@ stone, and finds it in the formal of the schema of the message.
 The words. The stone gives a meaning only to the words that have a meaning in
 mathematics or in the machine: the numbers from zero to ten, and a short list of words of
 ASD-STE100. The stone does not teach the second, the other words of ASD-STE100, or a
-natural language. These are open (contract/PENDING.md).
-
-The program contract/scripts/stone.py of the repository celaut-project/nodo writes this file.
-The test tests/test_stone.py checks that each fact is true, and that the programs give
-the same results as BLAKE2b, a decoder of protobuf and a decoder of UTF-8.
+natural language. These are open.
 
 License notice: the authors of the contract celaut wrote this document. Its license is
-not decided yet (contract/PENDING.md)."""
+not decided yet."""
 
 
 def file_bytes() -> bytes:
