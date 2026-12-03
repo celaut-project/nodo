@@ -1,0 +1,11 @@
+tags: statement-query, statement query
+
+A kind of movement of a balance: a read of a balance statement that the account asked for.
+
+Its instance_ref is the account that the account read. The value is empty.
+
+=== formal
+class=movement-kind
+means=a read of a balance statement that the account asked for; instance_ref is the account that was read
+name=statement-query
+value=empty

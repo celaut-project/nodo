@@ -727,10 +727,10 @@ message TokenMessage {
 }
 
 // The first message of a ServiceTunnel: the instance and the port to reach. The instance
-// is the instance of token, or a descendant of it. The node finds a descendant through
-// the child_bound movements of the chains below the instance of token, as
-// GetBalanceStatement does with instance_ref. The caller needs no token of the
-// descendant, and the node gives no token. The descendant can be on another node. Then
+// is the instance of token, or a descendant of it. The node finds a descendant below
+// the instance of token, as GetBalanceStatement does with instance_ref. The caller needs
+// no token of the descendant, and the node gives no token. The descendant can be on
+// another node. Then
 // the node relays the bytes to that node, one hop at a time, each hop with the token
 // that the node holds there. The descendant pays the traffic on the node that runs it.
 message TunnelRequest {
@@ -902,8 +902,6 @@ message Payment {
     Amount amount = 3;
 }
 
-// TODO ¿Balances y recibos no deberían de ir en otra extensión como chat y observe? ¿realmente son parte esencial del contrato del nodo? ¿porque son diferentes que chat u observe?
-
 // The request of GetBalanceStatement. The caller asks for a range of movements by their
 // seq, and nothing about the range changes what the node has already signed: a movement
 // that a statement showed cannot change afterwards.
@@ -918,11 +916,10 @@ message BalanceStatementRequest {
     // The last movement asked for, included. 0 asks up to the head. The node never
     // returns more than its own limit in one answer.
     uint64 to_seq = 3;
-    // The account of a descendant to read, by its instance_ref: the hash that the
-    // movements of the account that links it carry (a child_bound). Absent to read the
-    // account that token names. The node looks for it below the account that token
-    // names (the caller's own account if token is empty), through the child_bound
-    // movements, one level at a time. It answers PERMISSION_DENIED if the account is
+    // The account of a descendant to read, by its instance_ref: the value of
+    // BalanceMovement.instance_ref that the account of its parent holds for it. Absent to
+    // read the account that token names. The node looks for it below the account that
+    // token names (the caller's own account if token is empty). It answers PERMISSION_DENIED if the account is
     // not found there. The statement is of the descendant, and can be of an instance
     // that has stopped. The instance_ref of the account that token names is also
     // accepted: it reads that account, also when the instance stopped. A statement that
@@ -945,54 +942,27 @@ message BalanceMovement {
     Amount amount = 3;
     // The balance after the movement, in MU.
     Amount balance_after = 4;
-    // What the movement is: "deposit" (a payment on a ledger: of a client, or of the
-    // instance for its own balance), "credit" (MU that nobody paid in),
-    // "debit" (the operator took MU), "start" (the initial_mu that the instance got),
-    // "build", "maintenance" (one period), "child_start" (the account paid the start of a child), "child_bound" (the
-    // child of a child_start exists; moves nothing), "top_up", "withdrawal", "refund"
-    // (MU that goes back to the parent), "tunnel", "resource_change", "stop" (the
-    // account stops; its last movement; moves nothing) or
-    // "statement_query". A reader treats a kind that it does not
-    // know as a charge that it did not cause.
-    string kind = 5;
-    // The instance that the movement concerns, when it is not the account: the child of
-    // a child_start, child_bound, top_up, withdrawal or refund. In a statement_query,
-    // the account that was read. It is a hash of the token, never the token: the hash,
-    // with the algorithm of its type, of "celaut-ledger-instance:" followed by the
-    // token.
+    // What the movement is, and the data of its cause: a Policy in an announcement. The
+    // formal of its descriptor gives the kind of the movement, the form of its value and
+    // what each key of the value means. A reader that does not know the formal keeps the
+    // movement and checks its chain, its seq and its amount. It cannot match the movement
+    // to a cause: a negative amount is a charge that it cannot verify, and it is not a
+    // proof of a fault.
+    Policy kind = 5;
+    // The instance that the movement concerns, when it is not the account, or the account
+    // that the movement read: the formal of the kind says which. It is a hash of the
+    // token, never the token: the hash, with the algorithm of its type, of
+    // "celaut-ledger-instance:" followed by the token.
     Hash instance_ref = 6;
-    // The cause of the movement, as JSON with sorted keys and no spaces. Empty if there
-    // is none. For a maintenance period: "seconds", and the resources that the node
-    // priced, each with the id of its formal as the key. For a refund of a charge that
-    // was not used: "refunds_seq", the seq of that charge. For a child_bound:
-    // "starts_seq", the seq of the child_start whose child it names, "service_id", the
-    // value of the content hash of the service of the child, and "service_id_type", the
-    // type of that hash, both in lowercase hexadecimal (absent in old rows). For a
-    // start: "execution_name", the value of the name that the receipts of the
-    // instance carry, in lowercase hexadecimal, and "receipt", the id of its start
-    // receipt (in BalanceStatement.receipts). For a tunnel: "open" or "bytes",
-    // "execution_name", and "session", the
-    // receipt stream of the tunnel when the caller asked for checkpoints. For a stop:
-    // "reason", the death reason of the instance, and "leftover", the MU that the
-    // refund took out of the account. A movement that a party asked for has "actor":
-    // "operator" (the operator of the node), "client" or "instance". For a top_up or a withdrawal, the
-    // actor is the father of the instance. A movement that hibernates or wakes an instance
-    // has "action": "hibernate" or "wake". A wake also has "receipt", the id of the start
-    // receipt of its new process. The id of a receipt is the hash of the bytes of its
-    // Signed, as "<type>:<value>", both in lowercase hexadecimal. A movement with no "actor" is one that the node wrote
-    // by its own rule.
-    string detail = 7;
     // The hash of the movement before this one. For the first movement, the genesis
     // hash of the account: the hash, with the algorithm of its type, of
     // "celaut-balance-genesis:" followed by the lowercase hexadecimal of the value of
     // account_ref. The hash of a movement is the hash, with the algorithm that
-    // prev_hash.type names, of "celaut-balance-movement:" prev_hash "|" seq "~" ts "~"
-    // hex(amount) "~" hex(balance_after) "~" hex(kind) "~" instance_ref "~"
-    // hex(detail). In this text, prev_hash and instance_ref are the lowercase
-    // hexadecimal of their values (an absent instance_ref is empty), the amounts are
-    // decimal integers, and hex() is the lowercase hexadecimal of the UTF-8. All the
-    // hashes of one account have the type of BalanceStatement.account_ref.
-    Hash prev_hash = 8;
+    // prev_hash.type names, of "celaut-balance-movement:" followed by the canonical
+    // encoding of the movement, with its prev_hash. The celaut-gateway layer gives the
+    // canonical encoding. All the hashes of one account have the type of
+    // BalanceStatement.account_ref.
+    Hash prev_hash = 7;
 }
 
 // The answer of GetBalanceStatement. The node signs it (Signed). A statement that is not
@@ -1057,7 +1027,7 @@ message BalanceStatement {
     // The start receipts of the processes whose movements are in this statement: the
     // start of the instance and each wake, as the node signed them (a Signed
     // StartReceipt). The movement of each start and each wake names
-    // its receipt in its detail. It is the way to get the receipt of a process that no
+    // its receipt in its kind. It is the way to get the receipt of a process that no
     // caller asked for, for example a wake by a deposit or by the activity window of the
     // node. Empty if no process started in the movements of this statement.
     repeated Signed receipts = 14;
@@ -1095,8 +1065,8 @@ message StartReceipt {
     // canonical text.
     Hash envs_digest = 4;
     // The Configuration.initial_mu of the start, in MU: what the node charged the caller,
-    // the build included. It is the amount of the "start" movement of the instance in its
-    // balance statement. 0 for a wake.
+    // the build included. It is the amount of the movement that gives the MU to the
+    // instance, in its balance statement. 0 for a wake.
     Amount initial_mu = 5;
     // What the node reserved for the process: the resolved figures, with the floors of
     // the node applied, and not what the manifest declared. They are what the maintenance
@@ -1145,8 +1115,8 @@ message TunnelCheckpoint {
     // The messages from the service that the node sent to the caller.
     EventChain from_instance = 8;
     // What the node charged the instance for this tunnel up to the checkpoint, in MU: the
-    // charge to open it and the traffic it billed. It is the sum of the "tunnel"
-    // movements of this session in the balance statement.
+    // charge to open it and the traffic it billed. It is the sum of the movements of
+    // this session in the balance statement.
     Amount mu_charged = 9;
 }
 
@@ -1396,10 +1366,9 @@ message RecursionGuard {
 // caller can ask for it again. With no reference, the node stops that instance.
 //
 // The node keeps a reference while its instance lives, and after the start ended as long
-// as it keeps the child_start movement that pays the start (see
-// BalanceStatement.retention_days). The child_start movement that pays the start carries
-// the reference, in hex, in detail.start_ref. A caller can then tell which request
-// caused each start that it paid for.
+// as it keeps the movement that pays the start (see BalanceStatement.retention_days).
+// The movement that pays the start carries the reference in its kind. A caller can then
+// tell which request caused each start that it paid for.
 message StartReference {
     // From 1 to 64 bytes. The node refuses a longer reference.
     bytes ref = 1;

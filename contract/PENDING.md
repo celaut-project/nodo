@@ -150,6 +150,29 @@ code, not of the contract.
 - **A service with two slots with the same port.** `Service.Api.slot` now says that no two
   slots have the same `port`. A node must refuse such a service (the `Service` is a
   requirement). Check that the code that reads a service, and the packer, apply this rule.
+- **`BalanceMovement.kind` is a formal, and `detail` does not exist.** `kind` is now a
+  `Policy` (field 5): its descriptor is the kind of the movement, and its value is lines
+  `key=value` sorted by key (the old keys of `detail`). `instance_ref` is field 6 and
+  `prev_hash` is field 7. The 17 kinds are in `descriptors/balance_movements/` (class
+  `movement-kind`). `action` of the old `detail` is now two kinds: `hibernate` and
+  `wake`. The code in `src/` must follow this:
+  - `src/database/ledger.py`, `src/manager/statement_check.py` and
+    `src/manager/balance_statement.py` write and read the kinds from the files, not from
+    the constants `KINDS`, and the keys of the value (the code writes `receipt_digest`,
+    the formal gives `receipt`, and the formals of `tunnel` and `maintenance` are to be
+    checked against what the code writes). The database keeps the kind as the id of its
+    formal and the value as text.
+  - The hash of a movement is over the canonical encoding of the movement, with its
+    `prev_hash` (no more text with `hex(kind)`, `hex(detail)`). The celaut-gateway layer
+    and `docs/CANONICAL_ENCODING.md` (`src/utils/canonical_proto.py`) must define it for
+    `BalanceMovement`.
+  - A reader that finds a kind that it does not know keeps the movement, and does not
+    penalize the peer: a negative amount is a charge that it cannot verify, not a proof
+    of a fault. Today `statement_check` penalizes it.
+  - The search of a descendant uses the kind `child-bound` inside the node that answers.
+    The contract does not name it: no layer needs to give its id.
+  - The fault reason `maintenance-overcharged` needs the key `quote` in the formal of
+    `start` (`descriptors/INDEX.md`, part 2).
 - **Fields that the proto renamed or typed again.** The code in `src/` (and `protos/`,
   `pack.proto`, the tests, `docs/`) must follow each change:
   - `Service.Api.Slot.layers` is now `Service.Api.Slot.protocol` (a new name).

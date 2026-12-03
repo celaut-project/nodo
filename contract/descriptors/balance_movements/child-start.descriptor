@@ -1,0 +1,11 @@
+tags: child-start, child start
+
+A kind of movement of a balance: the account paid the MU of the start of a child.
+
+A later movement names the child when it exists. The value is lines key=value. A key that the movement has no use for is absent.
+
+=== formal
+class=movement-kind
+means=the account paid the MU of the start of a child; a later movement names the child when it exists
+name=child-start
+value=lines key=value in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f4daef988c2a937f8f3c4506cca9f22a9735b5208fdc4342028753ec537bd9da, sorted by key, each line ends with the byte 10, a number in base 10 with no zero at the start unless it is 0; start_ref (optional) is the lowercase hexadecimal of the StartReference of the request, when the request had one

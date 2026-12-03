@@ -1,0 +1,15 @@
+tags: child-bound, child bound
+
+A kind of movement of a balance: the child of a child-start exists.
+
+The movement moves nothing. Its instance_ref is the child. A node finds a descendant through these movements.
+
+The value is lines key=value. A key that the movement has no use for is absent.
+
+=== formal
+amount=zero: the movement moves nothing
+class=movement-kind
+completes=the kind child-start of the id 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8f4bd56d8ea7971dad43222fe5e575959d51230b2ebd1869dab7efcea96045e2
+means=the child of a movement of the kind child-start exists; instance_ref is the child
+name=child-bound
+value=lines key=value in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f4daef988c2a937f8f3c4506cca9f22a9735b5208fdc4342028753ec537bd9da, sorted by key, each line ends with the byte 10, a number in base 10 with no zero at the start unless it is 0; starts_seq is the seq of the movement of the kind child-start that this movement completes; service_id is the lowercase hexadecimal of the value of the content hash of the service of the child, and service_id_type is the lowercase hexadecimal of the type of that hash; both are absent when the node does not know them
