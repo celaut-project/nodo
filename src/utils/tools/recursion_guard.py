@@ -129,13 +129,17 @@ def recursion_guard_message(token: Optional[str]):
     message = celaut_pb2.RecursionGuard(token=token)
     hops = Registry().forward_hops(token)
     if hops is not None:
-        message.remaining_hops = hops
+        from src.utils import policies
+        message.policies.append(policies.hops_policy(hops))
     return message
 
 
 def received_hops(message) -> Optional[int]:
-    """``remaining_hops`` off a received ``RecursionGuard``, None when the sender left it out."""
-    return message.remaining_hops if message.HasField("remaining_hops") else None
+    """The setting ``remaining-hops`` of a received ``RecursionGuard``, None when the sender
+    left it out. A setting that is not known or not valid raises ``PolicyError``."""
+    from src.utils import policies
+    return policies.received_hops(
+        message.policies, policies.PLACE_RECURSION_GUARD, "the RecursionGuard")
 
 
 class RecursionGuard(object):

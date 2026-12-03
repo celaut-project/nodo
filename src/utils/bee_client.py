@@ -423,7 +423,8 @@ class BeeClient:
             instance_ref=instance_ref,
         )
         if remaining_hops is not None:
-            request.remaining_hops = int(remaining_hops)
+            from src.utils import policies
+            request.policies.append(policies.hops_policy(remaining_hops))
         return BeeClient.call_one(
             method=celaut_pb2_grpc.GatewayStub(channel).GetBalanceStatement,
             input=[

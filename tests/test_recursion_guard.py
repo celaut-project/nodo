@@ -67,7 +67,7 @@ def _max_hops(value):
 
 
 def _hops(message):
-    return message.remaining_hops if message.HasField("remaining_hops") else None
+    return rg.received_hops(message)
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")

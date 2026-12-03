@@ -32,7 +32,7 @@ from src.manager.metrics import get_client_metrics, get_metrics
 from src.manager.networks import NetworkRequestRejected, resolve_network_for_peer
 from src.payment_system.exceptions import PaymentNotConfirmed
 from src.payment_system.payment_process import generate_deposit_token, validate_payment_process
-from src.utils import activity_window, dead_instances
+from src.utils import activity_window, dead_instances, policies
 from src.utils import logger as log
 from src.utils.bee_client import BeeClient
 from src.utils.utils import from_amount, get_only_the_ip_from_context, to_amount
@@ -514,9 +514,13 @@ class Gateway(celaut_pb2_grpc.Gateway):
                 to_seq=request.to_seq,
                 allow_debt=ALLOW_DEBT,
                 instance_ref=request.instance_ref,
-                remaining_hops=(request.remaining_hops
-                                if request.HasField("remaining_hops") else None),
+                remaining_hops=policies.received_hops(
+                    request.policies, policies.PLACE_STATEMENT_REQUEST,
+                    "the BalanceStatementRequest"),
             )
+        except policies.PolicyError as e:
+            context.abort(grpc.StatusCode.INVALID_ARGUMENT, f"No balance statement. {e}")
+            return
         except ledger.InsufficientBalance as e:
             # The exception names the account that pays by its id. For a local instance
             # that is its own token, which the instance does not get from its father.

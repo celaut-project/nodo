@@ -44,6 +44,8 @@ PLACE_NESTED = "filesystem.nested"              # the filesystem of a subdirecto
 PLACE_INIT = "init"                             # Container.Init
 PLACE_API_SLOT = "api.slot"                     # Service.Api.Slot (#669)
 PLACE_TUNNEL_REQUEST = "tunnel_request"         # TunnelRequest.policies
+PLACE_RECURSION_GUARD = "recursion_guard"       # RecursionGuard.policies
+PLACE_STATEMENT_REQUEST = "balance_statement_request"  # BalanceStatementRequest.policies
 
 SHARE = "share"
 READ_MODE = "read_mode"
@@ -235,7 +237,10 @@ _SETTINGS: Dict[bytes, Setting] = {
                 _word_parser(TUNNEL_AUTH_VALUES)),
         Setting(WAKE, WAKE_FORMAL, frozenset({PLACE_API_SLOT}), _word_parser(WAKE_VALUES)),
         Setting(RECEIPTS, RECEIPTS_FORMAL, frozenset({PLACE_TUNNEL_REQUEST}), parse_empty_value),
-        Setting(REMAINING_HOPS, REMAINING_HOPS_FORMAL, frozenset({PLACE_TUNNEL_REQUEST}),
+        # One formal at three places: policies/{tunnel_request,recursion_guard,
+        # balance_statement_request}/remaining-hops have the same bytes.
+        Setting(REMAINING_HOPS, REMAINING_HOPS_FORMAL,
+                frozenset({PLACE_TUNNEL_REQUEST, PLACE_RECURSION_GUARD, PLACE_STATEMENT_REQUEST}),
                 parse_hops_value),
     )
 }
@@ -284,6 +289,17 @@ def check_list(
                 f"'{setting.name}': {e}"
             ) from None
     return out
+
+
+def hops_policy(hops: int) -> celaut.Policy:
+    """The setting ``remaining-hops`` with the value ``hops``."""
+    return make(REMAINING_HOPS, str(int(hops)).encode())
+
+
+def received_hops(policies, place: str, where: str) -> Optional[int]:
+    """The setting ``remaining-hops`` of a list of ``policies`` at ``place``, None if it is
+    absent. Raises :class:`PolicyError` for a setting that is not known or not valid."""
+    return check_list(policies, place, where).get(REMAINING_HOPS)
 
 
 def make(name: str, value: bytes) -> celaut.Policy:
