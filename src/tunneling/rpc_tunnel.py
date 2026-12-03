@@ -9,13 +9,13 @@ Wire protocol (beeRPC, ``bee_rpc``)
 -----------------------------------
 The stream is ``TokenMessage | bytes -> bytes``:
 
-1. The caller sends exactly one ``TunnelRequest(token, slot)`` as the first
+1. The caller sends exactly one ``TunnelRequest(token, port)`` as the first
    message — the handshake. ``token`` is the instance token (the value
-   ``StartService`` returns as ``ServiceInstance.token``) and ``slot`` is the
-   decimal internal port to reach.
+   ``StartService`` returns as ``ServiceInstance.token``) and ``port`` is the
+   internal port to reach.
 2. Every subsequent message is raw ``bytes``, forwarded to the service.
 3. Everything the service sends back is yielded as raw ``bytes``.
-4. If the ``TokenMessage`` has ``receipts``, the node also yields signed
+4. If the request has the setting ``receipts``, the node also yields signed
    ``ExecutionReceipt`` checkpoints at index 2, and a ``close`` one when the stream
    stops normally. See *Receipts*.
 
@@ -89,7 +89,7 @@ Descendants (#631)
 ------------------
 A caller that holds the token of an ancestor sends a ``TunnelRequest`` with ``instance_ref``
 in place of the ``TokenMessage``: the token, the ``instance_ref`` of a descendant, the
-slot, ``receipts`` and ``remaining_hops``. The node finds the descendant through the
+port, and the settings ``receipts`` and ``remaining-hops``. The node finds the descendant through the
 ``child_bound`` rows, as the read of its statement does
 (``balance_statement.locate``). The token of the descendant never leaves the node.
 
@@ -526,36 +526,58 @@ class Handshake:
     uri: Optional[Tuple[str, int]] = None
 
 
-def parse_slot(value) -> str:
-    """``TunnelRequest.slot``: the internal port, a ``uint32``.
+def parse_port(value) -> str:
+    """``TunnelRequest.port``: the internal port of the slot, a ``uint32``.
 
-    0 (no slot) and a value above 65535 are refused. The result is the port as a decimal
+    0 (no port) and a value above 65535 are refused. The result is the port as a decimal
     text, the form that the code of the tunnel uses inside.
     """
     if isinstance(value, bool) or not isinstance(value, int):
-        raise TunnelError(f"TunnelRequest.slot {value!r} is not a port number.")
+        raise TunnelError(f"TunnelRequest.port {value!r} is not a port number.")
     if value == 0:
-        raise TunnelError("TunnelRequest carries no slot; the target port is required.")
+        raise TunnelError("TunnelRequest carries no port; the target port is required.")
     if not 0 < value <= 65535:
-        raise TunnelError(f"TunnelRequest.slot {value} is not a port from 1 to 65535.")
+        raise TunnelError(f"TunnelRequest.port {value} is not a port from 1 to 65535.")
     return str(value)
+
+
+def request_settings(request: celaut_pb2.TunnelRequest) -> Tuple[bool, Optional[int]]:
+    """``(receipts, hops)`` from ``TunnelRequest.policies``: the settings ``receipts`` and
+    ``remaining-hops`` (``policies/tunnel_request/``). A setting that this node does not
+    know, or a value that is not valid, refuses the request."""
+    try:
+        settings = policies.check_list(
+            request.policies, policies.PLACE_TUNNEL_REQUEST, "the TunnelRequest")
+    except policies.PolicyError as e:
+        raise TunnelError(str(e)) from None
+    return (bool(settings.get(policies.RECEIPTS, False)),
+            settings.get(policies.REMAINING_HOPS))
+
+
+def request_hops(request: celaut_pb2.TunnelRequest) -> Optional[int]:
+    """The setting ``remaining-hops`` of ``request``, None if it is absent."""
+    return request_settings(request)[1]
 
 
 def tunnel_request(token: str, slot, *, instance_ref: str = "", receipts: bool = False,
                    remaining_hops: Optional[int] = None) -> celaut_pb2.TunnelRequest:
     """The first message of a tunnel: ``slot`` (a port, as a number or a decimal text)
-    as a ``uint32``, ``instance_ref`` (the hexadecimal of the hash of a descendant) as a
+    as ``port``, ``receipts`` and ``remaining_hops`` as settings in ``policies``,
+    ``instance_ref`` (the hexadecimal of the hash of a descendant) as a
     ``Hash``."""
     from src.database.ledger import instance_ref_hash
 
     port = int(slot) if isinstance(slot, str) and slot.isascii() and slot.isdigit() else slot
-    request = celaut_pb2.TunnelRequest(
-        token=token, slot=int(parse_slot(port)), receipts=bool(receipts),
-    )
+    request = celaut_pb2.TunnelRequest(token=token, port=int(parse_port(port)))
     if instance_ref:
         request.instance_ref.CopyFrom(instance_ref_hash(instance_ref))
+    settings = []
+    if receipts:
+        settings.append(policies.make(policies.RECEIPTS, b""))
     if remaining_hops is not None:
-        request.remaining_hops = int(remaining_hops)
+        settings.append(policies.make(policies.REMAINING_HOPS, str(int(remaining_hops)).encode()))
+    # A sender sorts the list by formal (the rule of a list of Policy).
+    request.policies.extend(sorted(settings, key=lambda p: bytes(p.descriptor.formal)))
     return request
 
 
@@ -578,14 +600,14 @@ def _handshake(iterator: Iterator) -> Handshake:
 
     if not first.token:
         raise TunnelError("TunnelRequest carries no token.")
-    slot = parse_slot(first.slot)
+    slot = parse_port(first.port)
+    receipts, hops = request_settings(first)
     instance_ref = bytes(first.instance_ref.value).hex() if first.HasField("instance_ref") else ""
     if first.HasField("instance_ref") and not instance_ref:
         raise TunnelError("TunnelRequest carries an empty instance_ref.")
     return Handshake(
-        token=first.token, slot=slot, receipts=bool(first.receipts),
-        instance_ref=instance_ref,
-        hops=first.remaining_hops if first.HasField("remaining_hops") else None,
+        token=first.token, slot=slot, receipts=receipts,
+        instance_ref=instance_ref, hops=hops,
     )
 
 

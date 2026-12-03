@@ -154,7 +154,7 @@ class ServiceTunnelRelayTests(unittest.TestCase):
     def test_payload_is_relayed_in_both_directions(self):
         port, _ = _start_server(_echo)
         relay = self._tunnel(
-            [celaut.TunnelRequest(token="tok", slot=int(port)), b"ping"],
+            [celaut.TunnelRequest(token="tok", port=int(port)), b"ping"],
             instance=_serialized_instance(port),
         )
 
@@ -164,7 +164,7 @@ class ServiceTunnelRelayTests(unittest.TestCase):
     def test_multiple_payload_chunks_are_forwarded_in_order(self):
         port, _ = _start_server(_echo)
         relay = self._tunnel(
-            [celaut.TunnelRequest(token="tok", slot=int(port)), b"first-", b"second"],
+            [celaut.TunnelRequest(token="tok", port=int(port)), b"first-", b"second"],
             instance=_serialized_instance(port),
         )
 
@@ -174,7 +174,7 @@ class ServiceTunnelRelayTests(unittest.TestCase):
         """The relay must not be gated on caller traffic (the old loop was)."""
         port, _ = _start_server(_greet_then_echo)
         relay = self._tunnel(
-            [celaut.TunnelRequest(token="tok", slot=int(port)), b"then-mine"],
+            [celaut.TunnelRequest(token="tok", port=int(port)), b"then-mine"],
             instance=_serialized_instance(port),
         )
 
@@ -184,7 +184,7 @@ class ServiceTunnelRelayTests(unittest.TestCase):
         """Handshake only: the service still gets a connection and can reply."""
         port, _ = _start_server(lambda conn: conn.sendall(b"unsolicited"))
         relay = self._tunnel(
-            [celaut.TunnelRequest(token="tok", slot=int(port))],
+            [celaut.TunnelRequest(token="tok", port=int(port))],
             instance=_serialized_instance(port),
         )
 
@@ -194,8 +194,8 @@ class ServiceTunnelRelayTests(unittest.TestCase):
         port, _ = _start_server(_echo)
         relay = self._tunnel(
             [
-                celaut.TunnelRequest(token="tok", slot=int(port)),
-                celaut.TunnelRequest(token="stray", slot=1),  # a second handshake
+                celaut.TunnelRequest(token="tok", port=int(port)),
+                celaut.TunnelRequest(token="stray", port=1),  # a second handshake
                 b"payload",
             ],
             instance=_serialized_instance(port),
@@ -228,7 +228,7 @@ class ServiceTunnelInboundListTests(unittest.TestCase):
         ), patch.object(rpc_tunnel.sc, "get_internal_ip", return_value="127.0.0.1"), \
                 _charges_granted():
             _conn, relay = rpc_tunnel.service_tunnel(
-                iter([celaut.TunnelRequest(token="tok", slot=int(port)), b"ping"]),
+                iter([celaut.TunnelRequest(token="tok", port=int(port)), b"ping"]),
                 is_active=_deadline(),
                 caller="ipv4:203.0.113.7:51000",
             )
@@ -283,7 +283,7 @@ class ServiceTunnelUdpTests(unittest.TestCase):
     def test_a_udp_slot_is_tunnelled_not_refused(self):
         port = _start_udp_echo()
         replies = self._tunnel(
-            [celaut.TunnelRequest(token="tok", slot=int(port)), b"datagram"], port
+            [celaut.TunnelRequest(token="tok", port=int(port)), b"datagram"], port
         )
 
         self.assertEqual(b"".join(replies), b"datagram")
@@ -294,7 +294,7 @@ class ServiceTunnelUdpTests(unittest.TestCase):
         sent = [b"a", b"bb" * 10, b"c" * 1400]
 
         replies = self._tunnel(
-            [celaut.TunnelRequest(token="tok", slot=int(port))] + sent, port
+            [celaut.TunnelRequest(token="tok", port=int(port))] + sent, port
         )
 
         self.assertEqual([len(r) for r in replies], [len(s) for s in sent])
@@ -306,7 +306,7 @@ class ServiceTunnelUdpTests(unittest.TestCase):
         started = time.monotonic()
 
         replies = self._tunnel(
-            [celaut.TunnelRequest(token="tok", slot=int(port)), b"ping"], port
+            [celaut.TunnelRequest(token="tok", port=int(port)), b"ping"], port
         )
         elapsed = time.monotonic() - started
 
@@ -320,7 +320,7 @@ class ServiceTunnelUdpTests(unittest.TestCase):
         port = _start_udp_echo(transform=lambda d: b"")
 
         replies = self._tunnel(
-            [celaut.TunnelRequest(token="tok", slot=int(port)), b"ping"], port
+            [celaut.TunnelRequest(token="tok", port=int(port)), b"ping"], port
         )
 
         self.assertEqual(replies, [])
@@ -330,7 +330,7 @@ class ServiceTunnelUdpTests(unittest.TestCase):
 
         replies = self._tunnel(
             [
-                celaut.TunnelRequest(token="tok", slot=int(port)),
+                celaut.TunnelRequest(token="tok", port=int(port)),
                 b"x" * 70000,  # Larger than any IPv4 datagram: send() fails.
                 b"still-here",
             ],
@@ -373,21 +373,21 @@ class ServiceTunnelRejectionTests(unittest.TestCase):
     def test_slot_that_is_not_a_port_number(self):
         # Slot is a uint32: a number above 65535 is not a port.
         message = self._expect_refusal(
-            [celaut.TunnelRequest(token="tok", slot=70000)],
+            [celaut.TunnelRequest(token="tok", port=70000)],
             instance=_serialized_instance(8080),
         )
         self.assertIn("not a port from 1 to 65535", message)
 
     def test_unknown_token(self):
         message = self._expect_refusal(
-            [celaut.TunnelRequest(token="ghost", slot=8080)], instance=None
+            [celaut.TunnelRequest(token="ghost", port=8080)], instance=None
         )
         self.assertIn("No local instance", message)
 
     def test_undeclared_slot_is_refused(self):
         """The core of the check: holding a token must not open every VM port."""
         message = self._expect_refusal(
-            [celaut.TunnelRequest(token="tok", slot=22)],  # ssh, never declared
+            [celaut.TunnelRequest(token="tok", port=22)],  # ssh, never declared
             instance=_serialized_instance(8080),
         )
         self.assertIn("not declared", message)
@@ -395,7 +395,7 @@ class ServiceTunnelRejectionTests(unittest.TestCase):
 
     def test_instance_without_internal_ip(self):
         message = self._expect_refusal(
-            [celaut.TunnelRequest(token="tok", slot=8080)],
+            [celaut.TunnelRequest(token="tok", port=8080)],
             instance=_serialized_instance(8080),
             ip=None,
         )
@@ -409,7 +409,7 @@ class ServiceTunnelRejectionTests(unittest.TestCase):
         probe.close()
 
         message = self._expect_refusal(
-            [celaut.TunnelRequest(token="tok", slot=int(dead_port))],
+            [celaut.TunnelRequest(token="tok", port=int(dead_port))],
             instance=_serialized_instance(dead_port),
         )
         self.assertIn("Cannot reach the service", message)
@@ -473,7 +473,7 @@ class ServiceTunnelMeteringTests(unittest.TestCase):
             rates or self._rates()
         ), patch("src.manager.manager.spend_mu", spend):
             _conn, relay = rpc_tunnel.service_tunnel(
-                iter([celaut.TunnelRequest(token="tok", slot=int(port))] + payload),
+                iter([celaut.TunnelRequest(token="tok", port=int(port))] + payload),
                 is_active=_deadline(),
             )
             return b"".join(relay)
@@ -504,7 +504,7 @@ class ServiceTunnelMeteringTests(unittest.TestCase):
         ), self._patched_config(self._rates()), patch("src.manager.manager.spend_mu", spend):
             with self.assertRaises(rpc_tunnel.TunnelError) as caught:
                 rpc_tunnel.service_tunnel(
-                    iter([celaut.TunnelRequest(token="tok", slot=int(port))]),
+                    iter([celaut.TunnelRequest(token="tok", port=int(port))]),
                     is_active=_deadline(),
                 )
 
@@ -592,7 +592,7 @@ class ServiceTunnelSerializationTests(unittest.TestCase):
             rpc_tunnel.sc, "get_internal_ip", return_value="127.0.0.1"
         ), _charges_granted():
             _conn, relay = rpc_tunnel.service_tunnel(
-                iter([celaut.TunnelRequest(token="tok", slot=int(port)), b"payload"]),
+                iter([celaut.TunnelRequest(token="tok", port=int(port)), b"payload"]),
                 is_active=_deadline(),
             )
 
@@ -620,7 +620,7 @@ class ServiceTunnelSerializationTests(unittest.TestCase):
             rpc_tunnel.sc, "get_internal_ip", return_value="127.0.0.1"
         ), _charges_granted():
             _conn, relay = rpc_tunnel.service_tunnel(
-                iter([celaut.TunnelRequest(token="tok", slot=int(port)), b"ignored"]),
+                iter([celaut.TunnelRequest(token="tok", port=int(port)), b"ignored"]),
                 is_active=_deadline(),
             )
 

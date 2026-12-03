@@ -43,6 +43,7 @@ PLACE_ROOT = "filesystem.root"                  # the filesystem that Container.
 PLACE_NESTED = "filesystem.nested"              # the filesystem of a subdirectory
 PLACE_INIT = "init"                             # Container.Init
 PLACE_API_SLOT = "api.slot"                     # Service.Api.Slot (#669)
+PLACE_TUNNEL_REQUEST = "tunnel_request"         # TunnelRequest.policies
 
 SHARE = "share"
 READ_MODE = "read_mode"
@@ -50,6 +51,8 @@ ENTRY_METADATA = "entry_metadata"
 ACCESS = "access"
 TUNNEL_AUTH = "tunnel_auth"
 WAKE = "wake"
+RECEIPTS = "receipts"
+REMAINING_HOPS = "remaining-hops"
 
 _SETTING_FILES = {
     SHARE: "policies/filesystem_entry/share.descriptor",
@@ -58,6 +61,8 @@ _SETTING_FILES = {
     ACCESS: "policies/api_slot/access.descriptor",
     TUNNEL_AUTH: "policies/api_slot/tunnel_auth.descriptor",
     WAKE: "policies/api_slot/wake.descriptor",
+    RECEIPTS: "policies/tunnel_request/receipts.descriptor",
+    REMAINING_HOPS: "policies/tunnel_request/remaining-hops.descriptor",
 }
 
 
@@ -71,6 +76,8 @@ ENTRY_METADATA_FORMAL: bytes = _setting_file(ENTRY_METADATA).formal
 ACCESS_FORMAL: bytes = _setting_file(ACCESS).formal
 TUNNEL_AUTH_FORMAL: bytes = _setting_file(TUNNEL_AUTH).formal
 WAKE_FORMAL: bytes = _setting_file(WAKE).formal
+RECEIPTS_FORMAL: bytes = _setting_file(RECEIPTS).formal
+REMAINING_HOPS_FORMAL: bytes = _setting_file(REMAINING_HOPS).formal
 
 # The keys that `entry_metadata` defines for `ItemBranch.xattrs`, from its formal.
 _entry_keys = descriptor_file.formal_value(ENTRY_METADATA_FORMAL, "keys")
@@ -191,6 +198,23 @@ def _word_parser(values):
     return parse
 
 
+def parse_empty_value(value: bytes) -> bool:
+    """A setting with no value (``value=empty``): its presence is the setting."""
+    if bytes(value):
+        raise ValueError("expected an empty value")
+    return True
+
+
+def parse_hops_value(value: bytes) -> int:
+    """``remaining-hops``: a number of nodes, at most 10 digits 0 to 9 in base 10, no zero at
+    the start unless the number is 0."""
+    text = _text(value, "the value")
+    if (not text or len(text) > 10 or not (text.isascii() and text.isdigit())
+            or (len(text) > 1 and text[0] == "0")):
+        raise ValueError(f"expected a number in base 10, got {text!r}")
+    return int(text)
+
+
 @dataclass(frozen=True)
 class Setting:
     name: str
@@ -210,6 +234,9 @@ _SETTINGS: Dict[bytes, Setting] = {
         Setting(TUNNEL_AUTH, TUNNEL_AUTH_FORMAL, frozenset({PLACE_API_SLOT}),
                 _word_parser(TUNNEL_AUTH_VALUES)),
         Setting(WAKE, WAKE_FORMAL, frozenset({PLACE_API_SLOT}), _word_parser(WAKE_VALUES)),
+        Setting(RECEIPTS, RECEIPTS_FORMAL, frozenset({PLACE_TUNNEL_REQUEST}), parse_empty_value),
+        Setting(REMAINING_HOPS, REMAINING_HOPS_FORMAL, frozenset({PLACE_TUNNEL_REQUEST}),
+                parse_hops_value),
     )
 }
 

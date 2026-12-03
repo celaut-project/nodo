@@ -159,10 +159,9 @@ class _Tree(unittest.TestCase):
         self.sc.bind_child(father, seq, alias)
 
     def open(self, token="p", ref="d", payload=(b"ping",), receipts=False, hops=None):
-        first = celaut.TunnelRequest(token=token, slot=int(self.port), receipts=receipts)
-        first.instance_ref.CopyFrom(ledger.instance_ref_hash(ledger.instance_ref(ref)))
-        if hops is not None:
-            first.remaining_hops = hops
+        first = rpc_tunnel.tunnel_request(
+            token, int(self.port), instance_ref=ledger.instance_ref(ref), receipts=receipts,
+            remaining_hops=hops)
         return rpc_tunnel.service_tunnel(iter([first, *payload]), is_active=_deadline())
 
 
@@ -268,14 +267,14 @@ class DescendantTunnelTests(_Tree):
         self.assertEqual({call.kwargs["id"] for call in self.spend.call_args_list}, {"d"})
 
     def test_a_handshake_with_an_empty_instance_ref_is_refused(self):
-        first = celaut.TunnelRequest(token="p", slot=1, instance_ref=celaut.Hash())
+        first = celaut.TunnelRequest(token="p", port=1, instance_ref=celaut.Hash())
         with self.assertRaises(rpc_tunnel.TunnelError) as raised:
             rpc_tunnel.service_tunnel(iter([first]))
         self.assertIn("instance_ref", str(raised.exception))
 
     def test_no_refusal_names_the_token_of_the_descendant(self):
         with self.assertRaises(rpc_tunnel.TunnelError) as raised:
-            rpc_tunnel.service_tunnel(iter([celaut.TunnelRequest(token="d", slot=22)]))
+            rpc_tunnel.service_tunnel(iter([celaut.TunnelRequest(token="d", port=22)]))
         self.assertNotIn("'d'", str(raised.exception))
         self.assertIn("not declared", str(raised.exception))
 
@@ -321,9 +320,9 @@ class DescendantTunnelTests(_Tree):
         self.assertIsInstance(first, celaut.TunnelRequest)
         self.assertEqual(first.token, "peer-token")
         self.assertEqual(first.instance_ref.value.hex(), ledger.instance_ref("peer-token"))
-        self.assertEqual(first.remaining_hops, 3)
+        self.assertEqual(rpc_tunnel.request_hops(first), 3)
         # The node asks the next node for receipts: it keeps the last valid one.
-        self.assertTrue(first.receipts)
+        self.assertTrue(rpc_tunnel.request_settings(first)[0])
         self.assertEqual(sent[1:], [b"ping"])
         channel.close.assert_called()
 
@@ -411,7 +410,7 @@ class DescendantTunnelTests(_Tree):
         sent, replies, error, _ = self.hop([b"pong"], receipts=True)
 
         self.assertIsNone(error)
-        self.assertTrue(sent[0].receipts)
+        self.assertTrue(rpc_tunnel.request_settings(sent[0])[0])
         self.assertEqual([r for r in replies if isinstance(r, bytes)], [b"pong"])
         receipts = [r for r in replies if isinstance(r, celaut.ExecutionReceipt)]
         self.assertTrue(receipts)
@@ -454,7 +453,7 @@ class DescendantTunnelTests(_Tree):
         probe.assert_not_called()
         self.dial.assert_called_once_with("peer-2")
         self.assertEqual(sent[0].token, "t2")
-        self.assertEqual(sent[0].remaining_hops, 2)
+        self.assertEqual(rpc_tunnel.request_hops(sent[0]), 2)
 
     def test_with_many_delegated_children_two_heads_give_no_tunnel(self):
         ref = self._many()
@@ -576,10 +575,10 @@ class RelayChainTests(_Tree):
         # Each node sends the token that it holds, and one hop less than it got.
         self.assertEqual(firsts["peer-1"].token, "peer-token")
         self.assertEqual(firsts["peer-1"].instance_ref.value.hex(), ledger.instance_ref("b-alias"))
-        self.assertEqual(firsts["peer-1"].remaining_hops, 4)
+        self.assertEqual(rpc_tunnel.request_hops(firsts["peer-1"]), 4)
         self.assertEqual(firsts["peer-2"].token, "t2")
         self.assertEqual(firsts["peer-2"].instance_ref.value.hex(), ledger.instance_ref("t2"))
-        self.assertEqual(firsts["peer-2"].remaining_hops, 3)
+        self.assertEqual(rpc_tunnel.request_hops(firsts["peer-2"]), 3)
 
     def test_each_node_meters_its_own_leg(self):
         self.chain(hops=5)
@@ -600,7 +599,7 @@ class RelayChainTests(_Tree):
         firsts, replies, error = self.chain(hops=2)
 
         self.assertIsInstance(error, rpc_tunnel.TunnelExhausted)
-        self.assertEqual(firsts["peer-1"].remaining_hops, 1)
+        self.assertEqual(rpc_tunnel.request_hops(firsts["peer-1"]), 1)
         self.assertNotIn("peer-2", firsts)
         self.assertIsNone(self.sc.descendant_tunnel_failure(
             "peer-1", ledger.instance_ref("b-alias")))
