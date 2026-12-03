@@ -1,8 +1,9 @@
 # Facts
 
-What a node attests about a device or about a start: the model of a device, a stable
-id that a caller can select, where the device is, the devices that it is linked to,
-the guest kernel that an instance boots.
+What a node attests about a device, about a start or about an address: the model of a
+device, a stable id that a caller can select, where the device is, the devices that it
+is linked to, the guest kernel that an instance boots, the time after which an address
+can become incorrect.
 
 Class: `fact`.
 
@@ -11,6 +12,7 @@ Class: `fact`.
 - `ArchitectureResources.facts` (`Peer.resources`, `Peer.devices`, `AttachedDevice`):
   an announcement.
 - `StartReceipt.facts`: an announcement that the node signs.
+- `Uri.facts` (`Peer.uri`, `Instance.Uri_Slot.uri`): an announcement.
 
 A reader keeps a fact that it does not know, and does not use it.
 

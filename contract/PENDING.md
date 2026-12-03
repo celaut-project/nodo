@@ -121,6 +121,13 @@ code, not of the contract.
   (`src/virtualizers/microvm/rootfs.py:445-459`). The subset check is a TODO there. It
   can use the claims of the type `descriptor-subset` that the node accepts. The packer
   writes the full gateway stack when `service.json` has `uses_gateway`.
+- **The expiry of an address is now a fact.** `Uri.expiry_unix_timestamp` does not exist
+  any more. The expiry is the fact `facts/address-expiry` in `Uri.facts` (a `Policy`
+  with the value as decimal text), and absence means no estimate (no more 0). The code in
+  `src/` must write and read the fact: `src/gateway/utils.py` (the writer of the
+  address), the gossip and the refresh of the addresses of a peer, the column
+  `expiry_unix_timestamp` of the database (`src/database/migrate.py`), and the digest of
+  a `Peer`. `Uri.layers` is now field 3 and `Uri.facts` is field 4.
 - **Fields that the proto renamed or typed again.** The code in `src/` (and `protos/`,
   `pack.proto`, the tests, `docs/`) must follow each change:
   - `Service.Api.Slot.layers` is now `Service.Api.Slot.protocol` (a new name).

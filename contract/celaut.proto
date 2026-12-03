@@ -526,13 +526,13 @@ message Uri {
     string ip = 1;
     // The port.
     uint32 port = 2;
-    // The unix time, in seconds, after which the address can become incorrect. 0 means
-    // no estimate.
-    uint64 expiry_unix_timestamp = 3;  // TODO ¿Este campo no debería de ser el primero de todos?
     // What the address speaks: the roots of its tree of layers, one for each transport.
     // In an address of an instance the list can be empty: Service.Api gives what the
     // port speaks.
-    repeated Layer layers = 4;  // TODO Rename to protocol
+    repeated Layer layers = 3;  // TODO Rename to protocol
+    // Other facts of the address: a list of Policy in an announcement. For example: the
+    // time after which the address can become incorrect.
+    repeated Policy facts = 4;
 }
 
 // A running instance of a service, as a caller can reach it.
@@ -617,8 +617,6 @@ message ConfigurationFile {
     // ModifyServiceSystemResources gives it.
     repeated AttachedDevice devices = 5;
 }
-
-// ============= MARCADOR ===============
 
 // -----------------------
 // SYSTEM RESOURCES
@@ -743,16 +741,16 @@ message TunnelRequest {
     Hash instance_ref = 2;
     // The internal port, as a decimal number. It must be one of the
     // Instance.uri_slot.internal_port values of the instance of the tunnel.
-    string slot = 3;
+    string slot = 3;  // TODO  ¿PORQUE UN STRING?
     // True to also get the checkpoints of the stream, as Signed TunnelCheckpoint. For a
     // descendant, they name the execution by the instance_ref.
-    bool receipts = 4;
+    bool receipts = 4;  // TODO ¿Quizás deberíamos agregar políticas y receipts debería ser una politica de solicitud de tunel entre otras posibles?
     // How many nodes the tunnel can still go into, with the receiver. A node that relays
     // to the next node sends one less. A node that must first find which of its peers
     // holds the descendant shares one less between them, in equal parts. A receiver that
     // gets 0 refuses. A receiver that gets 1 relays to no other node. If it is absent,
     // the receiver uses its own maximum. A value above that maximum becomes the maximum.
-    optional uint32 remaining_hops = 5;
+    optional uint32 remaining_hops = 5;  // TODO ¿Otra política?
 }
 
 // The offer of a node to run a service: the cost, and the terms that the node keeps.
@@ -906,6 +904,8 @@ message Payment {
     // The amount, in MU of the node that receives the payment.
     Amount amount = 3;
 }
+
+// TODO ¿Balances y recibos no deberían de ir en otra extensión como chat y observe? ¿realmente son parte esencial del contrato del nodo? ¿porque son diferentes que chat u observe?
 
 // The request of GetBalanceStatement. The caller asks for a range of movements by their
 // seq, and nothing about the range changes what the node has already signed: a movement
