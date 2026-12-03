@@ -50,9 +50,9 @@ message BytesKeyValue {
 // entry means, the form of its value, the places where it is valid, and what an absent
 // entry means. Nodes compare an entry by the exact bytes of its formal, and never by its
 // tags or its prose. In one list, two entries do not have the same formal, and a sender
-// sorts the list by formal (bytes, ascending). The order does not change the meaning. A
-// reader refuses a list with a repeated formal. An entry with an empty formal is not
-// valid. A value has exact numbers only: a ratio is two integers.
+// sorts the list by formal (bytes, ascending). The order does not change the meaning,
+// and a reader does not refuse a list for its order. A reader refuses a list with a
+// repeated formal. An entry with an empty formal is not valid. A value has exact numbers only: a ratio is two integers.
 //
 // The place of a list decides what a reader does with a formal that it does not know, or
 // with a value that it does not understand. Each list says which of the two it is:
@@ -168,11 +168,14 @@ message Service {
         }
 
         // The ports of the service. No two slots have the same port: a node that reads a
-        // service with two slots with the same port refuses it.
+        // service with two slots with the same port refuses it. The order has no meaning
+        // for a reader. A sender sorts the list by port, ascending. A reader does not
+        // refuse a list for its order.
         repeated Slot slot = 1;
         // The payment contracts that the service accepts as payment for its own API, and
         // the value of each in MU. This list is for the callers of the service: a node
-        // does not read it.
+        // does not read it. The order has no meaning. A reader does not refuse a list for
+        // its order.
         repeated ContractRate payment_contracts = 2;
     }
 
@@ -188,7 +191,9 @@ message Service {
         message Dependency {
             // Known content hashes of the service, one for each hash type. They name
             // the service of the workload. A dependency with no hash names no service:
-            // the workload accepts any service that agrees with the service field.
+            // the workload accepts any service that agrees with the service field. The
+            // order has no meaning for a reader. A sender sorts the list by the type of
+            // the hash (bytes, ascending). A reader does not refuse a list for its order.
             repeated Hash hash = 1;
             // The full or a partial specification of the service. The resources of the
             // workload are in service.container.resources: at_init for the start,
@@ -220,14 +225,16 @@ message Service {
 
     // AND: all the workloads of the group run at the same time.
     message Group {
-        // The workloads of the group.
+        // The workloads of the group. The order has no meaning. A reader does not refuse a
+        // list for its order.
         repeated Workload workloads = 1;
     }
 
     // OR: one group of the clause is sufficient. The service chooses the group at run
     // time.
     message Clause {
-        // The groups of the clause.
+        // The groups of the clause. The order has no meaning. A reader does not refuse a
+        // list for its order.
         repeated Group any_of = 1;
     }
 
@@ -266,7 +273,9 @@ message Service {
                 // not allow, does not run the service.
                 repeated Policy policies = 6;
             }
-            // The entries of the directory.
+            // The entries of the directory. The order has no meaning for a reader. A
+            // sender sorts the list by name (UTF-8 bytes, ascending). A reader does not
+            // refuse a list for its order.
             repeated ItemBranch branch = 1;
             // Settings of the whole tree: a list of Policy in a requirement. Only on the
             // root Filesystem (the one that Container.filesystem holds): a subdirectory
@@ -412,11 +421,13 @@ message Service {
     repeated Network network = 5;
     // The load that the service can ask for later, while it runs. Each clause must fit
     // on the node or on a peer that it knows. If not, the node can refuse to start the
-    // service. It is in the admission only. It has no cost.
+    // service. It is in the admission only. It has no cost. The order of the clauses has
+    // no meaning. A reader does not refuse a list for its order.
     repeated Clause possible_environment_workload = 6;
     // The load that the service needs to start. It is in the admission, as
     // possible_environment_workload, and in the cost: EstimatedCost.cost includes the
-    // builds of these children. Each child gets its balance in its own start.
+    // builds of these children. Each child gets its balance in its own start. The order
+    // of the clauses has no meaning. A reader does not refuse a list for its order.
     repeated Clause initial_environment_workload = 7;
     // The bibliography of the service: descriptors that the formals of the service name
     // by their ids, at any depth, also documents. The writer selects the entries and
@@ -509,8 +520,8 @@ message Service {
 // bytes, and a node uses the sibling layers for its versions.
 //
 // The children of a layer follow the rules of a list of formals: no two with the same
-// formal, sorted by formal. A reader can refuse a tree that is deeper or larger than its
-// own limit.
+// formal, sorted by formal. A reader does not refuse a list for its order. A reader can
+// refuse a tree that is deeper or larger than its own limit.
 message Layer {
     // The protocol of this layer.
     Descriptor protocol = 1;
@@ -647,8 +658,8 @@ message ConfigurationFile {
 // offers enough if its value is greater than or equal to the value that is asked for.
 // A thing that is better when it is less (a latency) is a rate (operations per second).
 // In one list, two quantities do not have the same formal, and a sender sorts the list
-// by formal (bytes, ascending). The order does not change the meaning. A quantity with
-// an empty formal is not valid. A quantity without a value says nothing. It is not 0.
+// by formal (bytes, ascending). The order does not change the meaning, and a reader does
+// not refuse a list for its order. A quantity with an empty formal is not valid. A quantity without a value says nothing. It is not 0.
 //
 // What a node does with a formal that it does not know depends on the place:
 // - In a requirement or a limit (Container.Resources, Device.resources, a
@@ -674,7 +685,7 @@ message Quantity {
 // not use it. In one list, two rates do not have the same formal, target and scope. A
 // sender sorts the list by formal, then by target (item by item, each item by the bytes
 // of its formal, ascending; a shorter target before a longer one that starts with it),
-// then by scope (bytes, ascending).
+// then by scope (bytes, ascending). A reader does not refuse a list for its order.
 message Rate {
     // The model of the charge and its unit: for example each call, or an hour of use with
     // no limit. Its formal is what nodes compare. A formal does not name a protocol: the
@@ -705,7 +716,7 @@ message Rate {
 // limits is an announcement. A limit that is absent is not a promise of no limit: the
 // conditions and the promises of the offer (EstimatedCost) are the authority for one
 // instance. In one list, two limits do not have the same formal and scope. A sender
-// sorts the list as a list of Rate.
+// sorts the list as a list of Rate. A reader does not refuse a list for its order.
 message Limit {
     // The limit and its unit. Its formal is what nodes compare.
     Descriptor descriptor = 1;

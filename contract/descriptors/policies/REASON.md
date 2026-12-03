@@ -13,7 +13,8 @@ each place of a list of settings.
   or it refuses the start). The answer gives the descriptor of the setting (REASON
   3.7).
 - In one list, two policies do not have the same formal. A sender sorts the list by
-  formal, ascending. A reader refuses a repeated formal.
+  formal, ascending. A reader refuses a repeated formal. A reader does not refuse a list
+  for its order.
 - A setting fails closed, so give each one a default for its absence that is safe on
   an old node.
 - The folder gives the place: the field where the setting is valid. A setting that is

@@ -173,6 +173,17 @@ code, not of the contract.
     The contract does not name it: no layer needs to give its id.
   - The fault reason `maintenance-overcharged` needs the key `quote` in the formal of
     `start` (`descriptors/INDEX.md`, part 2).
+- **The order of the lists of the `Service`.** The comments of `Service.Api.slot`,
+  `Api.payment_contracts`, `Dependency.hash`, `Group.workloads`, `Clause.any_of`,
+  `Filesystem.branch` and the two lists of clauses now say that the order has no meaning
+  and that a reader does not refuse a list for its order. A sender sorts `slot` by port,
+  `hash` by the type of the hash and `branch` by name. The packer (`src/`) must sort them
+  as the comments say, and the canonical encoding (`docs/CANONICAL_ENCODING.md`,
+  `src/utils/canonical_proto.py`) and its tests must not refuse another order. The same
+  holds for the lists of formals (`Policy`, `Quantity`, `Rate`, `Limit`, `Layer`): a
+  reader refuses a repeated formal and never an order (REASON 3.1). The check of
+  `src/identity/execution_receipt.py` (`devices is not sorted and without repeats`) must
+  refuse only the repeats.
 - **Fields that the proto renamed or typed again.** The code in `src/` (and `protos/`,
   `pack.proto`, the tests, `docs/`) must follow each change:
   - `Service.Api.Slot.layers` is now `Service.Api.Slot.protocol` (a new name).

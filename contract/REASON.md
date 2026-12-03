@@ -375,8 +375,10 @@ descriptor) has these rules: no two entries with the same formal (with the same 
 sender sorts by formal bytes; the order has no meaning; an entry with an empty formal
 is not valid. Any other list states its own rules: if its order has a meaning, and if
 it can repeat an entry. In a message that has an id or a signature, a reader refuses
-a list of formals that is not sorted or that has a repeated formal. Otherwise one
-message could have two ids.
+a list of formals that has a repeated formal. A reader does not refuse a list for its
+order: two orders of one list are two ids, as with the bibliography (rule 2.9), and the
+sender sorts so that a packer gets the same id from the same source. An order that has
+a meaning is invalid only where a descriptor says so.
 
 **Rule 3.2. The position decides what an unknown formal does, not the type.** The
 position depends on who is bound:
