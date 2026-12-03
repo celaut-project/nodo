@@ -9,15 +9,15 @@ StartService_input_indices = {
     2: celaut_pb2.RecursionGuard,
     3: celaut_pb2.Configuration,
     4: celaut_pb2.Hash,
-    6: celaut_pb2.Service,
-    7: celaut_pb2.StartReference,
+    5: celaut_pb2.Service,
+    6: celaut_pb2.StartReference,
 }
-StartService_input_message_mode = {1: True, 2: True, 3: True, 4: True, 6: False, 7: True}
+StartService_input_message_mode = {1: True, 2: True, 3: True, 4: True, 5: False, 6: True}
 
-# GetService answers with the StartService envelope's 4/6 (see GATEWAY_RPCS), and
-# bee-rpc wants a message mode for exactly the indices it parses: the Service, index 6,
+# GetService answers with the StartService envelope's 4/5 (see GATEWAY_RPCS), and
+# bee-rpc wants a message mode for exactly the indices it parses: the Service, index 5,
 # is stored as a Dir.
-GetService_output_message_mode = {4: True, 6: False}
+GetService_output_message_mode = {4: True, 5: False}
 
 # GenerateClient answers with one of two messages (issue #361), so both ends need the
 # same index for each: bee-rpc numbers a lone message 1 by itself, which would put a
@@ -158,7 +158,7 @@ GATEWAY_RPCS: Final[Dict[str, GatewayRpc]] = {
         input={1: celaut_pb2.Hash, 2: celaut_pb2.Client},
         output={
             4: celaut_pb2.Hash,
-            6: celaut_pb2.Service,
+            5: celaut_pb2.Service,
         },
         auth="client",
     ),

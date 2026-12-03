@@ -734,7 +734,7 @@ class GetServiceTests(unittest.TestCase):
         service_hash = "aa" * 20
         block = self._register(service_hash)
 
-        session = omit_filesystem.OmitSession(service_index=6, spec=get_configured_hash_spec())
+        session = omit_filesystem.OmitSession(service_index=5, spec=get_configured_hash_spec())
         items = self._fetch(service_hash, session=session, block_skip=False)
 
         self.assertTrue(any(hasattr(item, "dir") for item in items))
@@ -753,7 +753,7 @@ class GetServiceTests(unittest.TestCase):
 
         attempts = []
         for _ in range(5):
-            session = omit_filesystem.OmitSession(service_index=6)
+            session = omit_filesystem.OmitSession(service_index=5)
             wire = []
 
             class Counting(grpc.StreamStreamClientInterceptor):

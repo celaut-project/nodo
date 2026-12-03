@@ -47,8 +47,8 @@ rpc.GetMetrics=in:1=celaut.TokenMessage;out:1=celaut.InstanceState;auth:token
 rpc.GetPeerInfo=in:1=celaut.Client;out:1=celaut.Signed;auth:client
 rpc.GetReputationProofs=in:1=celaut.Client;out:1=celaut.Signed;auth:client
 rpc.GetResourceAvailability=in:1=celaut.Service.Container,2=celaut.Client;out:1=celaut.ResourceAvailability;auth:client
-rpc.GetService=in:1=celaut.Hash,2=celaut.Client;out:4=celaut.Hash,6=celaut.Service;auth:client
-rpc.GetServiceEstimatedCost=in:1=celaut.Client,2=celaut.RecursionGuard,3=celaut.Configuration,4=celaut.Hash,6=celaut.Service,7=celaut.StartReference;out:1=celaut.Signed;auth:client
+rpc.GetService=in:1=celaut.Hash,2=celaut.Client;out:4=celaut.Hash,5=celaut.Service;auth:client
+rpc.GetServiceEstimatedCost=in:1=celaut.Client,2=celaut.RecursionGuard,3=celaut.Configuration,4=celaut.Hash,5=celaut.Service,6=celaut.StartReference;out:1=celaut.Signed;auth:client
 rpc.IntroducePeer=in:1=celaut.Signed,2=celaut.Client;out:1=celaut.Ack;auth:client
 rpc.ListPeers=in:1=celaut.Client;out:1=celaut.Signed;auth:client
 rpc.LocateShare=in:1=celaut.ShareLocationRequest,2=celaut.Client;out:1=celaut.ShareLocation;auth:client
@@ -58,7 +58,7 @@ rpc.Payable=in:1=celaut.Payment,2=celaut.Client;out:1=buffer.Empty;auth:client
 rpc.PushReputationProof=in:1=celaut.Signed,2=celaut.Client;out:1=celaut.Ack;auth:client
 rpc.ResolveNetwork=in:1=celaut.Service.Network,2=celaut.Client;out:1=celaut.ConfigurationFile.NetworkResolution;auth:client
 rpc.ServiceTunnel=in:0=bytes,1=celaut.TunnelRequest,3=celaut.Uri;out:0=bytes,2=celaut.Signed;auth:token
-rpc.StartService=in:1=celaut.Client,2=celaut.RecursionGuard,3=celaut.Configuration,4=celaut.Hash,6=celaut.Service,7=celaut.StartReference;out:1=celaut.ServiceInstance;auth:client
+rpc.StartService=in:1=celaut.Client,2=celaut.RecursionGuard,3=celaut.Configuration,4=celaut.Hash,5=celaut.Service,6=celaut.StartReference;out:1=celaut.ServiceInstance;auth:client
 rpc.StopService=in:1=celaut.TokenMessage,2=celaut.Client;out:1=celaut.Refund;auth:token+client
 service=celaut.Gateway
 service_id=Hash entries, each with its hash.type

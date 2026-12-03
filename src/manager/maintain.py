@@ -250,7 +250,7 @@ def check_wanted_service(wanted: str, wait: bool = False):
 
 
 # The index of the Service in the answer of `GetService` (the envelope of `StartService`).
-GET_SERVICE_SERVICE_INDEX = 6
+GET_SERVICE_SERVICE_INDEX = 5
 
 # How long a peer's `GetService` may send nothing before it is given up on, in seconds
 # (0: never). A silence, not a deadline: a large service takes long to arrive from a
