@@ -14,6 +14,5 @@ does not have this form.
 class=setting
 default=absent: the node selects a name
 name=instance-name
-place=configuration
 rule=the node refuses a value of another form; the name is not an id: two instances can have the same name
 value=1 to 63 characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f4daef988c2a937f8f3c4506cca9f22a9735b5208fdc4342028753ec537bd9da: one or more groups of the letters a to z and the digits 0 to 9, with one '-' between two groups; no '-' at the start or at the end, and no two '-' together

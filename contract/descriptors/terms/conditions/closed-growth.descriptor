@@ -1,0 +1,23 @@
+tags: closed-growth
+
+A condition of the node: what the node does with a request that asks for more, while its
+schedule is closed.
+
+The value is empty. Any other value is not valid.
+
+The node can refuse a request that raises a resource of an instance above its value. It
+can also refuse a request that wakes a hibernated instance. The refusal gives the reason
+that the schedule is closed.
+
+A wake that the node does when the schedule opens is not a request. A hibernation is not
+refused.
+
+With no condition, the node does not refuse a request for this reason. The caller is
+bound.
+
+=== formal
+class=condition
+name=closed-growth
+rule=while the schedule is closed, the node can refuse a request to ModifyServiceSystemResources that sets a resource of an instance above the value that the resources of the instance hold, or that wakes a hibernated instance, and the refusal gives the reason that the schedule is closed
+schedule=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:9fb5a667237cd1ffb883e93ef6e62a2f77387971a22b08778a44dbbc911653c3
+value=empty

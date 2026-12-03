@@ -1,0 +1,21 @@
+tags: unlimited-hour, mu_per_hour
+
+A rate of a service: the price of one hour of clock time of use of a slot, with no charge
+for each call. The service charges it to the caller, not the node.
+
+The value is MU for one hour. Example: 500. The caller pays this value and, for 3600
+seconds of clock time, the calls of the target are not charged for each call.
+
+The target selects the layer: an empty target is the whole slot, and a target of one
+branch is that layer and the layers above it. The scope is not used: this rate has no
+scope.
+
+=== formal
+base=3600 seconds of clock time
+charged_by=the service charges it to the caller, not the node; the node does not read this rate
+class=rate
+covers=during the hour, the calls of the target are not charged with a rate of the formal call
+name=unlimited-hour
+of=the use of the target, with no charge for each call
+scope=none
+target=the layers from a root to the layer where the rate applies, in Rate.target; empty: the whole slot

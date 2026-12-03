@@ -18,6 +18,14 @@ comment, is a new schema.
 
 ## The formal must give
 
+- `base`: the id of the stone (REASON 2.10, `../documents/stone.descriptor`): the
+  document that teaches the reader, from the laws of the universe only, all that it needs
+  to read the other bytes. A node
+  follows this id as it follows the other ids: the bibliography of a self-contained
+  message holds the stone, and the id of the schema covers it. The alien does not read
+  this key to find the stone: it finds the stone by its structure. When it completes the
+  stone, it calculates the id of the stone and finds the same id here. This check shows
+  that it reads the bytes correctly.
 - `type`: the full name of the type, for example `celaut.Service`.
 - `root`: the path of the file that defines the type, as an `import` writes it, for
   example `celaut.proto`.
@@ -29,6 +37,14 @@ comment, is a new schema.
 - `language`: the id of the document of the language of the files (for example the
   specification of the language of protobuf, version 3), and of the encoding of the
   messages on the wire.
+- `prose-language`: the id of the document of the language of the comments of the
+  files, and of the prose and the formals of the descriptors (the specification of
+  ASD-STE100).
+
+The stone teaches; `language`, `prose-language` and `files` define. The stone must agree
+with these documents, and if it does not, the documents are the reference. The order in
+which the reader learns is in the stone and in the graph of the schema, not in a list
+(rule 3.12 of `../REASON.md`).
 
 The files are documents of `../documents/` (rule 3.13 of `../REASON.md`): their exact
 bytes, with their comments. The comments give the meaning of each field, so they are a

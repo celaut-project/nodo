@@ -15,4 +15,3 @@ entry=all keys or none
 keys=device.is_block,device.major,device.minor,gid,mode,mtime_ns,uid
 name=entry_metadata
 nondevice=device.is_block, device.major and device.minor are 0
-place=filesystem.root

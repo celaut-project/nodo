@@ -32,17 +32,25 @@ rate or a limit) is of each use, so it is never in the file.
 exact bytes of their formals (REASON 2.2). A change to the tags or to the prose does
 not change the identity. A change to one byte of the formal makes a new descriptor.
 
-**Rule 1.4. A published formal never changes.** A new meaning, a new version or a fix
-is a new file with a new formal (REASON 2.5, 2.6). Do not edit the formal of a file that
-is in a commit of the branch `dev`. A fix that does not change the meaning is a new file too: a claim of synonym (REASON 2.11)
-lets the nodes treat the two formals as one thing.
+**Rule 1.4. A published formal never changes.** A formal is published when a service,
+a signed message or a node uses it outside this repository. Before the freeze of
+`celaut.proto` (REASON 7.4), no formal is published. Edit the file of a formal in place,
+then run `python -m src.utils.descriptor_file --cascade`: it replaces the old id of each
+formal that changed since `HEAD` with its new id, in all the files. After the freeze, a
+new meaning, a new version or a fix is a new file with a new formal (REASON 2.5, 2.6).
+Do not edit the formal of a published file. A fix that does not change the meaning is a
+new file too: a claim of synonym (REASON 2.11) lets the nodes treat the two formals as
+one thing.
 
 ## 2. The file
 
 **Rule 2.1. The path.** A file is `contract/descriptors/<folder>/<name>.descriptor`. The
 name is the value of the line `name=` of its formal (rule 3.3). The folders follow the
 uses: one folder for one place of `celaut.proto`, or for a group of places that take
-the same descriptors (section 4). Each folder has a `REASON.md` that says what the
+the same descriptors (section 4). The folder of a descriptor is its place: its formal
+has no `place=` line, and a node that reads a place takes the descriptors from the folder of
+that place. A descriptor that is valid in two places has one file in each folder, with the
+same bytes: it has one id, so it is one formal. Each folder has a `REASON.md` that says what the
 group is for, the places, the position of the list for each reader, the form of the
 value, and what nodo does with it. A folder that holds descriptors gives its class in
 a line `Class: `<class>`.`. A folder that only holds folders has no such line.
@@ -109,9 +117,9 @@ by their bytes, unless the formal says that the order has a meaning.
 **Rule 3.4. The formal is complete.** A second implementer that reads only the formal
 must get the same behavior as nodo. Remove the tags, the name and the prose: the formal
 must be specific enough to say all that it needs. Put in the formal each fact that two
-nodes must agree on: the unit, the form of the value, the default, the places where it
-is valid, how a node measures or checks it. The prose gives context and examples, for a
-person. It does not define anything: a fact that only the prose says is not a fact of the
+nodes must agree on: the unit, the form of the value, the default, how a node
+measures or checks it. The places where it is valid are in its folder (rule 2.1). The
+prose gives context and examples, for a person. It does not define anything: a fact that only the prose says is not a fact of the
 descriptor (rule 3.14).
 
 **Rule 3.5. A property goes in the formal; a behavior does not** (REASON 2.4). "Memory
@@ -146,15 +154,18 @@ of the configuration of nodo, no name of this project. A formal is for all
 implementations.
 
 **Rule 3.11. Each term of a formal resolves to a base.** A formal is for the reader of
-the future (REASON 2.10): a reader that knows only ASD-STE100, `celaut.proto`, the
-encoding of protobuf and, for a document, the natural language of that document, and
-has no network. Each term of a formal is one of these three:
+the future (REASON 2.10): the alien. It shares only the laws of the universe with us,
+and it has no network. It does not know a natural language, ASD-STE100, UTF-8, the
+encoding of protobuf or `celaut.proto`. The stone teaches these things (REASON 2.10),
+and the schema of the service names the stone (`base` in `schemas/REASON.md`). Each
+term of a formal is one of these three:
 
-1. a word of ASD-STE100 with its approved meaning, or a name that `celaut.proto`
-   defines (a message, a field, an RPC): the reader of a descriptor reads the
-   contract first;
-2. a number with a unit of the base: bit, byte (8 bits) or second. Write a larger unit
-   as a multiple (1073741824 bytes, 3600 seconds);
+1. a word of ASD-STE100 with its approved meaning, or a name that a document of the
+   schema defines (a message, a field, an RPC of `celaut.proto`): the reader learns
+   the words from the stone, and it reads the schema of the service before a
+   descriptor;
+2. a number with a unit of the base: bit, byte (8 bits) or second. The stone teaches
+   these units. Write a larger unit as a multiple (1073741824 bytes, 3600 seconds);
 3. the id of another descriptor. A document is a descriptor (rule 3.13): its id is the
    digest of the bytes of the document. Give the part of the document that applies
    (for example a section), and how to read it: which rows, which columns, which
@@ -188,7 +199,10 @@ program. It is not `key=value` lines, and it has no `class=` and no `name=` line
 reader knows that it is a document from the formal that names it ("the rows of the
 document <id>"). A document names no descriptor: its bytes are not read as a formal,
 and nodo does not follow an id in it when it builds a bibliography. A document is written in a
-natural language, and the reader of the future knows that language (rule 3.11). The terms
+natural language, except the stone (REASON 2.10). The alien knows only the words that the
+stone teaches: the words of ASD-STE100 (rule 3.11). A document in English outside
+ASD-STE100, or in another natural language, is readable for the later civilization but
+not for the alien: it does not pass the test of the probe (`contract/PENDING.md`). The terms
 that the document itself defines need no descriptor. If a document names another document
 by its public name (for example "IEEE 754"), the formal that names the first one also gives
 the id of the second one, in a line `refs`: `<public name> is <id>`, separated by `;` and
@@ -243,7 +257,13 @@ The folders, by use:
 | `policies/network/` | setting | `Service.Network.policies` |
 | `policies/device/` | setting | `Device.policies` |
 | `policies/configuration/` | setting | `Configuration.policies` |
-| `facts/` | fact | `ArchitectureResources.facts`, `StartReceipt.facts` |
+| `balance_movements/` | movement-kind | `BalanceMovement.kind` |
+| `policies/tunnel_request/` | setting | `TunnelRequest.policies` |
+| `policies/balance_statement_request/` | setting | `BalanceStatementRequest.policies` |
+| `policies/recursion_guard/` | setting | `RecursionGuard.policies` |
+| `facts/architecture_resources/` | fact | `ArchitectureResources.facts` |
+| `facts/start_receipt/` | fact | `StartReceipt.facts` |
+| `facts/uri/` | fact | `Uri.facts` |
 | `terms/conditions/` | condition | `conditions` of `EstimatedCost` and `Peer` |
 | `terms/promises/` | promise | `promises` of `EstimatedCost` and `Peer` |
 | `prices/node/` | rate | `Peer.rates` |
@@ -251,8 +271,8 @@ The folders, by use:
 | `limits/` | limit | `Peer.limits` |
 | `networks/` | domain | `Service.Network.domain` |
 | `dependency_sources/` | source | `Workload.Dependency.sources` |
-| `protocols/address/` | layer | `Layer.protocol`, `Service.Network.protocol_stack` |
-| `protocols/node_gateway/` | layer | `Container.node_protocol_stack` |
+| `protocols/address/` | layer | `Layer.protocol`, `Service.Network.protocol` |
+| `protocols/node_gateway/` | layer | `Container.node_protocol` |
 | `contracts/payment/` | payment-protocol | `Contract.protocol` of a payment contract |
 | `contracts/reputation/` | reputation-protocol | no place: the nodes that write and read reputation proofs on one ledger use it |
 | `ledgers/` | ledger | `Contract.ledger` |
@@ -275,22 +295,23 @@ What the formal of each class must give:
 | --- | --- | --- | --- |
 | `resource` | `Quantity` | `Resources.at_init`, `Resources.at_most`, `ArchitectureResources.resources`, `StartReceipt.reserved`, `InstanceState.resources`, the resources of a request | `unit`, and how the node counts and enforces it (`measure`) |
 | `benchmark` | `Quantity` | `Resources.benchmarks`, `ArchitectureResources.benchmarks` | `unit`, the statistic (`stat`: a mean or a percentile, with its window), and how the node measures it (`method`) |
-| `rate` | `Rate` | `Peer.rates`, `Api.Slot.rates` | what is charged (`of`: the id of a resource, or an action), the unit of the base, and the meaning of the scope (`scope`, or `scope=none`) |
+| `rate` | `Rate` | `Peer.rates`, `Api.Slot.rates` | what is charged (`of`: the id of a resource, or an action), the unit of the base, and the meaning of the scope (`scope`, or `scope=none`). In `Api.Slot.rates`, also the meaning of the target (`target`): it selects the layer, so a formal does not name a protocol |
 | `limit` | `Limit` | `Peer.limits` | `unit`, for whom (`per`: one client, or all), and the meaning of the scope |
-| `setting` | `Policy` | the `policies` of `Api.Slot`, `Filesystem`, `ItemBranch`, `Init`, `Network`, `Device`, `Configuration` | `place` (the fields where it is valid), the form of the value, and the default when the setting is absent |
+| `setting` | `Policy` | the `policies` of `Api.Slot`, `Filesystem`, `ItemBranch`, `Init`, `Network`, `Device`, `Configuration`, `TunnelRequest`, `BalanceStatementRequest`, `RecursionGuard` | the form of the value, and the default when the setting is absent |
 | `condition` | `Policy` | `conditions` of `EstimatedCost` and `Peer` | the form of the value. A condition binds the caller |
 | `promise` | `Policy` | `promises` of `EstimatedCost` and `Peer` | the form of the value. A promise binds the node |
-| `fact` | `Policy` | `ArchitectureResources.facts`, `StartReceipt.facts` | `place`, and the form of the value |
+| `fact` | `Policy` | `ArchitectureResources.facts`, `StartReceipt.facts`, `Uri.facts` | the form of the value |
 | `source` | `Policy` | `Dependency.sources` | the form of the value (the location) |
 | `domain` | `Policy` | `Network.domain` | the form of the value, and how a node finds the members |
 | `architecture` | `Descriptor` | `Container.architecture`, `Device.architecture`, `ArchitectureResources.architecture` | what the software programs against |
-| `layer` | `Descriptor` | `Layer.protocol`, `Container.node_protocol_stack`, `Network.protocol_stack` | the protocol, and the value that selects it in its parent layer (REASON 2.7) |
+| `layer` | `Descriptor` | `Layer.protocol`, `Container.node_protocol`, `Network.protocol` | the protocol, and the value that selects it in its parent layer (REASON 2.7) |
 | `schema` | `Descriptor` | `Service.schema`, `Signed.Body.context` | the type, the `.proto` files that define it as documents, and their language (REASON 1.8) |
 | `signature-scheme` | `Descriptor` | `Signed.Body.scheme` | the algorithm, the key form and the signature form |
 | `ledger` | `Descriptor` | `Contract.ledger` | the network and its units, and nothing about a use of it |
 | `payment-protocol` | `Descriptor` | `Contract.protocol` of a payment contract | the keys of `Contract.xattrs`, and the way to pay |
 | `reputation-protocol` | (none) | no place: the nodes that write and read proofs on its ledger | the ledger (its id), the layout of a proof, how a box marks its opinion type, and how a box tells if it holds the content or its digest |
 | `opinion-type` | `Descriptor` | `ReputationOpinion.type` | what the object is (`object`), what the opinion says about it (`about`), and the form of the content (`content`), which does not depend on a ledger |
+| `movement-kind` | `Policy` | `BalanceMovement.kind` | what the movement means (`means`), the form of its value (`value`: lines `key=value` sorted by key), and the amount that the kind allows when it is not free (`amount`) |
 | `fault-reason` | `Descriptor` | `FaultEvidence.reason` | which signed messages show the fault (`messages`), how a reader checks them (`check`), and the account and the movement of the fault (`place`) |
 | `format` | `Descriptor` | `DescriptorKeyValue.value` (environment variables) | the form of the bytes |
 | `proof-of-work` | `Descriptor` | `PoWRequired.descriptor` | the rule of the work, and the unit of the difficulty |

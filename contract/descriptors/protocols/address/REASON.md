@@ -7,9 +7,9 @@ Class: `layer`.
 
 ## Places
 
-- `Layer.protocol` in the tree of an address (`Instance.Uri`, the addresses of a
-  `Peer`): an announcement of what the address speaks.
-- `Service.Network.protocol_stack`: a requirement, bottom to top, of what the members
+- `Uri.protocol` and `Layer.protocol` in the tree of an address (`Instance.Uri`, the
+  addresses of a `Peer`): an announcement of what the address speaks.
+- `Service.Network.protocol`: a requirement, a tree of layers that must be a subset of the layers of the port, of what the members
   of a network speak.
 
 ## Value

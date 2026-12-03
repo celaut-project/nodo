@@ -394,8 +394,8 @@ class GatewayServicer(object):
         when the stream of the caller stops, the node closes the write side of the
         connection to the service. For a slot with a datagram transport, each message is
         one datagram. The node takes the traffic cost from the balance of the instance. If
-        the request has receipts, the node also sends Signed TunnelCheckpoint messages,
-        and a last one when the stream stops normally. The node refuses
+        a setting of the request asks for them, the node also sends Signed
+        TunnelCheckpoint messages, and a last one when the stream stops normally. The node refuses
         with a status code: PERMISSION_DENIED when no chain below the token links the
         descendant, RESOURCE_EXHAUSTED when the instance cannot pay or the node has no
         traffic allowance left, UNAVAILABLE when the instance does not answer or is not
@@ -403,7 +403,7 @@ class GatewayServicer(object):
         refuses after the stream started, the stream stops with no more bytes. A caller
         that has no token can send a Uri in place of the TunnelRequest: the address that
         the node published for a slot. The node opens the stream only if a policy of the
-        slot allows it. In this mode there are no receipts, and every failure is
+        slot allows it. In this mode there are no checkpoints, and every failure is
         UNAVAILABLE, with one text.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)

@@ -193,7 +193,7 @@ obligation of the contract, and that party carries its risk. Nodo compares the l
 of a peer by exact bytes, and reads them only where it judges a requirement of a
 service (for example: is the gateway layer that a service declares a subset of its
 own? A party can share this decision with the opinion type `descriptor-subset`). A
-service declares in `Container.node_protocol_stack` only the RPCs of the
+service declares in `Container.node_protocol` only the RPCs of the
 gateway that it uses, as a small formal, and not the full layer of the node. So the id
 of a service does not change with each release of a node.
 
@@ -279,22 +279,47 @@ a format that nobody writes, a program that nobody builds. The service carries w
 needs to be read, in its bibliography (rule 2.9). Two imagined readers set the limit:
 
 - **The alien.** A probe with the bytes of a service goes into deep space. A reader
-  finds it. That reader knows nothing of our world: only the rules of the contract
-  (ASD-STE100, `celaut.proto` and the encoding of protobuf), and it has no network. This
-  reader finds each name that only our world knows (for example "NVIDIA", "x86-64", "the
-  behavior of Linux"), because it learns nothing from it.
+  finds it. That reader shares only the laws of the universe with us: it can count, it
+  can reason and it can build machines. It does not know a natural language,
+  ASD-STE100, UTF-8, the encoding of protobuf or `celaut.proto`, and it has no network.
+  This reader is the base of the contract. A name that only our world knows (for
+  example "NVIDIA", "x86-64", "the behavior of Linux") teaches it nothing.
 - **The later civilization.** The people of the Earth, after a long middle age, find the
   bytes. They know how to read, to count and to build, and they know a natural language,
-  but not our names, our companies or our machines. This reader sets what is realistic:
-  a document in a natural language is readable, and a name that the document does not
-  define is not.
+  but not our names, our companies or our machines. This reader can read a document in
+  its natural language directly. It is not the base: what this reader needs, the alien
+  also needs.
 
-**The test of the probe.** Can this reader read each formal of the service, and build a
+**The stone.** The base of the reader is one document: the stone. The schema of each
+service names it by its id (`base` in `contract/descriptors/schemas/REASON.md`), so the
+bibliography of a self-contained service holds it. The stone teaches, from the laws of
+the universe only, all that a reader needs to read the other bytes of the service: to
+count, the encoding of protobuf, a machine, the hash functions of the ids, the encoding
+of text, the form of a formal, the words of ASD-STE100 and the units of the base. It
+teaches by examples and by parallel texts, as the Rosetta Stone did, and never by a text
+that the reader must already know. The bytes of the stone are a document (rule 3.13 of
+`contract/descriptors/REASON.md`), so they do not depend on protobuf or on UTF-8. Their
+form is the most primitive form that the reader can find. The stone teaches; the
+documents that the schema names define. The stone must agree with them, and if it does
+not, the documents are the reference.
+
+**The entry is the structure.** The alien does not read a name to find the stone. It
+finds the stone by its structure: the stone is the part of the bytes with the most
+regular patterns. The encoding of protobuf also shows its structure without a schema
+(tags, lengths, varints), so no text goes before the bytes of a service. The key `base`
+is for a machine: a node follows its id and puts the stone in the bibliography, and the
+id of the schema covers the stone. When the alien completes the stone, it reads the
+formal of the schema, calculates the id of the stone and finds the same id in `base`.
+This check shows that it reads the encoding, the text, the formal and the hash correctly.
+
+**The test of the probe.** Can the alien read each formal of the service, and build a
 machine that runs it, from the bytes of the service only? A term fails the test if its
-meaning is not in a descriptor or in a document of the bibliography of the service, or in
-a word of the language of that document. To identify a thing is not enough: a test that a
-machine passes does not tell how to build that machine. A service that passes the test
-is self-contained. The base of the reader is in rule 3.11 of `contract/descriptors/REASON.md`.
+meaning is not in the stone, in a descriptor or in a document of the bibliography of
+the service. To identify a thing is not enough: a test that a machine passes does not
+tell how to build that machine. A service that passes the test is self-contained. A
+document in a natural language passes the test only in the words that the stone
+teaches (rule 3.13 of `contract/descriptors/REASON.md`). The base of the reader is in
+rule 3.11 of `contract/descriptors/REASON.md`.
 
 **Rule 2.11. A synonym is a decision of a party that it can share.** Two formals with
 different bytes can have one meaning: a fix of a typo, a new version of a document, a
@@ -350,8 +375,10 @@ descriptor) has these rules: no two entries with the same formal (with the same 
 sender sorts by formal bytes; the order has no meaning; an entry with an empty formal
 is not valid. Any other list states its own rules: if its order has a meaning, and if
 it can repeat an entry. In a message that has an id or a signature, a reader refuses
-a list of formals that is not sorted or that has a repeated formal. Otherwise one
-message could have two ids.
+a list of formals that has a repeated formal. A reader does not refuse a list for its
+order: two orders of one list are two ids, as with the bibliography (rule 2.9), and the
+sender sorts so that a packer gets the same id from the same source. An order that has
+a meaning is invalid only where a descriptor says so.
 
 **Rule 3.2. The position decides what an unknown formal does, not the type.** The
 position depends on who is bound:

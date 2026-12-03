@@ -1,6 +1,7 @@
 # Prices
 
-A `Rate` is a `Descriptor`, a price in MU, and a scope. The formal names the thing that
+A `Rate` is a `Descriptor`, a target (a branch of layers, only in a service), a scope and
+a price in MU. The formal names the thing that
 is priced and its unit. This folder only holds two folders, one for each party that
 charges:
 

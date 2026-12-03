@@ -22,4 +22,4 @@ member in the value (rule 5.3 of `../REASON.md`).
 
 Two services meet on one network only if the bytes of the formal and of the value are
 equal. The settings of a network are in `../policies/network/`. What the members speak
-is in `Service.Network.protocol_stack` (`../protocols/address/`).
+is in `Service.Network.protocol` (`../protocols/address/`).

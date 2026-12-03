@@ -1,0 +1,11 @@
+tags: deposit
+
+A kind of movement of a balance: a payment on a ledger, credited to the account of the deposit token.
+
+The value is lines key=value. A key that the movement has no use for is absent.
+
+=== formal
+class=movement-kind
+means=a payment on a ledger, credited to the account of the deposit token: a client, or an instance that pays for its own balance
+name=deposit
+value=lines key=value in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f4daef988c2a937f8f3c4506cca9f22a9735b5208fdc4342028753ec537bd9da, sorted by key, each line ends with the byte 10, a number in base 10 with no zero at the start unless it is 0; actor (optional) is operator, client or instance, the party that asked for the movement; with no actor line the node wrote the movement by its own rule; reason (optional) is instance_stopped when the instance stopped before the node proved the payment, and the movement is on the account of its father

@@ -22,7 +22,6 @@ class=setting
 keys=access,env,network,role,tag
 name=share
 network=the position of the network in Service.network, as a base 10 integer with no sign and no leading zero; only with role=network; the network must exist
-place=filesystem.directory
 role.values=guest,network,shared
 share_id.network=with role=network, ShareLocationRequest.share_id is <type>:<digest> in lowercase base 16 text, where type is e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 and digest is the digest of that algorithm over these fields in order, each as its length in 4 bytes big-endian and then its bytes: the UTF-8 text network; the bytes of the formal of Service.Network.domain; the value of Service.Network.domain, after each ${VAR} is replaced by the value that the member gives (the value as it is if it has none); the UTF-8 bytes of the tag of the share, or of the path of the directory if it has no tag; the UTF-8 bytes of the key env, or no bytes; the bytes of the value of that environment variable, or no bytes
 share_id.network.position=the position of the network is not a field of the id

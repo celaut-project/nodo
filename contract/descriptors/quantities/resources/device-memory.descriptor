@@ -13,5 +13,4 @@ of a container. The node reserves the value on the device and enforces it.
 class=resource
 measure=the memory of one device that the instance can use at one time, as a total for the device
 name=device-memory
-place=the resources of a device
 unit=byte

@@ -1,0 +1,22 @@
+tags: disk-over-at-most
+
+A condition of the node: what the node does with an instance whose disk, with its shares,
+is more than the disk of at_most.
+
+The value is empty. Any other value is not valid.
+
+The node charges the disk at the value of at_most, not more. Then it stops who writes the
+disk. For an exporter, these are the guests of its shares. For an instance with no guests,
+and for a member of a share with role=network, it is the instance itself.
+
+With no condition, the node does not stop an instance for this reason. The caller is bound.
+
+=== formal
+class=condition
+disk=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b5b0f6710ac461e3ccb0153b3a9e13a0cd82f909c94ea0cafb3d242089f2f327
+name=disk-over-at-most
+order=the node charges the instance before it stops anything
+rule=when the bytes of the disk of an instance, with the bytes that the promise share-cost gives to it, are more than the value of the resource disk in Resources.at_most of its service, the node charges the disk at that value and stops for ever the instances that write the disk, as the line stops says
+share-cost=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:73457a8c12a2e3a4ad923adca80960908b36e582f59fa1a85e71d65bbe27ec4c
+stops=for an instance with role=shared that has guests, the node stops its guests; for any other instance, the node stops the instance itself
+value=empty

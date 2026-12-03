@@ -7,5 +7,4 @@ The value is never or on_tunnel. The default is never.
 class=setting
 default=never
 name=wake
-place=api.slot
 values=never,on_tunnel

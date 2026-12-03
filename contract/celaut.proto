@@ -50,9 +50,9 @@ message BytesKeyValue {
 // entry means, the form of its value, the places where it is valid, and what an absent
 // entry means. Nodes compare an entry by the exact bytes of its formal, and never by its
 // tags or its prose. In one list, two entries do not have the same formal, and a sender
-// sorts the list by formal (bytes, ascending). The order does not change the meaning. A
-// reader refuses a list with a repeated formal. An entry with an empty formal is not
-// valid. A value has exact numbers only: a ratio is two integers.
+// sorts the list by formal (bytes, ascending). The order does not change the meaning,
+// and a reader does not refuse a list for its order. A reader refuses a list with a
+// repeated formal. An entry with an empty formal is not valid. A value has exact numbers only: a ratio is two integers.
 //
 // The place of a list decides what a reader does with a formal that it does not know, or
 // with a value that it does not understand. Each list says which of the two it is:
@@ -148,8 +148,11 @@ message Service {
         message Slot {
             // The port inside the container.
             uint32 port = 1;
-            // What the port speaks: a tree of layers, as in Uri.layers.
-            repeated Layer layers = 2;
+            // What the port speaks: a tree of layers, as in Uri.protocol. The roots are
+            // the transports of the port, for example tcp and udp on the same port
+            // number. A slot is one port, and Instance.Uri_Slot.internal_port names one
+            // slot.
+            repeated Layer protocol = 2;
             // The settings of the slot: a list of Policy in a requirement. A node that
             // does not know a setting, or does not understand its value, does not run
             // the service. A slot that does not set a setting has the default that the
@@ -157,16 +160,24 @@ message Service {
             repeated Policy policies = 3;
             // What the service charges a caller for the use of the slot. The formal of
             // each rate says what is charged, for example each call, each byte or a
-            // subscription. The scope is the name of a method. This list is for the
-            // callers of the service: a node does not read it and does not charge it.
+            // subscription. Rate.target says the layer of the tree of layers where a rate
+            // applies, and Rate.scope says where in that layer, for example a method.
+            // This list is for the callers of the service: a node does not read it and
+            // does not charge it.
             repeated Rate rates = 4;
         }
 
-        // The ports of the service.
+        // The ports of the service. No two slots have the same port: a node that reads a
+        // service with two slots with the same port refuses it. The order has no meaning
+        // for a reader. A sender sorts the list by port, ascending. A reader does not
+        // refuse a list for its order.
         repeated Slot slot = 1;
         // The payment contracts that the service accepts as payment for its own API, and
         // the value of each in MU. This list is for the callers of the service: a node
-        // does not read it.
+        // does not read it. No two entries have the same contract (the same ledger, the
+        // same protocol and the same xattrs): a sender writes one entry for each contract,
+        // and a reader uses the last entry of a contract. The order has no meaning. A
+        // reader does not refuse a list for its order.
         repeated ContractRate payment_contracts = 2;
     }
 
@@ -182,7 +193,9 @@ message Service {
         message Dependency {
             // Known content hashes of the service, one for each hash type. They name
             // the service of the workload. A dependency with no hash names no service:
-            // the workload accepts any service that agrees with the service field.
+            // the workload accepts any service that agrees with the service field. The
+            // order has no meaning for a reader. A sender sorts the list by the type of
+            // the hash (bytes, ascending). A reader does not refuse a list for its order.
             repeated Hash hash = 1;
             // The full or a partial specification of the service. The resources of the
             // workload are in service.container.resources: at_init for the start,
@@ -191,7 +204,11 @@ message Service {
             // The service is complete only if its hash, with the algorithm of a type in
             // the hash field, is equal to the value of that type. A reader that knows
             // none of these types reads the service as partial.
-            Service service = 2;
+            //
+            // The field has explicit presence, so a reader tells a service that is not
+            // there from a service with no fields: the second one is a partial service
+            // with no requirement.
+            optional Service service = 2;
             // Where a party can get the full service: a list of Policy in an
             // announcement. The formal of each entry defines a kind of source, and the
             // value gives the location. For example: a file in the filesystem of this
@@ -210,14 +227,16 @@ message Service {
 
     // AND: all the workloads of the group run at the same time.
     message Group {
-        // The workloads of the group.
+        // The workloads of the group. The order has no meaning. A reader does not refuse a
+        // list for its order.
         repeated Workload workloads = 1;
     }
 
     // OR: one group of the clause is sufficient. The service chooses the group at run
     // time.
     message Clause {
-        // The groups of the clause.
+        // The groups of the clause. The order has no meaning. A reader does not refuse a
+        // list for its order.
         repeated Group any_of = 1;
     }
 
@@ -256,7 +275,11 @@ message Service {
                 // not allow, does not run the service.
                 repeated Policy policies = 6;
             }
-            // The entries of the directory.
+            // The entries of the directory. No two entries have the same name: a node
+            // that reads a service with two entries with the same name in one directory
+            // refuses it. The order has no meaning for a reader. A sender sorts the list
+            // by name (UTF-8 bytes, ascending). A reader does not refuse a list for its
+            // order.
             repeated ItemBranch branch = 1;
             // Settings of the whole tree: a list of Policy in a requirement. Only on the
             // root Filesystem (the one that Container.filesystem holds): a subdirectory
@@ -307,21 +330,28 @@ message Service {
         Descriptor architecture = 1;
         // The filesystem of the container: a serialized Filesystem, or a buffer.Block
         // that points to it.
+        //
+        // The type is bytes and not Filesystem because the field has two forms, and a
+        // message type can hold only the first. The schema of the message gives only
+        // bytes for this field: it does not say which form the bytes have, and it does
+        // not link the field to Filesystem or to buffer.Block. A reader gets that
+        // information from this comment.
         bytes filesystem = 2;
         // How the node starts the service.
         Init init = 3;
         // The resources of one instance.
         optional Resources resources = 4;
-        // What the service uses of the node: a path, the protocols that it speaks to the
-        // gateway of the node, bottom to top. The node finds it in the tree of its own
-        // address (see Layer). The service declares only the RPCs of the gateway that it
+        // What the service uses of the node: a tree of layers, as in Service.Api.Slot.protocol,
+        // with the protocols that it speaks to the gateway of the node. It must be a subset
+        // of the tree of layers of the address of the node (see Network.protocol for the
+        // rule of a subset). The service declares only the RPCs of the gateway that it
         // uses, as a small formal. Here the node reads the formals: it accepts the
-        // gateway layer of the path if it is a subset of its own gateway layer. It does
+        // gateway layer of the tree if it is a subset of its own gateway layer. It does
         // not declare the full layer of the node. An empty list declares that the service
         // uses no RPC of the node: it does not change its own resources and does not
         // start dependencies. A node that does not speak a protocol of the list does not
         // run the service.
-        repeated Descriptor node_protocol_stack = 5;
+        repeated Layer node_protocol = 5;
         // The environment variables that the service declares, each with its format. A
         // caller gives the values in Configuration.environment_variables.
         repeated DescriptorKeyValue environment_variables = 6;
@@ -340,7 +370,7 @@ message Service {
 
     // A logical domain where the instances of the service find their peers. It gives
     // which peers the service wants (domain) and which protocols these peers must speak
-    // (protocol_stack).
+    // (protocol).
     message Network {
         // The domain: a requirement. Its formal defines a kind of domain: what a member
         // is, how a node finds the members, and which addresses the instance can reach.
@@ -352,8 +382,17 @@ message Service {
         // compares two domains by them. A node that does not know the formal does not run
         // the service.
         Policy domain = 1;
-        // The protocols that the peers in the domain must speak.
-        repeated Descriptor protocol_stack = 2;
+        // The protocols that the peers in the domain must speak: the roots of a tree of
+        // layers, as in Service.Api.Slot.protocol. The tree is a requirement, and it can
+        // have more than one branch: for example a peer that must speak http and grpc.
+        //
+        // The tree must be a subset of the tree of layers of the port of the peer instance 
+        // (Service.Api.Slot.protocol). A tree A is a subset of a tree B if each layer of A
+        // has a layer of B with the same formal (the exact bytes), at the same depth, under
+        // the layer of B that matches the parent of that layer of A, from the roots. The
+        // port can speak more than the tree: the layers of B that A does not name do not
+        // matter.
+        repeated Layer protocol = 2;
         // Settings of the network: a list of Policy in a requirement. A node that does not
         // know a setting does not run the service. A setting can change the value of the
         // domain at the start of an instance, for example with the values of
@@ -364,12 +403,14 @@ message Service {
 
     // The schema of this message: a requirement. Its formal names the type and the
     // source files of the contract that define Service and the messages that it
-    // contains, with their comments, as documents, by their ids. Its tags give the
-    // full name of the type, for example "celaut.Service". A reader reads this field
-    // first. It reads the other fields only if it knows the formal, or if it reads the
-    // formal and decides that the two schemas agree. Otherwise it does not run the
-    // service and gives the formal in the error. The formal is not empty. A Service that
-    // a Dependency holds has its own schema too.
+    // contains, with their comments, as documents, by their ids. It also names the
+    // stone, the document that teaches a reader with no other knowledge to read the
+    // bytes (REASON 2.10). Its tags give the full name of the type, for example
+    // "celaut.Service". A reader reads this field first. It reads the other fields only
+    // if it knows the formal, or if it reads the formal and decides that the two
+    // schemas agree. Otherwise it does not run the service and gives the formal in the
+    // error. The formal is not empty. A Service that a Dependency holds has its own
+    // schema too.
     Descriptor schema = 1;
     // A text that explains the service to a reader.
     string prose = 2;
@@ -384,11 +425,13 @@ message Service {
     repeated Network network = 5;
     // The load that the service can ask for later, while it runs. Each clause must fit
     // on the node or on a peer that it knows. If not, the node can refuse to start the
-    // service. It is in the admission only. It has no cost.
+    // service. It is in the admission only. It has no cost. The order of the clauses has
+    // no meaning. A reader does not refuse a list for its order.
     repeated Clause possible_environment_workload = 6;
     // The load that the service needs to start. It is in the admission, as
     // possible_environment_workload, and in the cost: EstimatedCost.cost includes the
-    // builds of these children. Each child gets its balance in its own start.
+    // builds of these children. Each child gets its balance in its own start. The order
+    // of the clauses has no meaning. A reader does not refuse a list for its order.
     repeated Clause initial_environment_workload = 7;
     // The bibliography of the service: descriptors that the formals of the service name
     // by their ids, at any depth, also documents. The writer selects the entries and
@@ -481,8 +524,8 @@ message Service {
 // bytes, and a node uses the sibling layers for its versions.
 //
 // The children of a layer follow the rules of a list of formals: no two with the same
-// formal, sorted by formal. A reader can refuse a tree that is deeper or larger than its
-// own limit.
+// formal, sorted by formal. A reader does not refuse a list for its order. A reader can
+// refuse a tree that is deeper or larger than its own limit.
 message Layer {
     // The protocol of this layer.
     Descriptor protocol = 1;
@@ -499,13 +542,13 @@ message Uri {
     string ip = 1;
     // The port.
     uint32 port = 2;
-    // The unix time, in seconds, after which the address can become incorrect. 0 means
-    // no estimate.
-    uint64 expiry_unix_timestamp = 3;
     // What the address speaks: the roots of its tree of layers, one for each transport.
     // In an address of an instance the list can be empty: Service.Api gives what the
     // port speaks.
-    repeated Layer layers = 4;
+    repeated Layer protocol = 3;
+    // Other facts of the address: a list of Policy in an announcement. For example: the
+    // time after which the address can become incorrect.
+    repeated Policy facts = 4;
 }
 
 // A running instance of a service, as a caller can reach it.
@@ -619,8 +662,8 @@ message ConfigurationFile {
 // offers enough if its value is greater than or equal to the value that is asked for.
 // A thing that is better when it is less (a latency) is a rate (operations per second).
 // In one list, two quantities do not have the same formal, and a sender sorts the list
-// by formal (bytes, ascending). The order does not change the meaning. A quantity with
-// an empty formal is not valid. A quantity without a value says nothing. It is not 0.
+// by formal (bytes, ascending). The order does not change the meaning, and a reader does
+// not refuse a list for its order. A quantity with an empty formal is not valid. A quantity without a value says nothing. It is not 0.
 //
 // What a node does with a formal that it does not know depends on the place:
 // - In a requirement or a limit (Container.Resources, Device.resources, a
@@ -643,18 +686,33 @@ message Quantity {
 // (Service.Api.Slot.rates). The formal names the thing and gives the unit of the price.
 // The rules of Quantity for the formal apply. A sender does not send a rate of 0. A list
 // of rates is an announcement: a reader keeps a rate that it does not know, and does
-// not use it. In one list, two rates do not have the same formal and scope. A sender
-// sorts the list by formal, then by scope (bytes, ascending).
+// not use it. In one list, two rates do not have the same formal, target and scope. A
+// sender sorts the list by formal, then by target (item by item, each item by the bytes
+// of its formal, ascending; a shorter target before a longer one that starts with it),
+// then by scope (bytes, ascending). A reader does not refuse a list for its order.
 message Rate {
-    // The thing that is priced and its unit. Its formal is what nodes compare.
+    // The model of the charge and its unit: for example each call, or an hour of use with
+    // no limit. Its formal is what nodes compare. A formal does not name a protocol: the
+    // target and the scope say where the rate applies.
     Descriptor descriptor = 1;
-    // The price, in MU, in the unit of the formal.
-    Amount value = 2;
-    // Where the rate applies, for a formal that has a scope. The formal defines the
-    // bytes of the scope and what they name. Nodes compare a scope by its exact bytes.
-    // An empty scope is the general rate. A rate with a scope replaces the general rate
-    // for that scope.
+    // The layer where the rate applies, in a rate of Service.Api.Slot.rates: the layers of
+    // the tree of Service.Api.Slot.protocol, from a root to the layer, one Descriptor for
+    // each layer (Layer.protocol). A target is one branch: it has no more than one layer
+    // at each depth. Nodes compare each item by the exact bytes of its formal. An empty
+    // target is the whole slot. A rate for a layer applies also to the layers above it
+    // (the layers that it carries). If more than one rate with the same formal applies to
+    // a call, the rate with the longest target is used, and then the rate with a scope
+    // over the rate with an empty scope. A rate that is not for a slot (Peer.rates) has
+    // an empty target.
+    repeated Descriptor target = 2;
+    // Where the rate applies in the layer of the target, for a formal that has a scope.
+    // The formal of that layer defines the bytes of the scope and what they name (for
+    // example the name of a method). Nodes compare a scope by its exact bytes. An empty
+    // scope is the general rate of the layer. A rate with a scope replaces the general
+    // rate for that scope.
     bytes scope = 3;
+    // The price, in MU, in the unit of the formal.
+    Amount value = 4;
 }
 
 // What a node limits: a supply that is not the capacity of the node. The formal names
@@ -662,7 +720,7 @@ message Rate {
 // limits is an announcement. A limit that is absent is not a promise of no limit: the
 // conditions and the promises of the offer (EstimatedCost) are the authority for one
 // instance. In one list, two limits do not have the same formal and scope. A sender
-// sorts the list as a list of Rate.
+// sorts the list as a list of Rate. A reader does not refuse a list for its order.
 message Limit {
     // The limit and its unit. Its formal is what nodes compare.
     Descriptor descriptor = 1;
@@ -684,12 +742,12 @@ message TokenMessage {
 }
 
 // The first message of a ServiceTunnel: the instance and the port to reach. The instance
-// is the instance of token, or a descendant of it. The node finds a descendant through
-// the child_bound movements of the chains below the instance of token, as
-// GetBalanceStatement does with instance_ref. The caller needs no token of the
-// descendant, and the node gives no token. The descendant can be on another node. Then
-// the node relays the bytes to that node, one hop at a time, each hop with the token
-// that the node holds there. The descendant pays the traffic on the node that runs it.
+// is the instance of token, or a descendant of it. The node finds a descendant below
+// the instance of token, as GetBalanceStatement does with instance_ref. The caller needs
+// no token of the descendant, and the node gives no token. The descendant can be on
+// another node. Then the node relays the bytes to that node, one hop at a time, each hop
+// with the token that the node holds there. The descendant pays the traffic on the node
+// that runs it.
 message TunnelRequest {
     // The token of an instance that the caller holds. For a tunnel to a descendant, it
     // can be the token of an instance that stopped, while the node keeps its row.
@@ -697,18 +755,14 @@ message TunnelRequest {
     // The descendant, by its instance_ref (BalanceMovement.instance_ref). Absent for the
     // instance of token.
     Hash instance_ref = 2;
-    // The internal port. It must be one of the Instance.uri_slot.internal_port values of
-    // the instance of the tunnel.
-    uint32 slot = 3;
-    // True to also get the checkpoints of the stream, as Signed TunnelCheckpoint. For a
-    // descendant, they name the execution by the instance_ref.
-    bool receipts = 4;
-    // How many nodes the tunnel can still go into, with the receiver. A node that relays
-    // to the next node sends one less. A node that must first find which of its peers
-    // holds the descendant shares one less between them, in equal parts. A receiver that
-    // gets 0 refuses. A receiver that gets 1 relays to no other node. If it is absent,
-    // the receiver uses its own maximum. A value above that maximum becomes the maximum.
-    optional uint32 remaining_hops = 5;
+    // The port of the slot to reach. It must be one of the Instance.uri_slot.internal_port
+    // values of the instance of the tunnel.
+    uint32 port = 3;
+    // Settings of the tunnel, from the caller: a list of Policy in a requirement. A node
+    // that does not know a setting, or does not understand its value, refuses the
+    // request. For example: the checkpoints of the stream, or how many nodes the tunnel
+    // can still go into.
+    repeated Policy policies = 4;
 }
 
 // The offer of a node to run a service: the cost, and the terms that the node keeps.
@@ -877,23 +931,19 @@ message BalanceStatementRequest {
     // The last movement asked for, included. 0 asks up to the head. The node never
     // returns more than its own limit in one answer.
     uint64 to_seq = 3;
-    // The account of a descendant to read, by its instance_ref: the hash that the
-    // movements of the account that links it carry (a child_bound). Absent to read the
-    // account that token names. The node looks for it below the account that token
-    // names (the caller's own account if token is empty), through the child_bound
-    // movements, one level at a time. It answers PERMISSION_DENIED if the account is
+    // The account of a descendant to read, by its instance_ref: the value of
+    // BalanceMovement.instance_ref that the account of its parent holds for it. Absent to
+    // read the account that token names. The node looks for it below the account that
+    // token names (the caller's own account if token is empty). It answers PERMISSION_DENIED if the account is
     // not found there. The statement is of the descendant, and can be of an instance
     // that has stopped. The instance_ref of the account that token names is also
     // accepted: it reads that account, also when the instance stopped. A statement that
     // another node wrote comes with relayed set.
     Hash instance_ref = 4;
-    // How many nodes the read can still go into, with the receiver. It is used only
-    // with instance_ref. A node that asks one peer for a descendant sends one less. A
-    // node that asks more peers shares one less between them, in equal parts. A
-    // receiver that gets 0 refuses. A receiver that gets 1 answers from its own chains
-    // and asks no peer. If it is absent, the receiver uses its own maximum. A value
-    // above that maximum becomes the maximum.
-    optional uint32 remaining_hops = 5;
+    // Settings of the read, from the caller: a list of Policy in a requirement. A node
+    // that does not know a setting, or does not understand its value, refuses the
+    // request. For example: how many nodes the read can still go into.
+    repeated Policy policies = 5;
 }
 
 // One movement of a balance.
@@ -907,54 +957,27 @@ message BalanceMovement {
     Amount amount = 3;
     // The balance after the movement, in MU.
     Amount balance_after = 4;
-    // What the movement is: "deposit" (a payment on a ledger: of a client, or of the
-    // instance for its own balance), "credit" (MU that nobody paid in),
-    // "debit" (the operator took MU), "start" (the initial_mu that the instance got),
-    // "build", "maintenance" (one period), "child_start" (the account paid the start of a child), "child_bound" (the
-    // child of a child_start exists; moves nothing), "top_up", "withdrawal", "refund"
-    // (MU that goes back to the parent), "tunnel", "resource_change", "stop" (the
-    // account stops; its last movement; moves nothing) or
-    // "statement_query". A reader treats a kind that it does not
-    // know as a charge that it did not cause.
-    string kind = 5;
-    // The instance that the movement concerns, when it is not the account: the child of
-    // a child_start, child_bound, top_up, withdrawal or refund. In a statement_query,
-    // the account that was read. It is a hash of the token, never the token: the hash,
-    // with the algorithm of its type, of "celaut-ledger-instance:" followed by the
-    // token.
+    // What the movement is, and the data of its cause: a Policy in an announcement. The
+    // formal of its descriptor gives the kind of the movement, the form of its value and
+    // what each key of the value means. A reader that does not know the formal keeps the
+    // movement and checks its chain, its seq and its amount. It cannot match the movement
+    // to a cause: a negative amount is a charge that it cannot verify, and it is not a
+    // proof of a fault.
+    Policy kind = 5;
+    // The instance that the movement concerns, when it is not the account, or the account
+    // that the movement read: the formal of the kind says which. It is a hash of the
+    // token, never the token: the hash, with the algorithm of its type, of
+    // "celaut-ledger-instance:" followed by the token.
     Hash instance_ref = 6;
-    // The cause of the movement, as JSON with sorted keys and no spaces. Empty if there
-    // is none. For a maintenance period: "seconds", and the resources that the node
-    // priced, each with the id of its formal as the key. For a refund of a charge that
-    // was not used: "refunds_seq", the seq of that charge. For a child_bound:
-    // "starts_seq", the seq of the child_start whose child it names, "service_id", the
-    // value of the content hash of the service of the child, and "service_id_type", the
-    // type of that hash, both in lowercase hexadecimal (absent in old rows). For a
-    // start: "execution_name", the value of the name that the receipts of the
-    // instance carry, in lowercase hexadecimal, and "receipt", the id of its start
-    // receipt (in BalanceStatement.receipts). For a tunnel: "open" or "bytes",
-    // "execution_name", and "session", the
-    // receipt stream of the tunnel when the caller asked for receipts. For a stop:
-    // "reason", the death reason of the instance, and "leftover", the MU that the
-    // refund took out of the account. A movement that a party asked for has "actor":
-    // "operator" (the operator of the node), "client" or "instance". For a top_up or a withdrawal, the
-    // actor is the father of the instance. A movement that hibernates or wakes an instance
-    // has "action": "hibernate" or "wake". A wake also has "receipt", the id of the start
-    // receipt of its new process. The id of a receipt is the hash of the bytes of its
-    // Signed, as "<type>:<value>", both in lowercase hexadecimal. A movement with no "actor" is one that the node wrote
-    // by its own rule.
-    string detail = 7;
     // The hash of the movement before this one. For the first movement, the genesis
     // hash of the account: the hash, with the algorithm of its type, of
     // "celaut-balance-genesis:" followed by the lowercase hexadecimal of the value of
     // account_ref. The hash of a movement is the hash, with the algorithm that
-    // prev_hash.type names, of "celaut-balance-movement:" prev_hash "|" seq "~" ts "~"
-    // hex(amount) "~" hex(balance_after) "~" hex(kind) "~" instance_ref "~"
-    // hex(detail). In this text, prev_hash and instance_ref are the lowercase
-    // hexadecimal of their values (an absent instance_ref is empty), the amounts are
-    // decimal integers, and hex() is the lowercase hexadecimal of the UTF-8. All the
-    // hashes of one account have the type of BalanceStatement.account_ref.
-    Hash prev_hash = 8;
+    // prev_hash.type names, of "celaut-balance-movement:" followed by the canonical
+    // encoding of the movement, with its prev_hash. The celaut-gateway layer gives the
+    // canonical encoding. All the hashes of one account have the type of
+    // BalanceStatement.account_ref.
+    Hash prev_hash = 7;
 }
 
 // The answer of GetBalanceStatement. The node signs it (Signed). A statement that is not
@@ -1009,9 +1032,10 @@ message BalanceStatement {
     // passed its retention, and the first movement it holds hangs from the hash of a
     // movement that it no longer has.
     uint64 oldest_seq = 12;
-    // How long the node keeps the movements of a dead account, in days, after its last
-    // movement. 0 means for ever, which is the default: the movements of an account that
-    // lives, and of a dead account with anything alive below it, are never deleted. The
+    // How long the node keeps the movements of the account of an instance that stopped,
+    // in days, after its last movement. 0 means for ever, which is the default: the node
+    // never deletes the movements of the account of an instance that has not stopped, nor
+    // those of an instance that stopped while an instance below it has not stopped. The
     // field says what the node does. A reader can hold the node to a time only if the
     // node promises it, in Peer.promises. How a reader judges a gap in the movements is
     // a decision of the reader.
@@ -1019,7 +1043,7 @@ message BalanceStatement {
     // The start receipts of the processes whose movements are in this statement: the
     // start of the instance and each wake, as the node signed them (a Signed
     // StartReceipt). The movement of each start and each wake names
-    // its receipt in its detail. It is the way to get the receipt of a process that no
+    // its receipt in its kind. It is the way to get the receipt of a process that no
     // caller asked for, for example a wake by a deposit or by the activity window of the
     // node. Empty if no process started in the movements of this statement.
     repeated Signed receipts = 14;
@@ -1057,8 +1081,8 @@ message StartReceipt {
     // canonical text.
     Hash envs_digest = 4;
     // The Configuration.initial_mu of the start, in MU: what the node charged the caller,
-    // the build included. It is the amount of the "start" movement of the instance in its
-    // balance statement. 0 for a wake.
+    // the build included. It is the amount of the movement that gives the MU to the
+    // instance, in its balance statement. 0 for a wake.
     Amount initial_mu = 5;
     // What the node reserved for the process: the resolved figures, with the floors of
     // the node applied, and not what the manifest declared. They are what the maintenance
@@ -1084,7 +1108,7 @@ message EventChain {
 }
 
 // What a node attests about a ServiceTunnel stream, up to a point. The node sends one
-// from time to time when the TunnelRequest asks for receipts. The chains cover all the
+// from time to time when a setting of the TunnelRequest asks for them. The chains cover all the
 // messages of the tunnel that the meter accepted, and nothing else.
 message TunnelCheckpoint {
     // When the node signed, in unix seconds, on the clock of the node.
@@ -1093,8 +1117,8 @@ message TunnelCheckpoint {
     Hash execution_name = 2;
     // A random identifier of the stream, that the node selects when the stream starts.
     bytes session = 3;
-    // The internal port of the slot of the tunnel.
-    uint32 slot = 4;
+    // The port of the slot of the tunnel.
+    uint32 port = 4;
     // The number of the checkpoint in the stream: 1 for the first, and one more for each
     // next checkpoint.
     uint64 seq = 5;
@@ -1107,8 +1131,8 @@ message TunnelCheckpoint {
     // The messages from the service that the node sent to the caller.
     EventChain from_instance = 8;
     // What the node charged the instance for this tunnel up to the checkpoint, in MU: the
-    // charge to open it and the traffic it billed. It is the sum of the "tunnel"
-    // movements of this session in the balance statement.
+    // charge to open it and the traffic it billed. It is the sum of the movements of
+    // this session in the balance statement.
     Amount mu_charged = 9;
 }
 
@@ -1205,11 +1229,11 @@ message Signed {
     message Body {
         // The schema of the content. Its formal names the type of the content and the
         // source files of the contract that define it and the messages that it
-        // contains, with their comments, as documents, by their ids. Its tags give the
-        // full name of the type, for example "celaut.Peer". A reader refuses a context
-        // that is not the type that the place needs. It reads the content only if it
-        // knows the formal, or if it reads the formal and decides that the two schemas
-        // agree. The formal is not empty.
+        // contains, with their comments, as documents, by their ids. It also names the
+        // stone (REASON 2.10). Its tags give the full name of the type, for example
+        // "celaut.Peer". A reader refuses a context that is not the type that the place
+        // needs. It reads the content only if it knows the formal, or if it reads the
+        // formal and decides that the two schemas agree. The formal is not empty.
         Descriptor context = 1;
         // The public key of the signer, as the bytes that the scheme defines. This
         // contract gives it no length and no encoding. Its lowercase hexadecimal is the
@@ -1254,7 +1278,9 @@ message Peer {
 
     // What the node charges, and what it limits.
     // The payment contracts that the node accepts, and the value of each in MU. They are
-    // the same for all the addresses.
+    // the same for all the addresses. No two entries have the same contract (the same
+    // ledger, the same protocol and the same xattrs): a sender writes one entry for each
+    // contract, and a reader uses the last entry of a contract. The order has no meaning.
     repeated ContractRate payment_contracts = 3;
     // The rates of the node: what it charges for each resource and for each action.
     // Each rate is a base price. A condition or a promise of the node can say how the
@@ -1331,11 +1357,10 @@ message RecursionGuard {
     // token. The node refuses a token that is longer than 128 characters, or that has
     // characters other than A-Z, a-z, 0-9, ".", "_", ":" and "-".
     string token = 1;
-    // How many nodes the tree can still go into, with the receiver. Each forward sends
-    // one less. A receiver that gets 0 refuses. If it is absent, the receiver uses its
-    // own maximum. A value more than the maximum of the receiver becomes that maximum.
-    // A receiver that gets 1 can do the work, but it does not forward the request.
-    optional uint32 remaining_hops = 2;
+    // Settings of the guard: a list of Policy in a requirement. A node that does not
+    // know a setting, or does not understand its value, refuses the request. For
+    // example: how many nodes the tree can still go into.
+    repeated Policy policies = 2;
 }
 
 // The reference of a StartService request, chosen by the caller. With it, the
@@ -1359,10 +1384,9 @@ message RecursionGuard {
 // caller can ask for it again. With no reference, the node stops that instance.
 //
 // The node keeps a reference while its instance lives, and after the start ended as long
-// as it keeps the child_start movement that pays the start (see
-// BalanceStatement.retention_days). The child_start movement that pays the start carries
-// the reference, in hex, in detail.start_ref. A caller can then tell which request
-// caused each start that it paid for.
+// as it keeps the movement that pays the start (see BalanceStatement.retention_days).
+// The movement that pays the start carries the reference in its kind. A caller can then
+// tell which request caused each start that it paid for.
 message StartReference {
     // From 1 to 64 bytes. The node refuses a longer reference.
     bytes ref = 1;
@@ -1632,8 +1656,8 @@ service Gateway {
     // when the stream of the caller stops, the node closes the write side of the
     // connection to the service. For a slot with a datagram transport, each message is
     // one datagram. The node takes the traffic cost from the balance of the instance. If
-    // the request has receipts, the node also sends Signed TunnelCheckpoint messages,
-    // and a last one when the stream stops normally. The node refuses
+    // a setting of the request asks for them, the node also sends Signed
+    // TunnelCheckpoint messages, and a last one when the stream stops normally. The node refuses
     // with a status code: PERMISSION_DENIED when no chain below the token links the
     // descendant, RESOURCE_EXHAUSTED when the instance cannot pay or the node has no
     // traffic allowance left, UNAVAILABLE when the instance does not answer or is not
@@ -1641,7 +1665,7 @@ service Gateway {
     // refuses after the stream started, the stream stops with no more bytes. A caller
     // that has no token can send a Uri in place of the TunnelRequest: the address that
     // the node published for a slot. The node opens the stream only if a policy of the
-    // slot allows it. In this mode there are no receipts, and every failure is
+    // slot allows it. In this mode there are no checkpoints, and every failure is
     // UNAVAILABLE, with one text.
     rpc ServiceTunnel(stream buffer.Buffer) returns (stream buffer.Buffer) {}
 }

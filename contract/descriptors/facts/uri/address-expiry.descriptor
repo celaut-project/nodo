@@ -1,0 +1,17 @@
+tags: address-expiry, expiry
+
+A fact of an address: the time after which the address can become incorrect. It is an
+estimate of the node that announces the address, for example the time at which a lease
+of the address ends.
+
+The value is a number of seconds, in base 10. Example: 1795713400. A reader that finds
+the time in the past can ask the node for a new address before it uses the address.
+
+An absent fact: the node gives no estimate. The node is not bound: the address can
+become incorrect before the time, or stay correct after it.
+
+=== formal
+class=fact
+default=absent: the node gives no estimate
+name=address-expiry
+value=<time> in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f4daef988c2a937f8f3c4506cca9f22a9735b5208fdc4342028753ec537bd9da with the values 48 to 57, base 10, with no zero at the start unless the value is 0, at most 20 characters; <time> is the number of seconds since 00:00:00 of 1 January 1970 in the time of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8bc32f6e1fcbe6b1e7cf2ec52bfa5c85361b0841c5d538c8bf47c30718aff266, with no leap seconds; after this time the address can become incorrect; before it the address can also become incorrect

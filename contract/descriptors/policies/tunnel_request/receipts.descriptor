@@ -1,0 +1,20 @@
+tags: receipts, tunnel receipts, checkpoints
+
+A setting of a tunnel: the caller asks for the checkpoints of the stream. The node sends
+Signed TunnelCheckpoint messages to the caller, from time to time while the stream is open.
+It sends a last one when the stream stops normally. For a tunnel to a descendant, a
+checkpoint names the execution by the instance_ref.
+
+The value is empty. Any other value is not valid.
+
+With no setting, the node sends no checkpoints. The node is bound: a node that cannot send
+checkpoints refuses the request.
+
+=== formal
+class=setting
+default=absent: the node sends no checkpoints
+descendant=for a tunnel to a descendant, the execution name of a checkpoint comes from the instance_ref
+name=receipts
+refuse=a node that cannot send checkpoints refuses the request
+send=Signed TunnelCheckpoint messages to the caller, from time to time while the stream is open, and one with close set when the stream stops normally
+value=empty

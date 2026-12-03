@@ -1,0 +1,19 @@
+tags: hibernated-reclaim
+
+A condition of the node: what the node does when a start or a wake finds no free disk or no
+free address.
+
+The value is empty. Any other value is not valid.
+
+The node can stop the hibernated instances that cannot pay, the oldest first, from any
+parent. It deletes their state. It does this only until the start or the wake fits. It stops
+no other instance for this reason.
+
+With no condition, the node does not stop a hibernated instance for this reason. The
+caller is bound.
+
+=== formal
+class=condition
+name=hibernated-reclaim
+rule=when a start or a wake finds not enough free disk or no free address, the node can stop for ever the hibernated instances that cannot pay, from any parent, the oldest first by the time that each one has been hibernated, until the start or the wake fits; the node stops no other instance for this reason
+value=empty

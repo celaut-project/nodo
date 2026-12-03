@@ -8,5 +8,4 @@ and all its keys on every entry.
 class=setting
 default=rw
 name=read_mode
-place=filesystem.root
 values=ro,rw

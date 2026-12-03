@@ -10,8 +10,8 @@ Class: `setting`.
 
 ## Value
 
-The formal of each setting gives the form of its value, its default when it is absent,
-and its `place`. See `../REASON.md` for the rules of all the settings.
+The formal of each setting gives the form of its value and its default when it is absent.
+See `../REASON.md` for the rules of all the settings.
 
 ## Notes
 

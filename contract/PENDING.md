@@ -9,7 +9,24 @@ follows the proto.
 
 ## 1. Decisions that are still open
 
-No decision is open now. The synonyms and the subsets of descriptors are settled
+The stone (REASON 2.10, `base` in `descriptors/schemas/REASON.md`). The first version is
+`descriptors/documents/stone.descriptor`, written by `src/utils/stone.py`: raw bytes, then
+facts in protobuf, a stack machine, and programs for protobuf, UTF-8 and BLAKE2b. It is in
+`dev`, and no schema names it yet. The work is in issue #703. The open items:
+
+- A test of the alien: a reader with no context gets only the bytes of the stone, and
+  must write a decoder and the hash from them.
+- The physical constant that defines the second.
+- The words of ASD-STE100 that have no meaning in mathematics or in the machine. The
+  stone gives a meaning only to the numbers and to a short list of words.
+- The license of the stone. The repository has no license.
+- The documents in a natural language. The alien knows only the words that the stone
+  teaches (ASD-STE100). A document in English outside ASD-STE100, or in another
+  language, does not pass the test of the probe for the alien (rule 3.13 of
+  `descriptors/REASON.md`). Many documents of `descriptors/documents/` are of this kind.
+- If `prose-language` stays a key of the schema when the stone teaches ASD-STE100.
+
+The synonyms and the subsets of descriptors are settled
 (REASON 2.5 and 2.11, `opinion_types/descriptor-synonym` and `opinion_types/descriptor-subset`):
 
 - A document has no type of claim of its own. A new version of a document is a synonym
@@ -68,10 +85,91 @@ code, not of the contract.
   configuration only. A caller cannot know them.
 - **The facts `kernel` and `devices` of the start receipt are always empty**
   (`src/gateway/launcher/local_execution/local_execution.py:614`).
-- **`node_protocol_stack`.** The node checks only the tag `celaut-gateway`
+- **`node_protocol`.** The node checks only the tag `celaut-gateway`
   (`src/virtualizers/microvm/rootfs.py:445-459`). The subset check is a TODO there. It
   can use the claims of the type `descriptor-subset` that the node accepts. The packer
   writes the full gateway stack when `service.json` has `uses_gateway`.
+- **The expiry of an address is now a fact.** `Uri.expiry_unix_timestamp` does not exist
+  any more. The expiry is the fact `facts/uri/address-expiry` in `Uri.facts` (a `Policy`
+  with the value as decimal text), and absence means no estimate (no more 0). The code in
+  `src/` must write and read the fact: `src/gateway/utils.py` (the writer of the
+  address), the gossip and the refresh of the addresses of a peer, the column
+  `expiry_unix_timestamp` of the database (`src/database/migrate.py`), and the digest of
+  a `Peer`. `Uri.protocol` is now field 3 and `Uri.facts` is field 4.
+- **The folder of a descriptor is its place.** The formals have no `place=` line any more
+  (`descriptors/REASON.md`, rule 2.1), and `facts/` has one folder for each place. The code
+  in `src/` must get the descriptors of a place from the folder of that place (for example
+  `policies.make(place, name)`), and must not hold its own `PLACE_*` constants and `places`
+  sets (`src/utils/policies.py`). The ids of the formals changed: the code that holds an
+  old id, and the tests, must read the files.
+- **The tunnel request, the balance statement request and the recursion guard hold
+  settings.** `TunnelRequest.slot` (a decimal text) is now `TunnelRequest.port`
+  (`uint32`), and `TunnelCheckpoint.slot` is now `TunnelCheckpoint.port` (a new name,
+  same number 4 and same type). `TunnelRequest.receipts` and `remaining_hops` of `TunnelRequest`,
+  `BalanceStatementRequest` and `RecursionGuard` do not exist any more. They are the
+  settings `receipts` and `remaining-hops` in the new `policies` list of each message
+  (`policies/tunnel_request/`, `policies/balance_statement_request/`,
+  `policies/recursion_guard/`). `TunnelRequest.policies` is field 4,
+  `BalanceStatementRequest.policies` is field 5 and `RecursionGuard.policies` is field 2.
+  The code in `src/` (and `docs/TUNNELING.md`) must write and read the settings. A node
+  that does not know a setting refuses and gives its descriptor (REASON 3.7). The value of
+  `remaining-hops` is a decimal text. An absent setting is the maximum of the node (the
+  limit `recursion-hops`), and the value 0 is a refusal.
+- **A service with two slots with the same port.** `Service.Api.slot` now says that no two
+  slots have the same `port`. A node must refuse such a service (the `Service` is a
+  requirement). Check that the code that reads a service, and the packer, apply this rule.
+- **`BalanceMovement.kind` is a formal, and `detail` does not exist.** `kind` is now a
+  `Policy` (field 5): its descriptor is the kind of the movement, and its value is lines
+  `key=value` sorted by key (the old keys of `detail`). `instance_ref` is field 6 and
+  `prev_hash` is field 7. The 17 kinds are in `descriptors/balance_movements/` (class
+  `movement-kind`). `action` of the old `detail` is now two kinds: `hibernate` and
+  `wake`. The code in `src/` must follow this:
+  - `src/database/ledger.py`, `src/manager/statement_check.py` and
+    `src/manager/balance_statement.py` write and read the kinds from the files, not from
+    the constants `KINDS`, and the keys of the value (the code writes `receipt_digest`,
+    the formal gives `receipt`, and the formals of `tunnel` and `maintenance` are to be
+    checked against what the code writes). The database keeps the kind as the id of its
+    formal and the value as text.
+  - The hash of a movement is over the canonical encoding of the movement, with its
+    `prev_hash` (no more text with `hex(kind)`, `hex(detail)`). The celaut-gateway layer
+    and `docs/CANONICAL_ENCODING.md` (`src/utils/canonical_proto.py`) must define it for
+    `BalanceMovement`.
+  - A reader that finds a kind that it does not know keeps the movement, and does not
+    penalize the peer: a negative amount is a charge that it cannot verify, not a proof
+    of a fault. Today `statement_check` penalizes it.
+  - The search of a descendant uses the kind `child-bound` inside the node that answers.
+    The contract does not name it: no layer needs to give its id.
+  - The fault reason `maintenance-overcharged` needs the key `quote` in the formal of
+    `start` (`descriptors/INDEX.md`, part 2).
+- **The order of the lists of the `Service`.** The comments of `Service.Api.slot`,
+  `Api.payment_contracts`, `Dependency.hash`, `Group.workloads`, `Clause.any_of`,
+  `Filesystem.branch` and the two lists of clauses now say that the order has no meaning
+  and that a reader does not refuse a list for its order. A sender sorts `slot` by port,
+  `hash` by the type of the hash and `branch` by name. The packer (`src/`) must sort them
+  as the comments say, and the canonical encoding (`docs/CANONICAL_ENCODING.md`,
+  `src/utils/canonical_proto.py`) and its tests must not refuse another order. A node and
+  the packer must refuse a directory with two entries with the same name
+  (`Filesystem.branch`). `Api.payment_contracts` and `Peer.payment_contracts` have one
+  entry for each contract, and a reader uses the last one. The same
+  holds for the lists of formals (`Policy`, `Quantity`, `Rate`, `Limit`, `Layer`): a
+  reader refuses a repeated formal and never an order (REASON 3.1). The check of
+  `src/identity/execution_receipt.py` (`devices is not sorted and without repeats`) must
+  refuse only the repeats.
+- **Fields that the proto renamed or typed again.** The code in `src/` (and `protos/`,
+  `pack.proto`, the tests, `docs/`) must follow each change:
+  - `Service.Api.Slot.layers` is now `Service.Api.Slot.protocol` (a new name).
+  - `Uri.layers` is now `Uri.protocol` (a new name, and field 3). The type is the same
+    (`repeated Layer`). The code must read and write the new name in the addresses of a
+    `Peer` and of an `Instance`.
+  - `Service.Network.protocol_stack` is now `Service.Network.protocol`: a new name, and
+    the type changes from `repeated Descriptor` to `repeated Layer`. The path from the
+    bottom to the top becomes a tree. The match with the port of a member is the rule of
+    a subset that the comment of the field gives.
+  - `Service.Container.node_protocol_stack` is now `Service.Container.node_protocol`: a
+    new name, and the type changes from `repeated Descriptor` to `repeated Layer`. The
+    subset check of the previous item applies to the tree.
+  - `Rate` has the new field `target` (`repeated Descriptor`, number 2). `scope` is now
+    number 3 and `value` is now number 4.
 - **Claims of synonym and of subset.** Nodo has no store of claims and no classes. It
   must read the opinions of the types `descriptor-synonym` and `descriptor-subset`, keep
   the claims, build the classes of synonyms, and use them where it compares formals by
@@ -204,6 +302,15 @@ code, not of the contract.
   example `concepts/ergo-proof-of-work`). The formal names no chain. Update
   `src/manager/pow_networks.py`, `src/packers/zip_with_dockerfile.py` and the tests that
   use `pow.chain`. A node that does not know the concept `pow.rules` refuses the service.
+- **A packer can keep only the formal at the place of a descriptor** (REASON 2.9). With
+  one policy on each of 60,000 entries, the full descriptor at each place costs
+  approximately 72 MB; only the formal at each place and the full descriptor one time in
+  the bibliography costs approximately 2 MB (#697). The packer should do this for a
+  descriptor that repeats at many places (for example the policies of the entries of a
+  filesystem).
+- **The proof of work of `GenerateClient`** sends a line of pseudo-code as its formal
+  (`src/gateway/client_pow.py:52`). It must send the formal of
+  `proof_of_work/blake2b-trailing-zeros.descriptor`.
 - **A network share** names its network by its tag, and its id is sha256 over the tag
   (`src/utils/shared_filesystems.py:397-433`). The code must follow
   `policies/filesystem_entry/share`: the key `network` is the position of the network
@@ -244,7 +351,7 @@ The contract is complete before nodo implements all of it (REASON 1.7).
 2. The `Signed` envelope in nodo, the TUI and the Peer on the ledger. Remove the
    digest keys from the layer formal.
 3. The tree of layers: announce it, find a path in it by exact bytes, and the subset
-   check of `node_protocol_stack`. Move Chat and Observe to their own gRPC services.
+   check of `node_protocol`. Move Chat and Observe to their own gRPC services.
 4. Terms: pricing, schedule, receipts, balance movements.
 5. Resources: cgroups and the virtual machine from the formals.
 6. Placement: availability, benchmarks, devices.
