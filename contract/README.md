@@ -11,7 +11,8 @@ depend on nodo. Another implementation needs only this folder.
 | `descriptors/` | The second level: the descriptor files that the contract uses, one folder for each use, with the rules to write them. |
 | `REASON.md` | The rules to reason about the contract. Read it before a change. |
 | `scripts/` | The two scripts that write a descriptor file: `stone.py` (the stone) and `gateway.py` (the layer `celaut-gateway`). Only for the generation of these files. |
-| `PENDING.md` | What is still to do for the redesign of the contract. |
+| `TODO.md` | The open work on the contract itself, and in other repositories. |
+| `PENDING.md` | The work in `src/` to follow the contract. |
 
 Nodo compiles these files, and the extensions, into its Python package `protos/` with
 `bash/generate_protos.sh`, and the Rust TUI compiles `celaut.proto` from here

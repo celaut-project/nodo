@@ -7,7 +7,7 @@ type ``celaut-node-locator``: its content is one address (ip, path of layers, po
 reader connects to the address, asks ``GetPeerInfo``, and accepts the ``Peer`` only if its
 signer is the object of the locator. The path of layers needs the new ``Uri`` of
 ``contract/celaut.proto``, and ``protos/celaut_pb2.py`` does not have it yet
-(``contract/PENDING.md``, section 3). Until then :func:`well_reputed_peers` returns no
+(``contract/PENDING.md``, section 1). Until then :func:`well_reputed_peers` returns no
 peers from the chain, and logs that one time. The other sources of peers do not change.
 
 When it returns, the filter of ERG stays the one that this module gives: minting a proof

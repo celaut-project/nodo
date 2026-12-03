@@ -1,97 +1,15 @@
-# Pending: the redesign of celaut.proto
+# Pending: the work in src/ for the redesign of celaut.proto
 
-This file records what is still to do for the redesign of `celaut.proto`. The proto is
+This file records what the code of nodo (Python, Rust TUI), its tests and `compat.json`
+must still change to follow the contract (`celaut.proto` and `descriptors/`). The proto is
 the reference for what is decided: its comments give each rule, and `contract/REASON.md`
 gives the reasons. The history of each decision is in git. The modules of `protos/` are
 generated from the proto (`bash/generate_protos.sh`), and the descriptor of the layer
 `celaut-gateway` is generated from it too (`contract/scripts/gateway.py`): both are
-current. The code (Python, Rust TUI), the tests and `compat.json` do not follow the proto
-yet. The items of part 3 are work in `src/`. Remove this file when the code follows the
-proto.
+current. The open work on the contract itself is in `TODO.md`. Remove this file when the
+code follows the proto.
 
-## 1. Decisions that are still open
-
-The stone (REASON 2.10, `base` in `descriptors/schemas/REASON.md`). The first version is
-`descriptors/documents/stone.descriptor`, written by `contract/scripts/stone.py`: raw bytes, then
-facts in protobuf, a stack machine, and programs for protobuf, UTF-8 and BLAKE2b. It is in
-`dev`, and no schema names it yet. The work is in issue #703. The open items:
-
-- A test of the alien: a reader with no context gets only the bytes of the stone, and
-  must write a decoder and the hash from them.
-- The physical constant that defines the second.
-- The words of ASD-STE100 that have no meaning in mathematics or in the machine. The
-  stone gives a meaning only to the numbers and to a short list of words.
-- The license of the stone. The repository has no license.
-- The documents in a natural language. The alien knows only the words that the stone
-  teaches (ASD-STE100). A document in English outside ASD-STE100, or in another
-  language, does not pass the test of the probe for the alien (rule 3.13 of
-  `descriptors/REASON.md`). Many documents of `descriptors/documents/` are of this kind.
-- If `prose-language` stays a key of the schema when the stone teaches ASD-STE100.
-
-The synonyms and the subsets of descriptors are settled
-(REASON 2.5 and 2.11, `opinion_types/descriptor-synonym` and `opinion_types/descriptor-subset`):
-
-- A document has no type of claim of its own. A new version of a document is a synonym
-  only for the parts that a formal uses, and a publisher gives a negative opinion against
-  a claim that is too wide.
-- A subset is a claim of the opinion type `descriptor-subset`, with a direction.
-- The contract has no service for a pair of formals. The claims by opinion cover the case.
-- A claim that many publishers reject is a decision of each party. The contract fixes no
-  threshold.
-- A claim on Ergo goes in mode `inline` if it fits (about 28 pairs of a derivation) and
-  in mode `id` if not (`contracts/reputation/REASON.md`).
-
-## 2. The descriptors to write
-
-The rules are in `contract/descriptors/REASON.md` and in the `REASON.md` of each folder.
-The list of the descriptors that nodo needs, with where nodo implements each one
-today, is the second part of `contract/descriptors/INDEX.md`. It is the work for the
-agents that write the descriptors.
-
-These descriptors do not pass the test of the probe yet (REASON 2.10, rule 3.11 of
-`contract/descriptors/REASON.md`), or name a document that names a document that is not
-in the bibliography (rule 3.13):
-
-- **How to read the configuration space of PCI** (`concepts/pci-function-id`). The
-  document `linux-6.12-pci-regs` gives the offsets and the sizes of the registers (for
-  example `PCI_VENDOR_ID` at 0x00, 16 bits), but not how a processor reads the
-  configuration space of a function. The PCI Local Bus Specification and the PCI Express
-  Base Specification of PCI-SIG define it, and PCI-SIG gives them only to its members.
-- **The benchmarks on other instruction sets** (`quantities/benchmarks/`). The static
-  BusyBox of the formals exists for the instruction sets of `concepts/x86-64-v1` (amd64)
-  and `concepts/armv8.0-a` (arm64) only. For another instruction set the benchmark is not
-  defined.
-- **The rest of the names in the formals of the ledgers** (`ledgers/`). The key
-  `consensus` now names the concepts `bitcoin-proof-of-work` and `ergo-proof-of-work`.
-  The keys `chain` (`ergo`, `bitcoin`), `network` (`mainnet`), `model`, `script` and
-  `asset.token` still name a thing and do not define it (rule 3.14): `chain` must be the
-  id of the first block, and the others need a document or a concept.
-- **The names that a document gives with no document in the bibliography** (rule 3.13):
-  - `rfc-9112`, sections 1.2 to 6, names [RFC2045] and [RFC5322] (one time each, for
-    the forms of a message that a node does not use).
-  - `rfc-8259`, section 6, names [IEEE754]. IEEE sells it: there is no public copy.
-  - `openapi-3.0.2` names JSON Schema, CommonMark and RFC 3986, and `yaml-1.2.2` names
-    Unicode and other documents. They are documents of the second level: the formal of
-    `ergo-rest` names only the documents of the first level.
-  - `linux-6.12-psci-binding` names the PSCI specification of Arm (DEN 0022).
-  - `linux-6.12-x86-zero-page` names `asm/bootparam.h` (the struct boot_params). The
-    formal of `linux-kernel-image-x86-64` uses only the table of offsets of
-    `zero-page.rst`.
-  - Linux on AArch64 reads the address of the initial RAM disk from the properties
-    `linux,initrd-start` and `linux,initrd-end` of the node /chosen. The Devicetree
-    Specification v0.4 does not define them, and no document of the bibliography does.
-- **The format of the file of a document.** The reader of the future knows the natural
-  language of a document (rule 3.11), but the documents are also files of a format: PDF
-  (the manuals, the man pages, USB, ITU, the Devicetree Specification), HTML (POSIX,
-  virtio, YAML), a tar archive with bzip2 (the source of BusyBox), ELF programs
-  (BusyBox), YAML, Markdown, reStructuredText and C headers.
-- **The reputation protocol on Ergo** (`contracts/reputation/ergo-reputation-proof`).
-  Its formal uses terms of Ergo (ErgoTree, `Coll[Byte]`, propositionBytes, register,
-  nanoERG) and of secp256k1 (SEC compressed form), with no document in the
-  bibliography. The ledger `ergo-mainnet` and the payment protocol `ergo-p2pk` have the
-  same gap of terms.
-
-## 3. Facts of nodo today that the implementation must change
+## 1. Facts of nodo today that the implementation must change
 
 The inventory of the code (November 2026) found these. Each one is a change of the
 code, not of the contract.
@@ -283,7 +201,7 @@ code, not of the contract.
   digits reads as other text. Not done: `ReputationOpinion.object` is still a text in the
   old generated proto. It must be bytes, and `opinions.py` and `offchain_proof.py` must
   compare bytes. The web application of reputation-systems uses the same rule
-  (`hexOrUtf8ToBytes`): see section 7.
+  (`hexOrUtf8ToBytes`): see `TODO.md`, section 4.
 - **Fault reports.** Nodo writes no fault box on Ergo now (the faults stay in the
   off-chain proof), and it logs that one time. The type `celaut-node-fault` needs an
   opinion with amount 1 and a serialized `FaultEvidence` of the new schema: the full
@@ -440,7 +358,7 @@ code, not of the contract.
   `Service` keeps the bytes with no change. The same holds for `ItemBranch.file`. Check
   that no code in `src/` reads the field as a `Block` outside the layer of transport.
 
-## 4. Known state of the branch
+## 2. Known state of the branch
 
 - The modules of `protos/` are generated from the current proto (`celaut_pb2`,
   `celaut_pb2_grpc`, `pack_pb2`, and the modules of the extensions). `src/` still builds
@@ -466,7 +384,7 @@ code, not of the contract.
 - The tests that failed before the generation, for reasons outside this work (install,
   help, pricing, observe, update manifest, and others), are not listed here.
 
-## 5. Implementation stages
+## 3. Implementation stages
 
 The contract is complete before nodo implements all of it (REASON 1.7).
 
@@ -479,55 +397,3 @@ The contract is complete before nodo implements all of it (REASON 1.7).
 5. Resources: cgroups and the virtual machine from the formals.
 6. Placement: availability, benchmarks, devices.
 7. CLI, TUI, docs and `compat.json`.
-
-## 6. Work on the `.proto` files before the freeze
-
-- Before the freeze, check again that each comment added to the `.proto` files after
-  the move of the reasons to `contract/REASON.md` follows REASON 5.4. Use the same test
-  ("if this sentence changes, can two parties act in two ways?"), and the same check:
-  the descriptor set compiled with `--include_imports` and without
-  `--include_source_info` (`celaut.proto`, `extensions/observe.proto`,
-  `extensions/chat.proto`) must be equal byte for byte (`cmp`) before and after the
-  change. Without `--include_imports`, the set does not hold `buffer.proto`. The commit
-  that grouped the messages by topic changed the order of the messages in the file, so the
-  set differs from the older ones: compare from that commit on, and not with an older one.
-- Review the comments of the `Gateway` service again. They are long, and each one holds
-  rules, but some may be shorter.
-- The comments that are detached (`NAMES` and "The life of an instance") are a part of
-  the schema, and the prose of `celaut-gateway` holds them. The banners of the sections
-  are in the schema too, but in no descriptor. Decide if each one can be the comment of
-  a message.
-
-## 7. Work in other repositories
-
-Each item must be done before the code of nodo follows the contract.
-
-- **The tool of the benchmark service** (celaut-basics, the service honesty-verifier, before
-  demo-service). It measures with the busybox of a container image. It must use the static
-  BusyBox that the benchmarks name (the release `guest-kernel`, pinned in
-  `bash/guest-kernel/SHA256SUMS.pinned`), so that the formal and the service measure with
-  the same program. This is a separate pull request.
-- **The contract `reputation_proof.es`** in
-  `github.com/reputation-systems/reputation-system`. It replaces the old contract: the
-  protocol `contracts/reputation/ergo-reputation-proof` describes only the
-  contract of the script. The script has no check of the opinion type and no data input. R4 is the
-  digest of the formal of the opinion type. R6 is a pair (locked, id). R9 is the
-  content or its digest. A locked box keeps R8 too. The script and its ErgoTree are in
-  the protocol (compiled with `@fleet-sdk/compiler` 0.12.0, option `version: 1`; the
-  same setup gives back the ErgoTree of the old contract, byte for byte). A test with
-  `@fleet-sdk/mock-chain` passes 26 cases: the owner path, the locked box (R4, R5, R6,
-  R8, R9 and the amount of tokens), the public top-up, and a box with R6 as a Boolean.
-  The script is not reviewed by the authors of reputation-systems and it is not
-  deployed. Put the script and the test in that repository, and have them review it.
-  A node does not write boxes of the protocol until the authors accept the script.
-- **The web application and the source application of reputation-systems** must follow
-  the layout of the contract: R4 as the digest of the formal of the opinion type, and R6 as a pair
-  of Booleans. Each type of these applications that goes on the ledger (for example
-  FILE_SOURCE) needs a descriptor, because R4 is the digest of its formal.
-- **The encoding of R5 in reputation-systems.** The web application encodes the object
-  of an opinion with `hexOrUtf8ToBytes`: the bytes of base 16 digits if the text looks
-  like them, else UTF-8. So two objects can have the same R5. The protocol
-  `contracts/reputation/ergo-reputation-proof` says that R5 holds the bytes of the
-  object with no change. Issue: reputation-systems/reputation-system#19
-  (https://github.com/reputation-systems/reputation-system/issues/19).
-

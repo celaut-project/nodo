@@ -719,7 +719,7 @@ Follow these steps for each change:
    must be equal on both sides (they are part of the contract in practice: if one
    changes, old and new nodes stop to talk). A good change removes at least as much
    as it adds, or it moves content from the contract to the formals.
-7. **Record what is open** in `contract/PENDING.md`. A question that is not closed does
+7. **Record what is open** in `contract/TODO.md`. A question that is not closed does
    not go into the proto as a decision.
 
 ## 9. Signs that a design is wrong
