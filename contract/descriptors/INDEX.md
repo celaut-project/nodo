@@ -201,8 +201,9 @@ algorithm that nodo uses. Another algorithm gives other ids for the same bytes.
 | [`prices/service/call.descriptor`](prices/service/call.descriptor) | call, mu_per_call | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e490b2ac731f8e20132d41e9809ad336a8b0e40d5a902108a806bd6b4d654b69` |
 | [`prices/service/unlimited-hour.descriptor`](prices/service/unlimited-hour.descriptor) | unlimited-hour, mu_per_hour | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ac6a54e853c421aabe6923ec72ed313e776a6a333d9c61129cf2c9ca84659bfb` |
 | [`proof_of_work/blake2b-trailing-zeros.descriptor`](proof_of_work/blake2b-trailing-zeros.descriptor) | blake2b-trailing-zeros, blake2b | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:275c10bb5c2f5ba2b21eee104c474d8e7e656badf902cdc5698e73d603fc1219` |
+| [`proof_of_work/leading-zero-bits.descriptor`](proof_of_work/leading-zero-bits.descriptor) | leading-zero-bits | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:86e635f53efc9d4ab465b27d24d47632fb24a22b7cc14c45391c20fa29ce470f` |
 | [`protocols/address/bee-rpc.descriptor`](protocols/address/bee-rpc.descriptor) | bee-rpc | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:cff695928530a3567f28d72343a4f845b974386525ca02d32449c868c5fc7136` |
-| [`protocols/address/celaut-gateway.descriptor`](protocols/address/celaut-gateway.descriptor) | celaut-gateway | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:cbadbcd1bd7925a9f7b05c322f1a7f6a89baa892ab1aa7741f87efc406c7ae35` |
+| [`protocols/address/celaut-gateway.descriptor`](protocols/address/celaut-gateway.descriptor) | celaut-gateway | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:736656acac2fef0b22b8ab07b7f8e75abcb48297558aa982d4db3aee00a51316` |
 | [`protocols/address/ergo-p2p.descriptor`](protocols/address/ergo-p2p.descriptor) | ergo-p2p | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:9ce85fbe086a72951cd66e7f32054024243f8b951ec3c495d7d725ab8a24b862` |
 | [`protocols/address/ergo-rest.descriptor`](protocols/address/ergo-rest.descriptor) | ergo-rest | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2284717d65b4d3af48f45b1ad25505d7d10385a17552236a300bfae5a5ec8221` |
 | [`protocols/address/grpc.descriptor`](protocols/address/grpc.descriptor) | grpc | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:4891d567732dd8abc812f10258e55eb84c75d3742685e9cfc6d44390fdd2048d` |
@@ -366,8 +367,3 @@ messages of each one; `src/reputation_system/reasons.py` gives the meaning. Writ
 | `maintenance-overcharged` | `Reason.MAINTENANCE_OVERCHARGED` | The page with movement 1, the movement of the kind `start` with the quote (a key of its value, to define in the formal of `start`), and the page with the charges. |
 | `instance-hibernated-unannounced` | `Reason.INSTANCE_HIBERNATED_UNANNOUNCED`; `closing_check` | The same messages as `maintenance-overcharged`. |
 | `instance-stopped-unannounced` | `Reason.INSTANCE_STOPPED_UNANNOUNCED`; `closing_check` | The same messages as `maintenance-overcharged`. |
-
-### `proof_of_work/`
-
-The proof of work of `ReputationProof.pow_nonce` (`src/reputation_system/offchain_proof.py:139-221`) has no
-descriptor: its rule is a part of the gateway layer.

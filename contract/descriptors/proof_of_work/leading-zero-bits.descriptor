@@ -1,0 +1,28 @@
+tags: leading-zero-bits
+
+A proof of work: the work is the number of zero bits at the start of the digest of the
+bytes that a signature covers.
+
+The input of the hash is the exact bytes of the field body of the celaut.Signed message
+that holds the proof, with nothing before them and nothing after them. The signer
+changes a nonce in the signed content (for example ReputationProof.pow_nonce) and
+computes the digest again, until the digest has the work that it wants. The signature
+covers the nonce, so the work cannot move to another message.
+
+The hash is given by its type: BLAKE2b with a 32-byte digest, no key, no salt and no
+personalization.
+
+The work is the number of bits 0 at the start of the digest, before the first bit 1. The
+count starts at the most significant bit of the first byte. It goes from the most
+significant bit to the least significant bit of each byte, and then to the next byte. A
+digest with no bit 1 has the work of its length in bits (256).
+
+The celaut-gateway layer names it for the work of a ReputationProof.
+
+=== formal
+class=proof-of-work
+hash.type=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8
+input=the bytes of the field body of the celaut.Signed message that holds the proof, exactly as they are, with nothing before or after them
+name=leading-zero-bits
+unit=one bit of the digest
+work=the number of bits 0 at the start of the digest, before its first bit 1: the count starts at the most significant bit of the first byte and goes from the most significant bit to the least significant bit of each byte, then to the next byte; a digest with no bit 1 has the work of its length in bits

@@ -168,8 +168,9 @@ def work_digest(body: bytes) -> bytes:
     """The hash of the signed bytes whose leading zero bits are the work of a proof.
 
     ``ReputationProof.pow_nonce`` says that the ``celaut-gateway`` layer gives the hash.
-    The file of that layer does not give it yet (a question of issue #699), so nodo uses
-    blake2b-256, the algorithm of the ids of its descriptors.
+    The key ``reputation_proof.pow`` of that layer names the descriptor
+    ``proof_of_work/leading-zero-bits``: blake2b-256 (by its type) of the exact bytes of
+    ``Signed.body``, and the zero bits from the most significant bit of the first byte.
     """
     return hashlib.blake2b(bytes(body), digest_size=32).digest()
 
