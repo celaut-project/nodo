@@ -35,10 +35,24 @@ _ROOTS: Dict[str, str] = {
     "celaut.": "celaut.proto",
 }
 
-# The language of the files and the encoding of the messages on the wire. The contract
-# has no document of the protobuf language yet, so this is its name, not an id (see the
-# questions of the pull request of issue #699).
-LANGUAGE = "protobuf 3 (proto3) language; protobuf binary wire format"
+# The documents of the language of the files and of the encoding of the messages on the
+# wire (``schemas/REASON.md``, line ``language``). The ids come from the bytes of the
+# files of ``contract/descriptors/documents/``: this module holds no id.
+LANGUAGE_DOCUMENTS = (
+    "documents/protobuf-dev-proto3-spec-7712b0c3.descriptor",
+    "documents/protobuf-dev-encoding-7712b0c3.descriptor",
+)
+
+
+@functools.lru_cache(maxsize=None)
+def language() -> str:
+    """The value of the line ``language``: the ids of ``LANGUAGE_DOCUMENTS``, sorted."""
+    return ",".join(sorted(
+        descriptor_file.formal_id(
+            descriptor_file.read(os.path.join(descriptor_file.ROOT, rel)).formal
+        )
+        for rel in LANGUAGE_DOCUMENTS
+    ))
 
 _IMPORT = re.compile(r'^\s*import\s+(?:public\s+|weak\s+)?"([^"]+)"\s*;', re.MULTILINE)
 
@@ -81,7 +95,7 @@ def _formal(type_name: str) -> bytes:
         "type": type_name,
         "root": root,
         "files": ",".join(files),
-        "language": LANGUAGE,
+        "language": language(),
     })
 
 
