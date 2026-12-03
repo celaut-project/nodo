@@ -11,5 +11,4 @@ service that has wake=on_tunnel or tunnel_auth=address on a slot with access=dir
 class=setting
 default=any
 name=access
-place=api.slot
 values=any,direct,tunnel

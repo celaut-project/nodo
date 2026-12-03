@@ -25,7 +25,6 @@ default=absent: the node sends no notice
 line=characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f4daef988c2a937f8f3c4506cca9f22a9735b5208fdc4342028753ec537bd9da with the values 32 to 126, in this order: <verb>, a space (the byte 32), <time>, a newline (the byte 10); at most 128 bytes with the newline
 name=notice
 other=the node can write other bytes to the console; the service ignores a line that does not have the form of the line line
-place=service.container.init
 refuse=a node that cannot write to the console of the guest refuses the service
 time=<time> is the number of seconds since 00:00:00 of 1 January 1970 in the time of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:49f694b1ca4a4caccd22fa40c4d5d09baeae40f35158b14b3007882610dd8092, with no leap seconds, base 10; the node stops or hibernates the instance at this time, whether the service is ready or not
 value=empty

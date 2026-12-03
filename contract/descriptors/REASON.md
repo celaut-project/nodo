@@ -47,7 +47,10 @@ one thing.
 **Rule 2.1. The path.** A file is `contract/descriptors/<folder>/<name>.descriptor`. The
 name is the value of the line `name=` of its formal (rule 3.3). The folders follow the
 uses: one folder for one place of `celaut.proto`, or for a group of places that take
-the same descriptors (section 4). Each folder has a `REASON.md` that says what the
+the same descriptors (section 4). The folder of a descriptor is its place: its formal
+has no `place=` line, and a node that reads a place takes the descriptors from the folder of
+that place. A descriptor that is valid in two places has one file in each folder, with the
+same bytes: it has one id, so it is one formal. Each folder has a `REASON.md` that says what the
 group is for, the places, the position of the list for each reader, the form of the
 value, and what nodo does with it. A folder that holds descriptors gives its class in
 a line `Class: `<class>`.`. A folder that only holds folders has no such line.
@@ -114,9 +117,9 @@ by their bytes, unless the formal says that the order has a meaning.
 **Rule 3.4. The formal is complete.** A second implementer that reads only the formal
 must get the same behavior as nodo. Remove the tags, the name and the prose: the formal
 must be specific enough to say all that it needs. Put in the formal each fact that two
-nodes must agree on: the unit, the form of the value, the default, the places where it
-is valid, how a node measures or checks it. The prose gives context and examples, for a
-person. It does not define anything: a fact that only the prose says is not a fact of the
+nodes must agree on: the unit, the form of the value, the default, how a node
+measures or checks it. The places where it is valid are in its folder (rule 2.1). The
+prose gives context and examples, for a person. It does not define anything: a fact that only the prose says is not a fact of the
 descriptor (rule 3.14).
 
 **Rule 3.5. A property goes in the formal; a behavior does not** (REASON 2.4). "Memory
@@ -254,7 +257,9 @@ The folders, by use:
 | `policies/network/` | setting | `Service.Network.policies` |
 | `policies/device/` | setting | `Device.policies` |
 | `policies/configuration/` | setting | `Configuration.policies` |
-| `facts/` | fact | `ArchitectureResources.facts`, `StartReceipt.facts` |
+| `facts/architecture_resources/` | fact | `ArchitectureResources.facts` |
+| `facts/start_receipt/` | fact | `StartReceipt.facts` |
+| `facts/uri/` | fact | `Uri.facts` |
 | `terms/conditions/` | condition | `conditions` of `EstimatedCost` and `Peer` |
 | `terms/promises/` | promise | `promises` of `EstimatedCost` and `Peer` |
 | `prices/node/` | rate | `Peer.rates` |
@@ -288,10 +293,10 @@ What the formal of each class must give:
 | `benchmark` | `Quantity` | `Resources.benchmarks`, `ArchitectureResources.benchmarks` | `unit`, the statistic (`stat`: a mean or a percentile, with its window), and how the node measures it (`method`) |
 | `rate` | `Rate` | `Peer.rates`, `Api.Slot.rates` | what is charged (`of`: the id of a resource, or an action), the unit of the base, and the meaning of the scope (`scope`, or `scope=none`). In `Api.Slot.rates`, also the meaning of the target (`target`): it selects the layer, so a formal does not name a protocol |
 | `limit` | `Limit` | `Peer.limits` | `unit`, for whom (`per`: one client, or all), and the meaning of the scope |
-| `setting` | `Policy` | the `policies` of `Api.Slot`, `Filesystem`, `ItemBranch`, `Init`, `Network`, `Device`, `Configuration` | `place` (the fields where it is valid), the form of the value, and the default when the setting is absent |
+| `setting` | `Policy` | the `policies` of `Api.Slot`, `Filesystem`, `ItemBranch`, `Init`, `Network`, `Device`, `Configuration` | the form of the value, and the default when the setting is absent |
 | `condition` | `Policy` | `conditions` of `EstimatedCost` and `Peer` | the form of the value. A condition binds the caller |
 | `promise` | `Policy` | `promises` of `EstimatedCost` and `Peer` | the form of the value. A promise binds the node |
-| `fact` | `Policy` | `ArchitectureResources.facts`, `StartReceipt.facts` | `place`, and the form of the value |
+| `fact` | `Policy` | `ArchitectureResources.facts`, `StartReceipt.facts`, `Uri.facts` | the form of the value |
 | `source` | `Policy` | `Dependency.sources` | the form of the value (the location) |
 | `domain` | `Policy` | `Network.domain` | the form of the value, and how a node finds the members |
 | `architecture` | `Descriptor` | `Container.architecture`, `Device.architecture`, `ArchitectureResources.architecture` | what the software programs against |

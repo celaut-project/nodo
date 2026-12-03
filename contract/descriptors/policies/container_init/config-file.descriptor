@@ -25,7 +25,6 @@ content=the bytes of the message ConfigurationFile of the instance, encoded as t
 default=absent: the node does not give a ConfigurationFile to the instance
 gateway=the node keeps the gateway of the file reachable by the instance for the life of the instance
 name=config-file
-place=service.container.init
 refuse=the node refuses the service if the path is an entry of the filesystem of the service, or if the node cannot encode the message in the schema of the service
 value=a path, as UTF-8 text: the character / and then one or more names separated by the character /; a name is one or more bytes that are not / and not the byte 0, and is not . or ..
 when=the node writes the file one time, before the first process of the instance starts; it does not write it again at a wake; a change that the instance makes to the file has no effect on the node

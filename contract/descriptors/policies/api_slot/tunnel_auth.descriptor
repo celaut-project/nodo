@@ -8,5 +8,4 @@ instance that it knows, with no token.
 class=setting
 default=token
 name=tunnel_auth
-place=api.slot
 values=address,token

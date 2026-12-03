@@ -122,12 +122,18 @@ code, not of the contract.
   can use the claims of the type `descriptor-subset` that the node accepts. The packer
   writes the full gateway stack when `service.json` has `uses_gateway`.
 - **The expiry of an address is now a fact.** `Uri.expiry_unix_timestamp` does not exist
-  any more. The expiry is the fact `facts/address-expiry` in `Uri.facts` (a `Policy`
+  any more. The expiry is the fact `facts/uri/address-expiry` in `Uri.facts` (a `Policy`
   with the value as decimal text), and absence means no estimate (no more 0). The code in
   `src/` must write and read the fact: `src/gateway/utils.py` (the writer of the
   address), the gossip and the refresh of the addresses of a peer, the column
   `expiry_unix_timestamp` of the database (`src/database/migrate.py`), and the digest of
   a `Peer`. `Uri.layers` is now field 3 and `Uri.facts` is field 4.
+- **The folder of a descriptor is its place.** The formals have no `place=` line any more
+  (`descriptors/REASON.md`, rule 2.1), and `facts/` has one folder for each place. The code
+  in `src/` must get the descriptors of a place from the folder of that place (for example
+  `policies.make(place, name)`), and must not hold its own `PLACE_*` constants and `places`
+  sets (`src/utils/policies.py`). The ids of the formals changed: the code that holds an
+  old id, and the tests, must read the files.
 - **Fields that the proto renamed or typed again.** The code in `src/` (and `protos/`,
   `pack.proto`, the tests, `docs/`) must follow each change:
   - `Service.Api.Slot.layers` is now `Service.Api.Slot.protocol` (a new name).

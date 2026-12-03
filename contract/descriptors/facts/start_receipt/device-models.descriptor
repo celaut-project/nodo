@@ -5,8 +5,8 @@ this start.
 
 The value is key=value lines, sorted by the bytes of the key, separated by a newline.
 The key is the position of the entry of Container.devices, in base 10. The value is the
-model: "pci:" and the value of the fact pci-model (0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:cc93888f2dd2fbafdbb87c572b66543a3562fe0d40aca0669a5bea42ec268c64), or "usb:"
-and the value of the fact usb-model (0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:19c08f9314ae2dc9d1218e6b54e6a1da9aca8716e012b3b7f334413ed41a35ec). Example:
+model: "pci:" and the value of the fact pci-model (0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:0adedf0ba876c2d5bff20dab9ebb7779e67862dcfd4a44ae3673bf38d07cd4bd), or "usb:"
+and the value of the fact usb-model (0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:52b3ffc90cd17836b55b57d05454ab96cf26f02eaf20ffc3cf668f9b9494ff6f). Example:
 0=pci:10de:2330. An entry with no device at the start has no line.
 
 An absent fact: the node attests no model. The node is bound: it signs the receipt.
@@ -14,7 +14,6 @@ An absent fact: the node attests no model. The node is bound: it signs the recei
 === formal
 class=fact
 name=device-models
-pci=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:cc93888f2dd2fbafdbb87c572b66543a3562fe0d40aca0669a5bea42ec268c64
-place=StartReceipt.facts
-usb=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:19c08f9314ae2dc9d1218e6b54e6a1da9aca8716e012b3b7f334413ed41a35ec
+pci=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:0adedf0ba876c2d5bff20dab9ebb7779e67862dcfd4a44ae3673bf38d07cd4bd
+usb=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:52b3ffc90cd17836b55b57d05454ab96cf26f02eaf20ffc3cf668f9b9494ff6f
 value=key=value lines sorted by key; the key is the position of the entry of Container.devices in base 10; the value is pci:<value of the fact pci-model> or usb:<value of the fact usb-model>; an entry of Container.devices with no device at the start has no line
