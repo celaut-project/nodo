@@ -916,9 +916,7 @@ The words. The stone gives a meaning only to the words that have a meaning in
 mathematics or in the machine: the numbers from zero to ten, and a short list of words of
 ASD-STE100. The stone does not teach the second, the other words of ASD-STE100, or a
 natural language. These are open.
-
-License notice: the authors of the contract celaut wrote this document. Its license is
-not decided yet."""
+"""
 
 
 def file_bytes() -> bytes:
