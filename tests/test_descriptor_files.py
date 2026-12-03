@@ -92,11 +92,16 @@ class FormalRulesTests(unittest.TestCase):
                 with self.subTest(folder):
                     self.assertIn(cls, classes)
 
-    def test_two_files_have_different_formals(self):
+    def test_two_files_have_different_formals_unless_they_are_one_descriptor_in_two_places(self):
+        # A descriptor that is valid in two places has one file in each folder (REASON 2.1).
+        # The bytes are equal, so the file has the same name in another folder.
         seen = {}
         for rel in df.files():
             formal = df.read(os.path.join(ROOT, rel)).formal
-            self.assertNotIn(formal, seen, f"{rel} has the formal of {seen.get(formal)}")
+            if formal in seen:
+                other = seen[formal]
+                self.assertEqual(os.path.basename(rel), os.path.basename(other), f"{rel} has the formal of {other}")
+                self.assertNotEqual(os.path.dirname(rel), os.path.dirname(other))
             seen[formal] = rel
 
     def test_each_reference_resolves_to_a_file(self):

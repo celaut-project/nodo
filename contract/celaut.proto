@@ -148,10 +148,10 @@ message Service {
         message Slot {
             // The port inside the container.
             uint32 port = 1;
-            // What the port speaks: a tree of layers, as in Uri.layers. The roots are
+            // What the port speaks: a tree of layers, as in Uri.protocol. The roots are
             // the transports of the port, for example tcp and udp on the same port
-            // number. A slot is one port: two slots of one Api do not have the same
-            // port, and Instance.Uri_Slot.internal_port names one slot.
+            // number. A slot is one port, and Instance.Uri_Slot.internal_port names one
+            // slot.
             repeated Layer protocol = 2;
             // The settings of the slot: a list of Policy in a requirement. A node that
             // does not know a setting, or does not understand its value, does not run
@@ -167,7 +167,8 @@ message Service {
             repeated Rate rates = 4;
         }
 
-        // The ports of the service.
+        // The ports of the service. No two slots have the same port: a node that reads a
+        // service with two slots with the same port refuses it.
         repeated Slot slot = 1;
         // The payment contracts that the service accepts as payment for its own API, and
         // the value of each in MU. This list is for the callers of the service: a node
@@ -529,7 +530,7 @@ message Uri {
     // What the address speaks: the roots of its tree of layers, one for each transport.
     // In an address of an instance the list can be empty: Service.Api gives what the
     // port speaks.
-    repeated Layer layers = 3;  // TODO Rename to protocol
+    repeated Layer protocol = 3;
     // Other facts of the address: a list of Policy in an announcement. For example: the
     // time after which the address can become incorrect.
     repeated Policy facts = 4;
@@ -739,18 +740,14 @@ message TunnelRequest {
     // The descendant, by its instance_ref (BalanceMovement.instance_ref). Absent for the
     // instance of token.
     Hash instance_ref = 2;
-    // The internal port, as a decimal number. It must be one of the
-    // Instance.uri_slot.internal_port values of the instance of the tunnel.
-    string slot = 3;  // TODO  ¿PORQUE UN STRING?
-    // True to also get the checkpoints of the stream, as Signed TunnelCheckpoint. For a
-    // descendant, they name the execution by the instance_ref.
-    bool receipts = 4;  // TODO ¿Quizás deberíamos agregar políticas y receipts debería ser una politica de solicitud de tunel entre otras posibles?
-    // How many nodes the tunnel can still go into, with the receiver. A node that relays
-    // to the next node sends one less. A node that must first find which of its peers
-    // holds the descendant shares one less between them, in equal parts. A receiver that
-    // gets 0 refuses. A receiver that gets 1 relays to no other node. If it is absent,
-    // the receiver uses its own maximum. A value above that maximum becomes the maximum.
-    optional uint32 remaining_hops = 5;  // TODO ¿Otra política?
+    // The port of the slot to reach. It must be one of the Instance.uri_slot.internal_port
+    // values of the instance of the tunnel.
+    uint32 port = 3;
+    // Settings of the tunnel, from the caller: a list of Policy in a requirement. A node
+    // that does not know a setting, or does not understand its value, refuses the
+    // request. For example: the checkpoints of the stream, or how many nodes the tunnel
+    // can still go into.
+    repeated Policy policies = 4;
 }
 
 // The offer of a node to run a service: the cost, and the terms that the node keeps.
@@ -931,13 +928,10 @@ message BalanceStatementRequest {
     // accepted: it reads that account, also when the instance stopped. A statement that
     // another node wrote comes with relayed set.
     Hash instance_ref = 4;
-    // How many nodes the read can still go into, with the receiver. It is used only
-    // with instance_ref. A node that asks one peer for a descendant sends one less. A
-    // node that asks more peers shares one less between them, in equal parts. A
-    // receiver that gets 0 refuses. A receiver that gets 1 answers from its own chains
-    // and asks no peer. If it is absent, the receiver uses its own maximum. A value
-    // above that maximum becomes the maximum.
-    optional uint32 remaining_hops = 5;
+    // Settings of the read, from the caller: a list of Policy in a requirement. A node
+    // that does not know a setting, or does not understand its value, refuses the
+    // request. For example: how many nodes the read can still go into.
+    repeated Policy policies = 5;
 }
 
 // One movement of a balance.
@@ -978,7 +972,7 @@ message BalanceMovement {
     // instance carry, in lowercase hexadecimal, and "receipt", the id of its start
     // receipt (in BalanceStatement.receipts). For a tunnel: "open" or "bytes",
     // "execution_name", and "session", the
-    // receipt stream of the tunnel when the caller asked for receipts. For a stop:
+    // receipt stream of the tunnel when the caller asked for checkpoints. For a stop:
     // "reason", the death reason of the instance, and "leftover", the MU that the
     // refund took out of the account. A movement that a party asked for has "actor":
     // "operator" (the operator of the node), "client" or "instance". For a top_up or a withdrawal, the
@@ -1128,7 +1122,7 @@ message EventChain {
 }
 
 // What a node attests about a ServiceTunnel stream, up to a point. The node sends one
-// from time to time when the TunnelRequest asks for receipts. The chains cover all the
+// from time to time when a setting of the TunnelRequest asks for them. The chains cover all the
 // messages of the tunnel that the meter accepted, and nothing else.
 message TunnelCheckpoint {
     // When the node signed, in unix seconds, on the clock of the node.
@@ -1137,8 +1131,8 @@ message TunnelCheckpoint {
     Hash execution_name = 2;
     // A random identifier of the stream, that the node selects when the stream starts.
     bytes session = 3;
-    // The internal port of the slot of the tunnel.
-    uint32 slot = 4;
+    // The port of the slot of the tunnel.
+    uint32 port = 4;
     // The number of the checkpoint in the stream: 1 for the first, and one more for each
     // next checkpoint.
     uint64 seq = 5;
@@ -1375,11 +1369,10 @@ message RecursionGuard {
     // token. The node refuses a token that is longer than 128 characters, or that has
     // characters other than A-Z, a-z, 0-9, ".", "_", ":" and "-".
     string token = 1;
-    // How many nodes the tree can still go into, with the receiver. Each forward sends
-    // one less. A receiver that gets 0 refuses. If it is absent, the receiver uses its
-    // own maximum. A value more than the maximum of the receiver becomes that maximum.
-    // A receiver that gets 1 can do the work, but it does not forward the request.
-    optional uint32 remaining_hops = 2;
+    // Settings of the guard: a list of Policy in a requirement. A node that does not
+    // know a setting, or does not understand its value, refuses the request. For
+    // example: how many nodes the tree can still go into.
+    repeated Policy policies = 2;
 }
 
 // The reference of a StartService request, chosen by the caller. With it, the
@@ -1676,8 +1669,8 @@ service Gateway {
     // when the stream of the caller stops, the node closes the write side of the
     // connection to the service. For a slot with a datagram transport, each message is
     // one datagram. The node takes the traffic cost from the balance of the instance. If
-    // the request has receipts, the node also sends Signed TunnelCheckpoint messages,
-    // and a last one when the stream stops normally. The node refuses
+    // a setting of the request asks for them, the node also sends Signed
+    // TunnelCheckpoint messages, and a last one when the stream stops normally. The node refuses
     // with a status code: PERMISSION_DENIED when no chain below the token links the
     // descendant, RESOURCE_EXHAUSTED when the instance cannot pay or the node has no
     // traffic allowance left, UNAVAILABLE when the instance does not answer or is not
@@ -1685,7 +1678,7 @@ service Gateway {
     // refuses after the stream started, the stream stops with no more bytes. A caller
     // that has no token can send a Uri in place of the TunnelRequest: the address that
     // the node published for a slot. The node opens the stream only if a policy of the
-    // slot allows it. In this mode there are no receipts, and every failure is
+    // slot allows it. In this mode there are no checkpoints, and every failure is
     // UNAVAILABLE, with one text.
     rpc ServiceTunnel(stream buffer.Buffer) returns (stream buffer.Buffer) {}
 }

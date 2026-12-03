@@ -257,6 +257,9 @@ The folders, by use:
 | `policies/network/` | setting | `Service.Network.policies` |
 | `policies/device/` | setting | `Device.policies` |
 | `policies/configuration/` | setting | `Configuration.policies` |
+| `policies/tunnel_request/` | setting | `TunnelRequest.policies` |
+| `policies/balance_statement_request/` | setting | `BalanceStatementRequest.policies` |
+| `policies/recursion_guard/` | setting | `RecursionGuard.policies` |
 | `facts/architecture_resources/` | fact | `ArchitectureResources.facts` |
 | `facts/start_receipt/` | fact | `StartReceipt.facts` |
 | `facts/uri/` | fact | `Uri.facts` |
@@ -293,7 +296,7 @@ What the formal of each class must give:
 | `benchmark` | `Quantity` | `Resources.benchmarks`, `ArchitectureResources.benchmarks` | `unit`, the statistic (`stat`: a mean or a percentile, with its window), and how the node measures it (`method`) |
 | `rate` | `Rate` | `Peer.rates`, `Api.Slot.rates` | what is charged (`of`: the id of a resource, or an action), the unit of the base, and the meaning of the scope (`scope`, or `scope=none`). In `Api.Slot.rates`, also the meaning of the target (`target`): it selects the layer, so a formal does not name a protocol |
 | `limit` | `Limit` | `Peer.limits` | `unit`, for whom (`per`: one client, or all), and the meaning of the scope |
-| `setting` | `Policy` | the `policies` of `Api.Slot`, `Filesystem`, `ItemBranch`, `Init`, `Network`, `Device`, `Configuration` | the form of the value, and the default when the setting is absent |
+| `setting` | `Policy` | the `policies` of `Api.Slot`, `Filesystem`, `ItemBranch`, `Init`, `Network`, `Device`, `Configuration`, `TunnelRequest`, `BalanceStatementRequest`, `RecursionGuard` | the form of the value, and the default when the setting is absent |
 | `condition` | `Policy` | `conditions` of `EstimatedCost` and `Peer` | the form of the value. A condition binds the caller |
 | `promise` | `Policy` | `promises` of `EstimatedCost` and `Peer` | the form of the value. A promise binds the node |
 | `fact` | `Policy` | `ArchitectureResources.facts`, `StartReceipt.facts`, `Uri.facts` | the form of the value |

@@ -127,16 +127,35 @@ code, not of the contract.
   `src/` must write and read the fact: `src/gateway/utils.py` (the writer of the
   address), the gossip and the refresh of the addresses of a peer, the column
   `expiry_unix_timestamp` of the database (`src/database/migrate.py`), and the digest of
-  a `Peer`. `Uri.layers` is now field 3 and `Uri.facts` is field 4.
+  a `Peer`. `Uri.protocol` is now field 3 and `Uri.facts` is field 4.
 - **The folder of a descriptor is its place.** The formals have no `place=` line any more
   (`descriptors/REASON.md`, rule 2.1), and `facts/` has one folder for each place. The code
   in `src/` must get the descriptors of a place from the folder of that place (for example
   `policies.make(place, name)`), and must not hold its own `PLACE_*` constants and `places`
   sets (`src/utils/policies.py`). The ids of the formals changed: the code that holds an
   old id, and the tests, must read the files.
+- **The tunnel request, the balance statement request and the recursion guard hold
+  settings.** `TunnelRequest.slot` (a decimal text) is now `TunnelRequest.port`
+  (`uint32`), and `TunnelCheckpoint.slot` is now `TunnelCheckpoint.port` (a new name,
+  same number 4 and same type). `TunnelRequest.receipts` and `remaining_hops` of `TunnelRequest`,
+  `BalanceStatementRequest` and `RecursionGuard` do not exist any more. They are the
+  settings `receipts` and `remaining-hops` in the new `policies` list of each message
+  (`policies/tunnel_request/`, `policies/balance_statement_request/`,
+  `policies/recursion_guard/`). `TunnelRequest.policies` is field 4,
+  `BalanceStatementRequest.policies` is field 5 and `RecursionGuard.policies` is field 2.
+  The code in `src/` (and `docs/TUNNELING.md`) must write and read the settings. A node
+  that does not know a setting refuses and gives its descriptor (REASON 3.7). The value of
+  `remaining-hops` is a decimal text. An absent setting is the maximum of the node (the
+  limit `recursion-hops`), and the value 0 is a refusal.
+- **A service with two slots with the same port.** `Service.Api.slot` now says that no two
+  slots have the same `port`. A node must refuse such a service (the `Service` is a
+  requirement). Check that the code that reads a service, and the packer, apply this rule.
 - **Fields that the proto renamed or typed again.** The code in `src/` (and `protos/`,
   `pack.proto`, the tests, `docs/`) must follow each change:
   - `Service.Api.Slot.layers` is now `Service.Api.Slot.protocol` (a new name).
+  - `Uri.layers` is now `Uri.protocol` (a new name, and field 3). The type is the same
+    (`repeated Layer`). The code must read and write the new name in the addresses of a
+    `Peer` and of an `Instance`.
   - `Service.Network.protocol_stack` is now `Service.Network.protocol`: a new name, and
     the type changes from `repeated Descriptor` to `repeated Layer`. The path from the
     bottom to the top becomes a tree. The match with the port of a member is the rule of
@@ -287,7 +306,6 @@ code, not of the contract.
   the bibliography costs approximately 2 MB (#697). The packer should do this for a
   descriptor that repeats at many places (for example the policies of the entries of a
   filesystem).
-- **`TunnelRequest.slot`** is still a decimal text: it is not signed.
 - **The proof of work of `GenerateClient`** sends a line of pseudo-code as its formal
   (`src/gateway/client_pow.py:52`). It must send the formal of
   `proof_of_work/blake2b-trailing-zeros.descriptor`.

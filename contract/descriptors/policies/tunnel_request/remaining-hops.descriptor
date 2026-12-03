@@ -1,0 +1,22 @@
+tags: remaining-hops, hops
+
+A setting of a request that a node can send to other nodes: how many nodes the request can
+still go into, with the receiver. A node that sends the request to another node sends one
+less.
+
+The value is an integer in nodes, in base 10 text. Example: 16. A receiver that gets 0
+refuses. A receiver that gets 1 does the work and sends the request to no other node.
+
+With no setting, the receiver uses its own maximum, the limit of the node. A value above
+that maximum becomes the maximum. The node is bound: it sends the value less 1, and it
+refuses a request with an incorrect value.
+
+=== formal
+class=setting
+default=absent: the receiver uses its own maximum
+forward=a node that sends the request to another node sends the value less 1; a node that sends it to more than one node shares the value less 1 between them, in equal parts
+last=a receiver that gets 1 does the work and sends the request to no other node
+limit=the maximum of the receiver is the value of the limit 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:3f45561cc26a72f666707b81076cbfd771541adbde1fe9a9deaa1fbbc44d4f78; a value above the maximum becomes the maximum
+name=remaining-hops
+refuse=a receiver that gets 0 refuses; a receiver that does not understand the value refuses
+value=<hops> in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f4daef988c2a937f8f3c4506cca9f22a9735b5208fdc4342028753ec537bd9da with the values 48 to 57, base 10, with no zero at the start unless the value is 0, at most 10 characters; <hops> is a number of nodes
