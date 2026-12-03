@@ -4,27 +4,11 @@ import "celaut.proto";
 
 message Service {
     message Container {
-        message Init {
-            repeated string entry_path = 1;
-            repeated celaut.Policy policies = 2;
-        }
-
-        message Filesystem {
-            message ItemBranch {
-                string name = 1; // id for path
-                oneof item {
-                    bytes file = 2;
-                    string link = 3;
-                    celaut.Service.Container.Filesystem filesystem = 4;
-                }
-            }
-            repeated ItemBranch branch = 1;
-        }
         celaut.Descriptor architecture = 1;
         celaut.Service.Container.Filesystem filesystem = 2;
-        Init init = 3;
+        celaut.Service.Container.Init init = 3;
         optional celaut.Service.Container.Resources resources = 4;
-        repeated celaut.Descriptor node_protocol_stack = 5;
+        repeated celaut.Layer node_protocol = 5;
         repeated celaut.DescriptorKeyValue environment_variables = 6;
         repeated celaut.Device devices = 7;
     }

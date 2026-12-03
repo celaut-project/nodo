@@ -254,8 +254,7 @@ message Service {
                 // The name of the file, the link or the directory.
                 string name = 1;
                 oneof item {
-                    // The content of a file, or a buffer.Block that points to the
-                    // content. Empty for a device file.
+                    // The content of a file. Empty for a device file.
                     bytes file = 2;
                     // A symbolic link.
                     Link link = 3;
@@ -323,8 +322,10 @@ message Service {
         // is not valid: an empty architecture never means the native architecture of
         // the node.
         Descriptor architecture = 1;
-        // The filesystem of the container: a serialized Filesystem, or a buffer.Block
-        // that points to it. The schema gives only bytes for this field.
+        // The filesystem of the container: the serialized Filesystem. On the wire, a
+        // bytes field and an embedded message field are the same bytes. A reader that
+        // must read the files parses these bytes as a Filesystem. A node that stores,
+        // hashes or forwards the Service keeps the bytes with no change.
         bytes filesystem = 2;
         // How the node starts the service.
         Init init = 3;
