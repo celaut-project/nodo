@@ -179,7 +179,10 @@ code, not of the contract.
   and that a reader does not refuse a list for its order. A sender sorts `slot` by port,
   `hash` by the type of the hash and `branch` by name. The packer (`src/`) must sort them
   as the comments say, and the canonical encoding (`docs/CANONICAL_ENCODING.md`,
-  `src/utils/canonical_proto.py`) and its tests must not refuse another order. The same
+  `src/utils/canonical_proto.py`) and its tests must not refuse another order. A node and
+  the packer must refuse a directory with two entries with the same name
+  (`Filesystem.branch`). `Api.payment_contracts` and `Peer.payment_contracts` have one
+  entry for each contract, and a reader uses the last one. The same
   holds for the lists of formals (`Policy`, `Quantity`, `Rate`, `Limit`, `Layer`): a
   reader refuses a repeated formal and never an order (REASON 3.1). The check of
   `src/identity/execution_receipt.py` (`devices is not sorted and without repeats`) must

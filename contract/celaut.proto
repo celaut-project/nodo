@@ -174,8 +174,10 @@ message Service {
         repeated Slot slot = 1;
         // The payment contracts that the service accepts as payment for its own API, and
         // the value of each in MU. This list is for the callers of the service: a node
-        // does not read it. The order has no meaning. A reader does not refuse a list for
-        // its order.
+        // does not read it. No two entries have the same contract (the same ledger, the
+        // same protocol and the same xattrs): a sender writes one entry for each contract,
+        // and a reader uses the last entry of a contract. The order has no meaning. A
+        // reader does not refuse a list for its order.
         repeated ContractRate payment_contracts = 2;
     }
 
@@ -273,9 +275,11 @@ message Service {
                 // not allow, does not run the service.
                 repeated Policy policies = 6;
             }
-            // The entries of the directory. The order has no meaning for a reader. A
-            // sender sorts the list by name (UTF-8 bytes, ascending). A reader does not
-            // refuse a list for its order.
+            // The entries of the directory. No two entries have the same name: a node
+            // that reads a service with two entries with the same name in one directory
+            // refuses it. The order has no meaning for a reader. A sender sorts the list
+            // by name (UTF-8 bytes, ascending). A reader does not refuse a list for its
+            // order.
             repeated ItemBranch branch = 1;
             // Settings of the whole tree: a list of Policy in a requirement. Only on the
             // root Filesystem (the one that Container.filesystem holds): a subdirectory
@@ -1274,7 +1278,9 @@ message Peer {
 
     // What the node charges, and what it limits.
     // The payment contracts that the node accepts, and the value of each in MU. They are
-    // the same for all the addresses.
+    // the same for all the addresses. No two entries have the same contract (the same
+    // ledger, the same protocol and the same xattrs): a sender writes one entry for each
+    // contract, and a reader uses the last entry of a contract. The order has no meaning.
     repeated ContractRate payment_contracts = 3;
     // The rates of the node: what it charges for each resource and for each action.
     // Each rate is a base price. A condition or a promise of the node can say how the
