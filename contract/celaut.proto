@@ -730,9 +730,9 @@ message TokenMessage {
 // is the instance of token, or a descendant of it. The node finds a descendant below
 // the instance of token, as GetBalanceStatement does with instance_ref. The caller needs
 // no token of the descendant, and the node gives no token. The descendant can be on
-// another node. Then
-// the node relays the bytes to that node, one hop at a time, each hop with the token
-// that the node holds there. The descendant pays the traffic on the node that runs it.
+// another node. Then the node relays the bytes to that node, one hop at a time, each hop
+// with the token that the node holds there. The descendant pays the traffic on the node
+// that runs it.
 message TunnelRequest {
     // The token of an instance that the caller holds. For a tunnel to a descendant, it
     // can be the token of an instance that stopped, while the node keeps its row.
@@ -1017,9 +1017,10 @@ message BalanceStatement {
     // passed its retention, and the first movement it holds hangs from the hash of a
     // movement that it no longer has.
     uint64 oldest_seq = 12;
-    // How long the node keeps the movements of a dead account, in days, after its last
-    // movement. 0 means for ever, which is the default: the movements of an account that
-    // lives, and of a dead account with anything alive below it, are never deleted. The
+    // How long the node keeps the movements of the account of an instance that stopped,
+    // in days, after its last movement. 0 means for ever, which is the default: the node
+    // never deletes the movements of the account of an instance that has not stopped, nor
+    // those of an instance that stopped while an instance below it has not stopped. The
     // field says what the node does. A reader can hold the node to a time only if the
     // node promises it, in Peer.promises. How a reader judges a gap in the movements is
     // a decision of the reader.
