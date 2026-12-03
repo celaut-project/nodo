@@ -696,35 +696,19 @@ class ObserveReceiptTests(unittest.TestCase):
 class DeclarationTests(unittest.TestCase):
 
     def test_the_gateway_layer_declares_the_receipt(self):
+        """The layer gives the schema of the receipts and the rules that celaut.proto leaves to it."""
         from src.identity import transport_stack
         from src.identity.node_identity import parse_component_formal
         _tags, prose, formal = transport_stack.gateway_component()
         pairs = parse_component_formal(formal)
-        self.assertEqual(pairs["receipt.signature.payload"],
-                         "celaut-execution-receipt:<public_key_hex>|<receipt_digest>")
-        for key in ("receipt.digest", "receipt.execution_name", "receipt.envs_digest",
-                    "receipt.chain", "receipt.kinds", "receipt.coverage", "receipt.tunnel",
-                    "receipt.ledger"):
+        for key in ("schema.celaut.StartReceipt", "schema.celaut.TunnelCheckpoint",
+                    "schema.celaut.EventChain", "envs_digest", "event_chain"):
             self.assertIn(key, pairs)
-        self.assertEqual(pairs["receipt.coverage"], "client-tunnel,instance-tap,counters-only")
-        self.assertIn("out:0=bytes,2=celaut.ExecutionReceipt", pairs["rpc.ServiceTunnel"])
-        self.assertIn("schema.celaut.ExecutionReceipt", pairs)
-        self.assertIn("EXECUTION RECEIPTS.", prose)
-
-    def test_the_digest_text_names_every_signed_field(self):
-        """The formal text and the code list the same fields, in the same order."""
-        from src.identity import transport_stack
-        from src.identity.node_identity import parse_component_formal
-        declared = parse_component_formal(transport_stack.gateway_component()[2])["receipt.digest"]
-        names = [part.split("(")[-1].split(".")[0].rstrip(")") for part in
-                 declared.split("UTF-8 of ", 1)[1].replace("~", "|").split("|")]
-        # The digest follows the numbers of the fields, so a field that is added at the end
-        # of the message is added at the end of the text.
-        fields = [f.name for f in celaut_pb2.ExecutionReceipt.DESCRIPTOR.fields
-                  if f.name not in ("envs_salt", "signature")]
-        expected = ["scheme" if n == "signature_scheme" else n for n in fields]
-        expected.insert(expected.index("service_id") + 1, "service_id")
-        self.assertEqual(names, expected)
+        # A receipt is a Signed message: the Signed holds the signature, and the layer
+        # holds no text of the digest of the fields.
+        self.assertNotIn("receipt.digest", pairs)
+        self.assertIn("out:0=bytes,2=celaut.Signed", pairs["rpc.ServiceTunnel"])
+        self.assertIn("schema.celaut.StartReceipt.doc", pairs)
 
 
 if __name__ == "__main__":

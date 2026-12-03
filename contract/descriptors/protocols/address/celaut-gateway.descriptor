@@ -9,6 +9,8 @@ THE KEYS OF THE FORMAL.
 - service and service.doc: the gRPC service, and what it is.
 - rpc.<method>: in:<index>=<type>,...;out:<index>=<type>,...;auth:<kind>. The type at index 0 is bytes: raw bytes, never a message. celaut.Signed is a signed message: its Body.context gives the type of its content. The kinds of authentication are in service.doc.
 - rpc.<method>.doc: what the method does.
+- canonical_encoding, envs_digest, event_chain, movement.hash and reputation_proof.pow: the rules that the comments of celaut.proto leave to this layer, each one for the field that it names.
+- error.unknown_formal: the form of the error that gives the formals that a node does not know.
 - service_id.hash_types: the types of hash that a node can send or read for the id of a service, sorted. Each node selects one of them for its registry. A caller sends a hash of each type that it has.
 
 A .doc value is the comment of the element in celaut.proto, in one line. A node compares two layers by these rules: a schema.* key or an rpc.* key that only one side has is not a conflict. When both sides have it, a schema.<message> key must agree on each field number that both declare, and each other key must be equal. Each key that is not schema.* or rpc.* must be equal on the two sides.
@@ -88,9 +90,15 @@ pay is a promise of the offer (EstimatedCost.promises). With no such promise, th
 caller assumes none: the node can stop the instance.
 
 === formal
+canonical_encoding=the encoding of a message that has an id, as protobuf bytes: the fields in ascending order of number; a field that is not repeated at most once; a varint with no extra bytes; no negative number; a field with no presence (a scalar, string or bytes that is not optional) not written at its default value; a field with presence (a message, an optional field, a member of a oneof) written if and only if it is set, also when empty; a list of numbers packed in one field; no map, float, double, signed or fixed-width number
 class=layer
+envs_digest=the digest, with the algorithm of the type of StartReceipt.envs_digest, of the 16 bytes of ServiceInstance.envs_salt followed by the UTF-8 of the canonical text of the environment variables; the canonical text has one entry for each variable, sorted by the UTF-8 bytes of its name and joined by '/'; an entry is origin~hex(UTF-8(name))~hex(value); origin is client or node; hex is lowercase base 16; value is the raw bytes that the service got
+error.unknown_formal=the status of the refusal has the trailer grpc-status-details-bin: a google.rpc.Status whose details are google.protobuf.Any, one for each formal that the node does not know, with the type_url type.googleapis.com/celaut.Descriptor and the serialized Descriptor as value
+event_chain=the head after one more event is the digest, with the algorithm of the type of EventChain.head, of the UTF-8 of prev|seq|direction|length|payload; prev is the lowercase hex of the head before it, and for the first event as many zeros as the digest has hex digits; seq counts the events of the chain from 1; direction is in or out; length is the decimal number of bytes of the payload; payload is the lowercase hex of the digest of the payload with the same algorithm
+movement.hash=the digest, with the algorithm that BalanceMovement.prev_hash.type names, of the UTF-8 of celaut-balance-movement: followed by the canonical_encoding of the BalanceMovement with its prev_hash
 name=celaut-gateway
-rpc.AssociateClient=in:1=celaut.Signed;out:1=celaut.Ack;auth:client
+reputation_proof.pow=the digest of BLAKE2b with 32 bytes of the Signed.body that holds the ReputationProof; the work is the number of leading zero bits of the digest
+rpc.AssociateClient=in:1=celaut.Signed,2=celaut.Client;out:1=celaut.Ack;auth:client
 rpc.AssociateClient.doc=Binds a client_id to the identity of the caller, after IntroducePeer stored the caller as a peer. The caller sends a Signed Client. The node returns an Ack.
 rpc.GenerateClient=in:1=celaut.Client,2=celaut.Signed;out:1=celaut.Client,2=celaut.PoWRequired;auth:none
 rpc.GenerateClient.doc=Returns a new Client. The caller can send a Client with a proposed client_id. It can also send a Signed Client to bind the client to a peer. The node binds it only if it already knows that peer. If not, use AssociateClient later. If the node needs a proof of work, it returns a PoWRequired. Then the caller sends the Client again, with the same client_id, the challenge and a solution.
@@ -120,7 +128,7 @@ rpc.LocateShare=in:1=celaut.ShareLocationRequest,2=celaut.Client;out:1=celaut.Sh
 rpc.LocateShare.doc=Takes a ShareLocationRequest with the id of a network share. Returns a ShareLocation that tells if the node holds that share now. The node does not ask other nodes. Only a network share is reported, never a share from a parent to its children.
 rpc.ModifyDeposit=in:1=celaut.ModifyDepositInput,2=celaut.Client;out:1=celaut.Ack;auth:token+client
 rpc.ModifyDeposit.doc=Changes the balance of an instance. The service_token gives the instance. The parent of the instance pays or gets the difference. If the parent is a client, the request must also have that Client, for a positive and for a negative difference. The node returns an Ack.
-rpc.ModifyServiceSystemResources=in:1=celaut.ModifyServiceSystemResourcesInput,2=celaut.Client;out:1=celaut.InstanceState;auth:local-address,token+client
+rpc.ModifyServiceSystemResources=in:1=celaut.ModifyServiceSystemResourcesInput,2=celaut.Client;out:1=celaut.InstanceState;auth:token+client
 rpc.ModifyServiceSystemResources.doc=Changes the resources of an instance, and hibernates or wakes it (see ModifyServiceSystemResourcesInput). A local instance of the node can call it for itself: the node identifies it by its address. Anyone can call it for another instance with its service_token (and the Client of its parent, if the parent is a client). The node takes a fee from the balance of the instance that changes. It returns the InstanceState.
 rpc.Payable=in:1=celaut.Payment,2=celaut.Client;out:1=buffer.Empty;auth:client
 rpc.Payable.doc=Tells the node about a payment. The Payment gives the deposit token, the contract and the amount. The node examines the ledger. Then it adds the amount to the client that got that deposit token. The node accepts each deposit token one time.

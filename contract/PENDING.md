@@ -3,9 +3,11 @@
 This file records what is still to do for the redesign of `celaut.proto`. The proto is
 the reference for what is decided: its comments give each rule, and `contract/REASON.md`
 gives the reasons. The history of each decision is in git. The modules of `protos/` are
-generated from the proto (`bash/generate_protos.sh`). The code (Python, Rust TUI), the
-tests and `compat.json` do not follow the proto yet. Remove this file when the code
-follows the proto.
+generated from the proto (`bash/generate_protos.sh`), and the descriptor of the layer
+`celaut-gateway` is generated from it too (`contract/scripts/gateway.py`): both are
+current. The code (Python, Rust TUI), the tests and `compat.json` do not follow the proto
+yet. The items of part 3 are work in `src/`. Remove this file when the code follows the
+proto.
 
 ## 1. Decisions that are still open
 
@@ -238,11 +240,10 @@ code, not of the contract.
   the same id. A reader uses the bibliography as a source of descriptors, with what it
   already knows, and never refuses a message because of it. The bibliography is a part
   of the id of a service, so the id of each service changes when the packer adds it.
-- **Schemas.** The formal of `celaut-gateway` holds the lines of structure
-  (`schema.<name>=<num>:<cardinality>:<type>,...`, from `src/identity/protocol_schema.py`)
-  and the comment of each element (`.doc` keys), written by `contract/scripts/gateway.py`.
-  A schema of `descriptors/schemas/` names the `.proto` files as documents (REASON 1.8),
-  for a message that reaches a reader by another way.
+- **Schemas.** The code writes no `Service.schema` and no `Signed.Body.context`. They are
+  descriptors of `descriptors/schemas/` (REASON 1.8): the packer and each writer of a
+  signed message must write them. The layer `celaut-gateway` already holds the schema of
+  each message and the comment of each element.
 - **The configuration file.** The node always writes the ConfigurationFile to
   `/__config__` (`src/virtualizers/microvm/rootfs.py:41-44`). It must write it only when
   the service has the setting `policies/container_init/config-file`, at the path of its
@@ -363,17 +364,9 @@ code, not of the contract.
 - **A proof-of-work network keeps the `pow.*` keys that it does not know**, and does
   not enforce them (`src/manager/pow_networks.py`). It must refuse them, as the formal
   `networks/proof-of-work` says.
-- **Generate the modules of `protos/` again.** `protos/celaut_pb2.py`,
-  and `protos/celaut_pb2_grpc.py` come from an older version of
-  the new proto. They still have `TunnelRequest.slot`, `receipts` and `remaining_hops`,
-  `BalanceMovement.kind` as a text and `detail`, `Uri.expiry_unix_timestamp`,
-  `Service.Api.Slot.layers`, `Network.protocol_stack`, `Container.node_protocol_stack`
-  and a `Rate` with no `target`. Run `bash/generate_protos.sh` with `grpc_tools` (the
-  `venv` has it: `PATH=venv/bin:$PATH bash/generate_protos.sh`) after each change of
-  `contract/celaut.proto`. `protos/pack_pb2.py` is already generated from the new
-  `pack.proto`. The test `tests/test_pack_proto_sync.py` fails until `celaut_pb2.py` is
-  generated again. Check also `src/commands/tui/src/protos/celaut.rs` (it has
-  `node_protocol_stack` and the old messages).
+- **The Rust TUI** compiles `celaut.proto` in `src/commands/tui/build.rs`, and its code
+  (`src/commands/tui/src/`) still uses the old messages (for example `node_protocol_stack`).
+  Build it and follow the new generated types.
 - **`node_protocol_stack` is now `node_protocol`, with the type `Layer`** (`protos/pack.proto`
   has the new field 5). The code must change each use. The old name is in:
   `src/packers/zip_with_dockerfile.py:647` (writes it on `pack_pb2.Service`),
@@ -383,38 +376,47 @@ code, not of the contract.
   `transport_stack.gateway_protocol_stack()` returns objects of the old
   `celaut_pb2.Service.Api.Protocol`. It must return a tree of `Layer`
   (`Layer(protocol=Descriptor, above=[...])`). A rename alone does not work.
-- **The layer `celaut-gateway` is a file.** `contract/scripts/gateway.py` writes
-  `contract/descriptors/protocols/address/celaut-gateway.descriptor` from `celaut.proto`
-  and `contract/scripts/celaut-gateway.head` (rule 6.4 of `descriptors/REASON.md`).
-  `transport_stack.gateway_component()` reads the file. `src/identity/protocol_doc.py`
-  and `protos/celaut_doc.binpb` are removed. `formal_conflicts` compares the `.doc`
-  keys: two different comments of one element are a conflict. To do:
-  - Review the `rpc.*` lines of `celaut-gateway.head`. They come from `GATEWAY_RPCS`
-    of the old proto, changed for the new messages: the `Signed` answers
-    (`GetPeerInfo`, `ListPeers`, `GetReputationProofs`, `GetServiceEstimatedCost`,
-    `GetBalanceStatement`), `Ack` for `ModifyDeposit`, `IntroducePeer`,
-    `PushReputationProof` and `AssociateClient`, `celaut.Hash` in place of
-    `Metadata.HashTag.Hash` and no index 5 (`Metadata`) in `StartService`,
-    `GetServiceEstimatedCost` and `GetService`, `Service.Container` for
-    `GetResourceAvailability`, `InstanceState` for `GetMetrics` and
-    `ModifyServiceSystemResources`, `Amount` for `GetClientMetrics`, and for
-    `ServiceTunnel` `TunnelRequest` at index 1, `Uri` at index 3 and `Signed`
-    `TunnelCheckpoint` at index 2. Open: `GenerateClient` takes the `Signed` Client at
-    index 2; `AssociateClient` has the Client only in the `Signed` (auth `client`);
-    `ModifyServiceSystemResources` has `local-address,token+client`; `Payable` answers
-    `buffer.Empty`.
-  - Write in `celaut-gateway.head` what `celaut.proto` says that the layer gives, and
-    that it does not give yet: the canonical text of the environment variables
-    (`StartReceipt.envs_digest`), the canonical encoding of a movement
-    (`BalanceMovement.prev_hash`), the hashes of a `TunnelCheckpoint` and of a
-    `StartReceipt`, the hash of the proof of work of a `ReputationProof`, and the form
-    of the error that gives the descriptors of the formals that a node does not know
-    (`StartService`, `GetServiceEstimatedCost`).
-  - `protos/gateway_bee.py` (`GATEWAY_RPCS`) must give the same indices and the same
-    authentication as the `rpc.*` lines of the file. Add a test that compares them, or
-    make the server and the client read the file.
-  - `nodo protocol` and the other callers of `gateway_component` get the new tags, prose
-    and formal. Check what they print.
+- **The server and the client of the gateway follow the layer `celaut-gateway`.**
+  `transport_stack.gateway_component()` reads the file of the layer, and `protos/gateway_bee.py`
+  (`GATEWAY_RPCS`) gives the same lines as the file (`tests/test_gateway_rpcs_match_descriptor.py`).
+  The code in `src/gateway/` and `src/utils/bee_client.py` must send and read the messages
+  of the table:
+  - The answers `GetPeerInfo`, `ListPeers`, `GetReputationProofs`, `GetServiceEstimatedCost`,
+    `GetBalanceStatement` and the checkpoints of `ServiceTunnel` (index 2) are `Signed`.
+    The inputs of `IntroducePeer`, `PushReputationProof` and `AssociateClient` (index 1) are
+    `Signed`, and `GenerateClient` can send a `Signed` Client at index 2.
+  - `ModifyDeposit`, `IntroducePeer`, `PushReputationProof` and `AssociateClient` answer
+    `Ack`. `GetMetrics` and `ModifyServiceSystemResources` answer `InstanceState`.
+    `GetClientMetrics` answers `Amount`. `GetResourceAvailability` takes a
+    `Service.Container`.
+  - `celaut.Hash` replaces `Metadata.HashTag.Hash`, and there is no index 5 (`Metadata`) in
+    `StartService`, `GetServiceEstimatedCost` and `GetService`. `Metadata` does not exist
+    now: the code uses it in `src/gateway/`, `src/virtualizers/`, `src/database/`,
+    `src/manager/`, `src/commands/`, `src/core_services/` and `src/utils/filesystem_xattrs.py`.
+    The packer output (`PackOutput_indices`) has no index 2 now.
+  - `ServiceTunnel` takes a `TunnelRequest` at index 1 (it replaces `TokenMessage` and
+    `DescendantTunnel`) and a `Uri` at index 3.
+  - `Observe`, `Chat` and `GetChatThread` are not RPCs of the `Gateway`. They are in the
+    services `celaut.observe.Observe` (`Watch`) and `celaut.chat.Chat` (`Send`, `GetThread`),
+    with typed messages and no bee-rpc: `src/gateway/iterables/observe_iterable.py`,
+    `src/manager/chat.py`, `src/commands/chat.py`, `src/commands/observe.py` and
+    `tests/test_chat_conversations.py` (it reads `GATEWAY_RPCS["Chat"]`).
+  - The rules that the layer gives (keys of the formal of `celaut-gateway.descriptor`)
+    differ from the code today:
+    - `envs_digest`: the digest has the algorithm of the type of the `Hash`, and the text
+      is the one of `canonical_envs` (`src/identity/execution_receipt.py`), with a `Hash`
+      in place of a hex text.
+    - `event_chain`: `chain_link` (`src/identity/execution_receipt.py`) writes a hex text
+      and always uses BLAKE2b-256. The head is a `Hash` and the algorithm is its type.
+    - `movement.hash`: `movement_hash` (`src/database/ledger.py`) hashes a text of the
+      fields. It must hash "celaut-balance-movement:" and the canonical encoding of the
+      `BalanceMovement` with its `prev_hash` (`canonical_encoding`). `src/utils/canonical_proto.py`
+      and `docs/CANONICAL_ENCODING.md` must cover `BalanceMovement`.
+    - `reputation_proof.pow`: the work is the leading zero bits of BLAKE2b-256 of the
+      `Signed.body` (`src/reputation_system/offchain_proof.py` hashes "base|nonce").
+    - `error.unknown_formal`: a node that refuses a service or a network for an unknown
+      formal sends the status details `grpc-status-details-bin` with one `Any` of
+      `celaut.Descriptor` for each formal. The code sends none.
 - **The references follow the block `NAMES`.** Check that the code calculates the
   references as the block says, each with the algorithm of the type of its `Hash`:
   `account_ref` ("celaut-ledger-account:" and the client_id or the instance token),
@@ -440,23 +442,29 @@ code, not of the contract.
 
 ## 4. Known state of the branch
 
-- The modules of `protos/` are generated from an earlier version of the new proto, also
-  `chat_pb2`, `chat_pb2_grpc`, `observe_pb2` and `observe_pb2_grpc` of the extensions.
-  The contract changed after that (see "Generate the modules of `protos/` again" in
-  part 3). Only `pack_pb2` is current. `src/` still
-  builds the old messages (for example `celaut_pb2.Metadata`, which does not exist now).
-  The full suite has 261 failures, 57 errors of collection and 3303 skipped tests. Before
-  the generation it had 14 failures.
+- The modules of `protos/` are generated from the current proto (`celaut_pb2`,
+  `celaut_pb2_grpc`, `pack_pb2`, and the modules of the extensions). `src/` still builds
+  the old messages (for example `celaut_pb2.Metadata`, which does not exist now), so
+  most of the tests that import it are skipped or fail at the import. The full suite
+  (`python -m pytest tests --continue-on-collection-errors`) has 321 failures, 57 errors of
+  collection and 3236 skipped tests. Before the generation of `protos/` from the current
+  proto it had 271 failures: the 50 new ones are tests that use fields that the proto
+  removed (`RecursionGuard.remaining_hops`, `Peer.Uri`, `Metadata`, `Network.protocol_stack`).
+  Fourteen of the failures were there before the redesign.
 - The code uses `ChatMessage`, `ObserveEvent` and the other messages of the extensions
   from `celaut_pb2`. They are now in the modules of the extensions, in the packages
   `celaut.chat` and `celaut.observe`.
-- `tests/identity/test_formal_conflicts.py` is skipped: `transport_stack` imports
-  `celaut_pb2`, which is not current. `DeclarationTests` of
-  `tests/test_execution_receipts_wire.py` reads keys of the old formal of the gateway
-  (`receipt.*`, `ExecutionReceipt`) that the new layer does not have: remove them or
-  write them again for `StartReceipt` and `TunnelCheckpoint`.
-- Fourteen tests failed before the generation for reasons outside this work (install,
-  help, pricing, observe, update manifest, and others).
+- `tests/test_execution_receipts_wire.py` is skipped: the module needs
+  `celaut_pb2.ExecutionReceipt`, which does not exist now. Its class `DeclarationTests`
+  checks the new layer (the schema of `StartReceipt` and `TunnelCheckpoint`).
+- `tests/identity/test_transport_stack.py` (41 failures) builds a `Peer.Uri` of the old proto
+  and checks the old formal of the layer `celaut-gateway` (keys `peer.digest.*`, the schema of
+  `ObserveEvent`, the signed payloads, `auth.*`). Write it again for the file of the layer
+  when the code follows the proto. The same holds for the tests of the digest of a `Peer`
+  (`tests/test_peer_content_digest_covers_every_field.py`,
+  `tests/identity/test_node_identity.py`), which a `Signed` replaces.
+- The tests that failed before the generation, for reasons outside this work (install,
+  help, pricing, observe, update manifest, and others), are not listed here.
 
 ## 5. Implementation stages
 
