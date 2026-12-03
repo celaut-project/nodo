@@ -18,17 +18,13 @@ PROTO_DIR="${ROOT_DIR}/protos"
 # second, independent buffer_pb2.py here would make Python's protobuf descriptor pool
 # reject one of the two with "duplicate file name buffer.proto" as soon as both
 # got imported into the same process.
-# protos/celaut_doc.binpb is celaut.proto's descriptor with its comments
-# (--include_source_info). The gencode drops the comments, and the node has no protoc at
-# run time. The prose of the celaut-gateway protocol layer is built from these comments
-# (src/identity/protocol_doc.py), so the comments are the only copy of that text.
+# After the generation, contract/scripts/gateway.py writes the descriptor of the layer
+# celaut-gateway from celaut.proto and its comments. The node reads that file.
 if python3 -c "import grpc_tools.protoc" >/dev/null 2>&1; then
   python3 -m grpc_tools.protoc \
     -I"${CONTRACT_DIR}" \
     --python_out="${PROTO_DIR}" \
     --grpc_python_out="${PROTO_DIR}" \
-    --include_source_info \
-    --descriptor_set_out="${PROTO_DIR}/celaut_doc.binpb" \
     "${CONTRACT_DIR}/celaut.proto" \
     --experimental_allow_proto3_optional
 
@@ -59,8 +55,6 @@ else
   protoc \
     -I"${CONTRACT_DIR}" \
     --python_out="${PROTO_DIR}" \
-    --include_source_info \
-    --descriptor_set_out="${PROTO_DIR}/celaut_doc.binpb" \
     "${CONTRACT_DIR}/celaut.proto" \
     --experimental_allow_proto3_optional
 
@@ -88,6 +82,14 @@ fi
 # Import the buffer_pb2 of bee-rpc, not a local one (see the comment at the top).
 sed -i 's/^import buffer_pb2 as buffer__pb2$/from bee_rpc import buffer_pb2 as buffer__pb2/' \
   "${PROTO_DIR}/celaut_pb2.py" "${PROTO_DIR}/celaut_pb2_grpc.py"
+
+# The descriptor of the layer celaut-gateway. It compiles celaut.proto with
+# grpc_tools.protoc, so it needs grpcio-tools.
+if python3 -c "import grpc_tools.protoc" >/dev/null 2>&1; then
+  (cd "${ROOT_DIR}" && python3 -m contract.scripts.gateway)
+else
+  echo "Warning: grpcio-tools is not installed: contract/scripts/gateway.py did not run." >&2
+fi
 
 # The node's protobuf runtime is pinned to 4.23.3 by bee-rpc, so the gencode has to
 # stay in the 4.x line. A protoc from the 5.x line onwards emits a

@@ -28,9 +28,8 @@ field. Each entry is declared the way every replaceable component in celaut is:
     (``node_identity.component_formal``). This is what decides a comparison, so any
     difference that would stop two nodes from talking -- a different OID, a different
     signed payload, a field number with another type, an RPC that carries other
-    messages -- shows up here. Complete, not a pointer: the celaut-gateway and bee-rpc
-    layers carry their whole message schema (``protocol_schema``), and every signed
-    payload is written out with its prefix.
+    messages -- shows up here. Complete, not a pointer: the celaut-gateway layer carries
+    the whole schema of celaut.proto with the comment of each element.
 
 ``prose``
     The same thing written out for a reader, in ASD-STE100 Simplified Technical
@@ -43,11 +42,10 @@ field. Each entry is declared the way every replaceable component in celaut is:
     be read, not to be diffed, and only where the operator decides it is worth the
     bytes (``communication.SHARE_PROSE_ON_*``). ``nodo protocol`` prints it always.
 
-Whatever can be derived from the code is: the RPC tables from
-``protos.gateway_bee.GATEWAY_RPCS`` (which the server and the client also read), the
-message schema from the compiled descriptors, the TLS constants from ``tls_identity``,
-the signed payloads from the functions that build them. Changing any of those changes
-what this node announces without anyone remembering to.
+The celaut-gateway layer is a file of ``contract/descriptors/``, which
+``contract/scripts/gateway.py`` writes from ``celaut.proto``: the node reads it as it is.
+The other layers are still built here, from the TLS constants of ``tls_identity`` and
+from other constants (``contract/PENDING.md``).
 
 Comparison is positional (:func:`compatible_layer_stacks`): layer ``i`` against layer
 ``i``. There are no version numbers: two layers are compatible or they are not
@@ -58,7 +56,7 @@ ignores a field it does not know, and a node does not call an RPC it does not kn
 What both sides declare must agree. There is no fallback for a node that declares
 something else, or nothing: it does not speak this protocol, and it is not spoken to.
 """
-import hashlib
+import os
 from typing import Dict, Final, Iterable, List, Optional, Tuple
 
 from bee_rpc import buffer_pb2
@@ -66,23 +64,14 @@ from bee_rpc.client import MAX_BLOCK_NESTING
 from bee_rpc.utils import Enviroment
 
 from protos import celaut_pb2
-from protos.gateway_bee import AUTH_KINDS, GATEWAY_RPCS
 from src.identity.node_identity import (
     ComponentFormalError,
-    attestation_payload,
-    canonical_peer_payload,
-    client_binding_payload,
     component_formal,
     parse_component_formal,
     same_component,
-    offer_payload,
-    receipt_payload,
-    reputation_proof_payload,
-    chat_entry_payload,
-    statement_payload,
 )
-from src.identity import protocol_doc
 from src.identity.protocol_schema import schema_pairs
+from src.utils import descriptor_file as df
 from src.utils.config import ConfigManager
 from src.identity.tls_identity import (
     HOST_KEY_EXTENSION_OID,
@@ -355,369 +344,19 @@ def bee_rpc_component() -> Layer:
 # Layer 5: celaut-gateway
 # ---------------------------------------------------------------------------------
 
-def _type_name(message_type) -> str:
-    return "bytes" if message_type is bytes else message_type.DESCRIPTOR.full_name
-
-
-def _indices(table: Dict[int, type]) -> str:
-    return ",".join(f"{i}={_type_name(t)}" for i, t in sorted(table.items()))
-
-
-def _rpc_pairs() -> Dict[str, str]:
-    """``rpc.<Method>`` -> its request and response indices and how it authenticates.
-
-    From ``GATEWAY_RPCS``, which is what the server and the client read too. Every RPC
-    the compiled service has must be in it, and nothing else may be: a method declared
-    without its messages, or messages declared for a method nobody serves, is a
-    declaration that cannot be implemented from.
-    """
-    served = {m.name for m in celaut_pb2.DESCRIPTOR.services_by_name[GATEWAY_SERVICE_NAME].methods}
-    if served != set(GATEWAY_RPCS):
-        raise RuntimeError(
-            "protos.gateway_bee.GATEWAY_RPCS does not list the RPCs Gateway serves: "
-            f"missing {sorted(served - set(GATEWAY_RPCS))}, "
-            f"extra {sorted(set(GATEWAY_RPCS) - served)}."
-        )
-    return {
-        f"rpc.{name}": f"in:{_indices(rpc.input)};out:{_indices(rpc.output)};auth:{rpc.auth}"
-        for name, rpc in GATEWAY_RPCS.items()
-    }
-
-
-def _service_hash_types() -> str:
-    """Every hash type this node's code understands for a service id, sorted.
-
-    Not the one ``hashing.HASH`` selects: that is the operator's choice of which digest
-    the registry keys services by (docs/CONFIG.md), so two nodes on the same code could
-    differ on it, and nothing each node chooses for itself belongs in ``formal``. It is
-    not something a caller has to agree on either -- a service id travels as
-    ``Metadata.HashTag.Hash`` entries that each name their type, and the receiver picks
-    the one it keys by. What both sides must share is the set of types either may send
-    or read, which the code defines (``hashing.HASH_SPECS``).
-    """
-    from src.utils.hashing import HASH_SPECS
-    return ",".join(sorted(hash_id.hex() for hash_id in HASH_SPECS))
-
-
-def _indices_prose(table: Dict[int, type]) -> str:
-    return ", ".join(f"index {i} {_type_name(t)}" for i, t in sorted(table.items())) or "nothing"
-
-
-def _method_prose(name: str) -> str:
-    """One RPC for the prose: its indices and auth kind from ``GATEWAY_RPCS``, then the
-    description from its comment in ``celaut.proto`` (``protocol_doc``)."""
-    rpc = GATEWAY_RPCS[name]
-    description = protocol_doc.method_prose(GATEWAY_SERVICE_NAME, name) or ""
-    return (
-        f"{name}. Request: {_indices_prose(rpc.input)}. "
-        f"Response: {_indices_prose(rpc.output)}. Authentication: {rpc.auth}. "
-        f"{description}"
-    ).rstrip()
+GATEWAY_DESCRIPTOR_PATH: Final[str] = os.path.join(
+    df.ROOT, "protocols", "address", GATEWAY_LAYER_TAG + df.SUFFIX
+)
 
 
 def gateway_component() -> Layer:
-    """``celaut-gateway``: the methods, their messages and every agreed format."""
-    peer_id, ts, digest, client_id = (
-        "<public_key_hex>", "<ts>", "<content_digest>", "<client_id>"
-    )
-    pairs = {
-        "service": celaut_pb2.DESCRIPTOR.services_by_name[GATEWAY_SERVICE_NAME].full_name,
-        "auth.kinds": ",".join(AUTH_KINDS),
-        "auth.client": "Client at index 2 beside the payload at 1, any order; "
-                       "a local instance of the node needs none",
-        "auth.token+client": "instance token in the payload at 1; Client at index 2, "
-                             "needed only when the parent of the instance is a client, "
-                             "and then it must be that parent",
-        "client_id": "32 lowercase hex characters",
-        "amount": "Amount.n: signed decimal integer string, in the MU of the receiving "
-                  "node",
-        "amount.negative": "ModifyDepositInput.difference: a withdrawal from the instance",
-        "keyvalue": "producer: sorted by key (UTF-8 bytes), one entry per key, no empty "
-                    "key; reader: last entry wins",
-        "hash.type": "the algorithm's digest of the empty input",
-        "service_id": "Metadata.HashTag.Hash entries, each with its hash.type; the "
-                      "receiver reads the one type it keys its registry by",
-        "service_id.hash_types": _service_hash_types(),
-        "peer.ts": "unix seconds; accepted only if greater than the last accepted ts "
-                   "for that public key",
-        "peer.uri.expiry": "unix seconds; 0 means no estimate",
-        "peer.signature": "Peer.signature_scheme over UTF-8 of payload, lowercase hex",
-        "peer.signature.payload": canonical_peer_payload(peer_id, ts, digest),
-        "peer.digest": "blake2b-256 hex of UTF-8 of "
-                       "scheme|uris|contracts|rates|limits|resources|devices|"
-                       "activity_window",
-        "peer.digest.uris": "'/'.join(sorted(uri))",
-        "peer.digest.uri": "ip~port~expiry~protocol(transport)~';'.join(sorted(protocol(stack)))",
-        "peer.digest.protocol": "hex(formal)~','.join(sorted(tags))~prose",
-        "peer.digest.contracts": "'/'.join(sorted(contract_message~mu_per_unit.n))",
-        "peer.digest.limits": "';'.join(key=value by key)",
-        "peer.digest.devices": "'/'.join(sorted(protocol(architecture)~at_init~at_most~"
-                               "','.join(sorted(attach numbers))))",
-        "peer.digest.activity_window": "'-' when absent, else 'w:'+on_close number+':'+"
-                                       "','.join(sorted(start_minute-end_minute))",
-        "peer.digest.contract_message": "hex(ledger.formal)~','.join(sorted(ledger.tags))"
-                                        "~ledger.prose~hex(protocol.formal)"
-                                        "~','.join(sorted(protocol.tags))~protocol.prose"
-                                        "~';'.join(key=hex(value) by key)",
-        "peer.digest.rates": "';'.join(key=amount.n by key)",
-        "peer.digest.scheme": "';'.join(sorted(protocol(component)))",
-        "peer.digest.resources": "'/'.join(sorted(protocol(architecture)~sysresources or '-'))",
-        "peer.digest.sysresources": "','.join(name=value or name= for blkio_weight,"
-                                    "cpu_period,cpu_quota,mem_limit,disk_space)"
-                                    "~';'.join(sorted(key=value or key=))",
-        "statement.signature": "Peer.signature_scheme over UTF-8 of payload, lowercase hex",
-        "statement.signature.payload": statement_payload(peer_id, "<statement_digest>"),
-        "statement.digest": "blake2b-256 hex of UTF-8 of ts|relayed|account_ref|"
-                            "hex(service_id)|hex(instance_ref)|from_seq|to_seq|movements|"
-                            "hex(balance.n)|head_seq|head_hash|oldest_seq|retention_days",
-        "statement.digest.movements": "'/'.join(hash of each movement in seq order)",
-        "statement.digest.service_id": "hex(service_id); empty when service_id is empty",
-        "statement.digest.instance_ref": "hex(instance_ref); empty when instance_ref is "
-                                         "empty",
-        "statement.digest.relayed": "1 when relayed is true, else 0",
-        "statement.movement.hash": "blake2b-256 hex of UTF-8 of "
-                                   "celaut-balance-movement:prev_hash|seq~ts~hex(amount.n)~"
-                                   "hex(balance_after.n)~hex(kind)~instance_ref~hex(detail)",
-        "statement.genesis": "blake2b-256 hex of UTF-8 of celaut-balance-genesis:account_ref",
-        "statement.account_ref": "blake2b-256 hex of UTF-8 of celaut-ledger-account:"
-                                 "client_id or instance token",
-        "statement.instance_ref": "blake2b-256 hex of UTF-8 of celaut-ledger-instance:token",
-        "statement.digest.hex": "lowercase hex of UTF-8; empty for an empty text",
-        "chat.entry.signature": "Peer.signature_scheme over UTF-8 of payload, lowercase hex",
-        "chat.entry.signature.payload": chat_entry_payload(peer_id, "<entry_hash>"),
-        "chat.entry.hash": "blake2b-256 hex of UTF-8 of celaut-chat-entry:client_ref|sequence|"
-                           "conversation_id|ts|from_operator|hex(body)|service|prev_hash",
-        "chat.entry.from_operator": "1 when from_operator is true, else 0",
-        "chat.entry.service": "'/'.join(hex(hash.type)~hex(hash.value) of each hash)~"
-                              "'/'.join(hex(tag) of each tag); empty when there is no service",
-        "chat.entry.client_ref": "blake2b-256 hex of UTF-8 of celaut-chat-client:client_id",
-        "chat.entry.genesis": "blake2b-256 hex of UTF-8 of "
-                              "celaut-chat-genesis:client_ref#conversation_id, the prev_hash "
-                              "of the first entry of a conversation",
-        "offer.signature": "Peer.signature_scheme over UTF-8 of payload, lowercase hex",
-        "offer.signature.payload": offer_payload(peer_id, "<offer_digest>"),
-        "offer.digest": "blake2b-256 hex of UTF-8 of hex(cost.n)|"
-                        "hex(init_maintenance_cost.n)|hex(max_maintenance_cost.n)|"
-                        "maintenance_seconds_loop|launch_scarcity|price_bounded|"
-                        "price_volatility|volatility_period_seconds|valid_until|"
-                        "closes_at|on_close",
-        "offer.digest.hex": "lowercase hex of UTF-8; numbers decimal; price_bounded 1 or 0; "
-                            "on_close the number of the enum",
-        "offer.digest.price_volatility": "the 4 bytes of the float, big-endian, in "
-                                         "lowercase hex",
-        "offer.digest.launch_scarcity": "'key=value' for each key, sorted by key, joined "
-                                        "by ';'; empty when there is none",
-        "receipt.signature": "Peer.signature_scheme over UTF-8 of payload, lowercase hex",
-        "receipt.signature.payload": receipt_payload(peer_id, "<receipt_digest>"),
-        "receipt.digest": "blake2b-256 hex of UTF-8 of hex(kind)|peer_id|scheme|ts|"
-                          "execution_name|hex(service_id.type)~hex(service_id.value)|"
-                          "envs_digest|hex(initial_mu.n)|cpu_period|cpu_quota|mem_limit|"
-                          "disk_space|kernel|hex(devices)|hex(plane)|session|hex(slot)|seq|"
-                          "in_events|in_bytes|in_head|out_events|out_bytes|out_head|"
-                          "hex(mu_charged.n)|hex(coverage)|hex(capture_mode)|"
-                          "hex(degraded_reason)",
-        "receipt.digest.hex": "lowercase hex of UTF-8; empty for an empty text; numbers "
-                              "decimal; an unused field empty or 0",
-        "receipt.digest.devices": "the chips sorted, each in lowercase hex of UTF-8, "
-                                  "joined by '/'; empty when there is none",
-        "receipt.digest.scheme": "blake2b-256 hex of UTF-8 of peer.digest.scheme of "
-                                 "signature_scheme",
-        "receipt.execution_name": "blake2b-256 hex of UTF-8(instance token) || the 32 raw "
-                                  "bytes of the public key",
-        "receipt.execution_name.ref": "in a DescendantTunnel stream: blake2b-256 hex of "
-                                      "UTF-8(celaut-execution-ref:instance_ref) || the 32 "
-                                      "raw bytes of the public key",
-        "receipt.envs_digest": "blake2b-256 hex of envs_salt || UTF-8 of '/'.join(origin~"
-                               "hex(name)~hex(value) sorted by UTF-8 of name); origin "
-                               "client or node; envs_salt exactly 16 bytes",
-        "receipt.chain": "blake2b-256 hex of UTF-8 of prev|seq|direction|length|"
-                         "blake2b-256 hex of payload; seq from 1; direction in or out; "
-                         "genesis 64 zeros; a tunnel records only the messages that "
-                         "its meter accepted",
-        "receipt.kinds": "start,checkpoint,close",
-        "receipt.coverage": "client-tunnel,instance-tap,counters-only",
-        "receipt.tunnel": "TokenMessage.receipts: ExecutionReceipt at index 2; a close "
-                          "when the stream stops normally",
-        "receipt.ledger": "detail.execution_name on start and tunnel movements; "
-                          "detail.session on tunnel movements of a receipt stream",
-        "reputation_proof.signature": "Peer.signature_scheme over UTF-8 of payload, "
-                                      "lowercase hex",
-        "reputation_proof.signature.payload": reputation_proof_payload(
-            peer_id, "<proof_digest>"),
-        "reputation_proof.digest": "blake2b-256 hex of UTF-8 of base|pow_nonce, where base "
-                                   "is the blake2b-256 hex of UTF-8 of publisher|scheme|"
-                                   "ts|'/'.join(opinion)|'/'.join(sorted(contract_message "
-                                   "of each ledger_proofs))",
-        "reputation_proof.digest.opinion": "hex(type)~hex(object)~amount~1 or 0~"
-                                           "hex(content)~evidence digest or empty",
-        "reputation_proof.digest.scheme": "peer.digest.scheme of signature_scheme",
-        "reputation_proof.ts": "unix seconds; accepted only if greater than the last "
-                               "accepted ts for that publisher",
-        "reputation_proof.amount": "the score of the publisher for the object, as the "
-                                   "absolute value; 0 for a fault report",
-        "reputation_proof.fault_content": "UTF-8 JSON with the keys reason, account_ref "
-                                          "and seq",
-        "fault_evidence.digest": "blake2b-256 hex of UTF-8 of reason|accused|"
-                                 "statement digest of each statement|receipt digest of "
-                                 "each receipt",
-        "fault_evidence.reasons": "statement_inconsistent,killed_with_mu,"
-                                  "statement_contradicts_receipt,maintenance_overcharged,"
-                                  "instance_hibernated_unannounced,"
-                                  "instance_stopped_unannounced",
-        "statement.start.quote": "detail.quote of movement 1 of kind start: "
-                                 "init_maintenance_cost,max_maintenance_cost,"
-                                 "maintenance_seconds_loop,price_bounded,price_volatility,"
-                                 "volatility_period_seconds,on_close,closes_at and base "
-                                 "(mem_limit,disk_space,cpu_period,cpu_quota)",
-        "client_binding.payload": client_binding_payload(peer_id, client_id),
-        "client_binding.signature": "Peer.signature_scheme, lowercase hex",
-        "ledger_attestation.payload": attestation_payload(peer_id),
-        "ledger_attestation.signature": "the scheme of the proof's ledger; "
-                                        "xattrs owner_public_key, owner_signature",
-        "pow.solution": f"blake2b-{hashlib.blake2b().digest_size * 8} hex of "
-                        "UTF-8(challenge)||UTF-8(solution) ends with difficulty '0'",
-        "pow.challenge": "opaque; the caller sends it back unchanged",
-        "pow.retry": "same client_id",
-        "introduce_peer.refused": "REFUSED",
-        "recursion_guard.token": "opaque; the caller sends it again on a delegation",
-        "tunnel.slot": "decimal internal port",
-        "tunnel.end": "end of the caller's stream half-closes the service connection",
-    }
-    pairs.update(_rpc_pairs())
-    pairs.update(schema_pairs(celaut_pb2.DESCRIPTOR))
-    formal = component_formal(pairs)
+    """``celaut-gateway``: the file of ``contract/descriptors/``, as it is.
 
-    methods = "\n".join(_method_prose(name) for name in sorted(GATEWAY_RPCS))
-    prose = (
-        "This layer is the celaut gateway. The service is celaut.Gateway. The formal "
-        "field gives the schema of all messages. It also gives, for each method, the "
-        "type of each index in the two directions.\n"
-        "\n"
-        "AUTHENTICATION. Most methods need a Client. The caller sends the payload at "
-        "index 1 and the Client at index 2, in any sequence. To get a client_id, call "
-        "GenerateClient. A local instance of the node does not need a Client. Some "
-        "methods use a token in the payload. StopService and ModifyDeposit use a token "
-        "and also a Client at index 2. If the parent of the instance is a client, the "
-        "Client is necessary, and it must be that parent. If the parent is an instance "
-        "or a node, the token is enough. ModifyServiceSystemResources works the same "
-        "way when the payload has a service_token. If it has none, the method uses "
-        "the address of the caller, which must be a local instance. The formal field "
-        "gives the kind for each method.\n"
-        "\n"
-        "FORMATS. A client_id is 32 lowercase hexadecimal characters. An Amount is a "
-        "decimal integer with an optional minus sign, in the monetary unit of the node "
-        "that receives it. A negative difference in ModifyDepositInput removes balance "
-        "from the instance. A list "
-        "of key-value entries is sorted by key, with one entry for each key. If a "
-        "key occurs two times, the last entry is correct. The type of a hash "
-        "algorithm is the digest of an empty input with that algorithm. The formal "
-        "field gives the hash types that a node can use to identify a service. Each "
-        "node selects one of them for its registry. Send a hash of each type that "
-        "you have, each with its type.\n"
-        "\n"
-        "PEER SIGNATURE. The node signs its Peer with the scheme of "
-        "Peer.signature_scheme. The signed text is the public key, the ts and a "
-        "content digest, with a vertical bar between them. The content digest is a "
-        "BLAKE2b-256 hash of a text that the formal field specifies. This text "
-        "contains all the fields of the Peer, in a sorted sequence. The ts is in unix "
-        "seconds. Accept a Peer only if its ts is more than the last ts that you "
-        "accepted for the same public key.\n"
-        "\n"
-        "STATEMENT SIGNATURE. The node signs each BalanceStatement with the key and "
-        "the scheme of its Peer. The signed text is \"" + statement_payload(
-            "<public_key>", "<statement_digest>") + "\". The statement digest is a "
-        "BLAKE2b-256 hash of a text that the formal field specifies. This text contains "
-        "the account, the range, the head of the account and the hash of each movement "
-        "of the statement. The hash of a movement contains the hash of the movement "
-        "before it, so the head commits to all of them. A node that signed a statement "
-        "cannot show other movements for the same seq later. A statement names no "
-        "credential: the account and the instances are hashes of their tokens. A "
-        "statement with no valid signature is not valid. A node that gives the "
-        "statement of a descendant that another node wrote sets relayed and signs it "
-        "with its own key.\n"
-        "\n"
-        "OFFER SIGNATURE. A node that sets EstimatedCost.valid_until signs the offer with "
-        "the key and the scheme of its Peer. The signed text is \"" + offer_payload(
-            "<public_key>", "<offer_digest>") + "\". The offer digest is a BLAKE2b-256 "
-        "hash of a text that the formal field specifies. This text contains every field "
-        "of the offer but the signature. A node that signed an offer keeps its price "
-        "until valid_until for a start that carries the offer in Configuration.offer. A "
-        "caller that gets a valid_until with no valid signature reads it as 0.\n"
-        "\n"
-        "EXECUTION RECEIPTS. A receipt is a statement that the node signs about one "
-        "execution that it runs. The answer of StartService contains a start receipt. "
-        "A ServiceTunnel caller that sets TokenMessage.receipts gets checkpoints at "
-        "index 2. An Observe caller that sets include_receipts gets them as events of "
-        "kind receipt. The last checkpoint of a stream has the kind close. The node "
-        "signs each receipt with the key and the scheme of its Peer. The signed text "
-        "is \"" + receipt_payload("<public_key>", "<receipt_digest>") + "\". The "
-        "receipt digest is a BLAKE2b-256 hash of a text that the formal field "
-        "specifies. This text contains all the fields of the receipt, but not "
-        "envs_salt and not the signature. A receipt names its execution by a hash of "
-        "the instance token and the public key, or, in a DescendantTunnel stream, of "
-        "the instance_ref and the public key. It never contains the token. The "
-        "envs digest is a hash of a random salt and of the environment variables of "
-        "the service, so the holder can show the receipt and keep the values secret. "
-        "Each stream has two hash chains: one for the events into the instance, and "
-        "one for the events out of it. Each event adds its seq, its direction, its "
-        "length and the hash of its bytes to the chain. A client that keeps the "
-        "messages can calculate the same chains. A tunnel chain has only the messages "
-        "that the meter of the tunnel accepted. A caller that cancels a stream gets no "
-        "close, so a missing close is not by itself proof of a fault. The start and "
-        "tunnel movements of the balance statement name the same execution. Two valid "
-        "receipts for the same execution, stream and seq, with a different content, "
-        "prove that the node "
-        "lied. A receipt is evidence against the node only: it is never evidence for "
-        "it. A receipt with no valid signature is not valid.\n"
-        "\n"
-        "REPUTATION PROOFS. GetReputationProofs gives the ReputationProof of the node "
-        "and the proofs of other nodes that it holds. A proof holds the opinions of its "
-        "publisher about other nodes, as a reputation proof on a ledger. The publisher "
-        "signs it with the key and the scheme of its Peer. The signed text is \"" +
-        reputation_proof_payload("<public_key>", "<proof_digest>") + "\". The proof "
-        "digest is a BLAKE2b-256 hash of a text that the formal field specifies. A node "
-        "relays a proof as its publisher signed it, and keeps only the newest proof of "
-        "each publisher. A proof costs nothing to make, so a receiver gives a publisher "
-        "only the weight that its own experience of that publisher gives. "
-        "PushReputationProof gives a node one proof in place of the node taking it. The "
-        "node checks it as it checks a proof that it takes, and it answers with a "
-        "ReputationProofAck. A node limits the bytes of an answer, and the calls and "
-        "bytes of each client, for both RPCs: a refused call says so in its error.\n"
-        "\n"
-        "FAULT EVIDENCE. A fault report in a proof can hold a FaultEvidence: balance "
-        "statements and execution receipts that the accused node signed. A receiver "
-        "checks the evidence with the public key of the accused node only, and does "
-        "not need to trust the publisher. For statement_inconsistent, one statement "
-        "whose chain does not hold, or two statements of one account with two hashes "
-        "for one seq or with a head that went back. For killed_with_mu, a stop row "
-        "with MU left after a refund with lost father_gone. For "
-        "statement_contradicts_receipt, statements and receipts of one execution that "
-        "do not agree. For maintenance_overcharged and the closing faults, the page "
-        "with movement 1 of the account and a page with the charges: the node writes "
-        "its quote for an instance in detail.quote of its start movement, so the "
-        "statement signs it. The charges are judged after the first movement of their "
-        "page.\n"
-        "\n"
-        "OTHER SIGNATURES. To bind a client_id to its identity, a peer signs the "
-        "text \"" + client_binding_payload("<peer_id>", "<client_id>") + "\". The wallet "
-        "of a reputation proof signs the text \"" + attestation_payload("<peer_id>") +
-        "\". The prefixes keep a signature for one use from a different use.\n"
-        "\n"
-        "PROOF OF WORK. GenerateClient can return a PoWRequired. Find a solution text. "
-        "Calculate the BLAKE2b hash, with a 64-byte digest, of the challenge followed "
-        "by the solution, both in UTF-8. The hexadecimal digest must end with a number "
-        "of zeros equal to the difficulty. Send the challenge again without a change.\n"
-        "\n"
-        "METHODS. Each method gives the type of each index in the request and in the "
-        "response, and its kind of authentication.\n" + methods + "\n"
-        "\n"
-        "MESSAGES. Each message gives its full name and what it is. Then each field "
-        "gives its number, its name, its cardinality, its type and what it is. The "
-        "formal field identifies a field only by its number. The names are only for "
-        "a reader.\n"
-        "\n" + protocol_doc.messages_prose()
-    )
-    return ("celaut-gateway",), prose, formal
+    ``contract/scripts/gateway.py`` writes the file from ``celaut.proto`` and
+    ``contract/scripts/celaut-gateway.head``. The node reads it and does not build it.
+    """
+    d = df.read(GATEWAY_DESCRIPTOR_PATH)
+    return tuple(d.tags), d.prose, d.formal
 
 
 # ---------------------------------------------------------------------------------
@@ -939,6 +578,9 @@ def formal_conflicts(ours: bytes, theirs: bytes) -> Dict[str, Dict[str, Optional
 
     - A ``schema.<message>`` key that both sides declare must agree on each field
       number that both sides declare (the same cardinality and the same type).
+    - A ``.doc`` key (``schema.<message>.doc``, ``schema.<message>.<number>.doc``,
+      ``rpc.<Method>.doc``) that both sides declare must be equal: the comment is the
+      meaning of the element.
     - An ``rpc.<Method>`` key that both sides declare must be equal: the bee-rpc
       indices and the auth kind are what both ends of the call read.
     - A ``schema.*`` or ``rpc.*`` key that only one side declares is not a conflict.
@@ -955,7 +597,8 @@ def formal_conflicts(ours: bytes, theirs: bytes) -> Dict[str, Dict[str, Optional
         if key.startswith(_EXTENSIBLE_KEY_PREFIXES):
             if key not in a or key not in b:
                 continue
-            if key.startswith("schema.") and _schemas_agree(a[key], b[key]):
+            if (key.startswith("schema.") and not key.endswith(".doc")
+                    and _schemas_agree(a[key], b[key])):
                 continue
         conflicts[key] = {"ours": a.get(key), "theirs": b.get(key)}
     return conflicts

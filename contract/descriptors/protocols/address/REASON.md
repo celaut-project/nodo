@@ -19,6 +19,7 @@ formal, announced with the old one while the old one has users.
 
 ## Notes
 
-The gateway layer of a node (`celaut-gateway`) is a wire schema (REASON 2.5): each rule
-that two nodes must agree on is a formal of its own. It is the first item of part 2 of
-`../../INDEX.md`.
+The gateway layer of a node (`celaut-gateway`) is a wire schema (REASON 2.5). A script
+writes its file from `celaut.proto` (rule 6.4 of `../../REASON.md`): its formal holds the
+schema of each message and the comment of each element, the bee-rpc indices and the
+authentication of each RPC.

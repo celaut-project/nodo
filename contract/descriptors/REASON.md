@@ -383,6 +383,18 @@ builds for a set of formals holds each descriptor one time, in the order of the 
 of the formals, and is closed. The code of nodo does not hold the bytes of a descriptor: it reads the file (the
 contract is the reference, and the code follows it).
 
+**Rule 6.4. The files that a script writes.** A person writes each descriptor file,
+except two. A script in `contract/scripts/` writes each of these two, and a test checks
+that the file holds what the script writes:
+
+- `documents/stone.descriptor`: `contract/scripts/stone.py` (`tests/test_stone.py`).
+- `protocols/address/celaut-gateway.descriptor`: `contract/scripts/gateway.py`, from
+  `celaut.proto` and `contract/scripts/celaut-gateway.head`
+  (`tests/test_gateway_descriptor.py`).
+
+Do not edit these two files. Change the sources and run the script from the root of the
+repository (`python -m contract.scripts.stone`, `python -m contract.scripts.gateway`).
+
 ## 7. The process
 
 Do these steps for each new descriptor:

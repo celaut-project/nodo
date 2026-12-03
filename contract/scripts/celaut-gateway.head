@@ -1,0 +1,43 @@
+tags: celaut-gateway
+
+This layer is the celaut gateway: the service celaut.Gateway of the file celaut.proto. The grpc layer and the bee-rpc layer carry it. The formal gives all of celaut.proto: the schema of each message, what each message, field and RPC means, and, for each RPC, the type at each bee-rpc index and the kind of authentication.
+
+THE KEYS OF THE FORMAL.
+- schema.<message>: the fields of the message, sorted by number, separated by commas. Each field is number:cardinality:type. The cardinality is singular (no presence), optional (with presence), repeated, map, or oneof.<number> for a member of a oneof, where the number is the lowest field number of the oneof. The type is a scalar type of protobuf, the full name of a message, or map<key,value>. A message with no fields has an empty value. The names of the fields are not in it, because they do not travel on the wire.
+- schema.<message>.doc: what the message is.
+- schema.<message>.<number>.doc: what the field with that number is.
+- service and service.doc: the gRPC service, and what it is.
+- rpc.<method>: in:<index>=<type>,...;out:<index>=<type>,...;auth:<kind>. The type at index 0 is bytes: raw bytes, never a message. celaut.Signed is a signed message: its Body.context gives the type of its content. The kinds of authentication are in service.doc.
+- rpc.<method>.doc: what the method does.
+- service_id.hash_types: the types of hash that a node can send or read for the id of a service, sorted. Each node selects one of them for its registry. A caller sends a hash of each type that it has.
+
+A .doc value is the comment of the element in celaut.proto, in one line. A node compares two layers by these rules: a schema.* key or an rpc.* key that only one side has is not a conflict. When both sides have it, a schema.<message> key must agree on each field number that both declare, and each other key must be equal. Each key that is not schema.* or rpc.* must be equal on the two sides.
+
+THE RULES OF THE MESSAGES. These comments of celaut.proto belong to no one message. A field can name one of them, for example "see Names".
+
+=== formal
+class=layer
+name=celaut-gateway
+rpc.AssociateClient=in:1=celaut.Signed;out:1=celaut.Ack;auth:client
+rpc.GenerateClient=in:1=celaut.Client,2=celaut.Signed;out:1=celaut.Client,2=celaut.PoWRequired;auth:none
+rpc.GenerateDepositToken=in:1=celaut.Client;out:1=celaut.TokenMessage;auth:client
+rpc.GetBalanceStatement=in:1=celaut.BalanceStatementRequest,2=celaut.Client;out:1=celaut.Signed;auth:client
+rpc.GetClientMetrics=in:1=celaut.Client;out:1=celaut.Amount;auth:client
+rpc.GetMetrics=in:1=celaut.TokenMessage;out:1=celaut.InstanceState;auth:token
+rpc.GetPeerInfo=in:1=celaut.Client;out:1=celaut.Signed;auth:client
+rpc.GetReputationProofs=in:1=celaut.Client;out:1=celaut.Signed;auth:client
+rpc.GetResourceAvailability=in:1=celaut.Service.Container,2=celaut.Client;out:1=celaut.ResourceAvailability;auth:client
+rpc.GetService=in:1=celaut.Hash,2=celaut.Client;out:4=celaut.Hash,6=celaut.Service;auth:client
+rpc.GetServiceEstimatedCost=in:1=celaut.Client,2=celaut.RecursionGuard,3=celaut.Configuration,4=celaut.Hash,6=celaut.Service,7=celaut.StartReference;out:1=celaut.Signed;auth:client
+rpc.IntroducePeer=in:1=celaut.Signed,2=celaut.Client;out:1=celaut.Ack;auth:client
+rpc.ListPeers=in:1=celaut.Client;out:1=celaut.Signed;auth:client
+rpc.LocateShare=in:1=celaut.ShareLocationRequest,2=celaut.Client;out:1=celaut.ShareLocation;auth:client
+rpc.ModifyDeposit=in:1=celaut.ModifyDepositInput,2=celaut.Client;out:1=celaut.Ack;auth:token+client
+rpc.ModifyServiceSystemResources=in:1=celaut.ModifyServiceSystemResourcesInput,2=celaut.Client;out:1=celaut.InstanceState;auth:local-address,token+client
+rpc.Payable=in:1=celaut.Payment,2=celaut.Client;out:1=buffer.Empty;auth:client
+rpc.PushReputationProof=in:1=celaut.Signed,2=celaut.Client;out:1=celaut.Ack;auth:client
+rpc.ResolveNetwork=in:1=celaut.Service.Network,2=celaut.Client;out:1=celaut.ConfigurationFile.NetworkResolution;auth:client
+rpc.ServiceTunnel=in:0=bytes,1=celaut.TunnelRequest,3=celaut.Uri;out:0=bytes,2=celaut.Signed;auth:token
+rpc.StartService=in:1=celaut.Client,2=celaut.RecursionGuard,3=celaut.Configuration,4=celaut.Hash,6=celaut.Service,7=celaut.StartReference;out:1=celaut.ServiceInstance;auth:client
+rpc.StopService=in:1=celaut.TokenMessage,2=celaut.Client;out:1=celaut.Refund;auth:token+client
+service_id.hash_types=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8,46b9dd2b0ba88d13233b3feb743eeb243fcd52ea62b81b82b50c27646ed5762f,a7ffc6f8bf1ed76651c14756a061d662f580ff4de43b49fa82d80a4b80f8434a,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

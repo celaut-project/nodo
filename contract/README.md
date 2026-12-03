@@ -10,6 +10,7 @@ depend on nodo. Another implementation needs only this folder.
 | `buffer.proto` | The `Buffer` of bee-rpc, which `celaut.proto` imports. It is a copy of the file of `bee-rpc-over-grpc-py`: keep the two equal. |
 | `descriptors/` | The second level: the descriptor files that the contract uses, one folder for each use, with the rules to write them. |
 | `REASON.md` | The rules to reason about the contract. Read it before a change. |
+| `scripts/` | The two scripts that write a descriptor file: `stone.py` (the stone) and `gateway.py` (the layer `celaut-gateway`). Only for the generation of these files. |
 | `PENDING.md` | What is still to do for the redesign of the contract. |
 
 Nodo compiles these files, and the extensions, into its Python package `protos/` with
@@ -25,10 +26,11 @@ are in `protos/`, not here.
 2. Write the comments in ASD-STE100 Simplified Technical English. The comment of an
    element says what the element is, and what a sender and a receiver do with it. It
    does not refer to the files of an implementation.
-3. Nodo puts the leading comment of each message, field and RPC (the comment
-   immediately above it, with no blank line between) in the prose of the
-   `celaut-gateway` layer that it announces (`src/identity/protocol_doc.py`). It does
-   not announce a detached comment (a comment with a blank line between it and the
-   element).
-4. After a change, run `bash/generate_protos.sh`. It also writes
-   `protos/celaut_doc.binpb`, the descriptor with the comments.
+3. The descriptor of the layer `celaut-gateway`
+   (`descriptors/protocols/address/celaut-gateway.descriptor`) holds all of
+   `celaut.proto`. Its formal holds the schema of each message and the leading comment
+   of each message, field and RPC (the comment immediately above it, with no blank line
+   between). Its prose holds each detached comment (a blank line between it and the
+   element) that is not a banner of dashes.
+4. After a change, also a change to a comment only, run `bash/generate_protos.sh`. It
+   runs `scripts/gateway.py`, which writes that descriptor again.

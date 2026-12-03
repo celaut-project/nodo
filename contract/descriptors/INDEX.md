@@ -177,6 +177,7 @@ algorithm that nodo uses. Another algorithm gives other ids for the same bytes.
 | [`prices/service/unlimited-hour.descriptor`](prices/service/unlimited-hour.descriptor) | unlimited-hour, mu_per_hour | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ac6a54e853c421aabe6923ec72ed313e776a6a333d9c61129cf2c9ca84659bfb` |
 | [`proof_of_work/blake2b-trailing-zeros.descriptor`](proof_of_work/blake2b-trailing-zeros.descriptor) | blake2b-trailing-zeros, blake2b | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:275c10bb5c2f5ba2b21eee104c474d8e7e656badf902cdc5698e73d603fc1219` |
 | [`protocols/address/bee-rpc.descriptor`](protocols/address/bee-rpc.descriptor) | bee-rpc | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:cff695928530a3567f28d72343a4f845b974386525ca02d32449c868c5fc7136` |
+| [`protocols/address/celaut-gateway.descriptor`](protocols/address/celaut-gateway.descriptor) | celaut-gateway | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:70ee35bf604b4a9af40714994ceff0dcbefc3a221276d39c65704801c0267c8f` |
 | [`protocols/address/ergo-p2p.descriptor`](protocols/address/ergo-p2p.descriptor) | ergo-p2p | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:31a0d298d752d2a26f9e18fdc0bcb5e9011034c1917ec4de2878e8d0ee8c509c` |
 | [`protocols/address/ergo-rest.descriptor`](protocols/address/ergo-rest.descriptor) | ergo-rest | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f650aec0f06fad817f5f8d3cb8b3307d85744e53dc5428d2972df8338605ff87` |
 | [`protocols/address/grpc.descriptor`](protocols/address/grpc.descriptor) | grpc | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:4891d567732dd8abc812f10258e55eb84c75d3742685e9cfc6d44390fdd2048d` |
@@ -291,7 +292,6 @@ reads them.
 
 | Name | Today | Notes |
 | --- | --- | --- |
-| `celaut-gateway` | `transport_stack.py:418-720` builds a formal of about 200 lines. | The layer of the `celaut.Gateway` service, carried by `grpc` and `bee-rpc`. Write what two nodes must agree on, and nothing that `celaut.proto` or a `Signed` already gives: the auth of each RPC (`auth.*`, `rpc.*`: none, client, token, token and client, local address), the format of `client_id`, the proof of work of `GenerateClient` (`pow.*`; see `proof_of_work/`), the hash types of a service id, the key-value convention, and how a tunnel opens and ends (`tunnel.*`). Do not write the old digests and payloads of `peer`, `offer`, `receipt`, `statement`, `reputation_proof`, `fault_evidence`, `chat.entry` and `client_binding`: a `Signed` replaces each one (REASON 6.2). Do not write `schema.*` lines (REASON 1.8) or `ledger_attestation.*` (REASON 6.8). The RPCs are in `celaut.proto`: do not copy their messages. |
 | `celaut-observe`, `celaut-chat` | Today Chat and Observe are RPCs inside the gateway layer | Each one is a branch of the tree with its own formal (REASON 2.8). |
 
 ### `protocols/node_gateway/`
