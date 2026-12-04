@@ -21,6 +21,7 @@ try:
     load_example_config()
 
     from protos import celaut_pb2
+    from protos import chat_pb2
     from protos import registry_pb2
     from src.database import migrate
     from src.database.sql_connection import SQLConnection
@@ -145,7 +146,7 @@ class ServiceCardTests(unittest.TestCase):
 
     def _incoming(self, text, metadata):
         line = chat.service_fallback_line(metadata)
-        message = celaut_pb2.ChatMessage(
+        message = chat_pb2.ChatMessage(
             client_id=self.client_id, body=f"{text}\n{line}" if text else line,
         )
         message.service.CopyFrom(metadata)
@@ -182,7 +183,7 @@ class ServiceCardTests(unittest.TestCase):
         from src.utils.hashing import BLAKE2B_ID
         metadata = self._metadata(hash_type=BLAKE2B_ID)
         metadata.hashtag.hash.pop(-1)  # leave only the BLAKE2B one
-        message = celaut_pb2.ChatMessage(client_id=self.client_id, body="look")
+        message = chat_pb2.ChatMessage(client_id=self.client_id, body="look")
         message.service.CopyFrom(metadata)
 
         chat.receive_chat_message(message)
@@ -195,7 +196,7 @@ class ServiceCardTests(unittest.TestCase):
         metadata = self._metadata()
         line = f"[service {'cd' * 32} (hello-world) -- get it with: nodo get {'cd' * 32}]"
         self.assertEqual(metadata.hashtag.hash[1].type, SHAKE_256_ID)
-        message = celaut_pb2.ChatMessage(client_id=self.client_id, body=f"look\n{line}")
+        message = chat_pb2.ChatMessage(client_id=self.client_id, body=f"look\n{line}")
         message.service.CopyFrom(metadata)
 
         chat.receive_chat_message(message)
@@ -203,7 +204,7 @@ class ServiceCardTests(unittest.TestCase):
         self.assertEqual(self._history()[0]["body"], "look")
 
     def test_an_ordinary_message_has_no_card(self):
-        chat.receive_chat_message(celaut_pb2.ChatMessage(client_id=self.client_id, body="hi"))
+        chat.receive_chat_message(chat_pb2.ChatMessage(client_id=self.client_id, body="hi"))
 
         self.assertIsNone(self._history()[0]["service"])
 
@@ -235,7 +236,7 @@ class ServiceCardTests(unittest.TestCase):
             self._metadata(tags=["two\nlines"]),
             self._metadata(tags=["y" * (chat.MAX_SERVICE_TAG_CHARS + 1)]),
         ):
-            message = celaut_pb2.ChatMessage(client_id=self.client_id, body="look")
+            message = chat_pb2.ChatMessage(client_id=self.client_id, body="look")
             message.service.CopyFrom(metadata)
             with self.assertRaises(chat.ChatError):
                 chat.receive_chat_message(message)
@@ -250,20 +251,20 @@ class ServiceCardTests(unittest.TestCase):
 
         def reply(_channel, message):
             sent.append(message)
-            entry = celaut_pb2.ChatEntry(
+            entry = chat_pb2.ChatEntry(
                 sequence=1, conversation_id=1, ts=1, body="look",
                 prev_hash=chat_signature.genesis_hash(chat_signature.client_ref(remote_client), 1))
             digest = chat_signature.entry_hash(chat_signature.client_ref(remote_client), entry)
             with signer:
                 entry.signature = ni.sign_peer_payload(
                     ni.chat_entry_payload(signer.peer_id, digest))
-            return celaut_pb2.ChatAck(stored=True, entry=entry)
+            return chat_pb2.ChatAck(stored=True, entry=entry)
 
         with patch.object(chat, "local_service_metadata", return_value=metadata), \
              patch.object(chat.sc, "get_peer_client", return_value=remote_client), \
              patch.object(chat, "peer_channel", return_value=None), \
              patch.object(chat.BeeClient, "get_chat_thread",
-                          return_value=celaut_pb2.ChatThread()), \
+                          return_value=chat_pb2.ChatThread()), \
              patch.object(chat.BeeClient, "chat", side_effect=reply):
             ref = chat.open_conversation(
                 peer_id=signer.peer_id, topic="try", body="look", service="hello-world")

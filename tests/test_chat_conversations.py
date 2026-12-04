@@ -19,6 +19,7 @@ try:
     load_example_config()
 
     from protos import celaut_pb2
+    from protos import chat_pb2
     from protos.gateway_bee import GATEWAY_RPCS
     from src.database import migrate
     from src.database.sql_connection import SQLConnection, TRACEABILITY_TABLES
@@ -66,7 +67,7 @@ class ServedConversationTests(_Database):
         self.sc.add_client(client_id=self.other_id, balance_mu=0, last_usage=None)
 
     def send(self, client_id, body="help", conversation_id=0, **fields):
-        entry = chat.receive_chat_message(celaut_pb2.ChatMessage(
+        entry = chat.receive_chat_message(chat_pb2.ChatMessage(
             client_id=client_id, conversation_id=conversation_id, body=body, **fields))
         return entry.conversation_id, entry.sequence
 
@@ -206,7 +207,7 @@ class AssociationTests(_Database):
         self.sc.add_peer(peer_id=self.peer_id, advertisement=b"")
 
     def send(self, body, conversation_id=0):
-        entry = chat.receive_chat_message(celaut_pb2.ChatMessage(
+        entry = chat.receive_chat_message(chat_pb2.ChatMessage(
             client_id=self.client_id, conversation_id=conversation_id, body=body))
         return entry.conversation_id, entry.sequence
 
@@ -257,7 +258,7 @@ class _Remote:
     def add(self, conversation, from_operator, body):
         ref = chat_signature.client_ref(self.client_id)
         previous = [e for e in self.entries if e.conversation_id == conversation]
-        entry = celaut_pb2.ChatEntry(
+        entry = chat_pb2.ChatEntry(
             sequence=len(self.entries) + 1, conversation_id=conversation,
             ts=100 + len(self.entries), from_operator=from_operator, body=body,
             prev_hash=(chat_signature.entry_hash(ref, previous[-1]) if previous
@@ -277,11 +278,11 @@ class _Remote:
         self.sent.append(message)
         number = message.conversation_id or (
             1 + max([e.conversation_id for e in self.entries] or [0]))
-        return celaut_pb2.ChatAck(stored=True, entry=self.add(number, False, message.body))
+        return chat_pb2.ChatAck(stored=True, entry=self.add(number, False, message.body))
 
     def get_chat_thread(self, _channel, client_id, after_sequence=0, **_kwargs):
         assert client_id == self.client_id
-        thread = celaut_pb2.ChatThread(latest=len(self.entries))
+        thread = chat_pb2.ChatThread(latest=len(self.entries))
         thread.entries.extend(e for e in self.entries if e.sequence > after_sequence)
         return thread
 
@@ -365,7 +366,7 @@ class MirrorTests(_Database):
 
     def test_a_refusal_of_the_peer_is_the_error_and_nothing_is_mirrored(self):
         with patch.object(chat.BeeClient, "chat",
-                          return_value=celaut_pb2.ChatAck(stored=False, reason="Unknown client_id.")):
+                          return_value=chat_pb2.ChatAck(stored=False, reason="Unknown client_id.")):
             with self.assertRaises(chat.ChatError) as caught:
                 chat.open_conversation(self.peer_id, topic="t", body="one")
         self.assertIn("Unknown client_id.", str(caught.exception))
@@ -459,7 +460,7 @@ class MirrorTests(_Database):
         client_id = uuid4().hex
         self.sc.add_client(client_id=client_id, balance_mu=0, last_usage=None)
         self.sc.set_peer_local_client(peer_id=self.peer_id, client_id=client_id)
-        chat.receive_chat_message(celaut_pb2.ChatMessage(client_id=client_id, body="from the peer"))
+        chat.receive_chat_message(chat_pb2.ChatMessage(client_id=client_id, body="from the peer"))
         chat.open_conversation(self.peer_id, topic="t", body="to the peer")
 
         both = chat.list_conversations(peer_id=self.peer_id)
@@ -469,7 +470,7 @@ class MirrorTests(_Database):
     def test_reply_picks_the_kind_from_the_conversation(self):
         client_id = uuid4().hex
         self.sc.add_client(client_id=client_id, balance_mu=0, last_usage=None)
-        chat.receive_chat_message(celaut_pb2.ChatMessage(client_id=client_id, body="q"))
+        chat.receive_chat_message(chat_pb2.ChatMessage(client_id=client_id, body="q"))
         ref = chat.open_conversation(self.peer_id, topic="t", body="one")
         sent_before = len(self.remote.sent)
 
@@ -531,22 +532,22 @@ class ChatGatewayTests(unittest.TestCase):
             return list(gateway_module.Gateway().Chat(iter(()), _Context()))
 
     def test_the_ack_carries_the_signed_entry(self):
-        entry = celaut_pb2.ChatEntry(sequence=9, conversation_id=4, body="hi", signature="ab")
-        [ack] = self.chat_call(celaut_pb2.ChatMessage(client_id="c1", body="hi"),
+        entry = chat_pb2.ChatEntry(sequence=9, conversation_id=4, body="hi", signature="ab")
+        [ack] = self.chat_call(chat_pb2.ChatMessage(client_id="c1", body="hi"),
                                {"return_value": entry})
         self.assertTrue(ack.stored)
         self.assertEqual(ack.entry, entry)
 
     def test_a_refusal_is_an_ack_with_the_reason(self):
-        [ack] = self.chat_call(celaut_pb2.ChatMessage(client_id="c1", body="hi"),
+        [ack] = self.chat_call(chat_pb2.ChatMessage(client_id="c1", body="hi"),
                                {"side_effect": chat.ChatError("Unknown conversation.")})
         self.assertEqual((ack.stored, ack.reason, ack.HasField("entry")),
                          (False, "Unknown conversation.", False))
 
     def test_the_rpc_table(self):
         rpc = GATEWAY_RPCS["Chat"]
-        self.assertEqual(rpc.input, {1: celaut_pb2.ChatMessage})
-        self.assertEqual(rpc.output, {1: celaut_pb2.ChatAck})
+        self.assertEqual(rpc.input, {1: chat_pb2.ChatMessage})
+        self.assertEqual(rpc.output, {1: chat_pb2.ChatAck})
         self.assertEqual(rpc.auth, "client-in-message")
 
 
@@ -554,11 +555,11 @@ class ChatGatewayTests(unittest.TestCase):
 class GetChatThreadGatewayTests(unittest.TestCase):
 
     def call(self, request_client_id, identified_as, after=0):
-        parsed = (celaut_pb2.ChatThreadRequest(after_sequence=after), request_client_id)
+        parsed = (chat_pb2.ChatThreadRequest(after_sequence=after), request_client_id)
         with patch.object(gateway_module, "parse_with_client", return_value=parsed), \
                 patch.object(gateway_module, "require_caller", return_value=identified_as), \
                 patch.object(gateway_module, "get_client_thread",
-                             return_value=celaut_pb2.ChatThread(latest=7)) as read, \
+                             return_value=chat_pb2.ChatThread(latest=7)) as read, \
                 patch.object(gateway_module.BeeClient, "respond",
                              side_effect=lambda message_iterator, indices=None: iter([message_iterator])):
             try:
@@ -588,8 +589,8 @@ class GetChatThreadGatewayTests(unittest.TestCase):
 
     def test_the_rpc_table_takes_a_request_and_a_client_and_answers_a_thread(self):
         rpc = GATEWAY_RPCS["GetChatThread"]
-        self.assertEqual(rpc.input, {1: celaut_pb2.ChatThreadRequest, 2: celaut_pb2.Client})
-        self.assertEqual(rpc.output, {1: celaut_pb2.ChatThread})
+        self.assertEqual(rpc.input, {1: chat_pb2.ChatThreadRequest, 2: celaut_pb2.Client})
+        self.assertEqual(rpc.output, {1: chat_pb2.ChatThread})
         self.assertEqual(rpc.auth, "client")
 
 

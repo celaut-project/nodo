@@ -28,6 +28,7 @@ try:
     from cryptography.hazmat.primitives import serialization
     from cryptography.hazmat.primitives.asymmetric import ed25519
     from protos import celaut_pb2
+    from protos import observe_pb2
     from protos import registry_pb2
     from protos.gateway_bee import rpc_input, rpc_output
     from src.identity import execution_receipt as er
@@ -633,10 +634,10 @@ class ObserveReceiptTests(unittest.TestCase):
             yield from (events or self.EVENTS)
 
         request = list(bee.serialize_to_buffer(
-            message_iterator=celaut_pb2.ObserveRequest(
+            message_iterator=observe_pb2.ObserveRequest(
                 instance_id=TOKEN, include_packets=include_packets,
                 include_receipts=include_receipts),
-            indices=celaut_pb2.ObserveRequest))
+            indices=observe_pb2.ObserveRequest))
 
         class _Context:
             def is_active(self):
@@ -645,7 +646,7 @@ class ObserveReceiptTests(unittest.TestCase):
         with _node_identity(), mock.patch.object(OI, "observe_event_stream", fake_stream):
             out = list(OI.ObserveIterable(iter(request), _Context()))
         return list(bee.parse_from_buffer(request_iterator=iter(out),
-                                          indices=celaut_pb2.ObserveEvent,
+                                          indices=observe_pb2.ObserveEvent,
                                           partitions_message_mode=True))
 
     def test_a_close_with_the_capture_mode_signed(self):

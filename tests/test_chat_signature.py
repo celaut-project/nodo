@@ -20,6 +20,7 @@ try:
     load_example_config()
 
     from protos import celaut_pb2
+    from protos import chat_pb2
     from protos import registry_pb2
     from src.database import migrate
     from src.database.sql_connection import SQLConnection
@@ -55,7 +56,7 @@ def _service():
 
 def _entry(client_id, previous=None, **fields):
     ref = chat_signature.client_ref(client_id)
-    entry = celaut_pb2.ChatEntry(
+    entry = chat_pb2.ChatEntry(
         sequence=7, conversation_id=2, ts=1798329600, from_operator=True, body="the text",
         prev_hash=chat_signature.genesis_hash(ref, 2), **fields)
     return entry
@@ -112,7 +113,7 @@ class EntryDigestTests(unittest.TestCase):
             "service": lambda e: e.service.CopyFrom(_service()),
             "prev_hash": lambda e: setattr(e, "prev_hash", "ee" * 32),
         }
-        fields = {f.name for f in celaut_pb2.ChatEntry.DESCRIPTOR.fields}
+        fields = {f.name for f in chat_pb2.ChatEntry.DESCRIPTOR.fields}
         self.assertEqual(fields - {"signature"}, set(changes))
         for name, change in changes.items():
             with self.subTest(field=name):
@@ -151,7 +152,7 @@ class VerifyTests(unittest.TestCase):
     def chain(self, count=3):
         entries, previous_hash = [], chat_signature.genesis_hash(self.ref, 2)
         for n in range(1, count + 1):
-            entry = celaut_pb2.ChatEntry(
+            entry = chat_pb2.ChatEntry(
                 sequence=n, conversation_id=2, ts=100 + n, from_operator=bool(n % 2),
                 body=f"m{n}", prev_hash=previous_hash)
             _sign(self.node, self.client_id, entry)
@@ -176,7 +177,7 @@ class VerifyTests(unittest.TestCase):
             "service": lambda e: e.service.CopyFrom(_service()),
         }.items():
             with self.subTest(field=name):
-                copy = celaut_pb2.ChatEntry.FromString(entry.SerializeToString())
+                copy = chat_pb2.ChatEntry.FromString(entry.SerializeToString())
                 change(copy)
                 self.assertFalse(chat_signature.verify_entry(copy, self.ref, self.node.peer_id))
         self.assertFalse(chat_signature.verify_entry(
@@ -206,7 +207,7 @@ class VerifyTests(unittest.TestCase):
 
     def test_an_added_message_breaks_the_chain(self):
         entries = self.chain(3)
-        extra = celaut_pb2.ChatEntry(sequence=2, conversation_id=2, ts=1, body="added",
+        extra = chat_pb2.ChatEntry(sequence=2, conversation_id=2, ts=1, body="added",
                                      prev_hash=chat_signature.entry_hash(self.ref, entries[0]))
         _sign(self.node, self.client_id, extra)
         valid, _, _ = chat_signature.verify_chain(
@@ -217,7 +218,7 @@ class VerifyTests(unittest.TestCase):
         entries = self.chain(3)
         self.assertFalse(chat_signature.verify_chain(
             [entries[1], entries[0]], self.ref, self.node.peer_id)[0])
-        other = celaut_pb2.ChatEntry(
+        other = chat_pb2.ChatEntry(
             sequence=9, conversation_id=3, ts=1, body="x",
             prev_hash=chat_signature.entry_hash(self.ref, entries[2]))
         _sign(self.node, self.client_id, other)
@@ -259,7 +260,7 @@ class ServingNodeSignsTests(unittest.TestCase):
         os.unlink(self.db_path)
 
     def send(self, body, conversation_id=0, **fields):
-        return chat.receive_chat_message(celaut_pb2.ChatMessage(
+        return chat.receive_chat_message(chat_pb2.ChatMessage(
             client_id=self.client_id, conversation_id=conversation_id, body=body, **fields))
 
     def test_the_receipt_is_signed_by_the_node_and_starts_the_chain(self):
@@ -298,7 +299,7 @@ class ServingNodeSignsTests(unittest.TestCase):
         metadata = registry_pb2.Metadata()
         metadata.hashtag.hash.add(type=SHA3_256_ID, value=bytes.fromhex("ab" * 32))
         metadata.hashtag.tag.extend(["hello", "a/b"])
-        message = celaut_pb2.ChatMessage(client_id=self.client_id, body="look")
+        message = chat_pb2.ChatMessage(client_id=self.client_id, body="look")
         message.body = f"look\n{chat.service_fallback_line(metadata)}"
         message.service.CopyFrom(metadata)
         entry = chat.receive_chat_message(message)
@@ -343,7 +344,7 @@ class EvidenceDocumentTests(unittest.TestCase):
         self.addCleanup(self.node.__exit__)
         self.client_id = uuid4().hex
         self.sc.add_client(client_id=self.client_id, balance_mu=0, last_usage=None)
-        chat.receive_chat_message(celaut_pb2.ChatMessage(
+        chat.receive_chat_message(chat_pb2.ChatMessage(
             client_id=self.client_id, body="you charged me twice", topic="charge"))
         chat.reply(f"{self.client_id}#1", "we will look at it")
         self.ref = f"{self.client_id}#1"
@@ -394,7 +395,7 @@ class EvidenceDocumentTests(unittest.TestCase):
                     self.assertFalse(verdict["valid"], verdict)
 
     def test_a_message_removed_from_the_middle_is_seen(self):
-        chat.receive_chat_message(celaut_pb2.ChatMessage(
+        chat.receive_chat_message(chat_pb2.ChatMessage(
             client_id=self.client_id, conversation_id=1, body="thank you"))
         document = self.document()
         del document["entries"][1]
@@ -403,7 +404,7 @@ class EvidenceDocumentTests(unittest.TestCase):
         self.assertIn("does not follow", verdict["reason"])
 
     def test_a_shared_service_is_in_the_document_and_verifies(self):
-        message = celaut_pb2.ChatMessage(
+        message = chat_pb2.ChatMessage(
             client_id=self.client_id, conversation_id=1,
             body=f"look\n{chat.service_fallback_line(_service())}")
         message.service.CopyFrom(_service())
@@ -432,7 +433,7 @@ class EvidenceDocumentTests(unittest.TestCase):
 
     def test_an_unsigned_message_cannot_be_exported(self):
         with patch.object(node_identity, "get_identity_mnemonic", return_value=None):
-            chat.receive_chat_message(celaut_pb2.ChatMessage(
+            chat.receive_chat_message(chat_pb2.ChatMessage(
                 client_id=self.client_id, conversation_id=1, body="no key"))
         with self.assertRaises(chat.ChatError):
             chat.export_conversation(self.ref)
