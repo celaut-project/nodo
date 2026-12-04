@@ -40,6 +40,7 @@ from __future__ import annotations
 from typing import Callable, Dict, Optional, Tuple
 
 from protos import celaut_pb2
+from protos import registry_pb2
 from src.database.sql_connection import SQLConnection
 from src.utils.logger import LOGGER as log
 from src.virtualizers.architecture import check_supported_architecture, UnsupportedArchitectureException
@@ -137,7 +138,7 @@ def resolve_billable_resources(
 
 def build(
         service: celaut_pb2.Service,
-        metadata: celaut_pb2.Metadata,
+        metadata: registry_pb2.Metadata,
         service_id: Optional[str] = None,
 ) -> str:
     """Build a service and return its identifier.

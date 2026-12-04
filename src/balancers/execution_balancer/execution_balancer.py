@@ -6,6 +6,7 @@ import grpc
 
 import protos.celaut_pb2 as celaut
 from protos import celaut_pb2
+from protos import registry_pb2
 from src.balancers.estimated_cost_sorter.estimated_cost_sorter import estimated_cost_sorter
 from src.utils.bee_client import BeeClient
 from src.virtualizers.architecture import UnsupportedArchitectureException
@@ -104,7 +105,7 @@ def __pretty_format_peers(peers: dict[str, celaut_pb2.EstimatedCost]) -> str:
 def estimate_cost_on_peer(
         peer_id: str,
         resources: celaut.Service.Container.Resources,
-        metadata: celaut.Metadata,
+        metadata: registry_pb2.Metadata,
         configuration: celaut_pb2.Configuration,
         timeout: Optional[float] = None,
 ) -> Optional[celaut_pb2.EstimatedCost]:
@@ -175,7 +176,7 @@ MAX_PARALLEL_QUOTES = 16
 
 def quotes_from_peers(
         resources: celaut.Service.Container.Resources,
-        metadata: celaut.Metadata,
+        metadata: registry_pb2.Metadata,
         configuration: celaut_pb2.Configuration,
         peer_arch: Optional[str] = None,
         ignore_network: str = None,
@@ -252,7 +253,7 @@ def _sorted_at_a_profit(
 def execution_balancer(
         service_id: str,
         resources: celaut.Service.Container.Resources,
-        metadata: celaut.Metadata,
+        metadata: registry_pb2.Metadata,
         configuration: celaut_pb2.Configuration,
         ignore_network: str = None,
         recursion_guard_token: str = None,

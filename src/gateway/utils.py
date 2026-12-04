@@ -14,6 +14,7 @@ from src.utils.network import is_globally_routable as _is_globally_routable
 
 from src.payment_system.ledgers import local_payment_methods, register_local_contracts
 from protos import celaut_pb2 as celaut, celaut_pb2
+from protos import registry_pb2
 from src.utils import logger as log
 from src.utils import keyvalue
 from src.routing.policy import hidden_mode
@@ -555,7 +556,7 @@ def announcement_digest() -> str:
 
 # If the service is not on the registry, save it.
 def save_service(
-        metadata: Optional[celaut.Metadata],
+        metadata: Optional[registry_pb2.Metadata],
         service_dir: str,
         service_hash: str
 ) -> bool:

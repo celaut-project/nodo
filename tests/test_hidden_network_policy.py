@@ -18,6 +18,7 @@ try:
     from tests.config_bootstrap import load_example_config
     load_example_config()
     from protos import celaut_pb2 as celaut
+    from protos import registry_pb2
     from src.gateway.launcher import launch_service as launch_mod
     from src.manager import network_defaults, networks, pow_networks
     from src.routing import policy as routing_policy
@@ -227,7 +228,7 @@ class LaunchTests(unittest.TestCase):
             error = None
             try:
                 mod.launch_service(
-                    service=service, metadata=celaut.Metadata(),
+                    service=service, metadata=registry_pb2.Metadata(),
                     configuration=celaut.Configuration(), father_id="client-1",
                     father_ip="", service_id="svc",
                 )

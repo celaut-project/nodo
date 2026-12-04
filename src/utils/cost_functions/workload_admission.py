@@ -62,6 +62,7 @@ from __future__ import annotations
 from typing import Final, List, Optional, Tuple
 
 from protos import celaut_pb2 as celaut
+from protos import registry_pb2
 from src.utils import logger as log
 from src.utils.cost_functions.resource_availability import get_architecture_availability
 from src.utils.config import ConfigManager
@@ -413,7 +414,7 @@ def evaluate_possible_environment_workloads(
 
 def evaluate_start_funding(
         service: celaut.Service,
-        metadata: celaut.Metadata,
+        metadata: registry_pb2.Metadata,
         initial_mu: int,
         service_hash: Optional[str] = None,
         arch: Optional[str] = None,

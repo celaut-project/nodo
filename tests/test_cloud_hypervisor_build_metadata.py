@@ -18,6 +18,7 @@ try:
 
     from tests.share_policies import declare_entry_metadata
     from protos import celaut_pb2 as celaut
+    from protos import registry_pb2
     from src.utils import keyvalue
     from src.utils.hashing import SHA3_256_ID
     ch_build = importlib.import_module("src.virtualizers.microvm.build")
@@ -120,7 +121,7 @@ class CloudHypervisorBuildMetadataTests(unittest.TestCase):
                 patch.object(ch_build, "_bundle_dir", return_value=Path(tmpdir)), \
                 patch.object(ch_build, "_write_fs") as write_fs:
             with self.assertRaisesRegex(RuntimeError, "Pack the service again"):
-                ch_build.build(service, celaut.Metadata(), service_id="svc")
+                ch_build.build(service, registry_pb2.Metadata(), service_id="svc")
             write_fs.assert_not_called()
 
     def test_a_tree_with_the_setting_is_written_with_its_metadata(self):

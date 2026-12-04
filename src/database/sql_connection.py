@@ -12,6 +12,7 @@ from threading import Lock
 from typing import Callable, Dict, Generator, Iterable, List, Mapping, Sequence, Tuple, Optional
 
 from protos import celaut_pb2
+from protos import registry_pb2
 from src.database import ledger
 from src.database.migrate import SIGNED_PAGE_COLUMNS
 from src.utils import logger as log, logger
@@ -137,7 +138,7 @@ def _chat_service(row) -> Optional[dict]:
     """
     if row['service_metadata'] is None:
         return None
-    metadata = celaut_pb2.Metadata()
+    metadata = registry_pb2.Metadata()
     try:
         metadata.ParseFromString(row['service_metadata'])
     except Exception:
@@ -3633,7 +3634,7 @@ class SQLConnection(metaclass=Singleton):
     def add_chat_message(self, client_id: str, conversation: int, from_operator: bool,
                          body: str, ts: int, keep_per_client: int,
                          sequence: Optional[int] = None,
-                         service: Optional[celaut_pb2.Metadata] = None,
+                         service: Optional[registry_pb2.Metadata] = None,
                          seal: Optional[Callable[[int, int, Optional[str]], Tuple[str, str, str]]] = None,
                          sealed: Optional[Tuple[str, str, str]] = None) -> int:
         """Store one message of a conversation of ``client_id``; return its sequence.

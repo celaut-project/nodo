@@ -13,6 +13,7 @@ IMPORT_ERROR = None
 try:
     from cryptography.hazmat.primitives.asymmetric import ed25519
     from protos import celaut_pb2
+    from protos import registry_pb2
     from src.identity import execution_receipt as er
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
@@ -98,7 +99,7 @@ def _signer():
 def _start():
     return er.start_receipt(
         VECTOR_TOKEN,
-        celaut_pb2.Metadata.HashTag.Hash(type=VECTOR_SERVICE_TYPE, value=VECTOR_SERVICE_VALUE),
+        celaut_pb2.Hash(type=VECTOR_SERVICE_TYPE, value=VECTOR_SERVICE_VALUE),
         VECTOR_ENVS,
         VECTOR_INITIAL_MU,
         signer=_signer(), peer_id=VECTOR_PEER_ID, ts=VECTOR_TS, salt=VECTOR_SALT,
@@ -302,7 +303,7 @@ class TamperTests(unittest.TestCase):
         """A start that the node gave to a peer: it does not attest what it did not do."""
         receipt = er.start_receipt(
             VECTOR_TOKEN,
-            celaut_pb2.Metadata.HashTag.Hash(type=VECTOR_SERVICE_TYPE, value=VECTOR_SERVICE_VALUE),
+            celaut_pb2.Hash(type=VECTOR_SERVICE_TYPE, value=VECTOR_SERVICE_VALUE),
             VECTOR_ENVS, VECTOR_INITIAL_MU,
             signer=_signer(), peer_id=VECTOR_PEER_ID, ts=VECTOR_TS, salt=VECTOR_SALT,
         )
@@ -767,7 +768,7 @@ class CacheTests(unittest.TestCase):
             self.assertIsNone(er.ReceiptChain.for_node(
                 VECTOR_TOKEN, er.PLANE_TUNNEL, er.COVERAGE_CLIENT_TUNNEL, slot="1"))
             self.assertIsNone(er.start_receipt(
-                VECTOR_TOKEN, celaut_pb2.Metadata.HashTag.Hash(type=b"\x01", value=b"\x02"),
+                VECTOR_TOKEN, celaut_pb2.Hash(type=b"\x01", value=b"\x02"),
                 {}, 1))
 
     def test_the_execution_name_of_this_node(self):

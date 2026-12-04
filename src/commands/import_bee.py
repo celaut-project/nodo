@@ -3,6 +3,7 @@ import os
 import shutil
 from typing import Optional, Set
 from protos import celaut_pb2
+from protos import registry_pb2
 from bee_rpc.client import parse_from_buffer, read_from_file
 from bee_rpc.reader import read_bee_file
 
@@ -26,7 +27,7 @@ def _compute_service_hash(service_path: str, hash_spec) -> str:
     return hash_stream(read_service_content(service_path=service_path), hash_spec).hex()
 
 
-def _upsert_metadata_hash(metadata: celaut_pb2.Metadata, hash_id: bytes, hash_hex: str):
+def _upsert_metadata_hash(metadata: registry_pb2.Metadata, hash_id: bytes, hash_hex: str):
     hash_bytes = bytes.fromhex(hash_hex)
     for existing in metadata.hashtag.hash:
         if existing.type == hash_id:
@@ -136,7 +137,7 @@ def import_bee(
         hash_spec = get_configured_hash_spec(env_manager)
 
         indices = {
-            _METADATA_INDEX: celaut_pb2.Metadata,
+            _METADATA_INDEX: registry_pb2.Metadata,
             _SERVICE_INDEX: celaut_pb2.Service,
         }
         session: Optional[OmitSession] = None
@@ -166,7 +167,7 @@ def import_bee(
         if omitted and not VALIDATE_ON_IMPORT:
             print("The id of the service is not checked over its filesystem "
                   "(misc.VALIDATE_ON_IMPORT is off).")
-        metadata = celaut_pb2.Metadata()
+        metadata = registry_pb2.Metadata()
         metadata.ParseFromString(open(metadata_dir, "rb").read())
         
         # Find the configured service hash in metadata first.

@@ -14,6 +14,7 @@ from bee_rpc import client as grpcbb
 from bee_rpc.utils import Enviroment, modify_env, block_pointer, hash_types_for_packing
 from bee_rpc import buffer_pb2, block_builder
 from protos import celaut_pb2 as celaut, pack_pb2, gateway_bee
+from protos import registry_pb2
 from src.utils.config import ConfigManager
 from src.packers.service_json import WORKLOAD_FIELDS, populate_environment_workloads
 from src.utils import keyvalue, notice
@@ -224,7 +225,7 @@ class ZipContainerPacker:
         # filesystem whose formals the bibliography of the service also covers (REASON 2.9).
         self.full_descriptors: dict = {}
         self.root_filesystem = None
-        self.metadata = celaut.Metadata()
+        self.metadata = registry_pb2.Metadata()
         self.path = path
         # `json_object_hook` remembers a key an object repeats, so the objects that
         # become key/value lists can refuse it instead of silently taking the last.
@@ -669,7 +670,7 @@ class ZipContainerPacker:
                         normalized.append(clean)
             return normalized
 
-        def parseFilesys() -> celaut.Metadata.HashTag:
+        def parseFilesys() -> registry_pb2.Metadata.HashTag:
             # File system is already exported to filesystem/ by BuildKit
             # Add filesystem data to filesystem buffer object.
             def recursive_parsing(directory: str) -> celaut.Service.Container.Filesystem:
@@ -807,7 +808,7 @@ class ZipContainerPacker:
             # (docs/CANONICAL_ENCODING.md).
             service_canonical.enforce_filesystem_block(self.filesystem_block.hex(), BLOCKDIR)
 
-            return celaut.Metadata.HashTag(
+            return registry_pb2.Metadata.HashTag(
                 hash=calculate_hashes_by_stream(
                     value=grpcbb.read_block(
                         block_id=self.filesystem_block.hex(),
@@ -917,13 +918,13 @@ class ZipContainerPacker:
         
         # Add container metadata to the global metadata.
         self.metadata.hashtag.attr_hashtag.append(
-            celaut.Metadata.HashTag.AttrHashTag(
-                key=2,  # Service.container is field 2 (Service.prose is 1).
+            registry_pb2.Metadata.HashTag.AttrHashTag(
+                key=celaut.Service.DESCRIPTOR.fields_by_name["container"].number,
                 value=[
-                    celaut.Metadata.HashTag(
+                    registry_pb2.Metadata.HashTag(
                         attr_hashtag=[
-                            celaut.Metadata.HashTag.AttrHashTag(
-                                key=2,  # Service.Container.filesystem is field 2.
+                            registry_pb2.Metadata.HashTag.AttrHashTag(
+                                key=celaut.Service.Container.DESCRIPTOR.fields_by_name["filesystem"].number,
                                 value=[parseFilesys()]
                             )
                         ]
@@ -1336,7 +1337,7 @@ class ZipContainerPacker:
         for network in self._parsed_networks():
             self.service.network.append(network)
 
-    def save(self) -> Tuple[str, celaut.Metadata, str]:
+    def save(self) -> Tuple[str, registry_pb2.Metadata, str]:
         # What gets stored is a `celaut.Service`, the schema every reader of a
         # packed service already uses. `pack.Service` exists so that bee-rpc can
         # see *into* the filesystem while it is being built -- a message field is
@@ -1442,7 +1443,7 @@ class ZipContainerPacker:
             
         return service_id, self.metadata, service
 
-def ok(path, aux_id) -> Tuple[str, celaut.Metadata, str]:
+def ok(path, aux_id) -> Tuple[str, registry_pb2.Metadata, str]:
     spec_file = ZipContainerPacker(path=path, aux_id=aux_id)
     
     # Check if there was an error during initialization
@@ -1629,7 +1630,7 @@ def _extract_zip(zip_path: str, dest: str) -> None:
             ) from e
 
 
-def zipfile_ok(zip: str) -> Tuple[str, celaut.Metadata, str]:
+def zipfile_ok(zip: str) -> Tuple[str, registry_pb2.Metadata, str]:
     # uuid4().hex, not str(random.random()): this names a directory under a cache
     # shared by every concurrent pack, and `random` is a Mersenne twister seeded per
     # process. Nothing parses aux_id -- it is only ever joined into paths and
@@ -1709,7 +1710,7 @@ def pack_zip(zip: str, saveit: bool = SAVE_ALL) -> Generator[buffer_pb2.Buffer, 
         else:
             service_id = result.get("service_id")
             metadata_b64 = result.get("metadata_b64")
-            metadata = celaut.Metadata.FromString(base64.b64decode(metadata_b64)) if metadata_b64 else None
+            metadata = registry_pb2.Metadata.FromString(base64.b64decode(metadata_b64)) if metadata_b64 else None
             service = result.get("service_dir")
             if service is None:
                 service_id, metadata, service = None, None, "Worker did not return service directory."

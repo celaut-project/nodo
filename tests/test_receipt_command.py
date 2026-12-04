@@ -16,6 +16,7 @@ try:
     load_example_config()   # src.commands.execute reads the storage path of the config
     from cryptography.hazmat.primitives.asymmetric import ed25519
     from protos import celaut_pb2
+    from protos import registry_pb2
     from src.commands import receipt as receipt_command
     from src.identity import execution_receipt as er
 except Exception as import_exc:  # pragma: no cover - environment-dependent
@@ -73,7 +74,7 @@ class VerifyCommandTests(unittest.TestCase):
     def test_a_good_file_still_verifies(self):
         key = ed25519.Ed25519PrivateKey.from_private_bytes(bytes(range(32)))
         receipt = er.start_receipt(
-            "tok", celaut_pb2.Metadata.HashTag.Hash(type=b"t", value=b"s"), {}, 1,
+            "tok", celaut_pb2.Hash(type=b"t", value=b"s"), {}, 1,
             signer=lambda r: er.sign_with(r, key),
             peer_id="03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8")
         path = self._file("")
@@ -93,7 +94,7 @@ class SaveStartReceiptTests(unittest.TestCase):
         from src.commands.execute import save_start_receipt
         key = ed25519.Ed25519PrivateKey.from_private_bytes(bytes(range(32)))
         receipt = er.start_receipt(
-            "tok", celaut_pb2.Metadata.HashTag.Hash(type=b"t", value=b"s"), {}, 1,
+            "tok", celaut_pb2.Hash(type=b"t", value=b"s"), {}, 1,
             signer=lambda r: er.sign_with(r, key),
             peer_id="03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8")
         response = celaut_pb2.ServiceInstance(token="tok", receipt=receipt)

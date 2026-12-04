@@ -25,6 +25,7 @@ try:
     from tests.config_bootstrap import load_example_config
     load_example_config()
     from protos import celaut_pb2 as celaut
+    from protos import registry_pb2
     from src.gateway.launcher import launch_service as launch_mod
     from src.manager import pow_networks
     from src.routing import policy, registry, tunneled_http
@@ -573,7 +574,7 @@ class QuoteTests(unittest.TestCase):
         it = cost_mod.GetServiceEstimatedCostIterable.__new__(cost_mod.GetServiceEstimatedCostIterable)
         it.configuration = celaut.Configuration()
         it.service_hash = "abc123"
-        it.metadata = celaut.Metadata()
+        it.metadata = registry_pb2.Metadata()
         with ExitStack() as stack:
             def patched(target, name, **kwargs):
                 return stack.enter_context(mock.patch.object(target, name, **kwargs))
@@ -653,7 +654,7 @@ class LaunchTests(unittest.TestCase):
             balancer.return_value = iter([(peer, cost) for peer in candidates])
             error = None
             try:
-                mod.launch_service(service=service, metadata=celaut.Metadata(),
+                mod.launch_service(service=service, metadata=registry_pb2.Metadata(),
                                    configuration=celaut.Configuration(), father_id="client-1",
                                    father_ip="", service_id="svc")
             except Exception as e:

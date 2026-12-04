@@ -12,6 +12,7 @@ try:
     load_example_config()
     import grpc
     from protos import celaut_pb2 as celaut
+    from protos import registry_pb2
     from src.balancers.execution_balancer import execution_balancer as balancer_mod
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
@@ -22,7 +23,7 @@ except Exception as import_exc:  # pragma: no cover - environment-dependent
 class EstimateCostOnPeerTests(unittest.TestCase):
     def setUp(self):
         self.resources = celaut.Service.Container.Resources()
-        self.metadata = celaut.Metadata()
+        self.metadata = registry_pb2.Metadata()
         self.configuration = celaut.Configuration()
         self.matching_payment_system = patch.object(
             balancer_mod, "matching_payment_system", return_value=object()

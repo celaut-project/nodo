@@ -15,6 +15,7 @@ from unittest.mock import patch
 IMPORT_ERROR = None
 try:
     from protos import celaut_pb2 as celaut
+    from protos import registry_pb2
     from src.utils import keyvalue
     from tests.share_policies import add_share
     from src.utils import shared_filesystems as sf
@@ -402,7 +403,7 @@ class LaunchPlacementTests(unittest.TestCase):
             balancer.return_value = iter([(peer, cost) for peer in candidates])
             try:
                 result = launch.launch_service(
-                    service=service, metadata=celaut.Metadata(),
+                    service=service, metadata=registry_pb2.Metadata(),
                     configuration=celaut.Configuration(), father_id="client-1",
                     father_ip="10.0.0.1", service_id="svc",
                 )

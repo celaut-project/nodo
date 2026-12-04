@@ -3,6 +3,7 @@ from typing import List, Optional
 import traceback
 
 from protos import celaut_pb2 as celaut, celaut_pb2
+from protos import registry_pb2
 from src.balancers.execution_balancer.execution_balancer import execution_balancer, estimate_cost_on_peer
 from src.gateway.launcher.delegate_execution.delegate_execution import delegate_execution
 from src.gateway.launcher.local_execution.local_execution import local_execution
@@ -51,7 +52,7 @@ FORCED_LOCAL = 'local'
 
 def _detect_local_preflight_failure(
         service: celaut.Service,
-        metadata: celaut.Metadata,
+        metadata: registry_pb2.Metadata,
         configuration: celaut_pb2.Configuration,
 ) -> Optional[str]:
     # A node that runs nothing itself has no local failure to explain: it never tried
@@ -118,7 +119,7 @@ def _own_children_mu(service: celaut.Service) -> int:
         return 0
 
 
-def _own_price(service: celaut.Service, metadata: celaut.Metadata,
+def _own_price(service: celaut.Service, metadata: registry_pb2.Metadata,
                configuration: celaut_pb2.Configuration,
                children_mu: int = 0) -> Optional[celaut_pb2.EstimatedCost]:
     """What this node charges for the service when a peer runs it (#577), or None if it
@@ -215,7 +216,7 @@ def _funding_failure(
         configuration: celaut_pb2.Configuration,
         initial_mu: int,
         service: celaut.Service,
-        metadata: celaut.Metadata,
+        metadata: registry_pb2.Metadata,
         service_id: Optional[str],
         arch: Optional[str],
         own: Optional[celaut_pb2.EstimatedCost] = None,
@@ -272,7 +273,7 @@ def _force_delegate(
         forced_peer: str,
         service: celaut.Service,
         service_id: str,
-        metadata: celaut.Metadata,
+        metadata: registry_pb2.Metadata,
         configuration: celaut_pb2.Configuration,
         father_id: str,
         father_ip: str,
@@ -384,7 +385,7 @@ def _force_delegate(
 
 def launch_service(
         service: celaut.Service,
-        metadata: celaut.Metadata,
+        metadata: registry_pb2.Metadata,
         father_ip: str,
         father_id: Optional[str] = None,
         service_id: str = None,

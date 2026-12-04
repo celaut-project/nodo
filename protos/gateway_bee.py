@@ -2,7 +2,7 @@ from typing import Dict, Final, NamedTuple
 
 from bee_rpc import buffer_pb2
 
-from protos import celaut_pb2, pack_pb2
+from protos import celaut_pb2, pack_pb2, registry_pb2
 
 StartService_input_indices = {
     1: celaut_pb2.Client,
@@ -30,6 +30,9 @@ GenerateClient_output_indices = {
 
 PackOutput_indices = {
     1: pack_pb2.PackOutputServiceId,
+    # The local record of the service (registry.proto), at the index of the old
+    # celaut.Metadata. It is not part of the contract.
+    2: registry_pb2.Metadata,
     3: pack_pb2.Service,
     4: pack_pb2.PackOutputError
 }

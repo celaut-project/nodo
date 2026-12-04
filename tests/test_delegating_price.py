@@ -18,6 +18,7 @@ try:
     from tests.config_bootstrap import load_example_config
     load_example_config()
     from protos import celaut_pb2 as celaut
+    from protos import registry_pb2
     from src.balancers.execution_balancer import execution_balancer as balancer_mod
     from src.utils.cost_functions.delegated_price import covers, delegating_price
 except Exception as import_exc:  # pragma: no cover - environment-dependent
@@ -118,7 +119,7 @@ class BalancerTests(unittest.TestCase):
             return [peer for peer, _ in balancer_mod.execution_balancer(
                 service_id="s1",
                 resources=celaut.Service.Container.Resources(),
-                metadata=celaut.Metadata(),
+                metadata=registry_pb2.Metadata(),
                 configuration=celaut.Configuration(),
                 own=own,
             )]

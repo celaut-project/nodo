@@ -4,6 +4,7 @@ import traceback
 from typing import Optional, Callable, List, Dict, Sequence
 
 from protos import celaut_pb2 as celaut, celaut_pb2
+from protos import registry_pb2
 from src.database import ledger
 from src.database.sql_connection import SQLConnection
 from src.virtualizers.architecture import get_arch_tag
@@ -101,7 +102,7 @@ def local_execution(
         resources: celaut_pb2.Service.Container.Resources,
         father_id: Optional[str],
         father_ip: Optional[str],
-        metadata: celaut.Metadata,
+        metadata: registry_pb2.Metadata,
         service: celaut.Service,
         service_id: Optional[str],
         refund_container: List[Callable]

@@ -8,6 +8,7 @@ from tests.config_bootstrap import load_example_config
 load_example_config()
 
 from protos import celaut_pb2 as celaut  # noqa: E402
+from protos import registry_pb2
 from src.payment_system import mu_conversion  # noqa: E402
 from src.utils import activity_window, on_close  # noqa: E402
 from src.utils.cost_functions import execution_cost, peer_quotes  # noqa: E402
@@ -31,7 +32,7 @@ def _quote(**window):
             patch.object(module, "compute_start_service_cost", return_value=0), \
             patch.object(module, "_service_hash_or_none", return_value=None):
         return module.generate_estimated_cost(
-            metadata=celaut.Metadata(), config=celaut.Configuration(),
+            metadata=registry_pb2.Metadata(), config=celaut.Configuration(),
             resources=resources, check_availability=False)
 
 

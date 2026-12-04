@@ -21,6 +21,7 @@ import hashlib
 from typing import Iterable, Optional, Tuple
 
 from protos import celaut_pb2
+from protos import registry_pb2
 from protos import chat_pb2
 from src.identity.node_identity import chat_entry_payload, verify_peer_payload
 
@@ -51,7 +52,7 @@ def genesis_hash(client_ref_: str, conversation_id: int) -> str:
     return _blake(f"{_GENESIS_PREFIX}{client_ref_}#{int(conversation_id)}")
 
 
-def service_part(service: Optional[celaut_pb2.Metadata]) -> str:
+def service_part(service: Optional[registry_pb2.Metadata]) -> str:
     """The part of the text for the service of a message: its hashes and its tags.
 
     ``type~value`` of each hash in hexadecimal, joined by ``/``; then ``~``; then the

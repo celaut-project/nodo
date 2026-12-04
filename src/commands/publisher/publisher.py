@@ -13,6 +13,7 @@ import requests
 from bee_rpc.client import Dir, write_to_file
 
 from protos import celaut_pb2
+from protos import registry_pb2
 from src.commands.__by_tag import get_id
 from src.commands.import_bee import import_bee
 from src.utils import partial_service
@@ -409,7 +410,7 @@ def _service_export_generator(service_id: str):
 
     yield Dir(
         dir=os.path.join(metadata_registry, service_id),
-        _type=celaut_pb2.Metadata,
+        _type=registry_pb2.Metadata,
     )
     yield Dir(
         dir=os.path.join(service_registry, service_id),
@@ -433,7 +434,7 @@ def _export_service_to_bee(service_ref: str) -> Tuple[str, Path]:
             extension="celaut.bee",
             input=_service_export_generator(service_id),
             indices={
-                1: celaut_pb2.Metadata,
+                1: registry_pb2.Metadata,
                 2: celaut_pb2.Service,
             },
         )

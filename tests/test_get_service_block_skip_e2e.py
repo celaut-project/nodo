@@ -28,6 +28,7 @@ try:
     from bee_rpc.utils import Enviroment, modify_env, block_pointer
 
     from protos import celaut_pb2 as celaut
+    from protos import registry_pb2
     from protos import celaut_pb2_grpc
     from protos.gateway_bee import GetService_output_message_mode, rpc_input, rpc_output
 
@@ -138,9 +139,9 @@ class GetServiceBlockSkipEndToEndTests(unittest.TestCase):
             pf_object_with_block_pointers=service,
             blocks=[big_block_hash],
         )
-        metadata = celaut.Metadata(
-            hashtag=celaut.Metadata.HashTag(
-                hash=[celaut.Metadata.HashTag.Hash(type=self.hash_id, value=bytes.fromhex(service_hash))]
+        metadata = registry_pb2.Metadata(
+            hashtag=registry_pb2.Metadata.HashTag(
+                hash=[celaut.Hash(type=self.hash_id, value=bytes.fromhex(service_hash))]
             )
         )
         self.assertTrue(
@@ -149,7 +150,7 @@ class GetServiceBlockSkipEndToEndTests(unittest.TestCase):
 
     def _fetch(self, service_hash: str, *, block_skip: bool, interceptor=None) -> list:
         stub = celaut_pb2_grpc.GatewayStub(self._channel(interceptor))
-        _hash = celaut.Metadata.HashTag.Hash(type=self.hash_id, value=bytes.fromhex(service_hash))
+        _hash = celaut.Hash(type=self.hash_id, value=bytes.fromhex(service_hash))
         # GetServiceIterable now waits for both a Client and a resolving Hash (in
         # whichever order) before it stops reading the request, falling back to
         # whatever it has after simple_rpc_timeout_seconds() -- so a real Client

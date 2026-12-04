@@ -21,6 +21,7 @@ try:
     from tests.config_bootstrap import load_example_config
     load_example_config()
     from protos import celaut_pb2 as celaut
+    from protos import registry_pb2
     from src.utils.singleton import Singleton
     from src.utils.tools import query_cache as qc
     from src.utils.tools.query_cache import (
@@ -273,7 +274,7 @@ class KeyTests(unittest.TestCase):
 
     def test_the_order_of_metadata_hashes_does_not_vary_the_key(self):
         def metadata(order):
-            m = celaut.Metadata()
+            m = registry_pb2.Metadata()
             for t, v in order:
                 m.hashtag.hash.add(type=t, value=v)
             return m
@@ -289,7 +290,7 @@ class KeyTests(unittest.TestCase):
         )
 
     def test_the_input_is_not_modified(self):
-        m = celaut.Metadata()
+        m = registry_pb2.Metadata()
         m.hashtag.hash.add(type=b"\x02", value=b"b")
         m.hashtag.hash.add(type=b"\x01", value=b"a")
         with_sorted_hashes(m)
@@ -372,7 +373,7 @@ class EstimatedCostRpcTests(unittest.TestCase):
         it = cost_mod.GetServiceEstimatedCostIterable.__new__(cost_mod.GetServiceEstimatedCostIterable)
         it.configuration = celaut.Configuration()
         it.service_hash = "abc123"
-        it.metadata = celaut.Metadata()
+        it.metadata = registry_pb2.Metadata()
         for h in hash_order:
             it.metadata.hashtag.hash.add(type=h.encode(), value=h.encode())
         it.recursion_guard_token = token
@@ -437,7 +438,7 @@ class EstimatedCostRpcTests(unittest.TestCase):
     def test_a_quote_asked_again_by_the_thread_computing_it_is_refused(self):
         refused = []
         it = cost_mod.GetServiceEstimatedCostIterable.__new__(cost_mod.GetServiceEstimatedCostIterable)
-        it.configuration, it.service_hash, it.metadata = celaut.Configuration(), "abc123", celaut.Metadata()
+        it.configuration, it.service_hash, it.metadata = celaut.Configuration(), "abc123", registry_pb2.Metadata()
         it.recursion_guard_token = it.recursion_guard_hops = None
 
         def slow_quote(**_):
@@ -560,7 +561,7 @@ class AskingSideTests(unittest.TestCase):
             return balancer_mod.estimate_cost_on_peer(
                 peer_id="peer-a",
                 resources=celaut.Service.Container.Resources(),
-                metadata=celaut.Metadata(),
+                metadata=registry_pb2.Metadata(),
                 configuration=celaut.Configuration(),
             )
 
@@ -595,7 +596,7 @@ class AskingSideTests(unittest.TestCase):
                 balancer_mod.estimate_cost_on_peer(
                     peer_id="peer-a",
                     resources=celaut.Service.Container.Resources(),
-                    metadata=celaut.Metadata(),
+                    metadata=registry_pb2.Metadata(),
                     configuration=celaut.Configuration(),
                 )
                 clock.now += qc.peer_quote_ttl() + 1

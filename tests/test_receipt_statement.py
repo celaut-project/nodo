@@ -9,6 +9,7 @@ try:
     load_example_config()
     from cryptography.hazmat.primitives.asymmetric import ed25519
     from protos import celaut_pb2
+    from protos import registry_pb2
     from src.identity import execution_receipt as er
     from src.identity import receipt_statement as rs
 except Exception as import_exc:  # pragma: no cover - environment-dependent
@@ -115,7 +116,7 @@ class ReceiptStatementTests(unittest.TestCase):
 
     def start_receipt(self, mu):
         return er.start_receipt(
-            self.token, celaut_pb2.Metadata.HashTag.Hash(type=b"\x12", value=b"\x01" * 32),
+            self.token, celaut_pb2.Hash(type=b"\x12", value=b"\x01" * 32),
             {"A": b"1"}, mu, signer=self.sign, peer_id=self.peer_id)
 
     def test_the_amount_of_the_start_row_is_the_initial_mu_of_the_receipt(self):

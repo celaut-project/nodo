@@ -21,6 +21,7 @@ try:
     from tests.config_bootstrap import load_example_config
     load_example_config()
     from protos import celaut_pb2 as celaut
+    from protos import registry_pb2
     from src.balancers.execution_balancer import execution_balancer as balancer_mod
     from src.database import ledger
     from src.gateway.launcher import launch_service as launch_service_mod
@@ -432,7 +433,7 @@ class TheQuoteIsStoredUnconvertedTests(_Database):
                              return_value=peer_quote) as asked:
             local = balancer_mod.estimate_cost_on_peer(
                 peer_id=self.ASKED_PEER, resources=celaut.Service.Container.Resources(),
-                metadata=celaut.Metadata(), configuration=celaut.Configuration())
+                metadata=registry_pb2.Metadata(), configuration=celaut.Configuration())
         return local, asked
 
     def test_the_balancer_keeps_the_quote_as_the_peer_sent_it(self):
@@ -482,7 +483,7 @@ class TheQuoteIsStoredUnconvertedTests(_Database):
                              return_value=False):
             launch_service_mod._force_delegate(
                 forced_peer=PEER_ID, service=celaut.Service(), service_id="svc-1",
-                metadata=celaut.Metadata(), configuration=configuration,
+                metadata=registry_pb2.Metadata(), configuration=configuration,
                 father_id="dev-client-1", father_ip="10.0.0.1", recursion_guard_token="tok")
 
         self.assertEqual(delegate.call_args.kwargs["peer_quote"], signed)
@@ -503,7 +504,7 @@ class TheQuoteIsStoredUnconvertedTests(_Database):
                 patch.object(delegate_mod, "_check_start", return_value=(19_000, None, None)):
             delegate_mod.delegate_execution(
                 service_id="service-a", peer=PEER_ID, father_id=FATHER,
-                metadata=celaut.Metadata(), config=config, recursion_guard_token="t",
+                metadata=registry_pb2.Metadata(), config=config, recursion_guard_token="t",
                 refund_container=[lambda: None], peer_quote=self._peer_quote())
 
         row = self.sc.get_delegated_row(PEER_TOKEN)

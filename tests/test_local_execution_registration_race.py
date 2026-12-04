@@ -19,6 +19,7 @@ from unittest.mock import patch
 IMPORT_ERROR = None
 try:
     from protos import celaut_pb2 as celaut
+    from protos import registry_pb2
     import src.gateway.launcher.local_execution.local_execution as local_execute
     from src.utils.utils import to_amount
 except Exception as import_exc:  # pragma: no cover - environment-dependent
@@ -111,7 +112,7 @@ class RegistrationOrderTests(unittest.TestCase):
                 resources=resources,
                 father_id="dev-1",
                 father_ip="127.0.0.1",
-                metadata=celaut.Metadata(),
+                metadata=registry_pb2.Metadata(),
                 service=service,
                 service_id="svc-hash",
                 refund_container=[],

@@ -9,6 +9,7 @@ from src.utils.logger import LOGGER
 
 from tests.main import *
 from protos import celaut_pb2, celaut_pb2, celaut_pb2_grpc, gateway_bee
+from protos import registry_pb2
 from src.utils.config import ConfigManager
 
 env_manager = ConfigManager()
@@ -28,11 +29,11 @@ def test_start_service():
     def service_extended():
         # Send partition model.
         yield celaut_pb2.Client(client_id='dev')
-        yield celaut_pb2.Metadata.HashTag.Hash(
+        yield celaut_pb2.Hash(
                 type=bytes.fromhex(SHA3_256),
                 value=bytes.fromhex(SERVICE)
             )
-        yield Dir(dir=METADATA_REGISTRY + SERVICE, _type=celaut_pb2.Metadata)
+        yield Dir(dir=METADATA_REGISTRY + SERVICE, _type=registry_pb2.Metadata)
         yield Dir(dir=REGISTRY + SERVICE, _type=celaut_pb2.Service)
 
 

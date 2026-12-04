@@ -20,6 +20,7 @@ try:
     load_example_config()
 
     from protos import celaut_pb2
+    from protos import registry_pb2
     from src.database import migrate
     from src.database.sql_connection import SQLConnection
     from src.identity import chat_signature, node_identity
@@ -46,7 +47,7 @@ def _sign(signer, client_id, entry):
 
 
 def _service():
-    metadata = celaut_pb2.Metadata()
+    metadata = registry_pb2.Metadata()
     metadata.hashtag.hash.add(type=b"\x01\x02", value=b"\xaa\xbb")
     metadata.hashtag.tag.extend(["hello", "a/b"])
     return metadata
@@ -294,7 +295,7 @@ class ServingNodeSignsTests(unittest.TestCase):
 
     def test_a_shared_service_is_signed(self):
         from src.utils.hashing import SHA3_256_ID
-        metadata = celaut_pb2.Metadata()
+        metadata = registry_pb2.Metadata()
         metadata.hashtag.hash.add(type=SHA3_256_ID, value=bytes.fromhex("ab" * 32))
         metadata.hashtag.tag.extend(["hello", "a/b"])
         message = celaut_pb2.ChatMessage(client_id=self.client_id, body="look")

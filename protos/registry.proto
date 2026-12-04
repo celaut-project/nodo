@@ -1,0 +1,30 @@
+syntax = "proto3";
+
+package registry;
+
+import "celaut.proto";
+
+// The local record of a service in the metadata registry of a node
+// (METADATA_REGISTRY/<id>). It is not part of the contract: it never goes on the wire,
+// and a node can change it. The contract names a service only by its ids (celaut.Hash).
+//
+// The field numbers are those of the old celaut.Metadata, so a record that a node wrote
+// before the contract removed Metadata reads with no change. The old field 2 (a
+// DataFormat) is not read: the format of a service is Service.schema.
+message Metadata {
+    message HashTag {
+        // A part of the service, at a field number of its message, with the ids of
+        // that part. The packer can record the ids of the filesystem here.
+        message AttrHashTag {
+            int32 key = 1;
+            repeated HashTag value = 2;
+        }
+        // The ids of the service (or of the part), one for each hash type.
+        repeated celaut.Hash hash = 1;
+        // The local names of the service. The first one is the name that the commands
+        // of the node show.
+        repeated string tag = 2;
+        repeated AttrHashTag attr_hashtag = 3;
+    }
+    HashTag hashtag = 1;
+}

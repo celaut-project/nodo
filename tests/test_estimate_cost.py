@@ -18,6 +18,7 @@ from tests.config_bootstrap import load_example_config
 load_example_config()
 
 from protos import celaut_pb2 as celaut  # noqa: E402
+from protos import registry_pb2
 from src.utils.cost_functions import start_funding  # noqa: E402
 from src.utils.cost_functions.start_funding import (  # noqa: E402
     child_start_cost_mu,
@@ -161,7 +162,7 @@ class TheQuoteTests(unittest.TestCase):
                 patch.object(start_funding, "initial_children_mu", return_value=777) as children, \
                 patch.object(module, "_service_hash_or_none", return_value=None):
             quote = module.generate_estimated_cost(
-                metadata=celaut.Metadata(), config=config, resources=resources,
+                metadata=registry_pb2.Metadata(), config=config, resources=resources,
                 service=service, check_availability=False,
             )
         return quote, children
@@ -189,7 +190,7 @@ class TheQuoteTests(unittest.TestCase):
                 patch.object(delegated_price, "charge_at_launch_price", return_value=0), \
                 patch.object(delegated_price, "initial_children_mu", return_value=555) as children:
             price = delegated_price.own_price(
-                metadata=celaut.Metadata(), configuration=celaut.Configuration(),
+                metadata=registry_pb2.Metadata(), configuration=celaut.Configuration(),
                 resources=resources, service=service, launch_bp={"x": 1},
             )
         children.assert_called_once_with(service)
@@ -205,7 +206,7 @@ class TheQuoteTests(unittest.TestCase):
                 patch.object(delegated_price, "charge_at_launch_price", return_value=0), \
                 patch.object(delegated_price, "initial_children_mu") as children:
             price = delegated_price.own_price(
-                metadata=celaut.Metadata(), configuration=configuration,
+                metadata=registry_pb2.Metadata(), configuration=configuration,
                 resources=celaut.Service.Container.Resources(), service=service,
                 launch_bp={"x": 1}, children_mu=300,
             )

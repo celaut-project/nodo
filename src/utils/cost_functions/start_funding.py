@@ -31,6 +31,7 @@ from __future__ import annotations
 from typing import Dict, Optional
 
 from protos import celaut_pb2 as celaut
+from protos import registry_pb2
 from src.utils.cost_functions.execution_cost import (
     build_charge_mu,
     is_free,
@@ -54,7 +55,7 @@ class StartAmountTooSmall(Exception):
     """
 
 
-def start_build_mu(metadata: celaut.Metadata, scarcity: Optional[Dict[str, float]] = None) -> int:
+def start_build_mu(metadata: registry_pb2.Metadata, scarcity: Optional[Dict[str, float]] = None) -> int:
     """The cost of the build that a start takes from ``initial_mu``, in MU.
 
     Zero while the node is free (``free_tier``) and for a service that is already built.
@@ -157,7 +158,7 @@ def initial_children_mu(
 
 
 def start_cost_mu(
-        metadata: celaut.Metadata,
+        metadata: registry_pb2.Metadata,
         service: Optional[celaut.Service] = None,
         scarcity: Optional[Dict[str, float]] = None,
 ) -> int:

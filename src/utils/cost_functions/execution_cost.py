@@ -23,6 +23,7 @@ from typing import Dict, Mapping, Optional
 import psutil
 
 from protos import celaut_pb2 as celaut
+from protos import registry_pb2
 from src.utils.cost_functions.price_bound import PriceBound
 from src.utils.logger import LOGGER as logger
 from src.utils.monetary import (
@@ -328,7 +329,7 @@ def traffic_charge_mu(num_bytes: int) -> int:
     return per_volume_charge(prices().net_mu_per_gib, num_bytes)
 
 
-def build_charge_mu(metadata: celaut.Metadata) -> int:
+def build_charge_mu(metadata: registry_pb2.Metadata) -> int:
     """MU owed for building this service's container, or 0 if it is already built."""
     try:
         service_hash = get_service_hex_main_hash(metadata=metadata)

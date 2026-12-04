@@ -1,6 +1,7 @@
 from __future__ import annotations
 from typing import Dict, Optional
 from protos import celaut_pb2 as celaut, celaut_pb2
+from protos import registry_pb2
 from src.utils.cost_functions.resource_availability import availability_reclaiming_disk
 from src.utils import activity_window, notice, on_close
 from src.utils.cost_functions import price_bound
@@ -17,7 +18,7 @@ env_manager = ConfigManager()
 MANAGER_ITERATION_TIME = env_manager.get("MANAGER_ITERATION_TIME")
 
 
-def _service_hash_or_none(metadata: celaut.Metadata) -> Optional[str]:
+def _service_hash_or_none(metadata: registry_pb2.Metadata) -> Optional[str]:
     """The hash to look the built image up by, or None if metadata does not carry one.
 
     Only ever refines the quote (an already-built service prices its real image
@@ -33,7 +34,7 @@ def _service_hash_or_none(metadata: celaut.Metadata) -> Optional[str]:
 
 
 def generate_estimated_cost(
-        metadata: celaut.Metadata,
+        metadata: registry_pb2.Metadata,
         config: celaut.Configuration,
         resources: celaut.Service.Container.Resources,
         arch: Optional[str] = None,

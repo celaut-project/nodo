@@ -1,6 +1,7 @@
 from __future__ import annotations
 from typing import Optional, Set
 from protos import celaut_pb2
+from protos import registry_pb2
 from src.utils.architectures import SUPPORTED_ARCHITECTURES
 from src.utils.config import ConfigManager
 
@@ -33,7 +34,7 @@ def _parts(hashtags, key: int):
     ]
 
 
-def _tags_from_metadata(metadata: celaut_pb2.Metadata) -> Set[str]:
+def _tags_from_metadata(metadata: registry_pb2.Metadata) -> Set[str]:
     """The tags that the metadata gives for Service.container.architecture.
 
     Found by the field numbers in ``AttrHashTag.key``, not by position in the list.
@@ -45,7 +46,7 @@ def _tags_from_metadata(metadata: celaut_pb2.Metadata) -> Set[str]:
 
 def get_arch_tag(
     service: celaut_pb2.Service,
-    metadata: Optional[celaut_pb2.Metadata]
+    metadata: Optional[registry_pb2.Metadata]
 ) -> Optional[str]:
     """
     Returns the supported architecture (canonical form) found in Service or,
@@ -68,7 +69,7 @@ def get_arch_tag(
 
 def check_supported_architecture(
     service: celaut_pb2.Service,
-    metadata: Optional[celaut_pb2.Metadata]
+    metadata: Optional[registry_pb2.Metadata]
 ) -> bool:
     """
     Returns True if at least one supported architecture is found.

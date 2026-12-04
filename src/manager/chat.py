@@ -53,6 +53,7 @@ import time
 from typing import List, Optional, Tuple
 
 from protos import celaut_pb2
+from protos import registry_pb2
 from protos import chat_pb2
 from src.database.sql_connection import SQLConnection
 from src.identity import chat_signature, node_identity
@@ -115,7 +116,7 @@ def _validated_body(body: str) -> str:
     return body
 
 
-def service_fallback_line(metadata: celaut_pb2.Metadata) -> str:
+def service_fallback_line(metadata: registry_pb2.Metadata) -> str:
     """The line a shared service travels as in ``body``, for a reader without cards.
 
     A node that predates ``ChatMessage.service`` skips the field and shows only the
@@ -131,7 +132,7 @@ def _fallback_line(service_id: str, tags: List[str]) -> str:
     return f"[service {service_id}{tagged} -- get it with: nodo get {service_id}]"
 
 
-def _strip_fallback(body: str, metadata: celaut_pb2.Metadata) -> str:
+def _strip_fallback(body: str, metadata: registry_pb2.Metadata) -> str:
     # The sender named the service by *its* registry hash type, which need not be
     # this node's, so the line may carry any of the Metadata's hashes.
     for hash in metadata.hashtag.hash:
@@ -143,7 +144,7 @@ def _strip_fallback(body: str, metadata: celaut_pb2.Metadata) -> str:
     return body
 
 
-def _validated_service(metadata: celaut_pb2.Metadata) -> celaut_pb2.Metadata:
+def _validated_service(metadata: registry_pb2.Metadata) -> registry_pb2.Metadata:
     if metadata.ByteSize() > MAX_SERVICE_METADATA_BYTES:
         raise ChatError(
             f"The shared service's metadata is over the {MAX_SERVICE_METADATA_BYTES}-byte limit."
@@ -169,7 +170,7 @@ def _validated_service(metadata: celaut_pb2.Metadata) -> celaut_pb2.Metadata:
     return metadata
 
 
-def local_service_metadata(service: str) -> celaut_pb2.Metadata:
+def local_service_metadata(service: str) -> registry_pb2.Metadata:
     """The Metadata of a service in this node's own registry, by id or tag.
 
     The same Metadata ``nodo services``, ``get`` and ``execute`` read, sent as it is.
@@ -202,7 +203,7 @@ def _validated_topic(topic: Optional[str]) -> str:
 
 
 def _seal(client_id: str, number: int, from_operator: bool, body: str,
-          service: Optional[celaut_pb2.Metadata]):
+          service: Optional[registry_pb2.Metadata]):
     """The function that signs a message of a conversation that this node keeps.
 
     It is called by the database inside the transaction that gives the sequence, so the
@@ -609,7 +610,7 @@ def export_conversation(ref: str) -> dict:
             "prev_hash": message["prev_hash"], "signature": message["signature"],
         }
         if message["service_metadata"] is not None:
-            metadata = celaut_pb2.Metadata.FromString(message["service_metadata"])
+            metadata = registry_pb2.Metadata.FromString(message["service_metadata"])
             item["service"] = {
                 "hashes": [[h.type.hex(), h.value.hex()] for h in metadata.hashtag.hash],
                 "tags": list(metadata.hashtag.tag),

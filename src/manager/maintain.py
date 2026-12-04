@@ -14,6 +14,7 @@ from typing import Callable, Dict, List, Optional
 import grpc
 
 from protos import celaut_pb2 as celaut, celaut_pb2
+from protos import registry_pb2
 from src.database import ledger
 from src.manager import balance_statement, closing_check, hibernation, orphan_starts, statement_check, stopping
 from src.manager.energy import energy_tick
@@ -373,7 +374,6 @@ def fetch_service_from_peers(wanted: str) -> bool:
         watchdog = None
         try:
             client_id = get_client_id_on_other_peer(peer_id=peer)
-            metadata = None
             service_dir = None
             channel, watchdog = _get_service_channel(peer)
             session = None
@@ -394,9 +394,7 @@ def fetch_service_from_peers(wanted: str) -> bool:
                     if  type(b) == Dir:
                         log.LOGGER(f"    type of dir {b.type}")
 
-                    if type(b) == celaut_pb2.Metadata:
-                        metadata = b
-                    elif type(b) == Dir and b.type == celaut_pb2.Service:
+                    if type(b) == Dir and b.type == celaut_pb2.Service:
                         service_dir = b.dir
 
             if not service_dir:
@@ -442,10 +440,12 @@ def fetch_service_from_peers(wanted: str) -> bool:
             shutil.move(service_dir, f"{REGISTRY}{wanted}")
             if session is not None and session.omitted:
                 partial_service.mark_partial(wanted, REGISTRY)
-            if metadata is not None:
-                log.LOGGER("Store the metadata.")
-                with open(f"{METADATA_REGISTRY}{wanted}", "wb") as f:
-                    f.write(metadata.SerializeToString())
+            # The local record holds only the id that the node checked. The ids of
+            # other hash types that a peer sends (celaut.Hash) are not checked here.
+            log.LOGGER("Store the local record of the service.")
+            with open(f"{METADATA_REGISTRY}{wanted}", "wb") as f:
+                f.write(registry_pb2.Metadata(
+                    hashtag=registry_pb2.Metadata.HashTag(hash=[_hash])).SerializeToString())
 
             log.LOGGER(f"Wanted service {wanted} stored successfully.")
             return True

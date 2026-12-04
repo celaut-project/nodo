@@ -27,6 +27,7 @@ try:
     load_example_config()
 
     from protos import celaut_pb2 as celaut
+    from protos import registry_pb2
     from protos import celaut_pb2_grpc
     from protos.gateway_bee import GetService_output_message_mode, rpc_input, rpc_output
     from src.commands import export_bee as export_module
@@ -116,8 +117,8 @@ class Fixture(unittest.TestCase):
             pf_object_with_block_pointers=service, blocks=block_ids)
         service_id = import_module._compute_service_hash(built, self.spec)
         shutil.move(built, os.path.join(self.registry, service_id))
-        metadata = celaut.Metadata(hashtag=celaut.Metadata.HashTag(
-            hash=[celaut.Metadata.HashTag.Hash(type=self.spec.id_bytes, value=bytes.fromhex(service_id))],
+        metadata = registry_pb2.Metadata(hashtag=registry_pb2.Metadata.HashTag(
+            hash=[celaut.Hash(type=self.spec.id_bytes, value=bytes.fromhex(service_id))],
             tag=[tag],
         ))
         with open(os.path.join(self.metadata, service_id), "wb") as f:
@@ -312,7 +313,7 @@ class ImportTests(Fixture):
         with omit_filesystem.omit_session(session):
             it = parse_from_buffer(
                 request_iterator=session.tap(without_bodies()),
-                indices={1: celaut.Metadata, 2: celaut.Service},
+                indices={1: registry_pb2.Metadata, 2: celaut.Service},
                 partitions_message_mode=False,
             )
             next(it)
@@ -532,7 +533,7 @@ class FetchFromPeersTests(Fixture):
             if tap is not None:
                 stream = tap(stream)
             return parse_from_buffer(
-                request_iterator=stream, indices={1: celaut.Metadata, 2: celaut.Service},
+                request_iterator=stream, indices={1: registry_pb2.Metadata, 2: celaut.Service},
                 partitions_message_mode={1: True, 2: False},
             )
 
@@ -696,8 +697,8 @@ class GetServiceTests(unittest.TestCase):
         service.container.filesystem = block_pointer(block_id=block).SerializeToString()
         service.container.init.entry_path.append("/entry")
         _, cache_dir = block_builder.build_multiblock(pf_object_with_block_pointers=service, blocks=[block])
-        metadata = celaut.Metadata(hashtag=celaut.Metadata.HashTag(
-            hash=[celaut.Metadata.HashTag.Hash(type=self.hash_id, value=bytes.fromhex(service_hash))]))
+        metadata = registry_pb2.Metadata(hashtag=registry_pb2.Metadata.HashTag(
+            hash=[celaut.Hash(type=self.hash_id, value=bytes.fromhex(service_hash))]))
         self.assertTrue(gateway_utils.save_service(
             metadata=metadata, service_dir=cache_dir, service_hash=service_hash))
         return block.hex()
@@ -706,7 +707,7 @@ class GetServiceTests(unittest.TestCase):
         channel = node_channel(self.gateway, expected_peer_id=self.peer_id)
         self.addCleanup(channel.close)
         stub = celaut_pb2_grpc.GatewayStub(channel)
-        _hash = celaut.Metadata.HashTag.Hash(type=self.hash_id, value=bytes.fromhex(service_hash))
+        _hash = celaut.Hash(type=self.hash_id, value=bytes.fromhex(service_hash))
         method = stub.GetService
         if session is not None:
             raw = method
@@ -771,7 +772,7 @@ class GetServiceTests(unittest.TestCase):
             self.addCleanup(channel.close)
             stub = celaut_pb2_grpc.GatewayStub(grpc.intercept_channel(channel, Counting()))
             raw = stub.GetService
-            _hash = celaut.Metadata.HashTag.Hash(type=self.hash_id, value=bytes.fromhex(service_hash))
+            _hash = celaut.Hash(type=self.hash_id, value=bytes.fromhex(service_hash))
 
             def method(request_iterator, timeout=None, raw=raw, session=session):
                 return session.tap(raw(request_iterator, timeout=timeout))

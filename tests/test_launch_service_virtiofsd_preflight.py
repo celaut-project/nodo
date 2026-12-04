@@ -13,6 +13,7 @@ from unittest.mock import patch
 IMPORT_ERROR = None
 try:
     from protos import celaut_pb2 as celaut
+    from protos import registry_pb2
     from src.gateway.launcher import launch_service as mod
     from src.utils.shared_filesystems import SharedDir
     from src.virtualizers.microvm.virtiofsd import VirtiofsdUnavailable
@@ -68,7 +69,7 @@ class VirtiofsdPreflightTests(unittest.TestCase):
             try:
                 mod.launch_service(
                     service=celaut.Service(),
-                    metadata=celaut.Metadata(),
+                    metadata=registry_pb2.Metadata(),
                     configuration=celaut.Configuration(),
                     father_id="vm-parent",
                     father_ip="10.0.0.1",

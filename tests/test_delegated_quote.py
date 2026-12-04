@@ -24,6 +24,7 @@ try:
     from tests.config_bootstrap import load_example_config
     load_example_config()
     from protos import celaut_pb2 as celaut
+    from protos import registry_pb2
     from src.balancers.execution_balancer import execution_balancer as balancer_mod
     from src.gateway.iterables import estimated_cost_iterable as cost_mod
     from src.gateway.launcher import launch_service as launch_mod
@@ -160,7 +161,7 @@ class QuotesFromPeersTests(unittest.TestCase):
                 mock.patch.object(balancer_mod, "estimate_cost_on_peer", side_effect=estimate):
             started = time.monotonic()
             quotes = balancer_mod.quotes_from_peers(
-                resources=celaut.Service.Container.Resources(), metadata=celaut.Metadata(),
+                resources=celaut.Service.Container.Resources(), metadata=registry_pb2.Metadata(),
                 configuration=celaut.Configuration(), timeout=timeout,
             )
             return quotes, seen, time.monotonic() - started
@@ -196,7 +197,7 @@ class RealGrpcDeadlineTests(unittest.TestCase):
         def ask_the_peers(request, context):
             budget = delegated_quote.delegation_time_budget(context)
             quotes = balancer_mod.quotes_from_peers(
-                resources=celaut.Service.Container.Resources(), metadata=celaut.Metadata(),
+                resources=celaut.Service.Container.Resources(), metadata=registry_pb2.Metadata(),
                 configuration=celaut.Configuration(), timeout=budget,
             )
             return f"{budget!r} {sorted(quotes)}".encode()
@@ -268,7 +269,7 @@ class QuoteTests(_FreshCache, unittest.TestCase):
         it = cost_mod.GetServiceEstimatedCostIterable.__new__(cost_mod.GetServiceEstimatedCostIterable)
         it.configuration = celaut.Configuration(initial_mu=amount(deposit))
         it.service_hash = "svc"
-        it.metadata = metadata or celaut.Metadata()
+        it.metadata = metadata or registry_pb2.Metadata()
         it.client_id = client_id
         it.context = None
         rejection = Rejection(tag="*", network_index=1, rule="routing.HIDDEN", pattern=None,
@@ -358,7 +359,7 @@ class QuoteTests(_FreshCache, unittest.TestCase):
         # metadata of the registry: the round stops on this node all the same.
         open_round = delegated_quote.loop_key(
             "svc", celaut.Configuration(initial_mu=amount(999)))
-        client_metadata = celaut.Metadata()
+        client_metadata = registry_pb2.Metadata()
         client_metadata.hashtag.hash.add(type=b"\x01", value=b"from-the-client")
         with delegated_quote.asking_peers_for(open_round):
             with self.assertRaises(Exception):
@@ -368,7 +369,7 @@ class QuoteTests(_FreshCache, unittest.TestCase):
     def test_the_round_is_remembered_without_the_metadata(self):
         # The peers get the hashes only, and read the metadata from their registry.
         self._quote(executes=False, peers={"peer-a": price(1_200)})
-        other = celaut.Metadata()
+        other = registry_pb2.Metadata()
         other.hashtag.hash.add(type=b"\x01", value=b"from-the-client")
         _, asked = self._quote(executes=False, peers={"peer-a": price(1)}, metadata=other)
         asked.assert_not_called()
@@ -454,7 +455,7 @@ class LaunchTests(_FreshCache, unittest.TestCase):
             balancer.return_value = iter(candidates)
             error = None
             try:
-                mod.launch_service(service=celaut.Service(), metadata=celaut.Metadata(),
+                mod.launch_service(service=celaut.Service(), metadata=registry_pb2.Metadata(),
                                    configuration=configuration,
                                    father_id="client-1", father_ip="", service_id="svc")
             except Exception as e:

@@ -27,6 +27,7 @@ from __future__ import annotations
 from typing import Iterable, Mapping, Optional, Tuple
 
 from protos import celaut_pb2 as celaut, celaut_pb2
+from protos import registry_pb2
 from src.utils.config import ConfigManager
 from src.utils.cost_functions.execution_cost import (
     build_charge_mu, charge_at_launch_price, launch_price_bp, system_scarcity,
@@ -45,7 +46,7 @@ def _mu(amount: celaut_pb2.Amount) -> int:
     return int(amount.n or 0)
 
 
-def own_build_mu(metadata: celaut.Metadata) -> int:
+def own_build_mu(metadata: registry_pb2.Metadata) -> int:
     """The build that this node charges a delegated start, in MU.
 
     The build of a local start, without the free tier. A service that this node cannot
@@ -78,7 +79,7 @@ def billable_shapes(
 
 
 def own_price(
-        metadata: celaut.Metadata,
+        metadata: registry_pb2.Metadata,
         configuration: celaut_pb2.Configuration,
         resources: celaut.Service.Container.Resources,
         arch: Optional[str] = None,
@@ -120,7 +121,7 @@ def own_price(
 
 def priced_shape(
         service: Optional[celaut.Service],
-        metadata: celaut.Metadata,
+        metadata: registry_pb2.Metadata,
         service_id: Optional[str],
         arch: Optional[str],
 ) -> dict:

@@ -22,6 +22,7 @@ try:
     from tests.config_bootstrap import load_example_config
     load_example_config()
     from protos import celaut_pb2
+    from protos import registry_pb2
     from src.manager import maintain
     from src.utils.bee_client import Dir
     from src.reputation_system.reasons import Reason
@@ -79,7 +80,7 @@ class FetchServiceFromPeersTests(unittest.TestCase):
 
     def _peer_sends(self, *peers):
         responses = {
-            peer: sent if isinstance(sent, Exception) else [celaut_pb2.Metadata(), Dir(sent, celaut_pb2.Service)]
+            peer: sent if isinstance(sent, Exception) else [registry_pb2.Metadata(), Dir(sent, celaut_pb2.Service)]
             for peer, sent in peers
         }
         iterate = patch.object(maintain, "peers_id_iterator", side_effect=lambda: iter(responses))

@@ -18,6 +18,7 @@ from tests.config_bootstrap import load_example_config
 load_example_config()
 
 from protos import celaut_pb2 as celaut  # noqa: E402
+from protos import registry_pb2
 from src.gateway.launcher.local_execution import local_execution as local_execute
 from src.payment_system.mu_conversion import MatchingPaymentSystem, configuration_for_peer
 from src.utils.cost_functions import start_funding
@@ -59,13 +60,13 @@ class TheTwoRulesTests(unittest.TestCase):
 class TheBuildTests(unittest.TestCase):
     def test_the_build_is_the_price_of_the_node(self):
         with _config(), patch.object(start_funding, "build_charge_mu", return_value=10_000_000):
-            self.assertEqual(start_build_mu(celaut.Metadata(), scarcity=IDLE), 10_000_000)
+            self.assertEqual(start_build_mu(registry_pb2.Metadata(), scarcity=IDLE), 10_000_000)
 
     def test_a_node_that_is_free_takes_no_build(self):
         with _config(free_tier__FREE_WHILE_SCARCITY_BELOW=0.5), patch.object(
             start_funding, "build_charge_mu", return_value=10_000_000
         ):
-            self.assertEqual(start_build_mu(celaut.Metadata(), scarcity=IDLE), 0)
+            self.assertEqual(start_build_mu(registry_pb2.Metadata(), scarcity=IDLE), 0)
 
 
 class TheMinimumRuntimeTests(unittest.TestCase):
@@ -156,7 +157,7 @@ class TheLaunchOnThisNodeTests(unittest.TestCase):
             try:
                 local_execute.local_execution(
                     config=config, resources=resources,
-                    father_id="dev-1", father_ip="127.0.0.1", metadata=celaut.Metadata(),
+                    father_id="dev-1", father_ip="127.0.0.1", metadata=registry_pb2.Metadata(),
                     service=service, service_id="svc-hash",
                     refund_container=[lambda: refunded.append(True)],
                 )
@@ -263,7 +264,7 @@ class TheQuoteTests(unittest.TestCase):
 
         with _config(), patch.object(start_funding, "build_charge_mu", return_value=300), \
                 patch.object(start_funding, "is_free", return_value=False):
-            self.assertEqual(general_cost_functions.compute_start_service_cost(celaut.Metadata()), 300)
+            self.assertEqual(general_cost_functions.compute_start_service_cost(registry_pb2.Metadata()), 300)
 
     def test_a_free_node_quotes_a_cost_of_zero(self):
         # 2 (#636): no special case. The build is free, and no balance is in the cost.
@@ -271,7 +272,7 @@ class TheQuoteTests(unittest.TestCase):
 
         with _config(), patch.object(start_funding, "build_charge_mu", return_value=300), \
                 patch.object(start_funding, "is_free", return_value=True):
-            self.assertEqual(general_cost_functions.compute_start_service_cost(celaut.Metadata()), 0)
+            self.assertEqual(general_cost_functions.compute_start_service_cost(registry_pb2.Metadata()), 0)
 
     def test_the_build_of_the_peer_is_its_whole_cost(self):
         peer_cost = celaut.EstimatedCost(cost=celaut.Amount(n="1200"))
@@ -315,7 +316,7 @@ class DelegatedPriceTests(unittest.TestCase):
                 patch.object(delegated_price, "resolve_billable_resources",
                              side_effect=lambda shape, *_, **__: shape):
             return delegated_price.own_price(
-                celaut.Metadata(), celaut.Configuration(initial_mu=celaut.Amount(n="1000")),
+                registry_pb2.Metadata(), celaut.Configuration(initial_mu=celaut.Amount(n="1000")),
                 resources)
 
     def test_a_delegated_instance_is_not_free_while_this_node_is(self):
@@ -349,7 +350,7 @@ class DelegatedPriceTests(unittest.TestCase):
 
         with _config(), patch.object(delegated_price, "build_charge_mu",
                                      side_effect=UnsupportedArchitectureException(arch="x")):
-            self.assertEqual(delegated_price.own_build_mu(celaut.Metadata()), 10_000_000)
+            self.assertEqual(delegated_price.own_build_mu(registry_pb2.Metadata()), 10_000_000)
 
     def test_a_period_is_compared_per_second(self):
         # This node prices 60 s, and the peer 10 s: 60 MU against 11 MU is a loss.
@@ -443,9 +444,9 @@ class TheCheckAgreesWithTheQuoteTests(unittest.TestCase):
             old_quote = build + period
             new_quote = build + build + period
             self.assertIsNotNone(
-                wa.evaluate_start_funding(self._parent(), celaut.Metadata(), old_quote))
+                wa.evaluate_start_funding(self._parent(), registry_pb2.Metadata(), old_quote))
             self.assertIsNone(
-                wa.evaluate_start_funding(self._parent(), celaut.Metadata(), new_quote))
+                wa.evaluate_start_funding(self._parent(), registry_pb2.Metadata(), new_quote))
 
     def test_the_message_of_underfunded_reason_names_the_child_builds(self):
         with _config():

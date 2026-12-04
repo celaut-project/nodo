@@ -2,6 +2,7 @@ from __future__ import annotations
 from typing import Dict, Mapping, Optional
 
 from protos import celaut_pb2 as celaut
+from protos import registry_pb2
 from src.utils.config import ConfigManager
 from src.utils.cost_functions.execution_cost import (
     build_charge_mu,
@@ -45,7 +46,7 @@ RATE_SCARCITY_MAX_MULTIPLIER = "scarcity_max_multiplier"
 
 
 def compute_start_service_cost(
-    metadata: celaut.Metadata,
+    metadata: registry_pb2.Metadata,
     service: Optional[celaut.Service] = None,
     scarcity: Optional[Dict[str, float]] = None,
 ) -> int:
@@ -95,7 +96,7 @@ def compute_maintenance_cost(
     )
 
 
-def compute_build_cost(metadata: celaut.Metadata) -> int:
+def compute_build_cost(metadata: registry_pb2.Metadata) -> int:
     return build_charge_mu(metadata=metadata)
 
 

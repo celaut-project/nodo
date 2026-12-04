@@ -28,6 +28,7 @@ try:
     from cryptography.hazmat.primitives import serialization
     from cryptography.hazmat.primitives.asymmetric import ed25519
     from protos import celaut_pb2
+    from protos import registry_pb2
     from protos.gateway_bee import rpc_input, rpc_output
     from src.identity import execution_receipt as er
     from src.tunneling import rpc_tunnel
@@ -486,7 +487,7 @@ class DelegatedStartReceiptTests(unittest.TestCase):
             entry.key, entry.value = key, value
         peer_key = ed25519.Ed25519PrivateKey.from_private_bytes(bytes(32))
         peer_receipt = er.start_receipt(
-            "peer-token", celaut_pb2.Metadata.HashTag.Hash(type=b"t", value=b"s"), {}, 1,
+            "peer-token", celaut_pb2.Hash(type=b"t", value=b"s"), {}, 1,
             signer=lambda r: er.sign_with(r, peer_key), peer_id="11" * 32)
         answer = celaut_pb2.ServiceInstance(token="peer-token", receipt=peer_receipt)
         payment_system = SimpleNamespace(local_mu_per_unit=1, peer_mu_per_unit=1)
@@ -503,7 +504,7 @@ class DelegatedStartReceiptTests(unittest.TestCase):
                 mock.patch.object(delegate_mod, "SQLConnection") as sql_connection:
             result = delegate_mod.delegate_execution(
                 service_id="ab" * 32, peer="peer-a", father_id="client-a",
-                metadata=celaut_pb2.Metadata(), config=config,
+                metadata=registry_pb2.Metadata(), config=config,
                 recursion_guard_token="guard", refund_container=[], own_build_mu=100_000,
             )
 
@@ -602,7 +603,7 @@ class StartReceiptTests(unittest.TestCase):
     def test_start_service_carries_the_receipt(self):
         with _node_identity():
             receipt = er.start_receipt(
-                TOKEN, celaut_pb2.Metadata.HashTag.Hash(type=b"t", value=b"s"), {}, 1)
+                TOKEN, celaut_pb2.Hash(type=b"t", value=b"s"), {}, 1)
         instance = celaut_pb2.ServiceInstance(token=TOKEN, receipt=receipt)
         buffers = list(bee.serialize_to_buffer(message_iterator=instance,
                                                indices=rpc_output("StartService")))

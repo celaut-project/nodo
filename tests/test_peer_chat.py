@@ -21,6 +21,7 @@ try:
     load_example_config()
 
     from protos import celaut_pb2
+    from protos import registry_pb2
     from src.database import migrate
     from src.database.sql_connection import SQLConnection
     from src.identity import chat_signature, node_identity as ni
@@ -134,7 +135,7 @@ class ServiceCardTests(unittest.TestCase):
 
     def _metadata(self, service_id=None, tags=("hello-world",), hash_type=None):
         from src.utils.hashing import SHA3_256_ID, SHAKE_256_ID
-        metadata = celaut_pb2.Metadata()
+        metadata = registry_pb2.Metadata()
         metadata.hashtag.hash.add(
             type=hash_type or SHA3_256_ID, value=bytes.fromhex(service_id or self.SERVICE_ID),
         )
@@ -152,7 +153,7 @@ class ServiceCardTests(unittest.TestCase):
 
     def _stored_metadata(self):
         blob = self.conn.execute("SELECT service_metadata FROM chat_messages").fetchone()[0]
-        return celaut_pb2.Metadata.FromString(blob)
+        return registry_pb2.Metadata.FromString(blob)
 
     def _history(self):
         return self.sc.get_conversation_messages(client_id=self.client_id, conversation=1)

@@ -18,6 +18,7 @@ from __future__ import annotations
 from typing import Any, Dict, Iterable, List, Optional, Sequence
 
 from protos import celaut_pb2 as celaut
+from protos import registry_pb2
 from src.utils import keyvalue, policies
 from src.utils.hashing import SHA3_256_ID, SHAKE_256_ID
 from src.utils.service_envs import env_specs
@@ -410,7 +411,7 @@ def _hash_name(hash_type: bytes) -> str:
     return hash_type.hex()[:6]
 
 
-def _meta_section(service_id: str, service: celaut.Service, metadata: Optional[celaut.Metadata],
+def _meta_section(service_id: str, service: celaut.Service, metadata: Optional[registry_pb2.Metadata],
                   size: Optional[int], partial: bool, proofs: Sequence[Dict[str, str]]) -> List[str]:
     lines = [f"Id: {service_id}"]
     if metadata is not None:
@@ -433,7 +434,7 @@ def _meta_section(service_id: str, service: celaut.Service, metadata: Optional[c
 def build_report(
         service_id: str,
         service: celaut.Service,
-        metadata: Optional[celaut.Metadata] = None,
+        metadata: Optional[registry_pb2.Metadata] = None,
         *,
         size: Optional[int] = None,
         partial: bool = False,

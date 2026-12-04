@@ -9,6 +9,7 @@ import io
 import grpc
 
 from protos import celaut_pb2
+from protos import registry_pb2
 
 from src.commands.inspect_service import inspect as inspect_service
 from src.utils.bee_client import BeeClient
@@ -42,7 +43,7 @@ def resolve_service_hash(service: str) -> str:
     try:
         for selected in os.listdir(METADATA_REGISTRY):
             with open(os.path.join(METADATA_REGISTRY, selected), "rb") as f:
-                metadata = celaut_pb2.Metadata()
+                metadata = registry_pb2.Metadata()
                 metadata.ParseFromString(f.read())
                 first_tag = metadata.hashtag.tag[0] if len(metadata.hashtag.tag) > 0 else ""
                 if str(first_tag) == str(service):

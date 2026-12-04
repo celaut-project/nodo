@@ -17,6 +17,7 @@ from tests.config_bootstrap import load_example_config
 load_example_config()
 
 from protos import celaut_pb2 as celaut  # noqa: E402
+from protos import registry_pb2
 from src.utils import benchmark, host_limits, keyvalue  # noqa: E402
 from src.utils.cost_functions import architecture_resources as ar  # noqa: E402
 
@@ -250,7 +251,7 @@ class BalancerPreFilterTests(unittest.TestCase):
                 patch.object(eb, "estimated_cost_sorter", return_value=iter([])):
             list(eb.execution_balancer(
                 service_id="svc", resources=service.container.resources,
-                metadata=celaut.Metadata(), configuration=celaut.Configuration(),
+                metadata=registry_pb2.Metadata(), configuration=celaut.Configuration(),
                 arch=None, service=service,
             ))
         self.assertEqual(asked, ["silent", "fits"])

@@ -24,6 +24,7 @@ try:
     load_example_config()
 
     from protos import celaut_pb2, pack_pb2
+    from protos import registry_pb2
     from src.database.migrate import create_tables
     from src.database.sql_connection import SQLConnection
     from src.manager import hibernation, maintain, stopping
@@ -143,7 +144,7 @@ class RefusalTests(unittest.TestCase):
         from src.utils.cost_functions.generate_estimated_cost import generate_estimated_cost
         with self.assertRaises(notice.UnsupportedNoticeException):
             generate_estimated_cost(
-                metadata=celaut_pb2.Metadata(), config=celaut_pb2.Configuration(),
+                metadata=registry_pb2.Metadata(), config=celaut_pb2.Configuration(),
                 resources=celaut_pb2.Service.Container.Resources(), service=refused)
 
     def test_the_refusal_is_an_architecture_refusal_for_every_caller_that_handles_one(self):

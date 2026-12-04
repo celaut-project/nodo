@@ -19,6 +19,7 @@ from bee_rpc.client import copy_block_if_exists, get_hash_from_block
 from bee_rpc.utils import block_id_from_pointer
 
 from protos import celaut_pb2
+from protos import registry_pb2
 from src.utils.config import ConfigManager
 from src.utils.container_filesystem import load_container_filesystem, filesystem_hash_types
 from src.utils import keyvalue
@@ -1418,7 +1419,7 @@ def built_rootfs_size_bytes(service_hash: str) -> Optional[int]:
 
 def build(
     service: celaut_pb2.Service,
-    metadata: celaut_pb2.Metadata,
+    metadata: registry_pb2.Metadata,
     service_id: Optional[str] = None,
 ) -> str:
     if not service_id:

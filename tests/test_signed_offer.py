@@ -13,6 +13,7 @@ from tests.config_bootstrap import load_example_config
 load_example_config()
 
 from protos import celaut_pb2 as celaut  # noqa: E402
+from protos import registry_pb2
 # Imported here, not in a test: the first import of this module loads a configuration, and
 # a configuration loaded while the suite runs changes the identity of the node for the tests
 # that follow (the TLS certificate is cached for the process).
@@ -41,7 +42,7 @@ def _offer(scarcity, resources=None, **config):
             patch.object(quote_module, "compute_start_service_cost", return_value=0), \
             patch.object(quote_module, "_service_hash_or_none", return_value=None):
         return quote_module.generate_estimated_cost(
-            metadata=celaut.Metadata(), config=celaut.Configuration(),
+            metadata=registry_pb2.Metadata(), config=celaut.Configuration(),
             resources=resources or _resources(), check_availability=False, scarcity=scarcity)
 
 
@@ -51,7 +52,7 @@ def _honored(node, offer, resources=None, now=NOW):
             patch.object(quote_module, "compute_start_service_cost", return_value=0), \
             patch.object(quote_module, "_service_hash_or_none", return_value=None):
         return offer_honor.honored(
-            offer, metadata=celaut.Metadata(), config=celaut.Configuration(),
+            offer, metadata=registry_pb2.Metadata(), config=celaut.Configuration(),
             resources=resources or _resources(), arch=None, service=None, now=now)
 
 
@@ -246,7 +247,7 @@ class SendingTheOffer(unittest.TestCase):
                 patch.object(module.statement_check, "unreachable", return_value=False):
             try:
                 module.delegate_execution(
-                    service_id="s", peer=self.peer.peer_id, father_id="f", metadata=celaut.Metadata(),
+                    service_id="s", peer=self.peer.peer_id, father_id="f", metadata=registry_pb2.Metadata(),
                     config=config, recursion_guard_token="t", refund_container=[lambda: None],
                     own_build_mu=1, peer_quote=peer_quote)
             except Exception:

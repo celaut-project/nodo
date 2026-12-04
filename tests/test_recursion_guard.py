@@ -24,6 +24,7 @@ try:
     from tests.config_bootstrap import load_example_config
     load_example_config()
     from protos import celaut_pb2 as celaut
+    from protos import registry_pb2
     from src.utils.singleton import Singleton
     from src.utils.tools import recursion_guard as rg
     from src.utils.tools.recursion_guard import (
@@ -334,7 +335,7 @@ class StartServiceTests(unittest.TestCase):
             try:
                 launch_service_mod.launch_service(
                     service=celaut.Service(),
-                    metadata=celaut.Metadata(),
+                    metadata=registry_pb2.Metadata(),
                     father_ip="10.0.0.1",
                     father_id=father_id,
                     service_id="svc-1",
@@ -391,7 +392,7 @@ class StartServiceTests(unittest.TestCase):
         it = ssi.StartServiceIterable.__new__(ssi.StartServiceIterable)
         it.configuration = None
         it.service_hash = "abc"
-        it.metadata = celaut.Metadata()
+        it.metadata = registry_pb2.Metadata()
         it.client_id = "client-1"
         it.recursion_guard_token = "tok-1"
         it.recursion_guard_hops = 3
@@ -415,7 +416,7 @@ class StartServiceTests(unittest.TestCase):
             candidates = balancer_mod.execution_balancer(
                 service_id="svc-1",
                 resources=celaut.Service.Container.Resources(),
-                metadata=celaut.Metadata(),
+                metadata=registry_pb2.Metadata(),
                 configuration=celaut.Configuration(),
                 recursion_guard_token="tok-1",
             )
@@ -444,7 +445,7 @@ class StartServiceTests(unittest.TestCase):
             balancer_mod.execution_balancer(
                 service_id="svc-1",
                 resources=celaut.Service.Container.Resources(),
-                metadata=celaut.Metadata(hashtag=celaut.Metadata.HashTag()),
+                metadata=registry_pb2.Metadata(hashtag=registry_pb2.Metadata.HashTag()),
                 configuration=celaut.Configuration(),
                 recursion_guard_token="tok-1",
             )
@@ -466,14 +467,14 @@ class EnvelopeTests(unittest.TestCase):
         self.assertIs(StartService_input_indices[2], celaut.RecursionGuard)
         with RecursionGuard(token="tok-1", generate=True, remaining_hops=9):
             sent = list(utils_mod.service_extended(
-                metadata=celaut.Metadata(), send_only_hashes=True,
+                metadata=registry_pb2.Metadata(), send_only_hashes=True,
                 client_id="c", recursion_guard_token="tok-1",
             ))
         guards = [m for m in sent if isinstance(m, celaut.RecursionGuard)]
         self.assertEqual([(m.token, _hops(m)) for m in guards], [("tok-1", 8)])
         # Without a token nothing is sent, as before #456.
         sent = list(utils_mod.service_extended(
-            metadata=celaut.Metadata(), send_only_hashes=True, client_id="c",
+            metadata=registry_pb2.Metadata(), send_only_hashes=True, client_id="c",
         ))
         self.assertFalse([m for m in sent if isinstance(m, celaut.RecursionGuard)])
 

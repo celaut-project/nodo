@@ -5,6 +5,7 @@ import shutil
 from typing import Optional, Generator, Set, Tuple
 
 from protos import celaut_pb2 as celaut
+from protos import registry_pb2
 from protos import celaut_pb2
 from protos.gateway_bee import StartService_input_message_mode, rpc_input
 from src.gateway.client_gate import ClientRequired, require_caller
@@ -120,7 +121,7 @@ class AbstractInputServiceIterable:
         self.generated = False
 
         self.hashes: Set[Hash] = set()
-        self.metadata: Optional[celaut.Metadata] = None
+        self.metadata: Optional[registry_pb2.Metadata] = None
 
     def __pattern_matching(self, r) -> Generator[Buffer, None, None]:
 
@@ -147,32 +148,6 @@ class AbstractInputServiceIterable:
                 if not self.service_hash:
                     self.service_hash, self.service_saved = find_service_hash(_hash=r)
 
-            case celaut.Metadata:
-                self.metadata = r
-
-                for _hash in self.metadata.hashtag.hash:  # TODO nos podríamos ahorrar esta iteración
-                    if not self.service_hash:
-                        self.service_hash, self.service_saved = find_service_hash(_hash=_hash)
-                    # TODO se podría realizar junto con la iteració siguiente:
-
-                # Combine the hash list with the metadata hashes.
-                self.hashes: Set[Hash] = self.hashes.union({
-                    Hash(_e) for _e in self.metadata.hashtag.hash
-                })
-
-                self.metadata.hashtag.ClearField("hash")
-                self.metadata.hashtag.hash.extend([_e.proto() for _e in self.hashes])
-                self.hashes.clear()
-
-                integrity_list = [h.type for h in self.metadata.hashtag.hash]
-                if len(integrity_list) != len(set(integrity_list)):
-                    log.LOGGER(f"There is an issue with the metadata received for the service {self.service_hash} (contains the individual hashes sent too).")
-                    for hash in list(self.metadata.hashtag.hash):
-                        log.LOGGER(f"-  {hash.type.hex()}: {hash.value.hex()}")
-                    raise Exception("Metadata hash integrity error after receive it.")
-                
-                # Service specification format could be great to be checked.
-
             case Dir:
                 if r.type != celaut.Service:
                     raise Exception('Incorrect service message.')
@@ -182,13 +157,16 @@ class AbstractInputServiceIterable:
                     # TODO  compute the hash of r.dir.
                     raise Exception("No service hash to allow service to be stored.")
 
-                if self.metadata:
-                    integrity_list = [h.type for h in self.metadata.hashtag.hash]
-                    if len(integrity_list) != len(set(integrity_list)):
-                        log.LOGGER(f"There is an issue with the metadata before save the service {self.service_hash} (contains the individual hashes sent too).")
-                        for hash in list(self.metadata.hashtag.hash):
-                            log.LOGGER(f"-  {hash.type.hex()}: {hash.value.hex()}")
-                        raise Exception("Metadata hash integrity error before save it.")
+                # The local record of the service holds the ids that came with the
+                # request (celaut.Hash), one for each hash type.
+                integrity_list = [h.type for h in self.hashes]
+                if len(integrity_list) != len(set(integrity_list)):
+                    log.LOGGER(f"The request for the service {self.service_hash} gives two ids of one hash type.")
+                    for _h in self.hashes:
+                        log.LOGGER(f"-  {_h.type.hex()}: {_h.value.hex()}")
+                    raise Exception("Two ids of one hash type in the request.")
+                self.metadata = registry_pb2.Metadata(
+                    hashtag=registry_pb2.Metadata.HashTag(hash=[_h.proto() for _h in self.hashes]))
 
                 # What came is what the id names, and it has the one encoding that the id
                 # allows (docs/CANONICAL_ENCODING.md). The node stores the service under the
@@ -246,9 +224,15 @@ class AbstractInputServiceIterable:
             yield Buffer(signal=True)
 
             if not self.metadata:
-                with open(METADATA_REGISTRY + self.service_hash, 'rb') as f:
-                    self.metadata = celaut.Metadata()
-                    self.metadata.ParseFromString(f.read())
+                # The local record of the service. A node that has the service and no
+                # record uses the ids that came with the request.
+                path = METADATA_REGISTRY + self.service_hash
+                self.metadata = registry_pb2.Metadata()
+                if os.path.exists(path):
+                    with open(path, 'rb') as f:
+                        self.metadata.ParseFromString(f.read())
+                else:
+                    self.metadata.hashtag.hash.extend([_h.proto() for _h in self.hashes])
 
             yield from self.generate()
             self.generated = True

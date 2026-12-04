@@ -18,6 +18,7 @@ try:
     # time, so the example config is loaded before any of them is imported.
     load_example_config()
     from protos import celaut_pb2 as celaut
+    from protos import registry_pb2
     from src.utils import network_policy as np
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     POLICY_IMPORT_ERROR = import_exc
@@ -83,7 +84,7 @@ class LauncherTests(unittest.TestCase):
 
         return launch_service_mod.launch_service(
             service=service,
-            metadata=celaut.Metadata(),
+            metadata=registry_pb2.Metadata(),
             father_ip="10.0.0.1",
             father_id="dev-client-1",
             service_id="svc-1",
@@ -147,7 +148,7 @@ class CostQuoteTests(unittest.TestCase):
         )
         it.configuration = None
         it.service_hash = "abc123"
-        it.metadata = celaut.Metadata()
+        it.metadata = registry_pb2.Metadata()
         it.recursion_guard_token = token
         return it
 

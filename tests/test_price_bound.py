@@ -21,6 +21,7 @@ from tests.config_bootstrap import load_example_config
 load_example_config()
 
 from protos import celaut_pb2 as celaut  # noqa: E402
+from protos import registry_pb2
 from src.balancers.estimated_cost_sorter import estimated_cost_sorter as sorter
 from src.database.migrate import TABLES, create_tables
 from src.database.sql_connection import SQLConnection
@@ -151,12 +152,12 @@ class TheProtoTests(unittest.TestCase):
                 patch.object(module, "_service_hash_or_none", return_value=None), \
                 patch.object(module, "MANAGER_ITERATION_TIME", HOUR):
             quote = module.generate_estimated_cost(
-                metadata=celaut.Metadata(), config=celaut.Configuration(),
+                metadata=registry_pb2.Metadata(), config=celaut.Configuration(),
                 resources=resources, check_availability=False)
             unbounded = None
             with _config(pricing__PRICE_BOUNDED=False):
                 unbounded = module.generate_estimated_cost(
-                    metadata=celaut.Metadata(), config=celaut.Configuration(),
+                    metadata=registry_pb2.Metadata(), config=celaut.Configuration(),
                     resources=resources, check_availability=False)
             self.assertEqual(from_amount(quote.init_maintenance_cost), _tick(IDLE))
             self.assertEqual(from_amount(quote.max_maintenance_cost), _tick(IDLE, guest=_guest(2 * GIB)))
@@ -625,7 +626,7 @@ class TheFreeNodeTests(unittest.TestCase):
                 patch.object(module, "_service_hash_or_none", return_value=None), \
                 patch.object(module, "MANAGER_ITERATION_TIME", HOUR):
             quote = module.generate_estimated_cost(
-                metadata=celaut.Metadata(), config=celaut.Configuration(initial_mu=to_amount(777)),
+                metadata=registry_pb2.Metadata(), config=celaut.Configuration(initial_mu=to_amount(777)),
                 resources=resources, check_availability=False)
         with _config():
             base = _tick(IDLE)
@@ -649,7 +650,7 @@ class TheFreeNodeTests(unittest.TestCase):
 
             with patch.object(execution_cost, "is_free", return_value=True), \
                     patch.object(start_funding, "is_free", return_value=True):
-                cost = compute_start_service_cost(celaut.Metadata())
+                cost = compute_start_service_cost(registry_pb2.Metadata())
             self.assertEqual(launch, {CPU: 10000, MEM: 10000, DISK: 10000})
             # 2 (#636): no special case. The cost is 0, and the start is the cost plus the
             # funding sum, as for any start.

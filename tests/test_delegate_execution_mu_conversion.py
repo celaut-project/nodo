@@ -14,6 +14,7 @@ try:
     from tests.config_bootstrap import load_example_config
     load_example_config()
     from protos import celaut_pb2 as celaut
+    from protos import registry_pb2
     from src.gateway.launcher.delegate_execution import delegate_execution as delegate_mod
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
@@ -54,7 +55,7 @@ class DelegateExecutionMuConversionTests(unittest.TestCase):
                 service_id="service-a",
                 peer="peer-a",
                 father_id="client-a",
-                metadata=celaut.Metadata(),
+                metadata=registry_pb2.Metadata(),
                 config=local_config,
                 recursion_guard_token="token-a",
                 refund_container=[],
@@ -95,7 +96,7 @@ class DelegateExecutionMuConversionTests(unittest.TestCase):
                     service_id="service-a",
                     peer="peer-a",
                     father_id="client-a",
-                    metadata=celaut.Metadata(),
+                    metadata=registry_pb2.Metadata(),
                     config=config,
                     recursion_guard_token="token-a",
                     refund_container=[],

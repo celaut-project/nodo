@@ -22,6 +22,7 @@ from google.protobuf import descriptor_pb2, descriptor_pool, message_factory  # 
 from google.protobuf.descriptor import FieldDescriptor as F  # noqa: E402
 
 from protos import celaut_pb2 as celaut  # noqa: E402
+from protos import registry_pb2
 # Imported here, not in a test: the first import of these modules loads a configuration, and
 # a configuration loaded while the suite runs changes the identity of the node for the tests
 # that follow (the TLS certificate is cached for the process).
@@ -443,7 +444,7 @@ class ThePackerChecksWhatItStores(unittest.TestCase):
         packer = object.__new__(packer_module.ZipContainerPacker)
         packer.service = packer_module.pack_pb2.Service(prose="hello")
         packer.filesystem_block = bytes(range(32))
-        packer.metadata = celaut.Metadata()
+        packer.metadata = registry_pb2.Metadata()
         packer.tag = None
         return packer
 

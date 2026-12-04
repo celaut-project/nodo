@@ -22,6 +22,7 @@ from tests.config_bootstrap import load_example_config
 load_example_config()
 
 from protos import celaut_pb2 as celaut  # noqa: E402
+from protos import registry_pb2
 from src.database.migrate import create_tables
 from src.database.sql_connection import SQLConnection
 from src.manager.maintain import _row_launch_bound, _row_launch_bp
@@ -250,7 +251,7 @@ class TheQuoteAndTheFundingTests(unittest.TestCase):
                 patch.object(module, "_service_hash_or_none", return_value=None), \
                 patch.object(module, "MANAGER_ITERATION_TIME", HOUR):
             quote = module.generate_estimated_cost(
-                metadata=celaut.Metadata(), config=celaut.Configuration(),
+                metadata=registry_pb2.Metadata(), config=celaut.Configuration(),
                 resources=resources, check_availability=False,
             )
         # Both figures are the price at the estimate; the bound is in the new fields.
@@ -347,7 +348,7 @@ class TheWiringTests(unittest.TestCase):
                 patch.object(local_execute, "execute", side_effect=execute):
             local_execute.local_execution(
                 config=celaut.Configuration(), resources=resources,
-                father_id="dev-1", father_ip="127.0.0.1", metadata=celaut.Metadata(),
+                father_id="dev-1", father_ip="127.0.0.1", metadata=registry_pb2.Metadata(),
                 service=service, service_id="svc-hash", refund_container=[],
             )
         add.assert_called_once()
