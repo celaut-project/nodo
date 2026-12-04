@@ -395,6 +395,38 @@ code, not of the contract.
   5. `service.json` `on_filesystem = true`: the packer refuses it. It does not write a
      source `dependency_sources/service-file`.
 
+- **Receipts are Signed messages.** Done: `src/identity/execution_receipt.py` signs a
+  `StartReceipt`, a `TunnelCheckpoint` and an `ObserveCheckpoint` (extension) in a
+  `Signed`. The salt of `envs_digest` is `ServiceInstance.envs_salt`. Every hash of a
+  receipt is Blake2b-256 (`Hash.type` is the digest of the empty input). The digest of a
+  receipt in the ledger is the hash of `Signed.body`. `StartReceipt.reserved` holds the
+  resources as `Quantity` by formal. Not done: `FaultEvidence` (it holds `Signed`
+  statements, so it waits for the signed `BalanceStatement`), and the facts
+  `guest-kernel` and `device-models` (no virtualizer gives them in the form of the
+  formals).
+- **The binding of a client is a Signed Client.** Done: `GenerateClient` takes a `Client`
+  and a `Signed` `Client`, `AssociateClient` takes a `Signed` `Client` and the `Client`
+  and answers an `Ack` (`manager.associate_client_with_peer`). The signer is the peer.
+- **The scheme of a signature is one Descriptor.** Done: the components of
+  `Peer.SignatureScheme` and their comparison by tags are removed from
+  `src/identity/node_identity.py`. A node compares `Signed.Body.scheme` by its formal.
+- **The offer is a Signed EstimatedCost with terms.** Done: `src/utils/terms.py` writes
+  and reads the promises `price-bound` and `launch-load` and the conditions `schedule` and
+  `on-close`. `GetServiceEstimatedCost` answers a `Signed` offer, and
+  `Configuration.offer` is that `Signed`. Not done: the tests of the closing class, of the
+  delegated price and quote, and of the price bound still build the old fields; the
+  `Peer` announcement of the activity window (`ActivityWindow`).
+- **Open question: the offer of a price of a peer.** The node answers with its own
+  `Signed` offer also when a peer runs the service. It signs it with `valid_until` 0 and
+  no `launch-load`: it keeps no price of the peer. A node with no identity key refuses
+  the call. Is this correct?
+- **Open question: the value of `price-bound`.** The node writes the volatility `v` as
+  `num/den` with `den` at most 1000000 (`Fraction.limit_denominator`). Is a fixed
+  denominator necessary?
+- **Open question: the hash of a movement.** The contract hashes the canonical encoding
+  of the `BalanceMovement`. The database of a node holds hashes of the old text form.
+  Must the node hash its chains again (a migration), or start a new chain?
+
 ## 2. Known state of the branch
 
 - The modules of `protos/` are generated from the current proto (`celaut_pb2`,
