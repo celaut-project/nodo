@@ -38,7 +38,9 @@ code, not of the contract.
   `src/` must write and read the fact: `src/gateway/utils.py` (the writer of the
   address), the gossip and the refresh of the addresses of a peer, the column
   `expiry_unix_timestamp` of the database (`src/database/migrate.py`), and the digest of
-  a `Peer`. `Uri.protocol` is now field 3 and `Uri.facts` is field 4.
+  a `Peer`. `Uri.protocol` is now field 3 and `Uri.facts` is field 4. Done:
+  `src/utils/uri_facts.py` writes and reads the fact by its formal. The column of the
+  database keeps its name: it is local.
 - **The folder of a descriptor is its place.** The formals have no `place=` line any more
   (`descriptors/REASON.md`, rule 2.1), and `facts/` has one folder for each place. The code
   in `src/` must get the descriptors of a place from the folder of that place (for example
@@ -293,12 +295,22 @@ code, not of the contract.
   - `ModifyDeposit`, `IntroducePeer`, `PushReputationProof` and `AssociateClient` answer
     `Ack`. `GetMetrics` and `ModifyServiceSystemResources` answer `InstanceState`.
     `GetClientMetrics` answers `Amount`. `GetResourceAvailability` takes a
-    `Service.Container`.
+    `Service.Container`. Done for `GetMetrics`, `GetClientMetrics` and
+    `ModifyServiceSystemResources`. Open: `InstanceState` has no field for an instance
+    that the node suspended for lack of balance; the node sends `hibernated = true`.
   - `celaut.Hash` replaces `Metadata.HashTag.Hash`, and there is no index 5 (`Metadata`) in
     `StartService`, `GetServiceEstimatedCost` and `GetService`. `Metadata` does not exist
     now: the code uses it in `src/gateway/`, `src/virtualizers/`, `src/database/`,
     `src/manager/`, `src/commands/`, `src/core_services/` and `src/utils/filesystem_xattrs.py`.
-    The packer output (`PackOutput_indices`) has no index 2 now.
+    The packer output (`PackOutput_indices`) has no index 2 now. Done: the node keeps
+    the ids and the local tags of a service in a local record, `registry.Metadata`
+    (`protos/registry.proto`, never on the wire), with the field numbers of the old
+    `Metadata`. The packer output has this record at index 2 again (a local protocol).
+- **Resources as `Quantity`.** Done: `src/utils/quantities.py` reads and writes
+  `Container.Resources`, `ArchitectureResources`, `ModifyServiceSystemResourcesInput` and
+  `ConfigurationFile.initial_resources`. Inside the node the shape is the local
+  `registry.Sysresources` and `registry.Resources`. `blkio_weight` has no formal and is
+  not written. Open: `Device.resources`, `StartReceipt.reserved`, the TUI.
   - `ServiceTunnel` takes a `TunnelRequest` at index 1 (it replaces `TokenMessage` and
     `DescendantTunnel`) and a `Uri` at index 3.
   - `Observe`, `Chat` and `GetChatThread` are not RPCs of the `Gateway`. They are in the
