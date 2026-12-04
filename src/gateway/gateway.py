@@ -557,17 +557,18 @@ class Gateway(celaut_pb2_grpc.Gateway):
 
     def ServiceTunnel(self, request_iterator, context, **kwargs):
         try:
-            # The stream carries three message types: the leading handshake, a
-            # TokenMessage (index 1), a descendant TunnelRequest (index 2, #631) or a Uri (index 3,
-            # #669), and the raw
-            # payload (index 0). All are parsed in memory — `partitions_message_mode=False`
-            # would spill every payload chunk to a temporary file, which no byte pipe
-            # can afford.
+            # The stream carries the leading handshake, a TunnelRequest (index 1) or a
+            # Uri (index 3, #669), and then the raw payload (index 0). All are parsed in
+            # memory — `partitions_message_mode=False` would spill every payload chunk
+            # to a temporary file, which no byte pipe can afford. The modes have the
+            # keys of the table and no other key: the parser refuses a mode for an
+            # index that the table does not have.
+            indices = rpc_input("ServiceTunnel")
             conn, relay = service_tunnel(
                 iterator=BeeClient.parse(
                     request_iterator,
-                    indices=rpc_input("ServiceTunnel"),
-                    partitions_message_mode={1: True, 2: True, 3: True, 0: True},
+                    indices=indices,
+                    partitions_message_mode={index: True for index in indices},
                 ),
                 is_active=context.is_active,
                 caller=context.peer(),
