@@ -156,7 +156,6 @@ class StartServiceBlockSkipEndToEndTests(unittest.TestCase):
         """What ``service_extended`` sends, with the Service from the cache of the test."""
         yield celaut.Client(client_id="test-fixture")
         yield from self.metadata.hashtag.hash
-        yield self.metadata
         yield Dir(dir=self.service_dir, _type=celaut.Service)
 
     def _start(self, *, block_skip: bool) -> tuple:
