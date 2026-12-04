@@ -28,8 +28,8 @@ BUSY = {"cpu": 0.9, "mem": 0.9, "disk": 0.9}
 
 
 def _resources(mem=GIB) -> celaut.Service.Container.Resources:
-    guest = celaut.Sysresources(mem_limit=mem, cpu_period=100000, cpu_quota=100000, disk_space=GIB)
-    resources = celaut.Service.Container.Resources()
+    guest = registry_pb2.Sysresources(mem_limit=mem, cpu_period=100000, cpu_quota=100000, disk_space=GIB)
+    resources = registry_pb2.Resources()
     resources.at_init.CopyFrom(guest)
     resources.at_most.CopyFrom(guest)
     return resources

@@ -13,6 +13,7 @@ load_example_config()
 from google.protobuf import json_format  # noqa: E402
 
 from protos import celaut_pb2 as celaut, pack_pb2  # noqa: E402
+from protos import registry_pb2
 from src.packers.service_json import (  # noqa: E402
     parse_service_spec,
     populate_environment_workloads,
@@ -133,7 +134,7 @@ class WriteTests(unittest.TestCase):
         self.assertTrue(keyvalue.contains(contract.xattrs, "k"))
         self.assertTrue(contract.xattrs[0].HasField("value"))
 
-        sysres = celaut.Sysresources()
+        sysres = registry_pb2.Sysresources()
         keyvalue.set_value(sysres.benchmark, "a", 0)
         self.assertEqual(keyvalue.get(sysres.benchmark, "a"), 0)
         self.assertTrue(sysres.benchmark[0].HasField("value"))

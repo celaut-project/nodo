@@ -36,6 +36,7 @@ from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
 
 from protos import celaut_pb2 as celaut
+from protos import registry_pb2
 from src.database.sql_connection import SQLConnection
 from src.manager.modify_resources import modify_sysreq
 from src.utils import logger as log, notice
@@ -399,11 +400,11 @@ def execute(
     service_id: str,
     service: celaut.Service,
     config: Optional[celaut.Configuration],
-    system_resources: celaut.Service.Container.Resources,
+    system_resources: registry_pb2.Resources,
     father_id: str,
-    register_instance: Optional[Callable[[str, str, celaut.Sysresources], None]] = None,
+    register_instance: Optional[Callable[[str, str, registry_pb2.Sysresources], None]] = None,
     revive_id: Optional[str] = None,
-) -> Tuple[str, str, celaut.Sysresources]:
+) -> Tuple[str, str, registry_pb2.Sysresources]:
     """Emulated counterpart of :func:`src.virtualizers.ch.execute.execute`.
 
     ``revive_id`` starts that existing instance again from its own disk (issue #594),
@@ -644,7 +645,7 @@ def execute(
         #
         # The guest kernel reserve is deliberately *not* in this figure. It is the
         # node's cost, not the client's.
-        resolved_resources = celaut.Sysresources(
+        resolved_resources = registry_pb2.Sysresources(
             cpu_period=cpu_period,
             cpu_quota=cpu_quota,
             mem_limit=usable_ceiling_b,
@@ -783,7 +784,7 @@ def execute(
             # it *down* to what the guest kept -- which `modify_sysreq` cannot refuse.
             resolved_resources.mem_limit = held_usable_b
             if registered and not modify_sysreq(
-                id=vmachine_id, sys_req=celaut.Sysresources(mem_limit=held_usable_b)
+                id=vmachine_id, sys_req=registry_pb2.Sysresources(mem_limit=held_usable_b)
             ):
                 log.LOGGER(
                     f"[QEMU][{vmachine_id}] could not record the settled memory "

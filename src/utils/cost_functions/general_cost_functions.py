@@ -70,7 +70,7 @@ def compute_start_service_cost(
 
 
 def compute_maintenance_cost(
-    system_resources: celaut.Sysresources,
+    system_resources: registry_pb2.Sysresources,
     seconds: float,
     scarcity: Optional[Dict[str, float]] = None,
     arch: Optional[str] = None,

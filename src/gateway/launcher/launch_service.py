@@ -2,6 +2,7 @@ from __future__ import annotations
 from typing import List, Optional
 import traceback
 
+from src.utils import quantities
 from protos import celaut_pb2 as celaut, celaut_pb2
 from protos import registry_pb2
 from src.balancers.execution_balancer.execution_balancer import execution_balancer, estimate_cost_on_peer
@@ -62,7 +63,7 @@ def _detect_local_preflight_failure(
         return None
     try:
         estimated_cost = generate_estimated_cost(
-            resources=service.container.resources,
+            resources=quantities.local_resources(service.container.resources),
             metadata=metadata,
             config=configuration,
             arch=get_arch_tag(service=service, metadata=metadata),
@@ -72,7 +73,7 @@ def _detect_local_preflight_failure(
             return None
 
         availability = get_resource_availability(
-            service.container.resources, arch=get_arch_tag(service=service, metadata=metadata)
+            quantities.local_resources(service.container.resources), arch=get_arch_tag(service=service, metadata=metadata)
         )
         return availability.get("reason") or "Local execution was rejected due to insufficient resources."
     except UnsupportedArchitectureException as exc:
@@ -129,7 +130,7 @@ def _own_price(service: celaut.Service, metadata: registry_pb2.Metadata,
     try:
         return own_price(
             metadata=metadata, configuration=configuration,
-            resources=service.container.resources,
+            resources=quantities.local_resources(service.container.resources),
             arch=get_arch_tag(service=service, metadata=metadata), service=service,
             children_mu=children_mu,
         )
@@ -240,7 +241,7 @@ def _funding_failure(
                 initial_mu=initial_mu,
                 build_mu=start_build_mu(metadata=metadata),
                 minimum_mu=minimum_runtime_mu(
-                    resources=service.container.resources,
+                    resources=quantities.local_resources(service.container.resources),
                     service_hash=service_id,
                     arch=arch,
                     service=service,
@@ -308,7 +309,7 @@ def _force_delegate(
 
     estimated_cost = estimate_cost_on_peer(
         peer_id=forced_peer,
-        resources=service.container.resources,
+        resources=quantities.local_resources(service.container.resources),
         metadata=metadata,
         configuration=configuration,
     )
@@ -456,7 +457,7 @@ def launch_service(
             # builds) plus this balance (`_client_charge_mu`, #563, #538).
             configuration.initial_mu.CopyFrom(to_amount(
                 default_balance_mu(
-                    system_resources=service.container.resources.at_init,
+                    system_resources=quantities.local_resources(service.container.resources).at_init,
                     service_hash=service_id,
                     arch=get_arch_tag(service=service, metadata=metadata),
                     service=service,
@@ -660,7 +661,7 @@ def launch_service(
         own = None if pin_local or require_parent_colocation \
             else _own_price(service, metadata, configuration, own_children_mu)
         for peer, estimated_cost in execution_balancer(
-                resources=service.container.resources,
+                resources=quantities.local_resources(service.container.resources),
                 service_id=service_id,
                 metadata=metadata,
                 ignore_network=utils.get_network_name(direction=father_ip),
@@ -773,7 +774,7 @@ def launch_service(
                     local_attempted = True
                     instance = local_execution(
                         config=paid_configuration,
-                        resources=service.container.resources,
+                        resources=quantities.local_resources(service.container.resources),
                         father_id=father_id, father_ip=father_ip,
                         metadata=metadata, service=service, service_id=service_id,
                         refund_container=refund_container

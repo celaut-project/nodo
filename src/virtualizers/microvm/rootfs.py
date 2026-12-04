@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 from protos import celaut_pb2 as celaut
+from protos import registry_pb2
 from src.database.sql_connection import SQLConnection
 from src.identity import transport_stack
 from src.gateway.utils import generate_node_peer_info, peer_gateway_instance
@@ -462,7 +463,7 @@ def service_uses_gateway(service: celaut.Service) -> bool:
 
 def build_configuration_file(
     config: Optional[celaut.Configuration],
-    resources: celaut.Sysresources,
+    resources: registry_pb2.Sysresources,
     network_resolution: List[celaut.ConfigurationFile.NetworkResolution],
     uses_gateway: bool = True,
 ) -> celaut.ConfigurationFile:

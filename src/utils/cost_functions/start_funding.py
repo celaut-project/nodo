@@ -32,6 +32,7 @@ from typing import Dict, Optional
 
 from protos import celaut_pb2 as celaut
 from protos import registry_pb2
+from src.utils import quantities
 from src.utils.cost_functions.execution_cost import (
     build_charge_mu,
     is_free,
@@ -79,10 +80,8 @@ def _workload_hash(workload: celaut.Service.Workload) -> Optional[str]:
     hashes = [known for known in dependency.hash if known.value]
     if hashes:
         return get_service_hex_main_hash(other_hashes=hashes)
-    if dependency.is_completed and dependency.HasField("service"):
-        return get_service_hex_main_hash(
-            other_hashes=get_service_list_of_hashes(dependency.service.SerializeToString())
-        )
+    # The contract: a dependency with no hash names no service, and its service is
+    # read as partial (Dependency.service). There is no flag of a complete service.
     return None
 
 
@@ -179,7 +178,7 @@ def default_initial_periods() -> int:
 
 
 def periods_funding_mu(
-        system_resources: Optional[celaut.Sysresources],
+        system_resources: Optional[registry_pb2.Sysresources],
         periods: int,
         service_hash: Optional[str] = None,
         arch: Optional[str] = None,
@@ -218,7 +217,7 @@ def periods_funding_mu(
 
 
 def default_balance_mu(
-        system_resources: Optional[celaut.Sysresources],
+        system_resources: Optional[registry_pb2.Sysresources],
         service_hash: Optional[str] = None,
         arch: Optional[str] = None,
         service: Optional[celaut.Service] = None,
@@ -239,7 +238,7 @@ def default_balance_mu(
 
 
 def minimum_runtime_mu(
-        resources: celaut.Service.Container.Resources,
+        resources: registry_pb2.Resources,
         service_hash: Optional[str] = None,
         arch: Optional[str] = None,
         service: Optional[celaut.Service] = None,
@@ -254,6 +253,7 @@ def minimum_runtime_mu(
     that funds ``cost`` plus the funding sum of one period passes. ``bound`` is the
     bound of the launch, read once by the launcher; omitted, it is read here.
     """
+    resources = quantities.local_resources(resources)
     if not resources.HasField("at_init"):
         return 0
     return periods_funding_mu(

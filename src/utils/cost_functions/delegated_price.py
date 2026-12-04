@@ -26,6 +26,7 @@ from __future__ import annotations
 
 from typing import Iterable, Mapping, Optional, Tuple
 
+from src.utils import quantities
 from protos import celaut_pb2 as celaut, celaut_pb2
 from protos import registry_pb2
 from src.utils.config import ConfigManager
@@ -60,10 +61,10 @@ def own_build_mu(metadata: registry_pb2.Metadata) -> int:
 
 
 def billable_shapes(
-        resources: celaut.Service.Container.Resources,
+        resources: registry_pb2.Resources,
         service_hash: Optional[str] = None,
         service: Optional[celaut.Service] = None,
-) -> Tuple[celaut.Sysresources, celaut.Sysresources]:
+) -> Tuple[registry_pb2.Sysresources, registry_pb2.Sysresources]:
     """The resources that a delegated instance is charged for at the start, and the most.
 
     With the floors of this node (``resolve_billable_resources``), as a local instance:
@@ -71,7 +72,7 @@ def billable_shapes(
     is the ``at_most`` of the manifest, or the start when it declares none.
     """
     start = resolve_billable_resources(
-        resources.at_init if resources.HasField("at_init") else celaut.Sysresources(),
+        resources.at_init if resources.HasField("at_init") else registry_pb2.Sysresources(),
         service_hash, service=service)
     most = resolve_billable_resources(resources.at_most, service_hash, service=service) \
         if resources.HasField("at_most") else start
@@ -81,7 +82,7 @@ def billable_shapes(
 def own_price(
         metadata: registry_pb2.Metadata,
         configuration: celaut_pb2.Configuration,
-        resources: celaut.Service.Container.Resources,
+        resources: registry_pb2.Resources,
         arch: Optional[str] = None,
         service: Optional[celaut.Service] = None,
         launch_bp: Optional[Mapping[str, int]] = None,
@@ -135,7 +136,7 @@ def priced_shape(
     """
     if service is None:
         return {}
-    start, most = billable_shapes(service.container.resources, service_id, service)
+    start, most = billable_shapes(quantities.local_resources(service.container.resources), service_id, service)
     shape = {"arch": arch, "launch_bp": launch_price_bp(system_scarcity())}
     for key in ("mem_limit", "disk_space", "cpu_period", "cpu_quota"):
         shape[key] = shape[f"base_{key}"] = int(getattr(start, key))

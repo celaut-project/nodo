@@ -1,3 +1,5 @@
+from src.utils import quantities
+from protos import registry_pb2
 from src.utils.utils import read_service_from_disk
 from typing import Generator, Optional, Tuple
 
@@ -218,7 +220,7 @@ class GetServiceEstimatedCostIterable(AbstractInputServiceIterable):
         quotes = peer_round(
             self.service_hash, configuration,
             ask=lambda: quotes_from_peers(
-                resources=service.container.resources, metadata=self.metadata,
+                resources=quantities.local_resources(service.container.resources), metadata=self.metadata,
                 configuration=configuration, peer_arch=peer_arch, timeout=budget,
             ),
         )
@@ -230,7 +232,7 @@ class GetServiceEstimatedCostIterable(AbstractInputServiceIterable):
         try:
             own = own_price(
                 metadata=self.metadata, configuration=configuration,
-                resources=service.container.resources,
+                resources=quantities.local_resources(service.container.resources),
                 arch=get_arch_tag(service=service, metadata=self.metadata), service=service,
             )
         except Exception as e:
@@ -244,7 +246,7 @@ class GetServiceEstimatedCostIterable(AbstractInputServiceIterable):
         return None
 
     def _quote(self) -> Tuple[
-        celaut_pb2.EstimatedCost, celaut_pb2.Service.Container.Resources, Optional[str],
+        celaut_pb2.EstimatedCost, registry_pb2.Resources, Optional[str],
         Tuple[celaut_pb2.Service.Network, ...],
     ]:
         """The price, whatever the load, with what `generate` checks the room and Tor for."""
@@ -274,7 +276,7 @@ class GetServiceEstimatedCostIterable(AbstractInputServiceIterable):
         # node offers one price and bills another.
         service_arch = get_arch_tag(service=service, metadata=self.metadata)
 
-        resources = service.container.resources
+        resources = quantities.local_resources(service.container.resources)
         # Kept for the same reason `service_arch` is read here: disk is
         # priced differently for a `read_mode=ro` service (it holds its
         # image and no writable capacity), and the quote and the charge

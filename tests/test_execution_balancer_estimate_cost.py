@@ -22,7 +22,7 @@ except Exception as import_exc:  # pragma: no cover - environment-dependent
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class EstimateCostOnPeerTests(unittest.TestCase):
     def setUp(self):
-        self.resources = celaut.Service.Container.Resources()
+        self.resources = registry_pb2.Resources()
         self.metadata = registry_pb2.Metadata()
         self.configuration = celaut.Configuration()
         self.matching_payment_system = patch.object(

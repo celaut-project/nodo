@@ -102,8 +102,8 @@ class LocalExecutionHostExposureTests(unittest.TestCase):
         self.logs = []
 
     def _run(self, father_id="dev-1", father_is_local_instance=False):
-        resources = celaut.Service.Container.Resources(
-            at_init=celaut.Sysresources(mem_limit=1_000_000_000, disk_space=5_000_000_000)
+        resources = registry_pb2.Resources(
+            at_init=registry_pb2.Sysresources(mem_limit=1_000_000_000, disk_space=5_000_000_000)
         )
         service = celaut.Service(
             api=celaut.Service.Api(
@@ -112,7 +112,7 @@ class LocalExecutionHostExposureTests(unittest.TestCase):
                 ]
             )
         )
-        resolved = celaut.Sysresources(mem_limit=1_000_000_000, disk_space=5_000_000_000)
+        resolved = registry_pb2.Sysresources(mem_limit=1_000_000_000, disk_space=5_000_000_000)
 
         def _execute(**kwargs):
             self.execute_kwargs = kwargs

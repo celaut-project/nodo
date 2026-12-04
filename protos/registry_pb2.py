@@ -14,7 +14,7 @@ _sym_db = _symbol_database.Default()
 import celaut_pb2 as celaut__pb2
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x0eregistry.proto\x12\x08registry\x1a\x0c\x63\x65laut.proto\"\xf1\x01\n\x08Metadata\x12+\n\x07hashtag\x18\x01 \x01(\x0b\x32\x1a.registry.Metadata.HashTag\x1a\xb7\x01\n\x07HashTag\x12\x1a\n\x04hash\x18\x01 \x03(\x0b\x32\x0c.celaut.Hash\x12\x0b\n\x03tag\x18\x02 \x03(\t\x12<\n\x0c\x61ttr_hashtag\x18\x03 \x03(\x0b\x32&.registry.Metadata.HashTag.AttrHashTag\x1a\x45\n\x0b\x41ttrHashTag\x12\x0b\n\x03key\x18\x01 \x01(\x05\x12)\n\x05value\x18\x02 \x03(\x0b\x32\x1a.registry.Metadata.HashTagb\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x0eregistry.proto\x12\x08registry\x1a\x0c\x63\x65laut.proto\"\xf1\x01\n\x08Metadata\x12+\n\x07hashtag\x18\x01 \x01(\x0b\x32\x1a.registry.Metadata.HashTag\x1a\xb7\x01\n\x07HashTag\x12\x1a\n\x04hash\x18\x01 \x03(\x0b\x32\x0c.celaut.Hash\x12\x0b\n\x03tag\x18\x02 \x03(\t\x12<\n\x0c\x61ttr_hashtag\x18\x03 \x03(\x0b\x32&.registry.Metadata.HashTag.AttrHashTag\x1a\x45\n\x0b\x41ttrHashTag\x12\x0b\n\x03key\x18\x01 \x01(\x05\x12)\n\x05value\x18\x02 \x03(\x0b\x32\x1a.registry.Metadata.HashTag\"\xfa\x01\n\x0cSysresources\x12\x19\n\x0c\x62lkio_weight\x18\x01 \x01(\x04H\x00\x88\x01\x01\x12\x17\n\ncpu_period\x18\x02 \x01(\x04H\x01\x88\x01\x01\x12\x16\n\tcpu_quota\x18\x03 \x01(\x04H\x02\x88\x01\x01\x12\x16\n\tmem_limit\x18\x04 \x01(\x04H\x03\x88\x01\x01\x12\x17\n\ndisk_space\x18\x05 \x01(\x04H\x04\x88\x01\x01\x12\"\n\tbenchmark\x18\x63 \x03(\x0b\x32\x0f.registry.ScoreB\x0f\n\r_blkio_weightB\r\n\x0b_cpu_periodB\x0c\n\n_cpu_quotaB\x0c\n\n_mem_limitB\r\n\x0b_disk_space\"\x7f\n\tResources\x12,\n\x07\x61t_init\x18\x01 \x01(\x0b\x32\x16.registry.SysresourcesH\x00\x88\x01\x01\x12,\n\x07\x61t_most\x18\x02 \x01(\x0b\x32\x16.registry.SysresourcesH\x01\x88\x01\x01\x42\n\n\x08_at_initB\n\n\x08_at_most\"2\n\x05Score\x12\x0b\n\x03key\x18\x01 \x01(\t\x12\x12\n\x05value\x18\x02 \x01(\x04H\x00\x88\x01\x01\x42\x08\n\x06_valueb\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
@@ -28,4 +28,10 @@ if _descriptor._USE_C_DESCRIPTORS == False:
   _globals['_METADATA_HASHTAG']._serialized_end=284
   _globals['_METADATA_HASHTAG_ATTRHASHTAG']._serialized_start=215
   _globals['_METADATA_HASHTAG_ATTRHASHTAG']._serialized_end=284
+  _globals['_SYSRESOURCES']._serialized_start=287
+  _globals['_SYSRESOURCES']._serialized_end=537
+  _globals['_RESOURCES']._serialized_start=539
+  _globals['_RESOURCES']._serialized_end=666
+  _globals['_SCORE']._serialized_start=668
+  _globals['_SCORE']._serialized_end=718
 # @@protoc_insertion_point(module_scope)

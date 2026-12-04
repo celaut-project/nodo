@@ -17,6 +17,7 @@ from tests.config_bootstrap import load_example_config
 load_example_config()
 
 from protos import celaut_pb2 as celaut  # noqa: E402
+from src.utils import quantities
 from protos import registry_pb2
 from src.utils import benchmark, host_limits, keyvalue  # noqa: E402
 from src.utils.cost_functions import architecture_resources as ar  # noqa: E402
@@ -45,20 +46,20 @@ class AnnouncedResourcesTests(unittest.TestCase):
         self.assertEqual([list(e.architecture.tags) for e in entries], [AMD64, ARM64])
 
     def test_the_ceilings_are_the_machines(self):
-        at_most = self._announce()[0].resources
+        at_most = quantities.announcement_of(self._announce()[0])
         self.assertEqual((at_most.cpu_quota, at_most.cpu_period), (800000, 100000))
         self.assertEqual(at_most.mem_limit, 16 * GIB)
         self.assertEqual(at_most.disk_space, 500 * GIB)
 
     def test_host_limits_cap_them(self):
         caps = host_limits.Ceilings(cores=2.5, ram_bytes=4 * GIB, disk_bytes=None)
-        at_most = self._announce(caps=caps)[0].resources
+        at_most = quantities.announcement_of(self._announce(caps=caps)[0])
         self.assertEqual(at_most.cpu_quota, 250000)
         self.assertEqual(at_most.mem_limit, 4 * GIB)
         self.assertEqual(at_most.disk_space, 500 * GIB)
 
     def test_an_unknown_total_is_left_unset_not_zero(self):
-        at_most = self._announce(totals=(None, None, None))[0].resources
+        at_most = quantities.announcement_of(self._announce(totals=(None, None, None))[0])
         for field in ("cpu_quota", "cpu_period", "mem_limit", "disk_space"):
             self.assertFalse(at_most.HasField(field), field)
 
@@ -67,11 +68,11 @@ class AnnouncedResourcesTests(unittest.TestCase):
             "linux/amd64": _scores(int_ops_per_sec=900000, mem_bandwidth_1gib_bytes_per_sec=7 * 10 ** 9),
             "linux/arm64": _scores(int_ops_per_sec=20000),
         })
-        self.assertEqual(keyvalue.to_dict(entries[0].resources.benchmark), {
+        self.assertEqual(keyvalue.to_dict(quantities.announcement_of(entries[0]).benchmark), {
             "int_ops_per_sec": 900000,
             "mem_bandwidth_1gib_bytes_per_sec": 7 * 10 ** 9,
         })
-        self.assertEqual(keyvalue.to_dict(entries[1].resources.benchmark), {"int_ops_per_sec": 20000})
+        self.assertEqual(keyvalue.to_dict(quantities.announcement_of(entries[1]).benchmark), {"int_ops_per_sec": 20000})
 
     def test_the_same_machine_announces_the_same_bytes(self):
         # Ceilings, not headroom: the signed-announcement cache keys on the content
@@ -100,15 +101,28 @@ def _announced(arch_tags=AMD64, **at_most):
     entry = celaut.ArchitectureResources()
     entry.architecture.tags.extend(arch_tags)
     scores = at_most.pop("benchmark", {})
+    local = registry_pb2.Sysresources()
     for field, value in at_most.items():
-        setattr(entry.resources, field, value)
-    keyvalue.update(entry.resources.benchmark, scores)
+        setattr(local, field, value)
+    keyvalue.update(local.benchmark, scores)
+    quantities.set_announcement(entry, local)
     return entry
+
+
+def _change(entry, **fields):
+    """Change the resources or the scores of an announced entry, as a relay could."""
+    local = quantities.announcement_of(entry)
+    scores = fields.pop("benchmark", {})
+    for field, value in fields.items():
+        setattr(local, field, value)
+    for key, value in scores.items():
+        keyvalue.set_value(local.benchmark, key, value)
+    quantities.set_announcement(entry, local)
 
 
 def _request(benchmark_required=None, **limits):
     """What is asked about: one Sysresources, its benchmark the required minimum."""
-    ask = celaut.Sysresources(**limits)
+    ask = registry_pb2.Sysresources(**limits)
     if benchmark_required:
         keyvalue.update(ask.benchmark, benchmark_required)
     return ask
@@ -238,7 +252,8 @@ class BalancerPreFilterTests(unittest.TestCase):
         }
         service = celaut.Service()
         service.container.architecture.tags.append("linux/amd64")
-        service.container.resources.at_most.mem_limit = 2 * GIB
+        quantities.set_container(service.container.resources,
+                                 at_most=registry_pb2.Sysresources(mem_limit=2 * GIB))
         asked = []
 
         def _env(key, default=None):
@@ -250,7 +265,7 @@ class BalancerPreFilterTests(unittest.TestCase):
                 patch.object(eb.env_manager, "get", side_effect=_env), \
                 patch.object(eb, "estimated_cost_sorter", return_value=iter([])):
             list(eb.execution_balancer(
-                service_id="svc", resources=service.container.resources,
+                service_id="svc", resources=quantities.local_resources(service.container.resources),
                 metadata=registry_pb2.Metadata(), configuration=celaut.Configuration(),
                 arch=None, service=service,
             ))
@@ -307,10 +322,10 @@ class SignatureCoversResourcesTests(unittest.TestCase):
         import src.manager.manager as manager
 
         for tamper in (
-                lambda p: keyvalue.set_value(p.resources[0].resources.benchmark, "int_ops_per_sec", 10 ** 9),
+                lambda p: _change(p.resources[0], benchmark={"int_ops_per_sec": 10 ** 9}),
                 lambda p: p.ClearField("resources"),
                 lambda p: p.resources.append(_announced(ARM64)),
-                lambda p: setattr(p.resources[0].resources, "mem_limit", 10 ** 15),
+                lambda p: _change(p.resources[0], mem_limit=10 ** 15),
         ):
             with self.subTest(tamper=tamper):
                 peer = self._peer(mem_limit=GIB, benchmark={"int_ops_per_sec": 1})
@@ -323,12 +338,12 @@ class SignatureCoversResourcesTests(unittest.TestCase):
         manager.add_peer_instance(self._peer(ts=100, mem_limit=GIB))
         manager.add_peer_instance(self._peer(ts=200, mem_limit=4 * GIB))
         self.assertEqual(
-            ar.stored_announcement(self.fixture.pubkey)[0].resources.mem_limit, 4 * GIB
+            quantities.announcement_of(ar.stored_announcement(self.fixture.pubkey)[0]).mem_limit, 4 * GIB
         )
         # A replayed older one does not overwrite it.
         manager.add_peer_instance(self._peer(ts=150, mem_limit=GIB))
         self.assertEqual(
-            ar.stored_announcement(self.fixture.pubkey)[0].resources.mem_limit, 4 * GIB
+            quantities.announcement_of(ar.stored_announcement(self.fixture.pubkey)[0]).mem_limit, 4 * GIB
         )
 
 

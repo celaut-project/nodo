@@ -553,7 +553,7 @@ class StartReceiptTests(unittest.TestCase):
     def test_the_start_receipt_names_what_the_node_reserved(self):
         """#419: the resolved resources, the guest kernel and the chips go in the receipt."""
         from src.gateway.launcher.local_execution import local_execution as le
-        resolved = celaut_pb2.Sysresources(
+        resolved = registry_pb2.Sysresources(
             cpu_period=100000, cpu_quota=150000, mem_limit=1 << 29, disk_space=1 << 30)
         with _node_identity():
             receipt = le._start_receipt(

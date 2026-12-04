@@ -6,6 +6,7 @@ from unittest.mock import patch
 IMPORT_ERROR = None
 try:
     from protos import celaut_pb2 as celaut
+    from protos import registry_pb2
     from src.virtualizers.ch import hotplug as ch_hotplug
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
@@ -16,16 +17,16 @@ except Exception as import_exc:  # pragma: no cover - environment-dependent
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class CloudHypervisorHotplugTests(unittest.TestCase):
     def _base_request(self):
-        req = celaut.ModifyServiceSystemResourcesInput()
-        req.max_sysreq.mem_limit = 128 * 1024 * 1024
-        req.max_sysreq.cpu_period = 100000
-        req.max_sysreq.cpu_quota = 50000
+        req = registry_pb2.Sysresources()
+        req.mem_limit = 128 * 1024 * 1024
+        req.cpu_period = 100000
+        req.cpu_quota = 50000
         return req
 
     def test_hotplug_applies_mem_and_cpu_and_reports_unsupported(self):
         req = self._base_request()
-        req.max_sysreq.blkio_weight = 100
-        req.max_sysreq.disk_space = 1024
+        req.blkio_weight = 100
+        req.disk_space = 1024
 
         persisted = {}
 
@@ -146,7 +147,7 @@ class CloudHypervisorHotplugTests(unittest.TestCase):
         # must not reach the row -- the tick would then bill an instance for a disk
         # change that never happened.
         req = self._base_request()
-        req.max_sysreq.disk_space = 1024
+        req.disk_space = 1024
 
         result, report, mocks = self._run(req, vmachine_id="vm-applied")
 
@@ -154,16 +155,16 @@ class CloudHypervisorHotplugTests(unittest.TestCase):
         self.assertEqual(report["disk_space"]["status"], "unsupported")
         persisted_sysreq = mocks["modify_sysreq"].call_args.kwargs["sys_req"]
         self.assertFalse(persisted_sysreq.HasField("disk_space"))
-        self.assertEqual(persisted_sysreq.mem_limit, req.max_sysreq.mem_limit)
-        self.assertEqual(persisted_sysreq.cpu_period, req.max_sysreq.cpu_period)
-        self.assertEqual(persisted_sysreq.cpu_quota, req.max_sysreq.cpu_quota)
+        self.assertEqual(persisted_sysreq.mem_limit, req.mem_limit)
+        self.assertEqual(persisted_sysreq.cpu_period, req.cpu_period)
+        self.assertEqual(persisted_sysreq.cpu_quota, req.cpu_quota)
 
     def test_a_disk_only_resize_does_not_touch_the_row_at_all(self):
         # Nothing is applied to the guest, so nothing may be written: a request the
         # virtualizer declines in full leaves the row exactly as it was, and with it the
         # price of an instance still holding its whole image.
-        req = celaut.ModifyServiceSystemResourcesInput()
-        req.max_sysreq.disk_space = 1
+        req = registry_pb2.Sysresources()
+        req.disk_space = 1
 
         result, report, mocks = self._run(req, vmachine_id="vm-disk-only")
 
@@ -175,8 +176,8 @@ class CloudHypervisorHotplugTests(unittest.TestCase):
     def test_hotplug_refuses_an_unlimited_memory_request(self):
         # mem_limit=0 would write memory.max=max and store 0, which prices as no memory:
         # unbounded RAM for free.
-        req = celaut.ModifyServiceSystemResourcesInput()
-        req.max_sysreq.mem_limit = 0
+        req = registry_pb2.Sysresources()
+        req.mem_limit = 0
 
         result, report, mocks = self._run(req, vmachine_id="vm-unlimited-mem")
 
@@ -186,9 +187,9 @@ class CloudHypervisorHotplugTests(unittest.TestCase):
         mocks["modify_sysreq"].assert_not_called()
 
     def test_hotplug_refuses_an_unlimited_cpu_request(self):
-        req = celaut.ModifyServiceSystemResourcesInput()
-        req.max_sysreq.cpu_period = 100000
-        req.max_sysreq.cpu_quota = 0
+        req = registry_pb2.Sysresources()
+        req.cpu_period = 100000
+        req.cpu_quota = 0
 
         result, report, mocks = self._run(req, vmachine_id="vm-unlimited-cpu")
 

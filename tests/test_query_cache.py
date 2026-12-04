@@ -560,7 +560,7 @@ class AskingSideTests(unittest.TestCase):
         def estimate():
             return balancer_mod.estimate_cost_on_peer(
                 peer_id="peer-a",
-                resources=celaut.Service.Container.Resources(),
+                resources=registry_pb2.Resources(),
                 metadata=registry_pb2.Metadata(),
                 configuration=celaut.Configuration(),
             )
@@ -595,7 +595,7 @@ class AskingSideTests(unittest.TestCase):
             for _ in range(2):
                 balancer_mod.estimate_cost_on_peer(
                     peer_id="peer-a",
-                    resources=celaut.Service.Container.Resources(),
+                    resources=registry_pb2.Resources(),
                     metadata=registry_pb2.Metadata(),
                     configuration=celaut.Configuration(),
                 )

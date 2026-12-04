@@ -432,7 +432,7 @@ class TheQuoteIsStoredUnconvertedTests(_Database):
                 patch.object(balancer_mod.BeeClient, "get_service_estimated_cost",
                              return_value=peer_quote) as asked:
             local = balancer_mod.estimate_cost_on_peer(
-                peer_id=self.ASKED_PEER, resources=celaut.Service.Container.Resources(),
+                peer_id=self.ASKED_PEER, resources=registry_pb2.Resources(),
                 metadata=registry_pb2.Metadata(), configuration=celaut.Configuration())
         return local, asked
 

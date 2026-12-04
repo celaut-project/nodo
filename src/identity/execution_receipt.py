@@ -41,6 +41,7 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric import ed25519
 
 from protos import celaut_pb2
+from protos import registry_pb2
 from src.identity.node_identity import (
     SIGNATURE_SCHEME_COMPONENTS,
     normalize_public_key_hex,
@@ -399,7 +400,7 @@ def start_receipt(
         peer_id: Optional[str] = None,
         ts: Optional[int] = None,
         salt: Optional[bytes] = None,
-        resources: Optional[celaut_pb2.Sysresources] = None,
+        resources: Optional[registry_pb2.Sysresources] = None,
         kernel: str = "",
         devices: Iterable[str] = (),
 ) -> Optional[celaut_pb2.ExecutionReceipt]:

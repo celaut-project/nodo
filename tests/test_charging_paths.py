@@ -19,6 +19,7 @@ import unittest
 from unittest.mock import MagicMock, patch
 
 from protos import celaut_pb2 as celaut
+from protos import registry_pb2
 from src.utils.config import ConfigManager
 from src.utils.cost_functions.general_cost_functions import compute_maintenance_cost
 
@@ -60,7 +61,7 @@ class MaintenanceTickTests(unittest.TestCase):
         """
         with _config():
             charge = compute_maintenance_cost(
-                system_resources=celaut.Sysresources(mem_limit=1024 ** 3),
+                system_resources=registry_pb2.Sysresources(mem_limit=1024 ** 3),
                 seconds=3600,
                 scarcity=IDLE,
             )
@@ -68,7 +69,7 @@ class MaintenanceTickTests(unittest.TestCase):
 
     def test_the_shared_reading_is_what_prices_the_instance(self):
         """Not merely accepted and ignored: a scarce reading must cost more."""
-        resources = celaut.Sysresources(mem_limit=1024 ** 3)
+        resources = registry_pb2.Sysresources(mem_limit=1024 ** 3)
         with _config(**{"pricing.SCARCITY_MAX_MULTIPLIER": 4}):
             idle = compute_maintenance_cost(
                 system_resources=resources, seconds=3600, scarcity=IDLE

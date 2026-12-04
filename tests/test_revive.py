@@ -16,6 +16,7 @@ try:
     from tests.config_bootstrap import load_example_config
     load_example_config()
     from protos import celaut_pb2 as celaut
+    from protos import registry_pb2
     from src.database.migrate import create_tables
     from src.database.sql_connection import SQLConnection
     from src.manager import maintain, manager
@@ -475,7 +476,7 @@ class ChReviveKeepsTheDiskTests(unittest.TestCase):
             ch_execute.execute(
                 assigment_ports=None, by_local=True, service_id="svc",
                 service=celaut.Service(), config=None,
-                system_resources=celaut.Service.Container.Resources(),
+                system_resources=registry_pb2.Resources(),
                 father_id="father", revive_id="vm")
         self.assertEqual((runtime_dir / "rootfs.ext4").read_bytes(), b"what the guest wrote")
 

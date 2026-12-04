@@ -13,6 +13,7 @@ from unittest.mock import MagicMock, patch
 IMPORT_ERROR = None
 try:
     from protos import celaut_pb2 as celaut
+    from protos import registry_pb2
     from src.virtualizers import interface as vm_interface
     from src.virtualizers import registry
 except Exception as import_exc:  # pragma: no cover - environment-dependent
@@ -139,14 +140,14 @@ class PerFamilyRoutingTests(unittest.TestCase):
 
     def test_a_quote_for_a_built_service_carries_its_real_image_size(self):
         vm_interface.resolve_billable_resources(
-            celaut.Sysresources(), service_hash="svc-hash"
+            registry_pb2.Sysresources(), service_hash="svc-hash"
         )
         self.family.built_rootfs_size_bytes.assert_called_once_with("svc-hash")
         _, kwargs = self.family.billable_resources.call_args
         self.assertEqual(kwargs["built_rootfs_size_bytes"], 1024)
 
     def test_a_quote_with_no_service_in_hand_does_not_touch_the_cache(self):
-        vm_interface.resolve_billable_resources(celaut.Sysresources())
+        vm_interface.resolve_billable_resources(registry_pb2.Sysresources())
         self.family.built_rootfs_size_bytes.assert_not_called()
         _, kwargs = self.family.billable_resources.call_args
         self.assertIsNone(kwargs["built_rootfs_size_bytes"])

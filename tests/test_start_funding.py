@@ -18,6 +18,7 @@ from tests.config_bootstrap import load_example_config
 load_example_config()
 
 from protos import celaut_pb2 as celaut  # noqa: E402
+from src.utils import quantities
 from protos import registry_pb2
 from src.gateway.launcher.local_execution import local_execution as local_execute
 from src.payment_system.mu_conversion import MatchingPaymentSystem, configuration_for_peer
@@ -71,7 +72,7 @@ class TheBuildTests(unittest.TestCase):
 
 class TheMinimumRuntimeTests(unittest.TestCase):
     def _resources(self):
-        return celaut.Service.Container.Resources(at_init=_guest())
+        return registry_pb2.Resources(at_init=_guest())
 
     def test_it_is_one_maintenance_period_with_the_resources_at_the_start(self):
         with _config(pricing__PRICE_BOUNDED=False):
@@ -107,7 +108,7 @@ class TheMinimumRuntimeTests(unittest.TestCase):
 
     def test_a_service_with_no_resources_at_the_start_has_no_minimum(self):
         with _config():
-            self.assertEqual(minimum_runtime_mu(celaut.Service.Container.Resources()), 0)
+            self.assertEqual(minimum_runtime_mu(registry_pb2.Resources()), 0)
 
 
 class TheLaunchOnThisNodeTests(unittest.TestCase):
@@ -120,7 +121,7 @@ class TheLaunchOnThisNodeTests(unittest.TestCase):
             "network.DISABLE_EXPOSE_OUTSIDE": False,
             "network.FREE_PORTS_RANGE": [],
         }
-        resolved = celaut.Sysresources(
+        resolved = registry_pb2.Sysresources(
             mem_limit=GIB, disk_space=GIB, cpu_period=100000, cpu_quota=100000
         )
 
@@ -131,7 +132,7 @@ class TheLaunchOnThisNodeTests(unittest.TestCase):
         config = celaut.Configuration()
         if initial_mu is not None:
             config.initial_mu.n = str(initial_mu)
-        resources = celaut.Service.Container.Resources(at_init=_guest())
+        resources = registry_pb2.Resources(at_init=_guest())
         service = celaut.Service(api=celaut.Service.Api(slot=[
             celaut.Service.Api.Slot(port=5000, transport=celaut.Service.Api.Protocol(tags=["tcp"]))
         ]))
@@ -320,7 +321,7 @@ class DelegatedPriceTests(unittest.TestCase):
                 resources)
 
     def test_a_delegated_instance_is_not_free_while_this_node_is(self):
-        resources = celaut.Service.Container.Resources(at_init=_guest())
+        resources = registry_pb2.Resources(at_init=_guest())
         own = self._own(resources, free_tier__FREE_WHILE_SCARCITY_BELOW=0.5)
 
         # The build and the period are charged although this node is idle and free. The
@@ -329,7 +330,7 @@ class DelegatedPriceTests(unittest.TestCase):
         self.assertGreater(int(own.init_maintenance_cost.n), 0)
 
     def test_the_period_is_priced_at_the_multiplier_of_the_launch(self):
-        resources = celaut.Service.Container.Resources(at_init=_guest(), at_most=_guest())
+        resources = registry_pb2.Resources(at_init=_guest(), at_most=_guest())
         idle = self._own(resources, IDLE)
         full = self._own(resources, {CPU: 1.0, MEM: 1.0, DISK: 1.0})
 
@@ -339,9 +340,9 @@ class DelegatedPriceTests(unittest.TestCase):
     def test_a_manifest_with_no_start_is_charged_the_floors(self):
         from src.utils.cost_functions import delegated_price
 
-        floors = celaut.Sysresources(mem_limit=GIB, cpu_period=100000, cpu_quota=100000)
+        floors = registry_pb2.Sysresources(mem_limit=GIB, cpu_period=100000, cpu_quota=100000)
         with patch.object(delegated_price, "resolve_billable_resources", return_value=floors):
-            start, most = delegated_price.billable_shapes(celaut.Service.Container.Resources())
+            start, most = delegated_price.billable_shapes(registry_pb2.Resources())
         self.assertEqual((start.mem_limit, most.mem_limit), (GIB, GIB))
 
     def test_an_architecture_this_node_does_not_have_is_charged_the_build(self):
@@ -416,8 +417,8 @@ class TheCheckAgreesWithTheQuoteTests(unittest.TestCase):
 
     def _parent(self):
         service = celaut.Service()
-        service.container.resources.at_init.CopyFrom(_guest())
-        service.container.resources.at_most.CopyFrom(_guest())
+        quantities.set_container(service.container.resources, at_init=_guest())
+        quantities.set_container(service.container.resources, at_most=_guest())
         service.initial_environment_workload.add().any_of.add().workloads.append(_workload())
         return service
 

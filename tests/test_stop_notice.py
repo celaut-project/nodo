@@ -24,6 +24,7 @@ try:
     load_example_config()
 
     from protos import celaut_pb2, pack_pb2
+    from src.utils import quantities
     from protos import registry_pb2
     from src.database.migrate import create_tables
     from src.database.sql_connection import SQLConnection
@@ -145,7 +146,7 @@ class RefusalTests(unittest.TestCase):
         with self.assertRaises(notice.UnsupportedNoticeException):
             generate_estimated_cost(
                 metadata=registry_pb2.Metadata(), config=celaut_pb2.Configuration(),
-                resources=celaut_pb2.Service.Container.Resources(), service=refused)
+                resources=registry_pb2.Resources(), service=refused)
 
     def test_the_refusal_is_an_architecture_refusal_for_every_caller_that_handles_one(self):
         from src.virtualizers.architecture import UnsupportedArchitectureException
@@ -969,7 +970,7 @@ class CallerTableTests(unittest.TestCase):
         from protos import celaut_pb2 as pb
         from src.gateway import gateway
         request = pb.ModifyServiceSystemResourcesInput(
-            service_token="a", max_sysreq=pb.Sysresources(cpu_quota=0))
+            service_token="a", hibernated=True)
         context = mock.Mock(peer=lambda: "ipv4:10.0.0.9:5555")
         for token, expected in (("a", "with_notice"), ("", "plain")):
             request.service_token = token

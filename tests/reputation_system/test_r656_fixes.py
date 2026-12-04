@@ -14,6 +14,7 @@ from tests.reputation_system.test_offchain_reputation import (
 
 if IMPORT_ERROR is None:
     from protos import celaut_pb2
+    from protos import registry_pb2
     from src.database import ledger
     from src.identity import node_identity, statement_signature
     from src.manager import balance_statement, maintain, statement_check
@@ -158,8 +159,8 @@ class B5LaggedLocalTickTruncation(unittest.TestCase):
         from src.utils.cost_functions.price_bound import PriceBound
 
         node = _Signer()
-        start = celaut_pb2.Sysresources(**BASE)
-        most = celaut_pb2.Sysresources(**MOST)
+        start = registry_pb2.Sysresources(**BASE)
+        most = registry_pb2.Sysresources(**MOST)
         terms = start_quote.local_terms(start, most, maintain.BASE_LAUNCH_BP,
                                         PriceBound(0.0, 86400), None, "refuse", 0)
         loop = terms["maintenance_seconds_loop"]
@@ -319,11 +320,11 @@ class OverchargeStillCaughtTests(unittest.TestCase):
 
     def test_double_the_price_is_still_an_overcharge(self):
         node = _Signer()
-        start = celaut_pb2.Sysresources(**BASE)
+        start = registry_pb2.Sysresources(**BASE)
         from src.utils.cost_functions.execution_cost import charge_at_launch_price
         from src.utils.cost_functions.price_bound import PriceBound
 
-        terms = start_quote.local_terms(start, celaut_pb2.Sysresources(**MOST),
+        terms = start_quote.local_terms(start, registry_pb2.Sysresources(**MOST),
                                         maintain.BASE_LAUNCH_BP, PriceBound(0.0, 86400),
                                         None, "refuse", 0)
         loop = terms["maintenance_seconds_loop"]

@@ -161,7 +161,7 @@ class QuotesFromPeersTests(unittest.TestCase):
                 mock.patch.object(balancer_mod, "estimate_cost_on_peer", side_effect=estimate):
             started = time.monotonic()
             quotes = balancer_mod.quotes_from_peers(
-                resources=celaut.Service.Container.Resources(), metadata=registry_pb2.Metadata(),
+                resources=registry_pb2.Resources(), metadata=registry_pb2.Metadata(),
                 configuration=celaut.Configuration(), timeout=timeout,
             )
             return quotes, seen, time.monotonic() - started
@@ -197,7 +197,7 @@ class RealGrpcDeadlineTests(unittest.TestCase):
         def ask_the_peers(request, context):
             budget = delegated_quote.delegation_time_budget(context)
             quotes = balancer_mod.quotes_from_peers(
-                resources=celaut.Service.Container.Resources(), metadata=registry_pb2.Metadata(),
+                resources=registry_pb2.Resources(), metadata=registry_pb2.Metadata(),
                 configuration=celaut.Configuration(), timeout=budget,
             )
             return f"{budget!r} {sorted(quotes)}".encode()

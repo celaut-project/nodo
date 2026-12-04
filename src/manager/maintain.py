@@ -557,7 +557,7 @@ def tick_price_mu(token: str, scarcity=None) -> Optional[int]:
     try:
         sys_req = sc.get_sys_req(id=token)
         return int(compute_maintenance_cost(
-            system_resources=celaut.Sysresources(
+            system_resources=registry_pb2.Sysresources(
                 mem_limit=sys_req['mem_limit'] or 0,
                 disk_space=sys_req['disk_space'] or 0,
                 cpu_period=sys_req['cpu_period'] or 0,
@@ -793,7 +793,7 @@ def maintain_vmachines(debug_mode: bool=False):
         charged_at = time.monotonic()
         seconds = _seconds_to_charge(vmachine_id, charged_at)
         charge_mu = compute_maintenance_cost(
-            system_resources=celaut.Sysresources(
+            system_resources=registry_pb2.Sysresources(
                 mem_limit=sys_req['mem_limit'] or 0,
                 disk_space=sys_req['disk_space'] or 0,
                 cpu_period=sys_req['cpu_period'] or 0,
@@ -930,7 +930,7 @@ def _charge_hibernated(hibernated: List[dict], scarcity, debug_mode: bool = Fals
         charged_at = time.monotonic()
         seconds = _seconds_to_charge(token, charged_at)
         charge_mu = compute_maintenance_cost(
-            system_resources=celaut.Sysresources(
+            system_resources=registry_pb2.Sysresources(
                 mem_limit=0, disk_space=row['disk_space'] or 0, cpu_period=0, cpu_quota=0,
             ),
             seconds=seconds,
@@ -1382,8 +1382,8 @@ SHAPE_KEYS = ("mem_limit", "disk_space", "cpu_period", "cpu_quota")
 BASE_LAUNCH_BP = {resource: SCARCITY_SCALE for resource in RESOURCES}
 
 
-def _sysresources(shape) -> celaut.Sysresources:
-    return celaut.Sysresources(**{key: int(shape.get(key) or 0) for key in SHAPE_KEYS})
+def _sysresources(shape) -> registry_pb2.Sysresources:
+    return registry_pb2.Sysresources(**{key: int(shape.get(key) or 0) for key in SHAPE_KEYS})
 
 
 def _delegated_price(row: dict, shape, seconds: float) -> int:

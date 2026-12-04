@@ -99,8 +99,8 @@ def _config(**overrides):
     return patch.object(manager, "get", side_effect=get)
 
 
-def _guest(mem=GIB) -> "celaut.Sysresources":
-    return celaut.Sysresources(mem_limit=mem, cpu_period=100000, cpu_quota=100000, disk_space=GIB)
+def _guest(mem=GIB) -> "registry_pb2.Sysresources":
+    return registry_pb2.Sysresources(mem_limit=mem, cpu_period=100000, cpu_quota=100000, disk_space=GIB)
 
 
 def _tick(scarcity, launch_bp=None, bound=None, elapsed=None, guest=None) -> int:
@@ -144,7 +144,7 @@ class TheProtoTests(unittest.TestCase):
     def test_a_quote_carries_the_bound_of_the_config(self):
         from src.utils.cost_functions import generate_estimated_cost as module
 
-        resources = celaut.Service.Container.Resources(at_init=_guest(), at_most=_guest(2 * GIB))
+        resources = registry_pb2.Resources(at_init=_guest(), at_most=_guest(2 * GIB))
         with _config(), \
                 patch.object(execution_cost, "system_scarcity", return_value=IDLE), \
                 patch.object(module, "resolve_billable_resources", side_effect=lambda r, *a, **k: r), \
@@ -300,7 +300,7 @@ class TheCeilingByPeriodTests(unittest.TestCase):
                 self.assertLessEqual(spent, default_balance_mu(_guest(), scarcity=IDLE))
 
     def test_one_period_is_the_minimum(self):
-        resources = celaut.Service.Container.Resources(at_init=_guest())
+        resources = registry_pb2.Resources(at_init=_guest())
         with _config():
             init = launch_charge_mu(_guest(), 10, scarcity=IDLE)
             self.assertEqual(minimum_runtime_mu(resources, scarcity=IDLE),
@@ -619,7 +619,7 @@ class TheFreeNodeTests(unittest.TestCase):
     def test_the_quote_is_not_zero(self):
         from src.utils.cost_functions import generate_estimated_cost as module
 
-        resources = celaut.Service.Container.Resources(at_init=_guest(), at_most=_guest())
+        resources = registry_pb2.Resources(at_init=_guest(), at_most=_guest())
         with _config(**self.FREE), \
                 patch.object(execution_cost, "system_scarcity", return_value=IDLE), \
                 patch.object(module, "resolve_billable_resources", side_effect=lambda r, *a, **k: r), \
@@ -644,7 +644,7 @@ class TheFreeNodeTests(unittest.TestCase):
             launch = launch_price_bp(scarcity)
             bound = current_bound()
             balance = default_balance_mu(_guest(), scarcity=scarcity, bound=bound)
-            resources = celaut.Service.Container.Resources(at_init=_guest())
+            resources = registry_pb2.Resources(at_init=_guest())
             minimum = minimum_runtime_mu(resources, scarcity=scarcity, bound=bound)
             from src.utils.cost_functions import start_funding
 

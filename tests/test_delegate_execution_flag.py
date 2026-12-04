@@ -43,7 +43,7 @@ class DelegateExecutionFlagTests(unittest.TestCase):
                                   return_value=celaut_pb2.EstimatedCost()) as estimate:
             candidates = [peer for peer, _ in balancer_module.execution_balancer(
                 service_id="s1",
-                resources=celaut_pb2.Service.Container.Resources(),
+                resources=registry_pb2.Resources(),
                 metadata=registry_pb2.Metadata(),
                 configuration=celaut_pb2.Configuration(),
             )]

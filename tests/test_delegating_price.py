@@ -118,7 +118,7 @@ class BalancerTests(unittest.TestCase):
                                   side_effect=lambda estimated_costs, **_: iter(estimated_costs.items())):
             return [peer for peer, _ in balancer_mod.execution_balancer(
                 service_id="s1",
-                resources=celaut.Service.Container.Resources(),
+                resources=registry_pb2.Resources(),
                 metadata=registry_pb2.Metadata(),
                 configuration=celaut.Configuration(),
                 own=own,

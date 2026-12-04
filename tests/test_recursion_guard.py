@@ -415,7 +415,7 @@ class StartServiceTests(unittest.TestCase):
                 patch.object(balancer_mod, "estimated_cost_sorter", side_effect=lambda estimated_costs, **_: iter(estimated_costs.items())):
             candidates = balancer_mod.execution_balancer(
                 service_id="svc-1",
-                resources=celaut.Service.Container.Resources(),
+                resources=registry_pb2.Resources(),
                 metadata=registry_pb2.Metadata(),
                 configuration=celaut.Configuration(),
                 recursion_guard_token="tok-1",
@@ -444,7 +444,7 @@ class StartServiceTests(unittest.TestCase):
                 patch.object(balancer_mod, "estimated_cost_sorter", side_effect=lambda estimated_costs, **_: iter(estimated_costs.items())):
             balancer_mod.execution_balancer(
                 service_id="svc-1",
-                resources=celaut.Service.Container.Resources(),
+                resources=registry_pb2.Resources(),
                 metadata=registry_pb2.Metadata(hashtag=registry_pb2.Metadata.HashTag()),
                 configuration=celaut.Configuration(),
                 recursion_guard_token="tok-1",

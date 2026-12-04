@@ -28,7 +28,9 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Iterable, List, Optional, Sequence, Tuple
 
+from src.utils import quantities
 from protos import celaut_pb2 as celaut
+from protos import registry_pb2
 from src.routing.policy import hidden_mode
 from src.utils import benchmark, host_limits, keyvalue, logger as log
 from src.utils.arch_guard import arch_from_tags
@@ -99,7 +101,7 @@ def announced_resources(served: Optional[Iterable[Sequence[str]]] = None) -> Lis
     for aliases in served_architectures() if served is None else served:
         entry = celaut.ArchitectureResources()
         entry.architecture.tags.extend(aliases)
-        at_most = entry.resources
+        at_most = registry_pb2.Sysresources()
         if cores:
             at_most.cpu_period = CPU_PERIOD_US
             at_most.cpu_quota = int(cores * CPU_PERIOD_US)
@@ -111,11 +113,12 @@ def announced_resources(served: Optional[Iterable[Sequence[str]]] = None) -> Lis
         if hidden_mode():
             scores = {key: _two_significant_digits(value) for key, value in scores.items()}
         keyvalue.from_dict(at_most.benchmark, scores)
+        quantities.set_announcement(entry, at_most)
         entries.append(entry)
     return entries
 
 
-def ask_of(resources: celaut.Service.Container.Resources) -> celaut.Sysresources:
+def ask_of(resources: registry_pb2.Resources) -> registry_pb2.Sysresources:
     """The shape a service's ``Container.Resources`` asks a node about: one ``Sysresources``.
 
     The limits are ``at_most`` -- what one instance may grow to, the worst case, so a node
@@ -124,7 +127,7 @@ def ask_of(resources: celaut.Service.Container.Resources) -> celaut.Sysresources
     not carried over. This is what ``ArchitectureResources.resources`` holds in a
     ``GetResourceAvailability`` request.
     """
-    ask = celaut.Sysresources()
+    ask = registry_pb2.Sysresources()
     if resources.HasField("at_most"):
         ask.CopyFrom(resources.at_most)
         ask.ClearField("benchmark")
@@ -133,9 +136,9 @@ def ask_of(resources: celaut.Service.Container.Resources) -> celaut.Sysresources
     return ask
 
 
-def container_resources_of(ask: celaut.Sysresources) -> celaut.Service.Container.Resources:
+def container_resources_of(ask: registry_pb2.Sysresources) -> registry_pb2.Resources:
     """Inverse of :func:`ask_of`: the ``Container.Resources`` admission is written against."""
-    resources = celaut.Service.Container.Resources()
+    resources = registry_pb2.Resources()
     resources.at_most.CopyFrom(ask)
     resources.at_most.ClearField("benchmark")
     if len(ask.benchmark):
@@ -146,7 +149,7 @@ def container_resources_of(ask: celaut.Sysresources) -> celaut.Service.Container
 def request_misfit(
         announced: Sequence[celaut.ArchitectureResources],
         arch: Optional[str],
-        ask: celaut.Sysresources,
+        ask: registry_pb2.Sysresources,
 ) -> Optional[str]:
     """Why a peer that announced ``announced`` could never admit this request, or None.
 
@@ -166,7 +169,7 @@ def request_misfit(
         tags = sorted({arch_from_tags(e.architecture.tags) or "?" for e in announced})
         return f"it does not run {arch} (it announced {', '.join(tags)})"
 
-    cap = entry.resources
+    cap = quantities.announcement_of(entry)
     reasons = []
     for field in ("mem_limit", "disk_space"):
         if cap.HasField(field) and ask.HasField(field) and getattr(ask, field) > getattr(cap, field):
@@ -245,7 +248,7 @@ def stored_announcement(peer_id: str) -> List[celaut.ArchitectureResources]:
 def should_skip_peer(
         peer_id: str,
         arch: Optional[str],
-        ask: celaut.Sysresources,
+        ask: registry_pb2.Sysresources,
         rpc: str,
 ) -> bool:
     """True when ``peer_id``'s own announcement says the ``rpc`` call is pointless. Logs why."""

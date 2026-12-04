@@ -9,6 +9,7 @@ try:
     from tests.config_bootstrap import load_example_config
     load_example_config()
     from protos import celaut_pb2
+    from protos import registry_pb2
     from src.database.migrate import create_tables
     from src.database.sql_connection import SQLConnection
     from src.manager import hibernation
@@ -98,13 +99,13 @@ class HibernateKeepsResourcesTests(unittest.TestCase):
 
     def test_a_resize_that_leaves_one_at_zero_changes_nothing(self):
         self.sc.hibernate_local_instance("a")
-        sysreq = celaut_pb2.Sysresources(mem_limit=2000, cpu_quota=0)
+        sysreq = registry_pb2.Sysresources(mem_limit=2000, cpu_quota=0)
         self.assertEqual(hibernation.plan("a", sysreq), hibernation.STAY)
         self.assertEqual(self._saved(), (1000, 100, 50))
 
     def test_a_resize_with_both_above_zero_is_a_wake(self):
         self.sc.hibernate_local_instance("a")
-        sysreq = celaut_pb2.Sysresources(mem_limit=2000, cpu_quota=10)
+        sysreq = registry_pb2.Sysresources(mem_limit=2000, cpu_quota=10)
         self.assertEqual(hibernation.plan("a", sysreq), hibernation.WAKE)
 
 

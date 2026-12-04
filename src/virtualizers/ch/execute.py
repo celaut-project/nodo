@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
 
 from protos import celaut_pb2 as celaut
+from protos import registry_pb2
 from src.utils import logger as log, notice
 from src.utils.config import ConfigManager
 from src.utils.firewall import policy as fw_policy
@@ -230,11 +231,11 @@ def execute(
     service_id: str,
     service: celaut.Service,
     config: Optional[celaut.Configuration],
-    system_resources: celaut.Service.Container.Resources,
+    system_resources: registry_pb2.Resources,
     father_id: str,
-    register_instance: Optional[Callable[[str, str, celaut.Sysresources], None]] = None,
+    register_instance: Optional[Callable[[str, str, registry_pb2.Sysresources], None]] = None,
     revive_id: Optional[str] = None,
-) -> Tuple[str, str, celaut.Sysresources]:
+) -> Tuple[str, str, registry_pb2.Sysresources]:
     """Boot ``service`` as a microVM and return (vmachine_id, vm_ip, resolved).
 
     ``revive_id`` starts instance ``revive_id`` again from the disk it already has
@@ -489,7 +490,7 @@ def execute(
         )
         # A network share has no owner: this instance is counted its part of it.
         disk_b += network_share_bytes(network_share_ids(shares.mounts_state))
-        resolved_resources = celaut.Sysresources(
+        resolved_resources = registry_pb2.Sysresources(
             cpu_period=cpu_period,
             cpu_quota=cpu_quota,
             mem_limit=mem_b,

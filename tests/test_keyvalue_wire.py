@@ -21,6 +21,7 @@ from tests.config_bootstrap import load_example_config
 load_example_config()
 
 from protos import celaut_pb2 as celaut, pack_pb2  # noqa: E402
+from protos import registry_pb2
 from src.utils import keyvalue  # noqa: E402
 from tests import legacy_map_schema  # noqa: E402
 
@@ -121,7 +122,7 @@ FIELDS = [
      _bytes_value),
     ("Configuration.environment_variables", "celaut.Configuration",
      "environment_variables", _bytes_value),
-    ("Sysresources.benchmark", "celaut.Sysresources", "benchmark", _uint64_value),
+    ("Sysresources.benchmark", "registry_pb2.Sysresources", "benchmark", _uint64_value),
 ]
 
 
@@ -280,7 +281,7 @@ class OldBytesReadByNewNodesTests(unittest.TestCase):
              {"token_id": b"token_id" * 2, "script": b"script" * 2,
               "address": b"address" * 2, "reputation_key": b"reputation_key" * 2,
               "empty": b""}),
-            (GOLDEN_SYSRESOURCES, celaut.Sysresources, "benchmark",
+            (GOLDEN_SYSRESOURCES, registry_pb2.Sysresources, "benchmark",
              {"int_ops_per_sec": 500000, "sha256_hashes_per_sec": 2 ** 64 - 1,
               "zero": 0, "flt_ops_per_sec": 7}),
             (GOLDEN_CONFIGURATION, celaut.Configuration, "environment_variables",
@@ -349,7 +350,7 @@ class NewBytesReadByOldNodesTests(unittest.TestCase):
         keyvalue.set_value(contract.xattrs, "k", b"")
         self.assertEqual(contract.SerializeToString(), bytes.fromhex("1a050a016b1200"))
 
-        sysres = celaut.Sysresources()
+        sysres = registry_pb2.Sysresources()
         keyvalue.set_value(sysres.benchmark, "a", 0)
         self.assertEqual(sysres.SerializeToString(), bytes.fromhex("9a06050a01611000"))
 

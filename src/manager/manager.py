@@ -6,8 +6,10 @@ from typing import Dict, Generator, Iterable, List, Optional, Tuple
 import secrets
 import threading
 
+from src.utils import quantities
 from src.manager.resources import IOBigData
 from protos import celaut_pb2
+from protos import registry_pb2
 
 from src.database import ledger
 from src.database.sql_connection import SQLConnection, is_peer_available
@@ -1127,7 +1129,7 @@ def get_client_id_on_other_peer(peer_id: str, timeout: Optional[float] = None) -
     return new_client_id
 
 
-def get_sysresources(id: str) -> celaut_pb2.ModifyServiceSystemResourcesOutput:
+def get_sysresources(id: str) -> celaut_pb2.InstanceState:
     """What an instance holds and what it has left to spend.
 
     All four resource fields: this is the reply to ModifyServiceSystemResources, so a
@@ -1135,14 +1137,16 @@ def get_sysresources(id: str) -> celaut_pb2.ModifyServiceSystemResourcesOutput:
     reported every instance as having no CPU at all.
     """
     sys_req = sc.get_sys_req(id=id)
-    return celaut_pb2.ModifyServiceSystemResourcesOutput(
-        sysreq=celaut_pb2.Sysresources(
-            mem_limit=sys_req["mem_limit"] or 0,
-            disk_space=sys_req["disk_space"] or 0,
-            cpu_period=sys_req["cpu_period"] or 0,
-            cpu_quota=sys_req["cpu_quota"] or 0,
-        ),
-        balance=to_amount(sc.get_instance_balance(id=id))
+    held = registry_pb2.Sysresources(
+        mem_limit=sys_req["mem_limit"] or 0,
+        disk_space=sys_req["disk_space"] or 0,
+        cpu_period=sys_req["cpu_period"] or 0,
+        cpu_quota=sys_req["cpu_quota"] or 0,
+    )
+    return celaut_pb2.InstanceState(
+        resources=quantities.resource_quantities(held),
+        balance=to_amount(sc.get_instance_balance(id=id)),
+        hibernated=bool(sc.is_local_instance_hibernated(id=id)),
     )
 
 
@@ -1305,9 +1309,9 @@ def _revive_locked(token: str) -> bool:
 
     # What it holds now, not what its manifest declared: a resize since the launch is in
     # the row. The ceiling stays the manifest's.
-    resources = celaut_pb2.Service.Container.Resources()
-    resources.CopyFrom(service.container.resources)
-    resources.at_init.CopyFrom(celaut_pb2.Sysresources(
+    resources = registry_pb2.Resources()
+    resources.CopyFrom(quantities.local_resources(service.container.resources))
+    resources.at_init.CopyFrom(registry_pb2.Sysresources(
         mem_limit=int(sys_req['mem_limit'] or 0),
         disk_space=int(sys_req['disk_space'] or 0),
         cpu_period=int(sys_req['cpu_period'] or 0),
@@ -1323,7 +1327,7 @@ def _revive_locked(token: str) -> bool:
     # for it again would refuse a revive for room it already has, or delete others for it.
     # The disk is the start's (`at_init`, reserved whole); the maximum is only held
     # against the machine's total, which this instance's own disk does not change.
-    admission = celaut_pb2.Service.Container.Resources()
+    admission = registry_pb2.Resources()
     admission.CopyFrom(resources)
     admission.at_init.ClearField("disk_space")
     availability = availability_reclaiming_disk(resources=admission, arch=sys_req['arch'])

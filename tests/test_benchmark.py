@@ -23,6 +23,7 @@ from tests.config_bootstrap import load_example_config
 load_example_config()
 
 from protos import celaut_pb2 as celaut, pack_pb2  # noqa: E402
+from protos import registry_pb2
 from src.packers.service_json import (  # noqa: E402
     parse_service_spec,
     populate_environment_workloads,
@@ -86,7 +87,7 @@ class WireTests(unittest.TestCase):
     def test_it_is_field_99_a_repeated_string_to_uint64_entry(self):
         # key=1/value=2 keep the entry wire-identical to the `map<string, uint64>` it
         # replaced (see tests/test_keyvalue_wire.py); the field itself moved from 6 to 99.
-        field = celaut.Sysresources.DESCRIPTOR.fields_by_name["benchmark"]
+        field = registry_pb2.Sysresources.DESCRIPTOR.fields_by_name["benchmark"]
         self.assertEqual(field.number, 99)
         # `label` was removed in protobuf 7 in favour of `is_repeated`.
         repeated = getattr(field, "is_repeated", None)
@@ -102,12 +103,12 @@ class WireTests(unittest.TestCase):
         self.assertEqual(entry.fields_by_name["value"].type, entry.fields_by_name["value"].TYPE_UINT64)
 
     def test_round_trip_keeps_every_key_recognised_or_not(self):
-        sent = celaut.Sysresources(cpu_quota=200000, cpu_period=100000)
+        sent = registry_pb2.Sysresources(cpu_quota=200000, cpu_period=100000)
         keyvalue.set_value(sent.benchmark, "int_ops_per_sec", 500000)
         keyvalue.set_value(sent.benchmark, "sha256_hashes_per_sec", 2 ** 64 - 1)
         keyvalue.set_value(sent.benchmark, "a_primitive_from_the_future", 7)
 
-        received = celaut.Sysresources()
+        received = registry_pb2.Sysresources()
         received.ParseFromString(sent.SerializeToString())
 
         self.assertEqual(
@@ -125,7 +126,7 @@ class WireTests(unittest.TestCase):
         )
 
     def test_an_absent_key_is_absent_not_zero(self):
-        sysreq = celaut.Sysresources()
+        sysreq = registry_pb2.Sysresources()
         keyvalue.set_value(sysreq.benchmark, "int_ops_per_sec", 1)
         self.assertFalse(keyvalue.contains(sysreq.benchmark, "flt_ops_per_sec"))
         self.assertIsNone(keyvalue.get(sysreq.benchmark, "flt_ops_per_sec"))
@@ -133,7 +134,7 @@ class WireTests(unittest.TestCase):
     def test_a_message_without_it_serializes_as_before(self):
         # The service spec is hashed into the service id, so the field existing must
         # not move a single byte of a service that does not use it.
-        sysreq = celaut.Sysresources(
+        sysreq = registry_pb2.Sysresources(
             blkio_weight=500, cpu_period=100000, cpu_quota=50000, mem_limit=1024, disk_space=2048
         )
         old = _pre_448_sysresources()(
@@ -142,7 +143,7 @@ class WireTests(unittest.TestCase):
         self.assertEqual(sysreq.SerializeToString(), old.SerializeToString())
 
     def test_a_pre_448_reader_skips_the_field_and_keeps_the_rest(self):
-        sent = celaut.Sysresources(
+        sent = registry_pb2.Sysresources(
             blkio_weight=500, cpu_period=100000, cpu_quota=200000, mem_limit=1024, disk_space=2048
         )
         keyvalue.set_value(sent.benchmark, "int_ops_per_sec", 500000)
@@ -160,12 +161,12 @@ class WireTests(unittest.TestCase):
     def test_a_pre_448_relay_does_not_strip_it(self):
         # An old node that parses and re-serializes keeps field 6 as unknown bytes, so
         # a requirement survives being forwarded through a peer that cannot read it.
-        sent = celaut.Sysresources(mem_limit=1024)
+        sent = registry_pb2.Sysresources(mem_limit=1024)
         keyvalue.set_value(sent.benchmark, "flt_ops_per_sec", 42)
 
         old = _pre_448_sysresources()()
         old.ParseFromString(sent.SerializeToString())
-        received = celaut.Sysresources()
+        received = registry_pb2.Sysresources()
         received.ParseFromString(old.SerializeToString())
 
         self.assertEqual(keyvalue.to_dict(received.benchmark), {"flt_ops_per_sec": 42})
@@ -173,7 +174,7 @@ class WireTests(unittest.TestCase):
 
     def test_a_pre_448_message_reads_as_no_requirement(self):
         old = _pre_448_sysresources()(mem_limit=1024, cpu_quota=100000)
-        received = celaut.Sysresources()
+        received = registry_pb2.Sysresources()
         received.ParseFromString(old.SerializeToString())
         self.assertEqual(keyvalue.to_dict(received.benchmark), {})
         self.assertEqual(received.mem_limit, 1024)
@@ -336,15 +337,15 @@ class NestedServiceJsonTests(unittest.TestCase):
         )
 
     def test_protobuf_json_round_trip(self):
-        sysreq = celaut.Sysresources()
+        sysreq = registry_pb2.Sysresources()
         keyvalue.set_value(sysreq.benchmark, "int_ops_per_sec", 5)
-        again = json_format.ParseDict(json_format.MessageToDict(sysreq), celaut.Sysresources())
+        again = json_format.ParseDict(json_format.MessageToDict(sysreq), registry_pb2.Sysresources())
         self.assertEqual(again, sysreq)
 
 
 def _resources(**benchmarks) -> celaut.Service.Container.Resources:
-    resources = celaut.Service.Container.Resources(
-        at_most=celaut.Sysresources(mem_limit=1024, cpu_quota=100000, cpu_period=100000)
+    resources = registry_pb2.Resources(
+        at_most=registry_pb2.Sysresources(mem_limit=1024, cpu_quota=100000, cpu_period=100000)
     )
     keyvalue.update(resources.at_init.benchmark, benchmarks)
     return resources
@@ -477,7 +478,7 @@ class AdmissionTests(unittest.TestCase):
             "import sys\n"
             "from protos import celaut_pb2 as c\n"
             "from src.utils.cost_functions import resource_availability as ra\n"
-            "r = c.Service.Container.Resources()\n"
+            "r = registry_pb2.Resources()\n"
             "r.at_init.benchmark.add(key='int_ops_per_sec', value=1)\n"
             "ra.get_resource_availability(r, arch='linux/amd64')\n"
             "print(sorted(m for m in sys.modules if m.startswith('src.virtualizers')))\n"

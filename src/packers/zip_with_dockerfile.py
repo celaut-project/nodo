@@ -6,6 +6,7 @@ import stat
 import zipfile
 from typing import Generator, List, Tuple
 
+from src.utils import quantities
 from src.utils import logger as log
 import json
 import os, shutil, subprocess, platform, sys, uuid
@@ -839,31 +840,33 @@ class ZipContainerPacker:
         most_mem_limit    = max(init_mem_limit, int(at_most.get("mem_limit", 10_000_000)))       # 10MB by default
         most_disk_space   = max(init_disk_space, int(at_most.get("disk_space", 2_000_000_000)))   # 2GB by default
 
-        # Assign values to the container resources
-        r = self.service.container.resources
-        r.at_init.blkio_weight = init_blkio_weight
+        # The resources in the local shape, then as repeated Quantity (the formals of
+        # contract/descriptors/quantities/). blkio_weight has no formal in the
+        # contract, so it does not go into the service.
+        r = registry_pb2.Resources()
         r.at_init.cpu_period = init_cpu_period
         r.at_init.cpu_quota = init_cpu_quota
         r.at_init.mem_limit = init_mem_limit
         r.at_init.disk_space = init_disk_space
 
-        r.at_most.blkio_weight = most_blkio_weight
         r.at_most.cpu_period = most_cpu_period
         r.at_most.cpu_quota = most_cpu_quota
         r.at_most.mem_limit = most_mem_limit
         r.at_most.disk_space = most_disk_space
+        if init_blkio_weight or most_blkio_weight:
+            log.LOGGER("service.json resources.*.blkio_weight has no formal in the contract; "
+                       "it is not in the service.")
 
-        # Minimum per-core benchmark scores. Serialized as declared, recognised key
-        # or not: a key this packer has no name for may be one a node does, so it is
-        # said out loud rather than refused (see src.utils.benchmark).
+        # Minimum per-core benchmark scores. A score is a Quantity with the formal of
+        # its benchmark, so a key with no formal cannot be written: it is refused.
         init_benchmark = self._benchmarks()
-        keyvalue.from_dict(r.at_init.benchmark, init_benchmark)
-        unknown = unrecognised_keys(init_benchmark)
+        unknown = sorted(k for k in init_benchmark if k not in quantities.BENCHMARK_FORMALS)
         if unknown:
-            log.LOGGER(
-                "service.json resources.at_init.benchmark declares primitive(s) this node "
-                f"does not recognise, kept as written: {', '.join(unknown)}."
-            )
+            raise ValueError(
+                "service.json resources.at_init.benchmark declares primitive(s) that have "
+                f"no formal of a benchmark: {', '.join(unknown)}.")
+        keyvalue.from_dict(r.at_init.benchmark, init_benchmark)
+        quantities.set_container(self.service.container.resources, r.at_init, r.at_most)
 
         # Descendant workloads, in conjunctive normal form (an AND of clauses, each an
         # OR of groups). `initial_environment_workload` is the load the service needs to

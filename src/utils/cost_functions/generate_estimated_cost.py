@@ -36,7 +36,7 @@ def _service_hash_or_none(metadata: registry_pb2.Metadata) -> Optional[str]:
 def generate_estimated_cost(
         metadata: registry_pb2.Metadata,
         config: celaut.Configuration,
-        resources: celaut.Service.Container.Resources,
+        resources: registry_pb2.Resources,
         arch: Optional[str] = None,
         service: Optional[celaut.Service] = None,
         check_availability: bool = True,

@@ -44,6 +44,7 @@ from src.virtualizers.microvm import bundle_formats
 LIMITS_IMPORT_ERROR = None
 try:
     from protos import celaut_pb2 as celaut
+    from protos import registry_pb2
     from src.utils import keyvalue
     ch_limits = importlib.import_module("src.virtualizers.microvm.limits")
 except Exception as import_exc:  # pragma: no cover - environment-dependent
@@ -112,7 +113,7 @@ def _service(filesystem=None, disk_space=None, scope="at_init"):
     if filesystem is not None:
         container.filesystem = filesystem.SerializeToString()
     if disk_space is not None:
-        resources = celaut.Service.Container.Resources()
+        resources = registry_pb2.Resources()
         getattr(resources, scope).disk_space = disk_space
         container.resources.CopyFrom(resources)
     return celaut.Service(container=container)
@@ -544,7 +545,7 @@ class ReadOnlySizingTests(unittest.TestCase):
 
     def test_a_read_only_instance_is_priced_at_its_image(self):
         billable = ch_limits.billable_resources(
-            celaut.Sysresources(disk_space=1024 * MIB),
+            registry_pb2.Sysresources(disk_space=1024 * MIB),
             built_rootfs_size_bytes=80 * MIB,
             read_only=True,
         )
@@ -552,7 +553,7 @@ class ReadOnlySizingTests(unittest.TestCase):
 
     def test_a_writable_instance_is_priced_at_the_floor_as_before(self):
         billable = ch_limits.billable_resources(
-            celaut.Sysresources(disk_space=10 * MIB),
+            registry_pb2.Sysresources(disk_space=10 * MIB),
             built_rootfs_size_bytes=12 * MIB,
         )
         self.assertEqual(billable.disk_space, ch_limits.MIN_ROOTFS_BYTES)
@@ -561,7 +562,7 @@ class ReadOnlySizingTests(unittest.TestCase):
         # read_only alone is not enough: the image has to exist for its size to be
         # the answer, and quoting 0 disk would bill the instance for nothing.
         billable = ch_limits.billable_resources(
-            celaut.Sysresources(disk_space=10 * MIB), read_only=True
+            registry_pb2.Sysresources(disk_space=10 * MIB), read_only=True
         )
         self.assertEqual(billable.disk_space, ch_limits.MIN_ROOTFS_BYTES)
 

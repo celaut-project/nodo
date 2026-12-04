@@ -79,8 +79,8 @@ def _config(**overrides):
     return patch.object(manager, "get", side_effect=get)
 
 
-def _guest() -> "celaut.Sysresources":
-    return celaut.Sysresources(mem_limit=GIB, cpu_period=100000, cpu_quota=100000, disk_space=GIB)
+def _guest() -> "registry_pb2.Sysresources":
+    return registry_pb2.Sysresources(mem_limit=GIB, cpu_period=100000, cpu_quota=100000, disk_space=GIB)
 
 
 # The old `MAX_PRICE_VOLATILITY: 2.0`: twice the launch price, for the whole life.
@@ -241,7 +241,7 @@ class TheQuoteAndTheFundingTests(unittest.TestCase):
     def test_the_quote_is_the_price_now_with_the_bound(self):
         from src.utils.cost_functions import generate_estimated_cost as module
 
-        resources = celaut.Service.Container.Resources()
+        resources = registry_pb2.Resources()
         resources.at_init.CopyFrom(_guest())
         resources.at_most.CopyFrom(_guest())
         with _config(), \
@@ -319,7 +319,7 @@ class TheWiringTests(unittest.TestCase):
             "network.DISABLE_EXPOSE_OUTSIDE": False,
             "network.FREE_PORTS_RANGE": [],
         }
-        resolved = celaut.Sysresources(
+        resolved = registry_pb2.Sysresources(
             mem_limit=GIB, disk_space=GIB, cpu_period=100000, cpu_quota=100000
         )
 
@@ -327,7 +327,7 @@ class TheWiringTests(unittest.TestCase):
             kwargs["register_instance"]("vm-1", "192.168.200.38", resolved)
             return ("vm-1", "192.168.200.38", resolved)
 
-        resources = celaut.Service.Container.Resources(at_init=_guest())
+        resources = registry_pb2.Resources(at_init=_guest())
         service = celaut.Service(api=celaut.Service.Api(slot=[
             celaut.Service.Api.Slot(port=5000, transport=celaut.Service.Api.Protocol(tags=["tcp"]))
         ]))

@@ -2,6 +2,7 @@ import unittest
 from unittest.mock import patch
 
 from protos import celaut_pb2
+from protos import registry_pb2
 from src.manager.modify_resources import modify_sysreq
 from src.manager.resources import IOBigData
 import src.manager.manager as manager_module
@@ -20,7 +21,7 @@ class ModifySysreqMemoryAccountingTests(unittest.TestCase):
         io_big_data = IOBigData(ram_pool_method=lambda: 1024**3)
         io_big_data.ram_locked = 200
 
-        sys_req = celaut_pb2.Sysresources(mem_limit=50)
+        sys_req = registry_pb2.Sysresources(mem_limit=50)
 
         with patch("src.manager.modify_resources.SQLConnection") as mock_sql_connection:
             mock_sc = mock_sql_connection.return_value
@@ -55,7 +56,7 @@ class ModifySysreqGrowthOnlyTests(unittest.TestCase):
             mock_sc.get_sys_req.return_value = dict(self.ROW)
             mock_sc.update_sys_req.return_value = True
             result = modify_sysreq(
-                id="vm-1", sys_req=celaut_pb2.Sysresources(mem_limit=target_mem)
+                id="vm-1", sys_req=registry_pb2.Sysresources(mem_limit=target_mem)
             )
         return result, prevent_kill
 

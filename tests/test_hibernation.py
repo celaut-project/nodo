@@ -13,6 +13,8 @@ try:
     from tests.config_bootstrap import load_example_config
     load_example_config()
     from protos import celaut_pb2
+    from src.utils import quantities
+    from protos import registry_pb2
     from src.database.migrate import create_tables
     from src.database.sql_connection import SQLConnection
     from src.gateway import gateway
@@ -24,7 +26,7 @@ except Exception as import_exc:  # pragma: no cover - environment-dependent
 
 
 def _sysreq(**fields):
-    return celaut_pb2.Sysresources(**fields)
+    return registry_pb2.Sysresources(**fields)
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
@@ -50,26 +52,33 @@ class HibernationTestCase(unittest.TestCase):
 
 
 class PlanTests(HibernationTestCase):
-    def test_zero_cpu_or_zero_ram_on_a_running_instance_hibernates_it(self):
-        self.assertEqual(hibernation.plan("a", _sysreq(mem_limit=0)), hibernation.HIBERNATE)
-        self.assertEqual(hibernation.plan("a", _sysreq(cpu_quota=0)), hibernation.HIBERNATE)
+    # The contract: only the field hibernated changes the state. A value of a
+    # resource never hibernates or wakes the instance.
+    def test_hibernated_true_on_a_running_instance_hibernates_it(self):
+        self.assertEqual(hibernation.plan("a", _sysreq(), True), hibernation.HIBERNATE)
         self.assertEqual(
-            hibernation.plan("a", _sysreq(mem_limit=10, cpu_quota=0)), hibernation.HIBERNATE)
+            hibernation.plan("a", _sysreq(mem_limit=10, cpu_quota=50), True), hibernation.HIBERNATE)
+
+    def test_zero_cpu_or_zero_ram_does_not_hibernate_it(self):
+        self.assertEqual(hibernation.plan("a", _sysreq(mem_limit=0)), hibernation.RESIZE)
+        self.assertEqual(hibernation.plan("a", _sysreq(cpu_quota=0)), hibernation.RESIZE)
 
     def test_a_field_that_is_not_set_keeps_the_value_of_the_row(self):
         self.assertEqual(hibernation.plan("a", _sysreq(mem_limit=2000)), hibernation.RESIZE)
         self.assertEqual(hibernation.plan("a", _sysreq()), hibernation.RESIZE)
+        self.assertEqual(hibernation.plan("a", _sysreq(), False), hibernation.RESIZE)
 
-    def test_both_above_zero_on_a_hibernated_instance_wakes_it(self):
+    def test_hibernated_false_on_a_hibernated_instance_wakes_it(self):
         self.sc.hibernate_local_instance("a")
         request = _sysreq(mem_limit=1000, cpu_period=100, cpu_quota=50)
-        self.assertEqual(hibernation.plan("a", request), hibernation.WAKE)
+        self.assertEqual(hibernation.plan("a", request, False), hibernation.WAKE)
 
-    def test_only_one_of_them_does_not_wake_it(self):
+    def test_values_without_hibernated_false_do_not_wake_it(self):
         self.sc.hibernate_local_instance("a")
-        self.assertEqual(hibernation.plan("a", _sysreq(mem_limit=1000)), hibernation.STAY)
         self.assertEqual(
-            hibernation.plan("a", _sysreq(cpu_period=100, cpu_quota=50)), hibernation.STAY)
+            hibernation.plan("a", _sysreq(mem_limit=1000, cpu_period=100, cpu_quota=50)),
+            hibernation.STAY)
+        self.assertEqual(hibernation.plan("a", _sysreq(), True), hibernation.STAY)
 
 
 class RowTests(HibernationTestCase):
@@ -281,7 +290,7 @@ class TickTests(HibernationTestCase):
     def test_one_that_was_out_of_balance_is_still_woken_by_a_resize(self):
         self._charge(pays=False)
         self.assertEqual(
-            hibernation.plan("a", _sysreq(mem_limit=1000, cpu_period=100, cpu_quota=50)),
+            hibernation.plan("a", _sysreq(mem_limit=1000, cpu_period=100, cpu_quota=50), False),
             hibernation.WAKE)
 
 
@@ -319,7 +328,7 @@ class GatewayTests(HibernationTestCase):
 
     def test_hibernating_answers_before_the_vm_is_stopped(self):
         request = celaut_pb2.ModifyServiceSystemResourcesInput(
-            service_token="a", max_sysreq=_sysreq(cpu_quota=0))
+            service_token="a", hibernated=True)
         order = []
         with mock.patch.object(hibernation, "check_can_hibernate"), \
                 mock.patch.object(hibernation, "hibernate_instance",
@@ -333,7 +342,7 @@ class GatewayTests(HibernationTestCase):
 
     def test_a_refused_hibernation_refunds_the_call_and_stops_nothing(self):
         request = celaut_pb2.ModifyServiceSystemResourcesInput(
-            service_token="a", max_sysreq=_sysreq(mem_limit=0))
+            service_token="a", hibernated=True)
         refunded = []
 
         def charge(**kwargs):
@@ -354,7 +363,7 @@ class GatewayTests(HibernationTestCase):
     def test_a_wake_that_fails_refunds_the_call(self):
         self.sc.hibernate_local_instance("a")
         request = celaut_pb2.ModifyServiceSystemResourcesInput(
-            service_token="a", max_sysreq=_sysreq(mem_limit=1000, cpu_period=100, cpu_quota=50))
+            service_token="a", resources=quantities.resource_quantities(_sysreq(mem_limit=1000, cpu_period=100, cpu_quota=50)), hibernated=False)
         refunded = []
 
         def charge(**kwargs):

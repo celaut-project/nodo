@@ -10,6 +10,7 @@ import threading
 from typing import Optional
 import psutil
 from protos import celaut_pb2
+from protos import registry_pb2
 
 class Singleton(type):
     _instances = {}
@@ -220,7 +221,7 @@ class IOBigData(metaclass=Singleton):
             else:
                 return
 
-def could_ve_this_sysreq(sysreq: celaut_pb2.Sysresources) -> bool:
+def could_ve_this_sysreq(sysreq: registry_pb2.Sysresources) -> bool:
     """Is there room for an instance that would hold ``sysreq.mem_limit``?
 
     For a *new* instance, whose whole footprint has yet to be found. An instance

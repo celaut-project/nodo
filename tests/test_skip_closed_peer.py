@@ -8,6 +8,7 @@ try:
     from tests.config_bootstrap import load_example_config
     load_example_config()
     from protos import celaut_pb2 as celaut
+    from protos import registry_pb2
     from src.utils.cost_functions import architecture_resources as ar
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
@@ -64,7 +65,7 @@ class ShouldSkipPeerTests(unittest.TestCase):
                 mock.patch.object(ar, "stored_activity_window", return_value=window), \
                 mock.patch.object(ar, "datetime") as clock:
             clock.utcnow.return_value = now or _utc(20)
-            return ar.should_skip_peer("peer-a", "linux/amd64", celaut.Sysresources(), "x")
+            return ar.should_skip_peer("peer-a", "linux/amd64", registry_pb2.Sysresources(), "x")
 
     def test_a_peer_that_the_schedule_says_is_closed_is_skipped(self):
         self.assertTrue(self._skip(_window((480, 1080))))

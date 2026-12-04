@@ -10,6 +10,8 @@ from __future__ import annotations
 from typing import List, Optional
 
 from protos import celaut_pb2 as celaut
+from protos import registry_pb2
+from src.utils import quantities
 from src.gateway.utils import generate_node_peer_info, peer_gateway_instance
 from src.utils import logger as log
 from src.utils.config import ConfigManager
@@ -23,7 +25,7 @@ GATEWAY_NETWORK = env_manager.get("virtualizers.ch.NETWORK_BRIDGE_NAME", "nodo-b
 
 def get_config(
     config: Optional[celaut.Configuration],
-    resources: celaut.Sysresources,
+    resources: registry_pb2.Sysresources,
     network_resolution: List[celaut.ConfigurationFile.NetworkResolution] = [],
 ) -> celaut.ConfigurationFile:
     __config__ = celaut.ConfigurationFile()
@@ -41,8 +43,9 @@ def get_config(
         log.LOGGER(f"Network resolution loaded: \n {__config__.network_resolution}")
 
     if resources:
-        __config__.initial_sysresources.CopyFrom(resources)
-        log.LOGGER(f"Initial system resources loaded: \n {__config__.initial_sysresources}")
+        # The resources at the start, as Quantity with only formals of resources.
+        __config__.initial_resources.extend(quantities.resource_quantities(resources))
+        log.LOGGER(f"Initial resources loaded: \n {list(__config__.initial_resources)}")
 
     log.LOGGER("Configuration file generated")
     return __config__

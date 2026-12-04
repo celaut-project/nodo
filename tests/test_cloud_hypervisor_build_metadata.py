@@ -424,9 +424,9 @@ class CloudHypervisorBuildMetadataTests(unittest.TestCase):
         requested = 2 * ch_limits.MIN_ROOTFS_BYTES
         service = celaut.Service(
             container=celaut.Service.Container(
-                resources=celaut.Service.Container.Resources(
-                    at_init=celaut.Sysresources(disk_space=requested),
-                    at_most=celaut.Sysresources(disk_space=4 * requested),
+                resources=registry_pb2.Resources(
+                    at_init=registry_pb2.Sysresources(disk_space=requested),
+                    at_most=registry_pb2.Sysresources(disk_space=4 * requested),
                 )
             )
         )
@@ -442,8 +442,8 @@ class CloudHypervisorBuildMetadataTests(unittest.TestCase):
     def test_resolve_initial_rootfs_size_bytes_keeps_filesystem_overhead_floor(self):
         service = celaut.Service(
             container=celaut.Service.Container(
-                resources=celaut.Service.Container.Resources(
-                    at_most=celaut.Sysresources(disk_space=1024),
+                resources=registry_pb2.Resources(
+                    at_most=registry_pb2.Sysresources(disk_space=1024),
                 )
             )
         )
@@ -460,8 +460,8 @@ class CloudHypervisorBuildMetadataTests(unittest.TestCase):
     def test_is_service_built_for_arch_rejects_bundle_smaller_than_requested_disk(self):
         service = celaut.Service(
             container=celaut.Service.Container(
-                resources=celaut.Service.Container.Resources(
-                    at_most=celaut.Sysresources(disk_space=4096),
+                resources=registry_pb2.Resources(
+                    at_most=registry_pb2.Sysresources(disk_space=4096),
                 )
             )
         )
@@ -482,8 +482,8 @@ class CloudHypervisorBuildMetadataTests(unittest.TestCase):
     def test_is_service_built_for_arch_accepts_bundle_large_enough_for_requested_disk(self):
         service = celaut.Service(
             container=celaut.Service.Container(
-                resources=celaut.Service.Container.Resources(
-                    at_most=celaut.Sysresources(disk_space=4096),
+                resources=registry_pb2.Resources(
+                    at_most=registry_pb2.Sysresources(disk_space=4096),
                 )
             )
         )

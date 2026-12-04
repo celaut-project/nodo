@@ -1,5 +1,6 @@
 import grpc
 
+from src.utils import quantities
 from protos import celaut_pb2
 from protos import celaut_pb2_grpc
 from protos.gateway_bee import rpc_input, rpc_output
@@ -338,11 +339,16 @@ class Gateway(celaut_pb2_grpc.Gateway):
         # that asks for more than the instance holds nor a wake by hand. Asked before the
         # instance is charged, so there is nothing to refund. Dev work is exempt, as in
         # `launch_service`. Shrinking and hibernating stay open: they give the machine back.
+        # The resources as Quantity, only formals of resources (a formal that the node
+        # does not know, or a benchmark, is refused); and the state that it asks for.
+        sysreq = quantities.read_resources(
+            request.resources, "ModifyServiceSystemResourcesInput.resources")
+        wanted_state = request.hibernated if request.HasField("hibernated") else None
         if not activity_window.is_open() and not descends_from_dev_client(token):
-            action_now = hibernation.plan(token, request.max_sysreq)
+            action_now = hibernation.plan(token, sysreq, wanted_state)
             if action_now == hibernation.WAKE or (
                     action_now == hibernation.RESIZE
-                    and hibernation.is_growth(token, request.max_sysreq)):
+                    and hibernation.is_growth(token, sysreq)):
                 reason = activity_window.closed_reason()
                 log.LOGGER(f'Refusing to resize {token}: {reason}')
                 raise Exception(reason)
@@ -369,8 +375,7 @@ class Gateway(celaut_pb2_grpc.Gateway):
                 pass
             raise Exception(message)
 
-        sysreq = request.max_sysreq
-        action = hibernation.plan(token, sysreq)
+        action = hibernation.plan(token, sysreq, wanted_state)
         if action == hibernation.HIBERNATE:
             try:
                 hibernation.check_can_hibernate(token)
@@ -396,8 +401,8 @@ class Gateway(celaut_pb2_grpc.Gateway):
             if not hibernation.wake_instance(token, sysreq):
                 refuse('The instance could not be woken: it stays hibernated.')
         elif action == hibernation.STAY:
-            log.LOGGER(f'{token} is hibernated and the request leaves it without CPU or RAM.')
-        elif not hotplug(vmachine_id=token, system_requeriments_range=request):
+            log.LOGGER(f'{token} is hibernated and the request does not wake it.')
+        elif not hotplug(vmachine_id=token, system_requeriments_range=sysreq):
             refuse('Exception on service modify method.')
 
         yield from BeeClient.respond(

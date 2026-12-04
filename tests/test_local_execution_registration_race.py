@@ -46,7 +46,7 @@ class RegistrationOrderTests(unittest.TestCase):
             # The period that the quote of the start prices (#652).
             "MANAGER_ITERATION_TIME": 10,
         }
-        self.resolved = celaut.Sysresources(
+        self.resolved = registry_pb2.Sysresources(
             mem_limit=1_000_000_000,
             disk_space=DECLARED_DISK + 3584,  # the image the build actually handed it
             cpu_period=100000,
@@ -55,8 +55,8 @@ class RegistrationOrderTests(unittest.TestCase):
 
     def _run(self, execute_side_effect, disk_space=DECLARED_DISK):
         config = celaut.Configuration(initial_mu=to_amount(1234))
-        resources = celaut.Service.Container.Resources(
-            at_init=celaut.Sysresources(mem_limit=1_000_000_000, disk_space=disk_space)
+        resources = registry_pb2.Resources(
+            at_init=registry_pb2.Sysresources(mem_limit=1_000_000_000, disk_space=disk_space)
         )
         service = celaut.Service(
             api=celaut.Service.Api(

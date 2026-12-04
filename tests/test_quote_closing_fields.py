@@ -25,7 +25,7 @@ def _settings(**values):
 def _quote(**window):
     from src.utils.cost_functions import generate_estimated_cost as module
 
-    resources = celaut.Service.Container.Resources(at_init=_guest(), at_most=_guest())
+    resources = registry_pb2.Resources(at_init=_guest(), at_most=_guest())
     with _config(), _settings(**window), \
             patch.object(execution_cost, "system_scarcity", return_value=IDLE), \
             patch.object(module, "resolve_billable_resources", side_effect=lambda r, *a, **k: r), \

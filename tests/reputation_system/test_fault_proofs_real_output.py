@@ -15,6 +15,7 @@ from tests.reputation_system.test_offchain_reputation import (
 
 if IMPORT_ERROR is None:
     from protos import celaut_pb2
+    from protos import registry_pb2
     from src.database import ledger
     from src.manager import balance_statement, statement_check
     from src.reputation_system import fault_proofs
@@ -32,7 +33,7 @@ PAGE_REASONS = (Reason.STATEMENT_INCONSISTENT, Reason.KILLED_WITH_MU,
 
 def _real_start_detail() -> dict:
     """``detail`` of the ``start`` row as ``local_execution._local_quote`` writes it."""
-    reserved = celaut_pb2.Sysresources(**SHAPE)
+    reserved = registry_pb2.Sysresources(**SHAPE)
     terms = start_quote.local_terms(
         reserved, reserved, {"mem": 10_000, "cpu": 10_000, "disk": 10_000}, None, None,
         "refuse", 0)

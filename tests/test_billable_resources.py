@@ -9,6 +9,7 @@ import unittest
 IMPORT_ERROR = None
 try:
     from protos import celaut_pb2 as celaut
+    from protos import registry_pb2
     from src.virtualizers.microvm import limits
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
@@ -25,27 +26,27 @@ class BillableResourcesTests(unittest.TestCase):
         # Without a CFS pair `requested_units` reads zero vCPUs, so this resolution is
         # all that keeps the CPU line of a quote from reading free for a guest that runs
         # on one vCPU.
-        billable = limits.billable_resources(celaut.Sysresources(mem_limit=512 * MIB))
+        billable = limits.billable_resources(registry_pb2.Sysresources(mem_limit=512 * MIB))
         self.assertEqual(billable.cpu_period, 100000)
         self.assertEqual(billable.cpu_quota, 100000)
 
     def test_declared_cpu_is_left_alone(self):
         billable = limits.billable_resources(
-            celaut.Sysresources(cpu_period=100000, cpu_quota=400000)
+            registry_pb2.Sysresources(cpu_period=100000, cpu_quota=400000)
         )
         self.assertEqual(billable.cpu_period, 100000)
         self.assertEqual(billable.cpu_quota, 400000)
 
     def test_ram_under_the_boot_floor_is_billed_at_the_floor(self):
-        billable = limits.billable_resources(celaut.Sysresources(mem_limit=50 * 10 ** 6))
+        billable = limits.billable_resources(registry_pb2.Sysresources(mem_limit=50 * 10 ** 6))
         self.assertEqual(billable.mem_limit, limits.MIN_MEM_MIB * MIB)
 
     def test_ram_over_the_floor_is_billed_as_declared(self):
-        billable = limits.billable_resources(celaut.Sysresources(mem_limit=8 * 1024 * MIB))
+        billable = limits.billable_resources(registry_pb2.Sysresources(mem_limit=8 * 1024 * MIB))
         self.assertEqual(billable.mem_limit, 8 * 1024 * MIB)
 
     def test_undeclared_ram_is_billed_at_the_default_the_guest_gets(self):
-        billable = limits.billable_resources(celaut.Sysresources())
+        billable = limits.billable_resources(registry_pb2.Sysresources())
         self.assertEqual(billable.mem_limit, limits.DEFAULT_MEM_MIB * MIB)
 
     def test_the_guest_kernel_reserve_is_not_billed_to_the_client(self):
@@ -55,12 +56,12 @@ class BillableResourcesTests(unittest.TestCase):
         node's cost of delivering the promise, not something the client asked for.
         """
         declared = 256 * MIB
-        billable = limits.billable_resources(celaut.Sysresources(mem_limit=declared))
+        billable = limits.billable_resources(registry_pb2.Sysresources(mem_limit=declared))
         self.assertEqual(billable.mem_limit, declared)
         self.assertGreater(limits.guest_boot_memory_bytes(declared), billable.mem_limit)
 
     def test_disk_under_the_image_floor_is_billed_at_the_floor(self):
-        billable = limits.billable_resources(celaut.Sysresources(disk_space=10 * MIB))
+        billable = limits.billable_resources(registry_pb2.Sysresources(disk_space=10 * MIB))
         self.assertEqual(billable.disk_space, limits.MIN_ROOTFS_BYTES)
 
     def test_a_built_service_is_billed_the_image_its_instances_receive(self):
@@ -69,7 +70,7 @@ class BillableResourcesTests(unittest.TestCase):
         # read that image, the quote stops guessing.
         built = 3 * 1024 * MIB
         billable = limits.billable_resources(
-            celaut.Sysresources(disk_space=2 * 10 ** 9),
+            registry_pb2.Sysresources(disk_space=2 * 10 ** 9),
             built_rootfs_size_bytes=built,
         )
         self.assertEqual(billable.disk_space, built)
@@ -78,7 +79,7 @@ class BillableResourcesTests(unittest.TestCase):
         # The build floors the image at the declared figure, so a declaration larger
         # than a stale bundle's image is what the next instance will hold.
         billable = limits.billable_resources(
-            celaut.Sysresources(disk_space=4 * 1024 * MIB),
+            registry_pb2.Sysresources(disk_space=4 * 1024 * MIB),
             built_rootfs_size_bytes=1024 * MIB,
         )
         self.assertEqual(billable.disk_space, 4 * 1024 * MIB)
@@ -88,7 +89,7 @@ class BillableResourcesTests(unittest.TestCase):
         # virtualizer and are already floored. Quoting and charging run the same
         # resolution over the same numbers, so they must agree; were that to stop
         # holding, a client would be quoted one figure and billed another.
-        declared = celaut.Sysresources(mem_limit=50 * 10 ** 6, disk_space=10 * MIB)
+        declared = registry_pb2.Sysresources(mem_limit=50 * 10 ** 6, disk_space=10 * MIB)
         once = limits.billable_resources(declared)
         twice = limits.billable_resources(once)
         self.assertEqual(once, twice)

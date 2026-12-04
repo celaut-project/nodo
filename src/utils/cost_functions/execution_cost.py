@@ -57,7 +57,7 @@ _scarcity_cache: Optional[Dict[str, float]] = None
 _scarcity_cached_at: float = 0.0
 
 
-def requested_units(system_resources: celaut.Sysresources) -> Dict[str, Decimal]:
+def requested_units(system_resources: registry_pb2.Sysresources) -> Dict[str, Decimal]:
     """What an instance asks for, in the units its prices are quoted in.
 
     Memory and disk in GiB; CPU in vCPUs, derived from the CFS pair the way the
@@ -210,7 +210,7 @@ def _bounded_bp(current_bp: int, launch_bp: Optional[int], bound: Optional[Price
 
 
 def maintenance_charge_mu(
-    system_resources: celaut.Sysresources,
+    system_resources: registry_pb2.Sysresources,
     seconds: float,
     scarcity: Optional[Dict[str, float]] = None,
     arch: Optional[str] = None,
@@ -274,7 +274,7 @@ def maintenance_charge_mu(
 
 
 def launch_charge_mu(
-    system_resources: celaut.Sysresources,
+    system_resources: registry_pb2.Sysresources,
     seconds: float,
     scarcity: Optional[Dict[str, float]] = None,
     arch: Optional[str] = None,
@@ -291,7 +291,7 @@ def launch_charge_mu(
 
 
 def charge_at_launch_price(
-    system_resources: celaut.Sysresources,
+    system_resources: registry_pb2.Sysresources,
     seconds: float,
     launch_bp: Mapping[str, int],
     arch: Optional[str] = None,
@@ -307,7 +307,7 @@ def charge_at_launch_price(
 
 
 def _charge_at(
-    system_resources: celaut.Sysresources,
+    system_resources: registry_pb2.Sysresources,
     seconds: float,
     bps: Mapping[str, int],
     arch: Optional[str],

@@ -36,6 +36,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 
 from protos import celaut_pb2
+from protos import registry_pb2
 from src.manager.modify_resources import modify_sysreq
 from src.utils import logger as log
 from src.virtualizers.microvm.cgroups import (
@@ -77,7 +78,7 @@ def _field_result(status: str, detail: str, requested: Any = None) -> Dict[str, 
     return payload
 
 
-def _cpu_requested(sysreq: celaut_pb2.Sysresources) -> bool:
+def _cpu_requested(sysreq: registry_pb2.Sysresources) -> bool:
     if not sysreq:
         return False
     if not (sysreq.HasField("cpu_period") or sysreq.HasField("cpu_quota")):
@@ -332,17 +333,19 @@ def _apply_memory_balloon(
 
 def hotplug(
     vmachine_id: str,
-    system_requeriments_range: celaut_pb2.ModifyServiceSystemResourcesInput,
+    system_requeriments_range: registry_pb2.Sysresources,
 ) -> bool:
     _id = vmachine_id[:6]
     log.LOGGER(f"[QEMU][{_id}] event=hotplug request")
 
     if not system_requeriments_range:
-        log.LOGGER(f"[QEMU][{_id}] hotplug failed: empty ModifyServiceSystemResourcesInput")
+        log.LOGGER(f"[QEMU][{_id}] hotplug failed: no resources")
         return False
-    sysreq = system_requeriments_range.max_sysreq
-    if not sysreq:
-        log.LOGGER(f"[QEMU][{_id}] hotplug failed: empty max_sysreq")
+    # The resources that the request gives, in the local message (read from its
+    # Quantity list by the gateway).
+    sysreq = system_requeriments_range
+    if not sysreq.ListFields():
+        log.LOGGER(f"[QEMU][{_id}] hotplug failed: the request gives no resource")
         return False
 
     state = load_runtime_state(vmachine_id) or {}

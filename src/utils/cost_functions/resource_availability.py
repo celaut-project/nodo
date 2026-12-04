@@ -14,7 +14,9 @@ from typing import Any, Dict, Final, List, Optional, Tuple
 
 import psutil
 
+from src.utils import quantities
 from protos import celaut_pb2 as celaut
+from protos import registry_pb2
 from src.manager.resources import IOBigData, could_ve_this_sysreq
 from src.utils import host_limits, keyvalue, logger as log, benchmark
 from src.utils.privileges import sudo_nodo
@@ -43,7 +45,7 @@ _DEFAULT_CPU_PERIOD_US: Final[int] = 100_000
 _BLKIO_WEIGHT_RANGE: Final[Tuple[int, int]] = (10, 1000)
 
 
-def _requested_cores(at_most: celaut.Sysresources) -> float:
+def _requested_cores(at_most: registry_pb2.Sysresources) -> float:
     """The CPU quota expressed in cores, or 0.0 when none is declared."""
     if not at_most.cpu_quota:
         return 0.0
@@ -51,8 +53,8 @@ def _requested_cores(at_most: celaut.Sysresources) -> float:
 
 
 def _sysreq_shortfalls(
-        at_init: celaut.Sysresources,
-        at_most: celaut.Sysresources,
+        at_init: registry_pb2.Sysresources,
+        at_most: registry_pb2.Sysresources,
         *,
         disk_free: int,
         disk_total: int,
@@ -165,7 +167,7 @@ def _sysreq_shortfalls(
     return shortfalls
 
 
-def _benchmark_shortfalls(resources: celaut.Service.Container.Resources, arch: Optional[str]) -> List[str]:
+def _benchmark_shortfalls(resources: registry_pb2.Resources, arch: Optional[str]) -> List[str]:
     """Hold the service's required per-core scores against this node's, for ``arch``.
 
     The requirement is ``at_init.benchmark`` -- the minimum the service needs. The same
@@ -221,7 +223,7 @@ def short_of_disk_only(availability: Dict[str, Any]) -> bool:
 
 
 def availability_reclaiming_disk(
-        resources: celaut.Service.Container.Resources,
+        resources: registry_pb2.Resources,
         arch: Optional[str] = None,
 ) -> Dict[str, Any]:
     """`get_resource_availability` for a launch or a revive that is about to happen.
@@ -244,7 +246,7 @@ def availability_reclaiming_disk(
 
 
 def get_resource_availability(
-        resources: celaut.Service.Container.Resources,
+        resources: registry_pb2.Resources,
         arch: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Could this host run one instance shaped like ``resources``, of architecture ``arch``?
@@ -350,4 +352,4 @@ def get_architecture_availability(
             }
     from src.utils.cost_functions.architecture_resources import container_resources_of
 
-    return get_resource_availability(container_resources_of(request.resources), arch=arch)
+    return get_resource_availability(container_resources_of(quantities.announcement_of(request)), arch=arch)

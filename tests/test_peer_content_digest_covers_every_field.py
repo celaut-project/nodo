@@ -24,6 +24,7 @@ try:
     from tests.config_bootstrap import load_example_config
     load_example_config()
     from protos import celaut_pb2
+    from protos import registry_pb2
     from src.utils import keyvalue
     from src.identity.node_identity import (
         canonical_peer_content_digest,
@@ -54,7 +55,7 @@ def _censused_messages():
         "Service.Container.Architecture": celaut_pb2.Service.Container.Architecture.DESCRIPTOR,
         "ActivityWindow": celaut_pb2.ActivityWindow.DESCRIPTOR,
         "ActivityWindow.Span": celaut_pb2.ActivityWindow.Span.DESCRIPTOR,
-        "Sysresources": celaut_pb2.Sysresources.DESCRIPTOR,
+        "Sysresources": registry_pb2.Sysresources.DESCRIPTOR,
         "Uint64KeyValue": celaut_pb2.Uint64KeyValue.DESCRIPTOR,
     }
 

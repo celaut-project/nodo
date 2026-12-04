@@ -17,6 +17,7 @@ The report has two parts:
 from __future__ import annotations
 from typing import Any, Dict, Iterable, List, Optional, Sequence
 
+from src.utils import quantities
 from protos import celaut_pb2 as celaut
 from protos import registry_pb2
 from src.utils import keyvalue, policies
@@ -58,7 +59,7 @@ def format_size(count: int) -> str:
     return f"{count} B"  # pragma: no cover
 
 
-def _cores(sysres: celaut.Sysresources) -> Optional[float]:
+def _cores(sysres: registry_pb2.Sysresources) -> Optional[float]:
     if not sysres.HasField("cpu_quota"):
         return None
     period = sysres.cpu_period if sysres.HasField("cpu_period") and sysres.cpu_period else DEFAULT_CPU_PERIOD
@@ -69,7 +70,7 @@ def _number(value: float) -> str:
     return f"{value:g}"
 
 
-def describe_sysresources(sysres: celaut.Sysresources) -> List[str]:
+def describe_sysresources(sysres: registry_pb2.Sysresources) -> List[str]:
     """One short phrase for each limit that ``sysres`` sets."""
     parts: List[str] = []
     cores = _cores(sysres)
@@ -84,7 +85,7 @@ def describe_sysresources(sysres: celaut.Sysresources) -> List[str]:
     return parts
 
 
-def _benchmarks(sysres: celaut.Sysresources) -> List[str]:
+def _benchmarks(sysres: registry_pb2.Sysresources) -> List[str]:
     return [f"{name} >= {minimum} per core" for name, minimum in keyvalue.items(sysres.benchmark)]
 
 
@@ -152,7 +153,7 @@ def _network_assumptions(service: celaut.Service, out: _Assumptions, node: Dict[
 
 
 def _resource_assumptions(service: celaut.Service, out: _Assumptions) -> None:
-    resources = service.container.resources if service.container.HasField("resources") else None
+    resources = quantities.local_resources(service.container.resources) if service.container.HasField("resources") else None
     if resources is None:
         out.add(WARN, "Cost", "Declares no resources: the specification does not bound what it "
                               "uses, so it cannot bound what it costs.")
@@ -284,8 +285,9 @@ def _machine_section(service: celaut.Service) -> List[str]:
         lines.append(f"Stop notice: {'/'.join(container.notice_declaration.path) or '(default)'}")
     lines.append("")
     if container.HasField("resources"):
-        for label, sysres in (("At start (reserved)", container.resources.at_init),
-                              ("At most (limit)", container.resources.at_most)):
+        local = quantities.local_resources(container.resources)
+        for label, sysres in (("At start (reserved)", local.at_init),
+                              ("At most (limit)", local.at_most)):
             parts = describe_sysresources(sysres)
             lines.append(f"{label}: {', '.join(parts) or 'nothing declared'}")
             lines += [f"    needs {item}" for item in _benchmarks(sysres)]
@@ -362,7 +364,7 @@ def _workload_text(workload: celaut.Service.Workload) -> str:
     if dependency.service.container.architecture.tags:
         text += f" [{', '.join(dependency.service.container.architecture.tags)}]"
     if dependency.service.container.HasField("resources"):
-        parts = describe_sysresources(dependency.service.container.resources.at_init)
+        parts = describe_sysresources(quantities.local_resources(dependency.service.container.resources).at_init)
         if parts:
             text += " reserving " + ", ".join(parts)
     return text

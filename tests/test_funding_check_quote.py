@@ -21,6 +21,7 @@ from tests.config_bootstrap import load_example_config
 load_example_config()
 
 from protos import celaut_pb2 as celaut  # noqa: E402
+from src.utils import quantities
 from protos import registry_pb2
 from src.utils.cost_functions import generate_estimated_cost as quote_module  # noqa: E402
 from src.utils.cost_functions import start_funding  # noqa: E402
@@ -40,10 +41,10 @@ def _parent() -> celaut.Service:
     """A parent with one initial child of 1 GiB, 1 vCPU, as p538 of the e2e. The child
     names a service that is not built here."""
     service = celaut.Service()
-    service.container.resources.at_init.CopyFrom(_guest())
-    service.container.resources.at_most.CopyFrom(_guest())
+    quantities.set_container(service.container.resources, at_init=_guest())
+    quantities.set_container(service.container.resources, at_most=_guest())
     workload = service.initial_environment_workload.add().any_of.add().workloads.add(count=1)
-    workload.dependency.service.container.resources.at_init.CopyFrom(_guest())
+    quantities.set_container(workload.dependency.service.container.resources, at_init=_guest())
     workload.dependency.hash.add(type=b"\x01" * 32, value=bytes(range(32)))
     return service
 

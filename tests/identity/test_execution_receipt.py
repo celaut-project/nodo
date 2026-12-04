@@ -103,7 +103,7 @@ def _start():
         VECTOR_ENVS,
         VECTOR_INITIAL_MU,
         signer=_signer(), peer_id=VECTOR_PEER_ID, ts=VECTOR_TS, salt=VECTOR_SALT,
-        resources=celaut_pb2.Sysresources(**VECTOR_RESOURCES),
+        resources=registry_pb2.Sysresources(**VECTOR_RESOURCES),
         kernel=VECTOR_KERNEL, devices=VECTOR_DEVICES,
     )
 

@@ -34,6 +34,7 @@ except Exception as exc:  # pragma: no cover - environment-dependent
     _MISSING = str(exc)
 
 from protos import celaut_pb2 as celaut
+from protos import registry_pb2
 
 # bee_rpc reads protobuf descriptor attributes that have changed across protobuf
 # versions, so an installed bee_rpc is not necessarily a working one: some releases
@@ -131,7 +132,7 @@ class ResourceAvailabilityRoundTripTests(unittest.TestCase):
         self.ANSWERS.clear()
         self.ANSWERS.update({"can_execute": True, "reason": ""})
         asked = celaut.ArchitectureResources(
-            resources=celaut.Sysresources(
+            resources=registry_pb2.Sysresources(
                 mem_limit=4 * 1024 ** 3, disk_space=40 * 1024 ** 3,
                 cpu_quota=200000, cpu_period=100000, blkio_weight=500,
             )

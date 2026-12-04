@@ -99,7 +99,7 @@ def _refund(refund_container: List[Callable]) -> None:
 
 def local_execution(
         config: Optional[celaut_pb2.Configuration],
-        resources: celaut_pb2.Service.Container.Resources,
+        resources: registry_pb2.Resources,
         father_id: Optional[str],
         father_ip: Optional[str],
         metadata: registry_pb2.Metadata,
@@ -198,7 +198,7 @@ def local_execution(
     # The initial end of the declared range. The virtualizer is handed the whole
     # `resources` (both ends): which of them it has to reserve at boot is the
     # backend's business, not the launcher's -- see `virtualizers.interface.execute`.
-    initial_system_resources: celaut.Sysresources = resources.at_init
+    initial_system_resources: registry_pb2.Sysresources = resources.at_init
 
     try:
         service_id = build(
@@ -393,21 +393,21 @@ def local_execution(
     # answer gives.
     start_receipts: dict = {}
 
-    def _reserved_and_most(resolved_resources: celaut_pb2.Sysresources, disk_space: int):
+    def _reserved_and_most(resolved_resources: registry_pb2.Sysresources, disk_space: int):
         """``(reserved, most)``: what the node reserved, and the most that the instance may
         grow to (its ``at_most``), never below what the node reserved: the floors can raise
         the start above what the manifest declares as its most."""
-        reserved = celaut_pb2.Sysresources()
+        reserved = registry_pb2.Sysresources()
         reserved.CopyFrom(resolved_resources)
         reserved.disk_space = int(disk_space)
         declared = resolve_billable_resources(resources.at_most, service_id, service=service) \
             if resources.HasField("at_most") else reserved
-        most = celaut_pb2.Sysresources(**{
+        most = registry_pb2.Sysresources(**{
             key: max(int(getattr(reserved, key)), int(getattr(declared, key)))
             for key in start_quote.SHAPE_KEYS})
         return reserved, most
 
-    def _local_quote(resolved_resources: celaut_pb2.Sysresources, disk_space: int,
+    def _local_quote(resolved_resources: registry_pb2.Sysresources, disk_space: int,
                      on_close: str, closes_at: int) -> dict:
         """``detail.quote`` of the ``start`` movement: the terms that the ticks of this
         instance charge, and the start shape that the node reserved (#652). Empty when it
@@ -424,7 +424,7 @@ def local_execution(
     def _register_instance(
             vmachine_id: str,
             vmachine_ip: str,
-            resolved_resources: celaut_pb2.Sysresources,
+            resolved_resources: registry_pb2.Sysresources,
             kernel_hash: str = "",
             device_chips: Sequence[str] = (),
     ) -> None:
@@ -493,7 +493,7 @@ def local_execution(
         )
         registered_id = vmachine_id
 
-    def _max_disk(resolved_resources: celaut_pb2.Sysresources, disk_space: int) -> Optional[int]:
+    def _max_disk(resolved_resources: registry_pb2.Sysresources, disk_space: int) -> Optional[int]:
         try:
             return int(_reserved_and_most(resolved_resources, disk_space)[1].disk_space) or None
         except Exception as e:
@@ -650,7 +650,7 @@ def execution_cause(token: str, receipt=None) -> Optional[dict]:
 def _start_receipt(token: str, service_id: Optional[str],
                    config: celaut_pb2.Configuration,
                    initial_mu: int,
-                   resources: Optional[celaut_pb2.Sysresources] = None,
+                   resources: Optional[registry_pb2.Sysresources] = None,
                    kernel: str = "",
                    devices: Sequence[str] = ()) -> Optional[celaut_pb2.ExecutionReceipt]:
     """The signed start receipt (#419), or None.

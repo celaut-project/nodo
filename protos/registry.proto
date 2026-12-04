@@ -28,3 +28,40 @@ message Metadata {
     }
     HashTag hashtag = 1;
 }
+
+// The resources of one instance, as the node reads and reserves them. It is not part of
+// the contract: on the wire the resources are repeated celaut.Quantity, each named by
+// the formal of a descriptor (contract/descriptors/quantities/). src/utils/quantities.py
+// converts between the two. The field numbers are those of the old celaut.Sysresources,
+// so the bytes that a node stored before read with no change.
+message Sysresources {
+    // A local weight of the block I/O. The contract has no formal for it, so it never
+    // comes from the wire.
+    optional uint64 blkio_weight = 1;
+    // The CPU as the kernel enforces it (CFS): cpu_quota microseconds of CPU time in
+    // each period of cpu_period microseconds. The formal of the CPU gives thousandths
+    // of a core in a period of 100 ms.
+    optional uint64 cpu_period = 2;
+    optional uint64 cpu_quota = 3;
+    // The formal of the memory, in bytes.
+    optional uint64 mem_limit = 4;
+    // The formal of the disk, in bytes.
+    optional uint64 disk_space = 5;
+    // The scores, by the key that the node uses for each formal of a benchmark (a tag
+    // of its descriptor, for example int_ops_per_sec).
+    repeated Score benchmark = 99;
+}
+
+// The resources of one instance, as a range: at_init and at_most (the shape of the old
+// celaut.Service.Container.Resources). The scores that the service needs are in
+// at_init.benchmark. src/utils/quantities.py reads it from the Container.Resources of
+// the contract.
+message Resources {
+    optional Sysresources at_init = 1;
+    optional Sysresources at_most = 2;
+}
+
+message Score {
+    string key = 1;
+    optional uint64 value = 2;
+}

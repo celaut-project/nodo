@@ -104,7 +104,7 @@ def __pretty_format_peers(peers: dict[str, celaut_pb2.EstimatedCost]) -> str:
 
 def estimate_cost_on_peer(
         peer_id: str,
-        resources: celaut.Service.Container.Resources,
+        resources: registry_pb2.Resources,
         metadata: registry_pb2.Metadata,
         configuration: celaut_pb2.Configuration,
         timeout: Optional[float] = None,
@@ -175,7 +175,7 @@ MAX_PARALLEL_QUOTES = 16
 
 
 def quotes_from_peers(
-        resources: celaut.Service.Container.Resources,
+        resources: registry_pb2.Resources,
         metadata: registry_pb2.Metadata,
         configuration: celaut_pb2.Configuration,
         peer_arch: Optional[str] = None,
@@ -252,7 +252,7 @@ def _sorted_at_a_profit(
 
 def execution_balancer(
         service_id: str,
-        resources: celaut.Service.Container.Resources,
+        resources: registry_pb2.Resources,
         metadata: registry_pb2.Metadata,
         configuration: celaut_pb2.Configuration,
         ignore_network: str = None,

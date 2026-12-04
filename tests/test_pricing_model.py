@@ -81,8 +81,8 @@ def _settlement_warnings(**overrides) -> list:
     return warnings
 
 
-def _sysresources(mem_gib=0.0, vcpus=0, disk_gib=0.0) -> "celaut.Sysresources":
-    resources = celaut.Sysresources()
+def _sysresources(mem_gib=0.0, vcpus=0, disk_gib=0.0) -> "registry_pb2.Sysresources":
+    resources = registry_pb2.Sysresources()
     if mem_gib:
         resources.mem_limit = int(mem_gib * 1024 ** 3)
     if disk_gib:
