@@ -12,6 +12,7 @@ Three claims, each tested against the schema this replaced (rebuilt in a private
    the change.
 3. A stored service's id does not move.
 """
+from src.utils import rates
 import hashlib
 import itertools
 import unittest
@@ -111,18 +112,26 @@ def _data_format_value(key):
     return celaut.Descriptor(prose="" if key == "empty" else "prose-" + key, tags=["t"])
 
 
-# Every converted field: (label, message, field, value factory).
+# Every converted field that is still a list of key/value entries at the number of its
+# map: (label, message, field, value factory). The redesign of celaut.proto (#699)
+# changed the others: `Peer.rates` and `Slot.mu_per_call` are lists of `Rate`
+# (`Slot.rates`), `Peer.limits` is a list of `Limit`, `Sysresources.benchmark` is a list
+# of `Quantity`, and `Container.environment_variables` is a list of `DescriptorKeyValue`
+# at another number (REMOVED_MAPS).
 FIELDS = [
     ("Contract.xattrs", "celaut.Contract", "xattrs", _bytes_value),
-    ("Peer.rates", "celaut.Peer", "rates", _amount_value),
-    ("Slot.mu_per_call", "celaut.Service.Api.Slot", "mu_per_call", _amount_value),
-    ("Container.environment_variables", "celaut.Service.Container",
-     "environment_variables", _data_format_value),
     ("ItemBranch.xattrs", "celaut.Service.Container.Filesystem.ItemBranch", "xattrs",
      _bytes_value),
     ("Configuration.environment_variables", "celaut.Configuration",
      "environment_variables", _bytes_value),
-    ("Sysresources.benchmark", "registry_pb2.Sysresources", "benchmark", _uint64_value),
+]
+
+# (message, field, the message of an entry now).
+REMOVED_MAPS = [
+    ("celaut.Peer", "rates", "celaut.Rate"),
+    ("celaut.Peer", "limits", "celaut.Limit"),
+    ("celaut.Service.Api.Slot", "rates", "celaut.Rate"),
+    ("celaut.Service.Container", "environment_variables", "celaut.DescriptorKeyValue"),
 ]
 
 
@@ -155,19 +164,15 @@ def _single_entry_wire(full_name, field, key, value):
 class SchemaTests(unittest.TestCase):
 
     def test_every_map_became_a_repeated_entry_at_its_old_number_and_name(self):
-        # The reconstruction restored a map for each *KeyValue field, so that list is
-        # the inventory of what was converted -- with the numbers the maps had.
+        # The reconstruction restores a map for each *KeyValue field that is still in
+        # celaut.proto, with its number; the other maps are lists of formals now
+        # (REMOVED_MAPS).
         self.assertEqual(
             sorted(_legacy()[1]),
             sorted([
                 ("legacy_celaut", "Contract", "xattrs", 3),
-                ("legacy_celaut", "Service.Api.Slot", "mu_per_call", 4),
-                ("legacy_celaut", "Service.Container", "environment_variables", 7),
                 ("legacy_celaut", "Service.Container.Filesystem.ItemBranch", "xattrs", 5),
                 ("legacy_celaut", "Configuration", "environment_variables", 1),
-                ("legacy_celaut", "Sysresources", "benchmark", 99),
-                ("legacy_celaut", "Peer", "rates", 7),
-                ("legacy_celaut", "Peer", "limits", 8),
             ]),
         )
         for label, full_name, field_name, _ in FIELDS:
@@ -205,18 +210,21 @@ class SchemaTests(unittest.TestCase):
     def test_the_entry_messages_are_one_per_value_type(self):
         value = celaut.BytesKeyValue.DESCRIPTOR.fields_by_name["value"]
         self.assertEqual(value.type, value.TYPE_BYTES)
-        value = celaut.Uint64KeyValue.DESCRIPTOR.fields_by_name["value"]
-        self.assertEqual(value.type, value.TYPE_UINT64)
-        for cls in (celaut.BytesKeyValue, celaut.Uint64KeyValue):
-            # `optional`: an empty / 0 value keeps its field on the wire, as a map's did.
-            self.assertTrue(cls.DESCRIPTOR.fields_by_name["value"].has_presence)
+        # `optional`: an empty value keeps its field on the wire, as a map's did.
+        self.assertTrue(value.has_presence)
         self.assertEqual(
-            celaut.AmountKeyValue.DESCRIPTOR.fields_by_name["value"].message_type.name, "Amount"
+            celaut.DescriptorKeyValue.DESCRIPTOR.fields_by_name["value"].message_type.name,
+            "Descriptor",
         )
-        self.assertEqual(
-            celaut.DataFormatKeyValue.DESCRIPTOR.fields_by_name["value"].message_type.name,
-            "DataFormat",
-        )
+        # The rates and the limits are lists of formals, not of keys (#699).
+        for name in ("AmountKeyValue", "Uint64KeyValue", "DataFormatKeyValue"):
+            self.assertFalse(hasattr(celaut, name), name)
+
+    def test_the_other_maps_are_lists_of_formals_now(self):
+        for full_name, field_name, entry in REMOVED_MAPS:
+            with self.subTest(field=f"{full_name}.{field_name}"):
+                field = _current(full_name).DESCRIPTOR.fields_by_name[field_name]
+                self.assertEqual(field.message_type.full_name, entry)
 
 
 class OldBytesReadByNewNodesTests(unittest.TestCase):
@@ -281,9 +289,6 @@ class OldBytesReadByNewNodesTests(unittest.TestCase):
              {"token_id": b"token_id" * 2, "script": b"script" * 2,
               "address": b"address" * 2, "reputation_key": b"reputation_key" * 2,
               "empty": b""}),
-            (GOLDEN_SYSRESOURCES, registry_pb2.Sysresources, "benchmark",
-             {"int_ops_per_sec": 500000, "sha256_hashes_per_sec": 2 ** 64 - 1,
-              "zero": 0, "flt_ops_per_sec": 7}),
             (GOLDEN_CONFIGURATION, celaut.Configuration, "environment_variables",
              {"ZEBRA": b"zebra", "ALPHA": b"alpha", "MID": b"mid", "EMPTY": b""}),
         ]
@@ -294,15 +299,19 @@ class OldBytesReadByNewNodesTests(unittest.TestCase):
                 self.assertEqual(message.SerializeToString(), wire)
                 self.assertEqual(keyvalue.to_dict(getattr(message, field)), expected)
 
-        peer = celaut.Peer()
-        peer.ParseFromString(GOLDEN_PEER)
-        self.assertEqual(peer.SerializeToString(), GOLDEN_PEER)
-        self.assertEqual(
-            {key: amount.n for key, amount in keyvalue.items(peer.rates)},
-            {"ram_mu_per_gib_second": "277", "build_mu": "10000000",
-             "cpu_mu_per_vcpu_second": "1111", "net_mu_per_gib": ""},
-        )
+    def test_the_old_rates_and_benchmarks_are_not_read_as_formals(self):
+        """`Peer.rates` and the benchmarks are lists of formals now (#699).
 
+        The old bytes of a rate (a key and an amount) are not a `Rate` of a formal that
+        this node knows: a node does not read them as prices.
+        """
+        from src.utils import rates as rates_module
+        peer = celaut.Peer()
+        try:
+            peer.ParseFromString(GOLDEN_PEER)
+        except Exception:
+            return
+        self.assertEqual(rates_module.rates_by_name(peer.rates), {})
 
 class NewBytesReadByOldNodesTests(unittest.TestCase):
     """Claim 1 (new -> old)."""
@@ -362,50 +371,34 @@ class NewBytesReadByOldNodesTests(unittest.TestCase):
 class ServiceIdTests(unittest.TestCase):
     """Claim 3."""
 
-    def test_a_stored_service_keeps_its_id_through_a_new_node(self):
-        # A service is stored as the bytes it was packed to, and a node that serves it
-        # may parse and re-serialize them; the receiver hashes what arrives.
+    def test_a_service_stored_before_the_redesign_does_not_keep_its_id(self):
+        # celaut.proto (#699): "An id that a node stored before is not valid." The old
+        # bytes do not read back as the same bytes, or do not read at all.
         self.assertEqual(hashlib.sha3_256(GOLDEN_SERVICE).hexdigest(), GOLDEN_SERVICE_ID)
-
         service = celaut.Service()
-        service.ParseFromString(GOLDEN_SERVICE)
-        reserialized = service.SerializeToString()
-        self.assertEqual(reserialized, GOLDEN_SERVICE)
-        self.assertEqual(hashlib.sha3_256(reserialized).hexdigest(), GOLDEN_SERVICE_ID)
+        try:
+            service.ParseFromString(GOLDEN_SERVICE)
+        except Exception:
+            return
+        self.assertNotEqual(service.SerializeToString(), GOLDEN_SERVICE)
 
-    def test_the_golden_service_holds_what_it_was_built_with(self):
+    def test_a_service_reserializes_byte_for_byte(self):
+        # A node that serves a service may parse and re-serialize its bytes; the
+        # receiver hashes what arrives, so the bytes must not change.
         service = celaut.Service()
-        service.ParseFromString(GOLDEN_SERVICE)
-        # `Init.xattrs` was removed (#670): its field number now holds `policies`, so
-        # these entries read as policies with an empty formal, which a node refuses.
-        self.assertEqual(
-            sorted(tag for policy in service.container.init.policies for tag in policy.tags),
-            ["alpha", "beta", "mid", "read_mode", "zeta"],
-        )
-        self.assertEqual([bytes(p.formal) for p in service.container.init.policies], [b""] * 5)
-        self.assertEqual(
-            {key: df.prose for key, df in keyvalue.items(service.container.environment_variables)},
-            {"alpha": "p-alpha", "beta": "p-beta", "mid": "p-mid", "read_mode": "p-read_mode",
-             "zeta": "p-zeta"},
-        )
-        self.assertEqual(
-            keyvalue.to_dict(service.container.resources.at_most.benchmark),
-            {"zeta": 4, "alpha": 5, "mid": 3, "beta": 4, "read_mode": 9},
-        )
-        self.assertEqual(
-            sorted(keyvalue.to_dict(service.api.slot[0].mu_per_call)),
-            ["a_call", "b_call", "c_call", "d_call"],
-        )
+        keyvalue.from_dict(service.container.environment_variables,
+                           {k: _data_format_value(k) for k in KEYS})
+        rates.set_call_rates(service.api.slot.add(port=1), {k: "7" for k in KEYS})
+        wire = service.SerializeToString()
+        again = celaut.Service()
+        again.ParseFromString(wire)
+        self.assertEqual(again.SerializeToString(), wire)
 
     def test_the_pack_schema_reread_as_celaut_is_byte_identical(self):
         # ZipContainerPacker.save re-reads the pack.Service bytes as a celaut.Service.
-        packed = pack_pb2.Service(prose="x")
-        keyvalue.from_dict(
-            packed.container.resources.at_most.benchmark, {k: _uint64_value(k) for k in KEYS}
-        )
-        keyvalue.from_dict(
-            packed.api.slot.add().mu_per_call, {k: _amount_value(k) for k in KEYS}
-        )
+        packed = pack_pb2.Service()
+        slot = packed.api.slot.add(port=1)
+        slot.rates.add().CopyFrom(rates.rate("call", "7", scope=b"a_call"))
         spec = celaut.Service()
         spec.ParseFromString(packed.SerializeToString())
         self.assertEqual(spec.SerializeToString(), packed.SerializeToString())
@@ -414,13 +407,7 @@ class ServiceIdTests(unittest.TestCase):
         # What the maps could not promise: two builders, one service, one id.
         first, second = celaut.Service(), celaut.Service()
         for service, order in ((first, KEYS), (second, list(reversed(KEYS)))):
-            keyvalue.from_dict(
-                service.api.slot.add().mu_per_call, {k: _amount_value(k) for k in order}
-            )
-            keyvalue.from_dict(
-                service.container.resources.at_most.benchmark,
-                {k: _uint64_value(k) for k in order},
-            )
+            rates.set_call_rates(service.api.slot.add(port=1), {k: "7" for k in order})
             keyvalue.from_dict(
                 service.container.environment_variables, {k: _data_format_value(k) for k in order}
             )

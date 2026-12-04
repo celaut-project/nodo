@@ -15,7 +15,9 @@ from google.protobuf import descriptor_pb2, descriptor_pool, message_factory
 from bee_rpc import buffer_pb2
 from protos import celaut_pb2, pack_pb2
 
-KV_TYPE_NAMES = ("BytesKeyValue", "AmountKeyValue", "DataFormatKeyValue", "Uint64KeyValue")
+# The entry messages that are still in celaut.proto; the redesign (#699) replaced the
+# others by lists of formals (Rate, Limit, Quantity, DescriptorKeyValue).
+KV_TYPE_NAMES = tuple(name for name in ("BytesKeyValue", "AmountKeyValue", "DataFormatKeyValue", "Uint64KeyValue") if hasattr(celaut_pb2, name))
 
 
 def build():

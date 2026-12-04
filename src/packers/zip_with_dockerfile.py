@@ -6,6 +6,7 @@ import stat
 import zipfile
 from typing import Generator, List, Tuple
 
+from src.utils import rates
 from src.utils import network_domain
 from src.utils import quantities
 from src.utils import logger as log
@@ -986,8 +987,10 @@ class ZipContainerPacker:
                     "See docs/PRICING.md."
                 )
             keyvalue.check_json_object(item.get("mu_per_call"), f"api[{slot.port}].mu_per_call")
-            keyvalue.from_dict(slot.mu_per_call, {
-                method: celaut.Amount(n=str(amount_mu))
+            # Each price is a Rate of the formal `call` (prices/service/call): its
+            # scope is the name of the method, its target the path of the slot.
+            rates.set_call_rates(slot, {
+                method: str(amount_mu)
                 for method, amount_mu in item.get("mu_per_call", {}).items()
             })
             self._parse_slot_policies(item, slot)

@@ -302,12 +302,12 @@ def anchor_at_head(statement: celaut_pb2.BalanceStatement) -> Mark:
 
 def advertised_rates(peer: Optional[celaut_pb2.Peer]) -> Dict[str, int]:
     """The rates in the ``Peer`` of a peer (``Peer.rates``)."""
-    from src.utils import keyvalue
+    from src.utils.rates import rates_by_name
 
     if peer is None:
         return {}
     rates = {}
-    for key, amount in keyvalue.items(peer.rates):
+    for key, amount in rates_by_name(peer.rates).items():
         try:
             rates[key] = int(amount.n)
         except (TypeError, ValueError):

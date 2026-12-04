@@ -75,8 +75,9 @@ def _peer_records(connection, peer_id=None):
             })
             # Rates the peer advertised. Absent for peers running a version from
             # before nodes published them.
+            from src.utils.rates import rates_by_name
             advertised_rates = {
-                rate: amount.n for rate, amount in keyvalue.items(announced.rates)
+                rate: amount.n for rate, amount in rates_by_name(announced.rates).items()
             }
         # Every proof the peer pointed to, not just one: a node can hold several, and
         # each is an opinion set it published (issue #281). They are in the

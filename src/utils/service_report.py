@@ -19,6 +19,7 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence
 
 from src.utils import quantities
 from src.identity.transport_stack import layer_protocols
+from src.utils import rates
 from src.utils import network_domain
 from protos import celaut_pb2 as celaut
 from protos import registry_pb2
@@ -177,7 +178,7 @@ def _resource_assumptions(service: celaut.Service, out: _Assumptions) -> None:
             out.add(INFO, "Cost", f"Needs a node at least this fast: {name}.")
     out.add(INFO, "Cost", "The price is set by the node that runs it (a start cost plus a cost while "
                           "it runs). `nodo estimate <service>` quotes it before you pay.")
-    if any(slot.mu_per_call for slot in service.api.slot):
+    if any(rates.call_rates(slot) for slot in service.api.slot):
         out.add(INFO, "Cost", "Some methods list an MU price per call. It is information; the node "
                               "does not charge it.")
 
@@ -353,7 +354,7 @@ def _api_section(service: celaut.Service) -> List[str]:
         for protocol in layer_protocols(slot.protocol):
             if protocol.prose:
                 lines.append(f"    {_protocol_text(protocol)}: {protocol.prose}")
-        for method, amount in keyvalue.items(slot.mu_per_call):
+        for method, amount in rates.call_rates(slot).items():
             lines.append(f"    {method}: {amount.value} MU per call (information only)")
         lines.append("")
     if not service.api.slot:
