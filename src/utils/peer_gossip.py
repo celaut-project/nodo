@@ -9,6 +9,7 @@ travel as the peer declared them.
 import random
 import time
 
+from src.utils import uri_facts
 from protos import celaut_pb2
 from src.utils.logger import LOGGER
 
@@ -58,7 +59,7 @@ def relayable_peer(signed, peer_id: str, now=None) -> bool:
     if not peer.uri:
         return False
     now = time.time() if now is None else now
-    return any(not uri.expiry_unix_timestamp or uri.expiry_unix_timestamp > now
+    return any(not uri_facts.expiry_of(uri) or uri_facts.expiry_of(uri) > now
                for uri in peer.uri)
 
 

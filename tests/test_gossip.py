@@ -11,6 +11,7 @@ import yaml
 from tests.config_bootstrap import load_example_config
 load_example_config()
 
+from src.utils import uri_facts
 from protos import celaut_pb2 as pb, celaut_pb2_grpc as rpc
 from src.gateway.gateway import Gateway
 from src.gateway.iterables import list_peers_iterable as server
@@ -31,7 +32,7 @@ def signed_peer(*addresses, ts=100, expiry=0, identity_index=0):
     pubkey, key = identity._cached_keypair(mnemonic)
     peer = pb.Peer(ts=ts)
     for address in addresses or ("8.8.8.8",):
-        uri = peer.uri.add(ip=address, port=40001, expiry_unix_timestamp=expiry)
+        uri = peer.uri.add(ip=address, port=40001, facts=[uri_facts.expiry_fact(expiry)])
         # An address that declares no stack is not spoken to, so is not stored.
         declare_transport_stack(uri, prose=False)
     body = pb.Signed.Body(
@@ -89,7 +90,7 @@ def test_expiry_is_filtered_without_editing_signed_fields():
     assert relayable_peer(forever, signer_of(forever), now=100)
     # Mixed expiry is still valid, but no URI can be removed from the signature.
     mixed = signed_peer("8.8.8.8", "1.1.1.1", expiry=101)
-    mixed = tamper(mixed, lambda p: setattr(p.uri[1], "expiry_unix_timestamp", 99))
+    mixed = tamper(mixed, lambda p: uri_facts.set_expiry(p.uri[1], 99))
     assert relayable_peer(mixed, signer_of(mixed), now=100)
 
 

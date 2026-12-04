@@ -11,6 +11,7 @@ from hashlib import sha3_256
 from threading import Lock
 from typing import Callable, Dict, Generator, Iterable, List, Mapping, Sequence, Tuple, Optional
 
+from src.utils import uri_facts
 from protos import celaut_pb2
 from protos import registry_pb2
 from src.database import ledger
@@ -2695,7 +2696,7 @@ class SQLConnection(metaclass=Singleton):
                 peer_id,
                 uri.ip,
                 uri.port,
-                int(uri.expiry_unix_timestamp) or None,
+                uri_facts.expiry_of(uri) or None,
                 transport,
                 protocol_stack.SerializeToString(),
             ),

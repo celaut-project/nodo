@@ -10,6 +10,7 @@ from typing import Generator, List, Optional, Tuple
 
 import netifaces as ni
 
+from src.utils import uri_facts
 from src.utils.network import is_globally_routable as _is_globally_routable
 
 from src.payment_system.ledgers import local_payment_methods, register_local_contracts
@@ -318,7 +319,7 @@ def _content_digest(peer: celaut_pb2.Peer) -> str:
     copy.CopyFrom(peer)
     copy.ClearField("ts")
     for uri in copy.uri:
-        uri.ClearField("expiry_unix_timestamp")
+        uri_facts.clear_expiry(uri)
     return hashlib.sha256(copy.SerializeToString(deterministic=True)).hexdigest()
 
 
@@ -359,7 +360,7 @@ def _sign_peer(peer: celaut_pb2.Peer) -> Optional[celaut_pb2.Signed]:
         expiry = uri_expiry(ts)
         peer.ts = ts
         for uri in peer.uri:
-            uri.expiry_unix_timestamp = expiry
+            uri_facts.set_expiry(uri, expiry)
         signed = wrap(peer)
         if signed is not None:
             _signed_peers[digest] = (signed.SerializeToString(), time.monotonic())

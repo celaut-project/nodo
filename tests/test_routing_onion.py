@@ -24,6 +24,7 @@ try:
     from tests.config_bootstrap import load_example_config
     load_example_config()
     import grpc
+    from src.utils import uri_facts
     from protos import celaut_pb2
     from src.gateway import onion_server, utils as gateway_utils
     from src.identity import node_identity, transport_stack
@@ -272,7 +273,7 @@ class AnnouncementTests(unittest.TestCase):
         with override(routing__HIDDEN=True, network__ADDRESS_VALIDITY_SECONDS=3600):
             peer = gateway_utils._build_peer(self._uris(routing__HIDDEN=True))
         self.assertEqual([u.ip for u in peer.uri], [self.host])
-        self.assertEqual([u.expiry_unix_timestamp for u in peer.uri], [0])
+        self.assertEqual([uri_facts.expiry_of(u) for u in peer.uri], [0])
         self.assertNotIn(LAN_IP.encode(), peer.SerializeToString())
         self.assertTrue(peer.signature)
 

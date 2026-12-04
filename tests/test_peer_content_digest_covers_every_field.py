@@ -23,6 +23,7 @@ IMPORT_ERROR = None
 try:
     from tests.config_bootstrap import load_example_config
     load_example_config()
+    from src.utils import uri_facts
     from protos import celaut_pb2
     from protos import registry_pb2
     from src.utils import keyvalue
@@ -80,7 +81,7 @@ def _announcement():
     """A Peer with every covered field populated, so a mutation can move any of them."""
     peer = celaut_pb2.Peer()
     uri = _uri(peer)
-    uri.expiry_unix_timestamp = 1800000000
+    uri_facts.set_expiry(uri, 1800000000)
     uri.protocol_stack.add(tags=["grpc"], prose="gRPC", formal=b"\x01")
     keyvalue.set_value(peer.rates, "start", celaut_pb2.Amount(n="1000"))
     keyvalue.set_value(peer.limits, "max_concurrent_connections:finance.yahoo.com", 5)
@@ -127,7 +128,7 @@ MUTATIONS = {
     "Peer.signature_scheme": lambda p: p.signature_scheme.components.add(tags=["secp256k1"]),
     "Peer.Uri.ip": lambda p: setattr(p.uri[0], "ip", "9.9.9.9"),
     "Peer.Uri.port": lambda p: setattr(p.uri[0], "port", 1234),
-    "Peer.Uri.expiry_unix_timestamp": lambda p: setattr(p.uri[0], "expiry_unix_timestamp", 1900000000),
+    "Peer.Uri.expiry_unix_timestamp": lambda p: uri_facts.set_expiry(p.uri[0], 1900000000),
     "Peer.Uri.transport": lambda p: p.uri[0].transport.tags.append("udp"),
     "Peer.Uri.protocol_stack": lambda p: p.uri[0].protocol_stack.add(tags=["http2"]),
     "Peer.Uri.Protocol.tags": lambda p: p.uri[0].protocol_stack[0].tags.append("h2"),

@@ -8,6 +8,7 @@ import pytest
 from tests.config_bootstrap import load_example_config
 load_example_config()
 
+from src.utils import uri_facts
 from src.manager import ledger_discovery as discovery
 from src.manager.ledger_discovery import Introduction
 from src.reputation_system.contracts.ergo import peers as ergo_peers
@@ -29,7 +30,7 @@ def signed_peer(*addresses, ts=100, identity_index=0):
     pubkey, key = identity._cached_keypair(mnemonic)
     peer = pb.Peer(public_key=pubkey, ts=ts)
     for address in addresses or ("8.8.8.8",):
-        uri = peer.uri.add(ip=address, port=40001, expiry_unix_timestamp=int(time.time()) + 3600)
+        uri = peer.uri.add(ip=address, port=40001, facts=[uri_facts.expiry_fact(int(time.time()) + 3600)])
         declare_transport(uri, prose=False, tag="tcp")
     identity.declare_signature_scheme(peer, prose=False)
     peer.signature = key.sign(identity.canonical_peer_payload(

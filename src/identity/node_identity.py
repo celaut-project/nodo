@@ -31,6 +31,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ed25519
 from mnemonic import Mnemonic
 
+from src.utils import uri_facts
 from protos import celaut_pb2
 from src.utils.config import ConfigManager
 from src.utils import keyvalue
@@ -529,7 +530,7 @@ def _canonical_uri(uri) -> str:
     return "~".join([
         uri.ip,
         str(uri.port),
-        str(uri.expiry_unix_timestamp),
+        str(uri_facts.expiry_of(uri)),
         _canonical_protocol(uri.transport),
         protocol_stack,
     ])

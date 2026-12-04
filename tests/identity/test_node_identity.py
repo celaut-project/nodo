@@ -10,6 +10,7 @@ import unittest.mock
 
 from mnemonic import Mnemonic
 
+from src.utils import uri_facts
 from protos import celaut_pb2
 from src.utils import keyvalue
 from src.identity import node_identity as ni
@@ -21,7 +22,7 @@ OTHER_MNEMONIC = Mnemonic("english").generate(strength=128)
 
 def _peer(ip="1.2.3.4", port=80, rate="10", contract=b"HONEST", expiry=0, transport="tcp"):
     peer = celaut_pb2.Peer()
-    uri = peer.uri.add(ip=ip, port=port, expiry_unix_timestamp=expiry)
+    uri = peer.uri.add(ip=ip, port=port, facts=[uri_facts.expiry_fact(expiry)])
     uri.transport.tags.append(transport)
     uri.protocol_stack.add(tags=["grpc"])
     keyvalue.set_value(peer.rates, "exec", celaut_pb2.Amount(n=rate))
