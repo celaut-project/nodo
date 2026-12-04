@@ -100,10 +100,10 @@ code, not of the contract.
   refuse only the repeats.
 - **Fields that the proto renamed or typed again.** The code in `src/` (and `protos/`,
   `pack.proto`, the tests, `docs/`) must follow each change:
-  - `Service.Api.Slot.layers` is now `Service.Api.Slot.protocol` (a new name).
+  - `Service.Api.Slot.layers` is now `Service.Api.Slot.protocol` (a new name). Done.
   - `Uri.layers` is now `Uri.protocol` (a new name, and field 3). The type is the same
-    (`repeated Layer`). The code must read and write the new name in the addresses of a
-    `Peer` and of an `Instance`.
+    (`repeated Layer`). Done: the code reads and writes the new name in the addresses of
+    a `Peer` and of an `Instance`.
   - `Service.Network.protocol_stack` is now `Service.Network.protocol`: a new name, and
     the type changes from `repeated Descriptor` to `repeated Layer`. The path from the
     bottom to the top becomes a tree. The match with the port of a member is the rule of
