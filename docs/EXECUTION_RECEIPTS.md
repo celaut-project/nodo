@@ -331,65 +331,33 @@ interrupted execution provable.
 ## Implementation status
 
 The code is `src/identity/execution_receipt.py`. The test vectors are in
-`tests/identity/test_execution_receipt.py`: a fixed key and fixed fields give fixed
-texts, digests and signatures. Another implementation must give the same bytes. The
-celaut-gateway layer of each address declares the same encodings (`receipt.*` in its
-`formal`), so a reader does not need this code.
+`tests/identity/test_execution_receipt.py`: a fixed key and fixed inputs give a fixed
+execution name, envs digest and chain heads. Another implementation must give the same
+values. The celaut-gateway layer of each address declares the same encodings
+(`envs_digest` and `event_chain` in its `formal`), so a reader does not need this code.
 
-### The message
+### The messages
 
-One message, `celaut.ExecutionReceipt`, for three kinds:
+A receipt is a `celaut.Signed` of one of three messages:
 
-| Kind | Where the client gets it | What it says |
+| Message | Where the client gets it | What it says |
 | --- | --- | --- |
-| `start` | `ServiceInstance.receipt`, in the answer of `StartService` | `service_id`, `envs_digest` (and `envs_salt`), `initial_mu`, what the node reserved (`cpu_period`, `cpu_quota`, `mem_limit`, `disk_space`), the guest `kernel` and the attached `devices` |
-| `checkpoint` | `ServiceTunnel` index 2, or an `Observe` event of kind `receipt` | the stream: `plane`, `session`, `seq`, the two chains, `coverage`; a tunnel also `slot` and `mu_charged`; Observe also `capture_mode` and `degraded_reason` |
-| `close` | the same place, as the last message of the stream | the same fields as a checkpoint; the stream stopped normally |
+| `celaut.StartReceipt` | `ServiceInstance.receipt`, in the answer of `StartService` (the salt of `envs_digest` is `ServiceInstance.envs_salt`, out of the signature), and `BalanceStatement.receipts` | `service_id`, `envs_digest`, `initial_mu`, what the node reserved (`reserved`, a list of `Quantity` by formal) and other facts of the start (`facts`) |
+| `celaut.TunnelCheckpoint` | index 2 of a `ServiceTunnel` stream, when the setting `receipts` of the `TunnelRequest` asks for them | the stream (`session`, `port`, `seq`), the chains `into_instance` and `from_instance`, and `mu_charged`. The last one of a stream has `close` |
+| `celaut.observe.ObserveCheckpoint` | an `ObserveEvent` of kind `receipt`, when the request has `include_receipts` | the stream, the two chains, `coverage`, `capture_mode` and `degraded_reason` |
 
-The `start` receipt also says what the node reserved for the instance:
-
-- `cpu_period`, `cpu_quota`, `mem_limit` and `disk_space` are the resolved figures,
-  with the floors of the node applied. They are not the figures of the manifest. The
-  maintenance charge uses these figures.
-- `kernel` is the store hash (SHA-256, lowercase hex) of the guest kernel that the
-  instance boots.
-- `devices` is the list of chips that the node attached at the start. It is sorted
-  and has no repeat.
-
-A node that gives the start to a peer does not reserve these things. Its `start`
-receipt has zero in the four figures, an empty `kernel` and no `devices`. A reader must
-not take this for "no limit" or "no device".
-
-A field that the kind or the plane does not use is empty or zero. The signature covers
-it too, so a verifier refuses a receipt that sets one (see
-[Checking receipts](#checking-receipts)).
+The names `start`, `checkpoint` and `close` are the kinds that `execution_receipt.read`
+gives to a reader. Every hash is Blake2b-256, as a `celaut.Hash` whose type is the
+digest of the empty input.
 
 ### What the node signs
 
-The node signs the UTF-8 bytes of
-
-    celaut-execution-receipt:<peer_id>|<receipt_digest>
-
-with its identity key, in the scheme of its `Peer`. This is the shape of the balance
-statement, with its own prefix. `receipt_digest` is the lowercase hex of
-Blake2b-256 over the UTF-8 of this text, with the fields in the order of their numbers in
-`celaut.proto`:
-
-    hex(kind) | peer_id | blake2b_256_hex(UTF-8(scheme)) | ts
-    | execution_name
-    | hex(service_id.type) ~ hex(service_id.value) | envs_digest | hex(initial_mu.n)
-    | cpu_period | cpu_quota | mem_limit | disk_space | kernel | hex(device)/hex(device)...
-    | hex(plane) | session | hex(slot) | seq
-    | in_events | in_bytes | in_head | out_events | out_bytes | out_head
-    | hex(mu_charged.n) | hex(coverage) | hex(capture_mode) | hex(degraded_reason)
-
-- `hex()` of a text is the lowercase hex of its UTF-8. Every free text goes through
-  it. A number is decimal. A hash is lowercase hex. An unused field is empty, or `0`.
-- `scheme` is the text that the Peer digest uses for its scheme
-  (`peer.digest.scheme`). A receipt carries its scheme without the prose.
-- `envs_salt` and `signature` are not in the text.
-- A verifier refuses a hash field that is not hex of the right length. Thus no field
-  can contain `|`, and the text has one reading only.
+The node signs the exact bytes of the `Signed.Body` (`src/identity/signed.py`): the
+schema of the message (`context`), the signer (the 32 bytes of its identity key), the
+scheme, the serialized message and the bibliography. A reader verifies those bytes as
+they came and never serializes the body again. The digest of a receipt
+(`execution_receipt.receipt_digest`) is Blake2b-256 of `Signed.body`. The ledger writes
+it in the cause of the `start` movement and of the anchor of a closed stream.
 
 ### The execution name
 

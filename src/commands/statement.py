@@ -239,17 +239,20 @@ def _receipt_view(blob, peer_id: str) -> Optional[Dict[str, Any]]:
     from protos import celaut_pb2
     from src.identity import execution_receipt
 
-    receipt = celaut_pb2.ExecutionReceipt()
+    receipt = celaut_pb2.Signed()
     try:
         receipt.ParseFromString(bytes(blob))
     except Exception:
+        receipt = None
+    view = execution_receipt.read(receipt) if receipt is not None else None
+    if view is None:
         return {"kind": "", "valid": False, "problems": ["the stored receipt cannot be read"]}
     problems = execution_receipt.problems(receipt, peer_id=peer_id)
     return {
-        "kind": receipt.kind, "plane": receipt.plane, "session": receipt.session,
-        "seq": int(receipt.seq), "ts": int(receipt.ts),
-        "mu_charged": receipt.mu_charged.n or "",
-        "in_bytes": int(receipt.in_bytes), "out_bytes": int(receipt.out_bytes),
+        "kind": view.kind, "plane": view.plane, "session": view.session,
+        "seq": view.seq, "ts": view.ts,
+        "mu_charged": str(view.mu_charged) if view.plane == execution_receipt.PLANE_TUNNEL else "",
+        "in_bytes": view.in_bytes, "out_bytes": view.out_bytes,
         "digest": execution_receipt.receipt_digest(receipt),
         "valid": not problems, "problems": problems,
     }

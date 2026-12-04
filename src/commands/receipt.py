@@ -5,9 +5,10 @@
         when every receipt is valid and the set has no error and no contradiction.
 
         <file> is JSON: one receipt, a list of receipts, an object with a "receipts"
-        list, or one receipt per line. A receipt is the proto3 JSON mapping of
-        ``celaut.ExecutionReceipt`` with the field names of celaut.proto, which is
-        what ``nodo execute --receipt`` writes.
+        list, or one receipt per line. A receipt is the proto3 JSON mapping of a
+        ``celaut.Signed`` (a StartReceipt, a TunnelCheckpoint or an ObserveCheckpoint),
+        with the field names of celaut.proto, which is what ``nodo execute --receipt``
+        writes.
 
         --token  the instance token: each receipt must name this execution.
         --peer   the node: each receipt must be signed by this peer_id.
@@ -24,7 +25,7 @@
 
 Without ``--statement``, ``verify`` is read-only and needs nothing of the node: no database,
 no daemon, no network. A client checks receipts of a node that it does not run, so the check
-uses only the receipt and the public key in it (``execution_receipt.check_sequence``).
+uses only the receipt and the signer in it (``execution_receipt.check_sequence``).
 """
 import json
 from typing import Dict, List, Optional
@@ -54,7 +55,7 @@ def read_receipts(path: str) -> List:
 
     Raises ``OSError`` for a file it cannot open, and ``ValueError`` for any content
     that is not receipts: bad JSON, an entry that is not an object, or an object that
-    is not an ``ExecutionReceipt`` (an unknown field, a bad base64 value, a wrong type).
+    is not a ``Signed`` (an unknown field, a bad base64 value, a wrong type).
     A client runs this on files that it did not write, so no other error comes out.
     """
     from google.protobuf import json_format
@@ -79,7 +80,7 @@ def read_receipts(path: str) -> List:
         try:
             receipts.append(from_json_dict(entry))
         except (json_format.ParseError, TypeError, AttributeError) as e:
-            raise ValueError(f"entry {index} is not an ExecutionReceipt: {e}") from e
+            raise ValueError(f"entry {index} is not a Signed receipt: {e}") from e
     return receipts
 
 

@@ -3,7 +3,6 @@ from typing import Any, Dict, Generator, Optional
 
 from protos import celaut_pb2
 from protos import observe_pb2
-from protos.gateway_bee import rpc_input, rpc_output
 from src.commands.observe import observe_event_stream, ObserveInstanceError
 from src.identity import execution_receipt
 from src.utils.bee_client import BeeClient, Buffer
@@ -128,7 +127,7 @@ def _record_packet(chain: execution_receipt.ReceiptChain, event: Dict[str, Any])
     )
 
 
-def _receipt_event(receipt: celaut_pb2.ExecutionReceipt) -> observe_pb2.ObserveEvent:
+def _receipt_event(receipt: celaut_pb2.Signed) -> observe_pb2.ObserveEvent:
     return observe_pb2.ObserveEvent(kind="receipt", receipt=receipt)
 
 
@@ -164,7 +163,9 @@ class ObserveIterable:
         return False
 
     def _events(self) -> Generator[observe_pb2.ObserveEvent, None, None]:
-        request = BeeClient.parse_one(self.request_iterator, indices=rpc_input("Observe"))
+        # The Observe service of the extension (celaut.observe.Observe) takes one
+        # ObserveRequest and gives a stream of ObserveEvent: one type on each side.
+        request = BeeClient.parse_one(self.request_iterator, indices=observe_pb2.ObserveRequest)
 
         if request is None or not request.instance_id:
             raise Exception("Observe: missing instance_id in ObserveRequest.")
@@ -214,5 +215,5 @@ class ObserveIterable:
     def __iter__(self) -> Generator[Buffer, None, None]:
         yield from BeeClient.respond(
             message_iterator=self._events(),
-            indices=rpc_output("Observe"),
+            indices=observe_pb2.ObserveEvent,
         )

@@ -5,6 +5,8 @@ bytes as they came, and never serializes the body again.
 """
 from __future__ import annotations
 
+import functools
+
 from typing import List, NamedTuple, Optional
 
 from cryptography.exceptions import InvalidSignature
@@ -55,21 +57,29 @@ def signed_bibliography(formals) -> List[celaut.Descriptor]:
     selects the entries, REASON 2.9). An id that is not a file of the contract (for
     example a ``.proto`` file of a schema) is left out too.
     """
-    return descriptor_file.bibliography_messages(formals, documents=False, strict=False)
+    return [celaut.Descriptor.FromString(data)
+            for data in _bibliography_bytes(tuple(bytes(f) for f in formals))]
 
 
-def body_of(content, context: Optional[celaut.Descriptor] = None) -> Optional[celaut.Signed.Body]:
-    """The ``Signed.Body`` of ``content`` by this node, before it is signed. None if this
-    node has no identity key.
+@functools.lru_cache(maxsize=256)
+def _bibliography_bytes(formals: tuple) -> tuple:
+    # The files of the contract do not change while the node runs, and a tunnel signs a
+    # checkpoint with the same formals each time: one walk of the descriptors for each
+    # set of formals, not one for each signature.
+    return tuple(d.SerializeToString() for d in descriptor_file.bibliography_messages(
+        list(formals), documents=False, strict=False))
+
+
+def body_for(content, signer: bytes,
+             context: Optional[celaut.Descriptor] = None) -> celaut.Signed.Body:
+    """The ``Signed.Body`` of ``content`` by the key ``signer`` (raw bytes), before it
+    is signed.
 
     ``context`` is the schema of the content. Absent, it is the schema of the type of
     ``content`` (``src/identity/schemas.py``). The bibliography holds each descriptor
     that the formals of the context, of the scheme and of each ``Descriptor`` in the
     content name (:func:`signed_bibliography`).
     """
-    hex_key = get_node_public_key_hex()
-    if not hex_key or not get_identity_mnemonic():
-        return None
     if context is None:
         from src.identity import schemas
         context = schemas.of_message(content)
@@ -78,11 +88,35 @@ def body_of(content, context: Optional[celaut.Descriptor] = None) -> Optional[ce
     formals.extend(bytes(d.formal) for d in descriptors_in(content) if d.formal)
     return celaut.Signed.Body(
         context=context,
-        signer=bytes.fromhex(hex_key),
+        signer=bytes(signer),
         scheme=scheme,
         content=content.SerializeToString(),
         bibliography=signed_bibliography(formals),
     )
+
+
+def body_of(content, context: Optional[celaut.Descriptor] = None) -> Optional[celaut.Signed.Body]:
+    """The ``Signed.Body`` of ``content`` by this node (:func:`body_for`). None if this
+    node has no identity key."""
+    hex_key = get_node_public_key_hex()
+    if not hex_key or not get_identity_mnemonic():
+        return None
+    return body_for(content, bytes.fromhex(hex_key), context)
+
+
+def public_bytes(private_key: ed25519.Ed25519PrivateKey) -> bytes:
+    """The 32 raw bytes of the public key of ``private_key``: the signer of a body."""
+    from cryptography.hazmat.primitives import serialization
+    return private_key.public_key().public_bytes(
+        serialization.Encoding.Raw, serialization.PublicFormat.Raw)
+
+
+def wrap_with(content, private_key: ed25519.Ed25519PrivateKey,
+              context: Optional[celaut.Descriptor] = None) -> celaut.Signed:
+    """Sign ``content`` with ``private_key`` as a ``Signed``: for a key that is not read
+    from the configuration of the node (a test, or a cached key)."""
+    body = body_for(content, public_bytes(private_key), context).SerializeToString()
+    return celaut.Signed(body=body, signature=private_key.sign(body))
 
 
 def sign_body(body_bytes: bytes) -> Optional[celaut.Signed]:

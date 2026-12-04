@@ -16,7 +16,7 @@ The stream is ``TokenMessage | bytes -> bytes``:
 2. Every subsequent message is raw ``bytes``, forwarded to the service.
 3. Everything the service sends back is yielded as raw ``bytes``.
 4. If the request has the setting ``receipts``, the node also yields signed
-   ``ExecutionReceipt`` checkpoints at index 2, and a ``close`` one when the stream
+   ``TunnelCheckpoint`` (in a ``Signed``) at index 2, and a last one (``close``) when the stream
    stops normally. See *Receipts*.
 
 beeRPC delivers messages whole: one message in is one message out, never merged
@@ -982,7 +982,7 @@ def _relay(
     (``inbound.opened``): it is registered once relaying starts and dropped when it
     ends, so a relay that is never iterated is never listed.
 
-    With ``receipts``, it also yields the checkpoints (``ExecutionReceipt``) when they
+    With ``receipts``, it also yields the checkpoints (a ``Signed`` ``TunnelCheckpoint``) when they
     are due, and the ``close`` after the tunnel is torn down and settled, so the close
     carries the whole charge. A relay that is closed from outside (the caller cancelled
     the RPC, or the gateway called ``relay.close()``) yields no close: a generator
@@ -1208,6 +1208,15 @@ def _open_local(
     return conn, relay
 
 
+def _port_number(slot) -> int:
+    """The port of a slot as the number of ``TunnelCheckpoint.port``; 0 if it is not one."""
+    try:
+        port = int(str(slot))
+    except ValueError:
+        return 0
+    return port if 0 < port < 65536 else 0
+
+
 def _receipts_and_cause(token: Optional[str], slot: str, want_receipts: bool,
                         instance_ref: str, target: str):
     """The receipt chain of a stream (None if not asked, or no key) and the cause of its
@@ -1221,7 +1230,7 @@ def _receipts_and_cause(token: Optional[str], slot: str, want_receipts: bool,
     if want_receipts:
         receipts = execution_receipt.ReceiptChain.for_node(
             token or "", execution_receipt.PLANE_TUNNEL,
-            execution_receipt.COVERAGE_CLIENT_TUNNEL, slot=slot,
+            execution_receipt.COVERAGE_CLIENT_TUNNEL, port=_port_number(slot),
             instance_ref=instance_ref or None,
         )
         if receipts is None:
@@ -1229,7 +1238,7 @@ def _receipts_and_cause(token: Optional[str], slot: str, want_receipts: bool,
 
     cause = {}
     if receipts is not None:
-        cause = {"execution_name": receipts.name, "session": receipts.session}
+        cause = {"execution_name": receipts.name, "session": receipts.session.hex()}
     else:
         peer_id = execution_receipt.node_peer_id()
         if peer_id and instance_ref:
@@ -1410,7 +1419,7 @@ def _record_hop(peer_id: str, ask_ref: str, ok: bool) -> None:
 def _valid_receipt(message, peer_id: str, ask_ref: str) -> Optional[bytes]:
     """``message`` serialized, when it is a receipt that ``peer_id`` signed for the
     execution that ``ask_ref`` names. None for any other message."""
-    if not isinstance(message, celaut_pb2.ExecutionReceipt):
+    if not isinstance(message, celaut_pb2.Signed):
         return None
     try:
         if execution_receipt.problems(message, peer_id=peer_id, instance_ref=ask_ref):

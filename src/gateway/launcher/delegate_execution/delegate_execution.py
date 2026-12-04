@@ -417,7 +417,7 @@ def delegate_execution(
 
         # Imported here: local_execution pulls in the virtualizer stack.
         from src.gateway.launcher.local_execution.local_execution import (
-            _start_receipt, execution_cause,
+            _start_receipt, attach_receipt, execution_cause,
         )
         # The client does not know about the delegation, so this node signs a normal
         # start receipt as the executor (#419): the alias is the token, the service and
@@ -471,10 +471,7 @@ def delegate_execution(
                                kept=offer_kept)
         service_instance.token = alias
         service_instance.instance.CopyFrom(published_instance)
-        if receipt is not None:
-            service_instance.receipt.CopyFrom(receipt)
-        else:
-            service_instance.ClearField("receipt")
+        attach_receipt(service_instance, receipt)
         return service_instance
     except Exception as e:
         log.LOGGER('Failed starting a service on peer, occurs the error: ' + str(e))

@@ -19,6 +19,7 @@ from unittest.mock import patch
 IMPORT_ERROR = None
 try:
     from protos import celaut_pb2 as celaut
+    from tests import network_fixtures
     from protos import registry_pb2
     import src.gateway.launcher.local_execution.local_execution as local_execute
     from src.utils.utils import to_amount
@@ -61,10 +62,7 @@ class RegistrationOrderTests(unittest.TestCase):
         service = celaut.Service(
             api=celaut.Service.Api(
                 slot=[
-                    celaut.Service.Api.Slot(
-                        port=5000,
-                        transport=celaut.Service.Api.Protocol(tags=["tcp"]),
-                    )
+                    network_fixtures.slot(port=5000, transport="tcp")
                 ]
             )
         )
@@ -163,8 +161,9 @@ class RegistrationOrderTests(unittest.TestCase):
         # The receipt is signed before the row is written, so the row can hold its digest,
         # and it is that receipt that the caller gets (#419).
         from src.identity import execution_receipt as er
-        receipt = celaut.ExecutionReceipt(kind="start", execution_name="ab" * 32, ts=1)
-        with patch.object(local_execute, "_start_receipt", return_value=receipt) as signed, \
+        receipt = celaut.Signed(body=b"the signed start", signature=b"sig")
+        start_receipt = er.Start(receipt, bytes(range(16)))
+        with patch.object(local_execute, "_start_receipt", return_value=start_receipt) as signed, \
                 patch.object(er, "node_execution_name", return_value="ab" * 32):
             instance = self._run(self._successful_execute)
 
@@ -178,6 +177,7 @@ class RegistrationOrderTests(unittest.TestCase):
         self.assertIn("base", start.detail["quote"])
         self.assertEqual(signed.call_count, 1)
         self.assertEqual(instance.receipt, receipt)
+        self.assertEqual(instance.envs_salt, bytes(range(16)))  # the salt, out of the signature
 
     def test_a_start_with_no_receipt_has_no_digest(self):
         from src.identity import execution_receipt as er

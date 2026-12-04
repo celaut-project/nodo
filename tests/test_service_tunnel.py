@@ -368,7 +368,7 @@ class ServiceTunnelRejectionTests(unittest.TestCase):
         message = self._expect_refusal(
             [celaut.TunnelRequest(token="tok")], instance=_serialized_instance(8080)
         )
-        self.assertIn("no slot", message)
+        self.assertIn("no port", message)  # TunnelRequest.port: the slot is its port
 
     def test_slot_that_is_not_a_port_number(self):
         # Slot is a uint32: a number above 65535 is not a port.
@@ -633,7 +633,7 @@ if __name__ == "__main__":
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class RespondWithOnlyBytesTests(unittest.TestCase):
-    """ServiceTunnel answers with its own table, ``out:0=bytes,2=ExecutionReceipt``.
+    """ServiceTunnel answers with its own table, ``out:0=bytes,2=Signed`` (a TunnelCheckpoint).
 
     Index 2 carries the receipt checkpoints (#419), only for a caller that asks. A
     relay that closes with no reply gives an empty stream, not a RuntimeError, and the
@@ -647,7 +647,7 @@ class RespondWithOnlyBytesTests(unittest.TestCase):
         self.indices = rpc_output("ServiceTunnel")
 
     def test_the_table_has_bytes_and_receipts(self):
-        self.assertEqual(self.indices, {0: bytes, 2: celaut.ExecutionReceipt})
+        self.assertEqual(self.indices, {0: bytes, 2: celaut.Signed})
 
     def test_a_relay_with_no_reply_is_an_empty_stream(self):
         self.assertEqual(list(self.respond(message_iterator=iter([]), indices=self.indices)), [])

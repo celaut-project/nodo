@@ -740,7 +740,7 @@ def _judge_receipt(peer_id: str, statement: celaut_pb2.BalanceStatement,
     stored = sc.descendant_receipt(peer_id, instance_ref)
     if not stored:
         return
-    receipt = celaut_pb2.ExecutionReceipt()
+    receipt = celaut_pb2.Signed()
     receipt.ParseFromString(stored)
     report = receipt_statement.check(
         [receipt], statement_check.rows_of(statement), peer_id=peer_id)

@@ -195,14 +195,14 @@ class DescendantTunnelTests(_Tree):
         conn, relay = self.open(receipts=True)
         replies = list(relay)
         conn.close()
-        receipts = [r for r in replies if isinstance(r, celaut.ExecutionReceipt)]
+        receipts = [r for r in replies if isinstance(r, celaut.Signed)]
 
         self.assertTrue(receipts)
         ref = ledger.instance_ref("d")
         for receipt in receipts:
             self.assertEqual(execution_receipt.problems(
                 receipt, peer_id=self.receipt_peer, instance_ref=ref), [])
-            self.assertNotEqual(receipt.execution_name,
+            self.assertNotEqual(execution_receipt.read(receipt).execution_name,
                                 execution_receipt.execution_name("d", self.receipt_peer))
 
     def test_the_close_receipt_is_anchored_in_the_chain_of_the_descendant_and_agrees(self):
@@ -215,8 +215,9 @@ class DescendantTunnelTests(_Tree):
         conn, relay = self.open(receipts=True)
         replies = list(relay)
         conn.close()
-        receipts = [r for r in replies if isinstance(r, celaut.ExecutionReceipt)]
-        close = next(r for r in receipts if r.kind == execution_receipt.KIND_CLOSE)
+        receipts = [r for r in replies if isinstance(r, celaut.Signed)]
+        close = next(r for r in receipts
+                     if execution_receipt.read(r).kind == execution_receipt.KIND_CLOSE)
 
         Row = namedtuple("Row", "seq ts amount kind detail")
         rows = [Row(int(r["seq"]), int(r["ts"]), int(r["amount_mu"]), r["kind"],
@@ -380,7 +381,13 @@ class DescendantTunnelTests(_Tree):
 
     def test_the_receipts_of_the_peer_are_not_passed_on(self):
         self.delegate()
-        foreign = celaut.ExecutionReceipt(kind="checkpoint", peer_id="ff" * 32)
+        # A checkpoint that another node signed, for another execution.
+        from cryptography.hazmat.primitives.asymmetric import ed25519
+        foreign = execution_receipt.ReceiptChain(
+            "peer-token", execution_receipt.PLANE_TUNNEL, execution_receipt.COVERAGE_CLIENT_TUNNEL,
+            port=80, peer_id="ff" * 32,
+            signer=execution_receipt.key_signer(ed25519.Ed25519PrivateKey.generate()),
+        ).checkpoint(mu_charged=0)
         sent, replies, error, _ = self.hop([b"pong", foreign])
         self.assertEqual(replies, [b"pong"])
 
@@ -412,12 +419,12 @@ class DescendantTunnelTests(_Tree):
         self.assertIsNone(error)
         self.assertTrue(rpc_tunnel.request_settings(sent[0])[0])
         self.assertEqual([r for r in replies if isinstance(r, bytes)], [b"pong"])
-        receipts = [r for r in replies if isinstance(r, celaut.ExecutionReceipt)]
+        receipts = [r for r in replies if isinstance(r, celaut.Signed)]
         self.assertTrue(receipts)
-        self.assertEqual(receipts[-1].kind, "close")
+        self.assertEqual(execution_receipt.read(receipts[-1]).kind, "close")
         ref = ledger.instance_ref("alias")
         for receipt in receipts:
-            self.assertEqual(receipt.peer_id, self.receipt_peer)
+            self.assertEqual(execution_receipt.read(receipt).peer_id, self.receipt_peer)
             self.assertEqual(execution_receipt.problems(
                 receipt, peer_id=self.receipt_peer, instance_ref=ref), [])
             self.assertNotIn("peer-token", str(receipt))

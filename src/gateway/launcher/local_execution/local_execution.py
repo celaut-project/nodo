@@ -431,9 +431,11 @@ def local_execution(
         nonlocal registered_id
         # The receipt names what the node reserved: the resolved resources, the guest
         # kernel and the chips attached at the start (#419).
+        # The facts of the guest kernel and of the device models are not written yet
+        # (contract/PENDING.md): no virtualizer gives them in the form of their formals.
         start_receipts[vmachine_id] = _start_receipt(
             token=vmachine_id, service_id=service_id, config=config, initial_mu=initial_mu,
-            resources=resolved_resources, kernel=kernel_hash, devices=device_chips,
+            resources=resolved_resources,
         )
         # Disk follows the resolved figure: the manifest has to declare it, but what
         # gets persisted is the size of the image the virtualizer actually handed the
@@ -626,10 +628,19 @@ def local_execution(
         token=vmachine_id,
         instance=instance
     )
-    receipt = start_receipts.get(vmachine_id)
-    if receipt is not None:
-        service_instance.receipt.CopyFrom(receipt)
+    attach_receipt(service_instance, start_receipts.get(vmachine_id))
     return service_instance
+
+
+def attach_receipt(service_instance: celaut_pb2.ServiceInstance, start) -> None:
+    """Put the signed start receipt and the salt of its ``envs_digest`` in the answer
+    (``ServiceInstance.receipt`` and ``envs_salt``), or clear both with no receipt."""
+    if start is None:
+        service_instance.ClearField("receipt")
+        service_instance.envs_salt = b""
+        return
+    service_instance.receipt.CopyFrom(start.signed)
+    service_instance.envs_salt = bytes(start.salt)
 
 
 def execution_cause(token: str, receipt=None) -> Optional[dict]:
@@ -643,7 +654,8 @@ def execution_cause(token: str, receipt=None) -> Optional[dict]:
         return None
     cause = {"execution_name": name}
     if receipt is not None:
-        cause["receipt_digest"] = execution_receipt.receipt_digest(receipt)
+        signed = getattr(receipt, "signed", receipt)
+        cause["receipt_digest"] = execution_receipt.receipt_digest(signed)
     return cause
 
 
@@ -651,9 +663,8 @@ def _start_receipt(token: str, service_id: Optional[str],
                    config: celaut_pb2.Configuration,
                    initial_mu: int,
                    resources: Optional[registry_pb2.Sysresources] = None,
-                   kernel: str = "",
-                   devices: Sequence[str] = ()) -> Optional[celaut_pb2.ExecutionReceipt]:
-    """The signed start receipt (#419), or None.
+                   facts: Sequence[celaut_pb2.Policy] = ()):
+    """The signed start receipt (#419) and its salt (``execution_receipt.Start``), or None.
 
     ``config`` is the Configuration the service got, after ``extract_instance_name``
     took out the reserved instance-name key. The digest covers the raw bytes of every
@@ -661,9 +672,8 @@ def _start_receipt(token: str, service_id: Optional[str],
 
     ``delegate_execution`` uses it too, with the alias as the token: the client does
     not know about the delegation, so this node signs as the executor. It gives no
-    ``resources``, ``kernel`` or ``devices``: the peer reserved them, and this node does
-    not attest what it did not do.
-
+    ``resources`` and no ``facts``: the peer reserved them, and this node does not
+    attest what it did not do (``StartReceipt.reserved``).
 
     A ``service_id`` that is empty or not hex gives no receipt and a warning: a signed
     receipt with no service in it fails every check. A receipt that cannot be built
@@ -688,7 +698,7 @@ def _start_receipt(token: str, service_id: Optional[str],
             ),
             envs=keyvalue.to_dict(config.environment_variables),
             initial_mu=initial_mu,
-            resources=resources, kernel=kernel, devices=devices,
+            resources=resources, facts=facts,
         )
     except Exception as e:
         log.LOGGER(f"WARNING: no start receipt for {token}: {e}")
