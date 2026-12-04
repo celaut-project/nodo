@@ -841,7 +841,7 @@ def max_work_free_clients_per_difficulty() -> int:
     return value if value > 0 else DEFAULT_MAX_WORK_FREE_CLIENTS_PER_DIFFICULTY
 
 
-def _created_client(client_id: str, peer_id: str = "", signature: str = "") -> celaut_pb2.Client:
+def _created_client(client_id: str, binding=None) -> celaut_pb2.Client:
     """Create ``client_id`` and, when the request proved it, opportunistically bind it
     to a peer.
 
@@ -855,18 +855,18 @@ def _created_client(client_id: str, peer_id: str = "", signature: str = "") -> c
     the common case, a peer is the exception).
     """
     created = generate_client(client_id=client_id)
-    if peer_id and signature:
-        bound, reason = associate_client_with_peer(client_id, peer_id, signature)
+    if binding is not None and binding.body:
+        bound, reason = associate_client_with_peer(client_id, binding)
         if bound:
-            log.LOGGER(f'Bound new client {client_id} to peer {peer_id}.')
+            from src.identity import signed
+            log.LOGGER(f'Bound new client {client_id} to peer {signed.signer_hex(binding)}.')
         else:
             log.LOGGER(f'GenerateClient: peer binding for {client_id} did not bind: {reason}')
     return created
 
 
 def generate_client_or_pow_required(client_id: str = "", challenge: str = "",
-                                    solution: str = "", peer_id: str = "",
-                                    signature: str = ""):
+                                    solution: str = "", binding=None):
     """Answer a ``GenerateClient`` with either the new client or the work it costs.
 
     The order of the checks is the point (issue #361 §8), and it is deliberately the
@@ -900,7 +900,7 @@ def generate_client_or_pow_required(client_id: str = "", challenge: str = "",
             challenge=challenge, solution=solution, difficulty=authenticated_difficulty
         ):
             raise PoWError("Invalid proof of work solution.")
-        return _created_client(authenticated_id, peer_id=peer_id, signature=signature)
+        return _created_client(authenticated_id, binding=binding)
 
     difficulty = current_difficulty(
         existing_clients=sc.count_clients(),
@@ -917,7 +917,7 @@ def generate_client_or_pow_required(client_id: str = "", challenge: str = "",
             raise PoWError("client_id must be the 32 hex characters of a UUID4.")
         if sc.client_exists(client_id=client_id):
             raise PoWError("Client already exists.")
-        return _created_client(client_id, peer_id=peer_id, signature=signature)
+        return _created_client(client_id, binding=binding)
 
     # Not free. The id has to be the caller's, because it is what the challenge binds to
     # and what stops a solution being spent twice.
@@ -939,61 +939,50 @@ def generate_client_or_pow_required(client_id: str = "", challenge: str = "",
     )
 
 
-def _peer_identity_binding(client_id: str) -> dict:
-    """Our own (peer_id, signature) proving we hold ``client_id``, or ``{}``.
-
-    Signs over ``client_id`` with this node's own identity key, the same key a
-    ``Peer`` announcement is signed with -- so whoever receives it can bind
-    ``client_id`` to us the way ``associate_client_with_peer`` does. Empty when this
-    node has no identity key configured yet, exactly as before this was its own
-    function: a client minted or associated with no binding at all, unassociated.
+def _peer_identity_binding(client_id: str):
+    """The binding of ``client_id`` to this node: a ``Signed`` ``Client`` with only the
+    ``client_id``, signed with the identity key of the node (the key of its ``Signed``
+    Peer). The receiver binds the client to the signer (``associate_client_with_peer``).
+    None when this node has no identity key yet: the client is then not bound.
     """
-    from src.identity.node_identity import client_binding_payload, get_node_public_key_hex, sign_peer_payload
-    candidate_id = get_node_public_key_hex()
-    if not candidate_id:
-        return {}
-    signature = sign_peer_payload(client_binding_payload(candidate_id, client_id))
-    if not signature:
-        return {}
-    return {"peer_id": candidate_id, "signature": signature}
+    from src.identity import node_identity, signed
+    if not node_identity.get_node_public_key_hex():
+        return None
+    return signed.wrap(celaut_pb2.Client(client_id=client_id))
 
 
-def associate_client_with_peer(client_id: str, peer_id: str, signature: str) -> Tuple[bool, str]:
-    """Bind ``client_id`` (already minted) to ``peer_id``, once its identity verifies.
+def associate_client_with_peer(client_id: str, binding) -> Tuple[bool, str]:
+    """Bind ``client_id`` (already minted) to the peer that signed ``binding``.
 
-    Shared by ``_created_client`` (an opportunistic attempt at ``GenerateClient``
-    time, which can only succeed if ``peer_id`` was already a known peer then) and
-    the ``AssociateClient`` RPC (issue #428's deferred half: called explicitly, once
-    ``IntroducePeer`` has actually registered the caller -- which it could not have
-    been yet at mint time, since ``IntroducePeer`` itself now requires a client_id,
-    so a peer announcing itself for the first time has to mint before it can
-    introduce itself, not after).
+    ``binding`` is a ``Signed`` ``Client``: the signer is the peer, and the content names
+    the ``client_id``. Shared by ``_created_client`` (an attempt at ``GenerateClient``
+    time, which can only succeed if the peer was already known then) and the
+    ``AssociateClient`` RPC (issue #428), which a peer calls after ``IntroducePeer``.
 
-    Returns ``(True, "")`` once bound, or ``(False, reason)`` -- never raises: an
-    unverifiable or not-yet-known peer_id is a normal outcome here, the same as it
-    always was at ``_created_client`` time, not a caller error.
+    Returns ``(True, "")`` once bound, or ``(False, reason)``. It never raises: an
+    unverifiable or not-yet-known peer is a normal outcome here, not a caller error.
     """
     if not client_id or not sc.client_exists(client_id=client_id):
         return False, "no such client_id"
-    if not peer_id or not signature:
-        return False, "peer_id and signature are both required"
+    if binding is None or not binding.body:
+        return False, "a Signed Client is required"
 
-    from src.identity.node_identity import (
-        client_binding_payload,
-        normalize_public_key_hex,
-        verify_peer_payload,
-    )
+    from src.identity import signed
+    from src.identity.node_identity import normalize_public_key_hex
 
-    normalized = normalize_public_key_hex(peer_id)
-    if not normalized:
-        return False, "peer_id is not a valid public key"
-    # Cheap check before the signature verification, same ordering GenerateClient's
+    # Cheap checks before the signature verification, same ordering GenerateClient's
     # own proof of work uses (issue #361 Sec8): no reason to verify a signature for a
     # peer that could not be bound anyway.
+    normalized = normalize_public_key_hex(signed.signer_hex(binding) or "")
+    if not normalized:
+        return False, "the signer is not a valid public key"
     if not sc.peer_exists(peer_id=normalized):
         return False, "this node does not know that peer yet"
-    if not verify_peer_payload(normalized, client_binding_payload(normalized, client_id), signature):
-        return False, "signature did not verify"
+    opened = signed.open_signed(binding, celaut_pb2.Client)
+    if opened is None:
+        return False, "the binding is not a Signed Client that verifies"
+    if opened.content.client_id != client_id:
+        return False, "the binding names another client_id"
     if not sc.set_peer_local_client(peer_id=normalized, client_id=client_id):
         return False, "failed to store the association"
     return True, ""
@@ -1018,12 +1007,10 @@ def _mint_client_over_channel(
     ``get_client_id_on_other_peer`` cannot handle -- `peer_channel` needs a stored
     address to open its channel from).
     """
-    binding = binding or {}
-
     # ``timeout`` bounds each GenerateClient call, the PoW retry too. None waits as long
     # as the peer does.
     client_msg = BeeClient.generate_client(
-        channel, client_id=proposed_id, timeout=timeout, **binding
+        channel, client_id=proposed_id, timeout=timeout, binding=binding
     )
 
     if isinstance(client_msg, celaut_pb2.PoWRequired):
@@ -1042,7 +1029,7 @@ def _mint_client_over_channel(
                 challenge=client_msg.challenge, difficulty=client_msg.difficulty
             ),
             timeout=timeout,
-            **binding,
+            binding=binding,
         )
 
     if not client_msg or not isinstance(client_msg, celaut_pb2.Client):
@@ -1082,8 +1069,8 @@ def associate_client_id_on_channel(channel, client_id: str) -> bool:
     binding = _peer_identity_binding(client_id)
     if not binding:
         return False
-    response = BeeClient.associate_client(channel, client_id=client_id, **binding)
-    return bool(response and response.bound)
+    response = BeeClient.associate_client(channel, client_id=client_id, binding=binding)
+    return bool(response and response.accepted)
 
 
 def get_client_id_on_other_peer(peer_id: str, timeout: Optional[float] = None) -> Optional[str]:

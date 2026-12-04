@@ -267,17 +267,24 @@ class Gateway(celaut_pb2_grpc.Gateway):
         # it in Blake2b. The request is optional -- absent, or a bare Client with no
         # challenge, is the first attempt, and on a node still below the free limit that
         # is the whole exchange, exactly as before.
-        request = BeeClient.parse_one(
-            request_iterator, indices=rpc_input("GenerateClient"), timeout=simple_rpc_timeout_seconds(),
-        )
+        # A Client, and with it a Signed Client of the caller to bind the client to the
+        # caller as a peer. Both are optional.
+        request, binding = None, None
+        for message in BeeClient.parse(
+                request_iterator, indices=rpc_input("GenerateClient"),
+                timeout=simple_rpc_timeout_seconds(),
+        ):
+            if isinstance(message, celaut_pb2.Client):
+                request = message
+            elif isinstance(message, celaut_pb2.Signed):
+                binding = message
 
         yield from BeeClient.respond(
                 message_iterator=generate_client_or_pow_required(
                     client_id=request.client_id if request else "",
                     challenge=request.challenge if request else "",
                     solution=request.pow_solution if request else "",
-                    peer_id=request.peer_id if request and request.HasField("peer_id") else "",
-                    signature=request.signature if request and request.HasField("signature") else "",
+                    binding=binding,
                 ),
                 # A copy: bee-rpc adds its own `0: bytes` entry to whatever it is
                 # handed, and this one is a module-level constant shared with the
@@ -292,23 +299,15 @@ class Gateway(celaut_pb2_grpc.Gateway):
         # time cannot be -- IntroducePeer now requires a client_id too, so minting has
         # to happen before it, not after. This RPC is what lets that same client_id
         # get bound once IntroducePeer has actually registered the caller.
-        request = BeeClient.parse_one(
-            request_iterator, indices=rpc_input("AssociateClient"), timeout=simple_rpc_timeout_seconds(),
-        )
-        client_id = request.client_id if request else ""
+        # The Signed Client of the caller (the binding) and the Client that it is for.
+        binding, client_id = parse_with_client(request_iterator, method="AssociateClient")
         # The client_id being associated is itself the caller's identity here -- the
         # same one client_gate's rate limiter keys on for every other gated RPC -- so
         # there is nothing else to wrap it in.
         require_caller(context, client_id)
 
-        bound, reason = associate_client_with_peer(
-            client_id=client_id,
-            peer_id=request.peer_id if request and request.HasField("peer_id") else "",
-            signature=request.signature if request and request.HasField("signature") else "",
-        )
-        yield from BeeClient.respond(
-            celaut_pb2.AssociateClientOutput(bound=bound, reason=reason)
-        )
+        bound, reason = associate_client_with_peer(client_id=client_id, binding=binding)
+        yield from BeeClient.respond(celaut_pb2.Ack(accepted=bound, reason=reason))
 
     def ModifyServiceSystemResources(self, request_iterator, context, **kwargs):
         log.LOGGER('Request for modify service system resources.')

@@ -56,8 +56,6 @@ _SEED_PERSONALISATION: Final[bytes] = b"celaut-id"
 # for the same reason: this node's identity key also signs a Peer announcement
 # and other payloads -- without a distinct prefix a signature made for one could be
 # replayed as another.
-_CLIENT_BINDING_PREFIX: Final[str] = "celaut-client-binding:"
-
 # Domain separation for a balance statement (#570): the movements of an account that
 # this node signs for its owner, who can hold it up as evidence of a charge.
 _STATEMENT_PREFIX: Final[str] = "celaut-balance-statement:"
@@ -530,17 +528,5 @@ def reputation_proof_payload(peer_id: str, proof_digest: str) -> str:
     of its own.
     """
     return f"{_REPUTATION_PROOF_PREFIX}{peer_id}|{proof_digest}"
-
-
-def client_binding_payload(peer_id: str, client_id: str) -> str:
-    """The exact string a peer signs to claim ``client_id`` as its own on ``GenerateClient``.
-
-    Both are bound together so the signature cannot be lifted onto a different
-    client_id this peer did not just request, nor claimed by a different peer for
-    this one. No timestamp: ``client_id`` is single-use by construction
-    (``sc.client_exists`` already refuses to mint the same one twice), so there is
-    nothing here a replay could achieve that requesting it fresh could not.
-    """
-    return f"{_CLIENT_BINDING_PREFIX}{peer_id}|{client_id}"
 
 

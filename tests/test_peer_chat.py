@@ -57,11 +57,11 @@ class ClientPeerBindingTests(unittest.TestCase):
         self.conn.close()
         os.unlink(self.db_path)
 
-    def _binding(self, client_id: str, peer_id: str = None, key=None) -> dict:
-        peer_id = peer_id if peer_id is not None else self.peer_id
-        key = key or self._peer_key
-        payload = ni.client_binding_payload(peer_id, client_id)
-        return {"peer_id": peer_id, "signature": key.sign(payload.encode("utf-8")).hex()}
+    def _binding(self, client_id: str, key=None) -> dict:
+        """The Signed Client of the peer (the key ``key``) over ``client_id``."""
+        from src.identity import signed
+        return {"binding": signed.wrap_with(celaut_pb2.Client(client_id=client_id),
+                                            key or self._peer_key)}
 
     def test_a_verified_binding_associates_the_new_client_with_the_peer(self):
         client_id = uuid4().hex
@@ -82,7 +82,8 @@ class ClientPeerBindingTests(unittest.TestCase):
     def test_a_bad_signature_still_creates_the_client_but_does_not_associate_it(self):
         client_id = uuid4().hex
         result = manager.generate_client_or_pow_required(
-            client_id=client_id, peer_id=self.peer_id, signature="not-a-real-signature",
+            client_id=client_id, binding=celaut_pb2.Signed(
+                body=self._binding(client_id)["binding"].body, signature=b"\x00" * 64),
         )
         self.assertEqual(result.client_id, client_id)
         self.assertIsNone(self.sc.get_peer_local_client_id(peer_id=self.peer_id))
@@ -100,7 +101,7 @@ class ClientPeerBindingTests(unittest.TestCase):
         stranger_id, stranger_key = ni._cached_keypair(stranger_mnemonic)
         client_id = uuid4().hex
         result = manager.generate_client_or_pow_required(
-            client_id=client_id, **self._binding(client_id, peer_id=stranger_id, key=stranger_key)
+            client_id=client_id, **self._binding(client_id, key=stranger_key)
         )
         self.assertEqual(result.client_id, client_id)
         self.assertIsNone(self.sc.get_peer_local_client_id(peer_id=stranger_id))

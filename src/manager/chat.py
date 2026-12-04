@@ -41,8 +41,8 @@ signatures, with a hash of the client_id instead of the client_id, and
 
 Authentication is the same as every other client-facing RPC of the gateway: ``client_id``
 is a bearer credential, like ``TokenMessage.token``. A peer that wants to be recognised
-signs over the client_id in the request that creates it (``Client.peer_id`` and
-``Client.signature``, ``node_identity.client_binding_payload``), not in ``Chat``: a
+signs over the client_id in the request that creates it (a ``Signed`` ``Client``,
+``manager.associate_client_with_peer``), not in ``Chat``: a
 signature in ``Chat`` would have put a bearer secret inside a message that others may
 relay.
 """

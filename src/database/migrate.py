@@ -39,8 +39,8 @@ def connect_to_database(db_file):
 # `GenerateClient`, to whichever caller that peer turned out to be -- this node is
 # the callee there. `local_client_id` is set at that exact moment, not discovered
 # later: a peer that wants to be recognised signs its own identity over the
-# client_id it is requesting (`Client.peer_id`/`signature`,
-# `node_identity.client_binding_payload`, verified in `manager._created_client`)
+# client_id it is requesting (a Signed Client, verified in
+# `manager.associate_client_with_peer`)
 # in the very call that mints it, since that is the one place the id and a
 # verifiable claimant exist together and nothing has to be taken on trust
 # afterwards. A peer that never asserts its identity there -- most callers never

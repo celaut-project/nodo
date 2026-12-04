@@ -298,8 +298,8 @@ class PeerIdentityRegistrationTests(_PeerFixture, unittest.TestCase):
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class AssociateClientTests(_PeerFixture, unittest.TestCase):
-    """associate_client_with_peer -- the deferred half of Client.peer_id/signature
-    binding (issue #428), and the AssociateClient RPC's own reason for existing: a
+    """associate_client_with_peer -- the deferred half of the binding of a client to a
+    peer, a Signed Client (issue #428), and the AssociateClient RPC's own reason for existing: a
     peer this node does not know yet (the case at `GenerateClient` time, before
     `IntroducePeer` has run) must not bind, and later, once it is known, must.
     """
@@ -309,18 +309,17 @@ class AssociateClientTests(_PeerFixture, unittest.TestCase):
         manager.generate_client(client_id=client_id)
         return client_id
 
-    def _binding_signature(self, client_id: str) -> str:
-        return self._private_key.sign(
-            ni.client_binding_payload(self.pubkey, client_id).encode("utf-8")
-        ).hex()
+    def _binding(self, client_id: str, key=None):
+        """The Signed Client of the peer over ``client_id``."""
+        from src.identity import signed
+        return signed.wrap_with(celaut_pb2.Client(client_id=client_id),
+                                key or self._private_key)
 
     def test_binds_once_the_peer_is_already_known(self):
         manager.add_peer_instance(self._peer([("1.2.3.4", 9999)]))
         client_id = self._client_id()
 
-        bound, reason = manager.associate_client_with_peer(
-            client_id, self.pubkey, self._binding_signature(client_id)
-        )
+        bound, reason = manager.associate_client_with_peer(client_id, self._binding(client_id))
 
         self.assertTrue(bound)
         self.assertEqual(reason, "")
@@ -332,9 +331,7 @@ class AssociateClientTests(_PeerFixture, unittest.TestCase):
         # IntroducePeer has registered this node as a peer there: nothing to bind to.
         client_id = self._client_id()
 
-        bound, reason = manager.associate_client_with_peer(
-            client_id, self.pubkey, self._binding_signature(client_id)
-        )
+        bound, reason = manager.associate_client_with_peer(client_id, self._binding(client_id))
 
         self.assertFalse(bound)
         self.assertIn("does not know", reason)
@@ -344,17 +341,33 @@ class AssociateClientTests(_PeerFixture, unittest.TestCase):
         manager.add_peer_instance(self._peer([("1.2.3.4", 9999)]))
         client_id = self._client_id()
 
-        bound, reason = manager.associate_client_with_peer(client_id, self.pubkey, "not-a-signature")
+        binding = self._binding(client_id)
+        binding.signature = b"\x00" * 64
+
+        bound, reason = manager.associate_client_with_peer(client_id, binding)
 
         self.assertFalse(bound)
-        self.assertIn("did not verify", reason)
+        self.assertIn("a Signed Client that verifies", reason)
+
+    def test_refuses_a_binding_for_another_client_id(self):
+        manager.add_peer_instance(self._peer([("1.2.3.4", 9999)]))
+        client_id = self._client_id()
+
+        bound, reason = manager.associate_client_with_peer(client_id, self._binding("another"))
+
+        self.assertFalse(bound)
+        self.assertIn("another client_id", reason)
+
+    def test_refuses_no_binding(self):
+        manager.add_peer_instance(self._peer([("1.2.3.4", 9999)]))
+        bound, reason = manager.associate_client_with_peer(self._client_id(), None)
+        self.assertFalse(bound)
+        self.assertIn("Signed Client is required", reason)
 
     def test_refuses_an_unknown_client_id(self):
         manager.add_peer_instance(self._peer([("1.2.3.4", 9999)]))
 
-        bound, reason = manager.associate_client_with_peer(
-            uuid4().hex, self.pubkey, "irrelevant"
-        )
+        bound, reason = manager.associate_client_with_peer(uuid4().hex, self._binding("x"))
 
         self.assertFalse(bound)
         self.assertIn("no such client_id", reason)
@@ -362,10 +375,10 @@ class AssociateClientTests(_PeerFixture, unittest.TestCase):
     def test_reapplying_the_same_binding_is_harmless(self):
         manager.add_peer_instance(self._peer([("1.2.3.4", 9999)]))
         client_id = self._client_id()
-        signature = self._binding_signature(client_id)
+        binding = self._binding(client_id)
 
-        first = manager.associate_client_with_peer(client_id, self.pubkey, signature)
-        second = manager.associate_client_with_peer(client_id, self.pubkey, signature)
+        first = manager.associate_client_with_peer(client_id, binding)
+        second = manager.associate_client_with_peer(client_id, binding)
 
         self.assertEqual(first, (True, ""))
         self.assertEqual(second, (True, ""))
@@ -380,8 +393,7 @@ class AssociateClientTests(_PeerFixture, unittest.TestCase):
 
         manager.generate_client_or_pow_required(
             client_id=client_id,
-            peer_id=self.pubkey,
-            signature=self._binding_signature(client_id),
+            binding=self._binding(client_id),
         )
 
         self.assertEqual(manager.sc.get_peer_local_client_id(peer_id=self.pubkey), client_id)

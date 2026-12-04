@@ -287,16 +287,15 @@ class BeeClient:
             client_id: str = "",
             challenge: str = "",
             pow_solution: str = "",
-            peer_id: str = "",
-            signature: str = "",
+            binding: Optional[celaut_pb2.Signed] = None,
             timeout: Optional[float] = None,
     ) -> Optional[Union[celaut_pb2.Client, celaut_pb2.PoWRequired]]:
         """``client_id`` is the caller's proposed UUID4 (or "" for "mint me one");
         ``challenge``/``pow_solution`` are only set on the retry that answers a
-        ``PoWRequired`` (issue #361); ``peer_id``/``signature`` optionally prove the
-        caller is also a known peer, over that same ``client_id``, so this node can
-        bind the two the moment it creates it (or, once known, via
-        ``associate_client``). ``timeout`` (seconds) bounds the wait for the answer;
+        ``PoWRequired`` (issue #361); ``binding``, a ``Signed`` ``Client`` of the caller
+        over that same ``client_id``, optionally proves that the caller is also a known
+        peer, so this node can bind the two the moment it creates it (or, once known,
+        via ``associate_client``). ``timeout`` (seconds) bounds the wait for the answer;
         None waits as long as the peer does.
         """
         message = celaut_pb2.Client(client_id=client_id)
@@ -304,13 +303,9 @@ class BeeClient:
             message.challenge = challenge
         if pow_solution:
             message.pow_solution = pow_solution
-        if peer_id:
-            message.peer_id = peer_id
-        if signature:
-            message.signature = signature
         return BeeClient.call_one(
             method=celaut_pb2_grpc.GatewayStub(channel).GenerateClient,
-            input=message,
+            input=[message, binding] if binding is not None else message,
             indices_parser=rpc_output("GenerateClient"),
             indices_serializer=rpc_input("GenerateClient"),
             timeout=timeout,
@@ -318,16 +313,13 @@ class BeeClient:
 
     @staticmethod
     def associate_client(
-            channel, client_id: str, peer_id: str = "", signature: str = ""
-    ) -> Optional[celaut_pb2.AssociateClientOutput]:
-        message = celaut_pb2.Client(client_id=client_id)
-        if peer_id:
-            message.peer_id = peer_id
-        if signature:
-            message.signature = signature
+            channel, client_id: str, binding: celaut_pb2.Signed,
+    ) -> Optional[celaut_pb2.Ack]:
+        """Ask the node to bind ``client_id`` to this caller: ``binding`` is the
+        ``Signed`` ``Client`` of the caller over ``client_id``. The answer is an Ack."""
         return BeeClient.call_one(
             method=celaut_pb2_grpc.GatewayStub(channel).AssociateClient,
-            input=message,
+            input=[binding, celaut_pb2.Client(client_id=client_id)],
             indices_parser=rpc_output("AssociateClient"),
             indices_serializer=rpc_input("AssociateClient"),
         )
