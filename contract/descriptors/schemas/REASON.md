@@ -56,4 +56,7 @@ part of the schema. The bibliography of the message (`Service.bibliography`,
 - Write one schema for each type that a place needs (`celaut.Service`, `celaut.Peer`,
   ...), for each version of the files. Write the first ones when `celaut.proto` is
   frozen: until then, each change makes new documents and new schemas.
-- The gateway layer of a node names the same documents for its messages and its RPCs.
+- The layer `celaut-gateway` (`../protocols/address/celaut-gateway.descriptor`) holds
+  in its formal the schema of each message of `celaut.proto` and the comment of each
+  element, so two nodes compare them before they talk (REASON 1.8). A message that
+  reaches a reader by another way holds its schema, as this folder gives.

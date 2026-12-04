@@ -1,72 +1,15 @@
-# Pending: the redesign of celaut.proto
+# Pending: the work in src/ for the redesign of celaut.proto
 
-This file records what is still to do for the redesign of `celaut.proto`. The proto is
+This file records what the code of nodo (Python, Rust TUI), its tests and `compat.json`
+must still change to follow the contract (`celaut.proto` and `descriptors/`). The proto is
 the reference for what is decided: its comments give each rule, and `contract/REASON.md`
 gives the reasons. The history of each decision is in git. The modules of `protos/` are
-generated from the proto (`bash/generate_protos.sh`). The code (Python, Rust TUI), the
-tests and `compat.json` do not follow the proto yet. Remove this file when the code
-follows the proto.
+generated from the proto (`bash/generate_protos.sh`), and the descriptor of the layer
+`celaut-gateway` is generated from it too (`contract/scripts/gateway.py`): both are
+current. The open work on the contract itself is in `TODO.md`. Remove this file when the
+code follows the proto.
 
-## 1. Decisions that are still open
-
-The stone (REASON 2.10, `base` in `descriptors/schemas/REASON.md`). The first version is
-`descriptors/documents/stone.descriptor`, written by `src/utils/stone.py`: raw bytes, then
-facts in protobuf, a stack machine, and programs for protobuf, UTF-8 and BLAKE2b. It is in
-`dev`, and no schema names it yet. The work is in issue #703. The open items:
-
-- A test of the alien: a reader with no context gets only the bytes of the stone, and
-  must write a decoder and the hash from them.
-- The physical constant that defines the second.
-- The words of ASD-STE100 that have no meaning in mathematics or in the machine. The
-  stone gives a meaning only to the numbers and to a short list of words.
-- The license of the stone. The repository has no license.
-- The documents in a natural language. The alien knows only the words that the stone
-  teaches (ASD-STE100). A document in English outside ASD-STE100, or in another
-  language, does not pass the test of the probe for the alien (rule 3.13 of
-  `descriptors/REASON.md`). Many documents of `descriptors/documents/` are of this kind.
-- If `prose-language` stays a key of the schema when the stone teaches ASD-STE100.
-
-The synonyms and the subsets of descriptors are settled
-(REASON 2.5 and 2.11, `opinion_types/descriptor-synonym` and `opinion_types/descriptor-subset`):
-
-- A document has no type of claim of its own. A new version of a document is a synonym
-  only for the parts that a formal uses, and a publisher gives a negative opinion against
-  a claim that is too wide.
-- A subset is a claim of the opinion type `descriptor-subset`, with a direction.
-- The contract has no service for a pair of formals. The claims by opinion cover the case.
-- A claim that many publishers reject is a decision of each party. The contract fixes no
-  threshold.
-- A claim on Ergo goes in mode `inline` if it fits (about 28 pairs of a derivation) and
-  in mode `id` if not (`contracts/reputation/REASON.md`).
-
-## 2. The descriptors to write
-
-The rules are in `contract/descriptors/REASON.md` and in the `REASON.md` of each folder.
-The list of the descriptors that nodo needs, with where nodo implements each one
-today, is the second part of `contract/descriptors/INDEX.md`. It is the work for the
-agents that write the descriptors.
-
-These descriptors do not pass the test of the probe yet (REASON 2.10, rule 3.11 of
-`contract/descriptors/REASON.md`), or name a document that names a document that is not
-in the bibliography (rule 3.13):
-
-- **How to read the configuration space of PCI** (`concepts/pci-function-id`). The
-  document `linux-6.12-pci-regs` gives the offsets and the sizes of the registers (for
-  example `PCI_VENDOR_ID` at 0x00, 16 bits), but not how a processor reads the
-  configuration space of a function. The PCI Local Bus Specification and the PCI Express
-  Base Specification of PCI-SIG define it, and PCI-SIG gives them only to its members.
-- **The benchmarks on other instruction sets** (`quantities/benchmarks/`). The static
-  BusyBox of the formals exists for the instruction sets of `concepts/x86-64-v1` (amd64)
-  and `concepts/armv8.0-a` (arm64) only. For another instruction set the benchmark is not
-  defined.
-- **The names that a document gives with no document in the bibliography** (rule 3.13):
-  - `rfc-8259`, section 6, names [IEEE754]. IEEE sells it: there is no public copy.
-  - `openapi-3.0.2` names JSON Schema, CommonMark and RFC 3986, and `yaml-1.2.2` names
-    Unicode and other documents. They are documents of the second level: the formal of
-    `ergo-rest` names only the documents of the first level, so these names stay out of
-    the bibliography.
-
-## 3. Facts of nodo today that the implementation must change
+## 1. Facts of nodo today that the implementation must change
 
 The inventory of the code (November 2026) found these. Each one is a change of the
 code, not of the contract.
@@ -207,11 +150,10 @@ code, not of the contract.
   puts the full descriptor one time in the bibliography (#697). No reader refuses a
   message because of it. Not done: a reader does not use the bibliography as a source
   of descriptors yet; it uses only the files of `contract/descriptors/`.
-- **Schemas.** `src/identity/protocol_schema.py` writes a schema as lines of
-  structure (`schema.<name>=<num>:<cardinality>:<type>,...`), and the formal of
-  `celaut-gateway` holds them. A schema names the `.proto` files as documents
-  (REASON 1.8). The lines of structure can stay only as the check of a reader that
-  decides that two schemas agree (REASON 2.5).
+- **Schemas.** The code writes no `Service.schema` and no `Signed.Body.context`. They are
+  descriptors of `descriptors/schemas/` (REASON 1.8): the packer and each writer of a
+  signed message must write them. The layer `celaut-gateway` already holds the schema of
+  each message and the comment of each element.
 - **The configuration file.** The node always writes the ConfigurationFile to
   `/__config__` (`src/virtualizers/microvm/rootfs.py:41-44`). It must write it only when
   the service has the setting `policies/container_init/config-file`, at the path of its
@@ -246,7 +188,7 @@ code, not of the contract.
   of the explorer use the same bytes. A `plain-text` box whose text looked like base 16
   digits reads as other text. `ReputationOpinion.object` is bytes, and the off-chain
   proof compares bytes (`offchain_proof.scores`). The web application of
-  reputation-systems uses the same rule (`hexOrUtf8ToBytes`): see section 7.
+  reputation-systems uses the same rule (`hexOrUtf8ToBytes`): see `TODO.md`, section 4.
 - **Fault reports.** Nodo writes no fault box on Ergo now (the faults stay in the
   off-chain proof), and it logs that one time. The type `celaut-node-fault` needs an
   opinion with amount 1 and a serialized `FaultEvidence` of the new schema: the full
@@ -327,23 +269,109 @@ code, not of the contract.
 - **A proof-of-work network keeps the `pow.*` keys that it does not know**, and does
   not enforce them (`src/manager/pow_networks.py`). It must refuse them, as the formal
   `networks/proof-of-work` says.
+- **The Rust TUI** compiles `celaut.proto` in `src/commands/tui/build.rs`, and its code
+  (`src/commands/tui/src/`) still uses the old messages (for example `node_protocol_stack`).
+  Build it and follow the new generated types.
+- **`node_protocol_stack` is now `node_protocol`, with the type `Layer`** (`protos/pack.proto`
+  has the new field 5). The code must change each use. The old name is in:
+  `src/packers/zip_with_dockerfile.py:647` (writes it on `pack_pb2.Service`),
+  `src/virtualizers/microvm/rootfs.py:448` and `:459`, `src/utils/service_report.py:300` and
+  `:302`, `src/virtualizers/microvm/network.py:699` (comment),
+  `tests/test_node_protocol_stack_gateway.py:22` and `:27`, and `docs/PACKING.md:1068`.
+  `transport_stack.gateway_protocol_stack()` returns objects of the old
+  `celaut_pb2.Service.Api.Protocol`. It must return a tree of `Layer`
+  (`Layer(protocol=Descriptor, above=[...])`). A rename alone does not work.
+- **The server and the client of the gateway follow the layer `celaut-gateway`.**
+  `transport_stack.gateway_component()` reads the file of the layer, and `protos/gateway_bee.py`
+  (`GATEWAY_RPCS`) gives the same lines as the file (`tests/test_gateway_rpcs_match_descriptor.py`).
+  The code in `src/gateway/` and `src/utils/bee_client.py` must send and read the messages
+  of the table:
+  - The answers `GetPeerInfo`, `ListPeers`, `GetReputationProofs`, `GetServiceEstimatedCost`,
+    `GetBalanceStatement` and the checkpoints of `ServiceTunnel` (index 2) are `Signed`.
+    The inputs of `IntroducePeer`, `PushReputationProof` and `AssociateClient` (index 1) are
+    `Signed`, and `GenerateClient` can send a `Signed` Client at index 2.
+  - `ModifyDeposit`, `IntroducePeer`, `PushReputationProof` and `AssociateClient` answer
+    `Ack`. `GetMetrics` and `ModifyServiceSystemResources` answer `InstanceState`.
+    `GetClientMetrics` answers `Amount`. `GetResourceAvailability` takes a
+    `Service.Container`.
+  - `celaut.Hash` replaces `Metadata.HashTag.Hash`, and there is no index 5 (`Metadata`) in
+    `StartService`, `GetServiceEstimatedCost` and `GetService`. `Metadata` does not exist
+    now: the code uses it in `src/gateway/`, `src/virtualizers/`, `src/database/`,
+    `src/manager/`, `src/commands/`, `src/core_services/` and `src/utils/filesystem_xattrs.py`.
+    The packer output (`PackOutput_indices`) has no index 2 now.
+  - `ServiceTunnel` takes a `TunnelRequest` at index 1 (it replaces `TokenMessage` and
+    `DescendantTunnel`) and a `Uri` at index 3.
+  - `Observe`, `Chat` and `GetChatThread` are not RPCs of the `Gateway`. They are in the
+    services `celaut.observe.Observe` (`Watch`) and `celaut.chat.Chat` (`Send`, `GetThread`),
+    with typed messages and no bee-rpc: `src/gateway/iterables/observe_iterable.py`,
+    `src/manager/chat.py`, `src/commands/chat.py`, `src/commands/observe.py` and
+    `tests/test_chat_conversations.py` (it reads `GATEWAY_RPCS["Chat"]`).
+  - The rules that the layer gives (keys of the formal of `celaut-gateway.descriptor`)
+    differ from the code today:
+    - `envs_digest`: the digest has the algorithm of the type of the `Hash`, and the text
+      is the one of `canonical_envs` (`src/identity/execution_receipt.py`), with a `Hash`
+      in place of a hex text.
+    - `event_chain`: `chain_link` (`src/identity/execution_receipt.py`) writes a hex text
+      and always uses BLAKE2b-256. The head is a `Hash` and the algorithm is its type.
+    - `movement.hash`: `movement_hash` (`src/database/ledger.py`) hashes a text of the
+      fields. It must hash "celaut-balance-movement:" and the canonical encoding of the
+      `BalanceMovement` with its `prev_hash` (`canonical_encoding`). `src/utils/canonical_proto.py`
+      and `docs/CANONICAL_ENCODING.md` must cover `BalanceMovement`.
+    - `reputation_proof.pow`: the work is the leading zero bits of BLAKE2b-256 of the
+      `Signed.body` (`src/reputation_system/offchain_proof.py` hashes "base|nonce").
+    - `error.unknown_formal`: a node that refuses a service or a network for an unknown
+      formal sends the status details `grpc-status-details-bin` with one `Any` of
+      `celaut.Descriptor` for each formal. The code sends none.
+- **The references follow the block `NAMES`.** Check that the code calculates the
+  references as the block says, each with the algorithm of the type of its `Hash`:
+  `account_ref` ("celaut-ledger-account:" and the client_id or the instance token),
+  `instance_ref` ("celaut-ledger-instance:" and the token), `execution_name` (the token
+  and the signer, and for a descendant "celaut-execution-ref:" and the lowercase base 16
+  text of the value of the `instance_ref`, then the signer) and the genesis hash and the hash
+  of a movement ("celaut-balance-genesis:", "celaut-balance-movement:"). The code that
+  has these prefixes is in `src/database/ledger.py`, `src/identity/execution_receipt.py` and
+  `src/identity/transport_stack.py`.
+- **The retention of an account.** The comment of `BalanceStatement.retention_days` now
+  says: the value 0 is for ever, and it is the default. The node never deletes the
+  movements of the account of an instance that has not stopped, and not those of an
+  instance that stopped while an instance below it has not stopped. Check that the code
+  that deletes movements applies this (`src/commands/prune.py`, `src/manager/maintain.py`,
+  `src/utils/dead_instances.py`, `src/database/ledger.py`), and that
+  `src/manager/balance_statement.py` writes `oldest_seq` and `retention_days` as the
+  comment says.
+- **`Container.filesystem` holds the serialized `Filesystem`.** The comment no longer names
+  `buffer.Block`: a block is a form of transport of the layer bee-rpc. A reader that reads
+  the files parses the bytes as a `Filesystem`. A node that stores, hashes or forwards the
+  `Service` keeps the bytes with no change. The same holds for `ItemBranch.file`. Check
+  that no code in `src/` reads the field as a `Block` outside the layer of transport.
 
-## 4. Known state of the branch
+## 2. Known state of the branch
 
-- The modules of `protos/` are generated from the new proto, also `chat_pb2`,
-  `chat_pb2_grpc`, `observe_pb2` and `observe_pb2_grpc` of the extensions. `src/` still
-  builds the old messages (for example `celaut_pb2.Metadata`, which does not exist now).
-  The full suite has 261 failures, 57 errors of collection and 3303 skipped tests. Before
-  the generation it had 14 failures.
+- The modules of `protos/` are generated from the current proto (`celaut_pb2`,
+  `celaut_pb2_grpc`, `pack_pb2`, and the modules of the extensions). `src/` still builds
+  the old messages (for example `celaut_pb2.Metadata`, which does not exist now), so
+  most of the tests that import it are skipped or fail at the import. The full suite
+  (`python -m pytest tests --continue-on-collection-errors`) has 321 failures, 57 errors of
+  collection and 3236 skipped tests. Before the generation of `protos/` from the current
+  proto it had 271 failures: the 50 new ones are tests that use fields that the proto
+  removed (`RecursionGuard.remaining_hops`, `Peer.Uri`, `Metadata`, `Network.protocol_stack`).
+  Fourteen of the failures were there before the redesign.
 - The code uses `ChatMessage`, `ObserveEvent` and the other messages of the extensions
   from `celaut_pb2`. They are now in the modules of the extensions, in the packages
   `celaut.chat` and `celaut.observe`.
-- `tests/identity/test_protocol_doc.py` is skipped: the code needs a message that the new
-  proto does not have. `celaut_doc.binpb` is generated from the new proto.
-- Fourteen tests failed before the generation for reasons outside this work (install,
-  help, pricing, observe, update manifest, and others).
+- `tests/test_execution_receipts_wire.py` is skipped: the module needs
+  `celaut_pb2.ExecutionReceipt`, which does not exist now. Its class `DeclarationTests`
+  checks the new layer (the schema of `StartReceipt` and `TunnelCheckpoint`).
+- `tests/identity/test_transport_stack.py` (41 failures) builds a `Peer.Uri` of the old proto
+  and checks the old formal of the layer `celaut-gateway` (keys `peer.digest.*`, the schema of
+  `ObserveEvent`, the signed payloads, `auth.*`). Write it again for the file of the layer
+  when the code follows the proto. The same holds for the tests of the digest of a `Peer`
+  (`tests/test_peer_content_digest_covers_every_field.py`,
+  `tests/identity/test_node_identity.py`), which a `Signed` replaces.
+- The tests that failed before the generation, for reasons outside this work (install,
+  help, pricing, observe, update manifest, and others), are not listed here.
 
-## 5. Implementation stages
+## 3. Implementation stages
 
 The contract is complete before nodo implements all of it (REASON 1.7).
 
@@ -356,47 +384,3 @@ The contract is complete before nodo implements all of it (REASON 1.7).
 5. Resources: cgroups and the virtual machine from the formals.
 6. Placement: availability, benchmarks, devices.
 7. CLI, TUI, docs and `compat.json`.
-
-## 6. Work on the `.proto` files before the freeze
-
-- Before the freeze, check again that each comment added to the `.proto` files after
-  the move of the reasons to `contract/REASON.md` follows REASON 5.4. Use the same test
-  ("if this sentence changes, can two parties act in two ways?"), and the same check:
-  the descriptor set compiled with `--include_imports` and without
-  `--include_source_info` (`celaut.proto`, `extensions/observe.proto`,
-  `extensions/chat.proto`) must be equal byte for byte (`cmp`) before and after the
-  change. Without `--include_imports`, the set does not hold `buffer.proto`.
-
-## 7. Work in other repositories
-
-Each item must be done before the code of nodo follows the contract.
-
-- **The tool of the benchmark service** (celaut-basics, the service honesty-verifier, before
-  demo-service). It measures with the busybox of a container image. It must use the static
-  BusyBox that the benchmarks name (the release `guest-kernel`, pinned in
-  `bash/guest-kernel/SHA256SUMS.pinned`), so that the formal and the service measure with
-  the same program. This is a separate pull request.
-- **The contract `reputation_proof.es`** in
-  `github.com/reputation-systems/reputation-system`. It replaces the old contract: the
-  protocol `contracts/reputation/ergo-reputation-proof` describes only the
-  contract of the script. The script has no check of the opinion type and no data input. R4 is the
-  digest of the formal of the opinion type. R6 is a pair (locked, id). R9 is the
-  content or its digest. A locked box keeps R8 too. The script and its ErgoTree are in
-  the protocol (compiled with `@fleet-sdk/compiler` 0.12.0, option `version: 1`; the
-  same setup gives back the ErgoTree of the old contract, byte for byte). A test with
-  `@fleet-sdk/mock-chain` passes 26 cases: the owner path, the locked box (R4, R5, R6,
-  R8, R9 and the amount of tokens), the public top-up, and a box with R6 as a Boolean.
-  The script is not reviewed by the authors of reputation-systems and it is not
-  deployed. Put the script and the test in that repository, and have them review it.
-  A node does not write boxes of the protocol until the authors accept the script.
-- **The web application and the source application of reputation-systems** must follow
-  the layout of the contract: R4 as the digest of the formal of the opinion type, and R6 as a pair
-  of Booleans. Each type of these applications that goes on the ledger (for example
-  FILE_SOURCE) needs a descriptor, because R4 is the digest of its formal.
-- **The encoding of R5 in reputation-systems.** The web application encodes the object
-  of an opinion with `hexOrUtf8ToBytes`: the bytes of base 16 digits if the text looks
-  like them, else UTF-8. So two objects can have the same R5. The protocol
-  `contracts/reputation/ergo-reputation-proof` says that R5 holds the bytes of the
-  object with no change. Issue: reputation-systems/reputation-system#19
-  (https://github.com/reputation-systems/reputation-system/issues/19).
-

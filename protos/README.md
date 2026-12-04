@@ -1,7 +1,7 @@
 # CELAUT Protos Hard Cutover Migration
 
 This folder is the Python package of nodo: the code generated from the contract
-(`celaut_pb2.py`, `celaut_pb2_grpc.py`, `celaut_doc.binpb`, and the modules of the
+(`celaut_pb2.py`, `celaut_pb2_grpc.py`, and the modules of the
 extensions `chat_pb2.py`, `chat_pb2_grpc.py`, `observe_pb2.py`, `observe_pb2_grpc.py`), the
 bee-rpc indices of the
 gateway (`gateway_bee.py`), and the formats of nodo only (`pack.proto`, `invite.proto`).
@@ -167,24 +167,21 @@ and `invite.proto` to Python — never
 ## Comments are protocol text
 
 The leading comment of each message, field and RPC in `celaut.proto` is its protocol
-description, in ASD-STE100. The node puts it in the prose of the `celaut-gateway`
-layer that it announces (`src/identity/protocol_doc.py`). A note for developers goes
-in a detached comment, with a blank line between it and the element. The head of
-`celaut.proto` gives the rules.
+description, in ASD-STE100. A detached comment, with a blank line between it and the
+element, is a rule that belongs to no one message. The head of `celaut.proto` gives the
+rules.
 
-The gencode drops the comments, so `bash/generate_protos.sh` also writes
-`protos/celaut_doc.binpb`: the descriptor with its source info. Run the script after
-each change to `celaut.proto`, also a change to a comment only. If you only changed
-comments, this command is sufficient, with any version of `grpcio-tools`:
+`contract/scripts/gateway.py` writes the descriptor of the layer `celaut-gateway`
+(`contract/descriptors/protocols/address/celaut-gateway.descriptor`) from `celaut.proto`:
+the schema of each message and the leading comment of each element go in the formal,
+and the detached comments go in the prose. `bash/generate_protos.sh` runs it. Run it
+again after each change to `celaut.proto`, also a change to a comment only:
 
 ```
-python3 -m grpc_tools.protoc -Iprotos --include_source_info \
-  --descriptor_set_out=protos/celaut_doc.binpb contract/celaut.proto \
-  --experimental_allow_proto3_optional
+python3 -m contract.scripts.gateway
 ```
 
-`tests/identity/test_protocol_doc.py` fails if an element has no description, or if
-`celaut_doc.binpb` is not current.
+`tests/test_gateway_descriptor.py` fails if the file is not current.
 
 ## The encoding of a message with an id
 

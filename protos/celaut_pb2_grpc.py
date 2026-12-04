@@ -395,8 +395,8 @@ class GatewayServicer(object):
         connection to the service. For a slot with a datagram transport, each message is
         one datagram. The node takes the traffic cost from the balance of the instance. If
         a setting of the request asks for them, the node also sends Signed
-        TunnelCheckpoint messages, and a last one when the stream stops normally. The node refuses
-        with a status code: PERMISSION_DENIED when no chain below the token links the
+        TunnelCheckpoint messages, and a last one when the stream stops normally. The node
+        refuses with a status code: PERMISSION_DENIED when no chain below the token links the
         descendant, RESOURCE_EXHAUSTED when the instance cannot pay or the node has no
         traffic allowance left, UNAVAILABLE when the instance does not answer or is not
         alive, and INVALID_ARGUMENT for a request that is not correct. When a node below

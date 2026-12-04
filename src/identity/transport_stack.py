@@ -6,7 +6,7 @@ layer is a ``Descriptor`` of a protocol. This node announces one path for each a
     tcp (or tor-onion-v3) -> tls -> http2 -> grpc -> bee-rpc -> celaut-gateway
 
 The layers are the files of ``contract/descriptors/protocols/address/``. This module
-reads them and holds no copy of their bytes (``contract/PENDING.md`` section 3).
+reads them and holds no copy of their bytes (``contract/PENDING.md`` section 1).
 
 A node compares two layers by the exact bytes of their formals (REASON 2.5). It does
 not read inside a formal to find a subset or a synonym here: that is a decision of a
@@ -406,6 +406,75 @@ def formal_difference(ours: bytes, theirs: bytes) -> Dict[str, Dict[str, Optiona
         for key in sorted(set(a) | set(b))
         if a.get(key) != b.get(key)
     }
+
+
+# Keys whose values are items of a set that protobuf and gRPC let grow: a message of the
+# schema, and an RPC. One side can declare an item the other does not.
+_EXTENSIBLE_KEY_PREFIXES: Final = ("schema.", "rpc.")
+
+
+def _schema_fields(value: str) -> Optional[Dict[str, str]]:
+    """A ``schema.<message>`` value as ``{field number: "cardinality:type"}``.
+
+    None when the value does not have the form ``protocol_schema`` writes.
+    """
+    fields: Dict[str, str] = {}
+    for item in value.split(",") if value else ():
+        number, sep, rest = item.partition(":")
+        if not sep or not number.isdigit() or number in fields:
+            return None
+        fields[number] = rest
+    return fields
+
+
+def _schemas_agree(a: str, b: str) -> bool:
+    """Whether two declarations of one message agree on every field both declare.
+
+    A field number that only one side declares is not a contradiction: the protobuf
+    reader on the other side ignores it, or reads its default value.
+    """
+    fields_a, fields_b = _schema_fields(a), _schema_fields(b)
+    if fields_a is None or fields_b is None:
+        return False
+    return all(fields_a[n] == fields_b[n] for n in set(fields_a) & set(fields_b))
+
+
+def formal_conflicts(ours: bytes, theirs: bytes) -> Dict[str, Dict[str, Optional[str]]]:
+    """The keys on which two ``formal`` fields of the celaut-gateway layer contradict.
+
+    The stack of an address is compared by exact bytes (:func:`compatible_layers`).
+    This function is the reading that a party can do when it judges a requirement of a
+    service, for example whether the gateway layer that a service declares is a subset
+    of its own (REASON 2.5, opinion type ``descriptor-subset``).
+
+    The rules:
+
+    - A ``schema.<message>`` key that both sides declare must agree on each field
+      number that both sides declare (the same cardinality and the same type).
+    - A ``.doc`` key (``schema.<message>.doc``, ``schema.<message>.<number>.doc``,
+      ``rpc.<Method>.doc``) that both sides declare must be equal: the comment is the
+      meaning of the element.
+    - An ``rpc.<Method>`` key that both sides declare must be equal: the bee-rpc
+      indices and the auth kind are what both ends of the call read.
+    - A ``schema.*`` or ``rpc.*`` key that only one side declares is not a conflict.
+    - Every other key must be on both sides, with the same value.
+
+    The same form as :func:`formal_difference`, with ``None`` for a key one side does
+    not declare. An empty result means the two layers are compatible.
+    """
+    a, b = _formal_pairs(ours), _formal_pairs(theirs)
+    conflicts: Dict[str, Dict[str, Optional[str]]] = {}
+    for key in sorted(set(a) | set(b)):
+        if a.get(key) == b.get(key):
+            continue
+        if key.startswith(_EXTENSIBLE_KEY_PREFIXES):
+            if key not in a or key not in b:
+                continue
+            if (key.startswith("schema.") and not key.endswith(".doc")
+                    and _schemas_agree(a[key], b[key])):
+                continue
+        conflicts[key] = {"ours": a.get(key), "theirs": b.get(key)}
+    return conflicts
 
 
 def compare_component_sets(ours: Iterable, theirs: Iterable) -> List[Dict]:

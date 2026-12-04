@@ -202,7 +202,7 @@ and nodo does not follow an id in it when it builds a bibliography. A document i
 natural language, except the stone (REASON 2.10). The alien knows only the words that the
 stone teaches: the words of ASD-STE100 (rule 3.11). A document in English outside
 ASD-STE100, or in another natural language, is readable for the later civilization but
-not for the alien: it does not pass the test of the probe (`contract/PENDING.md`). The terms
+not for the alien: it does not pass the test of the probe, and the contract accepts it. The terms
 that the document itself defines need no descriptor. If a document names another document
 by its public name (for example "IEEE 754"), the formal that names the first one also gives
 the id of the second one, in a line `refs`: `<public name> is <id>`, separated by `;` and
@@ -383,6 +383,18 @@ builds for a set of formals holds each descriptor one time, in the order of the 
 of the formals, and is closed. The code of nodo does not hold the bytes of a descriptor: it reads the file (the
 contract is the reference, and the code follows it).
 
+**Rule 6.4. The files that a script writes.** A person writes each descriptor file,
+except two. A script in `contract/scripts/` writes each of these two, and a test checks
+that the file holds what the script writes:
+
+- `documents/stone.descriptor`: `contract/scripts/stone.py` (`tests/test_stone.py`).
+- `protocols/address/celaut-gateway.descriptor`: `contract/scripts/gateway.py`, from
+  `celaut.proto` and `contract/scripts/celaut-gateway.head`
+  (`tests/test_gateway_descriptor.py`).
+
+Do not edit these two files. Change the sources and run the script from the root of the
+repository (`python -m contract.scripts.stone`, `python -m contract.scripts.gateway`).
+
 ## 7. The process
 
 Do these steps for each new descriptor:
@@ -402,7 +414,7 @@ Do these steps for each new descriptor:
    term as one of these: a word of ASD-STE100, a name of `celaut.proto`, a number with a
    unit of the base, or the id of a descriptor. If a term is none of these, make a
    descriptor or a document for it (rule 3.12). If no document defines it, record the
-   gap in `PENDING.md`. Do not leave the term in the formal.
+   gap in `TODO.md`. Do not leave the term in the formal.
 6. Write the tags and the prose. In the prose, give the context: what the thing is, an
    example of the value, what an absent entry means, and who is bound. Each fact that the
    behavior needs is already in the formal: the prose does not add one.

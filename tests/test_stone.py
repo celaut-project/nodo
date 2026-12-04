@@ -1,12 +1,13 @@
-"""The stone (contract/REASON.md rule 2.10): the file holds what src/utils/stone.py writes,
-each fact is true, and each program agrees with the document that defines the same thing."""
+"""The stone (contract/REASON.md rule 2.10): the file holds what contract/scripts/stone.py
+writes, each fact is true, and each program agrees with the document that defines the same
+thing."""
 import hashlib
 import os
 import random
 import unittest
 
 from src.utils import descriptor_file as df
-from src.utils import stone
+from contract.scripts import stone
 
 
 class StoneTests(unittest.TestCase):
@@ -18,7 +19,7 @@ class StoneTests(unittest.TestCase):
     def test_the_file_is_current(self):
         with open(stone.PATH, "rb") as f:
             self.assertEqual(f.read(), stone.file_bytes(),
-                             "run: python -m src.utils.stone")
+                             "run: python -m contract.scripts.stone")
 
     def test_the_formal_is_the_two_parts(self):
         formal = df.read(stone.PATH).formal

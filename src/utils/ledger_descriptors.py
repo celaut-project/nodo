@@ -2,7 +2,7 @@
 
 Each one is a file of ``contract/descriptors/`` (``ledgers/``, ``contracts/payment/``,
 ``contracts/reputation/``). This module reads the files and holds no copy of their bytes
-(``contract/PENDING.md`` section 3). A node compares two of them by the exact bytes of
+(``contract/PENDING.md`` section 1). A node compares two of them by the exact bytes of
 their formals (REASON 2.5).
 
 The ledger (``Contract.ledger``) is the network only: the chain, the network, the units

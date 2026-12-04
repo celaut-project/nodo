@@ -30,7 +30,6 @@ GenerateClient_output_indices = {
 
 PackOutput_indices = {
     1: pack_pb2.PackOutputServiceId,
-    2: celaut_pb2.Hash,
     3: pack_pb2.Service,
     4: pack_pb2.PackOutputError
 }
@@ -43,11 +42,13 @@ PackOutput_indices = {
 # so what a method actually takes and returns is not in celaut.proto at all: it is
 # which message type bee-rpc carries at which head index, in each direction. Both ends
 # have to agree on it byte for byte, which makes it protocol -- and it is declared as
-# such in the celaut-gateway layer (contract/descriptors/protocols/address/celaut-gateway.descriptor).
-# The server (src/gateway) and the client (src/utils/bee_client.py) read it from here too.
+# such in what every address announces: the celaut-gateway layer, whose rpc.* lines are
+# in contract/scripts/celaut-gateway.head. The server (src/gateway) and the client
+# (src/utils/bee_client.py) read the table below, and
+# tests/test_gateway_rpcs_match_descriptor.py checks that it gives the lines of the layer.
 #
 # ``auth`` is how the method identifies its caller:
-#   client             a Client at index 2 next to the payload at 1
+#   client             a Client at index 2 next to the payload at 1 (client_gate)
 #   token              a bearer token inside the payload (an instance token)
 #   token+client       an instance token in the payload and a Client at index 2. The
 #                      Client is read only when the instance's father is a client: then
@@ -120,12 +121,12 @@ GATEWAY_RPCS: Final[Dict[str, GatewayRpc]] = {
         auth="client",
     ),
     "GenerateClient": GatewayRpc(
-        input={1: celaut_pb2.Client},
+        input={1: celaut_pb2.Client, 2: celaut_pb2.Signed},
         output=GenerateClient_output_indices,
         auth="none",
     ),
     "AssociateClient": GatewayRpc(
-        input={1: celaut_pb2.Signed},
+        input={1: celaut_pb2.Signed, 2: celaut_pb2.Client},
         output={1: celaut_pb2.Ack},
         auth="client",
     ),
@@ -178,10 +179,11 @@ GATEWAY_RPCS: Final[Dict[str, GatewayRpc]] = {
         auth="client",
     ),
     "ServiceTunnel": GatewayRpc(
-        # Index 1 is TunnelRequest (token, optional instance_ref, slot). Index 3 is a
-        # Uri for a tunnel with no token, to a slot that declares tunnel_auth=address.
+        # Index 1 is TunnelRequest (token, optional instance_ref, port, policies). Index 3
+        # is a Uri for a tunnel with no token, to a slot that declares tunnel_auth=address.
         input={1: celaut_pb2.TunnelRequest, 3: celaut_pb2.Uri, 0: bytes},
-        # Index 2 only for a caller that set TunnelRequest.receipts: Signed TunnelCheckpoint.
+        # Index 2 only for a caller that asks for receipts in TunnelRequest.policies:
+        # a Signed TunnelCheckpoint.
         output={0: bytes, 2: celaut_pb2.Signed},
         auth="token",
     ),
