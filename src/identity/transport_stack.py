@@ -480,9 +480,8 @@ def formal_conflicts(ours: bytes, theirs: bytes) -> Dict[str, Dict[str, Optional
 def compare_component_sets(ours: Iterable, theirs: Iterable) -> List[Dict]:
     """:func:`compare_layer_stacks` for components that have no order.
 
-    A signature scheme is an unordered set of building blocks
-    (``node_identity.same_signature_scheme``), so its report pairs components rather
-    than positions: exact matches first, then components sharing a tag (``differs``),
+    A set of components has no order, so its report pairs components rather than
+    positions: exact matches first, then components sharing a tag (``differs``),
     then what is left on each side (``missing`` / ``extra``). Greedy, so on components
     whose tags overlap it can pair differently from the exhaustive search behind the
     verdict -- which is why a caller reports that verdict, and this as its explanation.
