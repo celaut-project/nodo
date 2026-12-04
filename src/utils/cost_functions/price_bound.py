@@ -117,12 +117,13 @@ def strict(volatility, period_seconds, *, source: str = "") -> PriceBound:
 
 
 def of_quote(estimated_cost, *, source: str = "") -> Optional[PriceBound]:
-    """The bound that ``estimated_cost`` promises, read strictly, or None when it
-    promises none (``price_bounded`` false)."""
-    if not getattr(estimated_cost, "price_bounded", False):
+    """The bound that ``estimated_cost`` promises (the promise ``price-bound`` in
+    ``EstimatedCost.promises``), read strictly, or None when it promises none."""
+    from src.utils import terms
+    found = terms.read_price_bound(getattr(estimated_cost, "promises", []))
+    if found is None:
         return None
-    return strict(estimated_cost.price_volatility, estimated_cost.volatility_period_seconds,
-                  source=source)
+    return strict(found[0], found[1], source=source)
 
 
 def tick_period_index(bound: PriceBound, i: int, loop_seconds: int) -> int:
@@ -169,14 +170,12 @@ def funding_sum_mu(init_mu: int, loop_seconds: int, bound: Optional[PriceBound],
 
 
 def to_fields(bound: Optional[PriceBound]) -> dict:
-    """The fields of ``EstimatedCost`` for ``bound``: none of them for no bound."""
+    """The fields of ``EstimatedCost`` for ``bound``: the promise ``price-bound`` in
+    ``promises``, and nothing for no bound."""
     if bound is None:
-        return {"price_bounded": False}
-    return {
-        "price_bounded": True,
-        "price_volatility": float(bound.volatility),
-        "volatility_period_seconds": int(bound.period_seconds),
-    }
+        return {}
+    from src.utils import terms
+    return {"promises": [terms.price_bound(bound.volatility, bound.period_seconds)]}
 
 
 def current_bound() -> Optional[PriceBound]:

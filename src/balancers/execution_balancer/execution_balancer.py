@@ -76,7 +76,7 @@ def __pretty_format_peers(peers: dict[str, celaut_pb2.EstimatedCost]) -> str:
             not hasattr(cost_proto, 'max_maintenance_cost') or \
             not hasattr(cost_proto.max_maintenance_cost, 'n') or \
             not hasattr(cost_proto, 'maintenance_seconds_loop') or \
-            not hasattr(cost_proto, 'price_bounded'):
+            not hasattr(cost_proto, "promises"):
             log.LOGGER(f"Estimated cost is missing required fields, skipping. Estimated cost: {cost_proto}")
             return "Invalid EstimatedCost (missing required fields)"
 
@@ -89,12 +89,14 @@ def __pretty_format_peers(peers: dict[str, celaut_pb2.EstimatedCost]) -> str:
             fields.append(f"max_maintenance_cost: {cost_proto.max_maintenance_cost.n}")
         fields += [
             f"maintenance_seconds_loop: {cost_proto.maintenance_seconds_loop}",
-            f"price_bounded: {cost_proto.price_bounded}",
         ]
-        if cost_proto.price_bounded:
+        from src.utils.cost_functions import price_bound
+        bound = price_bound.of_quote(cost_proto)
+        fields.append(f"price_bounded: {bound is not None}")
+        if bound is not None:
             fields += [
-                f"price_volatility: {cost_proto.price_volatility}",
-                f"volatility_period_seconds: {cost_proto.volatility_period_seconds}",
+                f"price_volatility: {bound.volatility}",
+                f"volatility_period_seconds: {bound.period_seconds}",
             ]
         return "\n" + "\n".join(f"    {line}" for line in fields)
     
@@ -154,7 +156,14 @@ def estimate_cost_on_peer(
             ),
             timeout=_shorter(_timeout_for_cost_request(), timeout),
         )
-        cost = estimated_cost_for_local(peer_cost, payment_system=payment_system)  # MUpeer -> MUlocal
+        # The offer of the peer is a Signed EstimatedCost of that peer. An offer that the
+        # peer did not sign is not an offer.
+        from src.utils.cost_functions import signed_offer
+        opened = signed_offer.verify(peer_cost, peer_id)
+        if opened is None:
+            log.LOGGER(f"The offer of {peer_id} is not a Signed EstimatedCost of that peer.")
+            return None
+        cost = estimated_cost_for_local(opened, payment_system=payment_system)  # MUpeer -> MUlocal
         if cost is not None:
             # The quote as the peer sent it, for the check of its maintenance charge (#567).
             peer_quotes.remember(peer_id, cost, peer_cost)

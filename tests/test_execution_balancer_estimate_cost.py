@@ -46,28 +46,50 @@ class EstimateCostOnPeerTests(unittest.TestCase):
         self.addCleanup(self.estimated_cost_for_local.stop)
 
     def test_returns_the_peers_estimate_on_success(self):
+        from cryptography.hazmat.primitives.asymmetric import ed25519
+        from src.identity import signed
         expected = celaut.EstimatedCost()
         expected.cost.n = "42"
+        # The answer of the peer is its offer: a Signed EstimatedCost of the peer.
+        key = ed25519.Ed25519PrivateKey.generate()
+        peer_id = signed.public_bytes(key).hex()
+        answer = signed.wrap_with(expected, key)
 
         with patch.object(balancer_mod, "peer_channel"), patch.object(
             balancer_mod, "get_client_id_on_other_peer", return_value="client-on-peer"
         ), patch.object(
-            balancer_mod.BeeClient, "call_one", return_value=expected
+            balancer_mod.BeeClient, "call_one", return_value=answer
         ):
             result = balancer_mod.estimate_cost_on_peer(
-                peer_id="peer-a",
+                peer_id=peer_id,
                 resources=self.resources,
                 metadata=self.metadata,
                 configuration=self.configuration,
             )
 
-        self.assertIs(result, expected)
+        self.assertEqual(result, expected)
         self.for_peer.assert_called_once_with(
             self.configuration, payment_system=self.payment_system
         )
         self.for_local.assert_called_once_with(
             expected, payment_system=self.payment_system
         )
+
+    def test_an_offer_that_the_peer_did_not_sign_is_not_an_offer(self):
+        from cryptography.hazmat.primitives.asymmetric import ed25519
+        from src.identity import signed
+        other = signed.wrap_with(celaut.EstimatedCost(), ed25519.Ed25519PrivateKey.generate())
+        with patch.object(balancer_mod, "peer_channel"), patch.object(
+            balancer_mod, "get_client_id_on_other_peer", return_value="client-on-peer"
+        ), patch.object(
+            balancer_mod.BeeClient, "call_one", return_value=other
+        ):
+            result = balancer_mod.estimate_cost_on_peer(
+                peer_id="ab" * 32, resources=self.resources, metadata=self.metadata,
+                configuration=self.configuration,
+            )
+        self.assertIsNone(result)
+        self.for_local.assert_not_called()
 
     def test_returns_none_instead_of_raising_when_the_peer_is_unreachable(self):
         with patch.object(balancer_mod, "peer_channel"), patch.object(

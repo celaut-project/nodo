@@ -26,6 +26,7 @@ from __future__ import annotations
 
 from typing import Iterable, Mapping, Optional, Tuple
 
+from src.utils import terms
 from src.utils import quantities
 from protos import celaut_pb2 as celaut, celaut_pb2
 from protos import registry_pb2
@@ -114,9 +115,7 @@ def own_price(
         # The ticks of a delegated instance charge the multipliers of its launch for its
         # whole life (``maintain.settle_child``): a fixed price, the bound with v = 0
         # (#636). The peer's own bound is a cost of this node, not of the client.
-        price_bounded=True,
-        price_volatility=0.0,
-        volatility_period_seconds=0,
+        promises=[terms.price_bound(0, 0)],
     )
 
 

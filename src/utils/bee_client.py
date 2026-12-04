@@ -474,8 +474,11 @@ class BeeClient:
     @staticmethod
     def get_service_estimated_cost(
             channel, message_iterator, timeout: Optional[float] = None
-    ) -> Optional[celaut_pb2.EstimatedCost]:
-        """``message_iterator`` is a ``rpc_input("GetServiceEstimatedCost")``-shaped envelope
+    ) -> Optional[celaut_pb2.Signed]:
+        """The offer of the peer: a ``Signed`` ``EstimatedCost``
+        (``signed_offer.verify`` opens it).
+
+        ``message_iterator`` is a ``rpc_input("GetServiceEstimatedCost")``-shaped envelope
         (``src.utils.utils.service_extended``'s output) -- the same one used to
         quote and to actually launch, so a quote and the launch it precedes are
         always priced off the same declaration.

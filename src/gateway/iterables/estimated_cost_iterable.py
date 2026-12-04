@@ -10,7 +10,7 @@ from src.virtualizers.architecture import UnsupportedArchitectureException, get_
 from src.gateway.iterables.abstract_input_service_iterable import AbstractInputServiceIterable, BreakIteration
 from src.utils.bee_client import BeeClient, Buffer
 from src.utils.cost_functions.architecture_resources import NOT_EXECUTING_REASON, executes_locally
-from src.utils.cost_functions import offer_honor
+from src.utils.cost_functions import offer_honor, signed_offer
 from src.utils.cost_functions.generate_estimated_cost import generate_estimated_cost
 from src.utils.cost_functions.resource_availability import get_resource_availability
 from src.utils import activity_window
@@ -105,13 +105,15 @@ class GetServiceEstimatedCostIterable(AbstractInputServiceIterable):
             if price is None:
                 # No peer offers it either: the client gets the reason of this node.
                 raise local_refusal
-            # The price of this node is signed, and kept until a time (#657). The price
-            # that a peer runs is not: this node holds no promise of that peer.
+            # The answer is a Signed EstimatedCost: the offer of this node. The price of
+            # this node is kept until a time (#657). The price that a peer runs is not:
+            # this node holds no promise of that peer, so its offer keeps no price.
             if price is local_price:
                 price = offer_honor.sign(price)
             else:
-                price = celaut_pb2.EstimatedCost.FromString(price.SerializeToString())
-                price.ClearField("launch_scarcity")
+                price = signed_offer.seal(price, 0)
+            if price is None:
+                raise Exception("This node has no identity key: it cannot sign an offer.")
 
             yield from BeeClient.respond(
                 message_iterator=price,

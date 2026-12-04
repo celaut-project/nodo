@@ -1,29 +1,25 @@
 """The price offer that a node signs and keeps until ``valid_until`` (#657).
 
-``EstimatedCost`` is the offer of a node for a start. With ``valid_until`` and a
-``signature`` it is also a commitment: the node keeps the price of the offer for a start
+``EstimatedCost`` is the offer of a node for a start. In a ``Signed``, with
+``valid_until``, it is also a commitment: the node keeps the price of the offer for a start
 that arrives before that time and carries the offer (``Configuration.offer``). The quote in
 the ``start`` movement of the instance then has the terms of the offer, and a caller, or
 a third party with the offer and the signed statement, checks it with no tolerance.
 
-The price of a node is its load: the offer carries it (``launch_scarcity``, in parts per
+The price of a node is its load: the offer carries it (the promise ``launch-load``, in parts per
 million), and the node prices the instance at that load when it keeps the offer
 (``offer_honor``). A load is quantised to the million (``quantize``) before the figures of
 the offer are computed from it, so the offer and the start read the same price.
 
-No database here, as in ``statement_signature``: a reader of signed evidence checks an
-offer of any node with the offer alone. The signature covers a canonical text of every
-field, never ``SerializeToString()``: protobuf serialization is not canonical.
+No database here: a reader of signed evidence checks an offer of any node with the
+offer alone. The offer travels in a ``Signed`` (``src/identity/signed.py``): the node signs
+the exact bytes of its body. The load is the promise ``launch-load`` and the bound the
+promise ``price-bound`` (``src/utils/terms.py``).
 """
-import hashlib
-import struct
 import time
 from typing import Dict, Mapping, Optional
 
 from protos import celaut_pb2
-from src.identity.node_identity import (
-    get_node_public_key_hex, offer_payload, sign_peer_payload, verify_peer_payload,
-)
 
 #: Parts per million: the resolution of the load in an offer.
 SCARCITY_SCALE = 1_000_000
@@ -43,71 +39,74 @@ def to_scarcity(ppm: Mapping[str, int]) -> Dict[str, float]:
 
 
 def scarcity_of(offer: celaut_pb2.EstimatedCost) -> Dict[str, int]:
-    """The load in ``offer`` in parts per million (the last entry of a key wins)."""
-    return {entry.key: int(entry.value) for entry in offer.launch_scarcity}
+    """The load in ``offer`` in parts per million: its promise ``launch-load``."""
+    from src.utils import terms
+    return terms.read_launch_load(offer.promises)
 
 
-def _hex(text: str) -> str:
-    return text.encode("utf-8").hex()
+def without_load(offer: celaut_pb2.EstimatedCost) -> celaut_pb2.EstimatedCost:
+    """A copy of ``offer`` with no promise ``launch-load``: an offer that does not keep its
+    price makes no promise of its load."""
+    from src.utils import terms
+    copy = celaut_pb2.EstimatedCost()
+    copy.CopyFrom(offer)
+    formal = bytes(terms.descriptor(terms.LAUNCH_LOAD).formal)
+    kept = [p for p in copy.promises if bytes(p.descriptor.formal) != formal]
+    del copy.promises[:]
+    copy.promises.extend(kept)
+    return copy
 
 
-def offer_digest(offer: celaut_pb2.EstimatedCost) -> str:
-    """Blake2b-256 hex of the canonical text of every field but the signature.
+def seal(offer: celaut_pb2.EstimatedCost, valid_until: int) -> Optional[celaut_pb2.Signed]:
+    """``offer``, valid until ``valid_until``, signed by this node (a ``Signed``).
 
-    The parts are in the order of the numbers of the fields in ``celaut.proto``, joined by
-    ``|``: ``hex(cost.n)|hex(init_maintenance_cost.n)|hex(max_maintenance_cost.n)|
-    maintenance_seconds_loop|launch_scarcity|price_bounded|price_volatility|
-    volatility_period_seconds|valid_until|closes_at|on_close``. ``price_bounded`` is 1 or 0.
-    ``price_volatility`` is the 4 bytes of the float, big-endian, in hex. ``on_close`` is
-    the number of the enum. ``launch_scarcity`` is ``key=value`` for each key, sorted by
-    key and joined with ``;``.
+    With ``valid_until`` 0 or not a time, or with no load in the offer, the node keeps no
+    price: the signed offer has ``valid_until`` 0 and no load. None when the node has no
+    identity key.
     """
-    scarcity = ";".join(f"{key}={value}" for key, value in sorted(scarcity_of(offer).items()))
-    text = "|".join((
-        _hex(offer.cost.n), _hex(offer.init_maintenance_cost.n),
-        _hex(offer.max_maintenance_cost.n), str(offer.maintenance_seconds_loop), scarcity,
-        "1" if offer.price_bounded else "0",
-        struct.pack(">f", offer.price_volatility).hex(),
-        str(offer.volatility_period_seconds), str(offer.valid_until), str(offer.closes_at),
-        str(int(offer.on_close)),
-    ))
-    return hashlib.blake2b(text.encode("utf-8"), digest_size=32).hexdigest()
+    from src.identity import signed
+    content = celaut_pb2.EstimatedCost()
+    content.CopyFrom(offer)
+    if int(valid_until) > 0 and scarcity_of(content):
+        content.valid_until = int(valid_until)
+    else:
+        content = without_load(content)
+        content.valid_until = 0
+    return signed.wrap(content)
 
 
-def seal(offer: celaut_pb2.EstimatedCost, valid_until: int) -> bool:
-    """Sign ``offer`` in place with the key of this node, valid until ``valid_until``.
-
-    Returns False, and leaves the offer with no promise (``valid_until`` 0, no load and no
-    signature), when ``valid_until`` is not a time or the node has no identity key. The
-    offer then is the one of a node that makes no promise for the start."""
-    offer.ClearField("signature")
-    public_key = get_node_public_key_hex()
-    if int(valid_until) > 0 and public_key and offer.launch_scarcity:
-        offer.valid_until = int(valid_until)
-        signature = sign_peer_payload(offer_payload(public_key, offer_digest(offer)))
-        if signature:
-            offer.signature = signature
-            return True
-    offer.valid_until = 0
-    offer.ClearField("launch_scarcity")
-    return False
+def content(offer) -> Optional[celaut_pb2.EstimatedCost]:
+    """The ``EstimatedCost`` of a ``Signed`` offer, with no check; an ``EstimatedCost`` as
+    it is. None for anything else."""
+    if isinstance(offer, celaut_pb2.EstimatedCost):
+        return offer
+    if isinstance(offer, celaut_pb2.Signed):
+        from src.identity import signed
+        return signed.content(offer, celaut_pb2.EstimatedCost)
+    return None
 
 
-def verify(offer: celaut_pb2.EstimatedCost, peer_id: str) -> bool:
-    """Whether ``peer_id`` signed exactly this offer."""
-    return bool(offer.signature) and verify_peer_payload(
-        peer_id, offer_payload(peer_id, offer_digest(offer)), offer.signature,
-    )
+def verify(offer: Optional[celaut_pb2.Signed], peer_id: str) -> Optional[celaut_pb2.EstimatedCost]:
+    """The ``EstimatedCost`` of ``offer`` when ``peer_id`` signed it, else None."""
+    from src.identity import signed
+    from src.identity.node_identity import normalize_public_key_hex
+    if offer is None or not isinstance(offer, celaut_pb2.Signed):
+        return None
+    opened = signed.open_signed(offer, celaut_pb2.EstimatedCost)
+    if opened is None or opened.signer_hex != normalize_public_key_hex(peer_id or ""):
+        return None
+    return opened.content
 
 
-def committed_until(offer: Optional[celaut_pb2.EstimatedCost], peer_id: str) -> int:
+def committed_until(offer: Optional[celaut_pb2.Signed], peer_id: str) -> int:
     """The time until which ``peer_id`` keeps the price of ``offer``, or 0.
 
     0 when the offer promises nothing, and also when it names a time with no valid
-    signature: the caller reads that as no promise."""
-    if offer is None or int(offer.valid_until) <= 0 or not verify(offer, peer_id):
+    signature of ``peer_id``: the caller reads that as no promise."""
+    opened = verify(offer, peer_id)
+    if opened is None or int(opened.valid_until) <= 0:
         return 0
-    return int(offer.valid_until)
+    return int(opened.valid_until)
 
 
 def is_current(offer: celaut_pb2.EstimatedCost, now: Optional[float] = None) -> bool:

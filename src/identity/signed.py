@@ -14,12 +14,8 @@ from cryptography.hazmat.primitives.asymmetric import ed25519
 from google.protobuf.descriptor import FieldDescriptor
 
 from protos import celaut_pb2 as celaut
-from src.identity.node_identity import (
-    get_identity_mnemonic,
-    get_node_public_key_hex,
-    normalize_public_key_hex,
-    _cached_keypair,
-)
+from src.identity import node_identity
+from src.identity.node_identity import normalize_public_key_hex
 from src.utils import descriptor_file
 
 ED25519_REL = "signatures/schemes/ed25519.descriptor"
@@ -98,8 +94,9 @@ def body_for(content, signer: bytes,
 def body_of(content, context: Optional[celaut.Descriptor] = None) -> Optional[celaut.Signed.Body]:
     """The ``Signed.Body`` of ``content`` by this node (:func:`body_for`). None if this
     node has no identity key."""
-    hex_key = get_node_public_key_hex()
-    if not hex_key or not get_identity_mnemonic():
+    # Through the module: a test, or a reload of the configuration, changes the key there.
+    hex_key = node_identity.get_node_public_key_hex()
+    if not hex_key or not node_identity.get_identity_mnemonic():
         return None
     return body_for(content, bytes.fromhex(hex_key), context)
 
@@ -121,10 +118,10 @@ def wrap_with(content, private_key: ed25519.Ed25519PrivateKey,
 
 def sign_body(body_bytes: bytes) -> Optional[celaut.Signed]:
     """A ``Signed`` of the exact bytes ``body_bytes``. None if this node has no identity key."""
-    mnemonic = get_identity_mnemonic()
+    mnemonic = node_identity.get_identity_mnemonic()
     if not mnemonic:
         return None
-    signature = _cached_keypair(mnemonic)[1].sign(bytes(body_bytes))
+    signature = node_identity._cached_keypair(mnemonic)[1].sign(bytes(body_bytes))
     return celaut.Signed(body=bytes(body_bytes), signature=signature)
 
 
