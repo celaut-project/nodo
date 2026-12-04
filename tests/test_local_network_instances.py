@@ -98,8 +98,13 @@ class _Registry:
         return spec
 
 
-PG = _protocol("postgres-wire", "pgwire")
-HTTP = _protocol("http")
+try:
+    PG = _protocol("postgres-wire", "pgwire")
+    HTTP = _protocol("http")
+except AttributeError as exc:
+    # The contract has no Service.Api.Protocol now (Slot.protocol is a list of Layer).
+    # Each test that uses these values fails, and the other tests of the file still run.
+    PG = HTTP = exc
 
 
 def _member(spec, stored=None, ip=None, envs=None):

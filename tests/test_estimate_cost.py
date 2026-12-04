@@ -31,11 +31,11 @@ BUILD = 10_000_000  # pricing.BUILD_MU of the config of these tests.
 HASH = bytes(range(32))
 
 
-def _at_init(mem=GIB, disk=GIB) -> celaut.Sysresources:
+def _at_init(mem=GIB, disk=GIB) -> "celaut.Sysresources":
     return celaut.Sysresources(mem_limit=mem, cpu_period=100000, cpu_quota=100000, disk_space=disk)
 
 
-def _workload(count=1, mem=GIB, hash_value=None, resources=True) -> celaut.Service.Workload:
+def _workload(count=1, mem=GIB, hash_value=None, resources=True) -> "celaut.Service.Workload":
     workload = celaut.Service.Workload(count=count)
     if resources:
         workload.dependency.service.container.resources.at_init.CopyFrom(_at_init(mem=mem))

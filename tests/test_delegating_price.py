@@ -41,7 +41,9 @@ def figures(estimated):
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class DelegatingPriceTests(unittest.TestCase):
-    OWN = price(100, 10, 20)
+    @property
+    def OWN(self):
+        return price(100, 10, 20)
 
     def test_with_no_peer_the_price_is_the_own_price(self):
         self.assertEqual(delegating_price(self.OWN, []), self.OWN)

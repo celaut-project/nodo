@@ -78,7 +78,7 @@ def _config(**overrides):
     return patch.object(manager, "get", side_effect=get)
 
 
-def _guest() -> celaut.Sysresources:
+def _guest() -> "celaut.Sysresources":
     return celaut.Sysresources(mem_limit=GIB, cpu_period=100000, cpu_quota=100000, disk_space=GIB)
 
 

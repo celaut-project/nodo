@@ -15,8 +15,7 @@ from google.protobuf import descriptor_pb2, descriptor_pool, message_factory
 from bee_rpc import buffer_pb2
 from protos import celaut_pb2, pack_pb2
 
-KV_TYPES = (celaut_pb2.BytesKeyValue, celaut_pb2.AmountKeyValue,
-            celaut_pb2.DataFormatKeyValue, celaut_pb2.Uint64KeyValue)
+KV_TYPE_NAMES = ("BytesKeyValue", "AmountKeyValue", "DataFormatKeyValue", "Uint64KeyValue")
 
 
 def build():
@@ -28,7 +27,7 @@ def build():
     pool.Add(buf)
 
     kv = {}
-    for cls in KV_TYPES:
+    for cls in (getattr(celaut_pb2, name) for name in KV_TYPE_NAMES):
         value = cls.DESCRIPTOR.fields_by_name["value"]
         kv["." + cls.DESCRIPTOR.full_name] = (
             value.type, "." + value.message_type.full_name if value.message_type else None)

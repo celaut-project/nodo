@@ -24,12 +24,19 @@ from protos import celaut_pb2 as celaut, pack_pb2  # noqa: E402
 from src.utils import keyvalue  # noqa: E402
 from tests import legacy_map_schema  # noqa: E402
 
-POOL, LEGACY_MAPS = legacy_map_schema.build()
+_LEGACY = []
+
+
+def _legacy():
+    """``(pool, maps)`` of :func:`legacy_map_schema.build`, built at the first use."""
+    if not _LEGACY:
+        _LEGACY.append(legacy_map_schema.build())
+    return _LEGACY[0]
 
 
 def legacy(full_name):
     """The pre-change (map) message class for a current ``celaut.*`` / ``pack.*`` name."""
-    return legacy_map_schema.message_class(POOL, "legacy_" + full_name)
+    return legacy_map_schema.message_class(_legacy()[0], "legacy_" + full_name)
 
 
 # Sysresources.benchmark (formerly min_benchmark = 6) now lives at field 99: the goldens
@@ -150,7 +157,7 @@ class SchemaTests(unittest.TestCase):
         # The reconstruction restored a map for each *KeyValue field, so that list is
         # the inventory of what was converted -- with the numbers the maps had.
         self.assertEqual(
-            sorted(LEGACY_MAPS),
+            sorted(_legacy()[1]),
             sorted([
                 ("legacy_celaut", "Contract", "xattrs", 3),
                 ("legacy_celaut", "Service.Api.Slot", "mu_per_call", 4),
