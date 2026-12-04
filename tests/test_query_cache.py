@@ -549,17 +549,22 @@ class AskingSideTests(unittest.TestCase):
         self.assertEqual(ask.call_count, 2)
 
     def test_a_peers_quote_is_asked_once_per_question(self):
+        from cryptography.hazmat.primitives.asymmetric import ed25519
+        from src.identity import signed
         asked = []
+        # The answer of the peer is its offer: a Signed EstimatedCost of the peer.
+        key = ed25519.Ed25519PrivateKey.generate()
+        peer_id = signed.public_bytes(key).hex()
 
         def _cost(channel, message_iterator, timeout=None):
             asked.append(1)
             quote = celaut.EstimatedCost()
             quote.cost.n = "7"
-            return quote
+            return signed.wrap_with(quote, key)
 
         def estimate():
             return balancer_mod.estimate_cost_on_peer(
-                peer_id="peer-a",
+                peer_id=peer_id,
                 resources=registry_pb2.Resources(),
                 metadata=registry_pb2.Metadata(),
                 configuration=celaut.Configuration(),
