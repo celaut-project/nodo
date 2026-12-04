@@ -204,7 +204,7 @@ class VirtualizerTests(unittest.TestCase):
                 service=_service(["maps.google.com"], ["dns:local"]), father_id="father-1"
             )
 
-        self.assertEqual([list(r.tags) for r in resolution], [["dns:local"]])
+        self.assertEqual([network_fixtures.names(r.network) for r in resolution], [["dns:local"]])
         resolve.assert_called_once()
 
 

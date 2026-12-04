@@ -12,7 +12,7 @@ have the same bytes, after the settings of the network.
 The node gives one **name** to a domain for its configuration, its policy lists and its
 logs (``name_of``): ``*`` for all the addresses, the host for a host name,
 ``pow:<chain>`` for a proof-of-work network, and for a domain of celaut instances the
-value of its key ``name`` (the text of the value if it has other keys). The name is local
+value of its key ``name`` (the text of the value if it has no key ``name``). The name is local
 to this node: it is never sent, and two domains are compared by their bytes, not by it
 (``same_domain``).
 
@@ -142,8 +142,8 @@ def name_of(network) -> Optional[str]:
         chain = chain_of_rules(pairs.get("pow.rules", ""))
         return f"{POW_NAME_PREFIX}{chain}" if chain else None
     if kind == CELAUT_INSTANCES:
-        if set(pairs) == {"name"}:
-            return pairs["name"] or None
+        if pairs.get("name"):
+            return pairs["name"]
         return bytes(network.domain.value).decode("utf-8", "replace") or None
     return None
 

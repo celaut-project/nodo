@@ -5,6 +5,7 @@ so what it wrote is still there; and a service that keeps crashing is retried wi
 growing wait that stops growing at a cap, never with a limit on the attempts.
 """
 
+from tests import network_fixtures
 import sqlite3
 import tempfile
 import unittest
@@ -31,7 +32,7 @@ except Exception as import_exc:  # pragma: no cover - environment-dependent
 
 
 def _resolution():
-    entry = celaut.ConfigurationFile.NetworkResolution(tags=["*"])
+    entry = celaut.ConfigurationFile.NetworkResolution(network=network_fixtures.network("*"))
     return [entry]
 
 

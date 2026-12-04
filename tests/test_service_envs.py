@@ -1,4 +1,5 @@
 """The env vars a service asks for, and how ``nodo execute`` fills in the missing ones."""
+from tests import network_fixtures
 import io
 import unittest
 from contextlib import redirect_stdout
@@ -24,7 +25,7 @@ def _service(declared=(), networks=()):
             celaut.Descriptor(tags=tags, prose=prose),
         )
     for tags, formal in networks:
-        service.network.add(tags=tags, formal=formal)
+        service.network.append(network_fixtures.network(tags=tags, formal=formal or b""))
     return service
 
 

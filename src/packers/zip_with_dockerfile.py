@@ -1222,7 +1222,10 @@ class ZipContainerPacker:
                         str(tag), formal, first_block=network_domain.first_block_of(str(tag))))
                 except ValueError as e:
                     raise ValueError(f"service.json network[{index}] (tag {tag!r}): {e}") from None
-                network.protocol.extend(transport_stack.layers_of_stack(stack))
+                # The tree starts at the transport, as the tree of a slot does.
+                if stack:
+                    network.protocol.extend(transport_stack.layers_of_stack(
+                        [transport_stack.transport_descriptor("tcp"), *stack]))
                 keys = network_domain.template_keys_of_value(network.domain.value)
                 if keys:
                     network.policies.append(network_domain.template_setting(keys))

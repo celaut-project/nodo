@@ -44,11 +44,10 @@ BLOCK = "b0244dfc267baca974a4caee06120321562784303a8a688976ae56170e4d175b"
 
 
 def _network(tags, formal=None):
-    network = celaut.Service.Network()
-    network.tags.extend(tags)
-    if formal is not None:
-        network.formal = component_formal(formal) if isinstance(formal, dict) else formal
-    return network
+    """The network that the packer writes for one tag and its formal."""
+    if isinstance(formal, dict):
+        formal = component_formal(formal)
+    return network_fixtures.network(tags=tags, formal=formal or b"")
 
 
 @unittest.skipIf(IMPORT_ERROR, f"Missing runtime dependencies: {IMPORT_ERROR}")
@@ -108,12 +107,11 @@ class RequestFitsDeclarationTests(unittest.TestCase):
         requested = _network(["pow:ergo"], {"pow.chain": "ergo", "pow.block_id": BLOCK})
         self.assertIsNone(self._fits(declared, requested))
 
-    def test_tag_order_does_not_matter(self):
-        declared = _network(["pow:ergo", "ergo"])
-        requested = _network(["ergo", "pow:ergo"])
+    def test_key_order_does_not_matter(self):
+        """One domain has one tag now; the order of the keys of its value does not matter."""
+        declared = _network(["pow:ergo"], b"pow.block_id=${B}\npow.min_cumulative_difficulty=1")
+        requested = _network(["pow:ergo"], b"pow.min_cumulative_difficulty=1\npow.block_id=${B}")
         self.assertIsNone(self._fits(declared, requested))
-
-    # ---------------------------------------------------------------- refused
 
     def test_dropping_a_fixed_key_is_refused(self):
         """The refusal that matters most, because dropping looks harmless.
@@ -160,25 +158,27 @@ class RequestFitsDeclarationTests(unittest.TestCase):
         self.assertIsNotNone(self._fits(declared, requested))
 
     def test_a_different_tag_is_a_different_domain_not_a_narrowing(self):
+        """Another chain changes pow.rules, an identity key that the declaration fixed."""
         declared = _network(["pow:ergo"], {"pow.chain": "ergo"})
-        requested = _network(["pow:bitcoin"], {"pow.chain": "ergo"})
+        requested = _network(["pow:bitcoin"], {"pow.chain": "bitcoin"})
         reason = self._fits(declared, requested)
         self.assertIsNotNone(reason)
-        self.assertIn("pow:bitcoin", reason)
+        self.assertRegex(reason, r"pow\.(rules|first_block)")
 
     def test_adding_a_tag_is_refused_even_though_adding_a_key_is_not(self):
-        # A key narrows; a tag names another destination the policy never vetted.
+        # A key narrows; a domain of another kind names a destination the policy never
+        # vetted. One network has one domain, so the other tag is another network.
         declared = _network(["pow:ergo"])
-        requested = _network(["pow:ergo", "maps.google.com"])
+        requested = _network(["maps.google.com"])
         self.assertIsNotNone(self._fits(declared, requested))
 
     def test_a_request_whose_formal_cannot_be_read_is_refused_not_ignored(self):
         declared = _network(["x"], {"k": "v"})
         # No `=` anywhere, so `parse_component_formal` cannot read a pair out of it.
-        requested = _network(["x"], b"not a pair")
+        requested = _network(["x"])
+        requested.domain.value = b"not a pair"
         with self.assertRaises(nets.NetworkRequestRejected):
             self._fits(declared, requested)
-
 
 @unittest.skipIf(IMPORT_ERROR, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class CheckNetworkRequestTests(unittest.TestCase):
@@ -234,14 +234,14 @@ class CallerIdentificationTests(unittest.TestCase):
 
     def test_an_identified_caller_yields_its_declared_networks(self):
         spec = celaut.Service()
-        spec.network.add().tags.append("pow:ergo")
+        spec.network.append(network_fixtures.network("pow:ergo"))
         with patch.object(
             nets.sc, "get_local_instance_id_by_uri", return_value="container-1"
         ), patch.object(
             nets.sc, "get_service_id_by_container_id", return_value="svc-1"
         ), patch.object(nets, "load_service_from_disk", return_value=spec):
             declared = nets.declared_networks_of_caller("10.0.0.9")
-        self.assertEqual([list(n.tags) for n in declared], [["pow:ergo"]])
+        self.assertEqual([network_fixtures.names(n) for n in declared], [["pow:ergo"]])
 
 
 @unittest.skipIf(IMPORT_ERROR, f"Missing runtime dependencies: {IMPORT_ERROR}")
@@ -282,7 +282,7 @@ class ResolveNetworkForPeerTests(unittest.TestCase):
         # answered -- opened for the same VM the caller was identified as.
         grant.assert_called_once()
         self.assertEqual(grant.call_args.kwargs["vmachine_id"], "container-1")
-        self.assertEqual(list(grant.call_args.kwargs["resolution"].tags), ["pow:ergo"])
+        self.assertEqual(network_fixtures.names(grant.call_args.kwargs["resolution"].network), ["pow:ergo"])
 
     def test_an_unidentified_caller_is_never_granted(self):
         """No VM here to open anything on for a peer-to-peer caller (#404)."""
@@ -419,7 +419,7 @@ class GrantResolvedNetworkTests(unittest.TestCase):
         return instance
 
     def test_a_wildcard_tag_allows_all_egress_instead_of_per_peer_rules(self):
-        resolution = celaut.ConfigurationFile.NetworkResolution(tags=["*"])
+        resolution = celaut.ConfigurationFile.NetworkResolution(network=network_fixtures.network("*"))
         resolution.peer_instances.append(self._instance())
         with patch.object(
             nets, "allow_all_egress", return_value=True
@@ -431,7 +431,7 @@ class GrantResolvedNetworkTests(unittest.TestCase):
         allow_one.assert_not_called()
 
     def test_every_peer_instance_gets_its_own_rule(self):
-        resolution = celaut.ConfigurationFile.NetworkResolution(tags=["pow:ergo"])
+        resolution = celaut.ConfigurationFile.NetworkResolution(network=network_fixtures.network("pow:ergo"))
         resolution.peer_instances.append(self._instance())
         resolution.peer_instances.append(self._instance())
         with patch.object(
@@ -443,7 +443,7 @@ class GrantResolvedNetworkTests(unittest.TestCase):
             self.assertEqual(call.kwargs["vmachine_id"], "vm-1")
 
     def test_a_failed_rule_is_logged_not_raised(self):
-        resolution = celaut.ConfigurationFile.NetworkResolution(tags=["pow:ergo"])
+        resolution = celaut.ConfigurationFile.NetworkResolution(network=network_fixtures.network("pow:ergo"))
         resolution.peer_instances.append(self._instance())
         with patch.object(
             nets, "allow_connection_to_instance", return_value=False

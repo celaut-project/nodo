@@ -36,7 +36,9 @@ def network(tag: str = "", formal: bytes = b"", protocol_stack: Iterable = (),
         first_block = network_domain.first_block_of(tag)
     result = celaut.Service.Network(
         domain=network_domain.from_service_json(tag, formal, first_block=first_block))
-    result.protocol.extend(layers_of_stack([_descriptor(p) for p in protocol_stack]))
+    stack_ = [_descriptor(p) for p in protocol_stack]
+    if stack_:
+        result.protocol.extend(layers_of_stack([transport_descriptor("tcp"), *stack_]))
     keys = network_domain.template_keys_of_value(result.domain.value)
     if keys:
         result.policies.append(network_domain.template_setting(keys))

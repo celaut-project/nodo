@@ -69,6 +69,9 @@ except Exception as exc:  # pragma: no cover - environment-dependent
 
 
 def _net(*tags):
+    """One network for one tag; with no tag, a network with no domain."""
+    if not tags:
+        return celaut.Service.Network()
     return network_fixtures.network(tags=list(tags))
 
 
@@ -124,7 +127,7 @@ class MatchNetworksTest(unittest.TestCase):
     def test_returns_a_bool_not_the_intersection(self):
         # It used to return `set(a.tags) & set(b.tags)`, which only worked through
         # truthiness and leaked the tag set to every caller.
-        self.assertIs(nw.match_networks(_net("a", "b"), _net("b", "c")), True)
+        self.assertIs(nw.match_networks(_net("b"), _net("b")), True)
         self.assertIs(nw.match_networks(_net("a"), _net("b")), False)
 
     def test_no_tags_never_matches(self):
@@ -148,7 +151,7 @@ class AncestorWalkTestBase(unittest.TestCase):
 
     @staticmethod
     def _tags(networks):
-        return [list(n.tags) for n in networks]
+        return [network_fixtures.names(n) for n in networks]
 
 
 @unittest.skipIf(IMPORT_ERROR, f"imports unavailable: {IMPORT_ERROR}")
@@ -163,15 +166,16 @@ class FilterNetworksWithAncestorsTest(AncestorWalkTestBase):
         )
         self.assertEqual(self._tags(out), [["a"], ["b"]])
 
-    def test_a_network_matches_on_any_shared_tag(self):
+    def test_a_network_matches_one_network_of_the_father(self):
+        """One network has one domain: the father grants it if one of its networks matches."""
         self._install(
             chain={"father": ("svc-father", "")},
-            specs={"svc-father": _spec(["x", "shared"])},
+            specs={"svc-father": _spec(["x"], ["shared"])},
         )
         out = nw.filter_networks_with_ancestors(
-            networks=[_net("unrelated", "shared")], father_id="father"
+            networks=[_net("unrelated"), _net("shared")], father_id="father"
         )
-        self.assertEqual(self._tags(out), [["unrelated", "shared"]])
+        self.assertEqual(self._tags(out), [["shared"]])
 
     def test_the_whole_chain_is_anded(self):
         self._install(

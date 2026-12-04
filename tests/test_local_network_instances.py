@@ -49,7 +49,7 @@ def _spec(networks=(), slots=()):
     for network in networks:
         spec.network.add().CopyFrom(network)
     for port, stack in slots:
-        spec.api.slot.add(port=port, protocol_stack=list(stack))
+        spec.api.slot.append(network_fixtures.slot(port, protocol_stack=list(stack)))
     return spec
 
 
@@ -269,20 +269,19 @@ class LocalNetworkInstancesTests(unittest.TestCase):
         self.assertEqual([i for i, _ in members], ["pg-1"])
         self.assertTrue(logger.called)
 
-    def test_membership_is_judged_by_match_networks(self):
-        """A shared tag is enough; a differing formal on both sides is not."""
-        declared = network_fixtures.network(tags=["postgres", "pg"], formal=b"a=1")
+    def test_membership_is_judged_by_equal_domains(self):
+        """Equal formals and values are the same domain; another value is not."""
+        declared = network_fixtures.network(tags=["pg"], formal=b"a=1")
         registry = _Registry({
             "pg-1": _member(
                 _spec(networks=[declared], slots=[(5432, [PG])]),
                 stored=_stored((5432, [("10.0.0.5", 31000)])),
             ),
         })
-        by_tag = network_fixtures.network(tags=["pg"], protocol_stack=[PG])
-        self.assertEqual(len(self._members(registry, by_tag)), 1)
+        same = network_fixtures.network(tags=["pg"], protocol_stack=[PG], formal=b"a=1")
+        self.assertEqual(len(self._members(registry, same)), 1)
         other_formal = network_fixtures.network(tags=["pg"], protocol_stack=[PG], formal=b"a=2")
         self.assertEqual(self._members(registry, other_formal), [])
-
 
 @unittest.skipIf(IMPORT_ERROR, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class ResolveNetworkWithLocalMembersTests(unittest.TestCase):

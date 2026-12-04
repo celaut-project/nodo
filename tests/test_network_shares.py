@@ -4,6 +4,7 @@ Two instances with no common parent share a directory when both declare the same
 network and the same share. The network replaces the parent instance in the id,
 the share has no owner, and a member runs on the node that already holds it.
 """
+from tests import network_fixtures
 import importlib.util
 import tempfile
 import unittest
@@ -46,10 +47,8 @@ def _service(branches, networks=()):
         fs.branch.append(b)
     s.container.filesystem = fs.SerializeToString()
     for tags, formal in networks:
-        n = s.network.add()
-        n.tags.extend(tags)
-        if formal:
-            n.formal = formal
+        for tag in tags:
+            s.network.append(network_fixtures.network(tag, formal=formal or b""))
     return s
 
 
