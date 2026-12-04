@@ -18,6 +18,8 @@ from tests.config_bootstrap import load_example_config
 load_example_config()
 
 from protos import celaut_pb2 as celaut  # noqa: E402
+
+from tests import network_fixtures
 from src.utils import quantities
 from protos import registry_pb2
 from src.gateway.launcher.local_execution import local_execution as local_execute
@@ -134,7 +136,7 @@ class TheLaunchOnThisNodeTests(unittest.TestCase):
             config.initial_mu.n = str(initial_mu)
         resources = registry_pb2.Resources(at_init=_guest())
         service = celaut.Service(api=celaut.Service.Api(slot=[
-            celaut.Service.Api.Slot(port=5000, transport=celaut.Service.Api.Protocol(tags=["tcp"]))
+            network_fixtures.slot(port=5000, transport="tcp")
         ]))
         add = MagicMock(return_value=True)
         refunded = []

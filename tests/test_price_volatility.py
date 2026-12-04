@@ -22,6 +22,8 @@ from tests.config_bootstrap import load_example_config
 load_example_config()
 
 from protos import celaut_pb2 as celaut  # noqa: E402
+
+from tests import network_fixtures
 from protos import registry_pb2
 from src.database.migrate import create_tables
 from src.database.sql_connection import SQLConnection
@@ -329,7 +331,7 @@ class TheWiringTests(unittest.TestCase):
 
         resources = registry_pb2.Resources(at_init=_guest())
         service = celaut.Service(api=celaut.Service.Api(slot=[
-            celaut.Service.Api.Slot(port=5000, transport=celaut.Service.Api.Protocol(tags=["tcp"]))
+            network_fixtures.slot(port=5000, transport="tcp")
         ]))
         add = MagicMock(return_value=True)
         with _config(**values), \

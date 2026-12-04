@@ -4,6 +4,7 @@ from unittest.mock import patch
 IMPORT_ERROR = None
 try:
     from protos import celaut_pb2 as celaut
+    from tests import network_fixtures
     from src.manager import manager
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
@@ -17,10 +18,7 @@ class ManagerTransportCleanupTests(unittest.TestCase):
         instance = celaut.Instance(
             api=celaut.Service.Api(
                 slot=[
-                    celaut.Service.Api.Slot(
-                        port=8080,
-                        transport=celaut.Service.Api.Protocol(tags=["udp"]),
-                    )
+                    network_fixtures.slot(port=8080, transport="udp")
                 ]
             ),
             uri_slot=[
