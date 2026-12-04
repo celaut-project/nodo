@@ -373,7 +373,7 @@ class BeeClient:
         )
 
     @staticmethod
-    def get_metrics(channel, token: str, timeout: Optional[float] = None) -> celaut_pb2.Metrics:
+    def get_metrics(channel, token: str, timeout: Optional[float] = None) -> celaut_pb2.InstanceState:
         return BeeClient.call_one(
             method=celaut_pb2_grpc.GatewayStub(channel).GetMetrics,
             input=celaut_pb2.TokenMessage(token=token),
@@ -383,8 +383,8 @@ class BeeClient:
         )
 
     @staticmethod
-    def get_client_metrics(channel, client_id: str, timeout: Optional[float] = None) -> celaut_pb2.Metrics:
-        """``Client -> Metrics``: the balance of the client on the node at ``channel``."""
+    def get_client_metrics(channel, client_id: str, timeout: Optional[float] = None) -> celaut_pb2.Amount:
+        """``Client -> Amount``: the balance of the client on the node at ``channel``."""
         return BeeClient.call_one(
             method=celaut_pb2_grpc.GatewayStub(channel).GetClientMetrics,
             input=celaut_pb2.Client(client_id=client_id),

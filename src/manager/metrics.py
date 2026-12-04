@@ -18,7 +18,7 @@ sc = SQLConnection()
 
 MANAGER_ITERATION_TIME = env_manager.get("MANAGER_ITERATION_TIME")
 
-def __get_metrics_client(client_id: str) -> celaut_pb2.Metrics:
+def __get_metrics_client(client_id: str) -> celaut_pb2.Amount:
     """
     Retrieve metrics for a specific client from cached data.
 
@@ -27,16 +27,15 @@ def __get_metrics_client(client_id: str) -> celaut_pb2.Metrics:
     :param client_id: The ID of the client for which to retrieve metrics.
     :type client_id: str
     :return: A protobuf object containing the metrics for the specified client.
-    :rtype: celaut_pb2.Metrics
+    :rtype: celaut_pb2.InstanceState
     :raises KeyError: If the provided client ID does not exist in the cached data.
     """
     client_balance, _, _ = sc.get_client_balance(client_id=client_id)
-    return celaut_pb2.Metrics(
-        balance=to_amount(client_balance),
-    )
+    # The answer of GetClientMetrics is the Amount of the balance.
+    return to_amount(client_balance)
 
 
-def __get_metrics_internal(id: str) -> celaut_pb2.Metrics:
+def __get_metrics_internal(id: str) -> celaut_pb2.InstanceState:
     """
     Retrieve internal metrics from DB
 
@@ -45,21 +44,23 @@ def __get_metrics_internal(id: str) -> celaut_pb2.Metrics:
     :param id: The id used to identify the source of internal metrics.
     :type token: str
     :return: A protobuf object containing the internal metrics retrieved.
-    :rtype: celaut_pb2.Metrics
+    :rtype: celaut_pb2.InstanceState
     :raises KeyError: If the provided token does not exist in the cached data.
     """
-    return celaut_pb2.Metrics(
+    # InstanceState.hibernated is true when the instance has no process. The contract
+    # has no separate field for an instance that the node suspended for lack of
+    # balance, so a suspended instance is also reported as hibernated: its father
+    # stops charging while it is (F1 of the review of #595). A question for the
+    # contract: a hibernated instance pays for its disk (#603), a suspended one does
+    # not, and the answer does not tell the two apart.
+    return celaut_pb2.InstanceState(
         balance=to_amount(sc.get_instance_balance(id=id)),
-        # Its father, when it delegated it here, stops charging while it is (F1 of the
-        # review of #595): nothing runs, and this node charges it nothing either. Not
-        # for a hibernated one (#603): it is charged for its disk, so its father keeps
-        # charging it, and no suspension grace ends it.
-        suspended=sc.is_local_instance_suspended(id=id)
-                  and not sc.is_local_instance_hibernated(id=id),
+        hibernated=bool(sc.is_local_instance_suspended(id=id)
+                        or sc.is_local_instance_hibernated(id=id)),
     )
 
 
-def __get_metrics_external(peer_id: str, token: str) -> celaut_pb2.Metrics:
+def __get_metrics_external(peer_id: str, token: str) -> celaut_pb2.InstanceState:
     """
     Retrieve external metrics using gRPC communication.
 
@@ -70,7 +71,7 @@ def __get_metrics_external(peer_id: str, token: str) -> celaut_pb2.Metrics:
     :param token: The token used to authenticate the request and retrieve the metrics.
     :type token: str
     :return: A protobuf object containing the external metrics retrieved.
-    :rtype: celaut_pb2.Metrics
+    :rtype: celaut_pb2.InstanceState
     """
     # With a limit: the maintenance tick asks for it, and a peer that does not answer
     # must not stop the tick (#570).
@@ -97,7 +98,7 @@ def _in_local_mu(peer_id: str, peer_balance_mu: int) -> int:
     return local
 
 
-def instance_metrics_on_peer(peer_id: str, token: str) -> celaut_pb2.Metrics:
+def instance_metrics_on_peer(peer_id: str, token: str) -> celaut_pb2.InstanceState:
     """The ``Metrics`` of a delegated instance as the peer keeps them: its balance, in the
     *peer's* MU, and whether the peer has it suspended. Raises as `instance_balance_on_peer`."""
     return __get_metrics_external(peer_id=peer_id, token=token)
@@ -205,7 +206,7 @@ def _fetch_balance_on_peer(peer_id: str, raise_on_error: bool = False) -> int:
             raise
         return 0
 
-    balance = from_amount(metrics.balance)
+    balance = from_amount(metrics)
 
     # Stored verbatim, in the peer's MU: it is the peer's own accounting, and
     # a cached row converted at write time would go stale the moment either
@@ -215,14 +216,14 @@ def _fetch_balance_on_peer(peer_id: str, raise_on_error: bool = False) -> int:
 
 
 
-def get_client_metrics(client_id: str) -> celaut_pb2.Metrics:
+def get_client_metrics(client_id: str) -> celaut_pb2.Amount:
     """The metrics of a client: its balance. ``GetClientMetrics`` calls this after
     ``require_caller`` has identified the client; an instance token is never read here
     (issue #597)."""
     return __get_metrics_client(client_id=client_id)
 
 
-def get_metrics(token: str) -> celaut_pb2.Metrics:
+def get_metrics(token: str) -> celaut_pb2.InstanceState:
     """
     Retrieve metrics based on the provided instance token.
 
@@ -233,7 +234,7 @@ def get_metrics(token: str) -> celaut_pb2.Metrics:
     :param token: The instance token used to identify the source of metrics.
     :type token: str
     :return: A protobuf object containing the metrics retrieved.
-    :rtype: celaut_pb2.Metrics
+    :rtype: celaut_pb2.InstanceState
     :raises Exception: If the token is not the one of an instance.
     """
     if sc.internal_instance_exists(id=token):
@@ -256,8 +257,8 @@ def get_metrics(token: str) -> celaut_pb2.Metrics:
         # deposit there, in the peer's MU. Answering with the peer's figure would
         # report the balance of an account that is not the client's, on a scale that
         # is not his either.
-        return celaut_pb2.Metrics(
+        return celaut_pb2.InstanceState(
             balance=to_amount(sc.get_delegated_balance(token=token)),
             # Suspended on the peer that runs it, which is what this node reports on.
-            suspended=sc.is_delegated_suspended(token=token),
+            hibernated=bool(sc.is_delegated_suspended(token=token)),
         )

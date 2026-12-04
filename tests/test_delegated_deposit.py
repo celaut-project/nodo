@@ -491,7 +491,7 @@ class ReadChildTests(unittest.TestCase):
                 patch.object(maintain, "_peer_rates", return_value={}), \
                 patch.object(maintain, "instance_metrics_on_peer",
                              side_effect=RuntimeError("gone") if balance is None else None,
-                             return_value=celaut.Metrics(balance=to_amount(balance or 0))), \
+                             return_value=celaut.InstanceState(balance=to_amount(balance or 0))), \
                 patch.object(statement_check, "settle_failed_reads"), \
                 patch.object(statement_check, "penalise_once") as penalise, \
                 patch.object(statement_check, "penalise_no_statement") as self.penalise_none:

@@ -1335,7 +1335,7 @@ def _read_child(row: dict, debug_mode: bool = False, force_statement: bool = Fal
     else:
         try:
             metrics = instance_metrics_on_peer(peer_id=peer_id, token=token)
-            balance_now, suspended = from_amount(metrics.balance), bool(metrics.suspended)
+            balance_now, suspended = from_amount(metrics.balance), bool(metrics.hibernated)
         except Exception as metrics_error:
             # Neither answer: the peer is down, or it does not know the instance. The
             # caller tells the two apart.
@@ -1358,7 +1358,7 @@ def _read_child(row: dict, debug_mode: bool = False, force_statement: bool = Fal
         # A tick that read the statement reads the flag too: a child whose statement is
         # read at every tick would never be seen suspended otherwise.
         try:
-            suspended = bool(instance_metrics_on_peer(peer_id=peer_id, token=token).suspended)
+            suspended = bool(instance_metrics_on_peer(peer_id=peer_id, token=token).hibernated)
         except Exception as e:
             if debug_mode:
                 log.LOGGER(f"Could not read whether {row.get('id')} is suspended on {peer_id}: {e}")

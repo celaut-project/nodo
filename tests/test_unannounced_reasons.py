@@ -172,7 +172,9 @@ class ReadingAHibernatedChildTests(unittest.TestCase):
         succeeds and the delegating node never reaches the `PEER_STOPPED` branch."""
         row = {"token": "tok", "id": "alias", "peer_id": "peer-a",
                "peer_balance_mu": 1000, "launched_ts": 1}
-        metrics = mock.Mock(balance=mock.Mock(n="900"), suspended=False)
+        # The answer is an InstanceState. The contract has no field for a suspension
+        # apart from hibernated (no process); a question is open for the maintainer.
+        metrics = mock.Mock(balance=mock.Mock(n="900"), hibernated=False)
         with mock.patch.object(maintain, "instance_metrics_on_peer", return_value=metrics), \
                 mock.patch.object(maintain.sc, "child_statement_due", return_value=False):
             charge, state = maintain._read_child(dict(row, peer_statement_seq=1,
