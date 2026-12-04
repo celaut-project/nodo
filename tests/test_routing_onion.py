@@ -265,7 +265,7 @@ class AnnouncementTests(unittest.TestCase):
         with override(routing__HIDDEN=False):
             peer = gateway_utils._unsigned_peer(uris, quiet=True)
         self.assertEqual(
-            [(u.ip, list(u.transport.tags)) for u in peer.uri],
+            [(u.ip, list(u.protocol[0].protocol.tags)) for u in peer.uri],
             [(LAN_IP, ["tcp"]), (self.host, ["tor-onion-v3"])],
         )
 

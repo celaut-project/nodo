@@ -14,6 +14,7 @@ against those stubs for the whole test session. The node logger is among the
 stubs because importing it creates ``STORAGE`` on disk, which a test host is not
 entitled to do.
 """
+from tests import network_fixtures
 import importlib.util
 import sys
 import tempfile
@@ -123,7 +124,7 @@ class LoadServiceFromDiskTest(unittest.TestCase):
 
     def test_a_stored_spec_is_returned(self):
         service = celaut.Service()
-        service.network.append(celaut.Service.Network(tags=["example.com"]))
+        service.network.append(network_fixtures.network(tags=["example.com"]))
         self._store("abcd", service)
 
         loaded = u.load_service_from_disk(service_hash="abcd")

@@ -195,7 +195,7 @@ def _peer():
     peer = celaut_pb2.Peer(public_key="ab" * 32, ts=1798329600, signature="ignored")
     peer.signature_scheme.components.add(tags=["ed25519"], prose="Ed25519", formal=b"\x03")
     uri = peer.uri.add(ip="1.2.3.4", port=8080, facts=[uri_facts.expiry_fact(1800000000)])
-    uri.transport.tags.append("tcp")
+    uri.protocol[0].protocol.tags.append("tcp")
     uri.protocol_stack.add(tags=["tls"], prose="TLS", formal=b"\x01")
     from src.utils import keyvalue
     keyvalue.set_value(peer.rates, "build_mu", celaut_pb2.Amount(n="10"))

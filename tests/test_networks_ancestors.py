@@ -12,6 +12,7 @@ The module is loaded from its file rather than imported by name: importing
 have. The stubs that make that load possible are removed from ``sys.modules``
 immediately afterwards, so no other test module ever sees them.
 """
+from tests import network_fixtures
 import importlib.util
 import sys
 import types
@@ -68,7 +69,7 @@ except Exception as exc:  # pragma: no cover - environment-dependent
 
 
 def _net(*tags):
-    return celaut.Service.Network(tags=list(tags))
+    return network_fixtures.network(tags=list(tags))
 
 
 def _spec(*tag_groups):

@@ -668,7 +668,7 @@ def execute(
                 if not protocol:
                     log.LOGGER(
                         f"[CH][{vmachine_id}] skipping DNAT for internal_port={internal_port}: "
-                        "no host-supported transports in slot.transport.tags"
+                        "no host-supported transport at the roots of slot.protocol"
                     )
                     continue
 

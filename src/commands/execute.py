@@ -286,13 +286,13 @@ def print_endpoints(response) -> None:
     """Print the HTTP endpoints (if any) a `ServiceInstance` response exposes."""
     endpoints: list[str] = []
     for slot in response.instance.api.slot:
+        from src.identity.transport_stack import layer_protocols
         protocol_tags = {
             tag.lower()
-            for protocol in slot.protocol_stack
+            for protocol in layer_protocols(slot.protocol)
             for tag in protocol.tags
         }
-        transport_tags = {tag.lower() for tag in slot.transport.tags}
-        if "http" in protocol_tags or "http" in transport_tags:
+        if "http" in protocol_tags:
             for _exp in response.instance.uri_slot:
                 if _exp.internal_port == slot.port:
                     for _uri in _exp.uri:

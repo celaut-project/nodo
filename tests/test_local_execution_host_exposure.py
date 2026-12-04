@@ -6,6 +6,7 @@ that address is what gets advertised -- resolved from explicit config only, and 
 loopback: when nothing usable resolves the instance still runs, internally, and the
 reason is logged instead of `127.0.0.1` being handed out as if it worked.
 """
+from tests import network_fixtures
 import contextlib
 import io
 import unittest
@@ -108,7 +109,7 @@ class LocalExecutionHostExposureTests(unittest.TestCase):
         service = celaut.Service(
             api=celaut.Service.Api(
                 slot=[
-                    celaut.Service.Api.Slot(port=5000, transport=celaut.Service.Api.Protocol(tags=["tcp"])),
+                    network_fixtures.slot(port=5000, transport=celaut.Descriptor(tags=["tcp"])),
                 ]
             )
         )

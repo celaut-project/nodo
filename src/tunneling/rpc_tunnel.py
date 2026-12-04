@@ -42,7 +42,7 @@ Relaying is metered against the instance's balance: a fixed charge to open
 Transports
 ----------
 The node-to-service leg follows the transport the slot declares in
-``service.api.slot.transport``; the caller does not choose it.
+the root of ``service.api.slot.protocol``; the caller does not choose it.
 
 **TCP.** A byte stream. Message boundaries on this leg are *not* meaningful: one
 ``recv`` may coalesce or split what the service wrote, exactly like any socket.

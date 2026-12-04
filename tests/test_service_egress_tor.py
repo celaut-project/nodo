@@ -10,6 +10,7 @@ What the tests protect:
 * a launch skips this node while Tor is not ready, instead of starting a guest with
   no egress.
 """
+from tests import network_fixtures
 import http.server
 import json
 import select
@@ -64,7 +65,7 @@ def hidden(**extra):
 
 
 def net(*tags):
-    return celaut.Service.Network(tags=list(tags))
+    return network_fixtures.network(tags=list(tags))
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")

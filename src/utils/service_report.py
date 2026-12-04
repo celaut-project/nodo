@@ -18,6 +18,8 @@ from __future__ import annotations
 from typing import Any, Dict, Iterable, List, Optional, Sequence
 
 from src.utils import quantities
+from src.identity.transport_stack import layer_protocols
+from src.utils import network_domain
 from protos import celaut_pb2 as celaut
 from protos import registry_pb2
 from src.utils import keyvalue, policies
@@ -46,6 +48,11 @@ ALL_EGRESS_TAG = "*"
 POW_TAG_PREFIX = "pow:"
 DEFAULT_CPU_PERIOD = 100000
 
+
+
+def _slot_transport_text(slot) -> str:
+    """The transports of a slot: the roots of its tree of layers."""
+    return ",".join(_protocol_text(layer.protocol) for layer in slot.protocol) or "?"
 
 def format_size(count: int) -> str:
     """Bytes as B, KB, MB, GB or TB."""
@@ -131,8 +138,8 @@ def _network_assumptions(service: celaut.Service, out: _Assumptions, node: Dict[
         out.add(OK, "Network", "Isolated: it cannot connect to anything outside. It only reaches "
                                "its own dependencies, and you reach it through its ports.")
     for network in service.network:
-        prose = f" ({network.prose})" if network.prose else ""
-        for tag in network.tags:
+        prose = ""
+        for tag in network_domain.names_of(network) or ["<unknown kind>"]:
             kind = classify_tag(tag)
             if kind == "open":
                 out.add(RISK, "Network", "Unrestricted Internet: it can reach any server, so it can "
@@ -212,7 +219,7 @@ def _api_assumptions(service: celaut.Service, out: _Assumptions) -> None:
                                     "through the node",
             policies.ACCESS_TUNNEL: "reachable only through a tunnel of the node",
         }.get(access.access, f"access={access.access}")
-        out.add(INFO, "Interface", f"Port {slot.port}/{_protocol_text(slot.transport)}: {wording}.")
+        out.add(INFO, "Interface", f"Port {slot.port}/{_slot_transport_text(slot)}: {wording}.")
         if access.wake == policies.WAKE_ON_TUNNEL:
             out.add(WARN, "Interface", f"A tunnel connection to port {slot.port} wakes a hibernated "
                                        f"instance, so a caller can make it burn MU again.")
@@ -301,9 +308,9 @@ def _machine_section(service: celaut.Service) -> List[str]:
             lines.append(f"  - {', '.join(device.architecture.tags) or 'any'} ({attach})")
     lines.append("")
     lines.append("Protocols the node must speak with it:")
-    for protocol in container.node_protocol_stack or ():
+    for protocol in layer_protocols(container.node_protocol):
         lines.append(f"  - {_protocol_text(protocol)}" + (f": {protocol.prose}" if protocol.prose else ""))
-    if not container.node_protocol_stack:
+    if not container.node_protocol:
         lines.append("  (none declared)")
     return lines
 
@@ -320,12 +327,10 @@ def _network_section(service: celaut.Service, node: Dict[str, Any]) -> List[str]
     lines: List[str] = []
     for number, network in enumerate(service.network, start=1):
         lines.append(f"Network {number}")
-        for tag in network.tags:
+        for tag in network_domain.names_of(network) or ["<unknown kind>"]:
             lines.append(f"    {tag}  ->  {reach[classify_tag(tag)]}")
-        if network.prose:
-            lines.append(f"    {network.prose}")
-        lines += [f"    {line}" for line in _formal_lines(network.formal)]
-        for protocol in network.protocol_stack:
+        lines += [f"    {line}" for line in _formal_lines(network.domain.value)]
+        for protocol in layer_protocols(network.protocol):
             lines.append(f"    speaks {_protocol_text(protocol)}")
         lines.append("")
     lines.append("Its dependencies can only use a subset of these networks.")
@@ -337,14 +342,15 @@ def _network_section(service: celaut.Service, node: Dict[str, Any]) -> List[str]
 def _api_section(service: celaut.Service) -> List[str]:
     lines: List[str] = []
     for slot in service.api.slot:
-        stack = " > ".join(_protocol_text(p) for p in slot.protocol_stack) or "(no protocol declared)"
-        lines.append(f"Port {slot.port}  {_protocol_text(slot.transport)}  {stack}")
+        stack = " > ".join(_protocol_text(p) for p in layer_protocols(slot.protocol)) \
+            or "(no protocol declared)"
+        lines.append(f"Port {slot.port}  {stack}")
         try:
             access = policies.slot_access(slot)
             lines.append(f"    access={access.access}  tunnel_auth={access.tunnel_auth}  wake={access.wake}")
         except policies.PolicyError as error:
             lines.append(f"    NOT VALID: {error}")
-        for protocol in slot.protocol_stack:
+        for protocol in layer_protocols(slot.protocol):
             if protocol.prose:
                 lines.append(f"    {_protocol_text(protocol)}: {protocol.prose}")
         for method, amount in keyvalue.items(slot.mu_per_call):
@@ -485,5 +491,5 @@ def build_report(
         "sections": [{"key": key, "title": title, "lines": lines_by_key[key]} for key, title in SECTIONS],
         "env": [spec.to_json() for spec in env_specs(service)],
         "architecture": list(service.container.architecture.tags),
-        "network": [list(network.tags) for network in service.network],
+        "network": [network_domain.names_of(network) for network in service.network],
     }

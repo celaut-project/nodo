@@ -6,6 +6,7 @@ import stat
 import zipfile
 from typing import Generator, List, Tuple
 
+from src.utils import network_domain
 from src.utils import quantities
 from src.utils import logger as log
 import json
@@ -652,8 +653,8 @@ class ZipContainerPacker:
                 f"{type(uses_gateway).__name__} {uses_gateway!r}."
             )
         if uses_gateway:
-            self.service.container.node_protocol_stack.extend(
-                transport_stack.gateway_protocol_stack()
+            self.service.container.node_protocol.extend(
+                transport_stack.layers_of_stack(transport_stack.gateway_protocol_stack())
             )
 
     def parseContainer(self):
@@ -958,12 +959,22 @@ class ZipContainerPacker:
                 raise ValueError(
                     f"service.json api slot port={slot.port}: 'transport' must be a non-empty string or list of strings."
                 )
-            slot.transport.tags.extend([str(tag) for tag in transport_tags if str(tag).strip()])
-            if not slot.transport.tags:
+            transport_tags = [str(tag) for tag in transport_tags if str(tag).strip()]
+            if len(transport_tags) > 1:
+                raise ValueError(
+                    f"service.json api slot port={slot.port}: 'transport' names more than "
+                    "one transport. One port is one transport."
+                )
+            transport = (transport_stack.transport_descriptor(transport_tags[0])
+                         if transport_tags else None)
+            if transport is None:
                 raise ValueError(
                     f"service.json api slot port={slot.port}: 'transport' contains no valid tags."
                 )
-            slot.protocol_stack.extend(self._parse_api_protocol_stack(item, slot.port))
+            # The transport is the root of the tree of the slot, and the stack of the
+            # application is one path above it (Service.Api.Slot.protocol).
+            slot.protocol.extend(transport_stack.layers_of_stack(
+                [transport, *self._parse_api_protocol_stack(item, slot.port)]))
             # `gas_amount_per_call` was renamed to `mu_per_call` with the pricing
             # rework. Rejecting the old key rather than ignoring it is deliberate: a
             # service.json that still uses it would otherwise pack with no per-call
@@ -1176,10 +1187,9 @@ class ZipContainerPacker:
                     f"service.json network[{index}]: each entry must be an object, got "
                     f"{type(json_network).__name__} {json_network!r}."
                 )
-            network = celaut.Service.Network()
-            network.tags.extend(json_network['tags'])
-            network.prose = json_network['prose']
-            self._refuse_wildcard_hostnames(network, index)
+            tags = json_network['tags']
+            self._refuse_wildcard_hostnames(tags, index)
+            formal = b""
 
             # Absent `formal` writes nothing -- not empty bytes, which is what an
             # unconditional assignment would leave. Both are the same on the wire
@@ -1187,28 +1197,42 @@ class ZipContainerPacker:
             # spec is hashed into the service id, and a service that did not
             # declare one must keep the id it has.
             if 'formal' in json_network:
-                network.formal = self._parse_formal(
+                formal = self._parse_formal(
                     json_network['formal'], f"network[{index}]: 'formal'"
                 )
-                self._validate_formal_templates(network.formal, index)
+                self._validate_formal_templates(formal, index)
 
-            for stack_index, protocol in enumerate(
-                json_network.get('protocol_stack', []) or []
-            ):
-                network.protocol_stack.append(
-                    self._parse_protocol_descriptor(
-                        protocol,
-                        f"network[{index}]: 'protocol_stack'[{stack_index}]",
-                    )
+            stack = [
+                self._parse_protocol_descriptor(
+                    protocol,
+                    f"network[{index}]: 'protocol_stack'[{stack_index}]",
                 )
+                for stack_index, protocol in enumerate(
+                    json_network.get('protocol_stack', []) or []
+                )
+            ]
 
-            self._validate_pow_network(network, index)
-            self._validate_network_ports(network, index)
-            networks.append(network)
+            # One tag is one domain (celaut.proto, Service.Network.domain): an entry
+            # with more tags gives one network for each tag, with the same formal and
+            # the same protocol.
+            for tag in tags:
+                network = celaut.Service.Network()
+                try:
+                    network.domain.CopyFrom(network_domain.from_service_json(
+                        str(tag), formal, first_block=network_domain.first_block_of(str(tag))))
+                except ValueError as e:
+                    raise ValueError(f"service.json network[{index}] (tag {tag!r}): {e}") from None
+                network.protocol.extend(transport_stack.layers_of_stack(stack))
+                keys = network_domain.template_keys_of_value(network.domain.value)
+                if keys:
+                    network.policies.append(network_domain.template_setting(keys))
+                self._validate_pow_network(network, index, has_formal='formal' in json_network)
+                self._validate_network_ports(network, index)
+                networks.append(network)
 
         return networks
 
-    def _refuse_wildcard_hostnames(self, network: celaut.Service.Network, index: int) -> None:
+    def _refuse_wildcard_hostnames(self, tags, index: int) -> None:
         """A tag shaped ``*.example.com`` is a glob, and the resolver has no globs (#391).
 
         Refused here, where the author is looking at the text, rather than at launch:
@@ -1223,7 +1247,7 @@ class ZipContainerPacker:
         embedded ``*`` elsewhere is not a hostname and is skipped by the resolver
         like any other non-hostname tag, so it needs no refusing.
         """
-        for tag in network.tags:
+        for tag in tags:
             if isinstance(tag, str) and tag.startswith("*") and len(tag) > 1:
                 raise ValueError(
                     f"service.json network[{index}]: tag {tag!r} is a wildcard hostname, "
@@ -1250,10 +1274,11 @@ class ZipContainerPacker:
         from src.identity.node_identity import parse_component_formal
         from src.manager.network_templates import find_placeholders
 
-        if not network.formal or "port" in find_placeholders(network.formal):
+        if network_domain.kind_of(network) != network_domain.HOST_NAME:
             return
-
-        value = parse_component_formal(network.formal).get("port")
+        if "port" in find_placeholders(network.domain.value):
+            return
+        value = parse_component_formal(network.domain.value).get("port")
         if value is None:
             return
         if not (value.isdigit() and 0 < int(value) < 65536):
@@ -1262,7 +1287,8 @@ class ZipContainerPacker:
                 "a port number (1-65535)."
             )
 
-    def _validate_pow_network(self, network: celaut.Service.Network, index: int) -> None:
+    def _validate_pow_network(self, network: celaut.Service.Network, index: int,
+                              has_formal: bool = True) -> None:
         """Run a ``pow:`` ask through the parser that will read it at launch.
 
         Imported where it is used rather than at module import: this worker is
@@ -1284,21 +1310,15 @@ class ZipContainerPacker:
         the body is still checked, so a templated ask that is *also* missing
         ``pow.chain``, or that templates ``pow.chain`` itself, still fails the pack.
         """
-        if not network.formal:
+        if not has_formal or not network_domain.is_pow(network):
             return
-
         from src.manager.pow_networks import (
-            POW_TAG_PREFIX,
             PowFormalError,
             parse_pow_formal,
         )
-
-        tag = next((t for t in network.tags if t.startswith(POW_TAG_PREFIX)), None)
-        if tag is None:
-            return
-
+        tag = network_domain.name_of(network)
         try:
-            parse_pow_formal(network.formal, tag=tag, allow_templates=True)
+            parse_pow_formal(network.domain.value, tag=tag, allow_templates=True)
         except PowFormalError as e:
             raise ValueError(
                 f"service.json network[{index}] (tag {tag!r}): {e}"

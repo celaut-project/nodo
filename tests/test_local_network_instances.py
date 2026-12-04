@@ -11,6 +11,7 @@ The module is loaded from its file the way ``test_networks_ancestors.py`` does i
 so the database and registry seams (``sc``, ``load_service_from_disk``) are plain
 attributes to patch and no sqlite table has to exist.
 """
+from tests import network_fixtures
 import unittest
 from unittest.mock import patch
 
@@ -31,11 +32,11 @@ except Exception as exc:  # pragma: no cover - environment-dependent
 
 
 def _protocol(*tags, formal=b""):
-    return celaut.Service.Api.Protocol(tags=list(tags), formal=formal)
+    return celaut.Descriptor(tags=list(tags), formal=formal)
 
 
 def _network(tags=("postgres",), protocol_stack=(), formal=b""):
-    return celaut.Service.Network(
+    return network_fixtures.network(
         tags=list(tags),
         protocol_stack=list(protocol_stack),
         formal=formal,
@@ -133,7 +134,7 @@ class LocalNetworkInstancesTests(unittest.TestCase):
             [(u.ip, u.port) for u in instance.uri_slot[0].uri], [("10.0.0.5", 31000)]
         )
         self.assertEqual(instance.uri_slot[0].internal_port, 5432)
-        self.assertEqual(list(instance.api.slot[0].protocol_stack[0].tags), list(PG.tags))
+        self.assertEqual(list(instance.api.slot[0].protocol[0].above[0].protocol.tags), list(PG.tags))
 
     def _templated_member(self, envs):
         declared = _network(
@@ -270,16 +271,16 @@ class LocalNetworkInstancesTests(unittest.TestCase):
 
     def test_membership_is_judged_by_match_networks(self):
         """A shared tag is enough; a differing formal on both sides is not."""
-        declared = celaut.Service.Network(tags=["postgres", "pg"], formal=b"a=1")
+        declared = network_fixtures.network(tags=["postgres", "pg"], formal=b"a=1")
         registry = _Registry({
             "pg-1": _member(
                 _spec(networks=[declared], slots=[(5432, [PG])]),
                 stored=_stored((5432, [("10.0.0.5", 31000)])),
             ),
         })
-        by_tag = celaut.Service.Network(tags=["pg"], protocol_stack=[PG])
+        by_tag = network_fixtures.network(tags=["pg"], protocol_stack=[PG])
         self.assertEqual(len(self._members(registry, by_tag)), 1)
-        other_formal = celaut.Service.Network(tags=["pg"], protocol_stack=[PG], formal=b"a=2")
+        other_formal = network_fixtures.network(tags=["pg"], protocol_stack=[PG], formal=b"a=2")
         self.assertEqual(self._members(registry, other_formal), [])
 
 

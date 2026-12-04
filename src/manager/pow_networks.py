@@ -27,10 +27,10 @@ required key or a malformed value -- validation of what is understood, which is 
 different thing from rejecting what is not.
 
 There is no version key. A version belongs to the vocabulary being spoken, and that
-is named in the network's sibling ``protocol_stack`` descriptor, not duplicated in
+is named in the network's sibling ``protocol`` tree, not duplicated in
 here where the two could disagree. For the same reason ``protocol`` and
 ``peerDiscovery`` are not keys of this body: each is a tags/prose/formal descriptor
-in its own right, which is exactly what ``Service.Network.protocol_stack``
+in its own right, which is exactly what ``Service.Network.protocol``
 (``repeated Api.Protocol``) already models.
 
 What v1 verifies is **self-reported**: a candidate's own REST answers about its own
@@ -79,8 +79,12 @@ POW_TAG_PREFIX = "pow:"
 KEY_PREFIX = "pow."
 
 _REQUIRED_KEYS = tuple(
-    KEY_PREFIX + name for name in ("chain", "block_id", "min_cumulative_difficulty")
+    KEY_PREFIX + name
+    for name in ("block_id", "first_block", "min_cumulative_difficulty", "rules")
 )
+# The identity keys: which chain. A template never fills them (the setting template of
+# the network can name only the keys of a selection).
+_IDENTITY_KEYS = (KEY_PREFIX + "first_block", KEY_PREFIX + "rules")
 _OPTIONAL_KEYS = tuple(KEY_PREFIX + name for name in ("min_height", "max_tip_age_s"))
 
 #: Not a whitelist. It separates the keys this module *interprets* from the ones it
@@ -97,7 +101,7 @@ DEFAULT_TIMEOUT_SECONDS = 10
 DEFAULT_MAX_PEERS = 8
 
 #: What ``resolve_pow_network`` names its own two slots in each ``Instance`` it
-#: builds, in ``Api.Slot.protocol_stack`` -- never echoed from ``network.protocol_stack``
+#: builds, in ``Api.Slot.protocol`` -- never echoed from ``network.protocol``
 #: (which is the *requester's* ask, identical across every candidate of one
 #: resolution, and not observed of the peer at all; see the proposal document). These
 #: two are this node's own, peer-specific statement of which port speaks which half:
@@ -139,6 +143,8 @@ class PowRequirement:
     min_height: Optional[int] = None
     max_tip_age_s: Optional[int] = None
     extensions: Dict[str, str] = field(default_factory=dict)
+    # The id of the first block of the chain (pow.first_block), lowercase hexadecimal.
+    first_block: str = ""
     templated: Tuple[str, ...] = ()
 
     @property
@@ -159,6 +165,19 @@ class PowRequirement:
         """
         return not self.templated
 
+
+
+def _tcp():
+    from src.identity.transport_stack import transport_descriptor
+    return transport_descriptor("tcp")
+
+
+def _slot_layer(tag: str) -> "celaut.Layer":
+    """The tree of one slot of a peer of the chain: tcp, with the protocol ``tag`` on it."""
+    return celaut.Layer(
+        protocol=_tcp(),
+        above=[celaut.Layer(protocol=celaut.Descriptor(tags=[tag]))],
+    )
 
 def _is_placeholder(value: str) -> bool:
     """Whether one ``formal`` value is an unfilled ``${VAR}`` selection key (#385).
@@ -199,10 +218,10 @@ def parse_pow_formal(
     tag: Optional[str] = None,
     allow_templates: bool = False,
 ) -> PowRequirement:
-    """Read ``Network.formal`` as a :class:`PowRequirement`.
+    """Read the value of ``Network.domain`` (kind proof-of-work) as a :class:`PowRequirement`.
 
     ``tag`` is checked against the declared chain when given: a ``pow:ergo`` tag
-    carrying ``pow.chain=bitcoin`` is a malformed specification, not a cross-chain
+    whose ``pow.rules`` are the rules of bitcoin is a malformed specification, not a cross-chain
     request, and reading it either way would mean resolving one chain for a tag the
     operator's policy vetted as another.
 
@@ -216,7 +235,7 @@ def parse_pow_formal(
     validating what the author wrote and not asking anyone anything, and by the
     ``ResolveNetwork`` subset check, which is comparing two declarations.
 
-    ``pow.chain`` is **never** templatable, whatever ``allow_templates`` says. It is
+    ``pow.rules`` and ``pow.first_block`` are **never** templatable, whatever ``allow_templates`` says. It is
     an identity key, not a selection key: it is the half of the declaration the
     operator's ``service_networks`` policy vets (through the tag it must agree with),
     and a chain chosen at instantiation time is a policy decision made after the
@@ -243,6 +262,12 @@ def parse_pow_formal(
 
     document = {key: value for key, value in body.items() if key in _DOMAIN_KEYS}
     extensions = {key: value for key, value in body.items() if key not in _DOMAIN_KEYS}
+    if extensions:
+        # The formal of the kind proof-of-work: "Another key is not valid."
+        raise PowFormalError(
+            f"Network.domain: the keys {', '.join(sorted(extensions))} are not keys of "
+            "the kind proof-of-work."
+        )
 
     missing = [key for key in _REQUIRED_KEYS if key not in document]
     if missing:
@@ -252,7 +277,7 @@ def parse_pow_formal(
         sorted(
             key
             for key, value in document.items()
-            if key != "pow.chain" and _is_placeholder(value)
+            if key not in _IDENTITY_KEYS and _is_placeholder(value)
         )
     )
     if templated and not allow_templates:
@@ -265,22 +290,25 @@ def parse_pow_formal(
             "holds a block named after a variable."
         )
 
-    chain = document["pow.chain"]
-    if _is_placeholder(chain):
+    for key in _IDENTITY_KEYS:
+        if _is_placeholder(document[key]):
+            raise PowFormalError(
+                f"Network.domain: {key!r} must not be templated. It is an identity "
+                "key -- it says which chain this is, and a chain chosen after the "
+                "operator's policy ran is a chain nobody vetted."
+            )
+    from src.utils.network_domain import chain_of_rules
+    chain = chain_of_rules(document["pow.rules"])
+    if chain is None or chain not in KNOWN_CHAINS:
         raise PowFormalError(
-            "Network.formal: 'pow.chain' must not be templated. It is an identity "
-            "key -- it says which protocol this is, it has to agree with the "
-            "`pow:<chain>` tag the operator's policy vetted, and a chain chosen "
-            "after that policy ran is a chain nobody vetted."
+            f"Network.domain: this node knows no rules {document['pow.rules']!r}. "
+            f"Known: the concepts of {', '.join(KNOWN_CHAINS)}."
         )
-    if not chain.strip() or chain.strip() != chain.strip().lower():
+    first_block = document["pow.first_block"].strip()
+    if len(first_block) != 64 or any(c not in "0123456789abcdef" for c in first_block):
         raise PowFormalError(
-            f"Network.formal: 'pow.chain' must be a lowercase non-empty value, got {chain!r}."
-        )
-    chain = chain.strip()
-    if chain not in KNOWN_CHAINS:
-        raise PowFormalError(
-            f"Network.formal: unknown chain {chain!r}. Known: {', '.join(KNOWN_CHAINS)}."
+            "Network.domain: 'pow.first_block' is not 64 lowercase hexadecimal "
+            f"characters: {first_block!r}."
         )
 
     if tag is not None:
@@ -318,6 +346,7 @@ def parse_pow_formal(
         max_tip_age_s=typed_int("pow.max_tip_age_s"),
         extensions=extensions,
         templated=templated,
+        first_block=first_block,
     )
 
 
@@ -350,8 +379,10 @@ def canonical_formal(requirement: PowRequirement) -> bytes:
             "not carry the variable names. Serialize the declared formal bytes, or "
             "substitute first (src/manager/network_templates.py)."
         )
+    from src.utils.network_domain import rules_id
     pairs: Dict[str, str] = {
-        "pow.chain": requirement.chain,
+        "pow.rules": rules_id(requirement.chain),
+        "pow.first_block": requirement.first_block,
         "pow.block_id": requirement.block_id,
         "pow.min_cumulative_difficulty": str(requirement.min_cumulative_difficulty),
     }
@@ -858,8 +889,8 @@ def resolve_pow_network(
     sync a chain against -- and the REST API is not that: it is the interface this node
     used to *check* the peer, on a port no chain protocol is spoken on. The two are not
     interchangeable, so each is its own slot (:data:`P2P_SLOT_TAG` /
-    :data:`REST_SLOT_TAG` in ``Api.Slot.protocol_stack``, never the requester's own
-    ``network.protocol_stack`` echoed onto either one -- that describes what the
+    :data:`REST_SLOT_TAG` in ``Api.Slot.protocol``, never the requester's own
+    ``network.protocol`` echoed onto either one -- that describes what the
     *asker* wants, identically for every candidate, not what a specific peer's port
     speaks). Building both, always, is what lets this node's own peer discovery
     (``network_discovery.ask_peer``) verify a suggestion by its REST port when another
@@ -897,13 +928,13 @@ def resolve_pow_network(
     or an unreadable ancestor spec (this node's integrity), both of which do abort. The
     reasoning is in the proposal document.
     """
+    from src.utils.network_domain import is_pow, name_of
     pow_tag = tag
-    if pow_tag is None:
-        pow_tag = next((t for t in network.tags if t.startswith(POW_TAG_PREFIX)), None)
+    if pow_tag is None and is_pow(network):
+        pow_tag = name_of(network)
     if pow_tag is None:
         return []
-
-    requirement = parse_pow_formal(network.formal, tag=pow_tag)
+    requirement = parse_pow_formal(network.domain.value, tag=pow_tag)
 
     if requirement.chain != "ergo":
         # Parsed, and deliberately not resolved. nodo's default Bitcoin posture is
@@ -939,8 +970,7 @@ def resolve_pow_network(
         # arbitrary index -- see `src/gateway/utils.py`'s own gateway-port slot.
         slots = [celaut.Service.Api.Slot(
             port=address[1],
-            transport=celaut.Service.Api.Protocol(tags=["tcp"]),
-            protocol_stack=[celaut.Service.Api.Protocol(tags=[P2P_SLOT_TAG])],
+            protocol=[_slot_layer(P2P_SLOT_TAG)],
         )]
         uri_slots = [celaut.Instance.Uri_Slot(
             internal_port=address[1],
@@ -954,8 +984,7 @@ def resolve_pow_network(
         if rest_address is not None and rest_address[1] != address[1]:
             slots.append(celaut.Service.Api.Slot(
                 port=rest_address[1],
-                transport=celaut.Service.Api.Protocol(tags=["tcp"]),
-                protocol_stack=[celaut.Service.Api.Protocol(tags=[REST_SLOT_TAG])],
+                protocol=[_slot_layer(REST_SLOT_TAG)],
             ))
             uri_slots.append(celaut.Instance.Uri_Slot(
                 internal_port=rest_address[1],
@@ -998,17 +1027,19 @@ def narrow_instances_for_local_grant(
     it: exactly the "useless and open" shape the original design rejected (#78).
 
     So here the REST slot is kept only when the guest's *own* declared
-    ``network.protocol_stack`` explicitly names it. A bare ``pow:ergo`` tag with no
-    ``protocol_stack`` -- the overwhelming majority of real declarations -- gets
+    ``network.protocol`` explicitly names it. A bare ``pow:ergo`` domain with no
+    ``protocol`` -- the overwhelming majority of real declarations -- gets
     exactly the P2P-only shape this returned before this feature existed. This is a
     narrower rule than ``networks._slot_exposes``'s (which treats an unstated
-    ``protocol_stack`` as satisfied by any slot): that rule fits asking "is this
+    ``protocol`` as satisfied by any slot): that rule fits asking "is this
     instance a member of the network at all", where nothing declared is the loosest
-    possible ask; here an unstated ``protocol_stack`` must keep meaning exactly what
+    possible ask; here an unstated ``protocol`` must keep meaning exactly what
     it always meant for this domain, not silently widen the moment a second slot
     exists to widen into.
     """
-    wants_rest = any(REST_SLOT_TAG in protocol.tags for protocol in network.protocol_stack)
+    from src.identity.transport_stack import layer_protocols
+    wants_rest = any(REST_SLOT_TAG in protocol.tags
+                     for protocol in layer_protocols(network.protocol))
     if wants_rest:
         return instances
 
@@ -1016,7 +1047,8 @@ def narrow_instances_for_local_grant(
     for instance in instances:
         kept_slots = [
             slot for slot in instance.api.slot
-            if not any(REST_SLOT_TAG in protocol.tags for protocol in slot.protocol_stack)
+            if not any(REST_SLOT_TAG in protocol.tags
+                       for protocol in layer_protocols(slot.protocol))
         ]
         kept_ports = {slot.port for slot in kept_slots}
         narrowed.append(celaut.Instance(

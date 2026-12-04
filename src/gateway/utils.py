@@ -459,7 +459,8 @@ def peer_gateway_instance(peer: celaut_pb2.Peer) -> celaut.Instance:
 
     slot = instance.api.slot.add()
     slot.port = port
-    slot.transport.CopyFrom(celaut.Service.Api.Protocol(tags=["tcp"]))
+    from src.identity.transport_stack import transport_descriptor
+    slot.protocol.add().protocol.CopyFrom(transport_descriptor("tcp"))
     keyvalue.from_dict(slot.mu_per_call, keyvalue.to_dict(peer.rates))
     instance.api.payment_contracts.extend(peer.payment_contracts)
 

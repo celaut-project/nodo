@@ -73,7 +73,7 @@ EXCLUDED = {
 
 def _uri(peer, ip="1.2.3.4", port=8080):
     uri = peer.uri.add(ip=ip, port=port)
-    uri.transport.tags.append("tcp")
+    uri.protocol[0].protocol.tags.append("tcp")
     return uri
 
 
@@ -129,9 +129,9 @@ MUTATIONS = {
     "Peer.Uri.ip": lambda p: setattr(p.uri[0], "ip", "9.9.9.9"),
     "Peer.Uri.port": lambda p: setattr(p.uri[0], "port", 1234),
     "Peer.Uri.expiry_unix_timestamp": lambda p: uri_facts.set_expiry(p.uri[0], 1900000000),
-    "Peer.Uri.transport": lambda p: p.uri[0].transport.tags.append("udp"),
+    "Peer.Uri.transport": lambda p: p.uri[0].protocol[0].protocol.tags.append("udp"),
     "Peer.Uri.protocol_stack": lambda p: p.uri[0].protocol_stack.add(tags=["http2"]),
-    "Peer.Uri.Protocol.tags": lambda p: p.uri[0].protocol_stack[0].tags.append("h2"),
+    "Peer.Uri.Protocol.tags": lambda p: p.uri[0].protocol[0].above[0].protocol.tags.append("h2"),
     "Peer.Uri.Protocol.prose": lambda p: setattr(p.uri[0].protocol_stack[0], "prose", "other"),
     "Peer.Uri.Protocol.formal": lambda p: setattr(p.uri[0].protocol_stack[0], "formal", b"\xfe"),
     "Peer.SignatureScheme.components": lambda p: p.signature_scheme.components.add(tags=["schnorr"]),

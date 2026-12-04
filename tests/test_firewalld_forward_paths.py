@@ -11,6 +11,7 @@ The fake ``firewall-cmd`` answers come from firewalld 1.1.1 on Ubuntu 22.04, the
 version the fix was tested against on a real node.
 """
 
+from tests import network_fixtures
 import subprocess
 import unittest
 from unittest import mock
@@ -429,7 +430,7 @@ class LaunchLogTests(unittest.TestCase):
 
     def _run(self, tags):
         resolution = self.celaut.ConfigurationFile.NetworkResolution()
-        resolution.tags.extend(tags)
+        network_fixtures.names(resolution.network).extend(tags)
         lines = []
         n = self.network
         with mock.patch.object(n, "vm_block_all", return_value=True), \

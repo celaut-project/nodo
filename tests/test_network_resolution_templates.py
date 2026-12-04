@@ -16,6 +16,7 @@ that keeps the feature from being a security hole:
 ``test_pow_networks.py``'s subject, and what is asserted here is *which* formal it is
 given and *whether* it is called at all.
 """
+from tests import network_fixtures
 import unittest
 from unittest.mock import patch
 
@@ -132,13 +133,13 @@ class EagerResolutionTests(unittest.TestCase):
 
         two_slot_instance = celaut.Instance(
             api=celaut.Service.Api(slot=[
-                celaut.Service.Api.Slot(
+                network_fixtures.slot(
                     port=9030,
-                    protocol_stack=[celaut.Service.Api.Protocol(tags=[P2P_SLOT_TAG])],
+                    protocol_stack=[celaut.Descriptor(tags=[P2P_SLOT_TAG])],
                 ),
-                celaut.Service.Api.Slot(
+                network_fixtures.slot(
                     port=9053,
-                    protocol_stack=[celaut.Service.Api.Protocol(tags=[REST_SLOT_TAG])],
+                    protocol_stack=[celaut.Descriptor(tags=[REST_SLOT_TAG])],
                 ),
             ]),
             uri_slot=[
@@ -164,7 +165,7 @@ class EagerResolutionTests(unittest.TestCase):
         self.assertEqual(len(resolution[0].peer_instances[0].api.slot), 1)
         self.assertEqual(len(resolution[0].peer_instances[0].uri_slot), 1)
         self.assertEqual(
-            list(resolution[0].peer_instances[0].api.slot[0].protocol_stack[0].tags),
+            list(resolution[0].peer_instances[0].api.slot[0].protocol[0].above[0].protocol.tags),
             [P2P_SLOT_TAG],
         )
 

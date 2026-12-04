@@ -8,6 +8,7 @@ that traffic shows its IP address. It is a reason not to run the service *here*,
 a peer can still run it, and the cost quote, the virtualizer and ResolveNetwork refuse
 it for this node only.
 """
+from tests import network_fixtures
 import unittest
 from contextlib import ExitStack
 from types import SimpleNamespace
@@ -48,7 +49,7 @@ def override(**values):
 
 
 def net(*tags):
-    return celaut.Service.Network(tags=list(tags))
+    return network_fixtures.network(tags=list(tags))
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")

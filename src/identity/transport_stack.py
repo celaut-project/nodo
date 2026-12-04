@@ -561,3 +561,73 @@ def compare_layer_stacks(ours: Iterable, theirs: Iterable) -> List[Dict]:
                 )
         layers.append(entry)
     return layers
+
+
+def same_layer_protocol(a, b) -> bool:
+    """True if the protocols ``a`` and ``b`` of two layers are the same.
+
+    The formals decide, by their exact bytes. A protocol with no formal is known only by
+    its tags: two such protocols are the same if their tags are the same set.
+    """
+    if a.formal or b.formal:
+        return bytes(a.formal) == bytes(b.formal)
+    return set(a.tags) == set(b.tags)
+
+
+def layer_subset(a_layers, b_layers, depth: int = 0) -> bool:
+    """True if the tree ``a_layers`` is a subset of the tree ``b_layers``.
+
+    Each layer of A has a layer of B with the same protocol (``same_layer_protocol``), at
+    the same depth, under the layer of B that matches the parent of that layer of A, from
+    the roots (``Service.Network.protocol``). B can speak more than A. A tree deeper than
+    ``MAX_PATH_LAYERS`` is not a subset.
+    """
+    if depth >= MAX_PATH_LAYERS:
+        return not len(a_layers)
+    for a in a_layers:
+        if not any(same_layer_protocol(a.protocol, b.protocol)
+                   and layer_subset(a.above, b.above, depth + 1) for b in b_layers):
+            return False
+    return True
+
+
+def layers_of_stack(protocols) -> List:
+    """One path of layers, from the bottom to the top, for a list of protocol descriptors.
+
+    The list is the old form of a stack (``service.json``). An empty list gives no layer.
+    """
+    current = None
+    for protocol in reversed(list(protocols)):
+        layer = celaut_pb2.Layer(protocol=protocol)
+        if current is not None:
+            layer.above.append(current)
+        current = layer
+    return [current] if current is not None else []
+
+
+def layer_protocols(layers) -> List:
+    """Each protocol of a tree of layers, from the roots, depth first (for a report)."""
+    out: List = []
+    for path in layer_paths(layers):
+        for protocol in path:
+            if not any(protocol is p or protocol == p for p in out):
+                out.append(protocol)
+    return out
+
+
+def declares_gateway_layer_tree(layers) -> bool:
+    """True if one layer of the tree ``layers`` is the ``celaut-gateway`` layer."""
+    return declares_gateway_layer(layer_protocols(layers))
+
+
+def transport_descriptor(tag: str = "tcp", *, prose: bool = False):
+    """The protocol of the root of a tree for the transport ``tag`` (``tcp``, onion).
+
+    A transport that this node does not know gives a descriptor with its tag only: a
+    reader that does not know it ignores that root.
+    """
+    try:
+        tags, description, formal = transport_component(tag)
+    except ValueError:
+        return celaut_pb2.Descriptor(tags=[tag])
+    return _descriptor(tags, description, formal, prose=prose)

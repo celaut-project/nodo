@@ -386,7 +386,7 @@ class TestApiSlotProtocolIsUnchanged(unittest.TestCase):
         self.assertEqual(
             packer._parse_protocol_descriptor(["http", "grpc"], "where")
             .SerializeToString(),
-            celaut.Service.Api.Protocol(tags=["http", "grpc"]).SerializeToString(),
+            celaut.Descriptor(tags=["http", "grpc"]).SerializeToString(),
         )
 
     def test_an_absent_protocol_is_passed_through_as_before(self):
@@ -394,7 +394,7 @@ class TestApiSlotProtocolIsUnchanged(unittest.TestCase):
         packer = _packer({})
         self.assertEqual(
             packer._parse_protocol_descriptor(None, "where").SerializeToString(),
-            celaut.Service.Api.Protocol(tags=None).SerializeToString(),
+            celaut.Descriptor(tags=None).SerializeToString(),
         )
 
 

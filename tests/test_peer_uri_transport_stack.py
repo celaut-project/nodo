@@ -45,7 +45,7 @@ class StorePeerUrisTransportStackTests(unittest.TestCase):
     def _peer(self, *, declare=True, ip="10.0.0.1"):
         peer = celaut_pb2.Peer()
         uri = peer.uri.add(ip=ip, port=8080)
-        uri.transport.tags.append("tcp")
+        uri.protocol[0].protocol.tags.append("tcp")
         if declare:
             transport_stack.declare_transport_stack(uri, prose=False)
         return peer
@@ -72,7 +72,7 @@ class StorePeerUrisTransportStackTests(unittest.TestCase):
         peer = self._peer()
         peer.uri[0].protocol_stack[0].formal = b"host_key_oid=1.2.3.4\n"
         good = peer.uri.add(ip="10.0.0.2", port=8080)
-        good.transport.tags.append("tcp")
+        good.protocol[0].protocol.tags.append("tcp")
         transport_stack.declare_transport_stack(good, prose=False)
 
         self.assertEqual(manager._store_peer_uris(peer, PEER), [("10.0.0.2", 8080)])

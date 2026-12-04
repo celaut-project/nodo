@@ -19,6 +19,7 @@ The module is loaded from its file with its database, transport and bee-rpc seam
 stubbed -- importing it by name pulls in the whole gRPC stack, which these tests never
 exercise. Same device as `test_networks_ancestors.py`.
 """
+from tests import network_fixtures
 import importlib.util
 import sys
 import types
@@ -91,8 +92,8 @@ def _instance(*addresses, tags=None):
     ``tags``, when given, is the ``Api.Slot.protocol_stack`` tags of that one slot --
     what a caller reads back per address as the third element of the triple.
     """
-    slot = [celaut.Service.Api.Slot(port=1, protocol_stack=[
-        celaut.Service.Api.Protocol(tags=list(tags))
+    slot = [network_fixtures.slot(port=1, protocol_stack=[
+        celaut.Descriptor(tags=list(tags))
     ])] if tags else []
     return celaut.Instance(
         api=celaut.Service.Api(slot=slot),
@@ -144,7 +145,7 @@ class AskPeerTests(unittest.TestCase):
         if module is None:  # pragma: no cover - environment-dependent
             self.skipTest("src/manager/network_discovery.py could not be loaded")
         self.nd = module
-        self.network = celaut.Service.Network(tags=["pow:ergo"], formal=b"chain=ergo")
+        self.network = network_fixtures.network(tags=["pow:ergo"], formal=b"chain=ergo")
 
     def _ask(self, answer):
         with patch.object(self.nd.BeeClient, "call_one", return_value=answer), \
@@ -233,7 +234,7 @@ class AskPeersTests(unittest.TestCase):
         if module is None:  # pragma: no cover - environment-dependent
             self.skipTest("src/manager/network_discovery.py could not be loaded")
         self.nd = module
-        self.network = celaut.Service.Network(tags=["pow:ergo"])
+        self.network = network_fixtures.network(tags=["pow:ergo"])
 
     def _ask_peers(self, answers, peer_ids=("p1", "p2", "p3"), limit=None):
         with patch.object(self.nd.sc, "get_peers_id", return_value=list(peer_ids)), \

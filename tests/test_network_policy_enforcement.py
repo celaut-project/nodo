@@ -8,6 +8,7 @@ a peer, and before the virtualizer opens anything for a guest.
 Each point is guarded on its own import: the launcher and the virtualizer pull in
 grpc/bee_rpc and the node's runtime tree, which a minimal checkout does not have.
 """
+from tests import network_fixtures
 import unittest
 from unittest.mock import patch
 
@@ -57,7 +58,7 @@ except Exception as import_exc:  # pragma: no cover - environment-dependent
 def _service(*tag_groups):
     service = celaut.Service() if celaut else None
     for tags in tag_groups:
-        service.network.append(celaut.Service.Network(tags=list(tags)))
+        service.network.append(network_fixtures.network(tags=list(tags)))
     return service
 
 
@@ -197,7 +198,7 @@ class VirtualizerTests(unittest.TestCase):
             microvm_rootfs.sc, "internal_instance_exists", return_value=True
         ), patch.object(
             microvm_rootfs, "filter_networks_with_ancestors",
-            return_value=[celaut.Service.Network(tags=["dns:local"])],
+            return_value=[network_fixtures.network(tags=["dns:local"])],
         ), patch.object(microvm_rootfs, "resolve_network", return_value=[]) as resolve:
             resolution = microvm_rootfs.build_network_resolution(
                 service=_service(["maps.google.com"], ["dns:local"]), father_id="father-1"

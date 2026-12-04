@@ -696,7 +696,7 @@ def configure_guest_firewall_policy(
     # __config__ names (a service speaks plain gRPC), and the TLS one is reachable too,
     # so a service that wants to pin the node's certificate can (issue #257).
     #
-    # A service with an empty node_protocol_stack declared that it does not use the
+    # A service with an empty node_protocol declared that it does not use the
     # gateway (#648): neither port is opened for it.
     #
     # Both are read here rather than at import: they are assigned by the daemon, which

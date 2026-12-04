@@ -47,6 +47,11 @@ env_manager = ConfigManager()
 sc = SQLConnection()
 
 
+
+def _network_names(network):
+    from src.utils.network_domain import names_of
+    return names_of(network)
+
 def _tunnel_status(error: TunnelError) -> grpc.StatusCode:
     """The status of a refused tunnel: each class of ``TunnelError`` has its own."""
     if isinstance(error, TunnelRefused):
@@ -186,7 +191,7 @@ class Gateway(celaut_pb2_grpc.Gateway):
         require_caller(context, client_id)
 
         log.LOGGER(
-            f"Resolve network request by {context.peer()} for tags {list(network.tags)}"
+            f"Resolve network request by {context.peer()} for {_network_names(network)}"
         )
 
         try:

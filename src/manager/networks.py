@@ -10,9 +10,10 @@ from src.utils.utils import load_service_from_disk
 from src.identity.node_identity import (
     ComponentFormalError,
     parse_component_formal,
-    same_component,
-    same_component_stack,
 )
+from src.identity.transport_stack import layer_subset
+from src.utils import network_domain
+from src.utils.network_domain import names_of
 from src.manager.network_templates import Missing, find_placeholders, has_placeholders, substitute
 from src.utils.logger import LOGGER
 from src.routing.policy import hidden_mode
@@ -81,11 +82,11 @@ def hostname_ports(network: celaut.Service.Network) -> List[int]:
     refuses that shape (``_validate_network_ports``), so only a pack made before it did
     reaches here.
     """
-    if not network.formal:
+    if not network.domain.value:
         return list(DEFAULT_HOSTNAME_PORTS)
 
     try:
-        value = parse_component_formal(network.formal).get("port")
+        value = parse_component_formal(network.domain.value).get("port")
     except ComponentFormalError as e:
         LOGGER(f"[NETWORKS] a network entry's formal is not readable ({e}).")
         return []
@@ -153,19 +154,18 @@ LEDGERS_WITHOUT_URIS = ("bitcoin",)
 def _slot_exposes(slot: celaut.Service.Api.Slot, network: celaut.Service.Network) -> bool:
     """Whether one API slot offers what peers of ``network`` are expected to speak.
 
-    ``same_component_stack`` is the comparison every other protocol stack on this node
-    gets (a peer's transport stack, a signature scheme), so it is the one used here
-    too: the slot has to pair up one-to-one with the network's ``protocol_stack``,
-    formal deciding where both sides carry one and a shared tag otherwise.
+    The tree of the network (``Service.Network.protocol``) must be a subset of the
+    tree of the slot (``Service.Api.Slot.protocol``): ``layer_subset``. The slot can
+    speak more than the network asks.
 
-    A network that states no ``protocol_stack`` asks nothing of the slot but that it
+    A network that states no ``protocol`` asks nothing of the slot but that it
     exist: the requirement is then only that the instance *can* be consumed, which any
     slot satisfies. Comparing against an empty stack literally would instead require
     a slot that declares nothing, which no service that means to be reached writes.
     """
-    if not len(network.protocol_stack):
+    if not len(network.protocol):
         return True
-    return same_component_stack(slot.protocol_stack, network.protocol_stack)
+    return layer_subset(network.protocol, slot.protocol)
 
 
 def _launch_envs(instance_id: str) -> Dict[str, bytes]:
@@ -205,18 +205,19 @@ def _declared_for_member(instance_id: str, spec: celaut.Service) -> List[celaut.
     envs: Optional[Dict[str, bytes]] = None
     declared: List[celaut.Service.Network] = []
     for network in spec.network:
-        if not has_placeholders(network.formal):
+        if not network_domain.template_keys(network):
             declared.append(network)
             continue
         if envs is None:
             envs = _launch_envs(instance_id)
-        filled = substitute(network.formal, envs)
+        filled = substitute(network.domain.value, envs)
         if isinstance(filled, Missing):
             declared.append(network)
             continue
         completed = celaut.Service.Network()
         completed.CopyFrom(network)
-        completed.formal = filled
+        completed.domain.value = filled
+        del completed.policies[:]
         declared.append(completed)
     return declared
 
@@ -234,7 +235,7 @@ def local_network_instances(
     1. its service declares that network in ``Service.network`` -- it *wants* peers
        there (``match_networks``: formal when both carry one, a shared tag otherwise),
        and
-    2. its service exposes, in some ``Service.Api`` slot, the ``protocol_stack`` the
+    2. its service exposes, in some ``Service.Api`` slot, the ``protocol`` (a tree of layers) the
        network expects of its peers -- it *can* be consumed there. An instance that
        only declares the network is a consumer of it, not a node of it, and is not
        offered to anyone.
@@ -276,7 +277,7 @@ def local_network_instances(
             continue
 
         if not any(
-            match_networks(network, declared)
+            network_domain.same_domain(network, declared)
             for declared in _declared_for_member(instance_id, spec)
         ):
             continue
@@ -392,7 +393,7 @@ def _peer_members(
     Nothing a peer says is trusted: an address is dropped unless it is an acceptable
     literal (:func:`_acceptable_peer_address`) and accepts a TCP connection, so a lying
     peer costs one failed connect and never a firewall rule. The peer has already
-    matched ``formal`` byte for byte and checked the ``protocol_stack``; the slot tags
+    matched the domain byte for byte and checked the ``protocol``; the slot tags
     it sent are not carried over, the stack is the one this caller declared.
 
     A hidden node asks nobody: connecting to a candidate from the host would show its
@@ -407,7 +408,7 @@ def _peer_members(
 
         suggested = ask_peers(network, limit=limit)
     except Exception as e:
-        LOGGER(f"[NETWORKS] peers could not be asked for {list(network.tags)}: "
+        LOGGER(f"[NETWORKS] peers could not be asked for {names_of(network)}: "
                f"{type(e).__name__}: {e}")
         return []
 
@@ -427,8 +428,7 @@ def _peer_members(
         return []
     return [celaut.Instance(
         api=celaut.Service.Api(slot=[celaut.Service.Api.Slot(
-            port=1, transport=celaut.Service.Api.Protocol(tags=["tcp"]),
-            protocol_stack=network.protocol_stack)]),
+            port=1, protocol=network.protocol)]),
         uri_slot=[celaut.Instance.Uri_Slot(internal_port=1, uri=uris)],
     )]
 
@@ -488,18 +488,18 @@ def resolve_network(
     # concrete peer instances; initialise uris so an unmatched loop cannot raise
     # UnboundLocalError (it previously did for tag "*").
     uris: List[celaut.Uri] = []
-    is_pow = any(tag.startswith(POW_TAG_PREFIX) for tag in network.tags)
+    is_pow = network_domain.is_pow(network)
     local = [] if is_pow else _local_peers(network, requester_id)
 
     def pooled(found: List[celaut.Instance]) -> List[celaut.Instance]:
         """``found`` plus what verified peers add, for a non-pow, non-wildcard domain."""
-        if is_pow or not ask_peers or "*" in network.tags:
+        if is_pow or not ask_peers or network_domain.is_all_addresses(network):
             return found
         return found + _peer_members(network, _addresses_of(found))
 
-    for tag in network.tags:
+    for tag in names_of(network):
         # A `pow:<chain>` tag names a PoW communication domain, whose actual ask
-        # lives in `Network.formal` (issue #78,
+        # lives in the value of `Network.domain` (issue #78,
         # docs/proposals/78-network-guarantees-and-pow.md). It is dispatched first
         # and returns whole Instances rather than bare uris, because which peers
         # qualify is decided by verifying each candidate's chain state -- not by a
@@ -516,8 +516,7 @@ def resolve_network(
         if addresses:
             peers = [celaut.Instance(
                 api=celaut.Service.Api(slot=[celaut.Service.Api.Slot(
-                    port=1, transport=celaut.Service.Api.Protocol(tags=["tcp"]),
-                    protocol_stack=network.protocol_stack)]),
+                    port=1, protocol=network.protocol)]),
                 uri_slot=[celaut.Instance.Uri_Slot(internal_port=1,
                     uri=[celaut.Uri(ip=ip, port=port)])],
             ) for ip, port in addresses]
@@ -574,15 +573,14 @@ def resolve_network(
         # advertise. Local members, if any, are still the answer.
         return pooled(local)
 
-    client_protocol_stack = network.protocol_stack
+    client_protocol = network.protocol
     i_slot = 1  # Default slot id (because internal port usage is irrelevant here)
 
     instance = celaut.Instance(
         api=celaut.Service.Api(
             slot=[celaut.Service.Api.Slot(
                 port=i_slot,
-                transport=celaut.Service.Api.Protocol(tags=["tcp"]),
-                protocol_stack=client_protocol_stack
+                protocol=client_protocol
             )],
             payment_contracts=[]
         ),
@@ -640,16 +638,18 @@ def request_fits_declaration(
     The asymmetry is the point. Templates and additions narrow; removals and edits
     broaden; only the narrowing direction is granted.
     """
-    if set(declared.tags) != set(requested.tags):
+    if bytes(declared.domain.descriptor.formal) != bytes(requested.domain.descriptor.formal):
         return (
-            f"tags {sorted(requested.tags)} are not the declared {sorted(declared.tags)}. "
+            f"the kind of the domain {names_of(requested)} is not the declared kind of "
+            f"{names_of(declared)}. "
             "A ResolveNetwork request completes a domain the caller declared; it does "
             "not name a different one."
         )
 
-    declared_pairs = _formal_pairs(declared.formal, "the declared network's")
-    requested_pairs = _formal_pairs(requested.formal, "the requested network's")
-    open_keys = set(find_placeholders(declared.formal))
+    declared_pairs = _formal_pairs(declared.domain.value, "the declared network's")
+    requested_pairs = _formal_pairs(requested.domain.value, "the requested network's")
+    open_keys = set(network_domain.template_keys(declared)) & set(
+        find_placeholders(declared.domain.value))
 
     for key, value in declared_pairs.items():
         if key in open_keys:
@@ -691,7 +691,7 @@ def check_network_request(
     if not declared_networks:
         raise NetworkRequestRejected(
             "the calling instance's service declares no network, so there is nothing "
-            f"for a request about {sorted(requested.tags)} to fit inside."
+            f"for a request about {names_of(requested)} to fit inside."
         )
 
     reasons = []
@@ -699,10 +699,10 @@ def check_network_request(
         reason = request_fits_declaration(declared, requested)
         if reason is None:
             return
-        reasons.append(f"  #{index} {sorted(declared.tags)}: {reason}")
+        reasons.append(f"  #{index} {names_of(declared)}: {reason}")
 
     raise NetworkRequestRejected(
-        f"the request for {sorted(requested.tags)} does not fit any network the "
+        f"the request for {names_of(requested)} does not fit any network the "
         "calling instance's service declares:\n" + "\n".join(reasons)
     )
 
@@ -778,9 +778,10 @@ def grant_resolved_network(
     is logged, not raised, because this runs after the RPC has already committed to
     answering the guest, and there is no retry the guest could usefully perform.
     """
-    tag = resolution.tags[0] if resolution.tags else "<untagged>"
+    names = names_of(resolution.network)
+    tag = names[0] if names else "<unnamed>"
 
-    if any(t == "*" for t in resolution.tags):
+    if network_domain.is_all_addresses(resolution.network):
         if not allow_all_egress(vmachine_id=vmachine_id):
             LOGGER(
                 f"[NETWORKS] ResolveNetwork grant for {vmachine_id}: failed to allow "
@@ -853,7 +854,7 @@ def resolve_network_for_peer(
     # from anything on this node either: the whole point of a template is that the
     # value comes from whoever instantiated the service, and this node filling one in
     # from its own environment would be picking the chain on their behalf.
-    open_keys = find_placeholders(network.formal)
+    open_keys = find_placeholders(network.domain.value)
     if open_keys:
         raise NetworkRequestRejected(
             f"the requested formal still carries unfilled templates: "
@@ -894,7 +895,7 @@ def resolve_network_for_peer(
         peer_instances = narrow_instances_for_local_grant(peer_instances, network)
 
     resolution = celaut.ConfigurationFile.NetworkResolution(
-        tags=list(network.tags),
+        network=network,
         peer_instances=peer_instances,
     )
 
@@ -934,13 +935,13 @@ def match_networks(a: celaut.Service.Network, b: celaut.Service.Network) -> bool
     and leaving ``formal`` empty, which is the same thing it already meant. Nothing
     that declares no ``formal`` anywhere changes behaviour at all.
 
-    Not ``same_component_stack``: that pairs up a *stack* of descriptors, and a
-    Network is one descriptor. ``protocol_stack`` is not compared here either -- it
+    Not ``same_domain`` alone: a parent that fixes fewer keys of the value grants more, and a
+    Network has one domain. ``protocol`` is not compared here either -- it
     says what the peers are expected to speak, not which domain this is, and a parent
     and child that name the same domain in different protocol terms are still naming
     the same domain.
     """
-    return same_component(a, b)
+    return network_domain.grants(a, b)
 
 def filter_networks_with_ancestors(networks: List[celaut.Service.Network], father_id: str) -> List[celaut.Service.Network]:
     """Keep only the networks that every ancestor of ``father_id`` also declares.

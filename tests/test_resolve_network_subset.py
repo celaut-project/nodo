@@ -21,6 +21,7 @@ identify as a local instance -- notably another *node* asking as a peer, which i
 RPC's older use) keeps the pre-#385 behaviour, and that is tested here too: the check
 must not turn peer-to-peer resolution into a blanket refusal.
 """
+from tests import network_fixtures
 import unittest
 from unittest.mock import patch
 
@@ -254,7 +255,7 @@ class ResolveNetworkForPeerTests(unittest.TestCase):
             nets.sc, "get_local_instance_id_by_uri", return_value=None
         ), patch.object(nets, "resolve_network", return_value=[]) as resolve:
             resolution = nets.resolve_network_for_peer(requested, caller_ip="1.2.3.4")
-        self.assertEqual(list(resolution.tags), ["pow:ergo"])
+        self.assertEqual(list(network_fixtures.names(resolution.network)), ["pow:ergo"])
         resolve.assert_called_once()
         # Nobody to exclude from the answer: the caller is not an instance here.
         self.assertIsNone(resolve.call_args.kwargs["requester_id"])
@@ -333,11 +334,11 @@ class ResolveNetworkForPeerTests(unittest.TestCase):
 
         return celaut.Instance(
             api=celaut.Service.Api(slot=[
-                celaut.Service.Api.Slot(
-                    port=9030, protocol_stack=[celaut.Service.Api.Protocol(tags=[P2P_SLOT_TAG])]
+                network_fixtures.slot(
+                    port=9030, protocol_stack=[celaut.Descriptor(tags=[P2P_SLOT_TAG])]
                 ),
-                celaut.Service.Api.Slot(
-                    port=9053, protocol_stack=[celaut.Service.Api.Protocol(tags=[REST_SLOT_TAG])]
+                network_fixtures.slot(
+                    port=9053, protocol_stack=[celaut.Descriptor(tags=[REST_SLOT_TAG])]
                 ),
             ]),
             uri_slot=[
