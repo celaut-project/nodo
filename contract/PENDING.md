@@ -109,12 +109,18 @@ code, not of the contract.
   - `Service.Network.protocol_stack` is now `Service.Network.protocol`: a new name, and
     the type changes from `repeated Descriptor` to `repeated Layer`. The path from the
     bottom to the top becomes a tree. The match with the port of a member is the rule of
-    a subset that the comment of the field gives.
+    a subset that the comment of the field gives. Done: `transport_stack.layer_subset`, and
+    the tree starts at the transport, as the tree of a slot does.
   - `Service.Container.node_protocol_stack` is now `Service.Container.node_protocol`: a
     new name, and the type changes from `repeated Descriptor` to `repeated Layer`. The
-    subset check of the previous item applies to the tree.
+    subset check of the previous item applies to the tree. Done (the packer writes the
+    path of the gateway; `rootfs` reads the tree).
   - `Rate` has the new field `target` (`repeated Descriptor`, number 2). `scope` is now
-    number 3 and `value` is now number 4.
+    number 3 and `value` is now number 4. Done for the slots (`src/utils/rates.py`): the
+    price of a call is a `Rate` of the formal `call`, its scope is the name of the method,
+    and its target is the first path of the tree of the slot. Not done: the node does not
+    write `Peer.rates` and `Peer.limits` yet (stage 4); a reader reads only the rates and
+    limits of a formal that it knows, with no scope and no target (`rates_by_name`).
 - **Claims of synonym and of subset.** Nodo has no store of claims and no classes. It
   must read the opinions of the types `descriptor-synonym` and `descriptor-subset`, keep
   the claims, build the classes of synonyms, and use them where it compares formals by
@@ -356,6 +362,38 @@ code, not of the contract.
   the files parses the bytes as a `Filesystem`. A node that stores, hashes or forwards the
   `Service` keeps the bytes with no change. The same holds for `ItemBranch.file`. Check
   that no code in `src/` reads the field as a `Block` outside the layer of transport.
+
+
+- **The domain of a network** (`Service.Network.domain`, done in `src/utils/network_domain.py`).
+  The node knows a kind by the exact bytes of the formal of the files of
+  `descriptors/networks/`, and refuses a network of another kind (`network_policy`, rule
+  `unknown-kind`). It gives each domain one local name for its configuration, its policy
+  lists and its logs: `*`, the host, `pow:<chain>`, or the value of the key `name` of a
+  domain of celaut instances. The name is never sent. Local members are found by equal
+  domains (formal and value). The packer reads the old form of `service.json` (a list of
+  tags and a formal): each tag is one network, `pow.chain` becomes `pow.rules` and
+  `pow.first_block` (the first block that the node knows for the chain), a host name
+  gives `host`, and another tag gives a domain of celaut instances with the key `name`.
+  A value `${NAME}` gives the setting `template`. The keys of a proof-of-work value that
+  the formal does not name are refused ("Another key is not valid").
+  - Open question: the grant of an ancestor (`match_networks`) keeps the rule of the old
+    tags: two domains of one kind match if the keys of one are in the other with the same
+    values. A parent with fewer keys grants more. Is a stricter rule necessary (equal
+    domains only, or only the parent with fewer keys)?
+  - Open question: a layer whose protocol has no formal is compared by its tags
+    (`same_layer_protocol`). The contract compares formals only. Must a reader refuse such
+    a layer?
+- **Open questions of the stages 3 to 7 (PR comment 7425214458).** The maintainer did not
+  answer yet. The code keeps the safest reading:
+  1. A suspended instance: `InstanceState` says `hibernated = true`, as for a hibernated
+     one. No new field or fact.
+  2. `nodo pack` puts its local record at the index 2 of the packer output again (a local
+     protocol, not the wire).
+  3. `blkio_weight` has no formal: the packer does not write it.
+  4. A request without `hibernated = false` does not wake a hibernated instance. The node
+     does not keep the resources for the wake yet.
+  5. `service.json` `on_filesystem = true`: the packer refuses it. It does not write a
+     source `dependency_sources/service-file`.
 
 ## 2. Known state of the branch
 
