@@ -52,7 +52,7 @@ def resolve_slot_transport_protocols(
     if slot is None:
         raise ValueError(f"{context} Slot is None.")
     port = getattr(slot, "port", None)
-    roots = list(slot.layers)
+    roots = list(slot.protocol)
     if not roots:
         raise ValueError(
             f"{context} Slot port={port} is missing required transport definition."

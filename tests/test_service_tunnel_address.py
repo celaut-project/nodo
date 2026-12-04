@@ -26,7 +26,7 @@ IP = "127.0.0.1"
 
 def _instance(port: int, **settings) -> bytes:
     """An instance record with one slot on ``port`` that has the given slot policies."""
-    slot = celaut.Service.Api.Slot(port=port, layers=transport_layers("tcp"))
+    slot = celaut.Service.Api.Slot(port=port, protocol=transport_layers("tcp"))
     for name, value in settings.items():
         policies.set_policy(slot.policies, policies.make(name, value.encode()))
     return celaut.Instance(
@@ -286,7 +286,7 @@ class AccessDirectTests(unittest.TestCase):
                 _charges_granted():
             with self.assertRaises(rpc_tunnel.TunnelRefused):
                 rpc_tunnel.service_tunnel(
-                    iter([celaut.TunnelRequest(token="tok", slot=1)]), is_active=_deadline())
+                    iter([celaut.TunnelRequest(token="tok", port=1)]), is_active=_deadline())
 
     def test_a_slot_with_access_tunnel_is_reachable_by_token(self):
         port, _ = _start_server(_echo)
@@ -295,7 +295,7 @@ class AccessDirectTests(unittest.TestCase):
                 patch.object(rpc_tunnel.sc, "get_internal_ip", return_value=IP), \
                 _charges_granted():
             _conn, relay = rpc_tunnel.service_tunnel(
-                iter([celaut.TunnelRequest(token="tok", slot=int(port)), b"x"]),
+                iter([celaut.TunnelRequest(token="tok", port=int(port)), b"x"]),
                 is_active=_deadline())
             self.assertEqual(b"".join(relay), b"x")
 

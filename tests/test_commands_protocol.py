@@ -28,7 +28,7 @@ def _peer(*, stack=True, scheme=None, change=None):
     uri = peer.uri.add(ip="1.2.3.4", port=8080)
     transport_stack.declare_transport_stack(uri, prose=False)
     if not stack:
-        uri.layers[0].ClearField("above")
+        uri.protocol[0].ClearField("above")
     if change:
         change(peer)
     body = celaut_pb2.Signed.Body(
@@ -41,7 +41,7 @@ def _peer(*, stack=True, scheme=None, change=None):
 
 
 def _layer(peer, position):
-    layer = peer.uri[0].layers[0]
+    layer = peer.uri[0].protocol[0]
     for _ in range(position):
         layer = layer.above[0]
     return layer
@@ -131,7 +131,7 @@ class ComparisonTests(unittest.TestCase):
         from src.utils import descriptor_file
 
         def change(peer):
-            peer.uri[0].layers[0].protocol.CopyFrom(
+            peer.uri[0].protocol[0].protocol.CopyFrom(
                 descriptor_file.load_message("protocols/address/udp.descriptor")
             )
         self.assertFalse(protocol.compare_with(_peer(change=change), "ab" * 32)["compatible"])

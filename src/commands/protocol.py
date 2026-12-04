@@ -1,6 +1,6 @@
 """``nodo protocol``: the protocol this node speaks, and whether a peer speaks it too.
 
-Every address a node announces declares, in ``Uri.layers``, what it speaks layer by
+Every address a node announces declares, in ``Uri.protocol``, what it speaks layer by
 layer, and the ``Signed`` that holds the announcement names the cryptography it is signed
 in (``Signed.Body.scheme``). Nodes
 compare those declarations on their own (``manager.add_peer_instance`` skips an address
@@ -239,7 +239,7 @@ def _print_declaration(declaration: Dict) -> None:
     print("Signature scheme (Signed.Body.scheme)")
     for component in declaration["signature_scheme"]:
         _print_component("component", component)
-    print("Every address (Uri.layers)")
+    print("Every address (Uri.protocol)")
     _print_component("transport", declaration["transport"])
     for number, component in enumerate(declaration["protocol_stack"], start=1):
         _print_component(f"layer {number}", component)

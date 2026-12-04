@@ -69,7 +69,7 @@ def _peer_records(connection, peer_id=None):
             protocol_stack = sorted({
                 protocol.tags[0]
                 for uri in announced.uri
-                for path in layer_paths(uri.layers)
+                for path in layer_paths(uri.protocol)
                 for protocol in path
                 if protocol.tags
             })

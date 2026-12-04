@@ -31,7 +31,7 @@ def _peer_instance(port: int, transport: str = "tcp", ip: str = "10.9.9.9") -> "
             slot=[
                 celaut.Service.Api.Slot(
                     port=port,
-                    layers=transport_layers(transport),
+                    protocol=transport_layers(transport),
                 )
             ]
         ),
@@ -264,7 +264,7 @@ class RestoreTests(unittest.TestCase):
         return celaut.Instance(
             api=celaut.Service.Api(
                 slot=[celaut.Service.Api.Slot(
-                    port=port, layers=transport_layers("tcp"),
+                    port=port, protocol=transport_layers("tcp"),
                 )]
             ),
             uri_slot=[celaut.Instance.Uri_Slot(
@@ -349,7 +349,7 @@ class RestoreTests(unittest.TestCase):
         two_slots = celaut.Instance(
             api=celaut.Service.Api(slot=[
                 celaut.Service.Api.Slot(
-                    port=port, layers=transport_layers("tcp"),
+                    port=port, protocol=transport_layers("tcp"),
                 ) for port in (8080, 8081)
             ]),
             uri_slot=[

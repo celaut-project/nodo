@@ -122,7 +122,7 @@ def _serialized_instance(port: int, transport: str = "tcp") -> bytes:
             slot=[
                 celaut.Service.Api.Slot(
                     port=port,
-                    layers=transport_layers(transport),
+                    protocol=transport_layers(transport),
                 )
             ]
         ),

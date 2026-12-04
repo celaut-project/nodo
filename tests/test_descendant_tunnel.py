@@ -69,7 +69,7 @@ def _echo_server() -> int:
 def _instance(port: int) -> bytes:
     return celaut.Instance(
         api=celaut.Service.Api(slot=[celaut.Service.Api.Slot(
-            port=port, layers=transport_layers("tcp"))]),
+            port=port, protocol=transport_layers("tcp"))]),
         uri_slot=[celaut.Instance.Uri_Slot(internal_port=port)],
     ).SerializeToString()
 

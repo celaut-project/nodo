@@ -2675,14 +2675,14 @@ class SQLConnection(metaclass=Singleton):
             uri (celaut_pb2.Uri): The address to add.
             peer_id (str): The ID of the peer that announced it.
             transport (str): Host-supported transport this address speaks ("tcp"/"udp"),
-                resolved from the root of ``uri.layers`` by the caller.
+                resolved from the root of ``uri.protocol`` by the caller.
         """
         # Single atomic upsert against idx_uri_peer_ip_port. A SELECT-then-INSERT would
         # race: _execute commits per statement, so the lock is released in between and
         # two concurrent IntroducePeer threads would both insert.
         # The column keeps its name: it holds a Uri with only the tree of layers.
         protocol_stack = celaut_pb2.Uri()
-        protocol_stack.layers.extend(uri.layers)
+        protocol_stack.protocol.extend(uri.protocol)
         self._execute(
             "INSERT INTO uri (peer_id, ip, port, expiry_unix_timestamp, transport, protocol_stack) "
             "VALUES (?, ?, ?, ?, ?, ?) "

@@ -1,6 +1,6 @@
 """What an address says it speaks, and what a peer can check about it (issue #257, #699).
 
-An address gives a tree of layers (``Uri.layers``, REASON 2.7). Each layer is a
+An address gives a tree of layers (``Uri.protocol``, REASON 2.7). Each layer is a
 descriptor of ``contract/descriptors/protocols/address/``, and the code holds no copy of
 its bytes. A node compares two layers by the exact bytes of their formals (REASON 2.5):
 other bytes are another protocol. The prose is for a reader and never decides.
@@ -29,7 +29,7 @@ def _uri(prose=True, tag="tcp"):
 
 
 def _path(uri):
-    paths = transport_stack.layer_paths(uri.layers)
+    paths = transport_stack.layer_paths(uri.protocol)
     assert len(paths) == 1
     return paths[0]
 
@@ -41,7 +41,7 @@ def _file(tag):
 
 
 def _layer_at(uri, position):
-    layer = uri.layers[0]
+    layer = uri.protocol[0]
     for _ in range(position):
         layer = layer.above[0]
     return layer
@@ -51,7 +51,7 @@ def _layer_at(uri, position):
 class DeclarationTests(unittest.TestCase):
     def test_one_path_from_the_transport_to_the_gateway(self):
         uri = _uri()
-        self.assertEqual(len(uri.layers), 1)
+        self.assertEqual(len(uri.protocol), 1)
         self.assertEqual([list(d.tags) for d in _path(uri)], [[t] for t in LAYERS])
 
     def test_an_onion_address_has_the_onion_root(self):
@@ -86,18 +86,25 @@ class DeclarationTests(unittest.TestCase):
             self.assertEqual(pairs.get("class"), "layer", declared.tags[0])
             self.assertEqual(pairs.get("name"), declared.tags[0])
 
-    def test_no_layer_holds_schema_lines(self):
-        # A schema names the .proto files as documents (REASON 1.8). The layers do not
-        # copy the structure of the messages.
+    def test_only_the_gateway_layer_holds_schema_lines(self):
+        # A schema names the .proto files as documents (REASON 1.8). Of the layers, only
+        # celaut-gateway holds schema.* lines: contract/scripts/gateway.py writes them
+        # from celaut.proto. The other layers do not copy the structure of messages.
         for declared in _path(_uri()):
             keys = parse_component_formal(declared.formal)
-            self.assertFalse([k for k in keys if k.startswith("schema.")], declared.tags[0])
+            schema = [k for k in keys if k.startswith("schema.")]
+            if declared.tags[0] == "celaut-gateway":
+                self.assertTrue(schema)
+            else:
+                self.assertFalse(schema, declared.tags[0])
 
     def test_the_gateway_file_lists_every_rpc_as_the_code_serves_it(self):
         # GATEWAY_RPCS is what the server and the client read. The file is the contract.
         # They must agree, line for line, so the code cannot drift from the contract.
         formal = parse_component_formal(_file("celaut-gateway").formal)
-        declared = {k: v for k, v in formal.items() if k.startswith("rpc.")}
+        # An rpc.<Method>.doc key is the comment of the RPC, not its indices.
+        declared = {k: v for k, v in formal.items()
+                    if k.startswith("rpc.") and not k.endswith(".doc")}
         self.assertEqual(declared, transport_stack.gateway_rpc_pairs())
 
     def test_the_gateway_stack_of_a_service_has_no_tls(self):
@@ -156,7 +163,7 @@ class ComparisonTests(unittest.TestCase):
 
     def test_an_unknown_root_is_refused(self):
         uri = _uri()
-        uri.layers[0].protocol.formal = b"class=layer\nname=quic"
+        uri.protocol[0].protocol.formal = b"class=layer\nname=quic"
         self.assertFalse(transport_stack.speaks_our_transport_stack(uri))
 
     def test_an_address_with_no_layers_is_refused(self):
@@ -166,11 +173,11 @@ class ComparisonTests(unittest.TestCase):
         # A tree can announce more than one protocol at the same address (REASON 2.7).
         uri = _uri()
         other = celaut_pb2.Layer()
-        other.CopyFrom(uri.layers[0])
+        other.CopyFrom(uri.protocol[0])
         other.above[0].protocol.formal = b"class=layer\nname=tls\nversion=other"
-        uri.layers.insert(0, other)
+        uri.protocol.insert(0, other)
         self.assertTrue(transport_stack.speaks_our_transport_stack(uri))
-        self.assertEqual(len(transport_stack.layer_paths(uri.layers)), 2)
+        self.assertEqual(len(transport_stack.layer_paths(uri.protocol)), 2)
 
     def test_the_walk_of_a_tree_has_a_limit(self):
         deep = celaut_pb2.Layer(protocol=celaut_pb2.Descriptor(formal=b"x"))

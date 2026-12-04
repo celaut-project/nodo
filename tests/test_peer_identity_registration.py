@@ -76,7 +76,7 @@ class _PeerFixture:
             uri = peer.uri.add(ip=ip, port=port)
             declare_transport_stack(uri, prose=False)
             if transport != "tcp":
-                root = uri.layers[0].protocol
+                root = uri.protocol[0].protocol
                 if transport == "udp":
                     root.CopyFrom(descriptor_file.load_message("protocols/address/udp.descriptor"))
                 else:
@@ -149,7 +149,7 @@ class PeerIdentityRegistrationTests(_PeerFixture, unittest.TestCase):
         from src.utils import descriptor_file
 
         def downgrade(peer):
-            peer.uri[0].layers[0].protocol.CopyFrom(
+            peer.uri[0].protocol[0].protocol.CopyFrom(
                 descriptor_file.load_message("protocols/address/udp.descriptor")
             )
         peer = self._tamper(self._peer([("10.0.0.1", 9999)]), downgrade)

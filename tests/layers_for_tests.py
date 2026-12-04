@@ -1,4 +1,4 @@
-"""Trees of layers for tests: the root of an address or of a slot (``Uri.layers``)."""
+"""Trees of layers for tests: the root of an address or of a slot (``Uri.protocol``)."""
 from protos import celaut_pb2
 from src.utils import descriptor_file
 

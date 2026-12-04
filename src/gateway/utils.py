@@ -381,7 +381,7 @@ def _build_peer(uris: List[celaut.Uri]) -> Optional[celaut_pb2.Signed]:
 def _unsigned_peer(uris: List[celaut.Uri], *, quiet: bool = False) -> celaut_pb2.Peer:
     """Everything this node announces at ``uris``, before it is signed.
 
-    Each address gives its tree of layers (``Uri.layers``): the transport (``tcp``, or
+    Each address gives its tree of layers (``Uri.protocol``): the transport (``tcp``, or
     ``tor-onion-v3`` for an onion name) and the stack of the gateway above it
     (``src/identity/transport_stack.py``). ``quiet`` drops the log lines, for a caller
     that builds the announcement on a timer only to see whether it changed.

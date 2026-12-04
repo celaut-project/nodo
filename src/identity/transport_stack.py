@@ -1,6 +1,6 @@
 """What an address speaks: its tree of layers (REASON 2.7, issue #257).
 
-Each address of a node gives, in ``Uri.layers``, the roots of a tree of layers. Each
+Each address of a node gives, in ``Uri.protocol``, the roots of a tree of layers. Each
 layer is a ``Descriptor`` of a protocol. This node announces one path for each address:
 
     tcp (or tor-onion-v3) -> tls -> http2 -> grpc -> bee-rpc -> celaut-gateway
@@ -210,14 +210,14 @@ def _layer_tree(tag: str = "tcp", *, prose: bool = True):
 
 
 def declare_transport(uri, *, prose: bool = True, tag: str = "tcp") -> None:
-    """Declare the transport root of ``uri.layers``."""
+    """Declare the transport root of ``uri.protocol``."""
     declare_transport_stack(uri, prose=prose, tag=tag)
 
 
 def declare_transport_stack(uri, *, prose: bool = True, tag: str = "tcp") -> None:
     """Declare on ``uri`` the tree of layers its address speaks."""
-    del uri.layers[:]
-    uri.layers.append(_layer_tree(tag, prose=prose))
+    del uri.protocol[:]
+    uri.protocol.append(_layer_tree(tag, prose=prose))
 
 
 def node_transport_stack(*, prose: bool = True):
@@ -225,7 +225,7 @@ def node_transport_stack(*, prose: bool = True):
     uri = celaut_pb2.Uri()
     declare_transport_stack(uri, prose=prose)
     out = []
-    layers = list(uri.layers)
+    layers = list(uri.protocol)
     while layers:
         layer = layers[0]
         out.append(layer.protocol)
@@ -274,7 +274,7 @@ def carries_prose(peer) -> bool:
             if _prose_in_layers(layer.above):
                 return True
         return False
-    return any(_prose_in_layers(uri.layers) for uri in peer.uri)
+    return any(_prose_in_layers(uri.protocol) for uri in peer.uri)
 
 
 def layer_paths(layers) -> List[List]:
@@ -338,7 +338,7 @@ def transport_tags(address) -> List[str]:
 
 def _layers_of(address) -> List:
     """The roots of the tree of ``address``: a ``Uri``, or a list of roots."""
-    return list(address.layers) if hasattr(address, "layers") else list(address)
+    return list(address.protocol) if hasattr(address, "protocol") else list(address)
 
 
 def speaks_our_transport_stack(address) -> bool:
