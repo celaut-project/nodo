@@ -9,7 +9,7 @@ from src.utils.logger import LOGGER
 
 # The payment protocol of a simulated payment (#671). Nothing is paid, but the formal
 # still defines the xattrs that `process_payment` writes, as every payment protocol does.
-_PROTOCOL = celaut_pb2.Contract.Protocol(
+_PROTOCOL = celaut_pb2.Descriptor(
     tags=["simulated"],
     prose=(
         "Simulated payments: nothing settles, nothing moves. The script attribute is "
@@ -27,7 +27,7 @@ _PROTOCOL = celaut_pb2.Contract.Protocol(
 CONTRACT_HASH = sha3_256(_PROTOCOL.formal).hexdigest()
 
 
-def protocol() -> celaut_pb2.Contract.Protocol:
+def protocol() -> celaut_pb2.Descriptor:
     return _PROTOCOL
 
 
@@ -37,14 +37,14 @@ PROSE = "Simulated payments: nothing settles, nothing moves."
 # There is no chain, so there is nothing a formal specification could describe.
 FORMAL = b""
 
-simulated_ledger = celaut_pb2.Contract.Ledger(tags=[LEDGER], prose=PROSE, formal=FORMAL)
+simulated_ledger = celaut_pb2.Descriptor(tags=[LEDGER], prose=PROSE, formal=FORMAL)
 # A simulated payment settles on no chain, so nothing here can be double-spent and
 # there is no box for a sweep to consume.
 needs_unspent_proof = False
 is_demo = True
 
 
-def ledger() -> celaut_pb2.Contract.Ledger:
+def ledger() -> celaut_pb2.Descriptor:
     """A ledger tag that names itself for what it is.
 
     Carried so the registry can treat this contract like any other; nothing resolves a

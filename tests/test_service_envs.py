@@ -21,7 +21,7 @@ def _service(declared=(), networks=()):
         keyvalue.set_value(
             service.container.environment_variables,
             name,
-            celaut.DataFormat(tags=tags, prose=prose),
+            celaut.Descriptor(tags=tags, prose=prose),
         )
     for tags, formal in networks:
         service.network.add(tags=tags, formal=formal)

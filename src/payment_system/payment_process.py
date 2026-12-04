@@ -940,7 +940,7 @@ _deposit_claims = set()
 _deposit_claims_lock = Lock()
 
 
-def validate_payment_process(amount: int, ledger: celaut_pb2.Contract.Ledger, contract: bytes,
+def validate_payment_process(amount: int, ledger: celaut_pb2.Descriptor, contract: bytes,
                              script: bytes, token: str, asset: str = "") -> bool:
     """Prove and credit one incoming payment.
 
@@ -963,7 +963,7 @@ def validate_payment_process(amount: int, ledger: celaut_pb2.Contract.Ledger, co
             _deposit_claims.discard(token)
 
 
-def _validate_claimed_payment(amount: int, ledger: celaut_pb2.Contract.Ledger, contract: bytes,
+def _validate_claimed_payment(amount: int, ledger: celaut_pb2.Descriptor, contract: bytes,
                               script: bytes, token: str, asset: str = "") -> bool:
     # The wire carries the whole `Contract.Ledger` a peer advertises. It is checked
     # against this node's own declaration of that ledger and reduced to its tag here,

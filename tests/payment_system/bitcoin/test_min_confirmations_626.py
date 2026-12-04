@@ -86,7 +86,7 @@ def _with_formal_line(ledger, line):
     lines = [l for l in bytes(ledger.formal).split(b"\n") if not l.startswith(KEY.encode())]
     if line:
         lines.append(line)
-    out = celaut_pb2.Contract.Protocol()
+    out = celaut_pb2.Descriptor()
     out.CopyFrom(ledger)
     # Sorted by key, as `component_formal` sorts (not by the whole line).
     out.formal = b"\n".join(sorted(lines, key=lambda l: l.split(b"=", 1)[0]))
@@ -95,7 +95,7 @@ def _with_formal_line(ledger, line):
 
 def _without_line(ledger, key):
     """``ledger`` without the formal line ``key``."""
-    out = celaut_pb2.Contract.Protocol()
+    out = celaut_pb2.Descriptor()
     out.CopyFrom(ledger)
     out.formal = b"\n".join(
         l for l in bytes(ledger.formal).split(b"\n") if not l.startswith(key.encode() + b"=")
@@ -169,7 +169,7 @@ class DeclarationTests(unittest.TestCase):
         other = _declaration(3)
         other.formal = bytes(other.formal).replace(b"satoshi", b"millisatoshi")
         self.assertFalse(same_payment_protocol(other, _declaration(3)))
-        empty = celaut_pb2.Contract.Protocol(tags=["bitcoin-p2wpkh"])
+        empty = celaut_pb2.Descriptor(tags=["bitcoin-p2wpkh"])
         self.assertFalse(same_payment_protocol(empty, _declaration(3)))
 
     def test_a_number_a_payer_cannot_wait_for_is_refused(self):

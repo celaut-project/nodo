@@ -25,7 +25,7 @@ class TestPackedEnvs(unittest.TestCase):
         packed = pack_pb2.Service()
         keyvalue.from_dict(
             packed.container.environment_variables,
-            {"GITHUB_TOKEN": celaut.DataFormat(), "CLAUDE_CODE_OAUTH_TOKEN": celaut.DataFormat()},
+            {"GITHUB_TOKEN": celaut.Descriptor(), "CLAUDE_CODE_OAUTH_TOKEN": celaut.Descriptor()},
         )
         spec = celaut.Service()
         spec.ParseFromString(packed.SerializeToString())

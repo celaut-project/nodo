@@ -82,7 +82,7 @@ env_manager = ConfigManager()
 CONTRACT_HASH = protocol_hash(_bitcoin_protocol())
 
 
-def protocol() -> celaut_pb2.Contract.Protocol:
+def protocol() -> celaut_pb2.Descriptor:
     """The payment protocol of this contract, as peers receive it."""
     return _bitcoin_protocol()
 # The chain: the config block (`ledgers.bitcoin`) and the `--ledger` of the command

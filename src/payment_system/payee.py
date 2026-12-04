@@ -19,7 +19,7 @@ _payee_protocol: ContextVar = ContextVar("payee_protocol", default=None)
 
 
 @contextmanager
-def paying(protocol: Optional[celaut_pb2.Contract.Protocol]):
+def paying(protocol: Optional[celaut_pb2.Descriptor]):
     """Make ``protocol`` the payee's declaration while the block runs.
 
     ``None`` is allowed: a peer whose declaration is not known. A contract then uses its
@@ -32,13 +32,13 @@ def paying(protocol: Optional[celaut_pb2.Contract.Protocol]):
         _payee_protocol.reset(token)
 
 
-def protocol() -> Optional[celaut_pb2.Contract.Protocol]:
+def protocol() -> Optional[celaut_pb2.Descriptor]:
     """The payment protocol declared by the payee of the payment in progress, or None."""
     return _payee_protocol.get()
 
 
 def declared_protocol(peer_id: str, ledger_tag: str, contract_hash: str,
-                      connection=None) -> Optional[celaut_pb2.Contract.Protocol]:
+                      connection=None) -> Optional[celaut_pb2.Descriptor]:
     """The protocol ``peer_id`` declared for the contract ``contract_hash`` on ``ledger_tag``.
 
     Read from the peer's last stored announcement (``peer.advertisement``), which is

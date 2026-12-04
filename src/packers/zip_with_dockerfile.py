@@ -902,19 +902,22 @@ class ZipContainerPacker:
         config_path = _normalize_path_segments(config_declaration.get("path", ["__config__"]))
         self.service.container.config_declaration.path.extend(config_path)
         self.service.container.config_declaration.format.CopyFrom(
-            celaut.DataFormat()
+            celaut.Descriptor()
         )
         self.service.container.architecture.tags.extend([self.json.get('architecture')])
         self.parseNoticeDeclaration()
         self.parseNodeProtocolStack()
 
-        # `envs` names the variables the service asks for, with an empty DataFormat.
+        # `envs` names the variables the service asks for, each with the format "any"
+        # (contract/descriptors/environment_formats/any.descriptor): a format is a
+        # Descriptor with a formal, never an empty one.
         envs = self.json.get('envs') or []
         if not isinstance(envs, list) or not all(isinstance(name, str) and name for name in envs):
             raise ValueError("service.json 'envs' must be a list of non-empty variable names.")
         keyvalue.from_dict(
             self.service.container.environment_variables,
-            {name: celaut.DataFormat() for name in envs},
+            {name: descriptor_file.load_message("environment_formats/any.descriptor")
+             for name in envs},
         )
         
         # Expected Gateway.

@@ -61,7 +61,7 @@ LEDGER = "ergo"
 CONTRACT_HASH = protocol_hash(_ergo_protocol())
 
 
-def protocol() -> celaut_pb2.Contract.Protocol:
+def protocol() -> celaut_pb2.Descriptor:
     """The payment protocol of this contract, as peers receive it."""
     return _ergo_protocol()
 # How this ledger names its own native unit on the wire and in the database. A reserved

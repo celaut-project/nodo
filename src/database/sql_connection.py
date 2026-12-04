@@ -327,7 +327,7 @@ def _same_stored_ledger(stored_formal, ledger) -> bool:
         return True
     from src.utils.ledger_descriptors import same_payment_ledger
 
-    return same_payment_ledger(celaut_pb2.Contract.Ledger(formal=stored), ledger)
+    return same_payment_ledger(celaut_pb2.Descriptor(formal=stored), ledger)
 
 
 class SQLConnection(metaclass=Singleton):
@@ -2778,7 +2778,7 @@ class SQLConnection(metaclass=Singleton):
 
     def get_peer_contract_instances(self, contract_hash: str, peer_id: str = LOCAL_PEER_ID,
                                     asset: Optional[str] = None,
-                                    ledger: Optional["celaut_pb2.Contract.Ledger"] = None,
+                                    ledger: Optional["celaut_pb2.Descriptor"] = None,
                                     ) -> Generator[Tuple[bytes, str, str], None, None]:
         """
         Retrieves all contract instances for a given contract hash and peer ID.

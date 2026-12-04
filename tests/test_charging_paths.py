@@ -273,7 +273,7 @@ class PaymentCreditTests(unittest.TestCase):
              patch.object(payment_process, "__check_payment_process", return_value=True):
             credited = payment_process.validate_payment_process(
                 amount=5_000,
-                ledger=celaut.Contract.Ledger(),
+                ledger=celaut.Descriptor(),
                 contract=b"contract",
                 script=b"script",
                 token="deposit-token",

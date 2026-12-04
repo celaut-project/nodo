@@ -108,7 +108,7 @@ def _amount_value(key):
 
 
 def _data_format_value(key):
-    return celaut.DataFormat(prose="" if key == "empty" else "prose-" + key, tags=["t"])
+    return celaut.Descriptor(prose="" if key == "empty" else "prose-" + key, tags=["t"])
 
 
 # Every converted field: (label, message, field, value factory).
