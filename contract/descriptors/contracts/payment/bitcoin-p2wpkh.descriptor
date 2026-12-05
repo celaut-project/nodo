@@ -10,18 +10,21 @@ script attribute decides.
 To pay, make one transaction. It must have one output to the script attribute with
 the amount or more, in satoshi. It must also have one OP_RETURN output. Its data is the
 deposit token in UTF-8, 80 bytes or less. The payee accepts the payment when the
-transaction has the number of confirmations that the payee selects (a payee parameter,
-payment.min_confirmations, not a part of this formal).
+transaction has the number of confirmations that the payee selects. The payee states
+this number in the min_confirmations attribute: a number in base 10 from 1 to 36. The
+min_confirmations attribute is not required. When it is absent, the payee does not
+state the number.
 
 === formal
 class=payment-protocol
 name=bitcoin-p2wpkh
-payment.accepted=the transaction is confirmed; the payee selects how many confirmations
+payment.accepted=the transaction is confirmed; the payee selects how many confirmations and can state the number in payment.xattr.min_confirmations
 payment.deposit_token=an OP_RETURN output of the same transaction; its data is the UTF-8 deposit token, at most 80 bytes
 payment.kind=p2wpkh: pay-to-witness-public-key-hash
 payment.output=one output to payment.xattr.script with at least the amount, in satoshi
 payment.rate.unit=ContractRate.mu_per_unit is MU per satoshi
 payment.xattr.address=informative; payment.xattr.script decides
+payment.xattr.min_confirmations=the number of confirmations that the payee needs, in base 10, from 1 to 36
 payment.xattr.required=script, token_id
 payment.xattr.script=scriptPubKey bytes that receive the payment
 payment.xattr.token_id=BTC
