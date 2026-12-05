@@ -15,6 +15,12 @@ this number in the min_confirmations attribute: a number in base 10 from 1 to 36
 min_confirmations attribute is not required. When it is absent, the payee does not
 state the number.
 
+When the transaction has the deposit token and the amount or more, but it has fewer
+confirmations than the number that the payee selects, the payment is not yet
+confirmed. Then it is too early to accept the payment, but the payee does not refuse
+it: the deposit token stays pending and the payee tells the payer that the payment is
+not confirmed yet. The payer can ask again before the deposit token expires.
+
 === formal
 class=payment-protocol
 name=bitcoin-p2wpkh
