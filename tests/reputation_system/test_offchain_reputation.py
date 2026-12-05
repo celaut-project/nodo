@@ -143,12 +143,17 @@ class FaultProofTests(unittest.TestCase):
         self.assertEqual(proven.seq, 2)
         self.assertEqual(proven.account_ref, ledger.account_ref("c"))
 
-    def test_evidence_signed_by_another_key_proves_nothing(self):
+    def test_evidence_signed_by_another_key_proves_nothing_against_the_peer(self):
+        # FaultEvidence has no accused: check reads it from the signer of the messages.
+        # A page that another key signed can prove a fault only against that key.
         movements = _chain("c", [(100, "start", None), (-10, "build", None)])
         movements[1].balance_after.n = "95"
         page = _page(self.other, "c", movements)
-        self.assertIsNone(fault_proofs.check(
-            _evidence(Reason.STATEMENT_INCONSISTENT, self.peer.peer_id, [page])))
+        proven = fault_proofs.check(
+            _evidence(Reason.STATEMENT_INCONSISTENT, self.peer.peer_id, [page]))
+        self.assertIsNotNone(proven)
+        self.assertEqual(proven.accused, self.other.peer_id)
+        self.assertNotEqual(proven.accused, self.peer.peer_id)
 
     def test_a_page_changed_after_the_signature_proves_nothing(self):
         movements = _chain("c", [(100, "start", None), (-10, "build", None)])
@@ -326,7 +331,21 @@ def _proof(signer, opinions, ts=NOW):
         return offchain_proof.sign(proof)
 
 
+def _tampered(kept, change):
+    """The Signed of ``kept`` with its body changed by ``change(body, proof)`` and the old
+    signature kept."""
+    body = celaut_pb2.Signed.Body.FromString(kept.signed.body)
+    proof = celaut_pb2.ReputationProof.FromString(body.content)
+    change(body, proof)
+    body.content = proof.SerializeToString()
+    return celaut_pb2.Signed(body=body.SerializeToString(), signature=kept.signed.signature)
+
+
 def _score(subject, amount, positive=True):
+    # The object is the bytes of the public key of the subject; a test names it by its
+    # peer_id (the lowercase hexadecimal of those bytes).
+    if isinstance(subject, str):
+        subject = bytes.fromhex(subject)
     return celaut_pb2.ReputationOpinion(type=offchain_proof.node_type(), object=subject,
                                         amount=amount, positive=positive)
 
@@ -340,17 +359,21 @@ class ProofSignatureTests(unittest.TestCase):
     def test_a_signed_proof_verifies(self):
         proof = _proof(self.publisher, [_score("ab" * 32, 40)])
         self.assertEqual(proof.publisher, self.publisher.peer_id)
-        self.assertTrue(offchain_proof.verify(proof))
+        self.assertTrue(offchain_proof.verify(proof.signed))
 
     def test_a_changed_opinion_does_not_verify(self):
         proof = _proof(self.publisher, [_score("ab" * 32, 40)])
-        proof.opinions[0].amount = 41
-        self.assertFalse(offchain_proof.verify(proof))
+
+        def change(body, content):
+            content.opinions[0].amount = 41
+        self.assertFalse(offchain_proof.verify(_tampered(proof, change)))
 
     def test_another_publisher_does_not_verify(self):
         proof = _proof(self.publisher, [_score("ab" * 32, 40)])
-        proof.publisher = _Signer().peer_id
-        self.assertFalse(offchain_proof.verify(proof))
+
+        def change(body, content):
+            body.signer = bytes.fromhex(_Signer().peer_id)
+        self.assertFalse(offchain_proof.verify(_tampered(proof, change)))
 
     def test_the_evidence_is_covered_by_the_signature(self):
         accused = _Signer()
@@ -394,20 +417,23 @@ class ReceiveTests(_Db, unittest.TestCase):
         newer = self._signed(self.publisher, [_score("ab" * 32, 40)], ts=NOW)
         older = self._signed(self.publisher, [_score("ab" * 32, 1)], ts=NOW - 10)
 
-        self.assertIsNone(offchain_proof.receive(newer.SerializeToString()))
-        self.assertEqual(offchain_proof.receive(older.SerializeToString()),
+        self.assertIsNone(offchain_proof.receive(newer.signed.SerializeToString()))
+        self.assertEqual(offchain_proof.receive(older.signed.SerializeToString()),
                          "not newer than the kept proof")
         self.assertEqual(self.sql.offchain_proof_ts(self.publisher.peer_id), NOW)
 
     def test_the_proof_of_a_node_that_is_not_a_peer_is_not_kept(self):
         proof = self._signed(self.publisher, [_score("ab" * 32, 40)])
-        self.assertIsNone(offchain_proof.receive(proof.SerializeToString()))
+        self.assertIsNone(offchain_proof.receive(proof.signed.SerializeToString()))
         self.assertEqual(self.sql.get_offchain_proofs(), [])
 
     def test_a_proof_that_does_not_verify_is_refused(self):
-        proof = self._signed(self.publisher, [_score("ab" * 32, 40)])
-        proof.opinions[0].amount = 7
-        self.assertEqual(offchain_proof.receive(proof.SerializeToString()),
+        kept = self._signed(self.publisher, [_score("ab" * 32, 40)])
+
+        def change(body, content):
+            content.opinions[0].amount = 7
+        tampered = _tampered(kept, change)
+        self.assertEqual(offchain_proof.receive(tampered.SerializeToString()),
                          "not signed by its publisher")
 
     def test_valid_evidence_scores_the_accused_once_whoever_sends_it(self):
@@ -421,8 +447,8 @@ class ReceiveTests(_Db, unittest.TestCase):
         again = self._signed(_Signer(), [opinion], ts=NOW)
 
         with patch("src.reputation_system.interface.update_peer_reputation") as scored:
-            offchain_proof.receive(first.SerializeToString())
-            offchain_proof.receive(again.SerializeToString())
+            offchain_proof.receive(first.signed.SerializeToString())
+            offchain_proof.receive(again.signed.SerializeToString())
 
         scored.assert_called_once_with(peer_id=self.accused.peer_id,
                                        amount=statement_check.STATEMENT_PENALTY,
