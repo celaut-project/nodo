@@ -45,7 +45,7 @@ LIMITS_IMPORT_ERROR = None
 try:
     from protos import celaut_pb2 as celaut
     from protos import registry_pb2
-    from src.utils import keyvalue
+    from src.utils import keyvalue, quantities
     ch_limits = importlib.import_module("src.virtualizers.microvm.limits")
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     LIMITS_IMPORT_ERROR = import_exc
@@ -113,9 +113,9 @@ def _service(filesystem=None, disk_space=None, scope="at_init"):
     if filesystem is not None:
         container.filesystem = filesystem.SerializeToString()
     if disk_space is not None:
-        resources = registry_pb2.Resources()
-        getattr(resources, scope).disk_space = disk_space
-        container.resources.CopyFrom(resources)
+        # The resources of a container are quantities.
+        quantities.set_container(container.resources,
+                                 **{scope: registry_pb2.Sysresources(disk_space=disk_space)})
     return celaut.Service(container=container)
 
 

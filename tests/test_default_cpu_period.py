@@ -13,6 +13,7 @@ try:
     from protos import celaut_pb2 as celaut
     from protos import registry_pb2
     from src.commands import resources as command
+    from src.utils import quantities
     from src.utils.cost_functions.execution_cost import CPU, requested_units
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
@@ -21,13 +22,15 @@ except Exception as import_exc:  # pragma: no cover - environment-dependent
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class DefaultCpuPeriodTests(unittest.TestCase):
     def test_nodo_resources_shows_the_cores_without_a_period(self):
-        entry = celaut.ArchitectureResources(resources=registry_pb2.Sysresources(cpu_quota=200_000))
+        # The cpu is a quantity in thousandths of a core: the default period gives it.
+        entry = celaut.ArchitectureResources()
+        quantities.set_announcement(entry, registry_pb2.Sysresources(cpu_quota=200_000))
         self.assertEqual(command._cores(entry), 2.0)
 
     def test_nodo_resources_still_uses_a_given_period(self):
-        entry = celaut.ArchitectureResources(
-            resources=registry_pb2.Sysresources(cpu_quota=200_000, cpu_period=50_000)
-        )
+        entry = celaut.ArchitectureResources()
+        quantities.set_announcement(
+            entry, registry_pb2.Sysresources(cpu_quota=200_000, cpu_period=50_000))
         self.assertEqual(command._cores(entry), 4.0)
 
     def test_no_quota_is_not_stated(self):

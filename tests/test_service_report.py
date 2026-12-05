@@ -1,6 +1,8 @@
 """``build_report``: what a service asks of the person who runs it."""
 from protos import celaut_pb2 as celaut
-from src.utils import keyvalue
+from protos import registry_pb2
+from tests import network_fixtures
+from src.utils import keyvalue, quantities
 from src.utils.service_report import SECTION_KEYS, build_report
 
 
@@ -8,17 +10,23 @@ def _service(**kw) -> celaut.Service:
     service = celaut.Service(prose="demo")
     service.container.architecture.tags.append("linux/amd64")
     service.container.init.entry_path.extend(["/bin/run"])
-    r = service.container.resources
-    r.at_init.cpu_quota, r.at_init.cpu_period = 150000, 100000
-    r.at_init.mem_limit = 512 * 1024 ** 2
-    r.at_most.mem_limit = 1024 ** 3
+    # The resources are quantities: 1500 thousandths of a core and 512 MiB at the start,
+    # 1 GiB at most.
+    quantities.set_container(
+        service.container.resources,
+        at_init=registry_pb2.Sysresources(cpu_quota=150000, cpu_period=100000,
+                                          mem_limit=512 * 1024 ** 2),
+        at_most=registry_pb2.Sysresources(mem_limit=1024 ** 3),
+    )
     entry = service.container.environment_variables.add(key="API_KEY")
     entry.value.tags.append("secret")
     entry.value.prose = "key for the upstream"
     slot = service.api.slot.add(port=8080)
-    slot.protocol[0].protocol.tags.append("tcp")
+    # The transport is the root of the tree of the slot.
+    slot.protocol.add(protocol=celaut.Descriptor(tags=["tcp"]))
+    # One network has one domain.
     for network in kw.get("networks", ()):
-        service.network.add(tags=[network], prose="why")
+        service.network.append(network_fixtures.network(network))
     return service
 
 

@@ -21,7 +21,7 @@ try:
     from src.database.migrate import create_tables
     from src.database.sql_connection import SQLConnection
     from src.manager import maintain, manager
-    from src.utils import dead_instances
+    from src.utils import dead_instances, quantities
     from src.virtualizers import interface
     from src.virtualizers.ch import execute as ch_execute
     from src.virtualizers.microvm import launch_spec
@@ -273,7 +273,8 @@ class ReviveInstanceTests(unittest.TestCase):
     def _revive(self, execute_effect=None, suspended=True, room=True):
         calls = []
         service = celaut.Service()
-        service.container.resources.at_most.mem_limit = 999
+        quantities.set_container(service.container.resources,
+                                 at_most=registry_pb2.Sysresources(mem_limit=999))
         sys_req = {"mem_limit": 111, "disk_space": 222, "cpu_period": 100, "cpu_quota": 50, "arch": None}
 
         def record(name, result=None):
@@ -347,7 +348,8 @@ class ReviveInstanceTests(unittest.TestCase):
             return {"can_execute": True, "reason": ""}
 
         service = celaut.Service()
-        service.container.resources.at_most.disk_space = 10 ** 9
+        quantities.set_container(service.container.resources,
+                                 at_most=registry_pb2.Sysresources(disk_space=10 ** 9))
         with mock.patch.object(manager.sc, "is_local_instance_suspended", return_value=True), \
                 mock.patch.object(manager.sc, "get_service_id_by_container_id", return_value="svc"), \
                 mock.patch.object(manager.sc, "get_internal_father_id", return_value="father"), \

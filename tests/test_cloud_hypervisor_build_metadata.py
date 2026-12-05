@@ -19,7 +19,7 @@ try:
     from tests.share_policies import declare_entry_metadata
     from protos import celaut_pb2 as celaut
     from protos import registry_pb2
-    from src.utils import keyvalue
+    from src.utils import keyvalue, quantities
     from src.utils.hashing import SHA3_256_ID
     ch_build = importlib.import_module("src.virtualizers.microvm.build")
     ch_limits = importlib.import_module("src.virtualizers.microvm.limits")
@@ -424,10 +424,10 @@ class CloudHypervisorBuildMetadataTests(unittest.TestCase):
         requested = 2 * ch_limits.MIN_ROOTFS_BYTES
         service = celaut.Service(
             container=celaut.Service.Container(
-                resources=registry_pb2.Resources(
+                resources=quantities.container_resources(registry_pb2.Resources(
                     at_init=registry_pb2.Sysresources(disk_space=requested),
                     at_most=registry_pb2.Sysresources(disk_space=4 * requested),
-                )
+                ))
             )
         )
 
@@ -442,9 +442,9 @@ class CloudHypervisorBuildMetadataTests(unittest.TestCase):
     def test_resolve_initial_rootfs_size_bytes_keeps_filesystem_overhead_floor(self):
         service = celaut.Service(
             container=celaut.Service.Container(
-                resources=registry_pb2.Resources(
+                resources=quantities.container_resources(registry_pb2.Resources(
                     at_most=registry_pb2.Sysresources(disk_space=1024),
-                )
+                ))
             )
         )
 
@@ -460,9 +460,9 @@ class CloudHypervisorBuildMetadataTests(unittest.TestCase):
     def test_is_service_built_for_arch_rejects_bundle_smaller_than_requested_disk(self):
         service = celaut.Service(
             container=celaut.Service.Container(
-                resources=registry_pb2.Resources(
+                resources=quantities.container_resources(registry_pb2.Resources(
                     at_most=registry_pb2.Sysresources(disk_space=4096),
-                )
+                ))
             )
         )
 
@@ -482,9 +482,9 @@ class CloudHypervisorBuildMetadataTests(unittest.TestCase):
     def test_is_service_built_for_arch_accepts_bundle_large_enough_for_requested_disk(self):
         service = celaut.Service(
             container=celaut.Service.Container(
-                resources=registry_pb2.Resources(
+                resources=quantities.container_resources(registry_pb2.Resources(
                     at_most=registry_pb2.Sysresources(disk_space=4096),
-                )
+                ))
             )
         )
 
