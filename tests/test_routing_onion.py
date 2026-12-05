@@ -28,6 +28,7 @@ try:
     from protos import celaut_pb2
     from src.gateway import onion_server, utils as gateway_utils
     from src.identity import node_identity, transport_stack
+    from src.identity import signed as signed_message
     from src.routing import onion_key, policy, registry
     from src.routing.base import RoutingUnavailable
     from src.tunneling import delegated_endpoints
@@ -271,11 +272,15 @@ class AnnouncementTests(unittest.TestCase):
 
     def test_a_signed_hidden_announcement_has_no_ip_and_no_expiry(self):
         with override(routing__HIDDEN=True, network__ADDRESS_VALIDITY_SECONDS=3600):
-            peer = gateway_utils._build_peer(self._uris(routing__HIDDEN=True))
+            signed = gateway_utils._build_peer(self._uris(routing__HIDDEN=True))
+        # The peer is read inside its Signed.
+        opened = signed_message.open_signed(signed, celaut_pb2.Peer)
+        self.assertIsNotNone(opened)
+        peer = opened.content
         self.assertEqual([u.ip for u in peer.uri], [self.host])
         self.assertEqual([uri_facts.expiry_of(u) for u in peer.uri], [0])
-        self.assertNotIn(LAN_IP.encode(), peer.SerializeToString())
-        self.assertTrue(peer.signature)
+        self.assertNotIn(LAN_IP.encode(), signed.SerializeToString())
+        self.assertTrue(signed.signature)
 
     def test_the_announced_address_is_one_a_peer_accepts(self):
         from src.manager import manager

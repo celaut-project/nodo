@@ -148,7 +148,8 @@ class AdvertisedRatesSurviveTheWireTests(unittest.TestCase):
     def _peer_with_rates(self) -> "celaut.Peer":
         peer = celaut.Peer()
         uri = peer.uri.add(ip="1.2.3.4", port=8090)
-        uri.transport.tags.append("tcp")
+        # The transport is the root of the tree of the address.
+        uri.protocol.add(protocol=celaut.Descriptor(tags=["tcp"]))
         with _config():
             for rate, amount_mu in rates_module.node_advertised_rates().items():
                 keyvalue.set_value(peer.rates, rate, celaut.Amount(n=str(amount_mu)))

@@ -49,8 +49,9 @@ class PeerUriClaimTests(unittest.TestCase):
         SQLConnection._connection = self._orig
 
     def _add(self, peer_id, ip="10.0.0.1", port=8080):
-        uri = celaut_pb2.Peer.Uri(ip=ip, port=port)
-        uri.transport.tags.append("tcp")
+        uri = celaut_pb2.Uri(ip=ip, port=port)
+        # The transport is the root of the tree of the address.
+        uri.protocol.add(protocol=celaut_pb2.Descriptor(tags=["tcp"]))
         self.sc.add_peer_uri(uri=uri, peer_id=peer_id, transport="tcp")
 
     def _owners(self, ip="10.0.0.1", port=8080):

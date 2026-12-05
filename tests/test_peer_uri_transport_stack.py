@@ -43,12 +43,18 @@ class StorePeerUrisTransportStackTests(unittest.TestCase):
         self.addCleanup(patcher.stop)
 
     def _peer(self, *, declare=True, ip="10.0.0.1"):
+        """A peer with one address. Its tree is our stack, or only the tcp transport."""
         peer = celaut_pb2.Peer()
         uri = peer.uri.add(ip=ip, port=8080)
-        uri.protocol[0].protocol.tags.append("tcp")
         if declare:
             transport_stack.declare_transport_stack(uri, prose=False)
+        else:
+            uri.protocol.add(protocol=celaut_pb2.Descriptor(tags=["tcp"]))
         return peer
+
+    @staticmethod
+    def _first_layer_above_the_transport(uri):
+        return uri.protocol[0].above[0].protocol
 
     def test_an_address_speaking_our_stack_is_stored(self):
         stored = manager._store_peer_uris(self._peer(), PEER)
@@ -59,7 +65,7 @@ class StorePeerUrisTransportStackTests(unittest.TestCase):
         # tcp resolves fine; what rides on it does not. Storing the address anyway is
         # what the declaration exists to prevent.
         peer = self._peer()
-        peer.uri[0].protocol_stack[0].formal = b"host_key_oid=1.2.3.4\n"
+        self._first_layer_above_the_transport(peer.uri[0]).formal = b"host_key_oid=1.2.3.4\n"
 
         stored = manager._store_peer_uris(peer, PEER)
 
@@ -70,9 +76,8 @@ class StorePeerUrisTransportStackTests(unittest.TestCase):
         # The return value is what a caller prunes against, so an address refused here
         # must not survive as a stale row carrying its previous transport.
         peer = self._peer()
-        peer.uri[0].protocol_stack[0].formal = b"host_key_oid=1.2.3.4\n"
+        self._first_layer_above_the_transport(peer.uri[0]).formal = b"host_key_oid=1.2.3.4\n"
         good = peer.uri.add(ip="10.0.0.2", port=8080)
-        good.protocol[0].protocol.tags.append("tcp")
         transport_stack.declare_transport_stack(good, prose=False)
 
         self.assertEqual(manager._store_peer_uris(peer, PEER), [("10.0.0.2", 8080)])
@@ -86,8 +91,11 @@ class StorePeerUrisTransportStackTests(unittest.TestCase):
         # Only `formal` and the tags decide. Prose is the same protocol written out,
         # and no two implementations would word it identically.
         peer = self._peer()
-        for component in peer.uri[0].protocol_stack:
-            component.prose = "however this peer chose to describe it"
+        layers = list(peer.uri[0].protocol)
+        while layers:
+            layer = layers.pop()
+            layer.protocol.prose = "however this peer chose to describe it"
+            layers.extend(layer.above)
 
         self.assertEqual(manager._store_peer_uris(peer, PEER), [("10.0.0.1", 8080)])
 

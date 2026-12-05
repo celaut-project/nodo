@@ -6,6 +6,7 @@ from unittest.mock import patch
 IMPORT_ERROR = None
 try:
     from protos import celaut_pb2 as celaut
+    from src.identity import transport_stack
     from src.utils import keyvalue
     from src.commands import execute as execute_cmd
 except Exception as import_exc:  # pragma: no cover - environment-dependent
@@ -33,10 +34,13 @@ class ExecuteCommandTests(unittest.TestCase):
         response = celaut.ServiceInstance()
         slot = response.instance.api.slot.add()
         slot.port = 5000
+        # The slot holds one path of layers: the transport, then the protocol above it.
+        path = []
         if transport_tags:
-            slot.protocol[0].protocol.tags.extend(transport_tags)
+            path.append(celaut.Descriptor(tags=list(transport_tags)))
         if protocol_tags is not None:
-            slot.protocol_stack.add().tags.extend(protocol_tags)
+            path.append(celaut.Descriptor(tags=list(protocol_tags)))
+        slot.protocol.extend(transport_stack.layers_of_stack(path))
 
         uri_slot = response.instance.uri_slot.add()
         uri_slot.internal_port = 5000

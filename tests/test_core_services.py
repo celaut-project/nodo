@@ -166,7 +166,8 @@ class ExecuteFallbackTests(unittest.TestCase):
         response = celaut.ServiceInstance()
         slot = response.instance.api.slot.add()
         slot.port = 5000
-        slot.transport.tags.extend(["http"])
+        # The transport is the root of the tree of the slot.
+        slot.protocol.add(protocol=celaut.Descriptor(tags=["http"]))
         uri_slot = response.instance.uri_slot.add()
         uri_slot.internal_port = 5000
         uri = uri_slot.uri.add()

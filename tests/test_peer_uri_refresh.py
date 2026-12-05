@@ -46,7 +46,8 @@ class PeerUriRefreshTests(unittest.TestCase):
 
     def _uri(self, port=8080, ip="10.0.0.1", expiry=0, transport="tcp"):
         uri = celaut_pb2.Uri(ip=ip, port=port, facts=[uri_facts.expiry_fact(expiry)])
-        uri.transport.tags.append(transport)
+        # The transport is the root of the tree of the address.
+        uri.protocol.add(protocol=celaut_pb2.Descriptor(tags=[transport]))
         return uri
 
     def _count(self):
