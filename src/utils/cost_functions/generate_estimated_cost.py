@@ -4,7 +4,7 @@ from protos import celaut_pb2 as celaut, celaut_pb2
 from protos import registry_pb2
 from src.utils.cost_functions.resource_availability import availability_reclaiming_disk
 from src.utils import activity_window, notice, on_close
-from src.utils import terms
+from src.utils import quantities, terms
 from src.utils.cost_functions import price_bound
 from src.utils.cost_functions import execution_cost, signed_offer
 from src.utils.cost_functions.execution_cost import launch_charge_mu
@@ -75,6 +75,10 @@ def generate_estimated_cost(
     # A node that cannot carry the notice of the service refuses it, as it refuses an
     # architecture that it cannot run (#645).
     notice.enforce_supported(service)
+
+    # A Container.Resources of the contract has repeated at_init and at_most, with no
+    # presence: read it as the local range, where a set at_init or at_most is present.
+    resources = quantities.local_resources(resources)
 
     # Only the launcher checks here (the balancer's local candidate, its preflight), so a
     # refusal for disk alone may free the disk of suspended instances nobody pays for.
