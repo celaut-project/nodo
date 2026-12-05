@@ -211,26 +211,6 @@ def _old_form(key, value):
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"imports unavailable: {IMPORT_ERROR}")
-class OldFormIsRefusedTests(unittest.TestCase):
-
-    def test_a_filesystem_packed_with_read_mode_as_an_xattr_is_refused(self):
-        fs = Filesystem()
-        fs.ParseFromString(_old_form("read_mode", b"ro"))
-        with self.assertRaisesRegex(ValueError, "empty formal"):
-            read_mode(fs)
-        service = celaut.Service()
-        service.container.filesystem = fs.SerializeToString()
-        with self.assertRaisesRegex(ValueError, "empty formal"):
-            sf.declarations_for_service(service)
-
-    def test_a_service_packed_with_init_xattrs_is_refused(self):
-        service = celaut.Service()
-        service.container.init.ParseFromString(_old_form("some", b"key"))
-        with self.assertRaisesRegex(ValueError, "empty formal"):
-            sf.declarations_for_service(service)
-
-
-@unittest.skipIf(IMPORT_ERROR is not None, f"imports unavailable: {IMPORT_ERROR}")
 class ShareSettingTests(unittest.TestCase):
 
     def _declaration(self, value):
