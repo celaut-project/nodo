@@ -4,17 +4,20 @@ from protos import celaut_pb2
 from src.gateway.client_gate import parse_with_client, require_caller
 from src.utils import activity_window
 from src.utils.bee_client import BeeClient, Buffer
-from src.utils.cost_functions.architecture_resources import NOT_EXECUTING_REASON, executes_locally
+from src.utils.cost_functions.architecture_resources import (
+    NOT_EXECUTING_REASON, executes_locally, question_of_container,
+)
 from src.utils.cost_functions.resource_availability import get_architecture_availability
 from src.utils.logger import LOGGER as logger
+from src.utils.quantities import QuantityError
 from src.utils.tools.query_cache import QueryCache, availability_ttl, canonical_key
 
 
 class GetResourceAvailabilityIterable:
     """Answers "could you run an instance of this architecture, shaped like this, right now?".
 
-    Unlike GetServiceEstimatedCost, the input is a bare resource profile that need not
-    correspond to any packed service on either side -- there is no hash to look up and
+    Unlike GetServiceEstimatedCost, the input is a Service.Container, complete or
+    partial, that need not be the container of any packed service on either side -- there is no hash to look up and
     no registry round-trip. It is what a peer evaluating the Service.Workload entries
     of a service asks, since a descendant workload may declare only resources (a
     partial `service`), with no `hash` or complete `service`.
@@ -46,11 +49,17 @@ class GetResourceAvailabilityIterable:
             )
             require_caller(self.context, client_id)
             if request is None:
-                request = celaut_pb2.ResourceAvailabilityRequest()
+                request = celaut_pb2.Service.Container()
             # Devices (#536) are not attached by this node yet: a request that asks for
             # one is a no with the reason, never an answer about the main resources only.
             devices_asked = len(request.devices) > 0
-            request = request.main
+            # The container gives the question: its architecture and its resources. A
+            # formal that is not valid is a no with the reason.
+            try:
+                request = question_of_container(request)
+                not_valid = ""
+            except QuantityError as e:
+                request, not_valid = celaut_pb2.ArchitectureResources(), str(e)
 
             # A node that runs nothing itself has no room to report. `get_architecture_
             # availability` answers for this machine, and saying "yes" would get a
@@ -60,6 +69,8 @@ class GetResourceAvailabilityIterable:
             # served, and the hours need no overlay: the reason is not about them.
             if not executes_locally():
                 availability = {"can_execute": False, "reason": NOT_EXECUTING_REASON}
+            elif not_valid:
+                availability = {"can_execute": False, "reason": not_valid}
             elif devices_asked:
                 availability = {
                     "can_execute": False,

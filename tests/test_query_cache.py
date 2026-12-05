@@ -22,6 +22,7 @@ try:
     load_example_config()
     from protos import celaut_pb2 as celaut
     from protos import registry_pb2
+    from src.utils import quantities
     from src.utils.singleton import Singleton
     from src.utils.tools import query_cache as qc
     from src.utils.tools.query_cache import (
@@ -246,7 +247,7 @@ class KeyTests(unittest.TestCase):
 
     def _resources(self, mem=100):
         r = celaut.ArchitectureResources()
-        r.resources.mem_limit = mem
+        quantities.set_announcement(r, registry_pb2.Sysresources(mem_limit=mem))
         return r
 
     def test_the_same_question_has_the_same_key(self):
@@ -472,8 +473,8 @@ class ResourceAvailabilityRpcTests(unittest.TestCase):
         self.window_open = True
 
     def _ask(self, mem=100):
-        request = celaut.ResourceAvailabilityRequest()
-        request.main.resources.mem_limit = mem
+        request = celaut.Service.Container()
+        quantities.set_container(request.resources, at_most=registry_pb2.Sysresources(mem_limit=mem))
         it = avail_mod.GetResourceAvailabilityIterable(iter([]), MagicMock())
         answers = []
         with patch.object(avail_mod, "parse_with_client", return_value=(request, "c")), \

@@ -28,7 +28,7 @@ from src.packers.service_json import (  # noqa: E402
     parse_service_spec,
     populate_environment_workloads,
 )
-from src.utils import keyvalue, benchmark  # noqa: E402
+from src.utils import keyvalue, benchmark, quantities  # noqa: E402
 from src.utils.cost_functions import resource_availability as ra  # noqa: E402
 from src.utils.cost_functions.architecture_resources import ask_of as ar_ask  # noqa: E402
 from src.utils.cost_functions import workload_admission as wa  # noqa: E402
@@ -553,16 +553,17 @@ class DelegationCarryThroughTests(unittest.TestCase):
 
     def test_a_group_with_an_embedded_dependency_asks_for_its_architecture(self):
         workload = celaut.Service.Workload(count=1)
-        workload.dependency.service.container.resources.at_most.mem_limit = 1
+        quantities.set_container(workload.dependency.service.container.resources,
+                                 at_most=registry_pb2.Sysresources(mem_limit=1))
         workload.dependency.service.container.architecture.tags.append("linux/arm64")
         self.assertEqual(list(wa.group_request(workload).architecture.tags), ["linux/arm64"])
 
     def test_the_get_resource_availability_call_sends_the_message_whole(self):
         from src.utils.bee_client import BeeClient
 
-        request = celaut.ArchitectureResources(
-            resources=ar_ask(_resources(flt_ops_per_sec=77, unknown_primitive=4))
-        )
+        # Each key has a formal: a key with no formal cannot be written in the contract.
+        request = celaut.ArchitectureResources()
+        quantities.set_announcement(request, ar_ask(_resources(flt_ops_per_sec=77, int_ops_per_sec=4)))
         request.architecture.tags.append("linux/amd64")
         with patch.object(BeeClient, "call_one", return_value=None) as call_one, \
                 patch("src.utils.bee_client.celaut_pb2_grpc.GatewayStub"):
@@ -571,15 +572,17 @@ class DelegationCarryThroughTests(unittest.TestCase):
 
         with_client, without_client = (call.kwargs["input"] for call in call_one.call_args_list)
         for sent in (with_client[0], without_client):
-            wire = celaut.ResourceAvailabilityRequest()
+            # The wire message is a Service.Container (GetResourceAvailability).
+            wire = celaut.Service.Container()
             wire.ParseFromString(sent.SerializeToString())
             self.assertEqual(len(wire.devices), 0)
-            on_the_peer = wire.main
-            self.assertEqual(list(on_the_peer.architecture.tags), ["linux/amd64"])
+            self.assertEqual(list(wire.architecture.tags), ["linux/amd64"])
+            at_init, at_most = quantities.of_container(wire.resources)
             self.assertEqual(
-                keyvalue.to_dict(on_the_peer.resources.benchmark),
-                {"flt_ops_per_sec": 77, "unknown_primitive": 4},
+                keyvalue.to_dict(at_init.benchmark),
+                {"flt_ops_per_sec": 77, "int_ops_per_sec": 4},
             )
+            self.assertEqual(at_most.mem_limit, 1024)
 
     def test_a_service_spec_keeps_it_through_a_node_that_forwards_it(self):
         # Delegation ships the service's own bytes; a node in the middle that parses
