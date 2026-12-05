@@ -453,7 +453,8 @@ class ZipContainerPacker:
                         f"{at} has role 'network' and requires a 'network': the tag of "
                         f"the service network that scopes the share."
                     )
-                declared_tags = {t for n in self._parsed_networks() for t in n.tags}
+                declared_tags = {t for n in self._parsed_networks()
+                                 for t in network_domain.names_of(n)}
                 if entry["network"].strip() not in declared_tags:
                     raise ValueError(
                         f"{at}.network {entry['network']!r} is not a tag of any entry "

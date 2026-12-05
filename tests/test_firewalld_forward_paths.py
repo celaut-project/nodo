@@ -430,7 +430,7 @@ class LaunchLogTests(unittest.TestCase):
 
     def _run(self, tags):
         resolution = self.celaut.ConfigurationFile.NetworkResolution()
-        network_fixtures.names(resolution.network).extend(tags)
+        resolution.network.CopyFrom(network_fixtures.network(tags=tags))
         lines = []
         n = self.network
         with mock.patch.object(n, "vm_block_all", return_value=True), \

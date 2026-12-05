@@ -46,7 +46,7 @@ GATEWAY_PORT = 58443
 def _resolution(tag="pow:ergo", ips=("203.0.113.10", "203.0.113.11", "203.0.113.12")):
     """A resolution of one domain into several separately-reached peers."""
     resolution = celaut.ConfigurationFile.NetworkResolution()
-    network_fixtures.names(resolution.network).append(tag)
+    resolution.network.CopyFrom(network_fixtures.network(tag))
     for ip in ips:
         resolution.peer_instances.append(_instance(ip))
     return resolution
@@ -150,7 +150,7 @@ class PolicyHookTests(unittest.TestCase):
 
     def test_a_peer_instance_still_goes_through_the_forward_hook(self):
         resolution = celaut.ConfigurationFile.NetworkResolution()
-        network_fixtures.names(resolution.network).append("some-dependency")
+        resolution.network.CopyFrom(network_fixtures.network("some-dependency"))
         resolution.peer_instances.append(celaut.Instance())
 
         calls = self._configure([resolution])
@@ -160,7 +160,7 @@ class PolicyHookTests(unittest.TestCase):
 
     def test_the_open_internet_tag_still_takes_the_forward_wide_allow(self):
         resolution = celaut.ConfigurationFile.NetworkResolution()
-        network_fixtures.names(resolution.network).append("*")
+        resolution.network.CopyFrom(network_fixtures.network("*"))
 
         calls = self._configure([resolution])
 
