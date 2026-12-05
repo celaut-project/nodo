@@ -1228,6 +1228,13 @@ class ZipContainerPacker:
             # with more tags gives one network for each tag, with the same formal and
             # the same protocol.
             for tag in tags:
+                if not str(tag).strip():
+                    # An empty tag names no destination. Refuse it here, where the author
+                    # reads service.json, and not as a name of a celaut instance.
+                    raise ValueError(
+                        f"service.json network[{index}]: tag {tag!r} is empty. A tag names "
+                        "a destination: '*', 'pow:<chain>', a host name or a name."
+                    )
                 network = celaut.Service.Network()
                 try:
                     network.domain.CopyFrom(network_domain.from_service_json(

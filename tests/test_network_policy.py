@@ -59,9 +59,20 @@ class NoPolicyTests(unittest.TestCase):
         self.assertIsNone(policy.check([_net()]))
 
     def test_an_empty_tag_names_no_destination(self):
-        policy = np.NetworkPolicy(blacklist=["*"])
+        # The packer refuses an empty tag, and a tag of only spaces: it names no
+        # destination, so no service has a network for it.
+        from tests.config_bootstrap import load_example_config
 
-        self.assertIsNone(policy.check([_net(""), _net("   ")]))
+        load_example_config()
+        from src.packers.zip_with_dockerfile import ZipContainerPacker
+
+        packer = ZipContainerPacker.__new__(ZipContainerPacker)
+        for tag in ("", "   "):
+            packer.json = {"network": [{"tags": [tag], "prose": "no destination"}]}
+            with self.subTest(tag=tag):
+                with self.assertRaises(ValueError) as caught:
+                    packer._parsed_networks()
+                self.assertIn("is empty", str(caught.exception))
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
