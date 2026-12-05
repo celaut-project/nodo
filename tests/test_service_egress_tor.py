@@ -119,7 +119,7 @@ class PolicyTests(unittest.TestCase):
         with hidden():
             self.assertIsNone(hidden_mode_rejection([net("*"), net("pow:ergo"), net("a.example.com")]))
             enforce_hidden_resolution(net("pow:ergo"))
-        self.assertEqual(needs_outside_egress([net("postgres"), net("x", "pow:ergo")]), "pow:ergo")
+        self.assertEqual(needs_outside_egress([net("postgres"), net("x"), net("pow:ergo")]), "pow:ergo")
         self.assertIsNone(needs_outside_egress([net("postgres")]))
 
     def test_the_setting_must_be_a_boolean(self):

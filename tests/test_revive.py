@@ -51,7 +51,10 @@ class LaunchSpecTests(unittest.TestCase):
         self.assertEqual(spec.assigment_ports, {8080: 49001, 53: 49002})
         self.assertFalse(spec.by_local)
         self.assertTrue(spec.revivable)
-        self.assertEqual([list(entry.tags) for entry in spec.network_resolution], [["*"]])
+        self.assertEqual(
+            [network_fixtures.names(entry.network) for entry in spec.network_resolution], [["*"]])
+        self.assertEqual([entry.SerializeToString() for entry in spec.network_resolution],
+                         [entry.SerializeToString() for entry in _resolution()])
 
     def test_the_spec_is_readable_by_its_owner_only(self):
         launch_spec.write(self.dir, launch_spec.LaunchSpec())

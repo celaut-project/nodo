@@ -128,7 +128,7 @@ class LoadServiceFromDiskTest(unittest.TestCase):
         self._store("abcd", service)
 
         loaded = u.load_service_from_disk(service_hash="abcd")
-        self.assertEqual([list(n.tags) for n in loaded.network], [["example.com"]])
+        self.assertEqual([network_fixtures.names(n) for n in loaded.network], [["example.com"]])
 
     def test_absence_is_its_own_failure(self):
         with self.assertRaises(ServiceNotInRegistry):

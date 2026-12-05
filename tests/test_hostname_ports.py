@@ -32,14 +32,14 @@ except Exception as exc:  # pragma: no cover - environment-dependent
     nets = None
 
 
-def _network(*tags, formal=None, stack=()):
-    network = network_fixtures.network(
-        tags=list(tags) or ["api.example.test"],
+def _network(tag="api.example.test", formal=None, stack=()):
+    """One network for a host name. The formal of service.json is in the value of its
+    domain."""
+    return network_fixtures.network(
+        tag,
+        formal=component_formal(formal) if formal is not None else b"",
         protocol_stack=[celaut.Descriptor(tags=[t]) for t in stack],
     )
-    if formal is not None:
-        network.formal = component_formal(formal)
-    return network
 
 
 @unittest.skipIf(IMPORT_ERROR, f"Missing runtime dependencies: {IMPORT_ERROR}")

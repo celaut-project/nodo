@@ -106,7 +106,7 @@ def _instance(*addresses, tags=None):
 
 def _resolution(*instances):
     return celaut.ConfigurationFile.NetworkResolution(
-        tags=["pow:ergo"], peer_instances=list(instances)
+        network=network_fixtures.network("pow:ergo"), peer_instances=list(instances)
     )
 
 
@@ -187,7 +187,8 @@ class AskPeerTests(unittest.TestCase):
         never the whole instance's, and never guessed at by the caller."""
         answer = _resolution(_instance(("203.0.113.10", 9053), tags=["ergo-rest"]))
 
-        self.assertEqual(self._ask(answer), [("203.0.113.10", 9053, ("ergo-rest",))])
+        # The slot is a tree of layers: its root is the transport (tcp), then ergo-rest.
+        self.assertEqual(self._ask(answer), [("203.0.113.10", 9053, ("tcp", "ergo-rest"))])
 
     def test_a_slot_with_no_matching_api_slot_contributes_no_tags(self):
         """A peer that never built one (an older nodo) is not failed for it -- the

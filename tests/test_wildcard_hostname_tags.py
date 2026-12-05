@@ -58,13 +58,15 @@ class PackerRefusesWildcardHostnamesTests(unittest.TestCase):
 
     def test_the_bare_wildcard_is_still_open_egress(self):
         [network] = _networks({"network": [{"tags": ["*"], "prose": "everything"}]})
-        self.assertEqual(list(network.tags), ["*"])
+        self.assertEqual(network_fixtures.names(network), ["*"])
 
     def test_concrete_hostnames_and_labels_still_pack(self):
-        [network] = _networks({"network": [
+        # One network has one domain: an entry with three tags packs as three networks.
+        networks = _networks({"network": [
             {"tags": ["ipv4", "public", "www.youtube.com"], "prose": "ok"},
         ]})
-        self.assertEqual(list(network.tags), ["ipv4", "public", "www.youtube.com"])
+        self.assertEqual([network_fixtures.names(n) for n in networks],
+                         [["ipv4"], ["public"], ["www.youtube.com"]])
 
 
 @unittest.skipIf(IMPORT_ERROR, f"Missing runtime dependencies: {IMPORT_ERROR}")
@@ -92,8 +94,12 @@ class UnresolvableTagsDoNotFailTheLaunchTests(unittest.TestCase):
                 raise ValueError("Cannot resolve domain: down.test")
             return [celaut.Uri(ip="203.0.113.4", port=443)]
 
+        # One network has one domain: the two names are two networks. The one that does
+        # not resolve gives no peer, and the other one is still resolved.
         with patch.object(nets, "resolve_domain", side_effect=dns), patch.object(nets, "LOGGER"):
-            peers = nets.resolve_network(network_fixtures.network(tags=["down.test", "up.test"]))
+            down = nets.resolve_network(network_fixtures.network("down.test"))
+            peers = nets.resolve_network(network_fixtures.network("up.test"))
+        self.assertEqual(down, [])
         self.assertEqual(
             [(u.ip, u.port) for u in peers[0].uri_slot[0].uri], [("203.0.113.4", 443)]
         )

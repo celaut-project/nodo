@@ -2,6 +2,7 @@ from unittest.mock import MagicMock, patch
 from tests.config_bootstrap import load_example_config
 load_example_config()
 from src.manager import network_defaults as defaults
+from tests import network_fixtures
 from tests.test_pow_networks import _load_networks_module, _network
 
 
@@ -17,7 +18,7 @@ def test_arbitrary_tag_resolves_separate_instances_before_dns():
     with patch.object(module, "env_manager", config({"custom.test": ["tcp://10.0.0.1:9000", "tcp://10.0.0.2:9000"]})), \
          patch.object(defaults.socket, "getaddrinfo", side_effect=lambda host, port, *args: [(None, None, None, None, (host, port))]), \
          patch.object(module, "resolve_domain") as dns:
-        peers = module.resolve_network(_network(tags=("custom.test",), formal=b""))
+        peers = module.resolve_network(network_fixtures.network("custom.test"))
     assert len(peers) == 2
     assert [p.uri_slot[0].uri[0].ip for p in peers] == ["10.0.0.1", "10.0.0.2"]
     dns.assert_not_called()
@@ -35,7 +36,7 @@ def test_bad_defaults_fall_back_to_existing_dns_resolution():
     from protos import celaut_pb2 as celaut
     with patch.object(module, "env_manager", config({"custom.test": ["tcp://host:999999"]})), \
          patch.object(module, "resolve_domain", return_value=[celaut.Uri(ip="10.0.0.4", port=443)]) as dns:
-        peers = module.resolve_network(_network(tags=("custom.test",), formal=b""))
+        peers = module.resolve_network(network_fixtures.network("custom.test"))
     dns.assert_called_once_with("custom.test", ports=[80, 443])
     assert peers[0].uri_slot[0].uri[0].port == 443
 

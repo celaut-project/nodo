@@ -48,8 +48,9 @@ def override(**values):
     return mock.patch.object(ConfigManager, "get", get)
 
 
-def net(*tags):
-    return network_fixtures.network(tags=list(tags))
+def net(tag):
+    """One network for one tag: one network has one domain."""
+    return network_fixtures.network(tag)
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
@@ -65,7 +66,7 @@ class DirectEgressTests(unittest.TestCase):
         with override(service_networks__default_instances={}), \
                 mock.patch.object(networks, "_local_peers", return_value=[]):
             self.assertEqual(networks.resolve_network(net("ergo")), [])
-            self.assertEqual(networks.resolve_network(net("ergo-mainnet", "ergo")), [])
+            self.assertEqual(networks.resolve_network(net("ergo-mainnet")), [])
         self.assertIsNone(direct_egress_reason("ergo"))
         self.assertIsNone(direct_egress_reason("ergo-mainnet"))
 
@@ -119,16 +120,16 @@ class DirectEgressTests(unittest.TestCase):
 
     def test_a_hidden_node_allows_local_members_only(self):
         with override(routing__HIDDEN=True, routing__tor__SERVICE_EGRESS=False, service_networks__default_instances={}):
-            self.assertIsNone(hidden_mode_rejection([net("postgres"), net("cache", "redis")]))
+            self.assertIsNone(hidden_mode_rejection([net("postgres"), net("cache"), net("redis")]))
             self.assertIsNone(hidden_mode_rejection([]))
 
     def test_one_tag_that_leaves_the_host_refuses_the_entry(self):
-        # Tags of an entry are synonyms and the resolver takes the first that answers.
+        # One network that leaves the host refuses the service, also next to local ones.
         with override(routing__HIDDEN=True, routing__tor__SERVICE_EGRESS=False, service_networks__default_instances={}):
             rejection = hidden_mode_rejection(
-                [net("postgres"), net("db", "db.example.com")], subject="service s"
+                [net("postgres"), net("db"), net("db.example.com")], subject="service s"
             )
-        self.assertEqual((rejection.tag, rejection.network_index), ("db.example.com", 2))
+        self.assertEqual((rejection.tag, rejection.network_index), ("db.example.com", 3))
         self.assertEqual(rejection.rule, HIDDEN_RULE)
         report = rejection.report()
         self.assertIn("Hidden mode", report)
