@@ -103,10 +103,11 @@ class HibernateKeepsResourcesTests(unittest.TestCase):
         self.assertEqual(hibernation.plan("a", sysreq), hibernation.STAY)
         self.assertEqual(self._saved(), (1000, 100, 50))
 
-    def test_a_resize_with_both_above_zero_is_a_wake(self):
+    def test_a_resize_with_both_above_zero_does_not_wake(self):
+        # Only hibernated = false wakes a hibernated instance. A resize keeps it asleep.
         self.sc.hibernate_local_instance("a")
         sysreq = registry_pb2.Sysresources(mem_limit=2000, cpu_quota=10)
-        self.assertEqual(hibernation.plan("a", sysreq), hibernation.WAKE)
+        self.assertEqual(hibernation.plan("a", sysreq), hibernation.STAY)
 
 
 if __name__ == "__main__":

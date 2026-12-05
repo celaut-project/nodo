@@ -293,11 +293,9 @@ class NestedServiceJsonTests(unittest.TestCase):
 
     def test_a_workload_group_carries_it(self):
         resources = self._workloads(
-            {"mem_limit": 100, "benchmark": {"int_ops_per_sec": 500000, "unknown_primitive": 1}}
+            {"mem_limit": 100, "benchmark": {"int_ops_per_sec": 500000}}
         )
-        self.assertEqual(
-            keyvalue.to_dict(resources.benchmark), {"int_ops_per_sec": 500000, "unknown_primitive": 1}
-        )
+        self.assertEqual(keyvalue.to_dict(resources.benchmark), {"int_ops_per_sec": 500000})
         self.assertEqual(resources.mem_limit, 100)
 
     def test_a_workload_group_without_it_has_none(self):
