@@ -1,4 +1,4 @@
-"""`service.json`'s `api[].protocol_stack` -> `Service.Api.Slot.protocol_stack`.
+"""`service.json`'s `api[].protocol_stack` -> the tree `Service.Api.Slot.protocol`.
 
 `api[].protocol` gives a slot exactly one protocol layer. A convention that sits on
 top of HTTP needs two: the chat convention of chatui (docs/celaut/chat.md) is a
@@ -21,6 +21,7 @@ try:
 
     from protos import celaut_pb2 as celaut
     from src.identity.node_identity import parse_component_formal
+    from src.identity.transport_stack import layer_paths
     from src.packers.zip_with_dockerfile import ZipContainerPacker
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
@@ -35,8 +36,15 @@ def _slots(api):
     return list(packer.service.api.slot)
 
 
+def _layers(slot):
+    """The protocols of the one path of the slot above its transport, from the bottom up."""
+    paths = layer_paths(slot.protocol)
+    assert len(paths) == 1, paths
+    return paths[0][1:]
+
+
 def _stack(slot):
-    return [list(protocol.tags) for protocol in slot.protocol_stack]
+    return [list(protocol.tags) for protocol in _layers(slot)]
 
 
 @unittest.skipIf(ZipContainerPacker is None, f"packer import failed: {IMPORT_ERROR}")
@@ -52,7 +60,7 @@ class TestApiProtocolStack(unittest.TestCase):
             ["http"],
             {"tags": ["chat"], "prose": "an echo", "formal": {"chat.max": "10000"}},
         ]}])[0]
-        chat = slot.protocol_stack[1]
+        chat = _layers(slot)[1]
         self.assertEqual(list(chat.tags), ["chat"])
         self.assertEqual(chat.prose, "an echo")
         self.assertEqual(parse_component_formal(chat.formal), {"chat.max": "10000"})
@@ -61,9 +69,7 @@ class TestApiProtocolStack(unittest.TestCase):
         """One layer, as before, for a tag list and for an absent key."""
         for item, tags in (({"port": 1, "protocol": ["http", "grpc"]}, ["http", "grpc"]),
                            ({"port": 1}, None)):
-            expected = celaut.Service.Api.Slot(port=1)
-            expected.protocol[0].protocol.tags.append("tcp")
-            expected.protocol.extend(network_fixtures.stack([celaut.Descriptor(tags=tags)]))
+            expected = network_fixtures.slot(port=1, protocol_stack=[celaut.Descriptor(tags=tags)])
             self.assertEqual(_slots([item])[0].SerializeToString(),
                              expected.SerializeToString())
 

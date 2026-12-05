@@ -1,4 +1,4 @@
-"""An empty node_protocol_stack means the service does not use the gateway (#648)."""
+"""An empty node_protocol means the service does not use the gateway (#648)."""
 import unittest
 from unittest.mock import patch
 
@@ -19,12 +19,14 @@ class NodeProtocolStackTest(unittest.TestCase):
 
     def test_gateway_stack_uses_the_gateway(self):
         service = celaut.Service()
-        service.container.node_protocol_stack.extend(transport_stack.gateway_protocol_stack())
+        service.container.node_protocol.extend(
+            transport_stack.layers_of_stack(transport_stack.gateway_protocol_stack()))
         self.assertTrue(rootfs.service_uses_gateway(service))
 
     def test_other_protocol_does_not_use_the_gateway(self):
         service = celaut.Service()
-        service.container.node_protocol_stack.add(tags=["grpc"])
+        service.container.node_protocol.extend(
+            transport_stack.layers_of_stack([celaut.Descriptor(tags=["grpc"])]))
         self.assertFalse(rootfs.service_uses_gateway(service))
 
     def test_gateway_stack_goes_from_http2_to_the_gateway_without_tls(self):

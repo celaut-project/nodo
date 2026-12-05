@@ -92,7 +92,10 @@ class DeclarationTests(unittest.TestCase):
                     [_dir("data", {"share_network": b"hdfs", side: b"true"})],
                     [(["hdfs"], b"")],
                 )
-                with self.assertRaisesRegex(ValueError, "symmetric"):
+                # One share has one role: a share of a network is not also a share
+                # with the parent.
+                with self.assertRaisesRegex(
+                        ValueError, f"only valid with role=network, got role={side}"):
                     sf.declarations_for_service(service)
 
     def test_the_network_must_be_declared_by_the_service(self):

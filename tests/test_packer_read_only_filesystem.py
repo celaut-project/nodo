@@ -300,7 +300,8 @@ class ReadOnlyFilesystemPropertyTests(unittest.TestCase):
                 packer._apply_read_only_filesystem(declared)
                 self.assertTrue(_declared(declared))
                 self.assertEqual(
-                    [bytes(p.formal) for p in declared.policies if p.formal == policies.ENTRY_METADATA_FORMAL],
+                    [bytes(p.descriptor.formal) for p in declared.policies
+                     if p.descriptor.formal == policies.ENTRY_METADATA_FORMAL],
                     [policies.ENTRY_METADATA_FORMAL],
                 )
                 self.assertEqual(len(declared.branch[0].filesystem.policies), 0)

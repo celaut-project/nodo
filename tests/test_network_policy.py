@@ -19,8 +19,13 @@ except Exception as import_exc:  # pragma: no cover - environment-dependent
     np = None
 
 
-def _net(*tags):
-    return network_fixtures.network(tags=list(tags))
+def _net(tag=None):
+    """One network for one tag. One network has one domain: a service that names
+    several destinations declares several networks. With no tag, a network with no
+    domain."""
+    if tag is None:
+        return celaut.Service.Network()
+    return network_fixtures.network(tag)
 
 
 class FakeManager:
@@ -56,7 +61,7 @@ class NoPolicyTests(unittest.TestCase):
     def test_an_empty_tag_names_no_destination(self):
         policy = np.NetworkPolicy(blacklist=["*"])
 
-        self.assertIsNone(policy.check([_net("", "   ")]))
+        self.assertIsNone(policy.check([_net(""), _net("   ")]))
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
@@ -97,11 +102,11 @@ class BlacklistTests(unittest.TestCase):
     def test_any_tag_of_any_declared_network_is_enough_to_reject(self):
         policy = np.NetworkPolicy(blacklist=["pow:bitcoin"])
 
-        rejection = policy.check([_net("dns:local"), _net("harmless", "pow:bitcoin")])
+        rejection = policy.check([_net("dns:local"), _net("harmless"), _net("pow:bitcoin")])
 
         self.assertIsNotNone(rejection)
         self.assertEqual(rejection.tag, "pow:bitcoin")
-        self.assertEqual(rejection.network_index, 2)
+        self.assertEqual(rejection.network_index, 3)
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
@@ -126,7 +131,7 @@ class WhitelistTests(unittest.TestCase):
         # one -- so a network is only as allowed as its least allowed tag.
         policy = np.NetworkPolicy(whitelist=["dns:*"])
 
-        rejection = policy.check([_net("dns:local", "www.google.com")])
+        rejection = policy.check([_net("dns:local"), _net("www.google.com")])
 
         self.assertIsNotNone(rejection)
         self.assertEqual(rejection.tag, "www.google.com")
@@ -165,7 +170,7 @@ class ReportTests(unittest.TestCase):
         policy = np.NetworkPolicy(blacklist=["*google.com"])
 
         report = policy.check(
-            [_net("maps.google.com", "dns:google"), _net("pow:bitcoin")],
+            [_net("maps.google.com"), _net("dns:google"), _net("pow:bitcoin")],
             subject="service abc123",
         ).report()
 

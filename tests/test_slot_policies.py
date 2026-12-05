@@ -67,7 +67,7 @@ class SlotSettingsTests(unittest.TestCase):
 
     def test_an_unknown_formal_and_a_repeated_one_are_refused(self):
         slot = celaut.Service.Api.Slot(port=1)
-        slot.policies.append(celaut.Policy(formal=b"other=1", value=b"x"))
+        slot.policies.append(celaut.Policy(descriptor=celaut.Descriptor(formal=b"other=1"), value=b"x"))
         with self.assertRaises(policies.PolicyError):
             policies.slot_access(slot)
         twice = celaut.Service.Api.Slot(port=1)
@@ -100,7 +100,7 @@ class PackerTests(unittest.TestCase):
         self.assertEqual(
             policies.slot_access(slot), policies.SlotAccess("any", "address", "on_tunnel")
         )
-        formals = [bytes(p.formal) for p in slot.policies]
+        formals = [bytes(p.descriptor.formal) for p in slot.policies]
         self.assertEqual(formals, sorted(formals))
 
     def test_a_slot_without_policies_has_none(self):
