@@ -39,6 +39,7 @@ from src.utils.cost_functions.execution_cost import (
     launch_price_bp,
     maintenance_charge_mu,
 )
+from src.utils.cost_functions import price_bound
 from src.utils.cost_functions.price_bound import PriceBound, current_bound, funding_sum_mu
 from src.utils.cost_functions.start_funding import default_balance_mu
 from src.utils.monetary import prices
@@ -262,9 +263,11 @@ class TheQuoteAndTheFundingTests(unittest.TestCase):
         )
         with _config():
             self.assertEqual(from_amount(quote.init_maintenance_cost), _tick(IDLE, bound=None))
-        self.assertTrue(quote.price_bounded)
-        self.assertAlmostEqual(quote.price_volatility, 1.0)
-        self.assertEqual(quote.volatility_period_seconds, 0)
+        # The bound is the promise price-bound of the quote.
+        bound = price_bound.of_quote(quote)
+        self.assertIsNotNone(bound)
+        self.assertAlmostEqual(bound.volatility, 1.0)
+        self.assertEqual(bound.period_seconds, 0)
 
 
 class TheWiringTests(unittest.TestCase):
