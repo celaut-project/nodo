@@ -5,44 +5,27 @@ defines the keys of ``xattrs`` and the way to pay. Two payment protocols are the
 only if their formal fields have the same bytes. ``tags`` help a reader. ``prose`` never
 decides.
 
-One kind of line is not part of the identity: a **payee parameter**. It is a value that
-the payee selects and states for the payer (``payment.min_confirmations``, #626). Two
-nodes that select different values still use the same protocol. ``protocol_id`` is the
-formal without these lines. The hash of a contract (``contract_hash``) is the SHA3-256 of
-this value.
+Values that the payee selects (for example the number of confirmations, #626) are
+not lines of the formal. They are ``xattrs`` of the contract, and the formal names
+their keys. The hash of a contract (``contract_hash``) is the SHA3-256 of the formal.
 
 This module imports nothing from the node, so the database and the contracts can use it.
 """
 from hashlib import sha3_256
 from typing import Optional
 
-MIN_CONFIRMATIONS_KEY = "payment.min_confirmations"
-TOO_EARLY_KEY = "payment.too_early"
-
-# Keys of a payment protocol that the payee selects for itself and states for the payer.
-PAYEE_PARAMETERS = frozenset({MIN_CONFIRMATIONS_KEY, TOO_EARLY_KEY})
-
-
 def formal_lines(formal: bytes):
     return bytes(formal).split(b"\n")
 
 
-def without_payee_parameters(formal: bytes) -> bytes:
-    """``formal`` less its payee-parameter lines, every other byte as it was."""
-    return b"\n".join(
-        line for line in formal_lines(formal)
-        if line.split(b"=", 1)[0].decode("utf-8", "replace") not in PAYEE_PARAMETERS
-    )
-
-
 def protocol_id(protocol) -> bytes:
-    """What identifies ``protocol``: its formal without the payee parameters.
+    """What identifies ``protocol``: the bytes of its formal.
 
     Empty when the protocol is missing or has no formal. A node does not use such a
     contract.
     """
     formal = bytes(getattr(protocol, "formal", b"") or b"")
-    return without_payee_parameters(formal) if formal else b""
+    return formal
 
 
 def contract_protocol_id(contract) -> bytes:

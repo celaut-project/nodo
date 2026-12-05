@@ -10,9 +10,10 @@ and the rules. The protocol (``Contract.protocol``) is the kind of contract on t
 ledger. Its formal defines the keys of ``xattrs`` and the way to pay. A node that does not
 know the formal of a protocol does not use the contract.
 
-A **payee parameter** (``PAYEE_PARAMETERS``) is a value that the payee selects and states
-for the payer, for example ``payment.min_confirmations`` on Bitcoin (#626). It is a line of
-the payment protocol, and ``payment_protocol.protocol_id`` leaves it out.
+A **payee parameter** is a value that the payee selects and states for the payer, for
+example the number of confirmations on Bitcoin (#626). It is an ``xattr`` of the
+contract (``min_confirmations``), and the formal of the protocol names its key
+(``payment.xattr.min_confirmations``). The formal does not change with it.
 
 The tag of a ledger is its name (``ergo-mainnet``, ``bitcoin-mainnet``). The *chain*
 (``ergo``, ``bitcoin``, ``chain_of``) is the name of the block of the configuration
@@ -24,14 +25,8 @@ from protos import celaut_pb2
 from src.identity.node_identity import same_declaration
 from src.utils.config import ConfigManager
 from src.utils import descriptor_file
-from src.utils.payment_protocol import (
-    MIN_CONFIRMATIONS_KEY,
-    PAYEE_PARAMETERS,
-    TOO_EARLY_KEY,
-    formal_lines,
-    protocol_id,
-    same_payment_protocol,
-)
+from src.utils.contract_xattrs import MIN_CONFIRMATIONS_KEY, get_min_confirmations
+from src.utils.payment_protocol import protocol_id, same_payment_protocol
 
 # Chain names: the config block (`ledgers.<chain>`) and the first part of each tag.
 ERGO = "ergo"
@@ -46,7 +41,7 @@ ERGO_MAINNET_GENESIS_BLOCK_ID = (
 
 _BITCOIN_MIN_CONFIRMATIONS_CONFIG = "ledgers.bitcoin.payments.MIN_CONFIRMATIONS"
 
-# The largest ``payment.min_confirmations`` a payer accepts from a payee. A Bitcoin block
+# The largest ``min_confirmations`` a payer accepts from a payee. A Bitcoin block
 # comes about every 10 minutes and a deposit token lives 6 hours
 # (``contracts.bitcoin.interface.DEPOSIT_TOKEN_TTL``), so a payee that wants more than 36
 # confirmations wants more than the token usually lives for: the payer would pay and the
@@ -176,32 +171,21 @@ def same_payment_ledger(a, b) -> bool:
     """Whether two payment declarations name the same ledger: the same network.
 
     ``node_identity.same_declaration``: a non-empty ``formal`` on both sides, equal byte
-    for byte. A payment ledger has no payee parameters since #671: they are lines of the
-    payment protocol (``payment_protocol.same_payment_protocol``).
+    for byte. A payment ledger has no payee parameters since #671: they are xattrs of the
+    payment contract (``min_confirmations``), not lines of a formal.
     """
     return same_declaration(a, b)
 
 
-def payee_parameter(protocol, key: str) -> Optional[str]:
-    """The value of the payee parameter ``key`` in ``protocol``, or None if it is not there."""
-    if protocol is None:
-        return None
-    prefix = f"{key}=".encode("utf-8")
-    for line in formal_lines(getattr(protocol, "formal", b"") or b""):
-        if line.startswith(prefix):
-            return line[len(prefix):].decode("utf-8", "replace")
-    return None
-
-
-def declared_min_confirmations(protocol) -> Optional[int]:
-    """``payment.min_confirmations`` of a payee's protocol, or None if it gives none.
+def declared_min_confirmations(contract) -> Optional[int]:
+    """The ``min_confirmations`` attribute of a payee's contract, or None if it gives none.
 
     Raises ValueError for a value that is not an integer from 1 to
     ``MAX_PAYEE_MIN_CONFIRMATIONS``. Such a payee cannot be paid correctly, and the
     payer must not guess a number for it.
     """
-    value = payee_parameter(protocol, MIN_CONFIRMATIONS_KEY)
-    if value is None:
+    value = get_min_confirmations(contract) if contract is not None else ""
+    if not value:
         return None
     try:
         number = int(value.strip())
@@ -215,10 +199,10 @@ def declared_min_confirmations(protocol) -> Optional[int]:
     return number
 
 
-def payee_parameters_reason(protocol) -> Optional[str]:
-    """Why the payee parameters of ``protocol`` cannot be used, or None when they can."""
+def payee_parameters_reason(contract) -> Optional[str]:
+    """Why the payee parameters of ``contract`` cannot be used, or None when they can."""
     try:
-        declared_min_confirmations(protocol)
+        declared_min_confirmations(contract)
     except ValueError as e:
         return str(e)
     return None

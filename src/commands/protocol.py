@@ -103,8 +103,8 @@ def _compare_ledgers(peer) -> List[Dict]:
     )
     from src.utils.payment_protocol import same_payment_protocol
 
-    # A payment declaration is compared without its payee parameters (#626), as the
-    # node compares it when it stores a peer's contract.
+    # A payment declaration is compared by its formal only; the payee parameters are
+    # xattrs (#626), as when the node stores a peer's contract.
     declared = [
         (f"payment_contracts[{i}]", rate.contract.ledger, payment_ledger, same_payment_ledger)
         for i, rate in enumerate(peer.payment_contracts)

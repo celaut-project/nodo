@@ -8,6 +8,9 @@ from src.utils import keyvalue
 SCRIPT_KEY = "script"
 ADDRESS_KEY = "address"
 TOKEN_ID_KEY = "token_id"
+# The number of confirmations that the payee needs (#626). The formal of a payment
+# protocol that has this key names it (payment.xattr.min_confirmations). Not required.
+MIN_CONFIRMATIONS_KEY = "min_confirmations"
 # The kind of payment contract is not an xattr. It is ``Contract.protocol``, and its
 # ``formal`` defines these keys (#671). See ``src/utils/payment_protocol.py``.
 
@@ -44,6 +47,15 @@ def set_token_id(contract: celaut_pb2.Contract, token_id: str) -> None:
 
 def get_token_id(contract: celaut_pb2.Contract) -> str:
     return get_xattr_text(contract, TOKEN_ID_KEY)
+
+
+def set_min_confirmations(contract: celaut_pb2.Contract, number: int) -> None:
+    set_xattr_text(contract, MIN_CONFIRMATIONS_KEY, str(int(number)))
+
+
+def get_min_confirmations(contract: celaut_pb2.Contract) -> str:
+    """The text of the min_confirmations attribute, or an empty text if it is absent."""
+    return get_xattr_text(contract, MIN_CONFIRMATIONS_KEY)
 
 
 def first_non_empty(*values: Optional[str]) -> str:

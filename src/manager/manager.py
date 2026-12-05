@@ -554,7 +554,7 @@ def _accept_contract(contract: celaut_pb2.Contract, peer_id: str) -> bool:
     is refused too: its rate is per whole unit, and it would be read here as per base
     unit.
 
-    The payee parameters (``payment.min_confirmations``, #626) are the peer's own choice
+    The payee parameters (the ``min_confirmations`` xattr, #626) are the peer's own choice
     and are not compared. They must be usable, though: a payee that asks for a number
     this node cannot wait for is a payee it cannot pay correctly.
     """
@@ -581,7 +581,7 @@ def _accept_contract(contract: celaut_pb2.Contract, peer_id: str) -> bool:
             "its payment protocol is not one this node knows."
         )
         return False
-    reason = payee_parameters_reason(contract.protocol)
+    reason = payee_parameters_reason(contract)
     if reason is not None:
         log.LOGGER(
             f"[PEER][{peer_id}] Skipping a payment contract on ledger {tags}: {reason}."

@@ -1,8 +1,8 @@
 """What the payee of the payment in progress declared (#626).
 
-A payer pays through a peer's payment protocol, and some values of that protocol are the
-payee's own choice: the payee states them in its declaration
-(``payment_protocol.PAYEE_PARAMETERS``).
+A payer pays through a peer's payment contract, and some values of that contract are the
+payee's own choice: the payee states them as ``xattrs`` of the contract it announces
+(``min_confirmations``).
 The payment process knows which peer it pays; the contract that waits for the
 transaction does not. This module carries the payee's declaration from one to the
 other, for the duration of one payment, without a change to the contract interface
@@ -15,31 +15,31 @@ from typing import Optional
 
 from protos import celaut_pb2
 
-_payee_protocol: ContextVar = ContextVar("payee_protocol", default=None)
+_payee_contract: ContextVar = ContextVar("payee_contract", default=None)
 
 
 @contextmanager
-def paying(protocol: Optional[celaut_pb2.Descriptor]):
-    """Make ``protocol`` the payee's declaration while the block runs.
+def paying(contract: Optional[celaut_pb2.Contract]):
+    """Make ``contract`` the payee's declaration while the block runs.
 
     ``None`` is allowed: a peer whose declaration is not known. A contract then uses its
     own values, as it did before #626.
     """
-    token = _payee_protocol.set(protocol)
+    token = _payee_contract.set(contract)
     try:
         yield
     finally:
-        _payee_protocol.reset(token)
+        _payee_contract.reset(token)
 
 
-def protocol() -> Optional[celaut_pb2.Descriptor]:
-    """The payment protocol declared by the payee of the payment in progress, or None."""
-    return _payee_protocol.get()
+def contract() -> Optional[celaut_pb2.Contract]:
+    """The payment contract announced by the payee of the payment in progress, or None."""
+    return _payee_contract.get()
 
 
-def declared_protocol(peer_id: str, ledger_tag: str, contract_hash: str,
-                      connection=None) -> Optional[celaut_pb2.Descriptor]:
-    """The protocol ``peer_id`` declared for the contract ``contract_hash`` on ``ledger_tag``.
+def declared_contract(peer_id: str, ledger_tag: str, contract_hash: str,
+                      connection=None) -> Optional[celaut_pb2.Contract]:
+    """The contract ``contract_hash`` on ``ledger_tag`` that ``peer_id`` announced.
 
     Read from the peer's last stored announcement (``peer.advertisement``), which is
     the message exactly as it arrived and is refreshed on every update of the peer. None
@@ -64,7 +64,7 @@ def declared_protocol(peer_id: str, ledger_tag: str, contract_hash: str,
             hashed = protocol_hash(contract.protocol)
             if hashed is None or (contract_hash and hashed != contract_hash):
                 continue
-            return contract.protocol
+            return contract
     except Exception:
         return None
     return None
