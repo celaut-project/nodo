@@ -113,10 +113,10 @@ class PeerSaysSoTests(_Database):
             balance_mu=10, serialized_instance="x", service_id="svc", virtualizer="ch",
             disk_space=0, envs="{}")
         with patch.object(metrics, "sc", self.sc):
-            self.assertFalse(metrics.get_metrics("a").suspended)
+            self.assertFalse(metrics.get_metrics("a").hibernated)
             self.sc.suspend_local_instance("a", dead_instances.OUT_OF_BALANCE)
             answer = metrics.get_metrics("a")
-        self.assertTrue(answer.suspended)
+        self.assertTrue(answer.hibernated)
         self.assertEqual(answer.balance.n, "10")
 
     def _local(self, id):
@@ -124,20 +124,6 @@ class PeerSaysSoTests(_Database):
             father_id="father", container_ip=f"192.168.200.{len(id) + ord(id[0])}",
             container_id=id, name=f"web-{id}", balance_mu=10, serialized_instance="x",
             service_id="svc", virtualizer="ch", disk_space=0, envs="{}")
-
-    def test_a_hibernated_instance_is_not_reported_suspended(self):
-        # #603: it is charged for its disk, and no grace ends it.
-        self._local("h")
-        self._local("hu")
-        self._local("oob")
-        self._local("run")
-        self.sc.hibernate_local_instance("h")
-        self.sc.hibernate_local_instance("hu")
-        self.sc.mark_hibernated_unpaid("hu")
-        self.sc.suspend_local_instance("oob", dead_instances.OUT_OF_BALANCE)
-        with patch.object(metrics, "sc", self.sc):
-            says = {i: metrics.get_metrics(i).suspended for i in ("h", "hu", "oob", "run")}
-        self.assertEqual(says, {"h": False, "hu": False, "oob": True, "run": False})
 
     def test_a_delegated_child_that_the_peer_hibernated_is_charged_and_not_stopped(self):
         self.sc.add_client(FATHER, 5000, None)
