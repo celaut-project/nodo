@@ -440,6 +440,18 @@ def _fill_resources(peer: celaut_pb2.Peer) -> None:
 _ANNOUNCED_TERMS.append(("the resources", _fill_resources))
 
 
+def _fill_conditions(peer: celaut_pb2.Peer) -> None:
+    """The conditions ``schedule`` and ``on-close`` of the activity window of the node.
+
+    With no window, the node is always open and the announcement has no schedule."""
+    from src.utils import terms
+
+    peer.conditions.extend(terms.node_terms(None)["conditions"])
+
+
+_ANNOUNCED_TERMS.append(("the schedule", _fill_conditions))
+
+
 def peer_gateway_instance(peer: celaut_pb2.Peer) -> celaut.Instance:
     """Convert a ``Peer`` into the ``Instance`` shape ``ConfigurationFile.gateway``
     expects.

@@ -1,4 +1,4 @@
-"""The announcement carries the schedule in UTC and `on_close` (issue #344)."""
+"""The announcement carries the conditions `schedule` (UTC) and `on-close` (issue #344)."""
 import os
 import time
 import unittest
@@ -10,7 +10,7 @@ try:
     load_example_config()
     from protos import celaut_pb2
     from src.gateway import utils as gateway_utils
-    from src.identity.node_identity import canonical_peer_content_digest
+    from src.utils import terms
     from src.utils import activity_window
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
@@ -37,7 +37,6 @@ class PeerActivityWindowTests(unittest.TestCase):
                 activity_window.env_manager, "get",
                 side_effect=lambda key, default=None: values.get(key, default)), \
                 mock.patch.object(gateway_utils, "_local_payment_contracts", return_value=[]), \
-                mock.patch("src.reputation_system.fetch.local_proofs", return_value=[]), \
                 mock.patch("src.utils.cost_functions.architecture_resources.announced_resources",
                            return_value=[]), \
                 mock.patch("src.utils.cost_functions.general_cost_functions.node_advertised_rates",
@@ -45,13 +44,18 @@ class PeerActivityWindowTests(unittest.TestCase):
             return gateway_utils._unsigned_peer([], quiet=True)
 
     def _spans(self, peer):
-        return [(s.start_minute, s.end_minute) for s in peer.activity_window.spans]
+        return terms.read_schedule(peer.conditions)
+
+    @staticmethod
+    def _bytes(peer):
+        # The node signs the bytes of the Peer: a different claim is different bytes.
+        return peer.SerializeToString(deterministic=True)
 
     def test_the_spans_are_in_utc_and_carry_on_close(self):
         peer = self._peer(ENABLED=True, WINDOWS=[{"START": "08:00", "END": "18:00"}],
                           ON_CLOSE="hibernate")
         self.assertEqual(self._spans(peer), [(480, 1080)])
-        self.assertEqual(peer.activity_window.on_close, celaut_pb2.ON_CLOSE_HIBERNATE)
+        self.assertEqual(terms.read_on_close(peer.conditions), "hibernate")
 
     def test_a_window_that_passes_midnight_keeps_end_before_start(self):
         peer = self._peer(ENABLED=True, WINDOWS=[{"START": "22:00", "END": "06:00"}])
@@ -62,28 +66,25 @@ class PeerActivityWindowTests(unittest.TestCase):
                                                  {"START": "22:00", "END": "06:00"}])
         self.assertEqual(self._spans(peer), [(720, 780), (1320, 360)])
 
-    def test_no_window_gives_an_empty_message_that_is_present(self):
+    def test_no_window_gives_no_schedule_and_no_on_close(self):
+        # With no condition schedule the node is always open, so nothing closes and
+        # the node says nothing about a close.
         peer = self._peer(ENABLED=False, ON_CLOSE="stop")
-        self.assertTrue(peer.HasField("activity_window"))
+        self.assertIsNone(terms.find(peer.conditions, terms.SCHEDULE))
         self.assertEqual(self._spans(peer), [])
-        # No window: nothing closes, so the node promises nothing.
-        self.assertEqual(peer.activity_window.on_close, celaut_pb2.ON_CLOSE_REFUSE)
+        self.assertIsNone(terms.read_on_close(peer.conditions))
 
-    def test_a_changed_schedule_gives_a_new_digest(self):
+    def test_a_changed_schedule_gives_other_bytes(self):
         one = self._peer(ENABLED=True, WINDOWS=[{"START": "08:00", "END": "18:00"}])
         other = self._peer(ENABLED=True, WINDOWS=[{"START": "08:00", "END": "19:00"}])
-        self.assertNotEqual(canonical_peer_content_digest(one),
-                            canonical_peer_content_digest(other))
+        self.assertNotEqual(self._bytes(one), self._bytes(other))
 
-    def test_an_absent_schedule_and_an_empty_one_are_different_claims(self):
-        empty = self._peer(ENABLED=False)
-        absent = celaut_pb2.Peer()
-        absent.CopyFrom(empty)
-        absent.ClearField("activity_window")
-        self.assertNotEqual(canonical_peer_content_digest(empty),
-                            canonical_peer_content_digest(absent))
+    def test_no_schedule_and_a_schedule_are_different_claims(self):
+        closed_never = self._peer(ENABLED=False)
+        with_hours = self._peer(ENABLED=True, WINDOWS=[{"START": "08:00", "END": "18:00"}])
+        self.assertNotEqual(self._bytes(closed_never), self._bytes(with_hours))
 
-    def test_a_change_of_utc_offset_changes_the_digest(self):
+    def test_a_change_of_utc_offset_changes_the_bytes(self):
         os.environ["TZ"] = "Europe/Madrid"
         time.tzset()
         window = dict(ENABLED=True, WINDOWS=[{"START": "08:00", "END": "18:00"}])
@@ -95,8 +96,8 @@ class PeerActivityWindowTests(unittest.TestCase):
             winter = self._peer(**window)
             clock.now.return_value = real(2026, 7, 15, 12)
             summer = self._peer(**window)
-        self.assertNotEqual(canonical_peer_content_digest(winter),
-                            canonical_peer_content_digest(summer))
+        self.assertNotEqual(self._spans(winter), self._spans(summer))
+        self.assertNotEqual(self._bytes(winter), self._bytes(summer))
 
 
 if __name__ == "__main__":
