@@ -204,12 +204,6 @@ class EntryXattrsTests(unittest.TestCase):
         self.assertEqual(sf.declarations_for_service(_service((), (), branch)), [])
 
 
-def _old_form(key, value):
-    """The wire of a `BytesKeyValue` entry in field 2, as old data had it."""
-    entry = celaut.BytesKeyValue(key=key, value=value).SerializeToString()
-    return b"\x12" + bytes([len(entry)]) + entry
-
-
 @unittest.skipIf(IMPORT_ERROR is not None, f"imports unavailable: {IMPORT_ERROR}")
 class ShareSettingTests(unittest.TestCase):
 
