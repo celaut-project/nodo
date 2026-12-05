@@ -4,12 +4,12 @@ import unittest
 from unittest.mock import patch
 
 from tests.reputation_system.test_offchain_reputation import (
-    IMPORT_ERROR, NOW, _Db, _Signer, _score,
+    IMPORT_ERROR, NOW, _Db, _Signer, _score, _tampered,
 )
 
 if IMPORT_ERROR is None:
     from protos import celaut_pb2
-    from src.identity import execution_receipt
+    from src.identity import signed as signed_mod
     from src.reputation_system import offchain_indexer, offchain_proof
 
 SUBJECT = "ab" * 32
@@ -25,10 +25,7 @@ def _mined(signer, opinions, bits, ts=NOW):
     proof = celaut_pb2.ReputationProof(ts=ts)
     proof.opinions.extend(opinions)
     with signer:
-        proof.publisher = signer.peer_id
-        proof.signature_scheme.CopyFrom(execution_receipt.receipt_scheme())
-        offchain_proof.mine(proof, bits)
-        return offchain_proof.sign(proof)
+        return offchain_proof.sign(proof, bits)
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
@@ -45,30 +42,36 @@ class WorkTests(unittest.TestCase):
     def test_the_work_of_a_proof_is_the_zero_bits_of_its_digest(self):
         proof = _mined(self.signer, [_score(SUBJECT, 40)], bits=10)
         self.assertGreaterEqual(offchain_proof.pow_bits(proof), 10)
-        self.assertEqual(offchain_proof.pow_bits(proof),
-                         offchain_proof.zero_bits(bytes.fromhex(offchain_proof.proof_digest(proof))))
+        self.assertEqual(offchain_proof.pow_bits(proof), offchain_proof.zero_bits(
+            offchain_proof.work_digest(proof.signed.body)))
 
     def test_a_mined_proof_verifies(self):
-        self.assertTrue(offchain_proof.verify(_mined(self.signer, [_score(SUBJECT, 40)], 8)))
+        self.assertTrue(offchain_proof.verify(_mined(self.signer, [_score(SUBJECT, 40)], 8).signed))
 
     def test_the_signature_covers_the_nonce(self):
         proof = _mined(self.signer, [_score(SUBJECT, 40)], 8)
-        proof.pow_nonce += 1
-        self.assertFalse(offchain_proof.verify(proof))
+
+        def change(body, content):
+            content.pow_nonce += 1
+        self.assertFalse(offchain_proof.verify(_tampered(proof, change)))
 
     def test_the_work_depends_on_what_the_proof_says(self):
         one = _mined(self.signer, [_score(SUBJECT, 40)], 8)
-        other = celaut_pb2.ReputationProof()
-        other.CopyFrom(one)
-        other.opinions[0].amount = 41
-        self.assertNotEqual(offchain_proof.proof_digest(one), offchain_proof.proof_digest(other))
+
+        def change(body, content):
+            content.opinions[0].amount = 41
+        other = _tampered(one, change)
+        self.assertNotEqual(offchain_proof.work_digest(one.signed.body),
+                            offchain_proof.work_digest(other.body))
 
     def test_mine_stops_when_it_is_told_to(self):
         import threading
         stop = threading.Event()
         stop.set()
-        proof = celaut_pb2.ReputationProof(ts=NOW, publisher=self.signer.peer_id)
-        self.assertFalse(offchain_proof.mine(proof, 40, stop=stop))
+        proof = celaut_pb2.ReputationProof(ts=NOW)
+        with self.signer:
+            body = signed_mod.body_of(proof)
+        self.assertIsNone(offchain_proof.mine(body, proof, 40, stop=stop))
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
@@ -125,14 +128,14 @@ class ReceiveAndScoreTests(_Db, unittest.TestCase):
         proof = next(p for p in (self._make(bits=0, ts=NOW - i) for i in range(50))
                      if offchain_proof.pow_bits(p) < 8)
         with _settings(MIN_OFFCHAIN_POW_BITS=8):
-            self.assertEqual(offchain_proof.receive(proof.SerializeToString()),
+            self.assertEqual(offchain_proof.receive(proof.signed.SerializeToString()),
                              "not enough work")
         self.assertEqual(self.sql.get_offchain_proofs(), [])
 
     def test_a_proof_with_enough_work_is_kept(self):
         proof = self._make(bits=8)
         with _settings(MIN_OFFCHAIN_POW_BITS=8):
-            self.assertIsNone(offchain_proof.receive(proof.SerializeToString()))
+            self.assertIsNone(offchain_proof.receive(proof.signed.SerializeToString()))
         self.assertEqual(len(self.sql.get_offchain_proofs()), 1)
 
     def test_the_voice_is_scaled_by_the_work(self):
@@ -148,7 +151,7 @@ class ReceiveAndScoreTests(_Db, unittest.TestCase):
     def test_refresh_drops_a_kept_proof_when_the_minimum_rises(self):
         proof = self._make(bits=8)
         self.sql.store_offchain_proof(self.publisher.peer_id, proof.ts,
-                                      proof.SerializeToString())
+                                      proof.signed.SerializeToString())
         bits = offchain_proof.pow_bits(proof)
         with _settings(MIN_OFFCHAIN_POW_BITS=min(bits + 1, 32)), \
                 patch("src.reputation_system.onchain_indexer.local_scores", return_value={}):
@@ -185,7 +188,7 @@ class OwnProofTests(_Db, unittest.TestCase):
         with _settings(TARGET_OFFCHAIN_POW_BITS=10):
             self.assertEqual(offchain_proof.own_pow_bits(), 10)
             proof = self._wait_for(10)
-            self.assertTrue(offchain_proof.verify(proof))
+            self.assertTrue(offchain_proof.verify(proof.signed))
 
     def test_the_minimum_is_a_floor_for_the_own_work(self):
         with _settings(TARGET_OFFCHAIN_POW_BITS=4, MIN_OFFCHAIN_POW_BITS=9):
@@ -198,5 +201,5 @@ class OwnProofTests(_Db, unittest.TestCase):
                     patch.object(offchain_proof, "mine") as mined:
                 again = offchain_proof.own_proof()
             mined.assert_not_called()
-        self.assertEqual((again.ts, again.pow_nonce, again.signature),
-                         (first.ts, first.pow_nonce, first.signature))
+        self.assertEqual((again.ts, again.proof.pow_nonce, again.signed.signature),
+                         (first.ts, first.proof.pow_nonce, first.signed.signature))

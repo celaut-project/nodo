@@ -34,6 +34,11 @@ class _Clock:
         return self.now
 
 
+
+def _publisher(signed):
+    """The peer_id of the signer of a served ``Signed`` proof."""
+    return offchain_proof.read(signed, verify=False).publisher
+
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class MeterTests(unittest.TestCase):
 
@@ -139,8 +144,9 @@ class ServeBytesTests(_Db, unittest.TestCase):
             publisher = _Signer()
             self.add_peer(publisher.peer_id)
             proof = _proof(publisher, [celaut_pb2.ReputationOpinion(
-                type="x", object="ab" * 32, amount=1, content=b"z" * 10_000)], ts=NOW + i)
-            raw = proof.SerializeToString()
+                type=celaut_pb2.Descriptor(formal=b"x"), object=bytes.fromhex("ab" * 32),
+                amount=1, content=b"z" * 10_000)], ts=NOW + i)
+            raw = proof.signed.SerializeToString()
             self.sizes[publisher.peer_id] = len(raw)
             with self.me:
                 self.assertIsNone(offchain_proof.receive(raw))
@@ -150,17 +156,17 @@ class ServeBytesTests(_Db, unittest.TestCase):
 
     def test_the_answer_stays_within_the_bytes(self):
         with self.me, _settings():
-            own = offchain_proof.own_proof().ByteSize()
+            own = offchain_proof.own_proof().signed.ByteSize()
             out = list(offchain_proof.serve(max_bytes=own + 25_000))
         # The own proof, then only the proofs that fit: two of about 10 KB.
-        self.assertEqual(out[0].publisher, self.me.peer_id)
+        self.assertEqual(_publisher(out[0]), self.me.peer_id)
         self.assertLessEqual(sum(p.ByteSize() for p in out), own + 25_000)
         self.assertEqual(len(out), 3)
 
     def test_the_own_proof_goes_also_when_it_is_over_the_bytes(self):
         with self.me, _settings():
             out = list(offchain_proof.serve(max_bytes=1))
-        self.assertEqual([p.publisher for p in out], [self.me.peer_id])
+        self.assertEqual([_publisher(p) for p in out], [self.me.peer_id])
 
     def test_the_default_is_the_bytes_of_the_response(self):
         with self.me, _settings(MAX_OFFCHAIN_BYTES_PER_RESPONSE=0):
@@ -178,7 +184,7 @@ class ServeBytesTests(_Db, unittest.TestCase):
         with self.me, _settings(), patch.object(type(self.sql), "get_offchain_proof", counting), \
                 patch.object(type(self.sql), "get_offchain_proofs",
                              side_effect=AssertionError("reads every proof")):
-            own = offchain_proof.own_proof().ByteSize()
+            own = offchain_proof.own_proof().signed.ByteSize()
             out = list(offchain_proof.serve(max_bytes=own + 12_000))
         self.assertEqual(len(out), 2)
         self.assertEqual(len(reads), 1)
@@ -207,7 +213,8 @@ class PullIterableTests(unittest.TestCase):
                 self._call()
 
     def test_the_bytes_sent_are_charged_to_the_client(self):
-        proof = celaut_pb2.ReputationProof(publisher="p", ts=1)
+        # serve() gives each proof in its Signed, as it goes on the wire.
+        proof = celaut_pb2.Signed(body=b"p" * 40, signature=b"s" * 64)
         with _settings(), patch.object(offchain_proof, "serve", return_value=iter([proof, proof])):
             self._call("c")
         self.assertEqual(offchain_limits._pull_bytes.used("c"), 2 * proof.ByteSize())
@@ -248,14 +255,14 @@ class PushIterableTests(_Db, unittest.TestCase):
 
     def test_a_proof_from_a_peer_is_taken_and_kept(self):
         with _settings():
-            ack = self._push(self.proof)
+            ack = self._push(self.proof.signed)
         self.assertTrue(ack.accepted, ack.reason)
         self.assertEqual(self.sql.offchain_proof_ts(self.publisher.peer_id), self.proof.ts)
 
     def test_a_stranger_is_refused_before_the_proof_is_checked(self):
         with _settings(), patch.object(offchain_proof, "receive",
                                        side_effect=AssertionError("checked")):
-            ack = self._push(self.proof, peer_of_client=False)
+            ack = self._push(self.proof.signed, peer_of_client=False)
         self.assertFalse(ack.accepted)
         self.assertIn("peers only", ack.reason)
 
@@ -265,9 +272,9 @@ class PushIterableTests(_Db, unittest.TestCase):
         self.assertFalse(ack.accepted)
 
     def test_an_invalid_proof_is_refused_and_its_bytes_count(self):
-        bad = celaut_pb2.ReputationProof()
-        bad.CopyFrom(self.proof)
-        bad.signature = "00" * 64
+        bad = celaut_pb2.Signed()
+        bad.CopyFrom(self.proof.signed)
+        bad.signature = bytes(64)
         with _settings():
             ack = self._push(bad)
         self.assertFalse(ack.accepted)
@@ -276,17 +283,17 @@ class PushIterableTests(_Db, unittest.TestCase):
     def test_a_proof_over_the_bytes_left_is_refused_unchecked(self):
         with _settings(PUSH_BYTES_PER_CLIENT_PER_DAY=10), \
                 patch.object(offchain_proof, "receive", side_effect=AssertionError("checked")):
-            ack = self._push(self.proof)
+            ack = self._push(self.proof.signed)
         self.assertFalse(ack.accepted)
 
     def test_a_client_has_a_number_of_pushes_an_hour(self):
         with _settings(PUSH_CALLS_PER_CLIENT_PER_HOUR=1):
-            self.assertTrue(self._push(self.proof).accepted)
-            self.assertFalse(self._push(self.proof).accepted)
+            self.assertTrue(self._push(self.proof.signed).accepted)
+            self.assertFalse(self._push(self.proof.signed).accepted)
 
     def test_a_node_that_does_not_accept_push_refuses_every_call(self):
         with _settings(ACCEPT_OFFCHAIN_PUSH=False):
-            ack = self._push(self.proof)
+            ack = self._push(self.proof.signed)
         self.assertFalse(ack.accepted)
         self.assertIsNone(self.sql.offchain_proof_ts(self.publisher.peer_id))
 
@@ -299,9 +306,11 @@ class PushTickTests(unittest.TestCase):
         offchain_indexer._pushed_faults = None
         self.addCleanup(setattr, offchain_indexer, "_last_push", None)
         self.addCleanup(setattr, offchain_indexer, "_pushed_faults", None)
-        self.proof = celaut_pb2.ReputationProof(publisher="p", ts=1)
+        # own_proof() gives a Kept: the proof, its publisher and its Signed.
+        self.proof = offchain_proof.Kept("p", celaut_pb2.ReputationProof(ts=1), celaut_pb2.Signed())
         self.fault = celaut_pb2.ReputationOpinion(
-            type="x", object="ab" * 32, amount=0, positive=False, content=b'{"reason":"r"}')
+            type=celaut_pb2.Descriptor(formal=b"x"), object=bytes.fromhex("ab" * 32), amount=0,
+            positive=False, content=b'{"reason":"r"}')
 
     def _tick(self, proof, peers=("a", "b", "c", "d"), **config):
         values = {"reputation.PUSH_OFFCHAIN_PROOFS": True, **config}
@@ -329,10 +338,12 @@ class PushTickTests(unittest.TestCase):
     def test_it_waits_the_interval_after_a_push(self):
         self.proof.opinions.append(self.fault)
         self._tick(self.proof)
-        other = celaut_pb2.ReputationProof()
-        other.CopyFrom(self.proof)
-        other.opinions.append(celaut_pb2.ReputationOpinion(
-            type="x", object="cd" * 32, amount=0, positive=False, content=b'{"reason":"s"}'))
+        body = celaut_pb2.ReputationProof()
+        body.CopyFrom(self.proof.proof)
+        body.opinions.append(celaut_pb2.ReputationOpinion(
+            type=celaut_pb2.Descriptor(formal=b"x"), object=bytes.fromhex("cd" * 32), amount=0,
+            positive=False, content=b'{"reason":"s"}'))
+        other = offchain_proof.Kept("p", body, celaut_pb2.Signed())
         taken, pushed = self._tick(other)
         self.assertEqual(pushed.call_count, 0)
 
