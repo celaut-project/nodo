@@ -382,7 +382,10 @@ def _within(shape: Mapping, limit: Mapping) -> bool:
             and _vcpus(shape) <= _vcpus(limit))
 
 
-# The key of the quote in ``detail`` of a ``start`` movement (#652).
+# The key of the quote in ``detail`` of a ``start`` movement (#652): the key ``quote`` of
+# the formal of ``start`` (``balance_movements/start.descriptor``). ``ledger.kind_value``
+# writes it as the formal gives it: one line, a JSON object with sorted keys, no space and
+# only ASCII characters.
 START_QUOTE_KEY = "quote"
 # The keys of a quote in ``detail.quote``: those of ``peer_quotes.maintenance_terms``.
 QUOTE_TERMS = ("init_maintenance_cost", "max_maintenance_cost", "maintenance_seconds_loop",
@@ -413,8 +416,8 @@ def signed_quote_row(row: Row) -> Optional[dict]:
         return None
     quote = row.detail.get(START_QUOTE_KEY)
     if isinstance(quote, str):
-        # The value of a kind is lines key=value: the quote is one line, its JSON text
-        # with sorted keys (``ledger.kind_value``).
+        # The value of a kind is lines key=value: the key quote of the formal of start
+        # is one line, its JSON text with sorted keys (``ledger.kind_value``).
         quote = _detail(quote)
     if not isinstance(quote, Mapping):
         return None
