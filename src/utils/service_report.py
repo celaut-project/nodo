@@ -110,7 +110,7 @@ def _formal_lines(formal: bytes) -> List[str]:
         return [f"(binary, {len(formal)} bytes)"]
 
 
-def _protocol_text(protocol: celaut.Service.Api.Protocol) -> str:
+def _protocol_text(protocol: celaut.Descriptor) -> str:
     return "/".join(protocol.tags) or "(untagged)"
 
 

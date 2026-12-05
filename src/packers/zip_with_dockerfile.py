@@ -1057,7 +1057,8 @@ class ZipContainerPacker:
     # network
     # ------------------------------------------------------------------ #
     def _parse_protocol_descriptor(self, declaration, where: str):
-        """One tags/prose/formal descriptor -> ``celaut.Service.Api.Protocol``.
+        """One tags/prose/formal descriptor -> ``celaut.Descriptor``: one protocol of the
+        tree (``transport_stack.layers_of_stack`` makes the ``Layer`` tree of them).
 
         The same message is a network's ``protocol_stack`` entry and an api slot's,
         so it is read in one place rather than twice: a descriptor that means one
@@ -1073,9 +1074,9 @@ class ZipContainerPacker:
         is the new one, and is the only one this validates.
         """
         if not isinstance(declaration, dict):
-            return celaut.Service.Api.Protocol(tags=declaration)
+            return celaut.Descriptor(tags=declaration)
 
-        protocol = celaut.Service.Api.Protocol()
+        protocol = celaut.Descriptor()
 
         tags = declaration.get('tags')
         if tags is not None:
