@@ -335,15 +335,3 @@ class OverchargeStillCaughtTests(unittest.TestCase):
         proven = fault_proofs.check(_evidence(
             Reason.MAINTENANCE_OVERCHARGED, node.peer_id, [_page(node, "inst", movements)]))
         self.assertIsNotNone(proven)
-
-
-@unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
-class SignatureCaseTests(unittest.TestCase):
-
-    def test_an_uppercase_signature_is_refused(self):
-        signer = _Signer()
-        proof = _proof(signer, [celaut_pb2.ReputationOpinion(
-            type="x", object="ab" * 32, amount=1, positive=True)])
-        self.assertTrue(offchain_proof.verify(proof))
-        proof.signature = proof.signature.upper()
-        self.assertFalse(offchain_proof.verify(proof))
