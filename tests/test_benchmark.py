@@ -477,6 +477,7 @@ class AdmissionTests(unittest.TestCase):
             "from tests.config_bootstrap import load_example_config; load_example_config()\n"
             "import sys\n"
             "from protos import celaut_pb2 as c\n"
+            "from protos import registry_pb2\n"
             "from src.utils.cost_functions import resource_availability as ra\n"
             "r = registry_pb2.Resources()\n"
             "r.at_init.benchmark.add(key='int_ops_per_sec', value=1)\n"

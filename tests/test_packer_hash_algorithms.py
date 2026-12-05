@@ -100,6 +100,8 @@ class PackerRecordsRealDigestsTests(unittest.TestCase):
         spec.blocks = []
         spec.metadata = registry_pb2.Metadata()
         spec.tag = "demo"
+        spec.full_descriptors = {}
+        spec.root_filesystem = None
         spec.service = pack_pb2.Service()
         spec.service.container.init.entry_path.append("app.py")
         spec.filesystem_block = packer._install_as_block(
