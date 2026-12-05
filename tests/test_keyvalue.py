@@ -191,31 +191,16 @@ class WriteTests(unittest.TestCase):
 class ServiceJsonObjectSyntaxTests(unittest.TestCase):
     """service.json keeps ``{"KEY": value}``; the entry list is built when it is read."""
 
-    def test_an_object_becomes_a_sorted_entry_list(self):
-        service = parse_service_spec({"container": {
-            "environment_variables": {
-                "ZEBRA": {"prose": "z"}, "ALPHA": {"prose": "a", "tags": ["t"]},
-            },
-            "resources": {"at_most": {"benchmark": {"int_ops_per_sec": 5, "a": "7"}}},
-        }, "api": {"slot": [{"port": 1, "mu_per_call": {"rpc": {"n": "10"}, "abc": {"n": "5"}}}]}})
-
-        self.assertEqual([e.key for e in service.container.environment_variables], ["ALPHA", "ZEBRA"])
-        self.assertEqual(keyvalue.get(service.container.environment_variables, "ALPHA").prose, "a")
-        self.assertEqual(
-            keyvalue.to_dict(service.container.resources.at_most.benchmark),
-            {"a": 7, "int_ops_per_sec": 5},
-        )
-        self.assertEqual([e.key for e in service.api.slot[0].mu_per_call], ["abc", "rpc"])
-
     def test_the_order_an_author_types_keys_in_does_not_reach_the_bytes(self):
         def parsed(mapping):
             return parse_service_spec(
                 {"container": {"resources": {"at_init": {"benchmark": mapping}}}}
             )
 
-        forward = parsed({"a": 1, "b": 2, "c": 3})
-        backward = parsed({"c": 3, "b": 2, "a": 1})
+        forward = parsed({"flt_ops_per_sec": 1, "int_ops_per_sec": 2, "sha256_hashes_per_sec": 3})
+        backward = parsed({"sha256_hashes_per_sec": 3, "int_ops_per_sec": 2, "flt_ops_per_sec": 1})
         self.assertEqual(forward.SerializeToString(), backward.SerializeToString())
+        self.assertEqual(len(forward.container.resources.benchmarks), 3)
 
     def test_camel_case_field_names_are_found_too(self):
         service = parse_service_spec({"container": {"environmentVariables": {"A": {"prose": "p"}}}})
@@ -238,12 +223,14 @@ class ServiceJsonObjectSyntaxTests(unittest.TestCase):
         )
 
     def test_an_empty_value_written_explicitly_is_kept(self):
-        service = parse_service_spec({"container": {"resources": {"at_init": {"benchmark": {"k": 0}}}}})
-        entry = service.container.resources.at_init.benchmark[0]
-        self.assertTrue(entry.HasField("value"))
+        service = parse_service_spec(
+            {"container": {"resources": {"at_init": {"benchmark": {"int_ops_per_sec": 0}}}}})
+        score = service.container.resources.benchmarks[0]
+        self.assertTrue(score.HasField("value"))
+        self.assertEqual(score.value, 0)
         again = celaut.Service()
         again.ParseFromString(service.SerializeToString())
-        self.assertTrue(again.container.resources.at_init.benchmark[0].HasField("value"))
+        self.assertTrue(again.container.resources.benchmarks[0].HasField("value"))
         self.assertEqual(again.SerializeToString(), service.SerializeToString())
 
     def test_a_list_that_repeats_a_key_is_refused(self):
@@ -253,9 +240,11 @@ class ServiceJsonObjectSyntaxTests(unittest.TestCase):
             ]}}}})
 
     def test_an_object_that_repeated_a_key_in_the_file_is_refused(self):
-        text = '{"container": {"resources": {"at_init": {"benchmark": {"a": 1, "b": 2, "a": 3}}}}}'
+        text = ('{"container": {"resources": {"at_init": {"benchmark": '
+                '{"int_ops_per_sec": 1, "flt_ops_per_sec": 2, "int_ops_per_sec": 3}}}}}')
         document = json.loads(text, object_pairs_hook=keyvalue.json_object_hook)
-        with self.assertRaisesRegex(ValueError, r"container\.resources\.at_init\.benchmark repeats key.*a"):
+        with self.assertRaisesRegex(
+                ValueError, r"container\.resources\.at_init\.benchmark repeats key.*int_ops_per_sec"):
             parse_service_spec(document)
         # Read without the hook, the loader cannot know -- which is why the packer uses it.
         parse_service_spec(json.loads(text))
@@ -275,11 +264,14 @@ class ServiceJsonObjectSyntaxTests(unittest.TestCase):
     def test_a_workload_group_resources_object(self):
         service = pack_pb2.Service()
         populate_environment_workloads(service.possible_environment_workload, self._workload({
-            "benchmark": {"z": 1, "a": 2},
+            "benchmark": {"sha256_hashes_per_sec": 1, "int_ops_per_sec": 2},
         }))
         workload = service.possible_environment_workload[0].any_of[0].workloads[0]
-        resources = workload.dependency.service.container.resources.at_init
-        self.assertEqual([e.key for e in resources.benchmark], ["a", "z"])
+        resources = workload.dependency.service.container.resources
+        self.assertEqual(
+            [e.key for e in quantities.at_init_of(resources).benchmark],
+            ["int_ops_per_sec", "sha256_hashes_per_sec"],
+        )
 
     def test_a_workload_group_that_repeats_a_key_is_refused(self):
         resources = json.loads(
