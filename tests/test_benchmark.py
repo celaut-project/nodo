@@ -322,6 +322,26 @@ class NestedServiceJsonTests(unittest.TestCase):
             {"mem_bandwidth_1gib_bytes_per_sec": 1000},
         )
 
+    def test_under_at_most_it_is_refused_not_dropped(self):
+        # A score is a minimum: the contract keeps the scores of at_init only, so a
+        # score under at_most is refused, not packed as no requirement.
+        resources = {"at_most": {"benchmark": {"mem_bandwidth_1gib_bytes_per_sec": 1000}}}
+        packs = {
+            "embedded service": lambda: parse_service_spec(
+                {"container": {"resources": resources}}),
+            "workload group": lambda: populate_environment_workloads(
+                pack_pb2.Service().possible_environment_workload,
+                [{"any_of": [{"workloads": [{"count": 1, "dependency": {
+                    "service": {"container": {"resources": resources}}},
+                }]}]}]),
+        }
+        for name, pack in packs.items():
+            with self.subTest(name):
+                with self.assertRaises(ValueError) as raised:
+                    pack()
+                self.assertIn("at_most.benchmark is not permitted", str(raised.exception))
+                self.assertIn("container.resources.at_init.benchmark", str(raised.exception))
+
     def test_protobuf_json_round_trip(self):
         sysreq = registry_pb2.Sysresources()
         keyvalue.set_value(sysreq.benchmark, "int_ops_per_sec", 5)

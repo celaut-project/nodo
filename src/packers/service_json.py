@@ -85,6 +85,13 @@ WORKLOAD_FIELDS = (
 )
 
 
+def benchmark_at_most_message(resources_path: str) -> str:
+    """The error for a benchmark under ``at_most``: a score is a minimum."""
+    return (f"service.json {resources_path}.at_most.benchmark is not permitted. "
+            "A benchmark score is a minimum, and at_init holds the minimums. "
+            f"Put the score in {resources_path}.at_init.benchmark.")
+
+
 def parse_service_spec(value: Any, path: str = "service") -> celaut.Service:
     """Parse a protobuf-JSON Service, with recursive workload dependencies.
 
@@ -117,6 +124,9 @@ def parse_service_spec(value: Any, path: str = "service") -> celaut.Service:
         except (json_format.ParseError, TypeError, ValueError) as exc:
             raise ValueError(
                 f"service.json {_path(path, 'container.resources')} is not valid: {exc}") from exc
+        if local_resources.HasField("at_most") and len(local_resources.at_most.benchmark):
+            # Refused rather than dropped: the contract keeps the scores of at_init only.
+            raise ValueError(benchmark_at_most_message(_path(path, "container.resources")))
         document["container"] = container
     service = celaut.Service()
     try:

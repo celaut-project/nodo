@@ -19,7 +19,8 @@ from bee_rpc import buffer_pb2, block_builder
 from protos import celaut_pb2 as celaut, pack_pb2, gateway_bee
 from protos import registry_pb2
 from src.utils.config import ConfigManager
-from src.packers.service_json import WORKLOAD_FIELDS, populate_environment_workloads
+from src.packers.service_json import (
+    WORKLOAD_FIELDS, benchmark_at_most_message, populate_environment_workloads)
 from src.utils import keyvalue, notice
 from src.identity import transport_stack
 from src.utils.benchmark import parse_benchmark, unrecognised_keys
@@ -392,10 +393,7 @@ class ZipContainerPacker:
                     "resources.at_init.benchmark."
                 )
         if "benchmark" in (res.get("at_most") or {}):
-            raise ValueError(
-                "service.json resources.at_most.benchmark has no meaning: a per-core "
-                "minimum belongs in resources.at_init.benchmark."
-            )
+            raise ValueError(benchmark_at_most_message("resources"))
         return parse_benchmark(
             (res.get("at_init") or {}).get("benchmark"), "resources.at_init.benchmark"
         )
