@@ -23,6 +23,7 @@ A row never carries a credential. An instance token and a client_id are bearer
 credentials, so a row names an instance by ``instance_ref`` (a hash of the token, with
 a prefix of its own), and a statement names its account by ``account_ref``.
 """
+import functools
 import hashlib
 import json
 import time
@@ -165,18 +166,154 @@ def canonical_amount(value) -> str:
     return str(int(value))
 
 
-def movement_hash(prev_hash: str, seq: int, ts: int, amount_mu, balance_after_mu,
-                  kind: str, instance_ref_: Optional[str], detail: Optional[str]) -> str:
-    """The hash of a row: its fields, and the hash of the row before it.
+# The kinds that the contract gives as kinds of their own and that this node keeps as a
+# ``resource_change`` with an ``action`` (``descriptors/balance_movements/``).
+_ACTION_KINDS = ("hibernate", "wake")
 
-    Every free text goes in as hexadecimal, so that no field can pass for a separator
-    and two different rows never give the same text.
-    """
-    return _digest(
-        f"{_MOVEMENT_PREFIX}{prev_hash}|{int(seq)}~{int(ts)}~"
-        f"{_hex(canonical_amount(amount_mu))}~{_hex(canonical_amount(balance_after_mu))}~"
-        f"{_hex(kind)}~{instance_ref_ or ''}~{_hex(detail or '')}"
+
+def _kind_file(stem: str) -> str:
+    return f"balance_movements/{stem}.descriptor"
+
+
+@functools.lru_cache(maxsize=None)
+def _kind_descriptor(stem: str) -> bytes:
+    from src.utils import descriptor_file
+    return descriptor_file.load_message(_kind_file(stem)).SerializeToString()
+
+
+@functools.lru_cache(maxsize=1)
+def _stems_by_formal() -> dict:
+    from protos import celaut_pb2
+    out = {}
+    for stem in [k.replace("_", "-") for k in KINDS] + list(_ACTION_KINDS):
+        descriptor = celaut_pb2.Descriptor.FromString(_kind_descriptor(stem))
+        out[bytes(descriptor.formal)] = stem
+    return out
+
+
+def detail_of(detail) -> dict:
+    """The cause of a movement as a dict: from a dict, from its stored JSON text, or {}."""
+    if not detail:
+        return {}
+    if isinstance(detail, (bytes, str)):
+        try:
+            detail = json.loads(detail)
+        except ValueError:
+            return {}
+    return dict(detail) if isinstance(detail, Mapping) else {}
+
+
+def _value_part(value) -> str:
+    if isinstance(value, bool):
+        return "1" if value else "0"
+    if isinstance(value, (dict, list)):
+        return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+    return str(value)
+
+
+def kind_value(detail) -> bytes:
+    """The value of the kind of a movement: lines ``key=value`` sorted by key, each one
+    with the byte 10 at its end (``descriptors/balance_movements/REASON.md``)."""
+    lines = []
+    for key, value in sorted(detail_of(detail).items()):
+        text = _value_part(value)
+        if "=" in key or "\n" in key or "\n" in text:
+            raise ValueError(f"The key {key!r} of a movement cannot go in a line key=value.")
+        lines.append(f"{key}={text}\n")
+    return "".join(lines).encode("utf-8")
+
+
+def parse_kind_value(value: bytes) -> dict:
+    """The keys of the value of a kind. A line with no ``=`` is left out."""
+    out = {}
+    for line in bytes(value).decode("utf-8", "replace").split("\n"):
+        key, sep, text = line.partition("=")
+        if sep:
+            out[key] = text
+    return out
+
+
+def kind_policy(kind: str, detail=None):
+    """``BalanceMovement.kind`` for a row of ``kind`` with the cause ``detail``.
+
+    A ``resource_change`` whose ``action`` is ``hibernate`` or ``wake`` goes out as the
+    kind of that name, with no ``action`` key."""
+    from protos import celaut_pb2
+
+    if kind not in KINDS:
+        raise ValueError(f"Unknown kind of movement: {kind!r}")
+    keys = detail_of(detail)
+    stem = kind.replace("_", "-")
+    if kind == RESOURCE_CHANGE and keys.get("action") in _ACTION_KINDS:
+        stem = keys.pop("action")
+    return celaut_pb2.Policy(
+        descriptor=celaut_pb2.Descriptor.FromString(_kind_descriptor(stem)),
+        value=kind_value(keys))
+
+
+def kind_of(policy) -> tuple:
+    """``(kind, detail)`` of ``BalanceMovement.kind``: the kind of this node and the keys
+    of the value. The kind is "" for a formal that this node does not know."""
+    keys = parse_kind_value(policy.value)
+    stem = _stems_by_formal().get(bytes(policy.descriptor.formal))
+    if stem is None:
+        return "", keys
+    if stem in _ACTION_KINDS:
+        return RESOURCE_CHANGE, {**keys, "action": stem}
+    return stem.replace("-", "_"), keys
+
+
+def hash_type() -> bytes:
+    """The type of every hash of a chain: blake2b-256 (the digest of the empty input)."""
+    return hashlib.blake2b(b"", digest_size=32).digest()
+
+
+def to_hash(hex_: Optional[str]):
+    """``hex_`` (lowercase hexadecimal of a blake2b-256 digest) as a ``celaut.Hash``. An
+    empty ``hex_`` gives an empty ``Hash``."""
+    from protos import celaut_pb2
+    if not hex_:
+        return celaut_pb2.Hash()
+    return celaut_pb2.Hash(type=hash_type(), value=bytes.fromhex(hex_))
+
+
+def hex_of(hash_) -> str:
+    """The lowercase hexadecimal of the value of a ``celaut.Hash``. "" when it is absent."""
+    if hash_ is None:
+        return ""
+    if isinstance(hash_, str):
+        return hash_
+    return bytes(hash_.value).hex()
+
+
+def movement_message(prev_hash: str, seq: int, ts: int, amount_mu, balance_after_mu,
+                     kind: str, instance_ref_: Optional[str], detail):
+    """The ``BalanceMovement`` of a row, as a statement gives it."""
+    from protos import celaut_pb2
+    movement = celaut_pb2.BalanceMovement(
+        seq=int(seq), ts=int(ts),
+        amount=celaut_pb2.Amount(n=canonical_amount(amount_mu)),
+        balance_after=celaut_pb2.Amount(n=canonical_amount(balance_after_mu)),
+        kind=kind_policy(kind, detail),
+        prev_hash=to_hash(prev_hash),
     )
+    if instance_ref_:
+        movement.instance_ref.CopyFrom(to_hash(instance_ref_))
+    return movement
+
+
+def message_hash(movement) -> str:
+    """The hash of a ``BalanceMovement``: blake2b-256 of ``celaut-balance-movement:``
+    and the canonical encoding of the movement, with its ``prev_hash``."""
+    data = movement.SerializeToString(deterministic=True)
+    return hashlib.blake2b(_MOVEMENT_PREFIX.encode("utf-8") + data, digest_size=32).hexdigest()
+
+
+def movement_hash(prev_hash: str, seq: int, ts: int, amount_mu, balance_after_mu,
+                  kind: str, instance_ref_: Optional[str], detail) -> str:
+    """The hash of a row: the hash of its ``BalanceMovement`` (:func:`message_hash`)."""
+    return message_hash(movement_message(prev_hash, seq, ts, amount_mu, balance_after_mu,
+                                         kind, instance_ref_, detail))
 
 # 0 keeps the statements for ever. A statement of a descendant can be asked for at any
 # time, for as long as the instance lives or anything below it lives (#631).

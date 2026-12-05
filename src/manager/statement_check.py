@@ -74,6 +74,7 @@ class Row:
     ref: str
     detail: Mapping = field(default_factory=dict)
     hash: str = ""
+    prev: str = ""
 
 
 @dataclass(frozen=True)
@@ -118,20 +119,22 @@ def _detail(text: str) -> Mapping:
     return parsed if isinstance(parsed, dict) else {}
 
 
+def _row_of(m: celaut_pb2.BalanceMovement) -> Row:
+    # A kind that this node does not know reads as "": the movement is kept, and its
+    # chain, seq and amount are checked (BalanceMovement.kind).
+    kind, detail = ledger.kind_of(m.kind)
+    return Row(seq=int(m.seq), ts=int(m.ts), amount=from_amount(m.amount),
+               balance_after=from_amount(m.balance_after), kind=kind,
+               ref=ledger.hex_of(m.instance_ref), detail=detail, hash=_hash_of(m),
+               prev=ledger.hex_of(m.prev_hash))
+
+
 def rows_of(statement: celaut_pb2.BalanceStatement) -> List[Row]:
-    return [
-        Row(seq=int(m.seq), ts=int(m.ts), amount=from_amount(m.amount),
-            balance_after=from_amount(m.balance_after), kind=m.kind,
-            ref=m.instance_ref, detail=_detail(m.detail), hash=_hash_of(m))
-        for m in statement.movements
-    ]
+    return [_row_of(m) for m in statement.movements]
 
 
 def _hash_of(movement: celaut_pb2.BalanceMovement) -> str:
-    return ledger.movement_hash(
-        movement.prev_hash, movement.seq, movement.ts, movement.amount.n,
-        movement.balance_after.n, movement.kind, movement.instance_ref, movement.detail,
-    )
+    return ledger.message_hash(movement)
 
 
 @dataclass(frozen=True)
@@ -206,9 +209,9 @@ def verify_chain(statement: celaut_pb2.BalanceStatement, mark: Mark, *, now: flo
         if row.seq != previous.seq + 1:
             return invalid(f"movements {previous.seq + 1} to {row.seq - 1} are missing", row.seq)
     previous_hash, previous_row = None, None
-    for movement, row in zip(statement.movements, rows):
+    for row in rows:
         if previous_row is not None:
-            if movement.prev_hash != previous_hash:
+            if row.prev != previous_hash:
                 return invalid(f"movement {row.seq} does not hang from movement {previous_row.seq}", row.seq)
             if previous_row.balance_after + row.amount != row.balance_after:
                 return invalid(f"movement {row.seq} does not add up", row.seq)
@@ -220,8 +223,8 @@ def verify_chain(statement: celaut_pb2.BalanceStatement, mark: Mark, *, now: flo
     if rows:
         head = rows[0]
         if head.seq == 1:
-            genesis = ledger.genesis_hash_of_ref(statement.account_ref)
-            if statement.movements[0].prev_hash != genesis:
+            genesis = ledger.genesis_hash_of_ref(ledger.hex_of(statement.account_ref))
+            if head.prev != genesis:
                 return invalid("the first movement does not hang from the genesis of the account", 1)
             if head.amount != head.balance_after:
                 return invalid("the first movement does not start from 0", 1)
@@ -233,7 +236,7 @@ def verify_chain(statement: celaut_pb2.BalanceStatement, mark: Mark, *, now: flo
             if head.seq <= mark.seq:
                 return invalid(f"movement {head.seq} was not asked for", head.seq)
             if head.seq == mark.seq + 1:
-                if statement.movements[0].prev_hash != mark.hash:
+                if head.prev != mark.hash:
                     return invalid(
                         f"movement {mark.seq} is not the movement that it was", head.seq)
                 if mark.balance + head.amount != head.balance_after:
@@ -249,16 +252,17 @@ def verify_chain(statement: celaut_pb2.BalanceStatement, mark: Mark, *, now: flo
         elif head.seq > 1:
             gap = True
     if rows and rows[-1].seq == statement.head_seq:
-        if rows[-1].hash != statement.head_hash:
+        if rows[-1].hash != ledger.hex_of(statement.head_hash):
             return invalid("the hash of the last movement is not the head", rows[-1].seq)
         if rows[-1].balance_after != balance:
             return invalid("the balance is not the balance after the last movement", rows[-1].seq)
     elif not rows:
         if statement.head_seq == 0:
-            if balance != 0 or statement.head_hash != ledger.genesis_hash_of_ref(statement.account_ref):
+            if balance != 0 or ledger.hex_of(statement.head_hash) != \
+                    ledger.genesis_hash_of_ref(ledger.hex_of(statement.account_ref)):
                 return invalid("an account with no movement holds a balance", 0)
         elif mark.seq is not None and statement.head_seq == mark.seq:
-            if statement.head_hash != mark.hash or balance != mark.balance:
+            if ledger.hex_of(statement.head_hash) != mark.hash or balance != mark.balance:
                 return invalid(f"movement {mark.seq} is not the movement that it was", mark.seq)
     elif rows[-1].seq > statement.head_seq:
         return invalid("a movement is after the head", rows[-1].seq)
@@ -296,7 +300,8 @@ def anchor_at_head(statement: celaut_pb2.BalanceStatement) -> Mark:
     For a statement that cannot be checked from the mark: the movements up to the head
     cannot be, and asking for them again would only fail again.
     """
-    return Mark(int(statement.head_seq), statement.head_hash, from_amount(statement.balance),
+    return Mark(int(statement.head_seq), ledger.hex_of(statement.head_hash),
+                from_amount(statement.balance),
                 int(statement.ts))
 
 
@@ -407,6 +412,10 @@ def signed_quote_row(row: Row) -> Optional[dict]:
     if row.kind != ledger.START or row.seq != 1:
         return None
     quote = row.detail.get(START_QUOTE_KEY)
+    if isinstance(quote, str):
+        # The value of a kind is lines key=value: the quote is one line, its JSON text
+        # with sorted keys (``ledger.kind_value``).
+        quote = _detail(quote)
     if not isinstance(quote, Mapping):
         return None
     columns = {f"quote_{key}": quote.get(key) for key in QUOTE_TERMS}
@@ -765,6 +774,10 @@ def account_faults(rows: Iterable[Row], starts: Mapping[str, int],
             bound(row)
             continue
         if row.amount >= 0 or row.kind == ledger.STATEMENT_QUERY:
+            continue
+        if not row.kind:
+            # A kind that this node does not know: a charge that it cannot verify, and
+            # not a proof of a fault (BalanceMovement.kind).
             continue
         if row.kind == ledger.CHILD_START:
             started(row)
@@ -1153,15 +1166,10 @@ def penalise_chain(peer_id: str, account: str, chain: Chain, seq: int,
 
 
 def parse_statement(raw: Optional[bytes]) -> Optional[celaut_pb2.BalanceStatement]:
-    """A serialized statement, or None when there is none or it cannot be read."""
-    if not raw:
-        return None
-    statement = celaut_pb2.BalanceStatement()
-    try:
-        statement.ParseFromString(raw)
-    except Exception:
-        return None
-    return statement
+    """A kept page (the ``Signed`` that the peer gave, or a statement), or None when there
+    is none or it cannot be read. The ``Signed`` is kept for the evidence of a fault."""
+    from src.identity.statement_signature import parse_page
+    return parse_page(raw)
 
 
 def quote_evidence(reason: str, row: Mapping,
@@ -1265,5 +1273,5 @@ def keep_evidence(evidence: celaut_pb2.FaultEvidence, source: str) -> bool:
             proven.accused, proven.reason, proven.account_ref, proven.seq,
             fault_proofs.digest(evidence), evidence.SerializeToString(), source)
     except Exception as e:
-        log.LOGGER(f"Cannot keep the evidence of a fault of {evidence.accused}: {e}")
+        log.LOGGER(f"Cannot keep the evidence of a fault of {fault_proofs.accused_of(evidence)}: {e}")
         return True

@@ -402,18 +402,23 @@ class BeeClient:
     def get_balance_statement(channel, client_id: str, token: str = "",
                               from_seq: int = 0, to_seq: int = 0,
                               timeout: Optional[float] = None,
-                              instance_ref: str = "",
+                              instance_ref="",
                               remaining_hops: Optional[int] = None
-                              ) -> Optional[celaut_pb2.BalanceStatement]:
-        """``Client & BalanceStatementRequest -> BalanceStatement`` (#570). ``token``
+                              ) -> Optional[celaut_pb2.Signed]:
+        """``Client & BalanceStatementRequest -> Signed BalanceStatement`` (#570). ``token``
         names a child of the client; empty reads the account of the client. The range
         is by seq: ``from_seq`` 0 asks only for the head, ``to_seq`` 0 for up to it.
         ``instance_ref`` asks for a descendant of that account instead (#631), with the
         hop budget ``remaining_hops`` (None: the budget of the receiver)."""
         request = celaut_pb2.BalanceStatementRequest(
             token=token, from_seq=int(from_seq), to_seq=int(to_seq),
-            instance_ref=instance_ref,
         )
+        if instance_ref:
+            # A Hash, or the lowercase hexadecimal of an instance_ref (blake2b-256).
+            if isinstance(instance_ref, str):
+                from src.database import ledger
+                instance_ref = ledger.to_hash(instance_ref)
+            request.instance_ref.CopyFrom(instance_ref)
         if remaining_hops is not None:
             from src.utils import policies
             request.policies.append(policies.hops_policy(remaining_hops))

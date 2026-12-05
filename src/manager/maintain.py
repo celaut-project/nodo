@@ -1170,7 +1170,8 @@ def _signed_pages(token: str):
 
 def _keep_page(token: str, statement) -> None:
     try:
-        sc.set_delegated_statement_raw(token, statement.SerializeToString())
+        from src.identity.statement_signature import page_bytes
+        sc.set_delegated_statement_raw(token, page_bytes(statement))
     except Exception as e:
         log.LOGGER(f"Cannot keep the last page of the child {token[:8]}: {e}")
 

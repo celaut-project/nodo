@@ -1,5 +1,5 @@
-"""The digest of a Peer, a reputation proof, a statement and an offer follows the numbers of
-the fields.
+"""The digest of a Peer, a reputation proof and an offer follows the numbers of the fields.
+A statement is a ``Signed``: every field of it moves the signed bytes.
 
 Each text is written here by hand, part by part, in the order of the numbers of the fields
 of ``celaut.proto``. Another implementation can reproduce a digest from the message and
@@ -31,21 +31,21 @@ def _blake(text):
 
 
 def _statement():
+    from src.database import ledger
     statement = celaut_pb2.BalanceStatement(
-        ts=1798329600, relayed=True, account_ref="aa" * 32, service_id="svc",
-        instance_ref="bb" * 32, from_seq=3, to_seq=9, head_seq=12, head_hash="cc" * 32,
-        oldest_seq=2, retention_days=30, signature="ignored",
+        ts=1798329600, relayed=True, account_ref=ledger.to_hash("aa" * 32),
+        service_id=celaut_pb2.Hash(type=b"t", value=b"svc"),
+        instance_ref=ledger.to_hash("bb" * 32), from_seq=3, to_seq=9, head_seq=12,
+        head_hash=ledger.to_hash("cc" * 32), oldest_seq=2, retention_days=30,
     )
     statement.balance.n = "5000"
     return statement
 
 
 def _add_movement(statement):
-    movement = statement.movements.add()
-    movement.seq = 1
-    movement.amount.n = "10"
-    movement.balance_after.n = "10"
-    movement.kind = "start"
+    from src.database import ledger
+    statement.movements.append(
+        ledger.movement_message("dd" * 32, 1, 5, 10, 10, "start", None, None))
 
 
 def _offer():
@@ -64,79 +64,46 @@ def _offer():
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
-class StatementDigestTests(unittest.TestCase):
+class StatementSignedTests(unittest.TestCase):
+    """A statement is signed as the bytes of its content in a ``Signed.Body``: every field
+    moves the signed bytes, and a change after the signature does not verify."""
 
-    def test_the_text_is_in_the_order_of_the_numbers_of_the_fields(self):
-        statement = _statement()
-        expected = "|".join((
-            "1798329600",                    # ts = 1
-            "1",                             # relayed = 3
-            "aa" * 32,                       # account_ref = 4
-            _hex("svc"),                     # service_id = 5
-            _hex("bb" * 32),                 # instance_ref = 6
-            "3", "9",                        # from_seq = 7, to_seq = 8
-            "",                              # movements = 9 (none)
-            _hex("5000"),                    # balance = 10
-            "12", "cc" * 32,                 # head_seq = 11, head_hash = 12
-            "2", "30",                       # oldest_seq = 13, retention_days = 14
-        ))
-        self.assertEqual(statement_signature.statement_digest(statement), _blake(expected))
-
-    def test_the_movements_are_the_hash_of_each_one_joined_by_a_slash(self):
-        statement = _statement()
-        for seq in (1, 2):
-            movement = statement.movements.add()
-            movement.seq = seq
-            movement.ts = 1798329000 + seq
-            movement.amount.n = "10"
-            movement.balance_after.n = str(100 * seq)
-            movement.kind = "start"
-            movement.prev_hash = "dd" * 32
-        hashes = "/".join(statement_signature.movement_hash(m) for m in statement.movements)
-        expected = "|".join((
-            "1798329600", "1", "aa" * 32, _hex("svc"), _hex("bb" * 32), "3", "9", hashes,
-            _hex("5000"), "12", "cc" * 32, "2", "30",
-        ))
-        self.assertEqual(statement_signature.statement_digest(statement), _blake(expected))
-
-    def test_an_empty_optional_part_is_empty_and_keeps_its_place(self):
-        statement = _statement()
-        statement.ClearField("service_id")
-        statement.ClearField("instance_ref")
-        statement.relayed = False
-        expected = "|".join((
-            "1798329600", "0", "aa" * 32, "", "", "3", "9", "", _hex("5000"), "12",
-            "cc" * 32, "2", "30",
-        ))
-        self.assertEqual(statement_signature.statement_digest(statement), _blake(expected))
-
-    def test_every_field_but_the_signature_moves_the_digest(self):
-        base = statement_signature.statement_digest(_statement())
+    def test_every_field_moves_the_signed_bytes(self):
+        from cryptography.hazmat.primitives.asymmetric import ed25519
+        from src.identity import signed as signed_mod
+        key = ed25519.Ed25519PrivateKey.generate()
+        peer_id = signed_mod.public_bytes(key).hex()
+        signed = signed_mod.wrap_with(_statement(), key)
+        self.assertTrue(statement_signature.verify(signed, peer_id))
         changes = {
             "ts": lambda s: setattr(s, "ts", s.ts + 1),
             "relayed": lambda s: setattr(s, "relayed", not s.relayed),
-            "account_ref": lambda s: setattr(s, "account_ref", "ee" * 32),
-            "service_id": lambda s: setattr(s, "service_id", "other"),
-            "instance_ref": lambda s: setattr(s, "instance_ref", "ff" * 32),
+            "account_ref": lambda s: setattr(s.account_ref, "value", b"\xee" * 32),
+            "service_id": lambda s: setattr(s.service_id, "value", b"other"),
+            "instance_ref": lambda s: setattr(s.instance_ref, "value", b"\xff" * 32),
             "from_seq": lambda s: setattr(s, "from_seq", 4),
             "to_seq": lambda s: setattr(s, "to_seq", 10),
             "movements": _add_movement,
             "balance": lambda s: setattr(s.balance, "n", "5001"),
             "head_seq": lambda s: setattr(s, "head_seq", 13),
-            "head_hash": lambda s: setattr(s, "head_hash", "ee" * 32),
+            "head_hash": lambda s: setattr(s.head_hash, "value", b"\xee" * 32),
             "oldest_seq": lambda s: setattr(s, "oldest_seq", 3),
             "retention_days": lambda s: setattr(s, "retention_days", 31),
+            "receipts": lambda s: s.receipts.add(body=b"r", signature=b"s"),
         }
         fields = {f.name for f in celaut_pb2.BalanceStatement.DESCRIPTOR.fields}
-        self.assertEqual(fields - {"signature"}, set(changes))
+        self.assertEqual(fields, set(changes))
+        base = _statement().SerializeToString(deterministic=True)
         for name, change in changes.items():
             with self.subTest(field=name):
                 statement = _statement()
                 change(statement)
-                self.assertNotEqual(statement_signature.statement_digest(statement), base)
-        statement = _statement()
-        statement.signature = "another"
-        self.assertEqual(statement_signature.statement_digest(statement), base)
+                self.assertNotEqual(statement.SerializeToString(deterministic=True), base)
+                body = celaut_pb2.Signed.Body.FromString(signed.body)
+                body.content = statement.SerializeToString()
+                changed = celaut_pb2.Signed(body=body.SerializeToString(),
+                                            signature=signed.signature)
+                self.assertFalse(statement_signature.verify(changed, peer_id))
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")

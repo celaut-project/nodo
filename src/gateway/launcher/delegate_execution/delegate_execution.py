@@ -160,7 +160,8 @@ def _check_start(peer: str, client_id: str, external_token: str,
     new = statement_check.mark_after(chain, statement, start)
     mark = {"seq": new.seq, "hash": new.hash, "ts": new.ts} if chain.rows else None
     columns = statement_check.signed_quote_row(chain.rows[0]) if chain.rows else None
-    signed = (columns, statement.SerializeToString()) if columns else None
+    from src.identity.statement_signature import page_bytes
+    signed = (columns, page_bytes(statement)) if columns else None
     return from_amount(statement.balance), mark, signed
 
 

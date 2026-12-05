@@ -1,7 +1,8 @@
 """Faults that a third party can check from signed messages alone (#652).
 
-A ``FaultEvidence`` holds balance statements and execution receipts that one node, the
-*accused*, signed. :func:`check` tells whether they prove the fault that they name. It
+A ``FaultEvidence`` holds the full descriptor of its reason and ``Signed`` messages that
+one node, the *accused*, signed: pages of balance statements and execution receipts. The
+accused is the signer of these messages. :func:`check` tells whether they prove the fault that they name. It
 needs only the public key of the accused: no database, no mark, no clock of this node and
 nothing that only the reporter knows. So a node can believe the evidence of a node that it
 does not trust at all, and a reporter attaches evidence only when :func:`check` proves the
@@ -123,13 +124,14 @@ def _hashes(statement: celaut_pb2.BalanceStatement) -> Dict[int, str]:
     """The hash of each seq that the page shows: of its movements, of the head, and of
     the movement before each movement (its ``prev_hash``)."""
     hashes = {}
-    for movement in statement.movements:
-        if movement.seq > 1:
-            hashes.setdefault(int(movement.seq) - 1, movement.prev_hash)
-    for row in statement_check.rows_of(statement):
+    rows = statement_check.rows_of(statement)
+    for row in rows:
+        if row.seq > 1:
+            hashes.setdefault(int(row.seq) - 1, row.prev)
+    for row in rows:
         hashes[row.seq] = row.hash
     if statement.head_seq:
-        hashes.setdefault(int(statement.head_seq), statement.head_hash)
+        hashes.setdefault(int(statement.head_seq), ledger.hex_of(statement.head_hash))
     return hashes
 
 
@@ -175,10 +177,9 @@ def _quote_and_charges(statements: Sequence[celaut_pb2.BalanceStatement]):
     return quote_row, last
 
 
-def _prove(evidence: celaut_pb2.FaultEvidence, accused: str,
+def _prove(reason: str, receipts: Sequence[celaut_pb2.Signed], accused: str,
            statements: Sequence[celaut_pb2.BalanceStatement]) -> Optional[tuple]:
-    """``(seq, problem)`` when the checked pages prove ``evidence.reason``."""
-    reason = evidence.reason
+    """``(seq, problem)`` when the checked pages prove ``reason``."""
     if reason == Reason.STATEMENT_INCONSISTENT:
         if len(statements) == 1:
             return _chain_problem(statements[0])
@@ -192,7 +193,7 @@ def _prove(evidence: celaut_pb2.FaultEvidence, accused: str,
         found = killed_with_mu(_rows(statements))
         return found[0] if found else None
     if reason == Reason.STATEMENT_CONTRADICTS_RECEIPT:
-        return _contradiction(evidence, accused, statements)
+        return _contradiction(receipts, accused, statements)
     found = _quote_and_charges(statements)
     if found is None:
         return None
@@ -208,43 +209,107 @@ def _prove(evidence: celaut_pb2.FaultEvidence, accused: str,
     return None
 
 
-def _contradiction(evidence, accused, statements) -> Optional[tuple]:
+def _contradiction(receipts, accused, statements) -> Optional[tuple]:
     from src.identity import receipt_statement
 
-    if not evidence.receipts:
+    if not receipts:
         return None
-    instance_ref = statements[0].instance_ref
+    instance_ref = ledger.hex_of(statements[0].instance_ref)
     if not instance_ref:
         return None
     # Each receipt must be valid and name the execution of the same account, so a
     # receipt of another instance cannot make a finding.
-    for receipt in evidence.receipts:
+    for receipt in receipts:
         if execution_receipt.problems(receipt, peer_id=accused, instance_ref=instance_ref):
             return None
-    report = receipt_statement.check(list(evidence.receipts), _rows(statements),
-                                     peer_id=accused)
+    report = receipt_statement.check(list(receipts), _rows(statements), peer_id=accused)
     for finding in report["findings"]:
         if finding["kind"] != receipt_statement.INVALID_RECEIPT:
             return int(finding["seq"]), f"{finding['kind']}: {finding['detail']}"
     return None
 
 
-def check(evidence: celaut_pb2.FaultEvidence) -> Optional[Proven]:
-    """The fault that ``evidence`` proves against ``evidence.accused``, or None.
+# The descriptors of the reasons, in ``contract/descriptors/fault_reasons/``. The contract
+# has no file for a reason yet: the reason is then a descriptor with its name as its only
+# tag (open question in contract/PENDING.md).
+_REASONS_DIR = "fault_reasons"
 
-    Every statement and every receipt must be signed by the accused, and all the
-    statements must be of one account. A relayed statement is refused. Never raises.
+
+def reason_descriptor(reason: str) -> celaut_pb2.Descriptor:
+    """``FaultEvidence.reason`` for ``reason`` (a ``Reason``)."""
+    from src.utils import descriptor_file
+    try:
+        return descriptor_file.load_message(
+            f"{_REASONS_DIR}/{reason.replace('_', '-')}.descriptor")
+    except Exception:
+        return celaut_pb2.Descriptor(tags=[reason])
+
+
+def reason_of(descriptor: celaut_pb2.Descriptor) -> str:
+    """The ``Reason`` of ``FaultEvidence.reason``, or "" when this node does not know it."""
+    for reason in PROVABLE:
+        known = reason_descriptor(reason)
+        if known.formal:
+            if bytes(known.formal) == bytes(descriptor.formal):
+                return reason
+        elif not descriptor.formal and list(descriptor.tags[:1]) == [reason]:
+            return reason
+    return ""
+
+
+def _split(evidence: celaut_pb2.FaultEvidence):
+    """``(accused, statements, receipts)`` of the evidence, or None.
+
+    Each ``Signed`` must verify, and all must have the same signer: the accused. A
+    ``Signed`` whose context is the schema of ``BalanceStatement`` is a page; any other
+    is a receipt (``execution_receipt.problems`` checks it)."""
+    from src.identity import schemas, signed as signed_mod
+
+    accused, statements, receipts = None, [], []
+    for item in evidence.evidence:
+        if not signed_mod.verify(item):
+            return None
+        signer = signed_mod.signer_hex(item)
+        if accused is None:
+            accused = signer
+        elif signer != accused:
+            return None
+        body = celaut_pb2.Signed.Body.FromString(item.body)
+        if schemas.is_schema_of(body.context, celaut_pb2.BalanceStatement.DESCRIPTOR.full_name):
+            statements.append(celaut_pb2.BalanceStatement.FromString(body.content))
+        else:
+            receipts.append(item)
+    return accused, statements, receipts
+
+
+def accused_of(evidence: celaut_pb2.FaultEvidence) -> str:
+    """The signer of the first message of the evidence, with no check. "" when none."""
+    from src.identity import signed as signed_mod
+    for item in evidence.evidence:
+        return signed_mod.signer_hex(item) or ""
+    return ""
+
+
+def check(evidence: celaut_pb2.FaultEvidence) -> Optional[Proven]:
+    """The fault that ``evidence`` proves against the signer of its messages, or None.
+
+    Every statement and every receipt must be signed by one key, the accused, and all
+    the statements must be of one account. A relayed statement is refused. Never raises.
     """
     try:
-        if evidence.reason not in PROVABLE:
+        reason = reason_of(evidence.reason)
+        if reason not in PROVABLE:
             return None
-        accused = (evidence.accused or "").lower()
-        statements = list(evidence.statements)
+        split = _split(evidence)
+        if split is None:
+            return None
+        accused, statements, receipts = split
         if not accused or not statements or len(statements) > MAX_STATEMENTS \
-                or len(evidence.receipts) > MAX_RECEIPTS:
+                or len(receipts) > MAX_RECEIPTS:
             return None
-        account_ref = statements[0].account_ref
-        if not account_ref or any(s.account_ref != account_ref for s in statements):
+        account_ref = ledger.hex_of(statements[0].account_ref)
+        if not account_ref or any(ledger.hex_of(s.account_ref) != account_ref
+                                  for s in statements):
             return None
         if any(s.instance_ref != statements[0].instance_ref for s in statements):
             return None
@@ -255,26 +320,26 @@ def check(evidence: celaut_pb2.FaultEvidence) -> Optional[Proven]:
             # relayer, and the node that wrote the rows signed none of it. The reporter keeps
             # the local penalty, without evidence.
             return None
-        if not all(statement_signature.verify(s, accused) for s in statements):
-            return None
         statements.sort(key=lambda s: (s.from_seq, s.ts))
-        found = _prove(evidence, accused, statements)
+        found = _prove(reason, receipts, accused, statements)
         if found is None:
             return None
         seq, problem = found
-        return Proven(evidence.reason, accused, account_ref, int(seq), str(problem))
+        return Proven(reason, accused, account_ref, int(seq), str(problem))
     except Exception:
         return None
 
 
 def evidence_of(reason: str, accused: str,
                 statements: Iterable[Optional[celaut_pb2.BalanceStatement]],
-                receipts: Iterable[celaut_pb2.ExecutionReceipt] = ()) -> celaut_pb2.FaultEvidence:
-    """A ``FaultEvidence`` of these messages. A None statement is left out."""
+                receipts: Iterable[celaut_pb2.Signed] = ()) -> celaut_pb2.FaultEvidence:
+    """A ``FaultEvidence`` of these messages, in their ``Signed``. A statement that is
+    None, or whose ``Signed`` this node does not have, is left out. ``accused`` is the
+    signer that the reporter expects; :func:`check` reads it from the messages."""
+    pages = [statement_signature.signed_of(s) for s in statements if s is not None]
     return celaut_pb2.FaultEvidence(
-        reason=reason, accused=accused,
-        statements=[s for s in statements if s is not None],
-        receipts=list(receipts))
+        reason=reason_descriptor(reason),
+        evidence=[p for p in pages if p is not None] + list(receipts))
 
 
 def attach(evidence: celaut_pb2.FaultEvidence) -> Optional[celaut_pb2.FaultEvidence]:
@@ -286,18 +351,9 @@ def attach(evidence: celaut_pb2.FaultEvidence) -> Optional[celaut_pb2.FaultEvide
     return evidence if check(evidence) is not None else None
 
 
-def _escape(text: str) -> str:
-    return text.replace("\\", "\\\\").replace("|", "\\|")
-
-
 def digest(evidence: celaut_pb2.FaultEvidence) -> str:
-    """Blake2b-256 hex of the signed digests of the evidence: one per statement and per
-    receipt, in order. Two copies of the same evidence have the same digest."""
+    """Blake2b-256 hex of the canonical encoding of the evidence. The signed messages are
+    bytes that do not change, so two copies of the same evidence have the same digest."""
     import hashlib
-
-    # The reason and the accused are text: "|" and "\\" are escaped, so no value can
-    # move into the next field. A plain value has none, so its digest does not change.
-    parts = [_escape(evidence.reason), _escape(evidence.accused)]
-    parts += [statement_signature.statement_digest(s) for s in evidence.statements]
-    parts += [execution_receipt.receipt_digest(r) for r in evidence.receipts]
-    return hashlib.blake2b("|".join(parts).encode("utf-8"), digest_size=32).hexdigest()
+    return hashlib.blake2b(evidence.SerializeToString(deterministic=True),
+                           digest_size=32).hexdigest()

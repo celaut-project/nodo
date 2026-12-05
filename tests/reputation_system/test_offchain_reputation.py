@@ -56,12 +56,7 @@ class _Signer:
 
 
 def _movement(prev, seq, ts, amount, balance, kind, detail=None, ref=""):
-    text = ledger.canonical_detail(detail) or ""
-    movement = celaut_pb2.BalanceMovement(
-        seq=seq, ts=ts, amount=celaut_pb2.Amount(n=str(amount)),
-        balance_after=celaut_pb2.Amount(n=str(balance)), kind=kind, instance_ref=ref,
-        detail=text, prev_hash=prev)
-    return movement
+    return ledger.movement_message(prev, seq, ts, amount, balance, kind, ref or None, detail)
 
 
 def _chain(account, rows, start_ts=NOW - 1000):
@@ -82,16 +77,25 @@ def _page(signer, account, movements, *, ts=NOW, instance_ref="", head=None):
     the last of the page when None."""
     head = head or movements[-1]
     statement = celaut_pb2.BalanceStatement(
-        account_ref=ledger.account_ref(account), from_seq=movements[0].seq,
+        account_ref=ledger.to_hash(ledger.account_ref(account)), from_seq=movements[0].seq,
         to_seq=movements[-1].seq, ts=ts, retention_days=0, oldest_seq=1,
-        head_seq=head.seq, head_hash=statement_signature.movement_hash(head),
-        balance=celaut_pb2.Amount(n=head.balance_after.n), instance_ref=instance_ref)
+        head_seq=head.seq, head_hash=ledger.to_hash(statement_signature.movement_hash(head)),
+        balance=celaut_pb2.Amount(n=head.balance_after.n))
+    if instance_ref:
+        statement.instance_ref.CopyFrom(ledger.to_hash(instance_ref))
     statement.movements.extend(movements)
-    with signer:
-        statement.signature = node_identity.sign_peer_payload(
-            node_identity.statement_payload(signer.peer_id,
-                                            statement_signature.statement_digest(statement)))
+    _sign_page(signer, statement)
     return statement
+
+
+def _sign_page(signer, statement):
+    """Sign ``statement`` as ``signer`` in a ``Signed``, and keep it as the ``Signed`` of
+    that page (``statement_signature.remember``), as a node keeps the pages it reads."""
+    from src.identity import signed as signed_mod
+    with signer:
+        signed = signed_mod.wrap(statement)
+    statement_signature.remember(signed, statement)
+    return signed
 
 
 def _quote(init=10, most=20, seconds=10, bounded=True, on_close="refuse", closes_at=0):

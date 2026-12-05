@@ -358,7 +358,7 @@ class DelegatedChargeFlowTests(unittest.TestCase):
         # The peer shows another movement 3 than the one it showed.
         shown = self.peer.rows[2]["hash"]
         self.peer.rows[2] = dict(self.peer.rows[2], amount=-6, balance_after=self.peer.rows[1]["balance_after"] - 6,
-                                 hash="rewritten")
+                                 hash="ee" * 32)
         self.consume(5)
 
         with patch.object(statement_check, "penalise_once") as penalise:

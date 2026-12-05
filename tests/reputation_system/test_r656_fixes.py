@@ -9,7 +9,8 @@ import unittest
 from unittest.mock import patch
 
 from tests.reputation_system.test_offchain_reputation import (
-    IMPORT_ERROR, NOW, _Db, _Signer, _chain, _evidence, _page, _proof, _quote, _tick,
+    IMPORT_ERROR, NOW, _Db, _Signer, _chain, _evidence, _page, _proof, _quote, _sign_page,
+    _tick,
 )
 
 if IMPORT_ERROR is None:
@@ -41,11 +42,8 @@ def _signed_movements(account, rows, start_ts):
     balance, out = 0, []
     for i, (dt, amount, kind, detail) in enumerate(rows, start=1):
         balance += amount
-        text = ledger.canonical_detail(detail) or ""
-        m = celaut_pb2.BalanceMovement(
-            seq=i, ts=start_ts + dt, amount=celaut_pb2.Amount(n=str(amount)),
-            balance_after=celaut_pb2.Amount(n=str(balance)), kind=kind, detail=text,
-            prev_hash=prev)
+        m = ledger.movement_message(prev, i, start_ts + dt, amount, balance, kind, None,
+                                    detail)
         out.append(m)
         prev = statement_signature.movement_hash(m)
     return out
@@ -103,9 +101,7 @@ class B2RelayedStatementAccusesTheRelayer(unittest.TestCase):
                                 (0, "stop", {"reason": "process_lost", "leftover": 80})])
         page = _page(relayer, "d", far_rows, instance_ref="ef" * 32)
         page.relayed = True
-        with relayer:  # what balance_statement._relay does
-            page.signature = node_identity.sign_peer_payload(node_identity.statement_payload(
-                relayer.peer_id, statement_signature.statement_digest(page)))
+        _sign_page(relayer, page)  # what balance_statement._relay and _sign do
         proven = fault_proofs.check(_evidence(Reason.KILLED_WITH_MU, relayer.peer_id, [page]))
         self.assertIsNone(proven, "a relayed page proves nothing against the relayer")
 

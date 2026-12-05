@@ -58,19 +58,17 @@ class FakeLedger:
             if row["seq"] >= from_seq and (to_seq <= 0 or row["seq"] <= to_seq)
         ][:limit]
         out = celaut_pb2.BalanceStatement(
-            account_ref=self.ref, from_seq=from_seq, to_seq=to_seq,
+            account_ref=ledger.to_hash(self.ref), from_seq=from_seq, to_seq=to_seq,
             balance=celaut_pb2.Amount(n=str(self.balance)),
             head_seq=head["seq"] if head else 0,
-            head_hash=head["hash"] if head else ledger.genesis_hash_of_ref(self.ref),
+            head_hash=ledger.to_hash(
+                head["hash"] if head else ledger.genesis_hash_of_ref(self.ref)),
             oldest_seq=(held[0]["seq"] if held else 0) if oldest is None else oldest,
             retention_days=retention_days,
             ts=self.ts + 1 if ts is None else ts,
         )
         for row in chosen:
-            out.movements.add(
-                seq=row["seq"], ts=row["ts"], kind=row["kind"], instance_ref=row["ref"],
-                detail=row["detail"], prev_hash=row["prev_hash"],
-                amount=celaut_pb2.Amount(n=str(row["amount"])),
-                balance_after=celaut_pb2.Amount(n=str(row["balance_after"])),
-            )
+            out.movements.append(ledger.movement_message(
+                row["prev_hash"], row["seq"], row["ts"], row["amount"], row["balance_after"],
+                row["kind"], row["ref"] or None, row["detail"] or None))
         return out
