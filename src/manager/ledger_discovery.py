@@ -41,6 +41,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Dict, Optional
 
+from protos import celaut_pb2
 from src.utils.config import ConfigManager
 from src.utils.logger import LOGGER
 from src.utils.peer_gossip import signer_of, gossip_limit, relayable_peer
@@ -104,7 +105,7 @@ def acceptable_address(host: str) -> bool:
 
 
 def acceptable_claim(peer, own_key: str) -> bool:
-    """Whether a ``Peer`` from a ledger may be given to ``add_peer_instance``.
+    """Whether a ``Signed`` Peer from a ledger may be given to ``add_peer_instance``.
 
     Intact and with an address that has not expired (``relayable_peer``), not this node,
     and every address global (see :func:`acceptable_address`).
@@ -113,7 +114,8 @@ def acceptable_claim(peer, own_key: str) -> bool:
         return False
     if signer_of(peer).lower() == own_key:
         return False
-    return all(acceptable_address(uri.ip) for uri in peer.uri)
+    content = celaut_pb2.Peer.FromString(celaut_pb2.Signed.Body.FromString(peer.body).content)
+    return all(acceptable_address(uri.ip) for uri in content.uri)
 
 
 class Introduction(Enum):
