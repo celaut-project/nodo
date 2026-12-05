@@ -236,19 +236,30 @@ def _configured(**overrides):
 class NetworkFromConfigTests(unittest.TestCase):
     """The network a descriptor declares is the one this node is configured on (#467)."""
 
-    def test_a_signet_node_declares_no_bitcoin_ledger_and_does_not_store_mainnet(self):
-        # The contract has a file only for bitcoin-mainnet. A signet node does not
-        # announce a network that it is not on, and it does not pay to mainnet.
+    def test_a_node_on_a_network_with_no_file_declares_no_bitcoin_ledger(self):
+        # The contract has no file for bitcoin-testnet3. A node on it does not announce
+        # a network that it is not on, and it does not pay to mainnet.
         mainnet = ledger_descriptors.bitcoin_payment_ledger()
-        with _configured(**{"ledgers.bitcoin.NETWORK": "signet"}):
+        with _configured(**{"ledgers.bitcoin.NETWORK": "testnet3"}):
             self.assertIsNone(ledger_descriptors.bitcoin_payment_ledger())
-            self.assertEqual(ledger_descriptors.bitcoin_tag(), "bitcoin-signet")
-            self.assertNotIn("bitcoin-signet",
+            self.assertEqual(ledger_descriptors.bitcoin_tag(), "bitcoin-testnet3")
+            self.assertNotIn("bitcoin-testnet3",
                              [d.tags[0] for d in ledger_descriptors.payment_ledgers()])
             self.assertFalse(manager._accept_contract(
                 celaut_pb2.Contract(ledger=mainnet,
                                     protocol=ledger_descriptors.bitcoin_payment_protocol()), "p"))
         self.assertEqual(_formal(mainnet)["name"], "bitcoin-mainnet")
+
+    def test_a_signet_node_declares_the_signet_ledger_and_does_not_store_mainnet(self):
+        mainnet = ledger_descriptors.bitcoin_payment_ledger()
+        with _configured(**{"ledgers.bitcoin.NETWORK": "signet"}):
+            signet = ledger_descriptors.bitcoin_payment_ledger()
+            self.assertEqual(list(signet.tags), ["bitcoin-signet"])
+            self.assertEqual(_formal(signet)["name"], "bitcoin-signet")
+            self.assertFalse(ledger_descriptors.same_payment_ledger(signet, mainnet))
+            self.assertFalse(manager._accept_contract(
+                celaut_pb2.Contract(ledger=mainnet,
+                                    protocol=ledger_descriptors.bitcoin_payment_protocol()), "p"))
 
     def test_a_node_on_another_ergo_chain_declares_no_ergo_ledger(self):
         mainnet = ledger_descriptors.ergo_payment_ledger()
