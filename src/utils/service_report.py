@@ -286,10 +286,6 @@ def _machine_section(service: celaut.Service) -> List[str]:
         lines.append(f"    {container.architecture.prose}")
     lines += [f"    {line}" for line in _formal_lines(container.architecture.formal)]
     lines.append(f"Entry point: {' '.join(container.init.entry_path) or '(none)'}")
-    if container.config_declaration.path:
-        lines.append(f"Configuration file: {'/'.join(container.config_declaration.path)}")
-        if container.config_declaration.format.tags:
-            lines.append(f"    format: {', '.join(container.config_declaration.format.tags)}")
     if any(bytes(p.descriptor.formal) == policies.NOTICE_FORMAL for p in container.init.policies):
         lines.append("Stop notice: /dev/hvc0")
     lines.append("")
