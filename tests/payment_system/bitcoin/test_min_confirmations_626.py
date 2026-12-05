@@ -7,8 +7,9 @@ needs more refused the payment.
 
 Three changes, tested here:
 
-1. The Bitcoin declaration states ``payment.min_confirmations``. It is a payee
-   parameter: two nodes that select different numbers still declare the same ledger.
+1. The Bitcoin contract states the number in its ``min_confirmations`` attribute
+   (``Contract.xattrs``). The formal of the protocol only names the key, so two nodes
+   that select different numbers still declare the same protocol.
 2. A transaction that carries the token and pays enough, with fewer confirmations than
    the payee needs, raises `PaymentNotConfirmed`. The token stays 'pending', and the
    payer can call again.
@@ -32,7 +33,13 @@ try:
     from src.payment_system.exceptions import NOT_CONFIRMED_YET, PaymentNotConfirmed
     from src.utils import ledger_descriptors
     from src.utils.bitcoin_units import script_pubkey_from_address
-    from src.utils.contract_xattrs import set_script, set_token_id
+    from src.utils.contract_xattrs import (
+        get_min_confirmations,
+        set_min_confirmations,
+        set_script,
+        set_token_id,
+        set_xattr_text,
+    )
     from src.utils.payment_protocol import protocol_id, same_payment_protocol
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
@@ -46,8 +53,10 @@ except Exception as import_exc:  # pragma: no cover - environment-dependent
 
 ADDRESS = "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4"
 TOKEN = "deposit-token-626"
-KEY = "payment.min_confirmations"
+KEY = "min_confirmations"
+FORMAL_KEY = "payment.xattr.min_confirmations"
 TOO_EARLY = "payment.too_early"
+OLD_LINE = "payment.min_confirmations"
 
 
 def _with_min_confirmations(value):
@@ -63,44 +72,55 @@ def _with_min_confirmations(value):
     return mock.patch.object(ledger_descriptors, "ConfigManager", _Config)
 
 
-def _declaration(min_confirmations):
-    """The payment protocol of a payee that needs ``min_confirmations`` (#671)."""
-    with _with_min_confirmations(min_confirmations):
-        return ledger_descriptors.bitcoin_payment_protocol()
+def _protocol():
+    """The Bitcoin p2wpkh payment protocol: one fixed formal for every payee (#671)."""
+    return ledger_descriptors.bitcoin_payment_protocol()
 
 
 def _ledger():
     return ledger_descriptors.bitcoin_payment_ledger()
 
 
-def _contract(protocol):
-    return celaut_pb2.Contract(ledger=_ledger(), protocol=protocol)
+def _with_xattr(text):
+    """A payee contract whose ``min_confirmations`` attribute is ``text`` (None: absent)."""
+    contract = celaut_pb2.Contract(ledger=_ledger(), protocol=_protocol())
+    if text is not None:
+        set_xattr_text(contract, KEY, text)
+    return contract
 
 
-def _formal(ledger):
-    return parse_component_formal(ledger.formal)
+def _declaration(min_confirmations):
+    """The contract of a payee that needs ``min_confirmations`` (None: it does not say)."""
+    if min_confirmations is None:
+        return _with_xattr(None)
+    contract = _with_xattr(None)
+    set_min_confirmations(contract, min_confirmations)
+    return contract
 
 
-def _with_formal_line(ledger, line):
-    """``ledger`` with its payee-parameter line replaced by ``line`` (b"" removes it)."""
-    lines = [l for l in bytes(ledger.formal).split(b"\n") if not l.startswith(KEY.encode())]
-    if line:
-        lines.append(line)
+def _formal(protocol):
+    return parse_component_formal(protocol.formal)
+
+
+def _with_formal_line(protocol, line):
+    """``protocol`` with the formal line ``line`` added, sorted by key."""
+    lines = [l for l in bytes(protocol.formal).split(b"\n")] + [line]
     out = celaut_pb2.Descriptor()
-    out.CopyFrom(ledger)
-    # Sorted by key, as `component_formal` sorts (not by the whole line).
+    out.CopyFrom(protocol)
     out.formal = b"\n".join(sorted(lines, key=lambda l: l.split(b"=", 1)[0]))
     return out
 
 
-def _without_line(ledger, key):
-    """``ledger`` without the formal line ``key``."""
-    out = celaut_pb2.Descriptor()
-    out.CopyFrom(ledger)
-    out.formal = b"\n".join(
-        l for l in bytes(ledger.formal).split(b"\n") if not l.startswith(key.encode() + b"=")
-    )
-    return out
+def _announced(min_confirmations):
+    """The contract that ``btc.init`` stores for this node when it needs ``min_confirmations``."""
+    connection = mock.MagicMock()
+    with _with_min_confirmations(min_confirmations), \
+            mock.patch.object(btc, "_prepare_backend", lambda: None), \
+            mock.patch.object(btc, "ensure_receiving_address", lambda: ADDRESS), \
+            mock.patch.object(btc, "NETWORK", lambda: "mainnet"), \
+            mock.patch.object(btc.sql_connection, "SQLConnection", return_value=connection):
+        btc.init()
+    return connection.add_contract.call_args.kwargs["contract"]
 
 
 # ---------------------------------------------------------------------------------
@@ -111,73 +131,75 @@ def _without_line(ledger, key):
 class DeclarationTests(unittest.TestCase):
 
     def test_the_bitcoin_protocol_states_the_number(self):
-        self.assertEqual(_formal(_declaration(1))[KEY], "1")
-        self.assertEqual(_formal(_declaration(3))[KEY], "3")
-        self.assertIn("3 confirmations or more", _declaration(3).prose)
-        self.assertIn(NOT_CONFIRMED_YET, _declaration(3).prose)
+        # The formal names the key; the payee states the number in the attribute.
+        self.assertIn(FORMAL_KEY, _formal(_protocol()))
+        self.assertIn("min_confirmations attribute", _protocol().prose)
+        self.assertEqual(get_min_confirmations(_announced(3)), "3")
+        self.assertEqual(ledger_descriptors.declared_min_confirmations(_announced(3)), 3)
 
     def test_the_number_is_the_one_the_validator_uses(self):
         for configured, declared in ((None, "1"), ("", "1"), (0, "1"), (6, "6"), ("4", "4")):
-            with _with_min_confirmations(configured):
-                self.assertEqual(_formal(ledger_descriptors.bitcoin_payment_protocol())[KEY],
-                                 declared)
-                self.assertEqual(str(btc.MIN_CONFIRMATIONS()), declared)
+            with self.subTest(configured=configured):
+                self.assertEqual(get_min_confirmations(_announced(configured)), declared)
+                with _with_min_confirmations(configured):
+                    self.assertEqual(str(btc.MIN_CONFIRMATIONS()), declared)
 
     def test_the_formal_stays_canonical(self):
-        keys = [l.split(b"=", 1)[0] for l in bytes(_declaration(3).formal).split(b"\n")]
+        keys = [l.split(b"=", 1)[0] for l in bytes(_protocol().formal).split(b"\n")]
         self.assertEqual(keys, sorted(keys))
 
     def test_ergo_states_no_payee_parameter(self):
-        self.assertNotIn(KEY, _formal(ledger_descriptors.ergo_payment_protocol()))
+        self.assertNotIn(FORMAL_KEY, _formal(ledger_descriptors.ergo_payment_protocol()))
 
     def test_two_numbers_are_the_same_protocol(self):
-        self.assertNotEqual(_declaration(1).formal, _declaration(3).formal)
-        self.assertTrue(same_payment_protocol(_declaration(1), _declaration(3)))
+        one, three = _declaration(1), _declaration(3)
+        self.assertEqual(one.protocol.formal, three.protocol.formal)
+        self.assertNotEqual(get_min_confirmations(one), get_min_confirmations(three))
+        self.assertTrue(same_payment_protocol(one.protocol, three.protocol))
+        self.assertEqual(protocol_id(one.protocol), protocol_id(three.protocol))
 
     def test_a_node_from_before_626_is_the_same_protocol(self):
-        old = _with_formal_line(_declaration(1), b"")
-        self.assertNotIn(KEY, _formal(old))
-        self.assertTrue(same_payment_protocol(old, _declaration(3)))
+        old = _declaration(None)
+        self.assertEqual(get_min_confirmations(old), "")
+        self.assertTrue(same_payment_protocol(old.protocol, _declaration(3).protocol))
         self.assertIsNone(ledger_descriptors.declared_min_confirmations(old))
+        self.assertIsNone(ledger_descriptors.payee_parameters_reason(old))
 
-    def test_the_too_early_rule_is_a_formal_payee_parameter(self):
-        declaration = _declaration(3)
-        self.assertIn(TOO_EARLY, _formal(declaration))
-        self.assertIn(NOT_CONFIRMED_YET, _formal(declaration)[TOO_EARLY])
-        self.assertIn(TOO_EARLY, ledger_descriptors.PAYEE_PARAMETERS)
+    def test_the_too_early_rule_is_not_a_formal_line(self):
+        self.assertNotIn(TOO_EARLY, _formal(_protocol()))
         self.assertNotIn(TOO_EARLY, _formal(ledger_descriptors.ergo_payment_protocol()))
+        self.assertFalse(hasattr(ledger_descriptors, "PAYEE_PARAMETERS"))
 
-    def test_a_node_without_the_too_early_line_is_the_same_protocol(self):
-        # A node from the first #626 release states the number but not this line.
-        without = _without_line(_declaration(3), TOO_EARLY)
-        self.assertNotIn(TOO_EARLY, _formal(without))
-        self.assertIn(KEY, _formal(without))
-        self.assertTrue(same_payment_protocol(without, _declaration(1)))
-        self.assertTrue(same_payment_protocol(_declaration(1), without))
-        # A node from before #626 has neither line.
-        old = _without_line(without, KEY)
-        self.assertTrue(same_payment_protocol(old, _declaration(3)))
+    def test_a_formal_with_a_too_early_line_is_another_protocol(self):
+        # No line of the formal is left out of the identity now.
+        other = _with_formal_line(_protocol(), TOO_EARLY.encode() + b"=keeps the token pending")
+        self.assertIn(TOO_EARLY, _formal(other))
+        self.assertFalse(same_payment_protocol(other, _protocol()))
+        self.assertFalse(same_payment_protocol(_protocol(), other))
 
-    def test_another_too_early_text_is_still_the_same_protocol(self):
-        other = _declaration(3)
-        other.formal = bytes(other.formal).replace(b"keeps the deposit token pending",
-                                                   b"keeps the token")
-        self.assertNotEqual(other.formal, _declaration(3).formal)
-        self.assertTrue(same_payment_protocol(other, _declaration(3)))
+    def test_a_formal_with_a_min_confirmations_line_is_another_protocol(self):
+        # The form of the first #626 release: the number as a line of the formal.
+        other = _with_formal_line(_protocol(), OLD_LINE.encode() + b"=3")
+        self.assertNotEqual(protocol_id(other), protocol_id(_protocol()))
+        self.assertFalse(same_payment_protocol(other, _protocol()))
+        self.assertIsNone(ledger_descriptors.declared_min_confirmations(
+            celaut_pb2.Contract(ledger=_ledger(), protocol=other)))
 
     def test_every_other_line_is_still_compared_byte_for_byte(self):
-        other = _declaration(3)
+        other = _protocol()
         other.formal = bytes(other.formal).replace(b"satoshi", b"millisatoshi")
-        self.assertFalse(same_payment_protocol(other, _declaration(3)))
+        self.assertFalse(same_payment_protocol(other, _protocol()))
         empty = celaut_pb2.Descriptor(tags=["bitcoin-p2wpkh"])
-        self.assertFalse(same_payment_protocol(empty, _declaration(3)))
+        self.assertFalse(same_payment_protocol(empty, _protocol()))
 
     def test_a_number_a_payer_cannot_wait_for_is_refused(self):
-        for bad in (b"0", b"-1", b"abc", b"37", b""):
-            ledger = _with_formal_line(_declaration(1), KEY.encode() + b"=" + bad)
+        for bad in ("0", "-1", "abc", "37", "3.5"):
             with self.subTest(value=bad):
-                self.assertIsNotNone(ledger_descriptors.payee_parameters_reason(ledger))
+                self.assertIsNotNone(ledger_descriptors.payee_parameters_reason(_with_xattr(bad)))
+                with self.assertRaises(ValueError):
+                    ledger_descriptors.declared_min_confirmations(_with_xattr(bad))
         self.assertEqual(ledger_descriptors.declared_min_confirmations(_declaration(36)), 36)
+        self.assertEqual(ledger_descriptors.declared_min_confirmations(_declaration(1)), 1)
 
 
 @unittest.skipIf(
@@ -189,19 +211,17 @@ class DeclarationMatchingTests(unittest.TestCase):
 
     def test_a_payee_with_another_number_is_stored(self):
         with _with_min_confirmations(1):
-            self.assertTrue(manager._accept_contract(
-                _contract(_declaration(3)), "peer-min-3"))
+            self.assertTrue(manager._accept_contract(_declaration(3), "peer-min-3"))
 
     def test_a_payee_from_before_626_is_stored(self):
         with _with_min_confirmations(1):
-            self.assertTrue(manager._accept_contract(
-                _contract(_with_formal_line(_declaration(1), b"")), "old"))
+            self.assertTrue(manager._accept_contract(_declaration(None), "old"))
 
     def test_a_payee_with_an_unusable_number_is_not_stored(self):
         with _with_min_confirmations(1):
-            for bad in (b"0", b"abc", b"1000"):
-                ledger = _with_formal_line(_declaration(1), KEY.encode() + b"=" + bad)
-                self.assertFalse(manager._accept_contract(_contract(ledger), "p"))
+            for bad in ("0", "abc", "1000"):
+                with self.subTest(value=bad):
+                    self.assertFalse(manager._accept_contract(_with_xattr(bad), "p"))
 
     def test_a_payer_with_another_number_pays_into_our_ledger(self):
         # On a node that needs 3, a Payable from a payer that needs 1 for itself.
@@ -213,7 +233,7 @@ class DeclarationMatchingTests(unittest.TestCase):
         from src.commands import protocol
 
         peer = celaut_pb2.Peer()
-        peer.payment_contracts.add().contract.CopyFrom(_contract(_declaration(3)))
+        peer.payment_contracts.add().contract.CopyFrom(_declaration(3))
         with _with_min_confirmations(1):
             report = protocol._compare_ledgers(peer)
         self.assertEqual([r["status"] for r in report], ["match", "match"])
@@ -393,7 +413,7 @@ class DepositTokenTests(unittest.TestCase):
                 mock.patch.object(payment_process, "__check_payment_process",
                                   side_effect=check, create=True):
             return payment_process.validate_payment_process(
-                amount=1000, ledger=_ledger(), contract=protocol_id(_declaration(3)),
+                amount=1000, ledger=_ledger(), contract=protocol_id(_protocol()),
                 script=b"script", token=self.token,
             )
 
@@ -450,7 +470,7 @@ class DepositTokenTests(unittest.TestCase):
                     mock.patch.object(btc, "MIN_CONFIRMATIONS", lambda: 3), \
                     _with_min_confirmations(3):
                 return payment_process.validate_payment_process(
-                    amount=1000, ledger=_ledger(), contract=protocol_id(_declaration(1)),
+                    amount=1000, ledger=_ledger(), contract=protocol_id(_protocol()),
                     script=script_pubkey_from_address(ADDRESS), token=self.token,
                     asset="BTC",
                 )
@@ -483,7 +503,7 @@ class GatewayTests(unittest.TestCase):
         from src.utils.utils import to_amount
 
         payment = celaut_pb2.Payment(deposit_token=TOKEN, amount=to_amount(1000),
-                                     contract=_contract(_declaration(1)))
+                                     contract=_declaration(1))
         with mock.patch.object(gateway, "parse_with_client", return_value=(payment, "c")), \
                 mock.patch.object(gateway, "require_caller"), \
                 mock.patch.object(gateway, "validate_payment_process", side_effect=error):
@@ -498,8 +518,9 @@ class GatewayTests(unittest.TestCase):
 # 3. Node to node: the payer waits for the payee's number
 # ---------------------------------------------------------------------------------
 
-def _peer_announcing(protocol):
-    contract = _contract(protocol)
+def _peer_announcing(announced):
+    contract = celaut_pb2.Contract()
+    contract.CopyFrom(announced)
     set_token_id(contract, "BTC")
     set_script(contract, script_pubkey_from_address(ADDRESS))
     peer = celaut_pb2.Peer()
@@ -507,16 +528,22 @@ def _peer_announcing(protocol):
     return peer
 
 
+def _stored(peer):
+    """A stored advertisement: a serialized Signed whose content is the Peer."""
+    body = celaut_pb2.Signed.Body(content=peer.SerializeToString())
+    return celaut_pb2.Signed(body=body.SerializeToString()).SerializeToString()
+
+
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class PayerWaitTests(unittest.TestCase):
 
-    def _await(self, payee_protocol, own=1, statuses=range(0, 10)):
+    def _await(self, payee_contract, own=1, statuses=range(0, 10)):
         chain = mock.Mock()
         chain.tx_status.side_effect = [{"confirmations": c} for c in statuses]
         with mock.patch.object(btc, "MIN_CONFIRMATIONS", lambda: own), \
                 mock.patch.object(btc, "WAIT_TX_ATTEMPTS", len(list(statuses))), \
                 mock.patch.object(btc, "sleep", lambda _: None), \
-                payee.paying(payee_protocol):
+                payee.paying(payee_contract):
             btc.await_payment(tx_id="tx-1", script=script_pubkey_from_address(ADDRESS),
                               chain=chain)
         return chain.tx_status.call_count - 1  # confirmations when it stopped
@@ -528,34 +555,32 @@ class PayerWaitTests(unittest.TestCase):
         self.assertEqual(self._await(_declaration(2), own=6), 2)
 
     def test_a_payee_from_before_626_gets_our_own_number(self):
-        old = _with_formal_line(_declaration(1), b"")
-        self.assertEqual(self._await(old, own=4), 4)
+        self.assertEqual(self._await(_declaration(None), own=4), 4)
 
     def test_no_known_payee_gets_our_own_number(self):
         self.assertEqual(self._await(None, own=2), 2)
 
     def test_an_unusable_number_gets_our_own_number(self):
-        bad = _with_formal_line(_declaration(1), KEY.encode() + b"=many")
-        self.assertEqual(self._await(bad, own=2), 2)
+        self.assertEqual(self._await(_with_xattr("many"), own=2), 2)
 
     def test_the_payee_is_only_in_force_inside_the_block(self):
         with payee.paying(_declaration(5)):
-            self.assertEqual(payee.protocol().formal, _declaration(5).formal)
-        self.assertIsNone(payee.protocol())
+            self.assertEqual(get_min_confirmations(payee.contract()), "5")
+        self.assertIsNone(payee.contract())
 
     def test_the_payee_protocol_is_read_from_its_stored_announcement(self):
 
         connection = mock.MagicMock()
         connection.get_peer_advertisement.return_value = \
-            _peer_announcing(_declaration(3)).SerializeToString()
-        found = payee.declared_protocol("peer-1", ledger_descriptors.bitcoin_tag(),
+            _stored(_peer_announcing(_declaration(3)))
+        found = payee.declared_contract("peer-1", ledger_descriptors.bitcoin_tag(),
                                       btc.CONTRACT_HASH, connection=connection)
         self.assertEqual(ledger_descriptors.declared_min_confirmations(found), 3)
-        self.assertIsNone(payee.declared_protocol("peer-1", "ergo", "", connection=connection))
-        self.assertIsNone(payee.declared_protocol("peer-1", ledger_descriptors.bitcoin_tag(), "00" * 32,
+        self.assertIsNone(payee.declared_contract("peer-1", "ergo", "", connection=connection))
+        self.assertIsNone(payee.declared_contract("peer-1", ledger_descriptors.bitcoin_tag(), "00" * 32,
                                                 connection=connection))
         connection.get_peer_advertisement.return_value = None
-        self.assertIsNone(payee.declared_protocol("peer-1", ledger_descriptors.bitcoin_tag(), "", connection=connection))
+        self.assertIsNone(payee.declared_contract("peer-1", ledger_descriptors.bitcoin_tag(), "", connection=connection))
 
 
 @unittest.skipIf(
@@ -573,8 +598,8 @@ class PayerFlowTests(unittest.TestCase):
         seen = []
 
         def process_payment(amount, deposit_token, ledger, script):
-            seen.append(ledger_descriptors.declared_min_confirmations(payee.protocol()))
-            return _contract(_declaration(1))
+            seen.append(ledger_descriptors.declared_min_confirmations(payee.contract()))
+            return _declaration(1)
 
         envs = mock.MagicMock()
         envs.available_payment_process.return_value = {method: process_payment}
@@ -583,7 +608,7 @@ class PayerFlowTests(unittest.TestCase):
         envs.transaction_id_reporting.side_effect = lambda *a, **k: nullcontext()
         connection = mock.MagicMock()
         connection.get_peer_advertisement.return_value = \
-            _peer_announcing(_declaration(3)).SerializeToString()
+            _stored(_peer_announcing(_declaration(3)))
         script = script_pubkey_from_address(ADDRESS)
         with mock.patch.object(payment_process, "_payment_envs", return_value=envs), \
                 mock.patch.object(payment_process, "sc", connection), \
@@ -605,7 +630,7 @@ class PayerFlowTests(unittest.TestCase):
             )
         self.assertIsNotNone(plan)
         self.assertEqual(seen, [3])
-        self.assertIsNone(payee.protocol())
+        self.assertIsNone(payee.contract())
 
     def _communicate(self, answers, attempts=1):
         channel = mock.MagicMock()
@@ -630,7 +655,7 @@ class PayerFlowTests(unittest.TestCase):
                 mock.patch.object(payment_process, "sleep"), \
                 mock.patch.object(payment_process, "COMMUNICATION_ATTEMPTS", attempts):
             told = getattr(payment_process, "__attempt_payment_communication")(
-                "peer-1", 1000, TOKEN, _contract(_declaration(1)))
+                "peer-1", 1000, TOKEN, _declaration(1))
         return told, len(calls), reputation
 
     def test_a_payee_one_block_behind_is_asked_again_without_a_penalty(self):
