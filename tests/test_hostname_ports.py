@@ -20,6 +20,7 @@ try:
     load_example_config()
 
     from protos import celaut_pb2 as celaut
+    from src.utils import network_domain
     from src.identity.node_identity import component_formal
     from tests.test_pow_networks import _load_networks_module
 
@@ -66,7 +67,13 @@ class HostnamePortsTests(unittest.TestCase):
                 self.assertEqual(nets.hostname_ports(_network(formal={"port": value})), [], value)
 
     def test_an_unreadable_formal_grants_nothing(self):
-        network = network_fixtures.network(tags=["api.example.test"], formal=b"\xff\xfe not lines")
+        # The packer refuses this formal, so only a pack made before it did has it: a
+        # host-name domain whose value is not text.
+        with self.assertRaisesRegex(ValueError, "not UTF-8"):
+            network_fixtures.network(tags=["api.example.test"], formal=b"\xff\xfe not lines")
+        network = celaut.Service.Network(domain=celaut.Policy(
+            descriptor=network_domain.kind_descriptor(network_domain.HOST_NAME),
+            value=b"\xff\xfe not lines"))
         with patch.object(nets, "LOGGER"):
             self.assertEqual(nets.hostname_ports(network), [])
 

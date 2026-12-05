@@ -68,11 +68,17 @@ def kind_of(network) -> Optional[str]:
 
 
 def parse_value(value: bytes) -> Dict[str, str]:
-    """The ``key=value`` lines of a value. Raises ValueError on a bad line or a repeated key."""
+    """The ``key=value`` lines of a value. Raises ValueError on a value that is not
+    UTF-8 text, a bad line or a repeated key. A reader that gets the error grants
+    nothing for the domain."""
     pairs: Dict[str, str] = {}
     if not value:
         return pairs
-    for line in bytes(value).decode("utf-8").split("\n"):
+    try:
+        text = bytes(value).decode("utf-8")
+    except UnicodeDecodeError:
+        raise ValueError("the value of the domain is not UTF-8 text") from None
+    for line in text.split("\n"):
         key, sep, item = line.partition("=")
         if not sep or not key:
             raise ValueError(f"the line {line!r} of the value of the domain is not key=value")
