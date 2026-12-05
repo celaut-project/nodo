@@ -8,6 +8,7 @@ transaction does not. This module carries the payee's declaration from one to th
 other, for the duration of one payment, without a change to the contract interface
 (``process_payment`` and the awaiters keep their signatures).
 """
+from __future__ import annotations
 from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import Optional
@@ -18,7 +19,7 @@ _payee_protocol: ContextVar = ContextVar("payee_protocol", default=None)
 
 
 @contextmanager
-def paying(protocol: Optional[celaut_pb2.Contract.Protocol]):
+def paying(protocol: Optional[celaut_pb2.Descriptor]):
     """Make ``protocol`` the payee's declaration while the block runs.
 
     ``None`` is allowed: a peer whose declaration is not known. A contract then uses its
@@ -31,13 +32,13 @@ def paying(protocol: Optional[celaut_pb2.Contract.Protocol]):
         _payee_protocol.reset(token)
 
 
-def protocol() -> Optional[celaut_pb2.Contract.Protocol]:
+def protocol() -> Optional[celaut_pb2.Descriptor]:
     """The payment protocol declared by the payee of the payment in progress, or None."""
     return _payee_protocol.get()
 
 
 def declared_protocol(peer_id: str, ledger_tag: str, contract_hash: str,
-                      connection=None) -> Optional[celaut_pb2.Contract.Protocol]:
+                      connection=None) -> Optional[celaut_pb2.Descriptor]:
     """The protocol ``peer_id`` declared for the contract ``contract_hash`` on ``ledger_tag``.
 
     Read from the peer's last stored announcement (``peer.advertisement``), which is
@@ -49,11 +50,11 @@ def declared_protocol(peer_id: str, ledger_tag: str, contract_hash: str,
     from src.utils.payment_protocol import protocol_hash
 
     try:
-        blob = (connection or SQLConnection()).get_peer_advertisement(peer_id)
-        if not blob:
+        from src.utils.peer_gossip import peer_of_advertisement
+
+        peer = peer_of_advertisement((connection or SQLConnection()).get_peer_advertisement(peer_id))
+        if peer is None:
             return None
-        peer = celaut_pb2.Peer()
-        peer.ParseFromString(blob)
         for rate in peer.payment_contracts:
             contract = rate.contract
             tags = list(contract.ledger.tags)

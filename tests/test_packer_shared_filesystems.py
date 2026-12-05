@@ -102,7 +102,7 @@ class SharedFilesystemsPropertyTests(unittest.TestCase):
             {"role": "shared", "tag": "demo-share", "env": "SHARE_ID", "access": "rw"},
         )
         self.assertEqual(len(tree.branch[0].policies), 1)
-        self.assertEqual(bytes(tree.branch[0].policies[0].formal), policies.SHARE_FORMAL)
+        self.assertEqual(bytes(tree.branch[0].policies[0].descriptor.formal), policies.SHARE_FORMAL)
         # The xattrs are file attributes: the packer writes no setting there.
         self.assertEqual(len(tree.branch[0].xattrs), 0)
 

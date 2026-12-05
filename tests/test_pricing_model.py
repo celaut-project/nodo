@@ -16,6 +16,7 @@ import unittest
 from unittest.mock import patch
 
 from protos import celaut_pb2 as celaut
+from protos import registry_pb2
 # The MU rate and its conversions belong to the payment contract, not to the accounting
 # core -- importing them from here is what keeps `monetary` ledger-agnostic.
 from src.payment_system.contracts.ergo.rate import mu_per_erg, mu_to_nanoerg
@@ -80,8 +81,8 @@ def _settlement_warnings(**overrides) -> list:
     return warnings
 
 
-def _sysresources(mem_gib=0.0, vcpus=0, disk_gib=0.0) -> "celaut.Sysresources":
-    resources = celaut.Sysresources()
+def _sysresources(mem_gib=0.0, vcpus=0, disk_gib=0.0) -> "registry_pb2.Sysresources":
+    resources = registry_pb2.Sysresources()
     if mem_gib:
         resources.mem_limit = int(mem_gib * 1024 ** 3)
     if disk_gib:
@@ -355,7 +356,7 @@ class StartCostTests(unittest.TestCase):
         # only that the start cost is behind that guard at all.
         with patch.object(start_funding, "build_charge_mu", return_value=build_mu), \
              patch.object(start_funding, "is_free", return_value=free):
-            return rates.compute_start_service_cost(metadata=celaut.Metadata())
+            return rates.compute_start_service_cost(metadata=registry_pb2.Metadata())
 
     def test_the_runtime_window_is_charged_exactly_once(self):
         """It used to be charged twice, and then the balance was in `cost` (#636, 9).

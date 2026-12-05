@@ -10,11 +10,12 @@ signature. The pages go through ``attach`` and ``check``.
 import unittest
 
 from tests.reputation_system.test_offchain_reputation import (
-    IMPORT_ERROR, _Db, _Signer, _evidence,
+    IMPORT_ERROR, _Db, _Signer, _evidence, _sign_page,
 )
 
 if IMPORT_ERROR is None:
     from protos import celaut_pb2
+    from protos import registry_pb2
     from src.database import ledger
     from src.manager import balance_statement, statement_check
     from src.reputation_system import fault_proofs
@@ -32,7 +33,7 @@ PAGE_REASONS = (Reason.STATEMENT_INCONSISTENT, Reason.KILLED_WITH_MU,
 
 def _real_start_detail() -> dict:
     """``detail`` of the ``start`` row as ``local_execution._local_quote`` writes it."""
-    reserved = celaut_pb2.Sysresources(**SHAPE)
+    reserved = registry_pb2.Sysresources(**SHAPE)
     terms = start_quote.local_terms(
         reserved, reserved, {"mem": 10_000, "cpu": 10_000, "disk": 10_000}, None, None,
         "refuse", 0)
@@ -65,8 +66,10 @@ class RealPagesProveNothingAgainstAnHonestNode(_Db, unittest.TestCase):
 
     def _page(self, from_seq=1):
         with self.node:
-            return balance_statement._answer_account("father", "inst", from_seq, 0, False,
+            page = balance_statement._answer_account("father", "inst", from_seq, 0, False,
                                                      with_dead=True)
+        _sign_page(self.node, page)
+        return page
 
     def test_the_real_start_row_holds_a_quote_that_can_be_read(self):
         page = self._page()
@@ -118,19 +121,28 @@ class RealPagesProveNothingAgainstAnHonestNode(_Db, unittest.TestCase):
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
-class DigestEscapingTests(unittest.TestCase):
+class DigestTests(unittest.TestCase):
+    """The digest of a ``FaultEvidence`` is over its canonical encoding: the reason is a
+    descriptor and the messages are ``Signed`` bytes, so no text can move into another
+    field."""
 
-    def _digest(self, reason, accused):
-        return fault_proofs.digest(celaut_pb2.FaultEvidence(reason=reason, accused=accused))
+    def _digest(self, reason, evidence=()):
+        return fault_proofs.digest(celaut_pb2.FaultEvidence(
+            reason=fault_proofs.reason_descriptor(reason), evidence=list(evidence)))
 
-    def test_a_separator_in_a_field_does_not_move_it_to_the_next(self):
-        self.assertNotEqual(self._digest("a|b", "c"), self._digest("a", "b|c"))
+    def test_another_reason_gives_another_digest(self):
+        self.assertNotEqual(self._digest(Reason.KILLED_WITH_MU),
+                            self._digest(Reason.STATEMENT_INCONSISTENT))
 
-    def test_an_escape_character_does_not_join_two_evidences(self):
-        self.assertNotEqual(self._digest("a\\", "|b"), self._digest("a", "\\|b"))
+    def test_another_message_gives_another_digest(self):
+        a = celaut_pb2.Signed(body=b"a", signature=b"|b")
+        b = celaut_pb2.Signed(body=b"a|", signature=b"b")
+        self.assertNotEqual(self._digest(Reason.KILLED_WITH_MU, [a]),
+                            self._digest(Reason.KILLED_WITH_MU, [b]))
 
-    def test_a_plain_evidence_keeps_the_digest_that_it_had(self):
+    def test_the_same_evidence_has_the_same_digest(self):
         import hashlib
-        expected = hashlib.blake2b(b"killed_with_mu|" + b"ab" * 32,
-                                   digest_size=32).hexdigest()
-        self.assertEqual(self._digest("killed_with_mu", "ab" * 32), expected)
+        evidence = celaut_pb2.FaultEvidence(
+            reason=fault_proofs.reason_descriptor(Reason.KILLED_WITH_MU))
+        self.assertEqual(fault_proofs.digest(evidence), hashlib.blake2b(
+            evidence.SerializeToString(deterministic=True), digest_size=32).hexdigest())

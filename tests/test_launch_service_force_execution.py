@@ -13,6 +13,7 @@ IMPORT_ERROR = None
 try:
     from src.gateway.launcher import launch_service as launch_service_mod
     from protos import celaut_pb2 as celaut
+    from protos import registry_pb2
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
     launch_service_mod = None  # type: ignore[assignment]
@@ -22,7 +23,7 @@ except Exception as import_exc:  # pragma: no cover - environment-dependent
 class ForceDelegateTests(unittest.TestCase):
     def setUp(self):
         self.service = celaut.Service()
-        self.metadata = celaut.Metadata()
+        self.metadata = registry_pb2.Metadata()
         # The father sends 1 000 MU, and the peer quoted a build of 100: `cost` is the
         # builds, no balance (#636, 9).
         self.configuration = celaut.Configuration()
@@ -164,7 +165,7 @@ class LaunchServiceDispatchTests(unittest.TestCase):
 
     def test_a_forced_peer_hint_skips_the_balancer_entirely(self):
         service = celaut.Service()
-        metadata = celaut.Metadata()
+        metadata = registry_pb2.Metadata()
         instance = celaut.ServiceInstance()
 
         with patch.object(
@@ -190,7 +191,7 @@ class LaunchServiceDispatchTests(unittest.TestCase):
 
     def test_no_hint_falls_through_to_the_normal_balancer_path(self):
         service = celaut.Service()
-        metadata = celaut.Metadata()
+        metadata = registry_pb2.Metadata()
 
         with patch.object(
             launch_service_mod.sc, "pop_forced_execution_peer", return_value=None
@@ -217,7 +218,7 @@ class LaunchServiceDispatchTests(unittest.TestCase):
         # The benchmark core service measures the node that runs it: a cheaper peer
         # winning the balancer would hand back that peer's scores as this node's (#459).
         service = celaut.Service()
-        metadata = celaut.Metadata()
+        metadata = registry_pb2.Metadata()
         instance = celaut.ServiceInstance()
         cost = celaut.EstimatedCost()
         cost.cost.n = "1"

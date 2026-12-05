@@ -52,7 +52,6 @@ PEER_COMMANDS = [
     "disconnect",
     "increase_peer_deposit",
     "reputation",
-    "verify_reputation",
     "pay",
     "force_execution",
     "chat_open",
@@ -192,8 +191,7 @@ COMMANDS = sorted(
         "refresh_clients",
         "tx_history",
         "increase_peer_deposit",
-        "verify_reputation",
-        "receipt",
+            "receipt",
         "statement",
         "pay",
         "credit_client",
@@ -248,8 +246,9 @@ def _read_tag(metadata_path: str) -> Optional[str]:
         sys.path.insert(0, _ROOT)
     try:
         from protos import celaut_pb2  # deferred; does not import grpc
+        from protos import registry_pb2
 
-        metadata = celaut_pb2.Metadata()
+        metadata = registry_pb2.Metadata()
         with open(metadata_path, "rb") as handle:
             metadata.ParseFromString(handle.read())
         if metadata.hashtag.tag:

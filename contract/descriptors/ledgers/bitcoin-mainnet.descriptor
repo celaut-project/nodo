@@ -6,9 +6,9 @@ This ledger is Bitcoin mainnet. Bitcoin is a proof-of-work blockchain with a UTX
 asset.native=BTC
 asset.native.base_unit=satoshi
 asset.native.decimals=8
-chain=bitcoin
+chain=the id of the first block 000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f, as the field consensus.hashGenesisBlock of the class CMainParams of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:3bf917d379ab0a3c511a184de367980cc438808a3cdd88c30e8d20365a596566 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:9d78d55bac46e729f3ae8af83afa9aec03b0b9353f925d0f3f5ee48bc293f414) gives, written as the line id of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:989af20174054c8ef132ef345d9845e75109dfe421e299ac0620a4119e76e172
 class=ledger
-consensus=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:4671521fe0c4a8e0ead1f3cf7fed214eb15279031df1b298eb2e83bffb81a246
-model=utxo
+consensus=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:989af20174054c8ef132ef345d9845e75109dfe421e299ac0620a4119e76e172
+model=unspent transaction outputs: a transaction is the class CTransaction of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:09abc608b6144cd89c3eb4a404cb1a77edb6887f2178263fb0468974570d099a (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:9d78d55bac46e729f3ae8af83afa9aec03b0b9353f925d0f3f5ee48bc293f414), with its inputs (the class CTxIn) and its outputs (the class CTxOut); an input names an output of an earlier transaction by the class COutPoint (the id of that transaction and the index of the output), and a later transaction spends only an output that no transaction has spent yet; the ledger has one native asset and no second token
 name=bitcoin-mainnet
-network=mainnet
+network=the 4 bytes 249, 190, 180, 217: the field pchMessageStart of the class CMainParams of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:3bf917d379ab0a3c511a184de367980cc438808a3cdd88c30e8d20365a596566 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:9d78d55bac46e729f3ae8af83afa9aec03b0b9353f925d0f3f5ee48bc293f414) (0xf9, 0xbe, 0xb4, 0xd9)

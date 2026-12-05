@@ -4,6 +4,7 @@ from src.commands import closing_display
 from src.utils import dead_instances
 from src.utils.config import ConfigManager
 from protos import celaut_pb2 as celaut
+from protos import registry_pb2
 from src.utils.logger import ssformat
 from src.utils.monetary import format_mu
 from src.utils.privileges import can_admin_network
@@ -318,7 +319,7 @@ def list_instances(groupable: bool = False, search: str = "", as_json: bool = Fa
 
         def get_tag(service_id: str) -> str:
             if not service_id: return "Unknown Service ID"
-            metadata = celaut.Metadata()
+            metadata = registry_pb2.Metadata()
             try:
                 metadata_path = os.path.join(METADATA, service_id)
                 with open(metadata_path, "rb") as f:

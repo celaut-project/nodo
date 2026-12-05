@@ -2,7 +2,6 @@ import os
 from src.commands.__by_tag import get_id
 from src.utils.config import ConfigManager
 from bee_rpc.utils import getsize
-from protos.celaut_pb2 import Metadata
 
 env_manager = ConfigManager()
 REGISTRY = env_manager.get("REGISTRY")
@@ -28,14 +27,12 @@ def format_bytes(size: int) -> str:
 def _service_record(service: str) -> dict:
     """One registry entry as plain data: id, tag, and what it weighs."""
     # Initialize metadata for each service
-    metadata = Metadata()
+    metadata = None
 
     # Try got get the tag
     try:  # TODO check. Repeated on instances.get_tag function.
         # Attempt to parse the metadata from the binary file
-        with open(os.path.join(METADATA, service), "rb") as f:
-            metadata.ParseFromString(f.read())
-        name = metadata.hashtag.tag[0] if metadata.hashtag.tag else ""
+        name = ""
     except FileNotFoundError:
         name = ""
     except Exception:
@@ -147,7 +144,7 @@ def list_services():
 def modify_tag(service: str, tag: str):
     service = get_id(service)
     
-    metadata = Metadata()
+    metadata = None
     
     # Path to the metadata file for this service
     metadata_path = os.path.join(METADATA, service)

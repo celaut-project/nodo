@@ -41,8 +41,8 @@ signatures, with a hash of the client_id instead of the client_id, and
 
 Authentication is the same as every other client-facing RPC of the gateway: ``client_id``
 is a bearer credential, like ``TokenMessage.token``. A peer that wants to be recognised
-signs over the client_id in the request that creates it (``Client.peer_id`` and
-``Client.signature``, ``node_identity.client_binding_payload``), not in ``Chat``: a
+signs over the client_id in the request that creates it (a ``Signed`` ``Client``,
+``manager.associate_client_with_peer``), not in ``Chat``: a
 signature in ``Chat`` would have put a bearer secret inside a message that others may
 relay.
 """
@@ -53,8 +53,11 @@ import time
 from typing import List, Optional, Tuple
 
 from protos import celaut_pb2
+from protos import registry_pb2
+from protos import chat_pb2
 from src.database.sql_connection import SQLConnection
 from src.identity import chat_signature, node_identity
+from src.identity import signed as signed_mod
 from src.identity.grpc_transport import peer_channel
 from src.utils.bee_client import BeeClient
 from src.manager.manager import get_client_id_on_other_peer
@@ -114,7 +117,7 @@ def _validated_body(body: str) -> str:
     return body
 
 
-def service_fallback_line(metadata: celaut_pb2.Metadata) -> str:
+def service_fallback_line(metadata: registry_pb2.Metadata) -> str:
     """The line a shared service travels as in ``body``, for a reader without cards.
 
     A node that predates ``ChatMessage.service`` skips the field and shows only the
@@ -130,19 +133,31 @@ def _fallback_line(service_id: str, tags: List[str]) -> str:
     return f"[service {service_id}{tagged} -- get it with: nodo get {service_id}]"
 
 
-def _strip_fallback(body: str, metadata: celaut_pb2.Metadata) -> str:
+def _strip_fallback(body: str, metadata: registry_pb2.Metadata) -> str:
     # The sender named the service by *its* registry hash type, which need not be
     # this node's, so the line may carry any of the Metadata's hashes.
+    # The message carries no tags (ChatMessage.service is the hashes only), so the tags
+    # in the line are any text in one pair of parentheses.
+    import re
+    last = body.rsplit("\n", 1)
+    line = last[-1]
     for hash in metadata.hashtag.hash:
-        line = _fallback_line(hash.value.hex(), list(metadata.hashtag.tag))
-        if body == line:
-            return ""
-        if body.endswith("\n" + line):
-            return body[: -len(line) - 1]
+        service_id = re.escape(hash.value.hex())
+        if re.fullmatch(rf"\[service {service_id}( \([^()\n]*\))? -- get it with: "
+                        rf"nodo get {service_id}\]", line):
+            return "" if len(last) == 1 else last[0]
     return body
 
 
-def _validated_service(metadata: celaut_pb2.Metadata) -> celaut_pb2.Metadata:
+def _metadata_of(hashes) -> registry_pb2.Metadata:
+    """The Metadata that this node keeps for a shared service: the content hashes of
+    ``ChatMessage.service`` or ``ChatEntry.service``, with no tag (the message carries none)."""
+    metadata = registry_pb2.Metadata()
+    metadata.hashtag.hash.extend(hashes)
+    return metadata
+
+
+def _validated_service(metadata: registry_pb2.Metadata) -> registry_pb2.Metadata:
     if metadata.ByteSize() > MAX_SERVICE_METADATA_BYTES:
         raise ChatError(
             f"The shared service's metadata is over the {MAX_SERVICE_METADATA_BYTES}-byte limit."
@@ -168,7 +183,7 @@ def _validated_service(metadata: celaut_pb2.Metadata) -> celaut_pb2.Metadata:
     return metadata
 
 
-def local_service_metadata(service: str) -> celaut_pb2.Metadata:
+def local_service_metadata(service: str) -> registry_pb2.Metadata:
     """The Metadata of a service in this node's own registry, by id or tag.
 
     The same Metadata ``nodo services``, ``get`` and ``execute`` read, sent as it is.
@@ -201,7 +216,7 @@ def _validated_topic(topic: Optional[str]) -> str:
 
 
 def _seal(client_id: str, number: int, from_operator: bool, body: str,
-          service: Optional[celaut_pb2.Metadata]):
+          service: Optional[registry_pb2.Metadata]):
     """The function that signs a message of a conversation that this node keeps.
 
     It is called by the database inside the transaction that gives the sequence, so the
@@ -210,36 +225,62 @@ def _seal(client_id: str, number: int, from_operator: bool, body: str,
     client_ref = chat_signature.client_ref(client_id)
 
     def seal(sequence: int, ts: int, previous_hash: Optional[str]):
-        entry = celaut_pb2.ChatEntry(
+        prev_hash = previous_hash or chat_signature.genesis_hash(client_ref, number)
+        entry = chat_pb2.ChatEntry(
             sequence=sequence, conversation_id=number, ts=ts, from_operator=from_operator,
-            body=body,
-            prev_hash=previous_hash or chat_signature.genesis_hash(client_ref, number),
+            body=body, prev_hash=chat_signature.as_hash(prev_hash),
+            client_ref=chat_signature.as_hash(client_ref),
         )
         if service is not None:
-            entry.service.CopyFrom(service)
+            entry.service.extend(service.hashtag.hash)
         digest = chat_signature.entry_hash(client_ref, entry)
-        peer_id = node_identity.get_node_public_key_hex()
-        signature = node_identity.sign_peer_payload(
-            node_identity.chat_entry_payload(peer_id, digest)
-        ) if peer_id else None
-        return digest, entry.prev_hash, signature or ""
+        # The signature column keeps the Signed of the entry, in hexadecimal. With no
+        # identity key the entry has no signature, and a reader refuses it.
+        signed = signed_mod.wrap(entry)
+        return digest, prev_hash, signed.SerializeToString().hex() if signed else ""
     return seal
 
 
-def _to_entry(row: dict) -> celaut_pb2.ChatEntry:
-    """A ChatEntry from a row of ``get_chat_messages_after``."""
-    entry = celaut_pb2.ChatEntry(
-        sequence=row["sequence"], conversation_id=row["conversation"], ts=row["ts"],
-        from_operator=row["from_operator"], body=row["body"], prev_hash=row["prev_hash"],
-        signature=row["signature"],
+def _entry_of(row, conversation: Optional[int] = None,
+              client_id: Optional[str] = None) -> chat_pb2.ChatEntry:
+    """The ChatEntry of a row of the messages, with no signature."""
+    row = dict(row)
+    client_id = client_id or row.get("client_id")
+    entry = chat_pb2.ChatEntry(
+        sequence=row["sequence"], ts=row["ts"],
+        conversation_id=int(conversation or row.get("conversation") or 0),
+        from_operator=bool(row["from_operator"]), body=row["body"],
+        prev_hash=chat_signature.as_hash(row["prev_hash"] or ""),
     )
+    if client_id:
+        entry.client_ref.CopyFrom(chat_signature.as_hash(chat_signature.client_ref(client_id)))
     if row["service_metadata"] is not None:
-        entry.service.ParseFromString(row["service_metadata"])
+        metadata = registry_pb2.Metadata()
+        metadata.ParseFromString(row["service_metadata"])
+        entry.service.extend(metadata.hashtag.hash)
     return entry
 
 
-def receive_chat_message(message: celaut_pb2.ChatMessage) -> celaut_pb2.ChatEntry:
-    """Verify and store an incoming Chat message. Return the entry that was stored, signed.
+def _to_entry(row, conversation: Optional[int] = None,
+              client_id: Optional[str] = None) -> celaut_pb2.Signed:
+    """The Signed ChatEntry of a row of ``get_chat_messages_after``: the one that the node
+    stored. A row written before the entries were Signed (its signature is not the hex of
+    a Signed) gives the entry with no signature: a reader refuses it."""
+    try:
+        signed = celaut_pb2.Signed.FromString(bytes.fromhex(row["signature"] or ""))
+        if signed.body and signed.signature:
+            return signed
+    except (TypeError, ValueError):
+        pass
+    except Exception:
+        pass
+    return celaut_pb2.Signed(body=celaut_pb2.Signed.Body(
+        content=_entry_of(row, conversation, client_id).SerializeToString()).SerializeToString())
+
+
+def receive_chat_message(message: chat_pb2.ChatMessage) -> celaut_pb2.Signed:
+    """Verify and store an incoming Chat message. Return the entry that was stored, as a
+    Signed ChatEntry of this node.
 
     Raises :class:`ChatError` when ``client_id`` is not a client of this node, the
     conversation is not one of that client, or the body or the shared service is not
@@ -258,7 +299,7 @@ def receive_chat_message(message: celaut_pb2.ChatMessage) -> celaut_pb2.ChatEntr
     # A shared service (issue #438). Validated before anything is stored, like the
     # body: malformed Metadata refuses the whole message rather than storing a card
     # the TUI would then offer to `get`.
-    service = _validated_service(message.service) if message.HasField("service") else None
+    service = _validated_service(_metadata_of(message.service)) if message.service else None
     if service is not None:
         body = _strip_fallback(body, service)
 
@@ -283,7 +324,7 @@ def receive_chat_message(message: celaut_pb2.ChatMessage) -> celaut_pb2.ChatEntr
     return _to_entry(stored)
 
 
-def get_client_thread(client_id: str, after_sequence: int = 0) -> celaut_pb2.ChatThread:
+def get_client_thread(client_id: str, after_sequence: int = 0) -> chat_pb2.ChatThread:
     """The ChatThread of ``client_id`` for ``GetChatThread``.
 
     The messages with a sequence over ``after_sequence``, in order, of all the
@@ -293,7 +334,7 @@ def get_client_thread(client_id: str, after_sequence: int = 0) -> celaut_pb2.Cha
     is the last sequence of the client whatever the cut, 0 if it has no message. Each
     entry carries the signature of this node.
     """
-    thread = celaut_pb2.ChatThread(latest=sc.get_chat_latest(client_id=client_id))
+    thread = chat_pb2.ChatThread(latest=sc.get_chat_latest(client_id=client_id))
     for row in sc.get_chat_messages_after(
         client_id=client_id, after_sequence=after_sequence,
         limit=MAX_THREAD_ENTRIES_PER_ANSWER,
@@ -346,7 +387,7 @@ def _client_id_on(peer_id: str) -> str:
 
 
 def _send_to_peer(peer_id: str, client_id: str, conversation_id: int, body: str,
-                  service: Optional[str] = None, topic: str = "") -> celaut_pb2.ChatEntry:
+                  service: Optional[str] = None, topic: str = "") -> chat_pb2.ChatEntry:
     """Send one message to ``peer_id`` in a conversation of ``client_id``.
 
     Returns the entry that the peer stored: its receipt. The signature of the receipt is
@@ -361,25 +402,25 @@ def _send_to_peer(peer_id: str, client_id: str, conversation_id: int, body: str,
     _validated_body(wire_body)
     topic = _validated_topic(topic)
 
-    chat_message = celaut_pb2.ChatMessage(
+    chat_message = chat_pb2.ChatMessage(
         client_id=client_id, conversation_id=int(conversation_id), body=wire_body,
     )
     if topic and not conversation_id:
         chat_message.topic = topic
     if metadata is not None:
-        chat_message.service.CopyFrom(metadata)
+        chat_message.service.extend(metadata.hashtag.hash)
 
     ack = BeeClient.chat(peer_channel(peer_id=peer_id), chat_message)
     if ack is None or not ack.stored:
         # The reason of the peer travels back as it is: the node of the peer knows why.
         raise ChatError((ack.reason if ack is not None else "") or f"{peer_id} refused the message.")
-    if not ack.HasField("entry") or not ack.entry.conversation_id or not chat_signature.verify_entry(
-        ack.entry, chat_signature.client_ref(client_id), peer_id,
-    ):
+    entry = chat_signature.open_entry(
+        ack.entry, chat_signature.client_ref(client_id), peer_id) if ack.HasField("entry") else None
+    if entry is None or not entry.conversation_id:
         raise ChatError(
             f"{peer_id} stored the message but its receipt has no valid signature."
         )
-    return ack.entry
+    return entry
 
 
 def open_conversation(peer_id: str, topic: str, body: str, service: Optional[str] = None) -> str:
@@ -417,7 +458,7 @@ def _sync_after_send(client_id: str, peer_id: str) -> None:
         log.LOGGER(f"Chat sync with peer {peer_id} failed after a send: {e}")
 
 
-def _copy_entry(client_id: str, peer_id: str, entry: celaut_pb2.ChatEntry) -> bool:
+def _copy_entry(client_id: str, peer_id: str, signed: celaut_pb2.Signed) -> bool:
     """Check one entry that a peer gave, and copy it to the mirror. Return whether it was copied.
 
     The entry is stored exactly as the peer signed it. It is refused, with a line in the
@@ -426,23 +467,26 @@ def _copy_entry(client_id: str, peer_id: str, entry: celaut_pb2.ChatEntry) -> bo
     A peer that signs two different messages after the same one is caught by the last
     check, and the signatures are the evidence.
     """
-    if not entry.conversation_id or not entry.sequence:
+    entry = chat_signature.open_entry(signed, chat_signature.client_ref(client_id), peer_id)
+    if entry is None:
+        shown = chat_signature.content(signed)
+        log.LOGGER(f"Chat entry {shown.sequence if shown is not None else '?'} of peer "
+                   f"{peer_id} refused: bad signature.")
         return False
-    if not chat_signature.verify_entry(entry, chat_signature.client_ref(client_id), peer_id):
-        log.LOGGER(f"Chat entry {entry.sequence} of peer {peer_id} refused: bad signature.")
+    if not entry.conversation_id or not entry.sequence:
         return False
     if len(entry.body.encode("utf-8")) > MAX_MESSAGE_BYTES:
         log.LOGGER(f"Chat entry {entry.sequence} of peer {peer_id} refused: too long.")
         return False
     service = None
-    if entry.HasField("service"):
+    if entry.service:
         try:
-            service = _validated_service(entry.service)
+            service = _validated_service(_metadata_of(entry.service))
         except ChatError:
             log.LOGGER(f"Chat entry {entry.sequence} of peer {peer_id} refused: bad service.")
             return False
     last_hash = sc.get_chat_last_hash(client_id=client_id, conversation=entry.conversation_id)
-    if last_hash and entry.prev_hash != last_hash:
+    if last_hash and chat_signature.hex_of(entry.prev_hash) != last_hash:
         log.LOGGER(
             f"Chat entry {entry.sequence} of peer {peer_id} refused: it does not follow "
             "the message before it."
@@ -457,7 +501,7 @@ def _copy_entry(client_id: str, peer_id: str, entry: celaut_pb2.ChatEntry) -> bo
         keep_per_client=MAX_STORED_MESSAGES_PER_CLIENT, sequence=entry.sequence,
         service=service,
         sealed=(chat_signature.entry_hash(chat_signature.client_ref(client_id), entry),
-                entry.prev_hash, entry.signature),
+                chat_signature.hex_of(entry.prev_hash), signed.SerializeToString().hex()),
     )
     return True
 
@@ -472,7 +516,8 @@ def _sync_client(client_id: str, peer_id: str) -> int:
         if thread is None or not thread.entries:
             break
         for entry in thread.entries:
-            cursor = max(cursor, entry.sequence)
+            shown = chat_signature.content(entry)
+            cursor = max(cursor, shown.sequence if shown is not None else 0)
             if _copy_entry(client_id, peer_id, entry):
                 copied += 1
         if cursor >= thread.latest:
@@ -600,18 +645,21 @@ def export_conversation(ref: str) -> dict:
     for message in sc.get_conversation_messages(
         client_id=client_id, conversation=number, limit=MAX_STORED_MESSAGES_PER_CLIENT,
     ):
-        if not message["signature"]:
+        signed = _to_entry(message, number, client_id)
+        if not signed.signature:
             raise ChatError(f"The message {message['sequence']} of {ref} has no signature.")
         item = {
             "sequence": message["sequence"], "conversation_id": number, "ts": message["ts"],
-            "from_operator": message["from_operator"], "body": message["body"],
-            "prev_hash": message["prev_hash"], "signature": message["signature"],
+            "from_operator": bool(message["from_operator"]), "body": message["body"],
+            "prev_hash": message["prev_hash"],
+            # The Signed ChatEntry that the node gave, in hexadecimal: the evidence. The
+            # other keys are for a person to read, and the check holds them to it.
+            "signed": signed.SerializeToString().hex(),
         }
         if message["service_metadata"] is not None:
-            metadata = celaut_pb2.Metadata.FromString(message["service_metadata"])
+            metadata = registry_pb2.Metadata.FromString(message["service_metadata"])
             item["service"] = {
                 "hashes": [[h.type.hex(), h.value.hex()] for h in metadata.hashtag.hash],
-                "tags": list(metadata.hashtag.tag),
             }
         entries.append(item)
     return {
@@ -640,22 +688,27 @@ def verify_document(document: dict) -> dict:
         node, client_ref, number = document["node"], document["client_ref"], document["conversation_id"]
         entries = []
         for item in document["entries"]:
-            entry = celaut_pb2.ChatEntry(
-                sequence=item["sequence"], conversation_id=item["conversation_id"],
-                ts=item["ts"], from_operator=bool(item["from_operator"]), body=item["body"],
-                prev_hash=item["prev_hash"], signature=item["signature"],
-            )
-            if "service" in item:
-                for type_hex, value_hex in item["service"]["hashes"]:
-                    entry.service.hashtag.hash.add(
-                        type=bytes.fromhex(type_hex), value=bytes.fromhex(value_hex))
-                entry.service.hashtag.tag.extend(item["service"]["tags"])
-            entries.append(entry)
+            signed = celaut_pb2.Signed.FromString(bytes.fromhex(item["signed"]))
+            entry = chat_signature.content(signed)
+            if entry is None:
+                raise ValueError("an entry is not a Signed ChatEntry")
+            shown = (int(item["sequence"]), int(item["conversation_id"]), int(item["ts"]),
+                     bool(item["from_operator"]), str(item["body"]), str(item["prev_hash"]),
+                     [[str(t), str(v)] for t, v in item.get("service", {}).get("hashes", [])])
+            signed_fields = (entry.sequence, entry.conversation_id, entry.ts,
+                             entry.from_operator, entry.body,
+                             chat_signature.hex_of(entry.prev_hash),
+                             [[h.type.hex(), h.value.hex()] for h in entry.service])
+            if shown != signed_fields:
+                return result(False, reason=f"The entry {item['sequence']} is not the entry "
+                                            f"that the node signed.", node=node)
+            entries.append((entry, signed))
     except (AttributeError, KeyError, TypeError, ValueError) as e:
         return result(False, reason=f"The document is not well formed: {e!r}.")
     if not entries:
         return result(False, reason="The document has no entry.", node=node)
-    if any(entry.conversation_id != number for entry in entries):
+    if any(entry.conversation_id != number for entry, _ in entries):
         return result(False, reason="An entry is of another conversation.", node=node)
-    valid, from_start, reason = chat_signature.verify_chain(entries, client_ref, node)
+    valid, from_start, reason = chat_signature.verify_chain(
+        [signed for _, signed in entries], client_ref, node)
     return result(valid, from_start, reason, node, len(entries))

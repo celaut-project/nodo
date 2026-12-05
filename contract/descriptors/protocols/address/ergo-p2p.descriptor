@@ -13,7 +13,7 @@ value.
 checksum=the first 4 bytes of the hash of the data
 class=layer
 hash.type=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8
-magic=the 4 bytes 1, 0, 2, 4 (the main network of Ergo)
+magic=the 4 bytes 1, 0, 2, 4: the line magicBytes of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:01c2ffb3f02295ece2ff5966b18f84a5cff69eec233189d937d557aff95850de
 message=the 4 bytes of magic, then 1 byte of code, then the length of the data as a 4-byte signed integer, big-endian, 0 or more; if the length is more than 0: 4 bytes of checksum, then the data
 name=ergo-p2p
 selected_by=the port of the address

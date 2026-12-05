@@ -97,7 +97,7 @@ def estimated_cost_sorter(
             not hasattr(estimated_cost, 'max_maintenance_cost') or \
             not hasattr(estimated_cost.max_maintenance_cost, 'n') or \
             not hasattr(estimated_cost, 'maintenance_seconds_loop') or \
-            not hasattr(estimated_cost, 'price_bounded'):
+            not hasattr(estimated_cost, "promises"):
             logger(f"Estimated cost for peer {peer_id} is missing required fields, skipping. Estimated cost: {estimated_cost}")
             return float('inf')  # Assign a very high cost to skip this peer
 
@@ -186,7 +186,8 @@ def estimated_cost_sorter(
         iff ``pricing.PRICE_BOUNDED`` is true; a peer, iff its quote says so."""
         if peer_id == 'local':
             return bool(prices().price_bounded)
-        return bool(getattr(estimated_cost, 'price_bounded', False))
+        from src.utils.cost_functions import price_bound
+        return price_bound.of_quote(estimated_cost) is not None
 
     def _interruption(peer_id: str, estimated_cost: celaut_pb2.EstimatedCost) -> int:
         """The class of the closing policy of the quote (#344). A candidate whose class

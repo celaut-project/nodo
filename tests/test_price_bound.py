@@ -21,6 +21,9 @@ from tests.config_bootstrap import load_example_config
 load_example_config()
 
 from protos import celaut_pb2 as celaut  # noqa: E402
+from tests.offer_terms import estimated_cost
+from src.utils import terms
+from protos import registry_pb2
 from src.balancers.estimated_cost_sorter import estimated_cost_sorter as sorter
 from src.database.migrate import TABLES, create_tables
 from src.database.sql_connection import SQLConnection
@@ -98,8 +101,8 @@ def _config(**overrides):
     return patch.object(manager, "get", side_effect=get)
 
 
-def _guest(mem=GIB) -> celaut.Sysresources:
-    return celaut.Sysresources(mem_limit=mem, cpu_period=100000, cpu_quota=100000, disk_space=GIB)
+def _guest(mem=GIB) -> "registry_pb2.Sysresources":
+    return registry_pb2.Sysresources(mem_limit=mem, cpu_period=100000, cpu_quota=100000, disk_space=GIB)
 
 
 def _tick(scarcity, launch_bp=None, bound=None, elapsed=None, guest=None) -> int:
@@ -111,19 +114,19 @@ class TheProtoTests(unittest.TestCase):
     def test_the_fields_round_trip(self):
         for bounded in (True, False):
             with self.subTest(bounded=bounded):
-                quote = celaut.EstimatedCost(price_bounded=bounded, price_volatility=0.25,
+                quote = estimated_cost(price_bounded=bounded, price_volatility=0.25,
                                              volatility_period_seconds=86400)
                 back = celaut.EstimatedCost.FromString(quote.SerializeToString())
-                self.assertEqual(back.price_bounded, bounded)
-                self.assertAlmostEqual(back.price_volatility, 0.25)
-                self.assertEqual(back.volatility_period_seconds, 86400)
+                self.assertEqual(terms.read_price_bound(back.promises),
+                                 (0.25, 86400) if bounded else None)
 
-    def test_price_bounded_is_field_6_and_false_by_default(self):
+    def test_the_bound_is_a_promise_and_absent_by_default(self):
+        # The contract removed the fields price_bounded, price_volatility and
+        # volatility_period_seconds: the bound is the promise price-bound.
         fields = celaut.EstimatedCost.DESCRIPTOR.fields_by_name
-        self.assertEqual(fields["price_bounded"].number, 6)
-        self.assertEqual(fields["price_volatility"].number, 7)
-        self.assertEqual(fields["volatility_period_seconds"].number, 8)
-        self.assertFalse(celaut.EstimatedCost().price_bounded)
+        for name in ("price_bounded", "price_volatility", "volatility_period_seconds"):
+            self.assertNotIn(name, fields)
+        self.assertIsNone(terms.read_price_bound(celaut.EstimatedCost().promises))
 
     def test_no_variance_anywhere(self):
         self.assertNotIn("variance", celaut.EstimatedCost.DESCRIPTOR.fields_by_name)
@@ -143,7 +146,7 @@ class TheProtoTests(unittest.TestCase):
     def test_a_quote_carries_the_bound_of_the_config(self):
         from src.utils.cost_functions import generate_estimated_cost as module
 
-        resources = celaut.Service.Container.Resources(at_init=_guest(), at_most=_guest(2 * GIB))
+        resources = registry_pb2.Resources(at_init=_guest(), at_most=_guest(2 * GIB))
         with _config(), \
                 patch.object(execution_cost, "system_scarcity", return_value=IDLE), \
                 patch.object(module, "resolve_billable_resources", side_effect=lambda r, *a, **k: r), \
@@ -151,20 +154,19 @@ class TheProtoTests(unittest.TestCase):
                 patch.object(module, "_service_hash_or_none", return_value=None), \
                 patch.object(module, "MANAGER_ITERATION_TIME", HOUR):
             quote = module.generate_estimated_cost(
-                metadata=celaut.Metadata(), config=celaut.Configuration(),
+                metadata=registry_pb2.Metadata(), config=celaut.Configuration(),
                 resources=resources, check_availability=False)
             unbounded = None
             with _config(pricing__PRICE_BOUNDED=False):
                 unbounded = module.generate_estimated_cost(
-                    metadata=celaut.Metadata(), config=celaut.Configuration(),
+                    metadata=registry_pb2.Metadata(), config=celaut.Configuration(),
                     resources=resources, check_availability=False)
             self.assertEqual(from_amount(quote.init_maintenance_cost), _tick(IDLE))
             self.assertEqual(from_amount(quote.max_maintenance_cost), _tick(IDLE, guest=_guest(2 * GIB)))
-        self.assertTrue(quote.price_bounded)
-        self.assertAlmostEqual(quote.price_volatility, 0.10, places=6)
-        self.assertEqual(quote.volatility_period_seconds, DAY)
-        self.assertFalse(unbounded.price_bounded)
-        self.assertEqual(unbounded.price_volatility, 0.0)
+        volatility, period = terms.read_price_bound(quote.promises)
+        self.assertAlmostEqual(volatility, 0.10, places=6)
+        self.assertEqual(period, DAY)
+        self.assertIsNone(terms.read_price_bound(unbounded.promises))
 
 
 class TheFundingSumTests(unittest.TestCase):
@@ -186,7 +188,7 @@ class TheFundingSumTests(unittest.TestCase):
     def test_the_cli_shows_the_same_sum(self):
         from src.commands.estimate import price_bound_lines
 
-        quote = celaut.EstimatedCost(cost=to_amount(500), init_maintenance_cost=to_amount(1000),
+        quote = estimated_cost(cost=to_amount(500), init_maintenance_cost=to_amount(1000),
                                      maintenance_seconds_loop=6 * HOUR, price_bounded=True,
                                      price_volatility=0.10, volatility_period_seconds=DAY)
         lines = price_bound_lines(quote, hours=(48,))
@@ -205,7 +207,7 @@ class TheFundingSumTests(unittest.TestCase):
         # one period of its quote, which is what the peer checks at its start.
         from src.gateway.launcher import launch_service
 
-        bounded = celaut.EstimatedCost(init_maintenance_cost=to_amount(1000),
+        bounded = estimated_cost(init_maintenance_cost=to_amount(1000),
                                        maintenance_seconds_loop=10, price_bounded=True,
                                        price_volatility=0.10, volatility_period_seconds=DAY)
         self.assertEqual(launch_service._peer_period_mu(bounded), 1100)
@@ -299,7 +301,7 @@ class TheCeilingByPeriodTests(unittest.TestCase):
                 self.assertLessEqual(spent, default_balance_mu(_guest(), scarcity=IDLE))
 
     def test_one_period_is_the_minimum(self):
-        resources = celaut.Service.Container.Resources(at_init=_guest())
+        resources = registry_pb2.Resources(at_init=_guest())
         with _config():
             init = launch_charge_mu(_guest(), 10, scarcity=IDLE)
             self.assertEqual(minimum_runtime_mu(resources, scarcity=IDLE),
@@ -511,9 +513,11 @@ class TheStrictReadingTests(unittest.TestCase):
         self.assertEqual(MaintenanceQuote.of_row(row).bound, PriceBound(0.0, 0))
 
     def test_of_quote(self):
-        self.assertIsNone(of_quote(celaut.EstimatedCost(price_volatility=5.0)))
-        quote = celaut.EstimatedCost(price_bounded=True, price_volatility=float("inf"),
-                                     volatility_period_seconds=-1)
+        self.assertIsNone(of_quote(estimated_cost(price_volatility=5.0)))
+        # A promise price-bound whose value is not valid (an infinite volatility, a
+        # negative period) reads as the strictest bound.
+        quote = celaut.EstimatedCost()
+        quote.promises.append(terms.make(terms.PRICE_BOUND, b"den=1\nnum=inf\nperiod=-1\n"))
         self.assertEqual(of_quote(quote), PriceBound(0.0, 0))
 
     def test_vcnorm_does_not_raise(self):
@@ -528,7 +532,7 @@ class TheStrictReadingTests(unittest.TestCase):
 class TheSelectionTests(unittest.TestCase):
     @staticmethod
     def _cost(mu, bounded, volatility=0.0):
-        return celaut.EstimatedCost(cost=to_amount(mu), init_maintenance_cost=to_amount(0),
+        return estimated_cost(cost=to_amount(mu), init_maintenance_cost=to_amount(0),
                                     max_maintenance_cost=to_amount(0), maintenance_seconds_loop=3600,
                                     price_bounded=bounded, price_volatility=volatility)
 
@@ -618,14 +622,14 @@ class TheFreeNodeTests(unittest.TestCase):
     def test_the_quote_is_not_zero(self):
         from src.utils.cost_functions import generate_estimated_cost as module
 
-        resources = celaut.Service.Container.Resources(at_init=_guest(), at_most=_guest())
+        resources = registry_pb2.Resources(at_init=_guest(), at_most=_guest())
         with _config(**self.FREE), \
                 patch.object(execution_cost, "system_scarcity", return_value=IDLE), \
                 patch.object(module, "resolve_billable_resources", side_effect=lambda r, *a, **k: r), \
                 patch.object(module, "_service_hash_or_none", return_value=None), \
                 patch.object(module, "MANAGER_ITERATION_TIME", HOUR):
             quote = module.generate_estimated_cost(
-                metadata=celaut.Metadata(), config=celaut.Configuration(initial_mu=to_amount(777)),
+                metadata=registry_pb2.Metadata(), config=celaut.Configuration(initial_mu=to_amount(777)),
                 resources=resources, check_availability=False)
         with _config():
             base = _tick(IDLE)
@@ -643,13 +647,13 @@ class TheFreeNodeTests(unittest.TestCase):
             launch = launch_price_bp(scarcity)
             bound = current_bound()
             balance = default_balance_mu(_guest(), scarcity=scarcity, bound=bound)
-            resources = celaut.Service.Container.Resources(at_init=_guest())
+            resources = registry_pb2.Resources(at_init=_guest())
             minimum = minimum_runtime_mu(resources, scarcity=scarcity, bound=bound)
             from src.utils.cost_functions import start_funding
 
             with patch.object(execution_cost, "is_free", return_value=True), \
                     patch.object(start_funding, "is_free", return_value=True):
-                cost = compute_start_service_cost(celaut.Metadata())
+                cost = compute_start_service_cost(registry_pb2.Metadata())
             self.assertEqual(launch, {CPU: 10000, MEM: 10000, DISK: 10000})
             # 2 (#636): no special case. The cost is 0, and the start is the cost plus the
             # funding sum, as for any start.

@@ -1,6 +1,6 @@
 """The offer that a node signs and keeps until ``valid_until`` (#657).
 
-The node signs its offer (``EstimatedCost``) with a time. A caller that sends it back in
+The node signs its offer (a ``Signed`` ``EstimatedCost``) with a time. A caller that sends it back in
 ``Configuration.offer`` before that time gets the price of the offer, even if the load
 moved, and the caller checks the quote of the start with no room. These tests use the real
 signing path (an identity from a mnemonic) and the real pricing functions.
@@ -13,6 +13,7 @@ from tests.config_bootstrap import load_example_config
 load_example_config()
 
 from protos import celaut_pb2 as celaut  # noqa: E402
+from protos import registry_pb2
 # Imported here, not in a test: the first import of this module loads a configuration, and
 # a configuration loaded while the suite runs changes the identity of the node for the tests
 # that follow (the TLS certificate is cached for the process).
@@ -27,8 +28,8 @@ BUSY = {"cpu": 0.9, "mem": 0.9, "disk": 0.9}
 
 
 def _resources(mem=GIB) -> celaut.Service.Container.Resources:
-    guest = celaut.Sysresources(mem_limit=mem, cpu_period=100000, cpu_quota=100000, disk_space=GIB)
-    resources = celaut.Service.Container.Resources()
+    guest = registry_pb2.Sysresources(mem_limit=mem, cpu_period=100000, cpu_quota=100000, disk_space=GIB)
+    resources = registry_pb2.Resources()
     resources.at_init.CopyFrom(guest)
     resources.at_most.CopyFrom(guest)
     return resources
@@ -41,7 +42,7 @@ def _offer(scarcity, resources=None, **config):
             patch.object(quote_module, "compute_start_service_cost", return_value=0), \
             patch.object(quote_module, "_service_hash_or_none", return_value=None):
         return quote_module.generate_estimated_cost(
-            metadata=celaut.Metadata(), config=celaut.Configuration(),
+            metadata=registry_pb2.Metadata(), config=celaut.Configuration(),
             resources=resources or _resources(), check_availability=False, scarcity=scarcity)
 
 
@@ -51,7 +52,7 @@ def _honored(node, offer, resources=None, now=NOW):
             patch.object(quote_module, "compute_start_service_cost", return_value=0), \
             patch.object(quote_module, "_service_hash_or_none", return_value=None):
         return offer_honor.honored(
-            offer, metadata=celaut.Metadata(), config=celaut.Configuration(),
+            offer, metadata=registry_pb2.Metadata(), config=celaut.Configuration(),
             resources=resources or _resources(), arch=None, service=None, now=now)
 
 
@@ -72,59 +73,75 @@ class TheOfferCarriesItsLoad(unittest.TestCase):
                            int(_offer(IDLE).init_maintenance_cost.n))
 
 
+def _changed(signed, change):
+    """``signed`` with its content changed by ``change`` and its signature kept."""
+    from src.identity import signed as signed_mod
+    content = signed_offer.content(signed)
+    change(content)
+    body = celaut.Signed.Body.FromString(signed.body)
+    body.content = content.SerializeToString()
+    return celaut.Signed(body=body.SerializeToString(), signature=signed.signature)
+
+
 class TheSignature(unittest.TestCase):
     def setUp(self):
         self.node = _Signer()
         self.offer = _offer(BUSY)
 
     def sealed(self, until=NOW + 60):
-        offer = celaut.EstimatedCost()
-        offer.CopyFrom(self.offer)
         with self.node:
-            self.assertTrue(signed_offer.seal(offer, until))
-        return offer
+            signed = signed_offer.seal(self.offer, until)
+        self.assertIsNotNone(signed)
+        return signed
 
     def test_a_sealed_offer_verifies_with_the_key_of_the_node(self):
-        offer = self.sealed()
-        self.assertEqual(offer.valid_until, NOW + 60)
-        self.assertTrue(signed_offer.verify(offer, self.node.peer_id))
-        self.assertEqual(signed_offer.committed_until(offer, self.node.peer_id), NOW + 60)
+        signed = self.sealed()
+        content = signed_offer.verify(signed, self.node.peer_id)
+        self.assertEqual(content.valid_until, NOW + 60)
+        self.assertEqual(signed_offer.committed_until(signed, self.node.peer_id), NOW + 60)
+
+    def test_the_terms_are_policies_of_the_contract(self):
+        from src.utils import terms
+        content = signed_offer.content(self.sealed())
+        self.assertEqual(signed_offer.scarcity_of(content), {"cpu": 900000, "mem": 900000,
+                                                             "disk": 900000})
+        self.assertIsNotNone(terms.find(content.promises, terms.LAUNCH_LOAD))
 
     def test_no_field_can_change_after_the_signature(self):
+        from src.utils import terms
         for field, change in (
                 ("cost", lambda o: o.cost.__setattr__("n", "1")),
                 ("init", lambda o: o.init_maintenance_cost.__setattr__("n", "1")),
                 ("max", lambda o: o.max_maintenance_cost.__setattr__("n", "1")),
                 ("loop", lambda o: setattr(o, "maintenance_seconds_loop", 1)),
-                ("volatility", lambda o: setattr(o, "price_volatility", 0.5)),
-                ("period", lambda o: setattr(o, "volatility_period_seconds", 1)),
-                ("closes_at", lambda o: setattr(o, "closes_at", 1)),
-                ("on_close", lambda o: setattr(o, "on_close", celaut.ON_CLOSE_STOP)),
+                ("bound", lambda o: terms.set_term(o.promises, terms.price_bound(0.5, 1))),
+                ("on_close", lambda o: terms.set_term(o.conditions, terms.on_close("stop"))),
                 ("valid_until", lambda o: setattr(o, "valid_until", NOW + 3600)),
-                ("scarcity", lambda o: o.launch_scarcity[0].__setattr__("value", 0)),
+                ("scarcity", lambda o: terms.set_term(o.promises, terms.launch_load({"cpu": 0}))),
         ):
             with self.subTest(field):
-                offer = self.sealed()
-                change(offer)
-                self.assertFalse(signed_offer.verify(offer, self.node.peer_id))
+                self.assertIsNone(signed_offer.verify(_changed(self.sealed(), change),
+                                                      self.node.peer_id))
 
     def test_another_key_does_not_verify(self):
-        self.assertFalse(signed_offer.verify(self.sealed(), _Signer().peer_id))
+        self.assertIsNone(signed_offer.verify(self.sealed(), _Signer().peer_id))
 
     def test_a_time_with_no_valid_signature_is_no_promise(self):
-        offer = self.sealed()
-        offer.signature = ""
-        self.assertEqual(signed_offer.committed_until(offer, self.node.peer_id), 0)
-        offer = self.sealed()
-        offer.valid_until += 1
-        self.assertEqual(signed_offer.committed_until(offer, self.node.peer_id), 0)
+        signed = self.sealed()
+        signed.signature = b""
+        self.assertEqual(signed_offer.committed_until(signed, self.node.peer_id), 0)
+        later = _changed(self.sealed(), lambda o: setattr(o, "valid_until", o.valid_until + 1))
+        self.assertEqual(signed_offer.committed_until(later, self.node.peer_id), 0)
 
-    def test_a_node_with_no_identity_makes_no_promise(self):
-        offer = celaut.EstimatedCost()
-        offer.CopyFrom(self.offer)
-        with patch.object(signed_offer, "get_node_public_key_hex", return_value=None):
-            self.assertFalse(signed_offer.seal(offer, NOW + 60))
-        self.assertEqual((offer.valid_until, offer.signature, len(offer.launch_scarcity)), (0, "", 0))
+    def test_a_node_with_no_identity_signs_no_offer(self):
+        from src.identity import node_identity
+        with patch.object(node_identity, "get_identity_mnemonic", return_value=None):
+            self.assertIsNone(signed_offer.seal(self.offer, NOW + 60))
+
+    def test_an_offer_with_no_time_keeps_no_load(self):
+        with self.node:
+            content = signed_offer.content(signed_offer.seal(self.offer, 0))
+        self.assertEqual((content.valid_until, signed_offer.scarcity_of(content)), (0, {}))
 
 
 class SigningTheOffer(unittest.TestCase):
@@ -132,13 +149,13 @@ class SigningTheOffer(unittest.TestCase):
         node = _Signer()
         with node, _config(**{"network__OFFER_VALIDITY_SECONDS": 30}):
             signed = offer_honor.sign(_offer(BUSY), now=NOW)
-        self.assertEqual(signed.valid_until, NOW + 30)
-        self.assertTrue(signed_offer.verify(signed, node.peer_id))
+        self.assertEqual(signed_offer.verify(signed, node.peer_id).valid_until, NOW + 30)
 
     def test_zero_makes_no_promise(self):
         with _Signer(), _config(**{"network__OFFER_VALIDITY_SECONDS": 0}):
             signed = offer_honor.sign(_offer(BUSY), now=NOW)
-        self.assertEqual((signed.valid_until, signed.signature, len(signed.launch_scarcity)), (0, "", 0))
+        content = signed_offer.content(signed)
+        self.assertEqual((content.valid_until, signed_offer.scarcity_of(content)), (0, {}))
 
     def test_the_offer_given_is_not_changed(self):
         offer = _offer(BUSY)
@@ -159,7 +176,7 @@ class KeepingThePrice(unittest.TestCase):
     def test_a_valid_offer_prices_the_start_at_its_load_and_bound(self):
         scarcity, bound = _honored(self.node, self.offer)
         self.assertEqual(scarcity, {"cpu": 0.9, "mem": 0.9, "disk": 0.9})
-        self.assertEqual(bound, price_bound.of_quote(self.offer))
+        self.assertEqual(bound, price_bound.of_quote(signed_offer.content(self.offer)))
 
     def test_the_price_of_the_offer_holds_when_the_load_moved(self):
         scarcity, _ = _honored(self.node, self.offer)   # enters `self.node` itself
@@ -170,18 +187,21 @@ class KeepingThePrice(unittest.TestCase):
 
     def test_no_offer_or_one_with_no_time_is_ignored(self):
         self.assertIsNone(_honored(self.node, None))
-        self.assertIsNone(_honored(self.node, _offer(BUSY)))
+        with self.node:
+            no_time = signed_offer.seal(_offer(BUSY), 0)
+        self.assertIsNone(_honored(self.node, no_time))
 
     def test_a_past_offer_is_ignored(self):
-        self.assertIsNone(_honored(self.node, self.offer, now=self.offer.valid_until + 1))
-        self.assertIsNotNone(_honored(self.node, self.offer, now=self.offer.valid_until))
+        until = signed_offer.content(self.offer).valid_until
+        self.assertIsNone(_honored(self.node, self.offer, now=until + 1))
+        self.assertIsNotNone(_honored(self.node, self.offer, now=until))
 
     def test_an_offer_that_this_node_did_not_sign_is_ignored(self):
         self.assertIsNone(_honored(_Signer(), self.offer))
 
     def test_an_offer_that_was_changed_is_ignored(self):
-        self.offer.init_maintenance_cost.n = "1"
-        self.assertIsNone(_honored(self.node, self.offer))
+        changed = _changed(self.offer, lambda o: o.init_maintenance_cost.__setattr__("n", "1"))
+        self.assertIsNone(_honored(self.node, changed))
 
     def test_the_offer_of_a_small_service_does_not_start_a_large_one(self):
         # The signature is valid, and the figures are not those of this service.
@@ -230,7 +250,7 @@ class SendingTheOffer(unittest.TestCase):
 
         config = celaut.Configuration()
         config.initial_mu.n = "1000"
-        config.offer.valid_until = 7   # what a caller put there is never sent
+        config.offer.body = b"7"   # what a caller put there is never sent
         with patch.object(module.time, "time", return_value=now), \
                 patch.object(module, "matching_payment_system"), \
                 patch.object(module, "configuration_for_peer",
@@ -246,7 +266,7 @@ class SendingTheOffer(unittest.TestCase):
                 patch.object(module.statement_check, "unreachable", return_value=False):
             try:
                 module.delegate_execution(
-                    service_id="s", peer=self.peer.peer_id, father_id="f", metadata=celaut.Metadata(),
+                    service_id="s", peer=self.peer.peer_id, father_id="f", metadata=registry_pb2.Metadata(),
                     config=config, recursion_guard_token="t", refund_container=[lambda: None],
                     own_build_mu=1, peer_quote=peer_quote)
             except Exception:
@@ -258,17 +278,19 @@ class SendingTheOffer(unittest.TestCase):
         self.assertEqual(sent.offer.SerializeToString(), self.offer.SerializeToString())
 
     def test_an_offer_with_no_promise_does_not_go(self):
-        sent = self.run_delegation(_offer(BUSY))
+        with self.peer:
+            no_promise = signed_offer.seal(_offer(BUSY), 0)
+        sent = self.run_delegation(no_promise)
         self.assertFalse(sent.HasField("offer"))
 
     def test_an_offer_about_to_end_does_not_go(self):
-        sent = self.run_delegation(self.offer, now=self.offer.valid_until - 1)
+        sent = self.run_delegation(self.offer, now=signed_offer.content(self.offer).valid_until - 1)
         self.assertFalse(sent.HasField("offer"))
 
     def test_an_offer_of_another_node_does_not_go(self):
-        other = celaut.EstimatedCost()
-        other.CopyFrom(self.offer)
-        other.signature = _signature_of(_Signer(), other)
+        with _Signer():
+            other = signed_offer.seal(signed_offer.content(self.offer),
+                                      signed_offer.content(self.offer).valid_until)
         self.assertFalse(self.run_delegation(other).HasField("offer"))
 
 
@@ -276,12 +298,6 @@ def _copy(config):
     copy = celaut.Configuration()
     copy.CopyFrom(config)
     return copy
-
-
-def _signature_of(node, offer):
-    from src.identity.node_identity import offer_payload, sign_peer_payload
-    with node:
-        return sign_peer_payload(offer_payload(node.peer_id, signed_offer.offer_digest(offer)))
 
 
 if __name__ == "__main__":

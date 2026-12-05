@@ -10,6 +10,7 @@ from unittest.mock import MagicMock, patch
 IMPORT_ERROR = None
 try:
     from protos import celaut_pb2 as celaut
+    from protos import registry_pb2
     from src.virtualizers import interface as vm_interface
     from src.virtualizers import registry
 except Exception as import_exc:  # pragma: no cover - environment-dependent
@@ -44,7 +45,7 @@ class ExecuteSelectsTheBackendByArchTests(unittest.TestCase):
                 service_id="svc",
                 service=celaut.Service(),
                 config=None,
-                system_resources=celaut.Service.Container.Resources(),
+                system_resources=registry_pb2.Resources(),
                 father_id="",
             )
 

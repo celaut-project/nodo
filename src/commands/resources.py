@@ -20,6 +20,7 @@ import json
 import sys
 import time
 from typing import List, Optional
+from src.utils import quantities
 
 
 def _cores(entry) -> Optional[float]:
@@ -27,7 +28,7 @@ def _cores(entry) -> Optional[float]:
     (Sysresources.cpu_period). None when no quota is given."""
     from src.utils.cost_functions.resource_availability import _DEFAULT_CPU_PERIOD_US
 
-    at_most = entry.resources
+    at_most = quantities.announcement_of(entry)
     if at_most.cpu_quota:
         return at_most.cpu_quota / (at_most.cpu_period or _DEFAULT_CPU_PERIOD_US)
     return None
@@ -47,7 +48,7 @@ def _print_report(entries) -> None:
         return
     print("What this node announces to its peers (ceilings, not free capacity):")
     for entry in entries:
-        at_most = entry.resources
+        at_most = quantities.announcement_of(entry)
         arch = arch_from_tags(entry.architecture.tags) or ", ".join(entry.architecture.tags)
         cores = _cores(entry)
         print(f"  {arch}")

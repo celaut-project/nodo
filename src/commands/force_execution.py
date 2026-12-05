@@ -84,7 +84,7 @@ def _forced_generator(
         inject_instance_name(config=config, instance_name=instance_name)
         yield config
 
-        yield celaut_pb2.Metadata.HashTag.Hash(
+        yield celaut_pb2.Hash(
                 type=CONFIGURED_HASH_ID,
                 value=bytes.fromhex(_hash)
             )

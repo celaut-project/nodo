@@ -23,6 +23,7 @@ with open('tests/.services', 'r') as file:
             globals()[variable] = value
 
 from protos import celaut_pb2, celaut_pb2
+from protos import registry_pb2
 from bee_rpc.client import Dir
 
 
@@ -43,14 +44,14 @@ def generator(_hash: str, mem_limit: int = 50 * pow(10, 6), initial_mu: Optional
             initial_mu=to_amount(initial_mu) if initial_mu else None
         )
 
-        yield celaut_pb2.Metadata.HashTag.Hash(
+        yield celaut_pb2.Hash(
                 type=bytes.fromhex(SHA3_256),
                 value=bytes.fromhex(_hash)
             )
 
         yield Dir(
             dir=os.path.join(METADATA_REGISTRY, _hash),
-            _type=celaut_pb2.Metadata
+            _type=registry_pb2.Metadata
         )
 
         yield Dir(

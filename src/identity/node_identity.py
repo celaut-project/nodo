@@ -11,16 +11,9 @@ nothing but an Ergo proposition -- an identity read out of it is an identity tha
 stay spendable on Ergo forever, which makes Ergo a dependency of the peer-to-peer
 layer, down to a node with no wallet being unable to serve or dial at all.
 
-What ties an identity to a ledger is an attestation: the wallet that published a
-reputation proof signs this node's ``peer_id``, and the pair rides in that proof's own
-xattrs -- per proof, because a node holds as many as it likes (issue #281) and nothing
-says they share an owner. A reader
-checks two links instead of comparing bytes -- the R7 owner is the attested wallet, and
-that wallet signed this ``peer_id`` -- which is the same fact, verifiable from the
-proof box alone with no round-trip to the node, and it holds for a second ledger
-without privileging the first. It is the shape payment already has
-(``Peer.payment_contracts`` is a menu the payer picks from), applied to reputation and
-identity.
+Nothing ties an identity to a ledger (REASON 6.8). On a ledger, the owner of a
+reputation proof is a key of that ledger, and a reader weighs each proof by what the
+ledger shows. The off-chain proof of a node is signed with its identity key.
 
 There is exactly ONE identity mnemonic per node, ``identity.MNEMONIC``, generated on
 first config load when unset. It never changes underneath the peers that recorded it,
@@ -38,6 +31,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ed25519
 from mnemonic import Mnemonic
 
+from src.utils import uri_facts
 from protos import celaut_pb2
 from src.utils.config import ConfigManager
 from src.utils import keyvalue
@@ -57,18 +51,11 @@ IDENTITY_MNEMONIC_KEY: Final[str] = "identity.MNEMONIC"
 # the same reason the peer digest uses it: one hash family across the identity path.
 _SEED_PERSONALISATION: Final[bytes] = b"celaut-id"
 
-# Domain separation for a ledger attestation, so a wallet signature made to vouch for a
-# peer_id can never be replayed as a signature over something else that wallet signs
-# (an IOU note, a reputation payload) and the other way round.
-_ATTESTATION_PREFIX: Final[str] = "celaut-ledger-attestation:"
-
 # Domain separation for binding a client_id to the peer requesting it
 # (GenerateClient, see gateway.GenerateClient / manager.generate_client_or_pow_required),
 # for the same reason: this node's identity key also signs a Peer announcement
-# (canonical_peer_payload) and, for a ledger wallet, an attestation -- without a
-# distinct prefix a signature made for one could be replayed as another.
-_CLIENT_BINDING_PREFIX: Final[str] = "celaut-client-binding:"
-
+# and other payloads -- without a distinct prefix a signature made for one could be
+# replayed as another.
 # Domain separation for a balance statement (#570): the movements of an account that
 # this node signs for its owner, who can hold it up as evidence of a charge.
 _STATEMENT_PREFIX: Final[str] = "celaut-balance-statement:"
@@ -84,8 +71,6 @@ _OFFER_PREFIX: Final[str] = "celaut-price-offer:"
 
 # Domain separation for an execution receipt (#419, docs/EXECUTION_RECEIPTS.md): what
 # this node signs about one execution it runs, which a client can hold up against it.
-_RECEIPT_PREFIX: Final[str] = "celaut-execution-receipt:"
-
 # Domain separation for an off-chain reputation proof (#652): the opinions of this node
 # about other nodes, which any node can relay and check.
 _REPUTATION_PROOF_PREFIX: Final[str] = "celaut-reputation-proof:"
@@ -160,166 +145,6 @@ def parse_component_formal(formal: bytes) -> Dict[str, str]:
     return pairs
 
 
-class SignatureSchemeComponent(NamedTuple):
-    """One building block of a signature scheme, in celaut's tags/prose/formal shape.
-
-    ``formal`` belongs to the component it describes, not to the scheme around it: it
-    is what :func:`same_component` compares whenever both sides carry one, so a single
-    value shared across every component would make them all interchangeable -- and a
-    peer repeating that one value on however many components would match whatever its
-    tags said.
-
-    It defaults to empty, for a component whose identity its tags carry on their own.
-    A block with a specification document, or the content hash of a verifier service,
-    puts it here and that becomes the part deciding for it -- the Ergo ledger
-    (``reputation_system/envs.py``) is the case with nothing to point at.
-    """
-
-    tags: Tuple[str, ...]
-    prose: str
-    formal: bytes = b""
-
-
-# The cryptography this node's identity signatures are in, announced on
-# ``Peer.signature_scheme`` and demanded of every peer it registers.
-#
-# A scheme is an unordered stack of components (``Peer.SignatureScheme.components``,
-# each a ``tags``/``prose``/``formal`` descriptor exactly like ``Uri.Protocol`` or
-# ``Contract.Ledger``) -- one per building block, rather than a fixed set of named
-# fields, so a future scheme with a different shape (hash-based, threshold, no curve
-# at all) needs no proto migration to be expressed, only a different-length stack.
-#
-# A descriptor, not an id derived from one: celaut never names a tags/prose/formal
-# component by a hash of itself (compare ``ledger_descriptors.ergo_payment_ledger``, whose
-# ``formal`` is the declaration itself), and doing it here would invent a naming rule for signature schemes that
-# nothing else in the protocol follows. The descriptor IS the name, and deciding
-# whether two of them denote the same thing is a comparison -- one a service of the
-# shape ``(scheme_a, scheme_b) -> bool`` can eventually make better than this node
-# does (see :func:`same_signature_scheme`).
-#
-# Order carries no meaning (curve, algorithm, hash, ledger convention only because
-# that is the order a reader meets them in below); each entry is a
-# :class:`SignatureSchemeComponent`, carrying its own ``formal``.
-# Prose is read by whoever receives the announcement, so each block states itself and
-# nothing about this implementation of it: a reader holding only the Peer message --
-# off a gRPC response, or off an Ergo register -- cannot follow a path into some
-# repository, and naming other projects only moves the question along ("and what is
-# that?"). Same reason a ledger's prose (src/utils/ledger_descriptors.py) describes the
-# chain and not nodo's client for it. It says everything a verification has to be written from and stands on its own,
-# because `formal` beside it names the same parameters without describing any of them:
-# the two are one declaration read at two levels of detail, and only `formal` is
-# compared.
-SIGNATURE_SCHEME_COMPONENTS: Final[Tuple[SignatureSchemeComponent, ...]] = (
-    SignatureSchemeComponent(
-        ("ed25519",),
-        "EdDSA over edwards25519, as specified in RFC 8032 (PureEdDSA, no context, no "
-        "pre-hash). Private key: 32 uniformly random bytes. Public key: the 32-byte "
-        "compressed encoding of the corresponding curve point, lowercase hex. "
-        "Signature: the 64 bytes R || S of RFC 8032 section 5.1.6, lowercase hex, "
-        "verified by the procedure in section 5.1.7. Message: the payload bytes, "
-        "signed as given -- the algorithm hashes internally, so nothing pre-hashes "
-        "them here.",
-        component_formal({
-            "algorithm": "eddsa",
-            "curve": "edwards25519",
-            "variant": "pure",
-            "context": "none",
-            "prehash": "none",
-            "message": "as-given",
-            "private_key_bytes": "32",
-            "public_key_bytes": "32",
-            "public_key_encoding": "hex-lowercase",
-            "signature_bytes": "64",
-            "signature_layout": "R||S",
-            "signature_encoding": "hex-lowercase",
-            "spec": "RFC8032",
-            "verification": "RFC8032-5.1.7",
-        }),
-    ),
-)
-
-# Comparing two schemes is a search for a one-to-one pairing between their components
-# (see :func:`same_signature_scheme`), which is factorial in a number a *peer* chooses.
-# The length check there means the only comparison this node actually runs is against
-# its own single-component scheme, so the search is bounded today -- but the function is
-# a general ``(scheme_a, scheme_b) -> bool``, and nothing stops a later caller from
-# handing it two peer schemes. Five leaves room for a scheme with one more building
-# block than ours at 120 pairings; twelve would be 479 million, so past the cap a
-# scheme is refused rather than computed. Configurable because the ceiling is a policy
-# about what this node is willing to spend, not a fact about cryptography.
-MAX_SIGNATURE_SCHEME_COMPONENTS_KEY: Final[str] = (
-    "communication.MAX_SIGNATURE_SCHEME_COMPONENTS"
-)
-DEFAULT_MAX_SIGNATURE_SCHEME_COMPONENTS: Final[int] = 5
-
-
-def _max_signature_scheme_components() -> int:
-    """The configured cap, read per call rather than captured at import.
-
-    Anything unreadable falls back to the default, deliberately catching everything:
-    this is a safety bound consulted from the peer-registration path, and a node with
-    no config file yet (or a malformed one) must fail to *read the cap*, not fail to
-    decide whether it speaks a peer's scheme. A non-positive value falls back too --
-    a cap of zero would refuse every scheme, including this node's own.
-    """
-    try:
-        configured = int(ConfigManager().get(
-            MAX_SIGNATURE_SCHEME_COMPONENTS_KEY, DEFAULT_MAX_SIGNATURE_SCHEME_COMPONENTS
-        ))
-    except Exception:
-        return DEFAULT_MAX_SIGNATURE_SCHEME_COMPONENTS
-    return configured if configured > 0 else DEFAULT_MAX_SIGNATURE_SCHEME_COMPONENTS
-
-
-def node_signature_scheme():
-    """This node's own scheme descriptor, as a fresh ``Peer.SignatureScheme``.
-
-    Built per call rather than kept as a module constant so no caller can mutate the
-    node's own declaration through the object it was handed.
-    """
-    scheme = celaut_pb2.Peer.SignatureScheme()
-    for component in SIGNATURE_SCHEME_COMPONENTS:
-        scheme.components.add(
-            tags=list(component.tags), prose=component.prose, formal=component.formal
-        )
-    return scheme
-
-
-def declare_signature_scheme(peer, *, prose: bool = True) -> None:
-    """Declare on ``peer`` which cryptography its ``public_key``/``signature`` are in.
-
-    Called wherever this node signs an announcement: on the wire it is what lets a
-    reader that speaks something else say so, instead of reporting a peer whose
-    signature simply "does not verify".
-
-    ``prose=False`` leaves out every component's description, which costs nothing
-    over a gRPC response but is a kilobyte of an Ergo register a box pays storage
-    rent on forever -- the whole budget, on its own (see
-    ``tests/reputation_system/test_onchain_peer_object.py``). The tags stay: while
-    ``formal`` is empty they are the whole machine-readable half of each component,
-    and dropping them would leave a descriptor that says nothing.
-    """
-    peer.signature_scheme.CopyFrom(node_signature_scheme())
-    if not prose:
-        for component in peer.signature_scheme.components:
-            component.ClearField("prose")
-
-
-def _component_is_declared(component) -> bool:
-    """Whether a component names what it is at all.
-
-    ``tags`` or ``formal``; either alone is enough, and a component carrying both is
-    better still. Neither is not a building block this node can reason about: ``prose``
-    is human text it has no way to judge, so a component holding only prose -- or
-    nothing -- states nothing a comparison could act on. Something is missing from it,
-    and the conservative answer to "is this the cryptography I speak?" is no.
-
-    It also keeps the relation reflexive: with no tags and no formal, a component would
-    otherwise fail to match a byte-identical copy of itself.
-    """
-    return bool(component.tags) or bool(bytes(component.formal))
-
-
 def same_component(a, b) -> bool:
     """Whether two tags/prose/formal descriptors name the same thing.
 
@@ -380,82 +205,6 @@ def same_declaration(a, b) -> bool:
     """
     formal_a, formal_b = bytes(a.formal), bytes(b.formal)
     return bool(formal_a) and bool(formal_b) and formal_a == formal_b
-
-
-def same_signature_scheme(a, b) -> bool:
-    """Whether two scheme descriptors denote the same cryptography.
-
-    The comparison a node makes on its own, and the one place a
-    ``(scheme_a, scheme_b) -> bool`` equivalence service would be called from instead
-    -- deciding that two differently-worded descriptors mean the same scheme is
-    exactly the judgement such a service exists to make, and until one is asked this
-    node has to answer conservatively.
-
-    A scheme is an unordered stack of components (see ``Peer.SignatureScheme`` in
-    celaut.proto), so this asks for a one-to-one pairing between the two schemes'
-    components, not a positional comparison. Within a pair, matching is
-    :func:`same_component`'s (``formal`` when both sides carry one, a shared tag
-    otherwise); across the whole scheme, the pairing must be total. A peer declaring an
-    extra component, or missing one, is a different scheme even if every paired
-    component matches: a shared tag is enough to identify one *building block*, never
-    to conclude anything about a scheme built from a different number of them, and a
-    stack that names one thing this node's does not is a stack it does not speak.
-
-    Three things are refused before the pairing is searched for, each of them a "no"
-    in its own right rather than an optimization:
-
-    * **Different cardinality.** Nothing to pair; see above.
-    * **More components than the configured cap**
-      (``communication.MAX_SIGNATURE_SCHEME_COMPONENTS``). The search is factorial in
-      a length a peer chooses. Today the only comparison this node runs is against its
-      own single-component scheme, so the cardinality check already bounds it -- the cap
-      is what keeps that true if this ever compares two peers' schemes to each other.
-    * **A component that declares neither tags nor formal** on either side; see
-      :func:`_component_is_declared`.
-    """
-    return same_component_stack(a.components, b.components)
-
-
-def same_component_stack(a_components, b_components) -> bool:
-    """Whether two unordered stacks of tags/prose/formal descriptors denote the same thing.
-
-    The comparison itself, separated from what is being compared: celaut declares every
-    replaceable component this way -- a signature scheme, an address's protocol stack, a
-    ledger, a container architecture -- so the rule for deciding whether two of them
-    match belongs in one place rather than being restated per field. See
-    :func:`same_signature_scheme` for the reasoning behind each clause, and
-    ``src/identity/transport_stack.py`` for the other caller.
-    """
-    a_components, b_components = list(a_components), list(b_components)
-    if len(a_components) != len(b_components):
-        return False
-
-    if len(a_components) > _max_signature_scheme_components():
-        return False
-
-    if not all(_component_is_declared(c) for c in a_components + b_components):
-        return False
-
-    return any(
-        all(same_component(x, y) for x, y in zip(a_components, permutation))
-        for permutation in itertools.permutations(b_components)
-    )
-
-
-def speaks_our_signature_scheme(peer) -> bool:
-    """Whether ``peer``'s announcement is signed with the one scheme this node verifies.
-
-    The node implements no scheme negotiation and no second scheme: this is the whole
-    of its handling of ``Peer.signature_scheme``. It has to be checked *before* the
-    key and the signature are read, because what those two fields mean -- their
-    length, their encoding, the verification procedure -- is exactly what the scheme
-    decides.
-
-    A descriptor with no components is refused: an announcement that does not say
-    which cryptography it is signed in gives a verifier nothing to verify it with, and
-    every node declares its scheme.
-    """
-    return same_signature_scheme(peer.signature_scheme, node_signature_scheme())
 
 
 def normalize_public_key_hex(public_key_hex: str) -> Optional[str]:
@@ -559,7 +308,7 @@ def _canonical_uri(uri) -> str:
     return "~".join([
         uri.ip,
         str(uri.port),
-        str(uri.expiry_unix_timestamp),
+        str(uri_facts.expiry_of(uri)),
         _canonical_protocol(uri.transport),
         protocol_stack,
     ])
@@ -741,17 +490,6 @@ def verify_peer_payload(public_key_hex: str, payload: str, signature_hex: str) -
     return True
 
 
-def attestation_payload(peer_id: str) -> str:
-    """The exact string a ledger wallet signs to vouch for ``peer_id``.
-
-    Prefixed so the signature cannot be lifted into any other context that wallet signs
-    -- a reputation payload, an IOU note -- nor one of those replayed as an attestation.
-    The peer_id alone would be 64 hex characters, which is also the shape of plenty of
-    other things an Ergo key is asked to sign.
-    """
-    return _ATTESTATION_PREFIX + peer_id
-
-
 def statement_payload(peer_id: str, statement_digest: str) -> str:
     """The exact string a node signs to vouch for a balance statement (#570).
 
@@ -760,16 +498,6 @@ def statement_payload(peer_id: str, statement_digest: str) -> str:
     that this signature cannot be read as any other thing that the key signs.
     """
     return f"{_STATEMENT_PREFIX}{peer_id}|{statement_digest}"
-
-
-def receipt_payload(peer_id: str, receipt_digest: str) -> str:
-    """The exact string a node signs to vouch for an execution receipt (#419).
-
-    ``receipt_digest`` is ``execution_receipt.receipt_digest``, which covers every field
-    of the receipt but the salt of its envs and the signature. The same shape as
-    :func:`statement_payload`, with a prefix of its own.
-    """
-    return f"{_RECEIPT_PREFIX}{peer_id}|{receipt_digest}"
 
 
 def chat_entry_payload(peer_id: str, entry_hash: str) -> str:
@@ -800,17 +528,5 @@ def reputation_proof_payload(peer_id: str, proof_digest: str) -> str:
     of its own.
     """
     return f"{_REPUTATION_PROOF_PREFIX}{peer_id}|{proof_digest}"
-
-
-def client_binding_payload(peer_id: str, client_id: str) -> str:
-    """The exact string a peer signs to claim ``client_id`` as its own on ``GenerateClient``.
-
-    Both are bound together so the signature cannot be lifted onto a different
-    client_id this peer did not just request, nor claimed by a different peer for
-    this one. No timestamp: ``client_id`` is single-use by construction
-    (``sc.client_exists`` already refuses to mint the same one twice), so there is
-    nothing here a replay could achieve that requesting it fresh could not.
-    """
-    return f"{_CLIENT_BINDING_PREFIX}{peer_id}|{client_id}"
 
 

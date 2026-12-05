@@ -143,7 +143,9 @@ def resolve(fid: str, root: str = ROOT) -> Optional[str]:
     return None
 
 
-def bibliography(formals: Iterable[bytes], root: str = ROOT) -> List[Tuple[str, str]]:
+def bibliography(
+    formals: Iterable[bytes], root: str = ROOT, *, documents: bool = True, strict: bool = True,
+) -> List[Tuple[str, str]]:
     """The full bibliography that nodo writes for a message whose descriptors have
     ``formals``, so that the message is self-contained (REASON 2.9).
 
@@ -154,7 +156,13 @@ def bibliography(formals: Iterable[bytes], root: str = ROOT) -> List[Tuple[str, 
     so that the same formals give the same bibliography (a reproducible build).
 
     It raises ``KeyError`` with the id, for an id that no file of ``root`` has, or whose
-    type is not an algorithm of ``ALGORITHMS``.
+    type is not an algorithm of ``ALGORITHMS``. With ``strict`` false it leaves that id
+    out: a formal can name a file that is not a descriptor of ``root`` (for example a
+    schema names the ``.proto`` files).
+
+    With ``documents`` false the result has no document (``documents/``): the formal
+    of a document is the bytes of a file, and some are many megabytes. The message then
+    names them only by their ids. The writer selects the entries (REASON 2.9).
     """
     contents = {rel: read(os.path.join(root, rel)).formal for rel in files(root)}
     digests: Dict[str, Dict[str, str]] = {}
@@ -176,13 +184,105 @@ def bibliography(formals: Iterable[bytes], root: str = ROOT) -> List[Tuple[str, 
     todo = list(formals)
     while todo:
         for fid in references(todo.pop()):
-            rel = find(fid)
+            try:
+                rel = find(fid)
+            except KeyError:
+                if strict:
+                    raise
+                continue
+            if not documents and is_document(rel):
+                continue
             if rel not in found:
                 found[rel] = fid
                 if not is_document(rel):
                     todo.append(contents[rel])
     return sorted(((fid, rel) for rel, fid in found.items()), key=lambda e: contents[e[1]])
 
+
+def as_message(d: DescriptorFile):
+    """The file as a ``celaut.Descriptor``."""
+    from protos import celaut_pb2
+    return celaut_pb2.Descriptor(tags=list(d.tags), prose=d.prose, formal=d.formal)
+
+
+def load_message(rel: str, root: str = ROOT):
+    """The descriptor file ``rel`` (relative to ``root``) as a ``celaut.Descriptor``."""
+    return as_message(read(os.path.join(root, rel)))
+
+
+def bibliography_messages(
+    formals: Iterable[bytes], root: str = ROOT, *, documents: bool = True, strict: bool = True,
+):
+    """``bibliography`` as ``celaut.Descriptor`` messages, in the same order."""
+    return [
+        load_message(rel, root)
+        for _fid, rel in bibliography(formals, root, documents=documents, strict=strict)
+    ]
+
+
+
+def descriptor_places(message):
+    """Each ``celaut.Descriptor`` in ``message``, at any depth, as the message object.
+
+    A field named ``bibliography`` is not a place: it holds the entries, not the uses.
+    """
+    for field, value in message.ListFields():
+        if field.message_type is None or field.name == "bibliography":
+            continue
+        if field.message_type.GetOptions().map_entry:
+            if field.message_type.fields_by_name["value"].message_type is None:
+                continue
+            values = list(value.values())
+            kind = field.message_type.fields_by_name["value"].message_type.full_name
+        else:
+            values = list(value) if field.label == field.LABEL_REPEATED else [value]
+            kind = field.message_type.full_name
+        for item in values:
+            if kind == "celaut.Descriptor":
+                yield item
+            else:
+                yield from descriptor_places(item)
+
+
+def keep_formal_of_repeated(message, full: Dict[bytes, object]) -> None:
+    """At each place of a descriptor that repeats in ``message``, keep only its formal
+    (REASON 2.9, #697). The full descriptor goes one time into ``full`` (key: the bytes
+    of its formal), and the writer puts it in the bibliography. A reader finds it there
+    by the id of the formal. A descriptor that is at one place only does not change.
+    """
+    places = list(descriptor_places(message))
+    count: Dict[bytes, int] = {}
+    for d in places:
+        count[bytes(d.formal)] = count.get(bytes(d.formal), 0) + 1
+    for d in places:
+        formal = bytes(d.formal)
+        if count[formal] < 2:
+            continue
+        if (d.tags or d.prose) and formal not in full:
+            copy = type(d)()
+            copy.CopyFrom(d)
+            full[formal] = copy
+        d.ClearField("tags")
+        d.ClearField("prose")
+
+
+def message_bibliography(messages, full: Optional[Dict[bytes, object]] = None,
+                         root: str = ROOT, *, documents: bool = True):
+    """The bibliography that nodo writes for ``messages`` (for example a Service and its
+    filesystem): each descriptor of the contract that their formals name, at any depth,
+    and each descriptor of ``full`` (see ``keep_formal_of_repeated``) with what its
+    formal names. One entry for each formal, in the order of the bytes of the formals.
+    The bibliography of a service holds the documents too (REASON 2.10 and 7.5): it is
+    the full closure. With ``documents`` false it has no document. An id that is not a
+    file of the contract is left out.
+    """
+    formals = [bytes(d.formal) for m in messages for d in descriptor_places(m)]
+    formals += list((full or {}).keys())
+    entries = {bytes(d.formal): d for d in bibliography_messages(
+        formals, root, documents=documents, strict=False)}
+    for formal, d in (full or {}).items():
+        entries.setdefault(formal, d)
+    return [entries[f] for f in sorted(entries)]
 
 def formal_value(formal: bytes, key: str) -> str:
     """The value of the line ``key=value`` of a formal of ``key=value`` lines.

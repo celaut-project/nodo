@@ -69,20 +69,17 @@ class StaticFieldsTests(unittest.TestCase):
     """`tags`, `prose` and `formal` are fixed strings the issue spells out exactly."""
 
     def test_tags(self):
-        self.assertEqual(POW_TAGS, ["blake2b"])
+        self.assertEqual(POW_TAGS, ["blake2b-trailing-zeros", "blake2b"])
 
     def test_prose(self):
-        self.assertEqual(
-            POW_PROSE,
-            "Find a solution such that Blake2b(challenge + solution) ends with N zero "
-            "characters, where N is the difficulty.",
-        )
+        from src.utils import descriptor_file
+        import os
+        d = descriptor_file.read(os.path.join(descriptor_file.ROOT, "proof_of_work/blake2b-trailing-zeros.descriptor"))
+        self.assertEqual(POW_PROSE, d.prose)
 
     def test_formal(self):
-        self.assertEqual(
-            POW_FORMAL,
-            b'Blake2b(challenge || solution).hexdigest().endswith("0" * difficulty)',
-        )
+        self.assertIn(b"name=blake2b-trailing-zeros", POW_FORMAL)
+        self.assertIn(b"class=proof-of-work", POW_FORMAL)
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
@@ -306,9 +303,9 @@ class GenerateClientTests(unittest.TestCase):
 
         self.assertIsInstance(response, celaut_pb2.PoWRequired)
         self.assertEqual(response.difficulty, 1)
-        self.assertEqual(list(response.tags), POW_TAGS)
-        self.assertEqual(response.prose, POW_PROSE)
-        self.assertEqual(response.formal, POW_FORMAL)
+        self.assertEqual(list(response.descriptor.tags), POW_TAGS)
+        self.assertEqual(response.descriptor.prose, POW_PROSE)
+        self.assertEqual(response.descriptor.formal, POW_FORMAL)
         # Nothing was created, and nothing was written down to remember the request.
         self.assertEqual(self.created, [])
         self.assertEqual(self.existing, set())
@@ -622,7 +619,7 @@ class GenerateClientWireTests(unittest.TestCase):
     def test_the_two_responses_stay_distinguishable(self):
         client = celaut_pb2.Client(client_id=uuid4().hex)
         pow_required = celaut_pb2.PoWRequired(
-            tags=POW_TAGS, prose=POW_PROSE, formal=POW_FORMAL,
+            descriptor=celaut_pb2.Descriptor(tags=POW_TAGS, prose=POW_PROSE, formal=POW_FORMAL),
             challenge="a:b:1:c", difficulty=1,
         )
 

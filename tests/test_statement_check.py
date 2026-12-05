@@ -213,7 +213,7 @@ class ChainTests(unittest.TestCase):
     def test_a_movement_that_does_not_hang_from_the_one_before_is_a_fault(self):
         book = chained((100, "start"), (-30, "build"))
         statement = book.statement(from_seq=1)
-        statement.movements[1].prev_hash = "0" * 64
+        statement.movements[1].prev_hash.CopyFrom(ledger.to_hash("0" * 64))
 
         chain = check.verify_chain(statement, check.NO_MARK, now=statement.ts, from_seq=1)
 
@@ -222,7 +222,8 @@ class ChainTests(unittest.TestCase):
     def test_the_first_movement_hangs_from_the_genesis_of_its_account(self):
         book = chained((100, "start"))
         statement = book.statement(from_seq=1)
-        statement.movements[0].prev_hash = ledger.genesis_hash("another-account")
+        statement.movements[0].prev_hash.CopyFrom(
+            ledger.to_hash(ledger.genesis_hash("another-account")))
 
         chain = check.verify_chain(statement, check.NO_MARK, now=statement.ts, from_seq=1)
 
@@ -231,7 +232,7 @@ class ChainTests(unittest.TestCase):
     def test_a_head_that_is_not_the_last_movement_is_a_fault(self):
         book = chained((100, "start"), (-30, "build"))
         statement = book.statement(from_seq=1)
-        statement.head_hash = "f" * 64
+        statement.head_hash.CopyFrom(ledger.to_hash("f" * 64))
 
         chain = check.verify_chain(statement, check.NO_MARK, now=statement.ts, from_seq=1)
 

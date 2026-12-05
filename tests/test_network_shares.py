@@ -4,6 +4,7 @@ Two instances with no common parent share a directory when both declare the same
 network and the same share. The network replaces the parent instance in the id,
 the share has no owner, and a member runs on the node that already holds it.
 """
+from tests import network_fixtures
 import importlib.util
 import tempfile
 import unittest
@@ -15,6 +16,7 @@ from unittest.mock import patch
 IMPORT_ERROR = None
 try:
     from protos import celaut_pb2 as celaut
+    from protos import registry_pb2
     from src.utils import keyvalue
     from tests.share_policies import add_share
     from src.utils import shared_filesystems as sf
@@ -45,10 +47,8 @@ def _service(branches, networks=()):
         fs.branch.append(b)
     s.container.filesystem = fs.SerializeToString()
     for tags, formal in networks:
-        n = s.network.add()
-        n.tags.extend(tags)
-        if formal:
-            n.formal = formal
+        for tag in tags:
+            s.network.append(network_fixtures.network(tag, formal=formal or b""))
     return s
 
 
@@ -402,7 +402,7 @@ class LaunchPlacementTests(unittest.TestCase):
             balancer.return_value = iter([(peer, cost) for peer in candidates])
             try:
                 result = launch.launch_service(
-                    service=service, metadata=celaut.Metadata(),
+                    service=service, metadata=registry_pb2.Metadata(),
                     configuration=celaut.Configuration(), father_id="client-1",
                     father_ip="10.0.0.1", service_id="svc",
                 )

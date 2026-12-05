@@ -1,4 +1,6 @@
+from __future__ import annotations
 from protos import celaut_pb2
+from protos import registry_pb2
 from src.manager.resources import IOBigData, could_ve_this_extra_memory
 from src.database.sql_connection import SQLConnection
 from src.utils import host_limits
@@ -15,7 +17,7 @@ def _growth(new, current):
     return delta if delta > 0 else None
 
 
-def modify_sysreq(id: str, sys_req: celaut_pb2.Sysresources) -> bool:
+def modify_sysreq(id: str, sys_req: registry_pb2.Sysresources) -> bool:
     sc = SQLConnection()
 
     if not sc.internal_instance_exists(id=id):

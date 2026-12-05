@@ -19,11 +19,13 @@ KEY = bytes(range(32))
 ONION_KEY = bytes(range(100, 132))
 
 
-def _peer(*addresses):
-    peer = celaut_pb2.Peer(public_key=KEY.hex())
+def _peer(*addresses, signer=KEY):
+    """A Signed Peer with these addresses. Not signed: an invitation does not verify."""
+    peer = celaut_pb2.Peer()
     for ip, port in addresses:
         peer.uri.add(ip=ip, port=port)
-    return peer
+    body = celaut_pb2.Signed.Body(signer=signer, content=peer.SerializeToString())
+    return celaut_pb2.Signed(body=body.SerializeToString())
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")

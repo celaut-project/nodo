@@ -21,6 +21,7 @@ try:
     import grpc
 
     from protos import celaut_pb2
+    from protos import registry_pb2
     from src.database import ledger
     from src.database.migrate import create_tables
     from src.database.sql_connection import SQLConnection
@@ -423,7 +424,7 @@ class RefusedStartTests(_Node):
             with self.assertRaises(Exception):
                 delegate_mod.delegate_execution(
                     service_id="s", peer=PEER, father_id=FATHER,
-                    metadata=celaut_pb2.Metadata(), config=config,
+                    metadata=registry_pb2.Metadata(), config=config,
                     recursion_guard_token="guard", refund_container=[lambda: True])
 
     def test_a_start_that_the_peer_charges_after_it_refused_is_a_fault(self):
@@ -513,7 +514,7 @@ class TopUpReservationTests(_Node):
         self.assertEqual(self.score_count, 0, self.reasons())
 
     def test_a_top_up_that_the_peer_refused_takes_nothing(self):
-        self.modify(300, lambda **call: celaut_pb2.ModifyDepositOutput(success=False))
+        self.modify(300, lambda **call: celaut_pb2.Ack(accepted=False))
         self.peer.add(-300, ledger.TOP_UP, ledger.instance_ref(TOKEN))
 
         self.check()
@@ -526,7 +527,7 @@ class TopUpReservationTests(_Node):
         def answer(**call):
             calls.append(call)
             self.peer.add(-300, ledger.TOP_UP, ledger.instance_ref(TOKEN))
-            return celaut_pb2.ModifyDepositOutput(success=True)
+            return celaut_pb2.Ack(accepted=True)
 
         ok, _ = self.modify(300, answer)
 

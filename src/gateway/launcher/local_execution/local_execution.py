@@ -1,8 +1,10 @@
+from __future__ import annotations
 import json
 import traceback
 from typing import Optional, Callable, List, Dict, Sequence
 
 from protos import celaut_pb2 as celaut, celaut_pb2
+from protos import registry_pb2
 from src.database import ledger
 from src.database.sql_connection import SQLConnection
 from src.virtualizers.architecture import get_arch_tag
@@ -97,10 +99,10 @@ def _refund(refund_container: List[Callable]) -> None:
 
 def local_execution(
         config: Optional[celaut_pb2.Configuration],
-        resources: celaut_pb2.Service.Container.Resources,
+        resources: registry_pb2.Resources,
         father_id: Optional[str],
         father_ip: Optional[str],
-        metadata: celaut.Metadata,
+        metadata: registry_pb2.Metadata,
         service: celaut.Service,
         service_id: Optional[str],
         refund_container: List[Callable]
@@ -196,7 +198,7 @@ def local_execution(
     # The initial end of the declared range. The virtualizer is handed the whole
     # `resources` (both ends): which of them it has to reserve at boot is the
     # backend's business, not the launcher's -- see `virtualizers.interface.execute`.
-    initial_system_resources: celaut.Sysresources = resources.at_init
+    initial_system_resources: registry_pb2.Sysresources = resources.at_init
 
     try:
         service_id = build(
@@ -391,21 +393,21 @@ def local_execution(
     # answer gives.
     start_receipts: dict = {}
 
-    def _reserved_and_most(resolved_resources: celaut_pb2.Sysresources, disk_space: int):
+    def _reserved_and_most(resolved_resources: registry_pb2.Sysresources, disk_space: int):
         """``(reserved, most)``: what the node reserved, and the most that the instance may
         grow to (its ``at_most``), never below what the node reserved: the floors can raise
         the start above what the manifest declares as its most."""
-        reserved = celaut_pb2.Sysresources()
+        reserved = registry_pb2.Sysresources()
         reserved.CopyFrom(resolved_resources)
         reserved.disk_space = int(disk_space)
         declared = resolve_billable_resources(resources.at_most, service_id, service=service) \
             if resources.HasField("at_most") else reserved
-        most = celaut_pb2.Sysresources(**{
+        most = registry_pb2.Sysresources(**{
             key: max(int(getattr(reserved, key)), int(getattr(declared, key)))
             for key in start_quote.SHAPE_KEYS})
         return reserved, most
 
-    def _local_quote(resolved_resources: celaut_pb2.Sysresources, disk_space: int,
+    def _local_quote(resolved_resources: registry_pb2.Sysresources, disk_space: int,
                      on_close: str, closes_at: int) -> dict:
         """``detail.quote`` of the ``start`` movement: the terms that the ticks of this
         instance charge, and the start shape that the node reserved (#652). Empty when it
@@ -422,16 +424,18 @@ def local_execution(
     def _register_instance(
             vmachine_id: str,
             vmachine_ip: str,
-            resolved_resources: celaut_pb2.Sysresources,
+            resolved_resources: registry_pb2.Sysresources,
             kernel_hash: str = "",
             device_chips: Sequence[str] = (),
     ) -> None:
         nonlocal registered_id
         # The receipt names what the node reserved: the resolved resources, the guest
         # kernel and the chips attached at the start (#419).
+        # The facts of the guest kernel and of the device models are not written yet
+        # (contract/PENDING.md): no virtualizer gives them in the form of their formals.
         start_receipts[vmachine_id] = _start_receipt(
             token=vmachine_id, service_id=service_id, config=config, initial_mu=initial_mu,
-            resources=resolved_resources, kernel=kernel_hash, devices=device_chips,
+            resources=resolved_resources,
         )
         # Disk follows the resolved figure: the manifest has to declare it, but what
         # gets persisted is the size of the image the virtualizer actually handed the
@@ -491,7 +495,7 @@ def local_execution(
         )
         registered_id = vmachine_id
 
-    def _max_disk(resolved_resources: celaut_pb2.Sysresources, disk_space: int) -> Optional[int]:
+    def _max_disk(resolved_resources: registry_pb2.Sysresources, disk_space: int) -> Optional[int]:
         try:
             return int(_reserved_and_most(resolved_resources, disk_space)[1].disk_space) or None
         except Exception as e:
@@ -577,7 +581,7 @@ def local_execution(
             external = assigment_ports.get(internal)
             if _ip is not None and external is not None:
                 uri_slot.uri.append(
-                    celaut.Instance.Uri(
+                    celaut.Uri(
                         ip=_ip,
                         port=external
                     )
@@ -624,10 +628,19 @@ def local_execution(
         token=vmachine_id,
         instance=instance
     )
-    receipt = start_receipts.get(vmachine_id)
-    if receipt is not None:
-        service_instance.receipt.CopyFrom(receipt)
+    attach_receipt(service_instance, start_receipts.get(vmachine_id))
     return service_instance
+
+
+def attach_receipt(service_instance: celaut_pb2.ServiceInstance, start) -> None:
+    """Put the signed start receipt and the salt of its ``envs_digest`` in the answer
+    (``ServiceInstance.receipt`` and ``envs_salt``), or clear both with no receipt."""
+    if start is None:
+        service_instance.ClearField("receipt")
+        service_instance.envs_salt = b""
+        return
+    service_instance.receipt.CopyFrom(start.signed)
+    service_instance.envs_salt = bytes(start.salt)
 
 
 def execution_cause(token: str, receipt=None) -> Optional[dict]:
@@ -641,17 +654,17 @@ def execution_cause(token: str, receipt=None) -> Optional[dict]:
         return None
     cause = {"execution_name": name}
     if receipt is not None:
-        cause["receipt_digest"] = execution_receipt.receipt_digest(receipt)
+        signed = getattr(receipt, "signed", receipt)
+        cause["receipt_digest"] = execution_receipt.receipt_digest(signed)
     return cause
 
 
 def _start_receipt(token: str, service_id: Optional[str],
                    config: celaut_pb2.Configuration,
                    initial_mu: int,
-                   resources: Optional[celaut_pb2.Sysresources] = None,
-                   kernel: str = "",
-                   devices: Sequence[str] = ()) -> Optional[celaut_pb2.ExecutionReceipt]:
-    """The signed start receipt (#419), or None.
+                   resources: Optional[registry_pb2.Sysresources] = None,
+                   facts: Sequence[celaut_pb2.Policy] = ()):
+    """The signed start receipt (#419) and its salt (``execution_receipt.Start``), or None.
 
     ``config`` is the Configuration the service got, after ``extract_instance_name``
     took out the reserved instance-name key. The digest covers the raw bytes of every
@@ -659,9 +672,8 @@ def _start_receipt(token: str, service_id: Optional[str],
 
     ``delegate_execution`` uses it too, with the alias as the token: the client does
     not know about the delegation, so this node signs as the executor. It gives no
-    ``resources``, ``kernel`` or ``devices``: the peer reserved them, and this node does
-    not attest what it did not do.
-
+    ``resources`` and no ``facts``: the peer reserved them, and this node does not
+    attest what it did not do (``StartReceipt.reserved``).
 
     A ``service_id`` that is empty or not hex gives no receipt and a warning: a signed
     receipt with no service in it fails every check. A receipt that cannot be built
@@ -681,12 +693,12 @@ def _start_receipt(token: str, service_id: Optional[str],
     try:
         return execution_receipt.start_receipt(
             token=token,
-            service_id=celaut_pb2.Metadata.HashTag.Hash(
+            service_id=celaut_pb2.Hash(
                 type=get_configured_hash_id(), value=service_id_bytes,
             ),
             envs=keyvalue.to_dict(config.environment_variables),
             initial_mu=initial_mu,
-            resources=resources, kernel=kernel, devices=devices,
+            resources=resources, facts=facts,
         )
     except Exception as e:
         log.LOGGER(f"WARNING: no start receipt for {token}: {e}")

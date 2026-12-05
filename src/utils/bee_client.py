@@ -25,6 +25,7 @@ hashing helpers). That is a different concern -- reading and writing packed serv
 blobs on disk -- from framing a gRPC call, and the files that do it keep importing
 ``bee_rpc`` directly.
 """
+from __future__ import annotations
 import concurrent.futures
 import itertools
 from typing import Any, Optional, Union
@@ -33,7 +34,8 @@ from bee_rpc import client as bee
 from bee_rpc import buffer_pb2
 from bee_rpc.control import StreamControl
 
-from protos import celaut_pb2, celaut_pb2_grpc
+from protos import celaut_pb2
+from protos import chat_pb2, celaut_pb2_grpc
 from protos.gateway_bee import (
     GetService_output_message_mode,
     rpc_input,
@@ -240,9 +242,9 @@ class BeeClient:
 
     @staticmethod
     def push_reputation_proof(
-            channel, proof: celaut_pb2.ReputationProof, client_id: str = "",
+            channel, proof: celaut_pb2.Signed, client_id: str = "",
             timeout: Optional[float] = None,
-    ) -> Optional[celaut_pb2.ReputationProofAck]:
+    ) -> Optional[celaut_pb2.Ack]:
         """Give a peer one signed off-chain reputation proof (#652). Its answer says if it
         took the proof and, if not, why."""
         input_messages = [proof, celaut_pb2.Client(client_id=client_id)] if client_id else proof
@@ -267,9 +269,9 @@ class BeeClient:
 
     @staticmethod
     def introduce_peer(
-            channel, peer: celaut_pb2.Peer, client_id: str = "",
+            channel, peer: celaut_pb2.Signed, client_id: str = "",
             timeout: Optional[float] = None,
-    ) -> Optional[celaut_pb2.RecursionGuard]:
+    ) -> Optional[celaut_pb2.Ack]:
         input_messages = [peer, celaut_pb2.Client(client_id=client_id)] if client_id else peer
         return BeeClient.call_one(
             method=celaut_pb2_grpc.GatewayStub(channel).IntroducePeer,
@@ -285,16 +287,15 @@ class BeeClient:
             client_id: str = "",
             challenge: str = "",
             pow_solution: str = "",
-            peer_id: str = "",
-            signature: str = "",
+            binding: Optional[celaut_pb2.Signed] = None,
             timeout: Optional[float] = None,
     ) -> Optional[Union[celaut_pb2.Client, celaut_pb2.PoWRequired]]:
         """``client_id`` is the caller's proposed UUID4 (or "" for "mint me one");
         ``challenge``/``pow_solution`` are only set on the retry that answers a
-        ``PoWRequired`` (issue #361); ``peer_id``/``signature`` optionally prove the
-        caller is also a known peer, over that same ``client_id``, so this node can
-        bind the two the moment it creates it (or, once known, via
-        ``associate_client``). ``timeout`` (seconds) bounds the wait for the answer;
+        ``PoWRequired`` (issue #361); ``binding``, a ``Signed`` ``Client`` of the caller
+        over that same ``client_id``, optionally proves that the caller is also a known
+        peer, so this node can bind the two the moment it creates it (or, once known,
+        via ``associate_client``). ``timeout`` (seconds) bounds the wait for the answer;
         None waits as long as the peer does.
         """
         message = celaut_pb2.Client(client_id=client_id)
@@ -302,13 +303,9 @@ class BeeClient:
             message.challenge = challenge
         if pow_solution:
             message.pow_solution = pow_solution
-        if peer_id:
-            message.peer_id = peer_id
-        if signature:
-            message.signature = signature
         return BeeClient.call_one(
             method=celaut_pb2_grpc.GatewayStub(channel).GenerateClient,
-            input=message,
+            input=[message, binding] if binding is not None else message,
             indices_parser=rpc_output("GenerateClient"),
             indices_serializer=rpc_input("GenerateClient"),
             timeout=timeout,
@@ -316,16 +313,13 @@ class BeeClient:
 
     @staticmethod
     def associate_client(
-            channel, client_id: str, peer_id: str = "", signature: str = ""
-    ) -> Optional[celaut_pb2.AssociateClientOutput]:
-        message = celaut_pb2.Client(client_id=client_id)
-        if peer_id:
-            message.peer_id = peer_id
-        if signature:
-            message.signature = signature
+            channel, client_id: str, binding: celaut_pb2.Signed,
+    ) -> Optional[celaut_pb2.Ack]:
+        """Ask the node to bind ``client_id`` to this caller: ``binding`` is the
+        ``Signed`` ``Client`` of the caller over ``client_id``. The answer is an Ack."""
         return BeeClient.call_one(
             method=celaut_pb2_grpc.GatewayStub(channel).AssociateClient,
-            input=message,
+            input=[binding, celaut_pb2.Client(client_id=client_id)],
             indices_parser=rpc_output("AssociateClient"),
             indices_serializer=rpc_input("AssociateClient"),
         )
@@ -345,13 +339,11 @@ class BeeClient:
         )
 
     @staticmethod
-    def chat(channel, message: celaut_pb2.ChatMessage) -> Optional[celaut_pb2.ChatAck]:
-        return BeeClient.call_one(
-            method=celaut_pb2_grpc.GatewayStub(channel).Chat,
-            input=message,
-            indices_serializer=rpc_input("Chat"),
-            indices_parser=rpc_output("Chat"),
-        )
+    def chat(channel, message: chat_pb2.ChatMessage,
+             timeout: Optional[float] = None) -> Optional[chat_pb2.ChatAck]:
+        """``celaut.chat.Chat/Send``: a typed call, with no bee-rpc."""
+        from protos import chat_pb2_grpc
+        return chat_pb2_grpc.ChatStub(channel).Send(message, timeout=timeout)
 
     @staticmethod
     def locate_share(
@@ -371,7 +363,7 @@ class BeeClient:
         )
 
     @staticmethod
-    def get_metrics(channel, token: str, timeout: Optional[float] = None) -> celaut_pb2.Metrics:
+    def get_metrics(channel, token: str, timeout: Optional[float] = None) -> celaut_pb2.InstanceState:
         return BeeClient.call_one(
             method=celaut_pb2_grpc.GatewayStub(channel).GetMetrics,
             input=celaut_pb2.TokenMessage(token=token),
@@ -381,8 +373,8 @@ class BeeClient:
         )
 
     @staticmethod
-    def get_client_metrics(channel, client_id: str, timeout: Optional[float] = None) -> celaut_pb2.Metrics:
-        """``Client -> Metrics``: the balance of the client on the node at ``channel``."""
+    def get_client_metrics(channel, client_id: str, timeout: Optional[float] = None) -> celaut_pb2.Amount:
+        """``Client -> Amount``: the balance of the client on the node at ``channel``."""
         return BeeClient.call_one(
             method=celaut_pb2_grpc.GatewayStub(channel).GetClientMetrics,
             input=celaut_pb2.Client(client_id=client_id),
@@ -393,35 +385,39 @@ class BeeClient:
 
     @staticmethod
     def get_chat_thread(channel, client_id: str, after_sequence: int = 0,
-                        timeout: Optional[float] = None) -> celaut_pb2.ChatThread:
-        """``Client & ChatThreadRequest -> ChatThread``: the support thread of the client."""
-        return BeeClient.call_one(
-            method=celaut_pb2_grpc.GatewayStub(channel).GetChatThread,
-            input=[celaut_pb2.ChatThreadRequest(after_sequence=after_sequence),
-                   celaut_pb2.Client(client_id=client_id)],
-            indices_serializer=rpc_input("GetChatThread"),
-            indices_parser=rpc_output("GetChatThread"),
-            timeout=timeout,
-        )
+                        timeout: Optional[float] = None) -> chat_pb2.ChatThread:
+        """``celaut.chat.Chat/GetThread``: the support thread of the client, with a typed
+        ``ChatThreadRequest`` that holds the ``Client``."""
+        from protos import chat_pb2_grpc
+        return chat_pb2_grpc.ChatStub(channel).GetThread(
+            chat_pb2.ChatThreadRequest(after_sequence=after_sequence,
+                                       client=celaut_pb2.Client(client_id=client_id)),
+            timeout=timeout)
 
     @staticmethod
     def get_balance_statement(channel, client_id: str, token: str = "",
                               from_seq: int = 0, to_seq: int = 0,
                               timeout: Optional[float] = None,
-                              instance_ref: str = "",
+                              instance_ref="",
                               remaining_hops: Optional[int] = None
-                              ) -> Optional[celaut_pb2.BalanceStatement]:
-        """``Client & BalanceStatementRequest -> BalanceStatement`` (#570). ``token``
+                              ) -> Optional[celaut_pb2.Signed]:
+        """``Client & BalanceStatementRequest -> Signed BalanceStatement`` (#570). ``token``
         names a child of the client; empty reads the account of the client. The range
         is by seq: ``from_seq`` 0 asks only for the head, ``to_seq`` 0 for up to it.
         ``instance_ref`` asks for a descendant of that account instead (#631), with the
         hop budget ``remaining_hops`` (None: the budget of the receiver)."""
         request = celaut_pb2.BalanceStatementRequest(
             token=token, from_seq=int(from_seq), to_seq=int(to_seq),
-            instance_ref=instance_ref,
         )
+        if instance_ref:
+            # A Hash, or the lowercase hexadecimal of an instance_ref (blake2b-256).
+            if isinstance(instance_ref, str):
+                from src.database import ledger
+                instance_ref = ledger.to_hash(instance_ref)
+            request.instance_ref.CopyFrom(instance_ref)
         if remaining_hops is not None:
-            request.remaining_hops = int(remaining_hops)
+            from src.utils import policies
+            request.policies.append(policies.hops_policy(remaining_hops))
         return BeeClient.call_one(
             method=celaut_pb2_grpc.GatewayStub(channel).GetBalanceStatement,
             input=[
@@ -457,16 +453,17 @@ class BeeClient:
     @staticmethod
     def get_resource_availability(
             channel,
-            request: Union[celaut_pb2.ResourceAvailabilityRequest, celaut_pb2.ArchitectureResources],
+            request: Union[celaut_pb2.Service.Container, celaut_pb2.ArchitectureResources],
             timeout: Optional[float] = None,
             client_id: str = "",
     ) -> Optional[celaut_pb2.ResourceAvailability]:
-        """``Client & ArchitectureResources -> ResourceAvailability``: could the peer run
-        one instance of this shape, of this architecture (#459)?"""
-        # The wire message is a ResourceAvailabilityRequest (#536). A bare
-        # ArchitectureResources is the `main` of one, with no devices.
+        """``Service.Container & Client -> ResourceAvailability``: could the peer run
+        one instance of this container, of this architecture (#459)?"""
+        # The wire message is a Service.Container. A question written as an
+        # ArchitectureResources is sent as the container of that shape.
         if isinstance(request, celaut_pb2.ArchitectureResources):
-            request = celaut_pb2.ResourceAvailabilityRequest(main=request)
+            from src.utils.cost_functions.architecture_resources import container_of_question
+            request = container_of_question(request)
         input_messages = [request, celaut_pb2.Client(client_id=client_id)] if client_id else request
         return BeeClient.call_one(
             method=celaut_pb2_grpc.GatewayStub(channel).GetResourceAvailability,
@@ -479,8 +476,11 @@ class BeeClient:
     @staticmethod
     def get_service_estimated_cost(
             channel, message_iterator, timeout: Optional[float] = None
-    ) -> Optional[celaut_pb2.EstimatedCost]:
-        """``message_iterator`` is a ``rpc_input("GetServiceEstimatedCost")``-shaped envelope
+    ) -> Optional[celaut_pb2.Signed]:
+        """The offer of the peer: a ``Signed`` ``EstimatedCost``
+        (``signed_offer.verify`` opens it).
+
+        ``message_iterator`` is a ``rpc_input("GetServiceEstimatedCost")``-shaped envelope
         (``src.utils.utils.service_extended``'s output) -- the same one used to
         quote and to actually launch, so a quote and the launch it precedes are
         always priced off the same declaration.
@@ -528,8 +528,8 @@ class BeeClient:
     def modify_deposit(
             channel, difference: celaut_pb2.Amount, service_token: str,
             timeout: Optional[float] = None, client_id: str = "",
-    ) -> Optional[celaut_pb2.ModifyDepositOutput]:
-        """``ModifyDepositInput & Client -> ModifyDepositOutput``. ``client_id`` as in
+    ) -> Optional[celaut_pb2.Ack]:
+        """``ModifyDepositInput & Client -> Ack``. ``client_id`` as in
         ``stop_service``: both signs of ``difference`` need it when the father is a client."""
         return BeeClient.call_one(
             method=celaut_pb2_grpc.GatewayStub(channel).ModifyDeposit,
@@ -545,7 +545,7 @@ class BeeClient:
     @staticmethod
     def get_service(
             channel,
-            hash_message: celaut_pb2.Metadata.HashTag.Hash,
+            hash_message: celaut_pb2.Hash,
             client_id: str = "",
             timeout: Optional[float] = None,
             tap=None,

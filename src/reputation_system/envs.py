@@ -1,3 +1,4 @@
+from __future__ import annotations
 import os
 import re
 
@@ -36,13 +37,10 @@ REPUTATION_PROOF_ERGO_TREE = _read_ergo_tree()
 REPUTATION_PROOF_ADDRESS = p2s_address(REPUTATION_PROOF_ERGO_TREE)
 
 
-def ergo_ledger() -> celaut_pb2.Contract.Ledger:
-    """The Ergo ledger a reputation proof is declared on.
-
-    The Ergo network, declared exactly as a payment contract on Ergo declares it, plus
-    the rules of a proof -- its register layout and how its owner attests a peer
-    (``src/utils/ledger_descriptors.py``). A proof repeats the network so it can be
-    read on its own, wherever it travels.
+def ergo_ledger() -> celaut_pb2.Descriptor:
+    """The Ergo ledger a reputation proof is on: the file of the network
+    (``src/utils/ledger_descriptors.py``). The layout of a proof is the protocol
+    ``contracts/reputation/ergo-reputation-proof``.
     """
     from src.utils import ledger_descriptors
     return ledger_descriptors.ergo_reputation_ledger()

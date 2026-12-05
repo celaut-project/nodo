@@ -13,6 +13,7 @@ import unittest
 
 IMPORT_ERROR = None
 try:
+    from src.utils import uri_facts
     from protos import celaut_pb2
     from src.database import migrate
     from src.database.sql_connection import SQLConnection
@@ -44,7 +45,7 @@ class PeerUriRefreshTests(unittest.TestCase):
         SQLConnection._connection = self._orig
 
     def _uri(self, port=8080, ip="10.0.0.1", expiry=0, transport="tcp"):
-        uri = celaut_pb2.Peer.Uri(ip=ip, port=port, expiry_unix_timestamp=expiry)
+        uri = celaut_pb2.Uri(ip=ip, port=port, facts=[uri_facts.expiry_fact(expiry)])
         uri.transport.tags.append(transport)
         return uri
 

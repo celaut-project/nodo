@@ -1,4 +1,5 @@
 """Non-pow domains pool verified peer answers (#619)."""
+from tests import network_fixtures
 import sys
 import types
 import unittest
@@ -18,7 +19,7 @@ except Exception as exc:  # pragma: no cover
     IMPORT_ERROR = exc
     nets = None
 
-NET = lambda: celaut.Service.Network(tags=["postgres:nutrition"], formal=b"db.cluster=a")
+NET = lambda: network_fixtures.network(tags=["postgres:nutrition"], formal=b"db.cluster=a")
 
 
 def _stub(fn):

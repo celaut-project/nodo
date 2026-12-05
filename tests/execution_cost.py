@@ -1,11 +1,12 @@
 import psutil
 from protos import celaut_pb2 as celaut
+from protos import registry_pb2
 from src.utils.cost_functions.execution_cost import execution_cost
 
 # Case 1: Instance with specific requirements (CPU heavy)
 print("\n--- CASE 1: CPU-Heavy Instance ---")
 req1 = celaut.Sysresources(cpu=psutil.cpu_count(logical=False) * 0.5, mem=1024*1024*500, disk=1024*1024*1024*1) # Needs 50% CPU, 500MB RAM, 1GB Disk
-meta1 = celaut.Metadata()
+meta1 = registry_pb2.Metadata()
 try:
     cost1 = execution_cost(meta1, req1)
     print(f"Estimated Cost 1: {cost1}")
@@ -15,7 +16,7 @@ except Exception as e:
 # Case 2: Instance with no requirements (uses default weights)
 print("\n--- CASE 2: Instance with No Limits ---")
 req2 = celaut.Sysresources()
-meta2 = celaut.Metadata()
+meta2 = registry_pb2.Metadata()
 try:
     cost2 = execution_cost(meta2, req2)
     print(f"Estimated Cost 2: {cost2}")

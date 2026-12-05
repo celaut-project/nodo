@@ -9,6 +9,7 @@ try:
     load_example_config()
     from cryptography.hazmat.primitives.asymmetric import ed25519
     from protos import celaut_pb2
+    from protos import registry_pb2
     from src.identity import execution_receipt as er
     from src.identity import receipt_statement as rs
 except Exception as import_exc:  # pragma: no cover - environment-dependent
@@ -28,18 +29,18 @@ class ReceiptStatementTests(unittest.TestCase):
         self.name = er.execution_name(self.token, self.peer_id)
         self.now = int(time.time())
 
-    def sign(self, receipt):
-        er.sign_with(receipt, self.key)
+    def sign(self, content):
+        return er.key_signer(self.key)(content)
 
-    def chain(self, mu, final=True, session="ab" * 8):
+    def chain(self, mu, final=True, session="ab" * 16):
         stream = er.ReceiptChain(
-            self.token, er.PLANE_TUNNEL, er.COVERAGE_CLIENT_TUNNEL, slot="80",
-            signer=self.sign, peer_id=self.peer_id, session=session)
+            self.token, er.PLANE_TUNNEL, er.COVERAGE_CLIENT_TUNNEL, port=80,
+            signer=self.sign, peer_id=self.peer_id, session=bytes.fromhex(session))
         stream.record(er.DIRECTION_IN, b"ping")
         stream.record(er.DIRECTION_OUT, b"pong")
         return stream.checkpoint(mu_charged=mu, final=final)
 
-    def rows(self, charges=(10, 2, 3), session="ab" * 8, anchor_digest=None, anchor_mu=None,
+    def rows(self, charges=(10, 2, 3), session="ab" * 16, anchor_digest=None, anchor_mu=None,
              extra=()):
         """The rows of one session: the opening, some blocks, and the anchor."""
         cause = {"execution_name": self.name, "session": session}
@@ -83,7 +84,7 @@ class ReceiptStatementTests(unittest.TestCase):
 
     def test_no_anchor_is_a_finding_only_when_the_account_went_on(self):
         close = self.chain(15)
-        close_ts = int(close.ts)
+        close_ts = er.read(close).ts
         report = rs.check([close], self.rows(), peer_id=self.peer_id)
         self.assertEqual(report["findings"], [])
         later = Row(9, close_ts + rs.ANCHOR_GRACE_SECONDS + 5, -1, "maintenance", {})
@@ -107,7 +108,7 @@ class ReceiptStatementTests(unittest.TestCase):
 
     def test_a_refund_of_an_opening_is_taken_from_the_total(self):
         close = self.chain(10)
-        cause = {"execution_name": self.name, "session": "ab" * 8}
+        cause = {"execution_name": self.name, "session": "ab" * 16}
         rows = [Row(1, self.now, -10, "tunnel", {**cause, "open": True}),
                 Row(2, self.now, 5, "tunnel", {**cause, "open_refund": True}),
                 Row(3, self.now, -5, "tunnel", {**cause, "bytes": "1"})]
@@ -115,8 +116,8 @@ class ReceiptStatementTests(unittest.TestCase):
 
     def start_receipt(self, mu):
         return er.start_receipt(
-            self.token, celaut_pb2.Metadata.HashTag.Hash(type=b"\x12", value=b"\x01" * 32),
-            {"A": b"1"}, mu, signer=self.sign, peer_id=self.peer_id)
+            self.token, celaut_pb2.Hash(type=b"\x12", value=b"\x01" * 32),
+            {"A": b"1"}, mu, signer=self.sign, peer_id=self.peer_id).signed
 
     def test_the_amount_of_the_start_row_is_the_initial_mu_of_the_receipt(self):
         start = self.start_receipt(500)
@@ -145,7 +146,11 @@ class ReceiptStatementTests(unittest.TestCase):
 
     def test_a_receipt_that_does_not_verify_is_a_finding_and_is_not_read_further(self):
         close = self.chain(15)
-        close.mu_charged.n = "1"
+        content = er.read(close).content
+        content.mu_charged.n = "1"
+        body = celaut_pb2.Signed.Body.FromString(close.body)
+        body.content = content.SerializeToString()
+        close = celaut_pb2.Signed(body=body.SerializeToString(), signature=close.signature)
         report = rs.check([close], self.rows(), peer_id=self.peer_id)
         self.assertEqual(self.kinds(report), [rs.INVALID_RECEIPT])
 

@@ -36,8 +36,8 @@ def _rates(system=PAYMENT_SYSTEM):
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class BalanceOnOtherPeerTests(unittest.TestCase):
     def test_the_peers_answer_is_converted_and_cached_unconverted(self):
-        metrics = celaut.Metrics()
-        metrics.balance.n = "2000000"
+        # The answer of GetClientMetrics is the Amount of the balance.
+        metrics = celaut.Amount(n="2000000")
 
         with _rates(), patch.object(
             metrics_mod.sc, "get_peer_by_id", return_value=None

@@ -6,6 +6,7 @@ that address is what gets advertised -- resolved from explicit config only, and 
 loopback: when nothing usable resolves the instance still runs, internally, and the
 reason is logged instead of `127.0.0.1` being handed out as if it worked.
 """
+from tests import network_fixtures
 import contextlib
 import io
 import unittest
@@ -15,6 +16,7 @@ from unittest.mock import patch
 IMPORT_ERROR = None
 try:
     from protos import celaut_pb2 as celaut
+    from protos import registry_pb2
     import src.gateway.launcher.local_execution.local_execution as local_execute
     import src.commands.execute as execute_cmd
     from src.utils import host_interface
@@ -101,17 +103,17 @@ class LocalExecutionHostExposureTests(unittest.TestCase):
         self.logs = []
 
     def _run(self, father_id="dev-1", father_is_local_instance=False):
-        resources = celaut.Service.Container.Resources(
-            at_init=celaut.Sysresources(mem_limit=1_000_000_000, disk_space=5_000_000_000)
+        resources = registry_pb2.Resources(
+            at_init=registry_pb2.Sysresources(mem_limit=1_000_000_000, disk_space=5_000_000_000)
         )
         service = celaut.Service(
             api=celaut.Service.Api(
                 slot=[
-                    celaut.Service.Api.Slot(port=5000, transport=celaut.Service.Api.Protocol(tags=["tcp"])),
+                    network_fixtures.slot(port=5000, transport=celaut.Descriptor(tags=["tcp"])),
                 ]
             )
         )
-        resolved = celaut.Sysresources(mem_limit=1_000_000_000, disk_space=5_000_000_000)
+        resolved = registry_pb2.Sysresources(mem_limit=1_000_000_000, disk_space=5_000_000_000)
 
         def _execute(**kwargs):
             self.execute_kwargs = kwargs
@@ -149,7 +151,7 @@ class LocalExecutionHostExposureTests(unittest.TestCase):
                 resources=resources,
                 father_id=father_id,
                 father_ip="127.0.0.1",
-                metadata=celaut.Metadata(),
+                metadata=registry_pb2.Metadata(),
                 service=service,
                 service_id="svc-hash",
                 refund_container=[],
@@ -227,7 +229,7 @@ class ExecuteHostExposureNoteTests(unittest.TestCase):
         return celaut.ServiceInstance(
             token=VM_ID,
             instance=celaut.Instance(
-                uri_slot=[celaut.Instance.Uri_Slot(internal_port=5000, uri=[celaut.Instance.Uri(ip=ip, port=port)])]
+                uri_slot=[celaut.Instance.Uri_Slot(internal_port=5000, uri=[celaut.Uri(ip=ip, port=port)])]
             ),
         )
 

@@ -39,6 +39,7 @@ try:
     from tests.config_bootstrap import load_example_config
     load_example_config()
     from protos import celaut_pb2 as celaut
+    from protos import registry_pb2
     from src.virtualizers.ch import hotplug as ch_hotplug
     from src.virtualizers.qemu import hotplug as qemu_hotplug
 except Exception as import_exc:  # pragma: no cover - environment-dependent
@@ -57,8 +58,8 @@ BOOT_MEM = USABLE_CEILING + RESERVE
 
 
 def _mem_request(mem_limit):
-    req = celaut.ModifyServiceSystemResourcesInput()
-    req.max_sysreq.mem_limit = mem_limit
+    req = registry_pb2.Sysresources()
+    req.mem_limit = mem_limit
     return req
 
 
@@ -238,8 +239,8 @@ class TheChCgroupBoundsTheBootAllocationTests(unittest.TestCase):
 
     def _run(self, state, mem_limit):
         req = _mem_request(mem_limit)
-        req.max_sysreq.cpu_period = 100000
-        req.max_sysreq.cpu_quota = 50000
+        req.cpu_period = 100000
+        req.cpu_quota = 50000
 
         with patch.object(ch_hotplug, "load_runtime_state", return_value=state), \
              patch.object(ch_hotplug, "save_runtime_state"), \

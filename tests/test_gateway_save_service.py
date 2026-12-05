@@ -8,6 +8,7 @@ try:
     from tests.config_bootstrap import load_example_config
     load_example_config()
     from protos import celaut_pb2 as celaut
+    from protos import registry_pb2
     import src.gateway.utils as gateway_utils
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
@@ -19,7 +20,7 @@ except Exception as import_exc:  # pragma: no cover - environment-dependent
 class SaveServiceTests(unittest.TestCase):
     def test_existing_metadata_does_not_mask_missing_service_contents(self):
         service_hash = "abc123"
-        metadata = celaut.Metadata()
+        metadata = registry_pb2.Metadata()
 
         with tempfile.TemporaryDirectory() as tmp:
             registry = os.path.join(tmp, "registry") + os.sep
@@ -46,7 +47,7 @@ class SaveServiceTests(unittest.TestCase):
 
     def test_failed_move_does_not_write_metadata(self):
         service_hash = "abc123"
-        metadata = celaut.Metadata()
+        metadata = registry_pb2.Metadata()
 
         with tempfile.TemporaryDirectory() as tmp:
             registry = os.path.join(tmp, "registry") + os.sep

@@ -16,7 +16,7 @@ def _service(**kw) -> celaut.Service:
     entry.value.tags.append("secret")
     entry.value.prose = "key for the upstream"
     slot = service.api.slot.add(port=8080)
-    slot.transport.tags.append("tcp")
+    slot.protocol[0].protocol.tags.append("tcp")
     for network in kw.get("networks", ()):
         service.network.add(tags=[network], prose="why")
     return service

@@ -15,6 +15,7 @@ first time.
 Amounts are MU (see src/utils/monetary.py). Nothing here deals in ERG or in floats:
 scarcity is the only fractional quantity and it travels as integer basis points.
 """
+from __future__ import annotations
 import time
 from decimal import Decimal
 from typing import Dict, Mapping, Optional
@@ -22,6 +23,7 @@ from typing import Dict, Mapping, Optional
 import psutil
 
 from protos import celaut_pb2 as celaut
+from protos import registry_pb2
 from src.utils.cost_functions.price_bound import PriceBound
 from src.utils.logger import LOGGER as logger
 from src.utils.monetary import (
@@ -55,7 +57,7 @@ _scarcity_cache: Optional[Dict[str, float]] = None
 _scarcity_cached_at: float = 0.0
 
 
-def requested_units(system_resources: celaut.Sysresources) -> Dict[str, Decimal]:
+def requested_units(system_resources: registry_pb2.Sysresources) -> Dict[str, Decimal]:
     """What an instance asks for, in the units its prices are quoted in.
 
     Memory and disk in GiB; CPU in vCPUs, derived from the CFS pair the way the
@@ -208,7 +210,7 @@ def _bounded_bp(current_bp: int, launch_bp: Optional[int], bound: Optional[Price
 
 
 def maintenance_charge_mu(
-    system_resources: celaut.Sysresources,
+    system_resources: registry_pb2.Sysresources,
     seconds: float,
     scarcity: Optional[Dict[str, float]] = None,
     arch: Optional[str] = None,
@@ -272,7 +274,7 @@ def maintenance_charge_mu(
 
 
 def launch_charge_mu(
-    system_resources: celaut.Sysresources,
+    system_resources: registry_pb2.Sysresources,
     seconds: float,
     scarcity: Optional[Dict[str, float]] = None,
     arch: Optional[str] = None,
@@ -289,7 +291,7 @@ def launch_charge_mu(
 
 
 def charge_at_launch_price(
-    system_resources: celaut.Sysresources,
+    system_resources: registry_pb2.Sysresources,
     seconds: float,
     launch_bp: Mapping[str, int],
     arch: Optional[str] = None,
@@ -305,7 +307,7 @@ def charge_at_launch_price(
 
 
 def _charge_at(
-    system_resources: celaut.Sysresources,
+    system_resources: registry_pb2.Sysresources,
     seconds: float,
     bps: Mapping[str, int],
     arch: Optional[str],
@@ -327,7 +329,7 @@ def traffic_charge_mu(num_bytes: int) -> int:
     return per_volume_charge(prices().net_mu_per_gib, num_bytes)
 
 
-def build_charge_mu(metadata: celaut.Metadata) -> int:
+def build_charge_mu(metadata: registry_pb2.Metadata) -> int:
     """MU owed for building this service's container, or 0 if it is already built."""
     try:
         service_hash = get_service_hex_main_hash(metadata=metadata)

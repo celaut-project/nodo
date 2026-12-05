@@ -19,11 +19,6 @@ class TransportProtocol(Enum):
     UDP = "udp"
 
 
-SUPPORTED_TRANSPORT_TAGS = {
-    TransportProtocol.TCP.value: TransportProtocol.TCP,
-    TransportProtocol.UDP.value: TransportProtocol.UDP,
-}
-
 
 def serialize_transport_protocol(protocol: Optional[TransportProtocol]) -> bytes:
     if not protocol:
@@ -31,37 +26,51 @@ def serialize_transport_protocol(protocol: Optional[TransportProtocol]) -> bytes
     return str(protocol.value).strip().lower().encode("utf-8")
 
 
+def _transport_formals():
+    """The formal of each transport layer that this host can forward, from the contract."""
+    from src.utils import descriptor_file
+    return {
+        bytes(descriptor_file.load_message(f"protocols/address/{p.value}.descriptor").formal): p
+        for p in TransportProtocol
+    }
+
+
 def resolve_slot_transport_protocols(
-    slot: celaut.Service.Api.Slot,
+    slot,
     *,
     logger_fn: Callable[[str], None] = logger,
     context: str = "[FW]",
 ) -> Optional[TransportProtocol]:
+    """The transport of an address or of a slot: the root of its tree of layers.
+
+    ``slot`` is a ``Uri`` or a ``Service.Api.Slot``: both give ``layers`` and a port. A
+    root is matched by the exact bytes of its formal (REASON 2.5) against the files
+    ``protocols/address/tcp.descriptor`` and ``udp.descriptor``. A root that this host
+    does not know is ignored. Two roots of other transports are an error: one port is one
+    transport here.
+    """
     if slot is None:
         raise ValueError(f"{context} Slot is None.")
-
-    if not slot.HasField("transport"):
+    port = getattr(slot, "port", None)
+    roots = list(slot.protocol)
+    if not roots:
         raise ValueError(
-            f"{context} Slot port={slot.port} is missing required transport definition."
+            f"{context} Slot port={port} is missing required transport definition."
         )
 
-    normalized_tags = [
-        str(tag).strip().lower()
-        for tag in slot.transport.tags
-        if str(tag).strip()
-    ]
-    if not normalized_tags:
-        raise ValueError(
-            f"{context} Slot port={slot.port} has empty transport tags. At least one tag is required."
-        )
-
+    known = _transport_formals()
     resolved: List[TransportProtocol] = []
-    for tag in normalized_tags:
-        protocol = SUPPORTED_TRANSPORT_TAGS.get(tag)
+    for root in roots:
+        formal = bytes(root.protocol.formal)
+        if not formal:
+            raise ValueError(
+                f"{context} Slot port={port} has a transport with an empty formal."
+            )
+        protocol = known.get(formal)
         if not protocol:
             logger_fn(
-                f"{context} Slot port={slot.port} transport tag '{tag}' is unsupported by host. "
-                "Supported tags: tcp, udp. Slot transport tag ignored."
+                f"{context} Slot port={port} transport {list(root.protocol.tags)} is unsupported "
+                "by host. Supported: the tcp and udp layers of the contract. Ignored."
             )
             continue
         if protocol not in resolved:
@@ -69,13 +78,13 @@ def resolve_slot_transport_protocols(
 
     if len(resolved) > 1:
         raise ValueError(
-            f"{context} Slot port={slot.port} declares multiple transport families ({[p.value for p in resolved]}). "
+            f"{context} Slot port={port} declares multiple transport families ({[p.value for p in resolved]}). "
             "Each slot must resolve to a single transport."
         )
 
     if not resolved:
         logger_fn(
-            f"{context} Slot port={slot.port} has no host-supported transport tags. Slot will be ignored."
+            f"{context} Slot port={port} has no host-supported transport. Slot will be ignored."
         )
         return None
 

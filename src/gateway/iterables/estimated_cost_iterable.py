@@ -1,3 +1,5 @@
+from src.utils import quantities
+from protos import registry_pb2
 from src.utils.utils import read_service_from_disk
 from typing import Generator, Optional, Tuple
 
@@ -8,7 +10,7 @@ from src.virtualizers.architecture import UnsupportedArchitectureException, get_
 from src.gateway.iterables.abstract_input_service_iterable import AbstractInputServiceIterable, BreakIteration
 from src.utils.bee_client import BeeClient, Buffer
 from src.utils.cost_functions.architecture_resources import NOT_EXECUTING_REASON, executes_locally
-from src.utils.cost_functions import offer_honor
+from src.utils.cost_functions import offer_honor, signed_offer
 from src.utils.cost_functions.generate_estimated_cost import generate_estimated_cost
 from src.utils.cost_functions.resource_availability import get_resource_availability
 from src.utils import activity_window
@@ -103,13 +105,15 @@ class GetServiceEstimatedCostIterable(AbstractInputServiceIterable):
             if price is None:
                 # No peer offers it either: the client gets the reason of this node.
                 raise local_refusal
-            # The price of this node is signed, and kept until a time (#657). The price
-            # that a peer runs is not: this node holds no promise of that peer.
+            # The answer is a Signed EstimatedCost: the offer of this node. The price of
+            # this node is kept until a time (#657). The price that a peer runs is not:
+            # this node holds no promise of that peer, so its offer keeps no price.
             if price is local_price:
                 price = offer_honor.sign(price)
             else:
-                price = celaut_pb2.EstimatedCost.FromString(price.SerializeToString())
-                price.ClearField("launch_scarcity")
+                price = signed_offer.seal(price, 0)
+            if price is None:
+                raise Exception("This node has no identity key: it cannot sign an offer.")
 
             yield from BeeClient.respond(
                 message_iterator=price,
@@ -218,7 +222,7 @@ class GetServiceEstimatedCostIterable(AbstractInputServiceIterable):
         quotes = peer_round(
             self.service_hash, configuration,
             ask=lambda: quotes_from_peers(
-                resources=service.container.resources, metadata=self.metadata,
+                resources=quantities.local_resources(service.container.resources), metadata=self.metadata,
                 configuration=configuration, peer_arch=peer_arch, timeout=budget,
             ),
         )
@@ -230,7 +234,7 @@ class GetServiceEstimatedCostIterable(AbstractInputServiceIterable):
         try:
             own = own_price(
                 metadata=self.metadata, configuration=configuration,
-                resources=service.container.resources,
+                resources=quantities.local_resources(service.container.resources),
                 arch=get_arch_tag(service=service, metadata=self.metadata), service=service,
             )
         except Exception as e:
@@ -244,7 +248,7 @@ class GetServiceEstimatedCostIterable(AbstractInputServiceIterable):
         return None
 
     def _quote(self) -> Tuple[
-        celaut_pb2.EstimatedCost, celaut_pb2.Service.Container.Resources, Optional[str],
+        celaut_pb2.EstimatedCost, registry_pb2.Resources, Optional[str],
         Tuple[celaut_pb2.Service.Network, ...],
     ]:
         """The price, whatever the load, with what `generate` checks the room and Tor for."""
@@ -274,7 +278,7 @@ class GetServiceEstimatedCostIterable(AbstractInputServiceIterable):
         # node offers one price and bills another.
         service_arch = get_arch_tag(service=service, metadata=self.metadata)
 
-        resources = service.container.resources
+        resources = quantities.local_resources(service.container.resources)
         # Kept for the same reason `service_arch` is read here: disk is
         # priced differently for a `read_mode=ro` service (it holds its
         # image and no writable capacity), and the quote and the charge

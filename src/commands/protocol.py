@@ -1,8 +1,8 @@
 """``nodo protocol``: the protocol this node speaks, and whether a peer speaks it too.
 
-Every address a node announces declares, in ``Peer.Uri.transport`` and
-``Peer.Uri.protocol_stack``, what it speaks layer by layer, and the announcement as a
-whole declares the cryptography it is signed in (``Peer.signature_scheme``). Nodes
+Every address a node announces declares, in ``Uri.protocol``, what it speaks layer by
+layer, and the ``Signed`` that holds the announcement names the cryptography it is signed
+in (``Signed.Body.scheme``). Nodes
 compare those declarations on their own (``manager.add_peer_instance`` skips an address
 whose stack differs), but until now nobody could *read* one: an operator saw a peer's
 address skipped with a hex dump in the log, and a developer could not see what their
@@ -21,9 +21,8 @@ change did to the declaration before peers started refusing it.
         node's protocol on at least one address -- what ``add_peer_instance`` needs
         to store the peer -- and 1 otherwise. A ledger that differs is reported, and
         is what this node will not pay into, but does not by itself make the peer
-        unreachable. A layer shown as ``compatible`` differs only by message fields
-        or RPCs that one side declares and the other does not. The two nodes still
-        talk (``transport_stack.formal_conflicts``).
+        unreachable. Two layers match only with the exact bytes of their formals
+        (REASON 2.5).
 
         Not read-only on the remote side: ``GetPeerInfo`` refuses a caller without a
         client, so given an ``ip:port`` it mints one on that node first -- the same
@@ -58,7 +57,7 @@ def own_declaration(*, prose: bool = True) -> Dict:
     so it cannot describe something other than what peers receive -- with the one
     difference that the prose is always available here, whatever the announcement does.
     """
-    from src.identity.node_identity import node_signature_scheme
+    from src.identity.signed import signature_scheme
     from src.identity.transport_stack import node_transport, node_transport_stack
     from src.utils.ledger_descriptors import (
         payment_ledgers,
@@ -67,9 +66,7 @@ def own_declaration(*, prose: bool = True) -> Dict:
     )
 
     return {
-        "signature_scheme": [
-            _component(c, prose=prose) for c in node_signature_scheme().components
-        ],
+        "signature_scheme": [_component(signature_scheme(), prose=prose)],
         "transport": _component(node_transport(), prose=prose),
         "protocol_stack": [
             _component(c, prose=prose) for c in node_transport_stack(prose=prose)
@@ -166,59 +163,62 @@ def _fetch_announcement(target: str) -> Tuple[object, Optional[str]]:
         channel.close()
 
 
-def compare_with(peer, certificate_peer_id: Optional[str]) -> Dict:
-    """How ``peer``'s announcement compares with this node's, address by address."""
-    from src.identity.node_identity import (
-        node_signature_scheme,
-        same_component,
-        speaks_our_signature_scheme,
-    )
+def compare_with(signed, certificate_peer_id: Optional[str]) -> Dict:
+    """How the Signed Peer ``signed`` compares with this node's announcement, address by address."""
+    from protos import celaut_pb2
+    from src.identity.signed import knows_scheme, signature_scheme
     from src.identity.transport_stack import (
-        compare_component_sets,
+        address_stack,
         compare_layer_stacks,
-        node_transport,
         node_transport_stack,
         speaks_our_transport_stack,
+        transport_tags,
     )
-    from src.manager.manager import verified_peer_public_key
+    from src.manager.manager import stored_peer, verified_peer_public_key
+    from src.utils.peer_gossip import signer_of
 
-    our_transport = node_transport()
-    our_stack = node_transport_stack(prose=False)
+    peer = stored_peer(signed.SerializeToString()) if signed is not None else None
+    peer = peer if peer is not None else celaut_pb2.Peer()
+    try:
+        scheme = celaut_pb2.Signed.Body.FromString(signed.body).scheme
+    except Exception:
+        scheme = celaut_pb2.Descriptor()
+    signer = signer_of(signed) if signed is not None else ""
+
+    our_stack = node_transport_stack(prose=False)[1:]
+    our_transports = {"tcp", "tor-onion-v3"}
 
     uris: List[Dict] = []
     for uri in peer.uri:
         uris.append({
             "uri": f"{uri.ip}:{uri.port}",
             "transport": {
-                "tags": list(uri.transport.tags),
-                "match": same_component(uri.transport, our_transport),
+                "tags": transport_tags(uri),
+                "match": bool(our_transports & set(transport_tags(uri))),
             },
-            "speaks": speaks_our_transport_stack(uri.protocol_stack),
-            "layers": compare_layer_stacks(our_stack, uri.protocol_stack),
+            "speaks": speaks_our_transport_stack(uri),
+            "layers": compare_layer_stacks(our_stack, address_stack(uri)),
         })
 
-    scheme = peer.signature_scheme
-    signature_verifies = verified_peer_public_key(peer) is not None
+    signature_verifies = signed is not None and verified_peer_public_key(signed) is not None
     # The identity that holds the address (its TLS certificate, or the peer id asked
-    # for) has to be the one the announcement is signed by, or the announcement is
-    # somebody else's -- `add_peer_instance` refuses that peer, so this does too.
-    identity_matches = bool(peer.public_key) and certificate_peer_id == peer.public_key
+    # for) has to be the signer of the announcement, or the announcement is somebody
+    # else's -- `add_peer_instance` refuses that peer, so this does too.
+    identity_matches = bool(signer) and certificate_peer_id == signer
+    speaks_scheme = knows_scheme(scheme)
     return {
-        "peer_id": peer.public_key or None,
+        "peer_id": signer or None,
         "certificate_peer_id": certificate_peer_id,
         "identity_matches": identity_matches,
         "signature_verifies": signature_verifies,
         "signature_scheme": {
-            "declares_scheme": bool(len(scheme.components)),
-            "speaks": speaks_our_signature_scheme(peer),
-            "layers": compare_component_sets(
-                node_signature_scheme().components, scheme.components
-            ),
+            "declares_scheme": bool(scheme.formal),
+            "speaks": speaks_scheme,
+            "layers": compare_layer_stacks([signature_scheme()], [scheme] if scheme.formal else []),
         },
         "uris": uris,
         "ledgers": _compare_ledgers(peer),
-        "compatible": signature_verifies and identity_matches
-        and speaks_our_signature_scheme(peer) and any(
+        "compatible": signature_verifies and identity_matches and speaks_scheme and any(
             u["speaks"] and u["transport"]["match"] for u in uris
         ),
     }
@@ -236,20 +236,20 @@ def _print_component(title: str, component: Dict) -> None:
 
 
 def _print_declaration(declaration: Dict) -> None:
-    print("Signature scheme (Peer.signature_scheme)")
+    print("Signature scheme (Signed.Body.scheme)")
     for component in declaration["signature_scheme"]:
         _print_component("component", component)
-    print("Every address (Peer.Uri)")
+    print("Every address (Uri.protocol)")
     _print_component("transport", declaration["transport"])
     for number, component in enumerate(declaration["protocol_stack"], start=1):
         _print_component(f"layer {number}", component)
-    print("Ledgers in payment_contracts (Contract.Ledger)")
+    print("Ledgers in payment_contracts (Contract.ledger)")
     for component in declaration["payment_ledgers"]:
         _print_component("ledger", component)
-    print("Payment protocols in payment_contracts (Contract.Protocol)")
+    print("Payment protocols in payment_contracts (Contract.protocol)")
     for component in declaration["payment_protocols"]:
         _print_component("protocol", component)
-    print("Ledgers in ledger_proofs (ReputationProof, Contract.Ledger)")
+    print("Ledgers of reputation proofs (Contract.ledger)")
     for component in declaration["reputation_ledgers"]:
         _print_component("ledger", component)
 

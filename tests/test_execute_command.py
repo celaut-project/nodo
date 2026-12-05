@@ -34,7 +34,7 @@ class ExecuteCommandTests(unittest.TestCase):
         slot = response.instance.api.slot.add()
         slot.port = 5000
         if transport_tags:
-            slot.transport.tags.extend(transport_tags)
+            slot.protocol[0].protocol.tags.extend(transport_tags)
         if protocol_tags is not None:
             slot.protocol_stack.add().tags.extend(protocol_tags)
 

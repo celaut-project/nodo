@@ -162,6 +162,7 @@ class ObserveEventStreamTests(unittest.TestCase):
 from src.gateway.iterables import observe_iterable as OI  # noqa: E402
 from bee_rpc import client as bee  # noqa: E402
 from protos import celaut_pb2  # noqa: E402
+from protos import observe_pb2
 
 
 class EventToProtoTests(unittest.TestCase):
@@ -309,16 +310,16 @@ class _FakeContext:
 class ObserveIterableTests(unittest.TestCase):
     def _request_buffers(self, instance_id="inst-123", include_packets=True):
         return list(bee.serialize_to_buffer(
-            message_iterator=celaut_pb2.ObserveRequest(
+            message_iterator=observe_pb2.ObserveRequest(
                 instance_id=instance_id, include_packets=include_packets),
-            indices=celaut_pb2.ObserveRequest,
+            indices=observe_pb2.ObserveRequest,
         ))
 
     def _collect(self, request_buffers, context):
         out = list(OI.ObserveIterable(iter(request_buffers), context))
         return list(bee.parse_from_buffer(
             request_iterator=iter(out),
-            indices=celaut_pb2.ObserveEvent,
+            indices=observe_pb2.ObserveEvent,
             partitions_message_mode=True,
         ))
 
@@ -369,8 +370,8 @@ class ObserveIterableTests(unittest.TestCase):
 
     def test_missing_instance_id_raises(self):
         empty = list(bee.serialize_to_buffer(
-            message_iterator=celaut_pb2.ObserveRequest(instance_id=""),
-            indices=celaut_pb2.ObserveRequest,
+            message_iterator=observe_pb2.ObserveRequest(instance_id=""),
+            indices=observe_pb2.ObserveRequest,
         ))
         with self.assertRaises(Exception) as ctx:
             list(OI.ObserveIterable(iter(empty), _FakeContext()))

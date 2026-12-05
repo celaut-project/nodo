@@ -5,7 +5,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 # contract/ holds the specification (celaut.proto, its extensions, buffer.proto from
 # bee-rpc). protos/ is the Python package of nodo: the generated code goes there, with the
-# formats of nodo only (pack.proto, invite.proto).
+# formats of nodo only (pack.proto, registry.proto, invite.proto).
 CONTRACT_DIR="${ROOT_DIR}/contract"
 PROTO_DIR="${ROOT_DIR}/protos"
 
@@ -45,6 +45,7 @@ if python3 -c "import grpc_tools.protoc" >/dev/null 2>&1; then
     -I"${CONTRACT_DIR}" \
     --python_out="${PROTO_DIR}" \
     "${PROTO_DIR}/pack.proto" \
+    "${PROTO_DIR}/registry.proto" \
     --experimental_allow_proto3_optional
 
   python3 -m grpc_tools.protoc \
@@ -71,6 +72,7 @@ else
     -I"${CONTRACT_DIR}" \
     --python_out="${PROTO_DIR}" \
     "${PROTO_DIR}/pack.proto" \
+    "${PROTO_DIR}/registry.proto" \
     --experimental_allow_proto3_optional
 
   protoc \

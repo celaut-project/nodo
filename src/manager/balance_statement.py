@@ -22,14 +22,10 @@ from typing import Optional
 from protos import celaut_pb2
 from src.database import ledger
 from src.database.sql_connection import SQLConnection
-from src.identity.node_identity import (
-    get_node_public_key_hex,
-    sign_peer_payload,
-    statement_payload,
-)
-# The digest and the check have no database, for readers of signed evidence (#652).
+from src.identity import signed as signed_mod
+# The hash and the check have no database, for readers of signed evidence (#652).
 from src.identity.statement_signature import (  # noqa: F401
-    _hex, movement_hash, statement_digest, verify,
+    _hex, movement_hash, open_statement, remember, verify,
 )
 from src.reputation_system.reasons import Reason
 from src.utils import logger as log
@@ -47,16 +43,15 @@ class StatementInvalid(Exception):
     """A peer answered with no statement, or with one that its key did not sign."""
 
 
-def _sign(statement: celaut_pb2.BalanceStatement) -> celaut_pb2.BalanceStatement:
-    """Sign ``statement`` with the key of this node, in place, and return it."""
-    public_key = get_node_public_key_hex()
-    signature = public_key and sign_peer_payload(
-        statement_payload(public_key, statement_digest(statement))
-    )
-    # With no identity key there is nothing to sign with. The statement still goes out,
-    # and its reader refuses it, as it refuses any unsigned one.
-    statement.signature = signature or ""
-    return statement
+def _sign(statement: celaut_pb2.BalanceStatement) -> celaut_pb2.Signed:
+    """``statement`` in a ``Signed`` of this node (``GetBalanceStatement``)."""
+    signed = signed_mod.wrap(statement)
+    # With no identity key there is nothing to sign with. The statement still goes out
+    # with no signature, and its reader refuses it, as it refuses any unsigned one.
+    if signed is None:
+        signed = celaut_pb2.Signed(body=celaut_pb2.Signed.Body(
+            content=statement.SerializeToString()).SerializeToString())
+    return signed
 
 
 def statement_price_mu(rows: int) -> int:
@@ -71,8 +66,9 @@ class StatementUnavailable(Exception):
 
 def answer(caller: str, token: str = "", from_seq: int = 0, to_seq: int = 0,
            allow_debt: bool = False, instance_ref: str = "",
-           remaining_hops: Optional[int] = None) -> celaut_pb2.BalanceStatement:
-    """The signed statement that ``caller`` asked for, charged to ``caller``.
+           remaining_hops: Optional[int] = None) -> celaut_pb2.Signed:
+    """The signed statement that ``caller`` asked for, charged to ``caller``: a ``Signed``
+    ``BalanceStatement``.
 
     ``caller`` is who ``require_caller`` identified: a client_id, or a local instance.
     ``token`` names the account: empty for the caller's own, or a child of the caller.
@@ -105,12 +101,13 @@ def answer(caller: str, token: str = "", from_seq: int = 0, to_seq: int = 0,
     if account != caller and sc.father_of(account, with_dead=bool(instance_ref)) != caller:
         # The text does not repeat the token: an error is no place for a credential.
         raise StatementRefused("That token is not the account of the caller or of a child of it.")
+    instance_ref = ledger.hex_of(instance_ref)
     if instance_ref:
-        return _answer_descendant(caller, account, instance_ref, int(from_seq), int(to_seq),
-                                  allow_debt, _hops(remaining_hops))
+        return _sign(_answer_descendant(caller, account, instance_ref, int(from_seq),
+                                        int(to_seq), allow_debt, _hops(remaining_hops)))
     if sc.delegated_account_exists(account):
         raise StatementUnavailable("This node gives no statement of that instance.")
-    return _answer_account(caller, account, int(from_seq), int(to_seq), allow_debt)
+    return _sign(_answer_account(caller, account, int(from_seq), int(to_seq), allow_debt))
 
 
 def _hops(remaining_hops: Optional[int]) -> int:
@@ -123,7 +120,7 @@ def _hops(remaining_hops: Optional[int]) -> int:
 def _answer_account(caller: str, account: str, from_seq: int, to_seq: int,
                     allow_debt: bool, with_dead: bool = False,
                     service_id: str = "", instance_ref: str = "") -> celaut_pb2.BalanceStatement:
-    """Charge ``caller``, read the rows of ``account`` and sign them.
+    """Charge ``caller`` and read the rows of ``account``: the statement to sign.
 
     ``service_id`` (hex) and ``instance_ref`` go in the statement only for a read with
     ``instance_ref``: the node signs that the account is the one of that descendant.
@@ -134,32 +131,26 @@ def _answer_account(caller: str, account: str, from_seq: int, to_seq: int,
         allow_debt=allow_debt, with_dead=with_dead,
     )
     statement = celaut_pb2.BalanceStatement(
-        account_ref=ledger.account_ref(account),
+        account_ref=ledger.to_hash(ledger.account_ref(account)),
         from_seq=from_seq,
         to_seq=to_seq,
         movements=[
-            celaut_pb2.BalanceMovement(
-                seq=int(row["seq"]),
-                ts=int(row["ts"]),
-                amount=to_amount(row["amount_mu"]),
-                balance_after=to_amount(row["balance_after_mu"]),
-                kind=row["kind"],
-                instance_ref=row["instance_ref"] or "",
-                detail=row["detail"] or "",
-                prev_hash=row["prev_hash"],
-            )
+            ledger.movement_message(
+                row["prev_hash"], row["seq"], row["ts"], row["amount_mu"],
+                row["balance_after_mu"], row["kind"], row["instance_ref"], row["detail"])
             for row in read["movements"]
         ],
         balance=to_amount(read["balance_mu"]),
         head_seq=int(read["head_seq"]),
-        head_hash=read["head_hash"],
+        head_hash=ledger.to_hash(read["head_hash"]),
         oldest_seq=int(read["oldest_seq"]),
         retention_days=ledger.retention_days(),
         ts=read["ts"],
-        service_id=_service_hex(service_id),
-        instance_ref=instance_ref,
     )
-    return _sign(statement)
+    _set_service(statement, service_id)
+    if instance_ref:
+        statement.instance_ref.CopyFrom(ledger.to_hash(instance_ref))
+    return statement
 
 
 def _service_hex(service_id) -> str:
@@ -170,6 +161,17 @@ def _service_hex(service_id) -> str:
     except ValueError:
         return ""
     return text
+
+
+def _set_service(statement: celaut_pb2.BalanceStatement, service_id) -> None:
+    """Set ``BalanceStatement.service_id`` from the hex id of a service, when it is one.
+    The type is the hash type of the ids of services on this node."""
+    text = _service_hex(service_id)
+    if not text:
+        return
+    from src.utils.hashing import get_configured_hash_id
+    statement.service_id.CopyFrom(celaut_pb2.Hash(
+        type=get_configured_hash_id(), value=bytes.fromhex(text)))
 
 
 # The texts that a caller of a descendant read can get. They name no peer, no address
@@ -233,7 +235,7 @@ def split_hops(hops: int, peers: int) -> list:
 def _answer_descendant(caller: str, root: str, instance_ref: str, from_seq: int,
                        to_seq: int, allow_debt: bool,
                        hops: int) -> celaut_pb2.BalanceStatement:
-    """The statement of the descendant of ``root`` that ``instance_ref`` names.
+    """The statement of the descendant of ``root`` that ``instance_ref`` names, to sign.
 
     A statement that a peer gives goes out as ``relayed`` and signed by this node: the
     caller checks it with the key of the node that it asked.
@@ -313,11 +315,12 @@ def _answer_descendant(caller: str, root: str, instance_ref: str, from_seq: int,
         raise StatementRefused(_NOT_LINKED)
     row, ask_ref, statement = answers[0]
     _keep_head(row["peer_id"], ask_ref, statement)
-    if row is found and not statement.service_id:
+    statement = _relay(statement, instance_ref)
+    if row is found and not statement.HasField("service_id"):
         # A peer that does not give it: the node gives the service that it asked the
         # peer to run.
-        statement.service_id = _service_hex(found.get("service_id"))
-    return _relay(statement, instance_ref)
+        _set_service(statement, found.get("service_id"))
+    return statement
 
 
 def _linked_hops(hops: list, found: Optional[dict]) -> list:
@@ -419,12 +422,12 @@ def head_conflict(peer_id: str, ask_ref: str,
     seq, hash_ = int(kept["head_seq"]), kept["head_hash"]
     if statement.head_seq < seq:
         return f"head {statement.head_seq} is below the head {seq} that it signed before"
-    if statement.head_seq == seq and statement.head_hash != hash_:
+    if statement.head_seq == seq and ledger.hex_of(statement.head_hash) != hash_:
         return f"head {seq} has another hash"
     for movement in statement.movements:
         if movement.seq == seq and movement_hash(movement) != hash_:
             return f"row {seq} has another hash"
-        if movement.seq == seq + 1 and movement.prev_hash != hash_:
+        if movement.seq == seq + 1 and ledger.hex_of(movement.prev_hash) != hash_:
             return f"row {seq + 1} does not follow the head {seq}"
     return None
 
@@ -433,10 +436,12 @@ def _keep_head(peer_id: str, ask_ref: str, statement: celaut_pb2.BalanceStatemen
     """Keep the head of a statement that ``peer_id`` gave of a descendant. A failure to
     write is logged, and the read goes on."""
     try:
-        sc.record_descendant_head(peer_id, ask_ref, statement.head_seq, statement.head_hash,
-                                  ts=statement.ts or None)
-        # The page itself: the evidence if the peer later signs another chain (#652).
-        sc.set_descendant_head_statement(peer_id, ask_ref, statement.SerializeToString())
+        sc.record_descendant_head(peer_id, ask_ref, statement.head_seq,
+                                  ledger.hex_of(statement.head_hash), ts=statement.ts or None)
+        # The page itself, in the Signed of the peer: the evidence if the peer later signs
+        # another chain (#652).
+        from src.identity.statement_signature import page_bytes
+        sc.set_descendant_head_statement(peer_id, ask_ref, page_bytes(statement))
     except Exception as e:
         log.LOGGER(f"Cannot keep the head of descendant {ask_ref[:12]} on {peer_id}: {e}")
 
@@ -539,7 +544,8 @@ def _ask_peer(row: dict, client_id: str, ask_ref: str, from_seq: int, to_seq: in
         if must_answer:
             sc.record_descendant_read(peer_id, ask_ref, ok=True)
         sc.record_descendant_links(peer_id, (
-            m.instance_ref for m in statement.movements if m.kind == ledger.CHILD_BOUND))
+            row.ref for row in statement_check.rows_of(statement)
+            if row.kind == ledger.CHILD_BOUND))
         _judge_stop(peer_id, statement, ask_ref)
         _judge_unreachable(peer_id, statement, ask_ref)
         _judge_receipt(peer_id, statement, ask_ref)
@@ -605,7 +611,7 @@ def _judge_no_statement(peer_id: str, instance_ref: str, error: Exception,
 
 def _relay(statement: celaut_pb2.BalanceStatement,
            instance_ref: str) -> celaut_pb2.BalanceStatement:
-    """The statement of a peer, as this node gives it to its caller.
+    """The statement of a peer, as this node gives it to its caller (to sign).
 
     This node checked the signature of the peer, and that the peer signed the
     ``instance_ref`` that this node asked for. It marks the statement ``relayed``, sets
@@ -617,8 +623,8 @@ def _relay(statement: celaut_pb2.BalanceStatement,
     relayed = celaut_pb2.BalanceStatement()
     relayed.CopyFrom(statement)
     relayed.relayed = True
-    relayed.instance_ref = instance_ref
-    return _sign(relayed)
+    relayed.instance_ref.CopyFrom(ledger.to_hash(instance_ref))
+    return relayed
 
 
 def _judge_stop(peer_id: str, statement: celaut_pb2.BalanceStatement,
@@ -669,7 +675,7 @@ def _judge_unreachable(peer_id: str, statement: celaut_pb2.BalanceStatement,
                        instance_ref: str) -> None:
     """Score the peer that charges maintenance of a descendant that does not answer.
 
-    ``DescendantTunnel`` hops of this node to ``peer_id`` for ``instance_ref`` failed
+    descendant ``TunnelRequest`` hops of this node to ``peer_id`` for ``instance_ref`` failed
     with the descendant unavailable, and no hop worked after the first of them
     (``SQLConnection.descendant_tunnel_failure``: the first and the last failure). These
     failures are not recorded: a refusal of authorization, a slot that the service does
@@ -726,7 +732,7 @@ def _judge_receipt(peer_id: str, statement: celaut_pb2.BalanceStatement,
                    instance_ref: str) -> None:
     """Score the peer whose statement contradicts the receipt that it signed (#419).
 
-    A ``DescendantTunnel`` hop of this node to ``peer_id`` for ``instance_ref`` keeps the
+    A descendant ``TunnelRequest`` hop of this node to ``peer_id`` for ``instance_ref`` keeps the
     last valid receipt of the peer (``SQLConnection.descendant_receipt``). The rows of the
     statement are checked against it with ``receipt_statement.check``, the check that
     ``nodo receipt verify --statement`` prints. Two signatures of one peer that disagree
@@ -740,7 +746,7 @@ def _judge_receipt(peer_id: str, statement: celaut_pb2.BalanceStatement,
     stored = sc.descendant_receipt(peer_id, instance_ref)
     if not stored:
         return
-    receipt = celaut_pb2.ExecutionReceipt()
+    receipt = celaut_pb2.Signed()
     receipt.ParseFromString(stored)
     report = receipt_statement.check(
         [receipt], statement_check.rows_of(statement), peer_id=peer_id)
@@ -802,6 +808,9 @@ def fetch(peer_id: str, client_id: str, token: str = "", from_seq: int = 0,
           remaining_hops: Optional[int] = None) -> celaut_pb2.BalanceStatement:
     """Read a statement from ``peer_id`` as ``client_id``, and check its signature.
 
+    The peer answers a ``Signed``. The statement in it is returned, and its ``Signed`` is
+    kept (``statement_signature.remember``) for the evidence of a fault.
+
     ``token`` is a child that this node delegated there, by the token of the peer.
     Raises ``StatementInvalid`` for no answer, an answer about another account or
     range, or a signature that does not verify. A transport error is raised as it is,
@@ -810,21 +819,24 @@ def fetch(peer_id: str, client_id: str, token: str = "", from_seq: int = 0,
     from src.identity.grpc_transport import peer_channel
     from src.utils.bee_client import BeeClient
 
-    statement = BeeClient.get_balance_statement(
+    signed = BeeClient.get_balance_statement(
         peer_channel(peer_id=peer_id), client_id=client_id, token=token,
-        from_seq=from_seq, to_seq=to_seq, timeout=timeout, instance_ref=instance_ref,
+        from_seq=from_seq, to_seq=to_seq, timeout=timeout,
+        instance_ref=ledger.to_hash(instance_ref) if instance_ref else None,
         remaining_hops=remaining_hops,
     )
-    if statement is None:
+    if signed is None:
         raise StatementInvalid(f"{peer_id} answered no statement.")
+    statement = open_statement(signed, peer_id)
+    if statement is None:
+        raise StatementInvalid(f"The statement from {peer_id} is not signed by it.")
     # A descendant has an account that this node does not know by id: the peer signs the
     # instance_ref that was asked for in its place (#631). Without it, the peer could say
     # later that the statement was of another account.
     if (not instance_ref
-            and statement.account_ref != ledger.account_ref(token or client_id)) \
-            or statement.instance_ref != instance_ref \
+            and ledger.hex_of(statement.account_ref) != ledger.account_ref(token or client_id)) \
+            or ledger.hex_of(statement.instance_ref) != instance_ref \
             or statement.from_seq != from_seq or statement.to_seq != to_seq:
         raise StatementInvalid(f"{peer_id} answered a statement that was not asked for.")
-    if not verify(statement, peer_id):
-        raise StatementInvalid(f"The statement from {peer_id} is not signed by it.")
+    remember(signed, statement)
     return statement

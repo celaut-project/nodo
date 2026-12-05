@@ -6,6 +6,7 @@ and judges a set of networks, so these tests construct :class:`NetworkPolicy`
 directly and only reach for a fake config manager where reading the block itself is
 what is under test.
 """
+from tests import network_fixtures
 import unittest
 
 IMPORT_ERROR = None
@@ -19,7 +20,7 @@ except Exception as import_exc:  # pragma: no cover - environment-dependent
 
 
 def _net(*tags):
-    return celaut.Service.Network(tags=list(tags))
+    return network_fixtures.network(tags=list(tags))
 
 
 class FakeManager:

@@ -12,6 +12,7 @@ from src.commands import completion
 IMPORT_ERROR = None
 try:
     from protos import celaut_pb2 as celaut
+    from protos import registry_pb2
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
     celaut = None  # type: ignore[assignment]
@@ -141,7 +142,7 @@ class ServiceCandidateTests(unittest.TestCase):
             os.makedirs(metadata)
             for service_id, tag in [("svc-aaa", "webserver"), ("svc-bbb", "")]:
                 open(os.path.join(registry, service_id), "wb").close()
-                md = celaut.Metadata()
+                md = registry_pb2.Metadata()
                 if tag:
                     md.hashtag.tag.append(tag)
                 with open(os.path.join(metadata, service_id), "wb") as handle:
@@ -161,7 +162,7 @@ class ServiceCandidateTests(unittest.TestCase):
             # Three distinct services that all carry the same tag.
             for service_id in ("svc-1", "svc-2", "svc-3"):
                 open(os.path.join(registry, service_id), "wb").close()
-                md = celaut.Metadata()
+                md = registry_pb2.Metadata()
                 md.hashtag.tag.append("packer")
                 with open(os.path.join(metadata, service_id), "wb") as handle:
                     handle.write(md.SerializeToString())

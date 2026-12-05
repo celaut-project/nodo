@@ -25,6 +25,7 @@ try:
     load_example_config()
 
     from protos import celaut_pb2 as celaut
+    from protos import registry_pb2
     from src.commands import export_bee as export_module
     from src.commands import import_bee as import_module
     from src.core_services import source_application as sa
@@ -105,15 +106,15 @@ class RealImportTests(unittest.TestCase):
         return service_id, block.hex()
 
     def _write_metadata(self, service_id: str, tag: str):
-        metadata = celaut.Metadata(hashtag=celaut.Metadata.HashTag(
-            hash=[celaut.Metadata.HashTag.Hash(type=self.spec.id_bytes, value=bytes.fromhex(service_id))],
+        metadata = registry_pb2.Metadata(hashtag=registry_pb2.Metadata.HashTag(
+            hash=[celaut.Hash(type=self.spec.id_bytes, value=bytes.fromhex(service_id))],
             tag=[tag],
         ))
         with open(os.path.join(self.metadata, service_id), "wb") as f:
             f.write(metadata.SerializeToString())
 
     def _tags(self, service_id: str):
-        metadata = celaut.Metadata()
+        metadata = registry_pb2.Metadata()
         with open(os.path.join(self.metadata, service_id), "rb") as f:
             metadata.ParseFromString(f.read())
         return list(metadata.hashtag.tag)
@@ -225,8 +226,8 @@ class RealImportTests(unittest.TestCase):
         held, _ = self._make_service("held", b"H")
         wanted, block = self._make_service("wanted", b"W")
         with open(os.path.join(self.metadata, wanted), "wb") as f:
-            f.write(celaut.Metadata(hashtag=celaut.Metadata.HashTag(
-                hash=[celaut.Metadata.HashTag.Hash(type=self.spec.id_bytes, value=bytes.fromhex(held))],
+            f.write(registry_pb2.Metadata(hashtag=registry_pb2.Metadata.HashTag(
+                hash=[celaut.Hash(type=self.spec.id_bytes, value=bytes.fromhex(held))],
             )).SerializeToString())
         url = self._export(wanted, "lies.celaut.bee")
         self._forget(wanted, block)

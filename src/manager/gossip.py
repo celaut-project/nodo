@@ -13,7 +13,7 @@ from src.identity.grpc_transport import peer_channel
 from src.utils.bee_client import BeeClient
 from src.utils.config import ConfigManager
 from src.utils.logger import LOGGER
-from src.utils.peer_gossip import gossip_limit, iter_gossip_peers, relayable_peer
+from src.utils.peer_gossip import signer_of, gossip_limit, iter_gossip_peers, relayable_peer
 
 DEFAULT_INTERVAL_SECONDS = 300
 RPC_TIMEOUT_SECONDS = 10
@@ -66,14 +66,14 @@ def gossip_pull_tick():
                 # source does not get an unlimited stream by sending invalid peers.
                 for peer in islice(replies, limit):
                     try:
-                        if not relayable_peer(peer, getattr(peer, "public_key", "")):
+                        if not relayable_peer(peer, signer_of(peer)):
                             continue
                         # Our own claim, relayed back by a peer we announced ourselves
                         # to. add_peer_instance refuses it too; this skips the verify.
-                        if peer.public_key.lower() == own_key:
+                        if signer_of(peer).lower() == own_key:
                             continue
                         accepted = add_peer_instance(peer=peer, learned_via_gossip=True)
-                        LOGGER(f"[gossip] source={source} subject={peer.public_key} "
+                        LOGGER(f"[gossip] source={source} subject={signer_of(peer)} "
                                f"registration={'accepted' if accepted else 'refused'}")
                     except Exception as exc:
                         LOGGER(f"[gossip] rejected claim from source={source}: {exc}")
@@ -127,10 +127,10 @@ def gossip_push_tick():
                         channel, peer, client_id=client_id, timeout=remaining,
                     )
                     if result is None or result.token == "REFUSED":
-                        LOGGER(f"[gossip] target={target} refused subject={peer.public_key}")
+                        LOGGER(f"[gossip] target={target} refused subject={signer_of(peer)}")
                 except Exception as exc:
                     LOGGER(f"[gossip] push to target={target} "
-                           f"subject={peer.public_key} failed: {exc}")
+                           f"subject={signer_of(peer)} failed: {exc}")
         finally:
             channel.close()
     except Exception as exc:

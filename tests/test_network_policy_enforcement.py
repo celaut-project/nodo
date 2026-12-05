@@ -8,6 +8,7 @@ a peer, and before the virtualizer opens anything for a guest.
 Each point is guarded on its own import: the launcher and the virtualizer pull in
 grpc/bee_rpc and the node's runtime tree, which a minimal checkout does not have.
 """
+from tests import network_fixtures
 import unittest
 from unittest.mock import patch
 
@@ -18,6 +19,7 @@ try:
     # time, so the example config is loaded before any of them is imported.
     load_example_config()
     from protos import celaut_pb2 as celaut
+    from protos import registry_pb2
     from src.utils import network_policy as np
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     POLICY_IMPORT_ERROR = import_exc
@@ -56,7 +58,7 @@ except Exception as import_exc:  # pragma: no cover - environment-dependent
 def _service(*tag_groups):
     service = celaut.Service() if celaut else None
     for tags in tag_groups:
-        service.network.append(celaut.Service.Network(tags=list(tags)))
+        service.network.append(network_fixtures.network(tags=list(tags)))
     return service
 
 
@@ -83,7 +85,7 @@ class LauncherTests(unittest.TestCase):
 
         return launch_service_mod.launch_service(
             service=service,
-            metadata=celaut.Metadata(),
+            metadata=registry_pb2.Metadata(),
             father_ip="10.0.0.1",
             father_id="dev-client-1",
             service_id="svc-1",
@@ -147,7 +149,7 @@ class CostQuoteTests(unittest.TestCase):
         )
         it.configuration = None
         it.service_hash = "abc123"
-        it.metadata = celaut.Metadata()
+        it.metadata = registry_pb2.Metadata()
         it.recursion_guard_token = token
         return it
 
@@ -196,13 +198,13 @@ class VirtualizerTests(unittest.TestCase):
             microvm_rootfs.sc, "internal_instance_exists", return_value=True
         ), patch.object(
             microvm_rootfs, "filter_networks_with_ancestors",
-            return_value=[celaut.Service.Network(tags=["dns:local"])],
+            return_value=[network_fixtures.network(tags=["dns:local"])],
         ), patch.object(microvm_rootfs, "resolve_network", return_value=[]) as resolve:
             resolution = microvm_rootfs.build_network_resolution(
                 service=_service(["maps.google.com"], ["dns:local"]), father_id="father-1"
             )
 
-        self.assertEqual([list(r.tags) for r in resolution], [["dns:local"]])
+        self.assertEqual([network_fixtures.names(r.network) for r in resolution], [["dns:local"]])
         resolve.assert_called_once()
 
 

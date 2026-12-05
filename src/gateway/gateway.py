@@ -1,6 +1,8 @@
 import grpc
 
-from protos import celaut_pb2_grpc, celaut_pb2
+from src.utils import quantities
+from protos import celaut_pb2
+from protos import celaut_pb2_grpc
 from protos.gateway_bee import rpc_input, rpc_output
 from src.database import ledger
 from src.database.sql_connection import SQLConnection
@@ -31,7 +33,7 @@ from src.manager.metrics import get_client_metrics, get_metrics
 from src.manager.networks import NetworkRequestRejected, resolve_network_for_peer
 from src.payment_system.exceptions import PaymentNotConfirmed
 from src.payment_system.payment_process import generate_deposit_token, validate_payment_process
-from src.utils import activity_window, dead_instances
+from src.utils import activity_window, dead_instances, policies
 from src.utils import logger as log
 from src.utils.bee_client import BeeClient
 from src.utils.utils import from_amount, get_only_the_ip_from_context, to_amount
@@ -44,6 +46,11 @@ env_manager = ConfigManager()
 
 sc = SQLConnection()
 
+
+
+def _network_names(network):
+    from src.utils.network_domain import names_of
+    return names_of(network)
 
 def _tunnel_status(error: TunnelError) -> grpc.StatusCode:
     """The status of a refused tunnel: each class of ``TunnelError`` has its own."""
@@ -106,9 +113,9 @@ class Gateway(celaut_pb2_grpc.Gateway):
             log.LOGGER(f"Message on modify deposit: {message}")
 
             yield from BeeClient.respond(
-                    message_iterator=celaut_pb2.ModifyDepositOutput(
-                        success=success,
-                        message=message
+                    message_iterator=celaut_pb2.Ack(
+                        accepted=success,
+                        reason="" if success else message,
                     )
             )
         except ClientRequired:
@@ -184,7 +191,7 @@ class Gateway(celaut_pb2_grpc.Gateway):
         require_caller(context, client_id)
 
         log.LOGGER(
-            f"Resolve network request by {context.peer()} for tags {list(network.tags)}"
+            f"Resolve network request by {context.peer()} for {_network_names(network)}"
         )
 
         try:
@@ -246,13 +253,13 @@ class Gateway(celaut_pb2_grpc.Gateway):
         # (issue #427).
         peer_id = add_peer_instance(peer=peer, learned_via_gossip=True)
 
-        # Answer with the id the peer was stored under, or REFUSED when it was not.
-        # Refusal is a normal outcome now that an unverifiable announcement is turned
-        # down (issue #236) -- it used to be impossible, since the uuid4 fallback always
-        # succeeded, which is why "OK" was unconditional. A blanket "OK" would now tell a
-        # node self-announcing through connect's SELF_ANNOUNCE_TO_CONNECTING_PEERS that it
-        # is registered here while nothing was stored.
-        yield from BeeClient.respond(celaut_pb2.RecursionGuard(token=peer_id or "REFUSED"))  # Recursion guard shouldn't be used here, another message should be used. TODO
+        # An Ack: accepted is true if this node knows the caller now. Refusal is a normal
+        # outcome: an announcement that is not a Signed Peer that verifies is turned
+        # down (issue #236), and a node that self-announces must not read it as stored.
+        yield from BeeClient.respond(celaut_pb2.Ack(
+            accepted=bool(peer_id),
+            reason="" if peer_id else "the announcement is not a Signed Peer that verifies",
+        ))
 
     def GenerateClient(self, request_iterator, context, **kwargs):
         # The DoS protection this used to only have a TODO for (issue #361): the first
@@ -260,17 +267,24 @@ class Gateway(celaut_pb2_grpc.Gateway):
         # it in Blake2b. The request is optional -- absent, or a bare Client with no
         # challenge, is the first attempt, and on a node still below the free limit that
         # is the whole exchange, exactly as before.
-        request = BeeClient.parse_one(
-            request_iterator, indices=rpc_input("GenerateClient"), timeout=simple_rpc_timeout_seconds(),
-        )
+        # A Client, and with it a Signed Client of the caller to bind the client to the
+        # caller as a peer. Both are optional.
+        request, binding = None, None
+        for message in BeeClient.parse(
+                request_iterator, indices=rpc_input("GenerateClient"),
+                timeout=simple_rpc_timeout_seconds(),
+        ):
+            if isinstance(message, celaut_pb2.Client):
+                request = message
+            elif isinstance(message, celaut_pb2.Signed):
+                binding = message
 
         yield from BeeClient.respond(
                 message_iterator=generate_client_or_pow_required(
                     client_id=request.client_id if request else "",
                     challenge=request.challenge if request else "",
                     solution=request.pow_solution if request else "",
-                    peer_id=request.peer_id if request and request.HasField("peer_id") else "",
-                    signature=request.signature if request and request.HasField("signature") else "",
+                    binding=binding,
                 ),
                 # A copy: bee-rpc adds its own `0: bytes` entry to whatever it is
                 # handed, and this one is a module-level constant shared with the
@@ -285,23 +299,15 @@ class Gateway(celaut_pb2_grpc.Gateway):
         # time cannot be -- IntroducePeer now requires a client_id too, so minting has
         # to happen before it, not after. This RPC is what lets that same client_id
         # get bound once IntroducePeer has actually registered the caller.
-        request = BeeClient.parse_one(
-            request_iterator, indices=rpc_input("AssociateClient"), timeout=simple_rpc_timeout_seconds(),
-        )
-        client_id = request.client_id if request else ""
+        # The Signed Client of the caller (the binding) and the Client that it is for.
+        binding, client_id = parse_with_client(request_iterator, method="AssociateClient")
         # The client_id being associated is itself the caller's identity here -- the
         # same one client_gate's rate limiter keys on for every other gated RPC -- so
         # there is nothing else to wrap it in.
         require_caller(context, client_id)
 
-        bound, reason = associate_client_with_peer(
-            client_id=client_id,
-            peer_id=request.peer_id if request and request.HasField("peer_id") else "",
-            signature=request.signature if request and request.HasField("signature") else "",
-        )
-        yield from BeeClient.respond(
-            celaut_pb2.AssociateClientOutput(bound=bound, reason=reason)
-        )
+        bound, reason = associate_client_with_peer(client_id=client_id, binding=binding)
+        yield from BeeClient.respond(celaut_pb2.Ack(accepted=bound, reason=reason))
 
     def ModifyServiceSystemResources(self, request_iterator, context, **kwargs):
         log.LOGGER('Request for modify service system resources.')
@@ -337,11 +343,16 @@ class Gateway(celaut_pb2_grpc.Gateway):
         # that asks for more than the instance holds nor a wake by hand. Asked before the
         # instance is charged, so there is nothing to refund. Dev work is exempt, as in
         # `launch_service`. Shrinking and hibernating stay open: they give the machine back.
+        # The resources as Quantity, only formals of resources (a formal that the node
+        # does not know, or a benchmark, is refused); and the state that it asks for.
+        sysreq = quantities.read_resources(
+            request.resources, "ModifyServiceSystemResourcesInput.resources")
+        wanted_state = request.hibernated if request.HasField("hibernated") else None
         if not activity_window.is_open() and not descends_from_dev_client(token):
-            action_now = hibernation.plan(token, request.max_sysreq)
+            action_now = hibernation.plan(token, sysreq, wanted_state)
             if action_now == hibernation.WAKE or (
                     action_now == hibernation.RESIZE
-                    and hibernation.is_growth(token, request.max_sysreq)):
+                    and hibernation.is_growth(token, sysreq)):
                 reason = activity_window.closed_reason()
                 log.LOGGER(f'Refusing to resize {token}: {reason}')
                 raise Exception(reason)
@@ -368,8 +379,7 @@ class Gateway(celaut_pb2_grpc.Gateway):
                 pass
             raise Exception(message)
 
-        sysreq = request.max_sysreq
-        action = hibernation.plan(token, sysreq)
+        action = hibernation.plan(token, sysreq, wanted_state)
         if action == hibernation.HIBERNATE:
             try:
                 hibernation.check_can_hibernate(token)
@@ -395,8 +405,8 @@ class Gateway(celaut_pb2_grpc.Gateway):
             if not hibernation.wake_instance(token, sysreq):
                 refuse('The instance could not be woken: it stays hibernated.')
         elif action == hibernation.STAY:
-            log.LOGGER(f'{token} is hibernated and the request leaves it without CPU or RAM.')
-        elif not hotplug(vmachine_id=token, system_requeriments_range=request):
+            log.LOGGER(f'{token} is hibernated and the request does not wake it.')
+        elif not hotplug(vmachine_id=token, system_requeriments_range=sysreq):
             refuse('Exception on service modify method.')
 
         yield from BeeClient.respond(
@@ -513,9 +523,13 @@ class Gateway(celaut_pb2_grpc.Gateway):
                 to_seq=request.to_seq,
                 allow_debt=ALLOW_DEBT,
                 instance_ref=request.instance_ref,
-                remaining_hops=(request.remaining_hops
-                                if request.HasField("remaining_hops") else None),
+                remaining_hops=policies.received_hops(
+                    request.policies, policies.PLACE_STATEMENT_REQUEST,
+                    "the BalanceStatementRequest"),
             )
+        except policies.PolicyError as e:
+            context.abort(grpc.StatusCode.INVALID_ARGUMENT, f"No balance statement. {e}")
+            return
         except ledger.InsufficientBalance as e:
             # The exception names the account that pays by its id. For a local instance
             # that is its own token, which the instance does not get from its father.
@@ -542,17 +556,18 @@ class Gateway(celaut_pb2_grpc.Gateway):
 
     def ServiceTunnel(self, request_iterator, context, **kwargs):
         try:
-            # The stream carries three message types: the leading handshake, a
-            # TokenMessage (index 1), a DescendantTunnel (index 2, #631) or a Uri (index 3,
-            # #669), and the raw
-            # payload (index 0). All are parsed in memory — `partitions_message_mode=False`
-            # would spill every payload chunk to a temporary file, which no byte pipe
-            # can afford.
+            # The stream carries the leading handshake, a TunnelRequest (index 1) or a
+            # Uri (index 3, #669), and then the raw payload (index 0). All are parsed in
+            # memory — `partitions_message_mode=False` would spill every payload chunk
+            # to a temporary file, which no byte pipe can afford. The modes have the
+            # keys of the table and no other key: the parser refuses a mode for an
+            # index that the table does not have.
+            indices = rpc_input("ServiceTunnel")
             conn, relay = service_tunnel(
                 iterator=BeeClient.parse(
                     request_iterator,
-                    indices=rpc_input("ServiceTunnel"),
-                    partitions_message_mode={1: True, 2: True, 3: True, 0: True},
+                    indices=indices,
+                    partitions_message_mode={index: True for index in indices},
                 ),
                 is_active=context.is_active,
                 caller=context.peer(),
@@ -582,47 +597,5 @@ class Gateway(celaut_pb2_grpc.Gateway):
             except OSError:
                 pass
 
-    def Observe(self, request_iterator, context, **kwargs):
-        yield from ObserveIterable(request_iterator, context)
-
-    def Chat(self, request_iterator, context, **kwargs):
-        message = BeeClient.parse_one(
-            request_iterator, indices=rpc_input("Chat"), timeout=simple_rpc_timeout_seconds(),
-        )
-        if message is None:
-            raise Exception("Chat needs a ChatMessage.")
-        try:
-            entry = receive_chat_message(message)
-        except ChatError as e:
-            # Refused, not raised: the sender learns *why* it was not stored --
-            # unknown client_id or conversation, empty or oversize body -- the same
-            # way it would by reading its own sent history, only immediately.
-            # An exception here is reserved for what ChatAck cannot explain: a
-            # malformed request, not a message this RPC understood and rejected.
-            log.LOGGER(f"Chat message from {context.peer()} refused: {e}")
-            yield from BeeClient.respond(
-                celaut_pb2.ChatAck(stored=False, reason=str(e))
-            )
-            return
-        yield from BeeClient.respond(
-            celaut_pb2.ChatAck(stored=True, entry=entry)
-        )
-
-    def GetChatThread(self, request_iterator, context, **kwargs):
-        """The messages of the caller, which is the client that it sends, in all its conversations.
-
-        Free, and gated like ``GetClientMetrics``: the client_id must exist and is
-        rate-limited. It returns only the thread of that client, never another one's.
-        """
-        request, client_id = parse_with_client(request_iterator, method="GetChatThread")
-        # A local instance passes ``require_caller`` without a client_id, and is not a
-        # client: it has no thread.
-        if require_caller(context, client_id) != client_id:
-            raise ClientRequired("GetChatThread reads the thread of a client.")
-        request = request or celaut_pb2.ChatThreadRequest()
-        yield from BeeClient.respond(
-            message_iterator=get_client_thread(
-                client_id=client_id, after_sequence=request.after_sequence,
-            ),
-            indices=rpc_output("GetChatThread"),
-        )
+    # Observe, Chat and GetChatThread are not RPCs of the Gateway: they are the services
+    # celaut.observe.Observe and celaut.chat.Chat (src/gateway/extension_services.py).

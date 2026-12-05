@@ -65,6 +65,8 @@ def tearDownModule():
 
 
 from protos import celaut_pb2 as celaut  # noqa: E402
+from src.utils import quantities
+from protos import registry_pb2
 from src.utils.cost_functions import workload_admission as wa  # noqa: E402
 from src.utils.cost_functions.workload_admission import (  # noqa: E402
     ON_UNSATISFIABLE_REJECT,
@@ -87,9 +89,10 @@ def _add_workload(group: celaut.Service.Group, count: int = 1, **limits) -> cela
     """A workload of ``group`` whose dependency service is limited to ``limits`` (at_most)."""
     workload = group.workloads.add()
     workload.count = count
-    at_most = workload.dependency.service.container.resources.at_most
+    at_most = registry_pb2.Sysresources()
     for name, value in limits.items():
         setattr(at_most, name, value)
+    quantities.set_container(workload.dependency.service.container.resources, at_most=at_most)
     return workload
 
 
@@ -337,7 +340,6 @@ class RefusalMessageTests(unittest.TestCase):
         _add_workload(
             service.possible_environment_workload.add().any_of.add(), 3,
             mem_limit=1024, disk_space=2048, cpu_quota=200000, cpu_period=50000,
-            blkio_weight=500,
         )
 
         with _config():
@@ -346,24 +348,25 @@ class RefusalMessageTests(unittest.TestCase):
         self.assertIsNotNone(failure)
         for declaration in (
                 "count=3", "mem_limit=1024", "disk_space=2048",
-                "cpu_quota=200000", "cpu_period=50000", "blkio_weight=500",
+                # The CPU formal is thousandths of a core over 100 ms: 200000 us
+                # in 50000 us is 4 cores, that is 400000 us in 100000 us.
+                "cpu_quota=400000", "cpu_period=100000",
         ):
             self.assertIn(declaration, failure)
 
     @_NOTHING_FITS
     @_TWO_PEERS
     @_NO_PEER_TAKES_IT
-    def test_a_group_refused_over_blkio_weight_says_blkio_weight(self, peer_check, peers, local):
-        # 5 is outside the 10-1000 range cgroups accept, and it is the only thing
-        # wrong with this group: a fixed memory/disk/cpu list describes it entirely
-        # by fields that are fine.
+    def test_a_blkio_weight_is_not_part_of_a_group(self, peer_check, peers, local):
+        # The contract has no formal for blkio_weight, so a service cannot declare it
+        # (the resources are Quantity): the group asks for nothing more than its count.
         service = celaut.Service()
         _add_workload(service.possible_environment_workload.add().any_of.add(), blkio_weight=5)
 
         with _config():
             failure = evaluate_possible_environment_workloads(service)
 
-        self.assertIn("blkio_weight=5", failure)
+        self.assertNotIn("blkio_weight", failure or "")
 
     @_NOTHING_FITS
     @_TWO_PEERS
@@ -407,8 +410,9 @@ def _issue_example() -> celaut.Service:
 def _fits_up_to(max_mem: int, asked: list):
     """A local availability that takes any shape of at most ``max_mem`` bytes."""
     def _local(request):
-        asked.append(request.resources.mem_limit)
-        return {"can_execute": request.resources.mem_limit <= max_mem, "reason": "memory"}
+        mem_limit = quantities.announcement_of(request).mem_limit
+        asked.append(mem_limit)
+        return {"can_execute": mem_limit <= max_mem, "reason": "memory"}
     return _local
 
 
@@ -480,24 +484,28 @@ class GroupRequestTests(unittest.TestCase):
         workload = celaut.Service.Workload(count=1)
         container = workload.dependency.service.container
         container.architecture.tags.append("linux/arm64")
-        container.resources.at_init.mem_limit = 1
-        container.resources.at_init.benchmark.add(key="int_ops_per_sec", value=500)
-        container.resources.at_most.mem_limit = 7
-        container.resources.at_most.disk_space = 9
-        container.resources.at_most.benchmark.add(key="flt_ops_per_sec", value=1)
+        local = registry_pb2.Resources()
+        local.at_init.mem_limit = 1
+        local.at_init.benchmark.add(key="int_ops_per_sec", value=500)
+        local.at_most.mem_limit = 7
+        local.at_most.disk_space = 9
+        quantities.set_container(container.resources, local.at_init, local.at_most)
 
         request = wa.group_request(workload)
+        asked = quantities.announcement_of(request)
 
         self.assertEqual(list(request.architecture.tags), ["linux/arm64"])
-        self.assertEqual(request.resources.mem_limit, 7)
-        self.assertEqual(request.resources.disk_space, 9)
-        # at_most.benchmark has no meaning; the minimum is at_init's.
-        self.assertEqual([(e.key, e.value) for e in request.resources.benchmark], [("int_ops_per_sec", 500)])
+        self.assertEqual(asked.mem_limit, 7)
+        self.assertEqual(asked.disk_space, 9)
+        # The minimum scores are the benchmarks of the container (the contract has no
+        # benchmark in at_most).
+        self.assertEqual([(e.key, e.value) for e in asked.benchmark], [("int_ops_per_sec", 500)])
 
     def test_a_service_with_no_at_most_is_limited_by_at_init(self):
         workload = celaut.Service.Workload(count=1)
-        workload.dependency.service.container.resources.at_init.mem_limit = 5
-        self.assertEqual(wa.group_request(workload).resources.mem_limit, 5)
+        quantities.set_container(workload.dependency.service.container.resources,
+                                 at_init=registry_pb2.Sysresources(mem_limit=5))
+        self.assertEqual(quantities.announcement_of(wa.group_request(workload)).mem_limit, 5)
 
     def test_a_workload_with_no_service_asks_for_nothing(self):
         workload = celaut.Service.Workload(count=1)

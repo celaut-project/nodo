@@ -22,6 +22,8 @@ try:
     from tests.config_bootstrap import load_example_config
     load_example_config()
     from protos import celaut_pb2 as celaut
+    from protos import registry_pb2
+    from src.utils import quantities
     from src.utils.singleton import Singleton
     from src.utils.tools.query_cache import QueryCache
     from src.utils.cost_functions import workload_admission as admission_mod
@@ -75,7 +77,7 @@ class QuoteWhileNotExecutingTests(unittest.TestCase):
         it = cost_mod.GetServiceEstimatedCostIterable.__new__(cost_mod.GetServiceEstimatedCostIterable)
         it.configuration = celaut.Configuration()
         it.service_hash = "abc123"
-        it.metadata = celaut.Metadata()
+        it.metadata = registry_pb2.Metadata()
         it.recursion_guard_token = None
         it.recursion_guard_hops = None
         with patch.object(cost_mod, "executes_locally", side_effect=lambda: self.executes), \
@@ -142,8 +144,8 @@ class AvailabilityWhileNotExecutingTests(unittest.TestCase):
         self.window_open = True
 
     def _ask(self):
-        request = celaut.ResourceAvailabilityRequest()
-        request.main.resources.mem_limit = 100
+        request = celaut.Service.Container()
+        quantities.set_container(request.resources, at_most=registry_pb2.Sysresources(mem_limit=100))
         it = avail_mod.GetResourceAvailabilityIterable(iter([]), MagicMock())
         answers = []
         with patch.object(avail_mod, "executes_locally", side_effect=lambda: self.executes), \
@@ -245,7 +247,7 @@ class PreflightWhileNotExecutingTests(unittest.TestCase):
                 patch.object(launch_mod, "get_resource_availability",
                              return_value={"reason": "no room here"}):
             result = launch_mod._detect_local_preflight_failure(
-                celaut.Service(), celaut.Metadata(), celaut.Configuration()
+                celaut.Service(), registry_pb2.Metadata(), celaut.Configuration()
             )
         return result, price
 

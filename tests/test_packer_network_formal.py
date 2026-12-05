@@ -43,6 +43,7 @@ try:
     from protos import celaut_pb2 as celaut
     from src.identity.node_identity import component_formal, parse_component_formal
     from src.packers.zip_with_dockerfile import ZipContainerPacker
+    from src.utils import network_domain
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
     ZipContainerPacker = None  # type: ignore[assignment]
@@ -67,6 +68,30 @@ def _networks(service_json):
     return _packer(service_json)._parsed_networks()
 
 
+# The keys that the domain adds to the formal of service.json: the name of a host or of a
+# domain of instances, and the rules of a chain (``pow.chain`` gives way to ``pow.rules``).
+_ADDED = ("host", "name", "pow.rules", "pow.first_block")
+
+
+def _formal_of(network):
+    """The keys of the ``formal`` of service.json that ``Service.Network.domain`` keeps."""
+    return {k: v for k, v in network_domain.values(network).items() if k not in _ADDED}
+
+
+def _declared(formal):
+    """``formal`` as the domain keeps it: with no ``pow.chain``."""
+    return {k: v for k, v in formal.items() if k != "pow.chain"}
+
+
+def _stack(network):
+    """The protocols of the path of ``Service.Network.protocol`` above the transport."""
+    out, layers = [], list(network.protocol)
+    while layers:
+        out.append(layers[0].protocol)
+        layers = list(layers[0].above)
+    return out[1:]
+
+
 @unittest.skipIf(ZipContainerPacker is None, f"packer import failed: {IMPORT_ERROR}")
 class TestNetworkFormalIsCarried(unittest.TestCase):
     """What `formal` in a service.json becomes in the packed spec."""
@@ -76,8 +101,9 @@ class TestNetworkFormalIsCarried(unittest.TestCase):
         network = _networks({"network": [
             {"tags": ["pow:ergo"], "prose": "an ergo node", "formal": ERGO_FORMAL},
         ]})[0]
-        self.assertEqual(network.formal, component_formal(ERGO_FORMAL))
-        self.assertEqual(parse_component_formal(network.formal), ERGO_FORMAL)
+        self.assertEqual(_formal_of(network), _declared(ERGO_FORMAL))
+        self.assertEqual(network_domain.values(network)["pow.rules"],
+                         network_domain.rules_id("ergo"))
 
     def test_key_order_in_the_json_does_not_change_the_bytes(self):
         """`formal` is compared byte for byte, so it cannot depend on authoring order."""
@@ -88,16 +114,17 @@ class TestNetworkFormalIsCarried(unittest.TestCase):
         def formal_of(pairs):
             return _networks({"network": [
                 {"tags": ["pow:ergo"], "prose": "p", "formal": pairs},
-            ]})[0].formal
+            ]})[0].domain.value
 
         self.assertEqual(formal_of(forwards), formal_of(backwards))
 
-    def test_tags_and_prose_are_still_read_the_same_way(self):
-        network = _networks({"network": [
+    def test_each_tag_is_one_domain_and_the_prose_is_not_packed(self):
+        # Service.Network.domain: one domain for each tag. The prose is for the author.
+        networks = _networks({"network": [
             {"tags": ["ipv4", "public"], "prose": "public internet"},
-        ]})[0]
-        self.assertEqual(list(network.tags), ["ipv4", "public"])
-        self.assertEqual(network.prose, "public internet")
+        ]})
+        self.assertEqual([network_domain.name_of(n) for n in networks], ["ipv4", "public"])
+        self.assertNotIn(b"public internet", b"".join(n.SerializeToString() for n in networks))
 
     def test_several_entries_are_each_carried(self):
         networks = _networks({"network": [
@@ -105,56 +132,33 @@ class TestNetworkFormalIsCarried(unittest.TestCase):
             {"tags": ["ipv4"], "prose": "internet"},
         ]})
         self.assertEqual(len(networks), 2)
-        self.assertTrue(networks[0].formal)
-        self.assertFalse(networks[1].formal)
+        self.assertTrue(_formal_of(networks[0]))
+        self.assertFalse(_formal_of(networks[1]))
 
     def test_a_missing_tags_key_still_raises(self):
         """Unchanged: `tags`/`prose` are read `[]`-style, only earlier now."""
         with self.assertRaises(KeyError):
             _networks({"network": [{"prose": "no tags"}]})
 
-    def test_a_missing_prose_key_still_raises(self):
-        with self.assertRaises(KeyError):
-            _networks({"network": [{"tags": ["ipv4"]}]})
+    def test_a_missing_prose_key_packs(self):
+        # Service.Network has no prose now: the packer does not read it.
+        [network] = _networks({"network": [{"tags": ["ipv4"]}]})
+        self.assertEqual(network_domain.name_of(network), "ipv4")
 
 
 @unittest.skipIf(ZipContainerPacker is None, f"packer import failed: {IMPORT_ERROR}")
 class TestAbsentFormalIsByteIdentical(unittest.TestCase):
-    """The service id of an existing service must not move.
+    """A network that declared no `formal` and no `protocol_stack` is the domain of its
+    tag and nothing else (Service.Network.domain), so its bytes do not depend on the
+    packer."""
 
-    The whole `Service` spec is hashed into the id, so a network that declared no
-    `formal` and no `protocol_stack` has to serialize to exactly the bytes the old
-    two-line `parseNetwork` produced -- otherwise every service in existence gets a
-    new id on its next repack, for no change in meaning.
-    """
-
-    def _legacy_network(self, entry):
-        """What `parseNetwork` built before this change, verbatim."""
-        network = celaut.Service.Network()
-        network.tags.extend(entry['tags'])
-        network.prose = entry['prose']
-        return network
-
-    def test_a_tags_and_prose_entry_serializes_to_the_old_bytes(self):
+    def test_a_tags_and_prose_entry_is_the_domain_of_each_tag(self):
         entry = {"tags": ["ipv4", "public"], "prose": "public internet access"}
         self.assertEqual(
-            _networks({"network": [entry]})[0].SerializeToString(),
-            self._legacy_network(entry).SerializeToString(),
+            [n.SerializeToString() for n in _networks({"network": [entry]})],
+            [celaut.Service.Network(domain=network_domain.from_service_json(tag))
+             .SerializeToString() for tag in entry["tags"]],
         )
-
-    def test_the_whole_service_message_is_unchanged(self):
-        """Not just the sub-message: what gets hashed is the service."""
-        entries = [
-            {"tags": ["ipv4", "public"], "prose": "public internet access"},
-            {"tags": ["ipv4", "private"], "prose": "cluster network"},
-        ]
-        packed = celaut.Service()
-        packed.network.extend(_networks({"network": entries}))
-
-        legacy = celaut.Service()
-        legacy.network.extend(self._legacy_network(e) for e in entries)
-
-        self.assertEqual(packed.SerializeToString(), legacy.SerializeToString())
 
     def test_no_network_key_produces_no_networks(self):
         self.assertEqual(_networks({}), [])
@@ -162,8 +166,8 @@ class TestAbsentFormalIsByteIdentical(unittest.TestCase):
 
     def test_an_absent_formal_is_not_written_as_empty_bytes(self):
         network = _networks({"network": [{"tags": ["ipv4"], "prose": "p"}]})[0]
-        self.assertEqual(network.formal, b"")
-        self.assertEqual(len(network.protocol_stack), 0)
+        self.assertEqual(_formal_of(network), {})
+        self.assertEqual(len(network.protocol), 0)
 
 
 @unittest.skipIf(ZipContainerPacker is None, f"packer import failed: {IMPORT_ERROR}")
@@ -252,7 +256,7 @@ class TestPowAsksAreParsedAtPackTime(unittest.TestCase):
         network = _networks({"network": [
             {"tags": ["pow:ergo"], "prose": "ergo peers", "formal": ERGO_FORMAL},
         ]})[0]
-        self.assertEqual(parse_component_formal(network.formal), ERGO_FORMAL)
+        self.assertEqual(_formal_of(network), _declared(ERGO_FORMAL))
 
     def test_the_optional_keys_pack(self):
         formal = dict(ERGO_FORMAL, **{"pow.min_height": "1200000",
@@ -260,7 +264,7 @@ class TestPowAsksAreParsedAtPackTime(unittest.TestCase):
         network = _networks({"network": [
             {"tags": ["pow:ergo"], "prose": "p", "formal": formal},
         ]})[0]
-        self.assertEqual(parse_component_formal(network.formal), formal)
+        self.assertEqual(_formal_of(network), _declared(formal))
 
     def test_a_missing_required_key_fails_at_pack(self):
         formal = {k: v for k, v in ERGO_FORMAL.items() if k != "pow.block_id"}
@@ -293,21 +297,22 @@ class TestPowAsksAreParsedAtPackTime(unittest.TestCase):
             {"tags": ["pow:dogecoin"], "prose": "p", "formal": formal}
         ))
 
-    def test_keys_outside_the_pow_vocabulary_are_preserved_not_refused(self):
-        """#366's contract: a reader is not the ceiling on what a domain may say."""
+    def test_keys_outside_the_pow_vocabulary_are_refused_and_named(self):
+        """The domain is a Policy of the kind proof-of-work (Service.Network.domain): its
+        formal gives the keys of the value, so a key that it does not give is refused at
+        pack time, where the author sees it (it replaces the rule of #366)."""
         formal = dict(ERGO_FORMAL, **{"vendor.note": "ergo-node-service",
                                       "ergo.api_version": "4"})
-        network = _networks({"network": [
-            {"tags": ["pow:ergo"], "prose": "p", "formal": formal},
-        ]})[0]
-        self.assertEqual(parse_component_formal(network.formal), formal)
+        message = self._refused({"tags": ["pow:ergo"], "prose": "p", "formal": formal})
+        self.assertIn("vendor.note", message)
+        self.assertIn("ergo.api_version", message)
 
     def test_a_pow_tag_with_no_formal_is_left_alone(self):
         """"Any peer on this chain" is what an ancestor granting the chain declares."""
         network = _networks({"network": [
             {"tags": ["pow:ergo"], "prose": "any ergo peer"},
         ]})[0]
-        self.assertEqual(network.formal, b"")
+        self.assertEqual(_formal_of(network), {})
 
     def test_a_formal_under_a_non_pow_tag_is_not_run_through_the_pow_parser(self):
         """Another domain's vocabulary is not this one's to validate."""
@@ -315,7 +320,7 @@ class TestPowAsksAreParsedAtPackTime(unittest.TestCase):
         network = _networks({"network": [
             {"tags": ["ipv4", "public"], "prose": "p", "formal": formal},
         ]})[0]
-        self.assertEqual(parse_component_formal(network.formal), formal)
+        self.assertEqual(_formal_of(network), _declared(formal))
 
 
 @unittest.skipIf(ZipContainerPacker is None, f"packer import failed: {IMPORT_ERROR}")
@@ -328,7 +333,7 @@ class TestProtocolStack(unittest.TestCase):
             "protocol_stack": [["http"], ["ergo-node-api"]],
         }]})[0]
         self.assertEqual(
-            [list(p.tags) for p in network.protocol_stack],
+            [list(p.tags) for p in _stack(network)],
             [["http"], ["ergo-node-api"]],
         )
 
@@ -341,14 +346,14 @@ class TestProtocolStack(unittest.TestCase):
                 "formal": {"api.version": "4"},
             }],
         }]})[0]
-        protocol = network.protocol_stack[0]
+        protocol = _stack(network)[0]
         self.assertEqual(list(protocol.tags), ["ergo-node-api"])
         self.assertEqual(protocol.prose, "the node's REST API")
         self.assertEqual(parse_component_formal(protocol.formal), {"api.version": "4"})
 
     def test_an_absent_protocol_stack_writes_nothing(self):
         network = _networks({"network": [{"tags": ["ipv4"], "prose": "p"}]})[0]
-        self.assertEqual(len(network.protocol_stack), 0)
+        self.assertEqual(len(network.protocol), 0)
 
     def test_a_malformed_protocol_formal_is_refused_naming_its_position(self):
         with self.assertRaises(ValueError) as caught:
@@ -386,7 +391,7 @@ class TestApiSlotProtocolIsUnchanged(unittest.TestCase):
         self.assertEqual(
             packer._parse_protocol_descriptor(["http", "grpc"], "where")
             .SerializeToString(),
-            celaut.Service.Api.Protocol(tags=["http", "grpc"]).SerializeToString(),
+            celaut.Descriptor(tags=["http", "grpc"]).SerializeToString(),
         )
 
     def test_an_absent_protocol_is_passed_through_as_before(self):
@@ -394,7 +399,7 @@ class TestApiSlotProtocolIsUnchanged(unittest.TestCase):
         packer = _packer({})
         self.assertEqual(
             packer._parse_protocol_descriptor(None, "where").SerializeToString(),
-            celaut.Service.Api.Protocol(tags=None).SerializeToString(),
+            celaut.Descriptor(tags=None).SerializeToString(),
         )
 
 
@@ -436,7 +441,7 @@ class TestNetworkPortsAreValidatedAtPackTime(unittest.TestCase):
 
     def test_a_port_packs(self):
         network = _networks({"network": [self._entry("50051")]})[0]
-        self.assertEqual(parse_component_formal(network.formal), {"port": "50051"})
+        self.assertEqual(_formal_of(network), {"port": "50051"})
 
     def test_a_port_that_is_not_a_number_is_refused_and_the_entry_is_named(self):
         message = self._refused("https")
@@ -450,7 +455,7 @@ class TestNetworkPortsAreValidatedAtPackTime(unittest.TestCase):
     def test_a_templated_port_packs(self):
         """A selection key the instantiator fills (#385), checked once it is filled."""
         network = _networks({"network": [self._entry("${PORT}")]})[0]
-        self.assertEqual(parse_component_formal(network.formal), {"port": "${PORT}"})
+        self.assertEqual(_formal_of(network), {"port": "${PORT}"})
 
     def test_an_entry_saying_nothing_about_ports_packs(self):
         _networks({"network": [{"tags": ["www.example.test"], "prose": "a host"}]})

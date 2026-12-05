@@ -18,6 +18,8 @@ from tests.config_bootstrap import load_example_config
 load_example_config()
 
 from protos import celaut_pb2 as celaut  # noqa: E402
+from src.utils import quantities
+from protos import registry_pb2
 from src.utils.cost_functions import start_funding  # noqa: E402
 from src.utils.cost_functions.start_funding import (  # noqa: E402
     child_start_cost_mu,
@@ -31,14 +33,14 @@ BUILD = 10_000_000  # pricing.BUILD_MU of the config of these tests.
 HASH = bytes(range(32))
 
 
-def _at_init(mem=GIB, disk=GIB) -> celaut.Sysresources:
-    return celaut.Sysresources(mem_limit=mem, cpu_period=100000, cpu_quota=100000, disk_space=disk)
+def _at_init(mem=GIB, disk=GIB) -> "registry_pb2.Sysresources":
+    return registry_pb2.Sysresources(mem_limit=mem, cpu_period=100000, cpu_quota=100000, disk_space=disk)
 
 
-def _workload(count=1, mem=GIB, hash_value=None, resources=True) -> celaut.Service.Workload:
+def _workload(count=1, mem=GIB, hash_value=None, resources=True) -> "celaut.Service.Workload":
     workload = celaut.Service.Workload(count=count)
     if resources:
-        workload.dependency.service.container.resources.at_init.CopyFrom(_at_init(mem=mem))
+        quantities.set_container(workload.dependency.service.container.resources, at_init=_at_init(mem=mem))
     if hash_value:
         workload.dependency.hash.add(type=b"\x01" * 32, value=hash_value)
     return workload
@@ -76,15 +78,14 @@ class OneWorkloadTests(unittest.TestCase):
             self.assertEqual(got, 0)
         built.assert_called_once_with(HASH.hex())
 
-    def test_a_complete_service_with_no_hash_is_named_by_its_own_hash(self):
+    def test_a_service_with_no_hash_names_no_service(self):
+        # The contract: a dependency with no hash names no service, and its service is
+        # read as partial. Nothing is looked up as built, and the build is counted.
         workload = _workload()
-        workload.dependency.is_completed = True
-        expected = get_service_hex_main_hash(other_hashes=get_service_list_of_hashes(
-            workload.dependency.service.SerializeToString()))
         with _config(), patch.object(start_funding, "is_built", return_value=False) as built:
             got = child_start_cost_mu(workload, scarcity=IDLE)
             self.assertEqual(got, BUILD)
-        built.assert_called_once_with(expected)
+        built.assert_not_called()
 
     def test_the_resources_of_the_child_do_not_change_its_cost(self):
         with _config(), _unbuilt():
@@ -151,7 +152,7 @@ class TheQuoteTests(unittest.TestCase):
     def _quote(self, service, initial_mu="1000"):
         from src.utils.cost_functions import generate_estimated_cost as module
 
-        resources = celaut.Service.Container.Resources()
+        resources = registry_pb2.Resources()
         resources.at_init.CopyFrom(_at_init())
         config = celaut.Configuration()
         if initial_mu:
@@ -161,7 +162,7 @@ class TheQuoteTests(unittest.TestCase):
                 patch.object(start_funding, "initial_children_mu", return_value=777) as children, \
                 patch.object(module, "_service_hash_or_none", return_value=None):
             quote = module.generate_estimated_cost(
-                metadata=celaut.Metadata(), config=config, resources=resources,
+                metadata=registry_pb2.Metadata(), config=config, resources=resources,
                 service=service, check_availability=False,
             )
         return quote, children
@@ -183,13 +184,13 @@ class TheQuoteTests(unittest.TestCase):
         from src.utils.cost_functions import delegated_price
 
         service = _service([[_workload()]])
-        resources = celaut.Service.Container.Resources()
+        resources = registry_pb2.Resources()
         resources.at_init.CopyFrom(_at_init())
         with _config(), patch.object(delegated_price, "own_build_mu", return_value=0), \
                 patch.object(delegated_price, "charge_at_launch_price", return_value=0), \
                 patch.object(delegated_price, "initial_children_mu", return_value=555) as children:
             price = delegated_price.own_price(
-                metadata=celaut.Metadata(), configuration=celaut.Configuration(),
+                metadata=registry_pb2.Metadata(), configuration=celaut.Configuration(),
                 resources=resources, service=service, launch_bp={"x": 1},
             )
         children.assert_called_once_with(service)
@@ -205,8 +206,8 @@ class TheQuoteTests(unittest.TestCase):
                 patch.object(delegated_price, "charge_at_launch_price", return_value=0), \
                 patch.object(delegated_price, "initial_children_mu") as children:
             price = delegated_price.own_price(
-                metadata=celaut.Metadata(), configuration=configuration,
-                resources=celaut.Service.Container.Resources(), service=service,
+                metadata=registry_pb2.Metadata(), configuration=configuration,
+                resources=registry_pb2.Resources(), service=service,
                 launch_bp={"x": 1}, children_mu=300,
             )
         children.assert_not_called()

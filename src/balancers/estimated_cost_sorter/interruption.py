@@ -37,13 +37,14 @@ def interruption_class(estimated_cost, initial_mu: Optional[int],
                        now: Optional[float] = None) -> int:
     """The class of the quote ``estimated_cost`` for a start funded with ``initial_mu``
     (None: no ``initial_mu``, the default periods of the node). ``now`` is a unix time."""
-    on_close = int(getattr(estimated_cost, "on_close", celaut_pb2.ON_CLOSE_REFUSE))
-    closes_at = int(getattr(estimated_cost, "closes_at", 0) or 0)
-    if on_close not in (celaut_pb2.ON_CLOSE_STOP, celaut_pb2.ON_CLOSE_HIBERNATE) or closes_at <= 0:
-        return NO_INTERRUPTION
+    from src.utils import activity_window, terms
     now = time.time() if now is None else now
+    on_close, closes_at = terms.closing_of(estimated_cost, now)
+    if on_close not in (activity_window.ON_CLOSE_STOP, activity_window.ON_CLOSE_HIBERNATE) \
+            or closes_at <= 0:
+        return NO_INTERRUPTION
     end_of_life = now + funded_life_seconds(estimated_cost, initial_mu)
     outside = closes_at >= end_of_life
-    if on_close == celaut_pb2.ON_CLOSE_HIBERNATE:
+    if on_close == activity_window.ON_CLOSE_HIBERNATE:
         return HIBERNATE_OUTSIDE_LIFE if outside else HIBERNATE_INSIDE_LIFE
     return STOP_OUTSIDE_LIFE if outside else STOP_INSIDE_LIFE

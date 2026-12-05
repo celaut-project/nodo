@@ -1,3 +1,4 @@
+from __future__ import annotations
 import os
 from typing import Generator, Any
 from bee_rpc.client import write_to_file, Dir
@@ -5,6 +6,7 @@ from src.commands.__by_tag import get_id
 from src.utils.config import ConfigManager
 from src.utils.partial_service import PartialServiceError, require_complete
 from protos import celaut_pb2
+from protos import registry_pb2
 
 # Initialize the environment manager and get the REGISTRY environment variable
 env_manager = ConfigManager()
@@ -16,7 +18,7 @@ def __generator(service: str) -> Generator[Any, None, None]:
         # Yield metadata directory
         yield Dir(
             dir=os.path.join(METADATA, service),
-            _type=celaut_pb2.Metadata
+            _type=registry_pb2.Metadata
         )
 
         # Yield service directory
@@ -77,7 +79,7 @@ def export_bee(service: str, path: str):
             extension="celaut.bee",
             input=__generator(service=service_id), 
             indices={
-                1: celaut_pb2.Metadata,
+                1: registry_pb2.Metadata,
                 2: celaut_pb2.Service,
             }
         )

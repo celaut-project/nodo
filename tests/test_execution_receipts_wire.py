@@ -28,6 +28,9 @@ try:
     from cryptography.hazmat.primitives import serialization
     from cryptography.hazmat.primitives.asymmetric import ed25519
     from protos import celaut_pb2
+    from tests import network_fixtures
+    from protos import observe_pb2
+    from protos import registry_pb2
     from protos.gateway_bee import rpc_input, rpc_output
     from src.identity import execution_receipt as er
     from src.tunneling import rpc_tunnel
@@ -51,7 +54,7 @@ def _peer_id():
 def _node_identity():
     """This node signs with the vector key."""
     key = _key()
-    with mock.patch.object(er, "node_signer", return_value=lambda r: er.sign_with(r, key)), \
+    with mock.patch.object(er, "node_signer", return_value=er.key_signer(key)), \
             mock.patch.object(er, "node_peer_id", return_value=_peer_id()):
         yield
 
@@ -90,10 +93,9 @@ def _echo_server():
 
 def _instance(port):
     return celaut_pb2.Instance(
-        api=celaut_pb2.Service.Api(slot=[celaut_pb2.Service.Api.Slot(
-            port=port, transport=celaut_pb2.Service.Api.Protocol(tags=["tcp"]))]),
+        api=celaut_pb2.Service.Api(slot=[network_fixtures.slot(port=port, transport="tcp")]),
         uri_slot=[celaut_pb2.Instance.Uri_Slot(
-            internal_port=port, uri=[celaut_pb2.Instance.Uri(ip="127.0.0.1", port=port)])],
+            internal_port=port, uri=[celaut_pb2.Uri(ip="127.0.0.1", port=port)])],
     ).SerializeToString()
 
 
@@ -178,18 +180,19 @@ class TunnelReceiptTests(unittest.TestCase):
 
     def test_checkpoints_and_close_match_what_the_client_saw(self):
         sent, out = self._run(
-            lambda port: celaut_pb2.TokenMessage(token=TOKEN, slot=str(port), receipts=True),
+            lambda port: rpc_tunnel.tunnel_request(TOKEN, port, receipts=True),
             [b"ab", b"cd", b"ef"], every_bytes=4,
         )
         got = [m for m in out if isinstance(m, bytes)]
-        receipts = [m for m in out if isinstance(m, celaut_pb2.ExecutionReceipt)]
+        receipts = [m for m in out if isinstance(m, celaut_pb2.Signed)]
+        views = [er.read(m) for m in receipts]
         self.assertEqual(b"".join(got), b"HELLOABCDEF")
         self.assertGreaterEqual(len(receipts), 2)
-        self.assertEqual(receipts[-1].kind, er.KIND_CLOSE)
-        self.assertTrue(all(r.kind == er.KIND_CHECKPOINT for r in receipts[:-1]))
+        self.assertEqual(views[-1].kind, er.KIND_CLOSE)
+        self.assertTrue(all(r.kind == er.KIND_CHECKPOINT for r in views[:-1]))
         self.assertIs(out[-1], receipts[-1])          # the close is the last message
 
-        close = receipts[-1]
+        close = views[-1]
         self.assertEqual((close.in_events, close.in_bytes, close.in_head),
                          er.replay_chain(sent, er.DIRECTION_IN))
         self.assertEqual((close.out_events, close.out_bytes, close.out_head),
@@ -202,25 +205,29 @@ class TunnelReceiptTests(unittest.TestCase):
 
         # Each checkpoint's heads are those of the messages before it in the stream.
         for index, message in enumerate(out):
-            if isinstance(message, celaut_pb2.ExecutionReceipt) and message.kind == er.KIND_CHECKPOINT:
+            if isinstance(message, celaut_pb2.Signed) and er.read(message).kind == er.KIND_CHECKPOINT:
                 before = [m for m in out[:index] if isinstance(m, bytes)]
-                self.assertEqual(message.out_head,
+                self.assertEqual(er.read(message).out_head,
                                  er.replay_chain(before, er.DIRECTION_OUT)[2])
 
     def test_a_tampered_checkpoint_fails(self):
         _sent, out = self._run(
-            lambda port: celaut_pb2.TokenMessage(token=TOKEN, slot=str(port), receipts=True),
+            lambda port: rpc_tunnel.tunnel_request(TOKEN, port, receipts=True),
             [b"ab"],
         )
-        close = [m for m in out if isinstance(m, celaut_pb2.ExecutionReceipt)][-1]
+        close = [m for m in out if isinstance(m, celaut_pb2.Signed)][-1]
         self.assertTrue(er.verify(close, token=TOKEN))
-        close.out_bytes -= 1
+        content = er.read(close).content
+        content.from_instance.bytes -= 1
+        tampered = celaut_pb2.Signed.Body.FromString(close.body)
+        tampered.content = content.SerializeToString()
+        close = celaut_pb2.Signed(body=tampered.SerializeToString(), signature=close.signature)
         self.assertFalse(er.verify(close, token=TOKEN))
 
     def test_a_caller_that_does_not_ask_gets_only_bytes(self):
         with mock.patch.object(er.ReceiptChain, "record") as record:
             _sent, out = self._run(
-                lambda port: celaut_pb2.TokenMessage(token=TOKEN, slot=str(port)), [b"ab"],
+                lambda port: rpc_tunnel.tunnel_request(TOKEN, port), [b"ab"],
             )
         self.assertTrue(out)
         self.assertTrue(all(isinstance(m, bytes) for m in out))
@@ -228,7 +235,7 @@ class TunnelReceiptTests(unittest.TestCase):
 
     def test_a_stream_without_receipts_has_only_index_0(self):
         _sent, out = self._run(
-            lambda port: celaut_pb2.TokenMessage(token=TOKEN, slot=str(port)), [b"ab"],
+            lambda port: rpc_tunnel.tunnel_request(TOKEN, port), [b"ab"],
         )
         buffers = list(bee.serialize_to_buffer(message_iterator=iter(out),
                                                indices=rpc_output("ServiceTunnel")))
@@ -238,7 +245,7 @@ class TunnelReceiptTests(unittest.TestCase):
 
     def test_a_new_client_parses_receipts_at_index_2(self):
         _sent, out = self._run(
-            lambda port: celaut_pb2.TokenMessage(token=TOKEN, slot=str(port), receipts=True),
+            lambda port: rpc_tunnel.tunnel_request(TOKEN, port, receipts=True),
             [b"ab"],
         )
         buffers = list(bee.serialize_to_buffer(message_iterator=iter(out),
@@ -256,7 +263,7 @@ class TunnelReceiptTests(unittest.TestCase):
                 mock.patch.object(rpc_tunnel.sc, "get_internal_ip", return_value="127.0.0.1"), \
                 mock.patch("src.manager.manager.spend_mu", return_value=True):
             _conn, relay = rpc_tunnel.service_tunnel(
-                iter([celaut_pb2.TokenMessage(token=TOKEN, slot=str(port), receipts=True), b"x"]),
+                iter([rpc_tunnel.tunnel_request(TOKEN, port, receipts=True), b"x"]),
                 is_active=_deadline())
             out = list(relay)
         self.assertTrue(all(isinstance(m, bytes) for m in out))
@@ -275,7 +282,7 @@ class TunnelReceiptTests(unittest.TestCase):
                     mock.patch.object(rpc_tunnel.sc, "get_internal_ip", return_value="127.0.0.1"), \
                     mock.patch("src.manager.manager.spend_mu", return_value=True):
                 _conn, relay = rpc_tunnel.service_tunnel(
-                    iter([celaut_pb2.TokenMessage(token=TOKEN, slot=str(port), receipts=True),
+                    iter([rpc_tunnel.tunnel_request(TOKEN, port, receipts=True),
                           b"x"]),
                     is_active=_deadline())
                 out = list(relay)
@@ -297,7 +304,7 @@ class TunnelReceiptTests(unittest.TestCase):
                 rpc_tunnel.sc, "get_internal_ip", return_value="127.0.0.1"))
             stack.enter_context(mock.patch("src.manager.manager.spend_mu", return_value=True))
             settle = stack.enter_context(mock.patch.object(rpc_tunnel.TrafficMeter, "settle"))
-            requests = iter([celaut_pb2.TokenMessage(token=TOKEN, slot=str(port), receipts=True)])
+            requests = iter([rpc_tunnel.tunnel_request(TOKEN, port, receipts=True)])
             conn, relay = rpc_tunnel.service_tunnel(requests, is_active=_deadline())
             first = next(relay)
             relay.close()                       # what the gateway does on a cancel
@@ -315,7 +322,7 @@ class TunnelReceiptTests(unittest.TestCase):
             return 1 if key == "costs.TUNNEL_CHARGE_INTERVAL_KB" else real_get(key, default)
 
         def requests():
-            yield celaut_pb2.TokenMessage(token=TOKEN, slot=str(port), receipts=True)
+            yield rpc_tunnel.tunnel_request(TOKEN, port, receipts=True)
             for message in payload:
                 time.sleep(0.05)
                 yield message
@@ -334,7 +341,7 @@ class TunnelReceiptTests(unittest.TestCase):
             stack.enter_context(mock.patch.object(rpc_tunnel.env_manager, "get", get))
             _conn, relay = rpc_tunnel.service_tunnel(requests(), is_active=_deadline())
             out = list(relay)
-        receipts = [m for m in out if isinstance(m, celaut_pb2.ExecutionReceipt)]
+        receipts = [er.read(m) for m in out if isinstance(m, celaut_pb2.Signed)]
         return ledger, [m for m in out if isinstance(m, bytes)], receipts
 
     def test_the_close_is_the_sum_of_the_tunnel_movements_of_its_stream(self):
@@ -343,14 +350,14 @@ class TunnelReceiptTests(unittest.TestCase):
         ledger, got, receipts = self._billed_run(10 ** 9, [b"x" * 700, b"y" * 700, b"z"])
         close = receipts[-1]
         self.assertEqual(close.kind, er.KIND_CLOSE)
-        self.assertTrue(er.check_sequence(receipts, peer_id=_peer_id(), token=TOKEN)["valid"])
+        self.assertTrue(er.check_sequence([r.signed for r in receipts], peer_id=_peer_id(), token=TOKEN)["valid"])
         self.assertEqual({r["kind"] for r in ledger.rows}, {"tunnel"})
         self.assertGreaterEqual(len(ledger.rows), 3)   # the open, a block, the settle
         for row in ledger.rows:
             self.assertEqual(row["detail"]["execution_name"], close.execution_name)
             self.assertEqual(row["detail"]["session"], close.session)
-        self.assertEqual(sum(r["amount"] for r in ledger.rows), int(close.mu_charged.n))
-        self.assertEqual(int(close.mu_charged.n), 5 + 1400 + 1 + 5)   # open + every byte
+        self.assertEqual(sum(r["amount"] for r in ledger.rows), close.mu_charged)
+        self.assertEqual(close.mu_charged, 5 + 1400 + 1 + 5)   # open + every byte
         self.assertEqual((close.in_events, close.in_bytes), (3, 1401))
 
     def test_a_message_that_is_not_billed_is_not_in_the_chain(self):
@@ -360,7 +367,7 @@ class TunnelReceiptTests(unittest.TestCase):
         ledger, got, receipts = self._billed_run(5 + 1000, [b"x" * 700, b"y" * 700, b"z"])
         close = receipts[-1]
         self.assertEqual(close.kind, er.KIND_CLOSE)
-        self.assertTrue(er.verify(close, token=TOKEN))
+        self.assertTrue(er.verify(close.signed, token=TOKEN))
         # HELLO and the first message are accepted (705 bytes: no block yet). The second
         # one crosses the block, the charge fails, and the tunnel stops: not recorded,
         # and "z" is never sent.
@@ -371,8 +378,8 @@ class TunnelReceiptTests(unittest.TestCase):
         # refused block, and not what is left of it after the block (1405 - 1024 bytes).
         # The recorded bytes that the refused block held are not billed either: less
         # than one block, the overrun that TrafficMeter allows.
-        self.assertEqual(sum(r["amount"] for r in ledger.rows), int(close.mu_charged.n))
-        self.assertEqual(int(close.mu_charged.n), 5)
+        self.assertEqual(sum(r["amount"] for r in ledger.rows), close.mu_charged)
+        self.assertEqual(close.mu_charged, 5)
         self.assertLess(close.in_bytes + close.out_bytes, 1024)
 
     def test_mu_charged_is_never_more_than_the_chains_cover(self):
@@ -384,8 +391,8 @@ class TunnelReceiptTests(unittest.TestCase):
         close = receipts[-1]
         self.assertEqual(close.kind, er.KIND_CLOSE)
         self.assertEqual((close.in_events, close.out_events), (0, 1))
-        self.assertEqual(sum(r["amount"] for r in ledger.rows), int(close.mu_charged.n))
-        self.assertLessEqual(int(close.mu_charged.n), 5 + close.in_bytes + close.out_bytes)
+        self.assertEqual(sum(r["amount"] for r in ledger.rows), close.mu_charged)
+        self.assertLessEqual(close.mu_charged, 5 + close.in_bytes + close.out_bytes)
 
     def test_bytes_after_the_balance_ran_out_are_not_billed(self):
         """The other direction spent the balance: add() refuses this message, so the
@@ -416,9 +423,9 @@ class TunnelReceiptTests(unittest.TestCase):
                 0, [b"x" * 1019], ledger=ledger, close_after=1019)
         close = receipts[-1]
         self.assertEqual(close.kind, er.KIND_CLOSE)
-        self.assertTrue(er.check_sequence(receipts, peer_id=_peer_id(), token=TOKEN)["valid"])
-        self.assertEqual(sum(r["amount"] for r in ledger.rows), int(close.mu_charged.n))
-        self.assertEqual(int(close.mu_charged.n), 5 + 1019 + 5)   # open + every byte
+        self.assertTrue(er.check_sequence([r.signed for r in receipts], peer_id=_peer_id(), token=TOKEN)["valid"])
+        self.assertEqual(sum(r["amount"] for r in ledger.rows), close.mu_charged)
+        self.assertEqual(close.mu_charged, 5 + 1019 + 5)   # open + every byte
         self.assertEqual((close.in_events, close.in_bytes), (1, 1019))   # and its message
 
     def test_the_close_waits_for_a_message_that_is_not_recorded_yet(self):
@@ -437,7 +444,7 @@ class TunnelReceiptTests(unittest.TestCase):
                 10 ** 9, [b"x" * 1019], close_after=1019)
         close = receipts[-1]
         self.assertEqual(close.kind, er.KIND_CLOSE)
-        self.assertEqual(sum(r["amount"] for r in ledger.rows), int(close.mu_charged.n))
+        self.assertEqual(sum(r["amount"] for r in ledger.rows), close.mu_charged)
         self.assertEqual((close.in_events, close.in_bytes), (1, 1019))
 
     def test_the_wait_for_a_charge_has_an_end(self):
@@ -486,8 +493,8 @@ class DelegatedStartReceiptTests(unittest.TestCase):
             entry.key, entry.value = key, value
         peer_key = ed25519.Ed25519PrivateKey.from_private_bytes(bytes(32))
         peer_receipt = er.start_receipt(
-            "peer-token", celaut_pb2.Metadata.HashTag.Hash(type=b"t", value=b"s"), {}, 1,
-            signer=lambda r: er.sign_with(r, peer_key), peer_id="11" * 32)
+            "peer-token", celaut_pb2.Hash(type=b"t", value=b"s"), {}, 1,
+            signer=er.key_signer(peer_key), peer_id="11" * 32).signed
         answer = celaut_pb2.ServiceInstance(token="peer-token", receipt=peer_receipt)
         payment_system = SimpleNamespace(local_mu_per_unit=1, peer_mu_per_unit=1)
 
@@ -503,30 +510,28 @@ class DelegatedStartReceiptTests(unittest.TestCase):
                 mock.patch.object(delegate_mod, "SQLConnection") as sql_connection:
             result = delegate_mod.delegate_execution(
                 service_id="ab" * 32, peer="peer-a", father_id="client-a",
-                metadata=celaut_pb2.Metadata(), config=config,
+                metadata=registry_pb2.Metadata(), config=config,
                 recursion_guard_token="guard", refund_container=[], own_build_mu=100_000,
             )
 
         alias = result.token
         self.assertNotEqual(alias, "peer-token")
         receipt = result.receipt
-        self.assertEqual(receipt.peer_id, _peer_id())          # this node, not the peer
+        view = er.read(receipt)
+        self.assertEqual(view.peer_id, _peer_id())          # this node, not the peer
         self.assertTrue(er.verify(receipt, peer_id=_peer_id(), token=alias))
-        self.assertEqual(bytes(receipt.service_id.value), bytes.fromhex("ab" * 32))
+        self.assertEqual(bytes(view.content.service_id.value), bytes.fromhex("ab" * 32))
         # The credit that this node gives to the client: the `start` movement.
-        self.assertEqual(receipt.initial_mu.n, "1000000")
-        # The peer reserved the resources, the kernel and the devices: this node does not
-        # attest what it did not do.
-        self.assertEqual((receipt.cpu_quota, receipt.mem_limit, receipt.disk_space,
-                          receipt.kernel, list(receipt.devices)), (0, 0, 0, "", []))
+        self.assertEqual(view.content.initial_mu.n, "1000000")
+        # The peer reserved the resources: this node does not attest what it did not do.
+        self.assertEqual((list(view.content.reserved), list(view.content.facts)), ([], []))
         # The envs of the request, without the reserved instance name.
-        self.assertEqual(receipt.envs_digest,
-                         er.envs_digest({"GREETING": b"hola"}, receipt.envs_salt))
+        self.assertTrue(er.envs_match(receipt, {"GREETING": b"hola"}, result.envs_salt))
         movements = sql_connection.return_value.add_delegated_instance.call_args.kwargs["movements"]
         start = [m for m in movements if m.kind == "start"][0]
         self.assertEqual(start.amount_mu, 1_000_000)
         # The row holds the digest of the receipt that the client got (#419).
-        self.assertEqual(start.detail, {"execution_name": receipt.execution_name,
+        self.assertEqual(start.detail, {"execution_name": view.execution_name,
                                         "receipt_digest": er.receipt_digest(receipt)})
 
 
@@ -539,32 +544,31 @@ class StartReceiptTests(unittest.TestCase):
         entry = config.environment_variables.add()
         entry.key, entry.value = "SOURCE_MNEMONIC", b"secret words"
         with _node_identity():
-            receipt = le._start_receipt(token=TOKEN, service_id="ab" * 32,
-                                        config=config, initial_mu=1000)
+            start = le._start_receipt(token=TOKEN, service_id="ab" * 32,
+                                      config=config, initial_mu=1000)
+        receipt = start.signed
         self.assertTrue(er.verify(receipt, peer_id=_peer_id(), token=TOKEN))
-        self.assertEqual(receipt.initial_mu.n, "1000")
-        self.assertEqual(bytes(receipt.service_id.value), bytes.fromhex("ab" * 32))
+        content = er.read(receipt).content
+        self.assertEqual(content.initial_mu.n, "1000")
+        self.assertEqual(bytes(content.service_id.value), bytes.fromhex("ab" * 32))
         # The digest is over the raw value, salted; the value is not in the receipt.
-        self.assertEqual(receipt.envs_digest, er.envs_digest(
-            {"SOURCE_MNEMONIC": b"secret words"}, receipt.envs_salt))
+        self.assertTrue(er.envs_match(receipt, {"SOURCE_MNEMONIC": b"secret words"}, start.salt))
         self.assertNotIn(b"secret words", receipt.SerializeToString())
 
     def test_the_start_receipt_names_what_the_node_reserved(self):
-        """#419: the resolved resources, the guest kernel and the chips go in the receipt."""
+        """#419: the resolved resources go in the receipt, as Quantity by formal."""
         from src.gateway.launcher.local_execution import local_execution as le
-        resolved = celaut_pb2.Sysresources(
+        resolved = registry_pb2.Sysresources(
             cpu_period=100000, cpu_quota=150000, mem_limit=1 << 29, disk_space=1 << 30)
         with _node_identity():
-            receipt = le._start_receipt(
+            start = le._start_receipt(
                 token=TOKEN, service_id="ab" * 32, config=celaut_pb2.Configuration(),
-                initial_mu=1000, resources=resolved, kernel="CD" * 32,
-                devices=["vendor:b", "vendor:a"])
+                initial_mu=1000, resources=resolved)
+        receipt = start.signed
         self.assertEqual(er.problems(receipt, peer_id=_peer_id(), token=TOKEN), [])
-        self.assertTrue(er.verify(receipt, peer_id=_peer_id(), token=TOKEN))
-        self.assertEqual((receipt.cpu_period, receipt.cpu_quota, receipt.mem_limit,
-                          receipt.disk_space), (100000, 150000, 1 << 29, 1 << 30))
-        self.assertEqual(receipt.kernel, "cd" * 32)             # one spelling: lowercase
-        self.assertEqual(list(receipt.devices), ["vendor:a", "vendor:b"])
+        from src.utils import quantities
+        self.assertEqual(list(er.read(receipt).content.reserved),
+                         quantities.resource_quantities(resolved))
 
     def test_no_identity_key_means_no_start_receipt(self):
         from src.gateway.launcher.local_execution import local_execution as le
@@ -595,15 +599,16 @@ class StartReceiptTests(unittest.TestCase):
                                         config=celaut_pb2.Configuration(), initial_mu=5)
             self.assertEqual(le.execution_cause(TOKEN, receipt), {
                 "execution_name": er.execution_name(TOKEN, _peer_id()),
-                "receipt_digest": er.receipt_digest(receipt)})
+                "receipt_digest": er.receipt_digest(receipt.signed)})
         with mock.patch.object(er, "node_peer_id", return_value=None):
             self.assertIsNone(le.execution_cause(TOKEN))
 
     def test_start_service_carries_the_receipt(self):
         with _node_identity():
-            receipt = er.start_receipt(
-                TOKEN, celaut_pb2.Metadata.HashTag.Hash(type=b"t", value=b"s"), {}, 1)
-        instance = celaut_pb2.ServiceInstance(token=TOKEN, receipt=receipt)
+            start = er.start_receipt(
+                TOKEN, celaut_pb2.Hash(type=b"t", value=b"s"), {}, 1)
+        instance = celaut_pb2.ServiceInstance(token=TOKEN, receipt=start.signed,
+                                              envs_salt=start.salt)
         buffers = list(bee.serialize_to_buffer(message_iterator=instance,
                                                indices=rpc_output("StartService")))
         parsed = next(bee.parse_from_buffer(request_iterator=iter(buffers),
@@ -632,10 +637,10 @@ class ObserveReceiptTests(unittest.TestCase):
             yield from (events or self.EVENTS)
 
         request = list(bee.serialize_to_buffer(
-            message_iterator=celaut_pb2.ObserveRequest(
+            message_iterator=observe_pb2.ObserveRequest(
                 instance_id=TOKEN, include_packets=include_packets,
                 include_receipts=include_receipts),
-            indices=celaut_pb2.ObserveRequest))
+            indices=observe_pb2.ObserveRequest))
 
         class _Context:
             def is_active(self):
@@ -644,14 +649,15 @@ class ObserveReceiptTests(unittest.TestCase):
         with _node_identity(), mock.patch.object(OI, "observe_event_stream", fake_stream):
             out = list(OI.ObserveIterable(iter(request), _Context()))
         return list(bee.parse_from_buffer(request_iterator=iter(out),
-                                          indices=celaut_pb2.ObserveEvent,
+                                          indices=observe_pb2.ObserveEvent,
                                           partitions_message_mode=True))
 
     def test_a_close_with_the_capture_mode_signed(self):
         events = self._events(include_receipts=True)
         receipts = [e.receipt for e in events if e.kind == "receipt"]
         self.assertEqual(len(receipts), 1)
-        close = receipts[0]
+        signed = receipts[0]
+        close = er.read(signed)
         self.assertEqual(close.kind, er.KIND_CLOSE)
         self.assertEqual((close.plane, close.coverage, close.capture_mode),
                          (er.PLANE_OBSERVE, er.COVERAGE_TAP, "pcap"))
@@ -660,16 +666,20 @@ class ObserveReceiptTests(unittest.TestCase):
         packets = [e.packet for e in events if e.kind == "packet"]
         self.assertEqual(close.out_head, er.replay_chain(
             [p.raw_frame for p in packets if p.direction == "OUT"], er.DIRECTION_OUT)[2])
-        self.assertTrue(er.verify(close, token=TOKEN))
-        close.capture_mode = "conntrack"
-        self.assertFalse(er.verify(close, token=TOKEN))
+        self.assertTrue(er.verify(signed, token=TOKEN))
+        content = close.content
+        content.capture_mode = "conntrack"
+        body = celaut_pb2.Signed.Body.FromString(signed.body)
+        body.content = content.SerializeToString()
+        self.assertFalse(er.verify(celaut_pb2.Signed(body=body.SerializeToString(),
+                                                     signature=signed.signature), token=TOKEN))
 
     def test_the_length_and_the_digest_are_over_the_same_bytes(self):
         """A frame that the capture cut (#593 review): the chain has the length of the
         bytes that the digest covers, and the coverage does not claim every packet."""
         events = list(self.EVENTS)
         events[2] = dict(events[2], frame_len=1500)     # a length that is not the frame's
-        close = [e.receipt for e in self._events(True, events=events) if e.kind == "receipt"][-1]
+        close = er.read([e.receipt for e in self._events(True, events=events) if e.kind == "receipt"][-1])
         self.assertEqual((close.out_events, close.out_bytes, close.out_head),
                          er.replay_chain([b"\x02" * 64], er.DIRECTION_OUT))
         self.assertEqual(close.coverage, "instance-tap")
@@ -677,13 +687,13 @@ class ObserveReceiptTests(unittest.TestCase):
     def test_conntrack_is_counters_only(self):
         events = [dict(self.EVENTS[0], capture_mode="conntrack",
                        degraded_reason="AF_PACKET unavailable")] + self.EVENTS[1:]
-        close = [e.receipt for e in self._events(True, events=events) if e.kind == "receipt"][-1]
+        close = er.read([e.receipt for e in self._events(True, events=events) if e.kind == "receipt"][-1])
         self.assertEqual(close.coverage, er.COVERAGE_COUNTERS)
         self.assertEqual(close.degraded_reason, "AF_PACKET unavailable")
 
     def test_without_packets_it_is_counters_only(self):
-        close = [e.receipt for e in self._events(True, include_packets=False)
-                 if e.kind == "receipt"][-1]
+        close = er.read([e.receipt for e in self._events(True, include_packets=False)
+                 if e.kind == "receipt"][-1])
         self.assertEqual(close.coverage, er.COVERAGE_COUNTERS)
 
     def test_a_caller_that_does_not_ask_gets_no_receipt_event(self):

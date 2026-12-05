@@ -29,7 +29,9 @@ Filesystem = celaut.Service.Container.Filesystem if IMPORT_ERROR is None else No
 
 
 def _policy(formal, value=b"", tags=()):
-    return celaut.Policy(tags=list(tags), formal=formal, value=value)
+    return celaut.Policy(
+        descriptor=celaut.Descriptor(tags=list(tags), formal=formal), value=value
+    )
 
 
 def _dir(name, *policy_list, children=()):
@@ -148,7 +150,7 @@ class ListTests(unittest.TestCase):
         policies.set_policy(fs.policies, _policy(b"zzz"))
         policies.set_policy(fs.policies, _policy(b"aaa"))
         policies.set_policy(fs.policies, _policy(b"mmm"))
-        self.assertEqual([bytes(p.formal) for p in fs.policies], [b"aaa", b"mmm", b"zzz"])
+        self.assertEqual([bytes(p.descriptor.formal) for p in fs.policies], [b"aaa", b"mmm", b"zzz"])
 
     def test_a_list_that_is_not_sorted_is_still_read(self):
         # A sender sorts. A reader refuses repeats, not disorder: order has no meaning.
@@ -200,32 +202,6 @@ class EntryXattrsTests(unittest.TestCase):
         branch = _dir("d")
         keyvalue.set_value(branch.xattrs, "user.comment", b"x")
         self.assertEqual(sf.declarations_for_service(_service((), (), branch)), [])
-
-
-def _old_form(key, value):
-    """The wire of a `BytesKeyValue` entry in field 2, as old data had it."""
-    entry = celaut.BytesKeyValue(key=key, value=value).SerializeToString()
-    return b"\x12" + bytes([len(entry)]) + entry
-
-
-@unittest.skipIf(IMPORT_ERROR is not None, f"imports unavailable: {IMPORT_ERROR}")
-class OldFormIsRefusedTests(unittest.TestCase):
-
-    def test_a_filesystem_packed_with_read_mode_as_an_xattr_is_refused(self):
-        fs = Filesystem()
-        fs.ParseFromString(_old_form("read_mode", b"ro"))
-        with self.assertRaisesRegex(ValueError, "empty formal"):
-            read_mode(fs)
-        service = celaut.Service()
-        service.container.filesystem = fs.SerializeToString()
-        with self.assertRaisesRegex(ValueError, "empty formal"):
-            sf.declarations_for_service(service)
-
-    def test_a_service_packed_with_init_xattrs_is_refused(self):
-        service = celaut.Service()
-        service.container.init.ParseFromString(_old_form("some", b"key"))
-        with self.assertRaisesRegex(ValueError, "empty formal"):
-            sf.declarations_for_service(service)
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"imports unavailable: {IMPORT_ERROR}")

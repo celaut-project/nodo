@@ -13,11 +13,12 @@ load_example_config()
 from google.protobuf import json_format  # noqa: E402
 
 from protos import celaut_pb2 as celaut, pack_pb2  # noqa: E402
+from protos import registry_pb2
 from src.packers.service_json import (  # noqa: E402
     parse_service_spec,
     populate_environment_workloads,
 )
-from src.utils import keyvalue  # noqa: E402
+from src.utils import keyvalue, quantities, rates  # noqa: E402
 from src.utils.benchmark import parse_benchmark  # noqa: E402
 
 PACKER_IMPORT_ERROR = None
@@ -65,9 +66,11 @@ class ReadTests(unittest.TestCase):
         self.assertEqual(keyvalue.keys(contract.xattrs), ("a", "b"))
 
     def test_message_values_are_returned_whole(self):
-        peer = celaut.Peer()
-        keyvalue.from_dict(peer.rates, {"exec": celaut.Amount(n="5")})
-        self.assertEqual(keyvalue.get(peer.rates, "exec"), celaut.Amount(n="5"))
+        container = celaut.Service.Container()
+        keyvalue.from_dict(container.environment_variables, {"EXEC": celaut.Descriptor(prose="5")})
+        self.assertEqual(
+            keyvalue.get(container.environment_variables, "EXEC"), celaut.Descriptor(prose="5")
+        )
 
     def test_duplicate_keys(self):
         contract = _wire(("b", b"1"), ("a", b"2"), ("b", b"3"), ("a", b"4"), ("c", b"5"))
@@ -133,7 +136,7 @@ class WriteTests(unittest.TestCase):
         self.assertTrue(keyvalue.contains(contract.xattrs, "k"))
         self.assertTrue(contract.xattrs[0].HasField("value"))
 
-        sysres = celaut.Sysresources()
+        sysres = registry_pb2.Sysresources()
         keyvalue.set_value(sysres.benchmark, "a", 0)
         self.assertEqual(keyvalue.get(sysres.benchmark, "a"), 0)
         self.assertTrue(sysres.benchmark[0].HasField("value"))
@@ -157,48 +160,36 @@ class WriteTests(unittest.TestCase):
         self.assertEqual(keyvalue.to_dict(contract.xattrs), {"a": b"1"})
 
     def test_message_values_survive_update_and_delete(self):
-        peer = celaut.Peer()
-        keyvalue.from_dict(peer.rates, {
-            "a": celaut.Amount(n="1"), "b": celaut.Amount(n="2"),
+        # A list with message values: DescriptorKeyValue (Peer.rates and
+        # Slot.mu_per_call, the AmountKeyValue lists, are not in the contract now).
+        env = celaut.Service.Container().environment_variables
+        keyvalue.from_dict(env, {
+            "a": celaut.Descriptor(prose="1"), "b": celaut.Descriptor(prose="2"),
         })
-        keyvalue.set_value(peer.rates, "c", celaut.Amount(n="3"))
-        keyvalue.delete(peer.rates, "a")
+        keyvalue.set_value(env, "c", celaut.Descriptor(prose="3"))
+        keyvalue.delete(env, "a")
         self.assertEqual(
-            {k: v.n for k, v in keyvalue.items(peer.rates)}, {"b": "2", "c": "3"}
+            {k: v.prose for k, v in keyvalue.items(env)}, {"b": "2", "c": "3"}
         )
         # The value is copied in: changing the source afterwards changes nothing.
-        source = celaut.Amount(n="9")
-        keyvalue.set_value(peer.rates, "d", source)
-        source.n = "10"
-        self.assertEqual(keyvalue.get(peer.rates, "d").n, "9")
+        source = celaut.Descriptor(prose="9")
+        keyvalue.set_value(env, "d", source)
+        source.prose = "10"
+        self.assertEqual(keyvalue.get(env, "d").prose, "9")
 
     def test_from_dict_of_a_field_read_from_another_message(self):
-        # The copy idiom used where a slot is filled from a peer.
-        source = celaut.Peer()
-        keyvalue.from_dict(source.rates, {"x": celaut.Amount(n="1")})
-        target = celaut.Service.Api.Slot()
-        keyvalue.from_dict(target.mu_per_call, keyvalue.to_dict(source.rates))
-        self.assertEqual(target.mu_per_call[0].value.n, "1")
+        # The copy idiom: a list filled from the same list of another message.
+        source = celaut.Service.Container()
+        keyvalue.from_dict(source.environment_variables, {"X": celaut.Descriptor(prose="1")})
+        target = pack_pb2.Service.Container()
+        keyvalue.from_dict(
+            target.environment_variables, keyvalue.to_dict(source.environment_variables)
+        )
+        self.assertEqual(target.environment_variables[0].value.prose, "1")
 
 
 class ServiceJsonObjectSyntaxTests(unittest.TestCase):
     """service.json keeps ``{"KEY": value}``; the entry list is built when it is read."""
-
-    def test_an_object_becomes_a_sorted_entry_list(self):
-        service = parse_service_spec({"container": {
-            "environment_variables": {
-                "ZEBRA": {"prose": "z"}, "ALPHA": {"prose": "a", "tags": ["t"]},
-            },
-            "resources": {"at_most": {"benchmark": {"int_ops_per_sec": 5, "a": "7"}}},
-        }, "api": {"slot": [{"port": 1, "mu_per_call": {"rpc": {"n": "10"}, "abc": {"n": "5"}}}]}})
-
-        self.assertEqual([e.key for e in service.container.environment_variables], ["ALPHA", "ZEBRA"])
-        self.assertEqual(keyvalue.get(service.container.environment_variables, "ALPHA").prose, "a")
-        self.assertEqual(
-            keyvalue.to_dict(service.container.resources.at_most.benchmark),
-            {"a": 7, "int_ops_per_sec": 5},
-        )
-        self.assertEqual([e.key for e in service.api.slot[0].mu_per_call], ["abc", "rpc"])
 
     def test_the_order_an_author_types_keys_in_does_not_reach_the_bytes(self):
         def parsed(mapping):
@@ -206,27 +197,40 @@ class ServiceJsonObjectSyntaxTests(unittest.TestCase):
                 {"container": {"resources": {"at_init": {"benchmark": mapping}}}}
             )
 
-        forward = parsed({"a": 1, "b": 2, "c": 3})
-        backward = parsed({"c": 3, "b": 2, "a": 1})
+        forward = parsed({"flt_ops_per_sec": 1, "int_ops_per_sec": 2, "sha256_hashes_per_sec": 3})
+        backward = parsed({"sha256_hashes_per_sec": 3, "int_ops_per_sec": 2, "flt_ops_per_sec": 1})
         self.assertEqual(forward.SerializeToString(), backward.SerializeToString())
+        self.assertEqual(len(forward.container.resources.benchmarks), 3)
 
     def test_camel_case_field_names_are_found_too(self):
         service = parse_service_spec({"container": {"environmentVariables": {"A": {"prose": "p"}}}})
         self.assertEqual(keyvalue.get(service.container.environment_variables, "A").prose, "p")
 
     def test_the_protobuf_list_shape_is_accepted_and_sorted(self):
+        # A score is a Quantity with the formal of its benchmark, so the keys are
+        # names of benchmarks; the scores are in container.resources.benchmarks.
         service = parse_service_spec({"container": {"resources": {"at_init": {"benchmark": [
-            {"key": "b", "value": "2"}, {"key": "a", "value": "1"},
+            {"key": "sha256_hashes_per_sec", "value": "2"}, {"key": "int_ops_per_sec", "value": "1"},
         ]}}}})
-        self.assertEqual([e.key for e in service.container.resources.at_init.benchmark], ["a", "b"])
+        self.assertEqual(
+            [e.key for e in quantities.at_init_of(service.container.resources).benchmark],
+            ["int_ops_per_sec", "sha256_hashes_per_sec"],
+        )
+        self.assertEqual(
+            [bytes(q.descriptor.formal) for q in service.container.resources.benchmarks],
+            [quantities.BENCHMARK_FORMALS["int_ops_per_sec"],
+             quantities.BENCHMARK_FORMALS["sha256_hashes_per_sec"]],
+        )
 
     def test_an_empty_value_written_explicitly_is_kept(self):
-        service = parse_service_spec({"container": {"resources": {"at_init": {"benchmark": {"k": 0}}}}})
-        entry = service.container.resources.at_init.benchmark[0]
-        self.assertTrue(entry.HasField("value"))
+        service = parse_service_spec(
+            {"container": {"resources": {"at_init": {"benchmark": {"int_ops_per_sec": 0}}}}})
+        score = service.container.resources.benchmarks[0]
+        self.assertTrue(score.HasField("value"))
+        self.assertEqual(score.value, 0)
         again = celaut.Service()
         again.ParseFromString(service.SerializeToString())
-        self.assertTrue(again.container.resources.at_init.benchmark[0].HasField("value"))
+        self.assertTrue(again.container.resources.benchmarks[0].HasField("value"))
         self.assertEqual(again.SerializeToString(), service.SerializeToString())
 
     def test_a_list_that_repeats_a_key_is_refused(self):
@@ -236,9 +240,11 @@ class ServiceJsonObjectSyntaxTests(unittest.TestCase):
             ]}}}})
 
     def test_an_object_that_repeated_a_key_in_the_file_is_refused(self):
-        text = '{"container": {"resources": {"at_init": {"benchmark": {"a": 1, "b": 2, "a": 3}}}}}'
+        text = ('{"container": {"resources": {"at_init": {"benchmark": '
+                '{"int_ops_per_sec": 1, "flt_ops_per_sec": 2, "int_ops_per_sec": 3}}}}}')
         document = json.loads(text, object_pairs_hook=keyvalue.json_object_hook)
-        with self.assertRaisesRegex(ValueError, r"container\.resources\.at_init\.benchmark repeats key.*a"):
+        with self.assertRaisesRegex(
+                ValueError, r"container\.resources\.at_init\.benchmark repeats key.*int_ops_per_sec"):
             parse_service_spec(document)
         # Read without the hook, the loader cannot know -- which is why the packer uses it.
         parse_service_spec(json.loads(text))
@@ -258,11 +264,14 @@ class ServiceJsonObjectSyntaxTests(unittest.TestCase):
     def test_a_workload_group_resources_object(self):
         service = pack_pb2.Service()
         populate_environment_workloads(service.possible_environment_workload, self._workload({
-            "benchmark": {"z": 1, "a": 2},
+            "benchmark": {"sha256_hashes_per_sec": 1, "int_ops_per_sec": 2},
         }))
         workload = service.possible_environment_workload[0].any_of[0].workloads[0]
-        resources = workload.dependency.service.container.resources.at_init
-        self.assertEqual([e.key for e in resources.benchmark], ["a", "z"])
+        resources = workload.dependency.service.container.resources
+        self.assertEqual(
+            [e.key for e in quantities.at_init_of(resources).benchmark],
+            ["int_ops_per_sec", "sha256_hashes_per_sec"],
+        )
 
     def test_a_workload_group_that_repeats_a_key_is_refused(self):
         resources = json.loads(
@@ -304,9 +313,12 @@ class PackerTests(unittest.TestCase):
                            '"mu_per_call": {"c": 3, "a": 1, "b": 2}}]}')
         one.parseApi()
         two.parseApi()
+        # Each price is a Rate of the formal `call`, its scope the name of the method.
         slot = one.service.api.slot[0]
-        self.assertEqual([(e.key, e.value.n) for e in slot.mu_per_call],
-                         [("a", "1"), ("b", "2"), ("c", "3")])
+        self.assertEqual([(bytes(r.scope), r.value.n) for r in slot.rates],
+                         [(b"a", "1"), (b"b", "2"), (b"c", "3")])
+        self.assertEqual({k: v.n for k, v in rates.call_rates(slot).items()},
+                         {"a": "1", "b": "2", "c": "3"})
         self.assertEqual(one.service.SerializeToString(), two.service.SerializeToString())
 
     def test_mu_per_call_refuses_a_repeated_key(self):
@@ -316,16 +328,14 @@ class PackerTests(unittest.TestCase):
             packer.parseApi()
 
     def test_benchmark_is_packed_sorted_and_refuses_a_repeated_key(self):
+        # The scores are written into the local message (registry Sysresources), then
+        # into container.resources.benchmarks as Quantity.
         packer = self._packer(
             '{"resources": {"at_init": {"benchmark": {"b_op": 2, "a_op": 1}}}}'
         )
-        keyvalue.from_dict(
-            packer.service.container.resources.at_init.benchmark, packer._benchmarks()
-        )
-        self.assertEqual(
-            [e.key for e in packer.service.container.resources.at_init.benchmark],
-            ["a_op", "b_op"],
-        )
+        at_init = registry_pb2.Sysresources()
+        keyvalue.from_dict(at_init.benchmark, packer._benchmarks())
+        self.assertEqual([e.key for e in at_init.benchmark], ["a_op", "b_op"])
         with self.assertRaisesRegex(ValueError, "benchmark repeats key"):
             self._packer(
                 '{"resources": {"at_init": {"benchmark": {"a": 1, "a": 2}}}}'
@@ -336,10 +346,9 @@ class PublishedJsonTests(unittest.TestCase):
     """The Peer JSON published on-chain keeps the object shape a map produced."""
 
     def _peer(self):
+        # Peer.rates is a list of Rate now, not a key/value list: the key/value field
+        # of a Peer is the xattrs of each payment contract.
         peer = celaut.Peer()
-        keyvalue.from_dict(peer.rates, {
-            "exec": celaut.Amount(n="10"), "build_mu": celaut.Amount(n="7"),
-        })
         contract = peer.payment_contracts.add().contract
         contract.ledger.tags.append("ergo")
         keyvalue.from_dict(contract.xattrs, {"token_id": b"\xaa", "script": b"\x01\x02"})
@@ -347,7 +356,6 @@ class PublishedJsonTests(unittest.TestCase):
 
     def test_key_value_fields_are_objects(self):
         published = json.loads(keyvalue.message_to_json(self._peer()))
-        self.assertEqual(published["rates"], {"build_mu": {"n": "7"}, "exec": {"n": "10"}})
         self.assertEqual(
             published["paymentContracts"][0]["contract"]["xattrs"],
             {"script": "AQI=", "token_id": "qg=="},
@@ -359,8 +367,6 @@ class PublishedJsonTests(unittest.TestCase):
 
         pool, _ = legacy_map_schema.build()
         old = legacy_map_schema.message_class(pool, "legacy_celaut.Peer")()
-        old.rates["exec"].n = "10"
-        old.rates["build_mu"].n = "7"
         contract = old.payment_contracts.add().contract
         contract.ledger.tags.append("ergo")
         contract.xattrs["token_id"] = b"\xaa"
@@ -384,7 +390,9 @@ class PublishedJsonTests(unittest.TestCase):
         again = celaut.Peer()
         json_format.ParseDict(json_format.MessageToDict(peer), again)
         self.assertEqual(again.SerializeToString(), peer.SerializeToString())
-        self.assertIsInstance(json_format.MessageToDict(peer)["rates"], list)
+        self.assertIsInstance(
+            json_format.MessageToDict(peer)["paymentContracts"][0]["contract"]["xattrs"], list
+        )
 
 
 if __name__ == "__main__":

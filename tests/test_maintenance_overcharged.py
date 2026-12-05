@@ -21,6 +21,8 @@ try:
     from tests.config_bootstrap import load_example_config
     load_example_config()
     from protos import celaut_pb2 as celaut
+    from tests.offer_terms import estimated_cost
+    from protos import registry_pb2
     from src.balancers.execution_balancer import execution_balancer as balancer_mod
     from src.database import ledger
     from src.gateway.launcher import launch_service as launch_service_mod
@@ -405,6 +407,11 @@ class OnlyThePeerIsScoredTests(_Database):
         self.assertEqual(self.peer_score.call_count, 2)
 
 
+def _signed_mod():
+    from src.identity import signed
+    return signed
+
+
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class TheQuoteIsStoredUnconvertedTests(_Database):
     """The quote goes from the answer of the peer to the delegated row in the MU of the
@@ -414,13 +421,20 @@ class TheQuoteIsStoredUnconvertedTests(_Database):
                                      peer_mu_per_unit=2_000_000_000)
 
     def _peer_quote(self):
-        return celaut.EstimatedCost(
+        return estimated_cost(
             cost=celaut.Amount(n="5001"), init_maintenance_cost=celaut.Amount(n="61"),
             max_maintenance_cost=celaut.Amount(n="101"), maintenance_seconds_loop=10,
             price_bounded=True, price_volatility=0.25, volatility_period_seconds=0)
 
-    # A peer of its own: the quotes of other tests stay in the query cache.
-    ASKED_PEER = "peer-of-the-quote-test-567"
+    # A peer of its own: the quotes of other tests stay in the query cache. Its answer is
+    # its offer: a Signed EstimatedCost with its key.
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        from cryptography.hazmat.primitives.asymmetric import ed25519
+        from src.identity import signed
+        cls.KEY = ed25519.Ed25519PrivateKey.generate()
+        cls.ASKED_PEER = signed.public_bytes(cls.KEY).hex()
 
     def _ask(self, peer_quote):
         with patch.object(balancer_mod, "matching_payment_system",
@@ -429,10 +443,10 @@ class TheQuoteIsStoredUnconvertedTests(_Database):
                 patch.object(balancer_mod, "get_client_id_on_other_peer", return_value="c"), \
                 patch.object(balancer_mod, "peer_quote_ttl", return_value=30), \
                 patch.object(balancer_mod.BeeClient, "get_service_estimated_cost",
-                             return_value=peer_quote) as asked:
+                             return_value=_signed_mod().wrap_with(peer_quote, self.KEY)) as asked:
             local = balancer_mod.estimate_cost_on_peer(
-                peer_id=self.ASKED_PEER, resources=celaut.Service.Container.Resources(),
-                metadata=celaut.Metadata(), configuration=celaut.Configuration())
+                peer_id=self.ASKED_PEER, resources=registry_pb2.Resources(),
+                metadata=registry_pb2.Metadata(), configuration=celaut.Configuration())
         return local, asked
 
     def test_the_balancer_keeps_the_quote_as_the_peer_sent_it(self):
@@ -442,12 +456,15 @@ class TheQuoteIsStoredUnconvertedTests(_Database):
 
         # Our MU: half, rounded up. The quote of the peer is kept apart, as it came.
         self.assertEqual(local.max_maintenance_cost.n, "51")
-        self.assertEqual(peer_quotes.signed(self.ASKED_PEER, local), quote)
+        # The Signed offer of the peer is kept as it came (ed25519 signs the same bytes the
+        # same way).
+        sent = _signed_mod().wrap_with(quote, self.KEY)
+        self.assertEqual(peer_quotes.signed(self.ASKED_PEER, local), sent)
         # From the cache too, with no question to the peer.
         peer_quotes._quotes.clear()
         again, asked = self._ask(quote)
         asked.assert_not_called()
-        self.assertEqual(peer_quotes.signed(self.ASKED_PEER, again), quote)
+        self.assertEqual(peer_quotes.signed(self.ASKED_PEER, again), sent)
 
     def test_a_quote_that_was_not_kept_is_none(self):
         self.assertIsNone(peer_quotes.signed("another-peer", self._peer_quote()))
@@ -482,7 +499,7 @@ class TheQuoteIsStoredUnconvertedTests(_Database):
                              return_value=False):
             launch_service_mod._force_delegate(
                 forced_peer=PEER_ID, service=celaut.Service(), service_id="svc-1",
-                metadata=celaut.Metadata(), configuration=configuration,
+                metadata=registry_pb2.Metadata(), configuration=configuration,
                 father_id="dev-client-1", father_ip="10.0.0.1", recursion_guard_token="tok")
 
         self.assertEqual(delegate.call_args.kwargs["peer_quote"], signed)
@@ -503,7 +520,7 @@ class TheQuoteIsStoredUnconvertedTests(_Database):
                 patch.object(delegate_mod, "_check_start", return_value=(19_000, None, None)):
             delegate_mod.delegate_execution(
                 service_id="service-a", peer=PEER_ID, father_id=FATHER,
-                metadata=celaut.Metadata(), config=config, recursion_guard_token="t",
+                metadata=registry_pb2.Metadata(), config=config, recursion_guard_token="t",
                 refund_container=[lambda: None], peer_quote=self._peer_quote())
 
         row = self.sc.get_delegated_row(PEER_TOKEN)

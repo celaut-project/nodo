@@ -103,7 +103,7 @@ class DelegatedChargeFlowTests(unittest.TestCase):
                 patch.object(maintain, "_balance_held_on", return_value=10 ** 9), \
                 patch.object(statement_check, "stored_rates", return_value={}), \
                 patch.object(maintain, "get_client_id_on_other_peer", return_value="client"), \
-                patch.object(maintain, "instance_metrics_on_peer", side_effect=lambda **_: celaut_pb2.Metrics(balance=to_amount(self.peer.balance))), \
+                patch.object(maintain, "instance_metrics_on_peer", side_effect=lambda **_: celaut_pb2.InstanceState(balance=to_amount(self.peer.balance))), \
                 patch.object(maintain, "stop_instance"), \
                 patch.object(maintain, "system_scarcity", return_value={}), \
                 patch.object(maintain, "charge_at_launch_price", return_value=own_mu,
@@ -219,7 +219,7 @@ class DelegatedChargeFlowTests(unittest.TestCase):
                 patch.object(maintain, "_balance_held_on", return_value=10 ** 9), \
                 patch.object(statement_check, "stored_rates", return_value={}), \
                 patch.object(maintain, "get_client_id_on_other_peer", return_value="client"), \
-                patch.object(maintain, "instance_metrics_on_peer", side_effect=lambda **_: celaut_pb2.Metrics(balance=to_amount(self.peer.balance))), \
+                patch.object(maintain, "instance_metrics_on_peer", side_effect=lambda **_: celaut_pb2.InstanceState(balance=to_amount(self.peer.balance))), \
                 patch.object(maintain, "stop_instance"), \
                 patch.object(maintain, "system_scarcity", return_value={}), \
                 patch.object(maintain, "charge_at_launch_price", return_value=0), \
@@ -324,7 +324,7 @@ class DelegatedChargeFlowTests(unittest.TestCase):
         self.sc.move_delegated_deposit(ALIAS, FATHER, 200, 200)
 
         with patch.object(maintain, "sc", self.sc), \
-                patch.object(maintain, "instance_metrics_on_peer", side_effect=lambda **_: celaut_pb2.Metrics(balance=to_amount(self.peer.balance))), \
+                patch.object(maintain, "instance_metrics_on_peer", side_effect=lambda **_: celaut_pb2.InstanceState(balance=to_amount(self.peer.balance))), \
                 patch.object(self.sc, "child_statement_due", return_value=False):
             charge, _ = maintain._read_child(row)
 
@@ -358,7 +358,7 @@ class DelegatedChargeFlowTests(unittest.TestCase):
         # The peer shows another movement 3 than the one it showed.
         shown = self.peer.rows[2]["hash"]
         self.peer.rows[2] = dict(self.peer.rows[2], amount=-6, balance_after=self.peer.rows[1]["balance_after"] - 6,
-                                 hash="rewritten")
+                                 hash="ee" * 32)
         self.consume(5)
 
         with patch.object(statement_check, "penalise_once") as penalise:

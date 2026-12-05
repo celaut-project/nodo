@@ -178,10 +178,10 @@ class PeerSaysSoTests(_Database):
         self.assertEqual(stopped, [])
 
     def test_the_field_is_on_the_wire(self):
-        wire = celaut_pb2.Metrics(suspended=True).SerializeToString()
-        self.assertTrue(celaut_pb2.Metrics.FromString(wire).suspended)
+        wire = celaut_pb2.InstanceState(hibernated=True).SerializeToString()
+        self.assertTrue(celaut_pb2.InstanceState.FromString(wire).hibernated)
         # A peer from before the field sends nothing, which reads as running.
-        self.assertFalse(celaut_pb2.Metrics.FromString(b"").suspended)
+        self.assertFalse(celaut_pb2.InstanceState.FromString(b"").hibernated)
 
 
 if __name__ == "__main__":

@@ -8,6 +8,7 @@ that traffic shows its IP address. It is a reason not to run the service *here*,
 a peer can still run it, and the cost quote, the virtualizer and ResolveNetwork refuse
 it for this node only.
 """
+from tests import network_fixtures
 import unittest
 from contextlib import ExitStack
 from types import SimpleNamespace
@@ -18,6 +19,7 @@ try:
     from tests.config_bootstrap import load_example_config
     load_example_config()
     from protos import celaut_pb2 as celaut
+    from protos import registry_pb2
     from src.gateway.launcher import launch_service as launch_mod
     from src.manager import network_defaults, networks, pow_networks
     from src.routing import policy as routing_policy
@@ -47,7 +49,7 @@ def override(**values):
 
 
 def net(*tags):
-    return celaut.Service.Network(tags=list(tags))
+    return network_fixtures.network(tags=list(tags))
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
@@ -227,7 +229,7 @@ class LaunchTests(unittest.TestCase):
             error = None
             try:
                 mod.launch_service(
-                    service=service, metadata=celaut.Metadata(),
+                    service=service, metadata=registry_pb2.Metadata(),
                     configuration=celaut.Configuration(), father_id="client-1",
                     father_ip="", service_id="svc",
                 )

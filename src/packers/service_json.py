@@ -5,6 +5,9 @@ from typing import Any, Mapping, Sequence
 
 from google.protobuf import json_format
 
+from protos import registry_pb2
+from src.utils import quantities
+from src.utils.verify import get_service_list_of_hashes
 from protos import celaut_pb2 as celaut
 from src.utils import keyvalue
 from src.utils.hashing import resolve_hash_config
@@ -40,7 +43,7 @@ def _parse_hex(value: Any, path: str) -> bytes:
         ) from exc
 
 
-def _parse_hash(value: Any, path: str) -> celaut.Metadata.HashTag.Hash:
+def _parse_hash(value: Any, path: str) -> celaut.Hash:
     if isinstance(value, str):
         hash_type = "sha3_256"
         hash_value = value
@@ -56,7 +59,7 @@ def _parse_hash(value: Any, path: str) -> celaut.Metadata.HashTag.Hash:
     except ValueError as exc:
         raise ValueError(f"service.json {path}.type: {exc}") from exc
 
-    return celaut.Metadata.HashTag.Hash(
+    return celaut.Hash(
         type=hash_spec.id_bytes,
         value=_parse_hex(hash_value, _path(path, "value")),
     )
@@ -97,6 +100,24 @@ def parse_service_spec(value: Any, path: str = "service") -> celaut.Service:
         snake_case: _pop_alias(document, snake_case, camel_case, path)
         for snake_case, camel_case in WORKLOAD_FIELDS
     }
+    # The resources are written as before (at_init and at_most with mem_limit,
+    # disk_space, cpu_period, cpu_quota and benchmark). The contract has them as
+    # repeated Quantity, so they are read into the local shape and converted.
+    container = document.get("container")
+    local_resources = None
+    if isinstance(container, Mapping) and "resources" in container:
+        container = dict(container)
+        local_resources = registry_pb2.Resources()
+        try:
+            json_format.ParseDict(
+                keyvalue.json_objects_to_entries(
+                    container.pop("resources"), local_resources.DESCRIPTOR,
+                    _path(path, "container.resources")),
+                local_resources, ignore_unknown_fields=False)
+        except (json_format.ParseError, TypeError, ValueError) as exc:
+            raise ValueError(
+                f"service.json {_path(path, 'container.resources')} is not valid: {exc}") from exc
+        document["container"] = container
     service = celaut.Service()
     try:
         json_format.ParseDict(
@@ -104,6 +125,13 @@ def parse_service_spec(value: Any, path: str = "service") -> celaut.Service:
             service,
             ignore_unknown_fields=False,
         )
+        if local_resources is not None:
+            service.container.resources.SetInParent()
+            quantities.set_container(
+                service.container.resources,
+                local_resources.at_init if local_resources.HasField("at_init") else None,
+                local_resources.at_most if local_resources.HasField("at_most") else None,
+            )
     except (json_format.ParseError, TypeError, ValueError) as exc:
         raise ValueError(f"service.json {path} is not a valid Service: {exc}") from exc
 
@@ -134,16 +162,35 @@ def _populate_dependency(target, value: Any, path: str) -> None:
     if nested_service is not None:
         target.service.CopyFrom(parse_service_spec(nested_service, _path(path, "service")))
 
+    flags = {}
     for field in ("is_completed", "on_filesystem"):
         if field not in source:
             continue
         if not isinstance(source[field], bool):
             raise ValueError(f"service.json {path}.{field} must be a boolean.")
-        setattr(target, field, source[field])
+        flags[field] = source[field]
 
-    if target.is_completed and not target.HasField("service"):
+    # The contract has no flag of a complete service: the service is complete when
+    # its hash is in the hash list (Dependency.service). is_completed=true adds the
+    # hashes of the embedded service.
+    if flags.get("is_completed"):
+        if not target.HasField("service"):
+            raise ValueError(
+                f"service.json {path}.is_completed=true requires an embedded service."
+            )
+        known = {h.type for h in target.hash}
+        for h in get_service_list_of_hashes(target.service.SerializeToString()):
+            if h.type not in known:
+                target.hash.append(h)
+        ordered = sorted(target.hash, key=lambda h: bytes(h.type))
+        del target.hash[:]
+        target.hash.extend(ordered)
+    # Where to get the service is a list of sources (Policy) in the contract, with a
+    # location. A flag with no location cannot be written.
+    if flags.get("on_filesystem"):
         raise ValueError(
-            f"service.json {path}.is_completed=true requires an embedded service."
+            f"service.json {path}.on_filesystem=true has no field in the contract; the "
+            "location of a service is a source (Dependency.sources)."
         )
     if not target.hash and not target.HasField("service"):
         raise ValueError(

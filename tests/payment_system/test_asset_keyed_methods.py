@@ -49,7 +49,7 @@ class AssetKeyedMethodTests(unittest.TestCase):
         SQLConnection._connection = self.connection
         self.addCleanup(lambda: setattr(SQLConnection, "_connection", saved))
 
-        self.ledger = celaut_pb2.Contract.Ledger(tags=["ergo"], prose="Ergo", formal=b"")
+        self.ledger = celaut_pb2.Descriptor(tags=["ergo"], prose="Ergo", formal=b"")
 
     def _advertise(self, asset, rate, script=SCRIPT, peer_id="LOCAL"):
         """One payment method, as `add_contract` receives it off the wire."""
@@ -57,7 +57,7 @@ class AssetKeyedMethodTests(unittest.TestCase):
         set_token_id(contract, asset)
         set_script(contract, script)
         contract.protocol.CopyFrom(
-            celaut_pb2.Contract.Protocol(tags=["ergo-p2pk"], formal=CONTRACT.encode("utf-8"))
+            celaut_pb2.Descriptor(tags=["ergo-p2pk"], formal=CONTRACT.encode("utf-8"))
         )
         set_address(contract, ADDRESS)
         self.sql.add_contract(contract=contract, peer_id=peer_id, mu_per_unit=rate)

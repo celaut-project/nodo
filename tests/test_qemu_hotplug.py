@@ -18,6 +18,7 @@ from unittest.mock import patch
 IMPORT_ERROR = None
 try:
     from protos import celaut_pb2 as celaut
+    from protos import registry_pb2
     from src.virtualizers.qemu import hotplug as qemu_hotplug
 except Exception as import_exc:  # pragma: no cover
     IMPORT_ERROR = import_exc
@@ -28,10 +29,10 @@ BOOT_MEM = 640 * 1024 * 1024
 
 
 def _mem_cpu_req():
-    req = celaut.ModifyServiceSystemResourcesInput()
-    req.max_sysreq.mem_limit = 128 * 1024 * 1024  # a shrink, below boot alloc
-    req.max_sysreq.cpu_period = 100000
-    req.max_sysreq.cpu_quota = 100000
+    req = registry_pb2.Sysresources()
+    req.mem_limit = 128 * 1024 * 1024  # a shrink, below boot alloc
+    req.cpu_period = 100000
+    req.cpu_quota = 100000
     return req
 
 
@@ -86,8 +87,8 @@ class QemuHotplugTests(unittest.TestCase):
     def test_legacy_instance_without_qmp_falls_back_to_cgroup_best_effort(self):
         # No control socket / boot_mem_bytes: cgroup-only, flagged best-effort.
         state = {"vmachine_id": "vm-q", "pid": 4242}
-        req = celaut.ModifyServiceSystemResourcesInput()
-        req.max_sysreq.mem_limit = 200 * 1024 * 1024
+        req = registry_pb2.Sysresources()
+        req.mem_limit = 200 * 1024 * 1024
         ok, persisted, ecg, amem, acpu, mdb, fq = self._run(state, req)
         self.assertTrue(ok)
         self.assertIsNone(fq.last_target)  # balloon NOT used

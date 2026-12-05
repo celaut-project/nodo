@@ -8,16 +8,16 @@ try:
     from tests.config_bootstrap import load_example_config
     load_example_config()
     from protos import celaut_pb2 as celaut
+    from protos import registry_pb2
     from src.utils.cost_functions import architecture_resources as ar
+    from src.utils import terms
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
 
 
 def _window(*spans):
-    window = celaut.ActivityWindow()
-    for start, end in spans:
-        window.spans.add(start_minute=start, end_minute=end)
-    return window
+    # The spans of the condition ``schedule``, as ``terms.read_schedule`` gives them.
+    return list(spans)
 
 
 def _utc(hour, minute=0):
@@ -61,10 +61,10 @@ class ScheduleClosedReasonTests(unittest.TestCase):
 class ShouldSkipPeerTests(unittest.TestCase):
     def _skip(self, window, now=None):
         with mock.patch.object(ar, "stored_announcement", return_value=[]), \
-                mock.patch.object(ar, "stored_activity_window", return_value=window), \
+                mock.patch.object(ar, "stored_schedule", return_value=window), \
                 mock.patch.object(ar, "datetime") as clock:
             clock.utcnow.return_value = now or _utc(20)
-            return ar.should_skip_peer("peer-a", "linux/amd64", celaut.Sysresources(), "x")
+            return ar.should_skip_peer("peer-a", "linux/amd64", registry_pb2.Sysresources(), "x")
 
     def test_a_peer_that_the_schedule_says_is_closed_is_skipped(self):
         self.assertTrue(self._skip(_window((480, 1080))))
@@ -75,19 +75,24 @@ class ShouldSkipPeerTests(unittest.TestCase):
     def test_a_peer_with_no_schedule_is_asked(self):
         self.assertFalse(self._skip(None))
 
-    def test_the_stored_window_is_read_from_the_announcement(self):
+    def test_the_stored_schedule_is_read_from_the_announcement(self):
         peer = celaut.Peer()
-        peer.activity_window.spans.add(start_minute=480, end_minute=1080)
-        peer.activity_window.on_close = celaut.ON_CLOSE_STOP
+        peer.conditions.append(terms.schedule([(480, 1080)]))
+        peer.conditions.append(terms.on_close("stop"))
         sc = mock.MagicMock()
-        sc.get_peer_advertisement.return_value = peer.SerializeToString()
+
+        def stored(announced):
+            # A stored advertisement is a serialized Signed whose content is the Peer.
+            body = celaut.Signed.Body(content=announced.SerializeToString())
+            return celaut.Signed(body=body.SerializeToString()).SerializeToString()
+
         with mock.patch("src.database.sql_connection.SQLConnection", return_value=sc):
-            window = ar.stored_activity_window("peer-a")
-            self.assertEqual([(s.start_minute, s.end_minute) for s in window.spans], [(480, 1080)])
-            sc.get_peer_advertisement.return_value = celaut.Peer().SerializeToString()
-            self.assertIsNone(ar.stored_activity_window("peer-a"))
+            sc.get_peer_advertisement.return_value = stored(peer)
+            self.assertEqual(ar.stored_schedule("peer-a"), [(480, 1080)])
+            sc.get_peer_advertisement.return_value = stored(celaut.Peer())
+            self.assertEqual(ar.stored_schedule("peer-a"), [])
             sc.get_peer_advertisement.return_value = b"\xff\xff not a peer"
-            self.assertIsNone(ar.stored_activity_window("peer-a"))
+            self.assertEqual(ar.stored_schedule("peer-a"), [])
 
 
 if __name__ == "__main__":

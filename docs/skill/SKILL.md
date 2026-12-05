@@ -503,7 +503,7 @@ sudo nodo update
 > `storage:prune_blocks`, `prune_containers`, `submit_reputation`,
 > `sync_reputation_proof`, `refresh_ergo_nodes`, `refresh_clients`, `tx_history`,
 > `increase_peer_deposit`, `disconnect`, `envs`, `test`, `pay`,
-> `verify_reputation`, `local_builder`, `completion`) remain intentionally out of
+> `local_builder`, `completion`) remain intentionally out of
 > scope here. Note that [`../USAGE.md`](../USAGE.md) does not document these
 > either; consult `nodo --help` for the development-command surface.
 

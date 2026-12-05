@@ -24,6 +24,7 @@ try:
     from tests.config_bootstrap import load_example_config
     load_example_config()
     import grpc
+    from src.utils import uri_facts
     from protos import celaut_pb2
     from src.gateway import onion_server, utils as gateway_utils
     from src.identity import node_identity, transport_stack
@@ -224,7 +225,6 @@ class AnnouncementTests(unittest.TestCase):
         # The announcement also reads payment contracts and proofs from the database.
         for target, value in (
             (gateway_utils, "_local_payment_contracts"),
-            ("src.reputation_system.fetch.local_proofs", None),
         ):
             patcher = (
                 mock.patch.object(target, value, return_value=[])
@@ -265,7 +265,7 @@ class AnnouncementTests(unittest.TestCase):
         with override(routing__HIDDEN=False):
             peer = gateway_utils._unsigned_peer(uris, quiet=True)
         self.assertEqual(
-            [(u.ip, list(u.transport.tags)) for u in peer.uri],
+            [(u.ip, list(u.protocol[0].protocol.tags)) for u in peer.uri],
             [(LAN_IP, ["tcp"]), (self.host, ["tor-onion-v3"])],
         )
 
@@ -273,7 +273,7 @@ class AnnouncementTests(unittest.TestCase):
         with override(routing__HIDDEN=True, network__ADDRESS_VALIDITY_SECONDS=3600):
             peer = gateway_utils._build_peer(self._uris(routing__HIDDEN=True))
         self.assertEqual([u.ip for u in peer.uri], [self.host])
-        self.assertEqual([u.expiry_unix_timestamp for u in peer.uri], [0])
+        self.assertEqual([uri_facts.expiry_of(u) for u in peer.uri], [0])
         self.assertNotIn(LAN_IP.encode(), peer.SerializeToString())
         self.assertTrue(peer.signature)
 

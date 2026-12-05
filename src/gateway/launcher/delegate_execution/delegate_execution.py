@@ -160,7 +160,8 @@ def _check_start(peer: str, client_id: str, external_token: str,
     new = statement_check.mark_after(chain, statement, start)
     mark = {"seq": new.seq, "hash": new.hash, "ts": new.ts} if chain.rows else None
     columns = statement_check.signed_quote_row(chain.rows[0]) if chain.rows else None
-    signed = (columns, statement.SerializeToString()) if columns else None
+    from src.identity.statement_signature import page_bytes
+    signed = (columns, page_bytes(statement)) if columns else None
     return from_amount(statement.balance), mark, signed
 
 
@@ -417,7 +418,7 @@ def delegate_execution(
 
         # Imported here: local_execution pulls in the virtualizer stack.
         from src.gateway.launcher.local_execution.local_execution import (
-            _start_receipt, execution_cause,
+            _start_receipt, attach_receipt, execution_cause,
         )
         # The client does not know about the delegation, so this node signs a normal
         # start receipt as the executor (#419): the alias is the token, the service and
@@ -471,10 +472,7 @@ def delegate_execution(
                                kept=offer_kept)
         service_instance.token = alias
         service_instance.instance.CopyFrom(published_instance)
-        if receipt is not None:
-            service_instance.receipt.CopyFrom(receipt)
-        else:
-            service_instance.ClearField("receipt")
+        attach_receipt(service_instance, receipt)
         return service_instance
     except Exception as e:
         log.LOGGER('Failed starting a service on peer, occurs the error: ' + str(e))

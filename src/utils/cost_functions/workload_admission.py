@@ -58,9 +58,12 @@ these hypothetical ones. It only proves existence: that a shape this big fits
 *somewhere* right now, exactly as confident as the single-service admission check it
 reuses and no more.
 """
+from __future__ import annotations
 from typing import Final, List, Optional, Tuple
 
+from src.utils import quantities
 from protos import celaut_pb2 as celaut
+from protos import registry_pb2
 from src.utils import logger as log
 from src.utils.cost_functions.resource_availability import get_architecture_availability
 from src.utils.config import ConfigManager
@@ -231,11 +234,12 @@ def group_request(workload: celaut.Service.Workload) -> celaut.ArchitectureResou
         return request
     container = workload.dependency.service.container
     request.architecture.CopyFrom(container.architecture)
-    resources = container.resources
-    limits = resources.at_most if resources.HasField("at_most") else resources.at_init
-    request.resources.CopyFrom(limits)
-    del request.resources.benchmark[:]
-    request.resources.benchmark.extend(resources.at_init.benchmark)
+    resources = quantities.local_resources(container.resources)
+    ask = registry_pb2.Sysresources()
+    ask.CopyFrom(resources.at_most if resources.HasField("at_most") else resources.at_init)
+    del ask.benchmark[:]
+    ask.benchmark.extend(resources.at_init.benchmark)
+    quantities.set_announcement(request, ask)
     return request
 
 
@@ -273,14 +277,14 @@ def _workload_group_is_satisfiable(
     arch = arch_from_tags(request.architecture.tags)
     for peer_id in peers_id_iterator(ignore_network=ignore_network):
         # Skipped when the peer's own announcement already rules it out (#454, #459).
-        if should_skip_peer(peer_id, arch, request.resources, "GetResourceAvailability"):
+        if should_skip_peer(peer_id, arch, quantities.announcement_of(request), "GetResourceAvailability"):
             continue
         if check_resource_availability_on_peer(peer_id, request) is True:
             return True
     return False
 
 
-def _declared_limits(resources: celaut.Sysresources) -> str:
+def _declared_limits(resources: registry_pb2.Sysresources) -> str:
     """The limits a group actually declares, for the message that refuses it.
 
     Read off the descriptor rather than named one at a time. A hand-written list
@@ -307,7 +311,7 @@ def _unsatisfiable_workloads(
     failures: List[str] = []
     for workload_index, workload in enumerate(group.workloads):
         request = group_request(workload)
-        if workload.count == 0 or not request.resources.ListFields():
+        if workload.count == 0 or not (len(request.resources) or len(request.benchmarks)):
             continue  # No resource requirement declared; trivially satisfiable.
 
         if _workload_group_is_satisfiable(request, ignore_network):
@@ -315,7 +319,7 @@ def _unsatisfiable_workloads(
 
         failures.append(
             f"{path}.workloads[{workload_index}] "
-            f"(count={workload.count}, {_declared_limits(request.resources)})"
+            f"(count={workload.count}, {_declared_limits(quantities.announcement_of(request))})"
         )
         if stop_at_first:
             break
@@ -412,7 +416,7 @@ def evaluate_possible_environment_workloads(
 
 def evaluate_start_funding(
         service: celaut.Service,
-        metadata: celaut.Metadata,
+        metadata: registry_pb2.Metadata,
         initial_mu: int,
         service_hash: Optional[str] = None,
         arch: Optional[str] = None,
@@ -463,7 +467,7 @@ def evaluate_start_funding(
         initial_mu=initial_mu,
         build_mu=build_mu,
         minimum_mu=start_funding.minimum_runtime_mu(
-            resources=service.container.resources,
+            resources=quantities.local_resources(service.container.resources),
             service_hash=service_hash,
             arch=arch,
             service=service,

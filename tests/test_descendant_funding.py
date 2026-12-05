@@ -26,6 +26,8 @@ from tests.config_bootstrap import load_example_config
 load_example_config()
 
 from protos import celaut_pb2 as celaut  # noqa: E402
+from src.utils import quantities
+from protos import registry_pb2
 from src.utils.cost_functions import start_funding  # noqa: E402
 from src.utils.cost_functions import workload_admission as wa  # noqa: E402
 from src.utils.cost_functions.start_funding import (  # noqa: E402
@@ -39,15 +41,15 @@ from tests.test_price_volatility import GIB, IDLE, _config, _guest  # noqa: E402
 
 def _workload(count=1, mem=GIB) -> celaut.Service.Workload:
     workload = celaut.Service.Workload(count=count)
-    workload.dependency.service.container.resources.at_init.CopyFrom(
-        celaut.Sysresources(mem_limit=mem, cpu_period=100000, cpu_quota=100000, disk_space=GIB)
+    quantities.set_container(workload.dependency.service.container.resources, at_init=
+        registry_pb2.Sysresources(mem_limit=mem, cpu_period=100000, cpu_quota=100000, disk_space=GIB)
     )
     return workload
 
 
 def _service(*workloads, field="initial_environment_workload") -> celaut.Service:
     service = celaut.Service()
-    service.container.resources.at_init.CopyFrom(_guest())
+    quantities.set_container(service.container.resources, at_init=_guest())
     if workloads:
         getattr(service, field).add().any_of.add().workloads.extend(workloads)
     return service
@@ -118,7 +120,7 @@ class TheDefaultBalanceTests(unittest.TestCase):
         hashed, unbuilt = _unbuilt()
         with _config(), hashed, unbuilt, \
                 patch.object(start_funding, "start_build_mu", return_value=300):
-            self.assertEqual(start_cost_mu(celaut.Metadata(), _service(_workload(count=3)),
+            self.assertEqual(start_cost_mu(registry_pb2.Metadata(), _service(_workload(count=3)),
                                            scarcity=IDLE), 300 + 3 * BUILD)
 
     def test_a_service_with_no_resources_at_the_start_is_still_not_funded(self):
@@ -151,7 +153,7 @@ def _evaluate(service, initial_mu, **config):
             patch.object(start_funding, "start_build_mu", return_value=100), \
             patch.object(start_funding, "minimum_runtime_mu", return_value=200), \
             patch.object(wa.log, "LOGGER") as logger:
-        return wa.evaluate_start_funding(service, celaut.Metadata(), initial_mu), logger
+        return wa.evaluate_start_funding(service, registry_pb2.Metadata(), initial_mu), logger
 
 
 class TheFundingCheckTests(unittest.TestCase):
@@ -179,7 +181,7 @@ class TheFundingCheckTests(unittest.TestCase):
     def test_no_children_no_check(self):
         with patch("src.utils.cost_functions.execution_cost.system_scarcity", return_value=IDLE), \
                 patch.object(start_funding, "start_build_mu") as build:
-            self.assertIsNone(wa.evaluate_start_funding(_service(), celaut.Metadata(), 0))
+            self.assertIsNone(wa.evaluate_start_funding(_service(), registry_pb2.Metadata(), 0))
         build.assert_not_called()
 
     def test_a_build_that_cannot_be_priced_is_counted_as_zero(self):
@@ -188,8 +190,8 @@ class TheFundingCheckTests(unittest.TestCase):
                 patch.object(start_funding, "start_build_mu", side_effect=RuntimeError("not on disk")), \
                 patch.object(start_funding, "minimum_runtime_mu", return_value=200), \
                 patch.object(wa.log, "LOGGER"):
-            self.assertIsNone(wa.evaluate_start_funding(_service(_workload()), celaut.Metadata(), 900))
-            self.assertIsNotNone(wa.evaluate_start_funding(_service(_workload()), celaut.Metadata(), 899))
+            self.assertIsNone(wa.evaluate_start_funding(_service(_workload()), registry_pb2.Metadata(), 900))
+            self.assertIsNotNone(wa.evaluate_start_funding(_service(_workload()), registry_pb2.Metadata(), 899))
 
 
 class TheLaunchTests(unittest.TestCase):
@@ -217,7 +219,7 @@ class TheLaunchTests(unittest.TestCase):
             balancer.return_value = iter([])
             with self.assertRaises(Exception) as ctx:
                 mod.launch_service(
-                    service=_service(_workload()), metadata=celaut.Metadata(),
+                    service=_service(_workload()), metadata=registry_pb2.Metadata(),
                     configuration=configuration, father_id="vm-parent",
                     father_ip="10.0.0.1", service_id="svc-parent",
                 )

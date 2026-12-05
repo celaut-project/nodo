@@ -149,18 +149,16 @@ class AnnouncementDigestTests(unittest.TestCase):
     def _digest(self, executes_locally=True):
         from protos import celaut_pb2 as celaut
         from src.identity import node_identity
-        from src.reputation_system import fetch as reputation_fetch
         from src.utils import benchmark, host_limits
         from src.utils.cost_functions import architecture_resources as ar
         from src.utils.cost_functions import general_cost_functions
 
         gateway_utils = announcement_change.gateway_utils
         with patch.object(gateway_utils, "_uris_for_all_interfaces",
-                          return_value=[celaut.Instance.Uri(ip="81.2.3.4", port=40001)]), \
+                          return_value=[celaut.Uri(ip="81.2.3.4", port=40001)]), \
              patch.object(gateway_utils, "_local_payment_contracts", return_value=[]), \
              patch.object(gateway_utils, "share_prose_on_get_peer_info", return_value=False), \
              patch.object(general_cost_functions, "node_advertised_rates", return_value={"cpu": 10}), \
-             patch.object(reputation_fetch, "local_proofs", return_value=[]), \
              patch.object(ar, "executes_locally", return_value=executes_locally), \
              patch.object(host_limits, "host_totals", return_value=(8, 16 << 30, 500 << 30)), \
              patch.object(host_limits, "ceilings", return_value=None), \

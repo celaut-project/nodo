@@ -37,6 +37,7 @@ try:
     from tests.config_bootstrap import load_example_config
     load_example_config()
     from protos import celaut_pb2 as celaut
+    from protos import registry_pb2
     from src.database import ledger
     from src.gateway.launcher.delegate_execution import delegate_execution as delegate_mod
     from src.manager import maintain, manager, statement_check
@@ -112,7 +113,7 @@ class DelegationOpensTheChildsLocalAccountTests(unittest.TestCase):
                     service_id="service-a",
                     peer=PEER_ID,
                     father_id=FATHER_CLIENT,
-                    metadata=celaut.Metadata(),
+                    metadata=registry_pb2.Metadata(),
                     config=config,
                     recursion_guard_token="token-a",
                     refund_container=[lambda: refunds.append(True)],
@@ -490,7 +491,7 @@ class ReadChildTests(unittest.TestCase):
                 patch.object(maintain, "_peer_rates", return_value={}), \
                 patch.object(maintain, "instance_metrics_on_peer",
                              side_effect=RuntimeError("gone") if balance is None else None,
-                             return_value=celaut.Metrics(balance=to_amount(balance or 0))), \
+                             return_value=celaut.InstanceState(balance=to_amount(balance or 0))), \
                 patch.object(statement_check, "settle_failed_reads"), \
                 patch.object(statement_check, "penalise_once") as penalise, \
                 patch.object(statement_check, "penalise_no_statement") as self.penalise_none:
@@ -1386,8 +1387,8 @@ class DelegatedDepositModificationTests(unittest.TestCase):
             message, client = kwargs["input"]
             self.assertEqual(client.client_id, OUR_CLIENT_ON_PEER)
             sent.append(message)
-            return celaut.ModifyDepositOutput(
-                success=peer_accepts, message="ok" if peer_accepts else "refused"
+            return celaut.Ack(
+                accepted=peer_accepts, reason="" if peer_accepts else "refused"
             )
 
         with patch.object(manager, "sc", sc), \

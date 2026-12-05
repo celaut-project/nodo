@@ -14,9 +14,15 @@ The report has two parts:
   machine, network, interface, dependencies, filesystem, metadata. Each has its
   ``lines`` already rendered, so a front end only has to show them.
 """
+from __future__ import annotations
 from typing import Any, Dict, Iterable, List, Optional, Sequence
 
+from src.utils import quantities
+from src.identity.transport_stack import layer_protocols
+from src.utils import rates
+from src.utils import network_domain
 from protos import celaut_pb2 as celaut
+from protos import registry_pb2
 from src.utils import keyvalue, policies
 from src.utils.hashing import SHA3_256_ID, SHAKE_256_ID
 from src.utils.service_envs import env_specs
@@ -44,6 +50,11 @@ POW_TAG_PREFIX = "pow:"
 DEFAULT_CPU_PERIOD = 100000
 
 
+
+def _slot_transport_text(slot) -> str:
+    """The transports of a slot: the roots of its tree of layers."""
+    return ",".join(_protocol_text(layer.protocol) for layer in slot.protocol) or "?"
+
 def format_size(count: int) -> str:
     """Bytes as B, KB, MB, GB or TB."""
     value = float(count)
@@ -56,7 +67,7 @@ def format_size(count: int) -> str:
     return f"{count} B"  # pragma: no cover
 
 
-def _cores(sysres: celaut.Sysresources) -> Optional[float]:
+def _cores(sysres: registry_pb2.Sysresources) -> Optional[float]:
     if not sysres.HasField("cpu_quota"):
         return None
     period = sysres.cpu_period if sysres.HasField("cpu_period") and sysres.cpu_period else DEFAULT_CPU_PERIOD
@@ -67,7 +78,7 @@ def _number(value: float) -> str:
     return f"{value:g}"
 
 
-def describe_sysresources(sysres: celaut.Sysresources) -> List[str]:
+def describe_sysresources(sysres: registry_pb2.Sysresources) -> List[str]:
     """One short phrase for each limit that ``sysres`` sets."""
     parts: List[str] = []
     cores = _cores(sysres)
@@ -82,7 +93,7 @@ def describe_sysresources(sysres: celaut.Sysresources) -> List[str]:
     return parts
 
 
-def _benchmarks(sysres: celaut.Sysresources) -> List[str]:
+def _benchmarks(sysres: registry_pb2.Sysresources) -> List[str]:
     return [f"{name} >= {minimum} per core" for name, minimum in keyvalue.items(sysres.benchmark)]
 
 
@@ -99,7 +110,7 @@ def _formal_lines(formal: bytes) -> List[str]:
         return [f"(binary, {len(formal)} bytes)"]
 
 
-def _protocol_text(protocol: celaut.Service.Api.Protocol) -> str:
+def _protocol_text(protocol: celaut.Descriptor) -> str:
     return "/".join(protocol.tags) or "(untagged)"
 
 
@@ -128,8 +139,8 @@ def _network_assumptions(service: celaut.Service, out: _Assumptions, node: Dict[
         out.add(OK, "Network", "Isolated: it cannot connect to anything outside. It only reaches "
                                "its own dependencies, and you reach it through its ports.")
     for network in service.network:
-        prose = f" ({network.prose})" if network.prose else ""
-        for tag in network.tags:
+        prose = ""
+        for tag in network_domain.names_of(network) or ["<unknown kind>"]:
             kind = classify_tag(tag)
             if kind == "open":
                 out.add(RISK, "Network", "Unrestricted Internet: it can reach any server, so it can "
@@ -150,7 +161,7 @@ def _network_assumptions(service: celaut.Service, out: _Assumptions, node: Dict[
 
 
 def _resource_assumptions(service: celaut.Service, out: _Assumptions) -> None:
-    resources = service.container.resources if service.container.HasField("resources") else None
+    resources = quantities.local_resources(service.container.resources) if service.container.HasField("resources") else None
     if resources is None:
         out.add(WARN, "Cost", "Declares no resources: the specification does not bound what it "
                               "uses, so it cannot bound what it costs.")
@@ -167,7 +178,7 @@ def _resource_assumptions(service: celaut.Service, out: _Assumptions) -> None:
             out.add(INFO, "Cost", f"Needs a node at least this fast: {name}.")
     out.add(INFO, "Cost", "The price is set by the node that runs it (a start cost plus a cost while "
                           "it runs). `nodo estimate <service>` quotes it before you pay.")
-    if any(slot.mu_per_call for slot in service.api.slot):
+    if any(rates.call_rates(slot) for slot in service.api.slot):
         out.add(INFO, "Cost", "Some methods list an MU price per call. It is information; the node "
                               "does not charge it.")
 
@@ -209,7 +220,7 @@ def _api_assumptions(service: celaut.Service, out: _Assumptions) -> None:
                                     "through the node",
             policies.ACCESS_TUNNEL: "reachable only through a tunnel of the node",
         }.get(access.access, f"access={access.access}")
-        out.add(INFO, "Interface", f"Port {slot.port}/{_protocol_text(slot.transport)}: {wording}.")
+        out.add(INFO, "Interface", f"Port {slot.port}/{_slot_transport_text(slot)}: {wording}.")
         if access.wake == policies.WAKE_ON_TUNNEL:
             out.add(WARN, "Interface", f"A tunnel connection to port {slot.port} wakes a hibernated "
                                        f"instance, so a caller can make it burn MU again.")
@@ -237,7 +248,8 @@ def _machine_assumptions(service: celaut.Service, out: _Assumptions, node: Dict[
     if service.container.devices:
         out.add(WARN, "Machine", f"Needs {len(service.container.devices)} device"
                                  f"{'' if len(service.container.devices) == 1 else 's'} of the node.")
-    if service.container.HasField("notice_declaration"):
+    if any(bytes(p.descriptor.formal) == policies.NOTICE_FORMAL
+           for p in service.container.init.policies):
         out.add(INFO, "Machine", "Gets a notice before the node stops it, so it can finish its work.")
 
 
@@ -278,12 +290,13 @@ def _machine_section(service: celaut.Service) -> List[str]:
         lines.append(f"Configuration file: {'/'.join(container.config_declaration.path)}")
         if container.config_declaration.format.tags:
             lines.append(f"    format: {', '.join(container.config_declaration.format.tags)}")
-    if container.HasField("notice_declaration"):
-        lines.append(f"Stop notice: {'/'.join(container.notice_declaration.path) or '(default)'}")
+    if any(bytes(p.descriptor.formal) == policies.NOTICE_FORMAL for p in container.init.policies):
+        lines.append("Stop notice: /dev/hvc0")
     lines.append("")
     if container.HasField("resources"):
-        for label, sysres in (("At start (reserved)", container.resources.at_init),
-                              ("At most (limit)", container.resources.at_most)):
+        local = quantities.local_resources(container.resources)
+        for label, sysres in (("At start (reserved)", local.at_init),
+                              ("At most (limit)", local.at_most)):
             parts = describe_sysresources(sysres)
             lines.append(f"{label}: {', '.join(parts) or 'nothing declared'}")
             lines += [f"    needs {item}" for item in _benchmarks(sysres)]
@@ -297,9 +310,9 @@ def _machine_section(service: celaut.Service) -> List[str]:
             lines.append(f"  - {', '.join(device.architecture.tags) or 'any'} ({attach})")
     lines.append("")
     lines.append("Protocols the node must speak with it:")
-    for protocol in container.node_protocol_stack or ():
+    for protocol in layer_protocols(container.node_protocol):
         lines.append(f"  - {_protocol_text(protocol)}" + (f": {protocol.prose}" if protocol.prose else ""))
-    if not container.node_protocol_stack:
+    if not container.node_protocol:
         lines.append("  (none declared)")
     return lines
 
@@ -316,12 +329,10 @@ def _network_section(service: celaut.Service, node: Dict[str, Any]) -> List[str]
     lines: List[str] = []
     for number, network in enumerate(service.network, start=1):
         lines.append(f"Network {number}")
-        for tag in network.tags:
+        for tag in network_domain.names_of(network) or ["<unknown kind>"]:
             lines.append(f"    {tag}  ->  {reach[classify_tag(tag)]}")
-        if network.prose:
-            lines.append(f"    {network.prose}")
-        lines += [f"    {line}" for line in _formal_lines(network.formal)]
-        for protocol in network.protocol_stack:
+        lines += [f"    {line}" for line in _formal_lines(network.domain.value)]
+        for protocol in layer_protocols(network.protocol):
             lines.append(f"    speaks {_protocol_text(protocol)}")
         lines.append("")
     lines.append("Its dependencies can only use a subset of these networks.")
@@ -333,17 +344,18 @@ def _network_section(service: celaut.Service, node: Dict[str, Any]) -> List[str]
 def _api_section(service: celaut.Service) -> List[str]:
     lines: List[str] = []
     for slot in service.api.slot:
-        stack = " > ".join(_protocol_text(p) for p in slot.protocol_stack) or "(no protocol declared)"
-        lines.append(f"Port {slot.port}  {_protocol_text(slot.transport)}  {stack}")
+        stack = " > ".join(_protocol_text(p) for p in layer_protocols(slot.protocol)) \
+            or "(no protocol declared)"
+        lines.append(f"Port {slot.port}  {stack}")
         try:
             access = policies.slot_access(slot)
             lines.append(f"    access={access.access}  tunnel_auth={access.tunnel_auth}  wake={access.wake}")
         except policies.PolicyError as error:
             lines.append(f"    NOT VALID: {error}")
-        for protocol in slot.protocol_stack:
+        for protocol in layer_protocols(slot.protocol):
             if protocol.prose:
                 lines.append(f"    {_protocol_text(protocol)}: {protocol.prose}")
-        for method, amount in keyvalue.items(slot.mu_per_call):
+        for method, amount in rates.call_rates(slot).items():
             lines.append(f"    {method}: {amount.value} MU per call (information only)")
         lines.append("")
     if not service.api.slot:
@@ -360,7 +372,7 @@ def _workload_text(workload: celaut.Service.Workload) -> str:
     if dependency.service.container.architecture.tags:
         text += f" [{', '.join(dependency.service.container.architecture.tags)}]"
     if dependency.service.container.HasField("resources"):
-        parts = describe_sysresources(dependency.service.container.resources.at_init)
+        parts = describe_sysresources(quantities.local_resources(dependency.service.container.resources).at_init)
         if parts:
             text += " reserving " + ", ".join(parts)
     return text
@@ -409,7 +421,7 @@ def _hash_name(hash_type: bytes) -> str:
     return hash_type.hex()[:6]
 
 
-def _meta_section(service_id: str, service: celaut.Service, metadata: Optional[celaut.Metadata],
+def _meta_section(service_id: str, service: celaut.Service, metadata: Optional[registry_pb2.Metadata],
                   size: Optional[int], partial: bool, proofs: Sequence[Dict[str, str]]) -> List[str]:
     lines = [f"Id: {service_id}"]
     if metadata is not None:
@@ -432,7 +444,7 @@ def _meta_section(service_id: str, service: celaut.Service, metadata: Optional[c
 def build_report(
         service_id: str,
         service: celaut.Service,
-        metadata: Optional[celaut.Metadata] = None,
+        metadata: Optional[registry_pb2.Metadata] = None,
         *,
         size: Optional[int] = None,
         partial: bool = False,
@@ -481,5 +493,5 @@ def build_report(
         "sections": [{"key": key, "title": title, "lines": lines_by_key[key]} for key, title in SECTIONS],
         "env": [spec.to_json() for spec in env_specs(service)],
         "architecture": list(service.container.architecture.tags),
-        "network": [list(network.tags) for network in service.network],
+        "network": [network_domain.names_of(network) for network in service.network],
     }

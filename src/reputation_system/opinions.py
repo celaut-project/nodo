@@ -243,7 +243,7 @@ def split_own(
     Identity is the proof id, not the owner wallet: the wallet behind a proof is on the
     box (R7), but two proofs owned by one wallet are still two publishers, and only the
     proofs the subject publishes through are the subject's own voice. A node may hold
-    several (`commands.verify_reputation`), so this takes a collection of them.
+    several, so this takes a collection of them.
 
     A bare string is read as one id rather than iterated character by character. The
     failure mode of a filter like this one is to silently exclude nothing, which is how

@@ -1,7 +1,10 @@
+from __future__ import annotations
 from typing import List, Optional
 import traceback
 
+from src.utils import quantities
 from protos import celaut_pb2 as celaut, celaut_pb2
+from protos import registry_pb2
 from src.balancers.execution_balancer.execution_balancer import execution_balancer, estimate_cost_on_peer
 from src.gateway.launcher.delegate_execution.delegate_execution import delegate_execution
 from src.gateway.launcher.local_execution.local_execution import local_execution
@@ -50,7 +53,7 @@ FORCED_LOCAL = 'local'
 
 def _detect_local_preflight_failure(
         service: celaut.Service,
-        metadata: celaut.Metadata,
+        metadata: registry_pb2.Metadata,
         configuration: celaut_pb2.Configuration,
 ) -> Optional[str]:
     # A node that runs nothing itself has no local failure to explain: it never tried
@@ -60,7 +63,7 @@ def _detect_local_preflight_failure(
         return None
     try:
         estimated_cost = generate_estimated_cost(
-            resources=service.container.resources,
+            resources=quantities.local_resources(service.container.resources),
             metadata=metadata,
             config=configuration,
             arch=get_arch_tag(service=service, metadata=metadata),
@@ -70,7 +73,7 @@ def _detect_local_preflight_failure(
             return None
 
         availability = get_resource_availability(
-            service.container.resources, arch=get_arch_tag(service=service, metadata=metadata)
+            quantities.local_resources(service.container.resources), arch=get_arch_tag(service=service, metadata=metadata)
         )
         return availability.get("reason") or "Local execution was rejected due to insufficient resources."
     except UnsupportedArchitectureException as exc:
@@ -117,7 +120,7 @@ def _own_children_mu(service: celaut.Service) -> int:
         return 0
 
 
-def _own_price(service: celaut.Service, metadata: celaut.Metadata,
+def _own_price(service: celaut.Service, metadata: registry_pb2.Metadata,
                configuration: celaut_pb2.Configuration,
                children_mu: int = 0) -> Optional[celaut_pb2.EstimatedCost]:
     """What this node charges for the service when a peer runs it (#577), or None if it
@@ -127,7 +130,7 @@ def _own_price(service: celaut.Service, metadata: celaut.Metadata,
     try:
         return own_price(
             metadata=metadata, configuration=configuration,
-            resources=service.container.resources,
+            resources=quantities.local_resources(service.container.resources),
             arch=get_arch_tag(service=service, metadata=metadata), service=service,
             children_mu=children_mu,
         )
@@ -214,7 +217,7 @@ def _funding_failure(
         configuration: celaut_pb2.Configuration,
         initial_mu: int,
         service: celaut.Service,
-        metadata: celaut.Metadata,
+        metadata: registry_pb2.Metadata,
         service_id: Optional[str],
         arch: Optional[str],
         own: Optional[celaut_pb2.EstimatedCost] = None,
@@ -238,7 +241,7 @@ def _funding_failure(
                 initial_mu=initial_mu,
                 build_mu=start_build_mu(metadata=metadata),
                 minimum_mu=minimum_runtime_mu(
-                    resources=service.container.resources,
+                    resources=quantities.local_resources(service.container.resources),
                     service_hash=service_id,
                     arch=arch,
                     service=service,
@@ -271,7 +274,7 @@ def _force_delegate(
         forced_peer: str,
         service: celaut.Service,
         service_id: str,
-        metadata: celaut.Metadata,
+        metadata: registry_pb2.Metadata,
         configuration: celaut_pb2.Configuration,
         father_id: str,
         father_ip: str,
@@ -306,7 +309,7 @@ def _force_delegate(
 
     estimated_cost = estimate_cost_on_peer(
         peer_id=forced_peer,
-        resources=service.container.resources,
+        resources=quantities.local_resources(service.container.resources),
         metadata=metadata,
         configuration=configuration,
     )
@@ -383,7 +386,7 @@ def _force_delegate(
 
 def launch_service(
         service: celaut.Service,
-        metadata: celaut.Metadata,
+        metadata: registry_pb2.Metadata,
         father_ip: str,
         father_id: Optional[str] = None,
         service_id: str = None,
@@ -454,7 +457,7 @@ def launch_service(
             # builds) plus this balance (`_client_charge_mu`, #563, #538).
             configuration.initial_mu.CopyFrom(to_amount(
                 default_balance_mu(
-                    system_resources=service.container.resources.at_init,
+                    system_resources=quantities.local_resources(service.container.resources).at_init,
                     service_hash=service_id,
                     arch=get_arch_tag(service=service, metadata=metadata),
                     service=service,
@@ -658,7 +661,7 @@ def launch_service(
         own = None if pin_local or require_parent_colocation \
             else _own_price(service, metadata, configuration, own_children_mu)
         for peer, estimated_cost in execution_balancer(
-                resources=service.container.resources,
+                resources=quantities.local_resources(service.container.resources),
                 service_id=service_id,
                 metadata=metadata,
                 ignore_network=utils.get_network_name(direction=father_ip),
@@ -771,7 +774,7 @@ def launch_service(
                     local_attempted = True
                     instance = local_execution(
                         config=paid_configuration,
-                        resources=service.container.resources,
+                        resources=quantities.local_resources(service.container.resources),
                         father_id=father_id, father_ip=father_ip,
                         metadata=metadata, service=service, service_id=service_id,
                         refund_container=refund_container

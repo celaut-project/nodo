@@ -55,6 +55,17 @@ TYPE_OF_R4: Dict[bytes, str] = {r4: name for name, r4 in R4_OF_TYPE.items()}
 NODE_OBJECT_TYPES = frozenset({CELAUT_NODE, CELAUT_NODE_FAULT, CELAUT_NODE_LOCATOR})
 
 
+def descriptor_of(type_name: str):
+    """The descriptor of the type ``type_name``, read from its file, as a new message."""
+    return descriptor_file.load_message(f"opinion_types/{type_name}{descriptor_file.SUFFIX}")
+
+
+def type_of_descriptor(descriptor) -> Optional[str]:
+    """The name of the type whose formal has the bytes of ``descriptor.formal``, or None
+    if nodo does not use it. R4 is the digest of that formal."""
+    return type_of(hashlib.blake2b(bytes(descriptor.formal), digest_size=32).digest())
+
+
 def r4_of(type_name: str) -> bytes:
     """The R4 of the type ``type_name``. Raises ValueError for a type that nodo does not use."""
     try:

@@ -14,6 +14,7 @@ try:
     from tests.config_bootstrap import load_example_config
     load_example_config()
     from protos import celaut_pb2
+    from protos import registry_pb2
     from src.manager import manager
     from src.utils.bee_client import BeeClient
 except Exception as import_exc:  # pragma: no cover - environment-dependent
@@ -120,7 +121,7 @@ class StartServiceChecksTheCallerOnceTests(unittest.TestCase):
         iterable.service_saved = True
         iterable.generated = False
         iterable.hashes = set()
-        iterable.metadata = celaut_pb2.Metadata()
+        iterable.metadata = registry_pb2.Metadata()
         return iterable
 
     def _run(self, iterable, require_caller):
@@ -168,7 +169,7 @@ class StartServiceStopsAnInstanceNobodyReceivedTests(unittest.TestCase):
         iterable.recursion_guard_token = None
         iterable.recursion_guard_hops = None
         iterable.service_hash = self.SERVICE_HASH
-        iterable.metadata = celaut_pb2.Metadata()
+        iterable.metadata = registry_pb2.Metadata()
 
         instance = celaut_pb2.ServiceInstance(token="instance-token")
         stop = mock.MagicMock()

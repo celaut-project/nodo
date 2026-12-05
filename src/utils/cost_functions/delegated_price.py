@@ -22,10 +22,14 @@ raise its rates to the level of its peers: its own price has no link to them. So
 price comes from the peers too (``delegating_price``, #684): for each figure, the
 higher of its own price and the median of the quotes of the peers.
 """
+from __future__ import annotations
 
 from typing import Iterable, Mapping, Optional, Tuple
 
+from src.utils import terms
+from src.utils import quantities
 from protos import celaut_pb2 as celaut, celaut_pb2
+from protos import registry_pb2
 from src.utils.config import ConfigManager
 from src.utils.cost_functions.execution_cost import (
     build_charge_mu, charge_at_launch_price, launch_price_bp, system_scarcity,
@@ -44,7 +48,7 @@ def _mu(amount: celaut_pb2.Amount) -> int:
     return int(amount.n or 0)
 
 
-def own_build_mu(metadata: celaut.Metadata) -> int:
+def own_build_mu(metadata: registry_pb2.Metadata) -> int:
     """The build that this node charges a delegated start, in MU.
 
     The build of a local start, without the free tier. A service that this node cannot
@@ -58,10 +62,10 @@ def own_build_mu(metadata: celaut.Metadata) -> int:
 
 
 def billable_shapes(
-        resources: celaut.Service.Container.Resources,
+        resources: registry_pb2.Resources,
         service_hash: Optional[str] = None,
         service: Optional[celaut.Service] = None,
-) -> Tuple[celaut.Sysresources, celaut.Sysresources]:
+) -> Tuple[registry_pb2.Sysresources, registry_pb2.Sysresources]:
     """The resources that a delegated instance is charged for at the start, and the most.
 
     With the floors of this node (``resolve_billable_resources``), as a local instance:
@@ -69,7 +73,7 @@ def billable_shapes(
     is the ``at_most`` of the manifest, or the start when it declares none.
     """
     start = resolve_billable_resources(
-        resources.at_init if resources.HasField("at_init") else celaut.Sysresources(),
+        resources.at_init if resources.HasField("at_init") else registry_pb2.Sysresources(),
         service_hash, service=service)
     most = resolve_billable_resources(resources.at_most, service_hash, service=service) \
         if resources.HasField("at_most") else start
@@ -77,9 +81,9 @@ def billable_shapes(
 
 
 def own_price(
-        metadata: celaut.Metadata,
+        metadata: registry_pb2.Metadata,
         configuration: celaut_pb2.Configuration,
-        resources: celaut.Service.Container.Resources,
+        resources: registry_pb2.Resources,
         arch: Optional[str] = None,
         service: Optional[celaut.Service] = None,
         launch_bp: Optional[Mapping[str, int]] = None,
@@ -111,15 +115,13 @@ def own_price(
         # The ticks of a delegated instance charge the multipliers of its launch for its
         # whole life (``maintain.settle_child``): a fixed price, the bound with v = 0
         # (#636). The peer's own bound is a cost of this node, not of the client.
-        price_bounded=True,
-        price_volatility=0.0,
-        volatility_period_seconds=0,
+        promises=[terms.price_bound(0, 0)],
     )
 
 
 def priced_shape(
         service: Optional[celaut.Service],
-        metadata: celaut.Metadata,
+        metadata: registry_pb2.Metadata,
         service_id: Optional[str],
         arch: Optional[str],
 ) -> dict:
@@ -133,7 +135,7 @@ def priced_shape(
     """
     if service is None:
         return {}
-    start, most = billable_shapes(service.container.resources, service_id, service)
+    start, most = billable_shapes(quantities.local_resources(service.container.resources), service_id, service)
     shape = {"arch": arch, "launch_bp": launch_price_bp(system_scarcity())}
     for key in ("mem_limit", "disk_space", "cpu_period", "cpu_quota"):
         shape[key] = shape[f"base_{key}"] = int(getattr(start, key))

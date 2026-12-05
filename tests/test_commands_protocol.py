@@ -15,20 +15,36 @@ try:
     from protos import celaut_pb2
     from src.commands import protocol
     from src.identity import transport_stack
-    from src.identity.node_identity import declare_signature_scheme
     from src.manager import manager
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
 
 
-def _peer(*, stack=True):
-    peer = celaut_pb2.Peer(public_key="ab" * 32)
+def _peer(*, stack=True, scheme=None, change=None):
+    """A Signed Peer from the signer "ab" * 32. Not signed: the tests patch the check."""
+    from src.identity import schemas, signed
+
+    peer = celaut_pb2.Peer()
     uri = peer.uri.add(ip="1.2.3.4", port=8080)
-    transport_stack.declare_transport(uri, prose=False)
-    if stack:
-        transport_stack.declare_transport_stack(uri, prose=False)
-    declare_signature_scheme(peer, prose=False)
-    return peer
+    transport_stack.declare_transport_stack(uri, prose=False)
+    if not stack:
+        uri.protocol[0].ClearField("above")
+    if change:
+        change(peer)
+    body = celaut_pb2.Signed.Body(
+        context=schemas.schema("celaut.Peer"),
+        signer=bytes.fromhex("ab" * 32),
+        scheme=scheme if scheme is not None else signed.signature_scheme(),
+        content=peer.SerializeToString(),
+    )
+    return celaut_pb2.Signed(body=body.SerializeToString(), signature=b"x")
+
+
+def _layer(peer, position):
+    layer = peer.uri[0].protocol[0]
+    for _ in range(position):
+        layer = layer.above[0]
+    return layer
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
@@ -56,8 +72,10 @@ class OwnDeclarationTests(unittest.TestCase):
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class ComparisonTests(unittest.TestCase):
     def setUp(self):
+        from src.utils.peer_gossip import signer_of
+
         patcher = mock.patch.object(
-            manager, "verified_peer_public_key", side_effect=lambda p: p.public_key
+            manager, "verified_peer_public_key", side_effect=lambda p: signer_of(p)
         )
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -70,45 +88,55 @@ class ComparisonTests(unittest.TestCase):
         )
 
     def test_a_different_layer_makes_it_incompatible_and_says_where(self):
-        peer = _peer()
-        tls = next(c for c in peer.uri[0].protocol_stack if "tls" in c.tags)
-        tls.formal = tls.formal.replace(b"min_version=1.3", b"min_version=1.2")
-        report = protocol.compare_with(peer, "ab" * 32)
+        def change(peer):
+            tls = _layer(peer, 1).protocol
+            tls.formal = bytes(tls.formal).replace(b"alpn=h2", b"alpn=h3")
+        report = protocol.compare_with(_peer(change=change), "ab" * 32)
         self.assertFalse(report["compatible"])
         layer = next(l for l in report["uris"][0]["layers"] if "tls" in l["tags"])
-        self.assertEqual(list(layer["formal_difference"]), ["min_version"])
+        self.assertEqual(list(layer["formal_difference"]), ["alpn"])
 
-    def test_a_peer_with_one_rpc_more_is_compatible_and_says_which(self):
-        peer = _peer()
-        gateway = next(c for c in peer.uri[0].protocol_stack if "celaut-gateway" in c.tags)
-        gateway.formal += b"\nrpc.ZNewMethod=in:1=celaut.Client;out:;auth:none"
-        report = protocol.compare_with(peer, "ab" * 32)
-        self.assertTrue(report["compatible"])
+    def test_a_peer_with_one_rpc_more_is_another_protocol(self):
+        # REASON 2.5: exact bytes. A subset check is a decision of a party (stage 3).
+        def change(peer):
+            gateway = _layer(peer, 5).protocol
+            gateway.formal = bytes(gateway.formal) + b"\nrpc.ZNewMethod=in:1=celaut.Client;out:;auth:none"
+        report = protocol.compare_with(_peer(change=change), "ab" * 32)
+        self.assertFalse(report["compatible"])
         layer = report["uris"][0]["layers"][-1]
-        self.assertEqual(layer["status"], "compatible")
+        self.assertEqual(layer["status"], "differs")
         self.assertEqual(
             layer["formal_difference"],
             {"rpc.ZNewMethod": {"ours": None, "theirs": "in:1=celaut.Client;out:;auth:none"}},
         )
 
     def test_an_undeclared_stack_is_not_compatible(self):
-        # The same reading add_peer_instance makes: nothing declared, nothing spoken.
         report = protocol.compare_with(_peer(stack=False), "ab" * 32)
         self.assertFalse(report["compatible"])
         self.assertEqual({l["status"] for l in report["uris"][0]["layers"]}, {"missing"})
 
     def test_an_undeclared_signature_scheme_is_not_compatible(self):
-        peer = _peer()
-        peer.ClearField("signature_scheme")
-        self.assertFalse(protocol.compare_with(peer, "ab" * 32)["compatible"])
+        peer = _peer(scheme=celaut_pb2.Descriptor(tags=["ed25519"]))
+        report = protocol.compare_with(peer, "ab" * 32)
+        self.assertFalse(report["signature_scheme"]["declares_scheme"])
+        self.assertFalse(report["compatible"])
+
+    def test_another_signature_scheme_is_not_compatible(self):
+        peer = _peer(scheme=celaut_pb2.Descriptor(tags=["x"], formal=b"class=signature-scheme"))
+        report = protocol.compare_with(peer, "ab" * 32)
+        self.assertFalse(report["signature_scheme"]["speaks"])
+        self.assertFalse(report["compatible"])
 
     def test_a_udp_only_peer_is_not_compatible(self):
-        peer = _peer()
-        peer.uri[0].transport.CopyFrom(celaut_pb2.Peer.Uri.Protocol(tags=["udp"]))
-        self.assertFalse(protocol.compare_with(peer, "ab" * 32)["compatible"])
+        from src.utils import descriptor_file
+
+        def change(peer):
+            peer.uri[0].protocol[0].protocol.CopyFrom(
+                descriptor_file.load_message("protocols/address/udp.descriptor")
+            )
+        self.assertFalse(protocol.compare_with(_peer(change=change), "ab" * 32)["compatible"])
 
     def test_a_signature_that_does_not_verify_is_not_compatible(self):
-        # add_peer_instance would refuse this peer, whatever it speaks (#467).
         with mock.patch.object(manager, "verified_peer_public_key", return_value=None):
             report = protocol.compare_with(_peer(), "ab" * 32)
         self.assertFalse(report["signature_verifies"])

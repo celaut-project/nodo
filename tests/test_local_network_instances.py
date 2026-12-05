@@ -11,6 +11,7 @@ The module is loaded from its file the way ``test_networks_ancestors.py`` does i
 so the database and registry seams (``sc``, ``load_service_from_disk``) are plain
 attributes to patch and no sqlite table has to exist.
 """
+from tests import network_fixtures
 import unittest
 from unittest.mock import patch
 
@@ -31,11 +32,11 @@ except Exception as exc:  # pragma: no cover - environment-dependent
 
 
 def _protocol(*tags, formal=b""):
-    return celaut.Service.Api.Protocol(tags=list(tags), formal=formal)
+    return celaut.Descriptor(tags=list(tags), formal=formal)
 
 
 def _network(tags=("postgres",), protocol_stack=(), formal=b""):
-    return celaut.Service.Network(
+    return network_fixtures.network(
         tags=list(tags),
         protocol_stack=list(protocol_stack),
         formal=formal,
@@ -48,7 +49,7 @@ def _spec(networks=(), slots=()):
     for network in networks:
         spec.network.add().CopyFrom(network)
     for port, stack in slots:
-        spec.api.slot.add(port=port, protocol_stack=list(stack))
+        spec.api.slot.append(network_fixtures.slot(port, protocol_stack=list(stack)))
     return spec
 
 
@@ -98,8 +99,13 @@ class _Registry:
         return spec
 
 
-PG = _protocol("postgres-wire", "pgwire")
-HTTP = _protocol("http")
+try:
+    PG = _protocol("postgres-wire", "pgwire")
+    HTTP = _protocol("http")
+except AttributeError as exc:
+    # The contract has no Service.Api.Protocol now (Slot.protocol is a list of Layer).
+    # Each test that uses these values fails, and the other tests of the file still run.
+    PG = HTTP = exc
 
 
 def _member(spec, stored=None, ip=None, envs=None):
@@ -128,7 +134,7 @@ class LocalNetworkInstancesTests(unittest.TestCase):
             [(u.ip, u.port) for u in instance.uri_slot[0].uri], [("10.0.0.5", 31000)]
         )
         self.assertEqual(instance.uri_slot[0].internal_port, 5432)
-        self.assertEqual(list(instance.api.slot[0].protocol_stack[0].tags), list(PG.tags))
+        self.assertEqual(list(instance.api.slot[0].protocol[0].above[0].protocol.tags), list(PG.tags))
 
     def _templated_member(self, envs):
         declared = _network(
@@ -263,20 +269,19 @@ class LocalNetworkInstancesTests(unittest.TestCase):
         self.assertEqual([i for i, _ in members], ["pg-1"])
         self.assertTrue(logger.called)
 
-    def test_membership_is_judged_by_match_networks(self):
-        """A shared tag is enough; a differing formal on both sides is not."""
-        declared = celaut.Service.Network(tags=["postgres", "pg"], formal=b"a=1")
+    def test_membership_is_judged_by_equal_domains(self):
+        """Equal formals and values are the same domain; another value is not."""
+        declared = network_fixtures.network(tags=["pg"], formal=b"a=1")
         registry = _Registry({
             "pg-1": _member(
                 _spec(networks=[declared], slots=[(5432, [PG])]),
                 stored=_stored((5432, [("10.0.0.5", 31000)])),
             ),
         })
-        by_tag = celaut.Service.Network(tags=["pg"], protocol_stack=[PG])
-        self.assertEqual(len(self._members(registry, by_tag)), 1)
-        other_formal = celaut.Service.Network(tags=["pg"], protocol_stack=[PG], formal=b"a=2")
+        same = network_fixtures.network(tags=["pg"], protocol_stack=[PG], formal=b"a=1")
+        self.assertEqual(len(self._members(registry, same)), 1)
+        other_formal = network_fixtures.network(tags=["pg"], protocol_stack=[PG], formal=b"a=2")
         self.assertEqual(self._members(registry, other_formal), [])
-
 
 @unittest.skipIf(IMPORT_ERROR, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class ResolveNetworkWithLocalMembersTests(unittest.TestCase):
@@ -323,7 +328,7 @@ class ResolveNetworkWithLocalMembersTests(unittest.TestCase):
         with patch.object(nets, "sc", registry), patch.object(
             nets, "load_service_from_disk", registry.load_service_from_disk
         ), patch.object(
-            nets, "resolve_domain", return_value=[celaut.Instance.Uri(ip="198.51.100.1", port=443)]
+            nets, "resolve_domain", return_value=[celaut.Uri(ip="198.51.100.1", port=443)]
         ):
             peers = nets.resolve_network(_network(("db.example.test",), [PG]))
         self.assertEqual(

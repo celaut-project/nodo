@@ -1,8 +1,10 @@
 """The notice that the node writes to a service before it stops it (#645).
 
-A service that declares ``notice_declaration`` has a virtio console. The node writes
+A service with the setting ``notice`` (the policy ``policies/container_init/notice``
+in ``Container.Init.policies``) has a virtio console. The node writes
 ``STOP <t>`` or ``HIBERNATE <t>`` to it, waits until ``<t>`` or until the VM ends, and then
-stops or hibernates as before. A service with no declaration is stopped at once.
+stops or hibernates as before. A service with no setting is stopped at once. There is no
+default: the packer writes the setting only when ``service.json`` asks for it.
 """
 
 import json
@@ -24,11 +26,13 @@ try:
     load_example_config()
 
     from protos import celaut_pb2, pack_pb2
+    from src.utils import quantities
+    from protos import registry_pb2
     from src.database.migrate import create_tables
     from src.database.sql_connection import SQLConnection
     from src.manager import hibernation, maintain, stopping
     from src.packers.zip_with_dockerfile import ZipContainerPacker
-    from src.utils import config_validation, dead_instances, notice
+    from src.utils import config_validation, dead_instances, notice, policies
     from src.virtualizers import selection
     from src.virtualizers.ch import execute as ch
     from src.virtualizers.qemu import execute as qemu_exec
@@ -39,112 +43,129 @@ except Exception as import_exc:  # pragma: no cover - environment-dependent
 skip = unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
 
 
-def _service(path=("dev", "hvc0"), system=("virtio-console",), fmt=("nodo-notice",)):
+def _service(value=b""):
+    """A service with the setting ``notice``, with ``value``."""
     service = celaut_pb2.Service()
-    declaration = service.container.notice_declaration
-    declaration.path.extend(path)
-    declaration.system.tags.extend(system)
-    declaration.format.tags.extend(fmt)
+    setting = service.container.init.policies.add()
+    setting.CopyFrom(notice.policy())
+    setting.value = value
     return service
 
 
-def _pack(declaration):
-    """The ``pack.Service`` that the packer builds for a ``service.json`` key."""
+def _pack(value):
+    """The ``pack.Service`` that the packer builds for the ``service.json`` key ``notice``.
+
+    ``None`` is no key."""
     packer = ZipContainerPacker.__new__(ZipContainerPacker)
-    packer.json = {} if declaration is None else {"notice_declaration": declaration}
+    packer.json = {} if value is None else {"notice": value}
     packer.service = pack_pb2.Service()
-    packer.parseNoticeDeclaration()
+    packer.parseNotice()
     return packer.service
 
 
 @skip
 class SpecTests(unittest.TestCase):
-    def test_a_service_with_no_declaration_keeps_its_bytes(self):
-        """Hash compatibility: the field is absent from the wire when it is not set."""
+    def test_a_service_with_no_setting_keeps_its_bytes(self):
+        """Hash compatibility: the setting is absent from the wire when it is not set."""
         service = celaut_pb2.Service()
         service.container.architecture.tags.append("linux/amd64")
         before = service.SerializeToString()
-        self.assertFalse(service.container.HasField("notice_declaration"))
+        self.assertFalse(notice.is_declared(service))
+        self.assertEqual(len(service.container.init.policies), 0)
         reparsed = celaut_pb2.Service()
         reparsed.ParseFromString(before)
         self.assertEqual(reparsed.SerializeToString(), before)
         self.assertNotIn(b"hvc0", before)
 
-    def test_a_declaration_is_part_of_the_spec(self):
+    def test_the_setting_is_part_of_the_spec(self):
         service = celaut_pb2.Service()
         before = service.SerializeToString()
-        service.container.notice_declaration.CopyFrom(notice.default_declaration())
+        service.container.init.policies.append(notice.policy())
         self.assertNotEqual(service.SerializeToString(), before)
-        self.assertEqual(list(service.container.notice_declaration.path), ["dev", "hvc0"])
+        self.assertTrue(notice.is_declared(service))
+        setting = service.container.init.policies[0]
+        self.assertEqual(bytes(setting.descriptor.formal), policies.NOTICE_FORMAL)
+        self.assertIn(b"/dev/hvc0", bytes(setting.descriptor.formal))
+        self.assertEqual(bytes(setting.value), b"")
 
     def test_the_pack_schema_carries_it_to_the_stored_schema(self):
-        packed = _pack(None)
         stored = celaut_pb2.Service()
-        stored.ParseFromString(packed.SerializeToString())
-        self.assertEqual(
-            list(stored.container.notice_declaration.system.tags), ["virtio-console"])
+        stored.ParseFromString(_pack(True).SerializeToString())
+        self.assertTrue(notice.is_declared(stored))
+        self.assertEqual(bytes(stored.container.init.policies[0].value), b"")
+        no_key = celaut_pb2.Service()
+        no_key.ParseFromString(_pack(None).SerializeToString())
+        self.assertFalse(notice.is_declared(no_key))
+
+    def test_the_setting_is_valid_on_the_init_only(self):
+        found = policies.check_list(
+            [notice.policy()], policies.PLACE_INIT, "init")
+        self.assertEqual(found, {policies.NOTICE: True})
+        with self.assertRaisesRegex(policies.PolicyError, "not valid in this place"):
+            policies.check_list([notice.policy()], policies.PLACE_ROOT, "root filesystem")
 
 
 @skip
 class PackerTests(unittest.TestCase):
-    def test_no_key_writes_the_default(self):
-        declaration = _pack(None).container.notice_declaration
-        self.assertEqual(list(declaration.path), ["dev", "hvc0"])
-        self.assertEqual(list(declaration.system.tags), ["virtio-console"])
-        self.assertEqual(list(declaration.format.tags), ["nodo-notice"])
+    def test_no_key_writes_no_setting(self):
+        """There is no default."""
+        self.assertEqual(len(_pack(None).container.init.policies), 0)
 
-    def test_false_writes_no_declaration(self):
-        self.assertFalse(_pack(False).container.HasField("notice_declaration"))
+    def test_false_writes_no_setting(self):
+        self.assertEqual(len(_pack(False).container.init.policies), 0)
 
-    def test_an_object_changes_what_it_gives_and_keeps_the_default_for_the_rest(self):
-        declaration = _pack({"system": "virtio-vsock"}).container.notice_declaration
-        self.assertEqual(list(declaration.system.tags), ["virtio-vsock"])
-        self.assertEqual(list(declaration.path), ["dev", "hvc0"])
-        self.assertEqual(list(declaration.format.tags), ["nodo-notice"])
+    def test_true_writes_the_setting_with_an_empty_value(self):
+        settings = _pack(True).container.init.policies
+        self.assertEqual(len(settings), 1)
+        self.assertEqual(bytes(settings[0].descriptor.formal), policies.NOTICE_FORMAL)
+        self.assertEqual(bytes(settings[0].value), b"")
+        self.assertEqual(list(settings[0].descriptor.tags), list(notice.policy().descriptor.tags))
 
-    def test_a_path_is_split_in_segments(self):
-        declaration = _pack({"path": "/dev/hvc1"}).container.notice_declaration
-        self.assertEqual(list(declaration.path), ["dev", "hvc1"])
+    def test_the_removed_key_notice_declaration_is_refused(self):
+        """The device, the verbs and the lines are in the formal; the author cannot change
+        them. The old key is refused, not ignored."""
+        for old in (False, {}, {"path": "/dev/hvc0"}, {"system": "virtio-vsock"}):
+            packer = ZipContainerPacker.__new__(ZipContainerPacker)
+            packer.json = {"notice_declaration": old}
+            packer.service = pack_pb2.Service()
+            with self.subTest(old=old), self.assertRaisesRegex(
+                    ValueError, "'notice_declaration' was removed"):
+                packer.parseNotice()
+            self.assertEqual(len(packer.service.container.init.policies), 0)
 
     def test_a_wrong_shape_is_refused(self):
-        for bad in (True, "yes", 5, [], {"path": []}, {"system": ""}, {"format": [1]},
-                    {"unknown": 1}):
+        for bad in ("yes", "true", 5, 1, 0, [], {}, {"path": "/dev/hvc0"}):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 _pack(bad)
 
 
 @skip
 class RefusalTests(unittest.TestCase):
-    def test_the_one_combination_that_is_supported_is_not_refused(self):
+    def test_the_setting_with_an_empty_value_is_not_refused(self):
         self.assertIsNone(notice.refusal(_service()))
         notice.enforce_supported(_service())
 
-    def test_a_service_with_no_declaration_is_not_refused(self):
+    def test_a_service_with_no_setting_is_not_refused(self):
         self.assertIsNone(notice.refusal(celaut_pb2.Service()))
         notice.enforce_supported(celaut_pb2.Service())
         notice.enforce_supported(None)
 
-    def test_an_unknown_path_system_or_format_is_refused(self):
-        for service in (
-            _service(path=("dev", "hvc1")),
-            _service(system=("virtio-vsock",)),
-            _service(fmt=("json",)),
-            _service(system=()),
-        ):
-            with self.subTest(service=str(service)), self.assertRaises(
+    def test_a_value_that_is_not_empty_is_refused(self):
+        for value in (b"x", b"/dev/hvc1", b"virtio-vsock", b" ", b"\n"):
+            with self.subTest(value=value), self.assertRaises(
                     notice.UnsupportedNoticeException):
-                notice.enforce_supported(service)
+                notice.enforce_supported(_service(value))
 
     def test_the_node_does_not_run_or_quote_a_service_that_it_refuses(self):
         """The same rule as for an architecture: the places that refuse one refuse this."""
-        refused = _service(system=("virtio-vsock",))
+        refused = _service(b"virtio-vsock")
         with self.assertRaises(notice.UnsupportedNoticeException):
             selection.select_virtualizer(service=refused)
         from src.utils.cost_functions.generate_estimated_cost import generate_estimated_cost
         with self.assertRaises(notice.UnsupportedNoticeException):
             generate_estimated_cost(
-                metadata=celaut_pb2.Metadata(), config=celaut_pb2.Configuration(),
-                resources=celaut_pb2.Service.Container.Resources(), service=refused)
+                metadata=registry_pb2.Metadata(), config=celaut_pb2.Configuration(),
+                resources=registry_pb2.Resources(), service=refused)
 
     def test_the_refusal_is_an_architecture_refusal_for_every_caller_that_handles_one(self):
         from src.virtualizers.architecture import UnsupportedArchitectureException
@@ -968,7 +989,7 @@ class CallerTableTests(unittest.TestCase):
         from protos import celaut_pb2 as pb
         from src.gateway import gateway
         request = pb.ModifyServiceSystemResourcesInput(
-            service_token="a", max_sysreq=pb.Sysresources(cpu_quota=0))
+            service_token="a", hibernated=True)
         context = mock.Mock(peer=lambda: "ipv4:10.0.0.9:5555")
         for token, expected in (("a", "with_notice"), ("", "plain")):
             request.service_token = token

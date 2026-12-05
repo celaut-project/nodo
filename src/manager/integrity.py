@@ -1,9 +1,11 @@
+from __future__ import annotations
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, List, Optional
 
 from protos import celaut_pb2
+from protos import registry_pb2
 from src.utils.service_content import read_service_content
 from src.commands.__by_tag import get_id
 from src.utils.config import ConfigManager
@@ -54,24 +56,24 @@ def _compute_service_hash(service_path: Path, hash_spec) -> str:
     return hash_stream(read_service_content(service_path), hash_spec).hex()
 
 
-def _read_metadata(metadata_path: Path) -> Optional[celaut_pb2.Metadata]:
+def _read_metadata(metadata_path: Path) -> Optional[registry_pb2.Metadata]:
     if not metadata_path.exists():
         return None
 
-    metadata = celaut_pb2.Metadata()
+    metadata = registry_pb2.Metadata()
     with metadata_path.open("rb") as metadata_file:
         metadata.ParseFromString(metadata_file.read())
     return metadata
 
 
-def _metadata_hash_value(metadata: celaut_pb2.Metadata, hash_id: bytes) -> Optional[str]:
+def _metadata_hash_value(metadata: registry_pb2.Metadata, hash_id: bytes) -> Optional[str]:
     for item in metadata.hashtag.hash:
         if item.type == hash_id:
             return item.value.hex()
     return None
 
 
-def _upsert_metadata_hash(metadata: celaut_pb2.Metadata, hash_id: bytes, hash_hex: str):
+def _upsert_metadata_hash(metadata: registry_pb2.Metadata, hash_id: bytes, hash_hex: str):
     hash_bytes = bytes.fromhex(hash_hex)
     for item in metadata.hashtag.hash:
         if item.type == hash_id:
@@ -79,7 +81,7 @@ def _upsert_metadata_hash(metadata: celaut_pb2.Metadata, hash_id: bytes, hash_he
             return
 
     metadata.hashtag.hash.append(
-        celaut_pb2.Metadata.HashTag.Hash(
+        celaut_pb2.Hash(
             type=hash_id,
             value=hash_bytes,
         )

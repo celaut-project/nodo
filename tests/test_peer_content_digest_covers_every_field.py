@@ -23,7 +23,9 @@ IMPORT_ERROR = None
 try:
     from tests.config_bootstrap import load_example_config
     load_example_config()
+    from src.utils import uri_facts
     from protos import celaut_pb2
+    from protos import registry_pb2
     from src.utils import keyvalue
     from src.identity.node_identity import (
         canonical_peer_content_digest,
@@ -44,8 +46,8 @@ def _censused_messages():
         "Peer.Uri.Protocol": celaut_pb2.Peer.Uri.Protocol.DESCRIPTOR,
         "Peer.SignatureScheme": celaut_pb2.Peer.SignatureScheme.DESCRIPTOR,
         "Contract": celaut_pb2.Contract.DESCRIPTOR,
-        "Contract.Ledger": celaut_pb2.Contract.Ledger.DESCRIPTOR,
-        "Contract.Protocol": celaut_pb2.Contract.Protocol.DESCRIPTOR,
+        "Contract.Ledger": celaut_pb2.Descriptor.DESCRIPTOR,
+        "Contract.Protocol": celaut_pb2.Descriptor.DESCRIPTOR,
         "ContractRate": celaut_pb2.ContractRate.DESCRIPTOR,
         "Amount": celaut_pb2.Amount.DESCRIPTOR,
         "ArchitectureResources": celaut_pb2.ArchitectureResources.DESCRIPTOR,
@@ -54,7 +56,7 @@ def _censused_messages():
         "Service.Container.Architecture": celaut_pb2.Service.Container.Architecture.DESCRIPTOR,
         "ActivityWindow": celaut_pb2.ActivityWindow.DESCRIPTOR,
         "ActivityWindow.Span": celaut_pb2.ActivityWindow.Span.DESCRIPTOR,
-        "Sysresources": celaut_pb2.Sysresources.DESCRIPTOR,
+        "Sysresources": registry_pb2.Sysresources.DESCRIPTOR,
         "Uint64KeyValue": celaut_pb2.Uint64KeyValue.DESCRIPTOR,
     }
 
@@ -71,7 +73,7 @@ EXCLUDED = {
 
 def _uri(peer, ip="1.2.3.4", port=8080):
     uri = peer.uri.add(ip=ip, port=port)
-    uri.transport.tags.append("tcp")
+    uri.protocol[0].protocol.tags.append("tcp")
     return uri
 
 
@@ -79,7 +81,7 @@ def _announcement():
     """A Peer with every covered field populated, so a mutation can move any of them."""
     peer = celaut_pb2.Peer()
     uri = _uri(peer)
-    uri.expiry_unix_timestamp = 1800000000
+    uri_facts.set_expiry(uri, 1800000000)
     uri.protocol_stack.add(tags=["grpc"], prose="gRPC", formal=b"\x01")
     keyvalue.set_value(peer.rates, "start", celaut_pb2.Amount(n="1000"))
     keyvalue.set_value(peer.limits, "max_concurrent_connections:finance.yahoo.com", 5)
@@ -126,10 +128,10 @@ MUTATIONS = {
     "Peer.signature_scheme": lambda p: p.signature_scheme.components.add(tags=["secp256k1"]),
     "Peer.Uri.ip": lambda p: setattr(p.uri[0], "ip", "9.9.9.9"),
     "Peer.Uri.port": lambda p: setattr(p.uri[0], "port", 1234),
-    "Peer.Uri.expiry_unix_timestamp": lambda p: setattr(p.uri[0], "expiry_unix_timestamp", 1900000000),
-    "Peer.Uri.transport": lambda p: p.uri[0].transport.tags.append("udp"),
+    "Peer.Uri.expiry_unix_timestamp": lambda p: uri_facts.set_expiry(p.uri[0], 1900000000),
+    "Peer.Uri.transport": lambda p: p.uri[0].protocol[0].protocol.tags.append("udp"),
     "Peer.Uri.protocol_stack": lambda p: p.uri[0].protocol_stack.add(tags=["http2"]),
-    "Peer.Uri.Protocol.tags": lambda p: p.uri[0].protocol_stack[0].tags.append("h2"),
+    "Peer.Uri.Protocol.tags": lambda p: p.uri[0].protocol[0].above[0].protocol.tags.append("h2"),
     "Peer.Uri.Protocol.prose": lambda p: setattr(p.uri[0].protocol_stack[0], "prose", "other"),
     "Peer.Uri.Protocol.formal": lambda p: setattr(p.uri[0].protocol_stack[0], "formal", b"\xfe"),
     "Peer.SignatureScheme.components": lambda p: p.signature_scheme.components.add(tags=["schnorr"]),

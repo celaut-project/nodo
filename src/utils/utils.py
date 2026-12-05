@@ -1,3 +1,4 @@
+from __future__ import annotations
 import collections
 import os
 import socket
@@ -13,6 +14,7 @@ from bee_rpc.block_driver import WITHOUT_BLOCK_POINTERS_FILE_NAME as WITHOUT_BLO
 from bee_rpc.client import Dir
 
 from protos import celaut_pb2 as celaut
+from protos import registry_pb2
 from protos import celaut_pb2
 from src.database.access_functions.peers import get_peer_ids, get_peer_directions
 from src.manager.resources import mem_manager
@@ -25,6 +27,7 @@ from src.utils.registry_errors import (
 )
 from src.utils.tools.recursion_guard import recursion_guard_message
 from src.utils.verify import get_service_hex_main_hash
+from src.utils.hashing import get_configured_hash_id
 from src.utils.config import ConfigManager
 
 env_manager = ConfigManager()
@@ -42,7 +45,7 @@ def read_file(filename) -> bytes:
     return b''.join([b for b in generator(file=filename)])
 
 
-def get_grpc_uri(instance: celaut.Instance) -> celaut.Instance.Uri:
+def get_grpc_uri(instance: celaut.Instance) -> celaut.Uri:
     for slot in instance.api.slot:
         # if 'grpc' in slot.transport_protocol and 'http2' in slot.transport_protocol: # TODO
         # If the protobuf lib. supported map for this message it could be O(n).
@@ -53,8 +56,8 @@ def get_grpc_uri(instance: celaut.Instance) -> celaut.Instance.Uri:
 
 
 def service_hashes(
-        hashes: typing.List[celaut_pb2.Metadata.HashTag.Hash]
-) -> Generator[celaut.Metadata.HashTag.Hash, None, None]:
+        hashes: typing.List[celaut_pb2.Hash]
+) -> Generator[celaut.Hash, None, None]:
     for _hash in hashes:
         yield _hash
 
@@ -116,22 +119,26 @@ def read_service_from_disk(service_hash: str) -> Optional[celaut.Service]:
         return None
 
 
-def read_metadata_from_disk(service_hash: str) -> Optional[celaut.Metadata]:
-    filename: str = os.path.join(METADATA_REGISTRY, service_hash)
-    if not os.path.exists(filename):
-        return None
+def read_metadata_from_disk(service_hash: str) -> registry_pb2.Metadata:
+    """The local record of a service (registry.proto): its ids and its local tags.
 
-    try:
-        metadata = celaut.Metadata()
-        metadata.ParseFromString(read_file(filename=filename))
-        return metadata
-    except (IOError, FileNotFoundError):
-        log.LOGGER('The metadata was not on registry.')
-        return None
+    The contract names a service only by its ids (celaut.Hash). A node that has the
+    service and no record knows at least the id of the configured hash type, which is
+    the name of the service in the registry.
+    """
+    record = registry_pb2.Metadata()
+    path = os.path.join(METADATA_REGISTRY, service_hash)
+    if os.path.isfile(path):
+        with open(path, "rb") as f:
+            record.ParseFromString(f.read())
+    if not any(h.type == get_configured_hash_id() for h in record.hashtag.hash):
+        record.hashtag.hash.append(celaut_pb2.Hash(
+            type=get_configured_hash_id(), value=bytes.fromhex(service_hash)))
+    return record
 
 
 def service_extended(
-        metadata: celaut.Metadata,
+        metadata: registry_pb2.Metadata,
         config: typing.Optional[celaut_pb2.Configuration] = None,
         send_only_hashes: typing.Optional[bool] = False,
         client_id: typing.Optional[str] = None,
@@ -157,14 +164,12 @@ def service_extended(
     if config:
         yield config
 
-    # 4
+    # 4 -- the ids of the service. The local record (registry.proto) is not sent:
+    # the contract has no Metadata.
     yield from metadata.hashtag.hash
 
     if not send_only_hashes:
         # 5
-        yield metadata
-
-        # 6
         yield Dir(
             dir=REGISTRY + get_service_hex_main_hash(metadata=metadata),
             _type=celaut.Service

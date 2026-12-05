@@ -11,6 +11,7 @@ with the same descriptor parser as `network[].protocol_stack`.
 `ZipContainerPacker.__init__` runs BuildKit, so it is never called here: `parseApi`
 runs on an object built with `__new__` that carries only `json` and `service`.
 """
+from tests import network_fixtures
 import unittest
 
 IMPORT_ERROR = None
@@ -61,8 +62,8 @@ class TestApiProtocolStack(unittest.TestCase):
         for item, tags in (({"port": 1, "protocol": ["http", "grpc"]}, ["http", "grpc"]),
                            ({"port": 1}, None)):
             expected = celaut.Service.Api.Slot(port=1)
-            expected.transport.tags.append("tcp")
-            expected.protocol_stack.append(celaut.Service.Api.Protocol(tags=tags))
+            expected.protocol[0].protocol.tags.append("tcp")
+            expected.protocol.extend(network_fixtures.stack([celaut.Descriptor(tags=tags)]))
             self.assertEqual(_slots([item])[0].SerializeToString(),
                              expected.SerializeToString())
 

@@ -16,13 +16,13 @@ With no promise, the caller assumes nothing about the bytes of a share. The node
 
 === formal
 class=promise
-disk=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:98127409c2f74211a967d6a775452b1239078df3e3e246553fcb40ab677f84c4
+disk=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b5b0f6710ac461e3ccb0153b3a9e13a0cd82f909c94ea0cafb3d242089f2f327
 guest=an instance with role=guest pays no bytes of the share
 measure=at each charge, the node measures the bytes of a share as the sum of the sizes of the files in the directory of the share
 members=each member of a share with role=network pays the bytes of the share divided by the number of members, rounded down to a whole byte; the node counts the members at each charge, and a hibernated member is a member
 name=share-cost
-rate.hibernated=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:90012bf636fa6577110b4650d6c6b02f5eb45e00ec12a092911c613ef77d6941
-rate.running=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e203526f7e336c501f3216f22a7d0e5960b75e2d4c0dfac143c63ff0c5a5bcdb
+rate.hibernated=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1e1a99cba331891c553f6a8e8a24d63cee61889e6198966c1a86c61a3d5cb341
+rate.running=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b5b8e3e2a2b249ac4a8a36e0efbf1ce2c3ee62fb2cdadb812f86982265e8be45
 rule=the node adds the bytes that this promise gives to an instance to the value of the resource disk of that instance, and charges them with the rate in rate.running while the instance runs and with the rate in rate.hibernated while it is hibernated; the node charges no other part of a share
 share=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:166dabf112d0c1c1b0c663860d12a215b9990767dfd49b56721c2cd0a10a14fd
 shared=an instance with role=shared pays all the bytes of the share, also while it is hibernated, and also the bytes that a guest writes

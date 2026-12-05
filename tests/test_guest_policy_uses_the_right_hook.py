@@ -16,6 +16,7 @@ a refactor that treats "allow this destination" as one operation. It is one
 implementation for the whole microVM family, so a QEMU guest gets exactly these
 rules on exactly these hooks too.
 """
+from tests import network_fixtures
 import unittest
 from unittest.mock import patch
 
@@ -45,7 +46,7 @@ GATEWAY_PORT = 58443
 def _resolution(tag="pow:ergo", ips=("203.0.113.10", "203.0.113.11", "203.0.113.12")):
     """A resolution of one domain into several separately-reached peers."""
     resolution = celaut.ConfigurationFile.NetworkResolution()
-    resolution.tags.append(tag)
+    resolution.network.CopyFrom(network_fixtures.network(tag))
     for ip in ips:
         resolution.peer_instances.append(_instance(ip))
     return resolution
@@ -55,12 +56,12 @@ def _instance(ip, port=9053):
     """A peer instance reachable at one address, as a pow: resolution builds them."""
     return celaut.Instance(
         api=celaut.Service.Api(
-            slot=[celaut.Service.Api.Slot(
-                port=1, transport=celaut.Service.Api.Protocol(tags=["tcp"])
+            slot=[network_fixtures.slot(
+                port=1, transport=celaut.Descriptor(tags=["tcp"])
             )]
         ),
         uri_slot=[celaut.Instance.Uri_Slot(
-            internal_port=1, uri=[celaut.Instance.Uri(ip=ip, port=port)]
+            internal_port=1, uri=[celaut.Uri(ip=ip, port=port)]
         )],
     )
 
@@ -149,7 +150,7 @@ class PolicyHookTests(unittest.TestCase):
 
     def test_a_peer_instance_still_goes_through_the_forward_hook(self):
         resolution = celaut.ConfigurationFile.NetworkResolution()
-        resolution.tags.append("some-dependency")
+        resolution.network.CopyFrom(network_fixtures.network("some-dependency"))
         resolution.peer_instances.append(celaut.Instance())
 
         calls = self._configure([resolution])
@@ -159,7 +160,7 @@ class PolicyHookTests(unittest.TestCase):
 
     def test_the_open_internet_tag_still_takes_the_forward_wide_allow(self):
         resolution = celaut.ConfigurationFile.NetworkResolution()
-        resolution.tags.append("*")
+        resolution.network.CopyFrom(network_fixtures.network("*"))
 
         calls = self._configure([resolution])
 

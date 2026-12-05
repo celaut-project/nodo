@@ -51,7 +51,7 @@ class DepositTokenClaimTests(unittest.TestCase):
 
     def _validate(self, valid=True):
         """One Payable call, with a validator that takes long enough to overlap."""
-        ledger = celaut_pb2.Contract.Ledger(tags=["ergo"], prose="Ergo chain", formal=b"")
+        ledger = celaut_pb2.Descriptor(tags=["ergo"], prose="Ergo chain", formal=b"")
 
         def validator(*args, **kwargs):
             self.validations += 1
@@ -109,7 +109,7 @@ class DepositTokenClaimTests(unittest.TestCase):
         self.assertEqual(self.credits, [])
 
     def test_a_validator_that_raises_is_rejected_not_left_claimed(self):
-        ledger = celaut_pb2.Contract.Ledger(tags=["ergo"], prose="Ergo chain", formal=b"")
+        ledger = celaut_pb2.Descriptor(tags=["ergo"], prose="Ergo chain", formal=b"")
         with mock.patch.object(payment_process, "sc", self.sql), \
                 mock.patch.object(payment_process, "__check_payment_process",
                                   side_effect=RuntimeError("explorer down"), create=True):

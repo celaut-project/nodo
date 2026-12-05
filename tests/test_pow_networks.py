@@ -26,6 +26,8 @@ try:
 
     from protos import celaut_pb2 as celaut
     from src.manager import pow_networks
+    from src.utils import network_domain
+    from tests import network_fixtures
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
     celaut = None  # type: ignore[assignment]
@@ -84,9 +86,16 @@ def _formal(**overrides):
     ``pow.`` here; every other keyword is passed through verbatim, which is how a test
     states a key from somebody else's vocabulary.
     """
-    shorthand = ("chain", "block_id", "min_cumulative_difficulty", "min_height", "max_tip_age_s")
+    shorthand = ("block_id", "min_cumulative_difficulty", "min_height", "max_tip_age_s",
+                 "rules", "first_block")
+    if "chain" in overrides:
+        # The chain is named by the id of the concept of its rules (pow.rules).
+        chain = overrides.pop("chain")
+        overrides["rules"] = (network_domain.rules_id(chain)
+                              if chain in ("ergo", "bitcoin") else chain)
     document = {
-        "pow.chain": "ergo",
+        "pow.rules": network_domain.rules_id("ergo"),
+        "pow.first_block": GENESIS,
         "pow.block_id": BLOCK,
         "pow.min_cumulative_difficulty": "1000",
     }
@@ -106,7 +115,11 @@ def _lines(document):
 
 
 def _network(formal=None, tags=("pow:ergo",)):
-    return celaut.Service.Network(tags=list(tags), formal=formal if formal is not None else _formal())
+    """A network of the kind proof-of-work, with the value ``formal``."""
+    (tag,) = tags
+    result = network_fixtures.network(tag)
+    result.domain.value = formal if formal is not None else _formal()
+    return result
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
@@ -141,59 +154,45 @@ class PowFormalParsingTests(unittest.TestCase):
         with self.assertRaises(pow_networks.PowFormalError):
             pow_networks.parse_pow_formal(b"", tag="pow:ergo")
 
-    def test_an_unknown_key_is_preserved_rather_than_refused(self):
-        """This node enforces none of them, so there is nothing it grants by carrying one.
+    def test_an_unknown_key_is_refused(self):
+        """The formal of the kind proof-of-work: "Another key is not valid."
 
-        The reverse rule -- refuse what you do not understand -- belongs where a
-        misread means granting more than was asked (`network_policy.py`). Here a key
-        outside the `pow.` vocabulary constrains nothing, and refusing it would make
-        this reader the ceiling on what a descriptor is allowed to say.
+        A key outside the vocabulary of the kind is refused, also inside the ``pow.``
+        prefix, and the error names it.
         """
-        requirement = pow_networks.parse_pow_formal(
-            _formal(**{"publisher.note": "extra metadata", "pow.min_miners": "3"}),
-            tag="pow:ergo",
-        )
+        with self.assertRaises(pow_networks.PowFormalError) as raised:
+            pow_networks.parse_pow_formal(
+                _formal(**{"publisher.note": "extra metadata", "pow.min_miners": "3"}),
+                tag="pow:ergo",
+            )
+        self.assertIn("pow.min_miners", str(raised.exception))
+        self.assertIn("publisher.note", str(raised.exception))
 
-        # `pow.min_miners` is inside this module's namespace and still not one of its
-        # keys: unknown all the same, so carried and not enforced.
-        self.assertEqual(
-            requirement.extensions,
-            {"publisher.note": "extra metadata", "pow.min_miners": "3"},
-        )
-        self.assertEqual(requirement.chain, "ergo")
-
-    def test_an_unknown_key_survives_the_round_trip(self):
-        """A body that travelled through this node says what it came in saying."""
-        requirement = pow_networks.parse_pow_formal(
-            _formal(**{"publisher.note": "extra metadata"}), tag="pow:ergo"
-        )
+    def test_the_round_trip_gives_the_same_requirement(self):
+        """A value that travelled through this node says what it came in saying."""
+        requirement = pow_networks.parse_pow_formal(_formal(), tag="pow:ergo")
         canonical = pow_networks.canonical_formal(requirement)
 
-        self.assertIn(b"publisher.note=extra metadata", canonical)
+        self.assertIn(b"pow.first_block=" + GENESIS.encode(), canonical)
         self.assertEqual(
             pow_networks.parse_pow_formal(canonical, tag="pow:ergo"), requirement
         )
 
     def test_there_is_no_version_key_to_get_wrong(self):
-        """A version belongs to the vocabulary, which `protocol_stack` names.
+        """A version belongs to the vocabulary, which the formal of the kind names.
 
-        So `v` is neither required nor meaningful: a formal without one parses, and
-        one carrying it is carrying somebody else's key, not a claim this node reads.
+        So ``v`` is not required, and a value that carries it is refused: it is not a
+        key of the kind.
         """
         without = pow_networks.parse_pow_formal(_formal(), tag="pow:ergo")
         self.assertEqual(without.chain, "ergo")
         self.assertEqual(without.extensions, {})
 
-        withV = pow_networks.parse_pow_formal(_formal(**{"v": "2"}), tag="pow:ergo")
-        self.assertEqual(withV.extensions, {"v": "2"})
-        self.assertEqual(withV.chain, "ergo")
+        with self.assertRaises(pow_networks.PowFormalError):
+            pow_networks.parse_pow_formal(_formal(**{"v": "2"}), tag="pow:ergo")
 
     def test_the_unprefixed_keys_of_the_old_shape_are_not_this_vocabulary(self):
-        """`chain=ergo` is somebody else's `chain`, not this module's.
-
-        The prefix is what makes that decidable, so an old unprefixed body is a body
-        missing every required key rather than one silently reinterpreted.
-        """
+        """`chain=ergo` is somebody else's `chain`, not this module's: it is refused."""
         formal = _lines(
             {"chain": "ergo", "block_id": BLOCK, "min_cumulative_difficulty": "1000"}
         )
@@ -201,24 +200,16 @@ class PowFormalParsingTests(unittest.TestCase):
         with self.assertRaises(pow_networks.PowFormalError) as raised:
             pow_networks.parse_pow_formal(formal, tag="pow:ergo")
 
-        self.assertIn("pow.chain", str(raised.exception))
+        self.assertIn("block_id", str(raised.exception))
 
     def test_protocol_and_peer_discovery_are_not_keys_of_this_body(self):
-        """They are descriptors of their own, in `Service.Network.protocol_stack`.
-
-        Carried like any other foreign key rather than read: a protocol is a
-        tags/prose/formal thing with its own version, and flattening it to one value
-        here would be a second place for it to be stated and disagree.
-        """
-        requirement = pow_networks.parse_pow_formal(
-            _formal(**{"protocol": "pow/ergo-v1", "peerDiscovery": "environment_variable"}),
-            tag="pow:ergo",
-        )
-
-        self.assertEqual(
-            requirement.extensions,
-            {"protocol": "pow/ergo-v1", "peerDiscovery": "environment_variable"},
-        )
+        """They are layers of `Service.Network.protocol`, not keys of the value: refused."""
+        with self.assertRaises(pow_networks.PowFormalError) as raised:
+            pow_networks.parse_pow_formal(
+                _formal(**{"protocol": "pow/ergo-v1", "peerDiscovery": "environment_variable"}),
+                tag="pow:ergo",
+            )
+        self.assertIn("peerDiscovery", str(raised.exception))
 
     def test_a_tag_and_a_chain_that_disagree_are_a_malformed_spec(self):
         """The tag is what the operator's policy vetted, so the two have to agree."""
@@ -228,7 +219,8 @@ class PowFormalParsingTests(unittest.TestCase):
         self.assertIn("pow:ergo", str(raised.exception))
 
     def test_a_missing_required_field_is_named(self):
-        formal = _lines({"pow.chain": "ergo", "pow.block_id": BLOCK})
+        formal = _lines({"pow.rules": network_domain.rules_id("ergo"),
+                         "pow.first_block": GENESIS, "pow.block_id": BLOCK})
 
         with self.assertRaises(pow_networks.PowFormalError) as raised:
             pow_networks.parse_pow_formal(formal, tag="pow:ergo")
@@ -267,7 +259,7 @@ class PowFormalParsingTests(unittest.TestCase):
 
     def test_a_key_declared_twice_is_refused_rather_than_resolved(self):
         """Which of the two was meant is not something a parser gets to decide."""
-        formal = _formal() + b"\npow.chain=bitcoin"
+        formal = _formal() + b"\npow.block_id=" + BLOCK.encode()
 
         with self.assertRaises(pow_networks.PowFormalError) as raised:
             pow_networks.parse_pow_formal(formal, tag="pow:ergo")
@@ -281,7 +273,7 @@ class PowFormalParsingTests(unittest.TestCase):
         self.assertEqual(requirement.chain, "ergo")
 
     def test_an_extension_may_not_shadow_one_of_this_modules_own_keys(self):
-        """Unreachable through the parser, which partitions by the same set.
+        """Unreachable through the parser, which refuses every other key.
 
         Reachable from a hand-built requirement, where taking it would mean the
         serializer picking one of two values for a key on the author's behalf.
@@ -290,13 +282,14 @@ class PowFormalParsingTests(unittest.TestCase):
             chain="ergo",
             block_id=BLOCK,
             min_cumulative_difficulty=1000,
-            extensions={"pow.chain": "bitcoin"},
+            extensions={"pow.block_id": "00"},
+            first_block=GENESIS,
         )
 
         with self.assertRaises(pow_networks.PowFormalError) as raised:
             pow_networks.canonical_formal(requirement)
 
-        self.assertIn("pow.chain", str(raised.exception))
+        self.assertIn("pow.block_id", str(raised.exception))
 
     def test_an_unknown_chain_is_refused(self):
         with self.assertRaises(pow_networks.PowFormalError):
@@ -315,29 +308,18 @@ class PowFormalParsingTests(unittest.TestCase):
 
     def test_the_canonical_form_does_not_depend_on_the_order_it_was_written_in(self):
         """It is what `match_networks` compares byte for byte down the ancestor chain."""
-        forwards = pow_networks.parse_pow_formal(
-            _lines({
-                "pow.chain": "ergo",
-                "pow.block_id": BLOCK,
-                "pow.min_cumulative_difficulty": "1000",
-                "publisher.note": "extra metadata",
-            }),
-            tag="pow:ergo",
-        )
+        document = {
+            "pow.rules": network_domain.rules_id("ergo"),
+            "pow.first_block": GENESIS,
+            "pow.block_id": BLOCK,
+            "pow.min_cumulative_difficulty": "1000",
+        }
+        forwards = pow_networks.parse_pow_formal(_lines(document), tag="pow:ergo")
         backwards = pow_networks.parse_pow_formal(
-            _lines({
-                "publisher.note": "extra metadata",
-                "pow.min_cumulative_difficulty": "1000",
-                "pow.block_id": BLOCK,
-                "pow.chain": "ergo",
-            }),
-            tag="pow:ergo",
-        )
+            _lines(dict(reversed(list(document.items())))), tag="pow:ergo")
 
-        self.assertEqual(
-            pow_networks.canonical_formal(forwards),
-            pow_networks.canonical_formal(backwards),
-        )
+        self.assertEqual(pow_networks.canonical_formal(forwards),
+                         pow_networks.canonical_formal(backwards))
 
     def test_the_threshold_survives_the_round_trip_as_an_exact_integer(self):
         """Every value is text, so nothing on this path can round it to a double."""
@@ -548,22 +530,22 @@ class ResolvePowNetworkTests(unittest.TestCase):
         declares does not change which slot this node's own `pow:ergo` answer names
         its P2P one."""
         network = _network()
-        network.protocol_stack.append(celaut.Service.Api.Protocol(tags=["http"]))
+        network.protocol.extend(network_fixtures.stack([celaut.Descriptor(tags=["http"])]))
 
         peers = self._resolve(network=network)
 
         self.assertEqual(
-            list(peers[0].api.slot[0].protocol_stack[0].tags),
+            list(peers[0].api.slot[0].protocol[0].above[0].protocol.tags),
             [pow_networks.P2P_SLOT_TAG],
         )
-        self.assertEqual(list(peers[0].api.slot[0].transport.tags), ["tcp"])
+        self.assertEqual(list(peers[0].api.slot[0].protocol[0].protocol.tags), ["tcp"])
 
     def test_a_malformed_formal_stops_the_resolution_rather_than_returning_peers(self):
         with self.assertRaises(pow_networks.PowFormalError):
             self._resolve(network=_network(formal=b"chain=ergo"))
 
     def test_bitcoin_parses_and_says_it_does_not_resolve_yet(self):
-        network = celaut.Service.Network(
+        network = network_fixtures.network(
             tags=["pow:bitcoin"], formal=_formal(chain="bitcoin")
         )
 
@@ -932,7 +914,7 @@ class P2PEndpointTests(unittest.TestCase):
         self.assertEqual(len(peer.uri_slot), 2)
 
         by_tag = {
-            slot.protocol_stack[0].tags[0]: slot for slot in peer.api.slot
+            slot.protocol[0].above[0].protocol.tags[0]: slot for slot in peer.api.slot
         }
         self.assertEqual(set(by_tag), {pow_networks.P2P_SLOT_TAG, pow_networks.REST_SLOT_TAG})
         p2p_slot, rest_slot = by_tag[pow_networks.P2P_SLOT_TAG], by_tag[pow_networks.REST_SLOT_TAG]
@@ -949,7 +931,7 @@ class P2PEndpointTests(unittest.TestCase):
         the P2P slot's protocol_stack is this module's own tag, not whatever the
         requester's network declared."""
         network = _network()
-        network.protocol_stack.append(celaut.Service.Api.Protocol(tags=["something-else"]))
+        network.protocol.extend(network_fixtures.stack([celaut.Descriptor(tags=["something-else"])]))
 
         with patch.object(
             pow_networks, "candidate_urls", return_value=["https://only.test:9053"]
@@ -962,10 +944,10 @@ class P2PEndpointTests(unittest.TestCase):
 
         p2p_slot = next(
             slot for slot in peer.api.slot
-            if pow_networks.P2P_SLOT_TAG in slot.protocol_stack[0].tags
+            if pow_networks.P2P_SLOT_TAG in slot.protocol[0].above[0].protocol.tags
         )
         self.assertEqual(p2p_slot.port, 9030)
-        self.assertEqual(list(p2p_slot.transport.tags), ["tcp"])
+        self.assertEqual(list(p2p_slot.protocol[0].protocol.tags), ["tcp"])
         self.assertEqual(list(peer.api.payment_contracts), [])
 
 
@@ -984,18 +966,18 @@ class NarrowInstancesForLocalGrantTests(unittest.TestCase):
         return celaut.Instance(
             api=celaut.Service.Api(
                 slot=[
-                    celaut.Service.Api.Slot(
+                    network_fixtures.slot(
                         port=9030,
-                        transport=celaut.Service.Api.Protocol(tags=["tcp"]),
+                        transport=celaut.Descriptor(tags=["tcp"]),
                         protocol_stack=[
-                            celaut.Service.Api.Protocol(tags=[pow_networks.P2P_SLOT_TAG])
+                            celaut.Descriptor(tags=[pow_networks.P2P_SLOT_TAG])
                         ],
                     ),
-                    celaut.Service.Api.Slot(
+                    network_fixtures.slot(
                         port=9053,
-                        transport=celaut.Service.Api.Protocol(tags=["tcp"]),
+                        transport=celaut.Descriptor(tags=["tcp"]),
                         protocol_stack=[
-                            celaut.Service.Api.Protocol(tags=[pow_networks.REST_SLOT_TAG])
+                            celaut.Descriptor(tags=[pow_networks.REST_SLOT_TAG])
                         ],
                     ),
                 ],
@@ -1004,11 +986,11 @@ class NarrowInstancesForLocalGrantTests(unittest.TestCase):
             uri_slot=[
                 celaut.Instance.Uri_Slot(
                     internal_port=9030,
-                    uri=[celaut.Instance.Uri(ip="203.0.113.5", port=9030)],
+                    uri=[celaut.Uri(ip="203.0.113.5", port=9030)],
                 ),
                 celaut.Instance.Uri_Slot(
                     internal_port=9053,
-                    uri=[celaut.Instance.Uri(ip="203.0.113.5", port=9053)],
+                    uri=[celaut.Uri(ip="203.0.113.5", port=9053)],
                 ),
             ],
         )
@@ -1023,7 +1005,7 @@ class NarrowInstancesForLocalGrantTests(unittest.TestCase):
         self.assertEqual(len(narrowed), 1)
         self.assertEqual(len(narrowed[0].api.slot), 1)
         self.assertEqual(
-            list(narrowed[0].api.slot[0].protocol_stack[0].tags),
+            list(narrowed[0].api.slot[0].protocol[0].above[0].protocol.tags),
             [pow_networks.P2P_SLOT_TAG],
         )
         self.assertEqual(len(narrowed[0].uri_slot), 1)
@@ -1031,9 +1013,7 @@ class NarrowInstancesForLocalGrantTests(unittest.TestCase):
 
     def test_an_ask_that_explicitly_names_the_rest_tag_keeps_both(self):
         network = _network()
-        network.protocol_stack.append(
-            celaut.Service.Api.Protocol(tags=[pow_networks.REST_SLOT_TAG])
-        )
+        network.protocol.extend(network_fixtures.stack([celaut.Descriptor(tags=[pow_networks.REST_SLOT_TAG])]))
 
         narrowed = pow_networks.narrow_instances_for_local_grant(
             [self._instance()], network
@@ -1045,7 +1025,7 @@ class NarrowInstancesForLocalGrantTests(unittest.TestCase):
     def test_an_unrelated_protocol_stack_still_keeps_only_p2p(self):
         """Naming some other protocol is not the same as asking for REST."""
         network = _network()
-        network.protocol_stack.append(celaut.Service.Api.Protocol(tags=["something-else"]))
+        network.protocol.extend(network_fixtures.stack([celaut.Descriptor(tags=["something-else"])]))
 
         narrowed = pow_networks.narrow_instances_for_local_grant(
             [self._instance()], network
@@ -1053,7 +1033,7 @@ class NarrowInstancesForLocalGrantTests(unittest.TestCase):
 
         self.assertEqual(len(narrowed[0].api.slot), 1)
         self.assertEqual(
-            list(narrowed[0].api.slot[0].protocol_stack[0].tags),
+            list(narrowed[0].api.slot[0].protocol[0].above[0].protocol.tags),
             [pow_networks.P2P_SLOT_TAG],
         )
 
@@ -1132,15 +1112,20 @@ class ResolveNetworkDispatchTests(unittest.TestCase):
         dns.assert_not_called()
 
     def test_a_dns_tag_alongside_a_pow_tag_still_resolves_when_the_pow_one_finds_nobody(self):
-        network = _network(tags=("pow:ergo", "example.test"))
+        """One network has one domain: the two tags of service.json are two networks.
+
+        The host network resolves when the proof-of-work network finds nobody.
+        """
+        pow_network, host_network = network_fixtures.networks("pow:ergo", "example.test")
         with patch.object(
             self.networks, "resolve_pow_network", return_value=[]
         ), patch.object(
             self.networks,
             "resolve_domain",
-            return_value=[celaut.Instance.Uri(ip="203.0.113.1", port=80)],
+            return_value=[celaut.Uri(ip="203.0.113.1", port=80)],
         ) as dns:
-            result = self.networks.resolve_network(network)
+            self.assertEqual(self.networks.resolve_network(pow_network), [])
+            result = self.networks.resolve_network(host_network)
 
         dns.assert_called_once_with("example.test", ports=[80, 443])
         self.assertEqual(
@@ -1151,10 +1136,10 @@ class ResolveNetworkDispatchTests(unittest.TestCase):
         with patch.object(
             self.networks,
             "resolve_domain",
-            return_value=[celaut.Instance.Uri(ip="203.0.113.2", port=443)],
+            return_value=[celaut.Uri(ip="203.0.113.2", port=443)],
         ):
             result = self.networks.resolve_network(
-                celaut.Service.Network(tags=["example.test"])
+                network_fixtures.network(tags=["example.test"])
             )
 
         self.assertEqual(
@@ -1195,38 +1180,38 @@ class MatchNetworksTests(unittest.TestCase):
 
     def test_a_parent_declaring_no_formal_still_grants_the_whole_tag(self):
         """How a parent says "any pow:ergo my children care to specify"."""
-        parent = celaut.Service.Network(tags=["pow:ergo"])
+        parent = network_fixtures.network(tags=["pow:ergo"])
         child = _network(formal=_formal(min_cumulative_difficulty="9000"))
 
         self.assertTrue(self.match(parent, child))
         self.assertTrue(self.match(child, parent))
 
     def test_a_shared_tag_still_decides_when_neither_side_declares_a_formal(self):
-        """Every network that predates `formal` behaves exactly as it did."""
+        """Two host names: the same host is the same domain, another host is not."""
         self.assertTrue(
             self.match(
-                celaut.Service.Network(tags=["a.example", "b.example"]),
-                celaut.Service.Network(tags=["b.example"]),
+                network_fixtures.network(tags=["b.example"]),
+                network_fixtures.network(tags=["b.example"]),
             )
         )
         self.assertFalse(
             self.match(
-                celaut.Service.Network(tags=["a.example"]),
-                celaut.Service.Network(tags=["c.example"]),
+                network_fixtures.network(tags=["a.example"]),
+                network_fixtures.network(tags=["c.example"]),
             )
         )
 
     def test_a_network_that_names_nothing_matches_nothing_not_even_itself(self):
-        """Prose alone states nothing a comparison can act on."""
-        empty = celaut.Service.Network(prose="a domain, described")
+        """A network with no domain states nothing a comparison can act on."""
+        empty = celaut.Service.Network()
 
         self.assertFalse(self.match(empty, empty))
 
     def test_the_protocol_stack_is_not_what_decides(self):
         """It says what the peers speak, not which domain this is."""
-        a = celaut.Service.Network(tags=["pow:ergo"])
-        b = celaut.Service.Network(tags=["pow:ergo"])
-        b.protocol_stack.append(celaut.Service.Api.Protocol(tags=["http"]))
+        a = network_fixtures.network(tags=["pow:ergo"])
+        b = network_fixtures.network(tags=["pow:ergo"])
+        b.protocol.extend(network_fixtures.stack([celaut.Descriptor(tags=["http"])]))
 
         self.assertTrue(self.match(a, b))
 
@@ -1260,7 +1245,7 @@ class ResolveForPeerTests(unittest.TestCase):
              patch.object(self.networks, "resolve_pow_network", return_value=[peer]):
             resolution = self.networks.resolve_network_for_peer(_network())
 
-        self.assertEqual(list(resolution.tags), ["pow:ergo"])
+        self.assertEqual(list(network_fixtures.names(resolution.network)), ["pow:ergo"])
         self.assertEqual(len(resolution.peer_instances), 1)
 
     def test_a_domain_the_operator_refuses_to_reach_is_refused_to_a_peer_too(self):
@@ -1289,13 +1274,13 @@ class ResolveForPeerTests(unittest.TestCase):
         with patch.object(self.networks, "enforce_network_policy"), \
              patch.object(
                  self.networks, "resolve_domain",
-                 return_value=[celaut.Instance.Uri(ip="203.0.113.2", port=443)],
+                 return_value=[celaut.Uri(ip="203.0.113.2", port=443)],
              ):
             resolution = self.networks.resolve_network_for_peer(
-                celaut.Service.Network(tags=["example.test"])
+                network_fixtures.network(tags=["example.test"])
             )
 
-        self.assertEqual(list(resolution.tags), ["example.test"])
+        self.assertEqual(list(network_fixtures.names(resolution.network)), ["example.test"])
         self.assertEqual(
             [(u.ip, u.port) for u in resolution.peer_instances[0].uri_slot[0].uri],
             [("203.0.113.2", 443)],

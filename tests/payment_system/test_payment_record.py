@@ -48,7 +48,7 @@ class _Envs:
             if self._reporter and self._submitted_tx_id:
                 self._reporter(self._submitted_tx_id)
             return celaut_pb2.Contract(
-                ledger=celaut_pb2.Contract.Ledger(tags=[ledger])
+                ledger=celaut_pb2.Descriptor(tags=[ledger])
             )
 
         return {METHOD: process_payment}
@@ -182,7 +182,7 @@ class OutgoingPaymentRecordTests(unittest.TestCase):
 class IncomingPaymentRecordTests(unittest.TestCase):
 
     def _receive(self, valid: bool):
-        ledger = celaut_pb2.Contract.Ledger(tags=["ergo"], prose="Ergo chain", formal=b"")
+        ledger = celaut_pb2.Descriptor(tags=["ergo"], prose="Ergo chain", formal=b"")
         connection = mock.MagicMock()
         connection.deposit_token_exists.return_value = True
         connection.account_id_from_deposit_token.return_value = "client-1"

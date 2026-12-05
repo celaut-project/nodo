@@ -32,6 +32,7 @@ What it does not judge: a session whose first row (the opening) is not among the
 (the range of a statement can start after it), and a receipt with no row of its execution.
 Those are ``skipped``, with the reason.
 """
+from __future__ import annotations
 
 from typing import Any, Dict, Iterable, List, NamedTuple, Optional, Sequence
 
@@ -88,13 +89,13 @@ def _check_start(receipt, rows: Sequence, findings: List[Finding], skipped: List
         skipped.append(f"start {receipt.execution_name[:12]}: no start row of that name")
         return
     row = mine[0]
-    if int(row.amount) != int(receipt.initial_mu.n):
+    if int(row.amount) != int(receipt.content.initial_mu.n):
         findings.append(Finding(
             START_AMOUNT, int(row.seq), receipt.kind, "",
-            f"the start receipt says {receipt.initial_mu.n} MU, row {row.seq} says "
+            f"the start receipt says {receipt.content.initial_mu.n} MU, row {row.seq} says "
             f"{int(row.amount)} MU"))
     held = _detail(row).get("receipt_digest")
-    digest = execution_receipt.receipt_digest(receipt)
+    digest = execution_receipt.receipt_digest(receipt.signed)
     if held is not None and held != digest:
         findings.append(Finding(
             START_DIGEST, int(row.seq), receipt.kind, "",
@@ -121,21 +122,21 @@ def _check_session(session: str, receipts: Sequence, rows: Sequence,
     close = next((r for r in receipts if r.kind == execution_receipt.KIND_CLOSE), None)
     last = max(receipts, key=lambda r: int(r.seq))
     if close is not None:
-        if total != int(close.mu_charged.n):
+        if total != close.mu_charged:
             findings.append(Finding(
                 SESSION_TOTAL, int(max(r.seq for r in charges)) if charges else 0,
                 close.kind, session,
-                f"the close receipt says {close.mu_charged.n} MU, the rows of the session "
+                f"the close receipt says {close.mu_charged} MU, the rows of the session "
                 f"add up to {total} MU"))
-    elif total < int(last.mu_charged.n):
+    elif total < last.mu_charged:
         findings.append(Finding(
             SESSION_BELOW_CHECKPOINT, int(max(r.seq for r in charges)) if charges else 0,
             last.kind, session,
-            f"the checkpoint {last.seq} says {last.mu_charged.n} MU, the rows of the "
+            f"the checkpoint {last.seq} says {last.mu_charged} MU, the rows of the "
             f"session add up to only {total} MU"))
     if close is None:
         return
-    digest = execution_receipt.receipt_digest(close)
+    digest = execution_receipt.receipt_digest(close.signed)
     if anchors:
         anchor = anchors[-1]
         if _detail(anchor).get("receipt_digest") != digest:
@@ -144,11 +145,11 @@ def _check_session(session: str, receipts: Sequence, rows: Sequence,
                 f"row {anchor.seq} holds the digest "
                 f"{str(_detail(anchor).get('receipt_digest'))[:16]}, the close receipt "
                 f"has {digest[:16]}"))
-        elif str(_detail(anchor).get("mu_charged")) != str(int(close.mu_charged.n)):
+        elif str(_detail(anchor).get("mu_charged")) != str(close.mu_charged):
             findings.append(Finding(
                 ANCHOR_TOTAL, int(anchor.seq), close.kind, session,
                 f"row {anchor.seq} says {_detail(anchor).get('mu_charged')} MU charged, "
-                f"the close receipt says {close.mu_charged.n} MU"))
+                f"the close receipt says {close.mu_charged} MU"))
     else:
         later = [r for r in rows if int(r.ts) > int(close.ts) + ANCHOR_GRACE_SECONDS]
         if later:
@@ -158,7 +159,7 @@ def _check_session(session: str, receipts: Sequence, rows: Sequence,
                 f"has no row that anchors it"))
 
 
-def check(receipts: Iterable["celaut_pb2.ExecutionReceipt"], rows: Sequence,
+def check(receipts: Iterable["celaut_pb2.Signed"], rows: Sequence,
           peer_id: Optional[str] = None) -> Dict[str, Any]:
     """Check ``receipts`` against ``rows``.
 
@@ -176,12 +177,13 @@ def check(receipts: Iterable["celaut_pb2.ExecutionReceipt"], rows: Sequence,
     usable = []
     for receipt in receipts:
         problems = execution_receipt.problems(receipt, peer_id=peer_id)
+        view = execution_receipt.read(receipt)
         if problems:
             findings.append(Finding(
-                INVALID_RECEIPT, 0, receipt.kind, receipt.session,
+                INVALID_RECEIPT, 0, view.kind if view else "", view.session if view else "",
                 "; ".join(problems)))
         else:
-            usable.append(receipt)
+            usable.append(view)
 
     rows = list(rows)
     checked = 0
