@@ -1387,8 +1387,8 @@ class DelegatedDepositModificationTests(unittest.TestCase):
             message, client = kwargs["input"]
             self.assertEqual(client.client_id, OUR_CLIENT_ON_PEER)
             sent.append(message)
-            return celaut.ModifyDepositOutput(
-                success=peer_accepts, message="ok" if peer_accepts else "refused"
+            return celaut.Ack(
+                accepted=peer_accepts, reason="" if peer_accepts else "refused"
             )
 
         with patch.object(manager, "sc", sc), \

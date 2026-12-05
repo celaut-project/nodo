@@ -113,9 +113,9 @@ class Gateway(celaut_pb2_grpc.Gateway):
             log.LOGGER(f"Message on modify deposit: {message}")
 
             yield from BeeClient.respond(
-                    message_iterator=celaut_pb2.ModifyDepositOutput(
-                        success=success,
-                        message=message
+                    message_iterator=celaut_pb2.Ack(
+                        accepted=success,
+                        reason="" if success else message,
                     )
             )
         except ClientRequired:

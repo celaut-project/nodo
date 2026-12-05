@@ -1752,9 +1752,9 @@ def _modify_deposit(amount_mu: int, service_token: str,
             unreachable(e) or isinstance(e, ConnectionError)))
         return False, "Node error."
 
-    if not _output.success:
+    if not _output.accepted:
         give_back_top_up()
-        return False, _output.message
+        return False, _output.reason
 
     # Only once the peer has actually moved its side. A local row raised for a top-up
     # the peer never received would refund the father at the stop for runtime that was
@@ -1775,4 +1775,4 @@ def _modify_deposit(amount_mu: int, service_token: str,
             detail=detail)
     except ledger.NoSuchAccount:
         return False, f'ERROR: The father ID {father_id} is neither a client nor an internal service.'
-    return True, _output.message or "Deposit modified correctly"
+    return True, "Deposit modified correctly"

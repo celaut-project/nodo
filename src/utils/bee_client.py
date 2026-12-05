@@ -528,8 +528,8 @@ class BeeClient:
     def modify_deposit(
             channel, difference: celaut_pb2.Amount, service_token: str,
             timeout: Optional[float] = None, client_id: str = "",
-    ) -> Optional[celaut_pb2.ModifyDepositOutput]:
-        """``ModifyDepositInput & Client -> ModifyDepositOutput``. ``client_id`` as in
+    ) -> Optional[celaut_pb2.Ack]:
+        """``ModifyDepositInput & Client -> Ack``. ``client_id`` as in
         ``stop_service``: both signs of ``difference`` need it when the father is a client."""
         return BeeClient.call_one(
             method=celaut_pb2_grpc.GatewayStub(channel).ModifyDeposit,

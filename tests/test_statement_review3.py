@@ -514,7 +514,7 @@ class TopUpReservationTests(_Node):
         self.assertEqual(self.score_count, 0, self.reasons())
 
     def test_a_top_up_that_the_peer_refused_takes_nothing(self):
-        self.modify(300, lambda **call: celaut_pb2.ModifyDepositOutput(success=False))
+        self.modify(300, lambda **call: celaut_pb2.Ack(accepted=False))
         self.peer.add(-300, ledger.TOP_UP, ledger.instance_ref(TOKEN))
 
         self.check()
@@ -527,7 +527,7 @@ class TopUpReservationTests(_Node):
         def answer(**call):
             calls.append(call)
             self.peer.add(-300, ledger.TOP_UP, ledger.instance_ref(TOKEN))
-            return celaut_pb2.ModifyDepositOutput(success=True)
+            return celaut_pb2.Ack(accepted=True)
 
         ok, _ = self.modify(300, answer)
 
