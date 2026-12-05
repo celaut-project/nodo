@@ -1077,17 +1077,17 @@ A later version can name only some RPCs. The key stays a boolean until then.
 
 ---
 
-#### `notice_declaration`
-- **Type:** `object`, or `false`
+#### `notice`
+- **Type:** `boolean`
 - **Required:** No
-- **Default:** `{"path": ["dev", "hvc0"], "system": ["virtio-console"], "format": ["nodo-notice"]}`
-- **Description:** Declares where the service reads the notices of the node (issue #645). Before the node stops the service or hibernates it, it writes one line to the device, and gives the service time to flush its state, close its connections and exit.
+- **Default:** none (no notice)
+- **Description:** Asks for the setting `notice` (the policy `policies/container_init/notice` in `Container.Init.policies`, issue #645). Before the node stops the service or hibernates it, it writes one line to `/dev/hvc0`, and gives the service time to flush its state, close its connections and exit.
 
-With no key, the packer writes the default. `false` writes no declaration. An object changes `path`, `system` or `format`; a field that it does not give keeps its default. `path` is a list of segments or a string (`"/dev/hvc0"`); `system` and `format` are a tag or a list of tags. The packer checks the shape only. This version of the node supports one combination, the default, and refuses to quote or run a service that declares another one, as for an architecture that it cannot run.
+There is no default. `true` writes the setting, with an empty value. No key, or `false`, writes no setting, and the node stops the service at once. The packer refuses any other value. The key `notice_declaration` was removed: the packer refuses it. The formal of the setting gives the device, the verbs and the form of the lines; the service cannot change them. The node refuses a setting with a value that is not empty.
 
 ```json
 {
-    "notice_declaration": false
+    "notice": true
 }
 ```
 
@@ -1160,7 +1160,7 @@ threading.Thread(target=watch_notices, args=(on_notice,), daemon=True).start()
 **Two consequences of the default.** Both are accepted:
 
 1. **A service that is packed with the declaration gets no notice on a node from before the notice.** Such a node does not know the field. It runs the service with no `/dev/hvc0` and stops it at once, as before (tested with a node on `dev` 394b7e9f). So a service must not depend on the device being there: when it is missing, the service runs without notices. A node that knows the field but not the declared path, system or format refuses the service.
-2. **A service that declares the notice but never reads `/dev/hvc0` makes the node wait until `<t>` at each stop and each hibernation**, because nothing ends the VM early. If the service does not read the device, set `"notice_declaration": false`.
+2. **A service that declares the notice but never reads `/dev/hvc0` makes the node wait until `<t>` at each stop and each hibernation**, because nothing ends the VM early. If the service does not read the device, do not set `"notice": true`.
 
 A service with no declaration (`false`, or one that was packed before the notice existed) keeps its bytes and its hash, gets no device, and is stopped at once, as before.
 

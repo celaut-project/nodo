@@ -1,6 +1,6 @@
 """Stop or hibernate an instance after a notice to its service (#645).
 
-A service that declares ``notice_declaration`` has a virtio console. Before the node stops
+A service with the setting ``notice`` has a virtio console. Before the node stops
 or hibernates it for a father (``StopService``, ``nodo kill``, a hibernation that a father
 asks for) or for the close of the activity window, it writes ``STOP <t>`` or
 ``HIBERNATE <t>`` there, and waits until ``<t>`` or until the VM ends. Then it stops or

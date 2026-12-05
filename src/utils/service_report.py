@@ -248,7 +248,8 @@ def _machine_assumptions(service: celaut.Service, out: _Assumptions, node: Dict[
     if service.container.devices:
         out.add(WARN, "Machine", f"Needs {len(service.container.devices)} device"
                                  f"{'' if len(service.container.devices) == 1 else 's'} of the node.")
-    if service.container.HasField("notice_declaration"):
+    if any(bytes(p.descriptor.formal) == policies.NOTICE_FORMAL
+           for p in service.container.init.policies):
         out.add(INFO, "Machine", "Gets a notice before the node stops it, so it can finish its work.")
 
 
@@ -289,8 +290,8 @@ def _machine_section(service: celaut.Service) -> List[str]:
         lines.append(f"Configuration file: {'/'.join(container.config_declaration.path)}")
         if container.config_declaration.format.tags:
             lines.append(f"    format: {', '.join(container.config_declaration.format.tags)}")
-    if container.HasField("notice_declaration"):
-        lines.append(f"Stop notice: {'/'.join(container.notice_declaration.path) or '(default)'}")
+    if any(bytes(p.descriptor.formal) == policies.NOTICE_FORMAL for p in container.init.policies):
+        lines.append("Stop notice: /dev/hvc0")
     lines.append("")
     if container.HasField("resources"):
         local = quantities.local_resources(container.resources)

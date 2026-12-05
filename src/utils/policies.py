@@ -55,6 +55,7 @@ TUNNEL_AUTH = "tunnel_auth"
 WAKE = "wake"
 RECEIPTS = "receipts"
 REMAINING_HOPS = "remaining-hops"
+NOTICE = "notice"
 
 _SETTING_FILES = {
     SHARE: "policies/filesystem_entry/share.descriptor",
@@ -65,6 +66,7 @@ _SETTING_FILES = {
     WAKE: "policies/api_slot/wake.descriptor",
     RECEIPTS: "policies/tunnel_request/receipts.descriptor",
     REMAINING_HOPS: "policies/tunnel_request/remaining-hops.descriptor",
+    NOTICE: "policies/container_init/notice.descriptor",
 }
 
 
@@ -80,6 +82,7 @@ TUNNEL_AUTH_FORMAL: bytes = _setting_file(TUNNEL_AUTH).formal
 WAKE_FORMAL: bytes = _setting_file(WAKE).formal
 RECEIPTS_FORMAL: bytes = _setting_file(RECEIPTS).formal
 REMAINING_HOPS_FORMAL: bytes = _setting_file(REMAINING_HOPS).formal
+NOTICE_FORMAL: bytes = _setting_file(NOTICE).formal
 
 # The keys that `entry_metadata` defines for `ItemBranch.xattrs`, from its formal.
 _entry_keys = descriptor_file.formal_value(ENTRY_METADATA_FORMAL, "keys")
@@ -242,6 +245,7 @@ _SETTINGS: Dict[bytes, Setting] = {
         Setting(REMAINING_HOPS, REMAINING_HOPS_FORMAL,
                 frozenset({PLACE_TUNNEL_REQUEST, PLACE_RECURSION_GUARD, PLACE_STATEMENT_REQUEST}),
                 parse_hops_value),
+        Setting(NOTICE, NOTICE_FORMAL, frozenset({PLACE_INIT}), parse_empty_value),
     )
 }
 

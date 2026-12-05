@@ -621,16 +621,23 @@ class ZipContainerPacker:
                 "setting of the start is a policy, and no such setting is defined yet."
             )
 
-    def parseNoticeDeclaration(self):
-        """Where the service reads the notices of the node (#645).
+    def parseNotice(self):
+        """The setting ``notice`` (#645): where the service reads the notices of the node.
 
-        Written by default. ``service.json`` changes it with ``notice_declaration``, and
-        turns it off with ``false``: a service that never reads ``/dev/hvc0`` should, or the
-        node waits for it at each stop.
+        There is no default. ``service.json`` asks for it with ``"notice": true``; no key, or
+        ``false``, writes no setting. A service with the setting that never reads
+        ``/dev/hvc0`` makes the node wait at each stop. The key ``notice_declaration`` was
+        removed: it is refused, not ignored, so an author who set it learns that it is not
+        written.
         """
-        declaration = notice.declaration_from_json(self.json.get(notice.JSON_KEY))
-        if declaration is not None:
-            self.service.container.notice_declaration.CopyFrom(declaration)
+        if notice.REMOVED_JSON_KEY in self.json:
+            raise ValueError(
+                f"service.json: '{notice.REMOVED_JSON_KEY}' was removed. Use "
+                f"'{notice.JSON_KEY}': true to ask for the notice."
+            )
+        setting = notice.setting_from_json(self.json.get(notice.JSON_KEY))
+        if setting is not None:
+            policies.set_policy(self.service.container.init.policies, setting)
 
     def parseNodeProtocolStack(self):
         """The protocols that the service expects from the node (#648).
@@ -907,7 +914,7 @@ class ZipContainerPacker:
             celaut.Descriptor()
         )
         self.service.container.architecture.tags.extend([self.json.get('architecture')])
-        self.parseNoticeDeclaration()
+        self.parseNotice()
         self.parseNodeProtocolStack()
 
         # `envs` names the variables the service asks for, each with the format "any"
