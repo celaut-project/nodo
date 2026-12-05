@@ -210,9 +210,12 @@ class StoredAnnouncementTests(unittest.TestCase):
             return ar.stored_announcement("peer-a")
 
     def test_the_stored_peers_resources_are_read_back(self):
+        # The node stores the announcement as it came: a Signed Peer.
         peer = celaut.Peer()
         peer.resources.append(_announced(mem_limit=GIB))
-        self.assertEqual(self._stored(peer.SerializeToString()), [_announced(mem_limit=GIB)])
+        body = celaut.Signed.Body(content=peer.SerializeToString())
+        blob = celaut.Signed(body=body.SerializeToString()).SerializeToString()
+        self.assertEqual(self._stored(blob), [_announced(mem_limit=GIB)])
 
     def test_nothing_stored_or_unreadable_is_nothing_announced(self):
         self.assertEqual(self._stored(None), [])
@@ -308,9 +311,22 @@ class SignatureCoversResourcesTests(unittest.TestCase):
         self.addCleanup(self.fixture.tearDown)
 
     def _peer(self, ts=100, **at_most):
-        def prepare(peer):
-            peer.resources.append(_announced(AMD64, **at_most))
-        return self.fixture._peer([("10.0.0.1", 9999)], ts=ts, prepare=prepare)
+        """A Signed Peer that announces ``at_most`` for amd64."""
+        peer = self.fixture._content([("10.0.0.1", 9999)])
+        peer.resources.append(_announced(AMD64, **at_most))
+        return self.fixture._sign(peer, ts)
+
+    @staticmethod
+    def _tampered(signed, tamper):
+        """``signed`` with ``tamper`` done on its Peer, and the same signature."""
+        body = celaut.Signed.Body.FromString(signed.body)
+        peer = celaut.Peer.FromString(body.content)
+        tamper(peer)
+        body.content = peer.SerializeToString()
+        out = celaut.Signed()
+        out.CopyFrom(signed)
+        out.body = body.SerializeToString()
+        return out
 
     def test_a_signed_announcement_with_resources_verifies(self):
         import src.manager.manager as manager
@@ -328,8 +344,8 @@ class SignatureCoversResourcesTests(unittest.TestCase):
                 lambda p: _change(p.resources[0], mem_limit=10 ** 15),
         ):
             with self.subTest(tamper=tamper):
-                peer = self._peer(mem_limit=GIB, benchmark={"int_ops_per_sec": 1})
-                tamper(peer)
+                peer = self._tampered(
+                    self._peer(mem_limit=GIB, benchmark={"int_ops_per_sec": 1}), tamper)
                 self.assertIsNone(manager.verified_peer_public_key(peer))
 
     def test_the_last_announcement_is_the_one_stored_and_read_back(self):

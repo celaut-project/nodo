@@ -59,6 +59,7 @@ class ProofAgeTests(_Db, unittest.TestCase):
         self.publisher = _Signer()
 
     def _signed(self, signer, opinions, ts=NOW):
+        """A proof of signer as a Kept: the Signed that a peer sends is its .signed."""
         self.me.__exit__()
         try:
             return _proof(signer, opinions, ts)
@@ -75,14 +76,14 @@ class ProofAgeTests(_Db, unittest.TestCase):
         old = self._signed(self.publisher, [_score("ab" * 32, 40)],
                            ts=int(time.time()) - 31 * DAY)
         with self._age(30):
-            self.assertEqual(offchain_proof.receive(old.SerializeToString()), "too old")
+            self.assertEqual(offchain_proof.receive(old.signed.SerializeToString()), "too old")
         self.assertEqual(self.sql.get_offchain_proofs(), [])
 
     def test_a_proof_inside_the_limit_is_kept(self):
         self.add_peer(self.publisher.peer_id)
         fresh = self._signed(self.publisher, [_score("ab" * 32, 40)], ts=NOW)
         with self._age(30):
-            self.assertIsNone(offchain_proof.receive(fresh.SerializeToString()))
+            self.assertIsNone(offchain_proof.receive(fresh.signed.SerializeToString()))
         self.assertEqual(len(self.sql.get_offchain_proofs()), 1)
 
     def test_zero_days_is_no_limit(self):
@@ -90,7 +91,7 @@ class ProofAgeTests(_Db, unittest.TestCase):
         old = self._signed(self.publisher, [_score("ab" * 32, 40)],
                            ts=int(time.time()) - 900 * DAY)
         with self._age(0):
-            self.assertIsNone(offchain_proof.receive(old.SerializeToString()))
+            self.assertIsNone(offchain_proof.receive(old.signed.SerializeToString()))
 
     def test_refresh_drops_a_kept_proof_that_got_too_old(self):
         self.add_peer(self.publisher.peer_id)

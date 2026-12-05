@@ -22,6 +22,7 @@ try:
     from tests.config_bootstrap import load_example_config
     load_example_config()
     from protos import celaut_pb2 as celaut
+    from src.identity import signed as signed_message
     from protos import registry_pb2
     from src.utils import quantities
     from src.utils.singleton import Singleton
@@ -57,6 +58,14 @@ def _fresh_cache():
         else:
             Singleton._instances[QueryCache] = previous
 
+
+
+def _opened_quote(signed):
+    """A quote is a Signed EstimatedCost: its content, read inside its Signed."""
+    assert isinstance(signed, celaut.Signed), type(signed)
+    opened = signed_message.open_signed(signed, celaut.EstimatedCost)
+    assert opened is not None, "the quote does not verify"
+    return opened.content
 
 @unittest.skipIf(
     IMPORT_ERROR is not None or GATEWAY_IMPORT_ERROR is not None,
@@ -98,7 +107,7 @@ class QuoteWhileNotExecutingTests(unittest.TestCase):
 
     def test_a_node_that_executes_quotes(self):
         # Guards the test itself.
-        self.assertIsInstance(self._quote()[0], celaut.EstimatedCost)
+        self.assertIsInstance(_opened_quote(self._quote()[0]), celaut.EstimatedCost)
 
     def test_a_node_that_does_not_execute_refuses_the_quote_and_says_why(self):
         self.executes = False
@@ -127,7 +136,7 @@ class QuoteWhileNotExecutingTests(unittest.TestCase):
         with self.assertRaises(Exception):
             self._quote()
         self.executes = True
-        self.assertIsInstance(self._quote()[0], celaut.EstimatedCost)
+        self.assertIsInstance(_opened_quote(self._quote()[0]), celaut.EstimatedCost)
 
 
 @unittest.skipIf(

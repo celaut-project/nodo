@@ -21,6 +21,7 @@ try:
     from tests.config_bootstrap import load_example_config
     load_example_config()
     from protos import celaut_pb2 as celaut
+    from src.identity import signed as signed_message
     from protos import registry_pb2
     from src.utils import quantities
     from src.utils.singleton import Singleton
@@ -67,6 +68,14 @@ class _Clock:
     def __call__(self):
         return self.now
 
+
+
+def _opened_quote(signed):
+    """A quote is a Signed EstimatedCost: its content, read inside its Signed."""
+    assert isinstance(signed, celaut.Signed), type(signed)
+    opened = signed_message.open_signed(signed, celaut.EstimatedCost)
+    assert opened is not None, "the quote does not verify"
+    return opened.content
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class CacheTests(unittest.TestCase):
@@ -423,13 +432,13 @@ class EstimatedCostRpcTests(unittest.TestCase):
         self.assertEqual(calls, 1)
 
     def test_room_is_checked_on_every_answer_not_remembered(self):
-        self.assertIsInstance(self._quote()[0], celaut.EstimatedCost)
+        self.assertIsInstance(_opened_quote(self._quote()[0]), celaut.EstimatedCost)
         self.room = False
         with self.assertRaises(Exception) as ctx:  # full now: no offer, whatever was remembered
             self._quote()
         self.assertIn("cannot run the service right now", str(ctx.exception))
         self.room = True
-        self.assertIsInstance(self._quote()[0], celaut.EstimatedCost)  # room again: offered
+        self.assertIsInstance(_opened_quote(self._quote()[0]), celaut.EstimatedCost)  # room again: offered
         self._quote_mock.assert_not_called()  # the price itself came from memory
 
     def test_the_price_is_computed_whatever_the_load(self):
