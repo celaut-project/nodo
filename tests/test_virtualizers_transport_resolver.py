@@ -4,6 +4,7 @@ from unittest.mock import patch
 IMPORT_ERROR = None
 try:
     from protos import celaut_pb2 as celaut
+    from src.identity.transport_stack import layers_of_stack, transport_descriptor
     from src.virtualizers import firewall as vm_firewall
     from src.virtualizers.microvm import firewall as ch_firewall
 except Exception as import_exc:  # pragma: no cover - environment-dependent
@@ -13,6 +14,19 @@ except Exception as import_exc:  # pragma: no cover - environment-dependent
     ch_firewall = None  # type: ignore[assignment]
 
 
+def _slot(port, transport_tags):
+    """A slot with one root for each transport: the formal of the contract for the ones
+    that this node knows, and a formal that it does not know for the others."""
+    slot = celaut.Service.Api.Slot(port=port)
+    for tag in transport_tags:
+        descriptor = transport_descriptor(tag)
+        if not descriptor.formal:
+            # A transport of a formal that this node does not know.
+            descriptor.formal = f"class=protocol\nname={tag}".encode("utf-8")
+        slot.protocol.extend(layers_of_stack([descriptor]))
+    return slot
+
+
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class TransportResolverTests(unittest.TestCase):
     def test_missing_transport_is_strict_error(self):
@@ -20,27 +34,20 @@ class TransportResolverTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "missing required transport"):
             vm_firewall.resolve_slot_transport_protocols(slot, context="[TEST]")
 
-    def test_tcp_transport_is_resolved_case_insensitive(self):
-        slot = celaut.Service.Api.Slot(
-            port=8080,
-            transport=celaut.Service.Api.Protocol(tags=["TCP"]),
-        )
+    def test_tcp_transport_is_resolved_by_its_formal_not_its_tag(self):
+        # The formal decides (REASON 2.5): a tag in other letters does not change it.
+        slot = _slot(8080, ["tcp"])
+        slot.protocol[0].protocol.tags[:] = ["TCP"]
         protocol = vm_firewall.resolve_slot_transport_protocols(slot, context="[TEST]")
         self.assertEqual(protocol, vm_firewall.TransportProtocol.TCP)
 
     def test_udp_transport_is_resolved(self):
-        slot = celaut.Service.Api.Slot(
-            port=8080,
-            transport=celaut.Service.Api.Protocol(tags=["udp"]),
-        )
+        slot = _slot(8080, ["udp"])
         protocol = vm_firewall.resolve_slot_transport_protocols(slot, context="[TEST]")
         self.assertEqual(protocol, vm_firewall.TransportProtocol.UDP)
 
     def test_unsupported_transport_is_ignored(self):
-        slot = celaut.Service.Api.Slot(
-            port=8080,
-            transport=celaut.Service.Api.Protocol(tags=["sctp"]),
-        )
+        slot = _slot(8080, ["sctp"])
         messages = []
         protocol = vm_firewall.resolve_slot_transport_protocols(
             slot,
@@ -51,10 +58,7 @@ class TransportResolverTests(unittest.TestCase):
         self.assertTrue(any("unsupported" in message.lower() for message in messages))
 
     def test_mixed_supported_and_unsupported_transport_keeps_supported(self):
-        slot = celaut.Service.Api.Slot(
-            port=8080,
-            transport=celaut.Service.Api.Protocol(tags=["tcp", "sctp"]),
-        )
+        slot = _slot(8080, ["tcp", "sctp"])
         messages = []
         protocol = vm_firewall.resolve_slot_transport_protocols(
             slot,
@@ -65,10 +69,7 @@ class TransportResolverTests(unittest.TestCase):
         self.assertTrue(any("unsupported" in message.lower() for message in messages))
 
     def test_multiple_supported_transport_families_is_error(self):
-        slot = celaut.Service.Api.Slot(
-            port=8080,
-            transport=celaut.Service.Api.Protocol(tags=["tcp", "udp"]),
-        )
+        slot = _slot(8080, ["tcp", "udp"])
         with self.assertRaisesRegex(ValueError, "single transport"):
             vm_firewall.resolve_slot_transport_protocols(slot, context="[TEST]")
 
@@ -76,10 +77,7 @@ class TransportResolverTests(unittest.TestCase):
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class TransportFirewallApplicationTests(unittest.TestCase):
     def _instance_with_transport(self, transport_tags):
-        slot = celaut.Service.Api.Slot(
-            port=80,
-            transport=celaut.Service.Api.Protocol(tags=transport_tags),
-        )
+        slot = _slot(80, transport_tags)
         uri_slot = celaut.Instance.Uri_Slot(
             internal_port=80,
             uri=[celaut.Uri(ip="1.1.1.1", port=80)],

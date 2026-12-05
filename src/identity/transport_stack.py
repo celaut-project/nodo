@@ -78,12 +78,12 @@ def onion_transport_component() -> Layer:
 
 
 def transport_component(tag: str = "tcp") -> Layer:
-    """The root of the path of an address: ``tcp``, or a routed network."""
+    """The root of the path of an address: ``tcp``, ``udp``, or a routed network."""
     if tag == ONION_V3_TAG:
         return onion_transport_component()
-    if tag != "tcp":
+    if tag not in ("tcp", "udp"):
         raise ValueError(f"Unknown transport {tag!r}.")
-    return _layer_from_file(_layer_rel("tcp"))
+    return _layer_from_file(_layer_rel(tag))
 
 
 # ---------------------------------------------------------------------------------
