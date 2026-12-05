@@ -78,9 +78,10 @@ class WhatProtobufWritesIsCanonical(unittest.TestCase):
         cp.check(celaut.Service.DESCRIPTOR, celaut.Service(container={}).SerializeToString())
 
     def test_an_optional_number_at_zero_is_written(self):
-        message = celaut.TunnelRequest(remaining_hops=0)
+        # TunnelRequest has no remaining_hops now (#699): Quantity.value is optional.
+        message = celaut.Quantity(value=0)
         self.assertTrue(message.SerializeToString())
-        cp.check(celaut.TunnelRequest.DESCRIPTOR, message.SerializeToString())
+        cp.check(celaut.Quantity.DESCRIPTOR, message.SerializeToString())
 
     def test_an_empty_file_is_not_a_directory(self):
         empty_file = celaut.Service.Container.Filesystem.ItemBranch(name="a", file=b"")
@@ -446,6 +447,9 @@ class ThePackerChecksWhatItStores(unittest.TestCase):
         packer.filesystem_block = bytes(range(32))
         packer.metadata = registry_pb2.Metadata()
         packer.tag = None
+        # The full descriptors that the packer keeps while it packs (__init__ sets it).
+        packer.full_descriptors = {}
+        packer.root_filesystem = None
         return packer
 
     def test_a_canonical_specification_is_packed(self):
