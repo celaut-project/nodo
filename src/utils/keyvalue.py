@@ -193,6 +193,7 @@ _ENTRY_MESSAGES = frozenset({
     "celaut.BytesKeyValue",
     "celaut.AmountKeyValue",
     "celaut.DataFormatKeyValue",
+    "celaut.DescriptorKeyValue",
     "celaut.Uint64KeyValue",
     "registry.Score",
 })

@@ -109,8 +109,11 @@ def parse_service_spec(value: Any, path: str = "service") -> celaut.Service:
         container = dict(container)
         local_resources = registry_pb2.Resources()
         try:
-            json_format.ParseDict(container.pop("resources"), local_resources,
-                                  ignore_unknown_fields=False)
+            json_format.ParseDict(
+                keyvalue.json_objects_to_entries(
+                    container.pop("resources"), local_resources.DESCRIPTOR,
+                    _path(path, "container.resources")),
+                local_resources, ignore_unknown_fields=False)
         except (json_format.ParseError, TypeError, ValueError) as exc:
             raise ValueError(
                 f"service.json {_path(path, 'container.resources')} is not valid: {exc}") from exc
