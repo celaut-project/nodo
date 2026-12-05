@@ -158,39 +158,8 @@ class OfferDigestTests(unittest.TestCase):
                 self.assertNotEqual(signed_offer.offer_digest(offer), base)
 
 
-def _peer():
-    peer = celaut_pb2.Peer(public_key="ab" * 32, ts=1798329600, signature="ignored")
-    peer.signature_scheme.components.add(tags=["ed25519"], prose="Ed25519", formal=b"\x03")
-    uri = peer.uri.add(ip="1.2.3.4", port=8080, facts=[uri_facts.expiry_fact(1800000000)])
-    uri.protocol[0].protocol.tags.append("tcp")
-    uri.protocol_stack.add(tags=["tls"], prose="TLS", formal=b"\x01")
-    from src.utils import keyvalue
-    keyvalue.set_value(peer.rates, "build_mu", celaut_pb2.Amount(n="10"))
-    keyvalue.set_value(peer.rates, "net_mu_per_gib", celaut_pb2.Amount(n="20"))
-    keyvalue.set_value(peer.limits, "max_concurrent_connections:*", 5)
-    peer.activity_window.on_close = celaut_pb2.ON_CLOSE_STOP
-    peer.activity_window.spans.add(start_minute=1320, end_minute=360)
-    return peer
-
-
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class PeerDigestTests(unittest.TestCase):
-
-    def test_the_text_is_in_the_order_of_the_numbers_of_the_fields(self):
-        expected = "|".join((
-            "03~ed25519~Ed25519",                                 # signature_scheme = 2
-            "1.2.3.4~8080~1800000000"                             # uri = 5: ip, port, expiry,
-            "~~tcp~"                                              # the transport (formal, tags, prose)
-            "~01~tls~TLS",                                        # and the stack
-            "",                                                   # payment_contracts = 6
-            "build_mu=10;net_mu_per_gib=20",                      # rates = 7
-            "max_concurrent_connections:*=5",                     # limits = 8
-            "",                                                   # resources = 9
-            "",                                                   # devices = 10
-            f"w:{int(celaut_pb2.ON_CLOSE_STOP)}:1320-360",        # activity_window = 11
-        ))
-        digest = hashlib.blake2b(expected.encode("utf-8"), digest_size=32).hexdigest()
-        self.assertEqual(node_identity.canonical_peer_content_digest(_peer()), digest)
 
     def test_the_payload_has_the_key_and_the_time_before_the_digest(self):
         self.assertEqual(node_identity.canonical_peer_payload("k", 5, "d"), "k|5|d")

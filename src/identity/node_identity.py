@@ -20,7 +20,6 @@ first config load when unset. It never changes underneath the peers that recorde
 and it is independent of every ``ledgers.*.WALLET_MNEMONIC``: adding, removing or
 rotating a wallet leaves the node's name alone.
 """
-import hashlib
 import itertools
 import string
 from functools import lru_cache
@@ -285,181 +284,12 @@ def canonical_contract_message(contract) -> str:
     ])
 
 
-def _canonical_contract(contract_rate) -> str:
-    """Deterministic encoding of one advertised payment contract and its rate."""
-    return "~".join([
-        canonical_contract_message(contract_rate.contract),
-        contract_rate.mu_per_unit.n,
-    ])
-
-
-def _canonical_protocol(protocol) -> str:
-    """Deterministic encoding of one ``Peer.Uri.Protocol``."""
-    return "~".join([
-        protocol.formal.hex(),
-        ",".join(sorted(protocol.tags)),
-        protocol.prose,
-    ])
-
-
-def _canonical_uri(uri) -> str:
-    """Deterministic encoding of one advertised address and everything it declares."""
-    protocol_stack = ";".join(sorted(_canonical_protocol(p) for p in uri.protocol_stack))
-    return "~".join([
-        uri.ip,
-        str(uri.port),
-        str(uri_facts.expiry_of(uri)),
-        _canonical_protocol(uri.transport),
-        protocol_stack,
-    ])
-
-
-def _canonical_sysresources(sysresources) -> str:
-    """Deterministic encoding of one ``Sysresources``.
-
-    Presence is part of it: every scalar here is ``optional``, and an unset limit
-    ("nothing said") is not the same claim as a limit of 0. ``benchmark`` is sorted
-    by key, like every key/value list in the digest.
-    """
-    scalars = ",".join(
-        f"{name}={getattr(sysresources, name)}" if sysresources.HasField(name) else f"{name}="
-        for name in ("blkio_weight", "cpu_period", "cpu_quota", "mem_limit", "disk_space")
-    )
-    benchmark = ";".join(sorted(
-        f"{entry.key}={entry.value if entry.HasField('value') else ''}"
-        for entry in sysresources.benchmark
-    ))
-    return "~".join([scalars, benchmark])
-
-
-def _canonical_architecture_resources(entry) -> str:
-    """Deterministic encoding of one announced ``ArchitectureResources``."""
-    return "~".join([
-        _canonical_protocol(entry.architecture),
-        _canonical_sysresources(entry.resources) if entry.HasField("resources") else "-",
-    ])
-
-
-def _canonical_device(entry) -> str:
-    """Deterministic encoding of one announced ``Device`` (#536).
-
-    The ``Resources`` pair keeps the presence of each half: an absent ``at_init`` is not
-    an empty one.
-    """
-    halves = "~".join(
-        _canonical_sysresources(half) if entry.resources.HasField(name) else "-"
-        for name, half in (
-            ("at_init", entry.resources.at_init),
-            ("at_most", entry.resources.at_most),
-        )
-    )
-    return "~".join([
-        _canonical_protocol(entry.architecture),
-        halves if entry.HasField("resources") else "-",
-        ",".join(str(int(m)) for m in sorted(entry.attach)),
-    ])
-
-
-def canonical_peer_content_digest(peer) -> str:
-    """A stable digest of everything a peer advertises about itself.
-
-    The signature has to cover the *whole* advertisement, not just the addresses:
-    ``payment_contracts`` is what decides where this node's money is sent, and
-    ``rates`` carries the advertised rates. Leaving them unsigned let
-    anyone take a legitimately signed ``Peer``, swap in their own payment contract,
-    and have it accepted and stored (``add_contract`` is INSERT OR IGNORE, so the
-    forged contract lands *next to* the real one rather than replacing it). Each
-    URI's own ``expiry_unix_timestamp`` and ``transport`` are included too, so
-    neither can be stripped (making a soon-to-expire address look permanent, or a
-    UDP endpoint look like a TCP one) nor extended in transit.
-
-    The parts are ``signature_scheme``, ``uri``, ``payment_contracts``, ``rates``,
-    ``limits``, ``resources``, ``devices`` and ``activity_window``, in the order of their
-    numbers in ``celaut.proto``, joined by ``|``.
-
-    Built field by field rather than from ``SerializeToString()``, which protobuf does
-    not guarantee to be canonical (field order, unknown fields, non-minimal varints).
-    Every repeated element is sorted so the digest does not depend on the order a node
-    happened to enumerate things in.
-
-    The price of that choice is that "covers everything" is a property of this code
-    rather than of the encoding, so it is asserted:
-    ``tests/test_peer_content_digest_covers_every_field.py`` censuses every field of
-    every message named below and fails on one that is neither covered here nor
-    declared excluded, and it also checks that each covered field genuinely moves the
-    digest. A field left out would be one a relay can rewrite under a signature that
-    still verifies -- and, because ``gateway.utils`` caches on this digest, one whose
-    fresh value is replaced by the cached announcement (issue #330).
-
-    ``resources`` (#459) is covered too: it is what a peer reads to decide whether to
-    call this node at all, so a relay able to rewrite it could make a node invisible
-    for an architecture it serves, or advertise a benchmark score it never measured.
-    Every field of every ``Sysresources`` is encoded with its presence, since an
-    unset limit and a limit of 0 are different claims.
-
-    ``signature_scheme`` is covered as well, which it has to be as soon as more than one
-    scheme can be accepted: a relay that could re-label a signature as belonging to a
-    different scheme -- one whose verification also accepts those bytes, or simply a
-    weaker one -- would be re-labelling an authentication decision. Which schemes a node
-    accepts is a local capability (see :func:`same_signature_scheme`), so nothing stops
-    one from plugging in a second verifier, and the digest must not be the thing that
-    has to change when it does.
-    """
-    uris = sorted(_canonical_uri(uri) for uri in peer.uri)
-    contracts = sorted(_canonical_contract(gp) for gp in peer.payment_contracts)
-    scheme = ";".join(
-        sorted(_canonical_protocol(c) for c in peer.signature_scheme.components)
-    )
-    rates = ";".join(
-        f"{key}={amount.n}" for key, amount in keyvalue.items(peer.rates)
-    )
-    # `limits`: the same encoding as the rates. A limit moved or removed changes what the
-    # node promises, so the signature covers it.
-    limits = ";".join(
-        f"{key}={value}" for key, value in keyvalue.items(peer.limits)
-    )
-    resources = sorted(_canonical_architecture_resources(r) for r in peer.resources)
-    # `devices` (#536): the same encoding. An entry repeated is a device repeated, so
-    # the count of an architecture is part of what the signature covers.
-    devices = sorted(_canonical_device(r) for r in peer.devices)
-    # `activity_window` (#344): an absent message ("no schedule") and an empty one
-    # ("always open") are different claims, so presence is part of the encoding.
-    if peer.HasField("activity_window"):
-        window = peer.activity_window
-        spans = ",".join(sorted(f"{s.start_minute}-{s.end_minute}" for s in window.spans))
-        activity_window = f"w:{int(window.on_close)}:{spans}"
-    else:
-        activity_window = "-"
-
-    # The order of the numbers of the fields in ``celaut.proto``. ``public_key`` and ``ts``
-    # are not here: the payload of the signature has them before this digest
-    # (:func:`canonical_peer_payload`), and ``signature`` is what is signed.
-    canonical = "|".join([
-        scheme,
-        "/".join(uris),
-        "/".join(contracts),
-        rates,
-        limits,
-        "/".join(resources),
-        "/".join(devices),
-        activity_window,
-    ])
-    # Blake2b-256. Nothing outside this function reads the value -- a verifier
-    # recomputes it from the peer's own advertisement, and it is never stored or
-    # transmitted -- so what matters is only that both sides derive it the same way.
-    return hashlib.blake2b(
-        canonical.encode("utf-8"), digest_size=32
-    ).hexdigest()
-
-
 def canonical_peer_payload(public_key_hex: str, ts: int, content_digest: str) -> str:
     """
     The exact string a ``Peer`` signature is computed over.
 
-    ``content_digest`` comes from :func:`canonical_peer_content_digest`, so the
-    signature covers every advertised address (with its expiry and transport), the
-    payment contracts and the rates at once, and any field added later is covered as
-    soon as the digest accounts for it.
+    ``content_digest`` is a digest of the content of the peer. The key and the time
+    come before it.
     """
     return f"{public_key_hex}|{ts}|{content_digest}"
 
