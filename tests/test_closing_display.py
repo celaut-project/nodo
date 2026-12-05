@@ -12,6 +12,7 @@ try:
     from tests.config_bootstrap import load_example_config
     load_example_config()
     from protos import celaut_pb2
+    from tests.offer_terms import estimated_cost
     from src.commands import closing_display as display
     from src.commands import execute as execute_module
     from src.database.migrate import create_tables
@@ -54,7 +55,7 @@ class TextTests(unittest.TestCase):
         self.assertIn("At the close: refuse", "\n".join(display.closing_lines("nonsense", 0, NOW)))
 
     def test_a_quote_gives_its_fields(self):
-        quote = celaut_pb2.EstimatedCost(closes_at=NOW + 3600, on_close=celaut_pb2.ON_CLOSE_STOP)
+        quote = estimated_cost(closes_at=NOW + 3600, on_close="stop")
         text = "\n".join(display.quote_closing_lines(quote, NOW))
         self.assertIn("At the close: stop", text)
         self.assertIn("in 1 h", text)
@@ -104,7 +105,7 @@ class StateAndCommitmentTests(unittest.TestCase):
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class ExecuteTests(unittest.TestCase):
     def test_the_quote_is_printed_before_the_launch(self):
-        quote = celaut_pb2.EstimatedCost(closes_at=NOW + 600, on_close=celaut_pb2.ON_CLOSE_HIBERNATE)
+        quote = estimated_cost(closes_at=NOW + 600, on_close="hibernate")
         out = io.StringIO()
         with mock.patch.object(display, "quote_before_launch", return_value=quote), \
                 redirect_stdout(out):

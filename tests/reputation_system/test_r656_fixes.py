@@ -15,6 +15,7 @@ from tests.reputation_system.test_offchain_reputation import (
 
 if IMPORT_ERROR is None:
     from protos import celaut_pb2
+    from tests.offer_terms import estimated_cost
     from protos import registry_pb2
     from src.database import ledger
     from src.identity import node_identity, statement_signature
@@ -119,7 +120,7 @@ class B3SignedQuoteOverridesOffer(_Db, unittest.TestCase):
             "INSERT INTO delegated_instances (id, token_delegation, peer_id) "
             "VALUES ('alias', 'tok', 'peer')")
         self.connection.commit()
-        offered = celaut_pb2.EstimatedCost(
+        offered = estimated_cost(
             init_maintenance_cost=celaut_pb2.Amount(n="10"),
             max_maintenance_cost=celaut_pb2.Amount(n="20"),
             maintenance_seconds_loop=10, price_bounded=True, price_volatility=0.0)

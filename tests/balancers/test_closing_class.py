@@ -7,6 +7,7 @@ try:
     from tests.config_bootstrap import load_example_config
     load_example_config()
     from protos import celaut_pb2
+    from tests.offer_terms import estimated_cost
     from src.balancers.estimated_cost_sorter import estimated_cost_sorter as sorter
     from src.balancers.estimated_cost_sorter import interruption
     from src.utils.cost_functions import funded_life
@@ -22,7 +23,7 @@ FUNDED = 360       # periods: one hour of funded life at LOOP = 10
 
 
 def _cost(*, on_close=0, closes_at=0, build=0, bounded=True, volatility=0.0, price=1000):
-    return celaut_pb2.EstimatedCost(
+    return estimated_cost(
         cost=to_amount(build),
         init_maintenance_cost=to_amount(INIT),
         max_maintenance_cost=to_amount(INIT),
@@ -31,6 +32,7 @@ def _cost(*, on_close=0, closes_at=0, build=0, bounded=True, volatility=0.0, pri
         price_volatility=volatility,
         on_close=on_close,
         closes_at=closes_at,
+        now=NOW,
     )
 
 
@@ -46,21 +48,21 @@ OUTSIDE = NOW + LIFE
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class FiveClassesTests(unittest.TestCase):
     def test_the_five_classes_in_order(self):
-        refuse = _class(_cost(on_close=celaut_pb2.ON_CLOSE_REFUSE, closes_at=INSIDE))
-        hib_out = _class(_cost(on_close=celaut_pb2.ON_CLOSE_HIBERNATE, closes_at=OUTSIDE))
-        stop_out = _class(_cost(on_close=celaut_pb2.ON_CLOSE_STOP, closes_at=OUTSIDE))
-        hib_in = _class(_cost(on_close=celaut_pb2.ON_CLOSE_HIBERNATE, closes_at=INSIDE))
-        stop_in = _class(_cost(on_close=celaut_pb2.ON_CLOSE_STOP, closes_at=INSIDE))
+        refuse = _class(_cost(on_close="refuse", closes_at=INSIDE))
+        hib_out = _class(_cost(on_close="hibernate", closes_at=OUTSIDE))
+        stop_out = _class(_cost(on_close="stop", closes_at=OUTSIDE))
+        hib_in = _class(_cost(on_close="hibernate", closes_at=INSIDE))
+        stop_in = _class(_cost(on_close="stop", closes_at=INSIDE))
         self.assertEqual([refuse, hib_out, stop_out, hib_in, stop_in], [0, 1, 2, 3, 4])
 
     def test_no_close_and_refuse_are_class_zero(self):
         self.assertEqual(_class(_cost()), 0)
-        self.assertEqual(_class(_cost(on_close=celaut_pb2.ON_CLOSE_STOP, closes_at=0)), 0)
-        self.assertEqual(_class(_cost(on_close=celaut_pb2.ON_CLOSE_REFUSE, closes_at=NOW + 5)), 0)
+        self.assertEqual(_class(_cost(on_close="stop", closes_at=0)), 0)
+        self.assertEqual(_class(_cost(on_close="refuse", closes_at=NOW + 5)), 0)
 
     def test_a_close_after_the_funded_life_moves_a_stop_from_4_to_2_and_a_hibernation_from_3_to_1(self):
-        stop = _cost(on_close=celaut_pb2.ON_CLOSE_STOP, closes_at=OUTSIDE)
-        hibernate = _cost(on_close=celaut_pb2.ON_CLOSE_HIBERNATE, closes_at=OUTSIDE)
+        stop = _cost(on_close="stop", closes_at=OUTSIDE)
+        hibernate = _cost(on_close="hibernate", closes_at=OUTSIDE)
         # With the balance of the test the close is at the end of the funded life: outside.
         self.assertEqual((_class(stop), _class(hibernate)), (2, 1))
         # With twice the balance the life is twice as long, and the same close is inside it.
@@ -68,21 +70,23 @@ class FiveClassesTests(unittest.TestCase):
 
     def test_a_stop_is_always_worse_than_a_hibernation_in_the_same_position(self):
         for closes_at in (INSIDE, OUTSIDE):
-            hibernate = _class(_cost(on_close=celaut_pb2.ON_CLOSE_HIBERNATE, closes_at=closes_at))
-            stop = _class(_cost(on_close=celaut_pb2.ON_CLOSE_STOP, closes_at=closes_at))
+            hibernate = _class(_cost(on_close="hibernate", closes_at=closes_at))
+            stop = _class(_cost(on_close="stop", closes_at=closes_at))
             self.assertLess(hibernate, stop)
 
     def test_the_distance_of_the_close_is_not_used_inside_a_class(self):
-        near = _class(_cost(on_close=celaut_pb2.ON_CLOSE_STOP, closes_at=NOW + 1))
-        far = _class(_cost(on_close=celaut_pb2.ON_CLOSE_STOP, closes_at=INSIDE))
+        # The condition schedule gives a close at a minute: the nearest close is in one minute.
+        near = _class(_cost(on_close="stop", closes_at=NOW + 60))
+        far = _class(_cost(on_close="stop", closes_at=INSIDE))
         self.assertEqual(near, far)
 
     def test_a_request_with_no_initial_mu_uses_the_default_periods(self):
-        quote = _cost(on_close=celaut_pb2.ON_CLOSE_STOP, closes_at=NOW + 5 * LOOP)
-        with mock.patch.object(funded_life, "default_initial_periods", return_value=100):
+        # The condition schedule gives a close at a minute: 96 periods of 10 s are 16 minutes.
+        quote = _cost(on_close="stop", closes_at=NOW + 60)
+        with mock.patch.object(funded_life, "default_initial_periods", return_value=96):
             self.assertEqual(interruption.interruption_class(quote, None, now=NOW), 4)
-        quote = _cost(on_close=celaut_pb2.ON_CLOSE_STOP, closes_at=NOW + 100 * LOOP)
-        with mock.patch.object(funded_life, "default_initial_periods", return_value=100):
+        quote = _cost(on_close="stop", closes_at=NOW + 96 * LOOP)
+        with mock.patch.object(funded_life, "default_initial_periods", return_value=96):
             self.assertEqual(interruption.interruption_class(quote, None, now=NOW), 2)
 
 
@@ -119,7 +123,7 @@ class TheSortTests(unittest.TestCase):
 
     def test_a_better_class_beats_a_better_price(self):
         candidates = {
-            "cheap-but-stops": _cost(on_close=celaut_pb2.ON_CLOSE_STOP, closes_at=INSIDE, price=1),
+            "cheap-but-stops": _cost(on_close="stop", closes_at=INSIDE, price=1),
             "dear-and-stays": _cost(build=500),
         }
         self.assertEqual(self._order(candidates), ["dear-and-stays", "cheap-but-stops"])
@@ -130,8 +134,8 @@ class TheSortTests(unittest.TestCase):
 
     def test_no_candidate_is_removed(self):
         candidates = {
-            "a": _cost(on_close=celaut_pb2.ON_CLOSE_STOP, closes_at=INSIDE),
-            "b": _cost(on_close=celaut_pb2.ON_CLOSE_HIBERNATE, closes_at=OUTSIDE),
+            "a": _cost(on_close="stop", closes_at=INSIDE),
+            "b": _cost(on_close="hibernate", closes_at=OUTSIDE),
             "c": _cost(),
         }
         self.assertEqual(sorted(self._order(candidates)), ["a", "b", "c"])
@@ -139,7 +143,7 @@ class TheSortTests(unittest.TestCase):
     def test_the_price_bound_class_still_comes_first(self):
         candidates = {
             "unbounded-stays": _cost(bounded=False),
-            "bounded-stops": _cost(on_close=celaut_pb2.ON_CLOSE_STOP, closes_at=INSIDE),
+            "bounded-stops": _cost(on_close="stop", closes_at=INSIDE),
         }
         with mock.patch.object(sorter, "prices") as prices:
             prices.return_value.price_bounded = True
@@ -147,10 +151,10 @@ class TheSortTests(unittest.TestCase):
 
     def test_the_whole_order_across_classes(self):
         candidates = {
-            "stop-in": _cost(on_close=celaut_pb2.ON_CLOSE_STOP, closes_at=INSIDE),
-            "hib-in": _cost(on_close=celaut_pb2.ON_CLOSE_HIBERNATE, closes_at=INSIDE),
-            "stop-out": _cost(on_close=celaut_pb2.ON_CLOSE_STOP, closes_at=OUTSIDE),
-            "hib-out": _cost(on_close=celaut_pb2.ON_CLOSE_HIBERNATE, closes_at=OUTSIDE),
+            "stop-in": _cost(on_close="stop", closes_at=INSIDE),
+            "hib-in": _cost(on_close="hibernate", closes_at=INSIDE),
+            "stop-out": _cost(on_close="stop", closes_at=OUTSIDE),
+            "hib-out": _cost(on_close="hibernate", closes_at=OUTSIDE),
             "none": _cost(),
         }
         self.assertEqual(self._order(candidates),

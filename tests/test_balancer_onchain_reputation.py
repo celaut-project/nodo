@@ -16,6 +16,7 @@ try:
     load_example_config()
 
     from protos import celaut_pb2
+    from tests.offer_terms import estimated_cost
     from src.balancers.estimated_cost_sorter import estimated_cost_sorter as sorter
     from src.reputation_system.onchain_credit import DEFAULT_ONCHAIN_WEIGHT
     from src.utils.utils import to_amount
@@ -25,7 +26,7 @@ except Exception as import_exc:  # pragma: no cover - environment-dependent
 
 
 def _cost(mu: int) -> "celaut_pb2.EstimatedCost":
-    return celaut_pb2.EstimatedCost(
+    return estimated_cost(
         cost=to_amount(mu),
         init_maintenance_cost=to_amount(0),
         max_maintenance_cost=to_amount(0),

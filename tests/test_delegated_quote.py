@@ -297,7 +297,9 @@ class QuoteTests(_FreshCache, unittest.TestCase):
             patched(cost_mod, "own_price", return_value=own or price(1_300))
             asked = self.asked = patched(cost_mod, "quotes_from_peers", return_value=peers)
             out = list(it.generate())
-        return out[0], asked
+        # The offer goes out as a Signed EstimatedCost.
+        from src.utils.cost_functions import signed_offer
+        return signed_offer.content(out[0]), asked
 
     def test_a_node_that_does_not_execute_offers_its_own_price_for_a_peer(self):
         offer, asked = self._quote({"peer-a": price(1_200)}, executes=False)

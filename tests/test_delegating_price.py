@@ -18,6 +18,7 @@ try:
     from tests.config_bootstrap import load_example_config
     load_example_config()
     from protos import celaut_pb2 as celaut
+    from tests.offer_terms import estimated_cost
     from protos import registry_pb2
     from src.balancers.execution_balancer import execution_balancer as balancer_mod
     from src.utils.cost_functions.delegated_price import covers, delegating_price
@@ -26,7 +27,7 @@ except Exception as import_exc:  # pragma: no cover - environment-dependent
 
 
 def price(cost, init=0, maximum=0, seconds=60):
-    return celaut.EstimatedCost(
+    return estimated_cost(
         cost=celaut.Amount(n=str(cost)),
         init_maintenance_cost=celaut.Amount(n=str(init)),
         max_maintenance_cost=celaut.Amount(n=str(maximum)),
@@ -70,11 +71,11 @@ class DelegatingPriceTests(unittest.TestCase):
 
     def test_the_other_fields_are_those_of_the_own_price(self):
         own = price(100, 10, 20, seconds=60)
-        own.price_volatility = 0.0
         quoted = delegating_price(own, [price(300, 40, 70, seconds=30)])
         self.assertEqual(quoted.maintenance_seconds_loop, 60)
-        self.assertTrue(quoted.price_bounded)
-        self.assertEqual(quoted.price_volatility, 0.0)
+        # The promise price-bound of the own price, with a volatility of 0.
+        from src.utils import terms
+        self.assertEqual(terms.read_price_bound(quoted.promises), (0.0, 0))
 
     def test_the_maintenance_of_a_peer_is_put_in_the_period_of_this_node(self):
         # 40 MU per 30 s is 80 MU per 60 s.
