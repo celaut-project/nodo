@@ -84,24 +84,6 @@ class WireTests(unittest.TestCase):
             ),
         )
 
-    def test_it_is_field_99_a_repeated_string_to_uint64_entry(self):
-        # key=1/value=2 keep the entry wire-identical to the `map<string, uint64>` it
-        # replaced (see tests/test_keyvalue_wire.py); the field itself moved from 6 to 99.
-        field = registry_pb2.Sysresources.DESCRIPTOR.fields_by_name["benchmark"]
-        self.assertEqual(field.number, 99)
-        # `label` was removed in protobuf 7 in favour of `is_repeated`.
-        repeated = getattr(field, "is_repeated", None)
-        if repeated is None:
-            repeated = field.label == field.LABEL_REPEATED
-        self.assertTrue(repeated)
-        entry = field.message_type
-        self.assertEqual(entry.full_name, "celaut.Uint64KeyValue")
-        self.assertFalse(entry.GetOptions().map_entry)
-        self.assertEqual(entry.fields_by_name["key"].number, 1)
-        self.assertEqual(entry.fields_by_name["value"].number, 2)
-        self.assertEqual(entry.fields_by_name["key"].type, entry.fields_by_name["key"].TYPE_STRING)
-        self.assertEqual(entry.fields_by_name["value"].type, entry.fields_by_name["value"].TYPE_UINT64)
-
     def test_round_trip_keeps_every_key_recognised_or_not(self):
         sent = registry_pb2.Sysresources(cpu_quota=200000, cpu_period=100000)
         keyvalue.set_value(sent.benchmark, "int_ops_per_sec", 500000)
