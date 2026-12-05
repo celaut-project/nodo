@@ -339,13 +339,11 @@ class BeeClient:
         )
 
     @staticmethod
-    def chat(channel, message: chat_pb2.ChatMessage) -> Optional[chat_pb2.ChatAck]:
-        return BeeClient.call_one(
-            method=celaut_pb2_grpc.GatewayStub(channel).Chat,
-            input=message,
-            indices_serializer=rpc_input("Chat"),
-            indices_parser=rpc_output("Chat"),
-        )
+    def chat(channel, message: chat_pb2.ChatMessage,
+             timeout: Optional[float] = None) -> Optional[chat_pb2.ChatAck]:
+        """``celaut.chat.Chat/Send``: a typed call, with no bee-rpc."""
+        from protos import chat_pb2_grpc
+        return chat_pb2_grpc.ChatStub(channel).Send(message, timeout=timeout)
 
     @staticmethod
     def locate_share(
@@ -388,15 +386,13 @@ class BeeClient:
     @staticmethod
     def get_chat_thread(channel, client_id: str, after_sequence: int = 0,
                         timeout: Optional[float] = None) -> chat_pb2.ChatThread:
-        """``Client & ChatThreadRequest -> ChatThread``: the support thread of the client."""
-        return BeeClient.call_one(
-            method=celaut_pb2_grpc.GatewayStub(channel).GetChatThread,
-            input=[chat_pb2.ChatThreadRequest(after_sequence=after_sequence),
-                   celaut_pb2.Client(client_id=client_id)],
-            indices_serializer=rpc_input("GetChatThread"),
-            indices_parser=rpc_output("GetChatThread"),
-            timeout=timeout,
-        )
+        """``celaut.chat.Chat/GetThread``: the support thread of the client, with a typed
+        ``ChatThreadRequest`` that holds the ``Client``."""
+        from protos import chat_pb2_grpc
+        return chat_pb2_grpc.ChatStub(channel).GetThread(
+            chat_pb2.ChatThreadRequest(after_sequence=after_sequence,
+                                       client=celaut_pb2.Client(client_id=client_id)),
+            timeout=timeout)
 
     @staticmethod
     def get_balance_statement(channel, client_id: str, token: str = "",

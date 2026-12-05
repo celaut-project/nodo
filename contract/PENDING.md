@@ -328,11 +328,22 @@ code, not of the contract.
   not written. Open: `Device.resources`, `StartReceipt.reserved`, the TUI.
   - `ServiceTunnel` takes a `TunnelRequest` at index 1 (it replaces `TokenMessage` and
     `DescendantTunnel`) and a `Uri` at index 3.
-  - `Observe`, `Chat` and `GetChatThread` are not RPCs of the `Gateway`. They are in the
-    services `celaut.observe.Observe` (`Watch`) and `celaut.chat.Chat` (`Send`, `GetThread`),
-    with typed messages and no bee-rpc: `src/gateway/iterables/observe_iterable.py`,
-    `src/manager/chat.py`, `src/commands/chat.py`, `src/commands/observe.py` and
-    `tests/test_chat_conversations.py` (it reads `GATEWAY_RPCS["Chat"]`).
+  - Done (PR #702, stage 3 of round g): `Observe`, `Chat` and `GetChatThread` are not
+    RPCs of the `Gateway`. `src/gateway/extension_services.py` serves `celaut.chat.Chat`
+    (`Send`, `GetThread`) and `celaut.observe.Observe` (`Watch`) with typed messages, on
+    the same servers (`src/serve.py`), and `BeeClient.chat` and `get_chat_thread` call
+    them with `ChatStub`. A `ChatEntry` goes out in a `Signed` (`ChatAck.entry`,
+    `ChatThread.entries`), with `prev_hash` and `client_ref` as `Hash`, and
+    `ChatMessage.service` is the content hashes (the tags do not travel). The column
+    `signature` of `chat_messages` keeps the `Signed` bytes in hexadecimal.
+    Open questions:
+    - The celaut-chat layer has no descriptor. The node hashes an entry as blake2b-256 of
+      `celaut-chat-entry:` and the canonical encoding of the `ChatEntry` (with
+      `client_ref`), and the start of a conversation as blake2b-256 of
+      `celaut-chat-genesis:<client_ref hex>#<number>`. The layer must give these rules.
+    - A message that the node stored before this change has a signature of the old text
+      hash. The node gives it with no signature (a reader refuses it), and
+      `nodo chat_export` refuses the conversation. Must the node sign the old rows again?
   - The rules that the layer gives (keys of the formal of `celaut-gateway.descriptor`)
     differ from the code today:
     - `envs_digest`: the digest has the algorithm of the type of the `Hash`, and the text

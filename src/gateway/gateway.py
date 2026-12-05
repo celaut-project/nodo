@@ -597,47 +597,5 @@ class Gateway(celaut_pb2_grpc.Gateway):
             except OSError:
                 pass
 
-    def Observe(self, request_iterator, context, **kwargs):
-        yield from ObserveIterable(request_iterator, context)
-
-    def Chat(self, request_iterator, context, **kwargs):
-        message = BeeClient.parse_one(
-            request_iterator, indices=rpc_input("Chat"), timeout=simple_rpc_timeout_seconds(),
-        )
-        if message is None:
-            raise Exception("Chat needs a ChatMessage.")
-        try:
-            entry = receive_chat_message(message)
-        except ChatError as e:
-            # Refused, not raised: the sender learns *why* it was not stored --
-            # unknown client_id or conversation, empty or oversize body -- the same
-            # way it would by reading its own sent history, only immediately.
-            # An exception here is reserved for what ChatAck cannot explain: a
-            # malformed request, not a message this RPC understood and rejected.
-            log.LOGGER(f"Chat message from {context.peer()} refused: {e}")
-            yield from BeeClient.respond(
-                chat_pb2.ChatAck(stored=False, reason=str(e))
-            )
-            return
-        yield from BeeClient.respond(
-            chat_pb2.ChatAck(stored=True, entry=entry)
-        )
-
-    def GetChatThread(self, request_iterator, context, **kwargs):
-        """The messages of the caller, which is the client that it sends, in all its conversations.
-
-        Free, and gated like ``GetClientMetrics``: the client_id must exist and is
-        rate-limited. It returns only the thread of that client, never another one's.
-        """
-        request, client_id = parse_with_client(request_iterator, method="GetChatThread")
-        # A local instance passes ``require_caller`` without a client_id, and is not a
-        # client: it has no thread.
-        if require_caller(context, client_id) != client_id:
-            raise ClientRequired("GetChatThread reads the thread of a client.")
-        request = request or chat_pb2.ChatThreadRequest()
-        yield from BeeClient.respond(
-            message_iterator=get_client_thread(
-                client_id=client_id, after_sequence=request.after_sequence,
-            ),
-            indices=rpc_output("GetChatThread"),
-        )
+    # Observe, Chat and GetChatThread are not RPCs of the Gateway: they are the services
+    # celaut.observe.Observe and celaut.chat.Chat (src/gateway/extension_services.py).

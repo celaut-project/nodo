@@ -162,10 +162,20 @@ class ObserveIterable:
                 return False
         return False
 
-    def _events(self) -> Generator[observe_pb2.ObserveEvent, None, None]:
-        # The Observe service of the extension (celaut.observe.Observe) takes one
-        # ObserveRequest and gives a stream of ObserveEvent: one type on each side.
-        request = BeeClient.parse_one(self.request_iterator, indices=observe_pb2.ObserveRequest)
+    @classmethod
+    def events_of(cls, request: observe_pb2.ObserveRequest,
+                  context) -> Generator[observe_pb2.ObserveEvent, None, None]:
+        """The events for ``request``: ``Observe.Watch`` of the extension
+        (``celaut.observe.Observe``) takes one ObserveRequest and gives a stream of
+        ObserveEvent, with typed messages."""
+        it = cls(None, context)
+        yield from it._events(request)
+
+    def _events(self, request: Optional[observe_pb2.ObserveRequest] = None
+                ) -> Generator[observe_pb2.ObserveEvent, None, None]:
+        if request is None:
+            request = BeeClient.parse_one(self.request_iterator,
+                                          indices=observe_pb2.ObserveRequest)
 
         if request is None or not request.instance_id:
             raise Exception("Observe: missing instance_id in ObserveRequest.")

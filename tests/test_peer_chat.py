@@ -150,7 +150,8 @@ class ServiceCardTests(unittest.TestCase):
         message = chat_pb2.ChatMessage(
             client_id=self.client_id, body=f"{text}\n{line}" if text else line,
         )
-        message.service.CopyFrom(metadata)
+        # The message carries the content hashes of the service, and no tag.
+        message.service.extend(metadata.hashtag.hash)
         return message
 
     def _stored_metadata(self):
@@ -162,15 +163,16 @@ class ServiceCardTests(unittest.TestCase):
 
     def test_a_shared_service_is_stored_as_its_metadata_and_not_twice_as_text(self):
         metadata = self._metadata()
-        entry = chat.receive_chat_message(self._incoming("have a look", metadata))
+        entry = chat_signature.content(
+            chat.receive_chat_message(self._incoming("have a look", metadata)))
         self.assertEqual((entry.conversation_id, entry.sequence), (1, 1))
 
         history = self._history()
         self.assertEqual(history[0]["body"], "have a look")
-        self.assertEqual(
-            history[0]["service"], {"id": self.SERVICE_ID, "tags": ["hello-world"]}
-        )
-        self.assertEqual(self._stored_metadata(), metadata, "the Metadata is kept whole")
+        # ChatMessage.service holds the hashes only: the tags do not travel.
+        self.assertEqual(history[0]["service"], {"id": self.SERVICE_ID, "tags": []})
+        self.assertEqual(list(self._stored_metadata().hashtag.hash),
+                         list(metadata.hashtag.hash), "every hash is kept")
 
     def test_a_card_on_its_own_is_a_message(self):
         chat.receive_chat_message(self._incoming("", self._metadata(tags=())))
@@ -185,12 +187,12 @@ class ServiceCardTests(unittest.TestCase):
         metadata = self._metadata(hash_type=BLAKE2B_ID)
         metadata.hashtag.hash.pop(-1)  # leave only the BLAKE2B one
         message = chat_pb2.ChatMessage(client_id=self.client_id, body="look")
-        message.service.CopyFrom(metadata)
+        message.service.extend(metadata.hashtag.hash)
 
         chat.receive_chat_message(message)
 
         history = self._history()
-        self.assertEqual(history[0]["service"], {"id": None, "tags": ["hello-world"]})
+        self.assertEqual(history[0]["service"], {"id": None, "tags": []})
 
     def test_the_fallback_is_stripped_whichever_hash_the_sender_named_it_by(self):
         from src.utils.hashing import SHAKE_256_ID
@@ -198,7 +200,7 @@ class ServiceCardTests(unittest.TestCase):
         line = f"[service {'cd' * 32} (hello-world) -- get it with: nodo get {'cd' * 32}]"
         self.assertEqual(metadata.hashtag.hash[1].type, SHAKE_256_ID)
         message = chat_pb2.ChatMessage(client_id=self.client_id, body=f"look\n{line}")
-        message.service.CopyFrom(metadata)
+        message.service.extend(metadata.hashtag.hash)
 
         chat.receive_chat_message(message)
 
@@ -215,9 +217,9 @@ class ServiceCardTests(unittest.TestCase):
         self.assertIn("hello-world", line)
         self.assertIn(f"nodo get {self.SERVICE_ID}", line)
 
-    def test_malformed_metadata_refuses_the_whole_message(self):
-        no_hashes = self._metadata()
-        del no_hashes.hashtag.hash[:]
+    def test_malformed_hashes_refuse_the_whole_message(self):
+        # ChatMessage.service is the content hashes only (no tag, no format): a message
+        # with no hash has no service.
         empty_value = self._metadata()
         empty_value.hashtag.hash[0].value = b""
         too_many_hashes = self._metadata()
@@ -225,20 +227,9 @@ class ServiceCardTests(unittest.TestCase):
             too_many_hashes.hashtag.hash.add(type=b"t", value=b"v")
         long_hash = self._metadata()
         long_hash.hashtag.hash[0].value = b"x" * (chat.MAX_SERVICE_HASH_BYTES + 1)
-        oversize = self._metadata()
-        oversize.format.prose = "p" * chat.MAX_SERVICE_METADATA_BYTES
-        for metadata in (
-            no_hashes,
-            empty_value,
-            too_many_hashes,
-            long_hash,
-            oversize,
-            self._metadata(tags=["x"] * (chat.MAX_SERVICE_TAGS + 1)),
-            self._metadata(tags=["two\nlines"]),
-            self._metadata(tags=["y" * (chat.MAX_SERVICE_TAG_CHARS + 1)]),
-        ):
+        for metadata in (empty_value, too_many_hashes, long_hash):
             message = chat_pb2.ChatMessage(client_id=self.client_id, body="look")
-            message.service.CopyFrom(metadata)
+            message.service.extend(metadata.hashtag.hash)
             with self.assertRaises(chat.ChatError):
                 chat.receive_chat_message(message)
         self.assertEqual(self._history(), [])
@@ -252,14 +243,14 @@ class ServiceCardTests(unittest.TestCase):
 
         def reply(_channel, message):
             sent.append(message)
+            from src.identity import signed as signed_mod
+            ref = chat_signature.client_ref(remote_client)
             entry = chat_pb2.ChatEntry(
                 sequence=1, conversation_id=1, ts=1, body="look",
-                prev_hash=chat_signature.genesis_hash(chat_signature.client_ref(remote_client), 1))
-            digest = chat_signature.entry_hash(chat_signature.client_ref(remote_client), entry)
+                prev_hash=chat_signature.as_hash(chat_signature.genesis_hash(ref, 1)),
+                client_ref=chat_signature.as_hash(ref))
             with signer:
-                entry.signature = ni.sign_peer_payload(
-                    ni.chat_entry_payload(signer.peer_id, digest))
-            return chat_pb2.ChatAck(stored=True, entry=entry)
+                return chat_pb2.ChatAck(stored=True, entry=signed_mod.wrap(entry))
 
         with patch.object(chat, "local_service_metadata", return_value=metadata), \
              patch.object(chat.sc, "get_peer_client", return_value=remote_client), \
@@ -271,7 +262,7 @@ class ServiceCardTests(unittest.TestCase):
                 peer_id=signer.peer_id, topic="try", body="look", service="hello-world")
 
         self.assertEqual(ref, f"{remote_client}#1")
-        self.assertEqual(sent[0].service, metadata)
+        self.assertEqual(list(sent[0].service), list(metadata.hashtag.hash))
         self.assertEqual(sent[0].conversation_id, 0, "0 opens a conversation")
         self.assertEqual(sent[0].topic, "try")
         self.assertTrue(sent[0].body.startswith("look\n"), sent[0].body)
@@ -285,8 +276,8 @@ class ServiceCardTests(unittest.TestCase):
             os.makedirs(os.path.join(registry, self.SERVICE_ID))
             os.makedirs(os.path.join(registry, "ef" * 32))
             os.makedirs(metadata_dir)
+            # registry.Metadata is the local record of the ids and the tags only.
             meta = self._metadata(tags=("hello-world", "demo"))
-            meta.format.tags.append("linux/amd64")
             with open(os.path.join(metadata_dir, self.SERVICE_ID), "wb") as f:
                 f.write(meta.SerializeToString())
             # Held, but its Metadata names it by another id: not shareable.

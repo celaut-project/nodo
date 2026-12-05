@@ -1,9 +1,10 @@
 """The signature of a chat entry, and the conversation as evidence.
 
 A node signs each message that it stores, and chains the messages of a conversation. The
-tests pin: the text that is signed (in the order of the numbers of the fields, with a hash
-of the client_id and never the client_id), what a change of each field does, the chain, the
-node that signs what it stores, and the exported document that others check with no node.
+tests pin: the bytes that are hashed (the canonical encoding of the entry, with a hash of
+the client_id and never the client_id), what a change of each field does, the chain, the
+node that signs what it stores in a Signed, and the exported document that others check
+with no node.
 """
 import hashlib
 import json
@@ -35,30 +36,33 @@ def _blake(text):
     return hashlib.blake2b(text.encode("utf-8"), digest_size=32).hexdigest()
 
 
-def _hex(text):
-    return text.encode("utf-8").hex()
-
-
-def _sign(signer, client_id, entry):
-    digest = chat_signature.entry_hash(chat_signature.client_ref(client_id), entry)
+def _sign(signer, entry):
+    """``entry`` in a Signed of ``signer``."""
+    from src.identity import signed as signed_mod
     with signer:
-        entry.signature = node_identity.sign_peer_payload(
-            node_identity.chat_entry_payload(signer.peer_id, digest))
-    return entry
+        return signed_mod.wrap(entry)
+
+
+def _changed(signed, change):
+    """``signed`` with its entry changed by ``change`` and the first signature kept: an
+    entry that changed after the node signed it."""
+    body = celaut_pb2.Signed.Body.FromString(signed.body)
+    entry = chat_pb2.ChatEntry.FromString(body.content)
+    change(entry)
+    body.content = entry.SerializeToString()
+    return celaut_pb2.Signed(body=body.SerializeToString(), signature=signed.signature)
 
 
 def _service():
-    metadata = registry_pb2.Metadata()
-    metadata.hashtag.hash.add(type=b"\x01\x02", value=b"\xaa\xbb")
-    metadata.hashtag.tag.extend(["hello", "a/b"])
-    return metadata
+    return [celaut_pb2.Hash(type=b"\x01\x02", value=b"\xaa\xbb")]
 
 
-def _entry(client_id, previous=None, **fields):
+def _entry(client_id, **fields):
     ref = chat_signature.client_ref(client_id)
     entry = chat_pb2.ChatEntry(
         sequence=7, conversation_id=2, ts=1798329600, from_operator=True, body="the text",
-        prev_hash=chat_signature.genesis_hash(ref, 2), **fields)
+        prev_hash=chat_signature.as_hash(chat_signature.genesis_hash(ref, 2)),
+        client_ref=chat_signature.as_hash(ref), **fields)
     return entry
 
 
@@ -68,77 +72,58 @@ class EntryDigestTests(unittest.TestCase):
 
     def test_the_client_is_a_hash_and_never_the_client_id(self):
         ref = chat_signature.client_ref(self.client_id)
-        self.assertEqual(ref, _blake("celaut-chat-client:" + self.client_id))
-        self.assertNotIn(self.client_id, ref)
+        self.assertEqual(ref, _blake("celaut-chat-client:the-client-id"))
+        self.assertNotIn(self.client_id.encode(), _entry(self.client_id).SerializeToString())
 
     def test_the_start_of_a_conversation(self):
         ref = chat_signature.client_ref(self.client_id)
         self.assertEqual(chat_signature.genesis_hash(ref, 3), _blake(f"celaut-chat-genesis:{ref}#3"))
         self.assertNotEqual(chat_signature.genesis_hash(ref, 3), chat_signature.genesis_hash(ref, 4))
 
-    def test_the_text_is_in_the_order_of_the_numbers_of_the_fields(self):
+    def test_the_hash_is_of_the_canonical_encoding_with_its_prefix(self):
         entry = _entry(self.client_id)
-        entry.service.CopyFrom(_service())
+        entry.service.extend(_service())
         ref = chat_signature.client_ref(self.client_id)
-        expected = "celaut-chat-entry:" + "|".join((
-            ref,                                      # the client: not a field
-            "7",                                      # sequence = 1
-            "2",                                      # conversation_id = 2
-            "1798329600",                             # ts = 3
-            "1",                                      # from_operator = 4
-            _hex("the text"),                         # body = 5
-            f"0102~aabb~{_hex('hello')}/{_hex('a/b')}",  # service = 6
-            entry.prev_hash,                          # prev_hash = 7
-        ))
-        self.assertEqual(chat_signature.entry_hash(ref, entry), _blake(expected))
+        self.assertEqual(chat_signature.entry_hash(ref, entry), hashlib.blake2b(
+            b"celaut-chat-entry:" + entry.SerializeToString(), digest_size=32).hexdigest())
 
-    def test_an_empty_part_is_empty_and_keeps_its_place(self):
-        entry = _entry(self.client_id)
-        entry.from_operator = False
-        entry.body = ""
+    def test_an_entry_with_no_client_ref_is_hashed_with_the_client_of_the_conversation(self):
         ref = chat_signature.client_ref(self.client_id)
-        expected = "celaut-chat-entry:" + "|".join((
-            ref, "7", "2", "1798329600", "0", "", "", entry.prev_hash))
-        self.assertEqual(chat_signature.entry_hash(ref, entry), _blake(expected))
+        bare = _entry(self.client_id)
+        bare.ClearField("client_ref")
+        self.assertEqual(chat_signature.entry_hash(ref, bare),
+                         chat_signature.entry_hash(ref, _entry(self.client_id)))
 
-    def test_every_field_but_the_signature_moves_the_digest(self):
+    def test_every_field_moves_the_digest(self):
         ref = chat_signature.client_ref(self.client_id)
         base = chat_signature.entry_hash(ref, _entry(self.client_id))
         changes = {
             "sequence": lambda e: setattr(e, "sequence", 8),
             "conversation_id": lambda e: setattr(e, "conversation_id", 3),
             "ts": lambda e: setattr(e, "ts", e.ts + 1),
-            "from_operator": lambda e: setattr(e, "from_operator", not e.from_operator),
+            "from_operator": lambda e: setattr(e, "from_operator", False),
             "body": lambda e: setattr(e, "body", "another text"),
-            "service": lambda e: e.service.CopyFrom(_service()),
-            "prev_hash": lambda e: setattr(e, "prev_hash", "ee" * 32),
+            "service": lambda e: e.service.extend(_service()),
+            "prev_hash": lambda e: e.prev_hash.CopyFrom(chat_signature.as_hash("00" * 32)),
+            "client_ref": lambda e: e.client_ref.CopyFrom(
+                chat_signature.as_hash(chat_signature.client_ref("other"))),
         }
         fields = {f.name for f in chat_pb2.ChatEntry.DESCRIPTOR.fields}
-        self.assertEqual(fields - {"signature"}, set(changes))
+        self.assertEqual(fields, set(changes))
         for name, change in changes.items():
             with self.subTest(field=name):
                 entry = _entry(self.client_id)
                 change(entry)
                 self.assertNotEqual(chat_signature.entry_hash(ref, entry), base)
-        entry = _entry(self.client_id)
-        entry.signature = "another"
-        self.assertEqual(chat_signature.entry_hash(ref, entry), base)
-        self.assertNotEqual(chat_signature.entry_hash(chat_signature.client_ref("other"),
-                                                      _entry(self.client_id)), base)
 
-    def test_the_tags_and_the_hashes_of_a_service_are_signed_and_the_rest_is_not(self):
+    def test_each_hash_of_a_shared_service_is_signed(self):
         ref = chat_signature.client_ref(self.client_id)
-        plain, with_prose = _entry(self.client_id), _entry(self.client_id)
-        plain.service.CopyFrom(_service())
-        with_prose.service.CopyFrom(_service())
-        with_prose.service.format.prose = "not signed"
-        self.assertEqual(chat_signature.entry_hash(ref, plain),
-                         chat_signature.entry_hash(ref, with_prose))
-        other_tag = _entry(self.client_id)
-        other_tag.service.CopyFrom(_service())
-        other_tag.service.hashtag.tag[0] = "changed"
+        plain = _entry(self.client_id)
+        plain.service.extend(_service())
+        other = _entry(self.client_id)
+        other.service.add(type=b"\x01\x02", value=b"\xaa\xbc")
         self.assertNotEqual(chat_signature.entry_hash(ref, plain),
-                            chat_signature.entry_hash(ref, other_tag))
+                            chat_signature.entry_hash(ref, other))
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
@@ -154,10 +139,10 @@ class VerifyTests(unittest.TestCase):
         for n in range(1, count + 1):
             entry = chat_pb2.ChatEntry(
                 sequence=n, conversation_id=2, ts=100 + n, from_operator=bool(n % 2),
-                body=f"m{n}", prev_hash=previous_hash)
-            _sign(self.node, self.client_id, entry)
+                body=f"m{n}", prev_hash=chat_signature.as_hash(previous_hash),
+                client_ref=chat_signature.as_hash(self.ref))
+            entries.append(_sign(self.node, entry))
             previous_hash = chat_signature.entry_hash(self.ref, entry)
-            entries.append(entry)
         return entries
 
     def test_the_node_that_signed_verifies_and_nobody_else(self):
@@ -173,20 +158,19 @@ class VerifyTests(unittest.TestCase):
             "sequence": lambda e: setattr(e, "sequence", 9),
             "from_operator": lambda e: setattr(e, "from_operator", not e.from_operator),
             "conversation_id": lambda e: setattr(e, "conversation_id", 5),
-            "prev_hash": lambda e: setattr(e, "prev_hash", "00" * 32),
-            "service": lambda e: e.service.CopyFrom(_service()),
+            "prev_hash": lambda e: e.prev_hash.CopyFrom(chat_signature.as_hash("00" * 32)),
+            "service": lambda e: e.service.extend(_service()),
         }.items():
             with self.subTest(field=name):
-                copy = chat_pb2.ChatEntry.FromString(entry.SerializeToString())
-                change(copy)
-                self.assertFalse(chat_signature.verify_entry(copy, self.ref, self.node.peer_id))
+                self.assertFalse(chat_signature.verify_entry(
+                    _changed(entry, change), self.ref, self.node.peer_id))
         self.assertFalse(chat_signature.verify_entry(
             entry, chat_signature.client_ref("another client"), self.node.peer_id),
             "the signature is for one client")
 
     def test_an_entry_with_no_signature_is_not_valid(self):
         [entry] = self.chain(1)
-        entry.signature = ""
+        entry.signature = b""
         self.assertFalse(chat_signature.verify_entry(entry, self.ref, self.node.peer_id))
 
     def test_a_chain_from_the_start_is_valid(self):
@@ -207,9 +191,11 @@ class VerifyTests(unittest.TestCase):
 
     def test_an_added_message_breaks_the_chain(self):
         entries = self.chain(3)
-        extra = chat_pb2.ChatEntry(sequence=2, conversation_id=2, ts=1, body="added",
-                                     prev_hash=chat_signature.entry_hash(self.ref, entries[0]))
-        _sign(self.node, self.client_id, extra)
+        first = chat_signature.content(entries[0])
+        extra = _sign(self.node, chat_pb2.ChatEntry(
+            sequence=2, conversation_id=2, ts=1, body="added",
+            prev_hash=chat_signature.as_hash(chat_signature.entry_hash(self.ref, first)),
+            client_ref=chat_signature.as_hash(self.ref)))
         valid, _, _ = chat_signature.verify_chain(
             [entries[0], extra, entries[1], entries[2]], self.ref, self.node.peer_id)
         self.assertFalse(valid)
@@ -218,10 +204,11 @@ class VerifyTests(unittest.TestCase):
         entries = self.chain(3)
         self.assertFalse(chat_signature.verify_chain(
             [entries[1], entries[0]], self.ref, self.node.peer_id)[0])
-        other = chat_pb2.ChatEntry(
+        last = chat_signature.content(entries[2])
+        other = _sign(self.node, chat_pb2.ChatEntry(
             sequence=9, conversation_id=3, ts=1, body="x",
-            prev_hash=chat_signature.entry_hash(self.ref, entries[2]))
-        _sign(self.node, self.client_id, other)
+            prev_hash=chat_signature.as_hash(chat_signature.entry_hash(self.ref, last)),
+            client_ref=chat_signature.as_hash(self.ref)))
         valid, _, reason = chat_signature.verify_chain(
             entries + [other], self.ref, self.node.peer_id)
         self.assertFalse(valid)
@@ -229,7 +216,7 @@ class VerifyTests(unittest.TestCase):
 
     def test_one_bad_signature_in_a_chain_is_not_valid(self):
         entries = self.chain(3)
-        entries[1].body = "edited"
+        entries[1] = _changed(entries[1], lambda e: setattr(e, "body", "edited"))
         self.assertFalse(chat_signature.verify_chain(entries, self.ref, self.node.peer_id)[0])
 
 
@@ -260,37 +247,44 @@ class ServingNodeSignsTests(unittest.TestCase):
         os.unlink(self.db_path)
 
     def send(self, body, conversation_id=0, **fields):
-        return chat.receive_chat_message(chat_pb2.ChatMessage(
+        """The Signed entry that the node gives, and its ChatEntry."""
+        signed = chat.receive_chat_message(chat_pb2.ChatMessage(
             client_id=self.client_id, conversation_id=conversation_id, body=body, **fields))
+        return signed, chat_signature.content(signed)
 
     def test_the_receipt_is_signed_by_the_node_and_starts_the_chain(self):
-        entry = self.send("my instance is down")
+        signed, entry = self.send("my instance is down")
         self.assertEqual((entry.conversation_id, entry.sequence, entry.from_operator,
                           entry.body), (1, 1, False, "my instance is down"))
         self.assertGreater(entry.ts, 0)
-        self.assertEqual(entry.prev_hash, chat_signature.genesis_hash(self.ref, 1))
-        self.assertTrue(chat_signature.verify_entry(entry, self.ref, self.node.peer_id))
+        self.assertEqual(chat_signature.hex_of(entry.prev_hash),
+                         chat_signature.genesis_hash(self.ref, 1))
+        self.assertEqual(chat_signature.hex_of(entry.client_ref), self.ref)
+        self.assertTrue(chat_signature.verify_entry(signed, self.ref, self.node.peer_id))
 
     def test_the_answers_of_the_operator_are_signed_and_chained(self):
-        first = self.send("question")
+        _, first = self.send("question")
         chat.reply(f"{self.client_id}#1", "answer")
         thread = chat.get_client_thread(self.client_id)
         self.assertEqual(
             chat_signature.verify_chain(thread.entries, self.ref, self.node.peer_id),
             (True, True, ""))
-        self.assertTrue(thread.entries[1].from_operator)
-        self.assertEqual(thread.entries[1].prev_hash, chat_signature.entry_hash(self.ref, first))
+        answer = chat_signature.content(thread.entries[1])
+        self.assertTrue(answer.from_operator)
+        self.assertEqual(chat_signature.hex_of(answer.prev_hash),
+                         chat_signature.entry_hash(self.ref, first))
 
     def test_each_conversation_has_its_own_chain_and_the_sequence_is_shared(self):
-        a1 = self.send("a1")
-        b1 = self.send("b1")
-        a2 = self.send("a2", conversation_id=1)
-        self.assertEqual(b1.prev_hash, chat_signature.genesis_hash(self.ref, 2))
-        self.assertEqual(a2.prev_hash, chat_signature.entry_hash(self.ref, a1))
+        _, a1 = self.send("a1")
+        _, b1 = self.send("b1")
+        _, a2 = self.send("a2", conversation_id=1)
+        self.assertEqual(chat_signature.hex_of(b1.prev_hash), chat_signature.genesis_hash(self.ref, 2))
+        self.assertEqual(chat_signature.hex_of(a2.prev_hash), chat_signature.entry_hash(self.ref, a1))
         self.assertEqual([a1.sequence, b1.sequence, a2.sequence], [1, 2, 3])
         thread = chat.get_client_thread(self.client_id)
         for number in (1, 2):
-            entries = [e for e in thread.entries if e.conversation_id == number]
+            entries = [e for e in thread.entries
+                       if chat_signature.content(e).conversation_id == number]
             self.assertTrue(chat_signature.verify_chain(
                 entries, self.ref, self.node.peer_id)[0])
 
@@ -298,14 +292,14 @@ class ServingNodeSignsTests(unittest.TestCase):
         from src.utils.hashing import SHA3_256_ID
         metadata = registry_pb2.Metadata()
         metadata.hashtag.hash.add(type=SHA3_256_ID, value=bytes.fromhex("ab" * 32))
-        metadata.hashtag.tag.extend(["hello", "a/b"])
         message = chat_pb2.ChatMessage(client_id=self.client_id, body="look")
         message.body = f"look\n{chat.service_fallback_line(metadata)}"
-        message.service.CopyFrom(metadata)
-        entry = chat.receive_chat_message(message)
+        message.service.extend(metadata.hashtag.hash)
+        signed = chat.receive_chat_message(message)
+        entry = chat_signature.content(signed)
         self.assertEqual(entry.body, "look")
-        self.assertEqual(list(entry.service.hashtag.tag), ["hello", "a/b"])
-        self.assertTrue(chat_signature.verify_entry(entry, self.ref, self.node.peer_id))
+        self.assertEqual(list(entry.service), list(metadata.hashtag.hash))
+        self.assertTrue(chat_signature.verify_entry(signed, self.ref, self.node.peer_id))
         [row] = chat.get_client_thread(self.client_id).entries
         self.assertTrue(chat_signature.verify_entry(row, self.ref, self.node.peer_id))
 
@@ -320,9 +314,9 @@ class ServingNodeSignsTests(unittest.TestCase):
 
     def test_a_node_with_no_identity_key_stores_the_message_with_no_signature(self):
         with patch.object(node_identity, "get_identity_mnemonic", return_value=None):
-            entry = self.send("no key")
-        self.assertEqual(entry.signature, "")
-        self.assertFalse(chat_signature.verify_entry(entry, self.ref, self.node.peer_id))
+            signed, _ = self.send("no key")
+        self.assertEqual(signed.signature, b"")
+        self.assertFalse(chat_signature.verify_entry(signed, self.ref, self.node.peer_id))
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
@@ -377,7 +371,9 @@ class EvidenceDocumentTests(unittest.TestCase):
             "body": lambda d: d["entries"][0].__setitem__("body", "you charged me once"),
             "ts": lambda d: d["entries"][1].__setitem__("ts", 1),
             "direction": lambda d: d["entries"][0].__setitem__("from_operator", True),
-            "signature": lambda d: d["entries"][1].__setitem__("signature", "00" * 64),
+            "signature": lambda d: d["entries"][1].__setitem__(
+                "signed", d["entries"][1]["signed"][:-2]
+                + ("00" if d["entries"][1]["signed"][-2:] != "00" else "01")),
             "client": lambda d: d.__setitem__("client_ref", "ab" * 32),
             "node": lambda d: d.__setitem__("node", _Signer().peer_id),
             "removed": lambda d: d["entries"].pop(0) and None,
@@ -404,16 +400,17 @@ class EvidenceDocumentTests(unittest.TestCase):
         self.assertIn("does not follow", verdict["reason"])
 
     def test_a_shared_service_is_in_the_document_and_verifies(self):
+        metadata = registry_pb2.Metadata()
+        metadata.hashtag.hash.extend(_service())
         message = chat_pb2.ChatMessage(
             client_id=self.client_id, conversation_id=1,
-            body=f"look\n{chat.service_fallback_line(_service())}")
-        message.service.CopyFrom(_service())
+            body=f"look\n{chat.service_fallback_line(metadata)}")
+        message.service.extend(_service())
         chat.receive_chat_message(message)
         document = self.document()
-        self.assertEqual(document["entries"][-1]["service"],
-                         {"hashes": [["0102", "aabb"]], "tags": ["hello", "a/b"]})
+        self.assertEqual(document["entries"][-1]["service"], {"hashes": [["0102", "aabb"]]})
         self.assertTrue(chat.verify_document(document)["valid"])
-        document["entries"][-1]["service"]["tags"][0] = "other"
+        document["entries"][-1]["service"]["hashes"][0][1] = "aabc"
         self.assertFalse(chat.verify_document(document)["valid"])
 
     def test_a_document_that_is_not_well_formed_is_not_valid_and_never_raises(self):
@@ -426,8 +423,7 @@ class EvidenceDocumentTests(unittest.TestCase):
                           "conversation_id": 1,
                           "entries": [{"sequence": 1, "conversation_id": 1, "ts": 1,
                                        "from_operator": False, "body": "b", "prev_hash": "p",
-                                       "signature": "s", "service": {"hashes": [["zz", "1"]],
-                                                                     "tags": []}}]}):
+                                       "signed": "zz", "service": {"hashes": [["zz", "1"]]}}]}):
             with self.subTest(document=document):
                 self.assertFalse(chat.verify_document(document)["valid"])
 
