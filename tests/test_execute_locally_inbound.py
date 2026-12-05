@@ -29,6 +29,7 @@ try:
     from src.utils.tools.query_cache import QueryCache
     from src.utils.cost_functions import workload_admission as admission_mod
     from src.utils.cost_functions.architecture_resources import NOT_EXECUTING_REASON
+    from tests.reputation_system.test_offchain_reputation import _Signer
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
 
@@ -77,6 +78,10 @@ class QuoteWhileNotExecutingTests(unittest.TestCase):
         manager = _fresh_cache()
         manager.__enter__()
         self.addCleanup(manager.__exit__, None, None, None)
+        # The quote is signed with the identity key of the node: give the test its own,
+        # so that it does not use the key that another test left in the configuration.
+        signer = _Signer().__enter__()
+        self.addCleanup(signer.__exit__, None, None, None)
         self.executes = True
         # These tests are about the local price. With delegation on, a node that does
         # not execute asks its peers instead (#551): tests/test_delegated_quote.py.

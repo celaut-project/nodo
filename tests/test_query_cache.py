@@ -630,7 +630,18 @@ class LocalCapacityTests(unittest.TestCase):
         self._node = _node()
         self.cache = self._node.__enter__()
         self.addCleanup(self._node.__exit__, None, None, None)
+        import sqlite3
+        from src.database.migrate import create_tables
         from src.database.sql_connection import SQLConnection
+        # add_local_instance writes in a transaction, not with _execute: give the test
+        # its own database, with the tables, so that it does not use what another test left.
+        original = SQLConnection._connection
+        connection = sqlite3.connect(":memory:", check_same_thread=False)
+        connection.row_factory = sqlite3.Row
+        create_tables(connection.cursor())
+        connection.commit()
+        SQLConnection._connection = connection
+        self.addCleanup(lambda: (connection.close(), setattr(SQLConnection, "_connection", original)))
         self.db = SQLConnection.__new__(SQLConnection)
         self.db._execute = MagicMock()
         self.avail = canonical_key("GetResourceAvailability", "q")

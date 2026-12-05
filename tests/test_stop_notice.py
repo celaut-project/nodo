@@ -964,6 +964,17 @@ class WindowTests(StoppingTestCase):
 class CallerTableTests(unittest.TestCase):
     """Who writes a notice, and who stops at once (section 5 of #645)."""
 
+    def setUp(self):
+        # The gateway reads the database (``sc.father_of``): give each test its own,
+        # with the tables, so that it does not use what another test left.
+        original = SQLConnection._connection
+        connection = sqlite3.connect(":memory:", check_same_thread=False)
+        connection.row_factory = sqlite3.Row
+        create_tables(connection.cursor())
+        connection.commit()
+        SQLConnection._connection = connection
+        self.addCleanup(lambda: (connection.close(), setattr(SQLConnection, "_connection", original)))
+
     def test_the_callers_that_get_no_notice_call_the_plain_functions(self):
         """burnall and the callers of the tick (out_of_balance, process_lost) stop at once."""
         import inspect
