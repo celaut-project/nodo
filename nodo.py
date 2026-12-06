@@ -922,6 +922,11 @@ if __name__ == '__main__':
                 ok = peers_command(argv=sys.argv[2:])
                 _exit(0 if ok else 1)
 
+            case "offer":
+                from src.commands.offer import offer_command
+                ok = offer_command(argv=sys.argv[2:])
+                _exit(0 if ok else 1)
+
             case "protocol":
                 from src.commands.protocol import protocol_command
                 ok = protocol_command(argv=sys.argv[2:])

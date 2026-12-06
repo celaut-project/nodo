@@ -6,7 +6,7 @@ import shutil
 import threading
 import time
 from collections import OrderedDict
-from typing import Generator, List, Optional, Tuple
+from typing import Dict, Generator, List, Optional, Tuple
 
 import netifaces as ni
 
@@ -450,6 +450,16 @@ def _fill_conditions(peer: celaut_pb2.Peer) -> None:
 
 
 _ANNOUNCED_TERMS.append(("the schedule", _fill_conditions))
+
+
+# The function that writes each list of the announcement. ``nodo offer`` reads it to say where
+# the code writes an entry. A list with no function (rates, limits, devices, promises) is
+# one that this node does not write yet.
+ANNOUNCED_BY: Dict[str, object] = {
+    "payment_contracts": _local_payment_contracts,
+    "resources": _fill_resources,
+    "conditions": _fill_conditions,
+}
 
 
 def peer_gateway_instance(peer: celaut_pb2.Peer) -> celaut.Instance:

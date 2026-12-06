@@ -88,6 +88,7 @@ GROUPS: List[Group] = [
             ("peers [<peer>]", "list peers, or one with its payments (--json)"),
             ("refresh_peers [<peer>]", "re-fetch all peers and our balance there (--json)"),
             ("protocol [<peer>]", "ours, or compare a peer's (adds a client there)"),
+            ("offer", "what the node exposes and accepts, by descriptor (--json)"),
             ("peer_reputation <peer> <N>", "move our local score of a peer (+/-)"),
             ("resources", "what this node announces it can run (--json)"),
             ("connect <ip:port>", "introduce this node to a peer (--invite <f>)"),

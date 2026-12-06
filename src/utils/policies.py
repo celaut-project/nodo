@@ -26,7 +26,7 @@ from __future__ import annotations
 import os
 import re
 from dataclasses import dataclass
-from typing import Callable, Dict, FrozenSet, Iterable, List, Optional
+from typing import Callable, Dict, FrozenSet, Iterable, List, Optional, Tuple
 
 from protos import celaut_pb2 as celaut
 from src.identity.node_identity import (
@@ -226,6 +226,10 @@ class Setting:
     formal: bytes
     places: FrozenSet[str]
     parse: Callable[[bytes], object]
+    # The values that a word setting accepts, and the one that applies when a slot does
+    # not set it. ``nodo offer`` reports them; both stay empty for a setting that is not a word.
+    values: Tuple[str, ...] = ()
+    default: Optional[str] = None
 
 
 _SETTINGS: Dict[bytes, Setting] = {
@@ -235,10 +239,13 @@ _SETTINGS: Dict[bytes, Setting] = {
         Setting(READ_MODE, READ_MODE_FORMAL, frozenset({PLACE_ROOT}), parse_read_mode_value),
         Setting(ENTRY_METADATA, ENTRY_METADATA_FORMAL, frozenset({PLACE_ROOT}),
                 parse_entry_metadata_value),
-        Setting(ACCESS, ACCESS_FORMAL, frozenset({PLACE_API_SLOT}), _word_parser(ACCESS_SLOT_VALUES)),
+        Setting(ACCESS, ACCESS_FORMAL, frozenset({PLACE_API_SLOT}), _word_parser(ACCESS_SLOT_VALUES),
+                values=tuple(ACCESS_SLOT_VALUES), default=ACCESS_ANY),
         Setting(TUNNEL_AUTH, TUNNEL_AUTH_FORMAL, frozenset({PLACE_API_SLOT}),
-                _word_parser(TUNNEL_AUTH_VALUES)),
-        Setting(WAKE, WAKE_FORMAL, frozenset({PLACE_API_SLOT}), _word_parser(WAKE_VALUES)),
+                _word_parser(TUNNEL_AUTH_VALUES),
+                values=tuple(TUNNEL_AUTH_VALUES), default=TUNNEL_AUTH_TOKEN),
+        Setting(WAKE, WAKE_FORMAL, frozenset({PLACE_API_SLOT}), _word_parser(WAKE_VALUES),
+                values=tuple(WAKE_VALUES), default=WAKE_NEVER),
         Setting(RECEIPTS, RECEIPTS_FORMAL, frozenset({PLACE_TUNNEL_REQUEST}), parse_empty_value),
         # One formal at three places: policies/{tunnel_request,recursion_guard,
         # balance_statement_request}/remaining-hops have the same bytes.
