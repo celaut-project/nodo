@@ -1,0 +1,197 @@
+{
+ "schema": 1,
+ "service_id": "c04e8a1111111111111111111111111111111111111111111111111111111111ff",
+ "format": "current",
+ "message": {
+  "container": {
+   "architecture": {
+    "tags": [
+     "linux/amd64",
+     "amd64",
+     "x86_64"
+    ]
+   },
+   "filesystem": {
+    "size_bytes": 22800,
+    "sha256": "10e7ec737a48ab94adf65066d726f279f4be6c35c81d2a869ae433ab720df9a1"
+   }
+  },
+  "api": {
+   "slot": [
+    {
+     "port": 8332,
+     "policies": [
+      {
+       "descriptor": {
+        "tags": [
+         "wake"
+        ],
+        "prose": "A setting of a slot of the API: does a tunnel connection wake a hibernated instance?\nThe value is never or on_tunnel. The default is never.",
+        "formal": "class=setting\ndefault=never\nname=wake\nvalues=never,on_tunnel\nnote=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:abababababababababababababababababababababababababababababababab"
+       },
+       "value": "never"
+      }
+     ]
+    }
+   ]
+  },
+  "bibliography": [
+   {
+    "tags": [
+     "linux-amd64",
+     "linux/amd64",
+     "amd64",
+     "x86_64"
+    ],
+    "prose": "A Linux virtual machine on x86-64, 64-bit. The software of the service runs as Linux\nprocesses in a guest with its own kernel. It does not share the kernel of the host.\n\nThe node guarantees only the instructions of the baseline level of x86-64\n(x86-64-v1). Software that needs a higher level (for example AVX2 of x86-64-v3) can\nfail. Another level is another architecture, with another formal. The node can run the\nguest natively or with an emulator: the benchmarks of the node show the difference.\n\nThe setting guest-kernel of Container.Init selects the kernel (0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:936ffec075e64e62d2011f4f3edf0557c4518ea395807d9d8fbb5b0669c5da7c).\nWith no such setting, the node selects the kernel.\n\nThe kernel uses pages of 4096 bytes, and the software can depend on it. Another page\nsize is another architecture.\n\nWho is bound: the node that runs the service. An architecture has no value.",
+    "formal": "abi=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6249af48c7a0c6d4bb6effc13c9ec2c94b151b63c38082ff91a1b55540f9fdb9\nclass=architecture\nisa=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1ec69000e4151e60aac88ecc028cb7be46e64cb5e0c1ce6dec1e82c864323d3e\nkernel=the node starts a virtual machine (the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1c54eb5df791b5a650f02bf768f19afb1362db5421b2cc6f68baa7c7a29a0a33) for each instance, and boots in it a kernel image of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:45abedc7fae80cd973338844892ffd3e8d7a6ebf90817b8f5dabcc119e2d7ab3; the processes of the instance do not share the kernel of the host\nkernel.setting=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:936ffec075e64e62d2011f4f3edf0557c4518ea395807d9d8fbb5b0669c5da7c\nname=linux-amd64\npage=4096 bytes: the kernel uses pages (definition 3.248 (Page) of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5dd925be58ed836308859cb1796d9006a7ff6b32eaa1281fd0f28c4604773ed9 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:db84e22d9099166de3be7bb1aa264279c5deccd087f9142159c009a534881b43)) of 4096 bytes, and the software can depend on it\nprocess=a process is as definition 3.279 (Process) of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5dd925be58ed836308859cb1796d9006a7ff6b32eaa1281fd0f28c4604773ed9 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:db84e22d9099166de3be7bb1aa264279c5deccd087f9142159c009a534881b43) gives; 64-bit: the addresses and the general registers of a process have 64 bits; little-endian: in a number of more than one byte, the byte at the lowest address holds the 8 bits of lowest value"
+   }
+  ]
+ },
+ "descriptors": [
+  {
+   "path": "container.architecture",
+   "kind": "Descriptor",
+   "id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8",
+   "node": {
+    "state": "unknown",
+    "reason": "the formal is empty"
+   }
+  },
+  {
+   "path": "api.slot[0].policies[0]",
+   "kind": "Policy",
+   "id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2d5ca404ebebed59ef63492026b6f730393de1930b8f14a1e371823e421bf1a0",
+   "node": {
+    "state": "unknown",
+    "reason": "no file of the contract has this id"
+   }
+  }
+ ],
+ "bibliography": {
+  "size_bytes": 2867,
+  "entries": [
+   {
+    "index": 0,
+    "id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:cae0edd7f6065911670f88c7f105338312a439b1a33cec64e884aa4395814bc6",
+    "size_bytes": 2867,
+    "named_by": []
+   }
+  ],
+  "missing": [
+   {
+    "id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1c54eb5df791b5a650f02bf768f19afb1362db5421b2cc6f68baa7c7a29a0a33",
+    "named_by": [
+     "bibliography[0]"
+    ],
+    "file": "concepts/virtual-machine.descriptor"
+   },
+   {
+    "id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1ec69000e4151e60aac88ecc028cb7be46e64cb5e0c1ce6dec1e82c864323d3e",
+    "named_by": [
+     "bibliography[0]"
+    ],
+    "file": "concepts/x86-64-v1.descriptor"
+   },
+   {
+    "id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:45abedc7fae80cd973338844892ffd3e8d7a6ebf90817b8f5dabcc119e2d7ab3",
+    "named_by": [
+     "bibliography[0]"
+    ],
+    "file": "concepts/linux-kernel-image-x86-64.descriptor"
+   },
+   {
+    "id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5dd925be58ed836308859cb1796d9006a7ff6b32eaa1281fd0f28c4604773ed9",
+    "named_by": [
+     "bibliography[0]"
+    ],
+    "file": "documents/posix-2024-base-definitions-chapter-3.descriptor"
+   },
+   {
+    "id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6249af48c7a0c6d4bb6effc13c9ec2c94b151b63c38082ff91a1b55540f9fdb9",
+    "named_by": [
+     "bibliography[0]"
+    ],
+    "file": "concepts/linux-syscalls-x86-64.descriptor"
+   },
+   {
+    "id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:936ffec075e64e62d2011f4f3edf0557c4518ea395807d9d8fbb5b0669c5da7c",
+    "named_by": [
+     "bibliography[0]"
+    ],
+    "file": "policies/container_init/guest-kernel.descriptor"
+   },
+   {
+    "id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:abababababababababababababababababababababababababababababababab",
+    "named_by": [
+     "api.slot[0].policies[0]"
+    ],
+    "file": null
+   },
+   {
+    "id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:db84e22d9099166de3be7bb1aa264279c5deccd087f9142159c009a534881b43",
+    "named_by": [
+     "bibliography[0]"
+    ],
+    "file": "documents/html-5.2.descriptor"
+   }
+  ],
+  "self_contained": false
+ },
+ "verdict": {
+  "runs": false,
+  "reasons": [
+   {
+    "path": "api.slot[0].policies[0]",
+    "descriptor_id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2d5ca404ebebed59ef63492026b6f730393de1930b8f14a1e371823e421bf1a0",
+    "message": "policy 'wake' on slot 8332: this node does not know this setting"
+   }
+  ],
+  "checks": [
+   {
+    "check": "architecture",
+    "path": "container.architecture",
+    "ok": true,
+    "message": "linux/amd64 is run by this node",
+    "code": "src/utils/cost_functions/architecture_resources.py:request_misfit"
+   },
+   {
+    "check": "resources",
+    "path": "container.resources",
+    "ok": true,
+    "message": "within what this node announces",
+    "code": "src/utils/cost_functions/architecture_resources.py:request_misfit"
+   },
+   {
+    "check": "init",
+    "path": "container.init.policies",
+    "ok": true,
+    "message": "0 of 0 settings known, values valid",
+    "code": "src/utils/policies.py:check_list"
+   },
+   {
+    "check": "slot",
+    "path": "api.slot[0].policies[0]",
+    "ok": false,
+    "message": "policy 'wake' on slot 8332: this node does not know this setting",
+    "code": "src/utils/policies.py:check_list",
+    "descriptor_id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2d5ca404ebebed59ef63492026b6f730393de1930b8f14a1e371823e421bf1a0"
+   },
+   {
+    "check": "filesystem",
+    "path": "container.filesystem",
+    "ok": null,
+    "message": "the tree is not stored here: Error parsing message with type 'celaut.Service.Container.Filesystem'"
+   },
+   {
+    "check": "network",
+    "path": "network",
+    "ok": true,
+    "message": "allowed by this node",
+    "code": "src/utils/network_policy.py:check"
+   }
+  ]
+ },
+ "errors": [],
+ "read_at": 1764579240
+}

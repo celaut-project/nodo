@@ -1,0 +1,72 @@
+{
+ "schema": 1,
+ "service_id": "5a5a5abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb01",
+ "format": "old",
+ "message": {
+  "container": {
+   "architecture": {
+    "tags": [
+     "linux/amd64",
+     "amd64",
+     "x86_64"
+    ]
+   },
+   "filesystem": {
+    "size_bytes": 22800,
+    "sha256": "10e7ec737a48ab94adf65066d726f279f4be6c35c81d2a869ae433ab720df9a1"
+   }
+  },
+  "api": {
+   "slot": [
+    {
+     "port": 8332,
+     "policies": [
+      {
+       "descriptor": {
+        "tags": [
+         "wake"
+        ]
+       },
+       "value": "on"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "descriptors": [
+  {
+   "path": "container.architecture",
+   "kind": "Descriptor",
+   "id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8",
+   "node": {
+    "state": "unknown",
+    "reason": "the formal is empty"
+   }
+  },
+  {
+   "path": "api.slot[0].policies[0]",
+   "kind": "Policy",
+   "id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8",
+   "node": {
+    "state": "unknown",
+    "reason": "the formal is empty"
+   }
+  }
+ ],
+ "bibliography": {
+  "size_bytes": 0,
+  "entries": [],
+  "missing": [],
+  "self_contained": true
+ },
+ "verdict": null,
+ "errors": [],
+ "old_format": {
+  "reason": "a policy has no formal",
+  "paths": [
+   "api.slot[0].policies[0]"
+  ]
+ },
+ "read_at": 1764579240
+}

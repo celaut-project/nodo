@@ -72,6 +72,7 @@ pub fn page_actions(page: Page) -> Vec<MenuItem> {
         Page::Services => vec![
             MenuItem::new("Execute", 'e'),
             MenuItem::new("Details", 'i'),
+            MenuItem::new("Message…", 'm'),
             MenuItem::new("Get by hash…", 'g'),
             MenuItem::new("Pack a project…", 'p'),
             MenuItem::new("Delete", 'd'),
@@ -127,17 +128,37 @@ pub fn page_actions(page: Page) -> Vec<MenuItem> {
     }
 }
 
+/// What a node of the message view offers (issue #701). Every key here is one that
+/// `message_view::controls` documents.
+pub fn message_actions() -> Vec<MenuItem> {
+    vec![
+        MenuItem { label: "Open / close", key: KeyCode::Enter },
+        MenuItem::new("Search the message…", '/'),
+        MenuItem::new("Next match", 'n'),
+        MenuItem::new("Copy the id", 'c'),
+        MenuItem::new("Bibliography", 'b'),
+        MenuItem::new("Verdict", 'v'),
+        MenuItem { label: "Next pane", key: KeyCode::Tab },
+        MenuItem { label: "Back to the list", key: KeyCode::Esc },
+    ]
+}
+
 impl App {
     /// Right-click: select what is under the pointer, the way a left click would,
     /// then list what can be done to it. Nothing under the pointer, no menu --
     /// there is nothing for its actions to act on.
     pub fn open_context_menu(&mut self, column: u16, row: u16) {
-        let items = page_actions(self.page());
+        let in_message = self.service_message_open();
+        let items = if in_message { message_actions() } else { page_actions(self.page()) };
         if items.is_empty() {
             return;
         }
         let position = Position::new(column, row);
-        if self.page() == Page::Config {
+        if in_message {
+            if !self.point_message_at(position) {
+                return;
+            }
+        } else if self.page() == Page::Config {
             // Selected, never toggled: a left click on the selected section collapses
             // it, and opening a menu must not change what the menu is about.
             let Some(identifier) = self.config_tree_state.rendered_at(position).map(<[_]>::to_vec)
@@ -278,6 +299,22 @@ mod tests {
                     item.key_hint(),
                 );
             }
+        }
+    }
+
+    /// The menu of the message view is held to the footer of the view as well.
+    #[test]
+    fn every_key_of_the_message_menu_is_one_the_view_documents() {
+        let mut state = crate::message_view::MessageState::default();
+        let wide = crate::message_view::controls(&state);
+        state.tab = crate::message_view::Tab::Bibliography;
+        for item in message_actions() {
+            assert!(
+                wide.contains(&format!("{} ", item.key_hint())) || wide.contains(&format!("{}/", item.key_hint())),
+                "the message menu offers {:?} ({}), which the footer does not document: {wide}",
+                item.label,
+                item.key_hint(),
+            );
         }
     }
 

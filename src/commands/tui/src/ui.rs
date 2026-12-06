@@ -160,6 +160,9 @@ pub fn render(app: &mut App, frame: &mut Frame) {
         Page::Tunnels => crate::tunnels::draw(frame, app, layout[2]),
         Page::Dead => crate::dead::draw(frame, app, layout[2]),
         Page::Packs => crate::packs::draw(frame, app, layout[2]),
+        Page::Services if app.service_message.open => {
+            crate::message_view::draw(frame, app, layout[2])
+        }
         Page::Services => draw_services(frame, app, layout[2]),
         Page::Peers => crate::peers::draw(frame, app, layout[2]),
         Page::Clients => crate::clients::draw(frame, app, layout[2]),
@@ -5468,7 +5471,7 @@ pub(crate) fn page_controls(page: Page) -> &'static str {
             "\u{2191}/\u{2193} select  \u{2022}  n new pack  \u{2022}  i log  \u{2022}  c cancel  \u{2022}  q quit"
         }
         Page::Services => {
-            "\u{2191}/\u{2193} select  \u{2022}  e execute  \u{2022}  i details  \u{2022}  p pack  \u{2022}  g get by hash  \u{2022}  d delete  \u{2022}  q quit"
+            "\u{2191}/\u{2193} select  \u{2022}  e execute  \u{2022}  i details  \u{2022}  m message  \u{2022}  p pack  \u{2022}  g get by hash  \u{2022}  d delete  \u{2022}  q quit"
         }
         Page::Peers => {
             "\u{2191}/\u{2193} select  \u{2022}  +/- reputation  \u{2022}  c connect  \u{2022}  i invite QR  \u{2022}  a choose  \u{2022}  r/\u{27f3} refresh all  \u{2022}  d forget  \u{2022}  q quit"
@@ -5528,11 +5531,19 @@ fn draw_footer(frame: &mut Frame, app: &App, area: Rect) {
         frame.render_widget(Paragraph::new(lines).alignment(Alignment::Center), area);
         return;
     }
-    let controls = page_controls(app.page());
+    let message_controls;
+    let controls = if app.service_message_open() {
+        message_controls = crate::message_view::controls(&app.service_message);
+        message_controls.as_str()
+    } else {
+        page_controls(app.page())
+    };
     // How to get anywhere, said once. SCHEDULE is the exception that has to be named
     // where it applies: a footer advertising `[/] group` on the one page where those
     // keys do something else would be advertising the wrong thing.
-    let navigation = if app.page() == Page::Schedule {
+    let navigation = if app.service_message_open() {
+        "click a tab or a row  \u{2022}  right-click for a menu"
+    } else if app.page() == Page::Schedule {
         "1-8 group  \u{2022}  tab/shift+tab page in group  \u{2022}  click either row"
     } else if app.page() == Page::Offer {
         // 1-3 are the tabs of the page, and Tab moves between its panes.

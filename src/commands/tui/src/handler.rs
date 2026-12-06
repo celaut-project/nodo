@@ -22,6 +22,14 @@ pub async fn handle_mouse_events(mouse: MouseEvent, app: &mut App) -> AppResult<
         InputMode::AcceptKya => {}
         // The OFFER search popup owns the mouse while it is open.
         InputMode::Normal if app.offer_search_open() => app.offer_popup_mouse(mouse),
+        // The message view of SERVICES covers the page: the wheel and the click act on it.
+        InputMode::Normal if app.service_message_open() => match mouse.kind {
+            MouseEventKind::ScrollUp => app.scroll_message_at(mouse.column, mouse.row, -1),
+            MouseEventKind::ScrollDown => app.scroll_message_at(mouse.column, mouse.row, 1),
+            MouseEventKind::Down(MouseButton::Left) => app.click_message(mouse.column, mouse.row),
+            MouseEventKind::Down(MouseButton::Right) => app.open_context_menu(mouse.column, mouse.row),
+            _ => {}
+        },
         InputMode::Normal => match mouse.kind {
             // DOCS has two panes, so the wheel acts on the one under the pointer
             // rather than on whichever has the keyboard.
@@ -446,6 +454,11 @@ pub async fn handle_key_events(key: KeyEvent, app: &mut App) -> AppResult<()> {
         return Ok(());
     }
 
+    // The message view of SERVICES takes its keys while it is open. `q` and Ctrl+C still quit.
+    if app.service_message_open() && app.message_key(key) {
+        return Ok(());
+    }
+
     match (key.modifiers, key.code) {
         // Esc gives up an unapplied schedule before it gives up the interface: quitting
         // with an edit on screen would throw it away silently, and a second Esc still
@@ -729,6 +742,9 @@ pub async fn handle_key_events(key: KeyEvent, app: &mut App) -> AppResult<()> {
         }
         (KeyModifiers::NONE, KeyCode::Char('i')) if app.page() == Page::Services => {
             app.open_service_details()
+        }
+        (KeyModifiers::NONE, KeyCode::Char('m')) if app.page() == Page::Services => {
+            app.open_service_message()
         }
         (KeyModifiers::NONE, KeyCode::Char('d')) if app.page() == Page::Services => {
             app.open_delete_service_confirm()

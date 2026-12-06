@@ -3543,6 +3543,8 @@ pub struct App {
     pub docs: crate::docs::DocsState,
     /// The OFFER page: the model that the background task returned, and the view.
     pub offer: crate::offer::OfferState,
+    /// The message view of the SERVICES page (`m`): see `message_view.rs`.
+    pub service_message: crate::message_view::MessageState,
     /// Contents of the read-only Details overlay, when open.
     pub details: Option<DetailsView>,
     /// The sections of the Details overlay, when it has any (`nodo inspect --json`):
@@ -3728,6 +3730,7 @@ impl Default for App {
             context_menu: None,
             docs: crate::docs::DocsState::default(),
             offer: crate::offer::OfferState::default(),
+            service_message: crate::message_view::MessageState::default(),
             details: None,
             details_tabs: Vec::new(),
             details_tab: 0,
@@ -6736,6 +6739,7 @@ impl App {
         // OFFER: take the result of the background task, and start it on first use.
         self.poll_offer_task().await;
         self.sync_offer();
+        self.poll_message_task().await;
         if self.payment_task.as_ref().map(|task| task.is_finished()).unwrap_or(false) {
             match self.payment_task.take().unwrap().await {
                 Ok(Ok(report)) => { self.payment_report = report; self.payment_error.clear(); }
