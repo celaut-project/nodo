@@ -111,6 +111,9 @@ pub fn page_actions(page: Page) -> Vec<MenuItem> {
         ],
         Page::Offer => vec![
             MenuItem { label: "Open / close", key: KeyCode::Enter },
+            MenuItem::new("Search the contract…", '/'),
+            MenuItem::new("Go to an id…", 'g'),
+            MenuItem::new("Next match", 'n'),
             MenuItem::new("Copy the id", 'c'),
             MenuItem::new("Show the bibliography", 'b'),
             MenuItem::new("Only unused", 'o'),

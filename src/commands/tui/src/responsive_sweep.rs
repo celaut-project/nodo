@@ -545,6 +545,10 @@ fn hit_areas_are_on_the_page(app: &App, buffer: &Buffer) -> Result<(), String> {
     if app.page() == Page::Offer {
         areas.push(("offer tree", app.offer.tree_area));
         areas.push(("offer detail", app.offer.detail_area));
+        if let Some(popup) = &app.offer.search.popup {
+            areas.push(("offer search", popup.area));
+            areas.push(("offer search rows", popup.rows_area));
+        }
     }
     for (name, rect) in areas {
         if rect.is_empty() {
@@ -634,6 +638,39 @@ fn the_contract_tab_draws_at_every_size() {
             hit_areas_are_on_the_page(app, buffer)
         });
         assert!(failures.is_empty(), "{} failures:\n{}", failures.len(), failures.join("\n\n"));
+    }
+}
+
+/// The search popup of OFFER, in both modes, with matches and with none, at every size.
+/// The keys drive it, as an operator does.
+#[test]
+fn the_offer_search_popup_draws_at_every_size() {
+    use crate::offer::SearchMode;
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    for (mode, query) in [
+        (SearchMode::Search, "stop"),
+        (SearchMode::Search, ""),
+        (SearchMode::Search, "zzzzqqqq"),
+        (SearchMode::GoTo, "0e5751c0"),
+    ] {
+        for tab in [crate::offer::Tab::Announcement, crate::offer::Tab::Accepted, crate::offer::Tab::Contract] {
+            let build = move || {
+                let mut app = on_page(Page::Offer);
+                app.offer.tab = tab;
+                app.offer.select_first_row();
+                app.offer_open_search(mode);
+                for character in query.chars() {
+                    app.offer_popup_key(KeyEvent::new(KeyCode::Char(character), KeyModifiers::NONE));
+                }
+                app.offer_popup_key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+                app
+            };
+            let failures = sweep(&format!("OFFER search {mode:?} {query:?}"), &build, &|app, buffer| {
+                chrome_is_intact(app, buffer)?;
+                hit_areas_are_on_the_page(app, buffer)
+            });
+            assert!(failures.is_empty(), "{} failures:\n{}", failures.len(), failures.join("\n\n"));
+        }
     }
 }
 

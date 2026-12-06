@@ -18,6 +18,16 @@ fn main() {
 
     fs::create_dir_all("src/protos").expect("Failed to create protos directory");
 
+    // The OFFER page (issue #700) compares this hash with the `celaut.proto` that it finds
+    // at run time. A prebuilt binary can run beside a contract of another version. The
+    // page then warns, because the messages and comments it shows come from this build.
+    {
+        use sha2::{Digest, Sha256};
+        let proto = fs::read(format!("{PROTO_DIR}/celaut.proto")).expect("celaut.proto");
+        let hash: String = Sha256::digest(&proto).iter().map(|b| format!("{b:02x}")).collect();
+        println!("cargo:rustc-env=NODO_PROTO_SHA256={hash}");
+    }
+
     // prost-build shells out to `protoc`. nodo hosts (and the WSL rootfs) don't
     // ship a system protoc, so `nodo tui` failed to build. Point prost-build at a
     // vendored protoc binary so the TUI builds with no external protobuf install.

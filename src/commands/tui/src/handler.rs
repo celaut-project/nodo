@@ -20,6 +20,8 @@ pub async fn handle_mouse_events(mouse: MouseEvent, app: &mut App) -> AppResult<
         // would be indistinguishable from one aimed at whatever it is covering
         // (issue #395).
         InputMode::AcceptKya => {}
+        // The OFFER search popup owns the mouse while it is open.
+        InputMode::Normal if app.offer_search_open() => app.offer_popup_mouse(mouse),
         InputMode::Normal => match mouse.kind {
             // DOCS has two panes, so the wheel acts on the one under the pointer
             // rather than on whichever has the keyboard.
@@ -437,6 +439,13 @@ pub async fn handle_key_events(key: KeyEvent, app: &mut App) -> AppResult<()> {
         }
     }
 
+    // The OFFER search popup takes every key while it is open.
+    if app.offer_search_open() {
+        app.offer_popup_key(key);
+        app.sync_offer();
+        return Ok(());
+    }
+
     match (key.modifiers, key.code) {
         // Esc gives up an unapplied schedule before it gives up the interface: quitting
         // with an edit on screen would throw it away silently, and a second Esc still
@@ -453,6 +462,12 @@ pub async fn handle_key_events(key: KeyEvent, app: &mut App) -> AppResult<()> {
             if app.page() == Page::Docs && app.docs_escape_pending() =>
         {
             app.docs_escape()
+        }
+        // OFFER likewise: Esc drops the last search before it quits.
+        (KeyModifiers::NONE, KeyCode::Esc)
+            if app.page() == Page::Offer && app.offer_escape_pending() =>
+        {
+            app.offer_escape()
         }
         // LEDGER likewise: Esc goes back from an open account to the list first.
         (KeyModifiers::NONE, KeyCode::Esc)
@@ -777,6 +792,16 @@ pub async fn handle_key_events(key: KeyEvent, app: &mut App) -> AppResult<()> {
         (KeyModifiers::NONE, KeyCode::Char('o')) if app.page() == Page::Offer => {
             app.offer_toggle_unused()
         }
+        (KeyModifiers::NONE, KeyCode::Char('/')) if app.page() == Page::Offer => {
+            app.offer_open_search(crate::offer::SearchMode::Search)
+        }
+        (KeyModifiers::NONE, KeyCode::Char('g')) if app.page() == Page::Offer => {
+            app.offer_open_search(crate::offer::SearchMode::GoTo)
+        }
+        (KeyModifiers::NONE, KeyCode::Char('n')) if app.page() == Page::Offer => {
+            app.offer_step_match(1)
+        }
+        (_, KeyCode::Char('N')) if app.page() == Page::Offer => app.offer_step_match(-1),
         (_, KeyCode::Char(key @ ('u' | 'i' | 'l' | 'L' | 'd' | 'm'))) if app.page() == Page::Offer => {
             app.offer_contract_key(key)
         }

@@ -431,6 +431,38 @@ impl Descriptors {
 /// The `FileDescriptorSet` of `celaut.proto` with its source info (see `build.rs`).
 static CELAUT_DOC: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/celaut_doc.binpb"));
 
+/// The sha256 of the `celaut.proto` that this binary compiled (`build.rs`).
+const COMPILED_PROTO_SHA256: &str = env!("NODO_PROTO_SHA256");
+
+/// A warning if the `celaut.proto` in `contract_dir` is not the proto that this binary
+/// compiled. The messages and the comments of the page come from the compiled proto, so
+/// a different file on disk means that the page and the folder disagree. It reads a
+/// file, so a frame must not call it.
+pub fn proto_warning(contract_dir: &Path) -> Option<String> {
+    proto_warning_against(contract_dir, COMPILED_PROTO_SHA256)
+}
+
+fn proto_warning_against(contract_dir: &Path, compiled: &str) -> Option<String> {
+    let path = contract_dir.join("celaut.proto");
+    match std::fs::read(&path) {
+        Err(error) => Some(format!(
+            "{} cannot be read ({error}). The page shows the proto that this binary compiled.",
+            path.display()
+        )),
+        Ok(bytes) => {
+            let found = sha256(&bytes);
+            (found != compiled).then(|| {
+                format!(
+                    "{} is not the proto that this binary compiled (sha256 {}… and {}…). The messages and comments on this page come from the binary.",
+                    path.display(),
+                    &found[..12],
+                    &compiled[..12.min(compiled.len())]
+                )
+            })
+        }
+    }
+}
+
 /// A field of a message, with its comment.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProtoField {
@@ -925,6 +957,8 @@ pub struct ContractModel {
     pub items: Vec<Item>,
     /// Why a part is missing: the command failed, a folder was not found. Each is one line.
     pub problems: Vec<String>,
+    /// Set if `contract/celaut.proto` is not the proto that the binary compiled.
+    pub proto_warning: Option<String>,
 }
 
 impl ContractModel {
@@ -966,6 +1000,7 @@ impl ContractModel {
             proto,
             items,
             problems,
+            proto_warning: contract_dir.and_then(proto_warning),
         }
     }
 
@@ -1139,6 +1174,27 @@ mod tests {
     }
 
     const SAMPLE: &str = include_str!("fixtures/offer_sample.json");
+
+    #[test]
+    fn the_proto_of_the_repository_is_the_one_that_the_binary_compiled() {
+        assert_eq!(proto_warning(&repo_root().join("contract")), None);
+    }
+
+    #[test]
+    fn a_different_proto_on_disk_gives_a_warning() {
+        let dir = std::env::temp_dir().join(format!("nodo-proto-warning-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let proto = std::fs::read(repo_root().join("contract/celaut.proto")).unwrap();
+        std::fs::write(dir.join("celaut.proto"), [proto.as_slice(), b"\n// changed\n"].concat()).unwrap();
+        let warning = proto_warning(&dir).expect("a changed proto warns");
+        assert!(warning.contains("not the proto that this binary compiled"), "{warning}");
+        // A missing file warns too, and does not panic.
+        std::fs::remove_file(dir.join("celaut.proto")).unwrap();
+        assert!(proto_warning(&dir).expect("a missing proto warns").contains("cannot be read"));
+        // The hash is the sha256 of the bytes.
+        assert_eq!(proto_warning_against(&repo_root().join("contract"), &sha256(&proto)), None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn the_empty_digest_is_the_type_of_the_hash() {

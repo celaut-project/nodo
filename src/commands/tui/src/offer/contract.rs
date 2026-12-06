@@ -202,8 +202,6 @@ pub struct ContractState {
     msg: View,
     /// Folders and messages that the operator opened or closed against their default.
     toggled: HashSet<String>,
-    /// Where the operator came from, for Backspace.
-    history: Vec<Target>,
     /// The link of the detail text that Enter follows.
     link: usize,
     /// Scroll to the link when the next frame is drawn.
@@ -408,6 +406,12 @@ fn row_count(c: &ContractState, model: &ContractModel) -> usize {
 }
 
 /// What the selected row is.
+/// What the CONTRACT tab has selected. The tests of the search use it.
+#[cfg(test)]
+pub(super) fn current_target(state: &OfferState, model: &ContractModel) -> Option<Target> {
+    current(&state.contract, model)
+}
+
 fn current(c: &ContractState, model: &ContractModel) -> Option<Target> {
     match c.sub {
         Sub::Descriptors => match desc_rows(c, model).get(c.desc.selected)? {
@@ -1121,6 +1125,12 @@ impl OfferState {
         out
     }
 
+    /// The index of the selected row of the view that the tab shows.
+    #[cfg(test)]
+    pub(super) fn contract_selected_row(&self) -> usize {
+        self.contract.view().selected
+    }
+
     /// The tab state for a model that was just read.
     pub(super) fn reset_contract(&mut self, model: &ContractModel) {
         self.contract = ContractState::new(model);
@@ -1331,25 +1341,71 @@ impl OfferState {
         });
     }
 
-    /// Backspace: leave the pager, or go back along the links that were followed.
+    /// Backspace: leave the pager, or go back along the history. On a narrow terminal the
+    /// detail pane is a page of its own, so Backspace goes back to the tree first.
     pub fn contract_back(&mut self) {
-        if self.contract.paging {
+        if self.contract.paging || (self.narrow && self.focus == Focus::Detail) {
             self.contract.paging = false;
             self.focus = Focus::Tree;
             return;
         }
-        let went = self
-            .with_model(|state, model| match state.contract.history.pop() {
-                Some(target) => {
-                    state.goto(model, target, false);
-                    true
-                }
-                None => false,
-            })
-            .unwrap_or(false);
-        if !went && self.focus == Focus::Detail {
+        if !self.history_back() && self.focus == Focus::Detail {
             self.focus = Focus::Tree;
         }
+    }
+
+    /// The place where the operator is now, as the history keeps it.
+    fn spot_here(&self, model: &ContractModel) -> Option<Spot> {
+        if self.tab == Tab::Contract {
+            current(&self.contract, model).map(Spot::Contract)
+        } else {
+            Some(Spot::Rows { tab: self.tab, selected: self.selected, offset: self.tree_offset })
+        }
+    }
+
+    fn push_history(&mut self, spot: Spot) {
+        if self.history.last() != Some(&spot) {
+            self.history.push(spot);
+            if self.history.len() > HISTORY_LIMIT {
+                self.history.remove(0);
+            }
+        }
+    }
+
+    /// Go back one place of the history. False if there is none.
+    pub(super) fn history_back(&mut self) -> bool {
+        let Some(spot) = self.history.pop() else { return false };
+        match spot {
+            Spot::Rows { tab, selected, offset } => {
+                self.tab = tab;
+                self.selected = selected;
+                self.tree_offset = offset;
+                self.detail_scroll = 0;
+                self.focus = Focus::Tree;
+            }
+            Spot::Contract(target) => {
+                self.tab = Tab::Contract;
+                self.with_model(|state, model| state.goto(model, target, false));
+                self.focus = Focus::Tree;
+            }
+        }
+        true
+    }
+
+    /// Show `target` in the CONTRACT tab. With `push`, the place that the operator leaves
+    /// goes into the history. On a narrow terminal the detail is shown, as it is the
+    /// only pane that fits.
+    pub(super) fn open_in_contract(&mut self, target: Target, push: bool, narrow: bool) {
+        self.with_model(|state, model| {
+            if push {
+                if let Some(here) = state.spot_here(model) {
+                    state.push_history(here);
+                }
+            }
+            state.tab = Tab::Contract;
+            state.goto(model, target, false);
+        });
+        self.focus = if narrow { Focus::Detail } else { Focus::Tree };
     }
 
     /// Select what `target` is, in the sub-view that holds it, with its folders open.
@@ -1357,10 +1413,7 @@ impl OfferState {
         if push {
             if let Some(now) = current(&self.contract, model) {
                 if now != target {
-                    self.contract.history.push(now);
-                    if self.contract.history.len() > 100 {
-                        self.contract.history.remove(0);
-                    }
+                    self.push_history(Spot::Contract(now));
                 }
             }
         }
@@ -2022,7 +2075,7 @@ mod tests {
         press(&mut app, KeyCode::Backspace);
         let model = self::model(&app);
         assert_eq!(current(&app.offer.contract, model), Some(Target::File(at)));
-        assert!(app.offer.contract.history.is_empty());
+        assert!(app.offer.history.is_empty());
     }
 
     #[test]

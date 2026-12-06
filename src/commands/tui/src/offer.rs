@@ -32,8 +32,10 @@ use unicode_width::UnicodeWidthStr;
 
 mod accepted;
 mod contract;
+mod search;
 use accepted::Section;
-use contract::Sub;
+use contract::{Sub, Target};
+pub use search::Mode as SearchMode;
 
 /// The fields of `Peer` that the node announces, each with the folders of
 /// `contract/descriptors/` that hold its descriptors (`contract/descriptors/REASON.md`,
@@ -89,6 +91,17 @@ pub enum Focus {
     Tree,
     Detail,
 }
+
+/// A place that Backspace goes back to. It is a row of the ANNOUNCEMENT or the ACCEPTED
+/// tab, or something of the CONTRACT tab. One history serves the three tabs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Spot {
+    Rows { tab: Tab, selected: usize, offset: usize },
+    Contract(Target),
+}
+
+/// The history keeps at most this many places.
+const HISTORY_LIMIT: usize = 100;
 
 /// What the background task returns.
 #[derive(Debug, Clone)]
@@ -153,8 +166,14 @@ pub struct OfferState {
     /// Scroll to the bibliography when the next frame is drawn.
     pub jump_to_bibliography: bool,
     pub detail_scroll: usize,
-    /// The CONTRACT tab: its views, its history and its links.
+    /// The CONTRACT tab: its views and its links.
     pub contract: contract::ContractState,
+    /// Where the operator came from, for Backspace. It spans the three tabs.
+    pub history: Vec<Spot>,
+    /// The search popup and the last search.
+    pub search: search::SearchState,
+    /// The page was drawn with one pane at a time.
+    pub narrow: bool,
     /// Where the tabs, the tree rows and the detail text were drawn last frame.
     pub tab_areas: Vec<(Tab, Rect)>,
     pub tree_area: Rect,
@@ -497,7 +516,7 @@ impl App {
             return;
         }
         if self.offer.focus == Focus::Detail {
-            return;
+            return self.offer_open_descriptor();
         }
         if !self.offer.toggle_folder() {
             self.offer.focus = Focus::Detail;
@@ -505,12 +524,43 @@ impl App {
         }
     }
 
-    /// Backspace: on a narrow terminal, back from the detail to the tree.
+    /// Enter in the detail pane: open the file of the selected row in the CONTRACT tab.
+    /// The place of the row stays in the history.
+    fn offer_open_descriptor(&mut self) {
+        let narrow = self.offer.narrow;
+        let target = self.offer.ready_model().and_then(|model| {
+            let file = match self.offer.selected_row()? {
+                Row::Entry { field, entry } => model.descriptors.find(&entries_of(model, field)[entry].id),
+                Row::File { item, .. } => model.items[item].file,
+                Row::Member { section, place, member } => accepted::members_of(model, section, place)
+                    .get(member)
+                    .and_then(|m| model.descriptors.find(&m.id)),
+                Row::Field { field, .. } => {
+                    let at = model
+                        .proto
+                        .message("Peer")
+                        .and_then(|m| m.fields.iter().position(|f| f.name == FIELDS[field].0))?;
+                    return Some(Target::Field("Peer".to_string(), at));
+                }
+                _ => None,
+            };
+            file.map(Target::File)
+        });
+        match target {
+            Some(target) => self.offer.open_in_contract(target, true, narrow),
+            None => self.status = "This row has no file in contract/".to_string(),
+        }
+    }
+
+    /// Backspace: back from the detail to the tree on a narrow terminal, otherwise back
+    /// along the history.
     pub fn offer_back(&mut self) {
         if self.offer.tab == Tab::Contract {
             return self.offer.contract_back();
         }
-        if self.offer.focus == Focus::Detail {
+        if self.offer.focus == Focus::Detail && self.offer.narrow {
+            self.offer.focus = Focus::Tree;
+        } else if !self.offer.history_back() && self.offer.focus == Focus::Detail {
             self.offer.focus = Focus::Tree;
         }
     }
@@ -639,6 +689,9 @@ impl OfferState {
 
     pub fn set_loaded(&mut self, loaded: Loaded) {
         self.reset_contract(&loaded.model);
+        // The rows and the files are new, so the places of the old ones mean nothing.
+        self.history.clear();
+        self.search = search::SearchState::default();
         self.loaded = Some(loaded);
         self.status = Status::Ready;
         self.detail_scroll = 0;
@@ -1166,6 +1219,9 @@ pub fn draw(frame: &mut Frame, app: &mut App, area: Rect) {
         draw_problem(frame, &loaded, state.status == Status::Loading, area);
     } else {
         draw_ready(frame, state, &loaded.model, area);
+        if let Some(popup) = state.search.popup.as_mut() {
+            search::draw_popup(frame, popup, area);
+        }
     }
     state.loaded = Some(loaded);
 }
@@ -1217,9 +1273,24 @@ fn draw_ready(frame: &mut Frame, state: &mut OfferState, model: &ContractModel, 
         return;
     }
     let narrow = area.width < NARROW_WIDTH;
-    let rows = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).split(area);
+    state.narrow = narrow;
+    // One line for the warning, if the folder and the binary disagree and there is room.
+    let warning = model.proto_warning.as_ref().filter(|_| area.height >= 8);
+    let rows = Layout::vertical([
+        Constraint::Length(1),
+        Constraint::Length(u16::from(warning.is_some())),
+        Constraint::Min(0),
+    ])
+    .split(area);
     draw_tabs(frame, state, model, narrow, rows[0]);
-    let body = rows[1];
+    if let Some(text) = warning {
+        let text = format!("! {text}");
+        frame.render_widget(
+            Paragraph::new(Span::styled(truncate(&text, area.width as usize), Style::default().fg(warn()))),
+            rows[1],
+        );
+    }
+    let body = rows[2];
     if state.tab == Tab::Contract {
         contract::draw(frame, state, model, body, narrow);
         return;

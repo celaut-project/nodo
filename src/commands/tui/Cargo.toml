@@ -53,6 +53,8 @@ blake2 = "0.10"
 sha2 = "0.10"
 
 [build-dependencies]
+# The hash of celaut.proto that the OFFER page checks (build.rs).
+sha2 = "0.10"
 prost-build = "0.11"
 # Vendored protoc so the build doesn't require a system-installed protobuf compiler.
 protoc-bin-vendored = "3"

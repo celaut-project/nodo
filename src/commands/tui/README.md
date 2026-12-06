@@ -134,6 +134,7 @@ already-selected title says nothing and costs the page below it a line.
 | **All** | Every scalar or empty collection in `config.yaml`, including values inside lists. Values retain their YAML type when edited, and list elements can be added and removed. |
 | **Logs** | Tail of `storage/app.log` beside commands/actions launched from the TUI. `/` filters the node log lines by text (ignores case); `x` clears the filter. |
 | **Docs** | This installation's `docs/` folder, read in place: an index of every Markdown page (subfolders included) beside the selected page rendered to the pane's width, with search, and links between pages that can be followed and walked back. See [Docs](#docs). |
+| **Offer** | What this node tells other peers about itself, what it agrees to run, and the contract that gives both their meaning. It joins the output of `nodo offer --json` with the files of `contract/`. See [Offer](#offer). |
 
 ## Money
 
@@ -370,7 +371,7 @@ again on every resize — there is nothing to restart.
   Instances/Services/Peers/Clients tables give way to the table first.
 - **Pages** give way in the same spirit: the Overview flows its cards into fewer
   columns and counts the ones that did not fit; Chat stacks the conversation under the
-  list below 64 columns; DOCS shows only the focused pane below 60; Energy becomes one
+  list below 64 columns; DOCS shows only the focused pane below 60; OFFER shows one pane at a time below 80; Energy becomes one
   scrolled list when its three blocks do not fit; Pricing, Schedule and Earnings drop
   their least important blocks first rather than squeezing every block to its border.
 - **Footer and popup hints** drop whole hints from the end (marked `…`) rather than
@@ -417,6 +418,91 @@ walking up from the `tui` binary and from the working directory to a `docs/` hol
 `KyA.md` — which is what finds it for a prebuilt binary, whose compiled-in root is
 the machine it was built on. `NODO_DOCS_DIR` names it explicitly. A node without one
 gets a page that says where it looked, not a crash.
+
+## Offer
+
+The OFFER page is in the group of DOCS, after DOCS. Open the group, then press `Tab` or click `OFFER` in the second row. The page shows what this
+node exposes and what it accepts. It is read-only. It changes no file and not
+`config.yaml`.
+
+The principle: the Python code says what it uses, and the page shows it. The page does
+not guess. It reads two things and joins them by descriptor id:
+
+- the output of `nodo offer --json`: each descriptor that the code announces or accepts,
+  with the place of the code that uses it, and each file of `contract/descriptors/` that
+  no code uses;
+- the files of `contract/`: the descriptors (tags, prose, formal text) and the comments
+  of `celaut.proto`, which this binary has compiled in.
+
+An entry has one of three states. `●` means that the node uses it. `○` means that the
+file exists and the node does not use it. `!` means that the node uses an id and no file
+has it. A descriptor is never shown as used when the JSON does not list it. When `src/`
+changes and the command lists new entries, the page shows them. The page needs no change
+in Rust.
+
+The page has three tabs. `1`, `2` and `3` select them.
+
+| Tab | Content |
+|---|---|
+| `ANNOUNCEMENT` | The `Peer` message field by field, as the node signs it: the value, the id, the formal text, the place in the code, and the bibliography of the announcement (`b`). Below the tree is the block "in the contract, not used". |
+| `ACCEPTED` | What the node agrees to run, by place: settings, architectures, devices, payment protocols and ledgers. Each place has a used-of-existing count. The detail shows the values, the default and the rule of refusal. |
+| `CONTRACT` | The whole contract. `d` shows the tree of the folders of `contract/descriptors/`, and `m` shows the messages and fields of `celaut.proto` with their comments. Every id in a formal text is a link. A file of `documents/` shows its size and its first lines. |
+
+| Key | Action |
+|---|---|
+| `↑` `↓`, `PgUp` `PgDn`, `Home` `End` | Move, as on DOCS |
+| `→` or `Enter` | Open a folder. On a row, `Enter` shows the detail. In the detail, `Enter` opens the file in the CONTRACT tab, or follows the link that is marked |
+| `←` | Close a folder, or go back from the detail to the tree |
+| `Backspace` | Go back in the history. The history spans the three tabs |
+| `Tab` | Next pane |
+| `1` `2` `3` | Tab ANNOUNCEMENT, ACCEPTED, CONTRACT |
+| `/` | Search the contract (see below) |
+| `n` `N` | Next and previous match of the last search |
+| `g` | Go to an id |
+| `b` | The descriptors that this one names (bibliography) |
+| `u` | Used by |
+| `l` `L` | Next and previous link of the detail |
+| `o` | Only what the node does not use |
+| `i` | The full id, or the short id |
+| `c` | Copy the full id (OSC 52, as on the other pages) |
+| `r` | Run `nodo offer --json` again and read the files again |
+| `Esc` | Drop the last search. It quits only when there is no search |
+| wheel / click | The wheel acts on the pane under the pointer. A click picks a tab, a row or a pane. Right-click lists the actions of the page |
+
+**Search.** `/` opens a popup. It searches the tags, the names, the ids and the prose of
+the descriptors, and the names and comments of the messages and fields. The search
+ignores case. `Tab` changes the filter: `all`, `descr`, `proto` or `ids`. A hex string of
+8 characters or more is the start of an id, and it finds the file with that id. `g`
+opens the same popup in the mode "go to id". In the popup, `↑` `↓` pick a match, `Enter`
+opens it in the CONTRACT tab, and `Esc` closes the popup. The place that you leave stays
+in the history, so `Backspace` brings you back. After `Enter`, `n` and `N` step through
+the matches of that search. The search works on the model that the page already holds.
+It reads no file and runs no command.
+
+**Narrow terminal.** Below 80 columns the page shows one pane at a time. The tabs have
+the short names `ANN`, `ACC` and `CON`, and the sub-views of CONTRACT are `DESC` and
+`MSG`. `Enter` on a row shows the detail, and a breadcrumb (`terms › promises ›
+stop-notice`) replaces the tree. `←` or `Backspace` goes back to the tree. The next
+`Backspace` goes back in the history. The footer drops whole hints from the end, so the
+most important keys come first.
+
+**Where the files are.** The page finds `contract/` in this order: `NODO_CONTRACT_DIR`;
+the installation root; then upward from the `tui` binary and from the working directory,
+to a `contract/` that has `descriptors/INDEX.md`. The last step finds it for a prebuilt
+binary. If `contract/` is missing, if the command fails or if its output is not JSON, the
+page shows the cause and the places that it searched. It does not panic.
+
+**The proto of the binary.** The comments of the messages come from the proto that this
+binary compiled. At load time the page computes the sha256 of `contract/celaut.proto`
+and compares it with the hash that `build.rs` took of the proto that it compiled. If they
+differ, a line `! contract/celaut.proto is not the proto that this binary compiled`
+appears under the tabs. The page then shows the compiled messages, and the folder says
+something else. Build the binary again, or point `NODO_CONTRACT_DIR` at the contract
+that matches.
+
+**Nothing in a frame.** No frame reads a file or runs a command. The page loads when it
+opens and when you press `r`. A background task runs the command and reads the files. A
+frame only draws the result.
 
 ## Applying a change
 
