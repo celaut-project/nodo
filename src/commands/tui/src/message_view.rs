@@ -6,8 +6,13 @@
 //!
 //! * MESSAGE: the whole `Service` message as a tree that follows `celaut.proto`, and a
 //!   detail pane. This file draws it.
-//! * BIBLIOGRAPHY and VERDICT: not ready. They say so. The names of the tabs already show
-//!   the count of entries and the verdict of the JSON.
+//! * BIBLIOGRAPHY: the entries of `Service.bibliography` (`message_view/bibliography.rs`).
+//! * VERDICT: the answer of this node and each check of it (`message_view/verdict.rs`).
+//!
+//! The view keeps the JSON of each service that the operator opened, for the session. A
+//! second `m` on the same service shows the kept data. `r` reads the command again. The
+//! SERVICES list shows the verdict of the kept data, and `—` for a service that the
+//! operator did not open.
 //!
 //! No frame reads a file or runs a command. [`App::open_service_message`] starts one
 //! background task. The task runs the command and reads `contract/` (once for the
@@ -36,6 +41,7 @@ use tokio::task::JoinHandle;
 use unicode_width::UnicodeWidthStr;
 
 mod bibliography;
+mod verdict;
 
 /// The longest time that the command can run.
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(60);
@@ -139,7 +145,7 @@ pub fn load_contract(root: &Path) -> Contract {
 }
 
 /// What the background task returns.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Loaded {
     pub service_id: String,
     /// The JSON of the command, or the cause of its failure.
@@ -178,6 +184,11 @@ pub struct MessageState {
     pub search: SearchState,
     /// The tab BIBLIOGRAPHY: the selection, the open entries and the two filters.
     pub bib: bibliography::BibView,
+    /// The tab VERDICT: the selected check.
+    pub verdict: verdict::VerdictView,
+    /// The data of each service that the operator opened, by service id. Only a command
+    /// that succeeded is kept. The SERVICES list reads its verdict column from here.
+    pub kept: HashMap<String, Loaded>,
     /// The view was drawn with one pane at a time.
     pub narrow: bool,
     /// Where the tabs, the tree rows and the detail text were drawn last frame.
@@ -210,6 +221,23 @@ impl MessageState {
         self.detail_scroll = 0;
         self.search = SearchState::default();
         self.bib = bibliography::BibView::default();
+        self.verdict = verdict::VerdictView::default();
+    }
+
+    /// What the kept data says of the service `id`: `Some(true)` if this node runs it,
+    /// `Some(false)` if not, `None` if the verdict was not computed.
+    pub fn verdict_of(&self, id: &str) -> Option<bool> {
+        let message = self.kept.get(id)?.message.as_ref().ok()?;
+        message.verdict.as_ref().map(|verdict| verdict.runs)
+    }
+
+    /// The mark of the list: `✓`, `✗` or `—`.
+    pub fn verdict_symbol(&self, id: &str) -> (char, Color) {
+        match self.verdict_of(id) {
+            Some(true) => ('\u{2713}', good()),
+            Some(false) => ('\u{2717}', warn()),
+            None => ('\u{2014}', muted()),
+        }
     }
 
     fn selected_index(rows: &[Row], path: &str) -> usize {
@@ -290,6 +318,9 @@ impl MessageState {
     fn point_at(&mut self, position: Position) -> bool {
         if self.tab == Tab::Bibliography {
             return self.bib_point_at(position);
+        }
+        if self.tab == Tab::Verdict {
+            return self.verdict_point_at(position);
         }
         if self.tab != Tab::Message || !self.tree_area.contains(position) {
             return false;
@@ -389,9 +420,24 @@ impl App {
         self.service_message.open && self.page() == Page::Services
     }
 
-    /// `m` on SERVICES: open the view for the selected service. The command runs in the
+    /// `m` on SERVICES: open the view for the selected service. If the operator opened
+    /// this service before, the view shows the kept data. Else the command runs in the
     /// background.
     pub fn open_service_message(&mut self) {
+        self.start_service_message();
+    }
+
+    /// `r` in the view: run the command again for the service of the view.
+    pub fn refresh_service_message(&mut self) {
+        if !self.service_message.open || self.service_message.service.id.is_empty() {
+            return;
+        }
+        let service = self.service_message.service.clone();
+        self.service_message.kept.remove(&service.id);
+        self.begin_message(service);
+    }
+
+    fn start_service_message(&mut self) {
         if self.page() != Page::Services {
             return;
         }
@@ -400,6 +446,23 @@ impl App {
             return;
         };
         let service = ServiceRef { id: service.id.clone(), tag: service.tag.clone(), size_bytes: service.size_bytes };
+        if let Some(kept) = self.service_message.kept.get(&service.id).cloned() {
+            if let Some(task) = self.service_message.task.take() {
+                task.abort();
+            }
+            let state = &mut self.service_message;
+            state.reset_view();
+            state.open = true;
+            state.service = service.clone();
+            state.loaded = Some(kept);
+            self.status = format!("Message of {} (kept, r reads it again)", short_service_id(&service.id));
+            return;
+        }
+        self.begin_message(service);
+    }
+
+    /// Open the view for `service` and start the command.
+    fn begin_message(&mut self, service: ServiceRef) {
         if let Some(task) = self.service_message.task.take() {
             task.abort();
         }
@@ -463,6 +526,9 @@ impl App {
             Err(_) => "nodo inspect --message --json failed".to_string(),
         };
         self.service_message.contract = Some(loaded.contract.clone());
+        if loaded.message.is_ok() {
+            self.service_message.kept.insert(loaded.service_id.clone(), loaded.clone());
+        }
         self.service_message.loaded = Some(loaded);
         self.service_message.selected = String::new();
         self.service_message.tree_offset = 0;
@@ -511,6 +577,7 @@ impl App {
             KeyCode::Char('n') => self.message_step_match(1),
             KeyCode::Char('N') => self.message_step_match(-1),
             KeyCode::Char('c') => self.message_copy_id(),
+            KeyCode::Char('r') => self.refresh_service_message(),
             KeyCode::Char('u') => self.bib_users(),
             KeyCode::Char('x') => self.bib_expand(),
             KeyCode::Char('d') => self.bib_documents(),
@@ -523,6 +590,11 @@ impl App {
     /// True in the tab BIBLIOGRAPHY when the command succeeded.
     fn bib_active(&self) -> bool {
         self.service_message.tab == Tab::Bibliography && self.service_message.is_ready()
+    }
+
+    /// True in the tab VERDICT when the command succeeded.
+    fn verdict_active(&self) -> bool {
+        self.service_message.tab == Tab::Verdict && self.service_message.is_ready()
     }
 
     fn tree_active(&self) -> bool {
@@ -542,6 +614,9 @@ impl App {
         if self.bib_active() {
             return self.bib_move(delta);
         }
+        if self.verdict_active() {
+            return self.verdict_move(delta);
+        }
         if !self.tree_active() {
             return;
         }
@@ -554,6 +629,9 @@ impl App {
     pub fn message_page(&mut self, direction: isize) {
         if self.bib_active() {
             return self.bib_page(direction);
+        }
+        if self.verdict_active() {
+            return self.verdict_page(direction);
         }
         if !self.tree_active() {
             return;
@@ -575,6 +653,9 @@ impl App {
         if self.bib_active() {
             return self.bib_jump(to_end);
         }
+        if self.verdict_active() {
+            return self.verdict_jump(to_end);
+        }
         if !self.tree_active() {
             return;
         }
@@ -589,6 +670,9 @@ impl App {
     pub fn message_right(&mut self) {
         if self.bib_active() {
             return self.bib_enter();
+        }
+        if self.verdict_active() {
+            return self.verdict_enter();
         }
         if !self.tree_active() {
             return;
@@ -605,6 +689,9 @@ impl App {
         if self.bib_active() {
             return self.bib_enter();
         }
+        if self.verdict_active() {
+            return self.verdict_enter();
+        }
         if !self.tree_active() {
             return;
         }
@@ -619,6 +706,9 @@ impl App {
     pub fn message_left(&mut self) {
         if self.bib_active() {
             return self.bib_left();
+        }
+        if self.verdict_active() {
+            return;
         }
         if !self.tree_active() {
             return;
@@ -694,6 +784,9 @@ impl App {
         if self.bib_active() {
             return self.bib_copy_id();
         }
+        if self.verdict_active() {
+            return self.verdict_copy_id();
+        }
         if !self.tree_active() {
             return;
         }
@@ -737,6 +830,9 @@ impl App {
         if self.bib_active() {
             return self.bib_scroll_at(column, row, direction);
         }
+        if self.verdict_active() {
+            return self.verdict_move(direction);
+        }
         if !self.tree_active() {
             return;
         }
@@ -778,12 +874,15 @@ pub fn controls(state: &MessageState) -> String {
             "d documents",
             "o only \u{25cb} and !",
             "c copy id",
+            "r read again",
             "v verdict",
             "Tab tab",
             "1-3 tab",
             "Esc back",
             "q quit",
         ]
+    } else if state.tab == Tab::Verdict {
+        &["\u{2191}/\u{2193} move", "\u{23ce} go to the field", "c copy id", "r read again", "Tab tab", "1-3 tab", "Esc back", "q quit"]
     } else if state.tab != Tab::Message {
         &["Tab tab", "1-3 tab", "Esc back", "q quit"]
     } else if state.narrow && state.focus == Focus::Detail {
@@ -800,6 +899,7 @@ pub fn controls(state: &MessageState) -> String {
             "/ search",
             "n/N match",
             "c copy id",
+            "r read again",
             "b bibliography",
             "v verdict",
             "1-3 tab",
@@ -867,12 +967,7 @@ pub fn draw(frame: &mut Frame, app: &mut App, area: Rect) {
             Ok(message) => match state.tab {
                 Tab::Message => draw_message(frame, state, message, &loaded.contract, body),
                 Tab::Bibliography => bibliography::draw(frame, state, message, &loaded.contract, body),
-                Tab::Verdict => draw_not_yet(
-                    frame,
-                    " Verdict of this node ",
-                    "Not yet. This tab will list each check of this node. The mark in the name of the tab is the verdict of the JSON: \u{2713} it runs the service, \u{2717} it does not, \u{2014} not computed.",
-                    body,
-                ),
+                Tab::Verdict => verdict::draw(frame, state, message, &loaded.contract, body),
             },
         },
     }
@@ -980,13 +1075,6 @@ fn draw_problem(frame: &mut Frame, loaded: &Loaded, cause: &str, area: Rect) {
     lines.push(Line::from(Span::styled("Esc  back to the list", Style::default().fg(accent()))));
     frame.render_widget(
         Paragraph::new(lines).block(section_block(" Service message ", warn())).wrap(Wrap { trim: false }),
-        area,
-    );
-}
-
-fn draw_not_yet(frame: &mut Frame, title: &str, text: &str, area: Rect) {
-    frame.render_widget(
-        Paragraph::new(Span::styled(text.to_string(), Style::default().fg(muted()))).block(section_block(title, muted())).wrap(Wrap { trim: false }),
         area,
     );
 }
@@ -1774,16 +1862,17 @@ pub(crate) mod tests {
     // -- the tabs ------------------------------------------------------------
 
     #[test]
-    fn the_tab_verdict_says_that_it_is_not_ready() {
+    fn the_tabs_change_with_the_keys() {
         let mut app = app_with(RUNS);
         press(&mut app, KeyCode::Char('2'));
         assert_eq!(app.service_message.tab, Tab::Bibliography);
         let shown = text(&draw_app(&mut app, 104, 30));
         assert!(shown.contains("8 entries"), "{shown}");
-        assert!(!shown.contains("Not yet"), "{shown}");
         press(&mut app, KeyCode::Char('3'));
         assert_eq!(app.service_message.tab, Tab::Verdict);
-        assert!(text(&draw_app(&mut app, 60, 30)).contains("Not yet"));
+        let shown = text(&draw_app(&mut app, 60, 30));
+        assert!(shown.contains("Verdict of this node"), "{shown}");
+        assert!(!shown.contains("Not yet"), "{shown}");
         press(&mut app, KeyCode::Char('1'));
         assert_eq!(app.service_message.tab, Tab::Message);
         press(&mut app, KeyCode::Char('b'));

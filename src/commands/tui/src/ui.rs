@@ -2551,20 +2551,27 @@ fn external_parent_label(instance: &Instance, client_ids: &HashSet<&str>) -> Opt
 /// The SERVICES table's columns (issue #453): the tag an operator recognises and the
 /// id they would paste outlast the two sizes, and the size a transfer costs outlasts
 /// the one the local disk does.
-pub(crate) const SERVICE_COLUMNS: [crate::layout_util::Column; 4] = {
+///
+/// The last column is the verdict of this node (issue #701): `✓` it runs the service,
+/// `✗` it does not, `—` the operator did not open the message of the service yet. The
+/// two sizes give way before it, because it answers "can I run this?". It is the first
+/// column to give way after the sizes, and it shows only when it fits.
+pub(crate) const SERVICE_COLUMNS: [crate::layout_util::Column; 5] = {
     use crate::layout_util::Column;
     [
         Column::new("Tag", Constraint::Length(28), 8, 0),
         Column::new("Content ID", Constraint::Min(38), 12, 1),
-        Column::new("Stored here", Constraint::Length(13), 7, 3),
-        Column::new("With blocks", Constraint::Length(14), 7, 2),
+        Column::new("Stored here", Constraint::Length(13), 7, 4),
+        Column::new("With blocks", Constraint::Length(14), 7, 3),
+        Column::new("Runs", Constraint::Length(5), 4, 2),
     ]
 };
 
 fn draw_services(frame: &mut Frame, app: &mut App, area: Rect) {
     // The card grows with the selected service's reputation history, and yields to the
     // table when the terminal is short, like the peer and client cards.
-    let card = service_detail_lines(app.services.selected(), app.service_detail.as_ref());
+    let runs = app.services.selected().and_then(|service| app.service_message.verdict_of(&service.id));
+    let card = service_detail_lines(app.services.selected(), app.service_detail.as_ref(), runs);
     let layout = list_and_card(area, 8, (card.len() as u16 + 2).max(5));
     let rows = app
         .services
@@ -2577,6 +2584,10 @@ fn draw_services(frame: &mut Frame, app: &mut App, area: Rect) {
                 format_bytes(service.size_bytes).into(),
                 TextCell::from(format_total_size(service))
                     .style(Style::default().fg(total_size_colour(service))),
+                {
+                    let (symbol, colour) = app.service_message.verdict_symbol(&service.id);
+                    TextCell::from(symbol.to_string()).style(Style::default().fg(colour).bold())
+                },
             ];
             (cells, Style::default())
         })
@@ -2660,9 +2671,13 @@ fn size_detail(service: &Service) -> String {
 /// The reputation is the service's own, over every instance of it that ever ran
 /// here: an instance is gone minutes after it misbehaves, so a score tied to one
 /// would answer nothing the next time the service is started.
+///
+/// `runs` is what the kept message says of this node: `Some(true)` it runs the service,
+/// `Some(false)` it does not, `None` the verdict was not computed (press `m`).
 fn service_detail_lines(
     service: Option<&Service>,
     detail: Option<&ServiceDetail>,
+    runs: Option<bool>,
 ) -> Vec<Line<'static>> {
     let Some(service) = service else {
         return vec![Line::from(Span::styled(
@@ -2685,6 +2700,17 @@ fn service_detail_lines(
             Style::default().fg(text_colour()),
         )),
     ];
+
+    let (symbol, colour, note) = match runs {
+        Some(true) => ('\u{2713}', good(), ""),
+        Some(false) => ('\u{2717}', warn(), ""),
+        None => ('\u{2014}', muted(), "  (press m to compute)"),
+    };
+    lines.push(Line::from(vec![
+        Span::styled("This node runs it: ", Style::default().fg(text_colour())),
+        Span::styled(symbol.to_string(), Style::default().fg(colour).bold()),
+        Span::styled(note, Style::default().fg(muted())),
+    ]));
 
     let Some(detail) = detail.filter(|detail| detail.service_id == service.id) else {
         return lines;
@@ -8332,7 +8358,7 @@ mod tests {
             }],
         };
 
-        let text = rendered(service_detail_lines(Some(&service), Some(&detail)));
+        let text = rendered(service_detail_lines(Some(&service), Some(&detail), None));
 
         assert!(text.contains("Reputation"), "{text}");
         assert!(text.contains("-90"), "{text}");
@@ -8353,7 +8379,7 @@ mod tests {
             events: Vec::new(),
         };
 
-        let text = rendered(service_detail_lines(Some(&service), Some(&detail)));
+        let text = rendered(service_detail_lines(Some(&service), Some(&detail), None));
 
         assert!(text.contains("not scored yet"), "{text}");
     }

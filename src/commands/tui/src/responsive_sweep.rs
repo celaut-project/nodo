@@ -940,6 +940,30 @@ fn each_table_keeps_its_most_important_columns() {
     }
 }
 
+/// The SERVICES table (issue #701) has a column for the verdict of this node. It shows
+/// at every width that the console draws, and it gives way after the two sizes and
+/// before the tag and the id.
+#[test]
+fn the_services_table_keeps_the_verdict_column_where_it_fits() {
+    let header = |width: u16| {
+        let mut app = on_page(Page::Services);
+        let buffer = draw(&mut app, width, 30);
+        row_text(&buffer, app.list_area.y + 1)
+    };
+    for width in [40u16, 60, 80, 120, 200] {
+        let header = header(width);
+        for column in ["Tag", "Content ID", "Runs"] {
+            assert!(header.contains(column), "SERVICES at {width} hides {column}: {header}");
+        }
+    }
+    assert!(!header(40).contains("Stored"), "the sizes give way first: {}", header(40));
+    assert!(header(200).contains("Stored") && header(200).contains("With blocks"));
+    // Below the width where the two sizes and the verdict fit, the verdict goes before the id.
+    let columns = crate::ui::SERVICE_COLUMNS.to_vec();
+    let fitted = crate::layout_util::fit_columns(&columns, 22);
+    assert!(fitted.keep.contains(&0) && fitted.keep.contains(&1) && !fitted.keep.contains(&4), "{fitted:?}");
+}
+
 /// A click on a table's id column copies the id; a click on the column drawn next to
 /// it does not -- wherever truncation and hidden columns put the boundary.
 #[test]

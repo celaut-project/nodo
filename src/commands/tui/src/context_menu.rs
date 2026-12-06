@@ -136,6 +136,7 @@ pub fn message_actions() -> Vec<MenuItem> {
         MenuItem::new("Search the message…", '/'),
         MenuItem::new("Next match", 'n'),
         MenuItem::new("Copy the id", 'c'),
+        MenuItem::new("Read again", 'r'),
         MenuItem::new("Bibliography", 'b'),
         MenuItem::new("Verdict", 'v'),
         MenuItem { label: "Next pane", key: KeyCode::Tab },
@@ -159,13 +160,28 @@ pub fn bibliography_actions() -> Vec<MenuItem> {
     ]
 }
 
+/// What a check of the tab VERDICT offers (issue #701). Every key here is one that
+/// `message_view::controls` documents for that tab.
+pub fn verdict_actions() -> Vec<MenuItem> {
+    vec![
+        MenuItem { label: "Go to the field", key: KeyCode::Enter },
+        MenuItem::new("Copy the id", 'c'),
+        MenuItem::new("Read again", 'r'),
+        MenuItem::new("Message", '1'),
+        MenuItem { label: "Next tab", key: KeyCode::Tab },
+        MenuItem { label: "Back to the list", key: KeyCode::Esc },
+    ]
+}
+
 impl App {
     /// Right-click: select what is under the pointer, the way a left click would,
     /// then list what can be done to it. Nothing under the pointer, no menu --
     /// there is nothing for its actions to act on.
     pub fn open_context_menu(&mut self, column: u16, row: u16) {
         let in_message = self.service_message_open();
-        let items = if in_message && self.service_message.tab == crate::message_view::Tab::Bibliography {
+        let items = if in_message && self.service_message.tab == crate::message_view::Tab::Verdict {
+            verdict_actions()
+        } else if in_message && self.service_message.tab == crate::message_view::Tab::Bibliography {
             bibliography_actions()
         } else if in_message {
             message_actions()
