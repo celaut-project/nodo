@@ -43,7 +43,29 @@ class AnnouncedResourcesTests(unittest.TestCase):
 
     def test_one_entry_per_served_architecture_with_its_aliases(self):
         entries = self._announce(served=(AMD64, ARM64))
-        self.assertEqual([list(e.architecture.tags) for e in entries], [AMD64, ARM64])
+        # The node announces the architecture and the more general ones, all with the tags.
+        self.assertEqual([list(e.architecture.tags) for e in entries], [AMD64, ARM64, ARM64])
+
+    def test_each_entry_has_the_formal_of_a_file_of_the_contract(self):
+        from src.utils import descriptor_file
+
+        entries = self._announce(served=(AMD64, ARM64))
+        ids = [descriptor_file.formal_id(bytes(e.architecture.formal)) for e in entries]
+        files = {}
+        for rel in descriptor_file.files():
+            if rel.startswith("architectures/") and rel.count("/") == 1 and rel.endswith(".descriptor"):
+                d = descriptor_file.read(f"{descriptor_file.ROOT}/{rel}")
+                files[descriptor_file.formal_id(d.formal)] = rel
+        self.assertEqual(
+            [files[i] for i in ids],
+            ["architectures/linux-amd64.descriptor", "architectures/linux-arm64.descriptor",
+             "architectures/linux-arm64-any-page.descriptor"],
+        )
+
+    def test_an_architecture_the_contract_does_not_describe_keeps_its_tags_only(self):
+        entries = self._announce(served=(["linux/riscv64", "riscv64"],))
+        self.assertEqual(len(entries), 1)
+        self.assertEqual(bytes(entries[0].architecture.formal), b"")
 
     def test_the_ceilings_are_the_machines(self):
         at_most = quantities.announcement_of(self._announce()[0])

@@ -74,6 +74,34 @@ def served_architectures() -> List[List[str]]:
     return [list(aliases) for aliases in SUPPORTED_ARCHITECTURES if aliases]
 
 
+# The files of ``contract/descriptors/architectures/`` that a node of each canonical
+# architecture announces, the most exact first (REASON.md of that folder: a node announces
+# each architecture that it can run, also the more general ones).
+ANNOUNCED_FORMALS = {
+    "linux/amd64": ("linux-amd64",),
+    "linux/arm64": ("linux-arm64", "linux-arm64-any-page"),
+}
+
+_FORMALS: dict = {}
+
+
+def architecture_descriptors(aliases: Sequence[str]) -> list:
+    """The ``Descriptor`` of each architecture of the contract that a node of ``aliases`` runs.
+
+    Read once, as REASON 2.5 asks. Empty for an architecture that the contract does not
+    describe: the entry then has only its tags, as before.
+    """
+    from src.utils import descriptor_file
+
+    names = ANNOUNCED_FORMALS.get(arch_from_tags(aliases) or "", ())
+    out = []
+    for name in names:
+        if name not in _FORMALS:
+            _FORMALS[name] = descriptor_file.load_message(f"architectures/{name}.descriptor")
+        out.append(_FORMALS[name])
+    return out
+
+
 def _two_significant_digits(value: int) -> int:
     """A benchmark score, rounded so it no longer tells one machine from its twin."""
     if value < 100:
@@ -99,23 +127,31 @@ def announced_resources(served: Optional[Iterable[Sequence[str]]] = None) -> Lis
     cores, ram, disk = _cores_bytes_disk()
     entries = []
     for aliases in served_architectures() if served is None else served:
-        entry = celaut.ArchitectureResources()
-        entry.architecture.tags.extend(aliases)
-        at_most = registry_pb2.Sysresources()
-        if cores:
-            at_most.cpu_period = CPU_PERIOD_US
-            at_most.cpu_quota = int(cores * CPU_PERIOD_US)
-        if ram:
-            at_most.mem_limit = int(ram)
-        if disk:
-            at_most.disk_space = int(disk)
-        scores = benchmark.measured(benchmark.node_scores(aliases[0]))
-        if hidden_mode():
-            scores = {key: _two_significant_digits(value) for key, value in scores.items()}
-        keyvalue.from_dict(at_most.benchmark, scores)
-        quantities.set_announcement(entry, at_most)
-        entries.append(entry)
+        for descriptor in architecture_descriptors(aliases) or [None]:
+            entries.append(_entry(aliases, descriptor, cores, ram, disk))
     return entries
+
+
+def _entry(aliases: Sequence[str], descriptor, cores, ram, disk) -> celaut.ArchitectureResources:
+    """The entry of one architecture, with the tags of this node and, if the contract has it, its formal."""
+    entry = celaut.ArchitectureResources()
+    if descriptor is not None:
+        entry.architecture.formal = descriptor.formal
+    entry.architecture.tags.extend(aliases)
+    at_most = registry_pb2.Sysresources()
+    if cores:
+        at_most.cpu_period = CPU_PERIOD_US
+        at_most.cpu_quota = int(cores * CPU_PERIOD_US)
+    if ram:
+        at_most.mem_limit = int(ram)
+    if disk:
+        at_most.disk_space = int(disk)
+    scores = benchmark.measured(benchmark.node_scores(aliases[0]))
+    if hidden_mode():
+        scores = {key: _two_significant_digits(value) for key, value in scores.items()}
+    keyvalue.from_dict(at_most.benchmark, scores)
+    quantities.set_announcement(entry, at_most)
+    return entry
 
 
 def ask_of(resources: registry_pb2.Resources) -> registry_pb2.Sysresources:

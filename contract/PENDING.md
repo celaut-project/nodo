@@ -136,11 +136,12 @@ code, not of the contract.
   their bytes: the match of the architectures and of the requirements (REASON 2.5), with
   the risk of each place (REASON 2.11). A claim in mode `id` on Ergo needs the reader of
   the content by its digest (see the item on mode `id` below).
-- **Architectures** are matched by tag (`src/virtualizers/architecture.py:45-65`),
+- **Architectures**: the announcement now writes the formals (`ANNOUNCED_FORMALS` in
+  `src/utils/cost_functions/architecture_resources.py`: `linux-amd64`; `linux-arm64` and
+  `linux-arm64-any-page`). Not done: the match still uses tags
+  (`src/virtualizers/architecture.py:45-65`),
   and the configuration flag `TRUST_METADATA_ARCHITECTURE` reads tags from `Metadata`,
-  which the proto removed. The node must announce each architecture that it can run,
-  also the more general ones (for example `linux-arm64` and `linux-arm64-any-page`),
-  and the packer must write the most general one that the binaries meet
+  which the proto removed. The packer must write the most general one that the binaries meet
   (`contract/descriptors/architectures/REASON.md`).
 - **Benchmarks** are one run at the start of the node, with no statistic. The rule
   "use the score of the next larger working set" is removed: a node that did not
