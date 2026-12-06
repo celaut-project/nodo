@@ -35,6 +35,8 @@ use std::time::Duration;
 use tokio::task::JoinHandle;
 use unicode_width::UnicodeWidthStr;
 
+mod bibliography;
+
 /// The longest time that the command can run.
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(60);
 
@@ -174,6 +176,8 @@ pub struct MessageState {
     pub open_nodes: HashMap<String, bool>,
     pub detail_scroll: usize,
     pub search: SearchState,
+    /// The tab BIBLIOGRAPHY: the selection, the open entries and the two filters.
+    pub bib: bibliography::BibView,
     /// The view was drawn with one pane at a time.
     pub narrow: bool,
     /// Where the tabs, the tree rows and the detail text were drawn last frame.
@@ -205,6 +209,7 @@ impl MessageState {
         self.open_nodes.clear();
         self.detail_scroll = 0;
         self.search = SearchState::default();
+        self.bib = bibliography::BibView::default();
     }
 
     fn selected_index(rows: &[Row], path: &str) -> usize {
@@ -283,6 +288,9 @@ impl MessageState {
 
     /// Select the row at `position` of the tree. False if no row is there.
     fn point_at(&mut self, position: Position) -> bool {
+        if self.tab == Tab::Bibliography {
+            return self.bib_point_at(position);
+        }
         if self.tab != Tab::Message || !self.tree_area.contains(position) {
             return false;
         }
@@ -503,9 +511,18 @@ impl App {
             KeyCode::Char('n') => self.message_step_match(1),
             KeyCode::Char('N') => self.message_step_match(-1),
             KeyCode::Char('c') => self.message_copy_id(),
+            KeyCode::Char('u') => self.bib_users(),
+            KeyCode::Char('x') => self.bib_expand(),
+            KeyCode::Char('d') => self.bib_documents(),
+            KeyCode::Char('o') => self.bib_only_loose(),
             _ => {}
         }
         true
+    }
+
+    /// True in the tab BIBLIOGRAPHY when the command succeeded.
+    fn bib_active(&self) -> bool {
+        self.service_message.tab == Tab::Bibliography && self.service_message.is_ready()
     }
 
     fn tree_active(&self) -> bool {
@@ -522,6 +539,9 @@ impl App {
     }
 
     pub fn message_move(&mut self, delta: isize) {
+        if self.bib_active() {
+            return self.bib_move(delta);
+        }
         if !self.tree_active() {
             return;
         }
@@ -532,6 +552,9 @@ impl App {
     }
 
     pub fn message_page(&mut self, direction: isize) {
+        if self.bib_active() {
+            return self.bib_page(direction);
+        }
         if !self.tree_active() {
             return;
         }
@@ -549,6 +572,9 @@ impl App {
     }
 
     pub fn message_jump(&mut self, to_end: bool) {
+        if self.bib_active() {
+            return self.bib_jump(to_end);
+        }
         if !self.tree_active() {
             return;
         }
@@ -561,6 +587,9 @@ impl App {
 
     /// →: open a node. On a node that has nothing to open, read its detail.
     pub fn message_right(&mut self) {
+        if self.bib_active() {
+            return self.bib_enter();
+        }
         if !self.tree_active() {
             return;
         }
@@ -573,6 +602,9 @@ impl App {
 
     /// Enter: open or close a node, or read the detail of a node with no children.
     pub fn message_enter(&mut self) {
+        if self.bib_active() {
+            return self.bib_enter();
+        }
         if !self.tree_active() {
             return;
         }
@@ -585,6 +617,9 @@ impl App {
 
     /// ← and Backspace: back from the detail, or close a node, or go up to its parent.
     pub fn message_left(&mut self) {
+        if self.bib_active() {
+            return self.bib_left();
+        }
         if !self.tree_active() {
             return;
         }
@@ -656,6 +691,9 @@ impl App {
 
     /// `c`: copy the full id of the selected descriptor or policy.
     pub fn message_copy_id(&mut self) {
+        if self.bib_active() {
+            return self.bib_copy_id();
+        }
         if !self.tree_active() {
             return;
         }
@@ -681,7 +719,9 @@ impl App {
         }
         let state = &mut self.service_message;
         if state.point_at(position) {
-            state.toggle_selected();
+            if state.tab == Tab::Message {
+                state.toggle_selected();
+            }
         } else if state.detail_area.contains(position) {
             state.focus = Focus::Detail;
         }
@@ -694,6 +734,9 @@ impl App {
 
     /// The wheel acts on the pane under the pointer.
     pub fn scroll_message_at(&mut self, column: u16, row: u16, direction: isize) {
+        if self.bib_active() {
+            return self.bib_scroll_at(column, row, direction);
+        }
         if !self.tree_active() {
             return;
         }
@@ -724,7 +767,24 @@ pub fn short_service_id(id: &str) -> String {
 /// narrow terminal drops hints from the end.
 pub fn controls(state: &MessageState) -> String {
     let sep = "  \u{2022}  ";
-    let parts: &[&str] = if state.tab != Tab::Message {
+    let parts: &[&str] = if state.tab == Tab::Bibliography && state.focus == Focus::Detail {
+        &["\u{2190}/\u{232b} list", "\u{2191}/\u{2193} scroll", "u used by", "c copy id", "Esc back", "q quit"]
+    } else if state.tab == Tab::Bibliography {
+        &[
+            "\u{2191}/\u{2193} move",
+            "\u{23ce} open",
+            "u used by",
+            "x expand",
+            "d documents",
+            "o only \u{25cb} and !",
+            "c copy id",
+            "v verdict",
+            "Tab tab",
+            "1-3 tab",
+            "Esc back",
+            "q quit",
+        ]
+    } else if state.tab != Tab::Message {
         &["Tab tab", "1-3 tab", "Esc back", "q quit"]
     } else if state.narrow && state.focus == Focus::Detail {
         &["\u{2190}/\u{232b} tree", "b biblio", "v verdict", "Esc back", "q quit"]
@@ -806,15 +866,7 @@ pub fn draw(frame: &mut Frame, app: &mut App, area: Rect) {
             Err(cause) => draw_problem(frame, loaded, cause, body),
             Ok(message) => match state.tab {
                 Tab::Message => draw_message(frame, state, message, &loaded.contract, body),
-                Tab::Bibliography => draw_not_yet(
-                    frame,
-                    " Service.bibliography ",
-                    &format!(
-                        "Not yet. This tab will list the {} entries of the bibliography, and the ids that have no entry.",
-                        message.bibliography.entries.len()
-                    ),
-                    body,
-                ),
+                Tab::Bibliography => bibliography::draw(frame, state, message, &loaded.contract, body),
                 Tab::Verdict => draw_not_yet(
                     frame,
                     " Verdict of this node ",
@@ -1080,14 +1132,26 @@ fn draw_detail(
 /// The prose of a descriptor and where it comes from: the entry of the bibliography, else
 /// the file of `contract/descriptors/` that has the id, else the descriptor of the message.
 fn prose_of(message: &ServiceMessage, contract: &Contract, place: &Place, own: Option<&Value>) -> Option<(String, String)> {
+    prose_from(message, contract, &place.id, place.in_bibliography, own)
+}
+
+/// The same for an id, the index of its entry (if it has one) and the descriptor of the
+/// message (if the message holds one). The tab BIBLIOGRAPHY uses it too.
+fn prose_from(
+    message: &ServiceMessage,
+    contract: &Contract,
+    id: &str,
+    in_bibliography: Option<usize>,
+    own: Option<&Value>,
+) -> Option<(String, String)> {
     let non_empty = |text: &str| (!text.trim().is_empty()).then(|| text.to_string());
-    if let Some(index) = place.in_bibliography {
+    if let Some(index) = in_bibliography {
         let prose = message.bibliography_entry(index).and_then(|entry| entry.get("prose")).and_then(Value::as_str);
         if let Some(text) = prose.and_then(non_empty) {
             return Some((text, format!("the bibliography, entry {}", index + 1)));
         }
     }
-    if let Some(file) = contract.descriptors.find(&place.id).map(|at| &contract.descriptors.files[at]) {
+    if let Some(file) = contract.descriptors.find(id).map(|at| &contract.descriptors.files[at]) {
         if let Some(text) = non_empty(&file.prose) {
             return Some((text, format!("contract/descriptors/{}", file.rel)));
         }
@@ -1206,6 +1270,24 @@ fn blob_lines(value: Option<&Value>, width: usize) -> Vec<Line<'static>> {
     lines
 }
 
+/// The formal of a descriptor: a blob as its size and hash, a text as its first lines.
+fn formal_lines(formal: Option<&Value>, width: usize, none: &str) -> Vec<Line<'static>> {
+    let mut lines = Vec::new();
+    match formal {
+        Some(formal) if is_blob(formal) => lines.extend(blob_lines(Some(formal), width)),
+        Some(Value::String(formal)) => {
+            let all: Vec<String> = formal.lines().flat_map(|line| wrap_text(line, width)).collect();
+            let total = all.len();
+            lines.extend(all.into_iter().take(FORMAL_LINES).map(plain_line));
+            if total > FORMAL_LINES {
+                lines.push(muted_line(format!("\u{2026} {} more lines", total - FORMAL_LINES)));
+            }
+        }
+        _ => lines.push(muted_line(none.to_string())),
+    }
+    lines
+}
+
 fn descriptor_lines(lines: &mut Vec<Line<'static>>, message: &ServiceMessage, contract: &Contract, row: &Row, width: usize) {
     section(lines, "DESCRIPTOR", width);
     let own = descriptor_of(row);
@@ -1230,18 +1312,7 @@ fn descriptor_lines(lines: &mut Vec<Line<'static>>, message: &ServiceMessage, co
     if !tags.is_empty() {
         lines.extend(pair_lines("tags", &tags.join(", "), 4, width));
     }
-    match own.and_then(|descriptor| descriptor.get("formal")) {
-        Some(formal) if is_blob(formal) => lines.extend(blob_lines(Some(formal), width)),
-        Some(Value::String(formal)) => {
-            let all: Vec<String> = formal.lines().flat_map(|line| wrap_text(line, width)).collect();
-            let total = all.len();
-            lines.extend(all.into_iter().take(FORMAL_LINES).map(plain_line));
-            if total > FORMAL_LINES {
-                lines.push(muted_line(format!("\u{2026} {} more lines", total - FORMAL_LINES)));
-            }
-        }
-        _ => lines.push(muted_line("the message has no formal here")),
-    }
+    lines.extend(formal_lines(own.and_then(|descriptor| descriptor.get("formal")), width, "the message has no formal here"));
 
     // The prose.
     match place.and_then(|place| prose_of(message, contract, place, own)) {
@@ -1352,7 +1423,7 @@ pub(crate) mod tests_support {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::tests_support::{contract, loaded};
     use super::*;
     use crate::app::Service;
@@ -1382,7 +1453,7 @@ mod tests {
         app
     }
 
-    fn draw_app(app: &mut App, width: u16, height: u16) -> Vec<String> {
+    pub(crate) fn draw_app(app: &mut App, width: u16, height: u16) -> Vec<String> {
         let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
         terminal.draw(|frame| crate::ui::render(app, frame)).unwrap();
         let buffer = terminal.backend().buffer().clone();
@@ -1391,11 +1462,11 @@ mod tests {
             .collect()
     }
 
-    fn text(screen: &[String]) -> String {
+    pub(crate) fn text(screen: &[String]) -> String {
         screen.join("\n")
     }
 
-    fn press(app: &mut App, code: KeyCode) {
+    pub(crate) fn press(app: &mut App, code: KeyCode) {
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
         rt.block_on(handle_key_events(KeyEvent::new(code, KeyModifiers::NONE), app)).unwrap();
     }
@@ -1406,7 +1477,7 @@ mod tests {
         }
     }
 
-    fn mouse(app: &mut App, kind: MouseEventKind, column: u16, row: u16) {
+    pub(crate) fn mouse(app: &mut App, kind: MouseEventKind, column: u16, row: u16) {
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
         rt.block_on(handle_mouse_events(MouseEvent { kind, column, row, modifiers: KeyModifiers::NONE }, app)).unwrap();
     }
@@ -1703,13 +1774,13 @@ mod tests {
     // -- the tabs ------------------------------------------------------------
 
     #[test]
-    fn the_other_tabs_say_that_they_are_not_ready() {
+    fn the_tab_verdict_says_that_it_is_not_ready() {
         let mut app = app_with(RUNS);
         press(&mut app, KeyCode::Char('2'));
         assert_eq!(app.service_message.tab, Tab::Bibliography);
         let shown = text(&draw_app(&mut app, 104, 30));
-        assert!(shown.contains("Not yet"), "{shown}");
         assert!(shown.contains("8 entries"), "{shown}");
+        assert!(!shown.contains("Not yet"), "{shown}");
         press(&mut app, KeyCode::Char('3'));
         assert_eq!(app.service_message.tab, Tab::Verdict);
         assert!(text(&draw_app(&mut app, 60, 30)).contains("Not yet"));

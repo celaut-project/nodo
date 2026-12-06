@@ -622,6 +622,17 @@ fn the_message_view_draws_at_every_size() {
                         rt.block_on(crate::handler::handle_key_events(KeyEvent::new(code, KeyModifiers::NONE), app)).unwrap();
                     };
                     press(&mut app, KeyCode::Char(tab));
+                    if tab == '2' {
+                        // The list, then an entry expanded and the filters, then the reading view.
+                        for key in ['x', 'd', 'o', 'o', 'd', 'x', 'x'] {
+                            press(&mut app, KeyCode::Char(key));
+                        }
+                        press(&mut app, KeyCode::Down);
+                        if detail {
+                            press(&mut app, KeyCode::Char('x'));
+                            press(&mut app, KeyCode::Char('u'));
+                        }
+                    }
                     if tab == '1' {
                         for _ in 0..3 {
                             press(&mut app, KeyCode::Down);

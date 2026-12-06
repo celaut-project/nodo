@@ -143,13 +143,35 @@ pub fn message_actions() -> Vec<MenuItem> {
     ]
 }
 
+/// What a row of the tab BIBLIOGRAPHY offers (issue #701). Every key here is one that
+/// `message_view::controls` documents for that tab.
+pub fn bibliography_actions() -> Vec<MenuItem> {
+    vec![
+        MenuItem { label: "Open the descriptor", key: KeyCode::Enter },
+        MenuItem::new("Used by", 'u'),
+        MenuItem::new("Expand / close", 'x'),
+        MenuItem::new("Hide / show documents", 'd'),
+        MenuItem::new("Only \u{25cb} and !", 'o'),
+        MenuItem::new("Copy the id", 'c'),
+        MenuItem::new("Verdict", 'v'),
+        MenuItem { label: "Next tab", key: KeyCode::Tab },
+        MenuItem { label: "Back to the list", key: KeyCode::Esc },
+    ]
+}
+
 impl App {
     /// Right-click: select what is under the pointer, the way a left click would,
     /// then list what can be done to it. Nothing under the pointer, no menu --
     /// there is nothing for its actions to act on.
     pub fn open_context_menu(&mut self, column: u16, row: u16) {
         let in_message = self.service_message_open();
-        let items = if in_message { message_actions() } else { page_actions(self.page()) };
+        let items = if in_message && self.service_message.tab == crate::message_view::Tab::Bibliography {
+            bibliography_actions()
+        } else if in_message {
+            message_actions()
+        } else {
+            page_actions(self.page())
+        };
         if items.is_empty() {
             return;
         }
@@ -302,20 +324,24 @@ mod tests {
         }
     }
 
-    /// The menu of the message view is held to the footer of the view as well.
+    /// The menus of the message view are held to the footer of the view as well.
     #[test]
-    fn every_key_of_the_message_menu_is_one_the_view_documents() {
+    fn every_key_of_the_message_menus_is_one_the_view_documents() {
         let mut state = crate::message_view::MessageState::default();
-        let wide = crate::message_view::controls(&state);
+        let documents = |state: &crate::message_view::MessageState, items: Vec<MenuItem>| {
+            let footer = crate::message_view::controls(state);
+            for item in items {
+                assert!(
+                    footer.contains(&format!("{} ", item.key_hint())) || footer.contains(&format!("{}/", item.key_hint())),
+                    "the message menu offers {:?} ({}), which the footer does not document: {footer}",
+                    item.label,
+                    item.key_hint(),
+                );
+            }
+        };
+        documents(&state, message_actions());
         state.tab = crate::message_view::Tab::Bibliography;
-        for item in message_actions() {
-            assert!(
-                wide.contains(&format!("{} ", item.key_hint())) || wide.contains(&format!("{}/", item.key_hint())),
-                "the message menu offers {:?} ({}), which the footer does not document: {wide}",
-                item.label,
-                item.key_hint(),
-            );
-        }
+        documents(&state, bibliography_actions());
     }
 
     fn service(id: &str) -> Service {
