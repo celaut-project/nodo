@@ -238,6 +238,7 @@ pub(crate) fn populated_app() -> App {
     app.app_logs = (0..50).map(|n| format!("app log line {n} with some text")).collect();
     app.node_logs = (0..50).map(|n| format!("node log line {n} with some text")).collect();
     app.docs = crate::docs::DocsState::at(&repo_root().join("docs"));
+    app.offer.set_loaded(crate::offer::fixture::sample_loaded());
     app.node_info.service_status = "running".to_string();
     app
 }
@@ -541,6 +542,14 @@ fn hit_areas_are_on_the_page(app: &App, buffer: &Buffer) -> Result<(), String> {
         areas.push(("docs index", app.docs.index_area));
         areas.push(("docs page", app.docs.page_area));
     }
+    if app.page() == Page::Offer {
+        areas.push(("offer tree", app.offer.tree_area));
+        areas.push(("offer detail", app.offer.detail_area));
+        if let Some(popup) = &app.offer.search.popup {
+            areas.push(("offer search", popup.area));
+            areas.push(("offer search rows", popup.rows_area));
+        }
+    }
     for (name, rect) in areas {
         if rect.is_empty() {
             continue;
@@ -588,6 +597,81 @@ fn every_page_draws_at_every_size() {
         }));
     }
     assert!(failures.is_empty(), "{} failures:\n{}", failures.len(), failures.join("\n\n"));
+}
+
+/// The ACCEPTED tab of OFFER, with a setting open, at every size.
+#[test]
+fn the_accepted_tab_draws_at_every_size() {
+    let build = || {
+        let mut app = on_page(Page::Offer);
+        app.offer.tab = crate::offer::Tab::Accepted;
+        app.offer.select_first_row();
+        app
+    };
+    let failures = sweep("OFFER accepted", &build, &|app, buffer| {
+        chrome_is_intact(app, buffer)?;
+        hit_areas_are_on_the_page(app, buffer)
+    });
+    assert!(failures.is_empty(), "{} failures:\n{}", failures.len(), failures.join("\n\n"));
+}
+
+/// The CONTRACT tab of OFFER, in its two views, with a file and a field open, at every
+/// size. The views of the tab are driven by keys, as an operator drives them.
+#[test]
+fn the_contract_tab_draws_at_every_size() {
+    for messages in [false, true] {
+        let build = move || {
+            let mut app = on_page(Page::Offer);
+            app.offer.tab = crate::offer::Tab::Contract;
+            if messages {
+                app.offer_contract_key('m');
+            }
+            for _ in 0..4 {
+                app.offer_move(1);
+            }
+            app.offer_enter();
+            app
+        };
+        let name = if messages { "OFFER messages" } else { "OFFER descriptors" };
+        let failures = sweep(name, &build, &|app, buffer| {
+            chrome_is_intact(app, buffer)?;
+            hit_areas_are_on_the_page(app, buffer)
+        });
+        assert!(failures.is_empty(), "{} failures:\n{}", failures.len(), failures.join("\n\n"));
+    }
+}
+
+/// The search popup of OFFER, in both modes, with matches and with none, at every size.
+/// The keys drive it, as an operator does.
+#[test]
+fn the_offer_search_popup_draws_at_every_size() {
+    use crate::offer::SearchMode;
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    for (mode, query) in [
+        (SearchMode::Search, "stop"),
+        (SearchMode::Search, ""),
+        (SearchMode::Search, "zzzzqqqq"),
+        (SearchMode::GoTo, "0e5751c0"),
+    ] {
+        for tab in [crate::offer::Tab::Announcement, crate::offer::Tab::Accepted, crate::offer::Tab::Contract] {
+            let build = move || {
+                let mut app = on_page(Page::Offer);
+                app.offer.tab = tab;
+                app.offer.select_first_row();
+                app.offer_open_search(mode);
+                for character in query.chars() {
+                    app.offer_popup_key(KeyEvent::new(KeyCode::Char(character), KeyModifiers::NONE));
+                }
+                app.offer_popup_key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+                app
+            };
+            let failures = sweep(&format!("OFFER search {mode:?} {query:?}"), &build, &|app, buffer| {
+                chrome_is_intact(app, buffer)?;
+                hit_areas_are_on_the_page(app, buffer)
+            });
+            assert!(failures.is_empty(), "{} failures:\n{}", failures.len(), failures.join("\n\n"));
+        }
+    }
 }
 
 /// Every table page keeps its selection on screen at every usable size, with a row

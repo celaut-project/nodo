@@ -61,6 +61,7 @@ PEER_COMMANDS = [
     "refresh_peers",
     "peer_reputation",
     "protocol",
+    "offer",
 ]
 
 # Commands whose first positional argument is a client id.
@@ -164,6 +165,7 @@ COMMANDS = sorted(
         "peers",
         "refresh_peers",
         "protocol",
+        "offer",
         "instances",
         "connect",
         "invite",

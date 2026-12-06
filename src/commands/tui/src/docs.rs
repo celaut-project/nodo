@@ -943,7 +943,7 @@ fn clip(segs: Vec<Seg>, width: usize) -> Vec<Seg> {
 }
 
 /// Cut `text` into pieces no wider than `width` columns.
-fn split_to_width(text: &str, width: usize) -> Vec<String> {
+pub(crate) fn split_to_width(text: &str, width: usize) -> Vec<String> {
     let mut pieces = vec![String::new()];
     let mut used = 0;
     for c in text.chars() {
@@ -1939,7 +1939,7 @@ fn draw_page(frame: &mut Frame, docs: &mut DocsState, area: Rect) {
     frame.render_widget(Paragraph::new(lines).block(block), area);
 }
 
-fn truncate(text: &str, width: usize) -> String {
+pub(crate) fn truncate(text: &str, width: usize) -> String {
     if text.width() <= width {
         return text.to_string();
     }

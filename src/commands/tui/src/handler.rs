@@ -20,6 +20,8 @@ pub async fn handle_mouse_events(mouse: MouseEvent, app: &mut App) -> AppResult<
         // would be indistinguishable from one aimed at whatever it is covering
         // (issue #395).
         InputMode::AcceptKya => {}
+        // The OFFER search popup owns the mouse while it is open.
+        InputMode::Normal if app.offer_search_open() => app.offer_popup_mouse(mouse),
         InputMode::Normal => match mouse.kind {
             // DOCS has two panes, so the wheel acts on the one under the pointer
             // rather than on whichever has the keyboard.
@@ -28,6 +30,12 @@ pub async fn handle_mouse_events(mouse: MouseEvent, app: &mut App) -> AppResult<
             }
             MouseEventKind::ScrollDown if app.page() == Page::Docs => {
                 app.scroll_docs_at(mouse.column, mouse.row, 1)
+            }
+            MouseEventKind::ScrollUp if app.page() == Page::Offer => {
+                app.scroll_offer_at(mouse.column, mouse.row, -1)
+            }
+            MouseEventKind::ScrollDown if app.page() == Page::Offer => {
+                app.scroll_offer_at(mouse.column, mouse.row, 1)
             }
             MouseEventKind::ScrollUp => app.on_up(),
             MouseEventKind::ScrollDown => app.on_down(),
@@ -116,8 +124,9 @@ pub async fn handle_mouse_events(mouse: MouseEvent, app: &mut App) -> AppResult<
         },
         _ => {}
     }
-    // A click on the DOCS tab is what first opens that page.
+    // A click on the DOCS or the OFFER tab is what first opens that page.
     app.sync_docs();
+    app.sync_offer();
     Ok(())
 }
 
@@ -430,6 +439,13 @@ pub async fn handle_key_events(key: KeyEvent, app: &mut App) -> AppResult<()> {
         }
     }
 
+    // The OFFER search popup takes every key while it is open.
+    if app.offer_search_open() {
+        app.offer_popup_key(key);
+        app.sync_offer();
+        return Ok(());
+    }
+
     match (key.modifiers, key.code) {
         // Esc gives up an unapplied schedule before it gives up the interface: quitting
         // with an edit on screen would throw it away silently, and a second Esc still
@@ -447,6 +463,12 @@ pub async fn handle_key_events(key: KeyEvent, app: &mut App) -> AppResult<()> {
         {
             app.docs_escape()
         }
+        // OFFER likewise: Esc drops the last search before it quits.
+        (KeyModifiers::NONE, KeyCode::Esc)
+            if app.page() == Page::Offer && app.offer_escape_pending() =>
+        {
+            app.offer_escape()
+        }
         // LEDGER likewise: Esc goes back from an open account to the list first.
         (KeyModifiers::NONE, KeyCode::Esc)
             if app.page() == Page::Ledger && app.ledger.open.is_some() =>
@@ -462,6 +484,13 @@ pub async fn handle_key_events(key: KeyEvent, app: &mut App) -> AppResult<()> {
         // crossterm reports Shift+Tab as BackTab under the legacy encoding and as
         // Tab + SHIFT under the kitty protocol, so match both or the binding dies
         // depending on the terminal.
+        //
+        // OFFER keeps Tab for its two panes and 1-3 for its tabs. Shift+Tab, `[`, `]` and
+        // 4-8 still move between pages and groups.
+        (KeyModifiers::NONE, KeyCode::Tab) if app.page() == Page::Offer => app.offer_next_pane(),
+        (KeyModifiers::NONE, KeyCode::Char(digit @ '1'..='3')) if app.page() == Page::Offer => {
+            app.offer_select_tab(digit)
+        }
         (KeyModifiers::NONE, KeyCode::Tab) => app.next_page(),
         (_, KeyCode::BackTab) | (KeyModifiers::SHIFT, KeyCode::Tab) => app.previous_page(),
         // `[`/`]` move between GROUPS, landing on the first page of each -- except
@@ -512,6 +541,10 @@ pub async fn handle_key_events(key: KeyEvent, app: &mut App) -> AppResult<()> {
         }
         (_, KeyCode::Backspace) if app.page() == Page::Ledger => {
             app.ledger_close();
+        }
+        // OFFER: `r` runs `nodo offer --json` again, in the background.
+        (KeyModifiers::NONE, KeyCode::Char('r')) if app.page() == Page::Offer => {
+            app.reload_offer()
         }
         (KeyModifiers::NONE, KeyCode::Char('r')) => app.refresh(true).await,
         (KeyModifiers::NONE, KeyCode::Char('g')) if app.page() == Page::Instances => {
@@ -743,9 +776,39 @@ pub async fn handle_key_events(key: KeyEvent, app: &mut App) -> AppResult<()> {
             app.docs_step_link(1)
         }
         (_, KeyCode::Char('L')) if app.page() == Page::Docs => app.docs_step_link(-1),
+        // OFFER: ↑/↓ and ←/→ reach it through on_up/on_down/on_left/on_right.
+        (_, KeyCode::PageUp) if app.page() == Page::Offer => app.offer_page(-1),
+        (_, KeyCode::PageDown) if app.page() == Page::Offer => app.offer_page(1),
+        (_, KeyCode::Home) if app.page() == Page::Offer => app.offer_jump(false),
+        (_, KeyCode::End) if app.page() == Page::Offer => app.offer_jump(true),
+        (_, KeyCode::Enter) if app.page() == Page::Offer => app.offer_enter(),
+        (_, KeyCode::Backspace) if app.page() == Page::Offer => app.offer_back(),
+        (KeyModifiers::NONE, KeyCode::Char('c')) if app.page() == Page::Offer => {
+            app.offer_copy_id()
+        }
+        (KeyModifiers::NONE, KeyCode::Char('b')) if app.page() == Page::Offer => {
+            app.offer_toggle_bibliography()
+        }
+        (KeyModifiers::NONE, KeyCode::Char('o')) if app.page() == Page::Offer => {
+            app.offer_toggle_unused()
+        }
+        (KeyModifiers::NONE, KeyCode::Char('/')) if app.page() == Page::Offer => {
+            app.offer_open_search(crate::offer::SearchMode::Search)
+        }
+        (KeyModifiers::NONE, KeyCode::Char('g')) if app.page() == Page::Offer => {
+            app.offer_open_search(crate::offer::SearchMode::GoTo)
+        }
+        (KeyModifiers::NONE, KeyCode::Char('n')) if app.page() == Page::Offer => {
+            app.offer_step_match(1)
+        }
+        (_, KeyCode::Char('N')) if app.page() == Page::Offer => app.offer_step_match(-1),
+        (_, KeyCode::Char(key @ ('u' | 'i' | 'l' | 'L' | 'd' | 'm'))) if app.page() == Page::Offer => {
+            app.offer_contract_key(key)
+        }
         _ => {}
     }
-    // Whichever key opened the DOCS page, it is indexed before it is drawn.
+    // Whichever key opened the DOCS or the OFFER page, it is read before it is drawn.
     app.sync_docs();
+    app.sync_offer();
     Ok(())
 }
