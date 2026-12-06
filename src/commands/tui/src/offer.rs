@@ -5,7 +5,9 @@
 //! the comments of `celaut.proto`. This file only shows it.
 //!
 //! * Tab ANNOUNCEMENT: the `Peer` message field by field, as the node signs it.
-//! * Tabs ACCEPTED and CONTRACT: not ready. They say so.
+//! * Tab ACCEPTED: what the node agrees to run, by place (`offer/accepted.rs`). It shares
+//!   the tree and the detail pane with ANNOUNCEMENT.
+//! * Tab CONTRACT: not ready. It says so.
 //!
 //! No frame reads a file or runs a command. [`App::sync_offer`] starts one background
 //! task when the page opens. The key `r` starts it again. The task runs the command and
@@ -27,6 +29,9 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 use tokio::task::JoinHandle;
 use unicode_width::UnicodeWidthStr;
+
+mod accepted;
+use accepted::Section;
 
 /// The fields of `Peer` that the node announces, each with the folders of
 /// `contract/descriptors/` that hold its descriptors (`contract/descriptors/REASON.md`,
@@ -173,6 +178,14 @@ pub enum Row {
     File { field: usize, item: usize },
     /// A line of text with no action: a problem, or an empty block.
     Note(String),
+    /// Tab ACCEPTED: a group of services. `used` of `existing` files have an entry that
+    /// the code uses. `unknown` entries have no file.
+    Section { section: Section, used: usize, existing: usize, unknown: usize, open: bool },
+    /// Tab ACCEPTED: one place of the settings, an index of `accepted::places`.
+    Place { place: usize, used: usize, existing: usize, unknown: usize, open: bool },
+    /// Tab ACCEPTED: one descriptor of a section or of a place, an index of
+    /// `accepted::members`.
+    Member { section: Section, place: Option<usize>, member: usize },
 }
 
 impl Row {
@@ -225,12 +238,19 @@ fn is_unknown(model: &ContractModel, entry: &UsedEntry) -> bool {
 }
 
 impl OfferState {
-    fn is_open(&self, key: &str, default: bool) -> bool {
+    pub(super) fn is_open(&self, key: &str, default: bool) -> bool {
         default != self.toggled.contains(key)
     }
 
     /// The rows of the tree. It reads only the model that the task returned.
     pub fn rows(&self, model: &ContractModel) -> Vec<Row> {
+        match self.tab {
+            Tab::Accepted => self.accepted_rows(model),
+            _ => self.announcement_rows(model),
+        }
+    }
+
+    fn announcement_rows(&self, model: &ContractModel) -> Vec<Row> {
         let mut rows = Vec::new();
         for field in 0..FIELDS.len() {
             let entries = entries_of(model, field);
@@ -373,8 +393,7 @@ impl App {
             '2' => Tab::Accepted,
             _ => Tab::Contract,
         };
-        self.offer.tab = tab;
-        self.offer.focus = Focus::Tree;
+        self.offer.show_tab(tab);
     }
 
     /// Tab: the next pane.
@@ -386,7 +405,7 @@ impl App {
     }
 
     fn offer_ready(&self) -> bool {
-        self.offer.tab == Tab::Announcement
+        self.offer.tab != Tab::Contract
             && self.offer.status != Status::NotLoaded
             && self.offer.ready_model().is_some()
     }
@@ -472,7 +491,7 @@ impl App {
     }
 
     pub fn offer_toggle_unused(&mut self) {
-        if self.offer.tab != Tab::Announcement || self.offer.ready_model().is_none() {
+        if self.offer.tab == Tab::Contract || self.offer.ready_model().is_none() {
             return;
         }
         self.offer.only_unused = !self.offer.only_unused;
@@ -510,8 +529,7 @@ impl App {
     pub fn click_offer(&mut self, position: Position) {
         let tab = self.offer.tab_areas.iter().find(|(_, area)| area.contains(position)).map(|(t, _)| *t);
         if let Some(tab) = tab {
-            self.offer.tab = tab;
-            self.offer.focus = Focus::Tree;
+            self.offer.show_tab(tab);
             return;
         }
         if self.offer.point_at(position) {
@@ -544,6 +562,17 @@ impl App {
 }
 
 impl OfferState {
+    /// Show a tab. The rows of a tab are not the rows of another, so the selection starts
+    /// again.
+    fn show_tab(&mut self, tab: Tab) {
+        if self.tab != tab {
+            self.tab = tab;
+            self.detail_scroll = 0;
+            self.select_first();
+        }
+        self.focus = Focus::Tree;
+    }
+
     pub fn set_loaded(&mut self, loaded: Loaded) {
         self.loaded = Some(loaded);
         self.status = Status::Ready;
@@ -557,9 +586,15 @@ impl OfferState {
         (loaded.looked.is_ok() && loaded.model.offer.is_some()).then_some(&loaded.model)
     }
 
-    fn selected_row(&self) -> Option<Row> {
+    pub(super) fn selected_row(&self) -> Option<Row> {
         let model = self.ready_model()?;
         self.rows(model).get(self.selected).cloned()
+    }
+
+    /// Select the first row again, for a test that sets the tab by hand.
+    #[cfg(test)]
+    pub(crate) fn select_first_row(&mut self) {
+        self.select_first();
     }
 
     fn select_first(&mut self) {
@@ -594,6 +629,8 @@ impl OfferState {
         let parent = rows.iter().take(self.selected).rposition(|row| match rows.get(self.selected) {
             Some(Row::Entry { .. }) => matches!(row, Row::Field { .. }),
             Some(Row::File { .. }) => matches!(row, Row::Group { .. }),
+            Some(Row::Member { place: Some(_), .. }) => matches!(row, Row::Place { .. }),
+            Some(Row::Member { .. }) | Some(Row::Place { .. }) => matches!(row, Row::Section { .. }),
             _ => false,
         });
         if let Some(parent) = parent {
@@ -608,6 +645,14 @@ impl OfferState {
             Some(Row::Field { field, .. }) => field_key(field),
             Some(Row::Group { field, .. }) if !self.only_unused => group_key(field),
             Some(Row::Group { .. }) => return true,
+            Some(Row::Section { section, .. }) => accepted::section_key(section),
+            Some(Row::Place { place, .. }) => {
+                let model = self.ready_model();
+                match model.and_then(|m| accepted::places(m).get(place).cloned()) {
+                    Some(name) => accepted::place_key(&name),
+                    None => return false,
+                }
+            }
             _ => return false,
         };
         if !self.toggled.remove(&key) {
@@ -620,7 +665,10 @@ impl OfferState {
     /// not a folder, or it already is in that state.
     fn set_open(&mut self, open: bool) -> bool {
         match self.selected_row() {
-            Some(Row::Field { open: now, .. }) | Some(Row::Group { open: now, .. }) => {
+            Some(Row::Field { open: now, .. })
+            | Some(Row::Group { open: now, .. })
+            | Some(Row::Section { open: now, .. })
+            | Some(Row::Place { open: now, .. }) => {
                 if now != open {
                     self.toggle_folder();
                     return true;
@@ -638,13 +686,16 @@ impl OfferState {
         match self.selected_row()? {
             Row::Entry { field, entry } => Some(entries_of(model, field)[entry].id.clone()),
             Row::File { item, .. } => Some(model.items[item].id.clone()),
+            Row::Member { section, place, member } => {
+                accepted::members_of(model, section, place).get(member).map(|m| m.id.clone())
+            }
             _ => None,
         }
     }
 
     /// Select the tree row at `position`. False if no row is there.
     fn point_at(&mut self, position: Position) -> bool {
-        if self.tab != Tab::Announcement || !self.tree_area.contains(position) {
+        if self.tab == Tab::Contract || !self.tree_area.contains(position) {
             return false;
         }
         let Some(model) = self.ready_model() else { return false };
@@ -850,6 +901,21 @@ fn bibliography_lines(
     lines
 }
 
+/// The first line of a detail: a name, and at the right edge a mark and a word.
+fn header_line(left: &str, mark: Option<(char, Color, &str)>, width: usize) -> Line<'static> {
+    match mark {
+        Some((symbol, colour, word)) => {
+            let right = format!("{symbol} {word}");
+            let (left, _) = spread(left, &right, width);
+            Line::from(vec![
+                Span::styled(left, Style::default().fg(text_colour()).bold()),
+                Span::styled(right, Style::default().fg(colour).bold()),
+            ])
+        }
+        None => Line::from(Span::styled(truncate(left, width), Style::default().fg(text_colour()).bold())),
+    }
+}
+
 /// The title of the detail pane, and its lines. It reads only the model.
 fn detail_for(
     state: &OfferState,
@@ -858,22 +924,7 @@ fn detail_for(
     width: usize,
 ) -> (String, Vec<Line<'static>>, Option<usize>) {
     let offer = model.offer.as_ref();
-    let header = |left: &str, mark: Option<(char, Color, &str)>| -> Line<'static> {
-        match mark {
-            Some((symbol, colour, word)) => {
-                let right = format!("{symbol} {word}");
-                let (left, _) = spread(left, &right, width);
-                Line::from(vec![
-                    Span::styled(left, Style::default().fg(text_colour()).bold()),
-                    Span::styled(right, Style::default().fg(colour).bold()),
-                ])
-            }
-            None => Line::from(Span::styled(
-                truncate(left, width),
-                Style::default().fg(text_colour()).bold(),
-            )),
-        }
-    };
+    let header = |left: &str, mark: Option<(char, Color, &str)>| header_line(left, mark, width);
     let mut lines: Vec<Line<'static>> = Vec::new();
     match row {
         Some(Row::Field { field, count, .. }) => {
@@ -1020,6 +1071,9 @@ fn detail_for(
             }
             (format!(" not used · {name} "), lines, None)
         }
+        Some(row @ (Row::Section { .. } | Row::Place { .. } | Row::Member { .. })) => {
+            accepted::detail(model, row, width)
+        }
         _ => (" OFFER ".to_string(), vec![muted_line("Nothing is selected.")], None),
     }
 }
@@ -1100,13 +1154,8 @@ fn draw_ready(frame: &mut Frame, state: &mut OfferState, model: &ContractModel, 
     let rows = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).split(area);
     draw_tabs(frame, state, model, narrow, rows[0]);
     let body = rows[1];
-    if state.tab != Tab::Announcement {
-        let text = match state.tab {
-            Tab::Accepted => {
-                "Not yet.\n\nThis tab will show the services that this node agrees to run, by place of the service."
-            }
-            _ => "Not yet.\n\nThis tab will show the descriptors and the messages of the contract.",
-        };
+    if state.tab == Tab::Contract {
+        let text = "Not yet.\n\nThis tab will show the descriptors and the messages of the contract.";
         frame.render_widget(
             Paragraph::new(text)
                 .block(section_block(format!(" {} ", state.tab.title()), muted()))
@@ -1134,7 +1183,12 @@ fn draw_ready(frame: &mut Frame, state: &mut OfferState, model: &ContractModel, 
         }
         return;
     }
-    let tree_width = (body.width * 3 / 10).clamp(24, 36);
+    // The names of the places are long, so ACCEPTED gives its tree more room.
+    let tree_width = if state.tab == Tab::Accepted {
+        (body.width * 2 / 5).clamp(30, 40)
+    } else {
+        (body.width * 3 / 10).clamp(24, 36)
+    };
     let split = Layout::horizontal([Constraint::Length(tree_width), Constraint::Min(10)]).split(body);
     draw_tree(frame, state, model, &all_rows, split[0]);
     draw_detail(frame, state, model, &all_rows, split[1]);
@@ -1147,6 +1201,9 @@ fn breadcrumb(model: &ContractModel, row: Option<&Row>) -> String {
             format!("Peer › {} › {}", FIELDS[*field].0, entry_label(model, &entries_of(model, *field)[*entry]))
         }
         Some(Row::Group { field, .. }) => format!("not used › {}", FIELDS[*field].0),
+        Some(row @ (Row::Section { .. } | Row::Place { .. } | Row::Member { .. })) => {
+            accepted::breadcrumb(model, row)
+        }
         Some(Row::File { item, .. }) => match model.file(&model.items[*item]) {
             Some(file) => rel_name(&file.rel).replace('/', " › "),
             None => "not used".to_string(),
@@ -1173,7 +1230,9 @@ fn draw_tabs(frame: &mut Frame, state: &mut OfferState, model: &ContractModel, n
         spans.push(Span::styled(text, style));
     }
     let used: usize = spans.iter().map(|s| s.content.width()).sum();
-    let right = model.offer.as_ref().map(|offer| {
+    let right = (state.tab == Tab::Accepted)
+        .then(|| "services that this node agrees to run".to_string())
+        .or_else(|| model.offer.as_ref().filter(|_| state.tab == Tab::Announcement).map(|offer| {
         let announcement = &offer.announcement;
         let when = match (announcement.signed, announcement.ts) {
             (true, Some(ts)) => format!("signed ts {ts}"),
@@ -1182,7 +1241,7 @@ fn draw_tabs(frame: &mut Frame, state: &mut OfferState, model: &ContractModel, n
         };
         let count = announcement.uris.len();
         format!("{when} · {count} {}", if count == 1 { "address" } else { "addresses" })
-    });
+    }));
     if let Some(right) = right {
         if !narrow && used + right.width() + 2 <= area.width as usize {
             let pad = area.width as usize - used - right.width();
@@ -1196,9 +1255,13 @@ fn draw_tabs(frame: &mut Frame, state: &mut OfferState, model: &ContractModel, n
 fn draw_tree(frame: &mut Frame, state: &mut OfferState, model: &ContractModel, rows: &[Row], area: Rect) {
     let focused = state.focus == Focus::Tree;
     let colour = if focused { accent() } else { muted() };
-    let block = section_block(" Peer · announced ", colour);
-    let inner = block.inner(area);
+    let title = if state.tab == Tab::Accepted { " Accepted " } else { " Peer · announced " };
+    let block = section_block(title, colour);
+    let mut inner = block.inner(area);
     frame.render_widget(block, area);
+    if state.tab == Tab::Accepted {
+        inner = accepted::draw_legend(frame, inner);
+    }
     state.tree_area = inner;
     let height = inner.height as usize;
     if state.selected < state.tree_offset {
@@ -1247,6 +1310,9 @@ fn tree_line(model: &ContractModel, row: &Row, selected: bool, focused: bool, wi
             let name = model.file(item).map_or_else(|| short_id(&item.id), |f| f.name().to_string());
             let pointer = if selected { "▶" } else { " " };
             (format!("  {pointer} {name}"), "○".to_string(), Some(('○', muted())))
+        }
+        Row::Section { .. } | Row::Place { .. } | Row::Member { .. } => {
+            accepted::tree_parts(model, row, selected)
         }
         Row::Note(text) => {
             let style = if text.starts_with('!') { Style::default().fg(warn()) } else { Style::default().fg(muted()) };
@@ -1404,21 +1470,21 @@ mod tests {
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
     use ratatui::{backend::TestBackend, Terminal};
 
-    fn app_with(output: Result<String, String>) -> App {
+    pub(super) fn app_with(output: Result<String, String>) -> App {
         let mut app = App::default();
         app.tabs.select_page(Page::Offer);
         app.offer.set_loaded(load_small(output));
         app
     }
 
-    fn ready_app() -> App {
+    pub(super) fn ready_app() -> App {
         let mut app = App::default();
         app.tabs.select_page(Page::Offer);
         app.offer.set_loaded(sample_loaded());
         app
     }
 
-    fn draw(app: &mut App, width: u16, height: u16) -> Vec<String> {
+    pub(super) fn draw(app: &mut App, width: u16, height: u16) -> Vec<String> {
         let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
         terminal.draw(|frame| crate::ui::render(app, frame)).unwrap();
         let buffer = terminal.backend().buffer().clone();
@@ -1427,12 +1493,12 @@ mod tests {
             .collect()
     }
 
-    fn press(app: &mut App, code: KeyCode) {
+    pub(super) fn press(app: &mut App, code: KeyCode) {
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
         rt.block_on(handle_key_events(KeyEvent::new(code, KeyModifiers::NONE), app)).unwrap();
     }
 
-    fn click(app: &mut App, kind: MouseEventKind, column: u16, row: u16) {
+    pub(super) fn click(app: &mut App, kind: MouseEventKind, column: u16, row: u16) {
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
         rt.block_on(handle_mouse_events(
             MouseEvent { kind, column, row, modifiers: KeyModifiers::NONE },
@@ -1441,7 +1507,7 @@ mod tests {
         .unwrap();
     }
 
-    fn text(screen: &[String]) -> String {
+    pub(super) fn text(screen: &[String]) -> String {
         screen.join("\n")
     }
 
@@ -1635,7 +1701,7 @@ mod tests {
         press(&mut app, KeyCode::Char('2'));
         assert_eq!(app.offer.tab, Tab::Accepted);
         let shown = text(&draw(&mut app, 104, 30));
-        assert!(shown.contains("Not yet"), "{shown}");
+        assert!(shown.contains("Accepted"), "{shown}");
         press(&mut app, KeyCode::Char('3'));
         assert_eq!(app.offer.tab, Tab::Contract);
         assert!(text(&draw(&mut app, 104, 30)).contains("Not yet"));

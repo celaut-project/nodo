@@ -595,6 +595,22 @@ fn every_page_draws_at_every_size() {
     assert!(failures.is_empty(), "{} failures:\n{}", failures.len(), failures.join("\n\n"));
 }
 
+/// The ACCEPTED tab of OFFER, with a setting open, at every size.
+#[test]
+fn the_accepted_tab_draws_at_every_size() {
+    let build = || {
+        let mut app = on_page(Page::Offer);
+        app.offer.tab = crate::offer::Tab::Accepted;
+        app.offer.select_first_row();
+        app
+    };
+    let failures = sweep("OFFER accepted", &build, &|app, buffer| {
+        chrome_is_intact(app, buffer)?;
+        hit_areas_are_on_the_page(app, buffer)
+    });
+    assert!(failures.is_empty(), "{} failures:\n{}", failures.len(), failures.join("\n\n"));
+}
+
 /// Every table page keeps its selection on screen at every usable size, with a row
 /// selected far down the list -- the case a short terminal hides.
 #[test]
