@@ -54,6 +54,10 @@ pub mod env_form;
 /// The DOCS page: the installation's `docs/` folder, indexed and rendered.
 pub mod docs;
 
+/// The data of the OFFER page (issue #700), with no screen: what `nodo offer --json`
+/// says the node uses, the descriptors and the messages of `contract/`, joined by id.
+pub mod contract_model;
+
 /// The first-run profile deck: a character, a colour scheme and attribute bars for
 /// each profile (docs/proposals/profile-deck.md).
 pub mod profile_deck;

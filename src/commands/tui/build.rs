@@ -25,8 +25,16 @@ fn main() {
     std::env::set_var("PROTOC", protoc);
 
     // Tell prost-build where to find the .proto file and output the Rust file.
+    //
+    // The same run writes `celaut_doc.binpb` in OUT_DIR: a `FileDescriptorSet` with the
+    // source info, so it holds the comments of the messages and of the fields. The
+    // OFFER page embeds it (`contract_model.rs`), so the binary shows the comments of
+    // the proto it was built with, and it needs no file of the installation for them.
+    let doc_set = std::path::Path::new(&std::env::var("OUT_DIR").expect("OUT_DIR"))
+        .join("celaut_doc.binpb");
     prost_build::Config::new()
         .out_dir("src/protos")
+        .file_descriptor_set_path(&doc_set)
         .protoc_arg("--experimental_allow_proto3_optional")
         .compile_protos(&[format!("{PROTO_DIR}/celaut.proto")], &[PROTO_DIR])
         .expect("Failed to compile protobuf files");

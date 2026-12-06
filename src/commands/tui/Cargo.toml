@@ -45,6 +45,12 @@ pulldown-cmark = { version = "0.13", default-features = false }
 # Column widths for wrapping those pages (an em dash is one cell, a CJK character
 # two). Already in the tree through ratatui; named here because docs.rs calls it.
 unicode-width = "0.1"
+# The OFFER page (issue #700) computes the id of a descriptor the way the Python side
+# does (`src/utils/descriptor_file.py`, `ALGORITHMS`): blake2b-256 and sha256 of the
+# formal. A wrong digest would show a descriptor as "not used" by mistake, so the crates
+# are the real algorithms and a test compares the ids with `contract/descriptors/INDEX.md`.
+blake2 = "0.10"
+sha2 = "0.10"
 
 [build-dependencies]
 prost-build = "0.11"
