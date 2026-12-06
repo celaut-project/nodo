@@ -70,6 +70,12 @@ pub mod protos {
     include!(concat!("protos", "/celaut.rs"));
 }
 
+/// The local records of the node (`protos/registry.proto`). They are not part of the
+/// contract and never go on the wire.
+pub mod registry {
+    include!(concat!("protos", "/registry.rs"));
+}
+
 pub trait Identifiable {
     fn id(&self) -> &str;
 }
@@ -8494,7 +8500,7 @@ fn get_services(paths: &Paths) -> Result<Vec<Service>, io::Error> {
 fn read_service_tag(path: &Path) -> Option<String> {
     let mut bytes = Vec::new();
     File::open(path).ok()?.read_to_end(&mut bytes).ok()?;
-    let metadata = protos::Metadata::decode(&*bytes).ok()?;
+    let metadata = registry::Metadata::decode(&*bytes).ok()?;
     metadata.hashtag?.tag.first().cloned()
 }
 
