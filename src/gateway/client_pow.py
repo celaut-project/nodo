@@ -44,12 +44,16 @@ from src.identity.node_identity import get_identity_mnemonic
 
 # The one proof of work this node offers. Static, identical for every challenge: they
 # describe the rule, and only `challenge` and `difficulty` in a `PoWRequired` vary.
-POW_TAGS: Final = ["blake2b"]
-POW_PROSE: Final[str] = (
-    "Find a solution such that Blake2b(challenge + solution) ends with N zero "
-    "characters, where N is the difficulty."
+from src.utils import descriptor_file
+
+_POW = descriptor_file.read(
+    __import__("os").path.join(
+        descriptor_file.ROOT, "proof_of_work/blake2b-trailing-zeros.descriptor"
+    )
 )
-POW_FORMAL: Final[bytes] = b'Blake2b(challenge || solution).hexdigest().endswith("0" * difficulty)'
+POW_TAGS: Final = list(_POW.tags)
+POW_PROSE: Final[str] = _POW.prose
+POW_FORMAL: Final[bytes] = _POW.formal
 
 # How many clients this node hands out per difficulty level, when nothing is configured.
 DEFAULT_MAX_WORK_FREE_CLIENTS_PER_DIFFICULTY: Final[int] = 500

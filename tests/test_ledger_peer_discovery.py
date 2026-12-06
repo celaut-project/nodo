@@ -8,6 +8,8 @@ import pytest
 from tests.config_bootstrap import load_example_config
 load_example_config()
 
+from src.utils import uri_facts
+from src.utils.peer_gossip import signer_of
 from src.manager import ledger_discovery as discovery
 from src.manager.ledger_discovery import Introduction
 from src.reputation_system.contracts.ergo import peers as ergo_peers
@@ -22,20 +24,21 @@ FAR = time.monotonic() + 3600
 
 
 def signed_peer(*addresses, ts=100, identity_index=0):
-    """A signed ``Peer`` as ``GetPeerInfo`` gives it: one transport declaration per
-    address, no prose."""
+    """A ``Signed`` Peer as ``GetPeerInfo`` gives it: one transport declaration per
+    address, no prose, signed the way a real node signs it."""
     from mnemonic import Mnemonic
+    from src.identity import schemas, signed as signed_mod
     mnemonic = Mnemonic("english").to_mnemonic(identity_index.to_bytes(16, "big"))
     pubkey, key = identity._cached_keypair(mnemonic)
-    peer = pb.Peer(public_key=pubkey, ts=ts)
+    peer = pb.Peer(ts=ts)
     for address in addresses or ("8.8.8.8",):
-        uri = peer.uri.add(ip=address, port=40001, expiry_unix_timestamp=int(time.time()) + 3600)
+        uri = peer.uri.add(ip=address, port=40001, facts=[uri_facts.expiry_fact(int(time.time()) + 3600)])
         declare_transport(uri, prose=False, tag="tcp")
-    identity.declare_signature_scheme(peer, prose=False)
-    peer.signature = key.sign(identity.canonical_peer_payload(
-        pubkey, ts, identity.canonical_peer_content_digest(peer),
-    ).encode()).hex()
-    return peer
+    body = pb.Signed.Body(
+        context=schemas.schema("celaut.Peer"), signer=bytes.fromhex(pubkey),
+        scheme=signed_mod.signature_scheme(), content=peer.SerializeToString(),
+    ).SerializeToString()
+    return pb.Signed(body=body, signature=key.sign(body))
 
 
 def _serialized(payload: bytes) -> str:
@@ -136,14 +139,14 @@ def run(claims, introduce=lambda peer_id: Introduction.ACCEPTED, limit=10, known
 
 def test_the_run_registers_introduces_and_survives_a_failed_introduction():
     claims = [signed_peer(identity_index=i) for i in range(1, 4)]
-    first = claims[0].public_key
+    first = signer_of(claims[0])
     result, registered, _ = run(
         claims,
         introduce=lambda peer_id: Introduction.UNREACHABLE if peer_id == first
         else Introduction.ACCEPTED,
     )
     # All three were tried: the failure of the first did not stop the others.
-    assert registered == [c.public_key for c in claims]
+    assert registered == [signer_of(c) for c in claims]
     assert (result.found, result.introduced, result.removed) == (3, 2, 1)
     assert (result.added, result.refused) == (2, 0)
 
@@ -151,7 +154,7 @@ def test_the_run_registers_introduces_and_survives_a_failed_introduction():
 def test_a_peer_that_does_not_answer_is_removed():
     peer = signed_peer(identity_index=1)
     result, _, _ = run([peer], introduce=lambda peer_id: Introduction.UNREACHABLE)
-    assert run.removed == [peer.public_key]
+    assert run.removed == [signer_of(peer)]
     assert (result.added, result.removed) == (0, 1)
 
 
@@ -172,7 +175,7 @@ def test_an_error_on_this_side_says_nothing_about_the_peer_and_it_stays():
 def test_a_peer_that_was_already_known_is_never_removed():
     peer = signed_peer(identity_index=1)
     result, _, _ = run([peer], introduce=lambda peer_id: Introduction.UNREACHABLE,
-                       known=[peer.public_key])
+                       known=[signer_of(peer)])
     assert run.removed == []
     assert (result.added, result.removed, result.introduction_errors) == (1, 0, 1)
 
@@ -188,16 +191,16 @@ def test_nothing_is_removed_when_the_node_does_not_introduce_itself():
 
     with patch.object(ConfigManager, "get", get):
         result, registered, _ = run([peer], introduce=lambda peer_id: Introduction.UNREACHABLE)
-    assert registered == [peer.public_key] and run.removed == []
+    assert registered == [signer_of(peer)] and run.removed == []
     assert (result.added, result.removed) == (1, 0)
 
 
 def test_a_claim_with_an_invalid_signature_is_refused_and_does_not_stop_the_others():
     forged = signed_peer(identity_index=1)
-    forged.signature = "00" * 64
+    forged.signature = bytes(64)
     fine = signed_peer(identity_index=2)
     result, registered, _ = run([forged, fine])
-    assert registered == [fine.public_key]
+    assert registered == [signer_of(fine)]
     assert (result.added, result.refused) == (1, 1)
 
 
@@ -365,7 +368,7 @@ def test_a_proof_with_only_a_self_opinion_has_nothing_locked():
 def test_b3_a_peer_that_another_path_inserted_during_the_run_is_not_removed():
     peer = signed_peer(identity_index=1)
     result, _, _ = run([peer], introduce=lambda peer_id: Introduction.UNREACHABLE,
-                       inserted_elsewhere=[peer.public_key])
+                       inserted_elsewhere=[signer_of(peer)])
     assert run.removed == []
     assert (result.added, result.removed) == (1, 0)
 
@@ -373,7 +376,7 @@ def test_b3_a_peer_that_another_path_inserted_during_the_run_is_not_removed():
 def test_b3_a_peer_that_the_operator_chose_during_the_introduction_is_not_removed():
     peer = signed_peer(identity_index=1)
     result, _, _ = run([peer], introduce=lambda peer_id: Introduction.UNREACHABLE,
-                       chosen=[peer.public_key])
+                       chosen=[signer_of(peer)])
     assert run.removed == []
 
 
@@ -384,7 +387,7 @@ def test_b4_no_introduction_starts_after_the_deadline():
         [peer], introduce=lambda peer_id: introduced.append(peer_id) or Introduction.ACCEPTED,
         timeout=1e-9,
     )
-    assert registered == [peer.public_key] and introduced == []
+    assert registered == [signer_of(peer)] and introduced == []
     assert result.introduction_errors == 1 and run.removed == []
 
 

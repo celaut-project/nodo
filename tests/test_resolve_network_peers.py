@@ -1,4 +1,5 @@
 """Non-pow domains pool verified peer answers (#619)."""
+from tests import network_fixtures
 import sys
 import types
 import unittest
@@ -18,7 +19,7 @@ except Exception as exc:  # pragma: no cover
     IMPORT_ERROR = exc
     nets = None
 
-NET = lambda: celaut.Service.Network(tags=["postgres:nutrition"], formal=b"db.cluster=a")
+NET = lambda: network_fixtures.network(tags=["postgres:nutrition"], formal=b"db.cluster=a")
 
 
 def _stub(fn):
@@ -54,7 +55,9 @@ class PeerMembersTests(unittest.TestCase):
     def test_a_reachable_public_peer_member_is_returned(self):
         result, asked = self._resolve([("8.8.8.8", 31000, ())])
         self.assertEqual(_addrs(result), [("8.8.8.8", 31000)])
-        self.assertEqual(asked[0][0].formal, b"db.cluster=a")
+        # The peers are asked for the same network: the formal is in the value of its domain.
+        self.assertEqual(asked[0][0].SerializeToString(), NET().SerializeToString())
+        self.assertIn(b"db.cluster=a", bytes(asked[0][0].domain.value).split(b"\n"))
 
     def test_ask_peers_false_never_asks(self):
         result, asked = self._resolve([("8.8.8.8", 31000, ())], ask=False)

@@ -1,3 +1,4 @@
+from __future__ import annotations
 from datetime import datetime, timezone
 from uuid import uuid4
 from decimal import Decimal, InvalidOperation
@@ -5,8 +6,10 @@ from typing import Dict, Generator, Iterable, List, Optional, Tuple
 import secrets
 import threading
 
+from src.utils import quantities
 from src.manager.resources import IOBigData
 from protos import celaut_pb2
+from protos import registry_pb2
 
 from src.database import ledger
 from src.database.sql_connection import SQLConnection, is_peer_available
@@ -313,68 +316,6 @@ def descends_from_dev_client(id: Optional[str], max_depth: int = 64) -> bool:
     return False
 
 
-def validate_reputation_proof(contract_ledger, peer_id: str) -> bool:
-    """Check that the node ``peer_id`` really controls a reputation proof that it points to.
-
-    The pointer is one of ``ReputationProof.ledger_proofs``, in a proof that
-    ``peer_id`` signed (``offchain_proof.receive``). Nothing is stored here: the proof
-    is kept as it came. What this call is for is the check itself: a node that points
-    to a proof whose on-chain R7 owner is a key it cannot prove it holds is either
-    misconfigured or claiming someone else's reputation, and that is worth a log line
-    even though the node is still accepted (its identity rests on the signature of its
-    ``Peer``, see :func:`verified_peer_public_key`, not on any proof).
-
-    Ownership runs through the proof's own owner attestation rather than through the
-    peer's ``peer_id``: R7 is the reputation contract's spending clause, so it holds an
-    Ergo proposition and can never hold an identity that is not one. A proof announced
-    without an attestation its claimed owner signed proves nothing about who holds it.
-    """
-    from src.reputation_system.contracts.ergo.proof_validation import explain_contract_ledger
-    from src.identity.node_identity import normalize_public_key_hex
-    from src.reputation_system.proof_attestation import attested_proof_owner
-    from src.utils.contract_xattrs import get_owner_attestation
-
-    wallet_public_key = attested_proof_owner(contract_ledger, peer_id)
-    if not wallet_public_key:
-        # Two different things, and only one of them is a claim about ownership. A proof
-        # arriving with no attestation at all says nothing about who holds it -- there is
-        # nothing to disbelieve -- while one carrying an attestation that does not verify
-        # is a claim this node has checked and rejected. Reporting both as "does not own"
-        # blamed a peer for having stated nothing (issue #315).
-        _, signature = get_owner_attestation(contract_ledger)
-        if not normalize_public_key_hex(peer_id):
-            # The third case, and the only one that is not about the proof at all:
-            # `attested_proof_owner` has nothing to check the attestation *against*.
-            # Both call sites work on an already-verified peer, so this should be
-            # unreachable -- and saying "the attestation does not verify" if it ever is
-            # reached would be the same misattribution this branch exists to undo.
-            log.LOGGER(
-                f"Peer {peer_id} announced a reputation proof, but its own peer "
-                "id is not a usable key, so no attestation can be checked against it."
-            )
-        elif not signature:
-            log.LOGGER(
-                f"Peer {peer_id} announced a reputation proof with no owner "
-                "attestation, so this node cannot credit it."
-            )
-        else:
-            log.LOGGER(
-                f"Peer {peer_id} announced a reputation proof whose owner "
-                "attestation does not verify."
-            )
-        return False
-
-    # The reason, not just the verdict: the log used to say "Not supported reputation
-    # contract" for any of six different failures, which told an operator that
-    # something was wrong and nothing about what.
-    reason = explain_contract_ledger(contract_ledger, wallet_public_key)
-    if reason:
-        log.LOGGER(f"Peer {peer_id}: {reason}")
-        return False
-
-    return True
-
-
 def _store_peer_uris(peer: celaut_pb2.Peer, peer_id: str) -> List[Tuple[str, int]]:
     """Persist every address ``peer`` announced, each with the transport it declares.
 
@@ -395,12 +336,12 @@ def _store_peer_uris(peer: celaut_pb2.Peer, peer_id: str) -> List[Tuple[str, int
     """
     # Imported here, like node_identity below: reading this module at import time
     # would resolve the config before the process has one.
-    from src.identity.transport_stack import speaks_our_transport_stack
+    from src.identity.transport_stack import speaks_our_transport_stack, transport_tags
 
     stored: List[Tuple[str, int]] = []
     for uri in peer.uri:
         try:
-            routed = routing.routed_backend_for_tags(uri.transport.tags)
+            routed = routing.routed_backend_for_tags(transport_tags(uri))
             if routed is None and routing.routed_host(uri.ip):
                 raise ValueError("a .onion host must declare the tor-onion-v3 transport.")
             if routed is not None and not routed.handles_host(uri.ip):
@@ -421,7 +362,7 @@ def _store_peer_uris(peer: celaut_pb2.Peer, peer_id: str) -> List[Tuple[str, int
                 "host-supported transport. Skipping."
             )
             continue
-        if not speaks_our_transport_stack(uri.protocol_stack):
+        if not speaks_our_transport_stack(uri):
             # The address carries a transport this host speaks but layers something
             # else on top of it -- a different TLS extension OID, a different signed
             # payload, a different set of RPCs. Dialling it would reach a listener and
@@ -432,13 +373,15 @@ def _store_peer_uris(peer: celaut_pb2.Peer, peer_id: str) -> List[Tuple[str, int
             # The layers by name and which of them differ; the keys that differ are what
             # `nodo protocol <peer>` prints -- a formal carries the whole schema, far too
             # much for a log line.
-            from src.identity.transport_stack import compare_layer_stacks, node_transport_stack
+            from src.identity.transport_stack import (
+                address_stack, compare_layer_stacks, node_transport_stack,
+            )
             differing = [
                 "/".join(layer["tags"]) + f":{layer['status']}"
                 for layer in compare_layer_stacks(
-                    node_transport_stack(prose=False), uri.protocol_stack
+                    node_transport_stack(prose=False)[1:], address_stack(uri)
                 )
-                if layer["status"] not in ("match", "compatible")
+                if layer["status"] != "match"
             ]
             log.LOGGER(
                 f"[PEER][{peer_id}] Address {uri.ip}:{uri.port} speaks another protocol "
@@ -454,82 +397,53 @@ def _store_peer_uris(peer: celaut_pb2.Peer, peer_id: str) -> List[Tuple[str, int
     return stored
 
 
-def _peer_advertisement(peer: celaut_pb2.Peer) -> bytes:
-    """The bytes stored in ``peer.advertisement``: the message exactly as it arrived.
+def _peer_advertisement(signed: celaut_pb2.Signed) -> bytes:
+    """The bytes stored in ``peer.advertisement``: the ``Signed`` Peer as it arrived.
 
-    Kept verbatim rather than rebuilt from the stored columns so the signature it
-    carries stays verifiable -- ``submit_to_ledger`` republishes it on-chain, where a
-    reader can check it against the peer's public key without contacting the peer.
+    The body is kept with no change, so the signature stays verifiable: a node that
+    passes the message on sends these bytes (``Signed.body``, ``ListPeers``).
     """
-    return peer.SerializeToString()
+    return signed.SerializeToString()
 
 
-def verified_peer_public_key(peer: celaut_pb2.Peer) -> Optional[str]:
-    """The sender's public key, if ``peer`` carries a signature that verifies against it.
+def open_peer(signed: celaut_pb2.Signed) -> Optional[Tuple[str, celaut_pb2.Peer]]:
+    """``(peer_id, Peer)`` of a ``Signed`` Peer whose signature verifies, or None.
 
-    Issue #236: a node's identity is its public key, proven by a signature over
-    (public_key, ts, a digest of its advertised api and URIs) -- no interactive
-    challenge needed. The digest covers the advertised payment contracts and API
-    slots, not just the addresses, so a relayed message cannot have its payment
-    contract swapped out and still verify.
-
-    Returns None for a peer with no public_key/signature at all, None for a peer
-    signing with cryptography this node does not speak, None for a signature that does
-    not verify, and None for a non-canonical public key. There is no fallback behind
-    it: a peer that cannot be identified this way is refused (see
-    :func:`add_peer_instance`).
-
-    Public, not private, because that refusal is now an outcome callers have to report
-    on: :func:`add_peer_instance` returns None both for it and for a storage failure, so
-    ``commands.connect`` re-checks this to tell the two apart -- one is worth retrying
-    and the other never will be.
+    The peer id is the lowercase hexadecimal of the signer (``Signed.Body.signer``). A
+    reader refuses a Peer that is not in a ``Signed`` with a signature that verifies, a
+    scheme that it does not know, and a context that is not the schema of ``celaut.Peer``
+    (``src/identity/signed.py``). There is no fallback: a peer that cannot be identified
+    this way is refused (:func:`add_peer_instance`).
     """
-    if not peer.public_key or not peer.signature:
-        return None
+    from src.identity.node_identity import normalize_public_key_hex
+    from src.identity.signed import open_signed
 
-    from src.identity.node_identity import (
-    canonical_peer_content_digest,
-    canonical_peer_payload,
-    normalize_public_key_hex,
-    speaks_our_signature_scheme,
-    verify_peer_payload,
-)
-
-    if not speaks_our_signature_scheme(peer):
-        # The peer says it signs with cryptography other than this node's, so nothing
-        # below applies: the key length, the encodings and the verification procedure
-        # are all the scheme's to define. Refusing here rather than letting the
-        # signature check fail is the difference between "we do not speak that" and
-        # "that peer is broken or lying" -- and the peer said which one it is, so the
-        # log can too. Adding a scheme means implementing its verifier, not relaxing
-        # this (see the Peer.signature_scheme comment in celaut.proto).
-        components = [
-            ' '.join(c.tags) + (f" formal={bytes(c.formal).hex()}" if c.formal else "")
-            for c in peer.signature_scheme.components
-        ]
-        log.LOGGER(
-            f"Peer signs with scheme [{'; '.join(components) or 'no components'}], "
-            "which this node does not speak; ignoring it."
-        )
+    if not isinstance(signed, celaut_pb2.Signed):
         return None
-
-    public_key = normalize_public_key_hex(peer.public_key)
-    if public_key is None or public_key != peer.public_key:
-        # Not a canonical 66-char lowercase hex key. Refusing rather than normalizing
-        # keeps one spelling per identity: bytes.fromhex would happily accept "02AB…"
-        # or "02 ab…", each of which would otherwise become its own peer row.
-        log.LOGGER(f"Peer announced a non-canonical public_key {peer.public_key!r}; ignoring it.")
+    opened = open_signed(signed, celaut_pb2.Peer)
+    if opened is None:
+        log.LOGGER("Refusing a peer announcement: it is not a Signed Peer that verifies.")
         return None
-
-    payload = canonical_peer_payload(
-        public_key,
-        peer.ts,
-        canonical_peer_content_digest(peer),
-    )
-    if not verify_peer_payload(public_key, payload, peer.signature):
-        log.LOGGER(f"Peer signature failed to verify for claimed public_key {public_key}.")
+    if normalize_public_key_hex(opened.signer_hex) != opened.signer_hex:
+        log.LOGGER(f"Peer announced a non-canonical signer {opened.signer_hex!r}; ignoring it.")
         return None
-    return public_key
+    return opened.signer_hex, opened.content
+
+
+def stored_peer(advertisement: Optional[bytes]) -> Optional[celaut_pb2.Peer]:
+    """The Peer of a stored advertisement (``peer_gossip.peer_of_advertisement``)."""
+    from src.utils.peer_gossip import peer_of_advertisement
+    return peer_of_advertisement(advertisement)
+
+
+def verified_peer_public_key(signed: celaut_pb2.Signed) -> Optional[str]:
+    """The id of the signer of ``signed``, if it is a Signed Peer that verifies (:func:`open_peer`).
+
+    Public because ``commands.connect`` re-checks it to tell a refused announcement from
+    a storage failure.
+    """
+    opened = open_peer(signed)
+    return opened[0] if opened else None
 
 
 def _passes_anti_replay(peer_id: str, ts: int) -> bool:
@@ -546,13 +460,13 @@ def _passes_anti_replay(peer_id: str, ts: int) -> bool:
 
 
 # Insert the instance if it does not exist, refresh it otherwise.
-def add_peer_instance(peer: celaut_pb2.Peer,
+def add_peer_instance(peer: celaut_pb2.Signed,
                       learned_via_gossip: bool = False) -> Optional[str]:
-    """The id of the peer, as :func:`register_peer_instance` gives it."""
+    """The id of the peer, as :func:`register_peer_instance` gives it. ``peer`` is a Signed Peer."""
     return register_peer_instance(peer=peer, learned_via_gossip=learned_via_gossip)[0]
 
 
-def register_peer_instance(peer: celaut_pb2.Peer,
+def register_peer_instance(peer: celaut_pb2.Signed,
                            learned_via_gossip: bool = False) -> Tuple[Optional[str], bool]:
     """Register or refresh a peer, identified by the key it signed its announcement with.
 
@@ -575,13 +489,15 @@ def register_peer_instance(peer: celaut_pb2.Peer,
     ``nodo connect`` or a payment. It never touches a peer already known: an incoming
     claim cannot demote a peer the operator connected.
     """
-    peer_id = verified_peer_public_key(peer)
-    if not peer_id:
+    signed = peer
+    opened = open_peer(signed)
+    if not opened:
         log.LOGGER(
             "Refusing a peer announcement with no verifiable identity: a peer is "
             "identified by the key that signed it."
         )
         return None, False
+    peer_id, peer = opened
 
     from src.identity.node_identity import get_node_public_key_hex
 
@@ -596,14 +512,14 @@ def register_peer_instance(peer: celaut_pb2.Peer,
         if not _passes_anti_replay(peer_id, peer.ts):
             log.LOGGER(f"Peer {peer_id} sent a stale ts; ignoring the update.")
             return peer_id, False
-        stored = update_peer_instance(peer=peer, peer_id=peer_id)
+        stored = update_peer_instance(peer=peer, peer_id=peer_id, signed=signed)
         # Only a strictly-newer announcement may drop addresses, so a replayed message
         # can never prune a peer's real ones.
         sc.prune_peer_uris(peer_id=peer_id, keep=stored)
         sc.set_peer_last_ts(peer_id=peer_id, ts=peer.ts)
         return peer_id, False
 
-    if not sc.add_peer(peer_id=peer_id, advertisement=_peer_advertisement(peer),
+    if not sc.add_peer(peer_id=peer_id, advertisement=_peer_advertisement(signed),
                        learned_via_gossip=learned_via_gossip):
         return None, False
 
@@ -638,7 +554,7 @@ def _accept_contract(contract: celaut_pb2.Contract, peer_id: str) -> bool:
     is refused too: its rate is per whole unit, and it would be read here as per base
     unit.
 
-    The payee parameters (``payment.min_confirmations``, #626) are the peer's own choice
+    The payee parameters (the ``min_confirmations`` xattr, #626) are the peer's own choice
     and are not compared. They must be usable, though: a payee that asks for a number
     this node cannot wait for is a payee it cannot pay correctly.
     """
@@ -665,7 +581,7 @@ def _accept_contract(contract: celaut_pb2.Contract, peer_id: str) -> bool:
             "its payment protocol is not one this node knows."
         )
         return False
-    reason = payee_parameters_reason(contract.protocol)
+    reason = payee_parameters_reason(contract)
     if reason is not None:
         log.LOGGER(
             f"[PEER][{peer_id}] Skipping a payment contract on ledger {tags}: {reason}."
@@ -674,12 +590,13 @@ def _accept_contract(contract: celaut_pb2.Contract, peer_id: str) -> bool:
     return True
 
 
-def update_peer_instance(peer: celaut_pb2.Peer, peer_id: str) -> List[Tuple[str, int]]:
+def update_peer_instance(peer: celaut_pb2.Peer, peer_id: str,
+                         signed: celaut_pb2.Signed) -> List[Tuple[str, int]]:
     """Refresh a known peer; returns the addresses actually stored (see
     :func:`_store_peer_uris`), which is what a caller may then prune down to."""
     log.LOGGER(f"Updating peer {peer_id}")
 
-    sc.set_peer_advertisement(peer_id=peer_id, advertisement=_peer_advertisement(peer))
+    sc.set_peer_advertisement(peer_id=peer_id, advertisement=_peer_advertisement(signed))
 
     # Addresses. add_peer_uri upserts on (peer_id, ip, port), so re-registering a known
     # peer accumulates its reachable addresses instead of wiping them down to whatever
@@ -703,7 +620,7 @@ def update_peer_instance(peer: celaut_pb2.Peer, peer_id: str) -> List[Tuple[str,
     return stored
 
 
-def fetch_peer_info(channel, peer_id: str) -> Optional[celaut_pb2.Peer]:
+def fetch_peer_info(channel, peer_id: str) -> Optional[celaut_pb2.Signed]:
     """``GetPeerInfo`` from a known peer over ``channel``, under our client_id there.
 
     GetPeerInfo is gated like every RPC but GenerateClient (issue #428), so asking a
@@ -748,7 +665,7 @@ def refresh_peer_instance(peer_id: str) -> bool:
     return accept_peer_refresh(peer=peer, peer_id=peer_id)
 
 
-def accept_peer_refresh(peer: celaut_pb2.Peer, peer_id: str) -> bool:
+def accept_peer_refresh(peer: celaut_pb2.Signed, peer_id: str) -> bool:
     """Store a ``GetPeerInfo`` response we solicited from ``peer_id``, if it is genuinely theirs.
 
     Whoever answers at a stored address is not necessarily the peer we meant to reach:
@@ -762,16 +679,19 @@ def accept_peer_refresh(peer: celaut_pb2.Peer, peer_id: str) -> bool:
     key (``add_peer_instance`` registers no other kind), so there is no case left where
     there is no key to check the response against.
     """
-    if verified_peer_public_key(peer) != peer_id:
+    signed = peer
+    opened = open_peer(signed)
+    if not opened or opened[0] != peer_id:
         log.LOGGER(
             f"Refusing refresh for peer {peer_id}: response was not signed by that identity."
         )
         return False
+    peer = opened[1]
     if not _passes_anti_replay(peer_id, peer.ts):
         log.LOGGER(f"Refusing refresh for peer {peer_id}: stale ts.")
         return False
 
-    stored = update_peer_instance(peer=peer, peer_id=peer_id)
+    stored = update_peer_instance(peer=peer, peer_id=peer_id, signed=signed)
     sc.prune_peer_uris(peer_id=peer_id, keep=stored)
     sc.set_peer_last_ts(peer_id=peer_id, ts=peer.ts)
     return True
@@ -921,7 +841,7 @@ def max_work_free_clients_per_difficulty() -> int:
     return value if value > 0 else DEFAULT_MAX_WORK_FREE_CLIENTS_PER_DIFFICULTY
 
 
-def _created_client(client_id: str, peer_id: str = "", signature: str = "") -> celaut_pb2.Client:
+def _created_client(client_id: str, binding=None) -> celaut_pb2.Client:
     """Create ``client_id`` and, when the request proved it, opportunistically bind it
     to a peer.
 
@@ -935,18 +855,18 @@ def _created_client(client_id: str, peer_id: str = "", signature: str = "") -> c
     the common case, a peer is the exception).
     """
     created = generate_client(client_id=client_id)
-    if peer_id and signature:
-        bound, reason = associate_client_with_peer(client_id, peer_id, signature)
+    if binding is not None and binding.body:
+        bound, reason = associate_client_with_peer(client_id, binding)
         if bound:
-            log.LOGGER(f'Bound new client {client_id} to peer {peer_id}.')
+            from src.identity import signed
+            log.LOGGER(f'Bound new client {client_id} to peer {signed.signer_hex(binding)}.')
         else:
             log.LOGGER(f'GenerateClient: peer binding for {client_id} did not bind: {reason}')
     return created
 
 
 def generate_client_or_pow_required(client_id: str = "", challenge: str = "",
-                                    solution: str = "", peer_id: str = "",
-                                    signature: str = ""):
+                                    solution: str = "", binding=None):
     """Answer a ``GenerateClient`` with either the new client or the work it costs.
 
     The order of the checks is the point (issue #361 §8), and it is deliberately the
@@ -980,7 +900,7 @@ def generate_client_or_pow_required(client_id: str = "", challenge: str = "",
             challenge=challenge, solution=solution, difficulty=authenticated_difficulty
         ):
             raise PoWError("Invalid proof of work solution.")
-        return _created_client(authenticated_id, peer_id=peer_id, signature=signature)
+        return _created_client(authenticated_id, binding=binding)
 
     difficulty = current_difficulty(
         existing_clients=sc.count_clients(),
@@ -997,7 +917,7 @@ def generate_client_or_pow_required(client_id: str = "", challenge: str = "",
             raise PoWError("client_id must be the 32 hex characters of a UUID4.")
         if sc.client_exists(client_id=client_id):
             raise PoWError("Client already exists.")
-        return _created_client(client_id, peer_id=peer_id, signature=signature)
+        return _created_client(client_id, binding=binding)
 
     # Not free. The id has to be the caller's, because it is what the challenge binds to
     # and what stops a solution being spent twice.
@@ -1011,9 +931,7 @@ def generate_client_or_pow_required(client_id: str = "", challenge: str = "",
 
     log.LOGGER(f'Proof of work required for a new client, difficulty {difficulty}.')
     return celaut_pb2.PoWRequired(
-        tags=POW_TAGS,
-        prose=POW_PROSE,
-        formal=POW_FORMAL,
+        descriptor=celaut_pb2.Descriptor(tags=POW_TAGS, prose=POW_PROSE, formal=POW_FORMAL),
         challenge=make_challenge(
             client_id=client_id, difficulty=difficulty, secret=secret
         ),
@@ -1021,61 +939,50 @@ def generate_client_or_pow_required(client_id: str = "", challenge: str = "",
     )
 
 
-def _peer_identity_binding(client_id: str) -> dict:
-    """Our own (peer_id, signature) proving we hold ``client_id``, or ``{}``.
-
-    Signs over ``client_id`` with this node's own identity key, the same key a
-    ``Peer`` announcement is signed with -- so whoever receives it can bind
-    ``client_id`` to us the way ``associate_client_with_peer`` does. Empty when this
-    node has no identity key configured yet, exactly as before this was its own
-    function: a client minted or associated with no binding at all, unassociated.
+def _peer_identity_binding(client_id: str):
+    """The binding of ``client_id`` to this node: a ``Signed`` ``Client`` with only the
+    ``client_id``, signed with the identity key of the node (the key of its ``Signed``
+    Peer). The receiver binds the client to the signer (``associate_client_with_peer``).
+    None when this node has no identity key yet: the client is then not bound.
     """
-    from src.identity.node_identity import client_binding_payload, get_node_public_key_hex, sign_peer_payload
-    candidate_id = get_node_public_key_hex()
-    if not candidate_id:
-        return {}
-    signature = sign_peer_payload(client_binding_payload(candidate_id, client_id))
-    if not signature:
-        return {}
-    return {"peer_id": candidate_id, "signature": signature}
+    from src.identity import node_identity, signed
+    if not node_identity.get_node_public_key_hex():
+        return None
+    return signed.wrap(celaut_pb2.Client(client_id=client_id))
 
 
-def associate_client_with_peer(client_id: str, peer_id: str, signature: str) -> Tuple[bool, str]:
-    """Bind ``client_id`` (already minted) to ``peer_id``, once its identity verifies.
+def associate_client_with_peer(client_id: str, binding) -> Tuple[bool, str]:
+    """Bind ``client_id`` (already minted) to the peer that signed ``binding``.
 
-    Shared by ``_created_client`` (an opportunistic attempt at ``GenerateClient``
-    time, which can only succeed if ``peer_id`` was already a known peer then) and
-    the ``AssociateClient`` RPC (issue #428's deferred half: called explicitly, once
-    ``IntroducePeer`` has actually registered the caller -- which it could not have
-    been yet at mint time, since ``IntroducePeer`` itself now requires a client_id,
-    so a peer announcing itself for the first time has to mint before it can
-    introduce itself, not after).
+    ``binding`` is a ``Signed`` ``Client``: the signer is the peer, and the content names
+    the ``client_id``. Shared by ``_created_client`` (an attempt at ``GenerateClient``
+    time, which can only succeed if the peer was already known then) and the
+    ``AssociateClient`` RPC (issue #428), which a peer calls after ``IntroducePeer``.
 
-    Returns ``(True, "")`` once bound, or ``(False, reason)`` -- never raises: an
-    unverifiable or not-yet-known peer_id is a normal outcome here, the same as it
-    always was at ``_created_client`` time, not a caller error.
+    Returns ``(True, "")`` once bound, or ``(False, reason)``. It never raises: an
+    unverifiable or not-yet-known peer is a normal outcome here, not a caller error.
     """
     if not client_id or not sc.client_exists(client_id=client_id):
         return False, "no such client_id"
-    if not peer_id or not signature:
-        return False, "peer_id and signature are both required"
+    if binding is None or not binding.body:
+        return False, "a Signed Client is required"
 
-    from src.identity.node_identity import (
-        client_binding_payload,
-        normalize_public_key_hex,
-        verify_peer_payload,
-    )
+    from src.identity import signed
+    from src.identity.node_identity import normalize_public_key_hex
 
-    normalized = normalize_public_key_hex(peer_id)
-    if not normalized:
-        return False, "peer_id is not a valid public key"
-    # Cheap check before the signature verification, same ordering GenerateClient's
+    # Cheap checks before the signature verification, same ordering GenerateClient's
     # own proof of work uses (issue #361 Sec8): no reason to verify a signature for a
     # peer that could not be bound anyway.
+    normalized = normalize_public_key_hex(signed.signer_hex(binding) or "")
+    if not normalized:
+        return False, "the signer is not a valid public key"
     if not sc.peer_exists(peer_id=normalized):
         return False, "this node does not know that peer yet"
-    if not verify_peer_payload(normalized, client_binding_payload(normalized, client_id), signature):
-        return False, "signature did not verify"
+    opened = signed.open_signed(binding, celaut_pb2.Client)
+    if opened is None:
+        return False, "the binding is not a Signed Client that verifies"
+    if opened.content.client_id != client_id:
+        return False, "the binding names another client_id"
     if not sc.set_peer_local_client(peer_id=normalized, client_id=client_id):
         return False, "failed to store the association"
     return True, ""
@@ -1100,12 +1007,10 @@ def _mint_client_over_channel(
     ``get_client_id_on_other_peer`` cannot handle -- `peer_channel` needs a stored
     address to open its channel from).
     """
-    binding = binding or {}
-
     # ``timeout`` bounds each GenerateClient call, the PoW retry too. None waits as long
     # as the peer does.
     client_msg = BeeClient.generate_client(
-        channel, client_id=proposed_id, timeout=timeout, **binding
+        channel, client_id=proposed_id, timeout=timeout, binding=binding
     )
 
     if isinstance(client_msg, celaut_pb2.PoWRequired):
@@ -1124,7 +1029,7 @@ def _mint_client_over_channel(
                 challenge=client_msg.challenge, difficulty=client_msg.difficulty
             ),
             timeout=timeout,
-            **binding,
+            binding=binding,
         )
 
     if not client_msg or not isinstance(client_msg, celaut_pb2.Client):
@@ -1164,8 +1069,8 @@ def associate_client_id_on_channel(channel, client_id: str) -> bool:
     binding = _peer_identity_binding(client_id)
     if not binding:
         return False
-    response = BeeClient.associate_client(channel, client_id=client_id, **binding)
-    return bool(response and response.bound)
+    response = BeeClient.associate_client(channel, client_id=client_id, binding=binding)
+    return bool(response and response.accepted)
 
 
 def get_client_id_on_other_peer(peer_id: str, timeout: Optional[float] = None) -> Optional[str]:
@@ -1211,7 +1116,7 @@ def get_client_id_on_other_peer(peer_id: str, timeout: Optional[float] = None) -
     return new_client_id
 
 
-def get_sysresources(id: str) -> celaut_pb2.ModifyServiceSystemResourcesOutput:
+def get_sysresources(id: str) -> celaut_pb2.InstanceState:
     """What an instance holds and what it has left to spend.
 
     All four resource fields: this is the reply to ModifyServiceSystemResources, so a
@@ -1219,14 +1124,16 @@ def get_sysresources(id: str) -> celaut_pb2.ModifyServiceSystemResourcesOutput:
     reported every instance as having no CPU at all.
     """
     sys_req = sc.get_sys_req(id=id)
-    return celaut_pb2.ModifyServiceSystemResourcesOutput(
-        sysreq=celaut_pb2.Sysresources(
-            mem_limit=sys_req["mem_limit"] or 0,
-            disk_space=sys_req["disk_space"] or 0,
-            cpu_period=sys_req["cpu_period"] or 0,
-            cpu_quota=sys_req["cpu_quota"] or 0,
-        ),
-        balance=to_amount(sc.get_instance_balance(id=id))
+    held = registry_pb2.Sysresources(
+        mem_limit=sys_req["mem_limit"] or 0,
+        disk_space=sys_req["disk_space"] or 0,
+        cpu_period=sys_req["cpu_period"] or 0,
+        cpu_quota=sys_req["cpu_quota"] or 0,
+    )
+    return celaut_pb2.InstanceState(
+        resources=quantities.resource_quantities(held),
+        balance=to_amount(sc.get_instance_balance(id=id)),
+        hibernated=bool(sc.is_local_instance_hibernated(id=id)),
     )
 
 
@@ -1389,9 +1296,9 @@ def _revive_locked(token: str) -> bool:
 
     # What it holds now, not what its manifest declared: a resize since the launch is in
     # the row. The ceiling stays the manifest's.
-    resources = celaut_pb2.Service.Container.Resources()
-    resources.CopyFrom(service.container.resources)
-    resources.at_init.CopyFrom(celaut_pb2.Sysresources(
+    resources = registry_pb2.Resources()
+    resources.CopyFrom(quantities.local_resources(service.container.resources))
+    resources.at_init.CopyFrom(registry_pb2.Sysresources(
         mem_limit=int(sys_req['mem_limit'] or 0),
         disk_space=int(sys_req['disk_space'] or 0),
         cpu_period=int(sys_req['cpu_period'] or 0),
@@ -1407,7 +1314,7 @@ def _revive_locked(token: str) -> bool:
     # for it again would refuse a revive for room it already has, or delete others for it.
     # The disk is the start's (`at_init`, reserved whole); the maximum is only held
     # against the machine's total, which this instance's own disk does not change.
-    admission = celaut_pb2.Service.Container.Resources()
+    admission = registry_pb2.Resources()
     admission.CopyFrom(resources)
     admission.at_init.ClearField("disk_space")
     availability = availability_reclaiming_disk(resources=admission, arch=sys_req['arch'])
@@ -1845,9 +1752,9 @@ def _modify_deposit(amount_mu: int, service_token: str,
             unreachable(e) or isinstance(e, ConnectionError)))
         return False, "Node error."
 
-    if not _output.success:
+    if not _output.accepted:
         give_back_top_up()
-        return False, _output.message
+        return False, _output.reason
 
     # Only once the peer has actually moved its side. A local row raised for a top-up
     # the peer never received would refund the father at the stop for runtime that was
@@ -1868,4 +1775,4 @@ def _modify_deposit(amount_mu: int, service_token: str,
             detail=detail)
     except ledger.NoSuchAccount:
         return False, f'ERROR: The father ID {father_id} is neither a client nor an internal service.'
-    return True, _output.message or "Deposit modified correctly"
+    return True, "Deposit modified correctly"

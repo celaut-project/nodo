@@ -96,7 +96,7 @@ things hold it:
    TCG; a cgroup move against a balloon resize). Neither is in the family layer,
    and there is no base class inviting them in.
 4. **The console of the notice (#645) is per backend too.** A service that declares
-   `notice_declaration` gets `/dev/hvc0`. On CH it is `--console pty`: CH v51.1 has no
+   the policy `container_init/notice` gets `/dev/hvc0`. On CH it is `--console pty`: CH v51.1 has no
    `socket=` for the console, and the path of the pty is in `GET /api/v1/vm.info`
    (`config.console.file`). The node reads it there at each notice, so nothing is kept
    and a restart of the node or a wake (a new CH process, a new pty) needs nothing. The

@@ -13,7 +13,7 @@ it, and charges for it.
 
 === formal
 class=resource
-measure=the CPU time (definition 3.90 (CPU Time (Execution Time)) of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5dd925be58ed836308859cb1796d9006a7ff6b32eaa1281fd0f28c4604773ed9) that the processes of the instance can use: in each period of 0.1 second, at most value/1000 times 0.1 second, summed over all the virtual CPUs of the guest
+measure=the CPU time (definition 3.90 (CPU Time (Execution Time)) of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5dd925be58ed836308859cb1796d9006a7ff6b32eaa1281fd0f28c4604773ed9 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:db84e22d9099166de3be7bb1aa264279c5deccd087f9142159c009a534881b43)) that the processes of the instance can use: in each period of 0.1 second, at most value/1000 times 0.1 second, summed over all the virtual CPUs of the guest
 name=cpu
 unit=core/1000
 vcpus=the guest has ceil(value/1000) virtual CPUs (the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6e6619d136a304ea8e01671587030bfc9a0f3ea85542da1298552c9cf3cbe2e8), and at least 1

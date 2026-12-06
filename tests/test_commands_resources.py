@@ -16,6 +16,8 @@ from tests.config_bootstrap import load_example_config
 load_example_config()
 
 from protos import celaut_pb2 as celaut  # noqa: E402
+from protos import registry_pb2  # noqa: E402
+from src.utils import quantities  # noqa: E402
 from src.commands import resources as command  # noqa: E402
 from src.utils.cost_functions import architecture_resources as ar  # noqa: E402
 
@@ -25,9 +27,9 @@ GIB = 1 << 30
 def _entry(tags, cores, mem):
     entry = celaut.ArchitectureResources()
     entry.architecture.tags.extend(tags)
-    entry.resources.cpu_period = 100_000
-    entry.resources.cpu_quota = cores * 100_000
-    entry.resources.mem_limit = mem
+    # The resources of an announcement are quantities.
+    quantities.set_announcement(entry, registry_pb2.Sysresources(
+        cpu_period=100_000, cpu_quota=cores * 100_000, mem_limit=mem))
     return entry
 
 
@@ -75,7 +77,7 @@ class ResourcesCommandTests(unittest.TestCase):
 
     def test_the_printed_form_names_every_architecture(self):
         entries = [_entry(["linux/amd64"], 8, 16 * GIB)]
-        entries[0].resources.benchmark.add(key="int_ops_per_sec", value=1000)
+        entries[0].benchmarks.append(quantities.benchmark("int_ops_per_sec", 1000))
         with patch.object(ar, "announced_resources", return_value=entries):
             ok, out = _run([])
         self.assertTrue(ok)

@@ -19,6 +19,7 @@ Also pinned here:
   templated ask that is also malformed still fails the pack;
 * the packer refuses a value that is only *partly* a placeholder.
 """
+from src.utils import network_domain
 import unittest
 
 IMPORT_ERROR = None
@@ -44,6 +45,17 @@ except Exception as import_exc:  # pragma: no cover - environment-dependent
 BLOCK = "b0244dfc267baca974a4caee06120321562784303a8a688976ae56170e4d175b"
 DIFF = "1152921504606846976"
 
+# The identity keys of the value of a domain of the kind proof-of-work.
+IDENTITY = {"pow.rules": network_domain.rules_id("ergo"), "pow.first_block": BLOCK}
+BITCOIN_IDENTITY = {"pow.rules": network_domain.rules_id("bitcoin"), "pow.first_block": BLOCK}
+
+
+def _value(document):
+    """The value that the packer writes for the formal ``document`` of service.json."""
+    pairs = dict(document)
+    pairs.pop("pow.chain", None)
+    return component_formal({**pairs, **IDENTITY})
+
 
 def _packer(service_json):
     """A packer carrying only the ``json`` its network parsing reads.
@@ -61,7 +73,7 @@ class ParsePowFormalTemplateTests(unittest.TestCase):
     def test_a_templated_selection_key_parses_when_templates_are_allowed(self):
         formal = component_formal(
             {
-                "pow.chain": "ergo",
+                **IDENTITY,
                 "pow.block_id": "${ERGO_BLOCK_ID}",
                 "pow.min_cumulative_difficulty": DIFF,
             }
@@ -76,7 +88,7 @@ class ParsePowFormalTemplateTests(unittest.TestCase):
     def test_every_typed_key_may_be_templated(self):
         formal = component_formal(
             {
-                "pow.chain": "ergo",
+                **IDENTITY,
                 "pow.block_id": "${B}",
                 "pow.min_cumulative_difficulty": "${D}",
                 "pow.min_height": "${H}",
@@ -101,7 +113,7 @@ class ParsePowFormalTemplateTests(unittest.TestCase):
     def test_the_default_refuses_a_template_so_a_resolver_cannot_get_one(self):
         formal = component_formal(
             {
-                "pow.chain": "ergo",
+                **IDENTITY,
                 "pow.block_id": "${B}",
                 "pow.min_cumulative_difficulty": DIFF,
             }
@@ -113,7 +125,7 @@ class ParsePowFormalTemplateTests(unittest.TestCase):
     def test_pow_chain_is_never_templatable(self):
         formal = component_formal(
             {
-                "pow.chain": "${CHAIN}",
+                "pow.rules": "${CHAIN}", "pow.first_block": BLOCK,
                 "pow.block_id": BLOCK,
                 "pow.min_cumulative_difficulty": DIFF,
             }
@@ -133,7 +145,7 @@ class ParsePowFormalTemplateTests(unittest.TestCase):
         # And a tag that disagrees with the chain still fails.
         formal = component_formal(
             {
-                "pow.chain": "bitcoin",
+                **BITCOIN_IDENTITY,
                 "pow.block_id": "${B}",
                 "pow.min_cumulative_difficulty": DIFF,
             }
@@ -144,7 +156,7 @@ class ParsePowFormalTemplateTests(unittest.TestCase):
     def test_a_concrete_body_parses_identically_under_either_flag(self):
         formal = component_formal(
             {
-                "pow.chain": "ergo",
+                **IDENTITY,
                 "pow.block_id": BLOCK,
                 "pow.min_cumulative_difficulty": DIFF,
                 "pow.min_height": "1000000",
@@ -156,28 +168,26 @@ class ParsePowFormalTemplateTests(unittest.TestCase):
         self.assertEqual(strict.templated, ())
         self.assertTrue(strict.is_complete)
 
-    def test_extensions_may_be_templated_and_are_carried_as_written(self):
+    def test_a_key_outside_the_kind_is_refused_also_as_a_template(self):
+        """The formal of the kind proof-of-work: "Another key is not valid."."""
         formal = component_formal(
             {
-                "pow.chain": "ergo",
+                **IDENTITY,
                 "pow.block_id": BLOCK,
                 "pow.min_cumulative_difficulty": DIFF,
                 "ledger.model": "${MODEL}",
             }
         )
-        req = parse_pow_formal(formal, tag="pow:ergo", allow_templates=True)
-        # Outside the `pow.` vocabulary, so it is carried, not interpreted -- and
-        # `templated` names only this module's own keys.
-        self.assertEqual(req.extensions["ledger.model"], "${MODEL}")
-        self.assertEqual(req.templated, ())
-
+        with self.assertRaises(PowFormalError) as caught:
+            parse_pow_formal(formal, tag="pow:ergo", allow_templates=True)
+        self.assertIn("ledger.model", str(caught.exception))
 
 @unittest.skipIf(IMPORT_ERROR, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class CanonicalFormalTests(unittest.TestCase):
     def test_a_concrete_requirement_still_round_trips_byte_for_byte(self):
         formal = component_formal(
             {
-                "pow.chain": "ergo",
+                **IDENTITY,
                 "pow.block_id": BLOCK,
                 "pow.min_cumulative_difficulty": DIFF,
             }
@@ -222,7 +232,7 @@ class PackerTemplateTests(unittest.TestCase):
         )._parsed_networks()
 
         self.assertEqual(len(networks), 1)
-        self.assertIn(b"pow.block_id=${ERGO_BLOCK_ID}", networks[0].formal)
+        self.assertIn(b"pow.block_id=${ERGO_BLOCK_ID}", networks[0].domain.value)
 
     def test_the_packed_bytes_are_canonical_with_templates_present(self):
         """Authoring order must not change the bytes: this field is hashed.
@@ -246,10 +256,10 @@ class PackerTemplateTests(unittest.TestCase):
         b = _packer(
             {"network": [{"tags": ["pow:ergo"], "prose": "", "formal": reordered}]}
         )._parsed_networks()[0]
-        self.assertEqual(a.formal, b.formal)
+        self.assertEqual(a.domain.value, b.domain.value)
         self.assertEqual(
-            a.formal,
-            component_formal(
+            a.domain.value,
+            _value(
                 {
                     "pow.chain": "ergo",
                     "pow.block_id": "${B}",
@@ -268,7 +278,7 @@ class PackerTemplateTests(unittest.TestCase):
         network = _packer(
             {"network": [{"tags": ["pow:ergo"], "prose": "p", "formal": formal}]}
         )._parsed_networks()[0]
-        self.assertEqual(network.formal, component_formal(formal))
+        self.assertEqual(network.domain.value, _value(formal))
 
     def test_a_partial_placeholder_is_refused_at_pack_time(self):
         with self.assertRaises(ValueError) as caught:

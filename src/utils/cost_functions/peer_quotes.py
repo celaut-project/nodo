@@ -13,6 +13,7 @@ import threading
 from collections import OrderedDict
 from typing import Optional
 
+from src.utils import terms
 from src.utils import on_close
 from src.utils.cost_functions import price_bound
 
@@ -64,6 +65,8 @@ def maintenance_terms(peer_cost) -> Optional[dict]:
     ``price_volatility`` and ``volatility_period_seconds``, read strictly
     (``price_bound.strict``). An unbounded quote keeps no volatility and no period. None
     with no quote, or when a figure cannot be read."""
+    from src.utils.cost_functions import signed_offer
+    peer_cost = signed_offer.content(peer_cost)
     if peer_cost is None:
         return None
     try:
@@ -77,8 +80,8 @@ def maintenance_terms(peer_cost) -> Optional[dict]:
             "volatility_period_seconds": None if bound is None else bound.period_seconds,
             # What the peer said it does at closing time (#344). A quote from a peer that
             # does not set these reads as "refuse" and 0.
-            "on_close": on_close.to_name(peer_cost.on_close),
-            "closes_at": int(peer_cost.closes_at or 0),
+            "on_close": terms.closing_of(peer_cost)[0],
+            "closes_at": terms.closing_of(peer_cost)[1],
         }
     except (AttributeError, TypeError, ValueError):
         return None

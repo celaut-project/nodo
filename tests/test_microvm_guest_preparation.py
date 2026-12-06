@@ -131,13 +131,6 @@ class InitramfsValidationTests(unittest.TestCase):
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class GuestInjectionTests(unittest.TestCase):
-    def test_the_config_always_lands_at_the_filesystem_root(self):
-        # Deterministic whatever `config_declaration.path` says: the guest's
-        # own /init reads it from there.
-        service = celaut.Service()
-        service.container.config_declaration.path.extend(["some", "nested", "dir"])
-        self.assertEqual(rootfs.guest_config_targets(service), ["/__config__"])
-
     def test_runtime_disk_bytes_reports_the_image_size_the_instance_got(self):
         # The instance holds its own copy of the rootfs, so its size -- not the
         # manifest's disk_space -- is what the node committed on its behalf.

@@ -25,6 +25,53 @@
 use crate::app::protos;
 use std::collections::BTreeMap;
 
+/// The descriptors of the quantities, read from the repository at build time. Two
+/// quantities are the same resource only if their `formal` bytes are the same
+/// (`contract/descriptors/quantities/`), the same rule `src/utils/quantities.py` applies.
+const CPU_DESCRIPTOR: &str = include_str!("../../../../contract/descriptors/quantities/resources/cpu.descriptor");
+const MEMORY_DESCRIPTOR: &str = include_str!("../../../../contract/descriptors/quantities/resources/memory.descriptor");
+const DISK_DESCRIPTOR: &str = include_str!("../../../../contract/descriptors/quantities/resources/disk.descriptor");
+const BENCHMARK_DESCRIPTORS: [&str; 6] = [
+    include_str!("../../../../contract/descriptors/quantities/benchmarks/float-ops.descriptor"),
+    include_str!("../../../../contract/descriptors/quantities/benchmarks/int-ops.descriptor"),
+    include_str!("../../../../contract/descriptors/quantities/benchmarks/memory-bandwidth-1gib.descriptor"),
+    include_str!("../../../../contract/descriptors/quantities/benchmarks/memory-bandwidth-256mib.descriptor"),
+    include_str!("../../../../contract/descriptors/quantities/benchmarks/memory-bandwidth-64mib.descriptor"),
+    include_str!("../../../../contract/descriptors/quantities/benchmarks/sha256-hashes.descriptor"),
+];
+
+/// The formal of a descriptor file: the bytes after the line `=== formal`, without the
+/// last newline (`src/utils/descriptor_file.py`).
+pub(crate) fn formal_of(descriptor: &str) -> &[u8] {
+    const MARKER: &str = "\n=== formal\n";
+    let formal = descriptor.split_once(MARKER).map_or("", |(_, formal)| formal);
+    formal.strip_suffix('\n').unwrap_or(formal).as_bytes()
+}
+
+/// The key that the node uses for a benchmark: the tag of its descriptor that ends in
+/// `_per_sec` (`src/utils/quantities.py`).
+fn benchmark_key(descriptor: &str) -> Option<&str> {
+    let tags = descriptor.lines().next()?.strip_prefix("tags:")?;
+    tags.split(',').map(str::trim).find(|tag| tag.ends_with("_per_sec"))
+}
+
+/// The value of the first quantity with this formal, if it states one.
+fn value_of(list: &[protos::Quantity], formal: &[u8]) -> Option<u64> {
+    list.iter()
+        .find(|quantity| quantity.descriptor.as_ref().is_some_and(|d| d.formal == formal))
+        .and_then(|quantity| quantity.value)
+}
+
+/// The `Peer` of a stored advertisement: a serialized `Signed` whose body holds the
+/// `Peer` as its content (`src/utils/peer_gossip.py::peer_of_advertisement`). The
+/// signature was verified when the node stored it; the TUI only reads.
+pub fn peer_of_advertisement(bytes: &[u8]) -> Result<protos::Peer, prost::DecodeError> {
+    use prost::Message;
+    let signed = protos::Signed::decode(bytes)?;
+    let body = protos::signed::Body::decode(signed.body.as_slice())?;
+    protos::Peer::decode(body.content.as_slice())
+}
+
 /// The architecture aliases the node normalises a tag through
 /// (`src/utils/arch_guard.py::ARCH_ALIASES`), so `x86_64` from one peer and
 /// `linux/amd64` from another land in the same row of the total.
@@ -141,16 +188,25 @@ pub fn announced_resources(peer: &protos::Peer) -> Announced {
         if offers.iter().any(|offer| offer.arch == arch) {
             continue;
         }
-        let resources = entry.resources.clone().unwrap_or_default();
         offers.push(ArchOffer {
             arch,
-            millicores: millicores(resources.cpu_period, resources.cpu_quota),
-            mem_bytes: stated(resources.mem_limit),
-            disk_bytes: stated(resources.disk_space),
-            benchmark: resources
-                .benchmark
+            // The CPU formal is thousandths of a core: the value is already millicores.
+            millicores: stated(value_of(&entry.resources, formal_of(CPU_DESCRIPTOR))),
+            mem_bytes: stated(value_of(&entry.resources, formal_of(MEMORY_DESCRIPTOR))),
+            disk_bytes: stated(value_of(&entry.resources, formal_of(DISK_DESCRIPTOR))),
+            // A score that this build does not know is kept by the node and not used
+            // here; a score with no value says nothing.
+            benchmark: entry
+                .benchmarks
                 .iter()
-                .filter_map(|entry| entry.value.map(|value| (entry.key.clone(), value)))
+                .filter_map(|quantity| {
+                    let formal = quantity.descriptor.as_ref()?.formal.as_slice();
+                    let key = BENCHMARK_DESCRIPTORS
+                        .iter()
+                        .find(|descriptor| formal_of(descriptor) == formal)
+                        .and_then(|descriptor| benchmark_key(descriptor))?;
+                    Some((key.to_string(), quantity.value?))
+                })
                 .collect(),
         });
     }
@@ -167,10 +223,9 @@ pub fn from_decoded(decoded: Option<&Result<protos::Peer, prost::DecodeError>>) 
     }
 }
 
-/// [`from_decoded`] straight from a `peer.advertisement` blob.
+/// [`from_decoded`] straight from a `peer.advertisement` blob (a serialized `Signed`).
 pub fn decode_advertisement(bytes: Option<&[u8]>) -> Announced {
-    use prost::Message;
-    from_decoded(bytes.map(protos::Peer::decode).as_ref())
+    from_decoded(bytes.map(peer_of_advertisement).as_ref())
 }
 
 /// This node's own announcement, as `nodo resources --json` last reported it.
@@ -183,8 +238,8 @@ pub struct OwnResources {
 }
 
 /// The report line of `nodo resources --json`: `{"peer": "<base64 Peer>"}`, the
-/// serialized `Peer` carrying only `resources`, so it is decoded exactly like a
-/// peer's stored advertisement. `{"error": ...}` is the command's own failure.
+/// serialized `Peer` carrying only `resources`. It is a bare `Peer`, not a `Signed`: the
+/// command signs nothing. `{"error": ...}` is the command's own failure.
 pub fn parse_own_resources(line: &str) -> Result<Announced, String> {
     use base64::Engine;
     let report: serde_json::Value =
@@ -199,7 +254,8 @@ pub fn parse_own_resources(line: &str) -> Result<Announced, String> {
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(encoded)
         .map_err(|error| format!("Unreadable resources report: {error}"))?;
-    Ok(decode_advertisement(Some(&bytes)))
+    use prost::Message;
+    Ok(from_decoded(Some(&protos::Peer::decode(bytes.as_slice()))))
 }
 
 /// One architecture's row of the total.
@@ -347,28 +403,60 @@ pub(crate) mod tests {
     use super::*;
     use prost::Message;
 
-    pub(crate) fn entry(tags: &[&str], resources: protos::Sysresources) -> protos::ArchitectureResources {
+    /// The resources and the scores of one architecture, as the contract sends them: lists
+    /// of `Quantity`, each named by the formal of a descriptor.
+    #[derive(Default)]
+    pub(crate) struct Sys {
+        pub(crate) resources: Vec<protos::Quantity>,
+        pub(crate) benchmarks: Vec<protos::Quantity>,
+    }
+
+    pub(crate) fn quantity(descriptor: &str, value: Option<u64>) -> protos::Quantity {
+        protos::Quantity {
+            descriptor: Some(protos::Descriptor {
+                formal: formal_of(descriptor).to_vec(),
+                ..Default::default()
+            }),
+            value,
+        }
+    }
+
+    pub(crate) fn entry(tags: &[&str], sys: Sys) -> protos::ArchitectureResources {
         protos::ArchitectureResources {
-            architecture: Some(protos::service::container::Architecture {
+            architecture: Some(protos::Descriptor {
                 tags: tags.iter().map(|tag| tag.to_string()).collect(),
                 ..Default::default()
             }),
-            resources: Some(resources),
+            resources: sys.resources,
+            benchmarks: sys.benchmarks,
+            facts: Vec::new(),
         }
     }
 
-    pub(crate) fn sys(cores: u64, mem: u64, disk: u64) -> protos::Sysresources {
-        protos::Sysresources {
-            cpu_period: Some(100_000),
-            cpu_quota: Some(cores * 100_000),
-            mem_limit: Some(mem),
-            disk_space: Some(disk),
-            ..Default::default()
+    /// `cores` whole cores: the formal of the CPU is thousandths of a core.
+    pub(crate) fn sys(cores: u64, mem: u64, disk: u64) -> Sys {
+        Sys {
+            resources: vec![
+                quantity(CPU_DESCRIPTOR, Some(cores * 1000)),
+                quantity(MEMORY_DESCRIPTOR, Some(mem)),
+                quantity(DISK_DESCRIPTOR, Some(disk)),
+            ],
+            benchmarks: Vec::new(),
         }
     }
 
+    fn peer_with(resources: Vec<protos::ArchitectureResources>) -> protos::Peer {
+        protos::Peer { resources, ..Default::default() }
+    }
+
+    /// A stored advertisement: a `Signed` whose body holds the `Peer`. The TUI does not
+    /// verify the signature, so the fixture leaves it empty.
     pub(crate) fn advertisement(resources: Vec<protos::ArchitectureResources>) -> Vec<u8> {
-        protos::Peer { resources, ..Default::default() }.encode_to_vec()
+        let body = protos::signed::Body {
+            content: peer_with(resources).encode_to_vec(),
+            ..Default::default()
+        };
+        protos::Signed { body: body.encode_to_vec(), signature: Vec::new() }.encode_to_vec()
     }
 
     const GIB: u64 = 1 << 30;
@@ -422,10 +510,10 @@ pub(crate) mod tests {
         assert_eq!(decode_advertisement(Some(&[0xff, 0xff, 0xff])), Announced::Unreadable);
         let declared = decode_advertisement(Some(&advertisement(vec![entry(
             &["linux/amd64", "x86_64"],
-            protos::Sysresources {
-                benchmark: vec![
-                    protos::Uint64KeyValue { key: "int_ops_per_sec".into(), value: Some(500_000) },
-                    protos::Uint64KeyValue { key: "flt_ops_per_sec".into(), value: None },
+            Sys {
+                benchmarks: vec![
+                    quantity(BENCHMARK_DESCRIPTORS[1], Some(500_000)),
+                    quantity(BENCHMARK_DESCRIPTORS[0], None),
                 ],
                 ..sys(4, 8 * GIB, 100 * GIB)
             },
@@ -464,7 +552,7 @@ pub(crate) mod tests {
             decode_advertisement(Some(&advertisement(vec![entry(
                 &["aarch64"],
                 // Only cores stated: memory and disk add nothing, and it is flagged.
-                protos::Sysresources { cpu_period: Some(100_000), cpu_quota: Some(150_000), ..Default::default() },
+                Sys { resources: vec![quantity(CPU_DESCRIPTOR, Some(1500))], benchmarks: Vec::new() },
             )]))),
             decode_advertisement(None),
             decode_advertisement(Some(&advertisement(Vec::new()))),
@@ -524,14 +612,15 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn the_own_report_decodes_like_a_stored_advertisement() {
+    fn the_own_report_is_a_bare_peer_read_like_the_stored_one() {
         use base64::Engine;
-        let bytes = advertisement(vec![entry(&["linux/amd64"], sys(4, GIB, GIB))]);
+        let peer = peer_with(vec![entry(&["linux/amd64"], sys(4, GIB, GIB))]);
+        let bytes = peer.encode_to_vec();
         let line = format!(
             r#"{{"peer": "{}", "read_at": 1}}"#,
             base64::engine::general_purpose::STANDARD.encode(&bytes)
         );
-        assert_eq!(parse_own_resources(&line), Ok(decode_advertisement(Some(&bytes))));
+        assert_eq!(parse_own_resources(&line), Ok(announced_resources(&peer)));
         assert_eq!(parse_own_resources(r#"{"peer": ""}"#), Ok(Announced::Undeclared));
         assert_eq!(parse_own_resources(r#"{"error": "no psutil"}"#), Err("no psutil".to_string()));
         assert!(parse_own_resources(r#"{"peer": "%%"}"#).is_err());
@@ -561,5 +650,27 @@ pub(crate) mod tests {
         assert_eq!(format_benchmark("sha256_hashes_per_sec", 950), ("sha256/s".to_string(), "950".to_string()));
         // An unknown key is shown verbatim, not dropped.
         assert_eq!(format_benchmark("gpu_tflops", 7), ("gpu_tflops".to_string(), "7".to_string()));
+    }
+
+    #[test]
+    fn the_benchmark_keys_come_from_the_descriptors() {
+        let keys: Vec<_> = BENCHMARK_DESCRIPTORS.iter().filter_map(|d| benchmark_key(d)).collect();
+        assert_eq!(keys.len(), BENCHMARK_DESCRIPTORS.len());
+        assert!(keys.contains(&"int_ops_per_sec"));
+    }
+
+    #[test]
+    fn a_quantity_with_an_unknown_formal_adds_nothing() {
+        let mut sys = sys(2, GIB, GIB);
+        sys.resources.push(protos::Quantity {
+            descriptor: Some(protos::Descriptor { formal: b"class=resource\nname=unknown".to_vec(), ..Default::default() }),
+            value: Some(7),
+        });
+        let Announced::Declared(offers) =
+            decode_advertisement(Some(&advertisement(vec![entry(&["linux/amd64"], sys)])))
+        else {
+            panic!("declared")
+        };
+        assert_eq!(offers[0].millicores, Some(2000));
     }
 }

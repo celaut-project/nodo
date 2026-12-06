@@ -1439,7 +1439,6 @@ Every command `nodo help` lists, in one place (details elsewhere on this page):
 | `chat_export <ref>` / `chat_verify <file>` | write a signed conversation / check one (needs no node) |
 | `clients [<client>] [--json] [--limit N]` | clients, or one with its history |
 | `reputation [<peer>] [--json]` | what the network stakes on us (or on a peer) |
-| `verify_reputation <peer>` | validate a peer's reputation proof and ownership |
 | `receipt verify <file> [--token t] [--peer p] [--statement a] [--json]` | check signed execution receipts, and against an account |
 | `receipt hops [--json]` | the receipts kept of peers, and whether they are valid |
 | `statement [<account>] [--json]` | balance statements: accounts, movements, chain check |
@@ -1543,7 +1542,7 @@ commands that take one, the identifier of the relevant object:
 - **No argument** — `prune` (flags only: `--all`, `--dry-run`)
 - **Instance id or name** — `kill`, `observe`, `tunnel`, `increase_deposit`, `decrease_deposit`
 - **Peer id** — `disconnect`, `increase_peer_deposit`, `peers`, `peer_reputation`, `reputation`,
-  `verify_reputation`, `pay`, `chat_open`, `chat_threads`, `chat_sync`, `force_execution`
+  `pay`, `chat_open`, `chat_threads`, `chat_sync`, `force_execution`
 - **Client id** — `credit_client`, `debit_client`, `clients`
 - **Tunnel id** — `tunnels`, `tunnel_close`
 - **Subcommands** — `daemon start|status|stop|restart`

@@ -19,16 +19,6 @@ code, not of the contract.
   `src/utils/policies.py`. The architectures, the resources, the benchmarks, the
   rates, the terms, the networks and the facts are tags, keys of `service.json` or
   keys of the configuration.
-- **The code holds the bytes of descriptors.** `src/utils/policies.py`,
-  `src/utils/ledger_descriptors.py`, `src/identity/transport_stack.py` (the layers,
-  but not `celaut-gateway`, which it reads from its file), `src/identity/node_identity.py`
-  (the signature scheme) and
-  `src/utils/shared_filesystems.py` build the formals, the tags and the prose of the
-  settings, the payment protocols, the ledgers, the layers and the signature scheme
-  from constants. The files of `contract/descriptors/` are the contract: the code must
-  read them (for example `policies.make`) and hold no copy. The files differ from the
-  old bytes: each has `class=` and `name=`, and only the layer `celaut-gateway` holds
-  `schema.*` lines.
 - **`scarcity_max_multiplier` is sent in `Peer.rates`.** It is a promise, not a
   price.
 - **The announced rates are truncated.** The configuration is in MU for each hour,
@@ -48,7 +38,9 @@ code, not of the contract.
   `src/` must write and read the fact: `src/gateway/utils.py` (the writer of the
   address), the gossip and the refresh of the addresses of a peer, the column
   `expiry_unix_timestamp` of the database (`src/database/migrate.py`), and the digest of
-  a `Peer`. `Uri.protocol` is now field 3 and `Uri.facts` is field 4.
+  a `Peer`. `Uri.protocol` is now field 3 and `Uri.facts` is field 4. Done:
+  `src/utils/uri_facts.py` writes and reads the fact by its formal. The column of the
+  database keeps its name: it is local.
 - **The folder of a descriptor is its place.** The formals have no `place=` line any more
   (`descriptors/REASON.md`, rule 2.1), and `facts/` has one folder for each place. The code
   in `src/` must get the descriptors of a place from the folder of that place (for example
@@ -71,29 +63,38 @@ code, not of the contract.
 - **A service with two slots with the same port.** `Service.Api.slot` now says that no two
   slots have the same `port`. A node must refuse such a service (the `Service` is a
   requirement). Check that the code that reads a service, and the packer, apply this rule.
-- **`BalanceMovement.kind` is a formal, and `detail` does not exist.** `kind` is now a
-  `Policy` (field 5): its descriptor is the kind of the movement, and its value is lines
-  `key=value` sorted by key (the old keys of `detail`). `instance_ref` is field 6 and
-  `prev_hash` is field 7. The 17 kinds are in `descriptors/balance_movements/` (class
-  `movement-kind`). `action` of the old `detail` is now two kinds: `hibernate` and
-  `wake`. The code in `src/` must follow this:
-  - `src/database/ledger.py`, `src/manager/statement_check.py` and
-    `src/manager/balance_statement.py` write and read the kinds from the files, not from
-    the constants `KINDS`, and the keys of the value (the code writes `receipt_digest`,
-    the formal gives `receipt`, and the formals of `tunnel` and `maintenance` are to be
-    checked against what the code writes). The database keeps the kind as the id of its
-    formal and the value as text.
-  - The hash of a movement is over the canonical encoding of the movement, with its
-    `prev_hash` (no more text with `hex(kind)`, `hex(detail)`). The celaut-gateway layer
-    and `docs/CANONICAL_ENCODING.md` (`src/utils/canonical_proto.py`) must define it for
-    `BalanceMovement`.
-  - A reader that finds a kind that it does not know keeps the movement, and does not
-    penalize the peer: a negative amount is a charge that it cannot verify, not a proof
-    of a fault. Today `statement_check` penalizes it.
-  - The search of a descendant uses the kind `child-bound` inside the node that answers.
-    The contract does not name it: no layer needs to give its id.
-  - The fault reason `maintenance-overcharged` needs the key `quote` in the formal of
-    `start` (`descriptors/INDEX.md`, part 2).
+- **`BalanceMovement.kind` is a formal, and `detail` does not exist.** Done in the code
+  (PR #702, stage 1 of round g): `src/database/ledger.py` gives `kind_policy` and `kind_of`
+  (the descriptors of `descriptors/balance_movements/`, the value as lines `key=value`
+  sorted by key), `to_hash`/`hex_of`, `movement_message` and `message_hash` (the hash of
+  `celaut-balance-movement:` and the canonical encoding of the movement, with its
+  `prev_hash`). The database keeps the kind of the node (`child_bound`) and the cause as
+  JSON; the statement converts them. A `resource_change` with `action` `hibernate` or `wake`
+  goes out as the kind `hibernate` or `wake`. A reader that finds a kind that it does not
+  know keeps the movement and does not penalize the charge (`statement_check`).
+  `BalanceStatement` goes out in a `Signed` (`balance_statement.answer`), `fetch` opens it
+  and keeps the `Signed` for evidence (`statement_signature.remember`), and the kept pages
+  in the database are the `Signed` bytes. `FaultEvidence` holds the reason as a descriptor
+  and the pages and receipts as `Signed`; the accused is their signer.
+  Open questions:
+  - **Chains already in a database.** The node cannot compute the new hash of a row that
+    it signed before with the old text hash, and a changed hash would look like a new
+    history. The node keeps the old rows (column `hash_rule` 0) for the operator and for
+    `nodo statement verify`, and does not show them in a statement. The first movement
+    after the change hangs from the genesis hash of the account again, and `oldest_seq` is
+    its seq. A reader that kept a mark on an old row sees a gap, which the retention of the
+    peer can excuse or not. Is this the correct reading, or must a node start a new account?
+  - **`fault_reasons/` has no descriptor file.** The node writes `FaultEvidence.reason` as
+    a descriptor with only the name of the reason in `tags` and no formal, and a reader
+    that knows the name reads it. The full descriptors are still to write.
+  - **The key `quote` of `start`.** The value of `start` holds the quote as one line
+    `quote=<JSON with sorted keys>`. The formal of `start` does not name the key `quote`
+    yet (see `descriptors/INDEX.md`, part 2).
+  - **A value with a list or a map.** `kind_value` writes it as JSON with sorted keys, and a
+    boolean as `1` or `0`. The formals do not say this yet.
+  - Still to do: the search of a descendant by the kind `child-bound` is in the code; the
+    keys `receipt_digest` (code) and `receipt` (formal) still differ; the formals of
+    `tunnel` and `maintenance` are not checked against the keys that the code writes.
 - **The order of the lists of the `Service`.** The comments of `Service.Api.slot`,
   `Api.payment_contracts`, `Dependency.hash`, `Group.workloads`, `Clause.any_of`,
   `Filesystem.branch` and the two lists of clauses now say that the order has no meaning
@@ -110,19 +111,25 @@ code, not of the contract.
   refuse only the repeats.
 - **Fields that the proto renamed or typed again.** The code in `src/` (and `protos/`,
   `pack.proto`, the tests, `docs/`) must follow each change:
-  - `Service.Api.Slot.layers` is now `Service.Api.Slot.protocol` (a new name).
+  - `Service.Api.Slot.layers` is now `Service.Api.Slot.protocol` (a new name). Done.
   - `Uri.layers` is now `Uri.protocol` (a new name, and field 3). The type is the same
-    (`repeated Layer`). The code must read and write the new name in the addresses of a
-    `Peer` and of an `Instance`.
+    (`repeated Layer`). Done: the code reads and writes the new name in the addresses of
+    a `Peer` and of an `Instance`.
   - `Service.Network.protocol_stack` is now `Service.Network.protocol`: a new name, and
     the type changes from `repeated Descriptor` to `repeated Layer`. The path from the
     bottom to the top becomes a tree. The match with the port of a member is the rule of
-    a subset that the comment of the field gives.
+    a subset that the comment of the field gives. Done: `transport_stack.layer_subset`, and
+    the tree starts at the transport, as the tree of a slot does.
   - `Service.Container.node_protocol_stack` is now `Service.Container.node_protocol`: a
     new name, and the type changes from `repeated Descriptor` to `repeated Layer`. The
-    subset check of the previous item applies to the tree.
+    subset check of the previous item applies to the tree. Done (the packer writes the
+    path of the gateway; `rootfs` reads the tree).
   - `Rate` has the new field `target` (`repeated Descriptor`, number 2). `scope` is now
-    number 3 and `value` is now number 4.
+    number 3 and `value` is now number 4. Done for the slots (`src/utils/rates.py`): the
+    price of a call is a `Rate` of the formal `call`, its scope is the name of the method,
+    and its target is the first path of the tree of the slot. Not done: the node does not
+    write `Peer.rates` and `Peer.limits` yet (stage 4); a reader reads only the rates and
+    limits of a formal that it knows, with no scope and no target (`rates_by_name`).
 - **Claims of synonym and of subset.** Nodo has no store of claims and no classes. It
   must read the opinions of the types `descriptor-synonym` and `descriptor-subset`, keep
   the claims, build the classes of synonyms, and use them where it compares formals by
@@ -149,15 +156,17 @@ code, not of the contract.
   measure refuses. The receipt fields of its proto diff become `facts`. The PR writes
   the formals of `architectures/devices/` for the families that it can attach and
   test: one for each member (for example one for each CUDA compute capability).
-- **The bibliography.** The code sends no `Service.bibliography` and no
-  `Signed.Body.bibliography`, and does not read them. The packer and each writer of a
-  signed message must build the full bibliography, so that the message is
-  self-contained (REASON 2.9): `bibliography` of `src/utils/descriptor_file.py` gives
-  the files of the closure, each one time, in the order of the bytes of the formals.
-  That fixed order is a choice of nodo, for reproducible builds: the same source gives
-  the same id. A reader uses the bibliography as a source of descriptors, with what it
-  already knows, and never refuses a message because of it. The bibliography is a part
-  of the id of a service, so the id of each service changes when the packer adds it.
+- **The bibliography.** The packer writes `Service.bibliography`, and each writer of a
+  signed message writes `Signed.Body.bibliography` (`src/identity/signed.py`): the
+  descriptors of the closure, each one time, in the order of the bytes of the formals.
+  The bibliography of a service is the full closure, with the documents (REASON 2.10 and
+  7.5). A signed message holds each descriptor of the closure and names each document
+  by its id only: a Peer goes to each peer at each hop, and a document with a
+  restrictive license must not stop a node from sending its own Peer (REASON 2.9, the
+  writer selects the entries). At a descriptor that repeats, the packer keeps only the formal and
+  puts the full descriptor one time in the bibliography (#697). No reader refuses a
+  message because of it. Not done: a reader does not use the bibliography as a source
+  of descriptors yet; it uses only the files of `contract/descriptors/`.
 - **Schemas.** The code writes no `Service.schema` and no `Signed.Body.context`. They are
   descriptors of `descriptors/schemas/` (REASON 1.8): the packer and each writer of a
   signed message must write them. The layer `celaut-gateway` already holds the schema of
@@ -182,26 +191,21 @@ code, not of the contract.
     box (a type NFT in R4, R6 as one Boolean, another ErgoTree).
   - The two configuration keys `*_TYPE_NFT_ID` and the code that used them are removed.
   - The ledger text of `src/utils/ledger_descriptors.py` declares the layout of the contract.
-  Not done: `ReputationOpinion.type` is a `Descriptor` in the new proto, and the code
-  still builds the old message, where `type` is a text. When the proto is generated, the
-  off-chain proof must map each type to its `Descriptor`, and the Ergo layer must map
-  that `Descriptor` to R4 with the digest of its formal (it now maps the name of the type).
-- **No owner attestation and no `ledger_proofs`** (REASON 6.8). Remove the owner
-  attestation and the pointers to proofs on ledgers: `ReputationProof.ledger_proofs`
-  (`src/reputation_system/offchain_proof.py`), `src/reputation_system/proof_attestation.py`,
-  `attestation_payload` (`src/identity/node_identity.py`), the xattrs `owner_public_key`
-  and `owner_signature` (`src/utils/contract_xattrs.py`), `manager.validate_reputation_proof`,
-  `proof_validation.explain_contract_ledger`, the command `verify_reputation`, and the
-  text of `docs/CONCEPTS.md` and `docs/ERGO.md` about them.
+  `ReputationOpinion.type` is a `Descriptor`: the off-chain proof writes the descriptor
+  of the type, and the Ergo layer maps a `Descriptor` to R4 with the digest of its
+  formal (`opinion_types.type_of_descriptor`).
+- **No owner attestation and no `ledger_proofs`** (REASON 6.8). The code of the owner
+  attestation and of `ledger_proofs` is removed from `src/`. Not done: the TUI still
+  reads `ledger_proofs` (`src/commands/tui/src/peers.rs`, stage 7), and the tests that
+  use the old message must change (stage 7).
 - **R5 and the object of an opinion.** On Ergo, R5 now holds the bytes of the object, as
   the type gives them (done): `_looks_like_hex` and `_id_bytes` are removed. For the types
   of a node, the bytes are the bytes of the public key (the `peer_id` is their lowercase
   base 16 text), and for `plain-text` they are the UTF-8 bytes. The reader and the filters
   of the explorer use the same bytes. A `plain-text` box whose text looked like base 16
-  digits reads as other text. Not done: `ReputationOpinion.object` is still a text in the
-  old generated proto. It must be bytes, and `opinions.py` and `offchain_proof.py` must
-  compare bytes. The web application of reputation-systems uses the same rule
-  (`hexOrUtf8ToBytes`): see `TODO.md`, section 4.
+  digits reads as other text. `ReputationOpinion.object` is bytes, and the off-chain
+  proof compares bytes (`offchain_proof.scores`). The web application of
+  reputation-systems uses the same rule (`hexOrUtf8ToBytes`): see `TODO.md`, section 4.
 - **Fault reports.** Nodo writes no fault box on Ergo now (the faults stay in the
   off-chain proof), and it logs that one time. The type `celaut-node-fault` needs an
   opinion with amount 1 and a serialized `FaultEvidence` of the new schema: the full
@@ -306,19 +310,40 @@ code, not of the contract.
   - `ModifyDeposit`, `IntroducePeer`, `PushReputationProof` and `AssociateClient` answer
     `Ack`. `GetMetrics` and `ModifyServiceSystemResources` answer `InstanceState`.
     `GetClientMetrics` answers `Amount`. `GetResourceAvailability` takes a
-    `Service.Container`.
+    `Service.Container`. Done for `GetMetrics`, `GetClientMetrics` and
+    `ModifyServiceSystemResources`. Open: `InstanceState` has no field for an instance
+    that the node suspended for lack of balance; the node sends `hibernated = true`.
   - `celaut.Hash` replaces `Metadata.HashTag.Hash`, and there is no index 5 (`Metadata`) in
     `StartService`, `GetServiceEstimatedCost` and `GetService`. `Metadata` does not exist
     now: the code uses it in `src/gateway/`, `src/virtualizers/`, `src/database/`,
     `src/manager/`, `src/commands/`, `src/core_services/` and `src/utils/filesystem_xattrs.py`.
-    The packer output (`PackOutput_indices`) has no index 2 now.
+    The packer output (`PackOutput_indices`) has no index 2 now. Done: the node keeps
+    the ids and the local tags of a service in a local record, `registry.Metadata`
+    (`protos/registry.proto`, never on the wire), with the field numbers of the old
+    `Metadata`. The packer output has this record at index 2 again (a local protocol).
+- **Resources as `Quantity`.** Done: `src/utils/quantities.py` reads and writes
+  `Container.Resources`, `ArchitectureResources`, `ModifyServiceSystemResourcesInput` and
+  `ConfigurationFile.initial_resources`. Inside the node the shape is the local
+  `registry.Sysresources` and `registry.Resources`. `blkio_weight` has no formal and is
+  not written. Open: `Device.resources`, `StartReceipt.reserved`, the TUI.
   - `ServiceTunnel` takes a `TunnelRequest` at index 1 (it replaces `TokenMessage` and
     `DescendantTunnel`) and a `Uri` at index 3.
-  - `Observe`, `Chat` and `GetChatThread` are not RPCs of the `Gateway`. They are in the
-    services `celaut.observe.Observe` (`Watch`) and `celaut.chat.Chat` (`Send`, `GetThread`),
-    with typed messages and no bee-rpc: `src/gateway/iterables/observe_iterable.py`,
-    `src/manager/chat.py`, `src/commands/chat.py`, `src/commands/observe.py` and
-    `tests/test_chat_conversations.py` (it reads `GATEWAY_RPCS["Chat"]`).
+  - Done (PR #702, stage 3 of round g): `Observe`, `Chat` and `GetChatThread` are not
+    RPCs of the `Gateway`. `src/gateway/extension_services.py` serves `celaut.chat.Chat`
+    (`Send`, `GetThread`) and `celaut.observe.Observe` (`Watch`) with typed messages, on
+    the same servers (`src/serve.py`), and `BeeClient.chat` and `get_chat_thread` call
+    them with `ChatStub`. A `ChatEntry` goes out in a `Signed` (`ChatAck.entry`,
+    `ChatThread.entries`), with `prev_hash` and `client_ref` as `Hash`, and
+    `ChatMessage.service` is the content hashes (the tags do not travel). The column
+    `signature` of `chat_messages` keeps the `Signed` bytes in hexadecimal.
+    Open questions:
+    - The celaut-chat layer has no descriptor. The node hashes an entry as blake2b-256 of
+      `celaut-chat-entry:` and the canonical encoding of the `ChatEntry` (with
+      `client_ref`), and the start of a conversation as blake2b-256 of
+      `celaut-chat-genesis:<client_ref hex>#<number>`. The layer must give these rules.
+    - A message that the node stored before this change has a signature of the old text
+      hash. The node gives it with no signature (a reader refuses it), and
+      `nodo chat_export` refuses the conversation. Must the node sign the old rows again?
   - The rules that the layer gives (keys of the formal of `celaut-gateway.descriptor`)
     differ from the code today:
     - `envs_digest`: the digest has the algorithm of the type of the `Hash`, and the text
@@ -357,6 +382,70 @@ code, not of the contract.
   the files parses the bytes as a `Filesystem`. A node that stores, hashes or forwards the
   `Service` keeps the bytes with no change. The same holds for `ItemBranch.file`. Check
   that no code in `src/` reads the field as a `Block` outside the layer of transport.
+
+
+- **The domain of a network** (`Service.Network.domain`, done in `src/utils/network_domain.py`).
+  The node knows a kind by the exact bytes of the formal of the files of
+  `descriptors/networks/`, and refuses a network of another kind (`network_policy`, rule
+  `unknown-kind`). It gives each domain one local name for its configuration, its policy
+  lists and its logs: `*`, the host, `pow:<chain>`, or the value of the key `name` of a
+  domain of celaut instances. The name is never sent. Local members are found by equal
+  domains (formal and value). The packer reads the old form of `service.json` (a list of
+  tags and a formal): each tag is one network, `pow.chain` becomes `pow.rules` and
+  `pow.first_block` (the first block that the node knows for the chain), a host name
+  gives `host`, and another tag gives a domain of celaut instances with the key `name`.
+  A value `${NAME}` gives the setting `template`. The keys of a proof-of-work value that
+  the formal does not name are refused ("Another key is not valid").
+  - Open question: the grant of an ancestor (`match_networks`) keeps the rule of the old
+    tags: two domains of one kind match if the keys of one are in the other with the same
+    values. A parent with fewer keys grants more. Is a stricter rule necessary (equal
+    domains only, or only the parent with fewer keys)?
+  - Open question: a layer whose protocol has no formal is compared by its tags
+    (`same_layer_protocol`). The contract compares formals only. Must a reader refuse such
+    a layer?
+- **Open questions of the stages 3 to 7 (PR comment 7425214458).** The maintainer did not
+  answer yet. The code keeps the safest reading:
+  1. A suspended instance: `InstanceState` says `hibernated = true`, as for a hibernated
+     one. No new field or fact.
+  2. `nodo pack` puts its local record at the index 2 of the packer output again (a local
+     protocol, not the wire).
+  3. `blkio_weight` has no formal: the packer does not write it.
+  4. A request without `hibernated = false` does not wake a hibernated instance. The node
+     does not keep the resources for the wake yet.
+  5. `service.json` `on_filesystem = true`: the packer refuses it. It does not write a
+     source `dependency_sources/service-file`.
+
+- **Receipts are Signed messages.** Done: `src/identity/execution_receipt.py` signs a
+  `StartReceipt`, a `TunnelCheckpoint` and an `ObserveCheckpoint` (extension) in a
+  `Signed`. The salt of `envs_digest` is `ServiceInstance.envs_salt`. Every hash of a
+  receipt is Blake2b-256 (`Hash.type` is the digest of the empty input). The digest of a
+  receipt in the ledger is the hash of `Signed.body`. `StartReceipt.reserved` holds the
+  resources as `Quantity` by formal. Not done: `FaultEvidence` (it holds `Signed`
+  statements, so it waits for the signed `BalanceStatement`), and the facts
+  `guest-kernel` and `device-models` (no virtualizer gives them in the form of the
+  formals).
+- **The binding of a client is a Signed Client.** Done: `GenerateClient` takes a `Client`
+  and a `Signed` `Client`, `AssociateClient` takes a `Signed` `Client` and the `Client`
+  and answers an `Ack` (`manager.associate_client_with_peer`). The signer is the peer.
+- **The scheme of a signature is one Descriptor.** Done: the components of
+  `Peer.SignatureScheme` and their comparison by tags are removed from
+  `src/identity/node_identity.py`. A node compares `Signed.Body.scheme` by its formal.
+- **The offer is a Signed EstimatedCost with terms.** Done: `src/utils/terms.py` writes
+  and reads the promises `price-bound` and `launch-load` and the conditions `schedule` and
+  `on-close`. `GetServiceEstimatedCost` answers a `Signed` offer, and
+  `Configuration.offer` is that `Signed`. Not done: the tests of the closing class, of the
+  delegated price and quote, and of the price bound still build the old fields; the
+  `Peer` announcement of the activity window (`ActivityWindow`).
+- **Open question: the offer of a price of a peer.** The node answers with its own
+  `Signed` offer also when a peer runs the service. It signs it with `valid_until` 0 and
+  no `launch-load`: it keeps no price of the peer. A node with no identity key refuses
+  the call. Is this correct?
+- **Open question: the value of `price-bound`.** The node writes the volatility `v` as
+  `num/den` with `den` at most 1000000 (`Fraction.limit_denominator`). Is a fixed
+  denominator necessary?
+- **Open question: the hash of a movement.** The contract hashes the canonical encoding
+  of the `BalanceMovement`. The database of a node holds hashes of the old text form.
+  Must the node hash its chains again (a migration), or start a new chain?
 
 ## 2. Known state of the branch
 

@@ -63,9 +63,6 @@ pub struct SharedService {
     pub tags: Vec<String>,
     /// The hash types it carries a digest for, by name (`sha3_256`, ...).
     pub hash_types: Vec<String>,
-    /// `Metadata.format`'s tags, when the sender's Metadata has any.
-    pub format: Vec<String>,
-    pub reputation_proofs: usize,
 }
 
 impl SharedService {
@@ -73,14 +70,12 @@ impl SharedService {
     /// decodes is still a card, just one with nothing but its id on it.
     fn from_row(id: Option<String>, metadata: Option<Vec<u8>>) -> Option<Self> {
         let metadata = metadata?;
-        let metadata = crate::app::protos::Metadata::decode(&*metadata).unwrap_or_default();
+        let metadata = crate::app::registry::Metadata::decode(&*metadata).unwrap_or_default();
         let hashtag = metadata.hashtag.unwrap_or_default();
         Some(SharedService {
             id: id.filter(|id| !id.trim().is_empty()),
             tags: hashtag.tag.into_iter().filter(|tag| !tag.trim().is_empty()).collect(),
             hash_types: hashtag.hash.iter().map(|hash| hash_type_name(&hash.r#type)).collect(),
-            format: metadata.format.map(|format| format.tags).unwrap_or_default(),
-            reputation_proofs: metadata.reputation_proofs.len(),
         })
     }
 
@@ -89,16 +84,10 @@ impl SharedService {
         Some(ChatService { id: self.id.clone()?, tags: self.tags.clone() })
     }
 
-    /// The card's third line: what the Metadata says beyond tags and id.
+    /// The card's third line: what the record says beyond tags and id. The registry
+    /// record has no format and no reputation proofs (the contract has no `Metadata`).
     fn details(&self) -> String {
-        let mut parts = self.hash_types.clone();
-        parts.extend(self.format.iter().cloned());
-        match self.reputation_proofs {
-            0 => {}
-            1 => parts.push("1 reputation proof".to_string()),
-            count => parts.push(format!("{count} reputation proofs")),
-        }
-        parts.join(" · ")
+        self.hash_types.join(" · ")
     }
 }
 
@@ -1826,13 +1815,12 @@ mod tests {
             id: Some(SERVICE_ID.to_string()),
             tags: vec!["hello-world".to_string()],
             hash_types: vec!["sha3_256".to_string(), "shake_256".to_string()],
-            format: Vec::new(),
-            reputation_proofs: 0,
         }
     }
 
     fn metadata_bytes(tags: &[&str]) -> Vec<u8> {
-        use crate::app::protos::{metadata::hash_tag::Hash, metadata::HashTag, DataFormat, Metadata};
+        use crate::app::protos::Hash;
+        use crate::app::registry::{metadata::HashTag, Metadata};
         let hash = |id: &str, value: &str| Hash {
             r#type: (0..id.len()).step_by(2).map(|i| u8::from_str_radix(&id[i..i + 2], 16).unwrap()).collect(),
             value: (0..value.len()).step_by(2).map(|i| u8::from_str_radix(&value[i..i + 2], 16).unwrap()).collect(),
@@ -1846,8 +1834,6 @@ mod tests {
                 tag: tags.iter().map(|tag| tag.to_string()).collect(),
                 attr_hashtag: Vec::new(),
             }),
-            format: Some(DataFormat { tags: vec!["linux/amd64".to_string()], ..Default::default() }),
-            reputation_proofs: vec![Default::default(); 2],
         }
         .encode_to_vec()
     }
@@ -1886,8 +1872,6 @@ mod tests {
         assert_eq!(service.id.as_deref(), Some(SERVICE_ID));
         assert_eq!(service.tags, vec!["hello-world".to_string(), "demo".to_string()]);
         assert_eq!(service.hash_types, vec!["sha3_256".to_string(), "shake_256".to_string()]);
-        assert_eq!(service.format, vec!["linux/amd64".to_string()]);
-        assert_eq!(service.reputation_proofs, 2);
         let _ = fs::remove_dir_all(&dir);
     }
 

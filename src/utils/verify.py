@@ -8,7 +8,7 @@ from src.utils.hashing import (
     get_configured_hash_id,
     hash_stream_many,
 )
-from protos.celaut_pb2 import Metadata
+from protos.celaut_pb2 import Hash
 
 # Every algorithm a packed service carries a digest for, regardless of which one
 # is configured for its main id (hashing.HASH). SHA3_256 and SHAKE_256 are the
@@ -18,23 +18,23 @@ from protos.celaut_pb2 import Metadata
 _RECORDED_HASH_IDS = (SHA3_256_ID, SHAKE_256_ID, BLAKE2B_ID)
 
 
-def calculate_hashes_by_stream(value: Generator[bytes, None, None]) -> List[Metadata.HashTag.Hash]:
+def calculate_hashes_by_stream(value: Generator[bytes, None, None]) -> List[Hash]:
     digests = hash_stream_many(
         value, [HASH_SPECS[hash_id] for hash_id in _RECORDED_HASH_IDS]
     )
     return [
-        Metadata.HashTag.Hash(type=hash_id, value=digests[hash_id])
+        Hash(type=hash_id, value=digests[hash_id])
         for hash_id in _RECORDED_HASH_IDS
     ]
 
 
-def calculate_hashes(value: bytes) -> List[Metadata.HashTag.Hash]:
+def calculate_hashes(value: bytes) -> List[Hash]:
     return calculate_hashes_by_stream([value])
 
 
 # Return the configured main service hash on hexadecimal format.
 def get_service_hex_main_hash(
-        metadata: Metadata = None,
+        metadata=None,
         other_hashes: list = None
 ) -> str:
     configured_hash_id = get_configured_hash_id()
@@ -43,7 +43,7 @@ def get_service_hex_main_hash(
     if other_hashes is None:
         other_hashes = []
     if metadata is None:
-        metadata = Metadata()
+        metadata = type('M', (), {'hashtag': type('H', (), {'hash': []})()})()
 
     all_hashes = list(metadata.hashtag.hash) + other_hashes
     for hash in all_hashes:
@@ -59,7 +59,7 @@ def get_service_hex_main_hash(
         return all_hashes[0].value.hex()
 
 
-def registry_service_id(metadata: Metadata) -> Optional[str]:
+def registry_service_id(metadata) -> Optional[str]:
     """The id this node's registry keys ``metadata``'s service by, or None.
 
     The registry names a service by its digest under the configured hash type
@@ -76,7 +76,7 @@ def registry_service_id(metadata: Metadata) -> Optional[str]:
     return None
 
 
-def get_service_list_of_hashes(service_buffer: bytes) -> List[Metadata.HashTag.Hash]:
+def get_service_list_of_hashes(service_buffer: bytes) -> List[Hash]:
     return calculate_hashes(
         value=service_buffer
     )

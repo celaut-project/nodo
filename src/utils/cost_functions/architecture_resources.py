@@ -24,10 +24,13 @@ Two halves of one contract (#459, absorbing #454):
 The pre-filter only ever skips what can never fit. A request within the ceilings can
 still be refused for load, and that is what the call is for.
 """
+from __future__ import annotations
 from datetime import datetime
 from typing import Iterable, List, Optional, Sequence, Tuple
 
+from src.utils import quantities
 from protos import celaut_pb2 as celaut
+from protos import registry_pb2
 from src.routing.policy import hidden_mode
 from src.utils import benchmark, host_limits, keyvalue, logger as log
 from src.utils.arch_guard import arch_from_tags
@@ -98,7 +101,7 @@ def announced_resources(served: Optional[Iterable[Sequence[str]]] = None) -> Lis
     for aliases in served_architectures() if served is None else served:
         entry = celaut.ArchitectureResources()
         entry.architecture.tags.extend(aliases)
-        at_most = entry.resources
+        at_most = registry_pb2.Sysresources()
         if cores:
             at_most.cpu_period = CPU_PERIOD_US
             at_most.cpu_quota = int(cores * CPU_PERIOD_US)
@@ -110,11 +113,12 @@ def announced_resources(served: Optional[Iterable[Sequence[str]]] = None) -> Lis
         if hidden_mode():
             scores = {key: _two_significant_digits(value) for key, value in scores.items()}
         keyvalue.from_dict(at_most.benchmark, scores)
+        quantities.set_announcement(entry, at_most)
         entries.append(entry)
     return entries
 
 
-def ask_of(resources: celaut.Service.Container.Resources) -> celaut.Sysresources:
+def ask_of(resources: registry_pb2.Resources) -> registry_pb2.Sysresources:
     """The shape a service's ``Container.Resources`` asks a node about: one ``Sysresources``.
 
     The limits are ``at_most`` -- what one instance may grow to, the worst case, so a node
@@ -123,7 +127,7 @@ def ask_of(resources: celaut.Service.Container.Resources) -> celaut.Sysresources
     not carried over. This is what ``ArchitectureResources.resources`` holds in a
     ``GetResourceAvailability`` request.
     """
-    ask = celaut.Sysresources()
+    ask = registry_pb2.Sysresources()
     if resources.HasField("at_most"):
         ask.CopyFrom(resources.at_most)
         ask.ClearField("benchmark")
@@ -132,9 +136,9 @@ def ask_of(resources: celaut.Service.Container.Resources) -> celaut.Sysresources
     return ask
 
 
-def container_resources_of(ask: celaut.Sysresources) -> celaut.Service.Container.Resources:
+def container_resources_of(ask: registry_pb2.Sysresources) -> registry_pb2.Resources:
     """Inverse of :func:`ask_of`: the ``Container.Resources`` admission is written against."""
-    resources = celaut.Service.Container.Resources()
+    resources = registry_pb2.Resources()
     resources.at_most.CopyFrom(ask)
     resources.at_most.ClearField("benchmark")
     if len(ask.benchmark):
@@ -142,10 +146,35 @@ def container_resources_of(ask: celaut.Sysresources) -> celaut.Service.Container
     return resources
 
 
+def container_of_question(question: celaut.ArchitectureResources) -> celaut.Service.Container:
+    """The ``Service.Container`` that ``GetResourceAvailability`` takes, for a question
+    written as an ``ArchitectureResources``: its architecture, ``resources`` as
+    ``at_most`` and ``benchmarks`` as the minimum scores. :func:`question_of_container`
+    gives it back."""
+    container = celaut.Service.Container()
+    container.architecture.CopyFrom(question.architecture)
+    if len(question.resources) or len(question.benchmarks):
+        container.resources.CopyFrom(quantities.container_resources(
+            container_resources_of(quantities.announcement_of(question))))
+    return container
+
+
+def question_of_container(container: celaut.Service.Container) -> celaut.ArchitectureResources:
+    """The question that a ``Service.Container`` asks ``GetResourceAvailability``: its
+    architecture and the shape of :func:`ask_of`. Raises ``quantities.QuantityError`` for
+    a formal that is not valid."""
+    question = celaut.ArchitectureResources()
+    question.architecture.CopyFrom(container.architecture)
+    if container.HasField("resources"):
+        quantities.set_announcement(
+            question, ask_of(quantities.local_resources(container.resources)))
+    return question
+
+
 def request_misfit(
         announced: Sequence[celaut.ArchitectureResources],
         arch: Optional[str],
-        ask: celaut.Sysresources,
+        ask: registry_pb2.Sysresources,
 ) -> Optional[str]:
     """Why a peer that announced ``announced`` could never admit this request, or None.
 
@@ -165,7 +194,7 @@ def request_misfit(
         tags = sorted({arch_from_tags(e.architecture.tags) or "?" for e in announced})
         return f"it does not run {arch} (it announced {', '.join(tags)})"
 
-    cap = entry.resources
+    cap = quantities.announcement_of(entry)
     reasons = []
     for field in ("mem_limit", "disk_space"):
         if cap.HasField(field) and ask.HasField(field) and getattr(ask, field) > getattr(cap, field):
@@ -187,41 +216,44 @@ def request_misfit(
     return "; ".join(reasons) or None
 
 
-def schedule_closed_reason(window, now: Optional[datetime] = None) -> Optional[str]:
-    """Why ``window``, the ``Peer.activity_window`` of a peer, says it is closed now, or None.
+def schedule_closed_reason(spans: Optional[Sequence[Tuple[int, int]]],
+                           now: Optional[datetime] = None) -> Optional[str]:
+    """Why ``spans``, the condition ``schedule`` of a peer, says it is closed now, or None.
 
-    None -- "ask it" -- when the message is absent (the peer gives no schedule), when it has
-    no spans (always open), and when it cannot be read: a minute out of 0 to 1439, or a
-    span whose two edges are equal. The schedule is a hint and the quote is the authority
-    (#344), so a doubt is never a reason to skip. ``now`` is a UTC time, by default now.
+    ``spans`` is the list of ``(start, end)`` of ``terms.read_schedule``. None -- "ask
+    it" -- when the peer gives no schedule (always open), and when a span cannot be read:
+    a minute out of 0 to 1439, or a span whose two edges are equal. The schedule is a
+    hint and the quote is the authority (#344), so a doubt is never a reason to skip.
+    ``now`` is a UTC time, by default now.
     """
-    if window is None or not len(window.spans):
+    if not spans:
         return None
     moment = now or datetime.utcnow()
     minute = moment.hour * 60 + moment.minute
-    for span in window.spans:
-        start, end = span.start_minute, span.end_minute
+    for start, end in spans:
         if not (0 <= start <= 1439 and 0 <= end <= 1439) or start == end:
             return None
+    for start, end in spans:
         if (start <= minute < end) if start < end else (minute >= start or minute < end):
             return None
     return "its announced schedule says that it is closed now"
 
 
-def stored_activity_window(peer_id: str):
-    """The ``activity_window`` of the last ``Peer`` stored for ``peer_id``; None if it
-    gives none, if there is no stored announcement, or if it cannot be read."""
+def stored_schedule(peer_id: str) -> List[Tuple[int, int]]:
+    """The spans of the condition ``schedule`` of the last ``Peer`` stored for ``peer_id``.
+
+    Empty if it gives no schedule, if there is no stored announcement, or if it cannot be
+    read."""
     try:
         from src.database.sql_connection import SQLConnection
 
-        blob = SQLConnection().get_peer_advertisement(peer_id)
-        if not blob:
-            return None
-        peer = celaut.Peer()
-        peer.ParseFromString(blob)
-        return peer.activity_window if peer.HasField("activity_window") else None
+        from src.utils import terms
+        from src.utils.peer_gossip import peer_of_advertisement
+
+        peer = peer_of_advertisement(SQLConnection().get_peer_advertisement(peer_id))
+        return terms.read_schedule(peer.conditions) if peer is not None else []
     except Exception:
-        return None
+        return []
 
 
 def stored_announcement(peer_id: str) -> List[celaut.ArchitectureResources]:
@@ -233,12 +265,10 @@ def stored_announcement(peer_id: str) -> List[celaut.ArchitectureResources]:
     try:
         from src.database.sql_connection import SQLConnection
 
-        blob = SQLConnection().get_peer_advertisement(peer_id)
-        if not blob:
-            return []
-        peer = celaut.Peer()
-        peer.ParseFromString(blob)
-        return list(peer.resources)
+        from src.utils.peer_gossip import peer_of_advertisement
+
+        peer = peer_of_advertisement(SQLConnection().get_peer_advertisement(peer_id))
+        return list(peer.resources) if peer is not None else []
     except Exception:
         return []
 
@@ -246,12 +276,12 @@ def stored_announcement(peer_id: str) -> List[celaut.ArchitectureResources]:
 def should_skip_peer(
         peer_id: str,
         arch: Optional[str],
-        ask: celaut.Sysresources,
+        ask: registry_pb2.Sysresources,
         rpc: str,
 ) -> bool:
     """True when ``peer_id``'s own announcement says the ``rpc`` call is pointless. Logs why."""
     reason = request_misfit(stored_announcement(peer_id), arch, ask) \
-        or schedule_closed_reason(stored_activity_window(peer_id))
+        or schedule_closed_reason(stored_schedule(peer_id))
     if reason:
         log.LOGGER(f"Skipping {rpc} on peer {peer_id}: by its own announcement, {reason}.")
         return True

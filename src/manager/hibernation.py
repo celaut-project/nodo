@@ -9,10 +9,12 @@ ends it -- and that it is charged for its disk, which is all it holds.
 the request: a field the request does not set keeps the value of the row, and a
 hibernated row holds 0 for both. So a request that sets only one of the two cannot wake it.
 """
+from __future__ import annotations
 
 from typing import Optional
 
 from protos import celaut_pb2
+from protos import registry_pb2
 from src.database.sql_connection import SQLConnection
 from src.manager.manager import _revive_locked, get_sysresources
 from src.manager.modify_resources import modify_sysreq
@@ -33,20 +35,23 @@ class HibernationRefused(Exception):
     """The instance cannot be hibernated, and the message says why."""
 
 
-def plan(token: str, sysreq: celaut_pb2.Sysresources) -> str:
+def plan(token: str, sysreq: registry_pb2.Sysresources,
+         hibernated: Optional[bool] = None) -> str:
     """What a ``ModifyServiceSystemResources`` request means for the instance ``token``.
 
-    ``HIBERNATE`` for a running instance that would be left with no CPU or no RAM,
-    ``WAKE`` for a hibernated one that would have both, ``STAY`` for a hibernated one
-    that would still lack one (nothing changes), and ``RESIZE`` for the rest.
+    Only the field ``hibernated`` of the request changes the state (the contract: a
+    value of a resource never hibernates or wakes the instance). ``HIBERNATE`` for a
+    running instance that asks for ``hibernated = true``, ``WAKE`` for a hibernated one
+    that asks for ``hibernated = false``, ``STAY`` for a hibernated one that does not
+    ask to wake (the resources are the ones that it gets when it wakes), and
+    ``RESIZE`` for a running one that does not ask to hibernate.
     """
-    row = sc.get_sys_req(id=token)
-    mem = sysreq.mem_limit if sysreq.HasField("mem_limit") else int(row["mem_limit"] or 0)
-    quota = sysreq.cpu_quota if sysreq.HasField("cpu_quota") else int(row["cpu_quota"] or 0)
-    has_both = mem > 0 and quota > 0
-    if sc.is_local_instance_hibernated(id=token):
-        return WAKE if has_both else STAY
-    return RESIZE if has_both else HIBERNATE
+    asleep = sc.is_local_instance_hibernated(id=token)
+    if hibernated is True:
+        return STAY if asleep else HIBERNATE
+    if asleep:
+        return WAKE if hibernated is False else STAY
+    return RESIZE
 
 
 def check_can_hibernate(token: str) -> None:
@@ -101,7 +106,7 @@ def hibernate_instance(token: str, reason: str = dead_instances.HIBERNATED) -> b
         return True
 
 
-def wake_instance(token: str, sysreq: celaut_pb2.Sysresources) -> bool:
+def wake_instance(token: str, sysreq: registry_pb2.Sysresources) -> bool:
     """Start a hibernated instance again on its own disk, with the resources of ``sysreq``.
 
     The same admission as any growth (the service pool and the host limits, in
@@ -111,7 +116,7 @@ def wake_instance(token: str, sysreq: celaut_pb2.Sysresources) -> bool:
     with instance_lock(token):
         if not sc.is_local_instance_hibernated(id=token):
             return False
-        wanted = celaut_pb2.Sysresources()
+        wanted = registry_pb2.Sysresources()
         for field in ("mem_limit", "cpu_period", "cpu_quota"):
             if sysreq.HasField(field):
                 setattr(wanted, field, getattr(sysreq, field))
@@ -137,7 +142,7 @@ def wake_saved_instance(token: str) -> bool:
     if saved is None:
         log.LOGGER(f"Instance {token} has no saved resources to wake it; it stays hibernated.")
         return False
-    return wake_instance(token, celaut_pb2.Sysresources(**{
+    return wake_instance(token, registry_pb2.Sysresources(**{
         field: int(value) for field, value in saved.items() if value is not None}))
 
 
@@ -169,7 +174,7 @@ def wake_window_instances() -> int:
     return woken
 
 
-def is_growth(token: str, sysreq: celaut_pb2.Sysresources) -> bool:
+def is_growth(token: str, sysreq: registry_pb2.Sysresources) -> bool:
     """Whether ``sysreq`` asks ``token`` for more of any resource than its row holds.
 
     A closed node refuses this (issue #344), or an instance could take more of a machine
@@ -187,12 +192,8 @@ def _zero_row(token: str) -> None:
     sc.update_sys_req(id=token, mem_limit=0, cpu_period=0, cpu_quota=0)
 
 
-def hibernated_view(token: str) -> celaut_pb2.ModifyServiceSystemResourcesOutput:
+def hibernated_view(token: str) -> celaut_pb2.InstanceState:
     """The answer to the request that hibernates ``token``, given before it is stopped."""
-    row = sc.get_sys_req(id=token)
-    return celaut_pb2.ModifyServiceSystemResourcesOutput(
-        sysreq=celaut_pb2.Sysresources(
-            mem_limit=0, disk_space=int(row["disk_space"] or 0), cpu_period=0, cpu_quota=0,
-        ),
-        balance=get_sysresources(id=token).balance,
-    )
+    state = get_sysresources(id=token)
+    state.hibernated = True
+    return state

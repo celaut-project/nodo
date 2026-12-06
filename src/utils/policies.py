@@ -23,6 +23,7 @@ pins them to each other. A published ``formal`` never changes: a new meaning is 
 """
 from __future__ import annotations
 
+import os
 import re
 from dataclasses import dataclass
 from typing import Callable, Dict, FrozenSet, Iterable, List, Optional
@@ -33,6 +34,7 @@ from src.identity.node_identity import (
     component_formal,
     parse_component_formal,
 )
+from src.utils import descriptor_file
 
 # Places where a policy can be.
 PLACE_ENTRY_DIRECTORY = "filesystem.directory"  # a directory entry of a filesystem
@@ -41,6 +43,9 @@ PLACE_ROOT = "filesystem.root"                  # the filesystem that Container.
 PLACE_NESTED = "filesystem.nested"              # the filesystem of a subdirectory
 PLACE_INIT = "init"                             # Container.Init
 PLACE_API_SLOT = "api.slot"                     # Service.Api.Slot (#669)
+PLACE_TUNNEL_REQUEST = "tunnel_request"         # TunnelRequest.policies
+PLACE_RECURSION_GUARD = "recursion_guard"       # RecursionGuard.policies
+PLACE_STATEMENT_REQUEST = "balance_statement_request"  # BalanceStatementRequest.policies
 
 SHARE = "share"
 READ_MODE = "read_mode"
@@ -48,57 +53,40 @@ ENTRY_METADATA = "entry_metadata"
 ACCESS = "access"
 TUNNEL_AUTH = "tunnel_auth"
 WAKE = "wake"
+RECEIPTS = "receipts"
+REMAINING_HOPS = "remaining-hops"
+NOTICE = "notice"
 
-SHARE_FORMAL: bytes = component_formal({
-    "setting": SHARE,
-    "place": PLACE_ENTRY_DIRECTORY,
-    "keys": "access,env,network,role,tag",
-    "role.values": "guest,network,shared",
-    "access.default": "rw",
-})
-READ_MODE_FORMAL: bytes = component_formal({
-    "setting": READ_MODE,
-    "place": PLACE_ROOT,
-    "values": "ro,rw",
-    "default": "rw",
-})
-# The keys that `entry_metadata` defines for `ItemBranch.xattrs`, sorted as in its formal.
-ENTRY_METADATA_KEYS = (
-    "device.is_block",
-    "device.major",
-    "device.minor",
-    "gid",
-    "mode",
-    "mtime_ns",
-    "uid",
-)
-ENTRY_METADATA_FORMAL: bytes = component_formal({
-    "setting": ENTRY_METADATA,
-    "place": PLACE_ROOT,
-    "keys": ",".join(ENTRY_METADATA_KEYS),
-    "encoding": "base-10 integers as UTF-8 text",
-    "entry": "all keys or none",
-    "nondevice": "device.is_block, device.major and device.minor are 0",
-})
+_SETTING_FILES = {
+    SHARE: "policies/filesystem_entry/share.descriptor",
+    READ_MODE: "policies/filesystem_root/read_mode.descriptor",
+    ENTRY_METADATA: "policies/filesystem_root/entry_metadata.descriptor",
+    ACCESS: "policies/api_slot/access.descriptor",
+    TUNNEL_AUTH: "policies/api_slot/tunnel_auth.descriptor",
+    WAKE: "policies/api_slot/wake.descriptor",
+    RECEIPTS: "policies/tunnel_request/receipts.descriptor",
+    REMAINING_HOPS: "policies/tunnel_request/remaining-hops.descriptor",
+    NOTICE: "policies/container_init/notice.descriptor",
+}
 
-ACCESS_FORMAL: bytes = component_formal({
-    "setting": ACCESS,
-    "place": PLACE_API_SLOT,
-    "values": "any,direct,tunnel",
-    "default": "any",
-})
-TUNNEL_AUTH_FORMAL: bytes = component_formal({
-    "setting": TUNNEL_AUTH,
-    "place": PLACE_API_SLOT,
-    "values": "address,token",
-    "default": "token",
-})
-WAKE_FORMAL: bytes = component_formal({
-    "setting": WAKE,
-    "place": PLACE_API_SLOT,
-    "values": "never,on_tunnel",
-    "default": "never",
-})
+
+def _setting_file(name: str):
+    return descriptor_file.read(os.path.join(descriptor_file.ROOT, _SETTING_FILES[name]))
+
+
+SHARE_FORMAL: bytes = _setting_file(SHARE).formal
+READ_MODE_FORMAL: bytes = _setting_file(READ_MODE).formal
+ENTRY_METADATA_FORMAL: bytes = _setting_file(ENTRY_METADATA).formal
+ACCESS_FORMAL: bytes = _setting_file(ACCESS).formal
+TUNNEL_AUTH_FORMAL: bytes = _setting_file(TUNNEL_AUTH).formal
+WAKE_FORMAL: bytes = _setting_file(WAKE).formal
+RECEIPTS_FORMAL: bytes = _setting_file(RECEIPTS).formal
+REMAINING_HOPS_FORMAL: bytes = _setting_file(REMAINING_HOPS).formal
+NOTICE_FORMAL: bytes = _setting_file(NOTICE).formal
+
+# The keys that `entry_metadata` defines for `ItemBranch.xattrs`, from its formal.
+_entry_keys = descriptor_file.formal_value(ENTRY_METADATA_FORMAL, "keys")
+ENTRY_METADATA_KEYS = tuple(k.strip() for k in _entry_keys.split(",") if k.strip())
 
 # Values of the settings of a slot (#669).
 ACCESS_DIRECT = "direct"
@@ -139,7 +127,7 @@ class PolicyError(ValueError):
 
 def describe(policy: celaut.Policy) -> str:
     """How an error names a policy: by its tags, or by saying that it has none."""
-    tags = [t for t in policy.tags if t]
+    tags = [t for t in policy.descriptor.tags if t]
     return "policy " + (", ".join(repr(t) for t in tags) if tags else "(no tags)")
 
 
@@ -215,6 +203,23 @@ def _word_parser(values):
     return parse
 
 
+def parse_empty_value(value: bytes) -> bool:
+    """A setting with no value (``value=empty``): its presence is the setting."""
+    if bytes(value):
+        raise ValueError("expected an empty value")
+    return True
+
+
+def parse_hops_value(value: bytes) -> int:
+    """``remaining-hops``: a number of nodes, at most 10 digits 0 to 9 in base 10, no zero at
+    the start unless the number is 0."""
+    text = _text(value, "the value")
+    if (not text or len(text) > 10 or not (text.isascii() and text.isdigit())
+            or (len(text) > 1 and text[0] == "0")):
+        raise ValueError(f"expected a number in base 10, got {text!r}")
+    return int(text)
+
+
 @dataclass(frozen=True)
 class Setting:
     name: str
@@ -234,6 +239,13 @@ _SETTINGS: Dict[bytes, Setting] = {
         Setting(TUNNEL_AUTH, TUNNEL_AUTH_FORMAL, frozenset({PLACE_API_SLOT}),
                 _word_parser(TUNNEL_AUTH_VALUES)),
         Setting(WAKE, WAKE_FORMAL, frozenset({PLACE_API_SLOT}), _word_parser(WAKE_VALUES)),
+        Setting(RECEIPTS, RECEIPTS_FORMAL, frozenset({PLACE_TUNNEL_REQUEST}), parse_empty_value),
+        # One formal at three places: policies/{tunnel_request,recursion_guard,
+        # balance_statement_request}/remaining-hops have the same bytes.
+        Setting(REMAINING_HOPS, REMAINING_HOPS_FORMAL,
+                frozenset({PLACE_TUNNEL_REQUEST, PLACE_RECURSION_GUARD, PLACE_STATEMENT_REQUEST}),
+                parse_hops_value),
+        Setting(NOTICE, NOTICE_FORMAL, frozenset({PLACE_INIT}), parse_empty_value),
     )
 }
 
@@ -257,7 +269,7 @@ def check_list(
     seen = set()
     for policy in policies:
         name = describe(policy)
-        formal = bytes(policy.formal)
+        formal = bytes(policy.descriptor.formal)
         if not formal:
             raise PolicyError(f"{name} on {where} has an empty formal, so it is not valid")
         if formal in seen:
@@ -283,14 +295,26 @@ def check_list(
     return out
 
 
+def hops_policy(hops: int) -> celaut.Policy:
+    """The setting ``remaining-hops`` with the value ``hops``."""
+    return make(REMAINING_HOPS, str(int(hops)).encode())
+
+
+def received_hops(policies, place: str, where: str) -> Optional[int]:
+    """The setting ``remaining-hops`` of a list of ``policies`` at ``place``, None if it is
+    absent. Raises :class:`PolicyError` for a setting that is not known or not valid."""
+    return check_list(policies, place, where).get(REMAINING_HOPS)
+
+
 def make(name: str, value: bytes) -> celaut.Policy:
     """A policy for a known setting, with its ``formal``. For the packer."""
     for setting in _SETTINGS.values():
         if setting.name == name:
+            d = _setting_file(name)
             return celaut.Policy(
-                tags=[name],
-                prose=f"The setting '{name}'. Its definition is in contract/descriptors/policies/.",
-                formal=setting.formal,
+                descriptor=celaut.Descriptor(
+                    tags=list(d.tags), prose=d.prose, formal=d.formal
+                ),
                 value=value,
             )
     raise KeyError(name)
@@ -324,9 +348,9 @@ def share_value(
 def set_policy(policies, policy: celaut.Policy) -> None:
     """Put ``policy`` in a ``repeated Policy`` field, replacing one of the same
     ``formal``, and leave the list sorted by ``formal`` bytes."""
-    kept = [p for p in policies if bytes(p.formal) != bytes(policy.formal)]
+    kept = [p for p in policies if bytes(p.descriptor.formal) != bytes(policy.descriptor.formal)]
     kept.append(policy)
-    kept.sort(key=lambda p: bytes(p.formal))
+    kept.sort(key=lambda p: bytes(p.descriptor.formal))
     copies = [celaut.Policy.FromString(p.SerializeToString()) for p in kept]
     del policies[:]
     policies.extend(copies)

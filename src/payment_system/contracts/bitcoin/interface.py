@@ -20,7 +20,7 @@ account's whole receiving history to anyone on the network. Not for a first vers
 
 **The payer waits for confirmations, exactly as it does on Ergo.** No new deposit-token
 state and no change to the pending/payed/rejected machine: `process_payment` polls until
-the *payee's* `payment.min_confirmations` (#626), and only then does the orchestrator
+the *payee's* `min_confirmations` (#626), and only then does the orchestrator
 call `Payable`. The receiver therefore validates against a transaction that is already
 final and answers in one call. That also disposes of RBF for free -- a confirmed
 transaction cannot be replaced -- so the only residual risk is a shallow reorg, which is
@@ -70,7 +70,12 @@ from src.utils.bitcoin_units import (
     script_pubkey_from_address,
 )
 from src.utils.config import ConfigManager
-from src.utils.contract_xattrs import set_address, set_script, set_token_id
+from src.utils.contract_xattrs import (
+    set_address,
+    set_min_confirmations,
+    set_script,
+    set_token_id,
+)
 from src.utils.logger import LOGGER
 
 env_manager = ConfigManager()
@@ -82,7 +87,7 @@ env_manager = ConfigManager()
 CONTRACT_HASH = protocol_hash(_bitcoin_protocol())
 
 
-def protocol() -> celaut_pb2.Contract.Protocol:
+def protocol() -> celaut_pb2.Descriptor:
     """The payment protocol of this contract, as peers receive it."""
     return _bitcoin_protocol()
 # The chain: the config block (`ledgers.bitcoin`) and the `--ledger` of the command
@@ -158,8 +163,8 @@ payment_lock = Lock()  # Ensures the same UTXO is not spent for more than it hol
 NETWORK = lambda: str(env_manager.get("ledgers.bitcoin.NETWORK") or "mainnet")
 COLD_WALLET_KEY = "ledgers.bitcoin.payments.COLD_WALLET"
 COLD_WALLET = lambda: env_manager.get(COLD_WALLET_KEY) or ""
-# What this node needs before it accepts a payment. It is also in this node's ledger
-# declaration, as `payment.min_confirmations` (#626), read by the same function.
+# What this node needs before it accepts a payment. This node also states it in its
+# payment contract, as the `min_confirmations` xattr (#626), read by the same function.
 MIN_CONFIRMATIONS = lambda: bitcoin_min_confirmations()
 TARGET_CONF = lambda: max(1, int(env_manager.get("ledgers.bitcoin.payments.TARGET_CONF", 6) or 6))
 MAX_FEE_RATE_SAT_VB = lambda: float(env_manager.get("ledgers.bitcoin.payments.MAX_FEE_RATE_SAT_VB", 100) or 100)
@@ -374,7 +379,7 @@ def ledger_tag() -> str:
     return ledger_descriptors.bitcoin_tag()
 
 
-def ledger() -> celaut_pb2.Contract.Ledger:
+def ledger() -> Optional[celaut_pb2.Descriptor]:
     """The ledger message this contract settles on, as peers receive it."""
     return _bitcoin_ledger()
 
@@ -578,12 +583,19 @@ def init():
     if script is None:
         raise ValueError(f"{address} is not a segwit address, so it has no scriptPubKey")
 
-    contract = celaut_pb2.Contract(ledger=_bitcoin_ledger(), protocol=_bitcoin_protocol())
+    ledger_message = _bitcoin_ledger()
+    if ledger_message is None:
+        LOGGER("The contract has no ledger file for this Bitcoin network, so this node "
+               "announces no Bitcoin payment contract.")
+        return
+    contract = celaut_pb2.Contract(ledger=ledger_message, protocol=_bitcoin_protocol())
     set_token_id(contract, NATIVE_ASSET)
     # Canonical value: the raw scriptPubKey a payer builds its output against.
     set_script(contract, script)
     # Derived address for local display only; never the source of truth.
     set_address(contract, address)
+    # The confirmations this node needs before it accepts a payment (#626).
+    set_min_confirmations(contract, MIN_CONFIRMATIONS())
     sql_connection.SQLConnection().add_contract(contract=contract)
 
 
@@ -680,8 +692,8 @@ def payee_min_confirmations() -> int:
     """How many confirmations to wait for before the payee is told about a payment.
 
     The payee's number, not ours (#626): it is the payee that validates, against its own
-    `MIN_CONFIRMATIONS`, and it states that number in its ledger declaration as
-    `payment.min_confirmations`. The payment process gives that declaration
+    `MIN_CONFIRMATIONS`, and it states that number in its payment contract as the
+    `min_confirmations` xattr. The payment process gives that contract
     (`payee.paying`). Waiting for our own number instead made a payee that needs more
     refuse the payment, with the money already paid.
 
@@ -690,7 +702,7 @@ def payee_min_confirmations() -> int:
     before. An unusable value never reaches here: `manager._accept_contract` does not
     store a contract with one. If it does arrive, our own number is used too.
     """
-    declaration = payee.protocol()
+    declaration = payee.contract()
     if declaration is not None:
         try:
             declared = declared_min_confirmations(declaration)
@@ -700,7 +712,7 @@ def payee_min_confirmations() -> int:
             declared = None
         if declared is not None:
             return declared
-        LOGGER(f"The payee does not declare payment.min_confirmations; waiting for this "
+        LOGGER(f"The payee does not state min_confirmations; waiting for this "
                f"node's own {MIN_CONFIRMATIONS()} confirmation(s).")
     return MIN_CONFIRMATIONS()
 
@@ -741,6 +753,7 @@ def await_payment(tx_id: str, script: bytes, chain=None) -> celaut_pb2.Contract:
             contract = celaut_pb2.Contract(ledger=_bitcoin_ledger(), protocol=_bitcoin_protocol())
             set_token_id(contract, NATIVE_ASSET)
             set_script(contract, script)
+            set_min_confirmations(contract, MIN_CONFIRMATIONS())
             return contract
 
     raise TimeoutError(

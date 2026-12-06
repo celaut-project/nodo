@@ -18,7 +18,6 @@ from src.reputation_system.envs import (
     REPUTATION_PROOF_ERGO_TREE,
     ergo_ledger,
 )
-from src.reputation_system.proof_attestation import node_proposition_hex
 from src.utils.config import ConfigManager
 from src.utils.ergo_node_url import ergo_node_url_problem, require_ergo_node_url
 from src.utils.contract_xattrs import get_script, get_token_id
@@ -171,110 +170,6 @@ def _validate_box_structure(box: dict) -> bool:
         return False
 
     return True
-
-
-"""
-    Valida si el Perfil de Reputación es soportado por el nodo y si existe en la red.
-    Utilizado para validar Perfil de un par antes de almacenarlo.
-"""
-def validate_contract_ledger(
-    contract_ledger: celaut.Contract, owner_wallet_public_key: str
-) -> bool:
-    """Whether ``owner_wallet_public_key`` really owns the proof ``contract_ledger`` names.
-
-    Logs why when it does not. Callers that need the reason as a value -- to print it,
-    rather than to write it to a log nobody is reading at that moment -- call
-    :func:`explain_contract_ledger` instead; this is the thin wrapper over it, so the
-    two can never answer differently.
-    """
-    reason = explain_contract_ledger(contract_ledger, owner_wallet_public_key)
-    if reason:
-        logger(reason)
-    return reason is None
-
-
-def explain_contract_ledger(
-    contract_ledger: celaut.Contract, owner_wallet_public_key: str
-) -> Optional[str]:
-    """``None`` when the proof checks out, else why it did not.
-
-    The whole check in one place, in the order a reader would ask it: is this the
-    contract we know, does it name a proof, does that proof exist on-chain, is it on
-    the canonical instance, are its boxes shaped right, and is its owner the wallet
-    this peer proved it holds.
-
-    A returned string rather than a logged one because there are two audiences for the
-    same answer -- the node's log, and an operator running `nodo verify_reputation` who
-    needs to know *which* of the six failed. Producing it once is what keeps those two
-    from drifting: the command used to re-implement this sequence and had quietly lost
-    the first two checks, so it could pass a proof the node refused.
-    """
-    # Equivalence policy: the ledger is compared the way every descriptor is
-    # (node_identity.same_declaration: a non-empty `formal`, which here declares the whole Ergo ledger
-    # including the reputation register layout), plus the compiled ErgoTree the proof
-    # actually names (get_script). `prose` is for a reader and decides nothing.
-    expected_script = bytes.fromhex(REPUTATION_PROOF_ERGO_TREE)
-    ledger_matches = same_declaration(contract_ledger.ledger, ergo_ledger())
-    script_matches = get_script(contract_ledger) == expected_script
-    if not (ledger_matches and script_matches):
-        return (
-            "Contract ledger not compatible: "
-            f"ledger={ledger_matches} script={script_matches}"
-        )
-
-    token_id = get_token_id(contract_ledger)
-    if not token_id:
-        return "Incomplete contract ledger, there is no token id"
-
-    try:
-        boxes = _get_unspent_boxes_by_token(token_id)
-    except Exception as e:
-        return f"Error fetching token boxes for structural validation: {e}"
-
-    if not boxes:
-        return f"No unspent boxes found for proof token {token_id}"
-
-    # Reject boxes sitting on a non-canonical contract instance.
-    off_contract = _boxes_off_canonical_contract(boxes)
-    if off_contract:
-        return (
-            f"Reputation proof {token_id} has boxes off the canonical contract "
-            f"(off-contract ErgoTrees: {[t[:16] + '...' for t in off_contract]})"
-        )
-
-    if not all(_validate_box_structure(box) for box in boxes):
-        return (
-            f"Reputation proof {token_id} has a box that does not follow the register "
-            "layout of the contract (see the log)"
-        )
-
-    # Every box must declare the SAME R7 owner, and it must be the Ergo wallet the peer
-    # proved it holds -- the wallet named by an attestation this peer signed with its
-    # identity key and that wallet countersigned (proof_attestation.attested_proof_owner,
-    # resolved by the caller from the proof's own xattrs). R7 carries propositionBytes,
-    # which is what the contract checks a spender against, so a wallet is the only thing
-    # it can ever hold; the peer's identity reaches this comparison through the
-    # attestation rather than by being the same key. Identity does not depend on holding
-    # a proof; a proof, when present, is verified against the attested wallet instead.
-    owners = {
-        decode_coll_byte_hex(str(box_register(box, "R7") or ""))
-        for box in boxes
-    }
-    owners.discard(None)
-    if len(owners) != 1:
-        return (
-            f"Reputation proof {token_id} has inconsistent or missing R7 owners: "
-            f"{sorted(o for o in owners if o)}"
-        )
-
-    owner_proposition_hex = next(iter(owners))
-    if owner_proposition_hex != node_proposition_hex(owner_wallet_public_key):
-        return (
-            f"The attested wallet {owner_wallet_public_key} does not own the R7 owner "
-            f"for proof {token_id}"
-        )
-
-    return None
 
 
 """

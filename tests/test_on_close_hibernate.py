@@ -9,6 +9,7 @@ try:
     from tests.config_bootstrap import load_example_config
     load_example_config()
     from protos import celaut_pb2
+    from protos import registry_pb2
     from src.database.migrate import create_tables
     from src.database.sql_connection import SQLConnection
     from src.gateway import gateway
@@ -152,13 +153,13 @@ class OnCloseHibernateTests(unittest.TestCase):
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class ClosedRefusesGrowthTests(OnCloseHibernateTests):
     def test_growth_is_detected_only_when_a_field_exceeds_the_row(self):
-        grow = celaut_pb2.Sysresources(mem_limit=2000)
-        same = celaut_pb2.Sysresources(mem_limit=1000, cpu_quota=50)
-        less = celaut_pb2.Sysresources(mem_limit=10)
+        grow = registry_pb2.Sysresources(mem_limit=2000)
+        same = registry_pb2.Sysresources(mem_limit=1000, cpu_quota=50)
+        less = registry_pb2.Sysresources(mem_limit=10)
         self.assertTrue(hibernation.is_growth("a", grow))
         self.assertFalse(hibernation.is_growth("a", same))
         self.assertFalse(hibernation.is_growth("a", less))
-        self.assertFalse(hibernation.is_growth("a", celaut_pb2.Sysresources()))
+        self.assertFalse(hibernation.is_growth("a", registry_pb2.Sysresources()))
 
 
 if __name__ == "__main__":

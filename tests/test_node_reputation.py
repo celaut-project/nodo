@@ -471,26 +471,20 @@ class OwnProofResolutionTests(unittest.TestCase):
     peer's self-vouch as what the network thinks of it.
     """
 
-    def _peer_announcing(self, *proof_ids):
-        """The kept ``ReputationProof`` of a peer that points to ``proof_ids``."""
-        from protos import celaut_pb2
-        from src.utils.contract_xattrs import set_token_id
-
-        proof = celaut_pb2.ReputationProof(publisher=NODE_ID)
-        for proof_id in proof_ids:
-            set_token_id(proof.ledger_proofs.add(), proof_id)
-        return proof.SerializeToString()
-
     def test_a_peers_own_proofs_come_from_the_reputation_proof_it_signed(self):
+        # REASON 6.8: the off-chain proof that a peer signed has no pointers to ledgers,
+        # so nothing ties the peer to a proof on a ledger. For a peer the list is empty,
+        # and the kept proof is not read for it.
         from src.reputation_system import interface
 
-        second = "bb" * 32
-        with mock.patch.object(
+        with mock.patch(
+            "src.identity.node_identity.get_node_public_key_hex", return_value="cc" * 32,
+        ), mock.patch.object(
             interface.sc,
             "get_offchain_proof",
-            return_value=self._peer_announcing(OWN_PROOF, second),
+            side_effect=AssertionError("read the kept proof of a peer"),
         ):
-            self.assertEqual(interface._own_proof_ids(NODE_ID), (OWN_PROOF, second))
+            self.assertEqual(interface._own_proof_ids(NODE_ID), ())
 
     def test_our_own_proof_comes_from_the_config_and_not_from_an_advertisement(self):
         from src.reputation_system import interface

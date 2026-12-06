@@ -39,8 +39,8 @@ def connect_to_database(db_file):
 # `GenerateClient`, to whichever caller that peer turned out to be -- this node is
 # the callee there. `local_client_id` is set at that exact moment, not discovered
 # later: a peer that wants to be recognised signs its own identity over the
-# client_id it is requesting (`Client.peer_id`/`signature`,
-# `node_identity.client_binding_payload`, verified in `manager._created_client`)
+# client_id it is requesting (a Signed Client, verified in
+# `manager.associate_client_with_peer`)
 # in the very call that mints it, since that is the one place the id and a
 # verifiable claimant exist together and nothing has to be taken on trust
 # afterwards. A peer that never asserts its identity there -- most callers never
@@ -923,6 +923,7 @@ TABLES = {
             detail TEXT DEFAULT NULL,
             prev_hash TEXT NOT NULL,
             hash TEXT NOT NULL,
+            hash_rule INTEGER NOT NULL DEFAULT 1,
             PRIMARY KEY (account_id, seq)
         )
     ''',
@@ -1119,6 +1120,12 @@ def create_tables(cursor):
         "first_linked_ts": "INTEGER DEFAULT NULL",
     })
     ensure_columns(cursor, "descendant_peers", SIGNED_PAGE_COLUMNS["descendant_peers"])
+    # The rule of the hash of a movement. 1: the hash of the canonical encoding of the
+    # BalanceMovement of the contract. 0: a row written before it, with the old text hash.
+    # The rows with 0 stay, for the operator. The first row after them hangs from the
+    # genesis of the account, and a statement gives only the rows with 1 (open question
+    # in contract/PENDING.md).
+    ensure_columns(cursor, "balance_movements", {"hash_rule": "INTEGER NOT NULL DEFAULT 0"})
     ensure_columns(cursor, "delegated_instances", SIGNED_PAGE_COLUMNS["delegated_instances"])
     ensure_columns(cursor, "local_instances", {
         "envs": "TEXT DEFAULT NULL",

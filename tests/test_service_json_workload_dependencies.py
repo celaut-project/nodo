@@ -1,5 +1,6 @@
 import unittest
 
+from src.utils import quantities
 from protos import celaut_pb2, pack_pb2
 from src.packers.service_json import parse_service_spec, populate_environment_workloads
 from src.utils.hashing import SHA3_256_ID
@@ -33,7 +34,6 @@ class ServiceJsonWorkloadDependencyTests(unittest.TestCase):
                         "count": 2,
                         "dependency": {
                             "hash": [digest_a],
-                            "on_filesystem": True,
                         },
                     },
                     {
@@ -92,31 +92,29 @@ class ServiceJsonWorkloadDependencyTests(unittest.TestCase):
 
         resources_only = workloads[0].dependency
         self.assertFalse(resources_only.hash)
-        self.assertEqual(resources_only.service.container.resources.at_most.mem_limit, 100)
+        self.assertEqual(quantities.at_most_of(resources_only.service.container.resources).mem_limit, 100)
 
         hash_only = workloads[1].dependency
         self.assertEqual(hash_only.hash[0].type, SHA3_256_ID)
         self.assertEqual(hash_only.hash[0].value, bytes.fromhex(digest_a))
-        self.assertTrue(hash_only.on_filesystem)
-        self.assertFalse(hash_only.is_completed)
         self.assertFalse(hash_only.HasField("service"))
 
         partial = workloads[2].dependency
         self.assertTrue(partial.HasField("service"))
-        self.assertFalse(partial.is_completed)
-        self.assertFalse(partial.on_filesystem)
-        self.assertEqual(partial.service.container.resources.at_init.mem_limit, 400)
+        # No hash: the contract reads the service as partial.
+        self.assertFalse(partial.hash)
+        self.assertEqual(quantities.at_init_of(partial.service.container.resources).mem_limit, 400)
         nested = partial.service.possible_environment_workload[0].any_of[0].workloads[0]
         self.assertEqual(nested.count, 4)
-        self.assertEqual(nested.dependency.service.container.resources.at_most.disk_space, 900)
+        self.assertEqual(quantities.at_most_of(nested.dependency.service.container.resources).disk_space, 900)
         nested_initial = partial.service.initial_environment_workload[0].any_of[0].workloads[0]
         self.assertEqual(nested_initial.count, 5)
         self.assertFalse(nested_initial.HasField("dependency"))
 
         complete = workloads[3].dependency
-        self.assertTrue(complete.is_completed)
-        self.assertFalse(complete.on_filesystem)
-        self.assertEqual(complete.hash[0].value, bytes.fromhex(digest_b))
+        # is_completed adds the hashes of the embedded service; the given one stays.
+        self.assertIn(bytes.fromhex(digest_b), [h.value for h in complete.hash])
+        self.assertEqual([h.type for h in complete.hash], sorted(h.type for h in complete.hash))
         self.assertEqual(complete.service.prose, "Complete embedded dependency")
         self.assertEqual(
             complete.service.container.architecture.tags[0], "linux/amd64"
@@ -144,8 +142,9 @@ class ServiceJsonWorkloadDependencyTests(unittest.TestCase):
         self.assertEqual([len(g.workloads) for g in clauses[0].any_of], [2, 1])
         self.assertEqual(clauses[0].any_of[1].workloads[0].count, 2)
         self.assertEqual(
-            clauses[1].any_of[0].workloads[0].dependency.service.container.resources
-            .at_most.cpu_quota, 200000,
+            quantities.at_most_of(
+                clauses[1].any_of[0].workloads[0].dependency.service.container.resources
+            ).cpu_quota, 200000,
         )
         self.assertFalse(service.possible_environment_workload)
 
@@ -197,7 +196,7 @@ class ServiceJsonWorkloadDependencyTests(unittest.TestCase):
                 {"hash": ["11" * 32], "is_completed": True},
                 "requires an embedded service",
             ),
-            ({"on_filesystem": True}, "at least one hash or an embedded service"),
+            ({"on_filesystem": True}, "has no field in the contract"),
         ]
 
         for dependency, expected in cases:

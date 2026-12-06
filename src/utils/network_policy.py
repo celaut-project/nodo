@@ -101,6 +101,9 @@ _MISTAKEN_BLOCK = "networks"
 _env_manager = ConfigManager()
 
 HIDDEN_RULE = "routing.HIDDEN"
+# The rule of a domain whose kind this node does not know (celaut.proto,
+# Service.Network.domain): the node does not run the service.
+UNKNOWN_KIND_RULE = "unknown-kind"
 # Copies of the constants of the resolvers, kept here so that this module stays cheap
 # to import. tests/test_hidden_network_policy.py checks that they agree.
 ALL_EGRESS_TAG = "*"
@@ -164,6 +167,15 @@ class Rejection:
             matched = f"  matched none of:   {listed}"
 
         subject = f" for {self.subject}" if self.subject else ""
+        if self.rule == UNKNOWN_KIND_RULE:
+            return (
+                f"This node does not run a service{subject} with a network whose domain "
+                f"is of a kind that it does not know (network #{self.network_index}).\n"
+                f"  declared networks:\n{declared}\n"
+                f"  kind:              {self.reason}\n"
+                f"The kinds that this node knows are the files of "
+                f"contract/descriptors/networks/."
+            )
         if self.rule == HIDDEN_RULE:
             return (
                 f"Hidden mode: this node does not run a service{subject} that reaches "
@@ -274,12 +286,12 @@ class NetworkPolicy:
         if not self.restricts:
             return None
 
-        declared = tuple(tuple(network.tags) for network in networks)
+        declared = tuple(tuple(_names(network)) for network in networks)
         # (network index, tag as declared, tag as matched)
         tags = [
             (index, tag, tag.strip().lower())
             for index, network in enumerate(networks, start=1)
-            for tag in network.tags
+            for tag in _names(network)
             if tag and tag.strip()
         ]
         if not tags:
@@ -306,6 +318,31 @@ class NetworkPolicy:
         return None
 
 
+def _names(network) -> list:
+    """The local name of the domain of ``network`` (``network_domain.name_of``)."""
+    from src.utils.network_domain import names_of
+    return names_of(network)
+
+
+def unknown_kind_rejection(
+        networks: Sequence[celaut.Service.Network], subject: str = "",
+) -> Optional[Rejection]:
+    """A rejection for the first network whose domain this node cannot name, or None."""
+    from src.utils.network_domain import name_of
+    for index, network in enumerate(networks, start=1):
+        if name_of(network) is None:
+            tags = list(network.domain.descriptor.tags)
+            return Rejection(
+                tag=",".join(tags) or "<no tags>", network_index=index,
+                rule=UNKNOWN_KIND_RULE, pattern=None,
+                declared=tuple(tuple(_names(n)) for n in networks), candidates=(),
+                subject=subject,
+                reason=f"tags {tags or '<none>'}, formal of "
+                       f"{len(network.domain.descriptor.formal)} bytes",
+            )
+    return None
+
+
 def enforce_network_policy(
         networks: Sequence[celaut.Service.Network],
         subject: str = "",
@@ -317,6 +354,9 @@ def enforce_network_policy(
     read through the shared :class:`ConfigManager`. An edited policy takes effect on
     the next daemon start; `nodo tui` writes the change and restarts in one step.
     """
+    unknown = unknown_kind_rejection(networks, subject=subject)
+    if unknown is not None:
+        raise NetworkPolicyRejection(unknown)
     resolved = policy if policy is not None else NetworkPolicy.from_config()
     rejection = resolved.check(networks=networks, subject=subject)
     if rejection is not None:
@@ -369,9 +409,9 @@ def hidden_mode_rejection(
         # nothing leaves the host directly. Whether Tor is ready is the launcher's
         # question, at launch time: see ``needs_outside_egress``.
         return None
-    declared = tuple(tuple(network.tags) for network in networks)
+    declared = tuple(tuple(_names(network)) for network in networks)
     for index, network in enumerate(networks, start=1):
-        for tag in network.tags:
+        for tag in _names(network):
             reason = direct_egress_reason(tag, manager)
             if reason:
                 return Rejection(
@@ -387,7 +427,7 @@ def needs_outside_egress(
 ) -> Optional[str]:
     """The first tag of ``networks`` whose traffic leaves this host, or None."""
     for network in networks:
-        for tag in network.tags:
+        for tag in _names(network):
             if direct_egress_reason(tag, env_manager):
                 return tag
     return None
@@ -443,8 +483,8 @@ def enforce_hidden_resolution(network: celaut.Service.Network, subject: str = ""
         return
     if _env_manager.get(SERVICE_EGRESS_KEY, True) is not False:
         return  # The candidates are checked through Tor (pow_networks._get_json).
-    declared = (tuple(network.tags),)
-    for tag in network.tags:
+    declared = (tuple(_names(network)),)
+    for tag in _names(network):
         if str(tag).strip().startswith(POW_TAG_PREFIX):
             raise HiddenModeRejection(Rejection(
                 tag=tag, network_index=1, rule=HIDDEN_RULE, pattern=None,

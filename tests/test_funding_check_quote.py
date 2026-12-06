@@ -21,6 +21,8 @@ from tests.config_bootstrap import load_example_config
 load_example_config()
 
 from protos import celaut_pb2 as celaut  # noqa: E402
+from src.utils import quantities
+from protos import registry_pb2
 from src.utils.cost_functions import generate_estimated_cost as quote_module  # noqa: E402
 from src.utils.cost_functions import start_funding  # noqa: E402
 from src.utils.cost_functions import workload_admission as wa  # noqa: E402
@@ -39,10 +41,10 @@ def _parent() -> celaut.Service:
     """A parent with one initial child of 1 GiB, 1 vCPU, as p538 of the e2e. The child
     names a service that is not built here."""
     service = celaut.Service()
-    service.container.resources.at_init.CopyFrom(_guest())
-    service.container.resources.at_most.CopyFrom(_guest())
+    quantities.set_container(service.container.resources, at_init=_guest())
+    quantities.set_container(service.container.resources, at_most=_guest())
     workload = service.initial_environment_workload.add().any_of.add().workloads.add(count=1)
-    workload.dependency.service.container.resources.at_init.CopyFrom(_guest())
+    quantities.set_container(workload.dependency.service.container.resources, at_init=_guest())
     workload.dependency.hash.add(type=b"\x01" * 32, value=bytes(range(32)))
     return service
 
@@ -65,7 +67,7 @@ def _quote(service, load, initial_mu=None):
             patch.object(start_funding, "start_build_mu", return_value=BUILD), \
             patch.object(quote_module, "_service_hash_or_none", return_value=None):
         quote = quote_module.generate_estimated_cost(
-            metadata=celaut.Metadata(), config=config, resources=resources,
+            metadata=registry_pb2.Metadata(), config=config, resources=resources,
             service=service, check_availability=False,
         )
     cost = from_amount(quote.cost)
@@ -83,7 +85,7 @@ def _check(service, initial_mu, load):
             patch.object(start_funding, "start_build_mu", return_value=BUILD), \
             patch.object(start_funding, "underfunded_reason", wraps=start_funding.underfunded_reason) as reason, \
             patch.object(wa.log, "LOGGER"):
-        failure = wa.evaluate_start_funding(service, celaut.Metadata(), initial_mu)
+        failure = wa.evaluate_start_funding(service, registry_pb2.Metadata(), initial_mu)
     return failure, (reason.call_args.kwargs if reason.called else None)
 
 
@@ -169,7 +171,7 @@ class TheFreeTierTests(unittest.TestCase):
         # 2 (#636): the builds are free while the node is free.
         with _config(free_tier__FREE_WHILE_SCARCITY_BELOW=0.5), patch(LIVE, return_value=IDLE), \
                 _unbuilt(), patch.object(start_funding, "build_charge_mu", return_value=BUILD):
-            self.assertEqual(start_funding.start_cost_mu(celaut.Metadata(), _parent()), 0)
+            self.assertEqual(start_funding.start_cost_mu(registry_pb2.Metadata(), _parent()), 0)
 
     def test_the_base_load_is_never_free(self):
         with _config(free_tier__FREE_WHILE_SCARCITY_BELOW=0.5):

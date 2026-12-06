@@ -25,11 +25,46 @@ try:
     from src.database import ledger
     from src.database.migrate import create_tables
     from src.database.sql_connection import SQLConnection
-    from src.identity import node_identity
+    from src.identity import node_identity, statement_signature
     from src.manager import balance_statement
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
 
+
+
+def _answer(**kwargs):
+    """The statement in the ``Signed`` that ``balance_statement.answer`` gives. Its
+    ``Signed`` is kept, so that ``_verify`` checks it."""
+    from src.identity import statement_signature
+    signed = balance_statement.answer(**kwargs)
+    statement = statement_signature.content_of(signed)
+    statement_signature.remember(signed, statement)
+    return statement
+
+
+def _verify(statement, peer_id):
+    """Whether ``peer_id`` signed ``statement`` in the ``Signed`` that this node kept."""
+    from src.identity import statement_signature
+    return balance_statement.verify(statement_signature.signed_of(statement), peer_id)
+
+
+def _signed_as(statement, original):
+    """``statement`` in the body of the ``Signed`` ``original``, with its signature: a
+    statement that changed after it was signed."""
+    from protos import celaut_pb2 as pb
+    body = pb.Signed.Body.FromString(original.body)
+    body.content = statement.SerializeToString()
+    return pb.Signed(body=body.SerializeToString(), signature=original.signature)
+
+
+def _add(statement, seq, ts, kind, amount, balance_after, detail=None, ref=None):
+    """Append a ``BalanceMovement`` of the contract to ``statement``."""
+    statement.movements.append(ledger.movement_message(
+        "", seq, ts, amount, balance_after, kind, ref, detail))
+
+
+def _kind(movement):
+    return ledger.kind_of(movement.kind)
 
 class _Database(unittest.TestCase):
     """An in-memory database with the real schema."""
@@ -378,23 +413,42 @@ class LedgerChainTests(_Database):
         self.assertEqual(rows[2]["prev_hash"], kept)
 
     def test_a_row_is_the_same_hash_for_any_implementation(self):
-        """A fixed vector: another implementation of the chain can check itself with it."""
+        """A fixed vector: another implementation of the chain can check itself with it.
+        The kind holds the full descriptor of its file, so the vector changes with it."""
         genesis = ledger.genesis_hash("acct")
         self.assertEqual(
             genesis, "4d754ff1bc79afaa5f564f5f8afc57addbf565e6ea85946592a622db18df05c2")
         self.assertEqual(
             ledger.movement_hash(genesis, 1, 1700000000, 500, 500, "credit", None, None),
-            "38683a3a15dc9ae892fc745acd9a3592d7bb55ea2ed48c7519e25fc8fcc07430")
+            "4d1eebb84f7fc0b7fec6ce92f45aa4815529d2a3222dbe00df535db3979d5e33")
         self.assertEqual(
             ledger.movement_hash("ab" * 32, 2, 1700000001, -10, 490, "child_start",
                                  ledger.instance_ref("tok"), '{"rows":"3"}'),
-            "fd0410b88cd86147c5837919fc46247fd5fcfca4a43bf2d4322e7b7c253fc34c")
+            "28d2e36156226a392be6b7b97fae733ccbbcd80accc2d714c9766fde662df43f")
 
-    def test_a_field_cannot_pass_for_a_separator(self):
-        """Two rows that differ in where a text ends never give the same hash."""
-        a = ledger.movement_hash("p", 1, 5, 1, 1, "x~y", None, None)
-        b = ledger.movement_hash("p", 1, 5, 1, 1, "x", "y", None)
+    def test_a_key_cannot_pass_for_a_separator(self):
+        """The value of a kind is lines key=value: a key with "=" or a line end, or a value
+        with a line end, is refused, so two causes never give the same value."""
+        with self.assertRaises(ValueError):
+            ledger.movement_hash("aa" * 32, 1, 5, 1, 1, "credit", None, {"a=b": "c"})
+        with self.assertRaises(ValueError):
+            ledger.movement_hash("aa" * 32, 1, 5, 1, 1, "credit", None, {"a": "b\nc=d"})
+        a = ledger.movement_hash("aa" * 32, 1, 5, 1, 1, "credit", None, {"a": "b"})
+        b = ledger.movement_hash("aa" * 32, 1, 5, 1, 1, "debit", None, {"a": "b"})
         self.assertNotEqual(a, b)
+
+    def test_the_hash_is_of_the_canonical_encoding_with_its_prefix(self):
+        """BalanceMovement.prev_hash: the hash of "celaut-balance-movement:" and the
+        canonical encoding of the movement."""
+        import hashlib
+        movement = ledger.movement_message("ab" * 32, 2, 7, -10, 490, "child_start",
+                                           ledger.instance_ref("tok"), {"rows": "3"})
+        self.assertEqual(ledger.kind_of(movement.kind), ("child_start", {"rows": "3"}))
+        self.assertEqual(movement.kind.value, b"rows=3\n")
+        self.assertEqual(
+            ledger.message_hash(movement),
+            hashlib.blake2b(b"celaut-balance-movement:" + movement.SerializeToString(),
+                            digest_size=32).hexdigest())
 
     def test_a_reference_is_not_the_alias_of_a_delegated_instance(self):
         self.assertNotEqual(ledger.instance_ref("tok"), hashlib.sha256(b"tok").hexdigest())
@@ -1140,37 +1194,41 @@ class SignedStatementTests(_Database):
                           movements=(ledger.Movement(ledger.START, 1000),))
 
     def test_the_answer_verifies_against_the_key_of_the_node(self):
-        statement = balance_statement.answer(caller="c1", from_seq=1)
+        signed = balance_statement.answer(caller="c1", from_seq=1)
+        statement = statement_signature.content_of(signed)
 
-        self.assertEqual(statement.account_ref, ledger.account_ref("c1"))
-        self.assertTrue(balance_statement.verify(statement, self.peer_id))
+        self.assertEqual(ledger.hex_of(statement.account_ref), ledger.account_ref("c1"))
+        self.assertTrue(balance_statement.verify(signed, self.peer_id))
 
     def test_a_changed_movement_breaks_the_signature(self):
-        statement = balance_statement.answer(caller="c1", from_seq=1)
+        signed = balance_statement.answer(caller="c1", from_seq=1)
+        statement = statement_signature.content_of(signed)
         statement.movements[0].amount.n = "999999"
 
-        self.assertFalse(balance_statement.verify(statement, self.peer_id))
+        self.assertFalse(balance_statement.verify(_signed_as(statement, signed), self.peer_id))
 
     def test_a_movement_that_is_dropped_breaks_the_signature(self):
         self.sc.move_balance("c1", -1, ledger.TOP_UP)
-        statement = balance_statement.answer(caller="c1", from_seq=1)
+        signed = balance_statement.answer(caller="c1", from_seq=1)
+        statement = statement_signature.content_of(signed)
         statement.movements.pop(0)
 
-        self.assertFalse(balance_statement.verify(statement, self.peer_id))
+        self.assertFalse(balance_statement.verify(_signed_as(statement, signed), self.peer_id))
 
     def test_the_head_is_signed(self):
-        statement = balance_statement.answer(caller="c1", from_seq=0)
-        statement.head_hash = "0" * 64
+        signed = balance_statement.answer(caller="c1", from_seq=0)
+        statement = statement_signature.content_of(signed)
+        statement.head_hash.CopyFrom(ledger.to_hash("0" * 64))
 
-        self.assertFalse(balance_statement.verify(statement, self.peer_id))
+        self.assertFalse(balance_statement.verify(_signed_as(statement, signed), self.peer_id))
 
     def test_the_hash_of_a_statement_movement_is_the_one_of_its_row(self):
-        statement = balance_statement.answer(caller="c1", from_seq=1)
+        statement = _answer(caller="c1", from_seq=1)
 
         rows = self.rows("c1")
         self.assertEqual([balance_statement.movement_hash(m) for m in statement.movements],
                          [row["hash"] for row in rows])
-        self.assertEqual(statement.head_hash, rows[-1]["hash"])
+        self.assertEqual(ledger.hex_of(statement.head_hash), rows[-1]["hash"])
 
     def test_a_statement_holds_no_credential(self):
         self.sc.add_client("a-client-id-that-is-a-secret", 500, None)
@@ -1178,27 +1236,28 @@ class SignedStatementTests(_Database):
                              instance_token="a-token-that-is-a-secret")
         self.sc.bind_child("a-client-id-that-is-a-secret", 2, "a-token-that-is-a-secret")
 
-        statement = balance_statement.answer(caller="a-client-id-that-is-a-secret", from_seq=1)
+        signed = balance_statement.answer(caller="a-client-id-that-is-a-secret", from_seq=1)
+        statement = statement_signature.content_of(signed)
 
-        wire = statement.SerializeToString()
+        wire = signed.SerializeToString()
         self.assertNotIn(b"secret", wire)
-        self.assertEqual(statement.account_ref, ledger.account_ref("a-client-id-that-is-a-secret"))
+        self.assertEqual(ledger.hex_of(statement.account_ref), ledger.account_ref("a-client-id-that-is-a-secret"))
 
     def test_a_caller_reads_its_child_by_token(self):
-        statement = balance_statement.answer(caller="c1", token="i1", from_seq=1)
+        statement = _answer(caller="c1", token="i1", from_seq=1)
 
-        self.assertEqual(statement.account_ref, ledger.account_ref("i1"))
-        self.assertTrue(balance_statement.verify(statement, self.peer_id))
+        self.assertEqual(ledger.hex_of(statement.account_ref), ledger.account_ref("i1"))
+        self.assertTrue(_verify(statement, self.peer_id))
 
     def test_a_caller_cannot_read_an_account_that_is_not_its_own_or_a_child(self):
         with self.assertRaises(balance_statement.StatementRefused):
-            balance_statement.answer(caller="c1", token="i2", from_seq=1)
+            _answer(caller="c1", token="i2", from_seq=1)
 
     def test_a_child_reads_its_own_account_and_not_its_father(self):
-        self.assertEqual(balance_statement.answer(caller="i1", from_seq=1).account_ref,
+        self.assertEqual(ledger.hex_of(_answer(caller="i1", from_seq=1).account_ref),
                          ledger.account_ref("i1"))
         with self.assertRaises(balance_statement.StatementRefused):
-            balance_statement.answer(caller="i1", token="c1", from_seq=1)
+            _answer(caller="i1", token="c1", from_seq=1)
 
     def test_an_instance_delegated_to_a_peer_has_no_statement(self):
         self.sc.add_delegated_instance(
@@ -1210,7 +1269,7 @@ class SignedStatementTests(_Database):
         before = len(self.rows("c1"))
 
         with self.assertRaises(balance_statement.StatementUnavailable):
-            balance_statement.answer(caller="c1", token="alias", from_seq=1)
+            _answer(caller="c1", token="alias", from_seq=1)
         self.assertEqual(len(self.rows("c1")), before, "nothing is charged for it")
 
 
@@ -1242,27 +1301,27 @@ class DescendantReadTests(_Database):
         self.sc.bind_child(father, seq, token)
 
     def read(self, caller="g", token="p", ref="", **kwargs):
-        return balance_statement.answer(
+        return _answer(
             caller=caller, token=token, instance_ref=ref, from_seq=1, **kwargs)
 
     def test_the_holder_of_a_token_reads_a_child_by_its_ref(self):
         statement = self.read(ref=ledger.instance_ref("c"))
 
-        self.assertEqual(statement.account_ref, ledger.account_ref("c"))
+        self.assertEqual(ledger.hex_of(statement.account_ref), ledger.account_ref("c"))
         self.assertEqual(statement.balance.n, "150")
-        self.assertTrue(balance_statement.verify(statement, self.peer_id))
+        self.assertTrue(_verify(statement, self.peer_id))
 
     def test_the_read_goes_down_more_than_one_level(self):
         statement = self.read(ref=ledger.instance_ref("d"))
 
-        self.assertEqual(statement.account_ref, ledger.account_ref("d"))
+        self.assertEqual(ledger.hex_of(statement.account_ref), ledger.account_ref("d"))
         self.assertEqual(statement.balance.n, "50")
 
     def test_an_instance_reads_its_own_descendants_with_no_token(self):
-        statement = balance_statement.answer(
+        statement = _answer(
             caller="p", instance_ref=ledger.instance_ref("d"), from_seq=1)
 
-        self.assertEqual(statement.account_ref, ledger.account_ref("d"))
+        self.assertEqual(ledger.hex_of(statement.account_ref), ledger.account_ref("d"))
 
     def test_the_parent_dies_and_a_grandparent_reads_the_stop_of_the_child(self):
         self.sc.settle_stop("p", "father_stop", father_id="g")
@@ -1270,12 +1329,11 @@ class DescendantReadTests(_Database):
 
         statement = self.read(ref=ledger.instance_ref("c"))
 
-        stop = statement.movements[-1]
-        self.assertEqual(stop.kind, ledger.STOP)
-        self.assertEqual(json.loads(stop.detail),
-                         {"leftover": "150", "reason": "process_lost"})
+        kind, detail = _kind(statement.movements[-1])
+        self.assertEqual(kind, ledger.STOP)
+        self.assertEqual(detail, {"leftover": "150", "reason": "process_lost"})
         self.assertEqual(statement.balance.n, "0")
-        self.assertTrue(balance_statement.verify(statement, self.peer_id))
+        self.assertTrue(_verify(statement, self.peer_id))
         # The chain of the dead child still adds up from its first row.
         self.assert_chained("c")
 
@@ -1324,9 +1382,9 @@ class DescendantReadTests(_Database):
 
     def test_no_statement_holds_a_token(self):
         statement = self.read(ref=ledger.instance_ref("d"))
-        self.assertNotIn("d", [statement.account_ref])
+        self.assertNotIn("d", [ledger.hex_of(statement.account_ref)])
         for movement in statement.movements:
-            self.assertNotIn("p", movement.instance_ref.split())
+            self.assertNotIn("p", ledger.hex_of(movement.instance_ref).split())
 
     def test_a_delegated_child_is_asked_with_the_token_of_this_node(self):
         self.sc.add_delegated_instance(
@@ -1394,7 +1452,7 @@ class DescendantReadTests(_Database):
         with patch("src.manager.statement_check.read", side_effect=asked.append), \
                 patch("src.manager.manager.get_client_id_on_other_peer", return_value="x"):
             with self.assertRaises(ledger.InsufficientBalance):
-                balance_statement.answer(caller="poor", token="pp",
+                _answer(caller="poor", token="pp",
                                          instance_ref=ledger.instance_ref("far"),
                                          from_seq=1, to_seq=5)
         self.assertGreater(most, balance_statement.statement_price_mu(0))
@@ -1453,7 +1511,7 @@ class DescendantReadTests(_Database):
         with patch("src.manager.statement_check.read", return_value=answer) as read, \
                 patch("src.manager.manager.get_client_id_on_other_peer", return_value="x"):
             # The root of the read is the stopped delegated instance itself.
-            statement = balance_statement.answer(
+            statement = _answer(
                 caller="p", token="alias", instance_ref=ledger.instance_ref("far"),
                 from_seq=1, to_seq=5)
         self.assert_relayed(statement, answer)
@@ -1480,24 +1538,20 @@ class DescendantReadTests(_Database):
         """The node gives the statement of the peer as relayed, signed with its own key."""
         self.assertEqual(statement.head_seq, answer.head_seq)
         self.assertTrue(statement.relayed)
-        self.assertTrue(balance_statement.verify(statement, self.peer_id))
+        self.assertTrue(_verify(statement, self.peer_id))
 
     def stop_statement(self, leftover, ts, lost=True, reason="father_stop", period=0):
         """A statement of a descendant that ends with its refund and its stop row."""
         statement = balance_statement.celaut_pb2.BalanceStatement(head_seq=3)
         seq = 1
         if period:
-            statement.movements.add(
-                seq=seq, ts=ts - 60, kind=ledger.MAINTENANCE, amount={"n": str(-period)},
-                balance_after={"n": str(leftover)}, detail='{"mem_limit":1}')
+            _add(statement, seq, ts - 60, ledger.MAINTENANCE, -period, leftover,
+                 {"mem_limit": 1})
             seq += 1
-        statement.movements.add(
-            seq=seq, ts=ts, kind=ledger.REFUND, amount={"n": str(-leftover)},
-            balance_after={"n": "0"},
-            detail=json.dumps({"lost": "father_gone"} if lost else {}) if lost else "")
-        statement.movements.add(
-            seq=seq + 1, ts=ts, kind=ledger.STOP, amount={"n": "0"}, balance_after={"n": "0"},
-            detail=json.dumps({"reason": reason, "leftover": str(leftover)}))
+        _add(statement, seq, ts, ledger.REFUND, -leftover, 0,
+             {"lost": "father_gone"} if lost else None)
+        _add(statement, seq + 1, ts, ledger.STOP, 0, 0,
+             {"reason": reason, "leftover": str(leftover)})
         return statement
 
     def scored(self, statement, ref="far"):
@@ -1521,7 +1575,7 @@ class DescendantReadTests(_Database):
         self.assertEqual(self.scored(statement), [("peer-1", "killed_with_mu")])
         self.assertEqual(self.scored(statement), [])
 
-    def receipt_statement(self, mu_in_close, session="cd" * 8):
+    def receipt_statement(self, mu_in_close, session="cd" * 16):
         """A peer with a key, a ``close`` receipt that it signed for a hop of this node, and
         a statement of the descendant with a tunnel session of 15 MU."""
         from cryptography.hazmat.primitives.asymmetric import ed25519
@@ -1532,8 +1586,8 @@ class DescendantReadTests(_Database):
         ref = ledger.instance_ref("far")
         self.sc.record_descendant_links(peer_id, [ref])
         stream = er.ReceiptChain(
-            "x", er.PLANE_TUNNEL, er.COVERAGE_CLIENT_TUNNEL, slot="80",
-            signer=lambda r: er.sign_with(r, key), peer_id=peer_id, session=session)
+            "x", er.PLANE_TUNNEL, er.COVERAGE_CLIENT_TUNNEL, port=80,
+            signer=er.key_signer(key), peer_id=peer_id, session=bytes.fromhex(session))
         stream.record(er.DIRECTION_IN, b"ping")
         close = stream.checkpoint(mu_charged=mu_in_close, final=True)
         self.sc.record_descendant_receipt(peer_id, ref, close.SerializeToString())
@@ -1541,10 +1595,8 @@ class DescendantReadTests(_Database):
         statement = balance_statement.celaut_pb2.BalanceStatement(head_seq=3)
         for seq, (amount, extra) in enumerate(
                 ((-10, {"open": True}), (-5, {"bytes": "1024"})), start=1):
-            statement.movements.add(
-                seq=seq, ts=int(time.time()), kind=ledger.TUNNEL, amount={"n": str(amount)},
-                balance_after={"n": "100"},
-                detail=json.dumps({"execution_name": name, "session": session, **extra}))
+            _add(statement, seq, int(time.time()), ledger.TUNNEL, amount, 100,
+                 {"execution_name": name, "session": session, **extra})
         return peer_id, statement
 
     def test_a_peer_whose_statement_contradicts_its_receipt_is_scored_once(self):
@@ -1599,24 +1651,28 @@ class DescendantReadTests(_Database):
     def test_a_relayed_statement_is_signed_again_by_this_node(self):
         # A read across two delegations: the near node checks the key of the node that
         # it asked, not the key of the far node (#631 review).
-        far = balance_statement.celaut_pb2.BalanceStatement(head_seq=7, signature="ab")
-        relayed = balance_statement._relay(far, "ab" * 32)
+        far = balance_statement.celaut_pb2.BalanceStatement(head_seq=7)
+        signed = balance_statement._sign(balance_statement._relay(far, "ab" * 32))
+        relayed = statement_signature.content_of(signed)
         self.assertTrue(relayed.relayed)
-        self.assertEqual(relayed.instance_ref, "ab" * 32)
-        self.assertTrue(balance_statement.verify(relayed, self.peer_id))
+        self.assertEqual(ledger.hex_of(relayed.instance_ref), "ab" * 32)
+        self.assertTrue(balance_statement.verify(signed, self.peer_id))
         self.assertFalse(far.relayed, "the statement of the peer does not change")
         stripped = balance_statement.celaut_pb2.BalanceStatement()
         stripped.CopyFrom(relayed)
         stripped.relayed = False
-        self.assertFalse(balance_statement.verify(stripped, self.peer_id))
+        self.assertFalse(balance_statement.verify(_signed_as(stripped, signed), self.peer_id))
 
-    def test_the_digest_of_a_statement_that_is_not_relayed_does_not_change(self):
-        statement = balance_statement.celaut_pb2.BalanceStatement(account_ref="a", head_seq=2)
-        before = balance_statement.statement_digest(statement)
+    def test_the_signed_bytes_of_a_statement_that_is_not_relayed_do_not_change(self):
+        # The node signs the canonical encoding of the statement: a field with its default
+        # value is not in it.
+        statement = balance_statement.celaut_pb2.BalanceStatement(
+            account_ref=ledger.to_hash("aa" * 32), head_seq=2)
+        before = statement.SerializeToString(deterministic=True)
         statement.relayed = True
-        self.assertNotEqual(balance_statement.statement_digest(statement), before)
+        self.assertNotEqual(statement.SerializeToString(deterministic=True), before)
         statement.relayed = False
-        self.assertEqual(balance_statement.statement_digest(statement), before)
+        self.assertEqual(statement.SerializeToString(deterministic=True), before)
 
     def set_service(self, token, service_id, table="local_instances"):
         SQLConnection._connection.execute(
@@ -1626,51 +1682,54 @@ class DescendantReadTests(_Database):
     def test_the_statement_of_a_descendant_gives_its_service(self):
         self.set_service("d", "AB12")
         statement = self.read(ref=ledger.instance_ref("d"))
-        self.assertEqual(statement.service_id, "ab12")
-        self.assertTrue(balance_statement.verify(statement, self.peer_id))
+        self.assertEqual(ledger.hex_of(statement.service_id), "ab12")
+        self.assertTrue(_verify(statement, self.peer_id))
 
     def test_the_signature_covers_the_service(self):
         self.set_service("d", "ab12")
         statement = self.read(ref=ledger.instance_ref("d"))
-        statement.service_id = "cd34"
-        self.assertFalse(balance_statement.verify(statement, self.peer_id))
+        signed = statement_signature.signed_of(statement)
+        statement.service_id.value = bytes.fromhex("cd34")
+        self.assertFalse(balance_statement.verify(_signed_as(statement, signed), self.peer_id))
 
     def test_a_stopped_descendant_below_a_stopped_parent_gives_its_service(self):
         self.set_service("c", "ab12")
         self.sc.settle_stop("p", "father_stop", father_id="g")
         self.sc.settle_stop("c", "process_lost", father_id="p", credit=False)
         statement = self.read(ref=ledger.instance_ref("c"))
-        self.assertEqual(statement.service_id, "ab12")
+        self.assertEqual(ledger.hex_of(statement.service_id), "ab12")
 
     def test_a_read_without_instance_ref_gives_no_service(self):
         self.set_service("c", "ab12")
-        statement = balance_statement.answer(caller="p", token="c", from_seq=1)
-        self.assertEqual(statement.service_id, "")
+        statement = _answer(caller="p", token="c", from_seq=1)
+        self.assertFalse(statement.HasField("service_id"))
 
     def test_a_service_id_that_is_not_hex_is_not_given(self):
         self.set_service("d", "not-hex")
-        self.assertEqual(self.read(ref=ledger.instance_ref("d")).service_id, "")
+        self.assertFalse(self.read(ref=ledger.instance_ref("d")).HasField("service_id"))
 
-    def test_the_digest_without_a_service_does_not_change(self):
-        statement = balance_statement.celaut_pb2.BalanceStatement(account_ref="a", head_seq=2)
-        before = balance_statement.statement_digest(statement)
-        statement.service_id = "ab"
-        self.assertNotEqual(balance_statement.statement_digest(statement), before)
-        statement.service_id = ""
-        self.assertEqual(balance_statement.statement_digest(statement), before)
+    def test_the_signed_bytes_without_a_service_do_not_change(self):
+        statement = balance_statement.celaut_pb2.BalanceStatement(
+            account_ref=ledger.to_hash("aa" * 32), head_seq=2)
+        before = statement.SerializeToString(deterministic=True)
+        statement.service_id.value = b"\xab"
+        self.assertNotEqual(statement.SerializeToString(deterministic=True), before)
+        statement.ClearField("service_id")
+        self.assertEqual(statement.SerializeToString(deterministic=True), before)
 
     def test_a_delegated_descendant_gets_the_service_of_the_peer_or_of_this_node(self):
         self.delegate()
         self.set_service("alias", "ab12", table="delegated_instances")
         for given, expected in (("", "ab12"), ("cd34", "cd34")):
-            answer = balance_statement.celaut_pb2.BalanceStatement(head_seq=3,
-                                                                  service_id=given)
+            answer = balance_statement.celaut_pb2.BalanceStatement(head_seq=3)
+            if given:
+                answer.service_id.value = bytes.fromhex(given)
             with self.subTest(given=given), \
                     patch("src.manager.statement_check.read", return_value=answer), \
                     patch("src.manager.manager.get_client_id_on_other_peer",
                           return_value="x"):
                 statement = self.read(ref=ledger.instance_ref("alias"), to_seq=5)
-            self.assertEqual(statement.service_id, expected)
+            self.assertEqual(ledger.hex_of(statement.service_id), expected)
             self.assert_relayed(statement, answer)
 
     def test_a_delegated_descendant_is_asked_by_the_ref_of_the_peer_token(self):
@@ -1808,10 +1867,10 @@ class DescendantReadTests(_Database):
 
     def test_the_instance_ref_of_the_token_itself_reads_that_account(self):
         self.sc.settle_stop("c", "father_stop", father_id="p")
-        statement = balance_statement.answer(
+        statement = _answer(
             caller="p", token="c", instance_ref=ledger.instance_ref("c"), from_seq=1)
-        self.assertEqual(statement.account_ref, ledger.account_ref("c"))
-        self.assertEqual(statement.movements[-1].kind, ledger.STOP)
+        self.assertEqual(ledger.hex_of(statement.account_ref), ledger.account_ref("c"))
+        self.assertEqual(_kind(statement.movements[-1])[0], ledger.STOP)
 
     def test_the_link_names_the_service_of_the_child(self):
         seq = self.sc.move_balance("p", -5, ledger.CHILD_START)
@@ -1819,8 +1878,9 @@ class DescendantReadTests(_Database):
         self.sc.bind_child("p", seq, "e", service_id="ab12")
 
         statement = self.read(ref=ledger.instance_ref("p"))
-        links = [json.loads(m.detail) for m in statement.movements
-                 if m.kind == ledger.CHILD_BOUND and m.instance_ref == ledger.instance_ref("e")]
+        links = [_kind(m)[1] for m in statement.movements
+                 if _kind(m)[0] == ledger.CHILD_BOUND
+                 and ledger.hex_of(m.instance_ref) == ledger.instance_ref("e")]
         self.assertEqual(links, [{"starts_seq": str(seq), "service_id": "ab12"}])
 
     def maintenance_statement(self, ts, mem_limit=1, relayed=False, seq=4, seconds=None,
@@ -1830,13 +1890,9 @@ class DescendantReadTests(_Database):
         if seconds is not None:
             detail["seconds"] = seconds
         if stop_ts is not None:
-            statement.movements.add(
-                seq=seq - 1, ts=stop_ts, kind=ledger.STOP, amount={"n": "0"},
-                balance_after={"n": "10"},
-                detail=json.dumps({"reason": "father_stop", "leftover": "0"}))
-        statement.movements.add(
-            seq=seq, ts=ts, kind=ledger.MAINTENANCE, amount={"n": "-3"},
-            balance_after={"n": "7"}, detail=json.dumps(detail))
+            _add(statement, seq - 1, stop_ts, ledger.STOP, 0, 10,
+                 {"reason": "father_stop", "leftover": "0"})
+        _add(statement, seq, ts, ledger.MAINTENANCE, -3, 7, detail)
         return statement
 
     def test_maintenance_after_a_tunnel_that_failed_is_scored(self):

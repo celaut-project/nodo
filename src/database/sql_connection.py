@@ -1,3 +1,4 @@
+from __future__ import annotations
 import datetime
 import os
 import math
@@ -10,7 +11,9 @@ from hashlib import sha3_256
 from threading import Lock
 from typing import Callable, Dict, Generator, Iterable, List, Mapping, Sequence, Tuple, Optional
 
+from src.utils import uri_facts
 from protos import celaut_pb2
+from protos import registry_pb2
 from src.database import ledger
 from src.database.migrate import SIGNED_PAGE_COLUMNS
 from src.utils import logger as log, logger
@@ -136,7 +139,7 @@ def _chat_service(row) -> Optional[dict]:
     """
     if row['service_metadata'] is None:
         return None
-    metadata = celaut_pb2.Metadata()
+    metadata = registry_pb2.Metadata()
     try:
         metadata.ParseFromString(row['service_metadata'])
     except Exception:
@@ -325,7 +328,7 @@ def _same_stored_ledger(stored_formal, ledger) -> bool:
         return True
     from src.utils.ledger_descriptors import same_payment_ledger
 
-    return same_payment_ledger(celaut_pb2.Contract.Ledger(formal=stored), ledger)
+    return same_payment_ledger(celaut_pb2.Descriptor(formal=stored), ledger)
 
 
 class SQLConnection(metaclass=Singleton):
@@ -458,19 +461,21 @@ class SQLConnection(metaclass=Singleton):
         if kind not in ledger.KINDS:
             raise ValueError(f"Unknown kind of movement: {kind!r}")
         last = cursor.execute(
-            'SELECT seq, hash FROM balance_movements WHERE account_id = ? '
+            'SELECT seq, hash, hash_rule FROM balance_movements WHERE account_id = ? '
             'ORDER BY seq DESC LIMIT 1', (account_id,)
         ).fetchone()
         seq = int(last[0]) + 1 if last else 1
-        prev_hash = last[1] if last else ledger.genesis_hash(account_id)
+        # A row with the old hash (``hash_rule`` 0) ends its chain: the next row hangs from
+        # the genesis of the account again.
+        prev_hash = last[1] if last and int(last[2]) else ledger.genesis_hash(account_id)
         ts = int(time.time())
         ref = ledger.instance_ref(instance_token) if instance_token else None
         text = ledger.canonical_detail(detail)
         cursor.execute('''
             INSERT INTO balance_movements
                 (account_id, seq, ts, amount_mu, balance_after_mu, kind, instance_ref,
-                 detail, prev_hash, hash)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 detail, prev_hash, hash, hash_rule)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
         ''', (account_id, seq, ts, str(int(amount_mu)), str(int(balance_after_mu)), kind,
               ref, text, prev_hash,
               ledger.movement_hash(prev_hash, seq, ts, amount_mu, balance_after_mu, kind,
@@ -766,7 +771,8 @@ class SQLConnection(metaclass=Singleton):
             own = account_id == payer_id
             rows = []
             if int(from_seq) > 0:
-                where, params = 'account_id = ? AND seq >= ?', [account_id, int(from_seq)]
+                where, params = ('account_id = ? AND seq >= ? AND hash_rule = 1',
+                                 [account_id, int(from_seq)])
                 if int(to_seq) > 0:
                     where += ' AND seq <= ?'
                     params.append(int(to_seq))
@@ -794,8 +800,10 @@ class SQLConnection(metaclass=Singleton):
                 'SELECT seq, hash FROM balance_movements WHERE account_id = ? '
                 'ORDER BY seq DESC LIMIT 1', (account_id,)
             ).fetchone()
+            # The rows with the old hash are not shown: the statement starts after them.
             oldest = cursor.execute(
-                'SELECT MIN(seq) FROM balance_movements WHERE account_id = ?', (account_id,)
+                'SELECT MIN(seq) FROM balance_movements WHERE account_id = ? AND hash_rule = 1',
+                (account_id,)
             ).fetchone()[0] or 0
             for table, where_account in (
                     _ACCOUNT_TABLES_WITH_DEAD if with_dead else _ACCOUNT_TABLES):
@@ -2660,7 +2668,7 @@ class SQLConnection(metaclass=Singleton):
         ).fetchone()
         return bytes(row[0]) if row and row[0] else None
 
-    def add_peer_uri(self, uri: celaut_pb2.Peer.Uri, peer_id: str, transport: str):
+    def add_peer_uri(self, uri: celaut_pb2.Uri, peer_id: str, transport: str):
         """
         Adds or merges one of a peer's addresses into the database.
 
@@ -2671,16 +2679,17 @@ class SQLConnection(metaclass=Singleton):
         instead of losing every one but the last it happened to advertise (issue #236).
 
         Args:
-            uri (celaut_pb2.Peer.Uri): The address to add.
+            uri (celaut_pb2.Uri): The address to add.
             peer_id (str): The ID of the peer that announced it.
             transport (str): Host-supported transport this address speaks ("tcp"/"udp"),
-                resolved from ``uri.transport`` by the caller.
+                resolved from the root of ``uri.protocol`` by the caller.
         """
         # Single atomic upsert against idx_uri_peer_ip_port. A SELECT-then-INSERT would
         # race: _execute commits per statement, so the lock is released in between and
         # two concurrent IntroducePeer threads would both insert.
-        protocol_stack = celaut_pb2.Peer.Uri()
-        protocol_stack.protocol_stack.extend(uri.protocol_stack)
+        # The column keeps its name: it holds a Uri with only the tree of layers.
+        protocol_stack = celaut_pb2.Uri()
+        protocol_stack.protocol.extend(uri.protocol)
         self._execute(
             "INSERT INTO uri (peer_id, ip, port, expiry_unix_timestamp, transport, protocol_stack) "
             "VALUES (?, ?, ?, ?, ?, ?) "
@@ -2692,7 +2701,7 @@ class SQLConnection(metaclass=Singleton):
                 peer_id,
                 uri.ip,
                 uri.port,
-                int(uri.expiry_unix_timestamp) or None,
+                uri_facts.expiry_of(uri) or None,
                 transport,
                 protocol_stack.SerializeToString(),
             ),
@@ -2775,7 +2784,7 @@ class SQLConnection(metaclass=Singleton):
 
     def get_peer_contract_instances(self, contract_hash: str, peer_id: str = LOCAL_PEER_ID,
                                     asset: Optional[str] = None,
-                                    ledger: Optional["celaut_pb2.Contract.Ledger"] = None,
+                                    ledger: Optional["celaut_pb2.Descriptor"] = None,
                                     ) -> Generator[Tuple[bytes, str, str], None, None]:
         """
         Retrieves all contract instances for a given contract hash and peer ID.
@@ -2992,14 +3001,14 @@ class SQLConnection(metaclass=Singleton):
         ).fetchone()
         return int(row[0]) if row and row[0] is not None else None
 
-    def uri_exists(self, uri: str|celaut_pb2.Instance.Uri) -> bool:
+    def uri_exists(self, uri: str|celaut_pb2.Uri) -> bool:
         """
         Checks if a URI (ip:port) exists in the database.
 
         Args:
-            uri (str | celaut_pb2.Instance.Uri): 
+            uri (str | celaut_pb2.Uri): 
                 The URI to check. It can be a string in the format 'ip:port' 
-                or an instance of `celaut_pb2.Instance.Uri` with `ip` and `port` attributes.
+                or an instance of `celaut_pb2.Uri` with `ip` and `port` attributes.
 
         Returns:
             bool: True if the URI exists, False otherwise.
@@ -3026,7 +3035,7 @@ class SQLConnection(metaclass=Singleton):
             logger.LOGGER(f'Invalid URI format: {uri}. Expected format is "ip:port".')
             return False
 
-    def claim_uri(self, uri: str | celaut_pb2.Instance.Uri, peer_id: str) -> List[str]:
+    def claim_uri(self, uri: str | celaut_pb2.Uri, peer_id: str) -> List[str]:
         """Take ``uri`` (ip:port) away from every peer other than ``peer_id``.
 
         An address reaches exactly one node, so two peers holding it means one of them
@@ -3631,7 +3640,7 @@ class SQLConnection(metaclass=Singleton):
     def add_chat_message(self, client_id: str, conversation: int, from_operator: bool,
                          body: str, ts: int, keep_per_client: int,
                          sequence: Optional[int] = None,
-                         service: Optional[celaut_pb2.Metadata] = None,
+                         service: Optional[registry_pb2.Metadata] = None,
                          seal: Optional[Callable[[int, int, Optional[str]], Tuple[str, str, str]]] = None,
                          sealed: Optional[Tuple[str, str, str]] = None) -> int:
         """Store one message of a conversation of ``client_id``; return its sequence.
@@ -4541,7 +4550,7 @@ class SQLConnection(metaclass=Singleton):
 
     def record_descendant_tunnel(self, peer_id: str, instance_ref: str, ok: bool,
                                  ts: Optional[int] = None) -> None:
-        """Write the result of a ``DescendantTunnel`` hop to ``peer_id`` (#631).
+        """Write the result of a descendant ``TunnelRequest`` hop to ``peer_id`` (#631).
 
         ``ok`` True: the peer relayed bytes of the descendant (``last_ok_ts``). ``ok``
         False: the hop failed and the descendant was not available. ``failed_at`` is the
@@ -4561,7 +4570,7 @@ class SQLConnection(metaclass=Singleton):
 
     def descendant_tunnel_failure(self, peer_id: str, instance_ref: str
                                   ) -> Optional[Tuple[int, int]]:
-        """The first and the last failed ``DescendantTunnel`` hop to ``peer_id`` for
+        """The first and the last failed descendant ``TunnelRequest`` hop to ``peer_id`` for
         ``instance_ref`` after the last hop that worked: ``(failed_at,
         last_failed_at)``. None when there is no such failure."""
         row = self._execute(
@@ -4599,7 +4608,7 @@ class SQLConnection(metaclass=Singleton):
 
     def record_descendant_receipt(self, peer_id: str, instance_ref: str, receipt: bytes,
                                   ts: Optional[int] = None) -> None:
-        """Keep the last receipt that ``peer_id`` signed for a ``DescendantTunnel`` hop
+        """Keep the last receipt that ``peer_id`` signed for a descendant ``TunnelRequest`` hop
         of this node to the descendant (#631). A receipt names the execution by a hash:
         it holds no token."""
         self._upsert_descendant(peer_id, instance_ref, {

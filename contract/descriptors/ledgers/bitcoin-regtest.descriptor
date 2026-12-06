@@ -1,0 +1,14 @@
+tags: bitcoin-regtest
+
+This ledger is Bitcoin regtest: the local test network of the class CRegTestParams of Bitcoin Core 28.1. Each node makes its own chain from the same first block, so two nodes share a chain only if they are connected. Its coins are for tests and have no value. The only asset is BTC. One BTC is 10^8 satoshi.
+
+=== formal
+asset.native=BTC
+asset.native.base_unit=satoshi
+asset.native.decimals=8
+chain=the id of the first block 0f9188f13cb7b2c71f2a335e3a4fc328bf5beb436012afca590b1a11466e2206, as the field consensus.hashGenesisBlock of the class CRegTestParams of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:3bf917d379ab0a3c511a184de367980cc438808a3cdd88c30e8d20365a596566 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:9d78d55bac46e729f3ae8af83afa9aec03b0b9353f925d0f3f5ee48bc293f414) gives, written as the line id of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:989af20174054c8ef132ef345d9845e75109dfe421e299ac0620a4119e76e172
+class=ledger
+consensus=the rules of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:989af20174054c8ef132ef345d9845e75109dfe421e299ac0620a4119e76e172, with the values of the parameters of the class CRegTestParams of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:3bf917d379ab0a3c511a184de367980cc438808a3cdd88c30e8d20365a596566 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:9d78d55bac46e729f3ae8af83afa9aec03b0b9353f925d0f3f5ee48bc293f414) in place of the values of the class CMainParams
+model=unspent transaction outputs: a transaction is the class CTransaction of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:09abc608b6144cd89c3eb4a404cb1a77edb6887f2178263fb0468974570d099a (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:9d78d55bac46e729f3ae8af83afa9aec03b0b9353f925d0f3f5ee48bc293f414), with its inputs (the class CTxIn) and its outputs (the class CTxOut); an input names an output of an earlier transaction by the class COutPoint (the id of that transaction and the index of the output), and a later transaction spends only an output that no transaction has spent yet; the ledger has one native asset and no second token
+name=bitcoin-regtest
+network=the 4 bytes 250, 191, 181, 218: the field pchMessageStart of the class CRegTestParams of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:3bf917d379ab0a3c511a184de367980cc438808a3cdd88c30e8d20365a596566 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:9d78d55bac46e729f3ae8af83afa9aec03b0b9353f925d0f3f5ee48bc293f414) (0xfa, 0xbf, 0xb5, 0xda)

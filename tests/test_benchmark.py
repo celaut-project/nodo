@@ -23,11 +23,12 @@ from tests.config_bootstrap import load_example_config
 load_example_config()
 
 from protos import celaut_pb2 as celaut, pack_pb2  # noqa: E402
+from protos import registry_pb2
 from src.packers.service_json import (  # noqa: E402
     parse_service_spec,
     populate_environment_workloads,
 )
-from src.utils import keyvalue, benchmark  # noqa: E402
+from src.utils import keyvalue, benchmark, quantities  # noqa: E402
 from src.utils.cost_functions import resource_availability as ra  # noqa: E402
 from src.utils.cost_functions.architecture_resources import ask_of as ar_ask  # noqa: E402
 from src.utils.cost_functions import workload_admission as wa  # noqa: E402
@@ -83,31 +84,13 @@ class WireTests(unittest.TestCase):
             ),
         )
 
-    def test_it_is_field_99_a_repeated_string_to_uint64_entry(self):
-        # key=1/value=2 keep the entry wire-identical to the `map<string, uint64>` it
-        # replaced (see tests/test_keyvalue_wire.py); the field itself moved from 6 to 99.
-        field = celaut.Sysresources.DESCRIPTOR.fields_by_name["benchmark"]
-        self.assertEqual(field.number, 99)
-        # `label` was removed in protobuf 7 in favour of `is_repeated`.
-        repeated = getattr(field, "is_repeated", None)
-        if repeated is None:
-            repeated = field.label == field.LABEL_REPEATED
-        self.assertTrue(repeated)
-        entry = field.message_type
-        self.assertEqual(entry.full_name, "celaut.Uint64KeyValue")
-        self.assertFalse(entry.GetOptions().map_entry)
-        self.assertEqual(entry.fields_by_name["key"].number, 1)
-        self.assertEqual(entry.fields_by_name["value"].number, 2)
-        self.assertEqual(entry.fields_by_name["key"].type, entry.fields_by_name["key"].TYPE_STRING)
-        self.assertEqual(entry.fields_by_name["value"].type, entry.fields_by_name["value"].TYPE_UINT64)
-
     def test_round_trip_keeps_every_key_recognised_or_not(self):
-        sent = celaut.Sysresources(cpu_quota=200000, cpu_period=100000)
+        sent = registry_pb2.Sysresources(cpu_quota=200000, cpu_period=100000)
         keyvalue.set_value(sent.benchmark, "int_ops_per_sec", 500000)
         keyvalue.set_value(sent.benchmark, "sha256_hashes_per_sec", 2 ** 64 - 1)
         keyvalue.set_value(sent.benchmark, "a_primitive_from_the_future", 7)
 
-        received = celaut.Sysresources()
+        received = registry_pb2.Sysresources()
         received.ParseFromString(sent.SerializeToString())
 
         self.assertEqual(
@@ -125,7 +108,7 @@ class WireTests(unittest.TestCase):
         )
 
     def test_an_absent_key_is_absent_not_zero(self):
-        sysreq = celaut.Sysresources()
+        sysreq = registry_pb2.Sysresources()
         keyvalue.set_value(sysreq.benchmark, "int_ops_per_sec", 1)
         self.assertFalse(keyvalue.contains(sysreq.benchmark, "flt_ops_per_sec"))
         self.assertIsNone(keyvalue.get(sysreq.benchmark, "flt_ops_per_sec"))
@@ -133,7 +116,7 @@ class WireTests(unittest.TestCase):
     def test_a_message_without_it_serializes_as_before(self):
         # The service spec is hashed into the service id, so the field existing must
         # not move a single byte of a service that does not use it.
-        sysreq = celaut.Sysresources(
+        sysreq = registry_pb2.Sysresources(
             blkio_weight=500, cpu_period=100000, cpu_quota=50000, mem_limit=1024, disk_space=2048
         )
         old = _pre_448_sysresources()(
@@ -142,7 +125,7 @@ class WireTests(unittest.TestCase):
         self.assertEqual(sysreq.SerializeToString(), old.SerializeToString())
 
     def test_a_pre_448_reader_skips_the_field_and_keeps_the_rest(self):
-        sent = celaut.Sysresources(
+        sent = registry_pb2.Sysresources(
             blkio_weight=500, cpu_period=100000, cpu_quota=200000, mem_limit=1024, disk_space=2048
         )
         keyvalue.set_value(sent.benchmark, "int_ops_per_sec", 500000)
@@ -160,12 +143,12 @@ class WireTests(unittest.TestCase):
     def test_a_pre_448_relay_does_not_strip_it(self):
         # An old node that parses and re-serializes keeps field 6 as unknown bytes, so
         # a requirement survives being forwarded through a peer that cannot read it.
-        sent = celaut.Sysresources(mem_limit=1024)
+        sent = registry_pb2.Sysresources(mem_limit=1024)
         keyvalue.set_value(sent.benchmark, "flt_ops_per_sec", 42)
 
         old = _pre_448_sysresources()()
         old.ParseFromString(sent.SerializeToString())
-        received = celaut.Sysresources()
+        received = registry_pb2.Sysresources()
         received.ParseFromString(old.SerializeToString())
 
         self.assertEqual(keyvalue.to_dict(received.benchmark), {"flt_ops_per_sec": 42})
@@ -173,18 +156,22 @@ class WireTests(unittest.TestCase):
 
     def test_a_pre_448_message_reads_as_no_requirement(self):
         old = _pre_448_sysresources()(mem_limit=1024, cpu_quota=100000)
-        received = celaut.Sysresources()
+        received = registry_pb2.Sysresources()
         received.ParseFromString(old.SerializeToString())
         self.assertEqual(keyvalue.to_dict(received.benchmark), {})
         self.assertEqual(received.mem_limit, 1024)
 
     def test_it_survives_the_pack_schema_to_celaut_schema_reread(self):
         # ZipContainerPacker.save re-reads the pack.Service bytes as a celaut.Service.
+        # The scores are the quantities of resources.benchmarks: the minimum of the service.
         packed = pack_pb2.Service()
-        keyvalue.set_value(packed.container.resources.at_most.benchmark, "int_ops_per_sec", 5)
+        packed.container.resources.benchmarks.append(quantities.benchmark("int_ops_per_sec", 5))
         spec = celaut.Service()
         spec.ParseFromString(packed.SerializeToString())
-        self.assertEqual(keyvalue.to_dict(spec.container.resources.at_most.benchmark), {"int_ops_per_sec": 5})
+        self.assertEqual(
+            keyvalue.to_dict(quantities.at_init_of(spec.container.resources).benchmark),
+            {"int_ops_per_sec": 5},
+        )
 
 
 class ParseBenchmarkTests(unittest.TestCase):
@@ -306,15 +293,14 @@ class NestedServiceJsonTests(unittest.TestCase):
             }}]}]}],
         )
         workload = service.possible_environment_workload[0].any_of[0].workloads[0]
-        return workload.dependency.service.container.resources.at_init
+        # The resources are quantities; read them back as the local range.
+        return quantities.local_resources(workload.dependency.service.container.resources).at_init
 
     def test_a_workload_group_carries_it(self):
         resources = self._workloads(
-            {"mem_limit": 100, "benchmark": {"int_ops_per_sec": 500000, "unknown_primitive": 1}}
+            {"mem_limit": 100, "benchmark": {"int_ops_per_sec": 500000}}
         )
-        self.assertEqual(
-            keyvalue.to_dict(resources.benchmark), {"int_ops_per_sec": 500000, "unknown_primitive": 1}
-        )
+        self.assertEqual(keyvalue.to_dict(resources.benchmark), {"int_ops_per_sec": 500000})
         self.assertEqual(resources.mem_limit, 100)
 
     def test_a_workload_group_without_it_has_none(self):
@@ -327,24 +313,45 @@ class NestedServiceJsonTests(unittest.TestCase):
                     self._workloads({"benchmark": {"int_ops_per_sec": bad}})
 
     def test_an_embedded_dependency_service_carries_it(self):
+        # A score is a minimum: it is in at_init (resources.benchmarks).
         service = parse_service_spec({"container": {"resources": {
-            "at_most": {"benchmark": {"mem_bandwidth_1gib_bytes_per_sec": 1000}},
+            "at_init": {"benchmark": {"mem_bandwidth_1gib_bytes_per_sec": 1000}},
         }}})
         self.assertEqual(
-            keyvalue.to_dict(service.container.resources.at_most.benchmark),
+            keyvalue.to_dict(quantities.at_init_of(service.container.resources).benchmark),
             {"mem_bandwidth_1gib_bytes_per_sec": 1000},
         )
 
+    def test_under_at_most_it_is_refused_not_dropped(self):
+        # A score is a minimum: the contract keeps the scores of at_init only, so a
+        # score under at_most is refused, not packed as no requirement.
+        resources = {"at_most": {"benchmark": {"mem_bandwidth_1gib_bytes_per_sec": 1000}}}
+        packs = {
+            "embedded service": lambda: parse_service_spec(
+                {"container": {"resources": resources}}),
+            "workload group": lambda: populate_environment_workloads(
+                pack_pb2.Service().possible_environment_workload,
+                [{"any_of": [{"workloads": [{"count": 1, "dependency": {
+                    "service": {"container": {"resources": resources}}},
+                }]}]}]),
+        }
+        for name, pack in packs.items():
+            with self.subTest(name):
+                with self.assertRaises(ValueError) as raised:
+                    pack()
+                self.assertIn("at_most.benchmark is not permitted", str(raised.exception))
+                self.assertIn("container.resources.at_init.benchmark", str(raised.exception))
+
     def test_protobuf_json_round_trip(self):
-        sysreq = celaut.Sysresources()
+        sysreq = registry_pb2.Sysresources()
         keyvalue.set_value(sysreq.benchmark, "int_ops_per_sec", 5)
-        again = json_format.ParseDict(json_format.MessageToDict(sysreq), celaut.Sysresources())
+        again = json_format.ParseDict(json_format.MessageToDict(sysreq), registry_pb2.Sysresources())
         self.assertEqual(again, sysreq)
 
 
 def _resources(**benchmarks) -> celaut.Service.Container.Resources:
-    resources = celaut.Service.Container.Resources(
-        at_most=celaut.Sysresources(mem_limit=1024, cpu_quota=100000, cpu_period=100000)
+    resources = registry_pb2.Resources(
+        at_most=registry_pb2.Sysresources(mem_limit=1024, cpu_quota=100000, cpu_period=100000)
     )
     keyvalue.update(resources.at_init.benchmark, benchmarks)
     return resources
@@ -476,8 +483,9 @@ class AdmissionTests(unittest.TestCase):
             "from tests.config_bootstrap import load_example_config; load_example_config()\n"
             "import sys\n"
             "from protos import celaut_pb2 as c\n"
+            "from protos import registry_pb2\n"
             "from src.utils.cost_functions import resource_availability as ra\n"
-            "r = c.Service.Container.Resources()\n"
+            "r = registry_pb2.Resources()\n"
             "r.at_init.benchmark.add(key='int_ops_per_sec', value=1)\n"
             "ra.get_resource_availability(r, arch='linux/amd64')\n"
             "print(sorted(m for m in sys.modules if m.startswith('src.virtualizers')))\n"
@@ -521,10 +529,11 @@ class DelegationCarryThroughTests(unittest.TestCase):
         service = celaut.Service()
         workload = service.possible_environment_workload.add().any_of.add().workloads.add()
         workload.count = 1
-        resources = workload.dependency.service.container.resources
-        resources.at_most.mem_limit = 111
-        keyvalue.set_value(resources.at_init.benchmark, "int_ops_per_sec", 500000)
-        keyvalue.set_value(resources.at_init.benchmark, "unknown_primitive", 4)
+        at_init = registry_pb2.Sysresources()
+        keyvalue.set_value(at_init.benchmark, "int_ops_per_sec", 500000)
+        quantities.set_container(workload.dependency.service.container.resources,
+                                 at_init=at_init,
+                                 at_most=registry_pb2.Sysresources(mem_limit=111))
 
         asked = []
 
@@ -543,25 +552,26 @@ class DelegationCarryThroughTests(unittest.TestCase):
             self.assertEqual(peer_id, "peer-a")
             # A group's benchmark is a minimum, and the request is a single Sysresources,
             # so it travels next to the limits with nothing else to read it as.
-            self.assertEqual(
-                keyvalue.to_dict(request.resources.benchmark),
-                {"int_ops_per_sec": 500000, "unknown_primitive": 4},
-            )
-            self.assertEqual(request.resources.mem_limit, 111)
+            # The request is an ArchitectureResources: its resources and its scores are
+            # quantities.
+            asked_for = quantities.announcement_of(request)
+            self.assertEqual(keyvalue.to_dict(asked_for.benchmark), {"int_ops_per_sec": 500000})
+            self.assertEqual(asked_for.mem_limit, 111)
             self.assertEqual(list(request.architecture.tags), [])
 
     def test_a_group_with_an_embedded_dependency_asks_for_its_architecture(self):
         workload = celaut.Service.Workload(count=1)
-        workload.dependency.service.container.resources.at_most.mem_limit = 1
+        quantities.set_container(workload.dependency.service.container.resources,
+                                 at_most=registry_pb2.Sysresources(mem_limit=1))
         workload.dependency.service.container.architecture.tags.append("linux/arm64")
         self.assertEqual(list(wa.group_request(workload).architecture.tags), ["linux/arm64"])
 
     def test_the_get_resource_availability_call_sends_the_message_whole(self):
         from src.utils.bee_client import BeeClient
 
-        request = celaut.ArchitectureResources(
-            resources=ar_ask(_resources(flt_ops_per_sec=77, unknown_primitive=4))
-        )
+        # Each key has a formal: a key with no formal cannot be written in the contract.
+        request = celaut.ArchitectureResources()
+        quantities.set_announcement(request, ar_ask(_resources(flt_ops_per_sec=77, int_ops_per_sec=4)))
         request.architecture.tags.append("linux/amd64")
         with patch.object(BeeClient, "call_one", return_value=None) as call_one, \
                 patch("src.utils.bee_client.celaut_pb2_grpc.GatewayStub"):
@@ -570,23 +580,26 @@ class DelegationCarryThroughTests(unittest.TestCase):
 
         with_client, without_client = (call.kwargs["input"] for call in call_one.call_args_list)
         for sent in (with_client[0], without_client):
-            wire = celaut.ResourceAvailabilityRequest()
+            # The wire message is a Service.Container (GetResourceAvailability).
+            wire = celaut.Service.Container()
             wire.ParseFromString(sent.SerializeToString())
             self.assertEqual(len(wire.devices), 0)
-            on_the_peer = wire.main
-            self.assertEqual(list(on_the_peer.architecture.tags), ["linux/amd64"])
+            self.assertEqual(list(wire.architecture.tags), ["linux/amd64"])
+            at_init, at_most = quantities.of_container(wire.resources)
             self.assertEqual(
-                keyvalue.to_dict(on_the_peer.resources.benchmark),
-                {"flt_ops_per_sec": 77, "unknown_primitive": 4},
+                keyvalue.to_dict(at_init.benchmark),
+                {"flt_ops_per_sec": 77, "int_ops_per_sec": 4},
             )
+            self.assertEqual(at_most.mem_limit, 1024)
 
     def test_a_service_spec_keeps_it_through_a_node_that_forwards_it(self):
         # Delegation ships the service's own bytes; a node in the middle that parses
         # and re-serializes the spec hands the next peer the same requirement.
         service = celaut.Service()
-        keyvalue.set_value(service.container.resources.at_init.benchmark, "int_ops_per_sec", 100)
-        keyvalue.set_value(service.container.resources.at_most.benchmark, "int_ops_per_sec", 100)
-        keyvalue.set_value(service.container.resources.at_most.benchmark, "unknown_primitive", 4)
+        at_init = registry_pb2.Sysresources()
+        keyvalue.set_value(at_init.benchmark, "int_ops_per_sec", 100)
+        quantities.set_container(service.container.resources, at_init=at_init,
+                                 at_most=registry_pb2.Sysresources(mem_limit=1024))
 
         relayed = celaut.Service()
         relayed.ParseFromString(service.SerializeToString())
@@ -594,10 +607,9 @@ class DelegationCarryThroughTests(unittest.TestCase):
         forwarded.ParseFromString(relayed.SerializeToString())
 
         self.assertEqual(forwarded.container.resources, service.container.resources)
-        self.assertEqual(
-            keyvalue.to_dict(forwarded.container.resources.at_most.benchmark),
-            {"int_ops_per_sec": 100, "unknown_primitive": 4},
-        )
+        at_init, at_most = quantities.of_container(forwarded.container.resources)
+        self.assertEqual(keyvalue.to_dict(at_init.benchmark), {"int_ops_per_sec": 100})
+        self.assertEqual(at_most.mem_limit, 1024)
 
 
 if __name__ == "__main__":

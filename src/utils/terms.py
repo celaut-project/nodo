@@ -1,0 +1,260 @@
+"""The terms of an offer, by the formals of ``contract/descriptors/terms/``.
+
+An ``EstimatedCost`` holds its terms as two lists of ``Policy``: ``conditions`` bind the
+caller, and ``promises`` bind the node (``terms/REASON.md``). This module writes and
+reads the terms that nodo uses:
+
+* ``promises/price-bound``: the price of each resource grows by at most a factor
+  ``(num + den) / den`` in each period (``price_bound.PriceBound``: ``v = num / den``).
+* ``promises/launch-load``: the load of the node when it made the offer, in millionths,
+  by the id of each resource.
+* ``conditions/schedule``: the spans in which the node takes new work, in minutes after
+  00:00 UTC.
+* ``conditions/on-close``: what the node does with the instance when it closes
+  (``on_close``).
+
+A term is found by the bytes of its formal, never by its tags. The value of the
+key=value terms is the canonical form of ``node_identity.component_formal``.
+"""
+from __future__ import annotations
+
+import functools
+from fractions import Fraction
+from typing import Dict, Iterable, List, Optional, Tuple
+
+from protos import celaut_pb2 as celaut
+from src.identity.node_identity import (
+    ComponentFormalError, component_formal, parse_component_formal,
+)
+from src.utils import descriptor_file
+
+PRICE_BOUND = "terms/promises/price-bound.descriptor"
+LAUNCH_LOAD = "terms/promises/launch-load.descriptor"
+SCHEDULE = "terms/conditions/schedule.descriptor"
+ON_CLOSE = "terms/conditions/on-close.descriptor"
+
+# The largest denominator of the volatility of a price bound: a millionth.
+VOLATILITY_DENOMINATOR = 1_000_000
+
+# The names of the load in the code, and the files of the resources in the contract.
+_LOAD_RESOURCES = {
+    "cpu": "quantities/resources/cpu.descriptor",
+    "mem": "quantities/resources/memory.descriptor",
+    "disk": "quantities/resources/disk.descriptor",
+}
+
+
+@functools.lru_cache(maxsize=None)
+def _descriptor_bytes(rel: str) -> bytes:
+    return descriptor_file.load_message(rel).SerializeToString()
+
+
+def descriptor(rel: str) -> celaut.Descriptor:
+    """The descriptor of the term in ``rel``, as a new message."""
+    return celaut.Descriptor.FromString(_descriptor_bytes(rel))
+
+
+def _formal(rel: str) -> bytes:
+    return bytes(descriptor(rel).formal)
+
+
+def make(rel: str, value: bytes) -> celaut.Policy:
+    return celaut.Policy(descriptor=descriptor(rel), value=bytes(value))
+
+
+def find(policies: Iterable[celaut.Policy], rel: str) -> Optional[celaut.Policy]:
+    """The last entry of ``policies`` with the formal of ``rel``, or None."""
+    formal = _formal(rel)
+    found = None
+    for policy in policies:
+        if bytes(policy.descriptor.formal) == formal:
+            found = policy
+    return found
+
+
+def set_term(policies, policy: celaut.Policy) -> None:
+    """Put ``policy`` in the repeated field ``policies``, in place of an entry with the
+    same formal."""
+    formal = bytes(policy.descriptor.formal)
+    kept = [p for p in policies if bytes(p.descriptor.formal) != formal]
+    del policies[:]
+    policies.extend(kept + [policy])
+
+
+def _pairs(value: bytes) -> Optional[Dict[str, str]]:
+    try:
+        return parse_component_formal(bytes(value))
+    except (ComponentFormalError, ValueError):
+        return None
+
+
+# --- price-bound ----------------------------------------------------------------
+
+def price_bound(volatility: float, period_seconds: int) -> celaut.Policy:
+    """The promise ``price-bound`` for a growth ``volatility`` (``v``) in each period of
+    ``period_seconds`` (``T``). ``v`` is written as ``num / den`` with ``den`` at most
+    :data:`VOLATILITY_DENOMINATOR`."""
+    fraction = Fraction(max(0.0, float(volatility))).limit_denominator(VOLATILITY_DENOMINATOR)
+    return make(PRICE_BOUND, component_formal({
+        "den": str(fraction.denominator),
+        "num": str(fraction.numerator),
+        "period": str(max(0, int(period_seconds))),
+    }))
+
+
+def read_price_bound(promises: Iterable[celaut.Policy]) -> Optional[Tuple[float, int]]:
+    """``(volatility, period_seconds)`` of the promise ``price-bound``, or None with no
+    promise. A value that is not valid is a bound of 0 (a fixed price) in one period:
+    the caller holds the node to the strictest reading."""
+    policy = find(promises, PRICE_BOUND)
+    if policy is None:
+        return None
+    pairs = _pairs(policy.value) or {}
+    try:
+        num, den, period = int(pairs["num"]), int(pairs["den"]), int(pairs["period"])
+    except (KeyError, ValueError):
+        return 0.0, 0
+    if num < 0 or den < 1 or period < 0:
+        return 0.0, 0
+    return num / den, period
+
+
+# --- launch-load ----------------------------------------------------------------
+
+@functools.lru_cache(maxsize=None)
+def _resource_ids() -> Dict[str, str]:
+    """The id of each resource of the load, by its name in the code."""
+    return {
+        name: descriptor_file.formal_id(bytes(descriptor_file.load_message(rel).formal))
+        for name, rel in _LOAD_RESOURCES.items()
+    }
+
+
+def launch_load(load_ppm: Dict[str, int]) -> celaut.Policy:
+    """The promise ``launch-load``: the load of each resource, in millionths, by the id of
+    the resource. A name that is not a resource of the formal is left out."""
+    ids = _resource_ids()
+    return make(LAUNCH_LOAD, component_formal({
+        ids[name]: str(int(value)) for name, value in load_ppm.items() if name in ids
+    }))
+
+
+def read_launch_load(promises: Iterable[celaut.Policy]) -> Dict[str, int]:
+    """The load of the promise ``launch-load`` by the name of each resource; empty with no
+    promise or with a value that is not valid."""
+    policy = find(promises, LAUNCH_LOAD)
+    if policy is None:
+        return {}
+    pairs = _pairs(policy.value) or {}
+    names = {rid: name for name, rid in _resource_ids().items()}
+    out = {}
+    for rid, value in pairs.items():
+        if rid in names and value.isdigit() and int(value) <= 1_000_000:
+            out[names[rid]] = int(value)
+    return out
+
+
+# --- schedule and on-close ------------------------------------------------------
+
+def schedule(spans: Iterable[Tuple[int, int]]) -> Optional[celaut.Policy]:
+    """The condition ``schedule`` for ``spans`` (minutes after 00:00 UTC), or None with no
+    span: the formal does not allow an empty value."""
+    text = ",".join(f"{int(a)}-{int(b)}" for a, b in sorted(spans))
+    return make(SCHEDULE, text.encode("utf-8")) if text else None
+
+
+def read_schedule(conditions: Iterable[celaut.Policy]) -> List[Tuple[int, int]]:
+    """The spans of the condition ``schedule``; empty with no condition or a value that is
+    not valid."""
+    policy = find(conditions, SCHEDULE)
+    if policy is None:
+        return []
+    spans = []
+    try:
+        for part in bytes(policy.value).decode("utf-8").split(","):
+            a, b = part.split("-")
+            a, b = int(a), int(b)
+            if not (0 <= a <= 1439 and 0 <= b <= 1439):
+                return []
+            spans.append((a, b))
+    except (UnicodeDecodeError, ValueError):
+        return []
+    return spans
+
+
+def on_close(name: str) -> celaut.Policy:
+    from src.utils import on_close as on_close_values
+    return make(ON_CLOSE, on_close_values.to_value(name))
+
+
+def read_on_close(conditions: Iterable[celaut.Policy]) -> Optional[str]:
+    """The name of the condition ``on-close``, or None with no condition."""
+    from src.utils import on_close as on_close_values
+    policy = find(conditions, ON_CLOSE)
+    return None if policy is None else on_close_values.to_name(policy.value)
+
+
+def _in_span(minute: int, span: Tuple[int, int]) -> bool:
+    start, end = span
+    if start <= end:
+        return start <= minute < end
+    return minute >= start or minute < end      # a span that goes past 00:00:00
+
+
+def is_open_at(spans: Iterable[Tuple[int, int]], unix_time: float) -> bool:
+    """Whether a node with the schedule ``spans`` takes new work at ``unix_time``.
+    No span is no schedule: always open."""
+    spans = list(spans)
+    if not spans:
+        return True
+    minute = int(unix_time // 60) % 1440
+    return any(_in_span(minute, span) for span in spans)
+
+
+def next_close(spans: Iterable[Tuple[int, int]], now: float) -> int:
+    """The unix time of the next close of the schedule ``spans`` after ``now``, or 0.
+
+    A close is the end of a span at which the node is not open: where one span ends and
+    the next starts at the same minute, the node does not close. 0 with no span, or
+    when the node does not close in the next three days.
+    """
+    spans = list(spans)
+    if not spans:
+        return 0
+    day = int(now // 86400) * 86400
+    edges = sorted({day + offset * 86400 + end * 60
+                    for offset in range(3) for _start, end in spans})
+    for edge in edges:
+        if edge > now and not is_open_at(spans, edge):
+            return int(edge)
+    return 0
+
+
+def closing_of(estimated_cost, now: Optional[float] = None) -> Tuple[str, int]:
+    """``(on_close, closes_at)`` of an offer: what the node does with the instance when it
+    closes (the default of ``on-close`` with no condition), and the unix time of its next
+    close by the condition ``schedule`` (0 with no schedule, or no close soon)."""
+    import time
+    from src.utils import on_close as on_close_values
+    conditions = list(getattr(estimated_cost, "conditions", []))
+    name = read_on_close(conditions) or on_close_values.default()
+    return name, next_close(read_schedule(conditions), time.time() if now is None else now)
+
+
+def node_terms(bound, load_ppm: Optional[Dict[str, int]] = None,
+               now: Optional[float] = None) -> Dict[str, List[celaut.Policy]]:
+    """The ``conditions`` and ``promises`` of an offer of this node: the price bound
+    ``bound`` (``price_bound.PriceBound`` or None), the load ``load_ppm`` of the price,
+    and the schedule and the on-close of the activity window of the node."""
+    from src.utils import activity_window
+    promises = []
+    if bound is not None:
+        promises.append(price_bound(bound.volatility, bound.period_seconds))
+    if load_ppm:
+        promises.append(launch_load(load_ppm))
+    conditions = []
+    window = schedule(activity_window.utc_spans()) if activity_window.is_enabled() else None
+    if window is not None:
+        conditions.append(window)
+        conditions.append(on_close(activity_window.effective_on_close()))
+    return {"conditions": conditions, "promises": promises}

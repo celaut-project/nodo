@@ -18,6 +18,7 @@ try:
 
     from bee_rpc import client as bee
     from protos import celaut_pb2
+    from protos.gateway_bee import rpc_input, rpc_output
     from src.gateway import client_gate
     from src.gateway.client_gate import (
         ClientRequired,
@@ -198,20 +199,20 @@ class ParseWithClientWireTests(unittest.TestCase):
         return list(iter(buffers))
 
     def test_a_payload_with_no_client_parses_with_an_empty_client_id(self):
-        peer = celaut_pb2.Peer(public_key="abc")
-        buffers = self._round_trip([peer], {1: celaut_pb2.Peer, 2: celaut_pb2.Client})
+        peer = celaut_pb2.Signed(body=b"a Signed Peer", signature=b"sig")
+        buffers = self._round_trip([peer], {1: celaut_pb2.Signed, 2: celaut_pb2.Client})
         payload, client_id = parse_with_client(iter(buffers), method="IntroducePeer")
         self.assertEqual(payload, peer)
         self.assertEqual(client_id, "")
 
     def test_a_client_alongside_the_payload_is_extracted_regardless_of_order(self):
-        peer = celaut_pb2.Peer(public_key="abc")
+        peer = celaut_pb2.Signed(body=b"a Signed Peer", signature=b"sig")
         client = celaut_pb2.Client(client_id=uuid4().hex)
 
         for messages in ([peer, client], [client, peer]):
             with self.subTest(order=[type(m).__name__ for m in messages]):
                 buffers = self._round_trip(
-                    messages, {1: celaut_pb2.Peer, 2: celaut_pb2.Client}
+                    messages, {1: celaut_pb2.Signed, 2: celaut_pb2.Client}
                 )
                 payload, client_id = parse_with_client(iter(buffers), method="IntroducePeer")
                 self.assertEqual(payload, peer)
@@ -275,24 +276,24 @@ class IntroducePeerGateTests(unittest.TestCase):
     def _request(messages):
         return iter(list(bee.serialize_to_buffer(
             message_iterator=messages,
-            indices={1: celaut_pb2.Peer, 2: celaut_pb2.Client},
+            indices={1: celaut_pb2.Signed, 2: celaut_pb2.Client},
         )))
 
     def test_without_a_client_id_the_peer_is_never_even_looked_at(self):
-        peer = celaut_pb2.Peer(public_key="abc")
+        peer = celaut_pb2.Signed(body=b"a Signed Peer", signature=b"sig")
         with self.assertRaises(ClientRequired):
             list(Gateway().IntroducePeer(self._request([peer]), _Context()))
         self.assertEqual(self.add_peer_calls, [])
 
     def test_an_unrecognized_client_id_is_refused_before_the_db_write(self):
-        peer = celaut_pb2.Peer(public_key="abc")
+        peer = celaut_pb2.Signed(body=b"a Signed Peer", signature=b"sig")
         client = celaut_pb2.Client(client_id=uuid4().hex)
         with self.assertRaises(ClientRequired):
             list(Gateway().IntroducePeer(self._request([peer, client]), _Context()))
         self.assertEqual(self.add_peer_calls, [])
 
     def test_a_known_client_id_lets_the_announcement_through(self):
-        peer = celaut_pb2.Peer(public_key="abc")
+        peer = celaut_pb2.Signed(body=b"a Signed Peer", signature=b"sig")
         client_id = uuid4().hex
         self.known_clients.add(client_id)
 
@@ -332,37 +333,42 @@ class AssociateClientGateTests(unittest.TestCase):
         self.associate_calls = []
         self.associate_patcher = patch.object(
             gateway_module, "associate_client_with_peer",
-            side_effect=lambda client_id, peer_id, signature: (
-                self.associate_calls.append((client_id, peer_id, signature)) or (True, "")
+            side_effect=lambda client_id, binding: (
+                self.associate_calls.append((client_id, binding)) or (True, "")
             ),
         )
         self.associate_patcher.start()
         self.addCleanup(self.associate_patcher.stop)
 
+    BINDING = celaut_pb2.Signed(body=b"the Signed Client of the peer", signature=b"sig")
+
     @staticmethod
-    def _request(client):
-        return iter(list(bee.serialize_to_buffer(message_iterator=client, indices=celaut_pb2.Client)))
+    def _request(client_id):
+        """The request of AssociateClient: the Signed Client of the peer and the Client."""
+        return iter(list(bee.serialize_to_buffer(
+            message_iterator=iter([AssociateClientGateTests.BINDING,
+                                   celaut_pb2.Client(client_id=client_id)]),
+            indices=rpc_input("AssociateClient"))))
 
     def test_an_unrecognized_client_id_is_refused_before_associating_anything(self):
-        client = celaut_pb2.Client(client_id=uuid4().hex, peer_id="some-peer", signature="sig")
         with self.assertRaises(ClientRequired):
-            list(Gateway().AssociateClient(self._request(client), _Context()))
+            list(Gateway().AssociateClient(self._request(uuid4().hex), _Context()))
         self.assertEqual(self.associate_calls, [])
 
     def test_a_known_client_id_is_associated_and_the_answer_is_returned(self):
         client_id = uuid4().hex
         self.known_clients.add(client_id)
-        client = celaut_pb2.Client(client_id=client_id, peer_id="some-peer", signature="sig")
 
-        responses = list(Gateway().AssociateClient(self._request(client), _Context()))
+        responses = list(Gateway().AssociateClient(self._request(client_id), _Context()))
         result = next(bee.parse_from_buffer(
             request_iterator=iter(responses),
-            indices=celaut_pb2.AssociateClientOutput,
+            indices=rpc_output("AssociateClient"),
             partitions_message_mode=True,
         ))
 
-        self.assertEqual(self.associate_calls, [(client_id, "some-peer", "sig")])
-        self.assertTrue(result.bound)
+        self.assertEqual(self.associate_calls, [(client_id, self.BINDING)])
+        self.assertIsInstance(result, celaut_pb2.Ack)
+        self.assertTrue(result.accepted)
 
 
 if __name__ == "__main__":

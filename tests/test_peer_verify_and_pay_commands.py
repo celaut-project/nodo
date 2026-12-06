@@ -1,8 +1,9 @@
-"""Unit tests for the `verify_reputation` and `pay` dev commands.
+"""Unit tests for the `pay` dev command.
 
 These pin the command wiring — arg handling, reuse of the existing reputation /
 payment primitives, and the safety guards — with everything on-chain / gRPC
-mocked. No JVM, no network, no broadcast.
+mocked. No JVM, no network, no broadcast. The command `verify_reputation` is removed
+with the owner attestation (REASON 6.8), and its tests with it.
 """
 
 import io
@@ -12,7 +13,6 @@ from unittest import mock
 
 
 from protos import celaut_pb2
-from src.commands import verify_reputation as vr
 from src.payment_system.mu_conversion import MatchingPaymentSystem
 from src.utils.contract_xattrs import get_token_id, set_token_id
 from src.utils.ledger_descriptors import ergo_payment_protocol, ergo_tag
@@ -20,159 +20,6 @@ from src.utils.payment_protocol import protocol_hash
 
 
 from src.commands import pay as pv
-
-
-def _announcement(proof_ids):
-    """The pointers to proofs on ledgers in a kept ``ReputationProof``, one for each id."""
-    pointers = []
-    for proof_id in proof_ids:
-        contract = celaut_pb2.Contract()
-        set_token_id(contract, proof_id)
-        pointers.append(contract)
-    return pointers
-
-
-class VerifyReputationCommandTests(unittest.TestCase):
-    """`verify_reputation(peer_id)` runs the node's own check, not a copy of it.
-
-    The command's job is reading the kept reputation proof, resolving each proof's attested
-    owner, and reporting; the verdict itself comes from `explain_contract_ledger`.
-    These mock that boundary rather than the primitives beneath it -- mocking those
-    was what let the two implementations drift apart unnoticed.
-    """
-
-    def _patch(self, **overrides):
-        # Sensible "happy path" defaults; individual tests override one piece.
-        defaults = dict(
-            _ledger_proofs=lambda peer_id: _announcement(["proof-token-1"]),
-            attested_proof_owner=lambda contract, peer_id: "02" + "ab" * 32,
-            explain_contract_ledger=lambda contract, wallet: None,
-        )
-        defaults.update(overrides)
-        return [mock.patch.object(vr, name, new=fn)
-                for name, fn in defaults.items()]
-
-    def _run(self, **overrides):
-        patches = self._patch(**overrides)
-        for p in patches:
-            p.start()
-        self.addCleanup(mock.patch.stopall)
-        return vr.verify_reputation("peer-1")
-
-    def test_pass_when_all_checks_succeed(self):
-        self.assertTrue(self._run())
-
-    def test_fail_when_peer_announced_no_proof(self):
-        self.assertFalse(self._run(_ledger_proofs=lambda peer_id: []))
-
-    def test_fail_when_the_peer_is_not_known(self):
-        self.assertFalse(self._run(_ledger_proofs=lambda peer_id: None))
-
-    def test_fail_when_no_owner_is_attested(self):
-        # R7 names a wallet, so a proof whose owner this peer cannot prove has proved
-        # nothing -- whatever the boxes themselves look like.
-        self.assertFalse(
-            self._run(attested_proof_owner=lambda contract, peer_id: None)
-        )
-
-    def test_the_node_verdict_is_what_decides(self):
-        # Not a re-derivation of it: whatever the shared check says, the command says.
-        self.assertFalse(
-            self._run(explain_contract_ledger=lambda contract, wallet: "off-contract")
-        )
-
-    def test_the_reason_reaches_the_operator(self):
-        # The whole point of the command over the node's log: which of the checks
-        # failed, in words, rather than a bare verdict.
-        out = io.StringIO()
-        with redirect_stdout(out):
-            self._run(
-                explain_contract_ledger=lambda contract, wallet: (
-                    "Contract ledger not compatible: ledger=False script=True"
-                )
-            )
-        self.assertIn("Contract ledger not compatible", out.getvalue())
-
-    def test_the_wallet_checked_is_the_attested_one(self):
-        # Not the peer_id: the two are different keys, and only the wallet can ever
-        # appear in R7.
-        called = {}
-
-        def explain(contract, wallet):
-            called["wallet"] = wallet
-            return None
-
-        self.assertTrue(self._run(
-            attested_proof_owner=lambda contract, peer_id: "02" + "cd" * 32,
-            explain_contract_ledger=explain,
-        ))
-        self.assertEqual(called["wallet"], "02" + "cd" * 32)
-
-    def test_every_announced_proof_is_checked(self):
-        # A peer can announce several proofs, and each is one of its published opinion
-        # sets (issue #281). Verifying only the first would let a peer hide a proof it
-        # does not own behind one it does.
-        checked = []
-
-        def explain(contract, wallet):
-            checked.append(get_token_id(contract))
-            return None
-
-        self.assertTrue(self._run(
-            _ledger_proofs=lambda peer_id: _announcement(["proof-a", "proof-b"]),
-            explain_contract_ledger=explain,
-        ))
-        self.assertEqual(checked, ["proof-a", "proof-b"])
-
-    def test_one_unowned_proof_fails_the_peer(self):
-        self.assertFalse(self._run(
-            _ledger_proofs=lambda peer_id: _announcement(["proof-a", "proof-b"]),
-            explain_contract_ledger=lambda contract, wallet: (
-                "no unspent boxes" if get_token_id(contract) == "proof-b" else None
-            ),
-        ))
-
-
-class OneCheckTwoAudiencesTests(unittest.TestCase):
-    """The node and the command must never be able to answer differently.
-
-    They did: `verify_reputation` walked the same six steps in its own words and had
-    lost the first two, so it printed PASS for a proof on a non-canonical ledger --
-    the one the node refuses with "Not supported reputation contract", and exactly the
-    case an operator runs the command to understand.
-    """
-
-    def test_the_command_and_the_node_call_the_same_function(self):
-        from src.reputation_system.contracts.ergo import proof_validation
-
-        self.assertIs(vr.explain_contract_ledger, proof_validation.explain_contract_ledger)
-
-    def test_the_verdict_is_the_reason_being_absent(self):
-        # `validate_contract_ledger` is a thin wrapper, so a caller wanting a bool and
-        # a caller wanting words cannot end up with different answers.
-        from src.reputation_system.contracts.ergo import proof_validation
-
-        with mock.patch.object(
-            proof_validation, "explain_contract_ledger", lambda c, w: None
-        ):
-            self.assertTrue(proof_validation.validate_contract_ledger(object(), "w"))
-        with mock.patch.object(
-            proof_validation, "explain_contract_ledger", lambda c, w: "nope"
-        ):
-            self.assertFalse(proof_validation.validate_contract_ledger(object(), "w"))
-
-    def test_a_non_canonical_ledger_is_refused(self):
-        # The check the command had lost. A Contract that is not the canonical
-        # reputation contract never reaches the chain lookups.
-        from protos import celaut_pb2
-        from src.reputation_system.contracts.ergo import proof_validation
-
-        foreign = celaut_pb2.Contract()
-        foreign.ledger.formal = b"some other ledger"
-        reason = proof_validation.explain_contract_ledger(foreign, "02" + "ab" * 32)
-
-        self.assertIsNotNone(reason)
-        self.assertIn("not compatible", reason)
 
 
 # The peer shares Ergo with us, at the shipped rate on both sides.

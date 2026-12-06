@@ -30,6 +30,7 @@ from typing import Dict, List, Optional, Tuple
 from protos import celaut_pb2 as celaut
 from src.database.sql_connection import SQLConnection
 from src.utils import logger as log
+from src.utils import network_domain
 from src.utils.config import ConfigManager
 from src.utils.firewall import policy as fw_policy
 from src.virtualizers.firewall import (
@@ -696,7 +697,7 @@ def configure_guest_firewall_policy(
     # __config__ names (a service speaks plain gRPC), and the TLS one is reachable too,
     # so a service that wants to pin the node's certificate can (issue #257).
     #
-    # A service with an empty node_protocol_stack declared that it does not use the
+    # A service with an empty node_protocol declared that it does not use the
     # gateway (#648): neither port is opened for it.
     #
     # Both are read here rather than at import: they are assigned by the daemon, which
@@ -725,9 +726,10 @@ def configure_guest_firewall_policy(
             f"{vm_ip} -> {NETWORK_GATEWAY_IP}:{gateway_port}/tcp"
         )
 
-    # Network tag "*" => open-internet egress. Allow-all is inserted at the head
-    # of FORWARD so it takes precedence over the default-deny block_all rule.
-    if any(tag == "*" for net_res in network_resolution for tag in net_res.tags):
+    # The domain all-addresses (local name "*") => open-internet egress. Allow-all is
+    # inserted at the head of FORWARD so it takes precedence over the default-deny
+    # block_all rule. The node knows the domain by its formal, not by a tag.
+    if any(network_domain.is_all_addresses(net_res.network) for net_res in network_resolution):
         if not vm_allow_all_egress(vmachine_id=vmachine_id, source_ip=vm_ip):
             raise MicroVMError(
                 f"Failed to apply allow-all egress (network tag '*') for VM {vmachine_id} ({vm_ip})."
@@ -757,12 +759,12 @@ def configure_guest_firewall_policy(
     # endpoint (they are separate peers, reached separately, and worth separate rules), which
     # is what made the difference visible.
     for net_res in network_resolution:
-        tag = net_res.tags[0] if net_res.tags else "<untagged>"
+        tag = network_domain.name_of(net_res.network) or "<unnamed>"
         if not net_res.peer_instances:
             # Nothing to allow, so nothing failed: '*' is handled above as a rule of
             # its own and resolves to no peer at all, which used to be logged as a
             # rule that "could not be applied" on every start (#639).
-            if "*" not in net_res.tags:
+            if not network_domain.is_all_addresses(net_res.network):
                 log.LOGGER(
                     f"{log_prefix} firewall: network tag '{tag}' resolved to no peer "
                     "instance, so there is nothing to allow for it"

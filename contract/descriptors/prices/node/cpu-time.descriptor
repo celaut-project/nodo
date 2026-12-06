@@ -16,6 +16,6 @@ instance.
 base=1000 units of the resource (one core: the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6e6619d136a304ea8e01671587030bfc9a0f3ea85542da1298552c9cf3cbe2e8) for 3600 seconds
 class=rate
 name=cpu-time
-of=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:064b019420e770c3d9b4476d38cc7154c4ba07d73ba1aede1101176d45be027e
+of=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6eb2c056ef39f0ca5dbbdae2e1b2ba9f1bcac688d29562432fda8050d3f4d174
 rounding=the node computes each charge in proportion and rounds it down to a whole MU
 scope=the id <type>:<digest> of the formal of an architecture, in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f4daef988c2a937f8f3c4506cca9f22a9735b5208fdc4342028753ec537bd9da; the rate applies to the instances of that architecture; empty: the general rate

@@ -16,6 +16,7 @@ that keeps the feature from being a security hole:
 ``test_pow_networks.py``'s subject, and what is asserted here is *which* formal it is
 given and *whether* it is called at all.
 """
+from tests import network_fixtures
 import unittest
 from unittest.mock import patch
 
@@ -50,13 +51,20 @@ CONCRETE = {
 }
 
 
+def _as_value(document):
+    """The value of the domain that the packer writes for a formal of service.json."""
+    from src.utils import network_domain
+    pairs = dict(document)
+    chain = pairs.pop("pow.chain", "ergo")
+    pairs["pow.rules"] = network_domain.rules_id(chain)
+    pairs["pow.first_block"] = network_domain.first_block_of(f"pow:{chain}")
+    return pairs
+
+
 def _service(*networks):
     service = celaut.Service()
     for tags, formal in networks:
-        network = service.network.add()
-        network.tags.extend(tags)
-        if formal is not None:
-            network.formal = formal
+        service.network.append(network_fixtures.network(tags=tags, formal=formal or b""))
     return service
 
 
@@ -89,11 +97,12 @@ class EagerResolutionTests(unittest.TestCase):
                 service=service, father_id="", config=_config()
             )
 
-        self.assertEqual([list(r.tags) for r in resolution], [["pow:ergo"]])
+        self.assertEqual([network_fixtures.names(r.network) for r in resolution], [["pow:ergo"]])
         # Byte-identical, and the *same* declaration object: nothing copied it and
         # nothing re-encoded it, which is what keeps a pre-#385 service's behaviour
         # bit for bit the same.
-        self.assertEqual(resolve.call_args.args[0].formal, formal)
+        self.assertEqual(resolve.call_args.args[0].domain.value,
+                         service.network[0].domain.value)
 
     def test_a_network_with_no_formal_at_all_still_resolves(self):
         service = _service((["dns:local"], None))
@@ -108,17 +117,20 @@ class EagerResolutionTests(unittest.TestCase):
         self.assertEqual(len(resolution), 1)
         resolve.assert_called_once()
 
-    def test_an_untagged_network_is_skipped_as_it_always_was(self):
-        service = _service(([], component_formal(CONCRETE)))
+    def test_a_network_with_no_domain_is_refused(self):
+        """A node that does not know the kind of a domain does not run the service."""
+        service = celaut.Service()
+        service.network.add()
 
         with patch.object(
             microvm_rootfs.sc, "internal_instance_exists", return_value=False
         ), patch.object(microvm_rootfs, "resolve_network") as resolve:
-            resolution = microvm_rootfs.build_network_resolution(
-                service=service, father_id="", config=_config()
-            )
+            with self.assertRaises(Exception) as raised:
+                microvm_rootfs.build_network_resolution(
+                    service=service, father_id="", config=_config()
+                )
 
-        self.assertEqual(resolution, [])
+        self.assertIn("kind", str(raised.exception))
         resolve.assert_not_called()
 
     def test_a_pow_ergo_instance_is_narrowed_to_the_slot_this_guest_asked_for(self):
@@ -132,21 +144,21 @@ class EagerResolutionTests(unittest.TestCase):
 
         two_slot_instance = celaut.Instance(
             api=celaut.Service.Api(slot=[
-                celaut.Service.Api.Slot(
+                network_fixtures.slot(
                     port=9030,
-                    protocol_stack=[celaut.Service.Api.Protocol(tags=[P2P_SLOT_TAG])],
+                    protocol_stack=[celaut.Descriptor(tags=[P2P_SLOT_TAG])],
                 ),
-                celaut.Service.Api.Slot(
+                network_fixtures.slot(
                     port=9053,
-                    protocol_stack=[celaut.Service.Api.Protocol(tags=[REST_SLOT_TAG])],
+                    protocol_stack=[celaut.Descriptor(tags=[REST_SLOT_TAG])],
                 ),
             ]),
             uri_slot=[
                 celaut.Instance.Uri_Slot(internal_port=9030, uri=[
-                    celaut.Instance.Uri(ip="203.0.113.5", port=9030)
+                    celaut.Uri(ip="203.0.113.5", port=9030)
                 ]),
                 celaut.Instance.Uri_Slot(internal_port=9053, uri=[
-                    celaut.Instance.Uri(ip="203.0.113.5", port=9053)
+                    celaut.Uri(ip="203.0.113.5", port=9053)
                 ]),
             ],
         )
@@ -164,7 +176,7 @@ class EagerResolutionTests(unittest.TestCase):
         self.assertEqual(len(resolution[0].peer_instances[0].api.slot), 1)
         self.assertEqual(len(resolution[0].peer_instances[0].uri_slot), 1)
         self.assertEqual(
-            list(resolution[0].peer_instances[0].api.slot[0].protocol_stack[0].tags),
+            list(resolution[0].peer_instances[0].api.slot[0].protocol[0].above[0].protocol.tags),
             [P2P_SLOT_TAG],
         )
 
@@ -187,9 +199,9 @@ class TemplateCompletionTests(unittest.TestCase):
                 service=service, father_id="", config=config
             )
 
-        self.assertEqual([list(r.tags) for r in resolution], [["pow:ergo"]])
+        self.assertEqual([network_fixtures.names(r.network) for r in resolution], [["pow:ergo"]])
         self.assertEqual(
-            parse_component_formal(resolve.call_args.args[0].formal), CONCRETE
+            parse_component_formal(resolve.call_args.args[0].domain.value), _as_value(CONCRETE)
         )
 
     def test_completion_does_not_mutate_the_declaration_it_came_from(self):
@@ -200,7 +212,7 @@ class TemplateCompletionTests(unittest.TestCase):
         change what a later generation is authorized against.
         """
         service = _service((["pow:ergo"], component_formal(TEMPLATED)))
-        declared_before = bytes(service.network[0].formal)
+        declared_before = bytes(service.network[0].domain.value)
         config = _config(
             ERGO_BLOCK_ID=b"deadbeef", ERGO_MIN_CUMULATIVE_DIFFICULTY=b"1"
         )
@@ -212,10 +224,10 @@ class TemplateCompletionTests(unittest.TestCase):
                 service=service, father_id="", config=config
             )
 
-        self.assertEqual(bytes(service.network[0].formal), declared_before)
+        self.assertEqual(bytes(service.network[0].domain.value), declared_before)
 
     def test_the_resolution_carries_the_declared_tags(self):
-        service = _service((["pow:ergo", "ergo"], component_formal(TEMPLATED)))
+        service = _service((["pow:ergo"], component_formal(TEMPLATED)))
         config = _config(
             ERGO_BLOCK_ID=b"ab", ERGO_MIN_CUMULATIVE_DIFFICULTY=b"1"
         )
@@ -227,7 +239,10 @@ class TemplateCompletionTests(unittest.TestCase):
                 service=service, father_id="", config=config
             )
 
-        self.assertEqual(list(resolution[0].tags), ["pow:ergo", "ergo"])
+        # The resolution holds the network, with the domain that it completed.
+        self.assertEqual(network_fixtures.names(resolution[0].network), ["pow:ergo"])
+        self.assertEqual(bytes(resolution[0].network.domain.descriptor.formal),
+                         bytes(service.network[0].domain.descriptor.formal))
 
 
 @unittest.skipIf(IMPORT_ERROR, f"Missing runtime dependencies: {IMPORT_ERROR}")
@@ -275,7 +290,7 @@ class DeferredResolutionTests(unittest.TestCase):
             )
 
         self.assertEqual(
-            [list(r.tags) for r in resolution], [["dns:local"], ["pow:bitcoin"]]
+            [network_fixtures.names(r.network) for r in resolution], [["dns:local"], ["pow:bitcoin"]]
         )
         self.assertEqual(resolve.call_count, 2)
 

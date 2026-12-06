@@ -29,6 +29,7 @@ from unittest.mock import patch
 IMPORT_ERROR = None
 try:
     from protos import celaut_pb2 as celaut
+    from protos import registry_pb2
     from src.utils.config import ConfigManager
     from src.virtualizers.microvm import limits
 except Exception as import_exc:  # pragma: no cover - environment-dependent
@@ -369,7 +370,7 @@ class TheBillableFigureExcludesTheReserveTests(unittest.TestCase):
     """
 
     def test_resolution_stays_idempotent(self):
-        declared = celaut.Sysresources(mem_limit=256 * MIB, disk_space=10 * MIB)
+        declared = registry_pb2.Sysresources(mem_limit=256 * MIB, disk_space=10 * MIB)
         once = limits.billable_resources(declared)
         twice = limits.billable_resources(once)
         self.assertEqual(once, twice)
@@ -377,13 +378,13 @@ class TheBillableFigureExcludesTheReserveTests(unittest.TestCase):
     def test_the_row_records_what_the_service_may_use(self):
         declared = 256 * MIB
         _, mem_b, _, _ = limits.resolve_initial_resources(
-            celaut.Sysresources(mem_limit=declared)
+            registry_pb2.Sysresources(mem_limit=declared)
         )
         self.assertEqual(mem_b, declared)
 
     def test_the_client_is_not_charged_for_the_guest_kernel(self):
         declared = 256 * MIB
-        billable = limits.billable_resources(celaut.Sysresources(mem_limit=declared))
+        billable = limits.billable_resources(registry_pb2.Sysresources(mem_limit=declared))
         self.assertEqual(billable.mem_limit, declared)
         self.assertGreater(limits.guest_boot_memory_bytes(declared), billable.mem_limit)
 
@@ -393,13 +394,13 @@ class ResolveInitialResourcesTests(unittest.TestCase):
 
     def test_the_boot_floor_still_applies(self):
         _, mem_b, _, _ = limits.resolve_initial_resources(
-            celaut.Sysresources(mem_limit=1024)
+            registry_pb2.Sysresources(mem_limit=1024)
         )
         self.assertGreaterEqual(mem_b, limits.MIN_MEM_MIB * MIB)
 
     def test_cpu_resolution_is_untouched(self):
         vcpus, _, quota, period = limits.resolve_initial_resources(
-            celaut.Sysresources(cpu_period=100000, cpu_quota=400000)
+            registry_pb2.Sysresources(cpu_period=100000, cpu_quota=400000)
         )
         self.assertEqual((vcpus, quota, period), (4, 400000, 100000))
 

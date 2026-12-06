@@ -52,7 +52,7 @@ class _Envs:
                 # `ledger` is the TAG a stored contract instance carries (issue #82).
                 self.settled.append((name, amount))
                 return celaut_pb2.Contract(
-                    ledger=celaut_pb2.Contract.Ledger(tags=[ledger])
+                    ledger=celaut_pb2.Descriptor(tags=[ledger])
                 )
             return process_payment
 

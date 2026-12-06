@@ -9,11 +9,14 @@ import unittest
 from unittest.mock import patch
 
 from tests.reputation_system.test_offchain_reputation import (
-    IMPORT_ERROR, NOW, _Db, _Signer, _chain, _evidence, _page, _proof, _quote, _tick,
+    IMPORT_ERROR, NOW, _Db, _Signer, _chain, _evidence, _page, _proof, _quote, _sign_page,
+    _tick,
 )
 
 if IMPORT_ERROR is None:
     from protos import celaut_pb2
+    from tests.offer_terms import estimated_cost
+    from protos import registry_pb2
     from src.database import ledger
     from src.identity import node_identity, statement_signature
     from src.manager import balance_statement, maintain, statement_check
@@ -40,11 +43,8 @@ def _signed_movements(account, rows, start_ts):
     balance, out = 0, []
     for i, (dt, amount, kind, detail) in enumerate(rows, start=1):
         balance += amount
-        text = ledger.canonical_detail(detail) or ""
-        m = celaut_pb2.BalanceMovement(
-            seq=i, ts=start_ts + dt, amount=celaut_pb2.Amount(n=str(amount)),
-            balance_after=celaut_pb2.Amount(n=str(balance)), kind=kind, detail=text,
-            prev_hash=prev)
+        m = ledger.movement_message(prev, i, start_ts + dt, amount, balance, kind, None,
+                                    detail)
         out.append(m)
         prev = statement_signature.movement_hash(m)
     return out
@@ -102,9 +102,7 @@ class B2RelayedStatementAccusesTheRelayer(unittest.TestCase):
                                 (0, "stop", {"reason": "process_lost", "leftover": 80})])
         page = _page(relayer, "d", far_rows, instance_ref="ef" * 32)
         page.relayed = True
-        with relayer:  # what balance_statement._relay does
-            page.signature = node_identity.sign_peer_payload(node_identity.statement_payload(
-                relayer.peer_id, statement_signature.statement_digest(page)))
+        _sign_page(relayer, page)  # what balance_statement._relay and _sign do
         proven = fault_proofs.check(_evidence(Reason.KILLED_WITH_MU, relayer.peer_id, [page]))
         self.assertIsNone(proven, "a relayed page proves nothing against the relayer")
 
@@ -122,7 +120,7 @@ class B3SignedQuoteOverridesOffer(_Db, unittest.TestCase):
             "INSERT INTO delegated_instances (id, token_delegation, peer_id) "
             "VALUES ('alias', 'tok', 'peer')")
         self.connection.commit()
-        offered = celaut_pb2.EstimatedCost(
+        offered = estimated_cost(
             init_maintenance_cost=celaut_pb2.Amount(n="10"),
             max_maintenance_cost=celaut_pb2.Amount(n="20"),
             maintenance_seconds_loop=10, price_bounded=True, price_volatility=0.0)
@@ -158,8 +156,8 @@ class B5LaggedLocalTickTruncation(unittest.TestCase):
         from src.utils.cost_functions.price_bound import PriceBound
 
         node = _Signer()
-        start = celaut_pb2.Sysresources(**BASE)
-        most = celaut_pb2.Sysresources(**MOST)
+        start = registry_pb2.Sysresources(**BASE)
+        most = registry_pb2.Sysresources(**MOST)
         terms = start_quote.local_terms(start, most, maintain.BASE_LAUNCH_BP,
                                         PriceBound(0.0, 86400), None, "refuse", 0)
         loop = terms["maintenance_seconds_loop"]
@@ -319,11 +317,11 @@ class OverchargeStillCaughtTests(unittest.TestCase):
 
     def test_double_the_price_is_still_an_overcharge(self):
         node = _Signer()
-        start = celaut_pb2.Sysresources(**BASE)
+        start = registry_pb2.Sysresources(**BASE)
         from src.utils.cost_functions.execution_cost import charge_at_launch_price
         from src.utils.cost_functions.price_bound import PriceBound
 
-        terms = start_quote.local_terms(start, celaut_pb2.Sysresources(**MOST),
+        terms = start_quote.local_terms(start, registry_pb2.Sysresources(**MOST),
                                         maintain.BASE_LAUNCH_BP, PriceBound(0.0, 86400),
                                         None, "refuse", 0)
         loop = terms["maintenance_seconds_loop"]
@@ -337,15 +335,3 @@ class OverchargeStillCaughtTests(unittest.TestCase):
         proven = fault_proofs.check(_evidence(
             Reason.MAINTENANCE_OVERCHARGED, node.peer_id, [_page(node, "inst", movements)]))
         self.assertIsNotNone(proven)
-
-
-@unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
-class SignatureCaseTests(unittest.TestCase):
-
-    def test_an_uppercase_signature_is_refused(self):
-        signer = _Signer()
-        proof = _proof(signer, [celaut_pb2.ReputationOpinion(
-            type="x", object="ab" * 32, amount=1, positive=True)])
-        self.assertTrue(offchain_proof.verify(proof))
-        proof.signature = proof.signature.upper()
-        self.assertFalse(offchain_proof.verify(proof))

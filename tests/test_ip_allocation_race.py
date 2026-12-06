@@ -85,6 +85,7 @@ class ReservationLifecycleTests(_Patched):
 class FailedLaunchReleasesTests(_Patched):
     def test_a_ch_launch_that_fails_gives_its_address_back(self):
         from protos import celaut_pb2 as celaut
+        from protos import registry_pb2
         from src.virtualizers.ch import execute as ch_execute
         from src.virtualizers.microvm.errors import MicroVMError
 
@@ -124,7 +125,7 @@ class FailedLaunchReleasesTests(_Patched):
             ch_execute.execute(
                 assigment_ports=None, by_local=True, service_id="svc",
                 service=celaut.Service(), config=None,
-                system_resources=celaut.Service.Container.Resources(),
+                system_resources=registry_pb2.Resources(),
                 father_id="father", revive_id="vm")
         self.assertIn("ip", seen)
         self.assertNotIn(seen["ip"], network.used_ips())

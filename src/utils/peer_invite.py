@@ -186,16 +186,22 @@ def _tag_of_host(host: str) -> Optional[str]:
     return _tag_of_host_literal(host) or ("dns" if _valid_hostname(host) else None)
 
 
-def build_invite(peer) -> bytes:
-    """The invitation to ``peer``, a ``celaut.Peer``, taking its key and its addresses.
+def build_invite(signed) -> bytes:
+    """The invitation to the node of ``signed``, a ``Signed`` Peer.
 
-    The addresses keep the order of the Peer, which puts the reachable ones first. One
+    The key is the signer of the body, and the addresses are those of the Peer in its
+    content. The invitation does not verify the signature: the node that reads the
+    invitation asks the invited node for its Signed Peer and verifies that one. The
+    addresses keep the order of the Peer, which puts the reachable ones first. One
     whose host is not an IP, an onion name or a valid DNS name is left out.
     """
+    from protos import celaut_pb2
     try:
-        public_key = bytes.fromhex(peer.public_key)
-    except ValueError:
-        public_key = b""
+        body = celaut_pb2.Signed.Body.FromString(signed.body)
+        peer = celaut_pb2.Peer.FromString(body.content)
+    except Exception:
+        raise InviteError("The announcement of the node does not parse.")
+    public_key = bytes(body.signer)
     if len(public_key) != PUBLIC_KEY_LENGTH:
         raise InviteError("The peer has no identity key to invite with.")
 

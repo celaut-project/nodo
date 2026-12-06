@@ -18,9 +18,11 @@ Rule:
   emulator + guest kernel/initramfs for that arch are present; otherwise the
   historical behaviour: :class:`UnsupportedArchitectureException`.
 """
+from __future__ import annotations
 from typing import Optional
 
 from protos import celaut_pb2
+from protos import registry_pb2
 from src.utils import notice
 from src.utils.arch_guard import host_arch_tag
 from src.virtualizers.architecture import (
@@ -33,7 +35,7 @@ from src.virtualizers.registry import CH, QEMU
 
 def select_virtualizer(
     service: celaut_pb2.Service,
-    metadata: Optional[celaut_pb2.Metadata] = None,
+    metadata: Optional[registry_pb2.Metadata] = None,
 ) -> str:
     """Return ``"ch"`` or ``"qemu"`` for ``service``.
 

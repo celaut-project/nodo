@@ -180,8 +180,8 @@ class StatementCommandTests(unittest.TestCase):
         key = ed25519.Ed25519PrivateKey.generate()
         peer_id = key.public_key().public_bytes_raw().hex()
         stream = er.ReceiptChain(
-            "x", er.PLANE_TUNNEL, er.COVERAGE_CLIENT_TUNNEL, slot="80",
-            signer=lambda r: er.sign_with(r, key), peer_id=peer_id, session="cd" * 8)
+            "x", er.PLANE_TUNNEL, er.COVERAGE_CLIENT_TUNNEL, port=80,
+            signer=er.key_signer(key), peer_id=peer_id, session=bytes.fromhex("cd" * 16))
         stream.record(er.DIRECTION_IN, b"ping")
         close = stream.checkpoint(mu_charged=15, final=True)
         self.sc.record_descendant_links(peer_id, ["ref-1"])
@@ -208,11 +208,11 @@ class StatementCommandTests(unittest.TestCase):
         peer_id = key.public_key().public_bytes_raw().hex()
         name = er.execution_name("tok-other", peer_id)
         self.sc.add_client("payer", 1000, None)
-        cause = {"execution_name": name, "session": "ab" * 8}
+        cause = {"execution_name": name, "session": "ab" * 16}
         self.sc.move_balance("payer", -10, ledger.TUNNEL, detail={**cause, "open": True})
         stream = er.ReceiptChain(
-            "tok-other", er.PLANE_TUNNEL, er.COVERAGE_CLIENT_TUNNEL, slot="80",
-            signer=lambda r: er.sign_with(r, key), peer_id=peer_id, session="ab" * 8)
+            "tok-other", er.PLANE_TUNNEL, er.COVERAGE_CLIENT_TUNNEL, port=80,
+            signer=er.key_signer(key), peer_id=peer_id, session=bytes.fromhex("ab" * 16))
         stream.record(er.DIRECTION_IN, b"ping")
         close = stream.checkpoint(mu_charged=10, final=True)
         self.sc.record_tunnel_close("payer", {

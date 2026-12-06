@@ -1,3 +1,4 @@
+from __future__ import annotations
 import base64
 import fcntl
 import posixpath
@@ -5,6 +6,9 @@ import stat
 import zipfile
 from typing import Generator, List, Tuple
 
+from src.utils import rates
+from src.utils import network_domain
+from src.utils import quantities
 from src.utils import logger as log
 import json
 import os, shutil, subprocess, platform, sys, uuid
@@ -13,8 +17,10 @@ from bee_rpc import client as grpcbb
 from bee_rpc.utils import Enviroment, modify_env, block_pointer, hash_types_for_packing
 from bee_rpc import buffer_pb2, block_builder
 from protos import celaut_pb2 as celaut, pack_pb2, gateway_bee
+from protos import registry_pb2
 from src.utils.config import ConfigManager
-from src.packers.service_json import WORKLOAD_FIELDS, populate_environment_workloads
+from src.packers.service_json import (
+    WORKLOAD_FIELDS, benchmark_at_most_message, populate_environment_workloads)
 from src.utils import keyvalue, notice
 from src.identity import transport_stack
 from src.utils.benchmark import parse_benchmark, unrecognised_keys
@@ -27,6 +33,7 @@ from src.utils.arch_guard import ensure_native_arch
 # builder and come from the buildkit_env helper (no container library import), so
 # importing this worker never drags a builder into the CH-only runtime.
 from src.utils.architectures import PACKER_SUPPORTED_ARCHITECTURES
+from src.utils import descriptor_file
 from src.utils.buildkit_env import BUILDCTL_COMMAND, BUILDKIT_ENV
 from src.utils.filesystem_xattrs import (
     READ_MODE_RO,
@@ -218,7 +225,11 @@ class ZipContainerPacker:
         self.inline_len: int = 0
         self.block_count: int = 0
         self.service = pack_pb2.Service()
-        self.metadata = celaut.Metadata()
+        # The full descriptors that the packer took out of their places, and the
+        # filesystem whose formals the bibliography of the service also covers (REASON 2.9).
+        self.full_descriptors: dict = {}
+        self.root_filesystem = None
+        self.metadata = registry_pb2.Metadata()
         self.path = path
         # `json_object_hook` remembers a key an object repeats, so the objects that
         # become key/value lists can refuse it instead of silently taking the last.
@@ -382,10 +393,7 @@ class ZipContainerPacker:
                     "resources.at_init.benchmark."
                 )
         if "benchmark" in (res.get("at_most") or {}):
-            raise ValueError(
-                "service.json resources.at_most.benchmark has no meaning: a per-core "
-                "minimum belongs in resources.at_init.benchmark."
-            )
+            raise ValueError(benchmark_at_most_message("resources"))
         return parse_benchmark(
             (res.get("at_init") or {}).get("benchmark"), "resources.at_init.benchmark"
         )
@@ -443,7 +451,8 @@ class ZipContainerPacker:
                         f"{at} has role 'network' and requires a 'network': the tag of "
                         f"the service network that scopes the share."
                     )
-                declared_tags = {t for n in self._parsed_networks() for t in n.tags}
+                declared_tags = {t for n in self._parsed_networks()
+                                 for t in network_domain.names_of(n)}
                 if entry["network"].strip() not in declared_tags:
                     raise ValueError(
                         f"{at}.network {entry['network']!r} is not a tag of any entry "
@@ -611,16 +620,23 @@ class ZipContainerPacker:
                 "setting of the start is a policy, and no such setting is defined yet."
             )
 
-    def parseNoticeDeclaration(self):
-        """Where the service reads the notices of the node (#645).
+    def parseNotice(self):
+        """The setting ``notice`` (#645): where the service reads the notices of the node.
 
-        Written by default. ``service.json`` changes it with ``notice_declaration``, and
-        turns it off with ``false``: a service that never reads ``/dev/hvc0`` should, or the
-        node waits for it at each stop.
+        There is no default. ``service.json`` asks for it with ``"notice": true``; no key, or
+        ``false``, writes no setting. A service with the setting that never reads
+        ``/dev/hvc0`` makes the node wait at each stop. The key ``notice_declaration`` was
+        removed: it is refused, not ignored, so an author who set it learns that it is not
+        written.
         """
-        declaration = notice.declaration_from_json(self.json.get(notice.JSON_KEY))
-        if declaration is not None:
-            self.service.container.notice_declaration.CopyFrom(declaration)
+        if notice.REMOVED_JSON_KEY in self.json:
+            raise ValueError(
+                f"service.json: '{notice.REMOVED_JSON_KEY}' was removed. Use "
+                f"'{notice.JSON_KEY}': true to ask for the notice."
+            )
+        setting = notice.setting_from_json(self.json.get(notice.JSON_KEY))
+        if setting is not None:
+            policies.set_policy(self.service.container.init.policies, setting)
 
     def parseNodeProtocolStack(self):
         """The protocols that the service expects from the node (#648).
@@ -644,8 +660,8 @@ class ZipContainerPacker:
                 f"{type(uses_gateway).__name__} {uses_gateway!r}."
             )
         if uses_gateway:
-            self.service.container.node_protocol_stack.extend(
-                transport_stack.gateway_protocol_stack()
+            self.service.container.node_protocol.extend(
+                transport_stack.layers_of_stack(transport_stack.gateway_protocol_stack())
             )
 
     def parseContainer(self):
@@ -663,7 +679,7 @@ class ZipContainerPacker:
                         normalized.append(clean)
             return normalized
 
-        def parseFilesys() -> celaut.Metadata.HashTag:
+        def parseFilesys() -> registry_pb2.Metadata.HashTag:
             # File system is already exported to filesystem/ by BuildKit
             # Add filesystem data to filesystem buffer object.
             def recursive_parsing(directory: str) -> celaut.Service.Container.Filesystem:
@@ -785,6 +801,10 @@ class ZipContainerPacker:
             except ValueError as e:
                 raise ValueError(f"service.json: invalid policy: {e}") from e
 
+            # A policy repeats on many entries: each entry keeps only its formal, and
+            # the bibliography of the service holds the full descriptor one time (#697).
+            descriptor_file.keep_formal_of_repeated(root_filesystem, self.full_descriptors)
+            self.root_filesystem = root_filesystem
             self.filesystem_block = _install_as_block(
                 *block_builder.build_multiblock(
                     pf_object_with_block_pointers=root_filesystem,
@@ -797,7 +817,7 @@ class ZipContainerPacker:
             # (docs/CANONICAL_ENCODING.md).
             service_canonical.enforce_filesystem_block(self.filesystem_block.hex(), BLOCKDIR)
 
-            return celaut.Metadata.HashTag(
+            return registry_pb2.Metadata.HashTag(
                 hash=calculate_hashes_by_stream(
                     value=grpcbb.read_block(
                         block_id=self.filesystem_block.hex(),
@@ -828,31 +848,33 @@ class ZipContainerPacker:
         most_mem_limit    = max(init_mem_limit, int(at_most.get("mem_limit", 10_000_000)))       # 10MB by default
         most_disk_space   = max(init_disk_space, int(at_most.get("disk_space", 2_000_000_000)))   # 2GB by default
 
-        # Assign values to the container resources
-        r = self.service.container.resources
-        r.at_init.blkio_weight = init_blkio_weight
+        # The resources in the local shape, then as repeated Quantity (the formals of
+        # contract/descriptors/quantities/). blkio_weight has no formal in the
+        # contract, so it does not go into the service.
+        r = registry_pb2.Resources()
         r.at_init.cpu_period = init_cpu_period
         r.at_init.cpu_quota = init_cpu_quota
         r.at_init.mem_limit = init_mem_limit
         r.at_init.disk_space = init_disk_space
 
-        r.at_most.blkio_weight = most_blkio_weight
         r.at_most.cpu_period = most_cpu_period
         r.at_most.cpu_quota = most_cpu_quota
         r.at_most.mem_limit = most_mem_limit
         r.at_most.disk_space = most_disk_space
+        if init_blkio_weight or most_blkio_weight:
+            log.LOGGER("service.json resources.*.blkio_weight has no formal in the contract; "
+                       "it is not in the service.")
 
-        # Minimum per-core benchmark scores. Serialized as declared, recognised key
-        # or not: a key this packer has no name for may be one a node does, so it is
-        # said out loud rather than refused (see src.utils.benchmark).
+        # Minimum per-core benchmark scores. A score is a Quantity with the formal of
+        # its benchmark, so a key with no formal cannot be written: it is refused.
         init_benchmark = self._benchmarks()
-        keyvalue.from_dict(r.at_init.benchmark, init_benchmark)
-        unknown = unrecognised_keys(init_benchmark)
+        unknown = sorted(k for k in init_benchmark if k not in quantities.BENCHMARK_FORMALS)
         if unknown:
-            log.LOGGER(
-                "service.json resources.at_init.benchmark declares primitive(s) this node "
-                f"does not recognise, kept as written: {', '.join(unknown)}."
-            )
+            raise ValueError(
+                "service.json resources.at_init.benchmark declares primitive(s) that have "
+                f"no formal of a benchmark: {', '.join(unknown)}.")
+        keyvalue.from_dict(r.at_init.benchmark, init_benchmark)
+        quantities.set_container(self.service.container.resources, r.at_init, r.at_most)
 
         # Descendant workloads, in conjunctive normal form (an AND of clauses, each an
         # OR of groups). `initial_environment_workload` is the load the service needs to
@@ -888,32 +910,35 @@ class ZipContainerPacker:
         config_path = _normalize_path_segments(config_declaration.get("path", ["__config__"]))
         self.service.container.config_declaration.path.extend(config_path)
         self.service.container.config_declaration.format.CopyFrom(
-            celaut.DataFormat()
+            celaut.Descriptor()
         )
         self.service.container.architecture.tags.extend([self.json.get('architecture')])
-        self.parseNoticeDeclaration()
+        self.parseNotice()
         self.parseNodeProtocolStack()
 
-        # `envs` names the variables the service asks for, with an empty DataFormat.
+        # `envs` names the variables the service asks for, each with the format "any"
+        # (contract/descriptors/environment_formats/any.descriptor): a format is a
+        # Descriptor with a formal, never an empty one.
         envs = self.json.get('envs') or []
         if not isinstance(envs, list) or not all(isinstance(name, str) and name for name in envs):
             raise ValueError("service.json 'envs' must be a list of non-empty variable names.")
         keyvalue.from_dict(
             self.service.container.environment_variables,
-            {name: celaut.DataFormat() for name in envs},
+            {name: descriptor_file.load_message("environment_formats/any.descriptor")
+             for name in envs},
         )
         
         # Expected Gateway.
         
         # Add container metadata to the global metadata.
         self.metadata.hashtag.attr_hashtag.append(
-            celaut.Metadata.HashTag.AttrHashTag(
-                key=2,  # Service.container is field 2 (Service.prose is 1).
+            registry_pb2.Metadata.HashTag.AttrHashTag(
+                key=celaut.Service.DESCRIPTOR.fields_by_name["container"].number,
                 value=[
-                    celaut.Metadata.HashTag(
+                    registry_pb2.Metadata.HashTag(
                         attr_hashtag=[
-                            celaut.Metadata.HashTag.AttrHashTag(
-                                key=2,  # Service.Container.filesystem is field 2.
+                            registry_pb2.Metadata.HashTag.AttrHashTag(
+                                key=celaut.Service.Container.DESCRIPTOR.fields_by_name["filesystem"].number,
                                 value=[parseFilesys()]
                             )
                         ]
@@ -941,12 +966,22 @@ class ZipContainerPacker:
                 raise ValueError(
                     f"service.json api slot port={slot.port}: 'transport' must be a non-empty string or list of strings."
                 )
-            slot.transport.tags.extend([str(tag) for tag in transport_tags if str(tag).strip()])
-            if not slot.transport.tags:
+            transport_tags = [str(tag) for tag in transport_tags if str(tag).strip()]
+            if len(transport_tags) > 1:
+                raise ValueError(
+                    f"service.json api slot port={slot.port}: 'transport' names more than "
+                    "one transport. One port is one transport."
+                )
+            transport = (transport_stack.transport_descriptor(transport_tags[0])
+                         if transport_tags else None)
+            if transport is None:
                 raise ValueError(
                     f"service.json api slot port={slot.port}: 'transport' contains no valid tags."
                 )
-            slot.protocol_stack.extend(self._parse_api_protocol_stack(item, slot.port))
+            # The transport is the root of the tree of the slot, and the stack of the
+            # application is one path above it (Service.Api.Slot.protocol).
+            slot.protocol.extend(transport_stack.layers_of_stack(
+                [transport, *self._parse_api_protocol_stack(item, slot.port)]))
             # `gas_amount_per_call` was renamed to `mu_per_call` with the pricing
             # rework. Rejecting the old key rather than ignoring it is deliberate: a
             # service.json that still uses it would otherwise pack with no per-call
@@ -958,8 +993,10 @@ class ZipContainerPacker:
                     "See docs/PRICING.md."
                 )
             keyvalue.check_json_object(item.get("mu_per_call"), f"api[{slot.port}].mu_per_call")
-            keyvalue.from_dict(slot.mu_per_call, {
-                method: celaut.Amount(n=str(amount_mu))
+            # Each price is a Rate of the formal `call` (prices/service/call): its
+            # scope is the name of the method, its target the path of the slot.
+            rates.set_call_rates(slot, {
+                method: str(amount_mu)
                 for method, amount_mu in item.get("mu_per_call", {}).items()
             })
             self._parse_slot_policies(item, slot)
@@ -1026,7 +1063,8 @@ class ZipContainerPacker:
     # network
     # ------------------------------------------------------------------ #
     def _parse_protocol_descriptor(self, declaration, where: str):
-        """One tags/prose/formal descriptor -> ``celaut.Service.Api.Protocol``.
+        """One tags/prose/formal descriptor -> ``celaut.Descriptor``: one protocol of the
+        tree (``transport_stack.layers_of_stack`` makes the ``Layer`` tree of them).
 
         The same message is a network's ``protocol_stack`` entry and an api slot's,
         so it is read in one place rather than twice: a descriptor that means one
@@ -1042,9 +1080,9 @@ class ZipContainerPacker:
         is the new one, and is the only one this validates.
         """
         if not isinstance(declaration, dict):
-            return celaut.Service.Api.Protocol(tags=declaration)
+            return celaut.Descriptor(tags=declaration)
 
-        protocol = celaut.Service.Api.Protocol()
+        protocol = celaut.Descriptor()
 
         tags = declaration.get('tags')
         if tags is not None:
@@ -1159,10 +1197,9 @@ class ZipContainerPacker:
                     f"service.json network[{index}]: each entry must be an object, got "
                     f"{type(json_network).__name__} {json_network!r}."
                 )
-            network = celaut.Service.Network()
-            network.tags.extend(json_network['tags'])
-            network.prose = json_network['prose']
-            self._refuse_wildcard_hostnames(network, index)
+            tags = json_network['tags']
+            self._refuse_wildcard_hostnames(tags, index)
+            formal = b""
 
             # Absent `formal` writes nothing -- not empty bytes, which is what an
             # unconditional assignment would leave. Both are the same on the wire
@@ -1170,28 +1207,52 @@ class ZipContainerPacker:
             # spec is hashed into the service id, and a service that did not
             # declare one must keep the id it has.
             if 'formal' in json_network:
-                network.formal = self._parse_formal(
+                formal = self._parse_formal(
                     json_network['formal'], f"network[{index}]: 'formal'"
                 )
-                self._validate_formal_templates(network.formal, index)
+                self._validate_formal_templates(formal, index)
 
-            for stack_index, protocol in enumerate(
-                json_network.get('protocol_stack', []) or []
-            ):
-                network.protocol_stack.append(
-                    self._parse_protocol_descriptor(
-                        protocol,
-                        f"network[{index}]: 'protocol_stack'[{stack_index}]",
-                    )
+            stack = [
+                self._parse_protocol_descriptor(
+                    protocol,
+                    f"network[{index}]: 'protocol_stack'[{stack_index}]",
                 )
+                for stack_index, protocol in enumerate(
+                    json_network.get('protocol_stack', []) or []
+                )
+            ]
 
-            self._validate_pow_network(network, index)
-            self._validate_network_ports(network, index)
-            networks.append(network)
+            # One tag is one domain (celaut.proto, Service.Network.domain): an entry
+            # with more tags gives one network for each tag, with the same formal and
+            # the same protocol.
+            for tag in tags:
+                if not str(tag).strip():
+                    # An empty tag names no destination. Refuse it here, where the author
+                    # reads service.json, and not as a name of a celaut instance.
+                    raise ValueError(
+                        f"service.json network[{index}]: tag {tag!r} is empty. A tag names "
+                        "a destination: '*', 'pow:<chain>', a host name or a name."
+                    )
+                network = celaut.Service.Network()
+                try:
+                    network.domain.CopyFrom(network_domain.from_service_json(
+                        str(tag), formal, first_block=network_domain.first_block_of(str(tag))))
+                except ValueError as e:
+                    raise ValueError(f"service.json network[{index}] (tag {tag!r}): {e}") from None
+                # The tree starts at the transport, as the tree of a slot does.
+                if stack:
+                    network.protocol.extend(transport_stack.layers_of_stack(
+                        [transport_stack.transport_descriptor("tcp"), *stack]))
+                keys = network_domain.template_keys_of_value(network.domain.value)
+                if keys:
+                    network.policies.append(network_domain.template_setting(keys))
+                self._validate_pow_network(network, index, has_formal='formal' in json_network)
+                self._validate_network_ports(network, index)
+                networks.append(network)
 
         return networks
 
-    def _refuse_wildcard_hostnames(self, network: celaut.Service.Network, index: int) -> None:
+    def _refuse_wildcard_hostnames(self, tags, index: int) -> None:
         """A tag shaped ``*.example.com`` is a glob, and the resolver has no globs (#391).
 
         Refused here, where the author is looking at the text, rather than at launch:
@@ -1206,7 +1267,7 @@ class ZipContainerPacker:
         embedded ``*`` elsewhere is not a hostname and is skipped by the resolver
         like any other non-hostname tag, so it needs no refusing.
         """
-        for tag in network.tags:
+        for tag in tags:
             if isinstance(tag, str) and tag.startswith("*") and len(tag) > 1:
                 raise ValueError(
                     f"service.json network[{index}]: tag {tag!r} is a wildcard hostname, "
@@ -1233,10 +1294,11 @@ class ZipContainerPacker:
         from src.identity.node_identity import parse_component_formal
         from src.manager.network_templates import find_placeholders
 
-        if not network.formal or "port" in find_placeholders(network.formal):
+        if network_domain.kind_of(network) != network_domain.HOST_NAME:
             return
-
-        value = parse_component_formal(network.formal).get("port")
+        if "port" in find_placeholders(network.domain.value):
+            return
+        value = parse_component_formal(network.domain.value).get("port")
         if value is None:
             return
         if not (value.isdigit() and 0 < int(value) < 65536):
@@ -1245,7 +1307,8 @@ class ZipContainerPacker:
                 "a port number (1-65535)."
             )
 
-    def _validate_pow_network(self, network: celaut.Service.Network, index: int) -> None:
+    def _validate_pow_network(self, network: celaut.Service.Network, index: int,
+                              has_formal: bool = True) -> None:
         """Run a ``pow:`` ask through the parser that will read it at launch.
 
         Imported where it is used rather than at module import: this worker is
@@ -1267,21 +1330,15 @@ class ZipContainerPacker:
         the body is still checked, so a templated ask that is *also* missing
         ``pow.chain``, or that templates ``pow.chain`` itself, still fails the pack.
         """
-        if not network.formal:
+        if not has_formal or not network_domain.is_pow(network):
             return
-
         from src.manager.pow_networks import (
-            POW_TAG_PREFIX,
             PowFormalError,
             parse_pow_formal,
         )
-
-        tag = next((t for t in network.tags if t.startswith(POW_TAG_PREFIX)), None)
-        if tag is None:
-            return
-
+        tag = network_domain.name_of(network)
         try:
-            parse_pow_formal(network.formal, tag=tag, allow_templates=True)
+            parse_pow_formal(network.domain.value, tag=tag, allow_templates=True)
         except PowFormalError as e:
             raise ValueError(
                 f"service.json network[{index}] (tag {tag!r}): {e}"
@@ -1326,7 +1383,7 @@ class ZipContainerPacker:
         for network in self._parsed_networks():
             self.service.network.append(network)
 
-    def save(self) -> Tuple[str, celaut.Metadata, str]:
+    def save(self) -> Tuple[str, registry_pb2.Metadata, str]:
         # What gets stored is a `celaut.Service`, the schema every reader of a
         # packed service already uses. `pack.Service` exists so that bee-rpc can
         # see *into* the filesystem while it is being built -- a message field is
@@ -1338,6 +1395,14 @@ class ZipContainerPacker:
         # this re-reads the same bytes under the schema that says `bytes`.
         spec = celaut.Service()
         spec.ParseFromString(self.service.SerializeToString())
+        # The bibliography makes the service self-contained (REASON 2.9). It is a part of
+        # the bytes of the service, so the id covers it.
+        descriptor_file.keep_formal_of_repeated(spec, self.full_descriptors)
+        spec.ClearField("bibliography")
+        spec.bibliography.extend(descriptor_file.message_bibliography(
+            [spec] + ([self.root_filesystem] if self.root_filesystem is not None else []),
+            self.full_descriptors,
+        ))
         # The top of what gets written to disk, so it states the hash type outright:
         # there is nothing above it to inherit from, and this is the pointer another
         # node has to be able to read without sharing this one's configuration.
@@ -1388,7 +1453,7 @@ class ZipContainerPacker:
                 break
         if not updated:
             self.metadata.hashtag.hash.extend(
-                [celaut.Metadata.HashTag.Hash(
+                [celaut.Hash(
                     type=hash_spec.id_bytes,
                     value=configured_digest
                 )]
@@ -1400,7 +1465,7 @@ class ZipContainerPacker:
                 and not any(item.type == companion_id for item in self.metadata.hashtag.hash)
             ):
                 self.metadata.hashtag.hash.extend(
-                    [celaut.Metadata.HashTag.Hash(
+                    [celaut.Hash(
                         type=companion_id,
                         value=digests[companion_id]
                     )]
@@ -1424,7 +1489,7 @@ class ZipContainerPacker:
             
         return service_id, self.metadata, service
 
-def ok(path, aux_id) -> Tuple[str, celaut.Metadata, str]:
+def ok(path, aux_id) -> Tuple[str, registry_pb2.Metadata, str]:
     spec_file = ZipContainerPacker(path=path, aux_id=aux_id)
     
     # Check if there was an error during initialization
@@ -1611,7 +1676,7 @@ def _extract_zip(zip_path: str, dest: str) -> None:
             ) from e
 
 
-def zipfile_ok(zip: str) -> Tuple[str, celaut.Metadata, str]:
+def zipfile_ok(zip: str) -> Tuple[str, registry_pb2.Metadata, str]:
     # uuid4().hex, not str(random.random()): this names a directory under a cache
     # shared by every concurrent pack, and `random` is a Mersenne twister seeded per
     # process. Nothing parses aux_id -- it is only ever joined into paths and
@@ -1691,7 +1756,7 @@ def pack_zip(zip: str, saveit: bool = SAVE_ALL) -> Generator[buffer_pb2.Buffer, 
         else:
             service_id = result.get("service_id")
             metadata_b64 = result.get("metadata_b64")
-            metadata = celaut.Metadata.FromString(base64.b64decode(metadata_b64)) if metadata_b64 else None
+            metadata = registry_pb2.Metadata.FromString(base64.b64decode(metadata_b64)) if metadata_b64 else None
             service = result.get("service_dir")
             if service is None:
                 service_id, metadata, service = None, None, "Worker did not return service directory."

@@ -16,6 +16,7 @@ try:
     import grpc
     from bee_rpc import client as bee
     from protos import celaut_pb2
+    from protos import registry_pb2
     from protos.gateway_bee import StartService_input_indices
     from src.database.migrate import create_tables
     from src.database.sql_connection import SQLConnection
@@ -54,9 +55,14 @@ def _request(messages):
         message_iterator=messages, indices=dict(StartService_input_indices))))
 
 
+def _service_record():
+    return registry_pb2.Metadata(hashtag=registry_pb2.Metadata.HashTag(
+        hash=[celaut_pb2.Hash(type=b"t", value=b"v")]))
+
+
 def _service_hash():
-    return celaut_pb2.Metadata(hashtag=celaut_pb2.Metadata.HashTag(
-        hash=[celaut_pb2.Metadata.HashTag.Hash(type=b"t", value=b"v")]))
+    # The contract names the service by its ids (celaut.Hash) only.
+    return celaut_pb2.Hash(type=b"t", value=b"v")
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
@@ -189,9 +195,9 @@ class StartReferenceTests(unittest.TestCase):
 
     def test_the_caller_sends_the_reference_before_the_hashes(self):
         messages = list(utils.service_extended(
-            metadata=_service_hash(), send_only_hashes=True, client_id=CLIENT,
+            metadata=_service_record(), send_only_hashes=True, client_id=CLIENT,
             start_ref=REFERENCE))
 
         kinds = [type(m) for m in messages]
         self.assertLess(kinds.index(celaut_pb2.StartReference),
-                        kinds.index(celaut_pb2.Metadata.HashTag.Hash))
+                        kinds.index(celaut_pb2.Hash))

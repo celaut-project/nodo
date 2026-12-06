@@ -25,6 +25,7 @@ try:
     from bee_rpc.utils import Enviroment, modify_env, block_pointer
 
     from protos import celaut_pb2 as celaut
+    from protos import registry_pb2
     from protos import celaut_pb2_grpc
     from protos.gateway_bee import rpc_input, rpc_output
 
@@ -143,9 +144,9 @@ class StartServiceBlockSkipEndToEndTests(unittest.TestCase):
         # content that does not hash to it (docs/CANONICAL_ENCODING.md).
         self.service_hash = hash_stream(
             read_service_content(self.service_dir), get_configured_hash_spec()).hex()
-        self.metadata = celaut.Metadata(
-            hashtag=celaut.Metadata.HashTag(
-                hash=[celaut.Metadata.HashTag.Hash(
+        self.metadata = registry_pb2.Metadata(
+            hashtag=registry_pb2.Metadata.HashTag(
+                hash=[celaut.Hash(
                     type=self.hash_id, value=bytes.fromhex(self.service_hash)
                 )]
             )
@@ -155,7 +156,6 @@ class StartServiceBlockSkipEndToEndTests(unittest.TestCase):
         """What ``service_extended`` sends, with the Service from the cache of the test."""
         yield celaut.Client(client_id="test-fixture")
         yield from self.metadata.hashtag.hash
-        yield self.metadata
         yield Dir(dir=self.service_dir, _type=celaut.Service)
 
     def _start(self, *, block_skip: bool) -> tuple:

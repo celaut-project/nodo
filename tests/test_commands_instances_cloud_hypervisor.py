@@ -21,7 +21,7 @@ def _serialized_instance() -> bytes:
     instance = celaut.Instance()
     slot = celaut.Instance.Uri_Slot()
     slot.internal_port = 5000
-    slot.uri.append(celaut.Instance.Uri(ip="127.0.0.1", port=5000))
+    slot.uri.append(celaut.Uri(ip="127.0.0.1", port=5000))
     instance.uri_slot.append(slot)
     return instance.SerializeToString()
 

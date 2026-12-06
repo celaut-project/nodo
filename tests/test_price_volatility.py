@@ -22,6 +22,9 @@ from tests.config_bootstrap import load_example_config
 load_example_config()
 
 from protos import celaut_pb2 as celaut  # noqa: E402
+
+from tests import network_fixtures
+from protos import registry_pb2
 from src.database.migrate import create_tables
 from src.database.sql_connection import SQLConnection
 from src.manager.maintain import _row_launch_bound, _row_launch_bp
@@ -36,6 +39,7 @@ from src.utils.cost_functions.execution_cost import (
     launch_price_bp,
     maintenance_charge_mu,
 )
+from src.utils.cost_functions import price_bound
 from src.utils.cost_functions.price_bound import PriceBound, current_bound, funding_sum_mu
 from src.utils.cost_functions.start_funding import default_balance_mu
 from src.utils.monetary import prices
@@ -78,8 +82,8 @@ def _config(**overrides):
     return patch.object(manager, "get", side_effect=get)
 
 
-def _guest() -> celaut.Sysresources:
-    return celaut.Sysresources(mem_limit=GIB, cpu_period=100000, cpu_quota=100000, disk_space=GIB)
+def _guest() -> "registry_pb2.Sysresources":
+    return registry_pb2.Sysresources(mem_limit=GIB, cpu_period=100000, cpu_quota=100000, disk_space=GIB)
 
 
 # The old `MAX_PRICE_VOLATILITY: 2.0`: twice the launch price, for the whole life.
@@ -240,7 +244,7 @@ class TheQuoteAndTheFundingTests(unittest.TestCase):
     def test_the_quote_is_the_price_now_with_the_bound(self):
         from src.utils.cost_functions import generate_estimated_cost as module
 
-        resources = celaut.Service.Container.Resources()
+        resources = registry_pb2.Resources()
         resources.at_init.CopyFrom(_guest())
         resources.at_most.CopyFrom(_guest())
         with _config(), \
@@ -250,7 +254,7 @@ class TheQuoteAndTheFundingTests(unittest.TestCase):
                 patch.object(module, "_service_hash_or_none", return_value=None), \
                 patch.object(module, "MANAGER_ITERATION_TIME", HOUR):
             quote = module.generate_estimated_cost(
-                metadata=celaut.Metadata(), config=celaut.Configuration(),
+                metadata=registry_pb2.Metadata(), config=celaut.Configuration(),
                 resources=resources, check_availability=False,
             )
         # Both figures are the price at the estimate; the bound is in the new fields.
@@ -259,9 +263,11 @@ class TheQuoteAndTheFundingTests(unittest.TestCase):
         )
         with _config():
             self.assertEqual(from_amount(quote.init_maintenance_cost), _tick(IDLE, bound=None))
-        self.assertTrue(quote.price_bounded)
-        self.assertAlmostEqual(quote.price_volatility, 1.0)
-        self.assertEqual(quote.volatility_period_seconds, 0)
+        # The bound is the promise price-bound of the quote.
+        bound = price_bound.of_quote(quote)
+        self.assertIsNotNone(bound)
+        self.assertAlmostEqual(bound.volatility, 1.0)
+        self.assertEqual(bound.period_seconds, 0)
 
 
 class TheWiringTests(unittest.TestCase):
@@ -318,7 +324,7 @@ class TheWiringTests(unittest.TestCase):
             "network.DISABLE_EXPOSE_OUTSIDE": False,
             "network.FREE_PORTS_RANGE": [],
         }
-        resolved = celaut.Sysresources(
+        resolved = registry_pb2.Sysresources(
             mem_limit=GIB, disk_space=GIB, cpu_period=100000, cpu_quota=100000
         )
 
@@ -326,9 +332,9 @@ class TheWiringTests(unittest.TestCase):
             kwargs["register_instance"]("vm-1", "192.168.200.38", resolved)
             return ("vm-1", "192.168.200.38", resolved)
 
-        resources = celaut.Service.Container.Resources(at_init=_guest())
+        resources = registry_pb2.Resources(at_init=_guest())
         service = celaut.Service(api=celaut.Service.Api(slot=[
-            celaut.Service.Api.Slot(port=5000, transport=celaut.Service.Api.Protocol(tags=["tcp"]))
+            network_fixtures.slot(port=5000, transport="tcp")
         ]))
         add = MagicMock(return_value=True)
         with _config(**values), \
@@ -347,7 +353,7 @@ class TheWiringTests(unittest.TestCase):
                 patch.object(local_execute, "execute", side_effect=execute):
             local_execute.local_execution(
                 config=celaut.Configuration(), resources=resources,
-                father_id="dev-1", father_ip="127.0.0.1", metadata=celaut.Metadata(),
+                father_id="dev-1", father_ip="127.0.0.1", metadata=registry_pb2.Metadata(),
                 service=service, service_id="svc-hash", refund_container=[],
             )
         add.assert_called_once()

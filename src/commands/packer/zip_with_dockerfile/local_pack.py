@@ -143,6 +143,7 @@ def _pack_and_register(service_zip_dir: str) -> Optional[str]:
     """
     from bee_rpc import client as grpcbb
     from protos import celaut_pb2, pack_pb2, gateway_bee
+    from protos import registry_pb2
     from src.packers.zip_with_dockerfile import pack_zip
     from src.utils.hashing import get_configured_hash_spec, hash_stream
 
@@ -162,7 +163,7 @@ def _pack_and_register(service_zip_dir: str) -> Optional[str]:
             if type(b) is pack_pb2.PackOutputServiceId:
                 if not _id:
                     _id = b.id.hex()
-            elif type(b) == celaut_pb2.Metadata and _id:
+            elif type(b) == registry_pb2.Metadata and _id:
                 # Metadata integrity validation.
                 metadata_integrity_validation = [hash.type for hash in b.hashtag.hash]
                 if len(metadata_integrity_validation) != len(set(metadata_integrity_validation)):

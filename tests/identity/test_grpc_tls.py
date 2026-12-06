@@ -315,7 +315,7 @@ class PlaintextGatewayBindTests(unittest.TestCase):
         # so a service reaches the port exactly where it was told to look.
         with unittest.mock.patch.object(
             gateway_utils, "_uri_for_network",
-            return_value=celaut_pb2.Instance.Uri(ip="192.168.200.1", port=6000),
+            return_value=celaut_pb2.Uri(ip="192.168.200.1", port=6000),
         ) as resolved:
             self.assertEqual(gateway_utils.plaintext_gateway_host(), "192.168.200.1")
 
@@ -331,7 +331,7 @@ class PlaintextGatewayBindTests(unittest.TestCase):
             with self.subTest(reported=reported):
                 with unittest.mock.patch.object(
                     gateway_utils, "_uri_for_network",
-                    return_value=celaut_pb2.Instance.Uri(ip=reported, port=6000),
+                    return_value=celaut_pb2.Uri(ip=reported, port=6000),
                 ):
                     self.assertEqual(
                         gateway_utils.plaintext_gateway_host(), "127.0.0.1"

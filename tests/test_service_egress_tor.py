@@ -10,6 +10,7 @@ What the tests protect:
 * a launch skips this node while Tor is not ready, instead of starting a guest with
   no egress.
 """
+from tests import network_fixtures
 import http.server
 import json
 import select
@@ -25,6 +26,8 @@ try:
     from tests.config_bootstrap import load_example_config
     load_example_config()
     from protos import celaut_pb2 as celaut
+    from src.identity import signed as signed_message
+    from protos import registry_pb2
     from src.gateway.launcher import launch_service as launch_mod
     from src.manager import pow_networks
     from src.routing import policy, registry, tunneled_http
@@ -63,8 +66,16 @@ def hidden(**extra):
 
 
 def net(*tags):
-    return celaut.Service.Network(tags=list(tags))
+    return network_fixtures.network(tags=list(tags))
 
+
+
+def _opened_quote(signed):
+    """A quote is a Signed EstimatedCost: its content, read inside its Signed."""
+    assert isinstance(signed, celaut.Signed), type(signed)
+    opened = signed_message.open_signed(signed, celaut.EstimatedCost)
+    assert opened is not None, "the quote does not verify"
+    return opened.content
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class PolicyTests(unittest.TestCase):
@@ -117,7 +128,7 @@ class PolicyTests(unittest.TestCase):
         with hidden():
             self.assertIsNone(hidden_mode_rejection([net("*"), net("pow:ergo"), net("a.example.com")]))
             enforce_hidden_resolution(net("pow:ergo"))
-        self.assertEqual(needs_outside_egress([net("postgres"), net("x", "pow:ergo")]), "pow:ergo")
+        self.assertEqual(needs_outside_egress([net("postgres"), net("x"), net("pow:ergo")]), "pow:ergo")
         self.assertIsNone(needs_outside_egress([net("postgres")]))
 
     def test_the_setting_must_be_a_boolean(self):
@@ -573,7 +584,7 @@ class QuoteTests(unittest.TestCase):
         it = cost_mod.GetServiceEstimatedCostIterable.__new__(cost_mod.GetServiceEstimatedCostIterable)
         it.configuration = celaut.Configuration()
         it.service_hash = "abc123"
-        it.metadata = celaut.Metadata()
+        it.metadata = registry_pb2.Metadata()
         with ExitStack() as stack:
             def patched(target, name, **kwargs):
                 return stack.enter_context(mock.patch.object(target, name, **kwargs))
@@ -594,7 +605,7 @@ class QuoteTests(unittest.TestCase):
 
     def test_quotes_when_tor_is_ready(self):
         out = self._quote(celaut.Service(network=[net("*")]), (BRIDGE_IP, TRANS_PORT))
-        self.assertIsInstance(out[0], celaut.EstimatedCost)
+        self.assertIsInstance(_opened_quote(out[0]), celaut.EstimatedCost)
 
     def test_refuses_with_the_launchers_reason_while_tor_is_not_ready(self):
         with self.assertRaises(Exception) as ctx:
@@ -607,11 +618,11 @@ class QuoteTests(unittest.TestCase):
         with self.assertRaises(Exception):
             self._quote(service, None)
         # And offered again as soon as Tor is back.
-        self.assertIsInstance(self._quote(service, (BRIDGE_IP, TRANS_PORT))[0], celaut.EstimatedCost)
+        self.assertIsInstance(_opened_quote(self._quote(service, (BRIDGE_IP, TRANS_PORT))[0]), celaut.EstimatedCost)
 
     def test_local_members_need_no_tor(self):
         out = self._quote(celaut.Service(network=[net("postgres")]), None)
-        self.assertIsInstance(out[0], celaut.EstimatedCost)
+        self.assertIsInstance(_opened_quote(out[0]), celaut.EstimatedCost)
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
@@ -653,7 +664,7 @@ class LaunchTests(unittest.TestCase):
             balancer.return_value = iter([(peer, cost) for peer in candidates])
             error = None
             try:
-                mod.launch_service(service=service, metadata=celaut.Metadata(),
+                mod.launch_service(service=service, metadata=registry_pb2.Metadata(),
                                    configuration=celaut.Configuration(), father_id="client-1",
                                    father_ip="", service_id="svc")
             except Exception as e:

@@ -23,7 +23,7 @@ try:
     from src.payment_system.contracts.bitcoin import interface as btc
     from src.payment_system.contracts.registry import PaymentMethod
     from src.utils import ledger_descriptors
-    from src.utils.contract_xattrs import set_script, set_token_id
+    from src.utils.contract_xattrs import set_min_confirmations, set_script, set_token_id
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
 
@@ -167,7 +167,8 @@ class StoredRowTests(unittest.TestCase):
 
     def test_the_payee_parameters_do_not_change_the_hash_of_a_peer_row(self):
         # A peer that waits for another number of confirmations uses the same protocol:
-        # its row has the same contract hash, so it is found (#626, #671).
+        # the number is an xattr, not a line of the formal, so its row has the same
+        # contract hash and it is found (#626, #671).
         with _on("regtest"), _configured(**{
             "ledgers.bitcoin.NETWORK": "regtest",
             "ledgers.bitcoin.payments.MIN_CONFIRMATIONS": 6,
@@ -176,7 +177,8 @@ class StoredRowTests(unittest.TestCase):
                 ledger=ledger_descriptors.bitcoin_payment_ledger(),
                 protocol=ledger_descriptors.bitcoin_payment_protocol(),
             )
-        self.assertEqual(ledger_descriptors.declared_min_confirmations(contract.protocol), 6)
+        set_min_confirmations(contract, 6)
+        self.assertEqual(ledger_descriptors.declared_min_confirmations(contract), 6)
         set_token_id(contract, "BTC")
         set_script(contract, b"\x00\x14" + b"\x33" * 20)
         self.sql.add_contract(contract=contract, peer_id="peer-1")
@@ -186,7 +188,10 @@ class StoredRowTests(unittest.TestCase):
         }):
             declaration = ledger_descriptors.bitcoin_payment_ledger()
             ours = ledger_descriptors.bitcoin_payment_protocol()
-        self.assertEqual(ledger_descriptors.declared_min_confirmations(ours), 1)
+        mine = celaut_pb2.Contract(ledger=declaration, protocol=ours)
+        set_min_confirmations(mine, 1)
+        self.assertEqual(ledger_descriptors.declared_min_confirmations(mine), 1)
+        self.assertEqual(ours.formal, contract.protocol.formal)
         self.assertEqual(len(list(self.sql.get_peer_contract_instances(
             btc.CONTRACT_HASH, "peer-1", "BTC", ledger=declaration
         ))), 1)

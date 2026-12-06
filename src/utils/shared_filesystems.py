@@ -347,8 +347,9 @@ def declared_network(
     ``docs/NETWORKS.md``), so the entry that carries the tag is the network the
     share is scoped to, with its ``formal``.
     """
+    from src.utils.network_domain import names_of
     for network in service.network:
-        if tag in network.tags:
+        if tag in names_of(network):
             return network
     return None
 
@@ -502,7 +503,7 @@ def network_share_ref(
             f"directory '{declaration.path}' is shared in network "
             f"'{declaration.network}', but the service declares no network with that tag"
         )
-    formal = substitute(bytes(network.formal), dict(env_values or {}))
+    formal = substitute(bytes(network.domain.value), dict(env_values or {}))
     if isinstance(formal, Missing):
         problems = [f"unset: {', '.join(formal.variables)}"] if formal.variables else []
         problems.extend(formal.malformed)

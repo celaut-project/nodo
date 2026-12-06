@@ -931,8 +931,9 @@ def _resolve_service_tag(service_id: str) -> Optional[str]:
         return None
     try:
         from protos import celaut_pb2 as celaut
+        from protos import registry_pb2
 
-        metadata = celaut.Metadata()
+        metadata = registry_pb2.Metadata()
         with open(os.path.join(METADATA_REGISTRY, service_id), "rb") as f:
             metadata.ParseFromString(f.read())
         if metadata.hashtag.tag:

@@ -1,6 +1,5 @@
 """``nodo reputation`` -- what the network stakes on this node, and when it did.
 
-The counterpart to ``verify_reputation``, which asks whether a *peer's* proof is real.
 This asks the question about us: of every reputation proof out there, which ones have
 put part of themselves behind this node, how much, for or against, and how recently.
 

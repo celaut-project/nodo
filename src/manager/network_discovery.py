@@ -58,6 +58,17 @@ MAX_ADDRESSES_PER_PEER = 32
 SuggestedAddress = Tuple[str, int, Tuple[str, ...]]
 
 
+
+def _names(network):
+    """The local name of the domain of ``network``, for a log line."""
+    from src.utils.network_domain import names_of
+    return names_of(network)
+
+
+def _layer_protocols(layers):
+    from src.identity.transport_stack import layer_protocols
+    return layer_protocols(layers)
+
 def _ask_limit() -> int:
     """How many peers to ask, from config. Zero or less switches the source off."""
     try:
@@ -79,7 +90,7 @@ def ask_peer(peer_id: str, network: celaut_pb2.Service.Network) -> List[Suggeste
     one, see ``pow_networks.resolve_pow_network``), the same fact a caller would
     otherwise have to guess at for that exact address. Read from the ``Api.Slot``
     whose ``port`` matches the uri's own ``Uri_Slot.internal_port``; a slot with no
-    matching ``Api.Slot`` (or no ``protocol_stack`` at all) contributes no tags rather
+    matching ``Api.Slot`` (or no ``protocol`` at all) contributes no tags rather
     than failing the address.
     """
     try:
@@ -97,7 +108,7 @@ def ask_peer(peer_id: str, network: celaut_pb2.Service.Network) -> List[Suggeste
             client_id=get_client_id_on_other_peer(peer_id=peer_id),
         )
     except Exception as e:
-        logger(f"[NETWORK-DISCOVERY] {peer_id} did not answer for {list(network.tags)}: "
+        logger(f"[NETWORK-DISCOVERY] {peer_id} did not answer for {_names(network)}: "
                f"{type(e).__name__}: {e}")
         return []
 
@@ -108,7 +119,7 @@ def ask_peer(peer_id: str, network: celaut_pb2.Service.Network) -> List[Suggeste
     for instance in resolution.peer_instances:
         tags_by_port = {
             slot.port: tuple(
-                tag for protocol in slot.protocol_stack for tag in protocol.tags
+                tag for protocol in _layer_protocols(slot.protocol) for tag in protocol.tags
             )
             for slot in instance.api.slot
         }
@@ -118,7 +129,7 @@ def ask_peer(peer_id: str, network: celaut_pb2.Service.Network) -> List[Suggeste
                 if len(addresses) >= MAX_ADDRESSES_PER_PEER:
                     logger(
                         f"[NETWORK-DISCOVERY] {peer_id} offered more than "
-                        f"{MAX_ADDRESSES_PER_PEER} addresses for {list(network.tags)}; "
+                        f"{MAX_ADDRESSES_PER_PEER} addresses for {_names(network)}; "
                         "the rest are ignored."
                     )
                     return addresses
@@ -165,6 +176,6 @@ def ask_peers(
     if found:
         logger(
             f"[NETWORK-DISCOVERY] {len(found)} address(es) suggested for "
-            f"{list(network.tags)} by up to {budget} peer(s)."
+            f"{_names(network)} by up to {budget} peer(s)."
         )
     return found

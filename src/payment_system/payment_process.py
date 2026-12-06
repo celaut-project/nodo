@@ -1,3 +1,4 @@
+from __future__ import annotations
 from hashlib import sha3_256
 from threading import Thread
 from time import monotonic, sleep
@@ -157,7 +158,7 @@ def _ledger_tag(ledger) -> Optional[str]:
     ``ledger_descriptors.same_payment_ledger``): a payer that means another network,
     other units or another way to bind a deposit token -- or that does not say -- is not
     paying into this node's ledger, whatever its tag says. The payer's own payee
-    parameters (its ``payment.min_confirmations``) are not compared: they say how the
+    parameters (its ``min_confirmations`` xattr) are not compared: they say how the
     payer is paid, not how it pays (#626).
     """
     from src.utils.ledger_descriptors import payment_ledger, same_payment_ledger
@@ -373,12 +374,12 @@ def __peer_payment_process(peer_id: str, plans: List[SettlementPlan],
                         if callable(report_id)
                         else nullcontext()
                     )
-                    # The payee's own declaration of its payment protocol, so the contract
+                    # The payee's own payment contract, as it announced it, so the contract
                     # waits for the confirmations the payee needs, not ours (#626).
-                    payee_protocol = None if plan.is_demo else payee.declared_protocol(
+                    payee_contract = None if plan.is_demo else payee.declared_contract(
                         peer_id, ledger or plan.ledger_tag, contract_hash, connection=sc,
                     )
-                    with reporting_context, id_context, payee.paying(payee_protocol):
+                    with reporting_context, id_context, payee.paying(payee_contract):
                         contract_ledger = process_payment(
                             amount=amount,
                             deposit_token=deposit_token,
@@ -588,14 +589,14 @@ def _resume_outgoing_payment(row: dict) -> None:
 
         script = bytes.fromhex(row.get('address') or "")
         # As in a payment made now: wait for the payee's confirmations (#626).
-        payee_protocol = payee.declared_protocol(
+        payee_contract = payee.declared_contract(
             row.get('peer_id') or "", row.get('ledger') or "", row.get('contract_hash') or "",
             connection=sc,
         )
         contract_ledger = None
         while contract_ledger is None:
             try:
-                with payee.paying(payee_protocol):
+                with payee.paying(payee_contract):
                     contract_ledger = awaiter(tx_id=tx_id, script=script)
             except JavaDependencyMissing:
                 log_java_dependency_warning(_l.LOGGER, feature="Ergo payments or reputation")
@@ -939,7 +940,7 @@ _deposit_claims = set()
 _deposit_claims_lock = Lock()
 
 
-def validate_payment_process(amount: int, ledger: celaut_pb2.Contract.Ledger, contract: bytes,
+def validate_payment_process(amount: int, ledger: celaut_pb2.Descriptor, contract: bytes,
                              script: bytes, token: str, asset: str = "") -> bool:
     """Prove and credit one incoming payment.
 
@@ -962,7 +963,7 @@ def validate_payment_process(amount: int, ledger: celaut_pb2.Contract.Ledger, co
             _deposit_claims.discard(token)
 
 
-def _validate_claimed_payment(amount: int, ledger: celaut_pb2.Contract.Ledger, contract: bytes,
+def _validate_claimed_payment(amount: int, ledger: celaut_pb2.Descriptor, contract: bytes,
                               script: bytes, token: str, asset: str = "") -> bool:
     # The wire carries the whole `Contract.Ledger` a peer advertises. It is checked
     # against this node's own declaration of that ledger and reduced to its tag here,

@@ -10,6 +10,7 @@ on, as ``port=<n>`` in the entry's ``formal``.
 An entry stating none opens the historical pair; one whose port cannot be read opens
 nothing at all.
 """
+from tests import network_fixtures
 import unittest
 from unittest.mock import patch
 
@@ -19,6 +20,7 @@ try:
     load_example_config()
 
     from protos import celaut_pb2 as celaut
+    from src.utils import network_domain
     from src.identity.node_identity import component_formal
     from tests.test_pow_networks import _load_networks_module
 
@@ -30,14 +32,14 @@ except Exception as exc:  # pragma: no cover - environment-dependent
     nets = None
 
 
-def _network(*tags, formal=None, stack=()):
-    network = celaut.Service.Network(
-        tags=list(tags) or ["api.example.test"],
-        protocol_stack=[celaut.Service.Api.Protocol(tags=[t]) for t in stack],
+def _network(tag="api.example.test", formal=None, stack=()):
+    """One network for a host name. The formal of service.json is in the value of its
+    domain."""
+    return network_fixtures.network(
+        tag,
+        formal=component_formal(formal) if formal is not None else b"",
+        protocol_stack=[celaut.Descriptor(tags=[t]) for t in stack],
     )
-    if formal is not None:
-        network.formal = component_formal(formal)
-    return network
 
 
 @unittest.skipIf(IMPORT_ERROR, f"Missing runtime dependencies: {IMPORT_ERROR}")
@@ -65,7 +67,13 @@ class HostnamePortsTests(unittest.TestCase):
                 self.assertEqual(nets.hostname_ports(_network(formal={"port": value})), [], value)
 
     def test_an_unreadable_formal_grants_nothing(self):
-        network = celaut.Service.Network(tags=["api.example.test"], formal=b"\xff\xfe not lines")
+        # The packer refuses this formal, so only a pack made before it did has it: a
+        # host-name domain whose value is not text.
+        with self.assertRaisesRegex(ValueError, "not UTF-8"):
+            network_fixtures.network(tags=["api.example.test"], formal=b"\xff\xfe not lines")
+        network = celaut.Service.Network(domain=celaut.Policy(
+            descriptor=network_domain.kind_descriptor(network_domain.HOST_NAME),
+            value=b"\xff\xfe not lines"))
         with patch.object(nets, "LOGGER"):
             self.assertEqual(nets.hostname_ports(network), [])
 
@@ -84,7 +92,7 @@ class ResolveDomainUsesThePortTests(unittest.TestCase):
 
     def test_a_bare_hostname_network_opens_80_and_443_as_before(self):
         with patch.object(nets.socket, "getaddrinfo", side_effect=self._addrinfo):
-            peers = nets.resolve_network(celaut.Service.Network(tags=["www.example.test"]))
+            peers = nets.resolve_network(network_fixtures.network(tags=["www.example.test"]))
         self.assertEqual(
             sorted(u.port for u in peers[0].uri_slot[0].uri), [80, 443]
         )

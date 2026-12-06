@@ -5,6 +5,7 @@ so what it wrote is still there; and a service that keeps crashing is retried wi
 growing wait that stops growing at a cap, never with a limit on the attempts.
 """
 
+from tests import network_fixtures
 import sqlite3
 import tempfile
 import unittest
@@ -16,10 +17,11 @@ try:
     from tests.config_bootstrap import load_example_config
     load_example_config()
     from protos import celaut_pb2 as celaut
+    from protos import registry_pb2
     from src.database.migrate import create_tables
     from src.database.sql_connection import SQLConnection
     from src.manager import maintain, manager
-    from src.utils import dead_instances
+    from src.utils import dead_instances, quantities
     from src.virtualizers import interface
     from src.virtualizers.ch import execute as ch_execute
     from src.virtualizers.microvm import launch_spec
@@ -30,7 +32,7 @@ except Exception as import_exc:  # pragma: no cover - environment-dependent
 
 
 def _resolution():
-    entry = celaut.ConfigurationFile.NetworkResolution(tags=["*"])
+    entry = celaut.ConfigurationFile.NetworkResolution(network=network_fixtures.network("*"))
     return [entry]
 
 
@@ -49,7 +51,10 @@ class LaunchSpecTests(unittest.TestCase):
         self.assertEqual(spec.assigment_ports, {8080: 49001, 53: 49002})
         self.assertFalse(spec.by_local)
         self.assertTrue(spec.revivable)
-        self.assertEqual([list(entry.tags) for entry in spec.network_resolution], [["*"]])
+        self.assertEqual(
+            [network_fixtures.names(entry.network) for entry in spec.network_resolution], [["*"]])
+        self.assertEqual([entry.SerializeToString() for entry in spec.network_resolution],
+                         [entry.SerializeToString() for entry in _resolution()])
 
     def test_the_spec_is_readable_by_its_owner_only(self):
         launch_spec.write(self.dir, launch_spec.LaunchSpec())
@@ -268,7 +273,8 @@ class ReviveInstanceTests(unittest.TestCase):
     def _revive(self, execute_effect=None, suspended=True, room=True):
         calls = []
         service = celaut.Service()
-        service.container.resources.at_most.mem_limit = 999
+        quantities.set_container(service.container.resources,
+                                 at_most=registry_pb2.Sysresources(mem_limit=999))
         sys_req = {"mem_limit": 111, "disk_space": 222, "cpu_period": 100, "cpu_quota": 50, "arch": None}
 
         def record(name, result=None):
@@ -342,7 +348,8 @@ class ReviveInstanceTests(unittest.TestCase):
             return {"can_execute": True, "reason": ""}
 
         service = celaut.Service()
-        service.container.resources.at_most.disk_space = 10 ** 9
+        quantities.set_container(service.container.resources,
+                                 at_most=registry_pb2.Sysresources(disk_space=10 ** 9))
         with mock.patch.object(manager.sc, "is_local_instance_suspended", return_value=True), \
                 mock.patch.object(manager.sc, "get_service_id_by_container_id", return_value="svc"), \
                 mock.patch.object(manager.sc, "get_internal_father_id", return_value="father"), \
@@ -475,7 +482,7 @@ class ChReviveKeepsTheDiskTests(unittest.TestCase):
             ch_execute.execute(
                 assigment_ports=None, by_local=True, service_id="svc",
                 service=celaut.Service(), config=None,
-                system_resources=celaut.Service.Container.Resources(),
+                system_resources=registry_pb2.Resources(),
                 father_id="father", revive_id="vm")
         self.assertEqual((runtime_dir / "rootfs.ext4").read_bytes(), b"what the guest wrote")
 

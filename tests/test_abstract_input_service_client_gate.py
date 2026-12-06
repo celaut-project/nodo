@@ -19,6 +19,7 @@ try:
 
     from bee_rpc import client as bee
     from protos import celaut_pb2
+    from protos import registry_pb2
     from protos.gateway_bee import StartService_input_indices
     from src.gateway.client_gate import ClientRequired
     import src.gateway.iterables.abstract_input_service_iterable as aisi
@@ -66,15 +67,9 @@ class ClientOrderIndependenceTests(unittest.TestCase):
         self.addCleanup(patcher.stop)
 
     def _hash(self):
-        # Metadata, not a bare Hash: it resolves the service the same way (via the
-        # mocked find_service_hash) but also sets self.metadata directly, so
-        # generate() does not then try to read it back off disk for a service this
-        # test never actually wrote there.
-        return celaut_pb2.Metadata(
-            hashtag=celaut_pb2.Metadata.HashTag(
-                hash=[celaut_pb2.Metadata.HashTag.Hash(type=b"t", value=b"v")]
-            )
-        )
+        # A bare Hash, as the contract sends it. generate() is mocked, and a node that
+        # has no local record of the service uses the ids that came with the request.
+        return celaut_pb2.Hash(type=b"t", value=b"v")
 
     def test_a_client_sent_after_the_resolving_hash_still_succeeds(self):
         messages = [self._hash(), celaut_pb2.Client(client_id="known")]
@@ -128,7 +123,7 @@ class MissingServiceTests(unittest.TestCase):
         return str(caught.exception), wanted, iterable
 
     def test_a_hash_the_node_does_not_hold_is_refused_and_wanted(self):
-        hash_message = celaut_pb2.Metadata.HashTag.Hash(type=b"t", value=b"v")
+        hash_message = celaut_pb2.Hash(type=b"t", value=b"v")
         reason, wanted, iterable = self._run(
             [hash_message, celaut_pb2.Client(client_id="known")], ("missing-hash", False)
         )
@@ -141,21 +136,21 @@ class MissingServiceTests(unittest.TestCase):
     # sources, with no check of the caller.
 
     def test_a_caller_that_the_node_does_not_know_makes_it_ask_its_peers_only(self):
-        hash_message = celaut_pb2.Metadata.HashTag.Hash(type=b"t", value=b"v")
+        hash_message = celaut_pb2.Hash(type=b"t", value=b"v")
         for messages in ([hash_message], [hash_message, celaut_pb2.Client(client_id="not-known")]):
             reason, wanted, _ = self._run(messages, ("missing-hash", False))
             wanted.assert_called_once_with("missing-hash", from_sources=False)
             self.counted.assert_not_called()
 
     def test_a_known_caller_over_its_limit_of_wants_makes_it_ask_its_peers_only(self):
-        hash_message = celaut_pb2.Metadata.HashTag.Hash(type=b"t", value=b"v")
+        hash_message = celaut_pb2.Hash(type=b"t", value=b"v")
         reason, wanted, _ = self._run(
             [hash_message, celaut_pb2.Client(client_id="known")], ("missing-hash", False), may_want=False
         )
         wanted.assert_called_once_with("missing-hash", from_sources=False)
 
     def test_a_request_with_no_usable_hash_is_refused(self):
-        hash_message = celaut_pb2.Metadata.HashTag.Hash(type=b"other", value=b"v")
+        hash_message = celaut_pb2.Hash(type=b"other", value=b"v")
         reason, wanted, _ = self._run(
             [hash_message, celaut_pb2.Client(client_id="known")], (None, False)
         )

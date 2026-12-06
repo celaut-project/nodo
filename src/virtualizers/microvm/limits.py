@@ -10,10 +10,13 @@ creates the storage directory), no filesystem reads, nothing from the virtualize
 proper -- so the pricing layer can import this without importing a hypervisor, and
 so it stays unit-testable on a bare checkout.
 """
+from __future__ import annotations
 import math
 from typing import Dict, Optional, Tuple
 
+from src.utils import quantities
 from protos import celaut_pb2
+from protos import registry_pb2
 from src.utils.arch_guard import (
     CANONICAL_ARCHITECTURES,
     host_arch_tag,
@@ -275,7 +278,7 @@ def guest_boot_memory_bytes(usable_bytes: int, arch: Optional[str] = None) -> in
     return usable_bytes + guest_kernel_reserve_bytes(usable_bytes, arch)
 
 
-def resolve_initial_resources(resources: celaut_pb2.Sysresources) -> Tuple[int, int, int, int]:
+def resolve_initial_resources(resources: registry_pb2.Sysresources) -> Tuple[int, int, int, int]:
     """(vcpus, mem_bytes, cpu_quota, cpu_period) the instance holds for `resources`.
 
     ``mem_bytes`` is memory the *service* may use -- what the row records and what it
@@ -314,7 +317,7 @@ def resolve_initial_resources(resources: celaut_pb2.Sysresources) -> Tuple[int, 
     return vcpus, mem_b, cpu_quota, cpu_period
 
 
-def resolve_boot_mem_bytes(resources: Optional[celaut_pb2.Service.Container.Resources]) -> int:
+def resolve_boot_mem_bytes(resources: Optional[registry_pb2.Resources]) -> int:
     """RAM a guest must be *booted* with to be able to reach its declared ``at_most``.
 
     Not the same question as :func:`resolve_initial_resources`, which answers "what
@@ -352,7 +355,7 @@ def resolve_boot_mem_bytes(resources: Optional[celaut_pb2.Service.Container.Reso
 def requested_disk_space_bytes(service: celaut_pb2.Service) -> Optional[int]:
     """The disk figure a service's manifest asks for, or None if it names none."""
     try:
-        resources = service.container.resources
+        resources = quantities.local_resources(service.container.resources)
     except Exception:
         return None
 
@@ -464,10 +467,10 @@ def assert_within_disk_space_ceiling(service: celaut_pb2.Service, total_bytes: i
 
 
 def billable_resources(
-    declared: Optional[celaut_pb2.Sysresources],
+    declared: Optional[registry_pb2.Sysresources],
     built_rootfs_size_bytes: Optional[int] = None,
     read_only: bool = False,
-) -> celaut_pb2.Sysresources:
+) -> registry_pb2.Sysresources:
     """What an instance holding `declared` will actually be billed for.
 
     The same resolution the virtualizer performs when it creates the guest, applied
@@ -508,7 +511,7 @@ def billable_resources(
             MIN_ROOTFS_BYTES, declared_disk, int(built_rootfs_size_bytes or 0)
         )
 
-    return celaut_pb2.Sysresources(
+    return registry_pb2.Sysresources(
         mem_limit=mem_b,
         cpu_period=cpu_period,
         cpu_quota=cpu_quota,

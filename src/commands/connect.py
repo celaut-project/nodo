@@ -75,14 +75,18 @@ def connect(peer: str, expected_peer_id: str = ""):
         finally:
             channel.close()
 
-        if peer_info.public_key and peer_info.public_key != certificate_peer_id:
+        from src.utils.peer_gossip import signer_of
+        from src.manager.manager import stored_peer
+
+        advertised = signer_of(peer_info) if peer_info is not None else ""
+        if advertised and advertised != certificate_peer_id:
             # The address is provably held by certificate_peer_id, so an advertisement
             # for a *different* node is somebody relaying (or replaying) a signed Peer
             # that is not theirs. Registering it would file this address under the wrong
             # id, which is exactly what the certificate is here to prevent.
             print(
                 f"Refused peer {peer}: the address is held by {certificate_peer_id} but "
-                f"it advertised the identity {peer_info.public_key}."
+                f"it advertised the identity {advertised}."
             )
             return False
         
@@ -119,7 +123,8 @@ def connect(peer: str, expected_peer_id: str = ""):
                     "from that peer, which now answers at whatever other addresses it "
                     "announced (`nodo disconnect` it if there are none)."
                 )
-            if not peer_info.payment_contracts:
+            announced = stored_peer(peer_info.SerializeToString())
+            if announced is not None and not announced.payment_contracts:
                 print(
                     f"Note: peer {peer} advertises no payment contract, so it cannot "
                     "be paid yet (its ledger interface may not be initialised)."
@@ -152,15 +157,13 @@ def connect(peer: str, expected_peer_id: str = ""):
                         print(f"Could not obtain a client_id at {peer}; announcing without one.")
                     _result = BeeClient.introduce_peer(
                         channel, gateway_instance, client_id=announce_client_id or ""
-                    )  # Recursion guard shouldn't be used here, another message should be used. TODO
+                    )
                     if _result is None:
                         # No answer at all -- not the same as a well-formed refusal
-                        # ("REFUSED"), which is why this isn't just left to default
-                        # into an empty RecursionGuard: an empty token would read as
-                        # accepted below.
+                        # (an Ack with accepted false).
                         raise Exception(f"Peer {peer} sent no answer to IntroducePeer.")
 
-                    if _result.token != "REFUSED" and announce_client_id:
+                    if _result.accepted and announce_client_id:
                         # Only reachable now that IntroducePeer just registered this
                         # node as a peer there -- the earlier mint's own binding
                         # attempt (inside get_client_id_on_other_peer /
@@ -172,7 +175,7 @@ def connect(peer: str, expected_peer_id: str = ""):
                 finally:
                     channel.close()
 
-                if _result.token == "REFUSED":
+                if not _result.accepted:
                     # The peer stored nothing: it could not verify this node's identity
                     # signature. Worth saying out loud -- the announcement is what makes
                     # this node reachable, and the log line for it is on the remote side.
@@ -181,7 +184,7 @@ def connect(peer: str, expected_peer_id: str = ""):
                         "verify our identity signature."
                     )
                 else:
-                    print(f"Peer {peer} accepted this node's announcement: {_result.token}")
+                    print(f"Peer {peer} accepted this node's announcement.")
 
             except Exception as e:
                 print(f"Error sending instance to peer {peer}. {e}")

@@ -6,11 +6,15 @@ use std::fs;
 // incompatible wire formats while `protos/README.md` declared them identical. A
 // second copy of a wire contract has no way to stay honest; there is now only one.
 const PROTO_DIR: &str = "../../../contract";
+// The local record of a service in the registry (`registry.Metadata`). It is not part of the
+// contract and never goes on the wire, so it lives apart from `celaut.proto`.
+const REGISTRY_PROTO_DIR: &str = "../../../protos";
 
 fn main() {
     // Tells cargo to rerun the build script if the .proto files change.
     println!("cargo:rerun-if-changed={PROTO_DIR}/celaut.proto");
     println!("cargo:rerun-if-changed={PROTO_DIR}/buffer.proto");
+    println!("cargo:rerun-if-changed={REGISTRY_PROTO_DIR}/registry.proto");
 
     fs::create_dir_all("src/protos").expect("Failed to create protos directory");
 
@@ -26,4 +30,16 @@ fn main() {
         .protoc_arg("--experimental_allow_proto3_optional")
         .compile_protos(&[format!("{PROTO_DIR}/celaut.proto")], &[PROTO_DIR])
         .expect("Failed to compile protobuf files");
+
+    // The registry record names `celaut.Hash`: point it at the module that holds celaut.rs
+    // (`crate::app::protos`) rather than generate celaut.rs a second time.
+    prost_build::Config::new()
+        .out_dir("src/protos")
+        .protoc_arg("--experimental_allow_proto3_optional")
+        .extern_path(".celaut", "crate::app::protos")
+        .compile_protos(
+            &[format!("{REGISTRY_PROTO_DIR}/registry.proto")],
+            &[PROTO_DIR, REGISTRY_PROTO_DIR],
+        )
+        .expect("Failed to compile registry.proto");
 }

@@ -24,9 +24,11 @@ try:
     from tests.config_bootstrap import load_example_config
     load_example_config()
     import grpc
+    from src.utils import uri_facts
     from protos import celaut_pb2
     from src.gateway import onion_server, utils as gateway_utils
     from src.identity import node_identity, transport_stack
+    from src.identity import signed as signed_message
     from src.routing import onion_key, policy, registry
     from src.routing.base import RoutingUnavailable
     from src.tunneling import delegated_endpoints
@@ -224,7 +226,6 @@ class AnnouncementTests(unittest.TestCase):
         # The announcement also reads payment contracts and proofs from the database.
         for target, value in (
             (gateway_utils, "_local_payment_contracts"),
-            ("src.reputation_system.fetch.local_proofs", None),
         ):
             patcher = (
                 mock.patch.object(target, value, return_value=[])
@@ -265,17 +266,21 @@ class AnnouncementTests(unittest.TestCase):
         with override(routing__HIDDEN=False):
             peer = gateway_utils._unsigned_peer(uris, quiet=True)
         self.assertEqual(
-            [(u.ip, list(u.transport.tags)) for u in peer.uri],
+            [(u.ip, list(u.protocol[0].protocol.tags)) for u in peer.uri],
             [(LAN_IP, ["tcp"]), (self.host, ["tor-onion-v3"])],
         )
 
     def test_a_signed_hidden_announcement_has_no_ip_and_no_expiry(self):
         with override(routing__HIDDEN=True, network__ADDRESS_VALIDITY_SECONDS=3600):
-            peer = gateway_utils._build_peer(self._uris(routing__HIDDEN=True))
+            signed = gateway_utils._build_peer(self._uris(routing__HIDDEN=True))
+        # The peer is read inside its Signed.
+        opened = signed_message.open_signed(signed, celaut_pb2.Peer)
+        self.assertIsNotNone(opened)
+        peer = opened.content
         self.assertEqual([u.ip for u in peer.uri], [self.host])
-        self.assertEqual([u.expiry_unix_timestamp for u in peer.uri], [0])
-        self.assertNotIn(LAN_IP.encode(), peer.SerializeToString())
-        self.assertTrue(peer.signature)
+        self.assertEqual([uri_facts.expiry_of(u) for u in peer.uri], [0])
+        self.assertNotIn(LAN_IP.encode(), signed.SerializeToString())
+        self.assertTrue(signed.signature)
 
     def test_the_announced_address_is_one_a_peer_accepts(self):
         from src.manager import manager

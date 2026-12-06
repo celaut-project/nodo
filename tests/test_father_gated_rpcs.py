@@ -176,7 +176,8 @@ class MetricsSplitTests(unittest.TestCase):
 
     def test_get_client_metrics_answers_with_the_balance_of_the_client(self):
         with patch.object(metrics_mod.sc, "get_client_balance", return_value=(5, 0, 0)):
-            self.assertEqual(metrics_mod.get_client_metrics(FATHER).balance.n, "5")
+            # GetClientMetrics answers an Amount: the balance itself.
+            self.assertEqual(metrics_mod.get_client_metrics(FATHER).n, "5")
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
@@ -187,7 +188,7 @@ class GetClientMetricsGatewayTests(unittest.TestCase):
                           return_value=celaut_pb2.Client(client_id=sent_client_id)), \
                 patch.object(gateway_module, "require_caller", return_value=identified_as), \
                 patch.object(gateway_module, "get_client_metrics",
-                             return_value=celaut_pb2.Metrics()) as read, \
+                             return_value=celaut_pb2.InstanceState()) as read, \
                 patch.object(gateway_module.BeeClient, "respond",
                              side_effect=lambda message_iterator, indices=None: iter([message_iterator])):
             try:

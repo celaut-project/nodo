@@ -42,18 +42,15 @@ def validity_seconds() -> int:
     return max(value, 0)
 
 
-def sign(offer: celaut_pb2.EstimatedCost, now: Optional[float] = None) -> celaut_pb2.EstimatedCost:
-    """A copy of ``offer`` that this node signs to keep its price for ``validity_seconds``.
-    With no validity or no identity key, the copy promises nothing."""
-    signed = celaut_pb2.EstimatedCost()
-    signed.CopyFrom(offer)
+def sign(offer: celaut_pb2.EstimatedCost, now: Optional[float] = None) -> Optional[celaut_pb2.Signed]:
+    """``offer`` signed by this node, to keep its price for ``validity_seconds``. With no
+    validity the signed offer promises nothing. None with no identity key."""
     seconds = validity_seconds()
     until = int((time.time() if now is None else now) + seconds) if seconds > 0 else 0
-    signed_offer.seal(signed, until)
-    return signed
+    return signed_offer.seal(offer, until)
 
 
-def honored(offer: Optional[celaut_pb2.EstimatedCost], *, metadata, config, resources,
+def honored(offer: Optional[celaut_pb2.Signed], *, metadata, config, resources,
             arch: Optional[str], service, now: Optional[float] = None
             ) -> Optional[Tuple[Mapping[str, float], Optional[price_bound.PriceBound]]]:
     """``(scarcity, bound)`` that a start prices at, from ``offer``, or None.
@@ -63,12 +60,15 @@ def honored(offer: Optional[celaut_pb2.EstimatedCost], *, metadata, config, reso
     and these resources at its load. The start is then priced at the price of now. The
     reason of a refusal is logged.
     """
-    if offer is None or int(offer.valid_until) <= 0:
+    if offer is None:
         return None
     try:
         own_key = get_node_public_key_hex()
-        if not own_key or not signed_offer.verify(offer, own_key):
+        offer = signed_offer.verify(offer, own_key) if own_key else None
+        if offer is None:
             log.LOGGER("Offer of the start ignored: this node did not sign it.")
+            return None
+        if int(offer.valid_until) <= 0:
             return None
         if not signed_offer.is_current(offer, now):
             log.LOGGER("Offer of the start ignored: its time is past.")

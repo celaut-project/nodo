@@ -9,6 +9,7 @@ import io
 import grpc
 
 from protos import celaut_pb2
+from protos import registry_pb2
 
 from src.commands.inspect_service import inspect as inspect_service
 from src.utils.bee_client import BeeClient
@@ -42,7 +43,7 @@ def resolve_service_hash(service: str) -> str:
     try:
         for selected in os.listdir(METADATA_REGISTRY):
             with open(os.path.join(METADATA_REGISTRY, selected), "rb") as f:
-                metadata = celaut_pb2.Metadata()
+                metadata = registry_pb2.Metadata()
                 metadata.ParseFromString(f.read())
                 first_tag = metadata.hashtag.tag[0] if len(metadata.hashtag.tag) > 0 else ""
                 if str(first_tag) == str(service):
@@ -100,7 +101,7 @@ def generator(
         inject_instance_name(config=config, instance_name=instance_name)
         yield config
 
-        yield celaut_pb2.Metadata.HashTag.Hash(
+        yield celaut_pb2.Hash(
                 type=CONFIGURED_HASH_ID,
                 value=bytes.fromhex(_hash)
             )
@@ -285,13 +286,13 @@ def print_endpoints(response) -> None:
     """Print the HTTP endpoints (if any) a `ServiceInstance` response exposes."""
     endpoints: list[str] = []
     for slot in response.instance.api.slot:
+        from src.identity.transport_stack import layer_protocols
         protocol_tags = {
             tag.lower()
-            for protocol in slot.protocol_stack
+            for protocol in layer_protocols(slot.protocol)
             for tag in protocol.tags
         }
-        transport_tags = {tag.lower() for tag in slot.transport.tags}
-        if "http" in protocol_tags or "http" in transport_tags:
+        if "http" in protocol_tags:
             for _exp in response.instance.uri_slot:
                 if _exp.internal_port == slot.port:
                     for _uri in _exp.uri:

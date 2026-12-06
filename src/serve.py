@@ -338,6 +338,8 @@ def _start_onion_server(virtual_port: int):
             interceptors=[OnionOriginInterceptor()],
         )
         celaut_pb2_grpc.add_GatewayServicer_to_server(Gateway(), server=onion_server)
+        from src.gateway import extension_services
+        extension_services.add_to_server(onion_server)
         if not bind_onion_server(onion_server, local_port):
             raise RuntimeError(f'could not bind 127.0.0.1:{local_port}')
         onion_server.start()
@@ -463,10 +465,13 @@ def serve():
     celaut_pb2_grpc.add_GatewayServicer_to_server(
         Gateway(), server=server
     )
+    # Chat and Observe are the services of their extensions, not RPCs of the Gateway.
+    from src.gateway import extension_services
+    extension_services.add_to_server(server)
 
     SERVICE_NAMES = (
         celaut_pb2.DESCRIPTOR.services_by_name['Gateway'].full_name,
-    )
+    ) + extension_services.service_names()
 
     # The peer- and CLI-facing port is TLS (issue #257): its certificate proves this
     # node's identity key, so a caller can tell it reached us and not whoever holds the

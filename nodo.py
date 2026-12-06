@@ -1219,18 +1219,6 @@ if __name__ == '__main__':
                 ok = receipt_command(argv=sys.argv[2:])
                 _exit(0 if ok else 1)
 
-            case "verify_reputation":
-                if len(sys.argv) < 3:
-                    print("Usage: nodo verify_reputation <peer_id>", flush=True)
-                    _exit(1)
-                try:
-                    from src.commands.verify_reputation import verify_reputation
-                    ok = verify_reputation(peer_id=sys.argv[2])
-                except JavaDependencyMissing as e:
-                    print_java_dependency_error(e)
-                    _exit(1)
-                _exit(0 if ok else 1)
-
             case "pay":
                 # The amount is in the asset's own unit -- ERG for Ergo, BTC for
                 # Bitcoin, whole SigUSD for that token -- because what moves is an

@@ -15,6 +15,7 @@ from unittest.mock import patch
 IMPORT_ERROR = None
 try:
     from protos import celaut_pb2 as celaut
+    from protos import registry_pb2
     from src.virtualizers.microvm import limits
     from src.virtualizers.qemu import hotplug as qemu_hotplug
 except Exception as import_exc:  # pragma: no cover - environment-dependent
@@ -27,7 +28,7 @@ MIB = 1024 * 1024
 
 
 def _resources(at_init_mem=None, at_most_mem=None):
-    resources = celaut.Service.Container.Resources()
+    resources = registry_pb2.Resources()
     if at_init_mem is not None:
         resources.at_init.mem_limit = at_init_mem
     if at_most_mem is not None:

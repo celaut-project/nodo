@@ -21,7 +21,7 @@ IMPORT_ERROR = None
 try:
 
     from protos import celaut_pb2 as celaut
-    from src.utils import keyvalue
+    from src.utils import keyvalue, rates
     from src.utils.config import ConfigManager
     from src.utils.cost_functions import general_cost_functions as rates_module
 except Exception as import_exc:  # pragma: no cover - environment-dependent
@@ -136,6 +136,23 @@ class NodeAdvertisedRatesTests(unittest.TestCase):
         self.assertEqual(advertised["scarcity_max_multiplier"], 4)
 
 
+# The name of each advertised rate, as the price descriptor that a Peer carries
+# (contract/descriptors/prices/node/), and the seconds of the base of that descriptor:
+# the time prices are for 3600 seconds, node_advertised_rates gives them for one second.
+# scarcity_max_multiplier has no price descriptor, so a Peer does not carry it.
+_PRICE_DESCRIPTORS = {
+    "ram_mu_per_gib_second": ("memory-time", 3600),
+    "cpu_mu_per_vcpu_second": ("cpu-time", 3600),
+    "disk_mu_per_gib_second": ("disk-time", 3600),
+    "net_mu_per_gib": ("network-bytes", 1),
+    "build_mu": ("build", 1),
+    "tunnel_open_mu": ("tunnel-open", 1),
+    "modify_resources_mu": ("modify-resources", 1),
+    "statement_query_mu": ("statement-query", 1),
+    "statement_row_mu": ("statement-row", 1),
+}
+
+
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class AdvertisedRatesSurviveTheWireTests(unittest.TestCase):
     """The rates must survive the two paths a peer's advertisement goes through.
@@ -148,10 +165,13 @@ class AdvertisedRatesSurviveTheWireTests(unittest.TestCase):
     def _peer_with_rates(self) -> "celaut.Peer":
         peer = celaut.Peer()
         uri = peer.uri.add(ip="1.2.3.4", port=8090)
-        uri.transport.tags.append("tcp")
+        # The transport is the root of the tree of the address.
+        uri.protocol.add(protocol=celaut.Descriptor(tags=["tcp"]))
         with _config():
-            for rate, amount_mu in rates_module.node_advertised_rates().items():
-                keyvalue.set_value(peer.rates, rate, celaut.Amount(n=str(amount_mu)))
+            advertised = rates_module.node_advertised_rates()
+        for old_name, (name, seconds) in _PRICE_DESCRIPTORS.items():
+            peer.rates.append(rates.rate(name, str(advertised[old_name] * seconds)))
+        rates.sort_rates(peer.rates)
         return peer
 
     def test_rates_survive_the_advertisement_round_trip(self):
@@ -162,23 +182,23 @@ class AdvertisedRatesSurviveTheWireTests(unittest.TestCase):
         parsed.ParseFromString(stored)
 
         self.assertEqual(
-            {rate: amount.n for rate, amount in keyvalue.items(parsed.rates)},
+            {name: amount.n for name, amount in rates.rates_by_name(parsed.rates).items()},
             {
-                "ram_mu_per_gib_second": "277",
-                "cpu_mu_per_vcpu_second": "1111",
-                "disk_mu_per_gib_second": "27",
-                "net_mu_per_gib": "2000000",
-                "build_mu": "10000000",
-                "tunnel_open_mu": "10000",
-                "modify_resources_mu": "10000",
-                "statement_query_mu": "100",
-                "statement_row_mu": "1",
-                "scarcity_max_multiplier": "10",
+                "memory-time": str(277 * 3600),
+                "cpu-time": str(1111 * 3600),
+                "disk-time": str(27 * 3600),
+                "network-bytes": "2000000",
+                "build": "10000000",
+                "tunnel-open": "10000",
+                "modify-resources": "10000",
+                "statement-query": "100",
+                "statement-row": "1",
             },
         )
         # The addresses are untouched by carrying rates alongside them.
         self.assertEqual(parsed.uri[0].port, 8090)
-        self.assertEqual(list(parsed.uri[0].transport.tags), ["tcp"])
+        self.assertEqual([list(layer.protocol.tags) for layer in parsed.uri[0].protocol],
+                         [["tcp"]])
 
     def test_rates_reach_the_reputation_json(self):
         """submit_to_ledger republishes the stored Peer and JSON-encodes it."""
@@ -187,8 +207,8 @@ class AdvertisedRatesSurviveTheWireTests(unittest.TestCase):
 
         published = keyvalue.message_to_json(parsed)
 
-        self.assertIn("ram_mu_per_gib_second", published)
-        self.assertIn("net_mu_per_gib", published)
+        self.assertIn("memory-time", published)
+        self.assertIn("network-bytes", published)
 
 
 if __name__ == "__main__":

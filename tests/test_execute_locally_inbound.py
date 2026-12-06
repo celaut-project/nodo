@@ -22,10 +22,14 @@ try:
     from tests.config_bootstrap import load_example_config
     load_example_config()
     from protos import celaut_pb2 as celaut
+    from src.identity import signed as signed_message
+    from protos import registry_pb2
+    from src.utils import quantities
     from src.utils.singleton import Singleton
     from src.utils.tools.query_cache import QueryCache
     from src.utils.cost_functions import workload_admission as admission_mod
     from src.utils.cost_functions.architecture_resources import NOT_EXECUTING_REASON
+    from tests.reputation_system.test_offchain_reputation import _Signer
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
 
@@ -56,6 +60,14 @@ def _fresh_cache():
             Singleton._instances[QueryCache] = previous
 
 
+
+def _opened_quote(signed):
+    """A quote is a Signed EstimatedCost: its content, read inside its Signed."""
+    assert isinstance(signed, celaut.Signed), type(signed)
+    opened = signed_message.open_signed(signed, celaut.EstimatedCost)
+    assert opened is not None, "the quote does not verify"
+    return opened.content
+
 @unittest.skipIf(
     IMPORT_ERROR is not None or GATEWAY_IMPORT_ERROR is not None,
     f"Missing runtime dependencies: {IMPORT_ERROR or GATEWAY_IMPORT_ERROR}",
@@ -66,6 +78,10 @@ class QuoteWhileNotExecutingTests(unittest.TestCase):
         manager = _fresh_cache()
         manager.__enter__()
         self.addCleanup(manager.__exit__, None, None, None)
+        # The quote is signed with the identity key of the node: give the test its own,
+        # so that it does not use the key that another test left in the configuration.
+        signer = _Signer().__enter__()
+        self.addCleanup(signer.__exit__, None, None, None)
         self.executes = True
         # These tests are about the local price. With delegation on, a node that does
         # not execute asks its peers instead (#551): tests/test_delegated_quote.py.
@@ -75,7 +91,7 @@ class QuoteWhileNotExecutingTests(unittest.TestCase):
         it = cost_mod.GetServiceEstimatedCostIterable.__new__(cost_mod.GetServiceEstimatedCostIterable)
         it.configuration = celaut.Configuration()
         it.service_hash = "abc123"
-        it.metadata = celaut.Metadata()
+        it.metadata = registry_pb2.Metadata()
         it.recursion_guard_token = None
         it.recursion_guard_hops = None
         with patch.object(cost_mod, "executes_locally", side_effect=lambda: self.executes), \
@@ -96,7 +112,7 @@ class QuoteWhileNotExecutingTests(unittest.TestCase):
 
     def test_a_node_that_executes_quotes(self):
         # Guards the test itself.
-        self.assertIsInstance(self._quote()[0], celaut.EstimatedCost)
+        self.assertIsInstance(_opened_quote(self._quote()[0]), celaut.EstimatedCost)
 
     def test_a_node_that_does_not_execute_refuses_the_quote_and_says_why(self):
         self.executes = False
@@ -125,7 +141,7 @@ class QuoteWhileNotExecutingTests(unittest.TestCase):
         with self.assertRaises(Exception):
             self._quote()
         self.executes = True
-        self.assertIsInstance(self._quote()[0], celaut.EstimatedCost)
+        self.assertIsInstance(_opened_quote(self._quote()[0]), celaut.EstimatedCost)
 
 
 @unittest.skipIf(
@@ -142,8 +158,8 @@ class AvailabilityWhileNotExecutingTests(unittest.TestCase):
         self.window_open = True
 
     def _ask(self):
-        request = celaut.ResourceAvailabilityRequest()
-        request.main.resources.mem_limit = 100
+        request = celaut.Service.Container()
+        quantities.set_container(request.resources, at_most=registry_pb2.Sysresources(mem_limit=100))
         it = avail_mod.GetResourceAvailabilityIterable(iter([]), MagicMock())
         answers = []
         with patch.object(avail_mod, "executes_locally", side_effect=lambda: self.executes), \
@@ -245,7 +261,7 @@ class PreflightWhileNotExecutingTests(unittest.TestCase):
                 patch.object(launch_mod, "get_resource_availability",
                              return_value={"reason": "no room here"}):
             result = launch_mod._detect_local_preflight_failure(
-                celaut.Service(), celaut.Metadata(), celaut.Configuration()
+                celaut.Service(), registry_pb2.Metadata(), celaut.Configuration()
             )
         return result, price
 

@@ -1,7 +1,10 @@
+from __future__ import annotations
 from typing import Dict, Optional
 from protos import celaut_pb2 as celaut, celaut_pb2
+from protos import registry_pb2
 from src.utils.cost_functions.resource_availability import availability_reclaiming_disk
 from src.utils import activity_window, notice, on_close
+from src.utils import quantities, terms
 from src.utils.cost_functions import price_bound
 from src.utils.cost_functions import execution_cost, signed_offer
 from src.utils.cost_functions.execution_cost import launch_charge_mu
@@ -16,7 +19,7 @@ env_manager = ConfigManager()
 MANAGER_ITERATION_TIME = env_manager.get("MANAGER_ITERATION_TIME")
 
 
-def _service_hash_or_none(metadata: celaut.Metadata) -> Optional[str]:
+def _service_hash_or_none(metadata: registry_pb2.Metadata) -> Optional[str]:
     """The hash to look the built image up by, or None if metadata does not carry one.
 
     Only ever refines the quote (an already-built service prices its real image
@@ -32,9 +35,9 @@ def _service_hash_or_none(metadata: celaut.Metadata) -> Optional[str]:
 
 
 def generate_estimated_cost(
-        metadata: celaut.Metadata,
+        metadata: registry_pb2.Metadata,
         config: celaut.Configuration,
-        resources: celaut.Service.Container.Resources,
+        resources: registry_pb2.Resources,
         arch: Optional[str] = None,
         service: Optional[celaut.Service] = None,
         check_availability: bool = True,
@@ -72,6 +75,10 @@ def generate_estimated_cost(
     # A node that cannot carry the notice of the service refuses it, as it refuses an
     # architecture that it cannot run (#645).
     notice.enforce_supported(service)
+
+    # A Container.Resources of the contract has repeated at_init and at_most, with no
+    # presence: read it as the local range, where a set at_init or at_most is present.
+    resources = quantities.local_resources(resources)
 
     # Only the launcher checks here (the balancer's local candidate, its preflight), so a
     # refusal for disk alone may free the disk of suspended instances nobody pays for.
@@ -135,16 +142,10 @@ def generate_estimated_cost(
         # Maintenance frecuency in seconds.
         maintenance_seconds_loop=MANAGER_ITERATION_TIME,
 
-        # price_bounded, price_volatility and volatility_period_seconds.
-        **price_bound.to_fields(bound),
-
-        # What the node does at closing time, from its own configuration and never from
-        # its load (#344): the next close as an absolute time, 0 if none is scheduled.
-        closes_at=activity_window.next_close(),
-        on_close=on_close.to_enum(activity_window.effective_on_close()),
-
-        # The load of this price, for a start that keeps the offer (#657). The node signs
-        # the offer when it sends it (`signed_offer.seal`) or clears this.
-        launch_scarcity=[celaut_pb2.Uint64KeyValue(key=key, value=value)
-                         for key, value in sorted(launch_load.items())],
+        # The terms (``terms.node_terms``): the promise price-bound (#636), the promise
+        # launch-load, the load of this price for a start that keeps the offer (#657;
+        # the node signs the offer when it sends it, ``signed_offer.seal``, or takes the
+        # load out), and the conditions schedule and on-close of the activity window,
+        # from the configuration of the node and never from its load (#344).
+        **terms.node_terms(bound, launch_load),
     )

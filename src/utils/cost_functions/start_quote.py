@@ -11,9 +11,11 @@ the ticks of the instance charge: the resources that the node reserved, at the p
 the launch, held to ``(1 + v)^k`` of the bound of the launch. A quote here is never lower
 than what a tick takes, so an honest node is never accused.
 """
+from __future__ import annotations
 from typing import Mapping, Optional
 
 from protos import celaut_pb2 as celaut
+from protos import registry_pb2
 from src.utils.config import ConfigManager
 from src.utils.cost_functions.execution_cost import charge_at_launch_price
 from src.utils.cost_functions.price_bound import PriceBound
@@ -27,11 +29,11 @@ def _seconds() -> int:
     return int(env_manager.get("MANAGER_ITERATION_TIME"))
 
 
-def shape_of(resources: celaut.Sysresources) -> dict:
+def shape_of(resources: registry_pb2.Sysresources) -> dict:
     return {key: int(getattr(resources, key)) for key in SHAPE_KEYS}
 
 
-def local_terms(start: celaut.Sysresources, most: celaut.Sysresources,
+def local_terms(start: registry_pb2.Sysresources, most: registry_pb2.Sysresources,
                 launch_bp: Mapping[str, int], bound: Optional[PriceBound],
                 arch: Optional[str], on_close: str, closes_at: int) -> dict:
     """The terms of a local instance: ``start`` is what the node reserved, ``most`` the

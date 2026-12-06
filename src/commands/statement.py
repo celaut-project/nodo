@@ -191,6 +191,9 @@ def verify_chain(connection, account_id: str) -> Dict[str, Any]:
     for row in connection.execute(
             "SELECT * FROM balance_movements WHERE account_id = ? ORDER BY seq", (account_id,)):
         seq = int(row["seq"])
+        # A row written before the hash of the contract (``hash_rule`` 0) keeps its old
+        # hash: it is not checked, and the first row after it hangs from the genesis.
+        rule = int(row["hash_rule"]) if "hash_rule" in row.keys() else 1
         if previous is None:
             if seq == 1:
                 if row["prev_hash"] != ledger.genesis_hash(account_id):
@@ -205,19 +208,22 @@ def verify_chain(connection, account_id: str) -> Dict[str, Any]:
             if seq != previous["seq"] + 1:
                 return {**result, "ok": False, "seq": seq,
                         "problem": f"rows {previous['seq'] + 1} to {seq - 1} are missing"}
-            if row["prev_hash"] != previous["hash"]:
+            expected = ledger.genesis_hash(account_id) \
+                if rule and not previous["rule"] else previous["hash"]
+            if row["prev_hash"] != expected:
                 return {**result, "ok": False, "seq": seq,
                         "problem": "the row does not hang from the one before it"}
             if previous["balance"] + int(row["amount_mu"]) != int(row["balance_after_mu"]):
                 return {**result, "ok": False, "seq": seq,
                         "problem": "the balance does not add up"}
-        text = ledger.movement_hash(
+        text = rule and ledger.movement_hash(
             row["prev_hash"], seq, int(row["ts"]), row["amount_mu"], row["balance_after_mu"],
             row["kind"], row["instance_ref"], row["detail"])
-        if text != row["hash"]:
+        if rule and text != row["hash"]:
             return {**result, "ok": False, "seq": seq,
                     "problem": "the hash is not the hash of the fields of the row"}
-        previous = {"seq": seq, "hash": row["hash"], "balance": int(row["balance_after_mu"])}
+        previous = {"seq": seq, "hash": row["hash"], "balance": int(row["balance_after_mu"]),
+                    "rule": rule}
         result["checked"] += 1
     return result
 
@@ -239,17 +245,20 @@ def _receipt_view(blob, peer_id: str) -> Optional[Dict[str, Any]]:
     from protos import celaut_pb2
     from src.identity import execution_receipt
 
-    receipt = celaut_pb2.ExecutionReceipt()
+    receipt = celaut_pb2.Signed()
     try:
         receipt.ParseFromString(bytes(blob))
     except Exception:
+        receipt = None
+    view = execution_receipt.read(receipt) if receipt is not None else None
+    if view is None:
         return {"kind": "", "valid": False, "problems": ["the stored receipt cannot be read"]}
     problems = execution_receipt.problems(receipt, peer_id=peer_id)
     return {
-        "kind": receipt.kind, "plane": receipt.plane, "session": receipt.session,
-        "seq": int(receipt.seq), "ts": int(receipt.ts),
-        "mu_charged": receipt.mu_charged.n or "",
-        "in_bytes": int(receipt.in_bytes), "out_bytes": int(receipt.out_bytes),
+        "kind": view.kind, "plane": view.plane, "session": view.session,
+        "seq": view.seq, "ts": view.ts,
+        "mu_charged": str(view.mu_charged) if view.plane == execution_receipt.PLANE_TUNNEL else "",
+        "in_bytes": view.in_bytes, "out_bytes": view.out_bytes,
         "digest": execution_receipt.receipt_digest(receipt),
         "valid": not problems, "problems": problems,
     }

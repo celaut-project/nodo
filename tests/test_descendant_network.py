@@ -26,6 +26,8 @@ try:
     from src.database.migrate import create_tables
     from src.database.sql_connection import SQLConnection
     from src.identity import node_identity
+    from src.identity import signed as signed_message
+    from protos import celaut_pb2
     from src.manager import balance_statement, statement_check
     from src.utils.cost_functions.general_cost_functions import (
         RATE_STATEMENT_QUERY,
@@ -75,6 +77,13 @@ class _On:
         if self.before is not None:
             SQLConnection._connection = self.before.connection
 
+
+
+def _statement(signed):
+    """The BalanceStatement inside the Signed that a node answers."""
+    opened = signed_message.open_signed(signed, celaut_pb2.BalanceStatement)
+    assert opened is not None, "the statement does not verify"
+    return opened.content
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class _Network(unittest.TestCase):
@@ -185,11 +194,15 @@ class _Network(unittest.TestCase):
             self.sc.move_balance(token, -mu, ledger.MAINTENANCE,
                                  detail={"seconds": "60", "mem_limit": "1000"})
 
-    def read(self, ref, token="p", from_seq=1):
-        """g reads the descendant ``ref`` on A."""
+    def read_signed(self, ref, token="p", from_seq=1):
+        """g reads the descendant ``ref`` on A: the Signed BalanceStatement of A."""
         with self.on(self.a):
             return balance_statement.answer("g", token=token, instance_ref=ref,
                                             from_seq=from_seq, allow_debt=False)
+
+    def read(self, ref, token="p", from_seq=1):
+        """g reads the descendant ``ref`` on A: the BalanceStatement inside its Signed."""
+        return _statement(self.read_signed(ref, token=token, from_seq=from_seq))
 
     def charge_problems_of_b(self):
         """What A's check of its own account on B finds (``maintain`` does the same)."""
@@ -250,13 +263,21 @@ class BoundStatementTests(_Network):
     def test_the_statement_names_the_ref_that_the_caller_asked_for(self):
         ref = ledger.instance_ref("d_alias")
 
-        statement = self.read(ref)
+        signed = self.read_signed(ref)
+        statement = _statement(signed)
 
-        self.assertEqual(statement.instance_ref, ref)
-        self.assertTrue(balance_statement.verify(statement, self.a.peer_id))
-        changed = type(statement)()
-        changed.CopyFrom(statement)
-        changed.instance_ref = ledger.instance_ref("c_alias")
+        # instance_ref is a Hash of the ref.
+        self.assertEqual(statement.instance_ref, ledger.instance_ref_hash(ref))
+        self.assertTrue(balance_statement.verify(signed, self.a.peer_id))
+        # The same signature over a statement for another ref does not verify.
+        other = type(statement)()
+        other.CopyFrom(statement)
+        other.instance_ref.CopyFrom(ledger.instance_ref_hash(ledger.instance_ref("c_alias")))
+        body = celaut_pb2.Signed.Body.FromString(signed.body)
+        body.content = other.SerializeToString()
+        changed = celaut_pb2.Signed()
+        changed.CopyFrom(signed)
+        changed.body = body.SerializeToString()
         self.assertFalse(balance_statement.verify(changed, self.a.peer_id))
 
     def test_a_statement_of_another_account_is_refused_and_scored(self):
@@ -282,9 +303,9 @@ class BoundStatementTests(_Network):
 
     def test_a_read_without_ref_has_no_ref(self):
         with self.on(self.a):
-            statement = balance_statement.answer("g", token="p", from_seq=1)
+            statement = _statement(balance_statement.answer("g", token="p", from_seq=1))
 
-        self.assertEqual(statement.instance_ref, "")
+        self.assertFalse(statement.HasField("instance_ref"))
 
 
 class KeptHeadTests(_Network):
@@ -331,7 +352,7 @@ class KeptHeadTests(_Network):
             self.read(self.ref)
 
         self.assertIn(("A", "B", "statement_inconsistent"), self.faults)
-        self.assertEqual(self.kept()["head_hash"], self.first.head_hash)
+        self.assertEqual(self.kept()["head_hash"], ledger.hex_of(self.first.head_hash))
 
     def test_the_same_seqs_with_other_rows_are_scored(self):
         self.other_history(rows=5, mu=1)
@@ -345,7 +366,8 @@ class KeptHeadTests(_Network):
         from src.reputation_system import fault_proofs
         evidence = self.evidences[self.faults.index(("A", "B", "statement_inconsistent"))]
         self.assertIsNotNone(evidence)
-        self.assertEqual(len(evidence.statements), 2)
+        # The two statements are the Signed messages of the FaultEvidence.
+        self.assertEqual(len(evidence.evidence), 2)
         proven = fault_proofs.check(evidence)
         self.assertEqual(proven.accused, self.b.peer_id)
 
@@ -367,10 +389,10 @@ class KeptHeadTests(_Network):
                 rpc_tunnel._refresh_head(row, self.ref_on_b, 5, None)
 
         self.assertIn(("A", "B", "statement_inconsistent"), self.faults)
-        self.assertEqual(self.kept()["head_hash"], self.first.head_hash)
+        self.assertEqual(self.kept()["head_hash"], ledger.hex_of(self.first.head_hash))
 
     def test_an_account_with_no_rows_left_is_no_conflict(self):
-        empty = type(self.first)(head_seq=0, head_hash="")
+        empty = type(self.first)(head_seq=0)
         with self.on(self.a):
             self.assertIsNone(balance_statement.head_conflict(
                 self.b.peer_id, self.ref_on_b, empty))

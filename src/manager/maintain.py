@@ -1,3 +1,4 @@
+from __future__ import annotations
 import contextlib
 from concurrent.futures import ThreadPoolExecutor
 from fractions import Fraction
@@ -13,6 +14,7 @@ from typing import Callable, Dict, List, Optional
 import grpc
 
 from protos import celaut_pb2 as celaut, celaut_pb2
+from protos import registry_pb2
 from src.database import ledger
 from src.manager import balance_statement, closing_check, hibernation, orphan_starts, statement_check, stopping
 from src.manager.energy import energy_tick
@@ -249,7 +251,7 @@ def check_wanted_service(wanted: str, wait: bool = False):
 
 
 # The index of the Service in the answer of `GetService` (the envelope of `StartService`).
-GET_SERVICE_SERVICE_INDEX = 6
+GET_SERVICE_SERVICE_INDEX = 5
 
 # How long a peer's `GetService` may send nothing before it is given up on, in seconds
 # (0: never). A silence, not a deadline: a large service takes long to arrive from a
@@ -349,7 +351,7 @@ def fetch_service_from_peers(wanted: str) -> bool:
     sending anything, or does not finish within ``GET_SERVICE_TIMEOUT``, is penalised
     too, and the next one asked.
     """
-    _hash = celaut_pb2.Metadata.HashTag.Hash(
+    _hash = celaut_pb2.Hash(
             type=CONFIGURED_HASH_ID,
             value=bytes.fromhex(wanted)
         )
@@ -372,7 +374,6 @@ def fetch_service_from_peers(wanted: str) -> bool:
         watchdog = None
         try:
             client_id = get_client_id_on_other_peer(peer_id=peer)
-            metadata = None
             service_dir = None
             channel, watchdog = _get_service_channel(peer)
             session = None
@@ -393,9 +394,7 @@ def fetch_service_from_peers(wanted: str) -> bool:
                     if  type(b) == Dir:
                         log.LOGGER(f"    type of dir {b.type}")
 
-                    if type(b) == celaut_pb2.Metadata:
-                        metadata = b
-                    elif type(b) == Dir and b.type == celaut_pb2.Service:
+                    if type(b) == Dir and b.type == celaut_pb2.Service:
                         service_dir = b.dir
 
             if not service_dir:
@@ -441,10 +440,12 @@ def fetch_service_from_peers(wanted: str) -> bool:
             shutil.move(service_dir, f"{REGISTRY}{wanted}")
             if session is not None and session.omitted:
                 partial_service.mark_partial(wanted, REGISTRY)
-            if metadata is not None:
-                log.LOGGER("Store the metadata.")
-                with open(f"{METADATA_REGISTRY}{wanted}", "wb") as f:
-                    f.write(metadata.SerializeToString())
+            # The local record holds only the id that the node checked. The ids of
+            # other hash types that a peer sends (celaut.Hash) are not checked here.
+            log.LOGGER("Store the local record of the service.")
+            with open(f"{METADATA_REGISTRY}{wanted}", "wb") as f:
+                f.write(registry_pb2.Metadata(
+                    hashtag=registry_pb2.Metadata.HashTag(hash=[_hash])).SerializeToString())
 
             log.LOGGER(f"Wanted service {wanted} stored successfully.")
             return True
@@ -556,7 +557,7 @@ def tick_price_mu(token: str, scarcity=None) -> Optional[int]:
     try:
         sys_req = sc.get_sys_req(id=token)
         return int(compute_maintenance_cost(
-            system_resources=celaut.Sysresources(
+            system_resources=registry_pb2.Sysresources(
                 mem_limit=sys_req['mem_limit'] or 0,
                 disk_space=sys_req['disk_space'] or 0,
                 cpu_period=sys_req['cpu_period'] or 0,
@@ -792,7 +793,7 @@ def maintain_vmachines(debug_mode: bool=False):
         charged_at = time.monotonic()
         seconds = _seconds_to_charge(vmachine_id, charged_at)
         charge_mu = compute_maintenance_cost(
-            system_resources=celaut.Sysresources(
+            system_resources=registry_pb2.Sysresources(
                 mem_limit=sys_req['mem_limit'] or 0,
                 disk_space=sys_req['disk_space'] or 0,
                 cpu_period=sys_req['cpu_period'] or 0,
@@ -929,7 +930,7 @@ def _charge_hibernated(hibernated: List[dict], scarcity, debug_mode: bool = Fals
         charged_at = time.monotonic()
         seconds = _seconds_to_charge(token, charged_at)
         charge_mu = compute_maintenance_cost(
-            system_resources=celaut.Sysresources(
+            system_resources=registry_pb2.Sysresources(
                 mem_limit=0, disk_space=row['disk_space'] or 0, cpu_period=0, cpu_quota=0,
             ),
             seconds=seconds,
@@ -1169,7 +1170,8 @@ def _signed_pages(token: str):
 
 def _keep_page(token: str, statement) -> None:
     try:
-        sc.set_delegated_statement_raw(token, statement.SerializeToString())
+        from src.identity.statement_signature import page_bytes
+        sc.set_delegated_statement_raw(token, page_bytes(statement))
     except Exception as e:
         log.LOGGER(f"Cannot keep the last page of the child {token[:8]}: {e}")
 
@@ -1334,7 +1336,7 @@ def _read_child(row: dict, debug_mode: bool = False, force_statement: bool = Fal
     else:
         try:
             metrics = instance_metrics_on_peer(peer_id=peer_id, token=token)
-            balance_now, suspended = from_amount(metrics.balance), bool(metrics.suspended)
+            balance_now, suspended = from_amount(metrics.balance), bool(metrics.hibernated)
         except Exception as metrics_error:
             # Neither answer: the peer is down, or it does not know the instance. The
             # caller tells the two apart.
@@ -1357,7 +1359,7 @@ def _read_child(row: dict, debug_mode: bool = False, force_statement: bool = Fal
         # A tick that read the statement reads the flag too: a child whose statement is
         # read at every tick would never be seen suspended otherwise.
         try:
-            suspended = bool(instance_metrics_on_peer(peer_id=peer_id, token=token).suspended)
+            suspended = bool(instance_metrics_on_peer(peer_id=peer_id, token=token).hibernated)
         except Exception as e:
             if debug_mode:
                 log.LOGGER(f"Could not read whether {row.get('id')} is suspended on {peer_id}: {e}")
@@ -1381,8 +1383,8 @@ SHAPE_KEYS = ("mem_limit", "disk_space", "cpu_period", "cpu_quota")
 BASE_LAUNCH_BP = {resource: SCARCITY_SCALE for resource in RESOURCES}
 
 
-def _sysresources(shape) -> celaut.Sysresources:
-    return celaut.Sysresources(**{key: int(shape.get(key) or 0) for key in SHAPE_KEYS})
+def _sysresources(shape) -> registry_pb2.Sysresources:
+    return registry_pb2.Sysresources(**{key: int(shape.get(key) or 0) for key in SHAPE_KEYS})
 
 
 def _delegated_price(row: dict, shape, seconds: float) -> int:

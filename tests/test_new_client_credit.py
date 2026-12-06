@@ -19,6 +19,7 @@ try:
     from tests.config_bootstrap import load_example_config
     load_example_config()
     from protos import celaut_pb2 as celaut
+    from protos import registry_pb2
     from src.utils.config import ConfigManager
     from src.utils.cost_functions.execution_cost import CPU, DISK, MEM, launch_charge_mu
     from src.utils.cost_functions.price_bound import current_bound, funding_sum_mu
@@ -38,7 +39,7 @@ class NewClientCreditTests(unittest.TestCase):
         """The default balance of 0.5 GiB and one vCPU, launched on an unloaded node."""
         loop = int(ConfigManager().get("MANAGER_ITERATION_TIME"))
         init = launch_charge_mu(
-            system_resources=celaut.Sysresources(
+            system_resources=registry_pb2.Sysresources(
                 mem_limit=GIB // 2, cpu_period=100000, cpu_quota=100000, disk_space=0
             ),
             seconds=loop,

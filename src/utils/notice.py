@@ -1,15 +1,16 @@
 """The notice: a line that the node writes to a service before it stops or hibernates it (#645).
 
-A service that declares ``Service.Container.notice_declaration`` has a virtio console in
-its VM. The node writes one line to it, ``STOP <t>`` or ``HIBERNATE <t>``, and waits until
-``<t>`` or until the VM ends. The service reads the line from ``/dev/hvc0``, flushes its
-state, and exits or does nothing. A service with no declaration gets no notice, and the
-node stops it at once.
+A service that has the setting ``notice`` (the policy ``policies/container_init/notice``
+in ``Service.Container.Init.policies``) has a virtio console in its VM. The node writes
+one line to it, ``STOP <t>`` or ``HIBERNATE <t>``, and waits until ``<t>`` or until the VM
+ends. The service reads the line from ``/dev/hvc0``, flushes its state, and exits or does
+nothing. A service with no setting gets no notice, and the node stops it at once.
 
-This module holds what the packer, the node and the virtualizers share: the one
-combination that this version supports, the default declaration, the check that refuses
-the others, and the lines.
+This module holds what the packer, the node and the virtualizers share: the setting, the
+check that refuses a value that is not valid, and the lines. There is no default: the
+packer writes the setting only when the author asks for it.
 """
+from __future__ import annotations
 
 import errno
 import http.client
@@ -23,14 +24,8 @@ import time
 from typing import Any, Dict, List, Optional
 
 from protos import celaut_pb2
+from src.utils import policies
 from src.virtualizers.architecture import UnsupportedArchitectureException
-
-#: The path of the device in the container, as path segments.
-SUPPORTED_PATH = ("dev", "hvc0")
-#: The tags of the system that carries the notices.
-SUPPORTED_SYSTEM = ("virtio-console",)
-#: The tags of the format of the lines.
-SUPPORTED_FORMAT = ("nodo-notice",)
 
 #: The verbs of the lines. A service ignores a verb that it does not know.
 STOP = "STOP"
@@ -39,8 +34,11 @@ HIBERNATE = "HIBERNATE"
 #: The start of the name of the socket of the notice, in the directory of the control sockets.
 SOCKET_PREFIX = "notice-"
 
-#: The key of ``service.json`` that changes or turns off the declaration.
-JSON_KEY = "notice_declaration"
+#: The key of ``service.json`` that asks for the setting: ``true``. No key, or ``false``,
+#: writes no setting.
+JSON_KEY = "notice"
+#: The key of ``service.json`` that the setting replaced. The packer refuses it.
+REMOVED_JSON_KEY = "notice_declaration"
 
 #: A line is short. The node writes no more than this.
 MAX_LINE_BYTES = 128
@@ -78,114 +76,54 @@ class UnsupportedNoticeException(UnsupportedArchitectureException):
         Exception.__init__(self, self.message)
 
 
-def default_declaration() -> celaut_pb2.Service.Container.NoticeDeclaration:
-    """The declaration that the packer writes when ``service.json`` does not give one."""
-    declaration = celaut_pb2.Service.Container.NoticeDeclaration()
-    declaration.path.extend(SUPPORTED_PATH)
-    declaration.system.tags.extend(SUPPORTED_SYSTEM)
-    declaration.format.tags.extend(SUPPORTED_FORMAT)
-    return declaration
+def policy() -> celaut_pb2.Policy:
+    """The setting ``notice``, with its value: empty."""
+    return policies.make(policies.NOTICE, b"")
 
 
-def _tags(value: Any, name: str) -> List[str]:
-    """The tags of ``value`` (a string or a list of strings), or ``ValueError``."""
-    items = [value] if isinstance(value, str) else value
-    if (
-        not isinstance(items, list)
-        or not items
-        or not all(isinstance(item, str) and item.strip() for item in items)
-    ):
-        raise ValueError(
-            f"service.json '{JSON_KEY}.{name}' must be a non-empty string or a non-empty "
-            "list of non-empty strings."
-        )
-    return [item.strip() for item in items]
+def setting_from_json(value: Any) -> Optional[celaut_pb2.Policy]:
+    """The setting that ``service.json`` asks for, or None for no setting.
 
-
-def _path_segments(value: Any) -> List[str]:
-    """The path segments of ``value`` (a string or a list of strings), or ``ValueError``."""
-    items = [value] if isinstance(value, str) else value
-    if not isinstance(items, list) or not all(isinstance(item, str) for item in items):
-        raise ValueError(
-            f"service.json '{JSON_KEY}.path' must be a string or a list of strings."
-        )
-    segments = [
-        segment.strip() for item in items for segment in item.split("/") if segment.strip()
-    ]
-    if not segments:
-        raise ValueError(f"service.json '{JSON_KEY}.path' must name a device.")
-    return segments
-
-
-def declaration_from_json(
-    value: Any,
-) -> Optional[celaut_pb2.Service.Container.NoticeDeclaration]:
-    """The declaration that ``service.json`` asks for, or None for no declaration.
-
-    No key (``value`` is None) gives the default. ``False`` gives None: the service
-    declares no notice. An object gives its own ``path``, ``system`` and ``format``, and
-    a field that the object does not give keeps its default. The packer checks the shape
-    only. The node refuses a combination that it does not support, when it quotes or runs
-    the service.
+    No key (``value`` is None) and ``false`` give None: there is no default. ``true``
+    gives the setting. The packer refuses any other value.
     """
-    if value is None:
-        return default_declaration()
-    if value is False:
+    if value is None or value is False:
         return None
-    if not isinstance(value, dict):
-        raise ValueError(
-            f"service.json '{JSON_KEY}' must be an object, or false to turn the notice off."
-        )
-    unknown = sorted(set(value) - {"path", "system", "format"})
-    if unknown:
-        raise ValueError(
-            f"service.json '{JSON_KEY}' has keys that it does not know: {', '.join(unknown)}."
-        )
-    declaration = celaut_pb2.Service.Container.NoticeDeclaration()
-    declaration.path.extend(
-        _path_segments(value["path"]) if "path" in value else SUPPORTED_PATH
+    if value is True:
+        return policy()
+    raise ValueError(
+        f"service.json '{JSON_KEY}' must be true, to ask for the notice, or false."
     )
-    declaration.system.tags.extend(
-        _tags(value["system"], "system") if "system" in value else SUPPORTED_SYSTEM
-    )
-    declaration.format.tags.extend(
-        _tags(value["format"], "format") if "format" in value else SUPPORTED_FORMAT
-    )
-    return declaration
+
+
+def _settings(service: Optional[celaut_pb2.Service]) -> List[celaut_pb2.Policy]:
+    """The policies of ``service`` that have the formal of the setting ``notice``."""
+    if not isinstance(service, celaut_pb2.Service):
+        return []
+    return [
+        p for p in service.container.init.policies
+        if bytes(p.descriptor.formal) == policies.NOTICE_FORMAL
+    ]
 
 
 def is_declared(service: Optional[celaut_pb2.Service]) -> bool:
-    """Whether the service declares a notice. None, or anything that is not a service,
-    declares none."""
-    return isinstance(service, celaut_pb2.Service) and service.container.HasField(
-        "notice_declaration"
-    )
+    """Whether the service has the setting ``notice``. None, or anything that is not a
+    service, has none."""
+    return bool(_settings(service))
 
 
 def refusal(service: celaut_pb2.Service) -> Optional[str]:
     """Why this node cannot carry the notice of ``service``, or None if it can.
 
-    None as well for a service that declares nothing. Only one combination is supported:
-    the path ``/dev/hvc0``, the system ``virtio-console`` and the format ``nodo-notice``.
+    None as well for a service that has no setting. The value of the setting is empty;
+    the node refuses any other value, as the formal says.
     """
-    if not is_declared(service):
-        return None
-    declaration = service.container.notice_declaration
-    if tuple(declaration.path) != SUPPORTED_PATH:
-        return (
-            f"This node cannot carry a notice to the path /{'/'.join(declaration.path)}. "
-            f"It supports /{'/'.join(SUPPORTED_PATH)} only."
-        )
-    if tuple(declaration.system.tags) != SUPPORTED_SYSTEM:
-        return (
-            f"This node does not know the notice system {list(declaration.system.tags)}. "
-            f"It supports {list(SUPPORTED_SYSTEM)} only."
-        )
-    if tuple(declaration.format.tags) != SUPPORTED_FORMAT:
-        return (
-            f"This node does not know the notice format {list(declaration.format.tags)}. "
-            f"It supports {list(SUPPORTED_FORMAT)} only."
-        )
+    for setting in _settings(service):
+        if bytes(setting.value):
+            return (
+                f"The value of the setting 'notice' must be empty, not "
+                f"{bytes(setting.value)!r}."
+            )
     return None
 
 

@@ -13,6 +13,7 @@ from unittest.mock import patch
 IMPORT_ERROR = None
 try:
     from protos import celaut_pb2 as celaut
+    from protos import registry_pb2
     from src.gateway.launcher import launch_service as mod
     from src.manager.shares import ShareAuthorizationError
 except Exception as import_exc:  # pragma: no cover - environment-dependent
@@ -42,7 +43,7 @@ class SharesPreflightTests(unittest.TestCase):
             with self.assertRaises(Exception) as ctx:
                 mod.launch_service(
                     service=service,
-                    metadata=celaut.Metadata(),
+                    metadata=registry_pb2.Metadata(),
                     configuration=celaut.Configuration(),
                     father_id="vm-parent",
                     father_ip="10.0.0.1",

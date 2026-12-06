@@ -21,6 +21,9 @@ try:
     from tests.config_bootstrap import load_example_config
     load_example_config()
     from protos import celaut_pb2 as celaut
+    from src.identity import signed as signed_message
+    from protos import registry_pb2
+    from src.utils import quantities
     from src.utils.singleton import Singleton
     from src.utils.tools import query_cache as qc
     from src.utils.tools.query_cache import (
@@ -65,6 +68,14 @@ class _Clock:
     def __call__(self):
         return self.now
 
+
+
+def _opened_quote(signed):
+    """A quote is a Signed EstimatedCost: its content, read inside its Signed."""
+    assert isinstance(signed, celaut.Signed), type(signed)
+    opened = signed_message.open_signed(signed, celaut.EstimatedCost)
+    assert opened is not None, "the quote does not verify"
+    return opened.content
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class CacheTests(unittest.TestCase):
@@ -245,7 +256,7 @@ class KeyTests(unittest.TestCase):
 
     def _resources(self, mem=100):
         r = celaut.ArchitectureResources()
-        r.resources.mem_limit = mem
+        quantities.set_announcement(r, registry_pb2.Sysresources(mem_limit=mem))
         return r
 
     def test_the_same_question_has_the_same_key(self):
@@ -273,7 +284,7 @@ class KeyTests(unittest.TestCase):
 
     def test_the_order_of_metadata_hashes_does_not_vary_the_key(self):
         def metadata(order):
-            m = celaut.Metadata()
+            m = registry_pb2.Metadata()
             for t, v in order:
                 m.hashtag.hash.add(type=t, value=v)
             return m
@@ -289,7 +300,7 @@ class KeyTests(unittest.TestCase):
         )
 
     def test_the_input_is_not_modified(self):
-        m = celaut.Metadata()
+        m = registry_pb2.Metadata()
         m.hashtag.hash.add(type=b"\x02", value=b"b")
         m.hashtag.hash.add(type=b"\x01", value=b"a")
         with_sorted_hashes(m)
@@ -372,7 +383,7 @@ class EstimatedCostRpcTests(unittest.TestCase):
         it = cost_mod.GetServiceEstimatedCostIterable.__new__(cost_mod.GetServiceEstimatedCostIterable)
         it.configuration = celaut.Configuration()
         it.service_hash = "abc123"
-        it.metadata = celaut.Metadata()
+        it.metadata = registry_pb2.Metadata()
         for h in hash_order:
             it.metadata.hashtag.hash.add(type=h.encode(), value=h.encode())
         it.recursion_guard_token = token
@@ -421,13 +432,13 @@ class EstimatedCostRpcTests(unittest.TestCase):
         self.assertEqual(calls, 1)
 
     def test_room_is_checked_on_every_answer_not_remembered(self):
-        self.assertIsInstance(self._quote()[0], celaut.EstimatedCost)
+        self.assertIsInstance(_opened_quote(self._quote()[0]), celaut.EstimatedCost)
         self.room = False
         with self.assertRaises(Exception) as ctx:  # full now: no offer, whatever was remembered
             self._quote()
         self.assertIn("cannot run the service right now", str(ctx.exception))
         self.room = True
-        self.assertIsInstance(self._quote()[0], celaut.EstimatedCost)  # room again: offered
+        self.assertIsInstance(_opened_quote(self._quote()[0]), celaut.EstimatedCost)  # room again: offered
         self._quote_mock.assert_not_called()  # the price itself came from memory
 
     def test_the_price_is_computed_whatever_the_load(self):
@@ -437,7 +448,7 @@ class EstimatedCostRpcTests(unittest.TestCase):
     def test_a_quote_asked_again_by_the_thread_computing_it_is_refused(self):
         refused = []
         it = cost_mod.GetServiceEstimatedCostIterable.__new__(cost_mod.GetServiceEstimatedCostIterable)
-        it.configuration, it.service_hash, it.metadata = celaut.Configuration(), "abc123", celaut.Metadata()
+        it.configuration, it.service_hash, it.metadata = celaut.Configuration(), "abc123", registry_pb2.Metadata()
         it.recursion_guard_token = it.recursion_guard_hops = None
 
         def slow_quote(**_):
@@ -471,8 +482,8 @@ class ResourceAvailabilityRpcTests(unittest.TestCase):
         self.window_open = True
 
     def _ask(self, mem=100):
-        request = celaut.ResourceAvailabilityRequest()
-        request.main.resources.mem_limit = mem
+        request = celaut.Service.Container()
+        quantities.set_container(request.resources, at_most=registry_pb2.Sysresources(mem_limit=mem))
         it = avail_mod.GetResourceAvailabilityIterable(iter([]), MagicMock())
         answers = []
         with patch.object(avail_mod, "parse_with_client", return_value=(request, "c")), \
@@ -548,19 +559,24 @@ class AskingSideTests(unittest.TestCase):
         self.assertEqual(ask.call_count, 2)
 
     def test_a_peers_quote_is_asked_once_per_question(self):
+        from cryptography.hazmat.primitives.asymmetric import ed25519
+        from src.identity import signed
         asked = []
+        # The answer of the peer is its offer: a Signed EstimatedCost of the peer.
+        key = ed25519.Ed25519PrivateKey.generate()
+        peer_id = signed.public_bytes(key).hex()
 
         def _cost(channel, message_iterator, timeout=None):
             asked.append(1)
             quote = celaut.EstimatedCost()
             quote.cost.n = "7"
-            return quote
+            return signed.wrap_with(quote, key)
 
         def estimate():
             return balancer_mod.estimate_cost_on_peer(
-                peer_id="peer-a",
-                resources=celaut.Service.Container.Resources(),
-                metadata=celaut.Metadata(),
+                peer_id=peer_id,
+                resources=registry_pb2.Resources(),
+                metadata=registry_pb2.Metadata(),
                 configuration=celaut.Configuration(),
             )
 
@@ -594,8 +610,8 @@ class AskingSideTests(unittest.TestCase):
             for _ in range(2):
                 balancer_mod.estimate_cost_on_peer(
                     peer_id="peer-a",
-                    resources=celaut.Service.Container.Resources(),
-                    metadata=celaut.Metadata(),
+                    resources=registry_pb2.Resources(),
+                    metadata=registry_pb2.Metadata(),
                     configuration=celaut.Configuration(),
                 )
                 clock.now += qc.peer_quote_ttl() + 1
@@ -614,7 +630,18 @@ class LocalCapacityTests(unittest.TestCase):
         self._node = _node()
         self.cache = self._node.__enter__()
         self.addCleanup(self._node.__exit__, None, None, None)
+        import sqlite3
+        from src.database.migrate import create_tables
         from src.database.sql_connection import SQLConnection
+        # add_local_instance writes in a transaction, not with _execute: give the test
+        # its own database, with the tables, so that it does not use what another test left.
+        original = SQLConnection._connection
+        connection = sqlite3.connect(":memory:", check_same_thread=False)
+        connection.row_factory = sqlite3.Row
+        create_tables(connection.cursor())
+        connection.commit()
+        SQLConnection._connection = connection
+        self.addCleanup(lambda: (connection.close(), setattr(SQLConnection, "_connection", original)))
         self.db = SQLConnection.__new__(SQLConnection)
         self.db._execute = MagicMock()
         self.avail = canonical_key("GetResourceAvailability", "q")

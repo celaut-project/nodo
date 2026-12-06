@@ -227,10 +227,13 @@ class PeerIntakeTests(unittest.TestCase):
 
     @staticmethod
     def _peer(ip, *tags):
+        """A peer with one address whose transport (the root of its tree) has ``tags``."""
         peer = celaut_pb2.Peer()
         uri = peer.uri.add(ip=ip, port=443)
-        uri.transport.tags.extend(tags)
-        transport_stack.declare_transport_stack(uri, prose=False)
+        transport_stack.declare_transport_stack(uri, prose=False, tag=tags[0])
+        root = uri.protocol[0].protocol
+        del root.tags[:]
+        root.tags.extend(tags)
         return peer
 
     def test_an_onion_address_is_stored_with_its_own_transport(self):
@@ -277,9 +280,9 @@ class DescriptorTests(unittest.TestCase):
             transport_stack.transport_component("i2p")
 
     def test_declare_transport_writes_the_tag(self):
-        uri = celaut_pb2.Peer.Uri()
+        uri = celaut_pb2.Uri()
         transport_stack.declare_transport(uri, tag="tor-onion-v3")
-        self.assertEqual(list(uri.transport.tags), ["tor-onion-v3"])
+        self.assertEqual(transport_stack.transport_tags(uri), ["tor-onion-v3"])
 
 
 if __name__ == "__main__":

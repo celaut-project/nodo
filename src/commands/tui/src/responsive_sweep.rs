@@ -224,8 +224,6 @@ pub(crate) fn populated_app() -> App {
                 id: Some(ids[0].clone()),
                 tags: vec!["shared-tag".to_string()],
                 hash_types: vec!["sha3_256".to_string()],
-                format: Vec::new(),
-                reputation_proofs: 1,
             }),
         })
         .collect();

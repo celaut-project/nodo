@@ -84,7 +84,7 @@ def _contract(contract=ERGO_CONTRACT, ledger="ergo", asset="ERG", rate=1,
     """
     module = mock.Mock()
     # The formal of the payment protocol is the identity of the contract type (#671).
-    module.protocol.return_value = celaut.Contract.Protocol(
+    module.protocol.return_value = celaut.Descriptor(
         tags=[f"{ledger}-test"], formal=contract.encode("utf-8")
     )
     module.CONTRACT_HASH = sha3_256(contract.encode("utf-8")).hexdigest()
@@ -93,7 +93,7 @@ def _contract(contract=ERGO_CONTRACT, ledger="ergo", asset="ERG", rate=1,
     module.FORMAL = b""
     # What peers receive. A real module builds this from LEDGER/PROSE/FORMAL; the point
     # is that it comes from the contract rather than from the database.
-    module.ledger.return_value = celaut.Contract.Ledger(
+    module.ledger.return_value = celaut.Descriptor(
         tags=[ledger], prose=module.PROSE, formal=module.FORMAL
     )
     module.NATIVE_ASSET = asset

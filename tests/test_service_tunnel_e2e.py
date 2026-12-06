@@ -21,6 +21,7 @@ try:
     import grpc
     from bee_rpc.client import client_grpc
     from protos import celaut_pb2 as celaut
+    from tests import network_fixtures
     from protos import celaut_pb2_grpc
     from tests.config_bootstrap import load_example_config
     load_example_config()
@@ -91,10 +92,7 @@ def _instance_declaring(port: int, transport: str = "tcp") -> bytes:
     return celaut.Instance(
         api=celaut.Service.Api(
             slot=[
-                celaut.Service.Api.Slot(
-                    port=port,
-                    transport=celaut.Service.Api.Protocol(tags=[transport]),
-                )
+                network_fixtures.slot(port=port, transport=transport)
             ]
         ),
         uri_slot=[celaut.Instance.Uri_Slot(internal_port=port)],
@@ -153,16 +151,16 @@ class ServiceTunnelEndToEndTests(unittest.TestCase):
                 input=iter(messages),
                 indices_parser={0: bytes},
                 partitions_message_mode_parser=True,
-                indices_serializer={1: celaut.TokenMessage},
+                indices_serializer={1: celaut.TunnelRequest},
                 timeout=RPC_TIMEOUT_S,
             )
         )
 
     def test_payload_crosses_the_whole_path(self):
-        """The seam test: TokenMessage at index 1, payload at index 0, both ways."""
+        """The seam test: TunnelRequest at index 1, payload at index 0, both ways."""
         replies = self._open_tunnel(
             [
-                celaut.TokenMessage(token="tok", slot=str(self.service_port)),
+                celaut.TunnelRequest(token="tok", port=self.service_port),
                 b"through-the-tunnel",
             ]
         )
@@ -174,14 +172,14 @@ class ServiceTunnelEndToEndTests(unittest.TestCase):
 
     def test_unknown_token_fails_with_a_status_not_an_empty_stream(self):
         with self.assertRaises(grpc.RpcError) as caught:
-            self._open_tunnel([celaut.TokenMessage(token="ghost", slot="8080")])
+            self._open_tunnel([celaut.TunnelRequest(token="ghost", port=8080)])
 
         self.assertEqual(caught.exception.code(), grpc.StatusCode.INVALID_ARGUMENT)
         self.assertIn("No local instance", caught.exception.details())
 
     def test_undeclared_slot_fails_with_a_status(self):
         with self.assertRaises(grpc.RpcError) as caught:
-            self._open_tunnel([celaut.TokenMessage(token="tok", slot="22")])
+            self._open_tunnel([celaut.TunnelRequest(token="tok", port=22)])
 
         self.assertEqual(caught.exception.code(), grpc.StatusCode.INVALID_ARGUMENT)
         self.assertIn("not declared", caught.exception.details())

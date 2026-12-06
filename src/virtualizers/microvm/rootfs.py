@@ -9,6 +9,7 @@ and (when there are shares) the virtiofs mount plan -- and pull a share's seed
 data back out of it the same way, so this is one implementation, not a convention
 two backends each re-implement.
 """
+from __future__ import annotations
 import base64
 import posixpath
 import shutil
@@ -16,7 +17,9 @@ import tempfile
 from pathlib import Path
 from typing import Dict, List, Optional
 
+from src.utils import network_domain
 from protos import celaut_pb2 as celaut
+from protos import registry_pb2
 from src.database.sql_connection import SQLConnection
 from src.identity import transport_stack
 from src.gateway.utils import generate_node_peer_info, peer_gateway_instance
@@ -377,13 +380,14 @@ def build_network_resolution(
 
     resolutions: List[celaut.ConfigurationFile.NetworkResolution] = []
     for network in networks:
-        if len(network.tags) == 0:
+        if not network_domain.names_of(network):
             continue
 
         # `${VAR}` selection keys (#385). A network whose formal carries none is
         # untouched -- `substitute` hands back the same bytes -- so every service
         # that existed before templating resolves exactly as it did.
-        resolved_formal = substitute(network.formal, env)
+        resolved_formal = (substitute(network.domain.value, env)
+                           if network_domain.template_keys(network) else network.domain.value)
         if isinstance(resolved_formal, Missing):
             # Deferred, not failed. The instantiator did not say which instance of
             # this protocol it meant, so the node does not pick one for it: the
@@ -401,13 +405,13 @@ def build_network_resolution(
             # one outcome that looks like a bug from inside the guest: it starts
             # fine and finds `__config__` short an entry it declared.
             log.LOGGER(
-                f"[NETWORKS] deferring {list(network.tags)}: {resolved_formal}. "
+                f"[NETWORKS] deferring {network_domain.names_of(network)}: {resolved_formal}. "
                 "It is omitted from __config__; resolve it later over "
                 "Gateway.ResolveNetwork."
             )
             continue
 
-        if resolved_formal != network.formal:
+        if resolved_formal != network.domain.value:
             # Resolve against the completed ask, never the templated one: the whole
             # point is that `${MIN_DIFF}` is not a block id. A copy, because `network`
             # is a view on the service spec this node stores and holds unchanged --
@@ -416,7 +420,8 @@ def build_network_resolution(
             # under a later reader.
             filled = celaut.Service.Network()
             filled.CopyFrom(network)
-            filled.formal = resolved_formal
+            filled.domain.value = resolved_formal
+            del filled.policies[:]
             network_to_resolve = filled
         else:
             network_to_resolve = network
@@ -434,7 +439,7 @@ def build_network_resolution(
         )
         resolutions.append(
             celaut.ConfigurationFile.NetworkResolution(
-                tags=network.tags,
+                network=network_to_resolve,
                 peer_instances=instances,
             )
         )
@@ -445,7 +450,7 @@ def build_network_resolution(
 def service_uses_gateway(service: celaut.Service) -> bool:
     """True if the service declares the ``celaut-gateway`` layer (#648).
 
-    An empty ``node_protocol_stack`` declares that the service does not modify its
+    An empty ``node_protocol`` declares that the service does not modify its
     resources and does not request a dependency execution, so the node gives it no
     access to its gateway. The packer writes the layer when ``service.json`` has
     ``uses_gateway: true``. The layer lists all the RPCs.
@@ -456,17 +461,17 @@ def service_uses_gateway(service: celaut.Service) -> bool:
     service only the part of the gateway that it declares, and refuse a stack that it
     does not understand.
     """
-    return transport_stack.declares_gateway_layer(service.container.node_protocol_stack)
+    return transport_stack.declares_gateway_layer_tree(service.container.node_protocol)
 
 
 def build_configuration_file(
     config: Optional[celaut.Configuration],
-    resources: celaut.Sysresources,
+    resources: registry_pb2.Sysresources,
     network_resolution: List[celaut.ConfigurationFile.NetworkResolution],
     uses_gateway: bool = True,
 ) -> celaut.ConfigurationFile:
     cfg = celaut.ConfigurationFile()
-    # A service with an empty node_protocol_stack does not use the gateway (#648):
+    # A service with an empty node_protocol does not use the gateway (#648):
     # it is not told where the gateway is.
     if uses_gateway:
         local_peer = generate_node_peer_info(network=NETWORK_BRIDGE_NAME)

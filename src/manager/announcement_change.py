@@ -137,7 +137,7 @@ def _announce_to_known_peers() -> None:
             result = BeeClient.introduce_peer(channel, gateway_instance, client_id=client_id or "")
             if result is None:
                 log.LOGGER(f"{LOG_PREFIX} peer {peer_id} sent no answer to IntroducePeer.")
-            elif result.token == "REFUSED":
+            elif not result.accepted:
                 log.LOGGER(f"{LOG_PREFIX} peer {peer_id} refused this node's announcement.")
             else:
                 announced += 1

@@ -34,6 +34,8 @@ except Exception as exc:  # pragma: no cover - environment-dependent
     _MISSING = str(exc)
 
 from protos import celaut_pb2 as celaut
+from protos import registry_pb2
+from src.utils import quantities
 
 # bee_rpc reads protobuf descriptor attributes that have changed across protobuf
 # versions, so an installed bee_rpc is not necessarily a working one: some releases
@@ -130,16 +132,16 @@ class ResourceAvailabilityRoundTripTests(unittest.TestCase):
     def test_the_declared_resources_arrive_intact(self):
         self.ANSWERS.clear()
         self.ANSWERS.update({"can_execute": True, "reason": ""})
-        asked = celaut.ArchitectureResources(
-            resources=celaut.Sysresources(
-                mem_limit=4 * 1024 ** 3, disk_space=40 * 1024 ** 3,
-                cpu_quota=200000, cpu_period=100000, blkio_weight=500,
-            )
+        shape = registry_pb2.Sysresources(
+            mem_limit=4 * 1024 ** 3, disk_space=40 * 1024 ** 3,
+            cpu_quota=200000, cpu_period=100000,
         )
+        shape.benchmark.add(key="int_ops_per_sec", value=500000)
+        asked = celaut.ArchitectureResources()
+        quantities.set_announcement(asked, shape)
         # The question is per architecture now (#459), and the requirement rides in
         # the minimum benchmark: both have to reach the peer.
         asked.architecture.tags.extend(["linux/amd64", "x86_64"])
-        asked.resources.benchmark.add(key="int_ops_per_sec", value=500000)
         self._ask(asked)
         self.assertEqual(len(self.RECEIVED), 1)
         # Not just "an ArchitectureResources arrived" -- the same one, field for field. A partitioning

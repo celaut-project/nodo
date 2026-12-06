@@ -35,7 +35,7 @@ class FaultEvidencePrivacyTests(_Db, unittest.TestCase):
         proven = fault_proofs.check(evidence)
         self.assertIsNotNone(proven)
         self.sql.record_fault_evidence(
-            signer.peer_id, evidence.reason, proven.account_ref, proven.seq,
+            signer.peer_id, proven.reason, proven.account_ref, proven.seq,
             fault_proofs.digest(evidence), evidence.SerializeToString(), source)
         return evidence
 

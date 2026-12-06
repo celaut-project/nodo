@@ -22,8 +22,8 @@ The reputation system in the Nodo allows nodes to share their opinion about othe
 - In this way, each node assigns a different reputation to its peers, enabling a decentralized and transparent evaluation system.
 
 **A proof is the author's opinions, not a score awarded to its holder.** This is the
-part that reads backwards at first: when a peer points us to a proof
-(`ReputationProof.ledger_proofs`, from `GetReputationProofs`), it is showing us *what it thinks of others*, not a
+part that reads backwards at first: a proof (on a ledger, or the signed
+`ReputationProof` from `GetReputationProofs`) shows *what its author thinks of others*, not a
 credential we granted it or a rating we should read off it. That also means one
 identity key may hold **several** proofs at once, so nothing on our side records
 "the" proof of a peer — the pointers a peer gave live in the signed
@@ -152,7 +152,7 @@ with `Decimal` into nanoERG; all subsequent arithmetic is integer nanoERG.
 The node operator can manually provide the mnemonic for the single wallet if the node
 has been reinstalled. This same wallet is used to add reputation proofs to the network.
 
-### The wallet, the identity, and the attestation between them
+### The wallet and the identity
 
 The wallet derived from `ledgers.ergo.WALLET_MNEMONIC` on Ergo's derivation path
 (`m/44'/429'/0'/0/0`) is what this node is paid into, what publishes its reputation
@@ -165,14 +165,11 @@ It is **not** the node's `peer_id`. That is an Ed25519 key of its own, from
 clause, so it can only ever hold an Ergo proposition — reading it as the peer's id
 would fix every celaut node's identity as an Ergo key forever.
 
-What connects the two is an **owner attestation**: this wallet signs the node's
-`peer_id`, and the pair rides in the announced proof's own `xattrs`. A reader checks that
-R7 is the attested owner and that the owner signed this `peer_id`, both from the proof
-box alone. So a proof is attributed to a node without the node's name having to be an
-on-chain object, and the node can change wallets without changing its name.
+Nothing connects the two (REASON 6.8): the owner of a proof on a ledger is a key of that
+ledger, and a reader weighs the proof by what the ledger shows. The node can change wallets
+without changing its name.
 
-What this wallet signs — the attestation, and the ownership challenge for a reputation
-proof — uses the **Schnorr scheme over secp256k1 that ChainCash/Basis use off-chain**:
+What this wallet signs off-chain uses the **Schnorr scheme over secp256k1 that ChainCash/Basis use off-chain**:
 the same `proveDlog` sigma protocol
 Ergo's P2PK proofs are built on, in the encoding a reserve contract verifies explicitly.
 It is not an on-chain P2PK spending proof — sigmastate truncates the challenge to 192
@@ -195,7 +192,7 @@ because they are what the on-chain verifier does — ErgoScript's `byteArrayToBi
   neither is read as negative and the signature verifies under the unsigned convention too.
 
 The implementation is pure Python (`src/reputation_system/ergo_schnorr.py`) — no JVM and no Ergo node,
-so a node can attest from first boot. It is checked against the Scala reference
+so a node can sign from first boot. It is checked against the Scala reference
 implementation's cross-validation vectors in `tests/test_ergo_schnorr.py`.
 
 The `GetPeerInfo` response (`Peer.signature`) is a different signature in a different
@@ -329,13 +326,9 @@ The reputation system utilizes the following fields:
   Ergo chain
 - `token_id`: Maps to the reputation proof ID, corresponding to the `token_id` in Ergo
 
-A `ReputationProof` carries these as `repeated Contract ledger_proofs` — repeated because the
-peer may hold several proofs, and each entry points to one of the peer's own published
-opinion sets rather than a rating of the peer (see [Reputation system
-implementation](#reputation-system-implementation)). The `Peer` does not carry them: a node
-learns them when it pulls the proof of the peer. `nodo peers` lists every proof id the kept
-proof of a peer points to; `nodo verify_reputation <peer_id>` checks, for each of them, that
-the peer actually controls it on-chain.
+A `ReputationProof` does not point to a proof on a ledger (REASON 6.8): nothing joins the
+off-chain proof of a node to a proof on a ledger, and a reader weighs each proof on a ledger
+by what the ledger shows.
 
 The registers of an opinion box itself (the contract,
 `contract/descriptors/contracts/reputation/ergo-reputation-proof.descriptor`). The first

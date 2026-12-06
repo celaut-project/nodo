@@ -1,18 +1,21 @@
 """The signature of a balance statement (#570), with no database.
 
-``balance_statement`` signs and reads statements on the wire. The digest and the check
-are here, apart from it, so that a reader of signed evidence (``fault_proofs``, #652)
-can check a statement of any node without the state of this node.
+``balance_statement`` signs and reads statements on the wire. The hash and the check are
+here, apart from it, so that a reader of signed evidence (``fault_proofs``, #652) can
+check a statement of any node without the state of this node.
 
-The signature covers a canonical text of every field, never ``SerializeToString()``:
-protobuf serialization is not canonical (docs/EXECUTION_RECEIPTS.md). The celaut-gateway
-layer announces the same encoding (``statement.digest`` in transport_stack).
+A statement goes on the wire in a ``Signed`` (``GetBalanceStatement``): the node signs the
+exact bytes of its ``Signed.Body``, and a reader verifies those bytes as they came. The
+hash of a movement is over the canonical encoding of the ``BalanceMovement``
+(``ledger.message_hash``).
 """
-import hashlib
+from collections import OrderedDict
+from typing import Optional
 
 from protos import celaut_pb2
 from src.database import ledger
-from src.identity.node_identity import statement_payload, verify_peer_payload
+from src.identity import signed as signed_mod
+from src.identity.node_identity import normalize_public_key_hex
 
 
 def _hex(text: str) -> str:
@@ -20,35 +23,83 @@ def _hex(text: str) -> str:
 
 
 def movement_hash(movement: celaut_pb2.BalanceMovement) -> str:
-    """The hash of a movement of a statement, from its fields."""
-    return ledger.movement_hash(
-        movement.prev_hash, movement.seq, movement.ts, movement.amount.n,
-        movement.balance_after.n, movement.kind, movement.instance_ref, movement.detail,
-    )
+    """The hash of a movement of a statement (``BalanceMovement.prev_hash``)."""
+    return ledger.message_hash(movement)
 
 
-def statement_digest(statement: celaut_pb2.BalanceStatement) -> str:
-    """Blake2b-256 hex of the canonical text of every field but the signature.
-
-    The parts are in the order of the numbers of the fields in ``celaut.proto``, joined by
-    ``|``: ``ts``, ``relayed`` (1 or 0), ``account_ref``, ``hex(service_id)``,
-    ``hex(instance_ref)``, ``from_seq``, ``to_seq``, the hash of each movement joined by
-    ``/``, ``hex(balance.n)``, ``head_seq``, ``head_hash``, ``oldest_seq`` and
-    ``retention_days``. A part with no value is empty.
-    """
-    text = "|".join((
-        str(statement.ts), "1" if statement.relayed else "0", statement.account_ref,
-        _hex(statement.service_id), _hex(statement.instance_ref),
-        str(statement.from_seq), str(statement.to_seq),
-        "/".join(movement_hash(m) for m in statement.movements),
-        _hex(statement.balance.n), str(statement.head_seq), statement.head_hash,
-        str(statement.oldest_seq), str(statement.retention_days),
-    ))
-    return hashlib.blake2b(text.encode("utf-8"), digest_size=32).hexdigest()
+def open_statement(signed: celaut_pb2.Signed,
+                   peer_id: str) -> Optional[celaut_pb2.BalanceStatement]:
+    """The ``BalanceStatement`` in ``signed``, if ``peer_id`` signed it. Else None."""
+    if not isinstance(signed, celaut_pb2.Signed):
+        return None
+    opened = signed_mod.open_signed(signed, celaut_pb2.BalanceStatement)
+    if opened is None or opened.signer_hex != normalize_public_key_hex(peer_id or ""):
+        return None
+    return opened.content
 
 
-def verify(statement: celaut_pb2.BalanceStatement, peer_id: str) -> bool:
-    """Whether ``peer_id`` signed exactly this statement."""
-    return verify_peer_payload(
-        peer_id, statement_payload(peer_id, statement_digest(statement)), statement.signature,
-    )
+def verify(signed: celaut_pb2.Signed, peer_id: str) -> bool:
+    """Whether ``peer_id`` signed exactly this statement (a ``Signed`` BalanceStatement)."""
+    return open_statement(signed, peer_id) is not None
+
+
+# The ``Signed`` of each statement that this node read, by the bytes of its content. A
+# statement is the evidence of a fault only in the ``Signed`` that the peer gave
+# (``FaultEvidence.evidence``), so a reader of a page finds it again here.
+_SIGNED_PAGES: "OrderedDict[bytes, bytes]" = OrderedDict()
+_MAX_SIGNED_PAGES = 512
+
+
+def remember(signed: celaut_pb2.Signed, statement: celaut_pb2.BalanceStatement) -> None:
+    """Keep ``signed`` as the ``Signed`` of ``statement``."""
+    key = statement.SerializeToString(deterministic=True)
+    _SIGNED_PAGES[key] = signed.SerializeToString()
+    _SIGNED_PAGES.move_to_end(key)
+    while len(_SIGNED_PAGES) > _MAX_SIGNED_PAGES:
+        _SIGNED_PAGES.popitem(last=False)
+
+
+def signed_of(statement) -> Optional[celaut_pb2.Signed]:
+    """The ``Signed`` that holds ``statement``: ``statement`` itself when it is a
+    ``Signed``, the one that this node read (:func:`remember`), or None."""
+    if statement is None:
+        return None
+    if isinstance(statement, celaut_pb2.Signed):
+        return statement
+    data = _SIGNED_PAGES.get(statement.SerializeToString(deterministic=True))
+    return None if data is None else celaut_pb2.Signed.FromString(data)
+
+
+def content_of(statement) -> Optional[celaut_pb2.BalanceStatement]:
+    """The ``BalanceStatement`` of a ``Signed`` (with no check of the signature), or
+    ``statement`` itself when it is one."""
+    if statement is None or isinstance(statement, celaut_pb2.BalanceStatement):
+        return statement
+    return signed_mod.content(statement, celaut_pb2.BalanceStatement)
+
+
+def page_bytes(statement) -> bytes:
+    """The bytes to keep of a page: its ``Signed`` when this node has it, else the
+    statement."""
+    signed = signed_of(statement)
+    return (signed if signed is not None else statement).SerializeToString()
+
+
+def parse_page(data: Optional[bytes]):
+    """A kept page (:func:`page_bytes`) as a ``BalanceStatement``, its ``Signed``
+    remembered. None when it does not parse."""
+    if not data:
+        return None
+    try:
+        signed = celaut_pb2.Signed.FromString(bytes(data))
+        statement = signed_mod.content(signed, celaut_pb2.BalanceStatement) \
+            if signed.body else None
+    except Exception:
+        signed, statement = None, None
+    if statement is not None:
+        remember(signed, statement)
+        return statement
+    try:
+        return celaut_pb2.BalanceStatement.FromString(bytes(data))
+    except Exception:
+        return None

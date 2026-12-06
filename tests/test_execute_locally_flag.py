@@ -12,6 +12,7 @@ from unittest import mock
 IMPORT_ERROR = None
 try:
     from protos import celaut_pb2
+    from protos import registry_pb2
     from src.balancers.execution_balancer import execution_balancer as balancer_module
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
@@ -46,8 +47,8 @@ class ExecuteLocallyFlagTests(unittest.TestCase):
                                   return_value=celaut_pb2.EstimatedCost()):
             candidates = [peer for peer, _ in balancer_module.execution_balancer(
                 service_id="s1",
-                resources=celaut_pb2.Service.Container.Resources(),
-                metadata=celaut_pb2.Metadata(),
+                resources=registry_pb2.Resources(),
+                metadata=registry_pb2.Metadata(),
                 configuration=celaut_pb2.Configuration(),
             )]
         return candidates, local_cost
@@ -92,8 +93,8 @@ class ExecuteLocallyFlagTests(unittest.TestCase):
                                   side_effect=lambda estimated_costs, **_: iter(estimated_costs.items())):
             candidates = [peer for peer, _ in balancer_module.execution_balancer(
                 service_id="s1",
-                resources=celaut_pb2.Service.Container.Resources(),
-                metadata=celaut_pb2.Metadata(),
+                resources=registry_pb2.Resources(),
+                metadata=registry_pb2.Metadata(),
                 configuration=celaut_pb2.Configuration(),
             )]
 

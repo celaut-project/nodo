@@ -66,8 +66,9 @@ def closing_lines(on_close: Optional[str], closes_at: Optional[int],
 
 def quote_closing_lines(estimated_cost, now: Optional[float] = None) -> List[str]:
     """The closing lines of a quote (`EstimatedCost.on_close`, `closes_at`)."""
-    return closing_lines(on_close_names.to_name(estimated_cost.on_close),
-                         int(estimated_cost.closes_at or 0), now)
+    from src.utils import terms
+    on_close, closes_at = terms.closing_of(estimated_cost, now)
+    return closing_lines(on_close, closes_at, now)
 
 
 def instance_closing_text(on_close: Optional[str], closes_at: Optional[int],

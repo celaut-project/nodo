@@ -15,12 +15,13 @@ try:
     from src.payment_system.contracts.bitcoin import interface as btc
     from src.payment_system.contracts.bitcoin.backend import BackendUnavailable
     from src.utils.bitcoin_units import script_pubkey_from_address
+    from src.utils.ledger_descriptors import bitcoin_payment_ledger
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
     btc = None  # type: ignore[assignment]
 
 ADDRESS = "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4"
-LEDGER = None if IMPORT_ERROR else celaut_pb2.Contract.Ledger(tags=[btc.ledger_tag()])
+LEDGER = None if IMPORT_ERROR else bitcoin_payment_ledger()
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")

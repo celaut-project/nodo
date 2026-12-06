@@ -25,7 +25,7 @@ error.unknown_formal=the status of the refusal has the trailer grpc-status-detai
 event_chain=the head after one more event is the digest, with the algorithm of the type of EventChain.head, of the UTF-8 of prev|seq|direction|length|payload; prev is the lowercase hex of the head before it, and for the first event as many zeros as the digest has hex digits; seq counts the events of the chain from 1; direction is in or out; length is the decimal number of bytes of the payload; payload is the lowercase hex of the digest of the payload with the same algorithm
 movement.hash=the digest, with the algorithm that BalanceMovement.prev_hash.type names, of the UTF-8 of celaut-balance-movement: followed by the canonical_encoding of the BalanceMovement with its prev_hash
 name=celaut-gateway
-reputation_proof.pow=the digest of BLAKE2b with 32 bytes of the Signed.body that holds the ReputationProof; the work is the number of leading zero bits of the digest
+reputation_proof.pow=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:86e635f53efc9d4ab465b27d24d47632fb24a22b7cc14c45391c20fa29ce470f
 rpc.AssociateClient=in:1=celaut.Signed,2=celaut.Client;out:1=celaut.Ack;auth:client
 rpc.GenerateClient=in:1=celaut.Client,2=celaut.Signed;out:1=celaut.Client,2=celaut.PoWRequired;auth:none
 rpc.GenerateDepositToken=in:1=celaut.Client;out:1=celaut.TokenMessage;auth:client
@@ -35,8 +35,8 @@ rpc.GetMetrics=in:1=celaut.TokenMessage;out:1=celaut.InstanceState;auth:token
 rpc.GetPeerInfo=in:1=celaut.Client;out:1=celaut.Signed;auth:client
 rpc.GetReputationProofs=in:1=celaut.Client;out:1=celaut.Signed;auth:client
 rpc.GetResourceAvailability=in:1=celaut.Service.Container,2=celaut.Client;out:1=celaut.ResourceAvailability;auth:client
-rpc.GetService=in:1=celaut.Hash,2=celaut.Client;out:4=celaut.Hash,6=celaut.Service;auth:client
-rpc.GetServiceEstimatedCost=in:1=celaut.Client,2=celaut.RecursionGuard,3=celaut.Configuration,4=celaut.Hash,6=celaut.Service,7=celaut.StartReference;out:1=celaut.Signed;auth:client
+rpc.GetService=in:1=celaut.Hash,2=celaut.Client;out:4=celaut.Hash,5=celaut.Service;auth:client
+rpc.GetServiceEstimatedCost=in:1=celaut.Client,2=celaut.RecursionGuard,3=celaut.Configuration,4=celaut.Hash,5=celaut.Service,6=celaut.StartReference;out:1=celaut.Signed;auth:client
 rpc.IntroducePeer=in:1=celaut.Signed,2=celaut.Client;out:1=celaut.Ack;auth:client
 rpc.ListPeers=in:1=celaut.Client;out:1=celaut.Signed;auth:client
 rpc.LocateShare=in:1=celaut.ShareLocationRequest,2=celaut.Client;out:1=celaut.ShareLocation;auth:client
@@ -46,6 +46,6 @@ rpc.Payable=in:1=celaut.Payment,2=celaut.Client;out:1=buffer.Empty;auth:client
 rpc.PushReputationProof=in:1=celaut.Signed,2=celaut.Client;out:1=celaut.Ack;auth:client
 rpc.ResolveNetwork=in:1=celaut.Service.Network,2=celaut.Client;out:1=celaut.ConfigurationFile.NetworkResolution;auth:client
 rpc.ServiceTunnel=in:0=bytes,1=celaut.TunnelRequest,3=celaut.Uri;out:0=bytes,2=celaut.Signed;auth:token
-rpc.StartService=in:1=celaut.Client,2=celaut.RecursionGuard,3=celaut.Configuration,4=celaut.Hash,6=celaut.Service,7=celaut.StartReference;out:1=celaut.ServiceInstance;auth:client
+rpc.StartService=in:1=celaut.Client,2=celaut.RecursionGuard,3=celaut.Configuration,4=celaut.Hash,5=celaut.Service,6=celaut.StartReference;out:1=celaut.ServiceInstance;auth:client
 rpc.StopService=in:1=celaut.TokenMessage,2=celaut.Client;out:1=celaut.Refund;auth:token+client
 service_id.hash_types=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8,46b9dd2b0ba88d13233b3feb743eeb243fcd52ea62b81b82b50c27646ed5762f,a7ffc6f8bf1ed76651c14756a061d662f580ff4de43b49fa82d80a4b80f8434a,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
