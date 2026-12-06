@@ -295,7 +295,7 @@ fn walk(dir: &Path, base: &Path, out: &mut Vec<PathBuf>, depth: usize) {
     }
 }
 
-fn folder_class(dir: &Path) -> Option<String> {
+pub fn folder_class(dir: &Path) -> Option<String> {
     let text = std::fs::read_to_string(dir.join(FOLDER_RULES)).ok()?;
     text.lines().find_map(|line| {
         let rest = line.strip_prefix("Class: `")?;

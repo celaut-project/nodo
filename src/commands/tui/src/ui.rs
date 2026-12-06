@@ -5502,7 +5502,7 @@ pub(crate) fn page_controls(page: Page) -> &'static str {
         Page::Logs => "/ filter  \u{2022}  x clear filter  \u{2022}  q quit",
         // The most used keys first: a narrow terminal drops hints from the end.
         Page::Offer => {
-            "\u{2191}/\u{2193} move  \u{2022}  \u{23ce} open  \u{2022}  Tab pane  \u{2022}  1-3 tab  \u{2022}  c copy id  \u{2022}  b bibliography  \u{2022}  o only unused  \u{2022}  r refresh  \u{2022}  q quit"
+            "\u{2191}/\u{2193} move  \u{2022}  \u{23ce} open  \u{2022}  Tab pane  \u{2022}  1-3 tab  \u{2022}  c copy id  \u{2022}  b bibliography  \u{2022}  o only unused  \u{2022}  d/m descriptors or messages  \u{2022}  u used by  \u{2022}  i full id  \u{2022}  l/L link  \u{2022}  \u{232b} back  \u{2022}  r refresh  \u{2022}  q quit"
         }
         Page::Docs => {
             "\u{2191}/\u{2193} PgUp/PgDn Home/End  \u{2022}  \u{2190}/\u{2192} index/page  \u{2022}  \u{23ce} open/follow  \u{2022}  l/L link  \u{2022}  / search  \u{2022}  n/N match  \u{2022}  \u{232b} back  \u{2022}  r reload"

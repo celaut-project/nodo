@@ -777,6 +777,9 @@ pub async fn handle_key_events(key: KeyEvent, app: &mut App) -> AppResult<()> {
         (KeyModifiers::NONE, KeyCode::Char('o')) if app.page() == Page::Offer => {
             app.offer_toggle_unused()
         }
+        (_, KeyCode::Char(key @ ('u' | 'i' | 'l' | 'L' | 'd' | 'm'))) if app.page() == Page::Offer => {
+            app.offer_contract_key(key)
+        }
         _ => {}
     }
     // Whichever key opened the DOCS or the OFFER page, it is read before it is drawn.

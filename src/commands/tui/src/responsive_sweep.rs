@@ -611,6 +611,32 @@ fn the_accepted_tab_draws_at_every_size() {
     assert!(failures.is_empty(), "{} failures:\n{}", failures.len(), failures.join("\n\n"));
 }
 
+/// The CONTRACT tab of OFFER, in its two views, with a file and a field open, at every
+/// size. The views of the tab are driven by keys, as an operator drives them.
+#[test]
+fn the_contract_tab_draws_at_every_size() {
+    for messages in [false, true] {
+        let build = move || {
+            let mut app = on_page(Page::Offer);
+            app.offer.tab = crate::offer::Tab::Contract;
+            if messages {
+                app.offer_contract_key('m');
+            }
+            for _ in 0..4 {
+                app.offer_move(1);
+            }
+            app.offer_enter();
+            app
+        };
+        let name = if messages { "OFFER messages" } else { "OFFER descriptors" };
+        let failures = sweep(name, &build, &|app, buffer| {
+            chrome_is_intact(app, buffer)?;
+            hit_areas_are_on_the_page(app, buffer)
+        });
+        assert!(failures.is_empty(), "{} failures:\n{}", failures.len(), failures.join("\n\n"));
+    }
+}
+
 /// Every table page keeps its selection on screen at every usable size, with a row
 /// selected far down the list -- the case a short terminal hides.
 #[test]

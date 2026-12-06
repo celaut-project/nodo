@@ -31,7 +31,9 @@ use tokio::task::JoinHandle;
 use unicode_width::UnicodeWidthStr;
 
 mod accepted;
+mod contract;
 use accepted::Section;
+use contract::Sub;
 
 /// The fields of `Peer` that the node announces, each with the folders of
 /// `contract/descriptors/` that hold its descriptors (`contract/descriptors/REASON.md`,
@@ -151,6 +153,8 @@ pub struct OfferState {
     /// Scroll to the bibliography when the next frame is drawn.
     pub jump_to_bibliography: bool,
     pub detail_scroll: usize,
+    /// The CONTRACT tab: its views, its history and its links.
+    pub contract: contract::ContractState,
     /// Where the tabs, the tree rows and the detail text were drawn last frame.
     pub tab_areas: Vec<(Tab, Rect)>,
     pub tree_area: Rect,
@@ -411,6 +415,9 @@ impl App {
     }
 
     pub fn offer_move(&mut self, delta: isize) {
+        if self.offer.tab == Tab::Contract {
+            return self.offer.contract_move(delta);
+        }
         if !self.offer_ready() {
             return;
         }
@@ -421,6 +428,9 @@ impl App {
     }
 
     pub fn offer_page(&mut self, direction: isize) {
+        if self.offer.tab == Tab::Contract {
+            return self.offer.contract_page(direction);
+        }
         if !self.offer_ready() {
             return;
         }
@@ -435,6 +445,9 @@ impl App {
     }
 
     pub fn offer_jump(&mut self, to_end: bool) {
+        if self.offer.tab == Tab::Contract {
+            return self.offer.contract_jump(to_end);
+        }
         if !self.offer_ready() {
             return;
         }
@@ -448,6 +461,9 @@ impl App {
 
     /// →: open a folder; on a row that has nothing to open, read its detail.
     pub fn offer_right(&mut self) {
+        if self.offer.tab == Tab::Contract {
+            return self.offer.contract_right();
+        }
         if !self.offer_ready() {
             return;
         }
@@ -459,6 +475,9 @@ impl App {
 
     /// ←: back from the detail, or close a folder, or go up to the folder of the row.
     pub fn offer_left(&mut self) {
+        if self.offer.tab == Tab::Contract {
+            return self.offer.contract_left();
+        }
         if !self.offer_ready() {
             return;
         }
@@ -471,6 +490,9 @@ impl App {
 
     /// Enter: open or close a folder, or read the detail of an entry.
     pub fn offer_enter(&mut self) {
+        if self.offer.tab == Tab::Contract {
+            return self.offer.contract_enter();
+        }
         if !self.offer_ready() {
             return;
         }
@@ -485,6 +507,9 @@ impl App {
 
     /// Backspace: on a narrow terminal, back from the detail to the tree.
     pub fn offer_back(&mut self) {
+        if self.offer.tab == Tab::Contract {
+            return self.offer.contract_back();
+        }
         if self.offer.focus == Focus::Detail {
             self.offer.focus = Focus::Tree;
         }
@@ -507,6 +532,9 @@ impl App {
     }
 
     pub fn offer_toggle_bibliography(&mut self) {
+        if self.offer.tab == Tab::Contract {
+            return self.offer.contract_toggle_closure();
+        }
         if self.offer.tab != Tab::Announcement || self.offer.ready_model().is_none() {
             return;
         }
@@ -519,10 +547,30 @@ impl App {
 
     /// `c`: copy the full id of the selected descriptor.
     pub fn offer_copy_id(&mut self) {
-        let id = self.offer.selected_id();
+        let id = if self.offer.tab == Tab::Contract {
+            self.offer.contract_selected_id()
+        } else {
+            self.offer.selected_id()
+        };
         match id {
             Some(id) => self.copy_to_clipboard(&id),
             None => self.status = "Select a descriptor to copy its id".to_string(),
+        }
+    }
+
+    /// `u`, `i`, `l`, `L`, `d` and `m` belong to the CONTRACT tab. The other tabs ignore them.
+    pub fn offer_contract_key(&mut self, key: char) {
+        if self.offer.tab != Tab::Contract || self.offer.ready_model().is_none() {
+            return;
+        }
+        match key {
+            'u' => self.offer.contract_toggle_used_by(),
+            'i' => self.offer.contract_toggle_full_id(),
+            'l' => self.offer.contract_step_link(1),
+            'L' => self.offer.contract_step_link(-1),
+            'd' => self.offer.contract_select_sub(Sub::Descriptors),
+            'm' => self.offer.contract_select_sub(Sub::Messages),
+            _ => {}
         }
     }
 
@@ -531,6 +579,9 @@ impl App {
         if let Some(tab) = tab {
             self.offer.show_tab(tab);
             return;
+        }
+        if self.offer.tab == Tab::Contract {
+            return self.offer.contract_click(position);
         }
         if self.offer.point_at(position) {
             if self.offer.focus == Focus::Tree {
@@ -543,12 +594,25 @@ impl App {
 
     /// Select the row under the pointer, for the right-click menu.
     pub fn point_offer_at(&mut self, position: Position) -> bool {
+        if self.offer.tab == Tab::Contract {
+            return self.offer.contract_point_at(position);
+        }
         self.offer.point_at(position)
     }
 
     /// The wheel acts on the pane under the pointer.
     pub fn scroll_offer_at(&mut self, column: u16, row: u16, direction: isize) {
         let position = Position::new(column, row);
+        if self.offer.tab == Tab::Contract {
+            if self.offer.detail_area.contains(position) {
+                self.offer.scroll_by(direction * 3);
+            } else if self.offer.tree_area.contains(position) {
+                self.offer.contract_move_selection(direction);
+            } else {
+                self.offer.contract_move(direction);
+            }
+            return;
+        }
         if self.offer.detail_area.contains(position) {
             self.offer.scroll_by(direction * 3);
         } else if self.offer.tree_area.contains(position) {
@@ -574,6 +638,7 @@ impl OfferState {
     }
 
     pub fn set_loaded(&mut self, loaded: Loaded) {
+        self.reset_contract(&loaded.model);
         self.loaded = Some(loaded);
         self.status = Status::Ready;
         self.detail_scroll = 0;
@@ -1085,6 +1150,7 @@ fn detail_for(
 pub fn draw(frame: &mut Frame, app: &mut App, area: Rect) {
     let state = &mut app.offer;
     state.tab_areas.clear();
+    state.contract.sub_areas.clear();
     state.tree_area = Rect::ZERO;
     state.detail_area = Rect::ZERO;
     let Some(loaded) = state.loaded.take() else {
@@ -1155,13 +1221,7 @@ fn draw_ready(frame: &mut Frame, state: &mut OfferState, model: &ContractModel, 
     draw_tabs(frame, state, model, narrow, rows[0]);
     let body = rows[1];
     if state.tab == Tab::Contract {
-        let text = "Not yet.\n\nThis tab will show the descriptors and the messages of the contract.";
-        frame.render_widget(
-            Paragraph::new(text)
-                .block(section_block(format!(" {} ", state.tab.title()), muted()))
-                .wrap(Wrap { trim: false }),
-            body,
-        );
+        contract::draw(frame, state, model, body, narrow);
         return;
     }
     let all_rows = state.rows(model);
@@ -1228,6 +1288,9 @@ fn draw_tabs(frame: &mut Frame, state: &mut OfferState, model: &ContractModel, n
         state.tab_areas.push((tab, Rect::new(x, area.y, width.min(area.right().saturating_sub(x)), 1)));
         x = x.saturating_add(width);
         spans.push(Span::styled(text, style));
+    }
+    if state.tab == Tab::Contract {
+        spans.extend(contract::sub_tab_spans(state, narrow, x, area));
     }
     let used: usize = spans.iter().map(|s| s.content.width()).sum();
     let right = (state.tab == Tab::Accepted)
@@ -1319,6 +1382,18 @@ fn tree_line(model: &ContractModel, row: &Row, selected: bool, focused: bool, wi
             return Line::from(Span::styled(truncate(text, width), style));
         }
     };
+    row_line(left, right, mark, selected, focused, width)
+}
+
+/// One row of a tree: `left`, and `right` at the edge. `mark` colours `right`.
+fn row_line(
+    left: String,
+    right: String,
+    mark: Option<(char, Color)>,
+    selected: bool,
+    focused: bool,
+    width: usize,
+) -> Line<'static> {
     let (left, _) = spread(&left, &right, width.saturating_sub(right.width()));
     let base = if selected {
         if focused {
@@ -1356,6 +1431,21 @@ fn draw_detail(frame: &mut Frame, state: &mut OfferState, model: &ContractModel,
     let total = lines.len();
     let scroll = state.detail_scroll;
     let shown: Vec<Line> = lines.into_iter().skip(scroll).take(height).collect();
+    render_pane(frame, area, title, shown, total, scroll, height, colour);
+}
+
+/// The detail pane: the lines that fit, and the range of lines at the bottom edge.
+#[allow(clippy::too_many_arguments)]
+fn render_pane(
+    frame: &mut Frame,
+    area: Rect,
+    title: String,
+    shown: Vec<Line<'static>>,
+    total: usize,
+    scroll: usize,
+    height: usize,
+    colour: Color,
+) {
     let mut block = section_block(title, colour);
     if total > height {
         let last = (scroll + height).min(total);
@@ -1704,7 +1794,7 @@ mod tests {
         assert!(shown.contains("Accepted"), "{shown}");
         press(&mut app, KeyCode::Char('3'));
         assert_eq!(app.offer.tab, Tab::Contract);
-        assert!(text(&draw(&mut app, 104, 30)).contains("Not yet"));
+        assert!(text(&draw(&mut app, 104, 30)).contains("Descriptors"));
         press(&mut app, KeyCode::Char('1'));
         assert_eq!(app.offer.tab, Tab::Announcement);
         assert_eq!(app.page(), Page::Offer, "the digits did not change the group");
