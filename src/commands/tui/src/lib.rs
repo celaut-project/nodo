@@ -58,6 +58,9 @@ pub mod docs;
 /// says the node uses, the descriptors and the messages of `contract/`, joined by id.
 pub mod contract_model;
 
+/// The OFFER page (issue #700): what the node exposes and accepts.
+pub mod offer;
+
 /// The first-run profile deck: a character, a colour scheme and attribute bars for
 /// each profile (docs/proposals/profile-deck.md).
 pub mod profile_deck;

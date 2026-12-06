@@ -29,6 +29,12 @@ pub async fn handle_mouse_events(mouse: MouseEvent, app: &mut App) -> AppResult<
             MouseEventKind::ScrollDown if app.page() == Page::Docs => {
                 app.scroll_docs_at(mouse.column, mouse.row, 1)
             }
+            MouseEventKind::ScrollUp if app.page() == Page::Offer => {
+                app.scroll_offer_at(mouse.column, mouse.row, -1)
+            }
+            MouseEventKind::ScrollDown if app.page() == Page::Offer => {
+                app.scroll_offer_at(mouse.column, mouse.row, 1)
+            }
             MouseEventKind::ScrollUp => app.on_up(),
             MouseEventKind::ScrollDown => app.on_down(),
             MouseEventKind::Down(MouseButton::Left) => app.click_at(mouse.column, mouse.row),
@@ -116,8 +122,9 @@ pub async fn handle_mouse_events(mouse: MouseEvent, app: &mut App) -> AppResult<
         },
         _ => {}
     }
-    // A click on the DOCS tab is what first opens that page.
+    // A click on the DOCS or the OFFER tab is what first opens that page.
     app.sync_docs();
+    app.sync_offer();
     Ok(())
 }
 
@@ -462,6 +469,13 @@ pub async fn handle_key_events(key: KeyEvent, app: &mut App) -> AppResult<()> {
         // crossterm reports Shift+Tab as BackTab under the legacy encoding and as
         // Tab + SHIFT under the kitty protocol, so match both or the binding dies
         // depending on the terminal.
+        //
+        // OFFER keeps Tab for its two panes and 1-3 for its tabs. Shift+Tab, `[`, `]` and
+        // 4-8 still move between pages and groups.
+        (KeyModifiers::NONE, KeyCode::Tab) if app.page() == Page::Offer => app.offer_next_pane(),
+        (KeyModifiers::NONE, KeyCode::Char(digit @ '1'..='3')) if app.page() == Page::Offer => {
+            app.offer_select_tab(digit)
+        }
         (KeyModifiers::NONE, KeyCode::Tab) => app.next_page(),
         (_, KeyCode::BackTab) | (KeyModifiers::SHIFT, KeyCode::Tab) => app.previous_page(),
         // `[`/`]` move between GROUPS, landing on the first page of each -- except
@@ -512,6 +526,10 @@ pub async fn handle_key_events(key: KeyEvent, app: &mut App) -> AppResult<()> {
         }
         (_, KeyCode::Backspace) if app.page() == Page::Ledger => {
             app.ledger_close();
+        }
+        // OFFER: `r` runs `nodo offer --json` again, in the background.
+        (KeyModifiers::NONE, KeyCode::Char('r')) if app.page() == Page::Offer => {
+            app.reload_offer()
         }
         (KeyModifiers::NONE, KeyCode::Char('r')) => app.refresh(true).await,
         (KeyModifiers::NONE, KeyCode::Char('g')) if app.page() == Page::Instances => {
@@ -743,9 +761,26 @@ pub async fn handle_key_events(key: KeyEvent, app: &mut App) -> AppResult<()> {
             app.docs_step_link(1)
         }
         (_, KeyCode::Char('L')) if app.page() == Page::Docs => app.docs_step_link(-1),
+        // OFFER: ↑/↓ and ←/→ reach it through on_up/on_down/on_left/on_right.
+        (_, KeyCode::PageUp) if app.page() == Page::Offer => app.offer_page(-1),
+        (_, KeyCode::PageDown) if app.page() == Page::Offer => app.offer_page(1),
+        (_, KeyCode::Home) if app.page() == Page::Offer => app.offer_jump(false),
+        (_, KeyCode::End) if app.page() == Page::Offer => app.offer_jump(true),
+        (_, KeyCode::Enter) if app.page() == Page::Offer => app.offer_enter(),
+        (_, KeyCode::Backspace) if app.page() == Page::Offer => app.offer_back(),
+        (KeyModifiers::NONE, KeyCode::Char('c')) if app.page() == Page::Offer => {
+            app.offer_copy_id()
+        }
+        (KeyModifiers::NONE, KeyCode::Char('b')) if app.page() == Page::Offer => {
+            app.offer_toggle_bibliography()
+        }
+        (KeyModifiers::NONE, KeyCode::Char('o')) if app.page() == Page::Offer => {
+            app.offer_toggle_unused()
+        }
         _ => {}
     }
-    // Whichever key opened the DOCS page, it is indexed before it is drawn.
+    // Whichever key opened the DOCS or the OFFER page, it is read before it is drawn.
     app.sync_docs();
+    app.sync_offer();
     Ok(())
 }

@@ -174,6 +174,7 @@ pub fn render(app: &mut App, frame: &mut Frame) {
         Page::Config => draw_config(frame, app, layout[2]),
         Page::Logs => draw_logs(frame, app, layout[2]),
         Page::Docs => crate::docs::draw(frame, app, layout[2]),
+        Page::Offer => crate::offer::draw(frame, app, layout[2]),
     }
     draw_footer(frame, app, layout[3]);
 
@@ -5499,6 +5500,10 @@ pub(crate) fn page_controls(page: Page) -> &'static str {
             "\u{2191}/\u{2193} select  \u{2022}  \u{2192}/\u{2190} branch  \u{2022}  \u{23ce} toggle  \u{2022}  e edit  \u{2022}  a add  \u{2022}  d remove  \u{2022}  u reset staged  \u{2022}  U reset all  \u{2022}  / filter  \u{2022}  q quit"
         }
         Page::Logs => "/ filter  \u{2022}  x clear filter  \u{2022}  q quit",
+        // The most used keys first: a narrow terminal drops hints from the end.
+        Page::Offer => {
+            "\u{2191}/\u{2193} move  \u{2022}  \u{23ce} open  \u{2022}  Tab pane  \u{2022}  1-3 tab  \u{2022}  c copy id  \u{2022}  b bibliography  \u{2022}  o only unused  \u{2022}  r refresh  \u{2022}  q quit"
+        }
         Page::Docs => {
             "\u{2191}/\u{2193} PgUp/PgDn Home/End  \u{2022}  \u{2190}/\u{2192} index/page  \u{2022}  \u{23ce} open/follow  \u{2022}  l/L link  \u{2022}  / search  \u{2022}  n/N match  \u{2022}  \u{232b} back  \u{2022}  r reload"
         }
@@ -5529,6 +5534,9 @@ fn draw_footer(frame: &mut Frame, app: &App, area: Rect) {
     // keys do something else would be advertising the wrong thing.
     let navigation = if app.page() == Page::Schedule {
         "1-8 group  \u{2022}  tab/shift+tab page in group  \u{2022}  click either row"
+    } else if app.page() == Page::Offer {
+        // 1-3 are the tabs of the page, and Tab moves between its panes.
+        "[/] or 4-8 group  \u{2022}  shift+tab page in group  \u{2022}  click either row"
     } else {
         "[/] or 1-8 group  \u{2022}  tab/shift+tab page in group  \u{2022}  click either row"
     };

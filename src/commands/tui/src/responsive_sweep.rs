@@ -238,6 +238,7 @@ pub(crate) fn populated_app() -> App {
     app.app_logs = (0..50).map(|n| format!("app log line {n} with some text")).collect();
     app.node_logs = (0..50).map(|n| format!("node log line {n} with some text")).collect();
     app.docs = crate::docs::DocsState::at(&repo_root().join("docs"));
+    app.offer.set_loaded(crate::offer::fixture::sample_loaded());
     app.node_info.service_status = "running".to_string();
     app
 }
@@ -540,6 +541,10 @@ fn hit_areas_are_on_the_page(app: &App, buffer: &Buffer) -> Result<(), String> {
     if app.page() == Page::Docs {
         areas.push(("docs index", app.docs.index_area));
         areas.push(("docs page", app.docs.page_area));
+    }
+    if app.page() == Page::Offer {
+        areas.push(("offer tree", app.offer.tree_area));
+        areas.push(("offer detail", app.offer.detail_area));
     }
     for (name, rect) in areas {
         if rect.is_empty() {

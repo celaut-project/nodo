@@ -132,6 +132,9 @@ pub enum Page {
     /// The installation's own `docs/` folder: an index of every page, and the
     /// selected one rendered to read in place.
     Docs,
+    /// What the node exposes and what it accepts, read from `nodo offer --json` and
+    /// from `contract/` (issue #700); see `offer.rs`.
+    Offer,
 }
 
 /// Which band of the tab bar a page belongs to.
@@ -249,7 +252,7 @@ impl Page {
     /// before SERVICES because a node's peers are what it has, and its services are
     /// what it can offer them. ENERGY sits among the editors with the other pages
     /// that own one config block.
-    pub const ALL: [Page; 19] = [
+    pub const ALL: [Page; 20] = [
         Page::Overview,
         // What is running here and who it runs for. Instances first because it is
         // what is happening now; peers before services because the peers are the
@@ -290,6 +293,8 @@ impl Page {
         // Last, and a group of its own: it describes the node rather than being
         // part of it, and it is where an operator goes from any page above.
         Page::Docs,
+        // After DOCS, in the same group: the contract that the docs describe.
+        Page::Offer,
     ];
 
     pub fn title(self) -> &'static str {
@@ -313,6 +318,7 @@ impl Page {
             Page::Config => "ALL",
             Page::Logs => "LOGS",
             Page::Docs => "DOCS",
+            Page::Offer => "OFFER",
         }
     }
 
@@ -339,6 +345,7 @@ impl Page {
             Page::Config => "ALL",
             Page::Logs => "LOGS",
             Page::Docs => "DOCS",
+            Page::Offer => "OFFER",
         }
     }
 
@@ -358,7 +365,7 @@ impl Page {
             Page::Cell | Page::Pricing | Page::Schedule | Page::Energy | Page::Config => {
                 PageGroup::Settings
             }
-            Page::Docs => PageGroup::Reference,
+            Page::Docs | Page::Offer => PageGroup::Reference,
         }
     }
 }
@@ -3534,6 +3541,8 @@ pub struct App {
     pub context_menu: Option<crate::context_menu::ContextMenu>,
     /// The DOCS page: its index, the page open in it, and where both were drawn.
     pub docs: crate::docs::DocsState,
+    /// The OFFER page: the model that the background task returned, and the view.
+    pub offer: crate::offer::OfferState,
     /// Contents of the read-only Details overlay, when open.
     pub details: Option<DetailsView>,
     /// The sections of the Details overlay, when it has any (`nodo inspect --json`):
@@ -3718,6 +3727,7 @@ impl Default for App {
             profile_button_area: Rect::ZERO,
             context_menu: None,
             docs: crate::docs::DocsState::default(),
+            offer: crate::offer::OfferState::default(),
             details: None,
             details_tabs: Vec::new(),
             details_tab: 0,
@@ -3975,6 +3985,7 @@ impl App {
             }
             // Two panes side by side: → reads the page, ← goes back to the index.
             Page::Docs => self.docs_focus(crate::docs::Focus::Page),
+            Page::Offer => self.offer_right(),
             _ => {}
         }
     }
@@ -3993,6 +4004,7 @@ impl App {
                 self.cell.go_to_organelle(previous);
             }
             Page::Docs => self.docs_focus(crate::docs::Focus::Index),
+            Page::Offer => self.offer_left(),
             Page::Ledger => {
                 self.ledger_close();
             }
@@ -4044,6 +4056,7 @@ impl App {
                 self.config_tree_state.key_up();
             }
             Page::Docs => self.docs_up_down(-1),
+            Page::Offer => self.offer_move(-1),
             _ => {}
         }
     }
@@ -4089,6 +4102,7 @@ impl App {
                 self.config_tree_state.key_down();
             }
             Page::Docs => self.docs_up_down(1),
+            Page::Offer => self.offer_move(1),
             _ => {}
         }
     }
@@ -4162,6 +4176,10 @@ impl App {
         }
         if self.page() == Page::Docs {
             self.click_docs(position);
+            return;
+        }
+        if self.page() == Page::Offer {
+            self.click_offer(position);
             return;
         }
         // A service card's Get/Execute (issue #438).
@@ -6715,6 +6733,9 @@ impl App {
     }
 
     pub async fn refresh(&mut self, force: bool) {
+        // OFFER: take the result of the background task, and start it on first use.
+        self.poll_offer_task().await;
+        self.sync_offer();
         if self.payment_task.as_ref().map(|task| task.is_finished()).unwrap_or(false) {
             match self.payment_task.take().unwrap().await {
                 Ok(Ok(report)) => { self.payment_report = report; self.payment_error.clear(); }
@@ -9385,6 +9406,7 @@ mod tests {
                     Page::Energy,
                     Page::Config,
                     Page::Docs,
+                    Page::Offer,
                 ]
             );
         }

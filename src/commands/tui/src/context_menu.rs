@@ -109,6 +109,14 @@ pub fn page_actions(page: Page) -> Vec<MenuItem> {
             MenuItem::new("Next link", 'l'),
             MenuItem { label: "Back", key: KeyCode::Backspace },
         ],
+        Page::Offer => vec![
+            MenuItem { label: "Open / close", key: KeyCode::Enter },
+            MenuItem::new("Copy the id", 'c'),
+            MenuItem::new("Show the bibliography", 'b'),
+            MenuItem::new("Only unused", 'o'),
+            MenuItem::new("Run again", 'r'),
+            MenuItem { label: "Next pane", key: KeyCode::Tab },
+        ],
         _ => Vec::new(),
     }
 }
@@ -133,6 +141,10 @@ impl App {
             self.config_tree_state.select(identifier);
         } else if self.page() == Page::Docs {
             if !self.point_docs_at(position) {
+                return;
+            }
+        } else if self.page() == Page::Offer {
+            if !self.point_offer_at(position) {
                 return;
             }
         } else if !self.select_row_at(position) {
