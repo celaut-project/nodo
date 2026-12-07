@@ -217,6 +217,7 @@ def restore_shares(*, shares: List[dict], vmachine_id: str, log_prefix: str) -> 
         sandbox=virtiofsd_sandbox(),
         seed_fn=None,
         logger_fn=log.LOGGER,
+        keep=True,
     )
     log.LOGGER(f"{log_prefix} shares brought up again: {len(mounts)}")
     return ShareSetup(

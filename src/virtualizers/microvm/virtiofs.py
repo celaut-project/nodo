@@ -364,6 +364,7 @@ def ensure_share_backend(
     pid_alive_fn: Callable[[int], bool] = _default_pid_alive,
     seed_fn: Optional[Callable[[SharedMount, Path], None]] = None,
     logger_fn: Callable[[str], None] = lambda _m: None,
+    keep: bool = False,
 ) -> Dict[str, object]:
     """Reserve ``mount``'s share for this VM, start the daemon that serves it, and
     return the state needed to attach the guest and, later, release it.
@@ -451,8 +452,10 @@ def ensure_share_backend(
         pid = spawn_fn(command, log_path)
     except Exception:
         # Reserved above but never served: give the reservation back, since the
-        # caller gets no state for this share to release later.
-        release_share(base_dir, sid, vmachine_id)
+        # caller gets no state for this share to release later. A revive (``keep``)
+        # does not: the instance is hibernated still and holds the share.
+        if not keep:
+            release_share(base_dir, sid, vmachine_id)
         raise
 
     with _lock_for(path):
@@ -477,8 +480,12 @@ def attach_virtiofs_backends(
     seed_fn: Optional[Callable[[SharedMount, Path], None]] = None,
     logger_fn: Callable[[str], None] = lambda _m: None,
     kill_fn: Callable[[int], None] = lambda pid: os.kill(pid, signal.SIGTERM),
+    keep: bool = False,
 ):
     """Ensure every shared filesystem in ``mounts`` has a running backend.
+
+    ``keep`` is for a revive: if a share fails, the ones already up only stop their
+    daemons, and no share or reservation is removed (issue #690).
 
     Returns ``(fs_device_args, mounts_state)``:
       * ``fs_device_args``: flat argv to splice into the cloud-hypervisor command
@@ -511,11 +518,12 @@ def attach_virtiofs_backends(
                 pid_alive_fn=pid_alive_fn,
                 seed_fn=seed_fn,
                 logger_fn=logger_fn,
+                keep=keep,
             )
             fs_device_values.append(build_fs_device_arg(mount.tag, backend["socket"]))
             mounts_state.append(backend)
     except Exception:
-        teardown_virtiofs_for_vm(
+        (hibernate_virtiofs_for_vm if keep else teardown_virtiofs_for_vm)(
             vmachine_id, mounts_state, base_dir=base_dir, kill_fn=kill_fn, logger_fn=logger_fn,
         )
         raise

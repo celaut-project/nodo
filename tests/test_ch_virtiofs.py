@@ -385,6 +385,32 @@ class VirtiofsTeardownTest(unittest.TestCase):
             )
             self.assertFalse(vf.share_state_dir(base, sid).exists())
 
+    def test_a_failed_revive_keeps_the_shares_of_a_hibernated_exporter(self):
+        with tempfile.TemporaryDirectory() as base, tempfile.TemporaryDirectory() as sock:
+            mounts = [vf.mount_for(_ref(share_id=c * 64), base, exported=True) for c in "ab"]
+            calls = []
+
+            def spawn(cmd, log_path):
+                calls.append(cmd)
+                if len(calls) == 2:
+                    raise OSError("no virtiofsd")
+                return 4242
+
+            for m in mounts:
+                vf.shared_dir(base, m.share_id_hex).mkdir(parents=True)
+                vf.reserve_share(base, m, "vm-1")
+            (vf.shared_dir(base, mounts[0].share_id_hex) / "data").write_text("kept")
+            with self.assertRaises(OSError):
+                vf.attach_virtiofs_backends(
+                    mounts, "vm-1", base_dir=base, socket_dir=sock, virtiofsd_binary="x",
+                    spawn_fn=spawn, pid_alive_fn=lambda pid: False, keep=True,
+                    kill_fn=lambda pid: None,
+                )
+            for m in mounts:
+                self.assertEqual(vf.share_users(base, m.share_id_hex), 1)
+            self.assertEqual(
+                (vf.shared_dir(base, mounts[0].share_id_hex) / "data").read_text(), "kept")
+
     def test_the_exporter_leaving_takes_every_daemon_and_the_data(self):
         with tempfile.TemporaryDirectory() as base:
             sid = "c" * 64
