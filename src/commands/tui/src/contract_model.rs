@@ -1178,7 +1178,7 @@ mod tests {
         Descriptors::load(&repo_root().join("contract/descriptors"))
     }
 
-    const SAMPLE: &str = include_str!("fixtures/offer_sample.json");
+    const SAMPLE: &str = include_str!("../../../../tests/tui_fixtures/offer_sample.json");
 
     #[test]
     fn the_proto_of_the_repository_is_the_one_that_the_binary_compiled() {

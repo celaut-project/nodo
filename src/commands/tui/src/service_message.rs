@@ -699,10 +699,10 @@ pub(crate) mod tests {
     use super::*;
     use serde_json::json;
 
-    pub(crate) const RUNS: &str = include_str!("fixtures/message_runs.json");
-    pub(crate) const REFUSED: &str = include_str!("fixtures/message_refused.json");
-    pub(crate) const MISSING: &str = include_str!("fixtures/message_missing.json");
-    pub(crate) const NO_VERDICT: &str = include_str!("fixtures/message_no_verdict.json");
+    pub(crate) const RUNS: &str = include_str!("../../../../tests/tui_fixtures/message_runs.json");
+    pub(crate) const REFUSED: &str = include_str!("../../../../tests/tui_fixtures/message_refused.json");
+    pub(crate) const MISSING: &str = include_str!("../../../../tests/tui_fixtures/message_missing.json");
+    pub(crate) const NO_VERDICT: &str = include_str!("../../../../tests/tui_fixtures/message_no_verdict.json");
 
     fn proto() -> ProtoDoc {
         ProtoDoc::embedded().unwrap()
