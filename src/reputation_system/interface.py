@@ -98,10 +98,9 @@ _fault_wait_logged = False
 def _note_faults_stay_off_the_ledger() -> None:
     """Log one time that the faults are not written on the ledger.
 
-    The type ``celaut-node-fault`` of the contract needs a serialized ``FaultEvidence`` of
-    the new schema of ``contract/celaut.proto``, and ``protos/celaut_pb2.py`` still has the
-    old one. A box with a big content also needs the mode id, and this node cannot publish
-    a file by its digest yet. So the faults stay in the off-chain proof of the node
+    The off-chain proof holds the faults as opinions of the type ``celaut-node-fault``
+    (``offchain_proof``). A box with a big content needs the mode id, and this node cannot
+    publish a file by its digest yet. So the faults stay in the off-chain proof of the node
     (``contract/PENDING.md``). The setting ``reputation.MAX_FAULT_REPORTS_ON_LEDGER`` has no
     effect until then.
     """
@@ -109,8 +108,8 @@ def _note_faults_stay_off_the_ledger() -> None:
     if _fault_wait_logged:
         return
     _fault_wait_logged = True
-    LOGGER("Fault reports are not written on the Ergo ledger: they wait for the new "
-           "FaultEvidence in the generated proto and for publishing a file by digest "
+    LOGGER("Fault reports are not written on the Ergo ledger: they wait for "
+           "publishing a file by digest "
            "(contract/PENDING.md). They stay in the off-chain proof.")
 
 

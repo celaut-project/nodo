@@ -7,6 +7,7 @@ from tests.reputation_system.test_offchain_reputation import (
 )
 
 if IMPORT_ERROR is None:
+    from protos import celaut_pb2
     from src.reputation_system import fault_proofs, offchain_proof
     from src.reputation_system.reasons import Reason
 
@@ -40,26 +41,30 @@ class FaultEvidencePrivacyTests(_Db, unittest.TestCase):
         return evidence
 
     def _reports(self):
-        return {o.object: o for o in
+        return {bytes(o.object).hex(): o for o in
                 offchain_proof._fault_opinions(self.sql, self.me.peer_id)}
+
+    def _evidence_of(self, report):
+        return celaut_pb2.FaultEvidence.FromString(bytes(report.content)).evidence
 
     def test_by_default_the_evidence_of_our_own_fault_is_published(self):
         self._keep(self.accused, "own")
         with _setting():
-            self.assertTrue(self._reports()[self.accused.peer_id].HasField("evidence"))
+            self.assertEqual(len(self._evidence_of(self._reports()[self.accused.peer_id])), 1)
 
     def test_with_the_setting_off_our_own_fault_goes_with_no_evidence(self):
         self._keep(self.accused, "own")
         with _setting(PUBLISH_FAULT_EVIDENCE=False):
             report = self._reports()[self.accused.peer_id]
-        self.assertFalse(report.HasField("evidence"))
-        self.assertEqual(report.object, self.accused.peer_id)
-        self.assertIn(b"killed_with_mu", bytes(report.content))
+        self.assertEqual(list(self._evidence_of(report)), [])
+        self.assertEqual(bytes(report.object).hex(), self.accused.peer_id)
+        content = celaut_pb2.FaultEvidence.FromString(bytes(report.content))
+        self.assertEqual(fault_proofs.reason_of(content.reason), Reason.KILLED_WITH_MU)
 
     def test_evidence_that_we_received_is_public_already_and_still_goes_on(self):
         self._keep(self.other, "received", account="d")
         with _setting(PUBLISH_FAULT_EVIDENCE=False):
-            self.assertTrue(self._reports()[self.other.peer_id].HasField("evidence"))
+            self.assertEqual(len(self._evidence_of(self._reports()[self.other.peer_id])), 1)
 
     def test_the_fault_is_not_reported_twice_when_the_evidence_is_withheld(self):
         self._keep(self.accused, "own")

@@ -681,10 +681,12 @@ The proof costs nothing to publish. The design is in
 
 - A **score** for each peer: the amount is `|r|`, and the polarity is the sign of `r`.
 - A **fault report** for each fault that the node scored in the statements of a peer
-  (see [What costs a peer reputation](#what-costs-a-peer-reputation)). Its amount is 0,
-  because the score already counts the fault. Its content is the reason, the account and
-  the seq as JSON. When the signed messages of the accused peer prove the fault alone, the
-  report holds them as a `FaultEvidence`.
+  (see [What costs a peer reputation](#what-costs-a-peer-reputation)). Its type is
+  `celaut-node-fault` and its amount is 1: the score already counts the fault, and a reader
+  does not use the amount. Its content is a serialized `FaultEvidence`: the descriptor of
+  the reason (`contract/descriptors/fault_reasons/`) and, when the node kept the signed
+  messages of the accused peer that prove the fault, those messages. Without them, the
+  evidence is empty and the report is only the word of the node.
 
 The node builds its proof again every 5 minutes. `GetReputationProofs` gives it, and
 then the proofs of other nodes that the node keeps, as their publishers signed them. Each
@@ -732,8 +734,11 @@ The reporter runs the same check on the evidence before it attaches it. The evid
 alone can show less than the reporter saw: for example, the reporter judged from a mark
 that is not in the pages. In that case the report goes without evidence.
 
-A node that gets valid evidence scores the fault against the accused peer, with the
-same penalty as when it sees the fault itself. It does this once for each peer, reason,
+A node that gets a fault report reads its content as a `FaultEvidence`. It ignores a
+content that does not parse, and a report with no evidence. It checks every signed message
+against the public key of the accused peer, which is the object of the report: a message
+that another key signed makes the whole evidence void. It then scores the fault against
+the accused peer, with the same penalty as when it sees the fault itself. It does this once for each peer, reason,
 account and seq (`fault_evidence`), whoever sends the evidence first, and also when it
 found the same fault itself before. It checks the evidence of every proof that it gets,
 also from a node that is not its peer. It scores only a fault of one of its peers, and
@@ -845,9 +850,7 @@ node saw itself comes first.
 
 ### On Ergo
 
-The node writes no fault box on Ergo now. The type `celaut-node-fault` of the contract
-needs a serialized `FaultEvidence` of the new schema of `contract/celaut.proto`, and
-`protos/celaut_pb2.py` still has the old one. A content with signed messages is large, so
+The node writes no fault box on Ergo now. A content with signed messages is large, so
 its box needs mode id (R9 is the digest of the content), and the node cannot publish a
 file by its digest yet (`contract/PENDING.md`). The faults stay in the off-chain proof,
 which a reader gets with `GetReputationProofs`. The setting

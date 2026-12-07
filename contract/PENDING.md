@@ -228,20 +228,17 @@ code, not of the contract.
   digits reads as other text. `ReputationOpinion.object` is bytes, and the off-chain
   proof compares bytes (`offchain_proof.scores`). The web application of
   reputation-systems uses the same rule (`hexOrUtf8ToBytes`): see `TODO.md`, section 4.
-- **Fault reports.** Nodo writes no fault box on Ergo now (the faults stay in the
-  off-chain proof), and it logs that one time. The type `celaut-node-fault` needs an
-  opinion with amount 1 and a serialized `FaultEvidence` of the new schema: the full
-  descriptor of the reason (`fault_reasons/`) and the signed messages of the proof, or
-  none. `protos/celaut_pb2.py` still has the old `FaultEvidence`, so the code cannot build
-  the content. The signed messages make the content large, so the box must be in mode `id`
-  (R6 is (true, true), R9 is the digest of the content), and nodo cannot publish a file by
-  its digest yet (see the item about mode `id`). Before the code writes a fault, it must
-  also: build the opinion with the type `celaut-node-fault` and amount 1; replace the
-  reasons by descriptors (`src/reputation_system/reasons.py`, `fault_proofs.py`); and add
-  again the selection of the faults for the ledger (`ledger_fault_reports` and
-  `add_fault_boxes` are removed; they wrote the old JSON in R9). The off-chain proof
-  (`offchain_proof.py:295-330`) still writes a fault as an opinion of the type `celaut-node`
-  with amount 0, a JSON content and, only when it has a proof, an old `FaultEvidence`.
+- **Fault reports on a ledger.** Done in the off-chain proof (#704): a fault is an opinion
+  of the type `celaut-node-fault` with amount 1 and a serialized `FaultEvidence` (the
+  full descriptor of the reason and the signed messages that the node kept, or none).
+  A receiver reads it and checks the messages with the public key of the accused only
+  (`offchain_proof.apply_fault_report`). Still to do: nodo writes no fault box on Ergo
+  (the faults stay in the off-chain proof), and it logs that one time. The signed messages
+  make the content large, so the box must be in mode `id` (R6 is (true, true), R9 is the
+  digest of the content), and nodo cannot publish a file by its digest yet (see the item
+  about mode `id`). Before the code writes a fault box, it must add again the selection of
+  the faults for the ledger (`ledger_fault_reports` and `add_fault_boxes` are removed; they
+  wrote the old JSON in R9).
 - **A setting of the node to publish faults on a ledger.** The setting
   `reputation.MAX_FAULT_REPORTS_ON_LEDGER` stays in the configuration, and it has no effect
   now. When the code writes fault boxes again, it must read a setting to publish them (for
@@ -442,8 +439,7 @@ code, not of the contract.
   `Signed`. The salt of `envs_digest` is `ServiceInstance.envs_salt`. Every hash of a
   receipt is Blake2b-256 (`Hash.type` is the digest of the empty input). The digest of a
   receipt in the ledger is the hash of `Signed.body`. `StartReceipt.reserved` holds the
-  resources as `Quantity` by formal. Not done: `FaultEvidence` (it holds `Signed`
-  statements, so it waits for the signed `BalanceStatement`), and the facts
+  resources as `Quantity` by formal. Not done: the facts
   `guest-kernel` and `device-models` (no virtualizer gives them in the form of the
   formals).
 - **The binding of a client is a Signed Client.** Done: `GenerateClient` takes a `Client`

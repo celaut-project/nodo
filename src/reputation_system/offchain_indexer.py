@@ -112,10 +112,12 @@ def pull_tick() -> bool:
 def _fault_key(proof) -> str:
     """A digest of the fault reports in ``proof``: it changes when a fault is added."""
     import hashlib
+    from src.reputation_system import offchain_proof
 
+    fault_formal = bytes(offchain_proof.fault_type().formal)
     digest = hashlib.blake2b(digest_size=16)
     for opinion in proof.opinions:
-        if not opinion.amount and not opinion.positive:
+        if bytes(opinion.type.formal) == fault_formal:
             digest.update(bytes(opinion.object) + bytes(opinion.content))
     return digest.hexdigest()
 

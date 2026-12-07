@@ -341,6 +341,23 @@ def _tampered(kept, change):
     return celaut_pb2.Signed(body=body.SerializeToString(), signature=kept.signed.signature)
 
 
+def _fault(subject, evidence=None, *, reason=None, content=None):
+    """A fault report: the type ``celaut-node-fault``, amount 1, and a serialized
+    ``FaultEvidence`` as content."""
+    if isinstance(subject, str):
+        subject = bytes.fromhex(subject)
+    if content is None:
+        content = (evidence or celaut_pb2.FaultEvidence(
+            reason=fault_proofs.reason_descriptor(reason))).SerializeToString()
+    return celaut_pb2.ReputationOpinion(
+        type=offchain_proof.fault_type(), object=subject, amount=1, positive=False,
+        content=content)
+
+
+def _content_of(opinion):
+    return celaut_pb2.FaultEvidence.FromString(bytes(opinion.content))
+
+
 def _score(subject, amount, positive=True):
     # The object is the bytes of the public key of the subject; a test names it by its
     # peer_id (the lowercase hexadecimal of those bytes).
@@ -378,15 +395,21 @@ class ProofSignatureTests(unittest.TestCase):
     def test_the_evidence_is_covered_by_the_signature(self):
         accused = _Signer()
         page = _page(accused, "c", _chain("c", [(100, "start", None)]))
-        opinion = _score(accused.peer_id, 0, positive=False)
-        opinion.evidence.CopyFrom(_evidence(Reason.KILLED_WITH_MU, accused.peer_id, [page]))
+        opinion = _fault(accused.peer_id,
+                         _evidence(Reason.KILLED_WITH_MU, accused.peer_id, [page]))
         proof = _proof(self.publisher, [opinion])
-        proof.opinions[0].evidence.reason = Reason.STATEMENT_INCONSISTENT
-        self.assertFalse(offchain_proof.verify(proof))
+        self.assertTrue(offchain_proof.verify(proof.signed))
+
+        def change(body, content):
+            evidence = _content_of(content.opinions[0])
+            evidence.reason.CopyFrom(fault_proofs.reason_descriptor(
+                Reason.STATEMENT_INCONSISTENT))
+            content.opinions[0].content = evidence.SerializeToString()
+        self.assertFalse(offchain_proof.verify(_tampered(proof, change)))
 
     def test_scores_leave_out_fault_reports_and_the_publisher_itself(self):
         proof = _proof(self.publisher, [
-            _score("ab" * 32, 40), _score("cd" * 32, 0, positive=False),
+            _score("ab" * 32, 40), _fault("cd" * 32, reason=Reason.KILLED_WITH_MU),
             _score(self.publisher.peer_id, 99), _score("ef" * 32, 5, positive=False)])
         self.assertEqual(offchain_proof.scores(proof),
                          {"ab" * 32: (40, True), "ef" * 32: (5, False)})
@@ -436,32 +459,44 @@ class ReceiveTests(_Db, unittest.TestCase):
         self.assertEqual(offchain_proof.receive(tampered.SerializeToString()),
                          "not signed by its publisher")
 
-    def test_valid_evidence_scores_the_accused_once_whoever_sends_it(self):
-        self.add_peer(self.accused.peer_id)
-        page = _page(self.accused, "c", _chain("c", [
+    def _killed(self, signer, account="c"):
+        return _page(signer, account, _chain(account, [
             (100, "start", None), (-80, "refund", {"lost": "father_gone"}),
             (0, "stop", {"reason": "process_lost", "leftover": 80})]))
-        opinion = _score(self.accused.peer_id, 0, positive=False)
-        opinion.evidence.CopyFrom(_evidence(Reason.KILLED_WITH_MU, self.accused.peer_id, [page]))
+
+    def _scored(self, *proofs):
+        with patch("src.reputation_system.interface.update_peer_reputation") as scored:
+            for proof in proofs:
+                offchain_proof.receive(proof.signed.SerializeToString())
+        return scored
+
+    def test_valid_evidence_scores_the_accused_once_whoever_sends_it(self):
+        self.add_peer(self.accused.peer_id)
+        page = self._killed(self.accused)
+        opinion = _fault(self.accused.peer_id,
+                         _evidence(Reason.KILLED_WITH_MU, self.accused.peer_id, [page]))
         first = self._signed(self.publisher, [opinion], ts=NOW)
         again = self._signed(_Signer(), [opinion], ts=NOW)
 
-        with patch("src.reputation_system.interface.update_peer_reputation") as scored:
-            offchain_proof.receive(first.signed.SerializeToString())
-            offchain_proof.receive(again.signed.SerializeToString())
+        scored = self._scored(first, again)
 
         scored.assert_called_once_with(peer_id=self.accused.peer_id,
                                        amount=statement_check.STATEMENT_PENALTY,
                                        reason=Reason.KILLED_WITH_MU)
         # The evidence is kept, and this node publishes it in its own proof.
         reports = offchain_proof._fault_opinions(self.sql, self.me.peer_id)
-        self.assertEqual([r.object for r in reports], [self.accused.peer_id])
-        self.assertTrue(reports[0].HasField("evidence"))
+        self.assertEqual([r.object for r in reports], [bytes.fromhex(self.accused.peer_id)])
+        self.assertEqual(bytes(reports[0].type.formal), bytes(offchain_proof.fault_type().formal))
+        self.assertEqual(reports[0].amount, 1)
+        self.assertFalse(reports[0].positive)
+        content = _content_of(reports[0])
+        self.assertEqual(len(content.evidence), 1)
+        self.assertEqual(fault_proofs.reason_of(content.reason), Reason.KILLED_WITH_MU)
+        self.assertEqual(list(content.reason.tags[:1]), ["killed-with-mu"])
+        self.assertTrue(content.reason.formal)
 
     def test_evidence_against_this_node_is_not_applied(self):
-        page = _page(self.me, "c", _chain("c", [
-            (100, "start", None), (-80, "refund", {"lost": "father_gone"}),
-            (0, "stop", {"reason": "process_lost", "leftover": 80})]))
+        page = self._killed(self.me)
         evidence = _evidence(Reason.KILLED_WITH_MU, self.me.peer_id, [page])
         with patch("src.reputation_system.interface.update_peer_reputation") as scored:
             self.assertFalse(offchain_proof.apply_evidence(
@@ -470,15 +505,105 @@ class ReceiveTests(_Db, unittest.TestCase):
 
     def test_a_fault_that_this_node_found_first_is_not_scored_again(self):
         self.add_peer(self.accused.peer_id)
-        page = _page(self.accused, "c", _chain("c", [
-            (100, "start", None), (-80, "refund", {"lost": "father_gone"}),
-            (0, "stop", {"reason": "process_lost", "leftover": 80})]))
-        evidence = _evidence(Reason.KILLED_WITH_MU, self.accused.peer_id, [page])
+        evidence = _evidence(Reason.KILLED_WITH_MU, self.accused.peer_id,
+                             [self._killed(self.accused)])
         self.assertTrue(statement_check.keep_evidence(evidence, "own"))
         with patch("src.reputation_system.interface.update_peer_reputation") as scored:
             self.assertFalse(offchain_proof.apply_evidence(
                 evidence, self.me.peer_id, {self.accused.peer_id}))
         scored.assert_not_called()
+
+    def test_a_duplicate_report_scores_nothing_more(self):
+        self.add_peer(self.accused.peer_id)
+        evidence = _evidence(Reason.KILLED_WITH_MU, self.accused.peer_id,
+                             [self._killed(self.accused)])
+        known = {self.accused.peer_id}
+        with patch("src.reputation_system.interface.update_peer_reputation") as scored:
+            self.assertTrue(offchain_proof.apply_evidence(
+                evidence, self.me.peer_id, known))
+            self.assertFalse(offchain_proof.apply_evidence(
+                evidence, self.me.peer_id, known))
+        self.assertEqual(scored.call_count, 1)
+
+    def test_a_content_that_does_not_parse_scores_nothing_and_keeps_the_proof(self):
+        self.add_peer(self.accused.peer_id)
+        self.add_peer(self.publisher.peer_id)
+        opinion = _fault(self.accused.peer_id, content=b"\xff\xff\xff")
+        proof = self._signed(self.publisher, [opinion])
+        scored = self._scored(proof)
+        scored.assert_not_called()
+        self.assertEqual(len(self.sql.get_offchain_proofs()), 1)
+        self.assertFalse(offchain_proof.apply_fault_report(
+            opinion, self.me.peer_id, {self.accused.peer_id}))
+
+    def test_a_json_content_of_the_old_format_scores_nothing(self):
+        self.add_peer(self.accused.peer_id)
+        opinion = _fault(self.accused.peer_id, content=json.dumps(
+            {"reason": "killed_with_mu", "account_ref": "c", "seq": 3}).encode())
+        self.assertFalse(offchain_proof.apply_fault_report(
+            opinion, self.me.peer_id, {self.accused.peer_id}))
+
+    def test_a_message_that_the_accused_did_not_sign_scores_nothing(self):
+        # The page is real and proves the fault, but its signer is not the object.
+        self.add_peer(self.accused.peer_id)
+        other = _Signer()
+        self.add_peer(other.peer_id)
+        evidence = _evidence(Reason.KILLED_WITH_MU, other.peer_id, [self._killed(other)])
+        opinion = _fault(self.accused.peer_id, evidence)
+        with patch("src.reputation_system.interface.update_peer_reputation") as scored:
+            self.assertFalse(offchain_proof.apply_fault_report(
+                opinion, self.me.peer_id, {self.accused.peer_id, other.peer_id}))
+        scored.assert_not_called()
+        self.assertEqual(self.sql.get_fault_evidence(10), [])
+
+    def test_one_message_of_another_signer_refuses_the_whole_evidence(self):
+        self.add_peer(self.accused.peer_id)
+        mine = _evidence(Reason.KILLED_WITH_MU, self.accused.peer_id,
+                         [self._killed(self.accused)])
+        stranger = _evidence(Reason.KILLED_WITH_MU, self.publisher.peer_id,
+                             [self._killed(self.publisher, "d")])
+        mine.evidence.extend(stranger.evidence)
+        with patch("src.reputation_system.interface.update_peer_reputation") as scored:
+            self.assertFalse(offchain_proof.apply_fault_report(
+                _fault(self.accused.peer_id, mine), self.me.peer_id,
+                {self.accused.peer_id}))
+        scored.assert_not_called()
+
+    def test_a_fault_with_no_evidence_scores_nothing(self):
+        self.add_peer(self.accused.peer_id)
+        opinion = _fault(self.accused.peer_id, reason=Reason.KILLED_WITH_MU)
+        with patch("src.reputation_system.interface.update_peer_reputation") as scored:
+            self.assertFalse(offchain_proof.apply_fault_report(
+                opinion, self.me.peer_id, {self.accused.peer_id}))
+        scored.assert_not_called()
+
+    def test_this_node_reports_a_fault_with_no_evidence_with_the_reason_descriptor(self):
+        self.add_peer(self.accused.peer_id)
+        self.sql.record_statement_fault(self.accused.peer_id, "ref", Reason.KILLED_WITH_MU, 3, 0)
+        self.sql.record_statement_fault(self.accused.peer_id, "ref2", Reason.KILLED_WITH_MU, 5, 0)
+        reports = offchain_proof._fault_opinions(self.sql, self.me.peer_id)
+        # Two faults with the same reason and no evidence give one report.
+        self.assertEqual(len(reports), 1)
+        content = _content_of(reports[0])
+        self.assertEqual(list(content.evidence), [])
+        self.assertEqual(fault_proofs.reason_of(content.reason), Reason.KILLED_WITH_MU)
+        self.assertEqual(reports[0].amount, 1)
+
+    def test_a_reason_with_no_file_is_a_descriptor_with_only_its_name(self):
+        self.add_peer(self.accused.peer_id)
+        self.sql.record_statement_fault(self.accused.peer_id, "ref", "reason_without_file", 1, 0)
+        content = _content_of(offchain_proof._fault_opinions(self.sql, self.me.peer_id)[0])
+        self.assertEqual(list(content.reason.tags), ["reason_without_file"])
+        self.assertFalse(content.reason.formal)
+        # A reader gets no known reason from it, and scores nothing.
+        self.assertEqual(fault_proofs.reason_of(content.reason), "")
+
+    def test_the_own_proof_signs_the_fault_report(self):
+        self.add_peer(self.accused.peer_id)
+        self.sql.record_statement_fault(self.accused.peer_id, "ref", Reason.KILLED_WITH_MU, 3, 0)
+        kept = offchain_proof.build_own_proof()
+        self.assertTrue(offchain_proof.verify(kept.signed))
+        self.assertEqual(len(kept.opinions), 1)
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
@@ -542,6 +667,17 @@ class WiringTests(unittest.TestCase):
     def test_sharing_off_serves_nothing(self):
         with patch.object(offchain_proof, "share_proofs", return_value=False):
             self.assertEqual(list(offchain_proof.serve()), [])
+
+    def test_fault_key_follows_fault_reports_only(self):
+        from src.reputation_system import offchain_indexer
+        a, b = "aa" * 32, "bb" * 32
+        score = lambda n: _score(a, n)
+        fault = _fault(b, reason="x")
+        key = lambda *ops: offchain_indexer._fault_key(
+            celaut_pb2.ReputationProof(opinions=list(ops)))
+        self.assertNotEqual(key(score(3)), key(score(3), fault))
+        self.assertEqual(key(score(3), fault), key(score(7), fault))
+        self.assertEqual(key(score(3)), key(score(9)))
 
 
 if __name__ == "__main__":
