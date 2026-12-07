@@ -869,6 +869,21 @@ TABLES = {
             PRIMARY KEY (accused, reason, account_ref, seq)
         )
     ''',
+    # The key of each fault that this node scored from evidence (#652), kept longer than the
+    # evidence (`reputation.FAULT_TOMBSTONE_RETENTION_DAYS`). The evidence can be deleted
+    # at 90 days, and the same fault would then be scored again when a node sends it again.
+    # `seq` is `Proven.key_seq`. `source` is `own` or `received`, as in `fault_evidence`.
+    "fault_tombstones": '''
+        CREATE TABLE IF NOT EXISTS fault_tombstones (
+            accused TEXT NOT NULL,
+            reason TEXT NOT NULL,
+            account_ref TEXT NOT NULL,
+            seq INTEGER NOT NULL,
+            source TEXT NOT NULL,
+            ts INTEGER NOT NULL,
+            PRIMARY KEY (accused, reason, account_ref, seq)
+        )
+    ''',
     # The newest signed `ReputationProof` of each publisher (#652), as it was received,
     # so that this node can relay it unchanged. Only publishers that are peers of this
     # node are kept.
@@ -1012,6 +1027,7 @@ INDEXES = (
     # The reputation proof of this node lists the faults by date, and the retention
     # deletes them by date (#652).
     "CREATE INDEX IF NOT EXISTS idx_fault_evidence_ts ON fault_evidence (ts)",
+    "CREATE INDEX IF NOT EXISTS idx_fault_tombstones_ts ON fault_tombstones (ts)",
     # The messages of one conversation, in order (`get_conversation_messages`).
     "CREATE INDEX IF NOT EXISTS idx_chat_messages_conversation "
     "ON chat_messages (client_id, conversation, sequence)",
@@ -1208,6 +1224,7 @@ def create_tables(cursor):
     forget_peer_rates_per_whole_unit(cursor)
     name_the_network_in_ledger_tags(cursor)
     backfill_uri_slot_index(cursor)
+    backfill_fault_tombstones(cursor)
 
 
 def backfill_uri_slot_index(cursor) -> None:
@@ -1470,6 +1487,29 @@ def ensure_columns(cursor, table_name: str, columns: dict) -> None:
             print(f"Added column '{column}' to '{table_name}' table.")
         except sqlite3.Error as e:
             print(f"Error adding column '{column}' to '{table_name}': {e}")
+
+def backfill_fault_tombstones(cursor) -> None:
+    """Write a tombstone for each row of ``fault_evidence`` that has none (#704).
+
+    A row that was kept before the tombstones existed has no tombstone. Without one, a
+    peer could send the same fault again and have it scored twice after the tombstone of
+    a later copy is deleted. The seq of the key is 0 for a reason where the fault is the
+    account (``fault_proofs.ACCOUNT_LEVEL``). Idempotent: a tombstone that exists stays.
+    A failure here never stops the node.
+    """
+    try:
+        from src.reputation_system.fault_proofs import ACCOUNT_LEVEL
+        cursor.execute(
+            "SELECT accused, reason, account_ref, seq, source, ts FROM fault_evidence")
+        for accused, reason, account_ref, seq, source, ts in cursor.fetchall():
+            key_seq = 0 if reason in ACCOUNT_LEVEL else int(seq)
+            cursor.execute(
+                "INSERT OR IGNORE INTO fault_tombstones "
+                "(accused, reason, account_ref, seq, source, ts) VALUES (?, ?, ?, ?, ?, ?)",
+                (accused, reason, account_ref, key_seq, source, ts))
+    except Exception as e:
+        print(f"Could not fill the tombstones of the faults: {e}")
+
 
 def migrate():
     """Run the migration script."""

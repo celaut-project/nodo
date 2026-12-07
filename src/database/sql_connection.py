@@ -87,6 +87,7 @@ TRACEABILITY_TABLES = (
     # their scores. Without them a fault is still scored, but it is not published, and
     # the balancer reads no off-chain opinion.
     "fault_evidence",
+    "fault_tombstones",
     "offchain_proofs",
     "offchain_opinions",
 )
@@ -4511,12 +4512,18 @@ class SQLConnection(metaclass=Singleton):
         return self._transaction(work)
 
     def statement_fault_exists(self, peer_id: str, account_ref: str, reason: str,
-                               seq: int) -> bool:
-        """Whether this node already scored this fault itself (``record_statement_fault``)."""
+                               seq: int, any_seq: bool = False,
+                               windowed: bool = True) -> bool:
+        """Whether this node already scored this fault itself (``record_statement_fault``).
+        With ``any_seq``, a fault of the same peer, account and reason at any seq counts.
+        With ``windowed`` False, only a fault with a movement counts (``period`` is 0):
+        a fault of a window shows no movement, and it is another fault."""
         return self._execute(
             'SELECT 1 FROM statement_faults WHERE peer_id = ? AND account_ref = ? '
-            'AND reason = ? AND seq = ?',
-            (peer_id, account_ref, reason, int(seq))).fetchone() is not None
+            'AND reason = ?' + ('' if any_seq else ' AND seq = ?')
+            + ('' if windowed else ' AND period = 0'),
+            (peer_id, account_ref, reason) + (() if any_seq else (int(seq),))
+        ).fetchone() is not None
 
     def prune_statement_faults(self, max_age_days: int) -> int:
         """Delete the faults older than ``max_age_days``. Returns how many."""
@@ -5299,15 +5306,64 @@ class SQLConnection(metaclass=Singleton):
 
     def record_fault_evidence(self, accused: str, reason: str, account_ref: str, seq: int,
                               digest: str, evidence: bytes, source: str) -> bool:
-        """Keep the evidence of a fault. True if the fault had no evidence yet: that is
-        the one time that a received evidence is scored."""
-        cursor = self._execute(
-            'INSERT OR IGNORE INTO fault_evidence '
-            '(accused, reason, account_ref, seq, digest, evidence, source, ts) '
-            'VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-            (accused, reason, account_ref, int(seq), digest, bytes(evidence), source,
-             int(time.time())))
-        return cursor.rowcount > 0
+        """Keep the evidence of a fault. True if the fault is to be scored now.
+
+        ``seq`` is the seq of the key of the fault (``Proven.key_seq``). The key is written
+        in ``fault_tombstones`` too, and the tombstone stays longer than the evidence
+        (``prune_fault_tombstones``), so a fault is not scored again when its evidence is
+        deleted. Both writes are one transaction.
+
+        A fault whose evidence is still kept is never new, even with no tombstone: False
+        (the own repeat below is the one exception).
+
+        A fault with no tombstone is new: True. A fault that has one is False, but for one
+        case: ``source`` is ``own`` and the tombstone is ``own`` too. This node scored that
+        fault itself before, and its own rules (``record_statement_fault``) say that it
+        may score it again now. The evidence is then replaced by the new one."""
+        now = int(time.time())
+
+        def work(cursor):
+            kept = cursor.execute(
+                'SELECT source FROM fault_evidence WHERE accused = ? AND reason = ? '
+                'AND account_ref = ? AND seq = ?',
+                (accused, reason, account_ref, int(seq))).fetchone()
+            if kept is not None and not (source == "own" and kept[0] == "own"):
+                # The evidence is still here, but its tombstone is gone (a short
+                # tombstone retention, or a row from before the tombstones). The fault
+                # is not new. Write the tombstone again.
+                cursor.execute(
+                    'INSERT OR IGNORE INTO fault_tombstones '
+                    '(accused, reason, account_ref, seq, source, ts) VALUES (?, ?, ?, ?, ?, ?)',
+                    (accused, reason, account_ref, int(seq), kept[0], now))
+                return False
+            cursor.execute(
+                'INSERT OR IGNORE INTO fault_tombstones '
+                '(accused, reason, account_ref, seq, source, ts) VALUES (?, ?, ?, ?, ?, ?)',
+                (accused, reason, account_ref, int(seq), source, now))
+            if cursor.rowcount == 0:
+                again = source == "own" and cursor.execute(
+                    'SELECT 1 FROM fault_tombstones WHERE accused = ? AND reason = ? '
+                    'AND account_ref = ? AND seq = ? AND source = ?',
+                    (accused, reason, account_ref, int(seq), source)).fetchone()
+                if not again:
+                    return False
+                cursor.execute(
+                    'UPDATE fault_tombstones SET ts = ? WHERE accused = ? AND reason = ? '
+                    'AND account_ref = ? AND seq = ?',
+                    (now, accused, reason, account_ref, int(seq)))
+            cursor.execute(
+                'INSERT OR REPLACE INTO fault_evidence '
+                '(accused, reason, account_ref, seq, digest, evidence, source, ts) '
+                'VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+                (accused, reason, account_ref, int(seq), digest, bytes(evidence), source, now))
+            return True
+
+        return self._transaction(work)
+
+    def prune_fault_tombstones(self, max_age_days: int) -> int:
+        """Delete the tombstones older than ``max_age_days``. Returns how many."""
+        cutoff = int(time.time()) - int(max_age_days) * 86400
+        return self._execute('DELETE FROM fault_tombstones WHERE ts < ?', (cutoff,)).rowcount
 
     def fault_evidence_exists(self, accused: str, reason: str, account_ref: str,
                               seq: int) -> bool:

@@ -1273,7 +1273,7 @@ def keep_evidence(evidence: celaut_pb2.FaultEvidence, source: str) -> bool:
         if proven is None:
             return True
         return SQLConnection().record_fault_evidence(
-            proven.accused, proven.reason, proven.account_ref, proven.seq,
+            proven.accused, proven.reason, proven.account_ref, proven.key_seq,
             fault_proofs.digest(evidence), evidence.SerializeToString(), source)
     except Exception as e:
         log.LOGGER(f"Cannot keep the evidence of a fault of {fault_proofs.accused_of(evidence)}: {e}")

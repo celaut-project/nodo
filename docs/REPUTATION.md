@@ -738,9 +738,16 @@ A node that gets a fault report reads its content as a `FaultEvidence`. It ignor
 content that does not parse, and a report with no evidence. It checks every signed message
 against the public key of the accused peer, which is the object of the report: a message
 that another key signed makes the whole evidence void. It then scores the fault against
-the accused peer, with the same penalty as when it sees the fault itself. It does this once for each peer, reason,
-account and seq (`fault_evidence`), whoever sends the evidence first, and also when it
-found the same fault itself before. It checks the evidence of every proof that it gets,
+the accused peer, with the same penalty as when it sees the fault itself. It does this once for each fault,
+whoever sends the evidence first, and also when it found the same fault itself before.
+"The same fault" depends on the reason. For `killed_with_mu` and the two unannounced
+reasons, it is one movement: the peer, the reason, the account and the seq. For
+`maintenance_overcharged`, `statement_inconsistent` and `statement_contradicts_receipt`,
+it is the account: the peer, the reason and the account, with no seq, so the cut of the
+pages that a third party sends does not matter. The node keeps this key in
+`fault_tombstones` after it deletes the evidence (`fault_evidence`). The key stays for
+`reputation.FAULT_TOMBSTONE_RETENTION_DAYS`, longer than the evidence, so a peer cannot
+send the same fault again after the evidence is gone. It checks the evidence of every proof that it gets,
 also from a node that is not its peer. It scores only a fault of one of its peers, and
 never a fault of itself. A fault with evidence goes into the proof of the node that
 checked it, so the evidence travels on.

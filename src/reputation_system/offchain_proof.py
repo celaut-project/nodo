@@ -324,7 +324,33 @@ def _fault_opinion(accused: bytes, content: bytes) -> celaut_pb2.ReputationOpini
         content=content)
 
 
-def _fault_opinions(sql, exclude: str) -> List[celaut_pb2.ReputationOpinion]:
+def _varint_size(number: int) -> int:
+    size = 1
+    while number >= 0x80:
+        number >>= 7
+        size += 1
+    return size
+
+
+# Spare bytes for what grows after the measure of the envelope: the nonce of the work
+# (up to 10 bytes) and the length fields of the nested messages.
+ENVELOPE_MARGIN = 64
+
+
+def _signed_size(proof: celaut_pb2.ReputationProof) -> Optional[int]:
+    """The bytes of ``proof`` in its ``Signed`` (the size that a peer checks), or None
+    with no identity key."""
+    kept = sign(proof)
+    return None if kept is None else kept.signed.ByteSize()
+
+
+def _key_seq(row) -> int:
+    """The seq of the key of a fault row: 0 for a reason where the fault is the account."""
+    return 0 if row["reason"] in fault_proofs.ACCOUNT_LEVEL else int(row["seq"])
+
+
+def _fault_opinions(sql, exclude: str,
+                    room: Optional[int] = None) -> List[celaut_pb2.ReputationOpinion]:
     """The fault reports: an opinion of the type ``celaut-node-fault`` about the node, with
     amount 1 and a ``FaultEvidence`` as content, the newest first, at most
     ``reputation.MAX_FAULT_REPORTS`` in all.
@@ -334,24 +360,40 @@ def _fault_opinions(sql, exclude: str) -> List[celaut_pb2.ReputationOpinion]:
     this node kept for the fault, or none: a fault that this node scored with no proof,
     and a fault that it found itself while ``reputation.PUBLISH_FAULT_EVIDENCE`` is false,
     go with none. A report with the same content is written once.
+
+    ``room`` is the number of bytes that the reports may use. The first report that does
+    not fit stops the list: the older reports are left out and the node logs it once. With
+    None the size has no limit.
     """
     limit = max_fault_reports()
     seen_faults, seen_content, opinions = set(), set(), []
+    used = 0
+    full = False
 
     def add(accused: str, content: bytes) -> None:
+        nonlocal used, full
+        if full:
+            return
         try:
             subject = _object(accused, FAULT_TYPE)
         except ValueError:
             return
         if (subject, content) in seen_content:
             return
+        opinion = _fault_opinion(subject, content)
+        # The size of the opinion in the proof: its bytes, its tag and its length.
+        size = opinion.ByteSize() + 1 + _varint_size(opinion.ByteSize())
+        if room is not None and used + size > room:
+            full = True
+            return
+        used += size
         seen_content.add((subject, content))
-        opinions.append(_fault_opinion(subject, content))
+        opinions.append(opinion)
 
     for row in sql.get_fault_evidence(limit):
-        if len(opinions) >= limit:
+        if len(opinions) >= limit or full:
             break
-        key = (row["accused"], row["reason"], row["account_ref"], int(row["seq"]))
+        key = (row["accused"], row["reason"], row["account_ref"], _key_seq(row))
         if row["accused"] == exclude or key in seen_faults:
             continue
         try:
@@ -365,13 +407,17 @@ def _fault_opinions(sql, exclude: str) -> List[celaut_pb2.ReputationOpinion]:
         add(row["accused"], _fault_content(
             evidence.reason, () if withheld else evidence.evidence))
     for row in sql.get_statement_faults(limit):
-        if len(opinions) >= limit:
+        if len(opinions) >= limit or full:
             break
-        key = (row["peer_id"], row["reason"], row["account_ref"], int(row["seq"]))
+        key = (row["peer_id"], row["reason"], row["account_ref"], _key_seq(row))
         if row["peer_id"] == exclude or key in seen_faults:
             continue
         seen_faults.add(key)
         add(row["peer_id"], _fault_content(fault_proofs.reason_descriptor(row["reason"])))
+    if full:
+        log.LOGGER(f"[REPUTATION] The proof of this node would be over {max_proof_bytes()} "
+                   f"bytes, the size that peers accept. {len(opinions)} fault reports are in "
+                   f"it, and the older ones are left out. The scores are all in it.")
     return opinions[:limit]
 
 
@@ -388,7 +434,26 @@ def _unsigned_own_proof() -> celaut_pb2.ReputationProof:
     me = get_node_public_key_hex() or ""
     proof = celaut_pb2.ReputationProof(ts=int(time.time()))
     proof.opinions.extend(_score_opinions(sql, me))
-    proof.opinions.extend(_fault_opinions(sql, me))
+    # The scores stay whatever the faults are. The reports use what is left under the size
+    # that a peer accepts (``receive`` refuses a proof over ``max_proof_bytes``). The
+    # envelope of the ``Signed`` is measured here, not guessed.
+    scores_size = _signed_size(proof)
+    if scores_size is None:
+        proof.opinions.extend(_fault_opinions(sql, me, room=0))
+        return proof
+    envelope = scores_size - proof.ByteSize() + ENVELOPE_MARGIN
+    room = max_proof_bytes() - envelope - proof.ByteSize()
+    proof.opinions.extend(_fault_opinions(sql, me, room=max(0, room)))
+    # Check the real size: drop the oldest report while the signed proof is too large.
+    dropped = 0
+    while len(proof.opinions) > 0 and _signed_size(proof) > max_proof_bytes():
+        if proof.opinions[-1].type.tags != fault_type().tags:
+            break
+        del proof.opinions[-1]
+        dropped += 1
+    if dropped:
+        log.LOGGER(f"[REPUTATION] The proof of this node was over {max_proof_bytes()} bytes. "
+                   f"{dropped} more fault reports are left out. The scores are all in it.")
     return proof
 
 
@@ -546,10 +611,15 @@ def apply_evidence(evidence: celaut_pb2.FaultEvidence, me: str, known: set,
     sql = SQLConnection()
     # A fault that this node scored itself (``statement_faults``, with no evidence then)
     # is not scored again when the same fault comes with its evidence.
+    # For a reason of ``fault_proofs.ACCOUNT_LEVEL`` the seq does not count: the fault is the
+    # account. A fault of a window (no movement: a refused read, the clock) is another
+    # fault, except for the overcharge, which the own path scores once in a window.
     scored_here = sql.statement_fault_exists(
-        proven.accused, proven.account_ref, proven.reason, proven.seq)
+        proven.accused, proven.account_ref, proven.reason, proven.seq,
+        any_seq=proven.reason in fault_proofs.ACCOUNT_LEVEL,
+        windowed=proven.reason == fault_proofs.Reason.MAINTENANCE_OVERCHARGED)
     if not sql.record_fault_evidence(
-            proven.accused, proven.reason, proven.account_ref, proven.seq,
+            proven.accused, proven.reason, proven.account_ref, proven.key_seq,
             fault_proofs.digest(evidence), evidence.SerializeToString(), "received"):
         return False
     if scored_here:

@@ -475,6 +475,10 @@ reputation:
   TARGET_OFFCHAIN_POW_BITS: 0
   # The days that the evidence of a fault is kept. 0 keeps it for ever.
   FAULT_EVIDENCE_RETENTION_DAYS: 90
+  # The days that the key of a fault that was scored from evidence is kept. It stops the
+  # same fault from being scored again after its evidence is deleted. Keep it above
+  # FAULT_EVIDENCE_RETENTION_DAYS. 0 keeps it for ever.
+  FAULT_TOMBSTONE_RETENTION_DAYS: 365
 
 builder:
   WAIT_FOR_CONTAINER: 60

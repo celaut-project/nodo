@@ -281,6 +281,7 @@ prove it alone. See [`REPUTATION.md`](REPUTATION.md#off-chain-reputation).
 | `reputation.MIN_OFFCHAIN_POW_BITS` | `0` | The fewest bits of proof of work that an off-chain proof needs. The work is the number of leading zero bits of the digest of the proof, so each bit doubles the tries. A proof with fewer is refused when received and dropped from the kept ones. `0` keeps every proof. At most `32` (#677). |
 | `reputation.TARGET_OFFCHAIN_POW_BITS` | `0` | The bits that give a proof its whole voice. The voice is multiplied by `min(1, 2^(bits − TARGET))`: linear in the work, so a publisher that splits its work between identities has no more voice. Above `0`, this node also looks for the nonce of its own proof (at least `MIN_OFFCHAIN_POW_BITS` bits), in a thread. `0` switches the weight by work off. At most `32` (#677). |
 | `reputation.FAULT_EVIDENCE_RETENTION_DAYS` | `90` | The days that the evidence of a fault is kept. `0` keeps it for ever. |
+| `reputation.FAULT_TOMBSTONE_RETENTION_DAYS` | `365` | The days that the key of a fault scored from evidence is kept. It stops the same fault from being scored again after its evidence is deleted. Keep it above `FAULT_EVIDENCE_RETENTION_DAYS`. `0` keeps it for ever. |
 
 ## `builder` — build tuning
 

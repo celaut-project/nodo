@@ -48,6 +48,27 @@ PENALTIES: Dict[str, int] = {
 }
 PROVABLE = frozenset(PENALTIES)
 
+# What "the same fault" is, for the dedup of a received fault. A third party cuts the pages
+# of the evidence as it likes, so a key must not depend on the cut. Two kinds of reason:
+#
+# * One fault is one movement of the account: ``killed_with_mu`` (the ``stop`` row),
+#   ``instance_hibernated_unannounced`` and ``instance_stopped_unannounced`` (the row that
+#   changed the instance). That row has one seq in the chain, in any cut that holds it.
+#   The key is the accused, the reason, the account and that seq.
+# * One fault is the account: ``maintenance_overcharged`` (the seq is the first period of the
+#   last page), ``statement_inconsistent`` (the seq is the first row that differs, or the
+#   later head) and ``statement_contradicts_receipt`` (the seq is the last row of the
+#   session that the last page shows). Their seq moves with the cut. The key is the
+#   accused, the reason and the account, with seq 0. The own path does the same for an
+#   overcharge (``per_account`` in ``statement_check.penalise_once``). For the two others
+#   the own path scores a movement, so only a fault of this node with a movement
+#   (period 0) is the same fault. A fault of a window (a refused read, the clock) is not.
+ACCOUNT_LEVEL = frozenset((
+    Reason.MAINTENANCE_OVERCHARGED,
+    Reason.STATEMENT_INCONSISTENT,
+    Reason.STATEMENT_CONTRADICTS_RECEIPT,
+))
+
 # The most statements and receipts that one evidence may hold. More is refused, not cut.
 MAX_STATEMENTS = 4
 MAX_RECEIPTS = 16
@@ -71,6 +92,11 @@ class Proven:
     @property
     def penalty(self) -> int:
         return PENALTIES[self.reason]
+
+    @property
+    def key_seq(self) -> int:
+        """The seq in the key of the fault: see :data:`ACCOUNT_LEVEL`."""
+        return 0 if self.reason in ACCOUNT_LEVEL else self.seq
 
 
 def _int_of(value) -> int:
