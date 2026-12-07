@@ -228,6 +228,23 @@ def restore_shares(*, shares: List[dict], vmachine_id: str, log_prefix: str) -> 
     )
 
 
+def ended_shares(vmachine_id: str) -> List[str]:
+    """The shares that a hibernated guest mounts and that ended with their exporter.
+
+    Read from the launch spec, so it is for an instance with no runtime state. A share
+    of a guest ends when its exporter is stopped for ever; the node then refuses each
+    wake of the guest and does not make the share again (promise ``share-lifetime``).
+    A network share has no exporter and is never in this list.
+    """
+    base_dir = str(shared_fs_base_dir(paths.cache_root()))
+    held = launch_spec.spec_shares(paths.runtime_vm_dir(vmachine_id))
+    return [
+        str(m["share_id_hex"]) for m in held
+        if not m.get("exported") and not m.get("network")
+        and not (load_share_state(base_dir, str(m["share_id_hex"])) or {}).get("owner")
+    ]
+
+
 def release_shares(vmachine_id: str, setup: ShareSetup, log_prefix: str,
                    keep: bool = False) -> None:
     """Give back the shares a launch materialized, when that launch fails.

@@ -402,7 +402,11 @@ class Gateway(celaut_pb2_grpc.Gateway):
                     log.LOGGER(f'Could not hibernate {token}: {e}')
             return
         if action == hibernation.WAKE:
-            if not hibernation.wake_instance(token, sysreq):
+            try:
+                woken = hibernation.wake_instance(token, sysreq)
+            except hibernation.HibernationRefused as e:
+                refuse(str(e))
+            if not woken:
                 refuse('The instance could not be woken: it stays hibernated.')
         elif action == hibernation.STAY:
             log.LOGGER(f'{token} is hibernated and the request does not wake it.')

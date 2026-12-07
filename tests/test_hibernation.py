@@ -190,6 +190,17 @@ class WakeTests(HibernationTestCase):
         self.sc.resume_local_instance("a")
         self.assertFalse(hibernation.wake_instance("a", _sysreq(**self.REQUEST)))
 
+    def test_a_guest_whose_share_ended_is_refused_and_stays_hibernated(self):
+        # Issue #690, promise share-lifetime: the node does not make the share again.
+        with mock.patch("src.virtualizers.microvm.shares.ended_shares", return_value=["s"]), \
+                mock.patch.object(hibernation, "_revive_locked") as revive:
+            with self.assertRaises(hibernation.HibernationRefused) as raised:
+                hibernation.wake_instance("a", _sysreq(**self.REQUEST))
+        self.assertIn("share", str(raised.exception))
+        revive.assert_not_called()
+        self.assertTrue(self.sc.is_local_instance_hibernated("a"))
+        self.assertEqual(self.sc.get_sys_req(id="a")["mem_limit"], 0)
+
 
 class TickTests(HibernationTestCase):
     def setUp(self):

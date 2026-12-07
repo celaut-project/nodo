@@ -520,4 +520,6 @@ Every instance can be hibernated and revived, with or without shares (issue #690
   The maintenance tick measures them again from the launch spec.
 - **A real stop ends it.** Stopping a hibernated exporter ends the share as a stop of a
   running one does; stopping the last hibernated member of a network share removes it.
-  A guest that wakes after that mounts an empty directory.
+  A guest that is hibernated when its share ends stays hibernated: the node refuses
+  each wake of it, with the reason that the share ended, and does not make the share
+  again (promise `share-lifetime`). Its client can stop it.

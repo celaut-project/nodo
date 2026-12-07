@@ -64,6 +64,10 @@ _STATE_LOCKS: Dict[str, threading.Lock] = {}
 _LOCK_GUARD = threading.Lock()
 
 
+class ShareGone(Exception):
+    """A guest is revived, and the share it mounts ended with its exporter."""
+
+
 class SharedMount(NamedTuple):
     """One shared-filesystem mount a VM participates in."""
     share_id_hex: str    # identity of the share (see shared_filesystems.share_id)
@@ -398,7 +402,20 @@ def ensure_share_backend(
         return first
 
     ensure_private_dir(socket_dir)
-    if mount.network:
+    if keep and not mount.exported and not mount.network:
+        # A guest that wakes (issue #690). Its share must still have its exporter,
+        # running or hibernated: if the exporter was stopped, the share ended with
+        # it, and recreating it would give the guest an empty directory that no one
+        # pays for. Checked and reserved under the share's lock, so the exporter
+        # cannot end it in between.
+        with _lock_for(path):
+            if not (load_share_state(base_dir, sid) or {}).get("owner"):
+                raise ShareGone(
+                    f"share {sid} ended with its exporter; vm={vmachine_id} cannot mount it again"
+                )
+            materialize()
+            state = _reserve_locked(path, base_dir, mount, vmachine_id)
+    elif mount.network:
         with _lock_for(path):
             if materialize() and not mount.external and seed_fn:
                 logger_fn(

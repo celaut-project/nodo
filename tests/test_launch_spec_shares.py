@@ -43,5 +43,25 @@ class LaunchSpecSharesTests(unittest.TestCase):
             self.assertFalse(launch_spec.read(Path(d)).revivable)
 
 
+class EndedSharesTests(unittest.TestCase):
+    def test_only_a_guest_share_with_no_exporter_has_ended(self):
+        from unittest import mock
+        from src.virtualizers.microvm import shares, virtiofs
+        guest = _mount()._replace(share_id_hex="b" * 64)
+        alive = _mount()._replace(share_id_hex="c" * 64)
+        member = _mount(network=True)._replace(share_id_hex="d" * 64)
+        own = _mount(exported=True)._replace(share_id_hex="e" * 64)
+        setup = ShareSetup([], [], [], [guest, alive, member, own])
+        with tempfile.TemporaryDirectory() as cache:
+            runtime = Path(cache) / "vm"
+            runtime.mkdir()
+            launch_spec.record_launch(runtime, {}, True, [], setup)
+            base = Path(cache) / "base"
+            virtiofs.reserve_share(str(base), alive._replace(exported=True), "exporter")
+            with mock.patch.object(shares, "shared_fs_base_dir", return_value=base), \
+                    mock.patch.object(shares.paths, "runtime_vm_dir", return_value=runtime):
+                self.assertEqual(shares.ended_shares("vm"), ["b" * 64])
+
+
 if __name__ == "__main__":
     unittest.main()
