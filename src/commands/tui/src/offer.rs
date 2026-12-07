@@ -1542,7 +1542,7 @@ pub(crate) mod fixture {
     use super::*;
     use crate::contract_model::Descriptors;
 
-    pub(crate) const SAMPLE: &str = include_str!("fixtures/offer_sample.json");
+    pub(crate) const SAMPLE: &str = include_str!("../../../../tests/tui_fixtures/offer_sample.json");
 
     pub(crate) fn repo_root() -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..").canonicalize().unwrap()
