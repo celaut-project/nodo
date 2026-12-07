@@ -681,10 +681,12 @@ The proof costs nothing to publish. The design is in
 
 - A **score** for each peer: the amount is `|r|`, and the polarity is the sign of `r`.
 - A **fault report** for each fault that the node scored in the statements of a peer
-  (see [What costs a peer reputation](#what-costs-a-peer-reputation)). Its amount is 0,
-  because the score already counts the fault. Its content is the reason, the account and
-  the seq as JSON. When the signed messages of the accused peer prove the fault alone, the
-  report holds them as a `FaultEvidence`.
+  (see [What costs a peer reputation](#what-costs-a-peer-reputation)). Its type is
+  `celaut-node-fault` and its amount is 1: the score already counts the fault, and a reader
+  does not use the amount. Its content is a serialized `FaultEvidence`: the descriptor of
+  the reason (`contract/descriptors/fault_reasons/`) and, when the node kept the signed
+  messages of the accused peer that prove the fault, those messages. Without them, the
+  evidence is empty and the report is only the word of the node.
 
 The node builds its proof again every 5 minutes. `GetReputationProofs` gives it, and
 then the proofs of other nodes that the node keeps, as their publishers signed them. Each
@@ -732,10 +734,54 @@ The reporter runs the same check on the evidence before it attaches it. The evid
 alone can show less than the reporter saw: for example, the reporter judged from a mark
 that is not in the pages. In that case the report goes without evidence.
 
-A node that gets valid evidence scores the fault against the accused peer, with the
-same penalty as when it sees the fault itself. It does this once for each peer, reason,
-account and seq (`fault_evidence`), whoever sends the evidence first, and also when it
-found the same fault itself before. It checks the evidence of every proof that it gets,
+A node that gets a fault report reads its content as a `FaultEvidence`. It ignores a
+content that does not parse, and a report with no evidence. It checks every signed message
+against the public key of the accused peer, which is the object of the report: a message
+that another key signed makes the whole evidence void. It then scores the fault against
+the accused peer, with the same penalty as when it sees the fault itself. It does this once for each fault,
+whoever sends the evidence first, and also when it found the same fault itself before.
+"The same fault" depends on the reason. For `killed_with_mu` and the two unannounced
+reasons, it is one movement: the peer, the reason, the account and the seq. For
+`maintenance_overcharged`, `statement_inconsistent` and `statement_contradicts_receipt`,
+it is the account: the peer, the reason and the account, with no seq, so the cut of the
+pages that a third party sends does not matter. The node keeps this key in
+`fault_tombstones` after it deletes the evidence (`fault_evidence`). The key stays for
+`reputation.FAULT_TOMBSTONE_RETENTION_DAYS`, longer than the evidence, so a peer cannot
+send the same fault again after the evidence is gone.
+
+This is the design, and it has two consequences for the three reasons of the second kind.
+Two different faults of one account for one such reason count once when they are
+received: the second one finds the tombstone of the first. A received fault also blocks a
+later, different fault of the same account and reason on the own path of this node, and
+the own path does so with evidence or with none. It is recorded in `statement_faults` and
+it is not scored again. The same holds for a fault of the first kind at the same
+movement. The order does not matter for these faults: a fault that this node scored first and a
+fault that a peer sends count once together. This holds for a fault of a window that
+shows a movement (the overcharge, a conflict of two heads of a descendant), with
+evidence or with none. A refused read, a read with no statement and the clock fault
+show no movement. The node marks them in `statement_faults`, and each one is another fault:
+it counts on its own, in both orders.
+
+The node records a fault and scores it as one step. When the score fails (it returns
+False or raises), the node deletes the record, so a later copy of the fault is scored.
+When the peer is not known (the score gives None), nothing was scored. The node then
+deletes the record too, so the fault is not blocked if the peer is added later. A
+fault report that scored nothing gives False.
+
+One function reads every integer that a movement or a page holds as text:
+`integer_text.integer_of`. The rule is rule 5.2 of `contract/descriptors/REASON.md`:
+ASCII digits only, no leading zero (`0` is an integer, `00` and `007` are not), no space,
+no underscore, no digit of another script, no `+`, and no limit of length. A text of more
+than 4300 digits is valid and does not make the node fail. Only three fields can be
+below 0, because the node writes them so: the `Amount` and the `balance_after` of a
+movement, and the `balance` of a page. For these three, the text can also be one `-` and
+then an integer above 0 (`-0` is not valid). Every other integer (`leftover`, `tick`,
+`seconds`, `from_seq`, and the `n` of a receipt) has no sign. The key `common` of
+`statement-inconsistent` says the same. A page with an `Amount`, a `balance_after` or a
+`balance` that is not an integer gives no fault, with any number of pages. A key of the
+value of a movement that is not an integer reads as 0 (`leftover`, `tick`, `seconds`).
+
+The node checks the evidence of every proof that it gets,
 also from a node that is not its peer. It scores only a fault of one of its peers, and
 never a fault of itself. A fault with evidence goes into the proof of the node that
 checked it, so the evidence travels on.
@@ -845,9 +891,7 @@ node saw itself comes first.
 
 ### On Ergo
 
-The node writes no fault box on Ergo now. The type `celaut-node-fault` of the contract
-needs a serialized `FaultEvidence` of the new schema of `contract/celaut.proto`, and
-`protos/celaut_pb2.py` still has the old one. A content with signed messages is large, so
+The node writes no fault box on Ergo now. A content with signed messages is large, so
 its box needs mode id (R9 is the digest of the content), and the node cannot publish a
 file by its digest yet (`contract/PENDING.md`). The faults stay in the off-chain proof,
 which a reader gets with `GetReputationProofs`. The setting

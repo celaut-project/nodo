@@ -24,11 +24,11 @@ algorithm that nodo uses. Another algorithm gives other ids for the same bytes.
 | [`balance_movements/deposit.descriptor`](balance_movements/deposit.descriptor) | deposit | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6a87b830bb043c7f4a13434b664dcbaa4cdfa8a4acf8f0bfd0328e876520f0b9` |
 | [`balance_movements/hibernate.descriptor`](balance_movements/hibernate.descriptor) | hibernate | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e57381e623de95ee011fae156d0c075d17355c047bf71816f429c2b4855762d3` |
 | [`balance_movements/maintenance.descriptor`](balance_movements/maintenance.descriptor) | maintenance | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2c9c645a249e3e995dc1b97739b2adab8f01882196f711e12bad0a0716354e65` |
-| [`balance_movements/refund.descriptor`](balance_movements/refund.descriptor) | refund | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:3d2b13f0f1b75f92f8c1750bf083237240808be636416232887309462cc1eab9` |
+| [`balance_movements/refund.descriptor`](balance_movements/refund.descriptor) | refund | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:735448f506a5427b5ef66003d239d0a143cebea99b3487cb4f9018e986668616` |
 | [`balance_movements/resource-change.descriptor`](balance_movements/resource-change.descriptor) | resource-change, resource change | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:79b9dfd064e1e13007aa00be5eb5beeefc23764a3df1f7e66c9a0f84f076fdcc` |
 | [`balance_movements/start.descriptor`](balance_movements/start.descriptor) | start | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:46230270741aa360763a33f3646804f2ec5aad1504ed01979f3438569f1eb3e6` |
 | [`balance_movements/statement-query.descriptor`](balance_movements/statement-query.descriptor) | statement-query, statement query | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:030e73a82d5d2e6efde5cb7bc280f803a544984d37959be3efa4f5540168d0ad` |
-| [`balance_movements/stop.descriptor`](balance_movements/stop.descriptor) | stop | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:0b4f9f31482eaa4b7b7a955c881195fbad5f2a33efe76e9a323f9ff747179700` |
+| [`balance_movements/stop.descriptor`](balance_movements/stop.descriptor) | stop | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:82805e9cd5d5f62e6f6234e5f2c5145627a938abeed85574a5bb430372eb9ccf` |
 | [`balance_movements/top-up.descriptor`](balance_movements/top-up.descriptor) | top-up, top up | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:9db1e3319bcae5360f1ad8b145bc000ce405d50b9173e02282da4946d46d38ac` |
 | [`balance_movements/tunnel.descriptor`](balance_movements/tunnel.descriptor) | tunnel | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:678f8e0d59718d0b38d7363b31a484590c66dfe2f2242f23427c8a852975e19a` |
 | [`balance_movements/wake.descriptor`](balance_movements/wake.descriptor) | wake | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:04fadb129672ca760afb2f35fb0de3f58d9beb0c8589e0dab6435f3ebd537646` |
@@ -146,6 +146,14 @@ algorithm that nodo uses. Another algorithm gives other ids for the same bytes.
 | [`facts/start_receipt/device-models.descriptor`](facts/start_receipt/device-models.descriptor) | device-models | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:c02125e09d8863cc3dff22ce0d924b73514b5f2e36760e562aeed583550e6888` |
 | [`facts/start_receipt/guest-kernel.descriptor`](facts/start_receipt/guest-kernel.descriptor) | guest-kernel, kernel | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:c8c6302d383dc7350084b2ded6a548f8fb385a392899d7983f2d30b4faf115ac` |
 | [`facts/uri/address-expiry.descriptor`](facts/uri/address-expiry.descriptor) | address-expiry, expiry | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a2b707424c443f09f3a3a84b8a68842ce7b10689f2dc45b3726230e053408b65` |
+| [`fault_reasons/instance-hibernated-unannounced.descriptor`](fault_reasons/instance-hibernated-unannounced.descriptor) | instance-hibernated-unannounced, instance_hibernated_unannounced | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:4bf34919600511f00e01d0a8c6099ada82814517b8bac6561b1f0a8c4b6e6526` |
+| [`fault_reasons/instance-stopped-unannounced.descriptor`](fault_reasons/instance-stopped-unannounced.descriptor) | instance-stopped-unannounced, instance_stopped_unannounced | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2058d5f6480fb343705807efced2b7c3799ce536a3b63d38771906a986ad3082` |
+| [`fault_reasons/killed-with-mu.descriptor`](fault_reasons/killed-with-mu.descriptor) | killed-with-mu, killed_with_mu | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1e16b24819b08ef5a9fab5cf8c43ae58460bb88995cb29f48f93911a3e49ff40` |
+| [`fault_reasons/maintenance-overcharged.descriptor`](fault_reasons/maintenance-overcharged.descriptor) | maintenance-overcharged, maintenance_overcharged | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:34ae426e0dae32c5ea27a8d74062e2420eaf1c6b6226262b9a1b23b82829f942` |
+| [`fault_reasons/maintenance-while-unreachable.descriptor`](fault_reasons/maintenance-while-unreachable.descriptor) | maintenance-while-unreachable, maintenance_while_unreachable | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:97589a5872aa70cf96bb5bf463c4bdf8a251edd057ee1c2c2d4ab6935637912f` |
+| [`fault_reasons/statement-contradicts-receipt.descriptor`](fault_reasons/statement-contradicts-receipt.descriptor) | statement-contradicts-receipt, statement_contradicts_receipt | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ced3964cf4a3956b17e12dae267d03ff6f3cc98323c7a3f1d745ca1c8a721ffe` |
+| [`fault_reasons/statement-inconsistent.descriptor`](fault_reasons/statement-inconsistent.descriptor) | statement-inconsistent, statement_inconsistent | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:fa73c307d27d374f36a02b4a49c0f77b263c507fca7a6f1a5ff0cbf9a38b218a` |
+| [`fault_reasons/statement-overcharged.descriptor`](fault_reasons/statement-overcharged.descriptor) | statement-overcharged, statement_overcharged | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:33b998d403ac3e75c65bed4d8c661d94d0662d77c1bb65b5171eb9a2f421e112` |
 | [`ledgers/bitcoin-mainnet.descriptor`](ledgers/bitcoin-mainnet.descriptor) | bitcoin-mainnet | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6933f311653dd54ebaa0bd2836620c0118266a9c93c0127b7684dbd77ea656d8` |
 | [`ledgers/bitcoin-regtest.descriptor`](ledgers/bitcoin-regtest.descriptor) | bitcoin-regtest | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:38f81d38c612b5d34efd0018cd56db8a13ed09fc1c8d6e99a0296da2acbc20e4` |
 | [`ledgers/bitcoin-signet.descriptor`](ledgers/bitcoin-signet.descriptor) | bitcoin-signet | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ca73336ed276afd649e9590597d03e9bb2c36e80b89e2cc31039072d83287023` |
@@ -355,18 +363,3 @@ objective.
 | `service` | New | For `Service.schema`. |
 | `peer`, `estimated-cost`, `start-receipt`, `tunnel-checkpoint`, `balance-statement`, `reputation-proof`, `client`, `observe-checkpoint` | Today each signed type has a text prefix (`celaut-price-offer:`, `celaut-execution-receipt:`, ...; `node_identity.py:63-91`) | One for each signed type, for `Signed.Body.context`. |
 | chat entry | prefix `celaut-chat-signature:` | The contract has no type for it yet. |
-
-### `fault_reasons/`
-
-The reasons that `src/reputation_system/fault_proofs.py` checks. Its docstring gives the
-messages of each one; `src/reputation_system/reasons.py` gives the meaning. Write the
-`check` from the code, so that a reader with no database gets the same answer.
-
-| Name | Today | Notes |
-| --- | --- | --- |
-| `statement-inconsistent` | `Reason.STATEMENT_INCONSISTENT`; `statement_check.verify_chain` | One statement whose chain does not hold in the page, or two statements of one account that disagree (a seq with two hashes, a head that went back). |
-| `killed-with-mu` | `Reason.KILLED_WITH_MU`; `fault_proofs.killed_with_mu` | One statement with a `stop` row that keeps MU of an orphan. |
-| `statement-contradicts-receipt` | `Reason.STATEMENT_CONTRADICTS_RECEIPT`; `receipt_statement.check` | Statements of one account and receipts of its `DescendantTunnel` that do not agree. |
-| `maintenance-overcharged` | `Reason.MAINTENANCE_OVERCHARGED` | The page with movement 1, the movement of the kind `start` with the quote (a key of its value, to define in the formal of `start`), and the page with the charges. |
-| `instance-hibernated-unannounced` | `Reason.INSTANCE_HIBERNATED_UNANNOUNCED`; `closing_check` | The same messages as `maintenance-overcharged`. |
-| `instance-stopped-unannounced` | `Reason.INSTANCE_STOPPED_UNANNOUNCED`; `closing_check` | The same messages as `maintenance-overcharged`. |

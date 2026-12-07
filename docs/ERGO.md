@@ -358,10 +358,9 @@ no type box, no type NFT and no data input.
   content: the amount, the object and the polarity still count.
 
 The opinion about a node (`celaut-node`) has an **empty content**: R9 is empty and `id` is
-false. Nodo writes no `Peer` in a box. Nodo writes no fault box on Ergo now: the type
-`celaut-node-fault` needs a serialized `FaultEvidence` of the new schema, which
-`protos/celaut_pb2.py` does not have, and a content with signed messages needs mode id
-(`contract/PENDING.md`). The faults stay in the off-chain proof. The setting
+false. Nodo writes no `Peer` in a box. Nodo writes no fault box on Ergo now: the content of
+`celaut-node-fault` is a serialized `FaultEvidence`. A content with signed messages needs
+mode id and a file that is available by its digest (`contract/PENDING.md`). The faults stay in the off-chain proof. The setting
 `reputation.MAX_FAULT_REPORTS_ON_LEDGER` has no effect until then.
 
 The contract is the one of the descriptor. Nodo pins its ErgoTree and its P2S address in

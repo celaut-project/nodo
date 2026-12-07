@@ -90,15 +90,17 @@ A `ReputationProof` is the same model as a proof on Ergo, signed by the identity
 - `publisher`: the `peer_id` of the signer. It is the proof id and the owner.
 - `ts`: unix seconds. A node keeps the newest proof of each publisher.
 - `opinions`: each one has `type` (R4), `object` (R5), `amount`, `positive` (R8),
-  `content` (R9) and an optional `evidence`.
+  and `content` (R9). The evidence of a fault is in the `content` of a fault report.
 
 The opinions of a node are:
 
 - one score for each peer: `object` is its `peer_id`, `amount` is `|r|`, `positive` is
   `r >= 0`;
-- one fault report for each fault, with `amount` 0, `content` the reason as JSON, and
-  the evidence when the fault is provable. The score already counts the fault, so the
-  report adds no weight of its own.
+- one fault report for each fault: the type `celaut-node-fault`, `object` the public key
+  of the accused peer, `amount` 1, and `content` a serialized `FaultEvidence`. Its reason is
+  the full descriptor of the reason (`contract/descriptors/fault_reasons/`), and its
+  evidence is the signed messages of the accused when the fault is provable, else none.
+  The score already counts the fault, so the report adds no weight of its own.
 
 The signed text is `"celaut-reputation-proof:" + publisher + "|" + digest`. The digest
 is built field by field, as the digest of a statement.
@@ -118,7 +120,9 @@ proof needs no trust.
 ### 5. Weight
 
 A fault with valid evidence goes into `r` of the accused peer, with the same penalty
-as a fault that this node saw itself, once for each peer, reason and evidence digest.
+as a fault that this node saw itself, once for each fault. The key of a fault is the peer, the reason and the account. For the reasons that show one movement, the key also has the seq. For the account-level reasons (`maintenance_overcharged`, `statement_inconsistent`, `statement_contradicts_receipt`) it has no seq, so two faults of one account for such a reason count once. A
+reader checks each signed message of the evidence with the public key of the accused (the
+object of the report) only, and refuses a report whose content is not a `FaultEvidence`.
 
 The scores go into a new term of the balancer:
 
@@ -138,8 +142,9 @@ opinion of itself does not count.
 ### 6. Ergo
 
 `submit_to_ledger` publishes each fault report as an opinion box against the peer:
-one token, R8 false, and R9 the reason and the digest of the evidence. The evidence
-stays off the chain: a reader gets it with `GetReputationProofs`.
+one token, R8 false, and R9 the content of the report or its digest. This is not done yet
+(`contract/PENDING.md`): today the faults stay in the off-chain proof, and a reader gets
+the evidence with `GetReputationProofs`.
 
 ## Known limits
 

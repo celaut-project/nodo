@@ -84,9 +84,35 @@ code, not of the contract.
     after the change hangs from the genesis hash of the account again, and `oldest_seq` is
     its seq. A reader that kept a mark on an old row sees a gap, which the retention of the
     peer can excuse or not. Is this the correct reading, or must a node start a new account?
-  - **`fault_reasons/` has no descriptor file.** The node writes `FaultEvidence.reason` as
-    a descriptor with only the name of the reason in `tags` and no formal, and a reader
-    that knows the name reads it. The full descriptors are still to write.
+    The descriptors of the kinds `refund` and `stop` changed in #704 (the keys `lost` and
+    `tick`). The hash of a row covers the descriptor of its kind, so a refund or a stop that
+    an older build wrote no longer gives its stored hash. The node is in alpha and gives no
+    support to rows of an older build: it has no migration for them, and a node with such
+    rows starts a new database.
+  - **The descriptors of `fault_reasons/`.** Done: one file for each reason that
+    `fault_proofs` can prove (`statement-inconsistent`, `killed-with-mu`,
+    `statement-contradicts-receipt`, `maintenance-overcharged`,
+    `instance-hibernated-unannounced`, `instance-stopped-unannounced`) and one file for
+    each of the two reasons that it cannot prove (see below).
+    `fault_proofs.reason_descriptor` already reads them. Still to do:
+    - The formal of a reason names the keys that its check reads in the value of a
+      movement. The formals of `maintenance` (the keys `mem_limit`, `disk_space`,
+      `cpu_period` and `cpu_quota`, which the code writes, and the formal gives one key for
+      each resource by its id) and `tunnel` (the key `close`) do not name these keys yet.
+      Make the formals and the code agree.
+    - `statement-contradicts-receipt` judges the amount of a start and the total of a
+      tunnel session. `receipt_statement.check` also compares the digest of a receipt with
+      the key `receipt_digest` of a row (the formal of `start` names the key `receipt`) and
+      the closing row of a session (`receipt_digest`, `mu_charged`). The formal does not
+      cover these checks, and `fault_proofs` does not use them as proof (it uses only the start
+      amount and the session total, and judges a session only when the pages are complete
+      for it). Add them to the formal and to the proof when the keys
+      agree.
+    - `statement-overcharged` and `maintenance-while-unreachable` have a file, but no
+      third party can decide them from signed messages of the accused: the node decides
+      them from its own records, which are not signed. Their formal says that a reader
+      has only the word of the publisher. `fault_proofs` does not prove them (they are not
+      in `PROVABLE`). Add a proof only if the signed messages can show them.
   - **The key `quote` of `start`.** The value of `start` holds the quote as one line
     `quote=<JSON with sorted keys>`. The formal of `start` does not name the key `quote`
     yet (see `descriptors/INDEX.md`, part 2).
@@ -95,6 +121,23 @@ code, not of the contract.
   - Still to do: the search of a descendant by the kind `child-bound` is in the code; the
     keys `receipt_digest` (code) and `receipt` (formal) still differ; the formals of
     `tunnel` and `maintenance` are not checked against the keys that the code writes.
+- **Limits of the fault reports that a node receives (#704).** These are decisions of the
+  alpha, and the contract does not say them:
+  - A node checks the evidence of at most `MAX_EVIDENCES_CHECKED` (64) opinions of one
+    proof (`offchain_proof.receive`). It ignores the others, so a proof with more fault
+    reports than that has reports that no receiver scores. The contract gives no limit on
+    the number of opinions that a reader must check.
+  - A node keeps the evidence of a received fault for
+    `reputation.FAULT_EVIDENCE_RETENTION_DAYS` (90) and then a tombstone of its key for
+    `reputation.FAULT_TOMBSTONE_RETENTION_DAYS` (365). The evidence has no clock in its
+    check, and any key can wrap an old page of the accused in a new proof. The tombstone is
+    what stops a second score. After the tombstone is deleted, the same old fault can be
+    scored again. This is the only protection, and it is as long as the setting. The
+    contract has no rule for how long a fault stays valid. A reader that wants one needs a
+    rule in the reason, for example the age of the newest page.
+  - What "the same fault" is for a received fault depends on the reason (see
+    `docs/REPUTATION.md`). The contract does not define it. The reason files give only the
+    seq of the fault, which depends on the cut of the pages.
 - **The order of the lists of the `Service`.** The comments of `Service.Api.slot`,
   `Api.payment_contracts`, `Dependency.hash`, `Group.workloads`, `Clause.any_of`,
   `Filesystem.branch` and the two lists of clauses now say that the order has no meaning
@@ -207,20 +250,41 @@ code, not of the contract.
   digits reads as other text. `ReputationOpinion.object` is bytes, and the off-chain
   proof compares bytes (`offchain_proof.scores`). The web application of
   reputation-systems uses the same rule (`hexOrUtf8ToBytes`): see `TODO.md`, section 4.
-- **Fault reports.** Nodo writes no fault box on Ergo now (the faults stay in the
-  off-chain proof), and it logs that one time. The type `celaut-node-fault` needs an
-  opinion with amount 1 and a serialized `FaultEvidence` of the new schema: the full
-  descriptor of the reason (`fault_reasons/`) and the signed messages of the proof, or
-  none. `protos/celaut_pb2.py` still has the old `FaultEvidence`, so the code cannot build
-  the content. The signed messages make the content large, so the box must be in mode `id`
-  (R6 is (true, true), R9 is the digest of the content), and nodo cannot publish a file by
-  its digest yet (see the item about mode `id`). Before the code writes a fault, it must
-  also: build the opinion with the type `celaut-node-fault` and amount 1; replace the
-  reasons by descriptors (`src/reputation_system/reasons.py`, `fault_proofs.py`); and add
-  again the selection of the faults for the ledger (`ledger_fault_reports` and
-  `add_fault_boxes` are removed; they wrote the old JSON in R9). The off-chain proof
-  (`offchain_proof.py:295-330`) still writes a fault as an opinion of the type `celaut-node`
-  with amount 0, a JSON content and, only when it has a proof, an old `FaultEvidence`.
+- **Fault reports on a ledger.** Done in the off-chain proof (#704): a fault is an opinion
+  of the type `celaut-node-fault` with amount 1 and a serialized `FaultEvidence` (the
+  full descriptor of the reason and the signed messages that the node kept, or none).
+  A receiver reads it and checks the messages with the public key of the accused only
+  (`offchain_proof.apply_fault_report`). Still to do: nodo writes no fault box on Ergo
+  (the faults stay in the off-chain proof), and it logs that one time. The signed messages
+  make the content large, so the box must be in mode `id` (R6 is (true, true), R9 is the
+  digest of the content), and nodo cannot publish a file by its digest yet (see the item
+  about mode `id`). Before the code writes a fault box, it must add again the selection of
+  the faults for the ledger (`ledger_fault_reports` and `add_fault_boxes` are removed; they
+  wrote the old JSON in R9).
+- **Known limits of the fault evidence (#704).** Found in review and not fixed in the
+  first version:
+  - *CPU of a long integer.* `integer_text` reads a text of any length, and the cost grows
+    with the square of the length (1 000 000 digits take about 2 seconds). A page is read
+    more than once, and `apply_evidence` and `receive` run `fault_proofs.check` before they
+    look at who sent the proof. A key made for the purpose can make a node spend seconds on
+    one proof. Needed: a read that does not grow with the square of the length, one read of
+    each page, and the check of the sender before the check of the evidence.
+  - *Integers in the JSON of a quote.* `json.loads` refuses an integer of more than 4300
+    digits, so a `closes_at` of that size gives no fault, and a reader that follows the
+    formal finds one. A number such as `1e400` reads as infinity, and `Infinity` and `NaN`
+    are accepted. The formals do not say what a reader does with them.
+  - *Record and score.* `apply_evidence` writes the record before it scores. If the node
+    stops between the two steps, the fault is recorded and not scored. If the own path runs
+    in that gap and the score then fails, neither path scores the fault. The own path
+    (`penalise_once`) keeps its own record when the score returns `None`.
+  - *Duplicate keys.* In the value of a movement the last of two equal keys wins
+    (`ledger.parse_kind_value`). The formals do not say this.
+  - *Other readers of an `Amount`.* `statement_check.advertised_rates`, `utils.from_amount`,
+    `delegated_price`, `delegate_execution`, `offer_honor`, `peer_quotes` and
+    `launch_service` still read the text of a peer with `int()`. They do not follow the
+    rule of `integer_text`.
+  - *Unused code.* `integer_text.is_integer_text` and `SQLConnection.fault_evidence_exists`
+    have no caller in the code.
 - **A setting of the node to publish faults on a ledger.** The setting
   `reputation.MAX_FAULT_REPORTS_ON_LEDGER` stays in the configuration, and it has no effect
   now. When the code writes fault boxes again, it must read a setting to publish them (for
@@ -421,8 +485,7 @@ code, not of the contract.
   `Signed`. The salt of `envs_digest` is `ServiceInstance.envs_salt`. Every hash of a
   receipt is Blake2b-256 (`Hash.type` is the digest of the empty input). The digest of a
   receipt in the ledger is the hash of `Signed.body`. `StartReceipt.reserved` holds the
-  resources as `Quantity` by formal. Not done: `FaultEvidence` (it holds `Signed`
-  statements, so it waits for the signed `BalanceStatement`), and the facts
+  resources as `Quantity` by formal. Not done: the facts
   `guest-kernel` and `device-models` (no virtualizer gives them in the form of the
   formals).
 - **The binding of a client is a Signed Client.** Done: `GenerateClient` takes a `Client`

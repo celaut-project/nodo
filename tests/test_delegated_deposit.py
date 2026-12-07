@@ -770,6 +770,8 @@ class MeasuredShapeTests(unittest.TestCase):
                   "disk_space": SettleChildTests.ROW["disk_space"],
                   "cpu_period": 100_000, "cpu_quota": 50_000}
         detail.update(shape)
+        # A movement of a page holds its keys as text (``ledger.parse_kind_value``).
+        detail = {key: str(value) for key, value in detail.items()}
         return statement_check.Row(seq=seq, ts=seq, amount=-1, balance_after=0,
                                    kind=ledger.MAINTENANCE, ref="", detail=detail)
 

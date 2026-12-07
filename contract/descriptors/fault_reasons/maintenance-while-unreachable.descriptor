@@ -1,0 +1,18 @@
+tags: maintenance-while-unreachable, maintenance_while_unreachable
+
+A reason of a fault report: the accused charged maintenance of an instance for a time in which the instance did not answer.
+
+The publisher sent calls through the accused to a descendant instance. The calls failed
+with the descendant unavailable, and none worked after the first failure. The statement of
+the accused charges memory for a period between two of these failures. No third party can
+decide this from signed messages of the accused alone. The failed calls are known only to
+the publisher and are not signed. A fault report with this reason holds no proof. A reader
+has only the word of the publisher.
+
+=== formal
+about=a node charged maintenance of an instance for a period in which calls through the node to that instance failed
+check=a reader cannot decide this reason from signed messages of the accused; the page of the accused shows a maintenance charge and its period, but the failures of the calls are known only to the publisher and are not signed (and the accused does not sign that the instance answered); a reader finds no fault from the messages and has only the word of the publisher
+class=fault-reason
+messages=none that decide the reason; a report with this reason holds no proof, or holds pages of the accused that show the maintenance charge, and these pages do not show that the calls failed
+name=maintenance-while-unreachable
+place=the account is the account_ref of the instance at the accused; the movement is the seq of the first maintenance charge that the publisher names in its report, when it names one

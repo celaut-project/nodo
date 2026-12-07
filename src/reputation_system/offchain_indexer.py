@@ -12,7 +12,8 @@
 * Score: work out the voice of each kept publisher and its scores, and store them for the
   balancer (``offchain_opinions``, read by ``offchain_credit``).
 * Retention: delete the proofs of publishers that are not peers any more, and the
-  evidence older than ``reputation.FAULT_EVIDENCE_RETENTION_DAYS``.
+  evidence older than ``reputation.FAULT_EVIDENCE_RETENTION_DAYS``, and the tombstones of
+  faults older than ``reputation.FAULT_TOMBSTONE_RETENTION_DAYS``.
 """
 import math
 import random
@@ -26,6 +27,8 @@ from src.utils.logger import LOGGER
 
 DEFAULT_INTERVAL_SECONDS = 300
 DEFAULT_EVIDENCE_RETENTION_DAYS = 90
+# The key of a scored fault (``fault_tombstones``) stays longer than its evidence.
+DEFAULT_TOMBSTONE_RETENTION_DAYS = 365
 RPC_TIMEOUT_SECONDS = 10
 
 DEFAULT_PUSH_FANOUT = 3
@@ -112,10 +115,12 @@ def pull_tick() -> bool:
 def _fault_key(proof) -> str:
     """A digest of the fault reports in ``proof``: it changes when a fault is added."""
     import hashlib
+    from src.reputation_system import offchain_proof
 
+    fault_formal = bytes(offchain_proof.fault_type().formal)
     digest = hashlib.blake2b(digest_size=16)
     for opinion in proof.opinions:
-        if not opinion.amount and not opinion.positive:
+        if bytes(opinion.type.formal) == fault_formal:
             digest.update(bytes(opinion.object) + bytes(opinion.content))
     return digest.hexdigest()
 
@@ -274,4 +279,12 @@ def tick() -> None:
             SQLConnection().prune_fault_evidence(days)
     except Exception as e:
         LOGGER(f"[REPUTATION] cannot prune the fault evidence: {e}")
+    try:
+        from src.database.sql_connection import SQLConnection
+        days = int(ConfigManager().get("reputation.FAULT_TOMBSTONE_RETENTION_DAYS",
+                                       DEFAULT_TOMBSTONE_RETENTION_DAYS) or 0)
+        if days > 0:
+            SQLConnection().prune_fault_tombstones(days)
+    except Exception as e:
+        LOGGER(f"[REPUTATION] cannot prune the fault tombstones: {e}")
     forget_cached_standings()

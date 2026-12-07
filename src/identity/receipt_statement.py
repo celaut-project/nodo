@@ -38,6 +38,7 @@ from typing import Any, Dict, Iterable, List, NamedTuple, Optional, Sequence
 
 from protos import celaut_pb2
 from src.identity import execution_receipt
+from src.utils.integer_text import integer_of, shown
 
 # The ``kind`` of the rows that this check reads: the same strings as ``ledger.START`` and
 # ``ledger.TUNNEL``. Not imported, so that this module needs nothing of the database.
@@ -89,11 +90,12 @@ def _check_start(receipt, rows: Sequence, findings: List[Finding], skipped: List
         skipped.append(f"start {receipt.execution_name[:12]}: no start row of that name")
         return
     row = mine[0]
-    if int(row.amount) != int(receipt.content.initial_mu.n):
+    # A receipt that is not valid never gets here: its ``initial_mu`` is an integer.
+    if int(row.amount) != integer_of(receipt.content.initial_mu.n):
         findings.append(Finding(
             START_AMOUNT, int(row.seq), receipt.kind, "",
             f"the start receipt says {receipt.content.initial_mu.n} MU, row {row.seq} says "
-            f"{int(row.amount)} MU"))
+            f"{shown(int(row.amount))} MU"))
     held = _detail(row).get("receipt_digest")
     digest = execution_receipt.receipt_digest(receipt.signed)
     if held is not None and held != digest:
@@ -109,12 +111,12 @@ def _check_session(session: str, receipts: Sequence, rows: Sequence,
     session_rows = [r for r in rows if r.kind == TUNNEL
                     and _detail(r).get("execution_name") == name
                     and _detail(r).get("session") == session]
-    charges = [r for r in session_rows if not _detail(r).get("close")]
-    anchors = [r for r in session_rows if _detail(r).get("close")]
+    charges = [r for r in session_rows if "close" not in _detail(r)]
+    anchors = [r for r in session_rows if "close" in _detail(r)]
     if not charges and not anchors:
         skipped.append(f"session {session[:12]}: no row of that session")
         return
-    if charges and not any(_detail(r).get("open") for r in charges):
+    if charges and not any("open" in _detail(r) for r in charges):
         skipped.append(f"session {session[:12]}: the opening of the session is not among "
                        f"the rows")
         return
@@ -126,14 +128,14 @@ def _check_session(session: str, receipts: Sequence, rows: Sequence,
             findings.append(Finding(
                 SESSION_TOTAL, int(max(r.seq for r in charges)) if charges else 0,
                 close.kind, session,
-                f"the close receipt says {close.mu_charged} MU, the rows of the session "
-                f"add up to {total} MU"))
+                f"the close receipt says {shown(close.mu_charged)} MU, the rows of the session "
+                f"add up to {shown(total)} MU"))
     elif total < last.mu_charged:
         findings.append(Finding(
             SESSION_BELOW_CHECKPOINT, int(max(r.seq for r in charges)) if charges else 0,
             last.kind, session,
-            f"the checkpoint {last.seq} says {last.mu_charged} MU, the rows of the "
-            f"session add up to only {total} MU"))
+            f"the checkpoint {last.seq} says {shown(last.mu_charged)} MU, the rows of the "
+            f"session add up to only {shown(total)} MU"))
     if close is None:
         return
     digest = execution_receipt.receipt_digest(close.signed)
@@ -145,11 +147,11 @@ def _check_session(session: str, receipts: Sequence, rows: Sequence,
                 f"row {anchor.seq} holds the digest "
                 f"{str(_detail(anchor).get('receipt_digest'))[:16]}, the close receipt "
                 f"has {digest[:16]}"))
-        elif str(_detail(anchor).get("mu_charged")) != str(close.mu_charged):
+        elif str(_detail(anchor).get("mu_charged")) != shown(close.mu_charged):
             findings.append(Finding(
                 ANCHOR_TOTAL, int(anchor.seq), close.kind, session,
                 f"row {anchor.seq} says {_detail(anchor).get('mu_charged')} MU charged, "
-                f"the close receipt says {close.mu_charged} MU"))
+                f"the close receipt says {shown(close.mu_charged)} MU"))
     else:
         later = [r for r in rows if int(r.ts) > int(close.ts) + ANCHOR_GRACE_SECONDS]
         if later:

@@ -89,7 +89,7 @@ def _fetch_of(book):
 def _rows(*periods, start_ts=1000, gap=10, first_seq=3):
     """``Row``s of ``maintenance`` movements from ``(amount, seconds)``."""
     return [Row(seq=first_seq + i, ts=start_ts + gap * (i + 1), amount=-amount, balance_after=0,
-                kind="maintenance", ref="", detail={"seconds": seconds})
+                kind="maintenance", ref="", detail={"seconds": str(seconds)})
             for i, (amount, seconds) in enumerate(periods)]
 
 

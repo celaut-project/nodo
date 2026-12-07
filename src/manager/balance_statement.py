@@ -29,6 +29,7 @@ from src.identity.statement_signature import (  # noqa: F401
 )
 from src.reputation_system.reasons import Reason
 from src.utils import logger as log
+from src.utils.integer_text import integer_of
 from src.utils.monetary import prices
 from src.utils.utils import to_amount
 
@@ -596,14 +597,14 @@ def _judge_no_statement(peer_id: str, instance_ref: str, error: Exception,
             statement_check.penalise_once(
                 peer_id, instance_ref, Reason.STATEMENT_INCONSISTENT,
                 f"no statement of a descendant that it must show: {error}",
-                window=statement_check.FAULT_WINDOW_SECONDS)
+                window=statement_check.FAULT_WINDOW_SECONDS, refusal=True)
             return
         since = sc.record_descendant_read(peer_id, instance_ref, ok=False)
         if since is not None and time.time() - since >= statement_check.refusal_age_seconds():
             statement_check.penalise_once(
                 peer_id, instance_ref, Reason.STATEMENT_INCONSISTENT,
                 f"no statement of a descendant that it must show since {since}: {error}",
-                window=statement_check.FAULT_WINDOW_SECONDS)
+                window=statement_check.FAULT_WINDOW_SECONDS, refusal=True)
     except Exception as e:
         log.LOGGER(f"Cannot judge the refusal of {peer_id} for descendant "
                    f"{instance_ref[:12]}: {e}")
@@ -661,14 +662,6 @@ def _judge_stop(peer_id: str, statement: celaut_pb2.BalanceStatement,
             peer_id, instance_ref, Reason.KILLED_WITH_MU, problem, seq,
             evidence=fault_proofs.attach(fault_proofs.evidence_of(
                 Reason.KILLED_WITH_MU, peer_id, [statement])))
-
-
-def _int_of(value) -> int:
-    """``value`` as an int, 0 when it is not a number."""
-    try:
-        return int(value or 0)
-    except (TypeError, ValueError):
-        return 0
 
 
 def _judge_unreachable(peer_id: str, statement: celaut_pb2.BalanceStatement,
@@ -775,7 +768,7 @@ _ONCE_FOR_EACH_DESCENDANT = 0
 def _period_start(row) -> int:
     """The date when the period of a ``maintenance`` row starts: its date less
     ``detail.seconds``. A row with no valid ``seconds`` starts at its date."""
-    return int(row.ts) - max(0, _int_of(row.detail.get("seconds")))
+    return int(row.ts) - (integer_of(row.detail.get("seconds")) or 0)
 
 
 def _epoch(text) -> Optional[int]:

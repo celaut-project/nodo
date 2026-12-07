@@ -1,0 +1,19 @@
+tags: statement-overcharged, statement_overcharged
+
+A reason of a fault report: the balance statement of the accused shows a charge on the account of the publisher that the publisher did not cause.
+
+The publisher reads the statement of its own account at the accused. It compares the
+movements with what it asked for: its starts, its top-ups, the statements that it read,
+and the prices of the accused. A movement that the publisher cannot explain is a fault.
+No third party can decide this from signed messages of the accused alone. The decision
+needs the records of the publisher about what it asked for, and these records are not
+signed. A fault report with this reason holds no proof. A reader has only the word of the
+publisher.
+
+=== formal
+about=a node charged the account of the publisher for a start, a top-up or a statement that the publisher did not ask for, or for more than the prices of the node
+check=a reader cannot decide this reason from signed messages of the accused; the publisher decides it from its own records (the starts that it delegated, the attempts to start, the top-ups that it reserved, the statements that it read and the prices that the accused gave), and these records are not signed; a reader finds no fault from the messages and has only the word of the publisher
+class=fault-reason
+messages=none that decide the reason; a report with this reason holds no proof, or holds pages of the accused that show the movement that the publisher names, and these pages do not show that the publisher did not cause it
+name=statement-overcharged
+place=the account is the account of the publisher at the accused; the movement is the seq that the publisher names in its report, when it names one

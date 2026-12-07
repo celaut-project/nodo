@@ -280,6 +280,7 @@
     "receipts.CHECKPOINT_SECONDS",
     "reputation.ACCEPT_OFFCHAIN_PUSH",
     "reputation.FAULT_EVIDENCE_RETENTION_DAYS",
+    "reputation.FAULT_TOMBSTONE_RETENTION_DAYS",
     "reputation.MAX_FAULT_REPORTS",
     "reputation.MAX_FAULT_REPORTS_ON_LEDGER",
     "reputation.MAX_OFFCHAIN_BYTES_PER_RESPONSE",
@@ -383,6 +384,6 @@
     "workload_admission.ON_UNSATISFIABLE",
     "workload_admission.POLICY"
   ],
-  "database": "88a86f2800ed24c99d8874a313c076d97db3fdc06ab74f02c570f8e877d92f4d",
+  "database": "d394326af79a6a7238bd21ddde930629b4f9a329d6d89022a87d8cf4f4254f40",
   "storage_format": 1
 }

@@ -44,7 +44,7 @@ from src.reputation_system.reasons import Reason
 from src.utils import logger as log, start_ref as start_refs
 from src.utils.cost_functions import price_bound
 from src.utils.config import ConfigManager
-from src.utils.utils import from_amount
+from src.utils.integer_text import integer_of, shown
 
 env_manager = ConfigManager()
 
@@ -63,7 +63,6 @@ FAULT_WINDOW_SECONDS = 86400
 
 # The seq that a statement dated far from our clock is scored at: it shows no movement.
 CLOCK_FAULT_SEQ = -1
-
 @dataclass(frozen=True)
 class Row:
     seq: int
@@ -123,10 +122,30 @@ def _row_of(m: celaut_pb2.BalanceMovement) -> Row:
     # A kind that this node does not know reads as "": the movement is kept, and its
     # chain, seq and amount are checked (BalanceMovement.kind).
     kind, detail = ledger.kind_of(m.kind)
-    return Row(seq=int(m.seq), ts=int(m.ts), amount=from_amount(m.amount),
-               balance_after=from_amount(m.balance_after), kind=kind,
+    return Row(seq=int(m.seq), ts=int(m.ts), amount=number_of(m.amount),
+               balance_after=number_of(m.balance_after), kind=kind,
                ref=ledger.hex_of(m.instance_ref), detail=detail, hash=_hash_of(m),
                prev=ledger.hex_of(m.prev_hash))
+
+
+def number_of(amount) -> int:
+    """The integer of an ``Amount`` of a page, by the one rule of ``integer_text``.
+    Raises ``ValueError`` for a text that is not an integer."""
+    value = integer_of(amount.n, signed=True)
+    if value is None:
+        raise ValueError("the text of an amount is not an integer")
+    return value
+
+
+def unreadable_numbers(statement: celaut_pb2.BalanceStatement) -> bool:
+    """True when the ``Amount`` or the ``balance_after`` of a movement, or the balance of
+    the page, is not an integer under the rule of ``integer_text`` (a sign is allowed
+    for these three). The contract reads no fault from such a page, in any order of the
+    movements, so this test comes before every rule of the chain."""
+    texts = [m.amount.n for m in statement.movements]
+    texts += [m.balance_after.n for m in statement.movements]
+    texts.append(statement.balance.n)
+    return any(integer_of(text, signed=True) is None for text in texts)
 
 
 def rows_of(statement: celaut_pb2.BalanceStatement) -> List[Row]:
@@ -147,7 +166,9 @@ class Chain:
     the statement starts after movements that the node had deleted, which its
     retention excuses (the movements between are not checkable). ``clock``: the
     statement is refused because it is dated far from our clock. That shows no
-    movement, and the clock that is wrong can be ours.
+    movement, and the clock that is wrong can be ours. ``unreadable``: an amount of the
+    statement is not an integer (:func:`unreadable_numbers`). The contract finds no fault
+    in such a statement, so nothing scores it.
     """
     rows: Optional[List[Row]]
     problem: Optional[str] = None
@@ -155,14 +176,11 @@ class Chain:
     more: bool = False
     gap: bool = False
     clock: bool = False
+    unreadable: bool = False
 
     @property
     def reaches_head(self) -> bool:
         return self.rows is not None and not self.more
-
-
-def _canonical(amount) -> bool:
-    return isinstance(amount.n, str) and amount.n == str(int(amount.n))
 
 
 def verify_chain(statement: celaut_pb2.BalanceStatement, mark: Mark, *, now: float,
@@ -188,8 +206,10 @@ def verify_chain(statement: celaut_pb2.BalanceStatement, mark: Mark, *, now: flo
        from ``from_seq``, or from the first movement it holds if that is later, and
        never skips some of what it holds.
     """
+    if unreadable_numbers(statement):
+        return Chain(None, "an amount is not an integer", unreadable=True)
     rows = rows_of(statement)
-    balance = from_amount(statement.balance)
+    balance = number_of(statement.balance)
     first = from_seq
 
     def invalid(problem, seq):
@@ -201,9 +221,6 @@ def verify_chain(statement: celaut_pb2.BalanceStatement, mark: Mark, *, now: flo
     if mark.seq is not None and statement.head_seq < mark.seq:
         return invalid(f"the head went back from movement {mark.seq} to {statement.head_seq}",
                        mark.seq)
-    if not all(_canonical(m.amount) and _canonical(m.balance_after) for m in statement.movements) \
-            or not _canonical(statement.balance):
-        return invalid("an amount is not a canonical integer", first)
 
     for previous, row in zip(rows, rows[1:]):
         if row.seq != previous.seq + 1:
@@ -300,9 +317,11 @@ def anchor_at_head(statement: celaut_pb2.BalanceStatement) -> Mark:
     For a statement that cannot be checked from the mark: the movements up to the head
     cannot be, and asking for them again would only fail again.
     """
+    # The balance of a page that is unreadable (``unreadable_numbers``) reads as 0: the
+    # mark only has to move the next read to the head.
+    balance = integer_of(statement.balance.n, signed=True)
     return Mark(int(statement.head_seq), ledger.hex_of(statement.head_hash),
-                from_amount(statement.balance),
-                int(statement.ts))
+                0 if balance is None else balance, int(statement.ts))
 
 
 def advertised_rates(peer: Optional[celaut_pb2.Peer]) -> Dict[str, int]:
@@ -369,6 +388,13 @@ def father_net(rows: Iterable[Row]) -> int:
 _SHAPE_KEYS = ("mem_limit", "disk_space", "cpu_period", "cpu_quota")
 
 
+def movement_shape(detail: Mapping) -> Dict[str, int]:
+    """The four resource keys of the value of a movement as integers. A key that is
+    absent or is not an integer (``integer_text``, no sign) is 0, as the formal of
+    ``maintenance-overcharged`` says."""
+    return {key: integer_of(detail.get(key)) or 0 for key in _SHAPE_KEYS}
+
+
 def _vcpus(shape: Mapping) -> Fraction:
     period = int(shape.get("cpu_period") or 0) or 100_000
     quota = int(shape.get("cpu_quota") or 0)
@@ -376,7 +402,8 @@ def _vcpus(shape: Mapping) -> Fraction:
 
 
 def _within(shape: Mapping, limit: Mapping) -> bool:
-    """``shape`` holds no more of any resource than ``limit``."""
+    """``shape`` holds no more of any resource than ``limit``. ``shape`` and ``limit`` hold
+    integers: read the value of a movement with ``movement_shape`` first."""
     return (int(shape.get("mem_limit") or 0) <= int(limit.get("mem_limit") or 0)
             and int(shape.get("disk_space") or 0) <= int(limit.get("disk_space") or 0)
             and _vcpus(shape) <= _vcpus(limit))
@@ -487,7 +514,7 @@ class MaintenanceQuote:
         """The figure of one period for the resources of a ``maintenance`` movement:
         ``init_mu`` when they are within the start shape, ``max_mu`` otherwise. None
         when the quote has no figure for them."""
-        if self.init_mu > 0 and self.base_shape is not None and _within(detail, self.base_shape):
+        if self.init_mu > 0 and self.base_shape is not None and _within(movement_shape(detail), self.base_shape):
             return self.init_mu
         if self.max_mu > 0:
             return self.max_mu
@@ -542,7 +569,7 @@ def maintenance_overcharge(rows: Iterable[Row], quote: Optional[MaintenanceQuote
     cost = -sum(row.amount for row in periods)
     if cost <= 0:
         return None
-    each = [max(0, _detail_int(row.detail, "seconds") or 0) for row in periods]
+    each = [(_detail_int(row.detail, "seconds") or 0) for row in periods]
     seconds = total = sum(each)
     if since_ts is not None:
         passed = int(periods[-1].ts) - int(since_ts) + quote.seconds + CLOCK_SKEW_SECONDS
@@ -570,8 +597,8 @@ def maintenance_overcharge(rows: Iterable[Row], quote: Optional[MaintenanceQuote
         return None
     k_text = str(ks[0]) if ks[0] == ks[-1] else f"{ks[0]} to {ks[-1]}"
     return periods[0].seq, (
-        f"movements {periods[0].seq} to {periods[-1].seq} charge {cost} MU of maintenance "
-        f"for {seconds} s, and the bound allows {math.floor(allowed)} MU "
+        f"movements {periods[0].seq} to {periods[-1].seq} charge {shown(cost)} MU of maintenance "
+        f"for {shown(seconds)} s, and the bound allows {shown(math.floor(allowed))} MU "
         f"({quote.init_mu} MU at the start and {quote.max_mu} MU at the most per "
         f"{quote.seconds} s, volatility {quote.bound.volatility} per "
         f"{quote.bound.period_seconds} s, period {k_text})")
@@ -695,10 +722,9 @@ def account_faults(rows: Iterable[Row], starts: Mapping[str, int],
     refunded = set()
     for row in rows:
         if row.kind == ledger.REFUND and row.amount > 0:
-            try:
-                refunded.add(int(row.detail["refunds_seq"]))
-            except (KeyError, TypeError, ValueError):
-                pass
+            seq = _detail_int(row.detail, "refunds_seq")
+            if seq is not None:
+                refunded.add(seq)
 
     by_ref = {a.start_ref: _Held(a) for a in attempts}
     holder = {h.seq: h for h in by_ref.values() if h.seq is not None}
@@ -735,10 +761,10 @@ def account_faults(rows: Iterable[Row], starts: Mapping[str, int],
         holder[row.seq] = h
 
     def bound(row: Row) -> None:
-        try:
-            h = holder.get(int(row.detail["starts_seq"]))
-        except (KeyError, TypeError, ValueError):
+        seq = _detail_int(row.detail, "starts_seq")
+        if seq is None:
             return
+        h = holder.get(seq)
         if h is None or h.closed:
             # The movement was given back, or has no reference of ours: it is judged
             # where it shows.
@@ -766,10 +792,8 @@ def account_faults(rows: Iterable[Row], starts: Mapping[str, int],
     taken: Dict[int, int] = {}
     for row in rows:
         if row.kind == ledger.REFUND and row.amount > 0:
-            try:
-                given_back = holder.get(int(row.detail["refunds_seq"]))
-            except (KeyError, TypeError, ValueError):
-                given_back = None
+            seq = _detail_int(row.detail, "refunds_seq")
+            given_back = None if seq is None else holder.get(seq)
             if given_back is not None:
                 release(given_back)
             continue
@@ -987,10 +1011,8 @@ def descendant_read_counts(from_seq: int, asked: int,
 
 
 def _detail_int(detail: Mapping, key: str) -> Optional[int]:
-    try:
-        return int(detail[key])
-    except (KeyError, TypeError, ValueError):
-        return None
+    """The integer of a key of the value of a movement, None when it is not one."""
+    return integer_of(detail.get(key))
 
 
 def priced_own_reads(pending: Iterable[tuple], rows: Iterable[Row], now: float,
@@ -1145,7 +1167,8 @@ def penalise_no_statement(peer_id: str, account: str, error: Exception, seq: int
     # A refusal shows no movement, and it would be the same fault at every read for as
     # long as the peer keeps refusing: it is scored once in a window instead.
     penalise_once(peer_id, account, Reason.STATEMENT_INCONSISTENT,
-                  f"no valid statement: {error}", seq, window=FAULT_WINDOW_SECONDS)
+                  f"no valid statement: {error}", seq, window=FAULT_WINDOW_SECONDS,
+                  refusal=True)
 
 
 def penalise_chain(peer_id: str, account: str, chain: Chain, seq: int,
@@ -1159,9 +1182,11 @@ def penalise_chain(peer_id: str, account: str, chain: Chain, seq: int,
     peer signed before (serialized), when this node kept it. They are the evidence of the
     fault (#652): the page alone when it does not hold together by itself, else the two
     pages when they disagree."""
+    if chain.unreadable:
+        return
     if chain.clock:
         penalise_once(peer_id, account, Reason.STATEMENT_INCONSISTENT, chain.problem,
-                      CLOCK_FAULT_SEQ, window=FAULT_WINDOW_SECONDS)
+                      CLOCK_FAULT_SEQ, window=FAULT_WINDOW_SECONDS, refusal=True)
     else:
         penalise_once(peer_id, account, Reason.STATEMENT_INCONSISTENT, chain.problem,
                       chain.fault_seq if chain.fault_seq is not None else seq,
@@ -1226,7 +1251,8 @@ def _invalid_statement():
 def penalise_once(peer_id: str, account: str, reason: str, problem: str, seq: int = 0,
                   window: int = 0, per_account: bool = False,
                   amount: int = STATEMENT_PENALTY,
-                  evidence: Optional[celaut_pb2.FaultEvidence] = None) -> None:
+                  evidence: Optional[celaut_pb2.FaultEvidence] = None,
+                  refusal: bool = False) -> None:
     """Score a fault of a peer, once: the same fault read again costs it nothing.
 
     A fault is the peer, the account (by ``account_ref``, never the credential), the
@@ -1240,25 +1266,55 @@ def penalise_once(peer_id: str, account: str, reason: str, problem: str, seq: in
     movement. A fault that goes on over many movements, as a price above the quote does
     at every period, is then scored once in the window, and a movement only once.
 
+    ``refusal``: the fault is a refused read, a read with no statement, or a clock that
+    is wrong. It shows no movement and it is not a proof of an inconsistency. The
+    database marks it (``record_statement_fault``), and it is another fault than a
+    received one: a received fault does not block it, and it does not block a received
+    fault.
+
     ``evidence``: the signed pages (and receipts) that show the fault (#652). They are
     kept, and published in the reputation proof of this node, only when
     ``fault_proofs.check`` proves the fault from them alone. A fault that another node
-    already proved to this node with its evidence (``fault_evidence``) is recorded and
-    not scored again.
+    already proved to this node is recorded and not scored again. This holds for every
+    reason in ``fault_proofs.PROVABLE`` that is not a ``refusal``, with a window or
+    without, and with evidence or with none. The result never depends on the evidence.
     """
     from src.database.sql_connection import SQLConnection
-    from src.reputation_system import interface
+    from src.reputation_system import fault_proofs, interface
 
     sql = SQLConnection()
     account_ref = ledger.account_ref(account)
     log.LOGGER(f"Statement of {account_ref[:8]} on {peer_id}: {problem}")
     if not sql.record_statement_fault(peer_id, account_ref, reason, seq, window,
-                                      any_seq=per_account):
+                                      any_seq=per_account, refusal=refusal):
         return
-    if evidence is not None and not keep_evidence(evidence, "own"):
+    if (reason in fault_proofs.PROVABLE and not refusal
+            and sql.received_fault_exists(
+                peer_id, reason, account_ref, fault_proofs.key_seq_of(reason, seq))):
+        # A peer proved the same fault to this node, and it was scored then. This holds
+        # with evidence or with none, and for a fault of a window as for any other.
+        return
+    if (evidence is not None and _proves_fault_scored(evidence, reason, seq)
+            and not keep_evidence(evidence, "own")):
         # The same fault came with the evidence of another node, and it was scored then.
         return
     interface.update_peer_reputation(peer_id=peer_id, amount=amount, reason=reason)
+
+
+def _proves_fault_scored(evidence: celaut_pb2.FaultEvidence, reason: str, seq: int) -> bool:
+    """True when ``evidence`` proves the very fault that is scored: the same reason and the
+    same key. A page can show many faults of one reason (two hibernations), and
+    ``fault_proofs.check`` gives the first. The evidence of another fault of the page is
+    not kept for this one: it would take the key of that fault, and a fault that a peer
+    proved before would hide this one. Never raises."""
+    from src.reputation_system import fault_proofs
+
+    try:
+        proven = fault_proofs.check(evidence)
+    except Exception:
+        return False
+    return (proven is not None and proven.reason == reason
+            and proven.key_seq == fault_proofs.key_seq_of(reason, seq))
 
 
 def keep_evidence(evidence: celaut_pb2.FaultEvidence, source: str) -> bool:
@@ -1273,7 +1329,7 @@ def keep_evidence(evidence: celaut_pb2.FaultEvidence, source: str) -> bool:
         if proven is None:
             return True
         return SQLConnection().record_fault_evidence(
-            proven.accused, proven.reason, proven.account_ref, proven.seq,
+            proven.accused, proven.reason, proven.account_ref, proven.key_seq,
             fault_proofs.digest(evidence), evidence.SerializeToString(), source)
     except Exception as e:
         log.LOGGER(f"Cannot keep the evidence of a fault of {fault_proofs.accused_of(evidence)}: {e}")

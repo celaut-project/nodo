@@ -1,6 +1,6 @@
-"""Fault reports stay off the Ergo ledger until the proto and the file by digest exist.
+"""Fault reports stay off the Ergo ledger until the file by digest exists.
 
-The type ``celaut-node-fault`` needs a serialized ``FaultEvidence`` of the new schema, and
+The type ``celaut-node-fault`` has a serialized ``FaultEvidence`` in the off-chain proof, and
 a big content needs the mode id (contract/PENDING.md). So the node writes no fault box, and
 the transaction code has no way to add one.
 """

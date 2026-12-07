@@ -800,7 +800,8 @@ TABLES = {
     # nothing; a different fault, at another seq, is scored. A peer that refuses to give
     # a statement shows no movement to anchor the fault to. Such a fault is scored at
     # most once in a window of 24 hours, and `period` is the time when it was scored.
-    # A fault with a movement has `period` 0.
+    # A fault with a movement has `period` 0. A refused read and a clock fault have the
+    # time as a negative `period`: they are not a proof of an inconsistency.
     "statement_faults": '''
         CREATE TABLE IF NOT EXISTS statement_faults (
             peer_id TEXT NOT NULL,
@@ -864,6 +865,21 @@ TABLES = {
             seq INTEGER NOT NULL,
             digest TEXT NOT NULL,
             evidence BLOB NOT NULL,
+            source TEXT NOT NULL,
+            ts INTEGER NOT NULL,
+            PRIMARY KEY (accused, reason, account_ref, seq)
+        )
+    ''',
+    # The key of each fault that this node scored from evidence (#652), kept longer than the
+    # evidence (`reputation.FAULT_TOMBSTONE_RETENTION_DAYS`). The evidence can be deleted
+    # at 90 days, and the same fault would then be scored again when a node sends it again.
+    # `seq` is `Proven.key_seq`. `source` is `own` or `received`, as in `fault_evidence`.
+    "fault_tombstones": '''
+        CREATE TABLE IF NOT EXISTS fault_tombstones (
+            accused TEXT NOT NULL,
+            reason TEXT NOT NULL,
+            account_ref TEXT NOT NULL,
+            seq INTEGER NOT NULL,
             source TEXT NOT NULL,
             ts INTEGER NOT NULL,
             PRIMARY KEY (accused, reason, account_ref, seq)
@@ -1012,6 +1028,7 @@ INDEXES = (
     # The reputation proof of this node lists the faults by date, and the retention
     # deletes them by date (#652).
     "CREATE INDEX IF NOT EXISTS idx_fault_evidence_ts ON fault_evidence (ts)",
+    "CREATE INDEX IF NOT EXISTS idx_fault_tombstones_ts ON fault_tombstones (ts)",
     # The messages of one conversation, in order (`get_conversation_messages`).
     "CREATE INDEX IF NOT EXISTS idx_chat_messages_conversation "
     "ON chat_messages (client_id, conversation, sequence)",

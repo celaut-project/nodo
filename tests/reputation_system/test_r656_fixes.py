@@ -227,22 +227,23 @@ class B7OwnFaultWithoutEvidenceIsScoredAgain(_Db, unittest.TestCase):
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class N1VerifyRaises(_Db, unittest.TestCase):
-    """A malformed Amount.n inside an evidence is refused by verify()/receive(): it does not
-    raise, so the rest of a pull is not lost."""
+    """A malformed Amount.n inside an evidence does not raise in verify() or receive(): the
+    fault is not scored, and the rest of a pull is not lost."""
 
     def test_verify_raises_value_error(self):
-        accused = _Signer()
+        accused, publisher = _Signer(), _Signer()
+        self.add_peer(accused.peer_id)
         page = _page(accused, "c", _chain("c", [(100, "start", None)]))
         page.movements[0].amount.n = "not-a-number"
-        opinion = celaut_pb2.ReputationOpinion(type="x", object=accused.peer_id)
-        opinion.evidence.CopyFrom(_evidence(Reason.KILLED_WITH_MU, accused.peer_id, [page]))
-        proof = celaut_pb2.ReputationProof(publisher=accused.peer_id, ts=NOW, signature="00")
-        proof.opinions.append(opinion)
-        from src.identity import execution_receipt
-        proof.signature_scheme.CopyFrom(execution_receipt.receipt_scheme())
-        self.assertFalse(offchain_proof.verify(proof))
-        self.assertEqual(offchain_proof.receive(proof.SerializeToString()),
-                         "not signed by its publisher")
+        evidence = _evidence(Reason.KILLED_WITH_MU, accused.peer_id, [page])
+        opinion = celaut_pb2.ReputationOpinion(
+            type=offchain_proof.fault_type(), object=bytes.fromhex(accused.peer_id),
+            amount=1, content=evidence.SerializeToString())
+        proof = _proof(publisher, [opinion])
+        self.assertTrue(offchain_proof.verify(proof.signed))
+        with patch("src.reputation_system.interface.update_peer_reputation") as scored:
+            self.assertIsNone(offchain_proof.receive(proof.signed.SerializeToString()))
+        scored.assert_not_called()
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
