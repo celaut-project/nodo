@@ -261,6 +261,30 @@ code, not of the contract.
   about mode `id`). Before the code writes a fault box, it must add again the selection of
   the faults for the ledger (`ledger_fault_reports` and `add_fault_boxes` are removed; they
   wrote the old JSON in R9).
+- **Known limits of the fault evidence (#704).** Found in review and not fixed in the
+  first version:
+  - *CPU of a long integer.* `integer_text` reads a text of any length, and the cost grows
+    with the square of the length (1 000 000 digits take about 2 seconds). A page is read
+    more than once, and `apply_evidence` and `receive` run `fault_proofs.check` before they
+    look at who sent the proof. A key made for the purpose can make a node spend seconds on
+    one proof. Needed: a read that does not grow with the square of the length, one read of
+    each page, and the check of the sender before the check of the evidence.
+  - *Integers in the JSON of a quote.* `json.loads` refuses an integer of more than 4300
+    digits, so a `closes_at` of that size gives no fault, and a reader that follows the
+    formal finds one. A number such as `1e400` reads as infinity, and `Infinity` and `NaN`
+    are accepted. The formals do not say what a reader does with them.
+  - *Record and score.* `apply_evidence` writes the record before it scores. If the node
+    stops between the two steps, the fault is recorded and not scored. If the own path runs
+    in that gap and the score then fails, neither path scores the fault. The own path
+    (`penalise_once`) keeps its own record when the score returns `None`.
+  - *Duplicate keys.* In the value of a movement the last of two equal keys wins
+    (`ledger.parse_kind_value`). The formals do not say this.
+  - *Other readers of an `Amount`.* `statement_check.advertised_rates`, `utils.from_amount`,
+    `delegated_price`, `delegate_execution`, `offer_honor`, `peer_quotes` and
+    `launch_service` still read the text of a peer with `int()`. They do not follow the
+    rule of `integer_text`.
+  - *Unused code.* `integer_text.is_integer_text` and `SQLConnection.fault_evidence_exists`
+    have no caller in the code.
 - **A setting of the node to publish faults on a ledger.** The setting
   `reputation.MAX_FAULT_REPORTS_ON_LEDGER` stays in the configuration, and it has no effect
   now. When the code writes fault boxes again, it must read a setting to publish them (for

@@ -1294,10 +1294,27 @@ def penalise_once(peer_id: str, account: str, reason: str, problem: str, seq: in
         # A peer proved the same fault to this node, and it was scored then. This holds
         # with evidence or with none, and for a fault of a window as for any other.
         return
-    if evidence is not None and not keep_evidence(evidence, "own"):
+    if (evidence is not None and _proves_fault_scored(evidence, reason, seq)
+            and not keep_evidence(evidence, "own")):
         # The same fault came with the evidence of another node, and it was scored then.
         return
     interface.update_peer_reputation(peer_id=peer_id, amount=amount, reason=reason)
+
+
+def _proves_fault_scored(evidence: celaut_pb2.FaultEvidence, reason: str, seq: int) -> bool:
+    """True when ``evidence`` proves the very fault that is scored: the same reason and the
+    same key. A page can show many faults of one reason (two hibernations), and
+    ``fault_proofs.check`` gives the first. The evidence of another fault of the page is
+    not kept for this one: it would take the key of that fault, and a fault that a peer
+    proved before would hide this one. Never raises."""
+    from src.reputation_system import fault_proofs
+
+    try:
+        proven = fault_proofs.check(evidence)
+    except Exception:
+        return False
+    return (proven is not None and proven.reason == reason
+            and proven.key_seq == fault_proofs.key_seq_of(reason, seq))
 
 
 def keep_evidence(evidence: celaut_pb2.FaultEvidence, source: str) -> bool:

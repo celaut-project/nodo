@@ -111,12 +111,12 @@ def _check_session(session: str, receipts: Sequence, rows: Sequence,
     session_rows = [r for r in rows if r.kind == TUNNEL
                     and _detail(r).get("execution_name") == name
                     and _detail(r).get("session") == session]
-    charges = [r for r in session_rows if not _detail(r).get("close")]
-    anchors = [r for r in session_rows if _detail(r).get("close")]
+    charges = [r for r in session_rows if "close" not in _detail(r)]
+    anchors = [r for r in session_rows if "close" in _detail(r)]
     if not charges and not anchors:
         skipped.append(f"session {session[:12]}: no row of that session")
         return
-    if charges and not any(_detail(r).get("open") for r in charges):
+    if charges and not any("open" in _detail(r) for r in charges):
         skipped.append(f"session {session[:12]}: the opening of the session is not among "
                        f"the rows")
         return

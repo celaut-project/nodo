@@ -116,6 +116,25 @@ class ContradictionTests(unittest.TestCase):
         self.assertIsNone(self.check([self.page(rows)], [start]))
 
 
+    def test_a_key_counts_when_it_is_present_whatever_its_value(self):
+        # The formal says "the value has the key close" (or open): presence, not truth.
+        # A value of "", "0" or "1" gives the same reading.
+        for key in ("close", "open"):
+            for value in ("", "0", "1"):
+                rows = [(100, "start", {"execution_name": self.name}),
+                        (-10, "tunnel", {**self.cause, "open": True}),
+                        (-5, "tunnel", {**self.cause, "bytes": "1", key: value})]
+                page = self.page(_chain(ACCOUNT, rows))
+                readings = {mu: self.check([page], [self.checkpoint(mu, True)]) is not None
+                            for mu in (10, 15)}
+                if key == "close":
+                    # the second row closes: the charges are 10, a receipt of 15 lies
+                    self.assertEqual(readings, {10: False, 15: True}, (key, value))
+                else:
+                    # the second row is a charge too: the charges are 15, a receipt of 10 lies
+                    self.assertEqual(readings, {10: True, 15: False}, (key, value))
+
+
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class ReasonFileTests(unittest.TestCase):
 

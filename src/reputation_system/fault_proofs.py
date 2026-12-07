@@ -313,7 +313,7 @@ def _session_is_complete(group, rows, statements) -> bool:
                if row.kind == receipt_statement.TUNNEL
                and row.detail.get("execution_name") == name
                and row.detail.get("session") == session
-               and row.detail.get("open") and not row.detail.get("close")]
+               and "open" in row.detail and "close" not in row.detail]
     if not opening or not rows:
         return False
     last = statements[0]

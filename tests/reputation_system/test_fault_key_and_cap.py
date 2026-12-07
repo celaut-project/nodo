@@ -375,6 +375,47 @@ class SameFaultTests(_Db, unittest.TestCase):
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
+class OwnPathCutTests(_Db, unittest.TestCase):
+    """A page with two hibernations holds two faults. A peer that proved the first one
+    does not hide the second one from the own path."""
+
+    def setUp(self):
+        _Db.setUp(self)
+        self.me = _Signer()
+        self.me.__enter__()
+        self.addCleanup(self.me.__exit__)
+        self.acc = _Signer()
+        self.add_peer(self.acc.peer_id)
+        self.known = {self.acc.peer_id}
+        self.chain = _chain("c", [
+            (1000, "start", _quote(on_close="refuse")), (-10, "maintenance", _tick()),
+            (-2, "maintenance", _tick(mem=0)), (-10, "maintenance", _tick()),
+            (-2, "maintenance", _tick(mem=0)), (-1, "maintenance", _tick())])
+
+    def test_both_orders_score_each_fault_once(self):
+        from src.manager import statement_check
+        reason = Reason.INSTANCE_HIBERNATED_UNANNOUNCED
+        full = _evidence(reason, self.acc.peer_id, [_page(self.acc, "c", self.chain)])
+        part = _evidence(reason, self.acc.peer_id, [_page(self.acc, "c", self.chain[:3])])
+        for peer_first in (True, False):
+            self.connection.execute("DELETE FROM fault_evidence")
+            self.connection.execute("DELETE FROM fault_tombstones")
+            self.connection.execute("DELETE FROM statement_faults")
+            with patch(SCORE, return_value=True) as score:
+                def own():
+                    for seq in (3, 5):
+                        statement_check.penalise_once(
+                            self.acc.peer_id, "c", reason, "x", seq=seq, amount=-1, evidence=full)
+                if peer_first:
+                    offchain_proof.apply_evidence(part, self.me.peer_id, self.known)
+                    own()
+                else:
+                    own()
+                    offchain_proof.apply_evidence(part, self.me.peer_id, self.known)
+                self.assertEqual(score.call_count, 2, f"peer_first={peer_first}")
+
+
+@unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class OwnProofSizeTests(_Db, unittest.TestCase):
 
     def setUp(self):
