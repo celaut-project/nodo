@@ -315,6 +315,11 @@ pub fn draw(frame: &mut Frame, state: &mut MessageState, message: &ServiceMessag
                     for line in lines.iter_mut() {
                         let used = line.width();
                         line.spans.push(Span::raw(" ".repeat(width.saturating_sub(used))));
+                        // A span with its own colour would keep it over the line style
+                        // and read as grey or green on the cyan bar.
+                        for span in line.spans.iter_mut() {
+                            span.style = span.style.patch(selected_style());
+                        }
                         *line = std::mem::take(line).style(selected_style());
                     }
                 }
