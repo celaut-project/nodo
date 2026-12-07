@@ -97,8 +97,10 @@ class NumberTextTests(unittest.TestCase):
         return fault_proofs.check(_evidence(
             Reason.STATEMENT_INCONSISTENT, node.peer_id, [_page(node, "c", movements)]))
 
-    def test_a_non_canonical_integer_is_rule_one(self):
-        self.assertIsNotNone(self.proof(["007"]))
+    def test_a_non_canonical_integer_is_not_an_integer_and_gives_no_fault(self):
+        for text in ("007", "+5", "-0", "00"):
+            with self.subTest(text=text):
+                self.assertIsNone(self.proof([text]))
 
     def test_a_text_that_is_not_an_integer_gives_no_fault_in_any_order(self):
         self.assertIsNone(self.proof(["abc"]))

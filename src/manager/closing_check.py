@@ -37,6 +37,7 @@ from src.database import ledger
 from src.manager import statement_check
 from src.reputation_system.reasons import Reason
 from src.utils import dead_instances
+from src.utils.integer_text import integer_of
 
 HIBERNATED_UNANNOUNCED_PENALTY = -50
 STOPPED_UNANNOUNCED_PENALTY = -200
@@ -54,14 +55,7 @@ class Fault:
 
 
 def _period_start(row) -> int:
-    return int(row.ts) - max(0, _int_of(row.detail.get("seconds")))
-
-
-def _int_of(value) -> int:
-    try:
-        return int(value or 0)
-    except (TypeError, ValueError):
-        return 0
+    return int(row.ts) - (integer_of(row.detail.get("seconds")) or 0)
 
 
 def _no_memory(row) -> bool:

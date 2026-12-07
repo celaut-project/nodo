@@ -2,7 +2,7 @@
 
 - The accused of an opinion cannot be skipped by accident (a missing object).
 - A fault is recorded and scored as one step: a score that raises or returns False leaves no record.
-- A page number is an integer in base 10 as the formal says, with ASCII digits only.
+- A page number is an integer as the formal says (see test_integer_text.py).
 """
 import unittest
 from unittest.mock import patch
@@ -175,22 +175,24 @@ class IntegerTextTests(unittest.TestCase):
         _acc, page = self.page_with(text)
         return fault_proofs._numbers_unreadable(page)
 
-    def test_ascii_digits_with_an_optional_sign_are_readable(self):
-        for text in ("0", "-10", "+5", "-0", "007", "9" * 40):
-            with self.subTest(text=text):
+    def test_ascii_digits_with_no_leading_zero_and_one_minus_are_readable(self):
+        for text in ("0", "-10", "10", "9" * 40, "9" * 41, "9" * 5000):
+            with self.subTest(text=text[:20]):
                 self.assertFalse(self.unreadable(text))
 
     def test_everything_else_is_unreadable(self):
-        for text in ("", " 5", "5 ", "1_0", "٣", "١٢", "5\n", "--5", "+", "1e3",
-                     "0x10", "9" * 41, "9" * 5000, "５"):
+        for text in ("", " 5", "5 ", "1_0", "٣", "١٢", "5\n", "--5", "+", "1e3", "+5",
+                     "-0", "007", "00", "0x10", "９", "５", "9" * 5000 + "x"):
             with self.subTest(text=text[:20]):
                 self.assertTrue(self.unreadable(text))
 
-    def test_a_text_of_5000_digits_gives_no_fault_and_no_error(self):
+    def test_a_valid_text_of_5000_digits_gives_no_fault_and_no_error(self):
         acc, page = self.page_with("9" * 5000)
         evidence = _evidence(Reason.STATEMENT_INCONSISTENT, acc.peer_id, [page])
 
-        self.assertIsNone(fault_proofs.check(evidence))
+        # The amount does not add up with the balance of the page: that is a fault of
+        # the chain, and the long text does not stop the check.
+        self.assertIsNotNone(fault_proofs.check(evidence))
 
     def test_a_non_ascii_digit_gives_no_fault_for_one_page_and_for_two(self):
         acc, page = self.page_with("١٠")

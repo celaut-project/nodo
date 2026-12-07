@@ -34,6 +34,7 @@ from src.tunneling import delegated_endpoints
 from src.utils import activity_window, dead_instances, demand_history
 from src.utils import logger as log
 from src.identity.grpc_transport import peer_channel
+from src.utils.integer_text import integer_of
 from src.utils.utils import from_amount, peers_id_iterator
 from src.utils.cost_functions.execution_cost import RESOURCES, SCARCITY_SCALE, charge_at_launch_price, system_scarcity
 from src.utils.cost_functions import price_bound, price_history
@@ -1084,7 +1085,11 @@ def _check_our_account(peer_id: str, debug_mode: bool = False) -> None:
             statement_check.penalise_chain(peer_id, client_id, chain, from_seq,
                                            statement=statement)
             if not chain.clock:
-                _save_our_mark(peer_id, statement_check.anchor_at_head(statement))
+                anchor = statement_check.anchor_at_head(statement)
+                if chain.unreadable:
+                    # The balance of the page is no integer: it tells nothing. Keep ours.
+                    anchor = statement_check.Mark(anchor.seq, anchor.hash, mark.balance, anchor.ts)
+                _save_our_mark(peer_id, anchor)
             return
 
         queries = [row for row in chain.rows if row.kind == ledger.STATEMENT_QUERY and row.amount < 0]
@@ -1123,7 +1128,7 @@ def _check_our_account(peer_id: str, debug_mode: bool = False) -> None:
         if not chain.more:
             orphan_starts.stop_orphans(peer_id, client_id, statement_check.peer_call_timeout(), sc)
             return
-        balance = _payable_balance(peer_id, from_amount(statement.balance))
+        balance = _payable_balance(peer_id, statement_check.number_of(statement.balance))
 
 
 def _signed_balance(peer_id: str, client_id: str, mark: statement_check.Mark, balance: int,
@@ -1156,7 +1161,7 @@ def _signed_balance(peer_id: str, client_id: str, mark: statement_check.Mark, ba
     if chain.rows is None:
         statement_check.penalise_chain(peer_id, client_id, chain, 0, statement=statement)
         return None
-    return from_amount(statement.balance)
+    return statement_check.number_of(statement.balance)
 
 
 def _signed_pages(token: str):
@@ -1311,7 +1316,7 @@ def _read_child(row: dict, debug_mode: bool = False, force_statement: bool = Fal
             verified += statement_check.consumption(chain.rows)
             verified_sent += statement_check.father_net(chain.rows)
             new = statement_check.mark_after(chain, statement, start)
-            balance_now = from_amount(statement.balance)
+            balance_now = statement_check.number_of(statement.balance)
             checked = True
             rows = tuple(chain.rows)
             statement_check.settle_failed_reads(peer_id, token, chain.rows, statement.head_seq)
@@ -1328,6 +1333,9 @@ def _read_child(row: dict, debug_mode: bool = False, force_statement: bool = Fal
                                                statement=statement,
                                                before=_signed_pages(token)[1])
             new = statement_check.anchor_at_head(statement)
+            if chain.unreadable:
+                # The balance of the page is no integer: it tells nothing. Keep ours.
+                new = statement_check.Mark(new.seq, new.hash, mark.balance, new.ts)
             balance_now = new.balance
             # What cannot be checked is taken from the balance. Never below 0: a reading
             # that nothing backs does not give MU back.
@@ -1448,11 +1456,11 @@ def _period_of(movement) -> Optional[tuple]:
     (``statement_check.tick_detail``), or None if it does not say them."""
     if movement.kind != ledger.MAINTENANCE or movement.detail.get("adjustment"):
         return None
-    try:
-        shape = {key: int(movement.detail[key]) for key in SHAPE_KEYS}
-        return shape, int(movement.detail["seconds"])
-    except (KeyError, TypeError, ValueError):
+    shape = {key: integer_of(movement.detail.get(key)) for key in SHAPE_KEYS}
+    seconds = integer_of(movement.detail.get("seconds"))
+    if seconds is None or any(value is None for value in shape.values()):
         return None
+    return shape, seconds
 
 
 def measured_shape(row: dict, rows) -> tuple:
@@ -1487,10 +1495,9 @@ def measured_shape(row: dict, rows) -> tuple:
             changes.add(movement.seq)
             continue
         if movement.kind == ledger.REFUND:
-            try:
-                given_back.add(int(movement.detail.get("refunds_seq")))
-            except (TypeError, ValueError):
-                pass
+            seq = integer_of(movement.detail.get("refunds_seq"))
+            if seq is not None:
+                given_back.add(seq)
             continue
         period = _period_of(movement)
         if period is None:

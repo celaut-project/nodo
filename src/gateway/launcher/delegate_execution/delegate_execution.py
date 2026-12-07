@@ -10,7 +10,6 @@ from protos import celaut_pb2 as celaut, celaut_pb2
 from src.database import ledger
 from src.manager import balance_statement, orphan_starts, statement_check
 from src.manager.manager import get_client_id_on_other_peer
-from src.utils.utils import from_amount
 from src.manager.metrics import balance_on_other_peer, instance_balance_on_peer, refresh_balance_on_peer
 from src.database.sql_connection import SQLConnection
 from src.tunneling import delegated_endpoints
@@ -162,7 +161,7 @@ def _check_start(peer: str, client_id: str, external_token: str,
     columns = statement_check.signed_quote_row(chain.rows[0]) if chain.rows else None
     from src.identity.statement_signature import page_bytes
     signed = (columns, page_bytes(statement)) if columns else None
-    return from_amount(statement.balance), mark, signed
+    return statement_check.number_of(statement.balance), mark, signed
 
 
 _FIGURES = ("init_maintenance_cost", "max_maintenance_cost")

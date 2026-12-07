@@ -39,6 +39,7 @@ from protos import observe_pb2
 from protos import registry_pb2
 from src.identity import signed as signed_mod
 from src.identity.node_identity import normalize_public_key_hex
+from src.utils.integer_text import integer_of
 
 KIND_START = "start"
 KIND_CHECKPOINT = "checkpoint"
@@ -544,10 +545,10 @@ def _type_of(body: celaut_pb2.Signed.Body) -> Optional[str]:
 
 
 def _int(text: str) -> int:
-    try:
-        return int(text or 0)
-    except ValueError:
-        return -1
+    """The integer of an ``Amount.n`` of a receipt, by the one rule of ``integer_text``,
+    and -1 when the text is not an integer."""
+    value = integer_of(text)
+    return -1 if value is None else value
 
 
 def read(receipt: celaut_pb2.Signed) -> Optional[Receipt]:

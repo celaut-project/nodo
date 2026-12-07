@@ -275,14 +275,15 @@ class ChainTests(unittest.TestCase):
 
         self.assertIn("after the statement", chain.problem)
 
-    def test_an_amount_that_is_not_canonical_is_a_fault(self):
+    def test_an_amount_that_is_not_canonical_is_not_an_integer_and_not_a_fault(self):
         book = chained((100, "start"))
         statement = book.statement(from_seq=1)
         statement.movements[0].amount.n = "0100"
 
         chain = check.verify_chain(statement, check.NO_MARK, now=statement.ts, from_seq=1)
 
-        self.assertIn("canonical", chain.problem)
+        self.assertTrue(chain.unreadable)
+        self.assertIsNone(chain.rows)
 
     def test_an_account_with_no_movement_holds_nothing(self):
         empty = chained()

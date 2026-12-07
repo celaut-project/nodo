@@ -754,8 +754,18 @@ False or raises), the node deletes the record, so a later copy of the fault is s
 When the peer is not known, the score gives None: this is not a failure, and the record
 stays.
 
-A number of a page is an integer only if it is a sign and 1 to 40 ASCII digits
-(`statement-inconsistent`, key `common`). A page with another text gives no fault.
+One function reads every integer that a movement or a page holds as text:
+`integer_text.integer_of`. The rule is rule 5.2 of `contract/descriptors/REASON.md`:
+ASCII digits only, no leading zero (`0` is an integer, `00` and `007` are not), no space,
+no underscore, no digit of another script, no `+`, and no limit of length. A text of more
+than 4300 digits is valid and does not make the node fail. Only three fields can be
+below 0, because the node writes them so: the `Amount` and the `balance_after` of a
+movement, and the `balance` of a page. For these three, the text can also be one `-` and
+then an integer above 0 (`-0` is not valid). Every other integer (`leftover`, `tick`,
+`seconds`, `from_seq`, and the `n` of a receipt) has no sign. The key `common` of
+`statement-inconsistent` says the same. A page with an `Amount`, a `balance_after` or a
+`balance` that is not an integer gives no fault, with any number of pages. A key of the
+value of a movement that is not an integer reads as 0 (`leftover`, `tick`, `seconds`).
 
 The node checks the evidence of every proof that it gets,
 also from a node that is not its peer. It scores only a fault of one of its peers, and

@@ -573,7 +573,8 @@ class TheOverchargeTests(unittest.TestCase):
     def _rows(self, *periods, start_ts=1000, shape=None):
         """One maintenance movement of 10 s per amount, at ``start_ts + 10 * i``."""
         return [Row(seq=3 + i, ts=start_ts + 10 * (i + 1), amount=-amount, balance_after=0,
-                    kind="maintenance", ref="", detail=dict(shape or self.START, seconds=10))
+                    kind="maintenance", ref="", detail={key: str(value) for key, value in
+                                       dict(shape or self.START, seconds=10).items()})
                 for i, amount in enumerate(periods)]
 
     def test_unbounded_is_never_an_overcharge(self):

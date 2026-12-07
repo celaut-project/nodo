@@ -28,7 +28,6 @@ What each reason needs:
   mark, so no time before it counts.
 """
 from __future__ import annotations
-import re
 from dataclasses import dataclass
 from typing import Dict, Iterable, List, Optional, Sequence
 
@@ -37,6 +36,7 @@ from src.database import ledger
 from src.identity import execution_receipt, statement_signature
 from src.manager import closing_check, statement_check
 from src.reputation_system.reasons import Reason
+from src.utils.integer_text import integer_of, shown
 
 # What a fault costs the accused, as when this node sees it itself.
 PENALTIES: Dict[str, int] = {
@@ -100,13 +100,6 @@ class Proven:
         return 0 if self.reason in ACCOUNT_LEVEL else self.seq
 
 
-def _int_of(value) -> int:
-    try:
-        return int(value or 0)
-    except (TypeError, ValueError):
-        return 0
-
-
 def killed_with_mu(rows: Sequence) -> List[tuple]:
     """The ``stop`` rows in ``rows`` that keep MU of an orphan, as ``(seq, problem)``.
 
@@ -125,46 +118,35 @@ def killed_with_mu(rows: Sequence) -> List[tuple]:
     for row in rows:
         if row.kind != ledger.STOP or (row.seq - 1) not in lost:
             continue
-        leftover = _int_of(row.detail.get("leftover"))
+        leftover = integer_of(row.detail.get("leftover")) or 0
         reason = str(row.detail.get("reason", ""))
         if leftover <= 0:
             continue
         if reason in OUT_OF_BALANCE:
-            tick = _int_of(row.detail.get("tick")) if "tick" in row.detail else None
+            tick = (integer_of(row.detail.get("tick")) or 0) if "tick" in row.detail else None
             if tick is None:
                 tick = period
             elif period:
                 tick = min(tick, period * MAX_TICK_FACTOR)
             if not tick or leftover < tick:
                 continue
-        found.append((row.seq, f"stop row {row.seq} ({reason}) with {leftover} MU left "
+        found.append((row.seq, f"stop row {row.seq} ({reason}) with {shown(leftover)} MU left "
                                f"and the father gone"))
     return found
 
 
-# The text of an integer in base 10 that a reader of a page accepts (the key common of
-# ``fault_reasons/statement-inconsistent``): an optional sign, then 1 to 40 ASCII digits.
-# ``re.ASCII`` and ``fullmatch`` keep out a space, an underscore, a digit of another script
-# and a line end. The limit keeps ``int`` away from a text that is too long to read.
-_INTEGER_TEXT = re.compile(r"[+-]?[0-9]{1,40}", re.ASCII)
-
-
 def _numbers_unreadable(statement: celaut_pb2.BalanceStatement) -> bool:
     """True when an amount, a ``balance_after`` or the balance of the page is not an
-    integer in base 10, as the formal defines it. The contract reads no fault from such a
-    page, in any order of the movements, so this test comes before the rules of the
-    chain."""
-    texts = [m.amount.n for m in statement.movements]
-    texts += [m.balance_after.n for m in statement.movements]
-    texts.append(statement.balance.n)
-    return not all(isinstance(text, str) and _INTEGER_TEXT.fullmatch(text) for text in texts)
+    integer, by the one rule of ``integer_text`` (the key ``common`` of
+    ``fault_reasons/statement-inconsistent``)."""
+    return statement_check.unreadable_numbers(statement)
 
 
 def _chain_problem(statement: celaut_pb2.BalanceStatement) -> Optional[tuple]:
     """``(seq, problem)`` when the page does not hold together by itself, else None."""
     chain = statement_check.verify_chain(
         statement, statement_check.NO_MARK, now=statement.ts, from_seq=statement.from_seq)
-    if chain.rows is None and not chain.clock:
+    if chain.rows is None and not chain.clock and not chain.unreadable:
         return chain.fault_seq or 0, chain.problem
     return None
 

@@ -29,6 +29,7 @@ from src.identity.statement_signature import (  # noqa: F401
 )
 from src.reputation_system.reasons import Reason
 from src.utils import logger as log
+from src.utils.integer_text import integer_of
 from src.utils.monetary import prices
 from src.utils.utils import to_amount
 
@@ -663,14 +664,6 @@ def _judge_stop(peer_id: str, statement: celaut_pb2.BalanceStatement,
                 Reason.KILLED_WITH_MU, peer_id, [statement])))
 
 
-def _int_of(value) -> int:
-    """``value`` as an int, 0 when it is not a number."""
-    try:
-        return int(value or 0)
-    except (TypeError, ValueError):
-        return 0
-
-
 def _judge_unreachable(peer_id: str, statement: celaut_pb2.BalanceStatement,
                        instance_ref: str) -> None:
     """Score the peer that charges maintenance of a descendant that does not answer.
@@ -775,7 +768,7 @@ _ONCE_FOR_EACH_DESCENDANT = 0
 def _period_start(row) -> int:
     """The date when the period of a ``maintenance`` row starts: its date less
     ``detail.seconds``. A row with no valid ``seconds`` starts at its date."""
-    return int(row.ts) - max(0, _int_of(row.detail.get("seconds")))
+    return int(row.ts) - (integer_of(row.detail.get("seconds")) or 0)
 
 
 def _epoch(text) -> Optional[int]:
