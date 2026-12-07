@@ -34,14 +34,16 @@ from src.utils import keyvalue
 from src.utils.config import ConfigManager
 from src.virtualizers.microvm.errors import MicroVMError
 from src.utils.shared_filesystems import exported_refs
-from src.virtualizers.microvm import paths, rootfs
+from src.virtualizers.microvm import launch_spec, paths, rootfs
 from src.virtualizers.microvm.runtime_state import load_runtime_state
 from src.virtualizers.microvm.virtiofs import (
+    SharedMount,
     GUEST_MOUNT_PLAN_PATH,
     attach_virtiofs_backends,
     build_guest_mount_plan,
     load_share_state,
     holds_network_share,
+    hibernate_virtiofs_for_vm,
     mount_for,
     share_bytes,
     share_users,
@@ -82,13 +84,14 @@ class ShareSetup(NamedTuple):
     fs_device_args: List[str]                 # cloud-hypervisor `--fs` argv
     mounts_state: List[Dict[str, object]]     # persisted as runtime state `virtiofs`
     exported_share_ids: List[str]             # the shares this VM exports
+    mounts: List[SharedMount] = []            # what the launch spec keeps, to revive them
 
     @property
     def any(self) -> bool:
         return bool(self.mounts_state)
 
 
-NO_SHARES = ShareSetup([], [], [])
+NO_SHARES = ShareSetup([], [], [], [])
 
 
 def materialize_shares(
@@ -189,10 +192,43 @@ def materialize_shares(
         fs_device_args=fs_device_args,
         mounts_state=mounts_state,
         exported_share_ids=[ref.share_id for ref in exports],
+        mounts=mounts,
     )
 
 
-def release_shares(vmachine_id: str, setup: ShareSetup, log_prefix: str) -> None:
+def restore_shares(*, shares: List[dict], vmachine_id: str, log_prefix: str) -> ShareSetup:
+    """Bring up again the shares that a launch recorded, for a revive (issue #690).
+
+    The directory of a share is kept while its instances are hibernated, so nothing is
+    seeded: the content is what the guests wrote. The authorization is not asked again
+    either. It was decided at launch, the exporter may be gone, and a guest must be able
+    to wake without it. The guest mount plan is already on the disk.
+    """
+    if not shares:
+        return NO_SHARES
+    mounts = [SharedMount(**m) for m in shares]
+    base_dir = str(shared_fs_base_dir(paths.cache_root()))
+    fs_device_args, mounts_state = attach_virtiofs_backends(
+        mounts,
+        vmachine_id,
+        base_dir=base_dir,
+        socket_dir=str(paths.control_socket_dir()),
+        virtiofsd_binary=VIRTIOFSD_BINARY,
+        sandbox=virtiofsd_sandbox(),
+        seed_fn=None,
+        logger_fn=log.LOGGER,
+    )
+    log.LOGGER(f"{log_prefix} shares brought up again: {len(mounts)}")
+    return ShareSetup(
+        fs_device_args=fs_device_args,
+        mounts_state=mounts_state,
+        exported_share_ids=[m.share_id_hex for m in mounts if m.exported],
+        mounts=mounts,
+    )
+
+
+def release_shares(vmachine_id: str, setup: ShareSetup, log_prefix: str,
+                   keep: bool = False) -> None:
     """Give back the shares a launch materialized, when that launch fails.
 
     A VM that fails to start never keeps the runtime state its kill would read its
@@ -200,11 +236,14 @@ def release_shares(vmachine_id: str, setup: ShareSetup, log_prefix: str) -> None
     that never ran, still counted as a user -- and the daemons started for it keep
     running. Call it once the hypervisor process is gone. Never raises: it runs on
     a failure path that has its own error to report.
+
+    ``keep`` is for a revive that failed: the instance is hibernated still, so its
+    share stays and only its daemons stop.
     """
     if not setup.any:
         return
     try:
-        teardown_virtiofs_for_vm(
+        (hibernate_virtiofs_for_vm if keep else teardown_virtiofs_for_vm)(
             vmachine_id=vmachine_id,
             mounts_state=setup.mounts_state,
             base_dir=str(shared_fs_base_dir(paths.cache_root())),
@@ -297,10 +336,23 @@ def resolved_disk_bytes(vmachine_id: str) -> Optional[int]:
     state = load_runtime_state(vmachine_id) or {}
     exported = state.get("exported_shares") or []
     in_network = network_share_ids(state.get("virtiofs") or [])
+    rootfs_path = state.get("rootfs_path")
+    if not state:
+        # A hibernated instance has no runtime state (issue #690): its launch spec says
+        # which shares it holds, and its image is in the directory it kept.
+        try:
+            runtime_dir = paths.runtime_vm_dir(vmachine_id)
+            held = launch_spec.spec_shares(runtime_dir)
+            images = sorted(runtime_dir.glob("rootfs.*"))
+        except Exception:
+            return None
+        exported = [m["share_id_hex"] for m in held if m.get("exported") and not m.get("external")]
+        in_network = network_share_ids(held)
+        rootfs_path = images[0] if images else None
     if not exported and not in_network:
         return None
     try:
-        rootfs_bytes = int(Path(str(state.get("rootfs_path") or "")).stat().st_size)
+        rootfs_bytes = int(Path(str(rootfs_path or "")).stat().st_size)
     except OSError:
         return None
     return (

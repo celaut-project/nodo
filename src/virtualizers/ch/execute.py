@@ -58,6 +58,7 @@ from src.virtualizers.microvm.runtime_state import (
 from src.virtualizers.microvm.shares import (
     NO_SHARES,
     materialize_shares,
+    restore_shares,
     network_share_bytes,
     network_share_ids,
     release_shares,
@@ -348,7 +349,8 @@ def execute(
             assigment_ports = dict(spec.assigment_ports)
             by_local = spec.by_local
             network_resolution = spec.network_resolution
-            shares = NO_SHARES
+            shares = restore_shares(
+                shares=spec.shares, vmachine_id=vmachine_id, log_prefix=log_prefix)
             log.LOGGER(f"[CH][{vmachine_id}] reviving on its own disk: {rootfs_path}")
         else:
             shutil.copy2(bundle["rootfs_path"], rootfs_path)
@@ -778,7 +780,7 @@ def execute(
 
         # The process is gone, so its daemons have no client left: release this VM's
         # shares, which no runtime state will hand to a kill.
-        release_shares(vmachine_id, shares, log_prefix)
+        release_shares(vmachine_id, shares, log_prefix, keep=reviving)
 
         if tap_name:
             log.LOGGER(f"[CH][{vmachine_id}] deleting TAP interface: {tap_name}")

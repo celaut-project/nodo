@@ -58,9 +58,9 @@ def check_can_hibernate(token: str) -> None:
     """Raise `HibernationRefused` unless ``token`` can be stopped now and started again.
 
     Asked before the caller is answered, so a refusal reaches it instead of a reply that
-    promised a hibernation. It needs the disk and launch spec a revive reproduces, and it
-    refuses an instance with a shared filesystem: its share lives with the VM that
-    exports it, and the guests that mount it would lose it.
+    promised a hibernation. It needs the disk and launch spec a revive reproduces. An
+    instance with a shared filesystem can hibernate (issue #690): its share stays while it
+    sleeps, and the owner of the instance pays for it.
     """
     if sc.is_local_instance_hibernated(id=token):
         return
@@ -68,19 +68,6 @@ def check_can_hibernate(token: str) -> None:
         raise HibernationRefused(
             "This instance cannot be started again from its own disk, so it cannot be hibernated."
         )
-    if _uses_shares(token):
-        raise HibernationRefused(
-            "This instance exports or mounts a shared filesystem, and hibernating it would "
-            "take that share away from the guests that use it."
-        )
-
-
-def _uses_shares(token: str) -> bool:
-    from src.virtualizers.microvm.runtime_state import load_runtime_state
-    from src.virtualizers.microvm.shares import network_share_ids
-
-    state = load_runtime_state(token) or {}
-    return bool(state.get("exported_shares") or network_share_ids(state.get("virtiofs") or []))
 
 
 def hibernate_instance(token: str, reason: str = dead_instances.HIBERNATED) -> bool:

@@ -26,7 +26,7 @@ from typing import List, Optional
 
 from src.utils import dead_instances, notice
 from src.utils import logger as log
-from src.virtualizers.microvm import network, paths
+from src.virtualizers.microvm import launch_spec, network, paths
 from src.virtualizers.microvm.cgroups import remove_vm_cgroup
 from src.virtualizers.microvm.host import run
 from src.virtualizers.microvm.hypervisor import Hypervisor
@@ -38,6 +38,7 @@ from src.virtualizers.microvm.runtime_state import (
 )
 from src.virtualizers.microvm.virtiofs import (
     shared_fs_base_dir,
+    hibernate_virtiofs_for_vm,
     teardown_virtiofs_for_vm,
 )
 
@@ -158,6 +159,12 @@ def kill(hypervisor: Hypervisor, vmachine_id: str, archive: bool = False,
     if keep_disk:
         dead_instances.keep_previous_logs(state)
 
+    # The shares of the instance. A hibernated one has no runtime state: its launch spec,
+    # in the directory that a stop is about to remove, is what says what it holds.
+    virtiofs_mounts = state.get("virtiofs") or []
+    if not virtiofs_mounts and runtime_dir:
+        virtiofs_mounts = launch_spec.spec_shares(runtime_dir)
+
     try:
         if runtime_dir and runtime_dir.exists() and not keep_disk:
             shutil.rmtree(runtime_dir, ignore_errors=True)
@@ -165,15 +172,16 @@ def kill(hypervisor: Hypervisor, vmachine_id: str, archive: bool = False,
     except Exception as e:
         log.LOGGER(hypervisor.log(vmachine_id, f"failed removing runtime directory: {e}"))
 
-    # Release the shared filesystems this VM used. The state of each share
+    # Release the shared filesystems this VM used. With ``keep_disk`` the instance is
+    # hibernated or suspended and will be revived: only its daemons stop, and the share
+    # stays with its reservation (issue #690). Otherwise the state of each share
     # decides if the share ends: it ends when its exporter leaves, also if guests
     # still use it, or when its last user leaves. When a share ends, its daemon
     # stops and its directory is removed. A guest that leaves while the exporter
     # runs changes nothing.
-    virtiofs_mounts = state.get("virtiofs") or []
     if virtiofs_mounts:
         try:
-            teardown_virtiofs_for_vm(
+            (hibernate_virtiofs_for_vm if keep_disk else teardown_virtiofs_for_vm)(
                 vmachine_id=vmachine_id,
                 mounts_state=virtiofs_mounts,
                 base_dir=str(shared_fs_base_dir(paths.cache_root())),

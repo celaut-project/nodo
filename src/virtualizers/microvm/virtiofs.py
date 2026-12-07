@@ -523,6 +523,65 @@ def attach_virtiofs_backends(
     return fs_device_args, mounts_state
 
 
+def _stop_daemon(sid: str, daemon: Optional[dict], whose: str,
+                 kill_fn: Callable[[int], None], logger_fn: Callable[[str], None]) -> None:
+    """Stop one virtiofsd and remove its socket files."""
+    pid = int((daemon or {}).get("pid") or 0)
+    socket_path = (daemon or {}).get("socket")
+    if pid > 0:
+        try:
+            kill_fn(pid)
+            logger_fn(f"[virtiofs] share={sid} {whose} daemon pid={pid} stopped.")
+        except ProcessLookupError:
+            logger_fn(f"[virtiofs] share={sid} {whose} daemon pid={pid} already gone.")
+        except Exception as e:  # noqa: BLE001 - best-effort cleanup
+            logger_fn(f"[virtiofs] share={sid} error stopping {whose} daemon pid={pid}: {e}")
+    if socket_path:
+        # virtiofsd keeps a `<socket>.pid` lock file beside its socket and leaves
+        # it behind; with a daemon per guest, one would pile up per launch.
+        for leftover in (Path(socket_path), Path(f"{socket_path}.pid")):
+            try:
+                leftover.unlink(missing_ok=True)
+            except OSError as e:
+                logger_fn(f"[virtiofs] share={sid} error removing {leftover}: {e}")
+
+
+def hibernate_virtiofs_for_vm(
+    vmachine_id: str,
+    mounts_state: List[dict],
+    *,
+    base_dir: str,
+    kill_fn: Callable[[int], None] = lambda pid: os.kill(pid, signal.SIGTERM),
+    logger_fn: Callable[[str], None] = lambda _m: None,
+) -> None:
+    """Release what a hibernated VM runs, and keep what it holds (issue #690).
+
+    Only the daemon that served this VM stops. Its reservation stays in the share's
+    users, the share is never marked as spent and its directory is never removed, also
+    for the exporter and for the last member of a network share: the guests keep their
+    access, and a hibernated member still counts in the part of the share that each
+    member pays. The share goes when the instance is really stopped
+    (:func:`teardown_virtiofs_for_vm`).
+    """
+    for mount in mounts_state or []:
+        sid = mount.get("share_id_hex")
+        if not sid:
+            continue
+        path = share_state_path(base_dir, sid)
+        with _lock_for(path):
+            state = load_share_state(base_dir, sid)
+            own = None
+            if state is not None:
+                daemons = dict(state.get("daemons") or {})
+                own = daemons.pop(vmachine_id, None)
+                state["daemons"] = daemons
+                _save_share_state(path, state)
+        if own is None:
+            own = {"pid": mount.get("pid"), "socket": mount.get("socket")}
+        _stop_daemon(sid, own, f"vm={vmachine_id}", kill_fn, logger_fn)
+        logger_fn(f"[virtiofs] share={sid} kept for the hibernated vm={vmachine_id}.")
+
+
 def teardown_virtiofs_for_vm(
     vmachine_id: str,
     mounts_state: List[dict],
@@ -542,24 +601,7 @@ def teardown_virtiofs_for_vm(
     released but never deleted.
     """
     def stop(sid: str, daemon: Optional[dict], whose: str) -> None:
-        pid = int((daemon or {}).get("pid") or 0)
-        socket_path = (daemon or {}).get("socket")
-        if pid > 0:
-            try:
-                kill_fn(pid)
-                logger_fn(f"[virtiofs] share={sid} {whose} daemon pid={pid} stopped.")
-            except ProcessLookupError:
-                logger_fn(f"[virtiofs] share={sid} {whose} daemon pid={pid} already gone.")
-            except Exception as e:  # noqa: BLE001 - best-effort cleanup
-                logger_fn(f"[virtiofs] share={sid} error stopping {whose} daemon pid={pid}: {e}")
-        if socket_path:
-            # virtiofsd keeps a `<socket>.pid` lock file beside its socket and leaves
-            # it behind; with a daemon per guest, one would pile up per launch.
-            for leftover in (Path(socket_path), Path(f"{socket_path}.pid")):
-                try:
-                    leftover.unlink(missing_ok=True)
-                except OSError as e:
-                    logger_fn(f"[virtiofs] share={sid} error removing {leftover}: {e}")
+        _stop_daemon(sid, daemon, whose, kill_fn, logger_fn)
 
     for mount in mounts_state or []:
         sid = mount.get("share_id_hex")

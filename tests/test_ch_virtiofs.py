@@ -353,6 +353,38 @@ class VirtiofsTeardownTest(unittest.TestCase):
             self.assertEqual(list(state["daemons"]), ["vm-parent"])
             self.assertNotIn("released", state)
 
+    def test_a_hibernated_exporter_keeps_the_share_and_the_guests_keep_their_daemons(self):
+        # Issue #690: hibernation stops only the daemon of that VM.
+        with tempfile.TemporaryDirectory() as base:
+            sid = "d" * 64
+            self._materialize(base, sid, ("vm-parent", True), ("vm-child", False))
+            (vf.shared_dir(base, sid) / "data").write_text("kept")
+            killed = []
+            vf.hibernate_virtiofs_for_vm(
+                "vm-parent", [{"share_id_hex": sid}], base_dir=base, kill_fn=killed.append,
+            )
+            self.assertEqual(killed, [101])
+            state = vf.load_share_state(base, sid)
+            self.assertEqual(list(state["daemons"]), ["vm-child"])
+            self.assertEqual(state["owner"], "vm-parent")
+            self.assertIn("vm-parent", state["users"])
+            self.assertEqual((vf.shared_dir(base, sid) / "data").read_text(), "kept")
+
+    def test_the_last_member_hibernating_does_not_remove_the_share(self):
+        with tempfile.TemporaryDirectory() as base:
+            sid = "e" * 64
+            self._materialize(base, sid, ("vm-child", False))
+            vf.hibernate_virtiofs_for_vm(
+                "vm-child", [{"share_id_hex": sid}], base_dir=base, kill_fn=lambda pid: None,
+            )
+            self.assertTrue(vf.shared_dir(base, sid).exists())
+            self.assertEqual(vf.share_users(base, sid), 1)
+            # A real stop of the hibernated member then ends it.
+            vf.teardown_virtiofs_for_vm(
+                "vm-child", [{"share_id_hex": sid}], base_dir=base, kill_fn=lambda pid: None,
+            )
+            self.assertFalse(vf.share_state_dir(base, sid).exists())
+
     def test_the_exporter_leaving_takes_every_daemon_and_the_data(self):
         with tempfile.TemporaryDirectory() as base:
             sid = "c" * 64

@@ -1,0 +1,47 @@
+"""The launch spec keeps the shares of a launch, so a revive can bring them up (issue #690)."""
+import tempfile
+import unittest
+from pathlib import Path
+
+from src.virtualizers.microvm import launch_spec
+from src.virtualizers.microvm.shares import NO_SHARES, ShareSetup
+from src.virtualizers.microvm.virtiofs import SharedMount
+
+
+def _mount(exported=False, network=False):
+    return SharedMount(share_id_hex="a" * 64, tag="vfs-aaaaaaaaaaaaaaaa", readonly=False,
+                       guest_path="/data", host_dir="/base/a/shared", exported=exported,
+                       external=False, network=network)
+
+
+class LaunchSpecSharesTests(unittest.TestCase):
+    def test_an_exporter_is_revivable_and_keeps_its_share(self):
+        mount = _mount(exported=True)
+        setup = ShareSetup([], [{"share_id_hex": "a" * 64}], ["a" * 64], [mount])
+        with tempfile.TemporaryDirectory() as d:
+            launch_spec.record_launch(Path(d), {}, True, [], setup)
+            spec = launch_spec.read(Path(d))
+        self.assertTrue(spec.revivable)
+        self.assertEqual([SharedMount(**m) for m in spec.shares], [mount])
+
+    def test_a_network_member_is_revivable(self):
+        mount = _mount(network=True)
+        setup = ShareSetup([], [{"share_id_hex": "a" * 64}], [], [mount])
+        with tempfile.TemporaryDirectory() as d:
+            launch_spec.record_launch(Path(d), {}, True, [], setup)
+            self.assertTrue(launch_spec.read(Path(d)).revivable)
+            self.assertEqual(len(launch_spec.spec_shares(Path(d))), 1)
+
+    def test_an_instance_with_no_shares_has_none(self):
+        with tempfile.TemporaryDirectory() as d:
+            launch_spec.record_launch(Path(d), {}, True, [], NO_SHARES)
+            self.assertEqual(launch_spec.spec_shares(Path(d)), [])
+
+    def test_an_old_spec_without_revivable_stays_not_revivable(self):
+        with tempfile.TemporaryDirectory() as d:
+            launch_spec.spec_path(Path(d)).write_text('{"assigment_ports": {}, "revivable": false}')
+            self.assertFalse(launch_spec.read(Path(d)).revivable)
+
+
+if __name__ == "__main__":
+    unittest.main()
