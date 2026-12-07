@@ -1,0 +1,15 @@
+tags: instance-stopped-unannounced, instance_stopped_unannounced
+
+A reason of a fault report: the accused stopped an instance in a way that its quote did not say.
+
+The quote is in the first movement of the account. A page with the later movements shows
+a stop that the node decided because of its closing time, before the closing time that a
+quote with stop or hibernate named, or with a quote that named no closing time.
+
+=== formal
+about=a node stopped an instance for its closing time before that time, or without a closing time in its quote
+check=the evidence follows the key common of the formal 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8e546ff66809fbac188b085028ab3b3cdb2e32901dd5ce466bc56ec420c5b394; each page passes the check of one page of that formal (key chain), else this reason finds no fault (a page that fails proves the reason of that formal); the reader takes the movements of all pages, one for each seq (the movement of the first page in the order of the pages that holds the seq); movement 1 must be of the kind start 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:46230270741aa360763a33f3646804f2ec5aad1504ed01979f3438569f1eb3e6 and its value must have the key quote, a JSON object (the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f09a6cffec194529f501fb332784d4dd49e50b1f06443691f01a92bcdb191594, section 4), whose key on_close is not null and not absent; the last page in the order must have 2 movements or more; if one of these is not true, this reason finds no fault; the movements of the last page, all of them, are read in the order of their seqs; on_close is the text of the key on_close of the quote, and closes_at is the integer of its key closes_at (0 when null or absent); the quote is scheduled when on_close is hibernate or stop and closes_at is above 0; a movement of the kind stop 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:82805e9cd5d5f62e6f6234e5f2c5145627a938abeed85574a5bb430372eb9ccf in the last page whose key reason is the text activity_window is a fault when the quote is not scheduled, or when the ts of the movement is below closes_at minus 120; the fault is the first such movement in the order of the seqs
+class=fault-reason
+messages=one to four pages of one account that the accused signed, as described by the key common of the formal 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8e546ff66809fbac188b085028ab3b3cdb2e32901dd5ce466bc56ec420c5b394: the page that holds movement 1, which is a start with the quote of the accused, and the last page, which holds the stop; one page can be both
+name=instance-stopped-unannounced
+place=the account is the account_ref of the pages; the movement is the seq of the stop

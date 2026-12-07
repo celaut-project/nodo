@@ -84,9 +84,30 @@ code, not of the contract.
     after the change hangs from the genesis hash of the account again, and `oldest_seq` is
     its seq. A reader that kept a mark on an old row sees a gap, which the retention of the
     peer can excuse or not. Is this the correct reading, or must a node start a new account?
-  - **`fault_reasons/` has no descriptor file.** The node writes `FaultEvidence.reason` as
-    a descriptor with only the name of the reason in `tags` and no formal, and a reader
-    that knows the name reads it. The full descriptors are still to write.
+  - **The descriptors of `fault_reasons/`.** Done: one file for each reason that
+    `fault_proofs` can prove (`statement-inconsistent`, `killed-with-mu`,
+    `statement-contradicts-receipt`, `maintenance-overcharged`,
+    `instance-hibernated-unannounced`, `instance-stopped-unannounced`) and one file for
+    each of the two reasons that it cannot prove (see below).
+    `fault_proofs.reason_descriptor` already reads them. Still to do:
+    - The formal of a reason names the keys that its check reads in the value of a
+      movement. The formals of `maintenance` (the keys `mem_limit`, `disk_space`,
+      `cpu_period` and `cpu_quota`, which the code writes, and the formal gives one key for
+      each resource by its id) and `tunnel` (the key `close`) do not name these keys yet.
+      Make the formals and the code agree.
+    - `statement-contradicts-receipt` judges the amount of a start and the total of a
+      tunnel session. `receipt_statement.check` also compares the digest of a receipt with
+      the key `receipt_digest` of a row (the formal of `start` names the key `receipt`) and
+      the closing row of a session (`receipt_digest`, `mu_charged`). The formal does not
+      cover these checks, and `fault_proofs` does not use them as proof (it uses only the start
+      amount and the session total, and judges a session only when the pages are complete
+      for it). Add them to the formal and to the proof when the keys
+      agree.
+    - `statement-overcharged` and `maintenance-while-unreachable` have a file, but no
+      third party can decide them from signed messages of the accused: the node decides
+      them from its own records, which are not signed. Their formal says that a reader
+      has only the word of the publisher. `fault_proofs` does not prove them (they are not
+      in `PROVABLE`). Add a proof only if the signed messages can show them.
   - **The key `quote` of `start`.** The value of `start` holds the quote as one line
     `quote=<JSON with sorted keys>`. The formal of `start` does not name the key `quote`
     yet (see `descriptors/INDEX.md`, part 2).

@@ -16,7 +16,11 @@ What each reason needs:
 * ``killed_with_mu``: one statement with a ``stop`` row that keeps MU of an orphan
   (:func:`killed_with_mu`, the rule of ``balance_statement._judge_stop``).
 * ``statement_contradicts_receipt``: statements of one account and receipts of the
-  descendant ``TunnelRequest`` of that account that do not agree (``receipt_statement.check``).
+  descendant ``TunnelRequest`` of that account that do not agree. Only three findings of
+  ``receipt_statement.check`` count: ``start_amount``, ``session_total`` and
+  ``session_below_checkpoint``. A session is judged only when the pages are complete for
+  it (:func:`_session_is_complete`). A receipt that is not a start receipt or a tunnel
+  checkpoint (an Observe checkpoint) gives no fault.
 * ``maintenance_overcharged``, ``instance_hibernated_unannounced``,
   ``instance_stopped_unannounced``: the page with movement 1 of the account, the ``start``
   that holds the quote of the accused (``detail.quote``), and the page with the charges.
@@ -111,6 +115,21 @@ def killed_with_mu(rows: Sequence) -> List[tuple]:
     return found
 
 
+def _numbers_unreadable(statement: celaut_pb2.BalanceStatement) -> bool:
+    """True when an amount, a ``balance_after`` or the balance of the page is not an
+    integer in base 10. The contract reads no fault from such a page, in any order of the
+    movements, so this test comes before the rules of the chain."""
+    texts = [m.amount.n for m in statement.movements]
+    texts += [m.balance_after.n for m in statement.movements]
+    texts.append(statement.balance.n)
+    for text in texts:
+        try:
+            int(text)
+        except (TypeError, ValueError):
+            return True
+    return False
+
+
 def _chain_problem(statement: celaut_pb2.BalanceStatement) -> Optional[tuple]:
     """``(seq, problem)`` when the page does not hold together by itself, else None."""
     chain = statement_check.verify_chain(
@@ -177,16 +196,54 @@ def _quote_and_charges(statements: Sequence[celaut_pb2.BalanceStatement]):
     return quote_row, last
 
 
+def _is_int(value) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _strict_quote_row(row: dict, reason: str) -> Optional[dict]:
+    """The quote columns as the contract reads them, or None when a figure has the wrong
+    JSON type. The node reads a quote loosely (a text or a float is turned into an
+    integer). A proof needs the types that the descriptor says: a reader that follows
+    the descriptor finds the same fault. ``volatility_period_seconds`` is read as 0 when
+    it is not an integer, as the descriptor says."""
+    row = dict(row)
+    def integers(*keys) -> bool:
+        return all(row.get(k) is None or _is_int(row[k]) for k in keys)
+    if reason == Reason.MAINTENANCE_OVERCHARGED:
+        if row.get("quote_price_bounded") is not True:
+            return None
+        if not integers("quote_max_maintenance_cost", "quote_init_maintenance_cost",
+                        "quote_maintenance_seconds_loop", *(
+                            f"peer_base_{k}" for k in statement_check._SHAPE_KEYS)):
+            return None
+        if not _is_int(row.get("quote_volatility_period_seconds")):
+            row["quote_volatility_period_seconds"] = 0
+        volatility = row.get("quote_price_volatility")
+        if isinstance(volatility, bool) or not isinstance(volatility, (int, float)):
+            # A number is a JSON number. A text or a boolean is v = 0, as the descriptor says.
+            row["quote_price_volatility"] = None
+        return row
+    on_close = row.get("quote_on_close")
+    if not isinstance(on_close, str) or not integers("quote_closes_at"):
+        return None
+    return row
+
+
 def _prove(reason: str, receipts: Sequence[celaut_pb2.Signed], accused: str,
            statements: Sequence[celaut_pb2.BalanceStatement]) -> Optional[tuple]:
     """``(seq, problem)`` when the checked pages prove ``reason``."""
     if reason == Reason.STATEMENT_INCONSISTENT:
         if len(statements) == 1:
+            if _numbers_unreadable(statements[0]):
+                return None
             return _chain_problem(statements[0])
         if len(statements) == 2:
+            if any(_numbers_unreadable(statement) for statement in statements):
+                return None
             return _equivocation(statements[0], statements[1])
         return None
-    if any(_chain_problem(statement) for statement in statements):
+    if any(_numbers_unreadable(statement) or _chain_problem(statement)
+           for statement in statements):
         # A page that does not hold together proves an inconsistency, not this reason.
         return None
     if reason == Reason.KILLED_WITH_MU:
@@ -198,6 +255,9 @@ def _prove(reason: str, receipts: Sequence[celaut_pb2.Signed], accused: str,
     if found is None:
         return None
     quote_row, charges = found
+    quote_row = _strict_quote_row(quote_row, reason)
+    if quote_row is None:
+        return None
     if reason == Reason.MAINTENANCE_OVERCHARGED:
         return statement_check.maintenance_overcharge(
             charges[1:], statement_check.MaintenanceQuote.of_row(quote_row), charges[0].ts)
@@ -209,6 +269,39 @@ def _prove(reason: str, receipts: Sequence[celaut_pb2.Signed], accused: str,
     return None
 
 
+def _session_is_complete(group, rows, statements) -> bool:
+    """True when the pages show every movement of the session that exists at the time of
+    its last receipt, so that a total of the rows can be compared with that receipt.
+
+    The session needs an opening charge among the rows. The last page (the one with the
+    largest ts) must be at or after the ts of every receipt of the session, and must end
+    with its own head. The rows must have no gap from the opening charge to that head, and
+    none above it. A page that is older than a receipt, or pages with a gap, do not show
+    what the accused charged, so they prove nothing.
+    """
+    from src.identity import receipt_statement
+
+    name, session = group[0].execution_name, group[0].session
+    opening = [row.seq for row in rows
+               if row.kind == receipt_statement.TUNNEL
+               and row.detail.get("execution_name") == name
+               and row.detail.get("session") == session
+               and row.detail.get("open") and not row.detail.get("close")]
+    if not opening or not rows:
+        return False
+    last = statements[0]
+    for statement in statements:
+        if statement.ts >= last.ts:
+            last = statement
+    page = statement_check.rows_of(last)
+    if last.ts < max(r.ts for r in group) or not page or not last.head_seq \
+            or page[-1].seq != last.head_seq:
+        return False
+    seqs = {row.seq for row in rows}
+    return max(seqs) == last.head_seq \
+        and all(seq in seqs for seq in range(min(opening), int(last.head_seq) + 1))
+
+
 def _contradiction(receipts, accused, statements) -> Optional[tuple]:
     from src.identity import receipt_statement
 
@@ -217,21 +310,38 @@ def _contradiction(receipts, accused, statements) -> Optional[tuple]:
     instance_ref = ledger.hex_of(statements[0].instance_ref)
     if not instance_ref:
         return None
-    # Each receipt must be valid and name the execution of the same account, so a
-    # receipt of another instance cannot make a finding.
+    # Each receipt must be valid, name the execution of the same account, and be a start
+    # receipt or a tunnel checkpoint, so that no other receipt can make a finding.
+    groups: Dict[str, List] = {}
     for receipt in receipts:
         if execution_receipt.problems(receipt, peer_id=accused, instance_ref=instance_ref):
             return None
-    report = receipt_statement.check(list(receipts), _rows(statements), peer_id=accused)
+        view = execution_receipt.read(receipt)
+        if view is None:
+            return None
+        if view.kind == execution_receipt.KIND_START:
+            continue
+        if view.plane != execution_receipt.PLANE_TUNNEL:
+            return None
+        groups.setdefault(view.session, []).append(view)
+    rows = _rows(statements)
+    report = receipt_statement.check(list(receipts), rows, peer_id=accused)
+    # Only the findings that the descriptor of the reason names are a proof.
     for finding in report["findings"]:
-        if finding["kind"] != receipt_statement.INVALID_RECEIPT:
-            return int(finding["seq"]), f"{finding['kind']}: {finding['detail']}"
+        kind = finding["kind"]
+        if kind == receipt_statement.START_AMOUNT:
+            return int(finding["seq"]), f"{kind}: {finding['detail']}"
+        if kind in (receipt_statement.SESSION_TOTAL,
+                    receipt_statement.SESSION_BELOW_CHECKPOINT) \
+                and _session_is_complete(groups[finding["session"]], rows, statements):
+            return int(finding["seq"]), f"{kind}: {finding['detail']}"
     return None
 
 
-# The descriptors of the reasons, in ``contract/descriptors/fault_reasons/``. The contract
-# has no file for a reason yet: the reason is then a descriptor with its name as its only
-# tag (open question in contract/PENDING.md).
+# The descriptors of the reasons, in ``contract/descriptors/fault_reasons/``. There is one
+# file for each reason that this module proves. A reason with no file (or a node that
+# cannot read it) is a descriptor with its name as its only tag, and ``reason_of`` reads
+# that form only for a reason whose file has no formal.
 _REASONS_DIR = "fault_reasons"
 
 
