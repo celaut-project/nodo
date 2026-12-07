@@ -2314,10 +2314,19 @@ impl Paths {
     pub fn discover() -> Self {
         let compiled = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
         let compiled = compiled.canonicalize().unwrap_or(compiled);
+        let explicit = std::env::var_os(ROOT_ENV)
+            .filter(|value| !value.is_empty())
+            .map(PathBuf::from);
+        // A test must not read the checkout that it runs in: that has the config and the
+        // storage of a real node, and the result would depend on this machine. With no
+        // root named, the tests get an empty one.
+        #[cfg(test)]
+        let explicit = explicit.or_else(|| {
+            let empty = std::env::temp_dir().join(format!("nodo-tui-test-root-{}", std::process::id()));
+            std::fs::create_dir_all(&empty).ok().map(|_| empty)
+        });
         let root = locate_root(
-            std::env::var_os(ROOT_ENV)
-                .filter(|value| !value.is_empty())
-                .map(PathBuf::from),
+            explicit,
             &compiled,
             std::env::current_exe().ok(),
             std::env::current_dir().ok(),

@@ -788,6 +788,18 @@ mod tests {
             .args(["-c", "sleep 30; true", "tunnel"])
             .spawn()
             .unwrap();
+        // `spawn` returns before the child has run `exec`: until then its argv is still
+        // the test binary's. Wait for the argv that the registry requires.
+        let cmdline = format!("/proc/{}/cmdline", child.id());
+        for _ in 0..500 {
+            let ready = std::fs::read(&cmdline)
+                .map(|bytes| bytes.split(|byte| *byte == 0).any(|arg| arg == b"tunnel"))
+                .unwrap_or(false);
+            if ready {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
         fs::write(dir.join("live0001.json"), record("live0001", child.id() as i64)).unwrap();
         fs::write(dir.join("dead0001.json"), record("dead0001", i32::MAX as i64 - 1)).unwrap();
         fs::write(dir.join("notes.txt"), "not a tunnel").unwrap();

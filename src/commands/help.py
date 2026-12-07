@@ -13,6 +13,7 @@ Keep it in sync with the ``match sys.argv[1]`` dispatch in ``nodo.py`` and with
 a command is added to one and not the others.
 """
 
+import textwrap
 from typing import List, Optional, Tuple
 
 Entry = Tuple[str, str]
@@ -157,6 +158,8 @@ LONG_FORM = "docs/USAGE.md"
 # Descriptions start here, unless a group's own usages are wider.
 MIN_DESCRIPTION_COLUMN = 26
 INDENT = "  "
+# The widest terminal that the help must fit: a line has fewer columns than this.
+TERMINAL_WIDTH = 80
 
 
 def entries() -> List[Entry]:
@@ -174,6 +177,14 @@ def _entry(command: str) -> Entry:
         if usage.split()[0] == command:
             return usage, description
     raise KeyError(f"{command} is not in the help catalogue")
+
+
+def _rows(usage: str, description: str, column: int) -> List[str]:
+    """One entry. A description that does not fit in a terminal wraps under itself."""
+    prefix = f"{INDENT}{usage.ljust(column)}"
+    room = max(TERMINAL_WIDTH - 1 - len(prefix), 20)
+    pieces = textwrap.wrap(description, room) or [""]
+    return [prefix + pieces[0]] + [" " * len(prefix) + piece for piece in pieces[1:]]
 
 
 def render_help() -> str:
@@ -194,7 +205,7 @@ def render_help() -> str:
         # every other group's text off to the right.
         column = max(MIN_DESCRIPTION_COLUMN, max(len(usage) for usage, _ in group_entries) + 2)
         for usage, description in group_entries:
-            lines.append(f"{INDENT}{usage.ljust(column)}{description}")
+            lines.extend(_rows(usage, description, column))
 
     lines.append("")
     lines.append(f"The long form of every command is in {LONG_FORM}.")
@@ -211,7 +222,7 @@ def render_quick_start() -> str:
     quick = [_entry(command) for command in QUICK_START]
     column = max(MIN_DESCRIPTION_COLUMN, max(len(usage) for usage, _ in quick) + 2)
     for usage, description in quick:
-        lines.append(f"{INDENT}{usage.ljust(column)}{description}")
+        lines.extend(_rows(usage, description, column))
     lines.append("")
     lines.append("Run 'nodo help' for every command.")
     return "\n".join(lines) + "\n"

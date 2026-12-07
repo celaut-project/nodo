@@ -927,7 +927,7 @@ fn each_table_keeps_its_most_important_columns() {
         (Page::Clients, 80, &["Client ID", "Balance", "Last usage", "Metering"], &[]),
         (Page::Chat, 40, &["Chat", "Topic"], &[]),
         (Page::Dead, 40, &["Name", "Reason"], &["Launched", "Loc"]),
-        (Page::Dead, 80, &["Name", "Reason", "Killed", "Service"], &["Launched"]),
+        (Page::Dead, 80, &["Name", "Reason", "Killed", "Service", "Loc", "Launched"], &[]),
     ];
     for (page, width, shown, hidden) in cases {
         let header = header(page, width);

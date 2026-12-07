@@ -323,9 +323,11 @@ class SignatureCoversResourcesTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        from tests.test_peer_identity_registration import _PeerFixture
+        from tests import test_peer_identity_registration as registration
 
-        cls.Fixture = _PeerFixture
+        if registration.IMPORT_ERROR is not None:
+            raise unittest.SkipTest(f"environment cannot import the node: {registration.IMPORT_ERROR}")
+        cls.Fixture = registration._PeerFixture
 
     def setUp(self):
         self.fixture = self.Fixture()

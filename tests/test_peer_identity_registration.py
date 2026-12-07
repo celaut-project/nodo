@@ -16,6 +16,12 @@ from uuid import uuid4
 
 IMPORT_ERROR = None
 try:
+    from tests.config_bootstrap import load_example_config
+
+    # The node modules read the configuration when they are imported. Without this, the
+    # import fails in a checkout with no config.yaml, every test here is skipped, and a
+    # test that uses this fixture (test_architecture_resources) fails with a NameError.
+    load_example_config()
     from mnemonic import Mnemonic
 
     from protos import celaut_pb2

@@ -7654,6 +7654,8 @@ mod tests {
             ..crate::app::InstanceUsage::default()
         };
         let mut app = App::new();
+        // ERG is the unit these figures are written in; the default is MU (922f796e).
+        app.money = crate::app::Money::default();
         app.instances_grouped = false;
         app.instances.refresh(vec![Instance {
             id: "8f4e2c".to_string(),
@@ -7808,6 +7810,8 @@ mod tests {
         /// by another, with its own self-opinion set aside.
         fn earning_node() -> App {
             let mut app = App::new();
+            // ERG is the unit these figures are written in; the default is MU (922f796e).
+            app.money = crate::app::Money::default();
             app.tabs.index = Page::ALL
                 .iter()
                 .position(|page| *page == Page::Earnings)
@@ -7991,6 +7995,8 @@ mod tests {
         /// well have been paid.
         fn fresh_node() -> App {
             let mut app = App::new();
+            // ERG is the unit these figures are written in; the default is MU (922f796e).
+            app.money = crate::app::Money::default();
             app.tabs.index = Page::ALL
                 .iter()
                 .position(|page| *page == Page::Earnings)
@@ -9344,7 +9350,11 @@ mod tests {
         /// The gate is raised against a directory this test owns, so the developer's
         /// own `storage/.acceptedkya` (or absence of one) cannot decide the outcome.
         fn gated_app() -> App {
-            let dir = std::env::temp_dir().join("nodo-tui-kya-render");
+            // One directory per call: the tests run in parallel and each one deletes it.
+            static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+            let number = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let dir = std::env::temp_dir()
+                .join(format!("nodo-tui-kya-render-{}-{number}", std::process::id()));
             let _ = std::fs::remove_dir_all(&dir);
             std::fs::create_dir_all(dir.join("storage")).unwrap();
             let mut app = App::default();
@@ -10432,6 +10442,8 @@ mod overview_summaries {
 
     fn earning_node() -> App {
         let mut app = App::new();
+        // ERG is the unit these figures are written in; the default is MU (922f796e).
+        app.money = crate::app::Money::default();
         app.earnings = vec![
             LedgerEarnings {
                 ledger: "ergo".to_string(),
