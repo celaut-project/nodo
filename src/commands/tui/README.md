@@ -303,6 +303,7 @@ visited there, so `]` twice then `[` twice returns you to where you started.
 | `g` | Instances: dependency tree / flat list |
 | `i` | Service details, the selected tunnel with its log on Tunnels, or the selected pack with its log on Packs |
 | `e` | Execute the selected service, or edit the selected All, Pricing, Policies or Energy value |
+| `m` | Services: open the message of the selected service (see "Service message") |
 | `p` | Policies: open the profile deck (the `CHANGE PROFILE` button does the same); Services: pack a folder or an https git URL (`nodo pack … --detach`) |
 | `+` / `-` | Adjust peer reputation on Peers, the selected price by 10 % on Pricing, or open a credit/debit amount modal on Clients |
 | `n` | Policies: the router steps (`nodo nat-guide`); Tunnels: open a new tunnel; Packs: pack a folder or an https git URL |
@@ -360,7 +361,7 @@ again on every resize — there is nothing to restart.
   - Instances: Name, Instance, Service, CPU%, Left, RAM, Location, Client, Balance,
     Up, Net, Burn/h, VM
   - Peers: Peer ID, Our balance, Rep, Endpoints, Reputation proofs
-  - Services: Tag, Content ID, With blocks, Stored here
+  - Services: Tag, Content ID, With blocks, Runs (the verdict of this node), Stored here
   - Clients: Client ID, Balance, Last usage, Metering
   - Chat: Chat, Topic
   - Money taken in: Network, All time, Last day, week, month, year
@@ -503,6 +504,57 @@ that matches.
 **Nothing in a frame.** No frame reads a file or runs a command. The page loads when it
 opens and when you press `r`. A background task runs the command and reads the files. A
 frame only draws the result.
+
+## Service message
+
+On SERVICES, `m` opens a full-screen view of the selected service. `i` still opens the
+report for a person. The view shows one `Service` message, its bibliography and the
+verdict of this node. It is read-only. It changes no file and not `config.yaml`.
+
+The principle is the same as on OFFER: the Python code is the authority, and the view
+shows. The view runs `nodo inspect <service> --message --json` in the background and
+shows a wait message. The JSON has the message, the state of each descriptor for this
+node, the bibliography and the verdict. The view repeats none of the rules of Python. It
+never shows a descriptor as used, or a verdict `✓`, that the JSON does not state. The
+content of the filesystem is never in the JSON and never on the screen. If the command
+fails, the view shows the cause and does not panic.
+
+The view has three tabs. `1`, `2` and `3` select them.
+
+| Tab | Content |
+|---|---|
+| `MESSAGE` | The tree of `Service`, as `celaut.proto` has it. The detail pane gives the path, the number of the field, the comment of the contract, the value, the descriptor and its state for this node. A field that the proto gets later appears with no change in the code. |
+| `BIBLIOGRAPHY` | The entries of `Service.bibliography`, with the size and who names each one. `✓` is named and has an entry. `○` is an entry that nobody names. `!` is an id with no entry. |
+| `VERDICT` | The answer "this node would run this service?" (`✓ YES` or `✗ NO` with the number of reasons) and each check of the node: `✓` the node accepts it, `✗` it refuses it, `—` the node could not judge, with the reason. A refusal gives the id of the descriptor of the setting. If a file of `contract/descriptors/` has it, the line says `→ folder/name (○ exists, not used)`, else `! no file`. If the command gives no verdict, the tab says `not computed`. |
+
+| Key | Action |
+|---|---|
+| `m` (SERVICES) | Open the view. A second `m` on the same service shows the data that the view kept |
+| `Esc` | Close the view |
+| `↑` `↓`, `PgUp` `PgDn`, `Home` `End` | Move |
+| `→` or `Enter` | MESSAGE: open a node. BIBLIOGRAPHY: go to the descriptor in MESSAGE. VERDICT: go to the field of the check in MESSAGE. If the tree has no node at the path, the status line says so |
+| `←` or `Backspace` | Close a node, or go back from the detail to the tree |
+| `Tab`, `1` `2` `3` | Change pane or tab |
+| `b`, `v` | Go to the tab BIBLIOGRAPHY, VERDICT |
+| `/`, `n`, `N` | Search the paths, names and comments of the message |
+| `u`, `x`, `d`, `o` | BIBLIOGRAPHY: who names an entry, expand an entry, hide documents, only `○` and `!` |
+| `c` | Copy the id of the selected descriptor (OSC 52) |
+| `r` | Run the command again for this service |
+| wheel / click | The wheel acts on the pane under the pointer. A click picks a tab or a row. Right-click lists the actions |
+
+**The column in the list.** The SERVICES table has a column `Runs`, and the selected
+service has the line `This node runs it`. Both show `✓` (this node runs the service),
+`✗` (it does not) or `—` (not computed). The verdict is computed when you open `m`, and
+the view keeps it for the session. The console does not run the command for the other
+services of the list, so they show `—` until you open them. A second `m` on a service
+shows the kept data and runs nothing. `r` in the view reads the command again. The column gives way after the two sizes,
+and it shows only when it fits.
+
+**Narrow terminal.** Below 80 columns the view shows one pane at a time, and the tabs have
+the short names `MSG`, `BIB` and `VERDICT`. The footer drops whole hints from the end.
+
+**Nothing in a frame.** No frame reads a file or runs a command. Opening `m` starts one
+background task. A frame only draws what the task returned.
 
 ## Applying a change
 

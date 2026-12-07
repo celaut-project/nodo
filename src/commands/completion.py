@@ -90,6 +90,7 @@ COMMAND_FLAGS = {
     "export": ["--raw"],
     "integrity": ["--fix"],
     "service_envs": ["--json"],
+    "inspect": ["--json", "--message"],
     "update": ["--check", "--force"],
     "uninstall": ["--yes", "-y", "--no-input", "--delete-wallets"],
     "kill": ["--json"],

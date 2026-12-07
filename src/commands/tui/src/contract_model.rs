@@ -252,6 +252,11 @@ impl DescriptorFile {
         is_document(&self.rel)
     }
 
+    /// The path from `contract/descriptors/` without the suffix: `policies/api_slot/wake`.
+    pub fn rel_name(&self) -> &str {
+        self.rel.strip_suffix(SUFFIX).unwrap_or(&self.rel)
+    }
+
     /// The name of the file without the suffix.
     pub fn name(&self) -> &str {
         let base = self.rel.rsplit('/').next().unwrap_or(&self.rel);

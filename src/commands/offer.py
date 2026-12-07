@@ -146,7 +146,7 @@ def _announcement_entry(name: str, item, use: _Use, code: str) -> Dict[str, Any]
     return {"id": _id(item.descriptor), "value": _scalars(item, skip=("descriptor",)), "code": code}
 
 
-def _announcement(use: _Use) -> Dict[str, Any]:
+def _announcement(use: _Use, sign: bool = True) -> Dict[str, Any]:
     from src.gateway import utils as gateway
 
     errors: List[str] = []
@@ -169,6 +169,8 @@ def _announcement(use: _Use) -> Dict[str, Any]:
 
     signed = None
     try:
+        if not sign:
+            raise RuntimeError("the caller asked for no signature")
         copy = type(peer)()
         copy.CopyFrom(peer)
         signed = gateway._sign_peer(copy)
@@ -265,12 +267,13 @@ def _files() -> Dict[str, str]:
     return out
 
 
-def build(now: Optional[int] = None) -> Dict[str, Any]:
-    """The document of ``nodo offer --json``."""
+def build(now: Optional[int] = None, sign: bool = True) -> Dict[str, Any]:
+    """The document of ``nodo offer --json``. With ``sign`` false the announcement is not
+    signed (``signed`` is false): a caller that only needs the ids does not touch the key."""
     from src.utils import descriptor_file
 
     use = _Use()
-    announcement = _announcement(use)
+    announcement = _announcement(use, sign)
     services = _services(use)
     files = _files()
 

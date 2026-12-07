@@ -844,7 +844,7 @@ impl OfferState {
 // ---------------------------------------------------------------------------
 
 /// `text` in lines of at most `width` columns, cut at spaces where it can.
-fn wrap_text(text: &str, width: usize) -> Vec<String> {
+pub(crate) fn wrap_text(text: &str, width: usize) -> Vec<String> {
     let width = width.max(1);
     let mut lines = Vec::new();
     for paragraph in text.split('\n') {
@@ -875,34 +875,34 @@ fn wrap_text(text: &str, width: usize) -> Vec<String> {
 }
 
 /// `left` and `right` on one line of `width` columns, `right` flush to the edge.
-fn spread(left: &str, right: &str, width: usize) -> (String, usize) {
+pub(crate) fn spread(left: &str, right: &str, width: usize) -> (String, usize) {
     let room = width.saturating_sub(right.width() + 1);
     let left = truncate(left, room);
     let pad = width.saturating_sub(left.width() + right.width());
     (format!("{left}{}", " ".repeat(pad)), pad)
 }
 
-fn rule(title: &str, width: usize) -> Line<'static> {
+pub(crate) fn rule(title: &str, width: usize) -> Line<'static> {
     let title = format!(" {title} ");
     let side = width.saturating_sub(title.width());
     let text = format!("{}{title}{}", "─".repeat(side / 2), "─".repeat(side - side / 2));
     Line::from(Span::styled(truncate(&text, width), Style::default().fg(muted())))
 }
 
-fn plain_line(text: impl Into<String>) -> Line<'static> {
+pub(crate) fn plain_line(text: impl Into<String>) -> Line<'static> {
     Line::from(Span::styled(text.into(), Style::default().fg(text_colour())))
 }
 
-fn muted_line(text: impl Into<String>) -> Line<'static> {
+pub(crate) fn muted_line(text: impl Into<String>) -> Line<'static> {
     Line::from(Span::styled(text.into(), Style::default().fg(muted())))
 }
 
-fn paragraph_lines(text: &str, width: usize, style: Style) -> Vec<Line<'static>> {
+pub(crate) fn paragraph_lines(text: &str, width: usize, style: Style) -> Vec<Line<'static>> {
     wrap_text(text, width).into_iter().map(|l| Line::from(Span::styled(l, style))).collect()
 }
 
 /// `key  value`, the value wrapped under its own column.
-fn pair_lines(key: &str, value: &str, key_width: usize, width: usize) -> Vec<Line<'static>> {
+pub(crate) fn pair_lines(key: &str, value: &str, key_width: usize, width: usize) -> Vec<Line<'static>> {
     let key_width = key_width.min(width / 2);
     let room = width.saturating_sub(key_width + 2).max(1);
     let mut out = Vec::new();
@@ -1020,7 +1020,7 @@ fn bibliography_lines(
 }
 
 /// The first line of a detail: a name, and at the right edge a mark and a word.
-fn header_line(left: &str, mark: Option<(char, Color, &str)>, width: usize) -> Line<'static> {
+pub(crate) fn header_line(left: &str, mark: Option<(char, Color, &str)>, width: usize) -> Line<'static> {
     match mark {
         Some((symbol, colour, word)) => {
             let right = format!("{symbol} {word}");
@@ -1457,7 +1457,7 @@ fn tree_line(model: &ContractModel, row: &Row, selected: bool, focused: bool, wi
 }
 
 /// One row of a tree: `left`, and `right` at the edge. `mark` colours `right`.
-fn row_line(
+pub(crate) fn row_line(
     left: String,
     right: String,
     mark: Option<(char, Color)>,
@@ -1507,7 +1507,7 @@ fn draw_detail(frame: &mut Frame, state: &mut OfferState, model: &ContractModel,
 
 /// The detail pane: the lines that fit, and the range of lines at the bottom edge.
 #[allow(clippy::too_many_arguments)]
-fn render_pane(
+pub(crate) fn render_pane(
     frame: &mut Frame,
     area: Rect,
     title: String,

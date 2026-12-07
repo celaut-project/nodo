@@ -61,6 +61,13 @@ pub mod contract_model;
 /// The OFFER page (issue #700): what the node exposes and accepts.
 pub mod offer;
 
+/// The data of the message view of SERVICES (issue #701), with no screen: the JSON of
+/// `nodo inspect <service> --message --json` as a tree that follows `celaut.proto`.
+pub mod service_message;
+
+/// The message view of SERVICES (issue #701): the whole `Service` message, field by field.
+pub mod message_view;
+
 /// The first-run profile deck: a character, a colour scheme and attribute bars for
 /// each profile (docs/proposals/profile-deck.md).
 pub mod profile_deck;

@@ -160,6 +160,9 @@ pub fn render(app: &mut App, frame: &mut Frame) {
         Page::Tunnels => crate::tunnels::draw(frame, app, layout[2]),
         Page::Dead => crate::dead::draw(frame, app, layout[2]),
         Page::Packs => crate::packs::draw(frame, app, layout[2]),
+        Page::Services if app.service_message.open => {
+            crate::message_view::draw(frame, app, layout[2])
+        }
         Page::Services => draw_services(frame, app, layout[2]),
         Page::Peers => crate::peers::draw(frame, app, layout[2]),
         Page::Clients => crate::clients::draw(frame, app, layout[2]),
@@ -2548,20 +2551,27 @@ fn external_parent_label(instance: &Instance, client_ids: &HashSet<&str>) -> Opt
 /// The SERVICES table's columns (issue #453): the tag an operator recognises and the
 /// id they would paste outlast the two sizes, and the size a transfer costs outlasts
 /// the one the local disk does.
-pub(crate) const SERVICE_COLUMNS: [crate::layout_util::Column; 4] = {
+///
+/// The last column is the verdict of this node (issue #701): `✓` it runs the service,
+/// `✗` it does not, `—` the operator did not open the message of the service yet. The
+/// two sizes give way before it, because it answers "can I run this?". It is the first
+/// column to give way after the sizes, and it shows only when it fits.
+pub(crate) const SERVICE_COLUMNS: [crate::layout_util::Column; 5] = {
     use crate::layout_util::Column;
     [
         Column::new("Tag", Constraint::Length(28), 8, 0),
         Column::new("Content ID", Constraint::Min(38), 12, 1),
-        Column::new("Stored here", Constraint::Length(13), 7, 3),
-        Column::new("With blocks", Constraint::Length(14), 7, 2),
+        Column::new("Stored here", Constraint::Length(13), 7, 4),
+        Column::new("With blocks", Constraint::Length(14), 7, 3),
+        Column::new("Runs", Constraint::Length(5), 4, 2),
     ]
 };
 
 fn draw_services(frame: &mut Frame, app: &mut App, area: Rect) {
     // The card grows with the selected service's reputation history, and yields to the
     // table when the terminal is short, like the peer and client cards.
-    let card = service_detail_lines(app.services.selected(), app.service_detail.as_ref());
+    let runs = app.services.selected().and_then(|service| app.service_message.verdict_of(&service.id));
+    let card = service_detail_lines(app.services.selected(), app.service_detail.as_ref(), runs);
     let layout = list_and_card(area, 8, (card.len() as u16 + 2).max(5));
     let rows = app
         .services
@@ -2574,6 +2584,10 @@ fn draw_services(frame: &mut Frame, app: &mut App, area: Rect) {
                 format_bytes(service.size_bytes).into(),
                 TextCell::from(format_total_size(service))
                     .style(Style::default().fg(total_size_colour(service))),
+                {
+                    let (symbol, colour) = app.service_message.verdict_symbol(&service.id);
+                    TextCell::from(symbol.to_string()).style(Style::default().fg(colour).bold())
+                },
             ];
             (cells, Style::default())
         })
@@ -2657,9 +2671,13 @@ fn size_detail(service: &Service) -> String {
 /// The reputation is the service's own, over every instance of it that ever ran
 /// here: an instance is gone minutes after it misbehaves, so a score tied to one
 /// would answer nothing the next time the service is started.
+///
+/// `runs` is what the kept message says of this node: `Some(true)` it runs the service,
+/// `Some(false)` it does not, `None` the verdict was not computed (press `m`).
 fn service_detail_lines(
     service: Option<&Service>,
     detail: Option<&ServiceDetail>,
+    runs: Option<bool>,
 ) -> Vec<Line<'static>> {
     let Some(service) = service else {
         return vec![Line::from(Span::styled(
@@ -2682,6 +2700,17 @@ fn service_detail_lines(
             Style::default().fg(text_colour()),
         )),
     ];
+
+    let (symbol, colour, note) = match runs {
+        Some(true) => ('\u{2713}', good(), ""),
+        Some(false) => ('\u{2717}', warn(), ""),
+        None => ('\u{2014}', muted(), "  (press m to compute)"),
+    };
+    lines.push(Line::from(vec![
+        Span::styled("This node runs it: ", Style::default().fg(text_colour())),
+        Span::styled(symbol.to_string(), Style::default().fg(colour).bold()),
+        Span::styled(note, Style::default().fg(muted())),
+    ]));
 
     let Some(detail) = detail.filter(|detail| detail.service_id == service.id) else {
         return lines;
@@ -5468,7 +5497,7 @@ pub(crate) fn page_controls(page: Page) -> &'static str {
             "\u{2191}/\u{2193} select  \u{2022}  n new pack  \u{2022}  i log  \u{2022}  c cancel  \u{2022}  q quit"
         }
         Page::Services => {
-            "\u{2191}/\u{2193} select  \u{2022}  e execute  \u{2022}  i details  \u{2022}  p pack  \u{2022}  g get by hash  \u{2022}  d delete  \u{2022}  q quit"
+            "\u{2191}/\u{2193} select  \u{2022}  e execute  \u{2022}  i details  \u{2022}  m message  \u{2022}  p pack  \u{2022}  g get by hash  \u{2022}  d delete  \u{2022}  q quit"
         }
         Page::Peers => {
             "\u{2191}/\u{2193} select  \u{2022}  +/- reputation  \u{2022}  c connect  \u{2022}  i invite QR  \u{2022}  a choose  \u{2022}  r/\u{27f3} refresh all  \u{2022}  d forget  \u{2022}  q quit"
@@ -5528,11 +5557,19 @@ fn draw_footer(frame: &mut Frame, app: &App, area: Rect) {
         frame.render_widget(Paragraph::new(lines).alignment(Alignment::Center), area);
         return;
     }
-    let controls = page_controls(app.page());
+    let message_controls;
+    let controls = if app.service_message_open() {
+        message_controls = crate::message_view::controls(&app.service_message);
+        message_controls.as_str()
+    } else {
+        page_controls(app.page())
+    };
     // How to get anywhere, said once. SCHEDULE is the exception that has to be named
     // where it applies: a footer advertising `[/] group` on the one page where those
     // keys do something else would be advertising the wrong thing.
-    let navigation = if app.page() == Page::Schedule {
+    let navigation = if app.service_message_open() {
+        "click a tab or a row  \u{2022}  right-click for a menu"
+    } else if app.page() == Page::Schedule {
         "1-8 group  \u{2022}  tab/shift+tab page in group  \u{2022}  click either row"
     } else if app.page() == Page::Offer {
         // 1-3 are the tabs of the page, and Tab moves between its panes.
@@ -8321,7 +8358,7 @@ mod tests {
             }],
         };
 
-        let text = rendered(service_detail_lines(Some(&service), Some(&detail)));
+        let text = rendered(service_detail_lines(Some(&service), Some(&detail), None));
 
         assert!(text.contains("Reputation"), "{text}");
         assert!(text.contains("-90"), "{text}");
@@ -8342,7 +8379,7 @@ mod tests {
             events: Vec::new(),
         };
 
-        let text = rendered(service_detail_lines(Some(&service), Some(&detail)));
+        let text = rendered(service_detail_lines(Some(&service), Some(&detail), None));
 
         assert!(text.contains("not scored yet"), "{text}");
     }

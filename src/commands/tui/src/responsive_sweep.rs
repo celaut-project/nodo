@@ -550,6 +550,11 @@ fn hit_areas_are_on_the_page(app: &App, buffer: &Buffer) -> Result<(), String> {
             areas.push(("offer search rows", popup.rows_area));
         }
     }
+    if app.service_message_open() {
+        areas.push(("message tree", app.service_message.tree_area));
+        areas.push(("message detail", app.service_message.detail_area));
+        areas.extend(app.service_message.tab_areas.iter().map(|(_, rect)| ("message tab", *rect)));
+    }
     for (name, rect) in areas {
         if rect.is_empty() {
             continue;
@@ -597,6 +602,78 @@ fn every_page_draws_at_every_size() {
         }));
     }
     assert!(failures.is_empty(), "{} failures:\n{}", failures.len(), failures.join("\n\n"));
+}
+
+/// The message view of SERVICES, in each tab and with each of the four samples, at every
+/// size. The keys drive it, as an operator does.
+#[test]
+fn the_message_view_draws_at_every_size() {
+    use crate::service_message::tests::{MISSING, NO_VERDICT, REFUSED, RUNS};
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    for (name, sample) in [("runs", RUNS), ("refused", REFUSED), ("missing", MISSING), ("no verdict", NO_VERDICT)] {
+        for tab in ['1', '2', '3'] {
+            for detail in [false, true] {
+                let build = move || {
+                    let mut app = on_page(Page::Services);
+                    app.service_message.open = true;
+                    app.service_message.loaded = Some(crate::message_view::tests_support::loaded(sample));
+                    let press = |app: &mut App, code| {
+                        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+                        rt.block_on(crate::handler::handle_key_events(KeyEvent::new(code, KeyModifiers::NONE), app)).unwrap();
+                    };
+                    press(&mut app, KeyCode::Char(tab));
+                    if tab == '2' {
+                        // The list, then an entry expanded and the filters, then the reading view.
+                        for key in ['x', 'd', 'o', 'o', 'd', 'x', 'x'] {
+                            press(&mut app, KeyCode::Char(key));
+                        }
+                        press(&mut app, KeyCode::Down);
+                        if detail {
+                            press(&mut app, KeyCode::Char('x'));
+                            press(&mut app, KeyCode::Char('u'));
+                        }
+                    }
+                    if tab == '1' {
+                        for _ in 0..3 {
+                            press(&mut app, KeyCode::Down);
+                        }
+                        press(&mut app, KeyCode::Right);
+                        if detail {
+                            press(&mut app, KeyCode::Right);
+                            press(&mut app, KeyCode::Right);
+                        }
+                    }
+                    app
+                };
+                let failures = sweep(&format!("MESSAGE {name} tab {tab} detail {detail}"), &build, &|app, buffer| {
+                    chrome_is_intact(app, buffer)?;
+                    hit_areas_are_on_the_page(app, buffer)
+                });
+                assert!(failures.is_empty(), "{} failures:\n{}", failures.len(), failures.join("\n\n"));
+            }
+        }
+    }
+}
+
+/// The search line of the message view, with a match and with none, at every size.
+#[test]
+fn the_message_search_draws_at_every_size() {
+    use crate::service_message::tests::RUNS;
+    for query in ["policies", "zzzqqq", ""] {
+        let build = move || {
+            let mut app = on_page(Page::Services);
+            app.service_message.open = true;
+            app.service_message.loaded = Some(crate::message_view::tests_support::loaded(RUNS));
+            app.message_open_search();
+            app.service_message.search.typing = Some(query.to_string());
+            app
+        };
+        let failures = sweep(&format!("MESSAGE search {query:?}"), &build, &|app, buffer| {
+            chrome_is_intact(app, buffer)?;
+            hit_areas_are_on_the_page(app, buffer)
+        });
+        assert!(failures.is_empty(), "{} failures:\n{}", failures.len(), failures.join("\n\n"));
+    }
 }
 
 /// The ACCEPTED tab of OFFER, with a setting open, at every size.
@@ -861,6 +938,30 @@ fn each_table_keeps_its_most_important_columns() {
             assert!(!header.contains(column), "{page:?} at {width} shows {column}: {header}");
         }
     }
+}
+
+/// The SERVICES table (issue #701) has a column for the verdict of this node. It shows
+/// at every width that the console draws, and it gives way after the two sizes and
+/// before the tag and the id.
+#[test]
+fn the_services_table_keeps_the_verdict_column_where_it_fits() {
+    let header = |width: u16| {
+        let mut app = on_page(Page::Services);
+        let buffer = draw(&mut app, width, 30);
+        row_text(&buffer, app.list_area.y + 1)
+    };
+    for width in [40u16, 60, 80, 120, 200] {
+        let header = header(width);
+        for column in ["Tag", "Content ID", "Runs"] {
+            assert!(header.contains(column), "SERVICES at {width} hides {column}: {header}");
+        }
+    }
+    assert!(!header(40).contains("Stored"), "the sizes give way first: {}", header(40));
+    assert!(header(200).contains("Stored") && header(200).contains("With blocks"));
+    // Below the width where the two sizes and the verdict fit, the verdict goes before the id.
+    let columns = crate::ui::SERVICE_COLUMNS.to_vec();
+    let fitted = crate::layout_util::fit_columns(&columns, 22);
+    assert!(fitted.keep.contains(&0) && fitted.keep.contains(&1) && !fitted.keep.contains(&4), "{fitted:?}");
 }
 
 /// A click on a table's id column copies the id; a click on the column drawn next to

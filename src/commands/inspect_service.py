@@ -3,6 +3,9 @@
     nodo inspect <service>              the assumptions, then every section
     nodo inspect <service> <section>    one section: env, machine, network, api, deps, fs, meta
     nodo inspect <service> --json       the same report as one JSON object (the TUI reads this)
+    nodo inspect <service> --message --json
+                                        the whole Service message, its bibliography and the
+                                        verdict of this node (issue #701), as one JSON object
 
 The report is built by ``src/utils/service_report.py``; this module only reads the node.
 
@@ -30,7 +33,8 @@ env_manager = ConfigManager()
 
 REGISTRY = env_manager.get("REGISTRY")
 
-USAGE = f"Usage: nodo inspect <service id | tag> [{' | '.join(SECTION_KEYS)}] [--json]"
+USAGE = (f"Usage: nodo inspect <service id | tag> [{' | '.join(SECTION_KEYS)}] [--json]\n"
+         "       nodo inspect <service id | tag> --message --json")
 
 
 def _proofs(metadata) -> List[Dict[str, str]]:
@@ -98,6 +102,16 @@ def read_report(service: str) -> Dict[str, Any]:
     )
 
 
+def read_message(service: str) -> Dict[str, Any]:
+    """The message document of a service of this node's registry. Raises ``ServiceRegistryError``."""
+    from src.commands import service_message
+
+    service_id = get_id(service)
+    if not service_id or read_metadata_from_disk(service_hash=service_id) is None:
+        raise ServiceNotInRegistry(f"Service '{service}' is not on the local registry.")
+    return service_message.build(service_id, load_service_from_disk(service_hash=service_id))
+
+
 def _print_section(section: Dict[str, Any], single: bool) -> None:
     title = section["title"]
     if single:
@@ -126,11 +140,15 @@ def inspect(service: str, section: Optional[str] = None, as_json: bool = False) 
 def inspect_command(argv: List[str]) -> bool:
     """``nodo inspect`` with the arguments after the command name. Returns whether it worked."""
     as_json = "--json" in argv
-    args = [a for a in argv if a != "--json"]
-    if not args or len(args) > 2:
+    as_message = "--message" in argv
+    args = [a for a in argv if a not in ("--json", "--message")]
+    if not args or len(args) > 2 or (as_message and (len(args) != 1 or not as_json)):
         print(USAGE)
         return False
     try:
+        if as_message:
+            emit_json(read_message(args[0]))
+            return True
         inspect(service=args[0], section=args[1] if len(args) == 2 else None, as_json=as_json)
     except ServiceRegistryError as error:
         if as_json:

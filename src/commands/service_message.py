@@ -1,0 +1,387 @@
+"""``nodo inspect <service> --message --json``: a whole ``Service`` message, its
+bibliography and the verdict of this node (issue #701).
+
+``nodo inspect <service> --json`` is a report for a person. This is the message: each
+field with the name that ``celaut.proto`` gives it, each descriptor and policy with its id
+and its state for this node, the bibliography with the check that it is self-contained,
+and a verdict: would this node run the service, and if not, why.
+
+The code is the authority and this module repeats no rule of it:
+
+* the state of a descriptor (``used``, ``unused``, ``unknown``) comes from the document of
+  ``nodo offer --json`` (#700), the same registries and the same names;
+* the checks of the verdict call what the node calls when it admits a service:
+  ``policies.check_list`` and ``policies.slot_access``, ``shared_filesystems``,
+  ``architecture_resources.request_misfit`` and ``NetworkPolicy``.
+
+A ``bytes`` field is written as its size and the hash of its content, never as the content:
+the filesystem of the service, a large document. The exception is the ``formal`` of a
+descriptor and the ``value`` of a policy, which are text for a person, up to
+``MAX_TEXT_BYTES``.
+
+There is no support for an old format. A policy with no formal is a policy that this node
+does not know: the verdict refuses it, like any other unknown setting.
+"""
+import hashlib
+from typing import Any, Dict, Iterator, List, Optional, Tuple
+
+SCHEMA = 1
+
+# A formal or a value larger than this is written as its size and hash, not as text.
+MAX_TEXT_BYTES = 64 * 1024
+
+# Fields whose bytes are text for a person: (message full name, field name).
+_TEXT_FIELDS = {("celaut.Descriptor", "formal"), ("celaut.Policy", "value")}
+
+_DESCRIPTOR = "celaut.Descriptor"
+_POLICY = "celaut.Policy"
+
+
+def _bytes_value(raw: bytes, text: bool) -> Any:
+    raw = bytes(raw)
+    if text and len(raw) <= MAX_TEXT_BYTES:
+        try:
+            return raw.decode("utf-8")
+        except UnicodeDecodeError:
+            pass
+    return {"size_bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest()}
+
+
+def _scalar(field, value) -> Any:
+    if field.type == field.TYPE_BYTES:
+        return _bytes_value(value, (field.containing_type.full_name, field.name) in _TEXT_FIELDS)
+    if field.type == field.TYPE_ENUM:
+        item = field.enum_type.values_by_number.get(value)
+        return item.name if item is not None else int(value)
+    return value
+
+
+def _is_repeated(field) -> bool:
+    return field.is_repeated if hasattr(field, "is_repeated") else field.label == field.LABEL_REPEATED
+
+
+def _is_map(field) -> bool:
+    return field.message_type is not None and field.message_type.GetOptions().map_entry
+
+
+def to_dict(message) -> Dict[str, Any]:
+    """The fields that are set, by the names of the proto. A ``bytes`` field is its size
+    and hash (see the module text)."""
+    out: Dict[str, Any] = {}
+    for field, value in message.ListFields():
+        if _is_map(field):
+            value_field = field.message_type.fields_by_name["value"]
+            out[field.name] = {
+                str(key): to_dict(item) if value_field.message_type is not None else _scalar(value_field, item)
+                for key, item in value.items()
+            }
+        elif field.message_type is not None:
+            out[field.name] = [to_dict(item) for item in value] if _is_repeated(field) else to_dict(value)
+        elif _is_repeated(field):
+            out[field.name] = [_scalar(field, item) for item in value]
+        else:
+            out[field.name] = _scalar(field, value)
+    return out
+
+
+def walk(message, path: str = "") -> Iterator[Tuple[str, str, Any]]:
+    """Each ``Descriptor`` of ``message`` at any depth, as ``(path, kind, descriptor)``.
+
+    The path is the one of the message: ``api.slot[0].policies[1]``. The descriptor of a
+    ``Policy`` has the path of the policy, and its kind is ``Policy``. ``bibliography`` is not a place: it holds the
+    entries, not the uses.
+    """
+    for field, value in message.ListFields():
+        if field.message_type is None or field.name == "bibliography":
+            continue
+        if _is_map(field):
+            if field.message_type.fields_by_name["value"].message_type is None:
+                continue
+            pairs = [(f"{field.name}[{key!r}]", item) for key, item in value.items()]
+        elif _is_repeated(field):
+            pairs = [(f"{field.name}[{i}]", item) for i, item in enumerate(value)]
+        else:
+            pairs = [(field.name, value)]
+        for name, item in pairs:
+            where = f"{path}.{name}" if path else name
+            kind = item.DESCRIPTOR.full_name
+            if kind == _DESCRIPTOR:
+                # A Policy holds its descriptor in ``descriptor``: the policy is the place.
+                in_policy = message.DESCRIPTOR.full_name == _POLICY
+                yield (path if in_policy else where), ("Policy" if in_policy else "Descriptor"), item
+            else:
+                yield from walk(item, where)
+
+
+def _places(service) -> List[Dict[str, Any]]:
+    """Each descriptor and policy of the service: path, kind, id and formal."""
+    from src.utils import descriptor_file
+
+    return [
+        {"path": path, "kind": kind, "id": descriptor_file.formal_id(bytes(descriptor.formal)),
+         "formal": bytes(descriptor.formal)}
+        for path, kind, descriptor in walk(service)
+    ]
+
+
+def EMPTY_ID() -> str:
+    from src.utils import descriptor_file
+
+    return descriptor_file.formal_id(b"")
+
+
+def _node_state(descriptor_id: str, used: Dict[str, str], files: Dict[str, str]) -> Dict[str, Any]:
+    if descriptor_id in used:
+        return {"state": "used", "code": used[descriptor_id]}
+    if descriptor_id in files:
+        return {"state": "unused", "file": files[descriptor_id]}
+    if descriptor_id == EMPTY_ID():
+        return {"state": "unknown", "reason": "the formal is empty"}
+    return {"state": "unknown", "reason": "no file of the contract has this id"}
+
+
+def used_ids(document: Dict[str, Any]) -> Dict[str, str]:
+    """The ids that the code uses, with the place of the code, from ``nodo offer --json``."""
+    used: Dict[str, str] = {}
+    for entries in document["announcement"]["fields"].values():
+        for entry in entries:
+            code = entry.get("code", "unknown")
+            used.setdefault(entry["id"], code)
+            if "ledger_id" in entry:
+                used.setdefault(entry["ledger_id"], code)
+            value = entry.get("value")
+            if isinstance(value, dict):
+                for item in list(value.get("quantities", [])) + list(value.get("facts", [])):
+                    used.setdefault(item["id"], code)
+    for entries in document["services"].values():
+        for entry in entries:
+            used.setdefault(entry["id"], entry.get("code", "unknown"))
+    return used
+
+
+def _bibliography(service, places: List[Dict[str, Any]], files: Dict[str, str]) -> Dict[str, Any]:
+    """The entries, who names each one, and the ids that no entry has."""
+    from src.utils import descriptor_file
+
+    entries = []
+    by_id: Dict[str, int] = {}
+    for index, entry in enumerate(service.bibliography):
+        formal = bytes(entry.formal)
+        entry_id = descriptor_file.formal_id(formal)
+        by_id.setdefault(entry_id, index)
+        entries.append({
+            "index": index, "id": entry_id, "size_bytes": entry.ByteSize(),
+            "formal": formal, "named_by": [],
+        })
+
+    def names(formal: bytes, entry_id: Optional[str] = None) -> List[str]:
+        """The ids that a formal names. A document names none: its bytes are not a formal."""
+        rel = files.get(entry_id) if entry_id else None
+        if (rel is not None and descriptor_file.is_document(rel)) or len(formal) > MAX_TEXT_BYTES:
+            return []
+        return descriptor_file.references(formal)
+
+    # ``named`` is who names each id; ``referenced`` is the ids that a formal names in its
+    # text. The own id of a place is in the first only: a place holds its formal, so it
+    # needs no entry, and the writer of the bibliography adds none for it.
+    named: Dict[str, List[str]] = {}
+    referenced: set = set()
+    for place in places:
+        for fid in names(place["formal"]):
+            named.setdefault(fid, []).append(place["path"])
+            referenced.add(fid)
+        if place["id"] in by_id:
+            named.setdefault(place["id"], []).append(place["path"])
+    for entry in entries:
+        for fid in names(entry["formal"], entry["id"]):
+            if fid != entry["id"]:
+                named.setdefault(fid, []).append(f"bibliography[{entry['index']}]")
+                referenced.add(fid)
+
+    for entry in entries:
+        entry["named_by"] = sorted(set(named.get(entry["id"], [])))
+        del entry["formal"]
+    missing = [
+        {"id": fid, "named_by": sorted(set(paths)), "file": files.get(fid)}
+        for fid, paths in sorted(named.items()) if fid not in by_id and fid in referenced
+    ]
+    return {
+        "size_bytes": sum(e["size_bytes"] for e in entries),
+        "entries": entries,
+        "missing": missing,
+        "self_contained": not missing,
+    }
+
+
+def _check(name: str, path: str, ok: Optional[bool], message: str, *, code: str = "",
+           descriptor_id: Optional[str] = None) -> Dict[str, Any]:
+    check: Dict[str, Any] = {"check": name, "path": path, "ok": ok, "message": message}
+    if code:
+        check["code"] = code
+    if descriptor_id:
+        check["descriptor_id"] = descriptor_id
+    return check
+
+
+def _policy_checks(name: str, path: str, policy_list, place: str, where: str) -> List[Dict[str, Any]]:
+    """What ``policies.check_list`` says about a list, one check for each policy that it
+    refuses, and one for the list if it refuses it with each policy alone accepted."""
+    from src.commands.offer import code_of
+    from src.utils import descriptor_file, policies
+
+    code = code_of(policies.check_list)
+    checks: List[Dict[str, Any]] = []
+    for index, policy in enumerate(policy_list):
+        try:
+            policies.check_list([policy], place, where)
+        except policies.PolicyError as error:
+            checks.append(_check(
+                name, f"{path}[{index}]", False, str(error), code=code,
+                descriptor_id=descriptor_file.formal_id(bytes(policy.descriptor.formal)),
+            ))
+    if not checks:
+        try:
+            parsed = policies.check_list(policy_list, place, where)
+            checks.append(_check(
+                name, path, True,
+                f"{len(parsed)} of {len(policy_list)} settings known, values valid", code=code,
+            ))
+        except policies.PolicyError as error:
+            checks.append(_check(name, path, False, str(error), code=code))
+    return checks
+
+
+def verdict(service) -> Dict[str, Any]:
+    """Would this node run the service? Each check, and the reasons of the ones that fail."""
+    from src.commands.offer import code_of
+    from src.utils import policies, quantities, shared_filesystems
+    from src.utils.arch_guard import arch_from_tags
+    from src.utils.container_filesystem import load_container_filesystem
+    from src.utils.cost_functions import architecture_resources as resources
+
+    checks: List[Dict[str, Any]] = []
+
+    # Architecture and resources: the same function that a node uses on the announcement
+    # of a peer, applied to the announcement of this node.
+    tags = list(service.container.architecture.tags)
+    arch = arch_from_tags(tags)
+    served = {arch_from_tags(aliases) for aliases in resources.served_architectures()}
+    code = code_of(resources.request_misfit)
+    if not resources.executes_locally():
+        checks.append(_check(
+            "architecture", "container.architecture", False,
+            "this node does not run services itself (network.EXECUTE_LOCALLY is false)", code=code,
+        ))
+    elif arch is None:
+        checks.append(_check(
+            "architecture", "container.architecture", False,
+            f"no tag of the architecture names one that this node knows ({', '.join(tags) or 'no tags'})",
+            code=code,
+        ))
+    elif arch not in served:
+        checks.append(_check(
+            "architecture", "container.architecture", False,
+            f"this node does not run {arch} (it runs {', '.join(sorted(a for a in served if a))})", code=code,
+        ))
+    else:
+        checks.append(_check("architecture", "container.architecture", True, f"{arch} is run by this node", code=code))
+        misfit = resources.request_misfit(
+            resources.announced_resources(), arch, resources.ask_of(quantities.local_resources(service.container.resources)))
+        checks.append(_check(
+            "resources", "container.resources", misfit is None,
+            "within what this node announces" if misfit is None else misfit, code=code,
+        ))
+
+    checks += _policy_checks("init", "container.init.policies", list(service.container.init.policies),
+                             policies.PLACE_INIT, "init")
+    for index, slot in enumerate(service.api.slot):
+        path = f"api.slot[{index}]"
+        slot_checks = _policy_checks(
+            "slot", f"{path}.policies", list(slot.policies), policies.PLACE_API_SLOT, f"slot {slot.port}")
+        if all(c["ok"] for c in slot_checks):
+            try:
+                policies.slot_access(slot)
+            except (policies.PolicyError, ValueError) as error:
+                slot_checks.append(_check("slot", path, False, str(error), code=code_of(policies.slot_access)))
+        checks += slot_checks
+
+    # The filesystem: its root policies, and then what ``shared_filesystems`` reads in it.
+    try:
+        filesystem = load_container_filesystem(service)
+    except Exception as error:  # a partial service holds no tree: the node cannot judge it
+        checks.append(_check(
+            "filesystem", "container.filesystem", None, f"the tree is not stored here: {error}"))
+    else:
+        root = _policy_checks("filesystem", "container.filesystem.policies",
+                              list(filesystem.policies), policies.PLACE_ROOT, "the root filesystem")
+        checks += root
+        if all(c["ok"] for c in root):
+            try:
+                shared_filesystems.declarations_for_filesystem(filesystem)
+                checks.append(_check(
+                    "filesystem", "container.filesystem", True, "the declarations are valid",
+                    code=code_of(shared_filesystems.declarations_for_filesystem)))
+            except ValueError as error:
+                checks.append(_check(
+                    "filesystem", "container.filesystem", False, str(error),
+                    code=code_of(shared_filesystems.declarations_for_filesystem)))
+
+    try:
+        from src.utils.network_policy import NetworkPolicy
+
+        rejection = NetworkPolicy.from_config().check(networks=service.network)
+        checks.append(_check(
+            "network", "network", rejection is None,
+            "allowed by this node" if rejection is None else str(rejection),
+            code=code_of(NetworkPolicy.check)))
+    except Exception as error:
+        checks.append(_check("network", "network", None, f"could not read the network policy: {error}"))
+
+    reasons = [
+        {k: c[k] for k in ("path", "descriptor_id", "message") if k in c}
+        for c in checks if c["ok"] is False
+    ]
+    return {"runs": not reasons, "reasons": reasons, "checks": checks}
+
+
+def build(service_id: str, service, offer_document: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """The document of ``--message --json``. ``offer_document`` is the output of
+    ``offer.build``; without it the command reads it (not signed, no key is touched)."""
+    from src.commands import offer
+
+    errors: List[str] = []
+    if offer_document is None:
+        try:
+            offer_document = offer.build(sign=False)
+        except Exception as error:
+            errors.append(f"offer: {error}")
+    used = used_ids(offer_document) if offer_document else {}
+    try:
+        files = offer._files()
+    except Exception as error:
+        files = {}
+        errors.append(f"contract: {error}")
+
+    places = _places(service)
+    bibliography = _bibliography(service, places, files)
+    index_of = {e["id"]: e["index"] for e in bibliography["entries"]}
+
+    descriptors = []
+    for place in places:
+        entry: Dict[str, Any] = {"path": place["path"], "kind": place["kind"], "id": place["id"]}
+        if place["id"] in index_of:
+            entry["in_bibliography"] = index_of[place["id"]]
+        if offer_document is not None:
+            entry["node"] = _node_state(place["id"], used, files)
+        descriptors.append(entry)
+
+    document: Dict[str, Any] = {
+        "schema": SCHEMA,
+        "service_id": service_id,
+        "message": to_dict(service),
+        "descriptors": descriptors,
+        "bibliography": bibliography,
+        "verdict": verdict(service),
+        "errors": errors,
+    }
+    return document
