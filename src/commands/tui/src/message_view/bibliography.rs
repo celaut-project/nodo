@@ -855,7 +855,7 @@ mod tests {
     use crate::message_view::tests::{app_with, draw_app, mouse, press, text};
     use crate::message_view::tests_support::contract;
     use crate::service_message::parse;
-    use crate::service_message::tests::{MISSING, OLD, REFUSED, RUNS};
+    use crate::service_message::tests::{MISSING, NO_VERDICT, REFUSED, RUNS};
     use crossterm::event::MouseEventKind;
 
     const WIDTHS: [u16; 4] = [60, 80, 104, 160];
@@ -957,7 +957,7 @@ mod tests {
 
     #[test]
     fn a_service_with_no_bibliography_says_so() {
-        for sample in [REFUSED, OLD] {
+        for sample in [REFUSED, NO_VERDICT] {
             for width in WIDTHS {
                 let mut app = bib_app(sample);
                 let shown = text(&draw_app(&mut app, width, 30));

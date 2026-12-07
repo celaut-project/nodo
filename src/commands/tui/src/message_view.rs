@@ -24,7 +24,7 @@ use crate::contract_model::{discover_contract_dir, Descriptors, ProtoDoc, CONTRA
 use crate::docs::truncate;
 use crate::offer::{muted_line, pair_lines, paragraph_lines, plain_line, render_pane, rule, wrap_text};
 use crate::service_message::{
-    ancestors, bare, blob_size, is_blob, parse, rows, scalar_text, search, Format, Kind, NodeState, Place, Row,
+    ancestors, bare, blob_size, is_blob, parse, rows, scalar_text, search, Kind, NodeState, Place, Row,
     ServiceMessage,
 };
 use crate::ui::{accent, good, muted, section_block, selected_style, text_colour, warn};
@@ -940,26 +940,16 @@ pub fn draw(frame: &mut Frame, app: &mut App, area: Rect) {
     }
     let loaded = state.loaded.take();
     let ready = loaded.as_ref().and_then(|loaded| loaded.message.as_ref().ok());
-    let banner = ready
-        .filter(|message| message.format == Format::Old && area.height >= 9)
-        .map(|message| old_format_banner(message));
     let rows = Layout::vertical([
         Constraint::Length(1),
         Constraint::Length(1),
-        Constraint::Length(u16::from(banner.is_some())),
         Constraint::Min(0),
     ])
     .split(area);
     state.narrow = area.width < NARROW_WIDTH;
     draw_header(frame, state, ready, rows[0]);
     draw_tabs(frame, state, ready, rows[1]);
-    if let Some(text) = banner {
-        frame.render_widget(
-            Paragraph::new(Span::styled(truncate(&text, area.width as usize), Style::default().fg(warn()).bold())),
-            rows[2],
-        );
-    }
-    let body = rows[3];
+    let body = rows[2];
     match &loaded {
         None => draw_waiting(frame, state, body),
         Some(loaded) => match &loaded.message {
@@ -972,12 +962,6 @@ pub fn draw(frame: &mut Frame, app: &mut App, area: Rect) {
         },
     }
     state.loaded = loaded;
-}
-
-fn old_format_banner(message: &ServiceMessage) -> String {
-    let reason = message.old_format.as_ref().map(|old| old.reason.as_str()).unwrap_or("");
-    let places = message.old_format.as_ref().map_or(0, |old| old.paths.len());
-    format!("OLD FORMAT: {reason} ({places} place{}). Below is what the command could read.", if places == 1 { "" } else { "s" })
 }
 
 fn draw_header(frame: &mut Frame, state: &MessageState, message: Option<&ServiceMessage>, area: Rect) {
@@ -1000,15 +984,7 @@ fn draw_header(frame: &mut Frame, state: &MessageState, message: Option<&Service
     if state.service.size_bytes > 0 {
         parts.push(format_bytes_compact(state.service.size_bytes));
     }
-    let mut spans = vec![Span::styled(truncate(&format!(" {}", parts.join(" \u{b7} ")), width), Style::default().fg(text_colour()).bold())];
-    if message.map_or(false, |m| m.format == Format::Old) && width >= 50 {
-        let used = spans[0].content.width();
-        let tag = " old format ";
-        if used + tag.len() < width {
-            spans.push(Span::raw(" ".repeat(width - used - tag.len())));
-            spans.push(Span::styled(tag, Style::default().fg(warn()).bold()));
-        }
-    }
+    let spans = vec![Span::styled(truncate(&format!(" {}", parts.join(" \u{b7} ")), width), Style::default().fg(text_colour()).bold())];
     frame.render_widget(Paragraph::new(Line::from(spans)), area);
 }
 
@@ -1335,14 +1311,6 @@ fn detail_lines(message: &ServiceMessage, contract: &Contract, row: &Row, width:
         descriptor_lines(&mut lines, message, contract, row, width);
     }
 
-    if message.old_format.as_ref().map_or(false, |old| old.paths.contains(&row.path)) {
-        section(&mut lines, "OLD FORMAT", width);
-        lines.extend(paragraph_lines(
-            "This policy has no formal. The command does not read the old format with an adapter.",
-            width,
-            Style::default().fg(warn()),
-        ));
-    }
     if row.path.is_empty() {
         root_lines(&mut lines, message, contract, width);
     }
@@ -1447,12 +1415,6 @@ fn root_lines(lines: &mut Vec<Line<'static>>, message: &ServiceMessage, contract
     section(lines, "SERVICE", width);
     lines.extend(pair_lines("id", &message.service_id, 6, width));
     lines.extend(pair_lines(
-        "format",
-        if message.format == Format::Old { "old" } else { "current" },
-        6,
-        width,
-    ));
-    lines.extend(pair_lines(
         "descriptors",
         &format!("{} in the message, {} in the bibliography", message.places.len(), message.bibliography.entries.len()),
         6,
@@ -1460,13 +1422,6 @@ fn root_lines(lines: &mut Vec<Line<'static>>, message: &ServiceMessage, contract
     ));
     if message.bibliography.entries.is_empty() {
         lines.push(muted_line("The bibliography is empty."));
-    }
-    if let Some(old) = &message.old_format {
-        section(lines, "OLD FORMAT", width);
-        lines.extend(paragraph_lines(&format!("{}.", old.reason), width, Style::default().fg(warn())));
-        for path in &old.paths {
-            lines.push(plain_line(format!("  {path}")));
-        }
     }
     let notes: Vec<String> = message.errors.iter().cloned().chain(contract.problems.iter().cloned()).collect();
     if !notes.is_empty() {
@@ -1516,7 +1471,7 @@ pub(crate) mod tests {
     use super::*;
     use crate::app::Service;
     use crate::handler::{handle_key_events, handle_mouse_events};
-    use crate::service_message::tests::{MISSING, OLD, REFUSED, RUNS};
+    use crate::service_message::tests::{MISSING, NO_VERDICT, REFUSED, RUNS};
     use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
     use ratatui::{backend::TestBackend, Terminal};
 
@@ -1610,7 +1565,7 @@ pub(crate) mod tests {
         let mut app = app_with(REFUSED);
         let shown = text(&draw_app(&mut app, 104, 30));
         assert!(shown.contains("VERDICT \u{2717}"), "{shown}");
-        let mut app = app_with(OLD);
+        let mut app = app_with(NO_VERDICT);
         let shown = text(&draw_app(&mut app, 104, 30));
         assert!(shown.contains("VERDICT \u{2014}"), "{shown}");
     }
@@ -1670,7 +1625,7 @@ pub(crate) mod tests {
         for height in [11u16, 12, 14, 20] {
             for width in [40u16, 60, 80, 104] {
                 for tab in Tab::ALL {
-                    let mut app = app_with(OLD);
+                    let mut app = app_with(NO_VERDICT);
                     app.service_message.tab = tab;
                     let _ = draw_app(&mut app, width, height);
                     press(&mut app, KeyCode::Right);
@@ -1829,26 +1784,6 @@ pub(crate) mod tests {
 
     fn text_of(app: &mut App) -> String {
         text(&draw_app(app, 104, 50))
-    }
-
-    #[test]
-    fn an_old_format_service_says_so_and_shows_what_the_command_could_read() {
-        for width in [60u16, 104] {
-            let mut app = app_with(OLD);
-            let shown = text(&draw_app(&mut app, width, 34));
-            assert!(shown.contains("OLD FORMAT"), "{width}: {shown}");
-            assert!(shown.contains("a policy has no formal"), "{width}: {shown}");
-            assert!(shown.contains("slot"), "the message is still read: {shown}");
-        }
-        let mut app = app_with(OLD);
-        select(&mut app, "api.slot[0].policies[0]");
-        let shown = text(&draw_app(&mut app, 104, 50));
-        assert!(shown.contains("OLD FORMAT"), "{shown}");
-        assert!(shown.contains("has no formal"), "{shown}");
-        let mut app = app_with(OLD);
-        let shown = text(&draw_app(&mut app, 104, 50));
-        assert!(shown.contains("old format"), "the header: {shown}");
-        assert!(shown.contains("api.slot[0].policies[0]"), "the paths in the detail of the root: {shown}");
     }
 
     #[test]

@@ -76,7 +76,6 @@ class MessageTests(unittest.TestCase):
         document = _message(_service(architecture=None))
         self.assertEqual(document["descriptors"], [])
         self.assertTrue(document["bibliography"]["self_contained"])
-        self.assertEqual(document["format"], "current")
 
     def test_each_policy_has_an_id_and_a_state_for_this_node(self):
         policy = policies.make("wake", b"on_tunnel")
@@ -165,13 +164,13 @@ class MessageTests(unittest.TestCase):
         self.assertEqual(document["bibliography"]["missing"], [])
         self.assertTrue(all(e["named_by"] for e in document["bibliography"]["entries"]))
 
-    def test_a_policy_with_no_formal_is_the_old_format(self):
+    def test_a_policy_with_no_formal_is_refused_as_an_unknown_setting(self):
         old = celaut_pb2.Policy(value=b"on")
         old.descriptor.tags.append("wake")
         document = _message(_service(slot_policies=[old]))
-        self.assertEqual(document["format"], "old")
-        self.assertEqual(document["old_format"]["paths"], ["api.slot[0].policies[0]"])
-        self.assertIsNone(document["verdict"])
+        self.assertNotIn("format", document)
+        self.assertNotIn("old_format", document)
+        self.assertFalse(document["verdict"]["runs"], document["verdict"])
         self.assertEqual(document["message"]["api"]["slot"][0]["port"], 8332)
 
     def test_the_document_is_json(self):

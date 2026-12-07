@@ -1,7 +1,6 @@
 {
  "schema": 1,
  "service_id": "5a5a5abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb01",
- "format": "old",
  "message": {
   "container": {
    "architecture": {
@@ -62,11 +61,5 @@
  },
  "verdict": null,
  "errors": [],
- "old_format": {
-  "reason": "a policy has no formal",
-  "paths": [
-   "api.slot[0].policies[0]"
-  ]
- },
  "read_at": 1764579240
 }

@@ -608,9 +608,9 @@ fn every_page_draws_at_every_size() {
 /// size. The keys drive it, as an operator does.
 #[test]
 fn the_message_view_draws_at_every_size() {
-    use crate::service_message::tests::{MISSING, OLD, REFUSED, RUNS};
+    use crate::service_message::tests::{MISSING, NO_VERDICT, REFUSED, RUNS};
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-    for (name, sample) in [("runs", RUNS), ("refused", REFUSED), ("missing", MISSING), ("old", OLD)] {
+    for (name, sample) in [("runs", RUNS), ("refused", REFUSED), ("missing", MISSING), ("no verdict", NO_VERDICT)] {
         for tab in ['1', '2', '3'] {
             for detail in [false, true] {
                 let build = move || {

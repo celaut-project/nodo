@@ -140,11 +140,8 @@ fn check_lines(message: &ServiceMessage, contract: &Contract, check: &Check, wid
 fn not_computed_lines(message: &ServiceMessage, width: usize) -> Vec<Line<'static>> {
     let mut lines = vec![Line::from(Span::styled(" not computed", Style::default().fg(warn()).bold()))];
     let room = width.saturating_sub(2).max(8);
-    let why = match (&message.old_format, message.format) {
-        (Some(old), _) => format!("This service is in the old format: {}. The command does not read the old format, so it makes no verdict.", old.reason),
-        (None, Format::Old) => "This service is in the old format. The command does not read the old format, so it makes no verdict.".to_string(),
-        (None, _) => "The command gave no verdict for this service.".to_string(),
-    };
+    let _ = message;
+    let why = "The command gave no verdict for this service.".to_string();
     for piece in wrap_text(&why, room) {
         lines.push(plain_line(format!(" {piece}")));
     }
@@ -356,7 +353,7 @@ mod tests {
     use crate::handler::handle_key_events;
     use crate::message_view::tests::{app_with, draw_app, mouse, press, text};
     use crate::message_view::tests_support::loaded;
-    use crate::service_message::tests::{MISSING, OLD, REFUSED, RUNS};
+    use crate::service_message::tests::{MISSING, NO_VERDICT, REFUSED, RUNS};
     use crossterm::event::MouseEventKind;
 
     const WIDTHS: [u16; 4] = [60, 80, 104, 160];
@@ -464,10 +461,9 @@ mod tests {
     #[test]
     fn a_verdict_that_was_not_computed_says_why() {
         for width in WIDTHS {
-            let shown = body(&draw_app(&mut verdict_app(OLD), width, 40));
+            let shown = body(&draw_app(&mut verdict_app(NO_VERDICT), width, 40));
             assert!(shown.contains("not computed"), "{width}: {shown}");
-            assert!(shown.contains("old format"), "{width}: {shown}");
-            assert!(shown.contains("a policy has no formal"), "{width}: {shown}");
+            assert!(shown.contains("gave no verdict"), "{width}: {shown}");
             assert!(!shown.contains("YES"), "{width}: {shown}");
         }
         let sample = with_verdict(RUNS, Value::Null);
@@ -636,10 +632,10 @@ mod tests {
         assert!(row_with(&screen, "runs").contains('\u{2713}'), "{}", text(&screen));
         assert!(text(&screen).contains("This node runs it: \u{2717}"), "{}", text(&screen));
 
-        // A service in the old format has no verdict: the column stays on the dash.
+        // A service with no verdict: the column stays on the dash.
         app.services.next();
         key(&rt, &mut app, KeyCode::Char('m'));
-        finish_with(&rt, &mut app, OLD);
+        finish_with(&rt, &mut app, NO_VERDICT);
         key(&rt, &mut app, KeyCode::Esc);
         let screen = draw_app(&mut app, 104, 24);
         assert!(row_with(&screen, "never-opened").contains('\u{2014}'), "{}", text(&screen));

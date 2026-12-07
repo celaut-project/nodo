@@ -525,7 +525,7 @@ The view has three tabs. `1`, `2` and `3` select them.
 |---|---|
 | `MESSAGE` | The tree of `Service`, as `celaut.proto` has it. The detail pane gives the path, the number of the field, the comment of the contract, the value, the descriptor and its state for this node. A field that the proto gets later appears with no change in the code. |
 | `BIBLIOGRAPHY` | The entries of `Service.bibliography`, with the size and who names each one. `✓` is named and has an entry. `○` is an entry that nobody names. `!` is an id with no entry. |
-| `VERDICT` | The answer "this node would run this service?" (`✓ YES` or `✗ NO` with the number of reasons) and each check of the node: `✓` the node accepts it, `✗` it refuses it, `—` the node could not judge, with the reason. A refusal gives the id of the descriptor of the setting. If a file of `contract/descriptors/` has it, the line says `→ folder/name (○ exists, not used)`, else `! no file`. A service in the old format has no verdict. The tab says `not computed` and why. |
+| `VERDICT` | The answer "this node would run this service?" (`✓ YES` or `✗ NO` with the number of reasons) and each check of the node: `✓` the node accepts it, `✗` it refuses it, `—` the node could not judge, with the reason. A refusal gives the id of the descriptor of the setting. If a file of `contract/descriptors/` has it, the line says `→ folder/name (○ exists, not used)`, else `! no file`. If the command gives no verdict, the tab says `not computed`. |
 
 | Key | Action |
 |---|---|
@@ -547,8 +547,7 @@ service has the line `This node runs it`. Both show `✓` (this node runs the se
 `✗` (it does not) or `—` (not computed). The verdict is computed when you open `m`, and
 the view keeps it for the session. The console does not run the command for the other
 services of the list, so they show `—` until you open them. A second `m` on a service
-shows the kept data and runs nothing. `r` in the view reads the command again. A service
-in the old format has no verdict, and shows `—`. The column gives way after the two sizes,
+shows the kept data and runs nothing. `r` in the view reads the command again. The column gives way after the two sizes,
 and it shows only when it fits.
 
 **Narrow terminal.** Below 80 columns the view shows one pane at a time, and the tabs have

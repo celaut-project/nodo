@@ -30,12 +30,6 @@ const POLICY: &str = "celaut.Policy";
 /// fields.
 const OPEN_DEPTH: usize = 2;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Format {
-    Current,
-    Old,
-}
-
 /// What the JSON says about a descriptor for this node.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NodeState {
@@ -118,24 +112,16 @@ pub struct Verdict {
     pub checks: Vec<Check>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct OldFormat {
-    pub reason: String,
-    pub paths: Vec<String>,
-}
-
 /// The document of `nodo inspect <service> --message --json`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ServiceMessage {
     pub service_id: String,
-    pub format: Format,
     pub message: Value,
     pub places: Vec<Place>,
     pub bibliography: Bibliography,
-    /// `None` if the command did not compute it (an old format).
+    /// `None` if the command did not compute it.
     pub verdict: Option<Verdict>,
     pub errors: Vec<String>,
-    pub old_format: Option<OldFormat>,
 }
 
 // ---------------------------------------------------------------------------
@@ -281,16 +267,11 @@ pub fn parse(output: &str) -> Result<ServiceMessage, String> {
     };
     Ok(ServiceMessage {
         service_id: text(&value, "service_id").unwrap_or_default(),
-        format: if text(&value, "format").as_deref() == Some("old") { Format::Old } else { Format::Current },
         message,
         places: list(&value, "descriptors").iter().filter_map(parse_place).collect(),
         bibliography: value.get("bibliography").map(parse_bibliography).unwrap_or_default(),
         verdict: value.get("verdict").and_then(parse_verdict),
         errors: texts(&value, "errors"),
-        old_format: value.get("old_format").filter(|old| old.is_object()).map(|old| OldFormat {
-            reason: text(old, "reason").unwrap_or_default(),
-            paths: texts(old, "paths"),
-        }),
     })
 }
 
@@ -721,7 +702,7 @@ pub(crate) mod tests {
     pub(crate) const RUNS: &str = include_str!("fixtures/message_runs.json");
     pub(crate) const REFUSED: &str = include_str!("fixtures/message_refused.json");
     pub(crate) const MISSING: &str = include_str!("fixtures/message_missing.json");
-    pub(crate) const OLD: &str = include_str!("fixtures/message_old.json");
+    pub(crate) const NO_VERDICT: &str = include_str!("fixtures/message_no_verdict.json");
 
     fn proto() -> ProtoDoc {
         ProtoDoc::embedded().unwrap()
@@ -733,12 +714,11 @@ pub(crate) mod tests {
 
     #[test]
     fn the_four_samples_parse() {
-        for sample in [RUNS, REFUSED, MISSING, OLD] {
+        for sample in [RUNS, REFUSED, MISSING, NO_VERDICT] {
             let message = parse(sample).unwrap();
             assert_eq!(message.message["api"]["slot"][0]["port"], 8332);
         }
         let runs = parse(RUNS).unwrap();
-        assert_eq!(runs.format, Format::Current);
         assert!(runs.verdict.as_ref().unwrap().runs);
         let refused = parse(REFUSED).unwrap();
         assert!(!refused.verdict.as_ref().unwrap().runs);
@@ -746,10 +726,8 @@ pub(crate) mod tests {
         let missing = parse(MISSING).unwrap();
         assert_eq!(missing.bibliography.self_contained, Some(false));
         assert!(!missing.bibliography.missing.is_empty());
-        let old = parse(OLD).unwrap();
-        assert_eq!(old.format, Format::Old);
-        assert!(old.verdict.is_none());
-        assert_eq!(old.old_format.unwrap().paths, vec!["api.slot[0].policies[0]".to_string()]);
+        let unjudged = parse(NO_VERDICT).unwrap();
+        assert!(unjudged.verdict.is_none());
     }
 
     #[test]
@@ -773,7 +751,6 @@ pub(crate) mod tests {
         let text = r#"{"schema": 1, "message": {"api": {}}, "a_new_key": [1],
             "descriptors": [{"path": "x", "node": {"state": "surprising"}}]}"#;
         let message = parse(text).unwrap();
-        assert_eq!(message.format, Format::Current);
         assert!(message.verdict.is_none());
         assert!(message.bibliography.entries.is_empty());
         assert_eq!(message.bibliography.self_contained, None, "the JSON does not say");

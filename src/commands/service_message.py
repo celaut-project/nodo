@@ -19,9 +19,8 @@ the filesystem of the service, a large document. The exception is the ``formal``
 descriptor and the ``value`` of a policy, which are text for a person, up to
 ``MAX_TEXT_BYTES``.
 
-An old format is not read by an adapter. A service with a policy that has no formal says
-``"format": "old"`` and lists where; the message, the descriptors and the bibliography are
-still written, and ``verdict`` is ``null`` (not computed).
+There is no support for an old format. A policy with no formal is a policy that this node
+does not know: the verdict refuses it, like any other unknown setting.
 """
 import hashlib
 from typing import Any, Dict, Iterator, List, Optional, Tuple
@@ -122,14 +121,6 @@ def _places(service) -> List[Dict[str, Any]]:
         {"path": path, "kind": kind, "id": descriptor_file.formal_id(bytes(descriptor.formal)),
          "formal": bytes(descriptor.formal)}
         for path, kind, descriptor in walk(service)
-    ]
-
-
-def _old_format(service) -> List[str]:
-    """Where the service holds a ``Policy`` with no formal: a policy of the old format."""
-    return [
-        path for path, kind, descriptor in walk(service)
-        if kind == "Policy" and not bytes(descriptor.formal)
     ]
 
 
@@ -374,7 +365,6 @@ def build(service_id: str, service, offer_document: Optional[Dict[str, Any]] = N
     places = _places(service)
     bibliography = _bibliography(service, places, files)
     index_of = {e["id"]: e["index"] for e in bibliography["entries"]}
-    old = _old_format(service)
 
     descriptors = []
     for place in places:
@@ -388,16 +378,10 @@ def build(service_id: str, service, offer_document: Optional[Dict[str, Any]] = N
     document: Dict[str, Any] = {
         "schema": SCHEMA,
         "service_id": service_id,
-        "format": "old" if old else "current",
         "message": to_dict(service),
         "descriptors": descriptors,
         "bibliography": bibliography,
-        "verdict": None if old else verdict(service),
+        "verdict": verdict(service),
         "errors": errors,
     }
-    if old:
-        document["old_format"] = {
-            "reason": "a policy has no formal",
-            "paths": old,
-        }
     return document
