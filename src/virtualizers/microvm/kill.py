@@ -164,6 +164,11 @@ def kill(hypervisor: Hypervisor, vmachine_id: str, archive: bool = False,
     virtiofs_mounts = state.get("virtiofs") or []
     if not virtiofs_mounts and runtime_dir:
         virtiofs_mounts = launch_spec.spec_shares(runtime_dir)
+    # A share is kept for a revive only if the spec can bring it back. A spec written
+    # before #690 has no shares and is not revivable: its shares end as they always did,
+    # or nothing would release them when the instance is stopped later.
+    spec = launch_spec.read(runtime_dir) if (keep_disk and runtime_dir) else None
+    keep_shares = bool(spec and spec.revivable)
 
     try:
         if runtime_dir and runtime_dir.exists() and not keep_disk:
@@ -181,7 +186,7 @@ def kill(hypervisor: Hypervisor, vmachine_id: str, archive: bool = False,
     # runs changes nothing.
     if virtiofs_mounts:
         try:
-            (hibernate_virtiofs_for_vm if keep_disk else teardown_virtiofs_for_vm)(
+            (hibernate_virtiofs_for_vm if keep_shares else teardown_virtiofs_for_vm)(
                 vmachine_id=vmachine_id,
                 mounts_state=virtiofs_mounts,
                 base_dir=str(shared_fs_base_dir(paths.cache_root())),
