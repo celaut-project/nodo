@@ -140,20 +140,6 @@ class SameFaultTests(_Db, unittest.TestCase):
                 self.connection.execute("DELETE FROM fault_evidence")
                 self.connection.execute("DELETE FROM fault_tombstones")
 
-    def test_evidence_from_before_the_tombstones_is_backfilled(self):
-        from src.database import migrate
-        first = self.two_cuts()[Reason.KILLED_WITH_MU][0]
-        with patch(SCORE) as score:
-            offchain_proof.apply_evidence(first, self.me.peer_id, self.known)
-            self.connection.execute("DELETE FROM fault_tombstones")
-            migrate.backfill_fault_tombstones(self.connection.cursor())
-            self.assertEqual(
-                self.connection.execute("SELECT COUNT(*) FROM fault_tombstones").fetchone()[0], 1)
-            self.connection.execute("UPDATE fault_evidence SET ts = 1")
-            self.assertEqual(self.sql.prune_fault_evidence(90), 1)
-            self.assertFalse(offchain_proof.apply_evidence(first, self.me.peer_id, self.known))
-            self.assertEqual(score.call_count, 1)
-
     def test_the_tombstone_is_deleted_only_by_its_own_retention(self):
         first = self.two_cuts()[Reason.KILLED_WITH_MU][0]
         with patch(SCORE) as score:

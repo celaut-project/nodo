@@ -86,11 +86,9 @@ code, not of the contract.
     peer can excuse or not. Is this the correct reading, or must a node start a new account?
     The descriptors of the kinds `refund` and `stop` changed in #704 (the keys `lost` and
     `tick`). The hash of a row covers the descriptor of its kind, so a refund or a stop that
-    an older build wrote no longer gives the stored hash, and the page of that account was
-    not consistent: the node would sign a fault against itself. This was checked on a real
-    chain in a file database. `migrate.set_aside_rows_of_changed_kinds` now puts such an
-    account aside in the same way (`hash_rule` 0, the next row hangs from the genesis). It
-    does nothing to a chain that the current code wrote. The same open question applies.
+    an older build wrote no longer gives its stored hash. The node is in alpha and gives no
+    support to rows of an older build: it has no migration for them, and a node with such
+    rows starts a new database.
   - **The descriptors of `fault_reasons/`.** Done: one file for each reason that
     `fault_proofs` can prove (`statement-inconsistent`, `killed-with-mu`,
     `statement-contradicts-receipt`, `maintenance-overcharged`,

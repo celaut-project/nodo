@@ -5329,7 +5329,7 @@ class SQLConnection(metaclass=Singleton):
                 (accused, reason, account_ref, int(seq))).fetchone()
             if kept is not None and not (source == "own" and kept[0] == "own"):
                 # The evidence is still here, but its tombstone is gone (a short
-                # tombstone retention, or a row from before the tombstones). The fault
+                # tombstone retention). The fault
                 # is not new. Write the tombstone again.
                 cursor.execute(
                     'INSERT OR IGNORE INTO fault_tombstones '
