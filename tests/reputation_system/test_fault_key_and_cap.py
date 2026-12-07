@@ -108,6 +108,175 @@ class SameFaultTests(_Db, unittest.TestCase):
                 self.assertFalse(offchain_proof.apply_evidence(second, self.me.peer_id, self.known))
                 self.assertEqual(score.call_count, 1)
 
+    def own(self, proven, evidence=None):
+        """The own path scores the fault ``proven`` at its movement, with ``evidence``."""
+        from src.manager import statement_check
+        statement_check.penalise_once(
+            proven.accused, "c", proven.reason, "x", seq=proven.seq,
+            amount=-proven.penalty, evidence=evidence)
+
+    def window_fault(self, per_account=False, evidence=None):
+        """The own path scores a fault of a window: a refused read, the clock."""
+        from src.manager import statement_check
+        statement_check.penalise_once(
+            self.acc.peer_id, "c", Reason.STATEMENT_INCONSISTENT, "no valid statement: refused",
+            seq=0, window=statement_check.FAULT_WINDOW_SECONDS, per_account=per_account,
+            evidence=evidence, refusal=True)
+
+    def real_window_fault(self, evidence=None):
+        """The own path scores a conflict of a descendant (it has a window, and it is a
+        proof of an inconsistency, not a refusal), with evidence or with none."""
+        from src.manager import statement_check
+        statement_check.penalise_once(
+            self.acc.peer_id, "c", Reason.STATEMENT_INCONSISTENT, "head conflict",
+            seq=0, window=statement_check.FAULT_WINDOW_SECONDS, evidence=evidence)
+
+    def clear(self):
+        for table in ("statement_faults", "fault_evidence", "fault_tombstones"):
+            self.connection.execute(f"DELETE FROM {table}")
+        self.connection.commit()
+
+    def test_a_window_fault_that_is_not_a_refusal_counts_once_in_both_orders(self):
+        first, second = self.two_cuts()[Reason.STATEMENT_INCONSISTENT]
+        for own_evidence in (None, second):
+            self.clear()
+            with self.subTest(order="received first", evidence=own_evidence is not None), \
+                    patch(SCORE) as score:
+                self.assertTrue(offchain_proof.apply_evidence(first, self.me.peer_id, self.known))
+                self.real_window_fault(own_evidence)
+                self.assertEqual(score.call_count, 1)
+            self.clear()
+            with self.subTest(order="own first", evidence=own_evidence is not None), \
+                    patch(SCORE) as score:
+                self.real_window_fault(own_evidence)
+                offchain_proof.apply_evidence(first, self.me.peer_id, self.known)
+                self.assertEqual(score.call_count, 1)
+
+    def test_a_refusal_with_evidence_or_none_counts_on_its_own_in_both_orders(self):
+        first, second = self.two_cuts()[Reason.STATEMENT_INCONSISTENT]
+        for own_evidence in (None, second):
+            self.clear()
+            with self.subTest(order="received first", evidence=own_evidence is not None), \
+                    patch(SCORE) as score:
+                offchain_proof.apply_evidence(first, self.me.peer_id, self.known)
+                self.window_fault()
+                self.assertEqual(score.call_count, 2)
+
+    def test_a_received_fault_then_a_fault_of_a_window_scores_both(self):
+        first, _ = self.two_cuts()[Reason.STATEMENT_INCONSISTENT]
+        with patch(SCORE) as score:
+            self.assertTrue(offchain_proof.apply_evidence(first, self.me.peer_id, self.known))
+            self.window_fault()
+            self.assertEqual(score.call_count, 2)
+
+    def test_a_fault_of_a_window_then_a_received_fault_scores_both(self):
+        first, _ = self.two_cuts()[Reason.STATEMENT_INCONSISTENT]
+        with patch(SCORE) as score:
+            self.window_fault()
+            self.assertTrue(offchain_proof.apply_evidence(first, self.me.peer_id, self.known))
+            self.assertEqual(score.call_count, 2)
+
+    def test_the_overcharge_of_a_window_counts_once_in_both_orders(self):
+        from src.manager import statement_check
+        first, _ = self.two_cuts()[Reason.MAINTENANCE_OVERCHARGED]
+        proven = fault_proofs.check(first)
+
+        def own():
+            statement_check.penalise_once(
+                proven.accused, "c", proven.reason, "x", seq=proven.seq,
+                window=statement_check.FAULT_WINDOW_SECONDS, per_account=True,
+                amount=-proven.penalty)
+
+        with patch(SCORE) as score:
+            self.assertTrue(offchain_proof.apply_evidence(first, self.me.peer_id, self.known))
+            own()
+            self.assertEqual(score.call_count, 1)
+        for table in ("statement_faults", "fault_evidence", "fault_tombstones"):
+            self.connection.execute(f"DELETE FROM {table}")
+        self.connection.commit()
+        with patch(SCORE) as score:
+            own()
+            offchain_proof.apply_evidence(first, self.me.peer_id, self.known)
+            self.assertEqual(score.call_count, 1)
+
+    def test_the_account_of_the_cuts_is_c(self):
+        from src.database import ledger
+        for reason, (first, _second) in self.two_cuts().items():
+            with self.subTest(reason=reason):
+                self.assertEqual(fault_proofs.check(first).account_ref,
+                                 ledger.account_ref("c"))
+
+    def test_a_received_fault_then_the_own_path_with_no_evidence_counts_once(self):
+        for reason, (first, _second) in self.two_cuts().items():
+            with self.subTest(reason=reason), patch(SCORE) as score:
+                proven = fault_proofs.check(first)
+                self.assertTrue(offchain_proof.apply_evidence(first, self.me.peer_id, self.known))
+                self.own(proven)
+                self.assertEqual(score.call_count, 1)
+
+    def test_a_received_fault_then_the_own_path_with_evidence_counts_once(self):
+        for reason, (first, _second) in self.two_cuts().items():
+            with self.subTest(reason=reason), patch(SCORE) as score:
+                proven = fault_proofs.check(first)
+                self.assertTrue(offchain_proof.apply_evidence(first, self.me.peer_id, self.known))
+                self.own(proven, first)
+                self.assertEqual(score.call_count, 1)
+
+    def test_the_tombstone_alone_blocks_the_own_path_with_no_evidence(self):
+        for reason, (first, _second) in self.two_cuts().items():
+            with self.subTest(reason=reason), patch(SCORE) as score:
+                proven = fault_proofs.check(first)
+                self.assertTrue(offchain_proof.apply_evidence(first, self.me.peer_id, self.known))
+                self.connection.execute("UPDATE fault_evidence SET ts = 1")
+                self.sql.prune_fault_evidence(90)
+                self.own(proven)
+                self.assertEqual(score.call_count, 1)
+
+    def test_the_own_path_with_no_evidence_then_the_received_fault_counts_once(self):
+        for reason, (first, _second) in self.two_cuts().items():
+            with self.subTest(reason=reason), patch(SCORE) as score:
+                proven = fault_proofs.check(first)
+                self.own(proven)
+                self.assertFalse(offchain_proof.apply_evidence(first, self.me.peer_id, self.known))
+                self.assertEqual(score.call_count, 1)
+            self.connection.execute("DELETE FROM statement_faults")
+
+    def test_the_own_path_still_scores_a_fault_that_nobody_proved(self):
+        for reason, (first, _second) in self.two_cuts().items():
+            with self.subTest(reason=reason), patch(SCORE) as score:
+                self.own(fault_proofs.check(first))
+                self.assertEqual(score.call_count, 1)
+            self.connection.execute("DELETE FROM statement_faults")
+
+    def test_a_received_fault_blocks_a_different_fault_of_the_account_on_the_own_path(self):
+        # The design: the key of an account-level reason has no seq.
+        first, second = self.two_cuts()[Reason.STATEMENT_INCONSISTENT]
+        one, other = fault_proofs.check(first), fault_proofs.check(second)
+        self.assertNotEqual(one.seq, other.seq)
+        with patch(SCORE) as score:
+            self.assertTrue(offchain_proof.apply_evidence(first, self.me.peer_id, self.known))
+            self.own(other, second)
+            self.own(other)
+            self.assertEqual(score.call_count, 1)
+
+    def test_two_different_faults_of_the_account_count_once_when_received(self):
+        for reason in fault_proofs.ACCOUNT_LEVEL:
+            first, second = self.two_cuts()[reason]
+            with self.subTest(reason=reason), patch(SCORE) as score:
+                self.assertTrue(offchain_proof.apply_evidence(first, self.me.peer_id, self.known))
+                self.assertFalse(offchain_proof.apply_evidence(second, self.me.peer_id, self.known))
+                self.assertEqual(score.call_count, 1)
+
+    def test_a_reason_with_only_its_name_in_tags_is_not_known(self):
+        for reason, (first, _second) in self.two_cuts().items():
+            with self.subTest(reason=reason):
+                named = celaut_pb2.FaultEvidence()
+                named.CopyFrom(first)
+                named.reason.CopyFrom(celaut_pb2.Descriptor(tags=[reason]))
+                self.assertEqual(fault_proofs.reason_of(named.reason), "")
+                self.assertIsNone(fault_proofs.check(named))
+                self.assertEqual(fault_proofs.reason_of(first.reason), reason)
+
     def test_the_cuts_of_the_account_level_reasons_do_differ_in_seq(self):
         # This is why the seq is no part of their key.
         differs = [reason for reason, (a, b) in self.two_cuts().items()
@@ -171,14 +340,16 @@ class SameFaultTests(_Db, unittest.TestCase):
                 self.assertEqual(score.call_count, 0)
 
     def test_a_fault_of_a_window_is_not_the_same_fault_as_a_proven_one(self):
-        # A refused read or a clock fault (period > 0, no movement) is another fault: a
+        from src.manager import statement_check
+        # A refused read or a clock fault (marked as a refusal, no movement) is another fault: a
         # proven fault of the account is scored once, and then not again.
         for reason in (Reason.STATEMENT_INCONSISTENT, Reason.STATEMENT_CONTRADICTS_RECEIPT):
             first, second = self.two_cuts()[reason]
             proven = fault_proofs.check(first)
             with self.subTest(reason=reason), patch(SCORE) as score:
                 self.sql.record_statement_fault(
-                    proven.accused, proven.account_ref, reason, 0, window=3600)
+                    proven.accused, proven.account_ref, reason,
+                    0, window=3600, refusal=True)
                 self.assertTrue(offchain_proof.apply_evidence(first, self.me.peer_id, self.known))
                 self.assertFalse(offchain_proof.apply_evidence(second, self.me.peer_id, self.known))
                 self.assertEqual(score.call_count, 1)

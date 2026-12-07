@@ -62,8 +62,14 @@ PROVABLE = frozenset(PENALTIES)
 #   session that the last page shows). Their seq moves with the cut. The key is the
 #   accused, the reason and the account, with seq 0. The own path does the same for an
 #   overcharge (``per_account`` in ``statement_check.penalise_once``). For the two others
-#   the own path scores a movement, so only a fault of this node with a movement
-#   (period 0) is the same fault. A fault of a window (a refused read, the clock) is not.
+#   the own path scores a movement. A fault of this node with a movement is the same
+#   fault as a received one. A fault of a window that shows a movement (period >= 0)
+#   is also the same fault. A refused read, a read with no statement and the clock
+#   fault (a refusal, period < 0) are another fault.
+#
+# This is the design. Two different faults of one account for an account-level reason
+# count once when they are received. A received tombstone also blocks a later, different
+# fault of the same account and reason on the own path, with evidence or with none.
 ACCOUNT_LEVEL = frozenset((
     Reason.MAINTENANCE_OVERCHARGED,
     Reason.STATEMENT_INCONSISTENT,
@@ -97,7 +103,16 @@ class Proven:
     @property
     def key_seq(self) -> int:
         """The seq in the key of the fault: see :data:`ACCOUNT_LEVEL`."""
-        return 0 if self.reason in ACCOUNT_LEVEL else self.seq
+        return key_seq_of(self.reason, self.seq)
+
+
+def key_seq_of(reason: str, seq: int) -> int:
+    """The seq in the key of a fault of ``reason`` at movement ``seq``. The key of a fault
+    of an account-level reason (:data:`ACCOUNT_LEVEL`) has no seq: it is 0. So two
+    different faults of one account for such a reason are one fault, for a received
+    fault and for a fault that this node found. A received fault of such a reason also
+    blocks a later, different fault of the same account and reason on the own path."""
+    return 0 if reason in ACCOUNT_LEVEL else int(seq)
 
 
 def killed_with_mu(rows: Sequence) -> List[tuple]:
@@ -351,30 +366,36 @@ def _contradiction(receipts, accused, statements) -> Optional[tuple]:
 
 
 # The descriptors of the reasons, in ``contract/descriptors/fault_reasons/``. There is one
-# file for each reason that this module proves. A reason with no file (or a node that
-# cannot read it) is a descriptor with its name as its only tag, and ``reason_of`` reads
-# that form only for a reason whose file has no formal.
+# file for each reason that this module proves. A reader knows a reason by its formal.
 _REASONS_DIR = "fault_reasons"
 
 
 def reason_descriptor(reason: str) -> celaut_pb2.Descriptor:
     """``FaultEvidence.reason`` for ``reason`` (a ``Reason``)."""
     from src.utils import descriptor_file
+    return descriptor_file.load_message(
+        f"{_REASONS_DIR}/{reason.replace('_', '-')}.descriptor")
+
+
+def has_reason_file(reason: str) -> bool:
+    """True if ``reason`` has a descriptor file. A reason with a file, but not in
+    ``PROVABLE``, has no proof: its report has no evidence."""
+    from src.utils import descriptor_file
     try:
-        return descriptor_file.load_message(
+        descriptor_file.load_message(
             f"{_REASONS_DIR}/{reason.replace('_', '-')}.descriptor")
     except Exception:
-        return celaut_pb2.Descriptor(tags=[reason])
+        return False
+    return True
 
 
 def reason_of(descriptor: celaut_pb2.Descriptor) -> str:
-    """The ``Reason`` of ``FaultEvidence.reason``, or "" when this node does not know it."""
+    """The ``Reason`` of ``FaultEvidence.reason``, or "" when this node does not know it.
+    The reader compares the formal: a descriptor with another formal, or with none, is a
+    reason that this node does not know."""
     for reason in PROVABLE:
-        known = reason_descriptor(reason)
-        if known.formal:
-            if bytes(known.formal) == bytes(descriptor.formal):
-                return reason
-        elif not descriptor.formal and list(descriptor.tags[:1]) == [reason]:
+        if bytes(reason_descriptor(reason).formal) == bytes(descriptor.formal) \
+                and descriptor.formal:
             return reason
     return ""
 

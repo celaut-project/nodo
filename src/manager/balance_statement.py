@@ -597,14 +597,14 @@ def _judge_no_statement(peer_id: str, instance_ref: str, error: Exception,
             statement_check.penalise_once(
                 peer_id, instance_ref, Reason.STATEMENT_INCONSISTENT,
                 f"no statement of a descendant that it must show: {error}",
-                window=statement_check.FAULT_WINDOW_SECONDS)
+                window=statement_check.FAULT_WINDOW_SECONDS, refusal=True)
             return
         since = sc.record_descendant_read(peer_id, instance_ref, ok=False)
         if since is not None and time.time() - since >= statement_check.refusal_age_seconds():
             statement_check.penalise_once(
                 peer_id, instance_ref, Reason.STATEMENT_INCONSISTENT,
                 f"no statement of a descendant that it must show since {since}: {error}",
-                window=statement_check.FAULT_WINDOW_SECONDS)
+                window=statement_check.FAULT_WINDOW_SECONDS, refusal=True)
     except Exception as e:
         log.LOGGER(f"Cannot judge the refusal of {peer_id} for descendant "
                    f"{instance_ref[:12]}: {e}")

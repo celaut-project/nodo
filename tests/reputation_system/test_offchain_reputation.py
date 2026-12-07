@@ -589,14 +589,23 @@ class ReceiveTests(_Db, unittest.TestCase):
         self.assertEqual(fault_proofs.reason_of(content.reason), Reason.KILLED_WITH_MU)
         self.assertEqual(reports[0].amount, 1)
 
-    def test_a_reason_with_no_file_is_a_descriptor_with_only_its_name(self):
+    def test_a_fault_with_a_reason_that_has_no_file_is_not_reported(self):
         self.add_peer(self.accused.peer_id)
         self.sql.record_statement_fault(self.accused.peer_id, "ref", "reason_without_file", 1, 0)
-        content = _content_of(offchain_proof._fault_opinions(self.sql, self.me.peer_id)[0])
-        self.assertEqual(list(content.reason.tags), ["reason_without_file"])
-        self.assertFalse(content.reason.formal)
-        # A reader gets no known reason from it, and scores nothing.
-        self.assertEqual(fault_proofs.reason_of(content.reason), "")
+        self.assertEqual(offchain_proof._fault_opinions(self.sql, self.me.peer_id), [])
+
+    def test_a_reason_with_a_file_and_no_proof_is_reported_with_no_evidence(self):
+        self.add_peer(self.accused.peer_id)
+        for reason in ("statement_overcharged", "maintenance_while_unreachable"):
+            self.assertNotIn(reason, fault_proofs.PROVABLE)
+            self.sql.record_statement_fault(self.accused.peer_id, "ref", reason, 1, 0)
+        reports = offchain_proof._fault_opinions(self.sql, self.me.peer_id)
+        self.assertEqual(len(reports), 2)
+        for report in reports:
+            content = _content_of(report)
+            self.assertEqual(list(content.evidence), [])
+            self.assertEqual(fault_proofs.reason_of(content.reason), "")
+            self.assertTrue(content.reason.formal)
 
     def test_the_own_proof_signs_the_fault_report(self):
         self.add_peer(self.accused.peer_id)
@@ -672,7 +681,7 @@ class WiringTests(unittest.TestCase):
         from src.reputation_system import offchain_indexer
         a, b = "aa" * 32, "bb" * 32
         score = lambda n: _score(a, n)
-        fault = _fault(b, reason="x")
+        fault = _fault(b, reason=Reason.KILLED_WITH_MU)
         key = lambda *ops: offchain_indexer._fault_key(
             celaut_pb2.ReputationProof(opinions=list(ops)))
         self.assertNotEqual(key(score(3)), key(score(3), fault))

@@ -170,7 +170,7 @@ class _Network(unittest.TestCase):
                 raise _PeerError(grpc.StatusCode.RESOURCE_EXHAUSTED, str(e))
 
     def _penalise(self, peer_id, account, reason, problem, seq=0, window=0,
-                  per_account=False, amount=None, evidence=None):
+                  per_account=False, amount=None, evidence=None, refusal=False):
         self.faults.append((self.current.name, self.nodes[peer_id].name, reason))
         self.evidences.append(evidence)
 

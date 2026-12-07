@@ -154,12 +154,17 @@ class RecordAndScoreTests(_Db, unittest.TestCase):
             self.assertTrue(offchain_proof.apply_evidence(
                 self.evidence, self.me.peer_id, self.known))
 
-    def test_a_score_that_returns_none_stays_recorded(self):
-        # None means the peer is not known to the score. It is not a failure.
+    def test_a_score_that_returns_none_leaves_no_record_and_is_not_true(self):
+        # None means that nothing was scored (the peer is gone). A real fault is not lost.
         with patch(SCORE, return_value=None):
+            self.assertFalse(offchain_proof.apply_evidence(
+                self.evidence, self.me.peer_id, self.known))
+        self.assertEqual(self.count("fault_evidence"), 0)
+        self.assertEqual(self.count("fault_tombstones"), 0)
+        with patch(SCORE, return_value=True) as score:
             self.assertTrue(offchain_proof.apply_evidence(
                 self.evidence, self.me.peer_id, self.known))
-        self.assertEqual(self.count("fault_evidence"), 1)
+            self.assertEqual(score.call_count, 1)
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")

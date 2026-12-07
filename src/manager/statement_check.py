@@ -63,7 +63,6 @@ FAULT_WINDOW_SECONDS = 86400
 
 # The seq that a statement dated far from our clock is scored at: it shows no movement.
 CLOCK_FAULT_SEQ = -1
-
 @dataclass(frozen=True)
 class Row:
     seq: int
@@ -1168,7 +1167,8 @@ def penalise_no_statement(peer_id: str, account: str, error: Exception, seq: int
     # A refusal shows no movement, and it would be the same fault at every read for as
     # long as the peer keeps refusing: it is scored once in a window instead.
     penalise_once(peer_id, account, Reason.STATEMENT_INCONSISTENT,
-                  f"no valid statement: {error}", seq, window=FAULT_WINDOW_SECONDS)
+                  f"no valid statement: {error}", seq, window=FAULT_WINDOW_SECONDS,
+                  refusal=True)
 
 
 def penalise_chain(peer_id: str, account: str, chain: Chain, seq: int,
@@ -1186,7 +1186,7 @@ def penalise_chain(peer_id: str, account: str, chain: Chain, seq: int,
         return
     if chain.clock:
         penalise_once(peer_id, account, Reason.STATEMENT_INCONSISTENT, chain.problem,
-                      CLOCK_FAULT_SEQ, window=FAULT_WINDOW_SECONDS)
+                      CLOCK_FAULT_SEQ, window=FAULT_WINDOW_SECONDS, refusal=True)
     else:
         penalise_once(peer_id, account, Reason.STATEMENT_INCONSISTENT, chain.problem,
                       chain.fault_seq if chain.fault_seq is not None else seq,
@@ -1251,7 +1251,8 @@ def _invalid_statement():
 def penalise_once(peer_id: str, account: str, reason: str, problem: str, seq: int = 0,
                   window: int = 0, per_account: bool = False,
                   amount: int = STATEMENT_PENALTY,
-                  evidence: Optional[celaut_pb2.FaultEvidence] = None) -> None:
+                  evidence: Optional[celaut_pb2.FaultEvidence] = None,
+                  refusal: bool = False) -> None:
     """Score a fault of a peer, once: the same fault read again costs it nothing.
 
     A fault is the peer, the account (by ``account_ref``, never the credential), the
@@ -1265,20 +1266,33 @@ def penalise_once(peer_id: str, account: str, reason: str, problem: str, seq: in
     movement. A fault that goes on over many movements, as a price above the quote does
     at every period, is then scored once in the window, and a movement only once.
 
+    ``refusal``: the fault is a refused read, a read with no statement, or a clock that
+    is wrong. It shows no movement and it is not a proof of an inconsistency. The
+    database marks it (``record_statement_fault``), and it is another fault than a
+    received one: a received fault does not block it, and it does not block a received
+    fault.
+
     ``evidence``: the signed pages (and receipts) that show the fault (#652). They are
     kept, and published in the reputation proof of this node, only when
     ``fault_proofs.check`` proves the fault from them alone. A fault that another node
-    already proved to this node with its evidence (``fault_evidence``) is recorded and
-    not scored again.
+    already proved to this node is recorded and not scored again. This holds for every
+    reason in ``fault_proofs.PROVABLE`` that is not a ``refusal``, with a window or
+    without, and with evidence or with none. The result never depends on the evidence.
     """
     from src.database.sql_connection import SQLConnection
-    from src.reputation_system import interface
+    from src.reputation_system import fault_proofs, interface
 
     sql = SQLConnection()
     account_ref = ledger.account_ref(account)
     log.LOGGER(f"Statement of {account_ref[:8]} on {peer_id}: {problem}")
     if not sql.record_statement_fault(peer_id, account_ref, reason, seq, window,
-                                      any_seq=per_account):
+                                      any_seq=per_account, refusal=refusal):
+        return
+    if (reason in fault_proofs.PROVABLE and not refusal
+            and sql.received_fault_exists(
+                peer_id, reason, account_ref, fault_proofs.key_seq_of(reason, seq))):
+        # A peer proved the same fault to this node, and it was scored then. This holds
+        # with evidence or with none, and for a fault of a window as for any other.
         return
     if evidence is not None and not keep_evidence(evidence, "own"):
         # The same fault came with the evidence of another node, and it was scored then.

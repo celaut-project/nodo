@@ -120,7 +120,7 @@ proof needs no trust.
 ### 5. Weight
 
 A fault with valid evidence goes into `r` of the accused peer, with the same penalty
-as a fault that this node saw itself, once for each peer, reason, account and seq. A
+as a fault that this node saw itself, once for each fault. The key of a fault is the peer, the reason and the account. For the reasons that show one movement, the key also has the seq. For the account-level reasons (`maintenance_overcharged`, `statement_inconsistent`, `statement_contradicts_receipt`) it has no seq, so two faults of one account for such a reason count once. A
 reader checks each signed message of the evidence with the public key of the accused (the
 object of the report) only, and refuses a report whose content is not a `FaultEvidence`.
 

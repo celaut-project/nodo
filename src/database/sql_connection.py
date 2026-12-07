@@ -4474,7 +4474,8 @@ class SQLConnection(metaclass=Singleton):
         return self._transaction(work)
 
     def record_statement_fault(self, peer_id: str, account_ref: str, reason: str,
-                               seq: int, window: int = 0, any_seq: bool = False) -> bool:
+                               seq: int, window: int = 0, any_seq: bool = False,
+                               refusal: bool = False) -> bool:
         """Write a fault of ``peer_id`` in a statement. True if it was not written yet:
         that is the one time that it is scored.
 
@@ -4485,8 +4486,13 @@ class SQLConnection(metaclass=Singleton):
         With ``any_seq``, the last one is the one of the same peer, account and reason,
         at any seq, and a seq that holds a fault of the reason is not written again: a
         fault that shows at many movements is scored once in the window, and a movement
-        once (#567)."""
+        once (#567).
+
+        With ``refusal``, the fault is a refused read or a clock fault: it is not a proof
+        of an inconsistency. ``period`` is then below 0 (minus the time), and a window
+        looks only at the faults of its own kind."""
         now = int(time.time())
+        sign = -1 if refusal else 1
 
         def work(cursor):
             if any_seq:
@@ -4498,7 +4504,9 @@ class SQLConnection(metaclass=Singleton):
             if window > 0:
                 last = cursor.execute(
                     'SELECT MAX(ts) FROM statement_faults WHERE peer_id = ? AND account_ref = ? '
-                    'AND reason = ?' + ('' if any_seq else ' AND seq = ? AND period > 0'),
+                    'AND reason = ?' + (
+                        '' if any_seq else
+                        ' AND seq = ? AND period ' + ('< 0' if refusal else '> 0')),
                     (peer_id, account_ref, reason) + (() if any_seq else (int(seq),))
                 ).fetchone()[0]
                 if last is not None and now - int(last) < int(window):
@@ -4506,22 +4514,22 @@ class SQLConnection(metaclass=Singleton):
             cursor.execute('''
                 INSERT OR IGNORE INTO statement_faults (peer_id, account_ref, reason, seq, period, ts)
                 VALUES (?, ?, ?, ?, ?, ?)
-            ''', (peer_id, account_ref, reason, int(seq), now if window > 0 else 0, now))
+            ''', (peer_id, account_ref, reason, int(seq), sign * now if window > 0 else 0, now))
             return cursor.rowcount > 0
 
         return self._transaction(work)
 
     def statement_fault_exists(self, peer_id: str, account_ref: str, reason: str,
                                seq: int, any_seq: bool = False,
-                               windowed: bool = True) -> bool:
+                               movement_only: bool = False) -> bool:
         """Whether this node already scored this fault itself (``record_statement_fault``).
         With ``any_seq``, a fault of the same peer, account and reason at any seq counts.
-        With ``windowed`` False, only a fault with a movement counts (``period`` is 0):
-        a fault of a window shows no movement, and it is another fault."""
+        With ``movement_only``, a refused read and a clock fault do not count (``period``
+        below 0): they show no movement, and they are another fault."""
         return self._execute(
             'SELECT 1 FROM statement_faults WHERE peer_id = ? AND account_ref = ? '
             'AND reason = ?' + ('' if any_seq else ' AND seq = ?')
-            + ('' if windowed else ' AND period = 0'),
+            + (' AND period >= 0' if movement_only else ''),
             (peer_id, account_ref, reason) + (() if any_seq else (int(seq),))
         ).fetchone() is not None
 
@@ -5359,6 +5367,17 @@ class SQLConnection(metaclass=Singleton):
             return True
 
         return self._transaction(work)
+
+    def received_fault_exists(self, accused: str, reason: str, account_ref: str,
+                              seq: int) -> bool:
+        """Whether a peer proved this fault to this node: a tombstone or kept evidence
+        whose source is ``received``. ``seq`` is the seq of the key of the fault."""
+        key = (accused, reason, account_ref, int(seq), 'received')
+        return any(
+            self._execute(
+                f'SELECT 1 FROM {table} WHERE accused = ? AND reason = ? '
+                f'AND account_ref = ? AND seq = ? AND source = ?', key).fetchone() is not None
+            for table in ('fault_tombstones', 'fault_evidence'))
 
     def forget_received_fault(self, accused: str, reason: str, account_ref: str,
                               seq: int) -> None:

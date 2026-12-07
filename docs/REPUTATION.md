@@ -749,10 +749,24 @@ pages that a third party sends does not matter. The node keeps this key in
 `reputation.FAULT_TOMBSTONE_RETENTION_DAYS`, longer than the evidence, so a peer cannot
 send the same fault again after the evidence is gone.
 
+This is the design, and it has two consequences for the three reasons of the second kind.
+Two different faults of one account for one such reason count once when they are
+received: the second one finds the tombstone of the first. A received fault also blocks a
+later, different fault of the same account and reason on the own path of this node, and
+the own path does so with evidence or with none. It is recorded in `statement_faults` and
+it is not scored again. The same holds for a fault of the first kind at the same
+movement. The order does not matter for these faults: a fault that this node scored first and a
+fault that a peer sends count once together. This holds for a fault of a window that
+shows a movement (the overcharge, a conflict of two heads of a descendant), with
+evidence or with none. A refused read, a read with no statement and the clock fault
+show no movement. The node marks them in `statement_faults`, and each one is another fault:
+it counts on its own, in both orders.
+
 The node records a fault and scores it as one step. When the score fails (it returns
 False or raises), the node deletes the record, so a later copy of the fault is scored.
-When the peer is not known, the score gives None: this is not a failure, and the record
-stays.
+When the peer is not known (the score gives None), nothing was scored. The node then
+deletes the record too, so the fault is not blocked if the peer is added later. A
+fault report that scored nothing gives False.
 
 One function reads every integer that a movement or a page holds as text:
 `integer_text.integer_of`. The rule is rule 5.2 of `contract/descriptors/REASON.md`:

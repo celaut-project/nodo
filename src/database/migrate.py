@@ -800,7 +800,8 @@ TABLES = {
     # nothing; a different fault, at another seq, is scored. A peer that refuses to give
     # a statement shows no movement to anchor the fault to. Such a fault is scored at
     # most once in a window of 24 hours, and `period` is the time when it was scored.
-    # A fault with a movement has `period` 0.
+    # A fault with a movement has `period` 0. A refused read and a clock fault have the
+    # time as a negative `period`: they are not a proof of an inconsistency.
     "statement_faults": '''
         CREATE TABLE IF NOT EXISTS statement_faults (
             peer_id TEXT NOT NULL,

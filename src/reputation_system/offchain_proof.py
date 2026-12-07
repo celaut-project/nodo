@@ -355,8 +355,10 @@ def _fault_opinions(sql, exclude: str,
     amount 1 and a ``FaultEvidence`` as content, the newest first, at most
     ``reputation.MAX_FAULT_REPORTS`` in all.
 
-    The reason is the full descriptor of the reason (a descriptor with only its name in
-    ``tags`` when the reason has no file). The evidence holds the ``Signed`` messages that
+    The reason is the full descriptor of the reason. A fault whose reason has no file in
+    ``contract/descriptors/fault_reasons`` is not reported: a reader could not know that
+    reason. A reason with a file that this node cannot prove (for example
+    ``statement_overcharged``) is reported with no evidence. The evidence holds the ``Signed`` messages that
     this node kept for the fault, or none: a fault that this node scored with no proof,
     and a fault that it found itself while ``reputation.PUBLISH_FAULT_EVIDENCE`` is false,
     go with none. A report with the same content is written once.
@@ -410,7 +412,8 @@ def _fault_opinions(sql, exclude: str,
         if len(opinions) >= limit or full:
             break
         key = (row["peer_id"], row["reason"], row["account_ref"], _key_seq(row))
-        if row["peer_id"] == exclude or key in seen_faults:
+        if row["peer_id"] == exclude or key in seen_faults \
+                or not fault_proofs.has_reason_file(row["reason"]):
             continue
         seen_faults.add(key)
         add(row["peer_id"], _fault_content(fault_proofs.reason_descriptor(row["reason"])))
@@ -605,9 +608,10 @@ def apply_evidence(evidence: celaut_pb2.FaultEvidence, me: str, known: set,
     A caller that has no opinion leaves ``accused`` out (``FROM_EVIDENCE``): the accused
     is then the key that the evidence proves. Only a fault of a peer of this node counts,
     and never a fault of this node. Each ``Signed`` of the evidence must be signed by the
-    accused and by no other key. True if it was scored now. False if the score fails: the record is then deleted. It
-    raises when the score raises, after it deletes the record. Never scores a fault that this
-    node scored before, with or without evidence."""
+    accused and by no other key. True only if the fault was scored now. False if nothing was
+    scored: when the score fails, or returns None (the peer is gone), the record is deleted,
+    so a real fault is never lost. It raises when the score raises, after it deletes the
+    record. Never scores a fault that this node scored before, with or without evidence."""
     from src.database.sql_connection import SQLConnection
     from src.reputation_system import interface
 
@@ -624,12 +628,12 @@ def apply_evidence(evidence: celaut_pb2.FaultEvidence, me: str, known: set,
     # A fault that this node scored itself (``statement_faults``, with no evidence then)
     # is not scored again when the same fault comes with its evidence.
     # For a reason of ``fault_proofs.ACCOUNT_LEVEL`` the seq does not count: the fault is the
-    # account. A fault of a window (no movement: a refused read, the clock) is another
-    # fault, except for the overcharge, which the own path scores once in a window.
+    # account. A refused read and the clock (no movement, marked in the database) are another
+    # fault. A fault of a window that shows a movement is the same fault.
     scored_here = sql.statement_fault_exists(
         proven.accused, proven.account_ref, proven.reason, proven.seq,
         any_seq=proven.reason in fault_proofs.ACCOUNT_LEVEL,
-        windowed=proven.reason == fault_proofs.Reason.MAINTENANCE_OVERCHARGED)
+        movement_only=True)
     if not sql.record_fault_evidence(
             proven.accused, proven.reason, proven.account_ref, proven.key_seq,
             fault_proofs.digest(evidence), evidence.SerializeToString(), "received"):
@@ -639,7 +643,7 @@ def apply_evidence(evidence: celaut_pb2.FaultEvidence, me: str, known: set,
     # The record and the score go together. A score that fails leaves no record: a fault
     # that is recorded and not scored would never be scored. The score function returns
     # False when it fails (it logs the error), and None when the peer is not known (not a
-    # failure). It may also raise.
+    # failure, but nothing was scored). It may also raise.
     try:
         ok = interface.update_peer_reputation(peer_id=accused, amount=proven.penalty,
                                               reason=proven.reason)
@@ -647,7 +651,8 @@ def apply_evidence(evidence: celaut_pb2.FaultEvidence, me: str, known: set,
         sql.forget_received_fault(
             proven.accused, proven.reason, proven.account_ref, proven.key_seq)
         raise
-    if ok is False:
+    if ok is None or ok is False:
+        # Nothing was scored. The fault must be able to count when it comes again.
         sql.forget_received_fault(
             proven.accused, proven.reason, proven.account_ref, proven.key_seq)
         return False
