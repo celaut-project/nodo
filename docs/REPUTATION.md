@@ -747,7 +747,17 @@ it is the account: the peer, the reason and the account, with no seq, so the cut
 pages that a third party sends does not matter. The node keeps this key in
 `fault_tombstones` after it deletes the evidence (`fault_evidence`). The key stays for
 `reputation.FAULT_TOMBSTONE_RETENTION_DAYS`, longer than the evidence, so a peer cannot
-send the same fault again after the evidence is gone. It checks the evidence of every proof that it gets,
+send the same fault again after the evidence is gone.
+
+The node records a fault and scores it as one step. When the score fails (it returns
+False or raises), the node deletes the record, so a later copy of the fault is scored.
+When the peer is not known, the score gives None: this is not a failure, and the record
+stays.
+
+A number of a page is an integer only if it is a sign and 1 to 40 ASCII digits
+(`statement-inconsistent`, key `common`). A page with another text gives no fault.
+
+The node checks the evidence of every proof that it gets,
 also from a node that is not its peer. It scores only a fault of one of its peers, and
 never a fault of itself. A fault with evidence goes into the proof of the node that
 checked it, so the evidence travels on.

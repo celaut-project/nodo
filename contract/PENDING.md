@@ -84,6 +84,13 @@ code, not of the contract.
     after the change hangs from the genesis hash of the account again, and `oldest_seq` is
     its seq. A reader that kept a mark on an old row sees a gap, which the retention of the
     peer can excuse or not. Is this the correct reading, or must a node start a new account?
+    The descriptors of the kinds `refund` and `stop` changed in #704 (the keys `lost` and
+    `tick`). The hash of a row covers the descriptor of its kind, so a refund or a stop that
+    an older build wrote no longer gives the stored hash, and the page of that account was
+    not consistent: the node would sign a fault against itself. This was checked on a real
+    chain in a file database. `migrate.set_aside_rows_of_changed_kinds` now puts such an
+    account aside in the same way (`hash_rule` 0, the next row hangs from the genesis). It
+    does nothing to a chain that the current code wrote. The same open question applies.
   - **The descriptors of `fault_reasons/`.** Done: one file for each reason that
     `fault_proofs` can prove (`statement-inconsistent`, `killed-with-mu`,
     `statement-contradicts-receipt`, `maintenance-overcharged`,
@@ -116,6 +123,23 @@ code, not of the contract.
   - Still to do: the search of a descendant by the kind `child-bound` is in the code; the
     keys `receipt_digest` (code) and `receipt` (formal) still differ; the formals of
     `tunnel` and `maintenance` are not checked against the keys that the code writes.
+- **Limits of the fault reports that a node receives (#704).** These are decisions of the
+  alpha, and the contract does not say them:
+  - A node checks the evidence of at most `MAX_EVIDENCES_CHECKED` (64) opinions of one
+    proof (`offchain_proof.receive`). It ignores the others, so a proof with more fault
+    reports than that has reports that no receiver scores. The contract gives no limit on
+    the number of opinions that a reader must check.
+  - A node keeps the evidence of a received fault for
+    `reputation.FAULT_EVIDENCE_RETENTION_DAYS` (90) and then a tombstone of its key for
+    `reputation.FAULT_TOMBSTONE_RETENTION_DAYS` (365). The evidence has no clock in its
+    check, and any key can wrap an old page of the accused in a new proof. The tombstone is
+    what stops a second score. After the tombstone is deleted, the same old fault can be
+    scored again. This is the only protection, and it is as long as the setting. The
+    contract has no rule for how long a fault stays valid. A reader that wants one needs a
+    rule in the reason, for example the age of the newest page.
+  - What "the same fault" is for a received fault depends on the reason (see
+    `docs/REPUTATION.md`). The contract does not define it. The reason files give only the
+    seq of the fault, which depends on the cut of the pages.
 - **The order of the lists of the `Service`.** The comments of `Service.Api.slot`,
   `Api.payment_contracts`, `Dependency.hash`, `Group.workloads`, `Clause.any_of`,
   `Filesystem.branch` and the two lists of clauses now say that the order has no meaning

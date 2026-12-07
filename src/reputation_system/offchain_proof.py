@@ -589,21 +589,33 @@ def serve(max_bytes: Optional[int] = None) -> Iterable[celaut_pb2.Signed]:
         yield signed
 
 
+# The value of ``accused`` when the caller names no accused: the evidence alone decides.
+# It is a value of its own, so that None or "" (for example an opinion with no object) can
+# never skip the check that the accused is the object of the opinion.
+FROM_EVIDENCE = object()
+
+
 def apply_evidence(evidence: celaut_pb2.FaultEvidence, me: str, known: set,
-                   accused: Optional[str] = None) -> bool:
+                   accused=FROM_EVIDENCE) -> bool:
     """Score the fault that ``evidence`` proves against ``accused``, as a fault that this
-    node saw itself (#652), once for each fault. ``accused`` is the object of the
-    opinion. When it is None, the accused is the key that the evidence proves. Only a fault of a peer of this node counts, and never a fault of this node.
-    Each ``Signed`` of the evidence must be signed by ``accused`` and by no other key.
-    True if it was scored now. Never scores a fault that this node scored before, with or
-    without evidence."""
+    node saw itself (#652), once for each fault.
+
+    ``accused`` is the object of the opinion, as lowercase hex. It must be the key that
+    the evidence proves. A value that is None, empty or another key scores nothing.
+    A caller that has no opinion leaves ``accused`` out (``FROM_EVIDENCE``): the accused
+    is then the key that the evidence proves. Only a fault of a peer of this node counts,
+    and never a fault of this node. Each ``Signed`` of the evidence must be signed by the
+    accused and by no other key. True if it was scored now. False if the score fails: the record is then deleted. It
+    raises when the score raises, after it deletes the record. Never scores a fault that this
+    node scored before, with or without evidence."""
     from src.database.sql_connection import SQLConnection
     from src.reputation_system import interface
 
     proven = fault_proofs.check(evidence)
     if proven is None:
         return False
-    if accused is not None and (accused or "").lower() != proven.accused:
+    if accused is not FROM_EVIDENCE and (
+            not isinstance(accused, str) or not accused or accused.lower() != proven.accused):
         return False
     accused = proven.accused
     if not accused or accused == me or accused not in known:
@@ -624,10 +636,23 @@ def apply_evidence(evidence: celaut_pb2.FaultEvidence, me: str, known: set,
         return False
     if scored_here:
         return False
+    # The record and the score go together. A score that fails leaves no record: a fault
+    # that is recorded and not scored would never be scored. The score function returns
+    # False when it fails (it logs the error), and None when the peer is not known (not a
+    # failure). It may also raise.
+    try:
+        ok = interface.update_peer_reputation(peer_id=accused, amount=proven.penalty,
+                                              reason=proven.reason)
+    except BaseException:
+        sql.forget_received_fault(
+            proven.accused, proven.reason, proven.account_ref, proven.key_seq)
+        raise
+    if ok is False:
+        sql.forget_received_fault(
+            proven.accused, proven.reason, proven.account_ref, proven.key_seq)
+        return False
     log.LOGGER(f"[REPUTATION] A received proof shows that {accused} did {proven.reason} "
                f"at movement {proven.seq}: {proven.problem}")
-    interface.update_peer_reputation(peer_id=accused, amount=proven.penalty,
-                                     reason=proven.reason)
     return True
 
 
@@ -635,14 +660,19 @@ def apply_fault_report(opinion: celaut_pb2.ReputationOpinion, me: str, known: se
     """Read an opinion of the type ``celaut-node-fault`` and score its fault
     (:func:`apply_evidence`). The content must be a serialized ``FaultEvidence``: a content
     that does not parse is refused. A report with no evidence has only the word of its
-    publisher, and scores nothing. Never raises. True if it scored the fault."""
+    publisher, and scores nothing. Never raises: a score that fails gives False and leaves
+    no record. True if it scored the fault."""
     try:
         evidence = celaut_pb2.FaultEvidence.FromString(bytes(opinion.content))
     except Exception:
         return False
     if not evidence.evidence or not opinion.object:
         return False
-    return apply_evidence(evidence, me, known, accused=bytes(opinion.object).hex())
+    try:
+        return apply_evidence(evidence, me, known, accused=bytes(opinion.object).hex())
+    except Exception as e:
+        log.LOGGER(f"Cannot score a fault report: {e}")
+        return False
 
 
 def receive(raw: bytes, known: Optional[set] = None) -> Optional[str]:

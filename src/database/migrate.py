@@ -1225,6 +1225,7 @@ def create_tables(cursor):
     name_the_network_in_ledger_tags(cursor)
     backfill_uri_slot_index(cursor)
     backfill_fault_tombstones(cursor)
+    set_aside_rows_of_changed_kinds(cursor)
 
 
 def backfill_uri_slot_index(cursor) -> None:
@@ -1509,6 +1510,37 @@ def backfill_fault_tombstones(cursor) -> None:
                 (accused, reason, account_ref, key_seq, source, ts))
     except Exception as e:
         print(f"Could not fill the tombstones of the faults: {e}")
+
+
+def set_aside_rows_of_changed_kinds(cursor) -> None:
+    """Put aside the chain of an account that holds a row with an old kind text (#704).
+
+    The hash of a row covers the descriptor of its kind. The descriptors of ``refund`` and
+    ``stop`` changed, so a row of these kinds that an older build wrote has a stored hash
+    that the statement cannot rebuild. The next row would not hang from the rebuilt hash,
+    and the node would sign a page that is not consistent. The rule is the one of the
+    first change of the hash: the rows go to ``hash_rule`` 0, they stay for the operator,
+    and the first new row hangs from the genesis of the account.
+
+    A row is old when its stored hash is not the hash that the code gives now. A row that
+    the code wrote has the same hash, so the step does nothing the second time. A failure
+    here never stops the node.
+    """
+    try:
+        from src.database import ledger
+        cursor.execute(
+            "SELECT account_id, seq, ts, amount_mu, balance_after_mu, kind, instance_ref, "
+            "detail, prev_hash, hash FROM balance_movements "
+            "WHERE hash_rule = 1 AND kind IN ('refund', 'stop')")
+        old = {row[0] for row in cursor.fetchall()
+               if ledger.movement_hash(row[8], row[1], row[2], row[3], row[4], row[5],
+                                       row[6], row[7]) != row[9]}
+        for account_id in old:
+            cursor.execute(
+                "UPDATE balance_movements SET hash_rule = 0 WHERE account_id = ?",
+                (account_id,))
+    except Exception as e:
+        print(f"Could not put aside the old rows of the balance movements: {e}")
 
 
 def migrate():

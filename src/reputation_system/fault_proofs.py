@@ -28,6 +28,7 @@ What each reason needs:
   mark, so no time before it counts.
 """
 from __future__ import annotations
+import re
 from dataclasses import dataclass
 from typing import Dict, Iterable, List, Optional, Sequence
 
@@ -141,19 +142,22 @@ def killed_with_mu(rows: Sequence) -> List[tuple]:
     return found
 
 
+# The text of an integer in base 10 that a reader of a page accepts (the key common of
+# ``fault_reasons/statement-inconsistent``): an optional sign, then 1 to 40 ASCII digits.
+# ``re.ASCII`` and ``fullmatch`` keep out a space, an underscore, a digit of another script
+# and a line end. The limit keeps ``int`` away from a text that is too long to read.
+_INTEGER_TEXT = re.compile(r"[+-]?[0-9]{1,40}", re.ASCII)
+
+
 def _numbers_unreadable(statement: celaut_pb2.BalanceStatement) -> bool:
     """True when an amount, a ``balance_after`` or the balance of the page is not an
-    integer in base 10. The contract reads no fault from such a page, in any order of the
-    movements, so this test comes before the rules of the chain."""
+    integer in base 10, as the formal defines it. The contract reads no fault from such a
+    page, in any order of the movements, so this test comes before the rules of the
+    chain."""
     texts = [m.amount.n for m in statement.movements]
     texts += [m.balance_after.n for m in statement.movements]
     texts.append(statement.balance.n)
-    for text in texts:
-        try:
-            int(text)
-        except (TypeError, ValueError):
-            return True
-    return False
+    return not all(isinstance(text, str) and _INTEGER_TEXT.fullmatch(text) for text in texts)
 
 
 def _chain_problem(statement: celaut_pb2.BalanceStatement) -> Optional[tuple]:

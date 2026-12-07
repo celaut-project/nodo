@@ -5360,6 +5360,24 @@ class SQLConnection(metaclass=Singleton):
 
         return self._transaction(work)
 
+    def forget_received_fault(self, accused: str, reason: str, account_ref: str,
+                              seq: int) -> None:
+        """Delete the record of a received fault: its evidence and its tombstone.
+
+        For the code that recorded the fault (``record_fault_evidence``) and could not
+        score it. It deletes only a record whose source is ``received``, so it never
+        removes the record of a fault that this node found itself.
+        """
+        key = (accused, reason, account_ref, int(seq))
+
+        def work(cursor):
+            for table in ('fault_evidence', 'fault_tombstones'):
+                cursor.execute(
+                    f'DELETE FROM {table} WHERE accused = ? AND reason = ? '
+                    f'AND account_ref = ? AND seq = ? AND source = ?', (*key, 'received'))
+
+        self._transaction(work)
+
     def prune_fault_tombstones(self, max_age_days: int) -> int:
         """Delete the tombstones older than ``max_age_days``. Returns how many."""
         cutoff = int(time.time()) - int(max_age_days) * 86400
