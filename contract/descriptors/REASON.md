@@ -343,8 +343,10 @@ safe on an old node, and do not make a service need a setting without a reason.
 integer in the unit of the formal. For a `Rate`, it is an `Amount` in MU for one unit
 of the formal.
 
-**Rule 5.2. Text values.** Use UTF-8. Write an integer in base 10, with no sign and no
-leading zero. Write a list as in rule 3.2. Write a group of keys as `key=value` lines,
+**Rule 5.2. Text values.** Use UTF-8. Write an integer in base 10 with the ASCII digits
+`0` to `9` only, with no sign and no leading zero. A reader refuses an integer that has a
+different character: a digit of a different script (`١٢`), a superscript (`²`), a space
+or `_`. Write a list as in rule 3.2. Write a group of keys as `key=value` lines,
 sorted by key, as the setting `share` does. A binary value is valid only when the formal
 says so, and gives its form.
 
