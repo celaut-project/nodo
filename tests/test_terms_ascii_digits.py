@@ -87,6 +87,20 @@ class PriceBoundDigits(unittest.TestCase):
         self.assertEqual(terms.read_price_bound(
             _price_bound("1", period=SUPERSCRIPT_2).promises), (0.0, 0))
 
+    def test_volatility_over_the_largest_float_is_the_strictest_bound(self):
+        # terms.py:read_price_bound: num / den raised OverflowError for a num of 309 or
+        # more digits; on dev int() refused a num of more than 4300 digits.
+        for digits in (309, 400, 5000):
+            with self.subTest(digits=digits):
+                self.assertEqual(terms.read_price_bound(
+                    _price_bound("9" * digits, den="1").promises), (0.0, 0))
+
+    def test_large_integers_with_a_finite_volatility_are_read(self):
+        self.assertEqual(terms.read_price_bound(
+            _price_bound("1" + "0" * 308, den="1").promises), (1e308, 3600))
+        self.assertEqual(terms.read_price_bound(
+            _price_bound("1" + "0" * 400, den="1" + "0" * 399).promises), (10.0, 3600))
+
 
 class ScheduleDigits(unittest.TestCase):
 

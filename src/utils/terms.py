@@ -112,8 +112,9 @@ def price_bound(volatility: float, period_seconds: int) -> celaut.Policy:
 
 def read_price_bound(promises: Iterable[celaut.Policy]) -> Optional[Tuple[float, int]]:
     """``(volatility, period_seconds)`` of the promise ``price-bound``, or None with no
-    promise. A value that is not valid is a bound of 0 (a fixed price) in one period:
-    the caller holds the node to the strictest reading."""
+    promise. A value that is not valid, or a ``num / den`` over the largest float, is a
+    bound of 0 (a fixed price) in one period: the caller holds the node to the strictest
+    reading."""
     policy = find(promises, PRICE_BOUND)
     if policy is None:
         return None
@@ -121,7 +122,12 @@ def read_price_bound(promises: Iterable[celaut.Policy]) -> Optional[Tuple[float,
     num, den, period = (_integer(pairs.get(key, "")) for key in ("num", "den", "period"))
     if num is None or den is None or period is None or den < 1:
         return 0.0, 0
-    return num / den, period
+    try:
+        volatility = num / den
+    except OverflowError:
+        # A quotient over the largest float (num of 309 or more digits) is not valid.
+        return 0.0, 0
+    return volatility, period
 
 
 # --- launch-load ----------------------------------------------------------------
