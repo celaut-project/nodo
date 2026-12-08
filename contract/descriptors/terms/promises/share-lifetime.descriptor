@@ -11,12 +11,16 @@ members keep their access.
 A share with role=shared ends when its exporter stops for ever. A share with role=network
 ends when its last member stops for ever. A guest keeps running when its share ends.
 
+A guest that is hibernated when its share ends stays hibernated. The node refuses each
+wake of the guest, with the reason that its share ended, and does not make the share
+again. The client of the guest can stop it.
+
 With no promise, the caller assumes that the node can end a share when an instance
 hibernates. The node is bound.
 
 === formal
 class=promise
-ended=a guest keeps running when its share ends, and the node does not stop or hibernate it for this reason; a guest that is hibernated when its share ends stays hibernated, and its wake is refused with the reason that the share ended
+ended=a guest keeps running when its share ends, and the node does not stop or hibernate it for this reason; a guest that is hibernated when its share ends stays hibernated; the node refuses each wake of it with the reason that its share ended, and does not make the share again
 ends.network=a share with role=network ends when its last member stops for ever
 ends.shared=a share with role=shared ends when its exporter stops for ever
 exporter=the instance whose entry has role=shared

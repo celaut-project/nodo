@@ -928,11 +928,18 @@ def _charge_hibernated(hibernated: List[dict], scarcity, debug_mode: bool = Fals
     charged = 0
     for row in hibernated:
         token = row["id"]
+        # It keeps the shares that it exports and its part of the network shares that
+        # it is a member of (#690): its disk is the image and those, measured now.
+        disk_space = row['disk_space'] or 0
+        held = resolved_disk_bytes(token)
+        if held is not None and held != int(disk_space):
+            sc.update_sys_req(id=token, mem_limit=None, disk_space=held)
+            disk_space = held
         charged_at = time.monotonic()
         seconds = _seconds_to_charge(token, charged_at)
         charge_mu = compute_maintenance_cost(
             system_resources=registry_pb2.Sysresources(
-                mem_limit=0, disk_space=row['disk_space'] or 0, cpu_period=0, cpu_quota=0,
+                mem_limit=0, disk_space=disk_space, cpu_period=0, cpu_quota=0,
             ),
             seconds=seconds,
             scarcity=scarcity,
@@ -1891,7 +1898,7 @@ def _log_broken_commitment(vmachine_id: str, closes_at: int, now: float):
 def _hibernate_for_window(vmachine_id: str):
     """Put one running instance down with its disk kept (`ON_CLOSE: hibernate`, #344).
 
-    One that cannot be hibernated (no revivable disk, or a shared filesystem) is stopped
+    One that cannot be hibernated (no revivable disk) is stopped
     as `stop` would stop it, and the log says why: a closed node does not keep running
     what its policy told it to put down.
     """

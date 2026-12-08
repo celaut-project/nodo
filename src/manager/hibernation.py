@@ -58,9 +58,9 @@ def check_can_hibernate(token: str) -> None:
     """Raise `HibernationRefused` unless ``token`` can be stopped now and started again.
 
     Asked before the caller is answered, so a refusal reaches it instead of a reply that
-    promised a hibernation. It needs the disk and launch spec a revive reproduces, and it
-    refuses an instance with a shared filesystem: its share lives with the VM that
-    exports it, and the guests that mount it would lose it.
+    promised a hibernation. It needs the disk and launch spec a revive reproduces. An
+    instance with a shared filesystem can hibernate (issue #690): its share stays while it
+    sleeps, and the owner of the instance pays for it.
     """
     if sc.is_local_instance_hibernated(id=token):
         return
@@ -68,19 +68,6 @@ def check_can_hibernate(token: str) -> None:
         raise HibernationRefused(
             "This instance cannot be started again from its own disk, so it cannot be hibernated."
         )
-    if _uses_shares(token):
-        raise HibernationRefused(
-            "This instance exports or mounts a shared filesystem, and hibernating it would "
-            "take that share away from the guests that use it."
-        )
-
-
-def _uses_shares(token: str) -> bool:
-    from src.virtualizers.microvm.runtime_state import load_runtime_state
-    from src.virtualizers.microvm.shares import network_share_ids
-
-    state = load_runtime_state(token) or {}
-    return bool(state.get("exported_shares") or network_share_ids(state.get("virtiofs") or []))
 
 
 def hibernate_instance(token: str, reason: str = dead_instances.HIBERNATED) -> bool:
@@ -106,8 +93,28 @@ def hibernate_instance(token: str, reason: str = dead_instances.HIBERNATED) -> b
         return True
 
 
+def check_shares_for_wake(token: str) -> None:
+    """Raise `HibernationRefused` if ``token`` is a guest whose share ended while it was
+    hibernated (issue #690, promise ``share-lifetime``): the node does not make the share
+    again, so the instance cannot wake. It stays hibernated, and its client can stop it."""
+    from src.virtualizers.microvm.shares import ended_shares
+
+    try:
+        ended = ended_shares(token)
+    except Exception as e:
+        log.LOGGER(f"Could not read the shares of {token}: {e}")
+        return
+    if ended:
+        raise HibernationRefused(
+            "The share that this instance mounts ended with its exporter, so it cannot wake. "
+            "It stays hibernated."
+        )
+
+
 def wake_instance(token: str, sysreq: registry_pb2.Sysresources) -> bool:
     """Start a hibernated instance again on its own disk, with the resources of ``sysreq``.
+
+    Raises `HibernationRefused`, before any change, for a guest whose share ended.
 
     The same admission as any growth (the service pool and the host limits, in
     `modify_sysreq`) and as a revive. If any of it fails the row is zeroed again and the
@@ -116,6 +123,7 @@ def wake_instance(token: str, sysreq: registry_pb2.Sysresources) -> bool:
     with instance_lock(token):
         if not sc.is_local_instance_hibernated(id=token):
             return False
+        check_shares_for_wake(token)
         wanted = registry_pb2.Sysresources()
         for field in ("mem_limit", "cpu_period", "cpu_quota"):
             if sysreq.HasField(field):
@@ -142,8 +150,12 @@ def wake_saved_instance(token: str) -> bool:
     if saved is None:
         log.LOGGER(f"Instance {token} has no saved resources to wake it; it stays hibernated.")
         return False
-    return wake_instance(token, registry_pb2.Sysresources(**{
-        field: int(value) for field, value in saved.items() if value is not None}))
+    try:
+        return wake_instance(token, registry_pb2.Sysresources(**{
+            field: int(value) for field, value in saved.items() if value is not None}))
+    except HibernationRefused as e:
+        log.LOGGER(f"Instance {token} stays hibernated: {e}")
+        return False
 
 
 def wake_window_instances() -> int:

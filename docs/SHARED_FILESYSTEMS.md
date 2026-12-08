@@ -500,3 +500,26 @@ declared it may pay for, but it can pass it for the length of a tick.
 
 The service specification never mentions VirtioFS; swapping the backend requires
 no protocol change.
+
+### Hibernation and revive of an instance with shares
+
+Every instance can be hibernated and revived, with or without shares (issue #690).
+
+- **The share stays while its instance sleeps.** Hibernation (and a suspension for lack
+  of balance) stops only the virtiofsd daemon of that VM. The reservation stays in the
+  share, the share is never marked as spent, and the directory is never removed, also
+  for the exporter and for the last member of a network share. The guests keep running
+  and keep their access: each VM has its own daemon.
+- **The launch spec keeps the shares.** At revive the node brings them up again from
+  `launch_spec.json`. It does not seed a directory, and it does not ask the
+  authorization again: the exporter may be gone, and a guest does not need it to wake.
+  A spec written before this change has `revivable=false` and stays that way.
+- **Who pays.** An exporter pays all the bytes of its shares while it sleeps, also for
+  what the guests write in that time. A hibernated member of a network share keeps its
+  reservation, so it still counts in the `bytes // users` division and pays its part.
+  The maintenance tick measures them again from the launch spec.
+- **A real stop ends it.** Stopping a hibernated exporter ends the share as a stop of a
+  running one does; stopping the last hibernated member of a network share removes it.
+  A guest that is hibernated when its share ends stays hibernated: the node refuses
+  each wake of it, with the reason that the share ended, and does not make the share
+  again (promise `share-lifetime`). Its client can stop it.

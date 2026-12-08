@@ -30,10 +30,13 @@ class LaunchSpec:
     assigment_ports: Dict[int, int] = field(default_factory=dict)
     by_local: bool = True
     network_resolution: List[celaut.ConfigurationFile.NetworkResolution] = field(default_factory=list)
-    # False for an instance whose launch has state outside its own directory that a
-    # revive does not rebuild (a shared filesystem: its daemons and its mounts belong
-    # to the launch). Such an instance dies as it always did.
+    # False only in a spec written before the shares were kept here (issue #690): such an
+    # instance has a share that a revive cannot rebuild, and it stays not revivable.
     revivable: bool = True
+    # The shares of the launch, one dict per mount (the fields of ``virtiofs.SharedMount``).
+    # A revive brings them up again from these and does not ask for the authorization
+    # again: the exporter can be gone, and a guest does not need it to wake.
+    shares: List[dict] = field(default_factory=list)
 
 
 def spec_path(runtime_dir: Path) -> Path:
@@ -54,6 +57,7 @@ def write(runtime_dir: Path, spec: LaunchSpec) -> None:
             "by_local": bool(spec.by_local),
             "network_resolution": base64.b64encode(envelope.SerializeToString()).decode("ascii"),
             "revivable": bool(spec.revivable),
+            "shares": list(spec.shares),
         }
         path = spec_path(runtime_dir)
         descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
@@ -77,6 +81,7 @@ def read(runtime_dir: Path) -> Optional[LaunchSpec]:
             by_local=bool(payload.get("by_local", True)),
             network_resolution=list(envelope.network_resolution),
             revivable=bool(payload.get("revivable", False)),
+            shares=[dict(m) for m in (payload.get("shares") or [])],
         )
     except (OSError, ValueError, TypeError, KeyError):
         return None
@@ -88,16 +93,25 @@ def record_launch(runtime_dir: Path, assigment_ports: Optional[Dict[int, int]], 
                   network_resolution, shares) -> None:
     """Write the spec of a launch that has just decided all of it.
 
-    A launch with shares is not revivable: their daemons and mounts belong to it, and a
-    revive does not rebuild them. Shared by both backends so they agree on what that
-    means.
+    A launch with shares keeps them in the spec: a revive brings them up again from
+    there (issue #690). Shared by both backends so they agree on what that means.
     """
     write(runtime_dir, LaunchSpec(
         assigment_ports=dict(assigment_ports or {}),
         by_local=by_local,
         network_resolution=list(network_resolution),
-        revivable=not shares.mounts_state and not shares.exported_share_ids,
+        revivable=True,
+        shares=[m._asdict() for m in shares.mounts],
     ))
+
+
+def spec_shares(runtime_dir: Path) -> List[dict]:
+    """The shares that the launch of the instance in ``runtime_dir`` recorded (``[]`` if none).
+
+    What a hibernated instance still holds: its runtime state is gone, the spec is not.
+    """
+    spec = read(runtime_dir)
+    return list(spec.shares) if spec else []
 
 
 def load_for_revive(runtime_dir: Path, rootfs_path: Path, rootfs_read_only: bool,

@@ -353,6 +353,99 @@ class VirtiofsTeardownTest(unittest.TestCase):
             self.assertEqual(list(state["daemons"]), ["vm-parent"])
             self.assertNotIn("released", state)
 
+    def test_a_hibernated_exporter_keeps_the_share_and_the_guests_keep_their_daemons(self):
+        # Issue #690: hibernation stops only the daemon of that VM.
+        with tempfile.TemporaryDirectory() as base:
+            sid = "d" * 64
+            self._materialize(base, sid, ("vm-parent", True), ("vm-child", False))
+            (vf.shared_dir(base, sid) / "data").write_text("kept")
+            killed = []
+            vf.hibernate_virtiofs_for_vm(
+                "vm-parent", [{"share_id_hex": sid}], base_dir=base, kill_fn=killed.append,
+            )
+            self.assertEqual(killed, [101])
+            state = vf.load_share_state(base, sid)
+            self.assertEqual(list(state["daemons"]), ["vm-child"])
+            self.assertEqual(state["owner"], "vm-parent")
+            self.assertIn("vm-parent", state["users"])
+            self.assertEqual((vf.shared_dir(base, sid) / "data").read_text(), "kept")
+
+    def test_the_last_member_hibernating_does_not_remove_the_share(self):
+        with tempfile.TemporaryDirectory() as base:
+            sid = "e" * 64
+            self._materialize(base, sid, ("vm-child", False))
+            vf.hibernate_virtiofs_for_vm(
+                "vm-child", [{"share_id_hex": sid}], base_dir=base, kill_fn=lambda pid: None,
+            )
+            self.assertTrue(vf.shared_dir(base, sid).exists())
+            self.assertEqual(vf.share_users(base, sid), 1)
+            # A real stop of the hibernated member then ends it.
+            vf.teardown_virtiofs_for_vm(
+                "vm-child", [{"share_id_hex": sid}], base_dir=base, kill_fn=lambda pid: None,
+            )
+            self.assertFalse(vf.share_state_dir(base, sid).exists())
+
+    def test_a_failed_revive_keeps_the_shares_of_a_hibernated_exporter(self):
+        with tempfile.TemporaryDirectory() as base, tempfile.TemporaryDirectory() as sock:
+            mounts = [vf.mount_for(_ref(share_id=c * 64), base, exported=True) for c in "ab"]
+            calls = []
+
+            def spawn(cmd, log_path):
+                calls.append(cmd)
+                if len(calls) == 2:
+                    raise OSError("no virtiofsd")
+                return 4242
+
+            for m in mounts:
+                vf.shared_dir(base, m.share_id_hex).mkdir(parents=True)
+                vf.reserve_share(base, m, "vm-1")
+            (vf.shared_dir(base, mounts[0].share_id_hex) / "data").write_text("kept")
+            with self.assertRaises(OSError):
+                vf.attach_virtiofs_backends(
+                    mounts, "vm-1", base_dir=base, socket_dir=sock, virtiofsd_binary="x",
+                    spawn_fn=spawn, pid_alive_fn=lambda pid: False, keep=True,
+                    kill_fn=lambda pid: None,
+                )
+            for m in mounts:
+                self.assertEqual(vf.share_users(base, m.share_id_hex), 1)
+            self.assertEqual(
+                (vf.shared_dir(base, mounts[0].share_id_hex) / "data").read_text(), "kept")
+
+    def test_a_guest_cannot_wake_on_a_share_that_ended_with_its_exporter(self):
+        # Issue #690: the revive is refused, and no empty share is created.
+        with tempfile.TemporaryDirectory() as base, tempfile.TemporaryDirectory() as sock:
+            sid = "f" * 64
+            self._materialize(base, sid, ("vm-parent", True), ("vm-child", False))
+            vf.hibernate_virtiofs_for_vm(
+                "vm-child", [{"share_id_hex": sid}], base_dir=base, kill_fn=lambda pid: None)
+            vf.teardown_virtiofs_for_vm(
+                "vm-parent", [{"share_id_hex": sid}], base_dir=base, kill_fn=lambda pid: None)
+            guest = vf.mount_for(_ref(share_id=sid), base, exported=False)
+            with self.assertRaises(vf.ShareGone):
+                vf.attach_virtiofs_backends(
+                    [guest], "vm-child", base_dir=base, socket_dir=sock, virtiofsd_binary="x",
+                    spawn_fn=lambda cmd, log_path: 4242, pid_alive_fn=lambda pid: False,
+                    kill_fn=lambda pid: None, keep=True,
+                )
+            self.assertFalse(vf.share_state_dir(base, sid).exists())
+
+    def test_a_guest_wakes_while_its_exporter_is_hibernated(self):
+        with tempfile.TemporaryDirectory() as base, tempfile.TemporaryDirectory() as sock:
+            sid = "9" * 64
+            self._materialize(base, sid, ("vm-parent", True), ("vm-child", False))
+            (vf.shared_dir(base, sid) / "data").write_text("kept")
+            for vm in ("vm-child", "vm-parent"):
+                vf.hibernate_virtiofs_for_vm(
+                    vm, [{"share_id_hex": sid}], base_dir=base, kill_fn=lambda pid: None)
+            guest = vf.mount_for(_ref(share_id=sid), base, exported=False)
+            _args, state = vf.attach_virtiofs_backends(
+                [guest], "vm-child", base_dir=base, socket_dir=sock, virtiofsd_binary="x",
+                spawn_fn=lambda cmd, log_path: 4242, pid_alive_fn=lambda pid: False, keep=True,
+            )
+            self.assertEqual(len(state), 1)
+            self.assertEqual((vf.shared_dir(base, sid) / "data").read_text(), "kept")
+            self.assertEqual(vf.load_share_state(base, sid)["owner"], "vm-parent")
+
     def test_the_exporter_leaving_takes_every_daemon_and_the_data(self):
         with tempfile.TemporaryDirectory() as base:
             sid = "c" * 64

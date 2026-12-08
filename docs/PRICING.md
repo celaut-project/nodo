@@ -690,8 +690,11 @@ never woken by the node. If one that the window hibernated cannot pay its disk, 
 the VM and does not freeze it: memory and processes are lost, so work that cannot restart
 from its disk is lost.
 
-The node refuses to hibernate an instance that exports or mounts a shared filesystem, or
-that cannot be started again from its own disk, and refunds the call. Wake on incoming
+The node refuses to hibernate an instance that cannot be started again from its own disk, and
+refunds the call. An instance that exports or mounts a shared filesystem can hibernate: the share
+stays while it sleeps. A hibernated exporter pays for the disk of the shares that it exports, and a
+hibernated member of a network share keeps its reservation and pays its part (`bytes // users`) as
+a running member does. Wake on incoming
 connection and saving the RAM are not part of it.
 
 ### An instance that runs on a peer

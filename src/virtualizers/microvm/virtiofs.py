@@ -64,6 +64,10 @@ _STATE_LOCKS: Dict[str, threading.Lock] = {}
 _LOCK_GUARD = threading.Lock()
 
 
+class ShareGone(Exception):
+    """A guest is revived, and the share it mounts ended with its exporter."""
+
+
 class SharedMount(NamedTuple):
     """One shared-filesystem mount a VM participates in."""
     share_id_hex: str    # identity of the share (see shared_filesystems.share_id)
@@ -364,6 +368,7 @@ def ensure_share_backend(
     pid_alive_fn: Callable[[int], bool] = _default_pid_alive,
     seed_fn: Optional[Callable[[SharedMount, Path], None]] = None,
     logger_fn: Callable[[str], None] = lambda _m: None,
+    keep: bool = False,
 ) -> Dict[str, object]:
     """Reserve ``mount``'s share for this VM, start the daemon that serves it, and
     return the state needed to attach the guest and, later, release it.
@@ -397,7 +402,20 @@ def ensure_share_backend(
         return first
 
     ensure_private_dir(socket_dir)
-    if mount.network:
+    if keep and not mount.exported and not mount.network:
+        # A guest that wakes (issue #690). Its share must still have its exporter,
+        # running or hibernated: if the exporter was stopped, the share ended with
+        # it, and recreating it would give the guest an empty directory that no one
+        # pays for. Checked and reserved under the share's lock, so the exporter
+        # cannot end it in between.
+        with _lock_for(path):
+            if not (load_share_state(base_dir, sid) or {}).get("owner"):
+                raise ShareGone(
+                    f"share {sid} ended with its exporter; vm={vmachine_id} cannot mount it again"
+                )
+            materialize()
+            state = _reserve_locked(path, base_dir, mount, vmachine_id)
+    elif mount.network:
         with _lock_for(path):
             if materialize() and not mount.external and seed_fn:
                 logger_fn(
@@ -451,8 +469,10 @@ def ensure_share_backend(
         pid = spawn_fn(command, log_path)
     except Exception:
         # Reserved above but never served: give the reservation back, since the
-        # caller gets no state for this share to release later.
-        release_share(base_dir, sid, vmachine_id)
+        # caller gets no state for this share to release later. A revive (``keep``)
+        # does not: the instance is hibernated still and holds the share.
+        if not keep:
+            release_share(base_dir, sid, vmachine_id)
         raise
 
     with _lock_for(path):
@@ -477,8 +497,12 @@ def attach_virtiofs_backends(
     seed_fn: Optional[Callable[[SharedMount, Path], None]] = None,
     logger_fn: Callable[[str], None] = lambda _m: None,
     kill_fn: Callable[[int], None] = lambda pid: os.kill(pid, signal.SIGTERM),
+    keep: bool = False,
 ):
     """Ensure every shared filesystem in ``mounts`` has a running backend.
+
+    ``keep`` is for a revive: if a share fails, the ones already up only stop their
+    daemons, and no share or reservation is removed (issue #690).
 
     Returns ``(fs_device_args, mounts_state)``:
       * ``fs_device_args``: flat argv to splice into the cloud-hypervisor command
@@ -511,16 +535,76 @@ def attach_virtiofs_backends(
                 pid_alive_fn=pid_alive_fn,
                 seed_fn=seed_fn,
                 logger_fn=logger_fn,
+                keep=keep,
             )
             fs_device_values.append(build_fs_device_arg(mount.tag, backend["socket"]))
             mounts_state.append(backend)
     except Exception:
-        teardown_virtiofs_for_vm(
+        (hibernate_virtiofs_for_vm if keep else teardown_virtiofs_for_vm)(
             vmachine_id, mounts_state, base_dir=base_dir, kill_fn=kill_fn, logger_fn=logger_fn,
         )
         raise
     fs_device_args = ["--fs", *fs_device_values] if fs_device_values else []
     return fs_device_args, mounts_state
+
+
+def _stop_daemon(sid: str, daemon: Optional[dict], whose: str,
+                 kill_fn: Callable[[int], None], logger_fn: Callable[[str], None]) -> None:
+    """Stop one virtiofsd and remove its socket files."""
+    pid = int((daemon or {}).get("pid") or 0)
+    socket_path = (daemon or {}).get("socket")
+    if pid > 0:
+        try:
+            kill_fn(pid)
+            logger_fn(f"[virtiofs] share={sid} {whose} daemon pid={pid} stopped.")
+        except ProcessLookupError:
+            logger_fn(f"[virtiofs] share={sid} {whose} daemon pid={pid} already gone.")
+        except Exception as e:  # noqa: BLE001 - best-effort cleanup
+            logger_fn(f"[virtiofs] share={sid} error stopping {whose} daemon pid={pid}: {e}")
+    if socket_path:
+        # virtiofsd keeps a `<socket>.pid` lock file beside its socket and leaves
+        # it behind; with a daemon per guest, one would pile up per launch.
+        for leftover in (Path(socket_path), Path(f"{socket_path}.pid")):
+            try:
+                leftover.unlink(missing_ok=True)
+            except OSError as e:
+                logger_fn(f"[virtiofs] share={sid} error removing {leftover}: {e}")
+
+
+def hibernate_virtiofs_for_vm(
+    vmachine_id: str,
+    mounts_state: List[dict],
+    *,
+    base_dir: str,
+    kill_fn: Callable[[int], None] = lambda pid: os.kill(pid, signal.SIGTERM),
+    logger_fn: Callable[[str], None] = lambda _m: None,
+) -> None:
+    """Release what a hibernated VM runs, and keep what it holds (issue #690).
+
+    Only the daemon that served this VM stops. Its reservation stays in the share's
+    users, the share is never marked as spent and its directory is never removed, also
+    for the exporter and for the last member of a network share: the guests keep their
+    access, and a hibernated member still counts in the part of the share that each
+    member pays. The share goes when the instance is really stopped
+    (:func:`teardown_virtiofs_for_vm`).
+    """
+    for mount in mounts_state or []:
+        sid = mount.get("share_id_hex")
+        if not sid:
+            continue
+        path = share_state_path(base_dir, sid)
+        with _lock_for(path):
+            state = load_share_state(base_dir, sid)
+            own = None
+            if state is not None:
+                daemons = dict(state.get("daemons") or {})
+                own = daemons.pop(vmachine_id, None)
+                state["daemons"] = daemons
+                _save_share_state(path, state)
+        if own is None:
+            own = {"pid": mount.get("pid"), "socket": mount.get("socket")}
+        _stop_daemon(sid, own, f"vm={vmachine_id}", kill_fn, logger_fn)
+        logger_fn(f"[virtiofs] share={sid} kept for the hibernated vm={vmachine_id}.")
 
 
 def teardown_virtiofs_for_vm(
@@ -542,24 +626,7 @@ def teardown_virtiofs_for_vm(
     released but never deleted.
     """
     def stop(sid: str, daemon: Optional[dict], whose: str) -> None:
-        pid = int((daemon or {}).get("pid") or 0)
-        socket_path = (daemon or {}).get("socket")
-        if pid > 0:
-            try:
-                kill_fn(pid)
-                logger_fn(f"[virtiofs] share={sid} {whose} daemon pid={pid} stopped.")
-            except ProcessLookupError:
-                logger_fn(f"[virtiofs] share={sid} {whose} daemon pid={pid} already gone.")
-            except Exception as e:  # noqa: BLE001 - best-effort cleanup
-                logger_fn(f"[virtiofs] share={sid} error stopping {whose} daemon pid={pid}: {e}")
-        if socket_path:
-            # virtiofsd keeps a `<socket>.pid` lock file beside its socket and leaves
-            # it behind; with a daemon per guest, one would pile up per launch.
-            for leftover in (Path(socket_path), Path(f"{socket_path}.pid")):
-                try:
-                    leftover.unlink(missing_ok=True)
-                except OSError as e:
-                    logger_fn(f"[virtiofs] share={sid} error removing {leftover}: {e}")
+        _stop_daemon(sid, daemon, whose, kill_fn, logger_fn)
 
     for mount in mounts_state or []:
         sid = mount.get("share_id_hex")

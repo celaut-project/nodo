@@ -5,6 +5,7 @@ taken and its account stays open to a top-up -- and the disk stays where it is u
 the grace period ends, the operator burns it, or somebody kills it.
 """
 
+import json
 import sqlite3
 import tempfile
 import unittest
@@ -21,6 +22,7 @@ try:
     from src.manager import maintain, manager
     from src.utils import dead_instances
     from src.virtualizers.microvm import kill as microvm_kill
+    from src.virtualizers.microvm import launch_spec
     from src.virtualizers.microvm import maintain as microvm_maintain
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
@@ -241,16 +243,18 @@ class SuspendInstanceTests(unittest.TestCase):
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class KeepDiskTests(unittest.TestCase):
-    def _kill(self, keep_disk):
+    def _kill(self, keep_disk, virtiofs=(), spec=None):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         runtime_dir = Path(tmp.name) / "vm"
         runtime_dir.mkdir()
         (runtime_dir / "rootfs.ext4").write_bytes(b"data")
+        if spec is not None:
+            launch_spec.spec_path(runtime_dir).write_text(json.dumps(spec))
         hypervisor = mock.MagicMock()
         hypervisor.log.side_effect = lambda _id, message: message
         hypervisor.control_socket.return_value = Path(tmp.name) / "sock"
-        state = {"pid": 4242, "tap": "tap0", "cgroup_path": "/cg", "virtiofs": []}
+        state = {"pid": 4242, "tap": "tap0", "cgroup_path": "/cg", "virtiofs": list(virtiofs)}
         patches = [
             mock.patch.object(microvm_kill, "load_runtime_state", return_value=state),
             mock.patch.object(microvm_kill, "_runtime_dir", return_value=runtime_dir),
@@ -261,6 +265,8 @@ class KeepDiskTests(unittest.TestCase):
             mock.patch.object(microvm_kill.network, "replay_legacy_cleanup_rules"),
             mock.patch.object(microvm_kill, "delete_runtime_state"),
             mock.patch.object(microvm_kill.dead_instances, "archive_runtime"),
+            mock.patch.object(microvm_kill, "hibernate_virtiofs_for_vm"),
+            mock.patch.object(microvm_kill, "teardown_virtiofs_for_vm"),
         ]
         started = [p.start() for p in patches]
         for p in patches:
@@ -270,7 +276,7 @@ class KeepDiskTests(unittest.TestCase):
 
     def test_keeping_the_disk_stops_the_guest_and_leaves_the_image(self):
         runtime_dir, started = self._kill(keep_disk=True)
-        kill_pid, firewall, tap, cgroup, _replay, delete_state, archive = started[2:]
+        kill_pid, firewall, tap, cgroup, _replay, delete_state, archive = started[2:9]
         self.assertTrue((runtime_dir / "rootfs.ext4").exists())
         for released in (kill_pid, firewall, tap, cgroup, delete_state):
             released.assert_called_once()
@@ -279,7 +285,26 @@ class KeepDiskTests(unittest.TestCase):
     def test_without_it_the_disk_goes_as_before(self):
         runtime_dir, started = self._kill(keep_disk=False)
         self.assertFalse(runtime_dir.exists())
-        started[-1].assert_called_once()
+        started[8].assert_called_once()
+
+    SHARE = [{"share_id_hex": "a" * 64, "pid": 1, "socket": "/s"}]
+
+    def test_a_revivable_spec_keeps_the_shares_when_the_disk_is_kept(self):
+        # Issue #690: only the daemons stop.
+        _dir, started = self._kill(keep_disk=True, virtiofs=self.SHARE,
+                                   spec={"revivable": True, "shares": []})
+        hibernate, teardown = started[9:]
+        hibernate.assert_called_once()
+        teardown.assert_not_called()
+
+    def test_an_old_spec_releases_the_shares_even_when_the_disk_is_kept(self):
+        # A spec written before #690 cannot bring the shares back, and nothing would
+        # release them when the instance is stopped later.
+        _dir, started = self._kill(keep_disk=True, virtiofs=self.SHARE,
+                                   spec={"revivable": False})
+        hibernate, teardown = started[9:]
+        teardown.assert_called_once()
+        hibernate.assert_not_called()
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")

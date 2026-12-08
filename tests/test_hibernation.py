@@ -115,7 +115,6 @@ class RowTests(HibernationTestCase):
 class HibernateTests(HibernationTestCase):
     def test_it_stops_the_vm_and_keeps_the_disk(self):
         with mock.patch.object(hibernation, "revivable", return_value=True), \
-                mock.patch.object(hibernation, "_uses_shares", return_value=False), \
                 mock.patch.object(hibernation, "kill") as kill:
             self.assertTrue(hibernation.hibernate_instance("a"))
         kill.assert_called_once_with(vmachine_id="a", archive=False, keep_disk=True)
@@ -123,7 +122,6 @@ class HibernateTests(HibernationTestCase):
 
     def test_a_vm_that_does_not_stop_leaves_the_row_as_it_was(self):
         with mock.patch.object(hibernation, "revivable", return_value=True), \
-                mock.patch.object(hibernation, "_uses_shares", return_value=False), \
                 mock.patch.object(hibernation, "kill", side_effect=RuntimeError("stuck")):
             with self.assertRaises(RuntimeError):
                 hibernation.hibernate_instance("a")
@@ -141,12 +139,10 @@ class HibernateTests(HibernationTestCase):
             with self.assertRaises(hibernation.HibernationRefused):
                 hibernation.check_can_hibernate("a")
 
-    def test_an_instance_with_a_shared_filesystem_is_refused_and_says_why(self):
-        with mock.patch.object(hibernation, "revivable", return_value=True), \
-                mock.patch.object(hibernation, "_uses_shares", return_value=True):
-            with self.assertRaises(hibernation.HibernationRefused) as raised:
-                hibernation.check_can_hibernate("a")
-        self.assertIn("shared filesystem", str(raised.exception))
+    def test_an_instance_with_a_shared_filesystem_can_hibernate(self):
+        # Issue #690: its share stays while it sleeps.
+        with mock.patch.object(hibernation, "revivable", return_value=True):
+            hibernation.check_can_hibernate("a")
 
     def test_an_instance_that_is_gone_is_not_hibernated(self):
         self.assertFalse(hibernation.hibernate_instance("missing"))
@@ -193,6 +189,17 @@ class WakeTests(HibernationTestCase):
     def test_a_running_instance_is_not_woken(self):
         self.sc.resume_local_instance("a")
         self.assertFalse(hibernation.wake_instance("a", _sysreq(**self.REQUEST)))
+
+    def test_a_guest_whose_share_ended_is_refused_and_stays_hibernated(self):
+        # Issue #690, promise share-lifetime: the node does not make the share again.
+        with mock.patch("src.virtualizers.microvm.shares.ended_shares", return_value=["s"]), \
+                mock.patch.object(hibernation, "_revive_locked") as revive:
+            with self.assertRaises(hibernation.HibernationRefused) as raised:
+                hibernation.wake_instance("a", _sysreq(**self.REQUEST))
+        self.assertIn("share", str(raised.exception))
+        revive.assert_not_called()
+        self.assertTrue(self.sc.is_local_instance_hibernated("a"))
+        self.assertEqual(self.sc.get_sys_req(id="a")["mem_limit"], 0)
 
 
 class TickTests(HibernationTestCase):
