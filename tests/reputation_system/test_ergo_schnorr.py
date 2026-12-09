@@ -11,6 +11,7 @@ The message they sign is Basis's IOU note message (``key || totalDebt || timesta
 signature *scheme* is the same one node identity uses, which is the point of reusing them.
 """
 import unittest
+from unittest.mock import patch
 
 from src.reputation_system.ergo_schnorr import ORDER, blake2b256, challenge, sign, verify
 
@@ -92,6 +93,48 @@ class ReferenceVectorTests(unittest.TestCase):
         self.assertFalse(_verify(TV003_MESSAGE, TRACKER, TV003_SIGNATURE))
 
 
+class SignedScalarBoundaryTests(unittest.TestCase):
+    def test_signed_challenge_and_response(self):
+        # Public fixture: secret 7, nonce 3.
+        message = b"channel signed scalar boundary"
+        p = bytes.fromhex(
+            "025cbdf0646e5db4eaa398f365f2ea7a0e3d419b7e0330e39ce92bddedcac4f9bc"
+        )
+        a = bytes.fromhex(
+            "02f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"
+        )
+        signed = bytes.fromhex(
+            "9ade59327d11743c8e86e691127139e0b24b83baa7ea79de0154c089f91038f0"
+        )
+        unsigned = bytes.fromhex(
+            "9ade59327d11743c8e86e691127139df6cfa60a157331a19c1271f16c9467a31"
+        )
+
+        self.assertLess(challenge(a, message, p), 0)
+        self.assertGreaterEqual(signed[0], 128)
+        self.assertGreaterEqual(unsigned[0], 128)
+        self.assertTrue(verify(message, p, a + signed))
+        self.assertFalse(verify(message, p, a + unsigned))
+
+    def test_zero_challenge_and_zero_response_policy(self):
+        from src.reputation_system.ergo_schnorr import GENERATOR, compress_point
+
+        p = compress_point(GENERATOR)
+        with patch("src.reputation_system.ergo_schnorr.challenge", return_value=0):
+            self.assertTrue(verify(b"m", p, p + (1).to_bytes(32, "big")))
+        with patch("src.reputation_system.ergo_schnorr.challenge", return_value=-1):
+            self.assertFalse(verify(b"m", p, p + bytes(32)))
+
+    def test_identity_and_noncanonical_coordinates(self):
+        from src.reputation_system.ergo_schnorr import CURVE, GENERATOR, compress_point
+
+        p = compress_point(GENERATOR)
+        invalid = [bytes(33), b"\x02" + CURVE.curve.p().to_bytes(32, "big")]
+        for point in invalid:
+            self.assertFalse(verify(b"m", p, point + (1).to_bytes(32, "big")))
+            self.assertFalse(verify(b"m", point, p + (1).to_bytes(32, "big")))
+
+
 class SignAndVerifyTests(unittest.TestCase):
     SECRET = 0x1F2E3D4C5B6A79889796A5B4C3D2E1F00F1E2D3C4B5A69788897A6B5C4D3E2F1
 
@@ -134,7 +177,7 @@ class SignAndVerifyTests(unittest.TestCase):
             self.assertLess(z_bytes[0], 0x80, "z would be negative on-chain")
             self.assertEqual(len(z_bytes), 32)
             self.assertTrue(0 < int.from_bytes(z_bytes, "big") < ORDER)
-            self.assertGreater(challenge(a_bytes, message, self.public_key), 0)
+            self.assertGreaterEqual(challenge(a_bytes, message, self.public_key), 0)
             self.assertTrue(verify(message, self.public_key, signature))
 
     def test_nonce_is_not_reused(self):
