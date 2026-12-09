@@ -267,20 +267,24 @@ def _entry_of(row, conversation: Optional[int] = None,
 
 
 def _to_entry(row, conversation: Optional[int] = None,
-              client_id: Optional[str] = None) -> celaut_pb2.Signed:
+              client_id: Optional[str] = None) -> Optional[celaut_pb2.Signed]:
     """The Signed ChatEntry of a row of ``get_chat_messages_after``: the one that the node
-    stored. A row written before the entries were Signed (its signature is not the hex of
-    a Signed) gives the entry with no signature: a reader refuses it."""
+    stored.
+
+    A row that the node stored with no identity key has no signature: it gives the entry
+    with no signature, and a reader refuses it. A row whose signature is not the hex of a
+    Signed was written before the entries were Signed. It gives None: the node does not
+    sign it again and does not give it with no signature (#699, comment 7436361051).
+    """
+    if not row["signature"]:
+        return celaut_pb2.Signed(body=celaut_pb2.Signed.Body(
+            content=_entry_of(row, conversation, client_id).SerializeToString()
+        ).SerializeToString())
     try:
-        signed = celaut_pb2.Signed.FromString(bytes.fromhex(row["signature"] or ""))
-        if signed.body and signed.signature:
-            return signed
-    except (TypeError, ValueError):
-        pass
+        signed = celaut_pb2.Signed.FromString(bytes.fromhex(row["signature"]))
     except Exception:
-        pass
-    return celaut_pb2.Signed(body=celaut_pb2.Signed.Body(
-        content=_entry_of(row, conversation, client_id).SerializeToString()).SerializeToString())
+        return None
+    return signed if signed.body and signed.signature else None
 
 
 def receive_chat_message(message: chat_pb2.ChatMessage) -> celaut_pb2.Signed:
@@ -337,14 +341,17 @@ def get_client_thread(client_id: str, after_sequence: int = 0) -> chat_pb2.ChatT
     are more, these are the first ones after the cursor (not the newest), so a client
     that moves its cursor to the last sequence that it got reads everything. ``latest``
     is the last sequence of the client whatever the cut, 0 if it has no message. Each
-    entry carries the signature of this node.
+    entry carries the signature of this node. A row written before the entries were
+    Signed is left out (``_to_entry``).
     """
     thread = chat_pb2.ChatThread(latest=sc.get_chat_latest(client_id=client_id))
     for row in sc.get_chat_messages_after(
         client_id=client_id, after_sequence=after_sequence,
         limit=MAX_THREAD_ENTRIES_PER_ANSWER,
     ):
-        thread.entries.append(_to_entry(row))
+        signed = _to_entry(row)
+        if signed is not None:
+            thread.entries.append(signed)
     return thread
 
 
@@ -651,6 +658,8 @@ def export_conversation(ref: str) -> dict:
         client_id=client_id, conversation=number, limit=MAX_STORED_MESSAGES_PER_CLIENT,
     ):
         signed = _to_entry(message, number, client_id)
+        if signed is None:
+            continue
         if not signed.signature:
             raise ChatError(f"The message {message['sequence']} of {ref} has no signature.")
         item = {
