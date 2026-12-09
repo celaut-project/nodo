@@ -412,6 +412,28 @@ class LedgerChainTests(_Database):
         self.assertEqual([r["seq"] for r in rows], [1, 2, 3])
         self.assertEqual(rows[2]["prev_hash"], kept)
 
+    def test_a_row_with_another_hash_is_not_set_aside(self):
+        """No rule of the hash (#699, comment 7436361051): the table has no column
+        hash_rule, the next row hangs from the stored hash of the last row, and a
+        statement gives every row from the first one. A node with rows of an older
+        build starts a new database."""
+        columns = [row[1] for row in SQLConnection._connection.execute(
+            "PRAGMA table_info(balance_movements)").fetchall()]
+        self.assertNotIn("hash_rule", columns)
+
+        self.sc.add_client("c1", 500, None)
+        SQLConnection._connection.execute(
+            "UPDATE balance_movements SET hash = ? WHERE account_id = 'c1' AND seq = 1",
+            ("ee" * 32,))
+        SQLConnection._connection.commit()
+        self.sc.move_balance("c1", 5, ledger.DEPOSIT)
+
+        rows = self.rows("c1")
+        self.assertEqual(rows[1]["prev_hash"], "ee" * 32)
+        read = self.sc.balance_statement("c1", "c1", from_seq=1)
+        self.assertEqual(read["oldest_seq"], 1)
+        self.assertEqual([m["seq"] for m in read["movements"]][:2], [1, 2])
+
     def test_a_row_is_the_same_hash_for_any_implementation(self):
         """A fixed vector: another implementation of the chain can check itself with it.
         The kind holds the full descriptor of its file, so the vector changes with it."""

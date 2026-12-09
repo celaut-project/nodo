@@ -462,21 +462,19 @@ class SQLConnection(metaclass=Singleton):
         if kind not in ledger.KINDS:
             raise ValueError(f"Unknown kind of movement: {kind!r}")
         last = cursor.execute(
-            'SELECT seq, hash, hash_rule FROM balance_movements WHERE account_id = ? '
+            'SELECT seq, hash FROM balance_movements WHERE account_id = ? '
             'ORDER BY seq DESC LIMIT 1', (account_id,)
         ).fetchone()
         seq = int(last[0]) + 1 if last else 1
-        # A row with the old hash (``hash_rule`` 0) ends its chain: the next row hangs from
-        # the genesis of the account again.
-        prev_hash = last[1] if last and int(last[2]) else ledger.genesis_hash(account_id)
+        prev_hash = last[1] if last else ledger.genesis_hash(account_id)
         ts = int(time.time())
         ref = ledger.instance_ref(instance_token) if instance_token else None
         text = ledger.canonical_detail(detail)
         cursor.execute('''
             INSERT INTO balance_movements
                 (account_id, seq, ts, amount_mu, balance_after_mu, kind, instance_ref,
-                 detail, prev_hash, hash, hash_rule)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+                 detail, prev_hash, hash)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ''', (account_id, seq, ts, str(int(amount_mu)), str(int(balance_after_mu)), kind,
               ref, text, prev_hash,
               ledger.movement_hash(prev_hash, seq, ts, amount_mu, balance_after_mu, kind,
@@ -772,7 +770,7 @@ class SQLConnection(metaclass=Singleton):
             own = account_id == payer_id
             rows = []
             if int(from_seq) > 0:
-                where, params = ('account_id = ? AND seq >= ? AND hash_rule = 1',
+                where, params = ('account_id = ? AND seq >= ?',
                                  [account_id, int(from_seq)])
                 if int(to_seq) > 0:
                     where += ' AND seq <= ?'
@@ -801,9 +799,8 @@ class SQLConnection(metaclass=Singleton):
                 'SELECT seq, hash FROM balance_movements WHERE account_id = ? '
                 'ORDER BY seq DESC LIMIT 1', (account_id,)
             ).fetchone()
-            # The rows with the old hash are not shown: the statement starts after them.
             oldest = cursor.execute(
-                'SELECT MIN(seq) FROM balance_movements WHERE account_id = ? AND hash_rule = 1',
+                'SELECT MIN(seq) FROM balance_movements WHERE account_id = ?',
                 (account_id,)
             ).fetchone()[0] or 0
             for table, where_account in (

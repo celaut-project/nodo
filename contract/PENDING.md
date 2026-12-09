@@ -262,11 +262,6 @@ full; then it becomes one line with its number:
 
 ### Decided, and not in the code yet
 
-- **Chains already in a database.** No compatibility with old rows: a node does not keep
-  the rows of the old text hash and does not use `hash_rule` 0. A node with an old
-  database starts new chains and new accounts (comment 7436361051). The code still has the
-  column `hash_rule`: `src/database/migrate.py`, `src/database/sql_connection.py` and
-  `src/commands/statement.py`.
 - **Chat messages stored before the `Signed` entry.** The node does not sign them again
   and does not give them with no signature: it drops them (comment 7436361051). The code
   still gives them with no signature (`_to_entry` in `src/manager/chat.py`).

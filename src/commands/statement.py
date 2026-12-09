@@ -191,9 +191,6 @@ def verify_chain(connection, account_id: str) -> Dict[str, Any]:
     for row in connection.execute(
             "SELECT * FROM balance_movements WHERE account_id = ? ORDER BY seq", (account_id,)):
         seq = int(row["seq"])
-        # A row written before the hash of the contract (``hash_rule`` 0) keeps its old
-        # hash: it is not checked, and the first row after it hangs from the genesis.
-        rule = int(row["hash_rule"]) if "hash_rule" in row.keys() else 1
         if previous is None:
             if seq == 1:
                 if row["prev_hash"] != ledger.genesis_hash(account_id):
@@ -208,22 +205,19 @@ def verify_chain(connection, account_id: str) -> Dict[str, Any]:
             if seq != previous["seq"] + 1:
                 return {**result, "ok": False, "seq": seq,
                         "problem": f"rows {previous['seq'] + 1} to {seq - 1} are missing"}
-            expected = ledger.genesis_hash(account_id) \
-                if rule and not previous["rule"] else previous["hash"]
-            if row["prev_hash"] != expected:
+            if row["prev_hash"] != previous["hash"]:
                 return {**result, "ok": False, "seq": seq,
                         "problem": "the row does not hang from the one before it"}
             if previous["balance"] + int(row["amount_mu"]) != int(row["balance_after_mu"]):
                 return {**result, "ok": False, "seq": seq,
                         "problem": "the balance does not add up"}
-        text = rule and ledger.movement_hash(
+        text = ledger.movement_hash(
             row["prev_hash"], seq, int(row["ts"]), row["amount_mu"], row["balance_after_mu"],
             row["kind"], row["instance_ref"], row["detail"])
-        if rule and text != row["hash"]:
+        if text != row["hash"]:
             return {**result, "ok": False, "seq": seq,
                     "problem": "the hash is not the hash of the fields of the row"}
-        previous = {"seq": seq, "hash": row["hash"], "balance": int(row["balance_after_mu"]),
-                    "rule": rule}
+        previous = {"seq": seq, "hash": row["hash"], "balance": int(row["balance_after_mu"])}
         result["checked"] += 1
     return result
 
