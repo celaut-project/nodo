@@ -569,12 +569,12 @@ def compare_layer_stacks(ours: Iterable, theirs: Iterable) -> List[Dict]:
 def same_layer_protocol(a, b) -> bool:
     """True if the protocols ``a`` and ``b`` of two layers are the same.
 
-    The formals decide, by their exact bytes. A protocol with no formal is known only by
-    its tags: two such protocols are the same if their tags are the same set.
+    The formals decide, by their exact bytes. A protocol with no formal names no
+    protocol that a reader can compare: it is the same as no other protocol, and its
+    tags are not compared (as an unknown transport, :func:`transport_descriptor`).
     """
-    if a.formal or b.formal:
-        return bytes(a.formal) == bytes(b.formal)
-    return set(a.tags) == set(b.tags)
+    formal_a = bytes(a.formal)
+    return bool(formal_a) and formal_a == bytes(b.formal)
 
 
 def layer_subset(a_layers, b_layers, depth: int = 0) -> bool:
@@ -584,10 +584,16 @@ def layer_subset(a_layers, b_layers, depth: int = 0) -> bool:
     the same depth, under the layer of B that matches the parent of that layer of A, from
     the roots (``Service.Network.protocol``). B can speak more than A. A tree deeper than
     ``MAX_PATH_LAYERS`` is not a subset.
+
+    A layer whose protocol has no formal is ignored, with the layers above it: in A it
+    asks for nothing, and in B it matches nothing. The reader does not refuse the tree
+    for it.
     """
     if depth >= MAX_PATH_LAYERS:
-        return not len(a_layers)
+        return not any(a.protocol.formal for a in a_layers)
     for a in a_layers:
+        if not a.protocol.formal:
+            continue
         if not any(same_layer_protocol(a.protocol, b.protocol)
                    and layer_subset(a.above, b.above, depth + 1) for b in b_layers):
             return False
