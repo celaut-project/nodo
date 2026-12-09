@@ -15,16 +15,12 @@ same kind of statement about the same kind of field. It costs a reader nothing t
 parse (``celaut-project/registry`` is JS with no protobuf dependency), it is diffable
 by eye in a service spec, and it makes the bytes canonical by construction, which
 neither a JSON object nor a protobuf map is -- map serialization is explicitly not
-canonical, which is why this repo's own ``canonical_peer_content_digest`` refuses
-``SerializeToString()``.
+canonical.
 
-The domain's own keys are prefixed ``pow.``, so the vocabulary this module reads is
-namespaced from anything else the same descriptor carries. **Unrecognized keys are
-preserved, not refused**: a key outside this vocabulary rides alongside the known
-ones and is round-tripped by :func:`canonical_formal`, and it is emphatically *not*
-treated as a constraint this node enforces. What is still refused is a missing
-required key or a malformed value -- validation of what is understood, which is a
-different thing from rejecting what is not.
+The domain's own keys are prefixed ``pow.``. **A key outside this vocabulary is
+refused**, as the formal of the kind ``networks/proof-of-work`` says ("Another key is
+not valid"): a node does not run a service with a requirement that it cannot enforce.
+A missing required key and a malformed value are refused too.
 
 There is no version key. A version belongs to the vocabulary being spoken, and that
 is named in the network's sibling ``protocol`` tree, not duplicated in
@@ -87,9 +83,7 @@ _REQUIRED_KEYS = tuple(
 _IDENTITY_KEYS = (KEY_PREFIX + "first_block", KEY_PREFIX + "rules")
 _OPTIONAL_KEYS = tuple(KEY_PREFIX + name for name in ("min_height", "max_tip_age_s"))
 
-#: Not a whitelist. It separates the keys this module *interprets* from the ones it
-#: merely carries (:attr:`PowRequirement.extensions`); nothing is refused for being
-#: outside it.
+#: The keys of the kind proof-of-work. :func:`parse_pow_formal` refuses any other key.
 _DOMAIN_KEYS = frozenset(_REQUIRED_KEYS + _OPTIONAL_KEYS)
 
 #: Chains this module can parse. Parsing and resolving are separate capabilities:
@@ -131,10 +125,9 @@ class PowRequirement:
     retarget -- and it is a total order, so two peers are comparable. It is carried
     as ``int`` and never as a float: Ergo's score passed 2**64 long ago.
 
-    ``extensions`` are the keys that were in the body and are not this module's:
-    carried so :func:`canonical_formal` gives back what it was handed, and read by
-    nothing here. They are ``str`` because the body is text -- there is no opaque
-    half of a ``key=value`` line.
+    ``extensions`` is empty for a requirement that :func:`parse_pow_formal` read, because
+    it refuses a key that is not of the kind. Only a requirement built by hand can have
+    one, and :func:`canonical_formal` writes it back. It is read by nothing here.
     """
 
     chain: str
@@ -242,12 +235,10 @@ def parse_pow_formal(
     policy ran. Everything this module can select on -- which block, how much work,
     how high, how fresh -- is selection and may be left open.
 
-    Keys outside the ``pow.`` vocabulary are kept in ``extensions`` and otherwise
-    ignored. They are not refused: refusing them would make every reader the ceiling
-    on what a descriptor may say, and this one enforces none of them, so there is
-    nothing it would be granting by not understanding them. What it does refuse is a
-    body it cannot read at all, a missing ``pow.`` key it needs, or a value of one
-    that is not what that key is defined to hold.
+    A key that is not a key of the kind proof-of-work is refused (the formal of
+    ``networks/proof-of-work``: "Another key is not valid"). So are a body that it
+    cannot read at all, a missing ``pow.`` key that it needs, and a value of one that
+    is not what that key is defined to hold.
     """
     if not formal:
         raise PowFormalError(
@@ -358,10 +349,8 @@ def canonical_formal(requirement: PowRequirement) -> bytes:
     what makes a ``formal`` hashable, comparable and loggable reproducibly, and it is
     what ``match_networks`` compares down the ancestor chain.
 
-    Extensions go back out with everything else, so a body that travelled through this
-    node comes out saying what it came in saying. A key it does not interpret is still
-    part of what the author declared, and dropping it here would quietly turn a
-    round-trip into an edit.
+    The extensions of a requirement built by hand go back out with everything else
+    (:func:`parse_pow_formal` gives none).
 
     A key the author left templated (#385) cannot be written back, because
     :class:`PowRequirement` deliberately does not keep the variable *name* -- it keeps

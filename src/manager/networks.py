@@ -147,13 +147,6 @@ def resolve_domain(domain: str, ports=DEFAULT_HOSTNAME_PORTS) -> List[celaut.Uri
     except socket.gaierror:
         raise ValueError(f"Cannot resolve domain: {domain}")
 
-# Which ledger tags resolve to no peer instances at all, and why. A payment system is
-# not a service this node can be pointed at: `bitcoin` is reached over its own node's
-# JSON-RPC, configured under `ledgers.bitcoin`, and there is no URI to advertise for it.
-# Named here rather than left to fall through the loop below, so the answer is a
-# statement instead of an accident.
-LEDGERS_WITHOUT_URIS = ("bitcoin",)
-
 
 def _slot_exposes(slot: celaut.Service.Api.Slot, network: celaut.Service.Network) -> bool:
     """Whether one API slot offers what peers of ``network`` are expected to speak.
@@ -525,9 +518,6 @@ def resolve_network(
                     uri=[celaut.Uri(ip=ip, port=port)])],
             ) for ip, port in addresses]
             return pooled(local + peers)
-
-        if tag in LEDGERS_WITHOUT_URIS:
-            continue
 
         if not tag.islower() or '.' not in tag:
             continue
