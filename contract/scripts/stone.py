@@ -91,6 +91,9 @@ SYMBOLS: List[Tuple[str, str]] = [
     ("id", "the id of a formal: the type of the hash, ':', and the digest, as text"),
     ("formal", "the key=value lines of a formal, as a list of pairs"),
     ("bits", "the 8 bits of a byte, the most significant bit first"),
+    ("second", "the second, the unit of time: 9 192 631 770 periods of the radiation of the "
+               "transition between the two hyperfine levels of the ground state of the "
+               "caesium 133 atom"),
     ("stone", "the bytes of this document"),
 ]
 NUMBER: Dict[str, int] = {name: i + 1 for i, (name, _) in enumerate(SYMBOLS)}
@@ -824,6 +827,10 @@ def facts() -> List[Term]:
     for d in (b"a=1", b"a=1\nb=2", b"class=resource\nname=memory\nunit=byte", b"k=x=y"):
         F.append(S.eq(S.formal(d), S.list(*[S.list(k, v) for k, v in _formal(d)])))
 
+    # The second: the number of periods of the radiation of caesium 133 in a second. The
+    # stone gives only the number. It cannot teach what an atom or a hyperfine level is.
+    F.append(S.means(S.second(), 9_192_631_770))
+
     # Words. A word has the meaning of a symbol, a number or a value that the stone
     # teaches. Only the words with a meaning in mathematics or in the machine are here.
     words = [
@@ -842,6 +849,7 @@ def facts() -> List[Term]:
         (b"key", S.at(S.at(S.formal(b"k=v"), 0), 0)),
         (b"value", S.at(S.at(S.formal(b"k=v"), 0), 1)),
         (b"bit", S.list(0, 1)), (b"byte", S.list(*range(256))), (b"stone", S.stone()),
+        (b"second", S.second()),
     ]
     F += [S.means(w, m) for w, m in words]
     F += [S.eq(S.len(S.bits(255)), 8), S.eq(S.pow(2, 8), 256)]
@@ -912,10 +920,15 @@ the hash of the empty input (REASON 6.3). The last fact gives the meaning of the
 base: the id of the stone. A reader that completes the stone calculates the id of the
 stone, and finds it in the formal of the schema of the message.
 
+The second. The fact means(second(), 9192631770) gives the second, the unit of time of
+the formals: the time of 9 192 631 770 periods of the radiation of the transition between
+the two hyperfine levels of the ground state of the caesium 133 atom. The stone gives
+only the number of periods. It cannot teach what an atom or a hyperfine level is.
+
 The words. The stone gives a meaning only to the words that have a meaning in
 mathematics or in the machine: the numbers from zero to ten, and a short list of words of
-ASD-STE100. The stone does not teach the second, the other words of ASD-STE100, or a
-natural language. These are open.
+ASD-STE100. The stone does not teach the other words of ASD-STE100, or a natural
+language. These are open.
 
 License notice: the stone has no license."""
 

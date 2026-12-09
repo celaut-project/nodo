@@ -17,16 +17,17 @@ The open items of the stone:
 
 - Task 1, a test of the alien: a reader with no context gets only the bytes of the stone, and
   must write a decoder and the hash from them. It stays open.
-- Task 2, the second. The decision is the transition of caesium 133: 9 192 631 770 periods of the
-  radiation of the transition between the two hyperfine levels of the ground state. The
-  stone does not define the second yet. Open: how the stone teaches this to a reader that
-  has no laboratory.
 - Task 3, the words of ASD-STE100 that have no meaning in mathematics or in the machine. The
   stone gives a meaning only to the numbers and to a short list of words. Decide at the
-  freeze.
+  freeze. The stone cannot teach what an atom or a hyperfine level is (task 2).
 
 The closed items of the stone:
 
+- Task 2, the second. The stone has the symbol `second`, and the fact
+  `means(second(), 9192631770)`: the second is 9 192 631 770 periods of the radiation of
+  the transition between the two hyperfine levels of the ground state of caesium 133. The
+  word `second` has the meaning of the symbol. The stone gives only the number of periods:
+  it cannot teach what an atom or a hyperfine level is.
 - Task 4, the documents in a natural language outside ASD-STE100. They stay as they are, with
   their exact bytes. The later civilization reads them, and the alien does not (rule 3.13 of
   `descriptors/REASON.md`).
