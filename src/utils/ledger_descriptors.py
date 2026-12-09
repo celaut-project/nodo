@@ -25,6 +25,11 @@ from protos import celaut_pb2
 from src.identity.node_identity import same_declaration
 from src.utils.config import ConfigManager
 from src.utils import descriptor_file, integer_text
+from src.utils.config_validation import (
+    BITCOIN_MIN_CONFIRMATIONS_KEY,
+    MAX_PAYEE_MIN_CONFIRMATIONS,
+    config_count,
+)
 from src.utils.contract_xattrs import MIN_CONFIRMATIONS_KEY, get_min_confirmations
 from src.utils.payment_protocol import protocol_id, same_payment_protocol
 
@@ -38,15 +43,6 @@ ERGO_MAINNET_GENESIS_BLOCK_ID = (
     "b0244dfc267baca974a4caee06120321562784303a8a688976ae56170e4d175b"
 )
 
-
-_BITCOIN_MIN_CONFIRMATIONS_CONFIG = "ledgers.bitcoin.payments.MIN_CONFIRMATIONS"
-
-# The largest ``min_confirmations`` a payer accepts from a payee. A Bitcoin block
-# comes about every 10 minutes and a deposit token lives 6 hours
-# (``contracts.bitcoin.interface.DEPOSIT_TOKEN_TTL``), so a payee that wants more than 36
-# confirmations wants more than the token usually lives for: the payer would pay and the
-# token would expire before the payer can tell the payee. The same limit as chatui.
-MAX_PAYEE_MIN_CONFIRMATIONS = 36
 
 
 # ---------------------------------------------------------------------------------
@@ -140,17 +136,21 @@ def bitcoin_tag() -> str:
 
 
 def bitcoin_min_confirmations() -> int:
-    """``ledgers.bitcoin.payments.MIN_CONFIRMATIONS``: 1 or more, 1 when it is not set.
+    """``ledgers.bitcoin.payments.MIN_CONFIRMATIONS``: 1 to ``MAX_PAYEE_MIN_CONFIRMATIONS``,
+    1 when it is not set.
 
     The one place this value is read. The Bitcoin contract validates with it
     (``contracts.bitcoin.interface.MIN_CONFIRMATIONS``) and the declaration states it, so
     the two cannot be different.
+
+    Read by ``config_validation.config_count``, the rule the load of the config checks
+    (``validate_min_confirmations_config``): a node with a wrong value does not start,
+    so this raises ``ConfigValidationError`` only on a config that was never loaded.
     """
-    try:
-        value = int(ConfigManager().get(_BITCOIN_MIN_CONFIRMATIONS_CONFIG, 1) or 1)
-    except (TypeError, ValueError):
-        value = 1
-    return max(1, value)
+    value = config_count(ConfigManager().get(BITCOIN_MIN_CONFIRMATIONS_KEY),
+                         BITCOIN_MIN_CONFIRMATIONS_KEY,
+                         minimum=1, maximum=MAX_PAYEE_MIN_CONFIRMATIONS)
+    return 1 if value is None else value
 
 
 def bitcoin_payment_ledger():

@@ -33,6 +33,7 @@ try:
     from src.payment_system.exceptions import NOT_CONFIRMED_YET, PaymentNotConfirmed
     from src.utils import ledger_descriptors
     from src.utils.bitcoin_units import script_pubkey_from_address
+    from src.utils.config_validation import ConfigValidationError
     from src.utils.contract_xattrs import (
         get_min_confirmations,
         set_min_confirmations,
@@ -138,11 +139,24 @@ class DeclarationTests(unittest.TestCase):
         self.assertEqual(ledger_descriptors.declared_min_confirmations(_announced(3)), 3)
 
     def test_the_number_is_the_one_the_validator_uses(self):
-        for configured, declared in ((None, "1"), ("", "1"), (0, "1"), (6, "6"), ("4", "4")):
+        for configured, declared in ((None, "1"), ("", "1"), (6, "6"), ("4", "4"), (36, "36")):
             with self.subTest(configured=configured):
                 self.assertEqual(get_min_confirmations(_announced(configured)), declared)
                 with _with_min_confirmations(configured):
                     self.assertEqual(str(btc.MIN_CONFIRMATIONS()), declared)
+
+    def test_a_wrong_number_in_the_config_is_never_read_as_1(self):
+        """The load of the config refuses these (``validate_min_confirmations_config``),
+        so the node does not start. 0 was read as 1, and the rest as 1 or as ``int()``
+        read them; 37 was declared, and every payer refused it."""
+        for configured in (0, 37, -1, True, 3.0, "0", "+3", " 3 ", "1_0", "03",
+                           "\u0661\u0662", "\u00b2", "soon"):
+            with self.subTest(configured=configured):
+                with _with_min_confirmations(configured), self.assertRaisesRegex(
+                        ConfigValidationError, "ledgers.bitcoin.payments.MIN_CONFIRMATIONS"):
+                    btc.MIN_CONFIRMATIONS()
+                with self.assertRaises(ConfigValidationError):
+                    _announced(configured)
 
     def test_the_formal_stays_canonical(self):
         keys = [l.split(b"=", 1)[0] for l in bytes(_protocol().formal).split(b"\n")]

@@ -139,13 +139,22 @@ def min_transfer(ledger: str, asset: str) -> Decimal:
 
 
 def min_confirmations(ledger: str) -> int:
-    """Confirmations a donation needs before it counts. Never reads the mempool."""
-    raw = _payments_block(ledger).get(MIN_CONFIRMATIONS_KEY)
-    try:
-        confirmations = int(raw)
-    except (TypeError, ValueError):
-        return DEFAULT_MIN_CONFIRMATIONS
-    return max(0, confirmations)
+    """Confirmations a donation needs before it counts. Never reads the mempool.
+
+    ``DEFAULT_MIN_CONFIRMATIONS`` when the key is not set. A value that is set is read
+    by the rule the load of the config checks
+    (``config_validation.validate_min_confirmations_config``), so a wrong one stops the
+    node at start and is never read here as the default.
+    """
+    from src.utils.config_validation import config_count
+    from src.utils.ledger_descriptors import chain_of
+
+    confirmations = config_count(
+        _payments_block(ledger).get(MIN_CONFIRMATIONS_KEY),
+        f"ledgers.{chain_of(ledger)}.payments.{MIN_CONFIRMATIONS_KEY}",
+        minimum=0,
+    )
+    return DEFAULT_MIN_CONFIRMATIONS if confirmations is None else confirmations
 
 
 def _wallets(ledger: str, key: str) -> List[Wallet]:

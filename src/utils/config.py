@@ -822,6 +822,7 @@ class ConfigManager(metaclass=Singleton):
                 validate_bitcoin_config,
                 validate_host_policy_config,
                 validate_instances_config,
+                validate_min_confirmations_config,
                 validate_pricing_config,
                 validate_routing_config,
             )
@@ -870,6 +871,12 @@ class ConfigManager(metaclass=Singleton):
             validate_bitcoin_config(
                 self._config, warn=lambda message: self.log(f"[BITCOIN] {message}")
             )
+
+            # Every number of confirmations a ledger waits for: Bitcoin's, which this
+            # node also declares to payers, and each ledger's DONATION_MIN_CONFIRMATIONS.
+            # A value that is not a whole number in ASCII digits stops the node here,
+            # rather than being read as a default in the middle of a payment (#710).
+            validate_min_confirmations_config(self._config)
 
             # The routing backends (Tor). A mistyped ENABLED would read as "off" in one
             # place and "on" in another, so it stops here.
