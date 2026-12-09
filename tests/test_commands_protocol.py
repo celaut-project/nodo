@@ -153,6 +153,16 @@ class ComparisonTests(unittest.TestCase):
         self.assertFalse(report["identity_matches"])
         self.assertFalse(report["compatible"])
 
+    def test_an_address_has_a_port_of_ascii_digits(self):
+        """Read as ``grpc_transport.split_target`` reads it: ``str.isdigit`` took
+        ``"\u0661\u0662"``, and the target then went to the address path."""
+        self.assertTrue(protocol._looks_like_address("1.2.3.4:8080"))
+        self.assertTrue(protocol._looks_like_address("[::1]:8080"))
+        for target in ("1.2.3.4:\u0661\u0662", "1.2.3.4:\u00b2", "1.2.3.4:+80",
+                       "1.2.3.4:080", "1.2.3.4:", "ab" * 32):
+            with self.subTest(target=target):
+                self.assertFalse(protocol._looks_like_address(target))
+
     def test_the_help_says_an_address_gets_a_client(self):
         from src.commands import help as help_command
 

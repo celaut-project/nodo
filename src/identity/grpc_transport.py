@@ -54,6 +54,7 @@ from src.identity.tls_identity import (
     peer_id_from_certificate,
 )
 from src.routing import registry
+from src.utils import integer_text
 from src.utils.utils import format_uri, generate_uris_by_peer_id
 
 # Certificates are pinned by their bytes, so the name in them is fixed and meaningless
@@ -63,11 +64,16 @@ _CHANNEL_OPTIONS = (("grpc.ssl_target_name_override", TLS_SERVER_NAME),)
 
 
 def split_target(target: str) -> Tuple[str, int]:
-    """``host, port`` of a gRPC target, including ``[::1]:8080`` for IPv6 literals."""
+    """``host, port`` of a gRPC target, including ``[::1]:8080`` for IPv6 literals.
+
+    The port is ASCII digits with no leading zero (``integer_text.integer_of``):
+    ``str.isdigit`` took ``"\u0661\u0662"`` as 12.
+    """
     host, _, port = str(target).rpartition(":")
-    if not host or not port.isdigit():
+    number = integer_text.integer_of(port)
+    if not host or number is None:
         raise ValueError(f"Not a host:port gRPC target: {target!r}")
-    return host[1:-1] if host.startswith("[") and host.endswith("]") else host, int(port)
+    return host[1:-1] if host.startswith("[") and host.endswith("]") else host, number
 
 
 def _fetch_certificate(target: str) -> bytes:
