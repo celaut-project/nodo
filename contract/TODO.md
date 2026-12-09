@@ -17,9 +17,6 @@ The open items of the stone:
 
 - Task 1, a test of the alien: a reader with no context gets only the bytes of the stone, and
   must write a decoder and the hash from them. It stays open.
-- Task 3, the words of ASD-STE100 that have no meaning in mathematics or in the machine. The
-  stone gives a meaning only to the numbers and to a short list of words. Decide at the
-  freeze. The stone cannot teach what an atom or a hyperfine level is (task 2).
 
 The closed items of the stone:
 
@@ -28,6 +25,100 @@ The closed items of the stone:
   the transition between the two hyperfine levels of the ground state of caesium 133. The
   word `second` has the meaning of the symbol. The stone gives only the number of periods:
   it cannot teach what an atom or a hyperfine level is.
+- Task 3, the words. The stone gives a meaning to a word only if numbers, bits, sequences or
+  the machine can define it. The vocabulary is the words of the formals of `descriptors/`,
+  without the documents, in their base form (`contract/scripts/stone.py` has the list of
+  the words that the stone teaches). The tokens that are names (for example `grpc`,
+  `linux`, `utc`, `x`) are not words: rule 3.14 of `descriptors/REASON.md` covers them.
+  The stone teaches 141 words of the formals, with the start list of the issue (equal,
+  greater, less, sum, difference, product, remainder, first, last, all, none, and, or,
+  not, true, false, length, list, bit, byte). To teach them, it has the symbols `gt`,
+  `max`, `min`, `sort`, `all` and `none`. The stone cannot teach these words of the
+  formals (they name a thing of the world, a person, an act, a time or a part of the
+  grammar):
+
+  a, about, above, absent, absolute, accept, access, account, accused, action, activity,
+  actor, address, admission, advanced, advertisement, after, afterwards, again, against,
+  age, agree, algorithm, alive, allow, allowance, already, also, always, among, amount,
+  an, annex, announce, announcement, another, answer, anyone, anything, apart, applet,
+  application, apply, architecture, archive, argument, as, ask, asset, assume, at,
+  attach, attempt, attest, auth, authentication, authority, auxiliary, availability,
+  available, back, bad, balance, bandwidth, be, because, become, before, begin, behave,
+  behavior, believe, below, benchmark, bibliography, bidirectional, bill, bind, binding,
+  bitstream, blob, block, body, boot, bound, box, branch, broken, buffer, build, bus,
+  but, by, call, caller, can, cancel, cannot, canonical, capacity, carry, case, cause,
+  certificate, chain, challenge, change, chapter, charge, chat, check, checkpoint,
+  checksum, child, choose, chunk, claim, class, clause, client, clock, close, code,
+  collection, column, come, comment, commit, common, comparison, compatible, compile,
+  compiler, complete, component, compressed, concept, concern, condition, config,
+  configuration, configure, confirm, confirmation, conflict, connect, connection,
+  console, constant, consume, contain, container, content, context, continue, contract,
+  contradict, control, convert, coordination, copy, core, correct, cost, could, cover,
+  coverage, cpu, credential, credit, cryptography, cumulative, curve, cut, data,
+  database, datagram, dead, death, debit, debt, decide, decision, declare, deep,
+  default, define, definition, delegated, delete, depend, dependency, deposit, depth,
+  derivation, descendant, describe, description, descriptor, destination, detach,
+  detail, device, difficulty, direct, direction, directory, disagree, disk, do,
+  document, documentation, domain, down, drive, during, early, effect, either, elapsed,
+  else, embedded, enclose, enclosing, end, enforce, enough, environment, epoch, error,
+  estimate, event, ever, evidence, examine, example, except, exception, executable,
+  executor, exempt, exist, expand, expiry, explain, explicit, exporter, extension,
+  extra, fact, factor, fail, failure, family, father, fault, feature, fee, figure, file,
+  filesystem, fill, find, finding, fit, fix, flag, follow, for, forbidden, form, format,
+  forward, framed, free, from, full, fully, function, gap, gateway, general, genesis,
+  get, give, go, good, grace, grant, granularity, group, grow, growth, guard, guest,
+  hang, have, head, header, height, here, hibernate, hibernation, hit, hold, hop, host,
+  how, human, idempotent, identify, identity, idle, if, ignore, image, implement,
+  implementer, imply, in, include, inconsistent, incorrect, info, inform, informative,
+  initial, inline, inside, instance, interface, into, issue, it, its, itself, january,
+  join, judge, keep, kernel, kill, kind, know, knowledge, late, latency, launch, layer,
+  layout, leap, learn, leave, ledger, leftover, let, level, life, lifetime, limit, link,
+  live, loader, local, location, locator, lock, logical, long, look, lookup, loop, lose,
+  magic, main, maintenance, major, make, manifest, manual, many, map, mark, match,
+  matter, may, mean, measure, meet, member, meter, method, minor, mode, model, modify,
+  monetary, move, movement, much, must, name, naming, native, necessary, need, nested,
+  network, never, new, nobody, node, nonce, nor, normally, notice, now, null, object,
+  objective, observe, occur, of, off, offer, ok, old, on, once, only, open, operating,
+  operation, operator, opinion, option, optional, origin, other, otherwise, out,
+  outside, over, overcharged, own, owner, pack, package, page, parameter, parent, parse,
+  partial, party, pass, past, path, pathname, pause, pay, payable, payee, payer,
+  payload, payment, peer, period, person, physical, pin, place, placement, plain, point,
+  polarity, policy, port, preference, presence, present, price, process, processor,
+  promise, proof, property, propose, prose, protocol, prove, pseudocode, public,
+  publish, publisher, pure, put, quantity, query, quota, quote, raise, ram, random,
+  rate, raw, reach, reachable, read, readable, reader, ready, real, reason, receipt,
+  receive, receiver, reclaim, record, recursion, reduce, ref, reference, refund,
+  refusal, refuse, register, registry, reject, relative, relay, release, remaining,
+  remove, replace, replaceable, report, reputation, request, require, requirement,
+  reserve, resize, resolve, resource, response, rest, restart, result, resume,
+  retention, return, risk, role, root, row, rule, salt, satisfiable, satoshi, say,
+  scale, scarce, scarcity, schedule, schema, scheme, scope, score, script, section, see,
+  segment, segregated, select, selection, self, send, sender, sense, separate,
+  separator, serialization, serialize, series, service, session, set, setting, shape,
+  share, short, show, sibling, side, sign, signal, signature, signer, since, singular,
+  skip, slot, slow, so, software, solution, source, space, span, speak, spec, special,
+  specification, spend, stable, start, statement, static, statistic, status, stay,
+  still, stream, subdirectory, subscription, subset, succeed, such, sufficient, supply,
+  support, sure, symbolic, synonym, system, table, tag, take, target, teach, tell,
+  template, term, test, than, that, the, then, there, they, thing, this, threshold,
+  through, tick, time, timestamp, to, together, toggle, token, too, tool, traffic,
+  trailer, trait, transaction, transport, travel, tree, trust, try, tunnel, type,
+  unannounced, under, understand, unit, unknown, unless, unlike, unlock, unreachable,
+  unspent, until, unused, up, ups, uptime, use, usually, valid, variable, variant,
+  vendor, verb, verifier, verify, version, virtual, volume, wait, wake, want, way,
+  weigh, weight, what, when, where, whether, which, while, whoever, whole, whose, why,
+  width, window, wipe, wire, with, withdrawal, without, witness, word, work, workload,
+  write, writer, wrong, yet, zone.
+
+  The stone cannot teach what an atom or a hyperfine level is (task 2): it gives the
+  second only as a number of periods.
+
+  Numbers can define these words, but the stone has no symbol or value for them: it has
+  no negative number, no fraction, and no interval. They stay out of this version:
+
+  between, big, double, endian, exclusive, finite, fixed, float, hundredth, inclusive,
+  little, millionth, negative, percentile, proportion, range, ratio, repeat, reverse,
+  round, scalar, significant, top, unique, unlimited, within.
 - Task 4, the documents in a natural language outside ASD-STE100. They stay as they are, with
   their exact bytes. The later civilization reads them, and the alien does not (rule 3.13 of
   `descriptors/REASON.md`).
