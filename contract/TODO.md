@@ -175,35 +175,11 @@ in the bibliography (rule 3.13):
   BusyBox of the formals exists for the instruction sets of `concepts/x86-64-v1` (amd64)
   and `concepts/armv8.0-a` (arm64) only. For another instruction set the benchmark is not
   defined.
-- **The rest of the names in the formals of the ledgers** (`ledgers/`). The key
-  `consensus` now names the concepts `bitcoin-proof-of-work` and `ergo-proof-of-work`.
-  The keys `chain` (`ergo`, `bitcoin`), `network` (`mainnet`), `model`, `script` and
-  `asset.token` still name a thing and do not define it (rule 3.14): `chain` must be the
-  id of the first block, and the others need a document or a concept.
 - **The names that a document gives with no document in the bibliography** (rule 3.13):
-  - `rfc-9112`, sections 1.2 to 6, names [RFC2045] and [RFC5322] (one time each, for
-    the forms of a message that a node does not use).
   - `rfc-8259`, section 6, names [IEEE754]. IEEE sells it: there is no public copy.
   - `openapi-3.0.2` names JSON Schema, CommonMark and RFC 3986, and `yaml-1.2.2` names
     Unicode and other documents. They are documents of the second level: the formal of
     `ergo-rest` names only the documents of the first level.
-  - `linux-6.12-psci-binding` names the PSCI specification of Arm (DEN 0022).
-  - `linux-6.12-x86-zero-page` names `asm/bootparam.h` (the struct boot_params). The
-    formal of `linux-kernel-image-x86-64` uses only the table of offsets of
-    `zero-page.rst`.
-  - Linux on AArch64 reads the address of the initial RAM disk from the properties
-    `linux,initrd-start` and `linux,initrd-end` of the node /chosen. The Devicetree
-    Specification v0.4 does not define them, and no document of the bibliography does.
-- **The format of the file of a document.** The reader of the future knows the natural
-  language of a document (rule 3.11), but the documents are also files of a format: PDF
-  (the manuals, the man pages, USB, ITU, the Devicetree Specification), HTML (POSIX,
-  virtio, YAML), a tar archive with bzip2 (the source of BusyBox), ELF programs
-  (BusyBox), YAML, Markdown, reStructuredText and C headers.
-- **The reputation protocol on Ergo** (`contracts/reputation/ergo-reputation-proof`).
-  Its formal uses terms of Ergo (ErgoTree, `Coll[Byte]`, propositionBytes, register,
-  nanoERG) and of secp256k1 (SEC compressed form), with no document in the
-  bibliography. The ledger `ergo-mainnet` and the payment protocol `ergo-p2pk` have the
-  same gap of terms.
 
 ## 3. Work on the `.proto` files before the freeze
 
