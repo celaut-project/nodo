@@ -100,8 +100,10 @@ class _Registry:
 
 
 try:
-    PG = _protocol("postgres-wire", "pgwire")
-    HTTP = _protocol("http")
+    # A reader compares layers by their formals only (a layer with no formal is
+    # ignored), so each protocol of these tests has one.
+    PG = _protocol("postgres-wire", "pgwire", formal=b"name=pgwire")
+    HTTP = _protocol("http", formal=b"name=http")
 except AttributeError as exc:
     # The contract has no Service.Api.Protocol now (Slot.protocol is a list of Layer).
     # Each test that uses these values fails, and the other tests of the file still run.
@@ -213,6 +215,28 @@ class LocalNetworkInstancesTests(unittest.TestCase):
         })
         members = self._members(registry, _network(("mesh",)))
         self.assertEqual([i for i, _ in members], ["svc"])
+
+    def test_a_layer_with_no_formal_in_the_network_is_ignored(self):
+        """Josemi, 2026-12-09: the reader ignores that layer, it does not refuse."""
+        unknown = _protocol("pgwire")
+        registry = _Registry({
+            "svc": _member(
+                _spec(networks=[_network(("postgres",), [unknown])], slots=[(9000, [HTTP])]),
+                stored=_stored((9000, [("10.0.0.8", 31003)])),
+            ),
+        })
+        members = self._members(registry, _network(("postgres",), [unknown]))
+        self.assertEqual([i for i, _ in members], ["svc"])
+
+    def test_a_slot_layer_with_no_formal_does_not_meet_a_known_protocol(self):
+        registry = _Registry({
+            "svc": _member(
+                _spec(networks=[_network(("postgres",), [PG])],
+                      slots=[(5432, [_protocol("postgres-wire", "pgwire")])]),
+                stored=_stored((5432, [("10.0.0.5", 31000)])),
+            ),
+        })
+        self.assertEqual(self._members(registry, _network(("postgres",), [PG])), [])
 
     def test_only_the_qualifying_slots_are_offered(self):
         """An admin port on the same instance is not opened to a postgres peer."""
