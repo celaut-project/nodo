@@ -124,6 +124,16 @@ The closed items of the stone:
   `descriptors/REASON.md`).
 - Task 5, the key `prose-language`. It stays a key of the schema
   (`descriptors/schemas/REASON.md`).
+- Task 6, the decisions of the first version. They stay:
+  - In a program, an arithmetic symbol with no arguments is the instruction (for example
+    `add()`). In the facts, the numbers have no limit. The machine works modulo 2^64.
+  - `decode` gives only the top level of a message: for a field of wire type 2, the
+    position and the length. `part` gives the bytes. A reader decodes a nested message
+    with `decode` again, on its part.
+  - No mark shows the end of part 1 and the start of part 2. A mark is added only if the
+    test of the alien (task 1) fails at that step; then the failure is recorded here.
+  - The size stays at about 110 KB. The limit is 131 072 bytes (128 KiB): a larger stone
+    needs a new decision.
 - Task 7, the license. The stone has no license. Its prose says so.
 
 The synonyms and the subsets of descriptors are settled
