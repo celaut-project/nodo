@@ -312,6 +312,21 @@ class ServingNodeSignsTests(unittest.TestCase):
             thread.entries, self.ref, self.node.peer_id)
         self.assertEqual((valid, from_start, len(thread.entries)), (True, False, 3))
 
+    def test_a_row_stored_before_the_entries_were_signed_is_dropped(self):
+        """Its signature column holds the signature of the old text hash, not a Signed.
+        The node does not sign it again and does not give it with no signature (#699,
+        comment 7436361051)."""
+        self.send("old")
+        self.send("new", conversation_id=1)
+        self.conn.execute(
+            "UPDATE chat_messages SET signature = ? WHERE client_id = ? AND sequence = 1",
+            ("ab" * 64, self.client_id))
+        self.conn.commit()
+
+        [entry] = chat.get_client_thread(self.client_id).entries
+        self.assertEqual(chat_signature.content(entry).sequence, 2)
+        self.assertTrue(chat_signature.verify_entry(entry, self.ref, self.node.peer_id))
+
     def test_a_node_with_no_identity_key_stores_the_message_with_no_signature(self):
         with patch.object(node_identity, "get_identity_mnemonic", return_value=None):
             signed, _ = self.send("no key")
@@ -426,6 +441,18 @@ class EvidenceDocumentTests(unittest.TestCase):
                                        "signed": "zz", "service": {"hashes": [["zz", "1"]]}}]}):
             with self.subTest(document=document):
                 self.assertFalse(chat.verify_document(document)["valid"])
+
+    def test_a_row_stored_before_the_entries_were_signed_is_left_out(self):
+        self.conn.execute(
+            "UPDATE chat_messages SET signature = ? WHERE client_id = ? AND sequence = 1",
+            ("ab" * 64, self.client_id))
+        self.conn.commit()
+
+        document = self.document()
+
+        self.assertEqual([e["sequence"] for e in document["entries"]], [2])
+        verdict = chat.verify_document(document)
+        self.assertEqual((verdict["valid"], verdict["from_start"]), (True, False))
 
     def test_an_unsigned_message_cannot_be_exported(self):
         with patch.object(node_identity, "get_identity_mnemonic", return_value=None):

@@ -262,9 +262,6 @@ full; then it becomes one line with its number:
 
 ### Decided, and not in the code yet
 
-- **Chat messages stored before the `Signed` entry.** The node does not sign them again
-  and does not give them with no signature: it drops them (comment 7436361051). The code
-  still gives them with no signature (`_to_entry` in `src/manager/chat.py`).
 - **Networks are selected by their domain, not by a tag** (#699, stage 3). The selection
   by the formal of the domain is done (`src/utils/network_domain.py`), but
   `LEDGERS_WITHOUT_URIS = ("bitcoin",)` is still in `src/manager/networks.py` and skips the
