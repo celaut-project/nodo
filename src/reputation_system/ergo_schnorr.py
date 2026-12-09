@@ -43,11 +43,11 @@ exists instead of a one-line call into a library:
   Rust verifier reads ``e`` as *unsigned* and therefore accepts negative-challenge
   signatures that the contract would reject (see ``tests/test_ergo_schnorr.py``).
 * **When signing, both ``e`` and ``z`` are forced to have their top byte < 0x80**, retrying
-  the nonce otherwise. For ``z`` this is required: it is serialised raw, and a top bit set
-  would be read on-chain as a negative scalar. For ``e`` it is not required by Scala, but
-  constraining it makes the signed and unsigned readings *identical*, so signatures Nodo
-  emits verify under either convention -- including chaincash-rs / basis-tracker's Rust
-  verifier, which reads ``e`` as unsigned.
+  the nonce otherwise. The signer serializes the residue ``z = (k + e*s) mod n``
+  directly. If its top bit were set, the contract would read those bytes as
+  ``z - 2**256``. A negative representative encoded deliberately can verify on-chain.
+  Keeping the top bits of both fields clear makes Nodo's emitted signatures
+  interoperable with signed and unsigned readers.
 
 Only ``ecdsa`` (already a dependency, used for the BIP-32 identity keypair) and ``hashlib``
 are needed: no JVM, no Ergo node. Same reason ``bip_wallet_verification`` derives keys in
@@ -60,11 +60,11 @@ is worth stating because the library declares side channels out of scope for its
 place a secret scalar touches it is ``k*G`` in :func:`sign`, and ``PointJacobi.__mul__``
 reduces the scalar modulo ``2n`` before multiplying, so its bit length -- the quantity
 Minerva recovers -- does not vary with the nonce. That is a mitigation, not a
-constant-time guarantee, and what bounds the exposure is that this signer is not a
-service a caller can drive: a peer announcement is signed once per change in its content
-and then served from cache, while what a peer can ask for repeatedly is verification,
-over public values. Moving the arithmetic onto libsecp256k1 (``coincurve``, already
-installed underneath ``bip32``) is what would settle the question rather than bound it.
+constant-time guarantee. Peer announcements are signed once per content change and
+served from cache. Payment channels sign each new cumulative note, so the frequency
+of secret-scalar operations grows with payment volume. For that workload the
+migration path is libsecp256k1's constant-time secret-key arithmetic via
+``coincurve``, already installed underneath ``bip32``.
 """
 from __future__ import annotations
 
@@ -89,8 +89,8 @@ _Z_LENGTH = 32
 SIGNATURE_LENGTH = _A_LENGTH + _Z_LENGTH
 PUBLIC_KEY_LENGTH = 33
 
-# A 32-byte big-endian value is negative in two's complement -- and so rejected on-chain
-# by `byteArrayToBigInt` -- exactly when its most significant byte has the top bit set.
+# byteArrayToBigInt reads a 32-byte value with its high bit set as a negative
+# two's-complement integer. sign() retries until both leading bytes are < 0x80.
 _TOP_BIT = 0x80
 
 
@@ -136,8 +136,7 @@ def sign(message: bytes, private_key: Union[int, bytes], public_key: bytes) -> b
     The nonce is redrawn until both ``e`` and ``z`` encode as positive 32-byte values --
     see the module docstring for why. Each condition holds with probability ~1/2, so a
     draw is *accepted* with probability ~1/4 and the loop averages ~4 iterations, i.e.
-    ~4 point multiplications and a couple of milliseconds. Every ``GetPeerInfo`` response
-    pays that (``gateway.utils._sign_peer``), which is still not a practical concern. The
+    ~4 point multiplications per new announcement or cumulative payment note. The
     loop is unbounded on purpose: a bounded one would have to either emit a signature
     that fails on-chain or raise, and both are worse than looping.
     """
@@ -184,7 +183,7 @@ def verify(message: bytes, public_key: bytes, signature: bytes) -> bool:
     except (ValueError, ecdsa.MalformedPointError):
         return False
 
-    z = int.from_bytes(z_bytes, "big")
+    z = int.from_bytes(z_bytes, "big", signed=True) % ORDER
     if not 0 < z < ORDER:
         return False
 
