@@ -24,7 +24,7 @@ from typing import Optional
 from protos import celaut_pb2
 from src.identity.node_identity import same_declaration
 from src.utils.config import ConfigManager
-from src.utils import descriptor_file
+from src.utils import descriptor_file, integer_text
 from src.utils.contract_xattrs import MIN_CONFIRMATIONS_KEY, get_min_confirmations
 from src.utils.payment_protocol import protocol_id, same_payment_protocol
 
@@ -183,13 +183,16 @@ def declared_min_confirmations(contract) -> Optional[int]:
     Raises ValueError for a value that is not an integer from 1 to
     ``MAX_PAYEE_MIN_CONFIRMATIONS``. Such a payee cannot be paid correctly, and the
     payer must not guess a number for it.
+
+    The value is read with ``integer_text.integer_of`` (rule 5.2 of
+    ``contract/descriptors/REASON.md``): ASCII digits only, no sign, no space, no ``_``
+    and no leading zero. ``int()`` took ``"+3"``, ``" 3 "``, ``"1_0"`` and ``"١٢"``.
     """
     value = get_min_confirmations(contract) if contract is not None else ""
     if not value:
         return None
-    try:
-        number = int(value.strip())
-    except ValueError:
+    number = integer_text.integer_of(value)
+    if number is None:
         raise ValueError(f"{MIN_CONFIRMATIONS_KEY}={value!r} is not an integer")
     if not 1 <= number <= MAX_PAYEE_MIN_CONFIRMATIONS:
         raise ValueError(

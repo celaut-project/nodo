@@ -201,6 +201,16 @@ class DeclarationTests(unittest.TestCase):
         self.assertEqual(ledger_descriptors.declared_min_confirmations(_declaration(36)), 36)
         self.assertEqual(ledger_descriptors.declared_min_confirmations(_declaration(1)), 1)
 
+    def test_the_number_is_ascii_digits_only(self):
+        """Rule 5.2 of ``contract/descriptors/REASON.md``: ``int()`` took each of these."""
+        for bad in ("\u0661\u0662", "\u00b2", "+3", " 3 ", "1_0", "03", "007"):
+            with self.subTest(value=bad):
+                self.assertIsNotNone(ledger_descriptors.payee_parameters_reason(_with_xattr(bad)))
+                with self.assertRaisesRegex(ValueError, "is not an integer"):
+                    ledger_descriptors.declared_min_confirmations(_with_xattr(bad))
+        self.assertEqual(ledger_descriptors.declared_min_confirmations(_with_xattr("3")), 3)
+        self.assertEqual(ledger_descriptors.declared_min_confirmations(_with_xattr("10")), 10)
+
 
 @unittest.skipIf(
     IMPORT_ERROR is not None or MANAGER_IMPORT_ERROR is not None,
