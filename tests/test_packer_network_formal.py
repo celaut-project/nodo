@@ -452,6 +452,15 @@ class TestNetworkPortsAreValidatedAtPackTime(unittest.TestCase):
         self.assertIn("1-65535", self._refused("70000"))
         self.assertIn("1-65535", self._refused("0"))
 
+    def test_a_port_that_is_not_ascii_digits_is_refused(self):
+        """Read as a node reads it (rule 5.2 of ``contract/descriptors/REASON.md``):
+        ``str.isdigit`` took ``"\u0661\u0662"`` and ``"\u00b2"``."""
+        for port in ("\u0661\u0662", "\u00b2", "\uff18\uff10", "+3", " 3 ", "1_0", "0443"):
+            with self.subTest(port=port):
+                self.assertIn("1-65535", self._refused(port))
+        network = _networks({"network": [self._entry("3")]})[0]
+        self.assertEqual(_formal_of(network), {"port": "3"})
+
     def test_a_templated_port_packs(self):
         """A selection key the instantiator fills (#385), checked once it is filled."""
         network = _networks({"network": [self._entry("${PORT}")]})[0]

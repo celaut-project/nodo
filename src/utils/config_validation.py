@@ -10,8 +10,9 @@ from __future__ import annotations
 
 import math
 from decimal import Decimal, InvalidOperation
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
+from src.utils import integer_text
 from src.utils.arch_guard import CANONICAL_ARCHITECTURES
 from src.utils.ergo_units import erg_to_nanoerg, is_valid_ergo_address
 
@@ -81,6 +82,70 @@ REMOVED_KEYS = (
 
 class ConfigValidationError(ValueError):
     """Raised when the Ergo configuration is structurally invalid."""
+
+
+BITCOIN_MIN_CONFIRMATIONS_KEY = "ledgers.bitcoin.payments.MIN_CONFIRMATIONS"
+DONATION_MIN_CONFIRMATIONS_KEY = "DONATION_MIN_CONFIRMATIONS"
+
+# The largest ``min_confirmations`` a payer accepts from a payee. A Bitcoin block
+# comes about every 10 minutes and a deposit token lives 6 hours
+# (``contracts.bitcoin.interface.DEPOSIT_TOKEN_TTL``), so a payee that wants more than 36
+# confirmations wants more than the token usually lives for: the payer would pay and the
+# token would expire before the payer can tell the payee. The same limit as chatui.
+# Here, and not in ``ledger_descriptors``, because the load of the config checks this
+# node's own number against it and must not import the protos to do so.
+MAX_PAYEE_MIN_CONFIRMATIONS = 36
+
+
+def config_count(raw: Any, key: str, *, minimum: int,
+                 maximum: Optional[int] = None) -> Optional[int]:
+    """The whole number that ``config.yaml`` states for ``key``, or None when it is unset.
+
+    YAML gives an integer for ``6`` and text for ``"6"``. An integer is taken as it is,
+    but not ``true`` or ``false`` (a ``bool`` is an ``int`` in Python). Text is read with
+    ``integer_text.integer_of``: ASCII digits only, no sign, no space, no ``_``, no
+    leading zero. Any other value, or a number out of range, raises
+    :class:`ConfigValidationError` with ``key`` and the value: the node does not start
+    on a number it would have to guess.
+    """
+    if raw is None or raw == "":
+        return None
+    if isinstance(raw, bool):
+        number = None
+    elif isinstance(raw, int):
+        number = raw
+    else:
+        number = integer_text.integer_of(raw)
+    if number is None or number < minimum or (maximum is not None and number > maximum):
+        bound = (f"from {minimum} to {maximum}" if maximum is not None
+                 else f"of {minimum} or more")
+        raise ConfigValidationError(
+            f"{key} must be an integer {bound} in ASCII digits, got {raw!r}"
+        )
+    return number
+
+
+def validate_min_confirmations_config(config: Dict[str, Any]) -> None:
+    """Every number of confirmations that this node reads from ``config.yaml``.
+
+    ``ledgers.bitcoin.payments.MIN_CONFIRMATIONS`` (1 to ``MAX_PAYEE_MIN_CONFIRMATIONS``,
+    the number this node also declares to payers) and the
+    ``DONATION_MIN_CONFIRMATIONS`` of each ledger (0 or more). Checked when the config
+    is loaded, so that a wrong value stops the node at start and not in the middle of a
+    payment. An unset key keeps its default.
+    """
+    ledgers = config.get("ledgers")
+    if not isinstance(ledgers, dict):
+        return
+    for chain, block in ledgers.items():
+        payments = block.get("payments") if isinstance(block, dict) else None
+        if not isinstance(payments, dict):
+            continue
+        config_count(payments.get(DONATION_MIN_CONFIRMATIONS_KEY),
+                     f"ledgers.{chain}.payments.{DONATION_MIN_CONFIRMATIONS_KEY}", minimum=0)
+        if chain == "bitcoin":
+            config_count(payments.get("MIN_CONFIRMATIONS"), BITCOIN_MIN_CONFIRMATIONS_KEY,
+                         minimum=1, maximum=MAX_PAYEE_MIN_CONFIRMATIONS)
 
 
 def _find_removed_keys(obj: Any, path: str = "") -> List[str]:
@@ -818,20 +883,8 @@ def validate_donation_config(
         # Ergo's amounts are ERG decimal strings; another ledger's are checked by its
         # own caller, in its own units.
         _require_nonneg_nanoerg(payments, "DONATION_MIN_TRANSFER", strictly_positive=False)
-    if "DONATION_MIN_CONFIRMATIONS" in payments:
-        raw = payments.get("DONATION_MIN_CONFIRMATIONS")
-        try:
-            confirmations = int(raw)
-        except (TypeError, ValueError) as exc:
-            raise ConfigValidationError(
-                f"ledgers.{ledger}.payments.DONATION_MIN_CONFIRMATIONS must be an "
-                f"integer, got {raw!r}"
-            ) from exc
-        if confirmations < 0:
-            raise ConfigValidationError(
-                f"ledgers.{ledger}.payments.DONATION_MIN_CONFIRMATIONS must not be "
-                f"negative, got {confirmations}"
-            )
+    config_count(payments.get(DONATION_MIN_CONFIRMATIONS_KEY),
+                 f"ledgers.{ledger}.payments.{DONATION_MIN_CONFIRMATIONS_KEY}", minimum=0)
 
     pay = _validate_wallet_list(payments, "DONATION_WALLETS", ledger=ledger,
                                 network=network, address_check=address_check)

@@ -55,6 +55,16 @@ class PeerInviteTests(unittest.TestCase):
             ONION_KEY + bytes([0, 9]),
         )
 
+    def test_the_port_is_ascii_digits_only(self):
+        """``str.isdigit`` took ``"\u0661\u0662"`` as 12, and ``"\u00b2"`` raised a
+        ValueError that is not an InviteError."""
+        for port in ("\u0661\u0662", "\u00b2", "\uff18", "+5", " 5", "5 ", "1_0", "05", "0", "65536"):
+            for tag, host in (("ip4", "1.2.3.4"), ("ip6", "[::1]"), ("dns", "node.example")):
+                with self.subTest(tag=tag, port=port):
+                    with self.assertRaises(pi.InviteError):
+                        pi.address_to_data(tag, f"{host}:{port}")
+        self.assertEqual(pi.address_to_data("ip4", "1.2.3.4:65535")[-2:], b"\xff\xff")
+
     def test_unknown_tag_is_ignored_and_the_rest_kept(self):
         raw = invite_pb2.PeerInvite(
             public_key=KEY,

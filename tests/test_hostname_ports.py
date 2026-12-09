@@ -66,6 +66,14 @@ class HostnamePortsTests(unittest.TestCase):
             with patch.object(nets, "LOGGER"):
                 self.assertEqual(nets.hostname_ports(_network(formal={"port": value})), [], value)
 
+    def test_the_port_is_ascii_digits_only(self):
+        """Rule 5.2 of ``contract/descriptors/REASON.md``. ``str.isdigit`` took
+        ``"\u0661\u0662"`` as 12, and ``"\u00b2"`` raised in ``int``."""
+        for value in ("\u0661\u0662", "\u00b2", "\uff18\uff10", "+3", " 3 ", "1_0", "0443"):
+            with patch.object(nets, "LOGGER"):
+                self.assertEqual(nets.hostname_ports(_network(formal={"port": value})), [], value)
+        self.assertEqual(nets.hostname_ports(_network(formal={"port": "3"})), [3])
+
     def test_an_unreadable_formal_grants_nothing(self):
         # The packer refuses this formal, so only a pack made before it did has it: a
         # host-name domain whose value is not text.

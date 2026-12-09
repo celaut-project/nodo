@@ -61,7 +61,7 @@ from src.identity import signed as signed_mod
 from src.identity.grpc_transport import peer_channel
 from src.utils.bee_client import BeeClient
 from src.manager.manager import get_client_id_on_other_peer
-from src.utils import logger as log
+from src.utils import integer_text, logger as log
 from src.utils.config import ConfigManager
 from src.utils.verify import registry_service_id
 
@@ -100,11 +100,16 @@ def format_ref(client_id: str, number: int) -> str:
 
 
 def parse_ref(ref: str) -> Tuple[str, int]:
-    """The ``(client_id, number)`` of a name ``client_id#number``. Raises :class:`ChatError`."""
+    """The ``(client_id, number)`` of a name ``client_id#number``. Raises :class:`ChatError`.
+
+    The number is ASCII digits with no leading zero (``integer_text.integer_of``), so a
+    conversation has one name: ``client#12``, not also ``client#012`` or ``client#١٢``.
+    """
     client_id, separator, number = (ref or "").rpartition("#")
-    if not separator or not client_id or not number.isdigit() or int(number) < 1:
+    value = integer_text.integer_of(number)
+    if not separator or not client_id or value is None or value < 1:
         raise ChatError(f"{ref!r} is not a conversation. A conversation is client_id#number.")
-    return client_id, int(number)
+    return client_id, value
 
 
 def _validated_body(body: str) -> str:

@@ -7,6 +7,7 @@ import zipfile
 from typing import Generator, List, Tuple
 
 from src.utils import rates
+from src.utils import integer_text
 from src.utils import network_domain
 from src.utils import quantities
 from src.utils import logger as log
@@ -1290,6 +1291,9 @@ class ZipContainerPacker:
         it later grants nothing for the tag, which a guest reports exactly the way it
         reports a host it was never meant to reach. A ``${VAR}`` port is not malformed
         -- it is a selection key the instantiator fills (#385), checked once filled.
+
+        The port is read as ``networks.hostname_ports`` reads it: ASCII digits only
+        (``integer_text.integer_of``, rule 5.2 of ``contract/descriptors/REASON.md``).
         """
         from src.identity.node_identity import parse_component_formal
         from src.manager.network_templates import find_placeholders
@@ -1301,7 +1305,8 @@ class ZipContainerPacker:
         value = parse_component_formal(network.domain.value).get("port")
         if value is None:
             return
-        if not (value.isdigit() and 0 < int(value) < 65536):
+        port = integer_text.integer_of(value)
+        if port is None or not 0 < port < 65536:
             raise ValueError(
                 f"service.json network[{index}]: declares port={value!r}, which is not "
                 "a port number (1-65535)."

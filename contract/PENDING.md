@@ -209,7 +209,15 @@ code, not of the contract.
   restrictive license must not stop a node from sending its own Peer (REASON 2.9, the
   writer selects the entries). At a descriptor that repeats, the packer keeps only the formal and
   puts the full descriptor one time in the bibliography (#697). No reader refuses a
-  message because of it. Not done: a reader does not use the bibliography as a source
+  message because of it. The receipts (`StartReceipt`, `TunnelCheckpoint`,
+  `ObserveCheckpoint`), the pages of a balance statement and the messages of a
+  `FaultEvidence` follow the rule of the Peer: the writer can leave out entries, and a
+  reader accepts a body with the complete bibliography or with no bibliography. The
+  bibliography is in the signed bytes, so the signature, `receipt_digest` and the digest
+  of a `FaultEvidence` are over it: a reader must have all of it to calculate them. A copy
+  whose bibliography was removed after the signature does not verify, and the reader
+  refuses it as each body that does not verify
+  (`tests/test_signed_bibliography_scope.py`). Not done: a reader does not use the bibliography as a source
   of descriptors yet; it uses only the files of `contract/descriptors/`.
 - **Schemas.** The code writes no `Service.schema` and no `Signed.Body.context`. They are
   descriptors of `descriptors/schemas/` (REASON 1.8): the packer and each writer of a

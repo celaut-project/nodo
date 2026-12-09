@@ -11,6 +11,7 @@ import tempfile
 import threading
 import time
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 IMPORT_ERROR = None
@@ -111,6 +112,22 @@ class DownloadToFileTests(unittest.TestCase):
 
         self.assertIn("larger than the limit", str(caught.exception))
         self.assertEqual(self._read(), b"")  # nothing of it was written
+
+    def test_a_declared_length_is_ascii_digits(self):
+        """``1*DIGIT`` (RFC 9110 8.6). ``str.isdigit`` took ``"\u00b2"``, a byte that a
+        header can carry, and ``int`` then raised on it."""
+        def declared(value):
+            headers = {} if value is None else {"Content-Length": value}
+            return sd._declared_length(SimpleNamespace(headers=headers))
+
+        self.assertEqual(declared("12"), 12)
+        self.assertEqual(declared("0012"), 12)
+        self.assertEqual(declared("0"), 0)
+        self.assertEqual(declared("000"), 0)
+        self.assertEqual(declared("9" * 5000), int("9" * 2500) * 10 ** 2500 + int("9" * 2500))
+        for value in (None, "", "\u00b2", "\u0661\u0662", "+12", "-1", " 12", "1_2", "1.0", "0x10"):
+            with self.subTest(value=value):
+                self.assertIsNone(declared(value))
 
     def test_a_body_that_does_not_say_its_length_is_cut_at_the_limit(self):
         def endless():

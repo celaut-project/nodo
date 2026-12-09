@@ -1849,7 +1849,7 @@ ledgers:
       DONATION_CREDIT_WALLETS:
         - { address: "9gGZp7HRAFxgGWSwvS4hCbxM2RpkYr6pHvwpU4GPrpvxY7Y2nQo", weight: 1.0 }
       # Confirmations a donation needs before it counts for anything. The mempool is
-      # never read.
+      # never read. 0 or more; any other value stops the node at start.
       DONATION_MIN_CONFIRMATIONS: 10
       # --- Native tokens ---------------------------------------------------------
       # Assets other than ERG this node accepts. Empty by default: a node that has not
@@ -1976,6 +1976,7 @@ ledgers:
       # you are being paid enough that a shallow reorg would matter. Payers are told
       # this number (payment.min_confirmations in the ledger declaration) and wait for
       # it; a Payable that comes earlier keeps its deposit token pending (#626).
+      # From 1 to 36, the most a payer waits for. Any other value stops the node at start.
       MIN_CONFIRMATIONS: 1
       TARGET_CONF: 6                 # blocks, for the fee estimate
       # Refuse to pay above this rather than paying it. A fee spike must not be able to

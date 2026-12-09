@@ -22,6 +22,7 @@ from google.protobuf.message import DecodeError
 from protos import invite_pb2
 from src.identity.node_identity import ComponentFormalError, parse_component_formal
 from src.identity.transport_stack import ONION_V3_TAG
+from src.utils import integer_text
 
 PUBLIC_KEY_LENGTH = 32
 # A QR code holds 2953 bytes at level L and 2331 at level M. This keeps it scannable.
@@ -56,10 +57,12 @@ def _split_port(data: bytes, host_length: int, tag: str) -> bytes:
 
 
 def _port_of(text: str) -> int:
+    """The port of ``host:port``: ASCII digits with no leading zero (``integer_text``)."""
     host, _, port = text.rpartition(":")
-    if not host or not port.isdigit() or not 0 < int(port) < 65536:
+    number = integer_text.integer_of(port)
+    if not host or number is None or not 0 < number < 65536:
         raise InviteError(f"Not a host:port address: {text!r}.")
-    return int(port)
+    return number
 
 
 def _host_of(text: str) -> str:

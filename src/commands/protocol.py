@@ -38,6 +38,7 @@ import textwrap
 from typing import Dict, List, Optional, Tuple
 
 from src.commands import _catalogue as catalogue
+from src.utils import integer_text
 
 
 def _component(component, *, prose: bool = True) -> Dict:
@@ -132,8 +133,9 @@ def _compare_ledgers(peer) -> List[Dict]:
 
 
 def _looks_like_address(target: str) -> bool:
+    """``host:port``, read as ``grpc_transport.split_target`` reads it."""
     host, _, port = target.rpartition(":")
-    return bool(host) and port.isdigit()
+    return bool(host) and integer_text.is_integer_text(port)
 
 
 def _fetch_announcement(target: str) -> Tuple[object, Optional[str]]:

@@ -26,7 +26,7 @@ from protos import celaut_pb2 as celaut
 from src.identity.node_identity import (
     ComponentFormalError, component_formal, parse_component_formal,
 )
-from src.utils import descriptor_file
+from src.utils import descriptor_file, integer_text
 
 PRICE_BOUND = "terms/promises/price-bound.descriptor"
 LAUNCH_LOAD = "terms/promises/launch-load.descriptor"
@@ -88,6 +88,14 @@ def _pairs(value: bytes) -> Optional[Dict[str, str]]:
         return None
 
 
+def _integer(text: str) -> Optional[int]:
+    """The integer of ``text``, or None: ``integer_text.integer_of`` (rule 5.2 of
+    ``contract/descriptors/REASON.md``, ASCII digits only). ``int()`` accepts a sign, a
+    space, ``_`` and a digit of another script (``"١٢"``), and ``isdigit()`` accepts a
+    superscript (``"²"``) that ``int()`` refuses: a term reads neither of them."""
+    return integer_text.integer_of(text)
+
+
 # --- price-bound ----------------------------------------------------------------
 
 def price_bound(volatility: float, period_seconds: int) -> celaut.Policy:
@@ -104,19 +112,22 @@ def price_bound(volatility: float, period_seconds: int) -> celaut.Policy:
 
 def read_price_bound(promises: Iterable[celaut.Policy]) -> Optional[Tuple[float, int]]:
     """``(volatility, period_seconds)`` of the promise ``price-bound``, or None with no
-    promise. A value that is not valid is a bound of 0 (a fixed price) in one period:
-    the caller holds the node to the strictest reading."""
+    promise. A value that is not valid, or a ``num / den`` over the largest float, is a
+    bound of 0 (a fixed price) in one period: the caller holds the node to the strictest
+    reading."""
     policy = find(promises, PRICE_BOUND)
     if policy is None:
         return None
     pairs = _pairs(policy.value) or {}
+    num, den, period = (_integer(pairs.get(key, "")) for key in ("num", "den", "period"))
+    if num is None or den is None or period is None or den < 1:
+        return 0.0, 0
     try:
-        num, den, period = int(pairs["num"]), int(pairs["den"]), int(pairs["period"])
-    except (KeyError, ValueError):
+        volatility = num / den
+    except OverflowError:
+        # A quotient over the largest float (num of 309 or more digits) is not valid.
         return 0.0, 0
-    if num < 0 or den < 1 or period < 0:
-        return 0.0, 0
-    return num / den, period
+    return volatility, period
 
 
 # --- launch-load ----------------------------------------------------------------
@@ -149,8 +160,9 @@ def read_launch_load(promises: Iterable[celaut.Policy]) -> Dict[str, int]:
     names = {rid: name for name, rid in _resource_ids().items()}
     out = {}
     for rid, value in pairs.items():
-        if rid in names and value.isdigit() and int(value) <= 1_000_000:
-            out[names[rid]] = int(value)
+        load = _integer(value)
+        if rid in names and load is not None and load <= 1_000_000:
+            out[names[rid]] = load
     return out
 
 
@@ -172,9 +184,8 @@ def read_schedule(conditions: Iterable[celaut.Policy]) -> List[Tuple[int, int]]:
     spans = []
     try:
         for part in bytes(policy.value).decode("utf-8").split(","):
-            a, b = part.split("-")
-            a, b = int(a), int(b)
-            if not (0 <= a <= 1439 and 0 <= b <= 1439):
+            a, b = (_integer(text) for text in part.split("-"))
+            if a is None or b is None or not (a <= 1439 and b <= 1439):
                 return []
             spans.append((a, b))
     except (UnicodeDecodeError, ValueError):

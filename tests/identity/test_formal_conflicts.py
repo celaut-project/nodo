@@ -24,6 +24,16 @@ class FormalConflictTests(unittest.TestCase):
             b"schema.celaut.A=1:singular:string,2:singular:bool",
         ), {})
 
+    def test_a_field_number_is_ascii_digits(self):
+        """``str.isdigit`` took ``"\u0662"`` and ``"02"`` as field numbers that are not 2,
+        so a field 2 of another type was a field that one side only has."""
+        ours = b"schema.celaut.A=1:singular:string,2:singular:int64"
+        for number in ("\u0662", "02", "+2", "\uff12"):
+            with self.subTest(number=number):
+                theirs = f"schema.celaut.A=1:singular:string,{number}:singular:bool".encode()
+                self.assertIn("schema.celaut.A", formal_conflicts(ours, theirs))
+        self.assertEqual(formal_conflicts(ours, ours), {})
+
     def test_a_comment_that_one_side_only_has_is_not_a_conflict(self):
         self.assertEqual(formal_conflicts(
             b"schema.celaut.A=1:singular:string\nschema.celaut.A.1.doc=The name.",

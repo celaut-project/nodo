@@ -232,6 +232,13 @@ class TargetParsingTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 grpc_transport.split_target(target)
 
+    def test_the_port_is_ascii_digits_only(self):
+        """``str.isdigit`` took ``"\u0661\u0662"`` as 12, and ``int`` raised on ``"\u00b2"``."""
+        for port in ("\u0661\u0662", "\u00b2", "\uff18", "+80", " 80", "8_0", "080"):
+            with self.subTest(port=port):
+                with self.assertRaises(ValueError):
+                    grpc_transport.split_target(f"1.2.3.4:{port}")
+
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class DualPortTests(unittest.TestCase):

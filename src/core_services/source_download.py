@@ -46,6 +46,8 @@ from urllib.parse import urljoin, urlsplit
 from urllib3.exceptions import LocationParseError
 from urllib3.util import parse_url
 
+from src.utils import integer_text
+
 # The redirects that one URL may go through (a GitHub release asset goes through one).
 MAX_REDIRECTS = 5
 # The most that a manifest, or the start of a file that may be one, is read as text.
@@ -450,8 +452,13 @@ def _open(url: str, timeout_s: float, limits: Limits) -> _Response:
 
 
 def _declared_length(response: _Response) -> Optional[int]:
+    """The ``Content-Length`` of ``response``, or None when it states none that is valid.
+
+    ``1*DIGIT`` (RFC 9110 8.6): ASCII digits, and leading zeros are allowed.
+    """
     value = response.headers.get("Content-Length", "")
-    return int(value) if value.isdigit() else None
+    digits = value.lstrip("0") or ("0" if value else "")
+    return integer_text.integer_of(digits)
 
 
 def _manifest_urls(head: bytes) -> Optional[List[str]]:
