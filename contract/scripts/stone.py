@@ -100,7 +100,7 @@ SYMBOLS: List[Tuple[str, str]] = [
     ("second", "the second, the unit of time: 9 192 631 770 periods of the radiation of the "
                "transition between the two hyperfine levels of the ground state of the "
                "caesium 133 atom"),
-    ("stone", "the bytes of this document"),
+    ("stone", "the bytes of the formal of this document"),
 ]
 NUMBER: Dict[str, int] = {name: i + 1 for i, (name, _) in enumerate(SYMBOLS)}
 
@@ -566,17 +566,22 @@ def _formal(data: bytes) -> tuple:
     return tuple(tuple(line.split(b"=", 1)) for line in data.split(b"\n"))
 
 
-def evaluate(t: Term):
+def evaluate(t: Term, this: bytes = None):
+    """The value of a term. ``this`` is the value of ``stone()``: the bytes of the formal."""
     if isinstance(t, (int, bytes)):
         return t
     op, args = t.op, t.args
     if op == "program":
         return t
+    if op == "stone":
+        if this is None:
+            raise ValueError("no value for stone: give the bytes of the formal")
+        return this
     if op == "list":
-        return tuple(evaluate(x) for x in args)
+        return tuple(evaluate(x, this) for x in args)
     if op == "state":
-        return State(*(evaluate(x) for x in args))
-    v = [evaluate(x) for x in args]
+        return State(*(evaluate(x, this) for x in args))
+    v = [evaluate(x, this) for x in args]
     if op == "eq":
         return v[0] == v[1]
     if op == "not":
@@ -949,8 +954,21 @@ def facts() -> List[Term]:
     ]
     F += [S.means(w, m) for w, m in words]
     F += [S.eq(S.len(S.bits(255)), 8), S.eq(S.pow(2, 8), 256)]
+    # Which bytes are the stone: its first bytes and its length. A reader that finds the
+    # stone inside other bytes (a service with the stone in its bibliography) gets from
+    # these facts the start and the end of the stone.
+    F.append(S.eq(S.part(S.stone(), 0, 8), bytes((1 << k) - 1 for k in range(1, 9))))
+    F.append(S.eq(S.part(S.stone(), 8, 256), bytes(range(256))))
     # The key of the schema that names this stone.
-    F.append(S.means(b"base", S.id(S.stone())))
+    base = S.means(b"base", S.id(S.stone()))
+    # The length is in a fact of the stone, so it changes the length: find the length n
+    # that the stone has with the fact eq(len(stone()), n).
+    rest = len(raw_part()) + sum(len(encode_fact(f)) for f in F + [base])
+    n = rest
+    while rest + len(encode_fact(S.eq(S.len(S.stone()), n))) != n:
+        n = rest + len(encode_fact(S.eq(S.len(S.stone()), n)))
+    F.append(S.eq(S.len(S.stone()), n))
+    F.append(base)
     return F
 
 
@@ -1012,9 +1030,14 @@ program(...)): decode (the top level of a message of protobuf: for each field th
 number, the wire type and the value, or for wire type 2 the position and the length of
 the bytes), utf8 (the numbers of the characters of a text) and hash (BLAKE2b with a
 digest of 32 bytes, with no key, RFC 7693). The type of an id is the hexadecimal text of
-the hash of the empty input (REASON 6.3). The last fact gives the meaning of the key
-base: the id of the stone. A reader that completes the stone calculates the id of the
-stone, and finds it in the formal of the schema of the message.
+the hash of the empty input (REASON 6.3). The symbol stone has the value of the bytes of
+the formal. Three facts before the last fact give which bytes these are: its first 8
+bytes are the staircase, its bytes 8 to 263 are the bytes 0 to 255, and its length is
+{len(formal)} bytes. A reader that finds the stone inside other bytes (for example in the
+bibliography of a service) gets the start and the end of the stone from them. The last
+fact gives the meaning of the key base: the id of the stone. A reader that completes the
+stone calculates the id of the stone, and finds it in the formal of the schema of the
+message.
 
 The second. The fact means(second(), 9192631770) gives the second, the unit of time of
 the formals: the time of 9 192 631 770 periods of the radiation of the transition between

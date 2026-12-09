@@ -16,7 +16,10 @@ facts in protobuf, a stack machine, and programs for protobuf, UTF-8 and BLAKE2b
 The open items of the stone:
 
 - Task 1, a test of the alien: a reader with no context gets only the bytes of the stone, and
-  must write a decoder and the hash from them. It stays open.
+  must write a decoder and the hash from them. It stays open. Attempts 1 and 2 (PR #708)
+  found the two parts and calculated the id, but the stone did not say which bytes
+  `stone()` is: inside a service, the reader could not select the bytes of the stone. The
+  stone now gives the first bytes and the length of `stone()`.
 
 The closed items of the stone:
 

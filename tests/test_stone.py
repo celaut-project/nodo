@@ -15,6 +15,7 @@ class StoneTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.facts = stone.facts()
+        cls.formal = stone.build()
 
     def test_the_file_is_current(self):
         with open(stone.PATH, "rb") as f:
@@ -39,7 +40,7 @@ class StoneTests(unittest.TestCase):
                 continue
             with self.subTest(i=i, op=fact.op):
                 self.assertIn(fact.op, ("eq", "not", "lt"))
-                self.assertIs(stone.evaluate(fact), True)
+                self.assertIs(stone.evaluate(fact, self.formal), True)
 
     def test_each_symbol_is_used(self):
         used = set()
@@ -53,6 +54,23 @@ class StoneTests(unittest.TestCase):
         for fact in self.facts:
             walk(fact)
         self.assertEqual(used, set(stone.NUMBER))
+
+    def test_the_stone_gives_its_first_bytes_and_its_length(self):
+        formal = df.read(stone.PATH).formal
+        self.assertEqual(formal, self.formal)
+        # The three facts before the last fact (base) give which bytes stone() is.
+        first, count, length = self.facts[-4:-1]
+        this = stone.App("stone", ())
+        self.assertEqual(first, stone.App("eq", (
+            stone.App("part", (this, 0, 8)), bytes.fromhex("0103070f1f3f7fff"))))
+        self.assertEqual(count, stone.App("eq", (
+            stone.App("part", (this, 8, 256)), bytes(range(256)))))
+        self.assertEqual(length, stone.App("eq", (stone.App("len", (this,)), len(formal))))
+        self.assertEqual(formal[:8], bytes.fromhex("0103070f1f3f7fff"))
+        self.assertEqual(formal[8:264], bytes(range(256)))
+        for fact in (first, count, length):
+            self.assertIs(stone.evaluate(fact, formal), True)
+        self.assertEqual(self.facts[-1].args[0], b"base")
 
     def test_the_programs_define_their_symbols(self):
         means = {f.args[0].op: f.args[1] for f in self.facts
