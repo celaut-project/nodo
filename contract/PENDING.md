@@ -15,8 +15,32 @@ The inventory of the code (November 2026) found these, and the review of #699 on
 `3549c9de` (December 2026) removed the ones that are done. Each one is a change of the
 code, not of the contract.
 
-#699 closes after #722, #723 and #720. The items that moved to their own issue have one
-line here that points to it.
+#699 closes after #722, #723 and #720 (Josemi, 2026-12-09 (chat)). Each other item that
+is still open moves to a new issue, and is not part of #699. The items that moved to their
+own issue have one line here that points to it.
+
+Moved to a new issue, with no number yet. Until the issue exists, the item stays here in
+full; then it becomes one line with its number:
+
+- "The folder of a descriptor is its place".
+- "A service with two slots with the same port".
+- "`BalanceMovement.kind` is a formal" (the parts that are still to do).
+- "Limits of the fault reports that a node receives (#704)".
+- "The order of the lists of the `Service`".
+- "The bibliography as a source of descriptors".
+- "Fault reports on a ledger" and "A setting of the node to publish faults on a ledger".
+- "Known limits of the fault evidence (#704)".
+- "The content of a box in mode `id`".
+- "The box about the node itself, and the discovery of peers on a ledger".
+- "The explorer search of boxes of the contract".
+- "Rules of the layer `celaut-gateway` that the code does not follow yet".
+- "The celaut-chat layer has no descriptor".
+- "The references follow the block `NAMES`".
+- "The retention of an account".
+- "`Container.filesystem` holds the serialized `Filesystem`".
+- "Open question: the wake of a hibernated instance".
+- The open items of `TODO.md`, sections 2, 3 and 4 (the formal of `config-file` in
+  section 2 is task 4 of #712).
 
 - **Formal bytes.** The resources, the terms, the rates of the slots, the facts of an
   address and the domains of the networks are formals now. The match of the
@@ -103,8 +127,8 @@ line here that points to it.
   `Service.bibliography` and each writer of a signed message writes
   `Signed.Body.bibliography` (done). A reader does not use the bibliography as a source of
   descriptors yet; it uses only the files of `contract/descriptors/`.
-- **`Service.schema` and the configuration file**: #712. Decided (owner, 2026-12-09
-  chat): `Service.schema` holds the descriptor of the schema of the `Service` message
+- **`Service.schema` and the configuration file**: #712. Decided (Josemi, 2026-12-09
+  (chat)): `Service.schema` holds the descriptor of the schema of the `Service` message
   itself, with its bibliography from protobuf down to the stone, so that a reader
   understands exactly the rest of a `Service` message. It is not the configuration file:
   the service declares the format of that file in a Policy (the setting `config-file`).
@@ -225,7 +249,7 @@ line here that points to it.
   gives `host`, and another tag gives a domain of celaut instances with the key `name`.
   A value `${NAME}` gives the setting `template`. The keys of a proof-of-work value that
   the formal does not name are refused ("Another key is not valid").
-  - Decided (owner, 2026-12-09 chat), done in PR #721: in the grant of an ancestor
+  - Decided (Josemi, 2026-12-09 (chat)), implemented by PR #721 (open): in the grant of an ancestor
     (`match_networks`) the parent with fewer keys grants more, and the rule is written in
     the formal of the network kind; a reader ignores a layer whose protocol has no formal,
     and does not refuse the message.
