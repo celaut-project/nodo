@@ -47,6 +47,7 @@ SYMBOLS: List[Tuple[str, str]] = [
     ("not", "the argument is false"),
     ("add", "a + b, with no limit"),
     ("lt", "a < b"),
+    ("gt", "a > b"),
     ("sub", "a - b, only where a >= b"),
     ("mul", "a * b"),
     ("div", "the quotient of a / b, with no remainder"),
@@ -62,6 +63,11 @@ SYMBOLS: List[Tuple[str, str]] = [
     ("cat", "the sequences or the lists, one after the other"),
     ("part", "the bytes of a sequence, from a position, with a length"),
     ("list", "a list of its arguments, in their order"),
+    ("max", "the largest item of a list or of a sequence of bytes"),
+    ("min", "the smallest item of a list or of a sequence of bytes"),
+    ("sort", "the items of a list or of a sequence of bytes, from the smallest to the largest"),
+    ("all", "each item of the list is true (true for an empty list)"),
+    ("none", "no item of the list is true (true for an empty list)"),
     ("varint", "the varint encoding of a number"),
     ("fixed32", "a number as 4 bytes, the least significant byte first"),
     ("fixed64", "a number as 8 bytes, the least significant byte first"),
@@ -91,7 +97,10 @@ SYMBOLS: List[Tuple[str, str]] = [
     ("id", "the id of a formal: the type of the hash, ':', and the digest, as text"),
     ("formal", "the key=value lines of a formal, as a list of pairs"),
     ("bits", "the 8 bits of a byte, the most significant bit first"),
-    ("stone", "the bytes of this document"),
+    ("second", "the second, the unit of time: 9 192 631 770 periods of the radiation of the "
+               "transition between the two hyperfine levels of the ground state of the "
+               "caesium 133 atom"),
+    ("stone", "the bytes of the formal of this document"),
 ]
 NUMBER: Dict[str, int] = {name: i + 1 for i, (name, _) in enumerate(SYMBOLS)}
 
@@ -557,23 +566,40 @@ def _formal(data: bytes) -> tuple:
     return tuple(tuple(line.split(b"=", 1)) for line in data.split(b"\n"))
 
 
-def evaluate(t: Term):
+def evaluate(t: Term, this: bytes = None):
+    """The value of a term. ``this`` is the value of ``stone()``: the bytes of the formal."""
     if isinstance(t, (int, bytes)):
         return t
     op, args = t.op, t.args
     if op == "program":
         return t
+    if op == "stone":
+        if this is None:
+            raise ValueError("no value for stone: give the bytes of the formal")
+        return this
     if op == "list":
-        return tuple(evaluate(x) for x in args)
+        return tuple(evaluate(x, this) for x in args)
     if op == "state":
-        return State(*(evaluate(x) for x in args))
-    v = [evaluate(x) for x in args]
+        return State(*(evaluate(x, this) for x in args))
+    v = [evaluate(x, this) for x in args]
     if op == "eq":
         return v[0] == v[1]
     if op == "not":
         return v[0] is False
     if op == "lt":
         return v[0] < v[1]
+    if op == "gt":
+        return v[0] > v[1]
+    if op == "max":
+        return max(v[0])
+    if op == "min":
+        return min(v[0])
+    if op == "sort":
+        return bytes(sorted(v[0])) if isinstance(v[0], bytes) else tuple(sorted(v[0]))
+    if op == "all":
+        return all(x is True for x in v[0])
+    if op == "none":
+        return all(x is False for x in v[0])
     if op == "add":
         return v[0] + v[1]
     if op == "sub":
@@ -677,6 +703,10 @@ def facts() -> List[Term]:
     F += [S.lt(a, b) for a in range(6) for b in range(6) if a < b]
     F += [S.not_(S.lt(a, b)) for a in range(6) for b in range(6) if a >= b]
     F += [S.lt(MASK, 1 << 64), S.not_(S.lt(1 << 64, MASK))]
+    # Greater than: lt with the arguments in the other order.
+    F += [S.eq(S.gt(a, b), S.lt(b, a)) for a, b in
+          [(1, 0), (3, 2), (5, 1), (256, 255), (1 << 64, MASK), (0, 1), (2, 3), (2, 2)]]
+    F += [S.not_(S.gt(a, b)) for a, b in [(0, 1), (2, 3), (2, 2), (4, 4)]]
     F += [S.eq(S.sub(a, b), a - b) for a in range(7) for b in range(7) if b <= a]
     # Multiply, divide, remainder, power.
     F += [S.eq(S.mul(a, b), a * b) for a in range(7) for b in range(7)]
@@ -713,6 +743,22 @@ def facts() -> List[Term]:
           S.eq(S.at(S.list(9, 8, 7), 0), 9), S.eq(S.at(S.list(9, 8, 7), 2), 7),
           S.eq(S.cat(S.list(1), S.list(2, 3)), S.list(1, 2, 3)),
           S.eq(S.at(S.list(S.list(4, 5), 6), 0), S.list(4, 5))]
+    # The largest item, the smallest item, the items in order.
+    groups = [(3, 9, 4), (5,), (2, 2, 1), (0, MASK, 7), (10, 20, 30)]
+    F += [S.eq(S.max(S.list(*g)), max(g)) for g in groups]
+    F += [S.eq(S.min(S.list(*g)), min(g)) for g in groups]
+    F += [S.eq(S.max(b"\x03\x09\x04"), 9), S.eq(S.min(b"\x03\x09\x04"), 3)]
+    F += [S.eq(S.sort(S.list(*g)), S.list(*sorted(g))) for g in groups + [()]]
+    F += [S.eq(S.sort(b"\x03\x01\x02"), b"\x01\x02\x03"), S.eq(S.sort(b""), b"")]
+    F += [S.eq(S.at(S.sort(S.list(3, 9, 4)), 0), S.min(S.list(3, 9, 4))),
+          S.eq(S.at(S.sort(S.list(3, 9, 4)), 2), S.max(S.list(3, 9, 4)))]
+    # All and none: each item of a list of facts is true, or no item is true.
+    yes, no = S.lt(0, 1), S.eq(2, 3)
+    F += [S.eq(S.all(S.list(yes, S.eq(2, 2))), yes), S.not_(S.all(S.list(yes, no))),
+          S.not_(S.all(S.list(no))), S.eq(S.all(S.list()), yes),
+          S.eq(S.none(S.list(no, S.lt(1, 0))), yes), S.not_(S.none(S.list(no, yes))),
+          S.not_(S.none(S.list(yes))), S.eq(S.none(S.list()), yes),
+          S.eq(S.none(S.list(no, S.lt(1, 0))), S.all(S.list(S.not_(no), S.not_(S.lt(1, 0)))))]
 
     # The encoding of protobuf.
     nums = list(range(11)) + [127, 128, 129, 255, 256, 300, 16383, 16384] + big
@@ -824,6 +870,10 @@ def facts() -> List[Term]:
     for d in (b"a=1", b"a=1\nb=2", b"class=resource\nname=memory\nunit=byte", b"k=x=y"):
         F.append(S.eq(S.formal(d), S.list(*[S.list(k, v) for k, v in _formal(d)])))
 
+    # The second: the number of periods of the radiation of caesium 133 in a second. The
+    # stone gives only the number. It cannot teach what an atom or a hyperfine level is.
+    F.append(S.means(S.second(), 9_192_631_770))
+
     # Words. A word has the meaning of a symbol, a number or a value that the stone
     # teaches. Only the words with a meaning in mathematics or in the machine are here.
     words = [
@@ -842,11 +892,83 @@ def facts() -> List[Term]:
         (b"key", S.at(S.at(S.formal(b"k=v"), 0), 0)),
         (b"value", S.at(S.at(S.formal(b"k=v"), 0), 1)),
         (b"bit", S.list(0, 1)), (b"byte", S.list(*range(256))), (b"stone", S.stone()),
+        (b"second", S.second()),
+    ]
+    # The words of the formals of contract/descriptors/ (not the documents) that numbers,
+    # bits, sequences or the machine define. contract/TODO.md lists the other words.
+    L = S.list(9, 8, 7)
+    numbers = S.list(*range(11))
+    words += [
+        (b"greater", S.gt()), (b"large", S.gt()), (b"high", S.gt()), (b"more", S.gt()),
+        (b"small", S.lt()), (b"low", S.lt()), (b"few", S.lt()),
+        (b"maximum", S.max()), (b"max", S.max()), (b"most", S.max()),
+        (b"minimum", S.min()), (b"least", S.min()),
+        (b"same", S.eq()), (b"identical", S.eq()),
+        (b"different", S.not_(S.eq())), (b"differ", S.not_(S.eq())),
+        (b"sum", S.add()), (b"total", S.add()), (b"plus", S.add()),
+        (b"difference", S.sub()), (b"minus", S.sub()),
+        (b"product", S.mul()), (b"multiplier", S.mul()),
+        (b"division", S.div()), (b"floor", S.div()), (b"per", S.div()),
+        (b"ceil", S.div(S.add(7, S.sub(2, 1)), 2)),
+        (b"remainder", S.mod()), (b"multiple", S.eq(S.mod(12, 4), 0)),
+        (b"power", S.pow()), (b"exponent", S.pow()),
+        (b"first", S.at(L, 0)), (b"leading", S.at(L, 0)), (b"third", S.at(L, 2)),
+        (b"next", S.at(L, S.add(0, 1))),
+        (b"last", S.at(L, S.sub(S.len(L), 1))), (b"trailing", S.at(L, S.sub(S.len(L), 1))),
+        (b"all", S.all()), (b"each", S.all()), (b"every", S.all()), (b"both", S.all()),
+        (b"none", S.none()), (b"no", S.none()), (b"nothing", S.none()),
+        (b"any", S.not_(S.none())),
+        (b"and", S.and_()), (b"or", S.or_()),
+        (b"true", S.eq(0, 0)), (b"false", S.eq(0, 1)),
+        (b"boolean", S.list(S.eq(0, 0), S.eq(0, 1))),
+        (b"number", numbers), (b"integer", numbers), (b"unsigned", numbers),
+        (b"positive", S.list(*range(1, 11))),
+        (b"digit", S.list(*range(10))), (b"decimal", 10),
+        (b"hexadecimal", S.hex()), (b"hex", S.hex()),
+        (b"lowercase", S.utf8(b"abcdefghijklmnopqrstuvwxyz")),
+        (b"letter", S.utf8(b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz")),
+        (b"ascii", S.list(*range(128))),
+        (b"character", S.utf8()), (b"string", S.utf8()),
+        (b"comma", S.utf8(b",")), (b"newline", S.utf8(b"\n")), (b"underscore", S.utf8(b"_")),
+        (b"line", S.at(S.formal(b"a=1\nb=2"), 0)),
+        (b"sequence", S.list(b"", b"\x05", b"\x05\x06")), (b"array", S.list()),
+        (b"vector", S.list()), (b"pair", S.list(1, 2)), (b"empty", S.list(b"", S.list())),
+        (b"concat", S.cat()), (b"part", S.part()),
+        (b"item", S.at()), (b"entry", S.at()), (b"index", S.at()), (b"position", S.at()),
+        (b"offset", S.at()),
+        (b"count", S.len()), (b"size", S.len()),
+        (b"sort", S.sort()), (b"order", S.sort()), (b"ascending", S.sort()),
+        (b"machine", S.step()), (b"state", S.state()),
+        (b"stack", S.list(S.push(), S.pop())), (b"push", S.push()), (b"swap", S.swap()),
+        (b"load", S.load()), (b"store", S.store()),
+        (b"run", S.run()), (b"execute", S.run()), (b"execution", S.run()),
+        (b"compare", S.list(S.eq(), S.lt(), S.gt())), (b"exact", S.eq()), (b"exactly", S.eq()),
+        (b"calculate", S.run()), (b"compute", S.run()),
+        (b"encode", S.list(S.varint(), S.fixed32(), S.fixed64())),
+        (b"encoding", S.list(S.varint(), S.fixed32(), S.fixed64())),
+        (b"overflow", S.mod(S.add(MASK, 1), S.pow(2, 64))),
+        (b"varint", S.varint()), (b"message", S.decode()),
+        (b"field", S.at(S.decode(b"\x08\x05"), 0)), (b"identifier", S.id()),
+        (b"millisecond", S.div(S.second(), 1000)), (b"minute", S.mul(60, S.second())),
+        (b"hour", S.mul(3600, S.second())), (b"day", S.mul(86400, S.second())),
     ]
     F += [S.means(w, m) for w, m in words]
     F += [S.eq(S.len(S.bits(255)), 8), S.eq(S.pow(2, 8), 256)]
+    # Which bytes are the stone: its first bytes and its length. A reader that finds the
+    # stone inside other bytes (a service with the stone in its bibliography) gets from
+    # these facts the start and the end of the stone.
+    F.append(S.eq(S.part(S.stone(), 0, 8), bytes((1 << k) - 1 for k in range(1, 9))))
+    F.append(S.eq(S.part(S.stone(), 8, 256), bytes(range(256))))
     # The key of the schema that names this stone.
-    F.append(S.means(b"base", S.id(S.stone())))
+    base = S.means(b"base", S.id(S.stone()))
+    # The length is in a fact of the stone, so it changes the length: find the length n
+    # that the stone has with the fact eq(len(stone()), n).
+    rest = len(raw_part()) + sum(len(encode_fact(f)) for f in F + [base])
+    n = rest
+    while rest + len(encode_fact(S.eq(S.len(S.stone()), n))) != n:
+        n = rest + len(encode_fact(S.eq(S.len(S.stone()), n)))
+    F.append(S.eq(S.len(S.stone()), n))
+    F.append(base)
     return F
 
 
@@ -908,15 +1030,29 @@ program(...)): decode (the top level of a message of protobuf: for each field th
 number, the wire type and the value, or for wire type 2 the position and the length of
 the bytes), utf8 (the numbers of the characters of a text) and hash (BLAKE2b with a
 digest of 32 bytes, with no key, RFC 7693). The type of an id is the hexadecimal text of
-the hash of the empty input (REASON 6.3). The last fact gives the meaning of the key
-base: the id of the stone. A reader that completes the stone calculates the id of the
-stone, and finds it in the formal of the schema of the message.
+the hash of the empty input (REASON 6.3). The symbol stone has the value of the bytes of
+the formal. Three facts before the last fact give which bytes these are: its first 8
+bytes are the staircase, its bytes 8 to 263 are the bytes 0 to 255, and its length is
+{len(formal)} bytes. A reader that finds the stone inside other bytes (for example in the
+bibliography of a service) gets the start and the end of the stone from them. The last
+fact gives the meaning of the key base: the id of the stone. A reader that completes the
+stone calculates the id of the stone, and finds it in the formal of the schema of the
+message.
 
-The words. The stone gives a meaning only to the words that have a meaning in
-mathematics or in the machine: the numbers from zero to ten, and a short list of words of
-ASD-STE100. The stone does not teach the second, the other words of ASD-STE100, or a
-natural language. These are open.
-"""
+The second. The fact means(second(), 9192631770) gives the second, the unit of time of
+the formals: the time of 9 192 631 770 periods of the radiation of the transition between
+the two hyperfine levels of the ground state of the caesium 133 atom. The stone gives
+only the number of periods. It cannot teach what an atom or a hyperfine level is.
+
+The words. A fact means(word, x) gives a meaning to a word, in its base form. The
+stone gives a meaning to a word only if numbers, bits, sequences or the machine can
+define it: the numbers from zero to ten, and the words of the formals of the contract
+with a meaning in mathematics or in the machine. The meaning is a symbol, a value, or an
+example (for example first: at(list(9, 8, 7), 0)). The stone does not teach the other
+words of ASD-STE100, or a natural language. contract/TODO.md lists the words of the
+formals that the stone cannot teach.
+
+License notice: the stone has no license."""
 
 
 def file_bytes() -> bytes:

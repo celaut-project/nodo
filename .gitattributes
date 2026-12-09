@@ -1,0 +1,3 @@
+# The descriptor files hold exact bytes (the id is a hash of the formal). Never convert
+# their line ends or encoding. Git still shows a diff of the files that have no NUL byte.
+*.descriptor -text
