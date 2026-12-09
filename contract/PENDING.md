@@ -260,14 +260,6 @@ full; then it becomes one line with its number:
 - **The 31 tests that skip because they import removed code**: PR #720.
 - **The docs of stage 7** (networks, tunneling, packing and usage): #718.
 
-### Decided, and not in the code yet
-
-- **Networks are selected by their domain, not by a tag** (#699, stage 3). The selection
-  by the formal of the domain is done (`src/utils/network_domain.py`), but
-  `LEDGERS_WITHOUT_URIS = ("bitcoin",)` is still in `src/manager/networks.py` and skips the
-  tag `bitcoin`. Remove it. The docstrings of `src/manager/pow_networks.py` still say that
-  a `pow.*` key that the node does not know is kept; the code refuses it.
-
 ### Deferred
 
 These wait for a decision or for other work. They are not part of #699.

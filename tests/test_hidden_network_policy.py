@@ -70,6 +70,23 @@ class DirectEgressTests(unittest.TestCase):
         self.assertIsNone(direct_egress_reason("ergo"))
         self.assertIsNone(direct_egress_reason("ergo-mainnet"))
 
+    def test_a_ledger_is_not_a_network_with_a_list_of_its_own(self):
+        # #699: a ledger is not a network of a service, so no list of ledger tags skips
+        # the resolution. A celaut domain named `bitcoin` resolves as any other name:
+        # the seeds of the operator, and no DNS lookup for a name with no dot.
+        self.assertFalse(hasattr(networks, "LEDGERS_WITHOUT_URIS"))
+        with override(service_networks__default_instances={}), \
+                mock.patch.object(networks, "_local_peers", return_value=[]), \
+                mock.patch.object(networks, "resolve_domain") as resolve_domain:
+            self.assertEqual(networks.resolve_network(net("bitcoin"), ask_peers=False), [])
+        resolve_domain.assert_not_called()
+        with override(service_networks__default_instances={
+                "bitcoin": ["tcp://203.0.113.9:8333"]}), \
+                mock.patch.object(networks, "_local_peers", return_value=[]):
+            [peer] = networks.resolve_network(net("bitcoin"), ask_peers=False)
+        self.assertEqual([(u.ip, u.port) for u in peer.uri_slot[0].uri],
+                         [("203.0.113.9", 8333)])
+
     def test_the_rule_and_the_routing_policy_decide_the_same(self):
         # #550, P8: network_policy keeps its own copy of "hidden, and the egress is not
         # through Tor" to stay cheap to import. Nothing else makes the two agree, so this
