@@ -11,25 +11,28 @@ when no item is open.
 The stone (REASON 2.10, `base` in `descriptors/schemas/REASON.md`). The first version is
 `descriptors/documents/stone.descriptor`, written by `contract/scripts/stone.py`: raw bytes, then
 facts in protobuf, a stack machine, and programs for protobuf, UTF-8 and BLAKE2b. It is in
-`dev`, and no schema names it yet. The work is in issue #703. The open items:
+`dev`, and no schema names it yet. The work is in issue #703, by its numbers of task.
 
-- A test of the alien: a reader with no context gets only the bytes of the stone, and
+The open items of the stone:
+
+- Task 1, a test of the alien: a reader with no context gets only the bytes of the stone, and
   must write a decoder and the hash from them. It stays open.
-- The second. The decision is the transition of caesium 133: 9 192 631 770 periods of the
+- Task 2, the second. The decision is the transition of caesium 133: 9 192 631 770 periods of the
   radiation of the transition between the two hyperfine levels of the ground state. The
   stone does not define the second yet. Open: how the stone teaches this to a reader that
   has no laboratory.
-- The words of ASD-STE100 that have no meaning in mathematics or in the machine. The
+- Task 3, the words of ASD-STE100 that have no meaning in mathematics or in the machine. The
   stone gives a meaning only to the numbers and to a short list of words. Decide at the
   freeze.
 
-These points are settled:
+The closed items of the stone:
 
-- The stone has no license. Its prose says so.
-- The documents in a natural language outside ASD-STE100 stay as they are, with their exact
-  bytes. The later civilization reads them, and the alien does not (rule 3.13 of
+- Task 4, the documents in a natural language outside ASD-STE100. They stay as they are, with
+  their exact bytes. The later civilization reads them, and the alien does not (rule 3.13 of
   `descriptors/REASON.md`).
-- `prose-language` stays a key of the schema (`descriptors/schemas/REASON.md`).
+- Task 5, the key `prose-language`. It stays a key of the schema
+  (`descriptors/schemas/REASON.md`).
+- Task 7, the license. The stone has no license. Its prose says so.
 
 The synonyms and the subsets of descriptors are settled
 (REASON 2.5 and 2.11, `opinion_types/descriptor-synonym` and `opinion_types/descriptor-subset`):
