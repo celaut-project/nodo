@@ -12,7 +12,7 @@ from src.identity.node_identity import (
     parse_component_formal,
 )
 from src.identity.transport_stack import layer_subset
-from src.utils import network_domain
+from src.utils import integer_text, network_domain
 from src.utils.network_domain import names_of
 from src.manager.network_templates import Missing, find_placeholders, has_placeholders, substitute
 from src.utils.logger import LOGGER
@@ -74,6 +74,9 @@ def hostname_ports(network: celaut.Service.Network) -> List[int]:
     An entry that states no port opens :data:`DEFAULT_HOSTNAME_PORTS`, which is what a
     bare hostname tag has always meant.
 
+    The ``port`` is ASCII digits only (``integer_text.integer_of``, rule 5.2 of
+    ``contract/descriptors/REASON.md``): ``str.isdigit`` took ``"١٢"`` as 12.
+
     A ``port`` this node cannot honour -- not a port number, in a ``formal`` that is not
     readable -- yields **nothing**, and the caller grants nothing for the tag. Falling
     back to 80 and 443 there would open two ports nobody asked for on the strength of a
@@ -93,13 +96,14 @@ def hostname_ports(network: celaut.Service.Network) -> List[int]:
 
     if value is None:
         return list(DEFAULT_HOSTNAME_PORTS)
-    if not (value.isdigit() and 0 < int(value) < 65536):
+    port = integer_text.integer_of(value)
+    if port is None or not 0 < port < 65536:
         LOGGER(
             f"[NETWORKS] a network entry declares port={value!r}, which is not a port "
             "number."
         )
         return []
-    return [int(value)]
+    return [port]
 
 
 def resolve_domain(domain: str, ports=DEFAULT_HOSTNAME_PORTS) -> List[celaut.Uri]:
