@@ -6,6 +6,9 @@ other repositories that is not done. The work in `src/` to follow the contract i
 and `REASON.md` gives the reasons. Close an item here when it is done, and remove the file
 when no item is open.
 
+Issue #699 closes without the open items of this file. Each one moves to a new issue
+(Josemi, 2026-12-09 (chat)). `PENDING.md`, section 1, keeps the list of the moved items.
+
 ## 1. Decisions that are still open
 
 The stone (REASON 2.10, `base` in `descriptors/schemas/REASON.md`). The first version is
@@ -180,6 +183,18 @@ in the bibliography (rule 3.13):
   - `openapi-3.0.2` names JSON Schema, CommonMark and RFC 3986, and `yaml-1.2.2` names
     Unicode and other documents. They are documents of the second level: the formal of
     `ergo-rest` names only the documents of the first level.
+
+This descriptor does not follow a decision of the owner:
+
+- **`policies/container_init/config-file`.** Decided (Josemi, 2026-12-09 (chat)):
+  `Service.schema` is the descriptor of the schema of the message `Service` itself, with a
+  bibliography that explains all, from protobuf down to the stone. It is not the
+  ConfigurationFile. The service declares the format of the configuration file in a
+  Policy: the setting `config-file`. The lines `content=` and `refuse=` of the formal still
+  say that the file is encoded "as the schema in Service.schema of the instance defines
+  it", and its prose says the same. Change the formal and the prose to follow the
+  decision. The descriptor gets a new id: do it before the freeze, in its own commit
+  (#712, task 4).
 
 ## 3. Work on the `.proto` files before the freeze
 

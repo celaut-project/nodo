@@ -8,7 +8,11 @@ Class: `schema`.
 
 ## Places
 
-- `Service.schema` (field 1 of `Service`): the schema of the service. Its id covers it.
+- `Service.schema` (field 1 of `Service`): the schema of the message `Service` itself. Its
+  bibliography explains all, from protobuf down to the stone, so that a reader understands
+  exactly the rest of a `Service` message. It is not the ConfigurationFile: the service
+  declares the format of its configuration file in a Policy, the setting
+  `policies/container_init/config-file` (Josemi, 2026-12-09 (chat)). Its id covers it.
 - `Signed.Body.context`: the schema of the signed content. The signature covers it.
 
 ## Value
