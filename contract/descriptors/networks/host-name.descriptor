@@ -11,8 +11,14 @@ Example: host=api.example.com and port=8443, one on each line.
 The node finds the members at each start: it resolves the A records of the name with
 its own resolver. It does not use IPv6. The node is bound.
 
+An ancestor grants a network to its descendant only if the domain of the descendant has
+each line of the value of the ancestor (the same key and the same value). The parent
+with fewer lines grants more networks; a descendant cannot ask for more than its
+ancestor.
+
 === formal
 class=domain
+grant=an ancestor grants the network of a descendant only if the two have this formal and the value of the descendant has each line of the value of the ancestor, with the same bytes; so a value with fewer lines grants more networks, and the network of a descendant cannot have fewer lines than the network of its ancestor
 ipv6=not used: the node uses only the addresses of 32 bits of the A records
 members=the addresses of 32 bits (section 2.3 and the field Destination Address of section 3.1 of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5efb1730c69ebce4f33d2d940d1e3e03f2fe3910fc0a49739f8c478c7f550bb7) of the A records (section 3.4.1 of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f17c0393548b0632774637f18e10e7a92084f5403915b61ad03648fa14f2e25c) of host, which the node resolves at each start, on the ports
 name=host-name

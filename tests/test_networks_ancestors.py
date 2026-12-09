@@ -135,6 +135,50 @@ class MatchNetworksTest(unittest.TestCase):
         self.assertIs(nw.match_networks(_net("a"), _net()), False)
 
 
+@unittest.skipIf(IMPORT_ERROR, f"imports unavailable: {IMPORT_ERROR}")
+class ParentWithFewerKeysGrantsMoreTest(unittest.TestCase):
+    """The key ``grant`` of the formal of a kind of network (Josemi, 2026-12-09).
+
+    The parent with fewer lines in its value grants more networks; a child that has
+    fewer lines than its parent asks for more, and is not granted.
+    """
+
+    def test_a_parent_with_fewer_keys_grants_a_child_with_more(self):
+        parent = network_fixtures.network("chat")
+        child = network_fixtures.network("chat", formal=b"room=main")
+        self.assertIs(nw.match_networks(parent, child), True)
+
+    def test_a_child_with_fewer_keys_is_not_granted(self):
+        parent = network_fixtures.network("chat", formal=b"room=main")
+        child = network_fixtures.network("chat")
+        self.assertIs(nw.match_networks(parent, child), False)
+
+    def test_a_key_with_another_value_is_not_granted(self):
+        parent = network_fixtures.network("chat", formal=b"room=main")
+        child = network_fixtures.network("chat", formal=b"room=other")
+        self.assertIs(nw.match_networks(parent, child), False)
+
+    def test_a_proof_of_work_parent_grants_a_stricter_child(self):
+        parent = network_fixtures.network("pow:ergo")
+        child = network_fixtures.network("pow:ergo", formal=b"pow.min_height=100")
+        self.assertIs(nw.match_networks(parent, child), True)
+        self.assertIs(nw.match_networks(child, parent), False)
+
+    def test_another_kind_is_not_granted(self):
+        parent = network_fixtures.network("api.example.com")
+        child = network_fixtures.network("chat", formal=b"host=api.example.com")
+        self.assertIs(nw.match_networks(parent, child), False)
+
+    def test_each_kind_states_the_rule_in_its_formal(self):
+        from src.utils import network_domain
+        for kind in network_domain.KINDS:
+            with self.subTest(kind=kind):
+                formal = bytes(network_domain.kind_descriptor(kind).formal)
+                grant = [line for line in formal.split(b"\n") if line.startswith(b"grant=")]
+                self.assertEqual(len(grant), 1)
+                self.assertIn(b"fewer lines grants more networks", grant[0])
+
+
 class AncestorWalkTestBase(unittest.TestCase):
     """Seam replacement shared by the filtering and the fail-closed cases."""
 
@@ -233,6 +277,20 @@ class FilterNetworksWithAncestorsTest(AncestorWalkTestBase):
         self.assertEqual(out, [])
         # Nothing is left to authorize, so the grandfather's spec is never read.
         self.assertEqual(registry.reads, ["svc-father"])
+
+
+    def test_the_father_grants_only_a_child_that_asks_for_no_more(self):
+        # The direction matters: the network of the father is the parent of the rule.
+        self._install(
+            chain={"father": ("svc-father", "")},
+            specs={"svc-father": celaut.Service(network=[
+                network_fixtures.network("chat", formal=b"room=main")])},
+        )
+        stricter = network_fixtures.network("chat", formal=b"room=main\nseat=1")
+        broader = network_fixtures.network("chat")
+        out = nw.filter_networks_with_ancestors(
+            networks=[stricter, broader], father_id="father")
+        self.assertEqual(out, [stricter])
 
 
 @unittest.skipIf(IMPORT_ERROR, f"imports unavailable: {IMPORT_ERROR}")

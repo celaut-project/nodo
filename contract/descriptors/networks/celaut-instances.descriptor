@@ -12,8 +12,14 @@ in its own instances and in the instances of the peers that it knows. A member g
 the ports of its API whose layers match Service.Network.protocol (a subset of the layers of the port). The node is
 bound.
 
+An ancestor grants a network to its descendant only if the domain of the descendant has
+each line of the value of the ancestor (the same key and the same value). The parent
+with fewer lines grants more networks; a descendant cannot ask for more than its
+ancestor.
+
 === formal
 class=domain
+grant=an ancestor grants the network of a descendant only if the two have this formal and the value of the descendant has each line of the value of the ancestor, with the same bytes; so a value with fewer lines grants more networks, and the network of a descendant cannot have fewer lines than the network of its ancestor
 members=the instances, of this node and of the peers that it knows, whose service declares a network with an equal domain after its settings; on the ports of their API whose layers match the protocol stack of the network
 name=celaut-instances
 value=key=value lines sorted by key, with no repeated key; the node compares the bytes and does not read the keys
