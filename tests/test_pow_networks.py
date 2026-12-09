@@ -1149,11 +1149,10 @@ class ResolveNetworkDispatchTests(unittest.TestCase):
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class MatchNetworksTests(unittest.TestCase):
-    """`match_networks` reads `formal`, which is what the ancestor chain authorizes on.
+    """`match_networks(parent, child)` is the grant of the ancestor chain.
 
-    The rule is `node_identity.same_component`'s, the one every other tags/prose/formal
-    descriptor in celaut is compared by: formal decides when both sides declare one, a
-    shared tag otherwise.
+    The rule is the key `grant` of the formal of the kind of network: the same kind,
+    and each line of the value of the parent in the value of the child.
     """
 
     def setUp(self):
@@ -1184,7 +1183,8 @@ class MatchNetworksTests(unittest.TestCase):
         child = _network(formal=_formal(min_cumulative_difficulty="9000"))
 
         self.assertTrue(self.match(parent, child))
-        self.assertTrue(self.match(child, parent))
+        # The other way the child has fewer lines than its parent: it asks for more.
+        self.assertFalse(self.match(child, parent))
 
     def test_a_shared_tag_still_decides_when_neither_side_declares_a_formal(self):
         """Two host names: the same host is the same domain, another host is not."""

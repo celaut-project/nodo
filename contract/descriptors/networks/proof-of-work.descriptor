@@ -18,9 +18,15 @@ difficulty is at least pow.min_cumulative_difficulty, that its height is at leas
 pow.min_height, and that its last block is not older than pow.max_tip_age_s. A node
 that cannot resolve the chain refuses. The node is bound.
 
+An ancestor grants a network to its descendant only if the domain of the descendant has
+each line of the value of the ancestor (the same key and the same value). The parent
+with fewer lines grants more networks; a descendant cannot ask for more than its
+ancestor.
+
 === formal
 check=what each node reports about its own chain; the proof of work is not verified
 class=domain
+grant=an ancestor grants the network of a descendant only if the two have this formal and the value of the descendant has each line of the value of the ancestor, with the same bytes; so a value with fewer lines grants more networks, and the network of a descendant cannot have fewer lines than the network of its ancestor
 members=the nodes of the chain that has the first block pow.first_block and the rules pow.rules, whose main chain contains the block pow.block_id, with a cumulative difficulty of at least pow.min_cumulative_difficulty, a height of at least pow.min_height and a last block not older than pow.max_tip_age_s seconds
 name=proof-of-work
 terms=block, id of a block, height, difficulty, cumulative difficulty, main chain, time and work are those that the concept pow.rules gives; a chain is the sequence of blocks that starts at the block that has the id pow.first_block; the last block is the last block of the main chain, and its age is the time since the time of that block, in seconds

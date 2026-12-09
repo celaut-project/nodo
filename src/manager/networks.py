@@ -237,7 +237,7 @@ def local_network_instances(
     network only if **both**
 
     1. its service declares that network in ``Service.network`` -- it *wants* peers
-       there (``match_networks``: formal when both carry one, a shared tag otherwise),
+       there (``network_domain.same_domain``: the same formal and the same value),
        and
     2. its service exposes, in some ``Service.Api`` slot, the ``protocol`` (a tree of layers) the
        network expects of its peers -- it *can* be consumed there. An instance that
@@ -915,49 +915,30 @@ def resolve_network_for_peer(
     return resolution
 
 
-def match_networks(a: celaut.Service.Network, b: celaut.Service.Network) -> bool:
-    """Whether two ``Service.Network`` declarations name the same communication domain.
+def match_networks(parent: celaut.Service.Network, child: celaut.Service.Network) -> bool:
+    """Whether the network ``parent`` of an ancestor grants the network ``child``.
 
-    A ``Network`` is a tags/prose/formal descriptor like every other replaceable
-    component in celaut, so it is compared by the rule every other one is compared by
-    (``node_identity.same_component``, and see ``Peer.SignatureScheme`` in
-    celaut.proto): **formal decides whenever both sides declare one**, and otherwise
-    one shared tag is enough.
+    The rule is in the formal of each kind of network (key ``grant``,
+    ``contract/descriptors/networks/``): the two domains have the same formal, and the
+    value of the child has each line of the value of the parent. A parent with fewer
+    lines grants more networks, and a child cannot ask for more than its parent
+    (``network_domain.grants``).
 
-    Reading ``formal`` is the point. Until now this was a tag intersection with a
-    ``# TODO Could be more powerfull`` on it, which was harmless while nothing put
-    anything in ``formal`` -- and stopped being harmless the moment a ``pow:ergo``
-    network started carrying its actual ask there (issue #78). Two services both
-    tagged ``pow:ergo`` asking for different blocks and different amounts of work are
-    not in the same domain, and the ancestor chain was authorizing one as the other.
-
-    What that costs, stated plainly, because it is a real narrowing of
-    :func:`filter_networks_with_ancestors`: a parent that declares a ``formal`` grants
-    its descendants **that** ask and no other, byte for byte, since two formals either
-    are the same bytes or are not. A parent meaning to grant a family of asks -- any
-    ``pow:ergo`` network its children care to specify -- says so by declaring the tag
-    and leaving ``formal`` empty, which is the same thing it already meant. Nothing
-    that declares no ``formal`` anywhere changes behaviour at all.
-
-    Not ``same_domain`` alone: a parent that fixes fewer keys of the value grants more, and a
-    Network has one domain. ``protocol`` is not compared here either -- it
-    says what the peers are expected to speak, not which domain this is, and a parent
-    and child that name the same domain in different protocol terms are still naming
-    the same domain.
+    ``protocol`` is not compared here: it says what the peers are expected to speak,
+    not which domain this is.
     """
-    return network_domain.grants(a, b)
+    return network_domain.grants(parent, child)
 
 def filter_networks_with_ancestors(networks: List[celaut.Service.Network], father_id: str) -> List[celaut.Service.Network]:
     """Keep only the networks that every ancestor of ``father_id`` also declares.
 
     This is the authorization control for ``Service.Network``: a network is usable
-    only if every ancestor declares one that :func:`match_networks` accepts -- which
-    reads ``formal`` when both sides carry one, and falls back to a shared tag. The AND over the chain is
-    "only the direct father authorizes" applied by induction -- a father can only
-    grant the domain its own father granted it, recursively -- so the walk
-    re-derives the effective grant from each ancestor's spec. (It re-derives it
-    because what is read is the ancestor's *spec*, i.e. what it asked for, not a
-    persisted record of what it was actually granted.)
+    only if every ancestor declares one that grants it (:func:`match_networks`).
+    The AND over the chain is "only the direct father authorizes" applied by
+    induction -- a father can only grant the domain its own father granted it,
+    recursively -- so the walk re-derives the effective grant from each ancestor's
+    spec. (It re-derives it because what is read is the ancestor's *spec*, i.e. what
+    it asked for, not a persisted record of what it was actually granted.)
 
     An ancestor's spec that cannot be read raises and aborts the launch, because a
     spec the node failed to load is not a spec that declared no restrictions. Both
@@ -1000,7 +981,7 @@ def filter_networks_with_ancestors(networks: List[celaut.Service.Network], fathe
 
     for network in networks:
         for spec_net in spec.network:
-            if match_networks(network, spec_net):
+            if match_networks(spec_net, network):
                 filtered.append(network)
                 break  # Exit the inner loop
 

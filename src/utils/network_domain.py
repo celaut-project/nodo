@@ -207,25 +207,25 @@ def from_service_json(tag: str, formal: bytes = b"", *, first_block: str = "") -
 
 
 def grants(parent, child) -> bool:
-    """True if the network ``parent`` of an ancestor and the network ``child`` match.
+    """True if the network ``parent`` of an ancestor grants the network ``child``.
 
-    The kinds must have the same formal. The keys of the value of one must be in the
-    value of the other with the same values: a parent that fixes fewer keys grants
-    more domains of its kind (for example a proof-of-work network with only its
-    chain). This is a rule of this node for its own descendants (it keeps the rule of
-    the old tags: either side can fix fewer keys), not a rule of equal domains.
+    The rule is the key ``grant`` of the formal of each kind of network: the kinds
+    have the same formal, and each line of the value of the parent is in the value of
+    the child, with the same value. A parent that fixes fewer keys grants more domains
+    of its kind (for example a proof-of-work network with only its chain). A child
+    that fixes fewer keys than its parent asks for more, and is not granted. A value
+    that is not ``key=value`` lines is granted only by the same bytes.
     """
     if not parent.HasField("domain") or not child.HasField("domain"):
         return False
     if bytes(parent.domain.descriptor.formal) != bytes(child.domain.descriptor.formal):
         return False
     try:
-        a = parse_value(parent.domain.value)
-        b = parse_value(child.domain.value)
+        granted = parse_value(parent.domain.value)
+        asked = parse_value(child.domain.value)
     except (ValueError, UnicodeDecodeError):
         return bytes(parent.domain.value) == bytes(child.domain.value)
-    small, large = (a, b) if len(a) <= len(b) else (b, a)
-    return all(large.get(k) == v for k, v in small.items())
+    return all(asked.get(k) == v for k, v in granted.items())
 
 
 _FIRST_BLOCKS = {
