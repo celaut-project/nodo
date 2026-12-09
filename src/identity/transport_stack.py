@@ -26,6 +26,7 @@ from src.identity.node_identity import (
     parse_component_formal,
     same_component,
 )
+from src.utils import integer_text
 from src.utils.config import ConfigManager
 
 # The gRPC service of the celaut-gateway layer.
@@ -416,12 +417,15 @@ _EXTENSIBLE_KEY_PREFIXES: Final = ("schema.", "rpc.")
 def _schema_fields(value: str) -> Optional[Dict[str, str]]:
     """A ``schema.<message>`` value as ``{field number: "cardinality:type"}``.
 
-    None when the value does not have the form ``protocol_schema`` writes.
+    None when the value does not have the form ``protocol_schema`` writes. A field
+    number is ASCII digits with no leading zero (``integer_text``): ``"\u0662"`` and
+    ``"02"`` are not ``"2"``, and with ``str.isdigit`` they were other fields, so a
+    declaration of field 2 that contradicts ours did not conflict.
     """
     fields: Dict[str, str] = {}
     for item in value.split(",") if value else ():
         number, sep, rest = item.partition(":")
-        if not sep or not number.isdigit() or number in fields:
+        if not sep or not integer_text.is_integer_text(number) or number in fields:
             return None
         fields[number] = rest
     return fields
