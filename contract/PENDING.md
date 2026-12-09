@@ -15,15 +15,13 @@ The inventory of the code (November 2026) found these, and the review of #699 on
 `3549c9de` (December 2026) removed the ones that are done. Each one is a change of the
 code, not of the contract.
 
+#699 closes after #722, #723 and #720. The items that moved to their own issue have one
+line here that points to it.
+
 - **Formal bytes.** The resources, the terms, the rates of the slots, the facts of an
   address and the domains of the networks are formals now. The match of the
-  architectures and the network of a share still use tags (see their items below).
-- **`node_protocol`.** The node checks only the tag `celaut-gateway`
-  (`declares_gateway_layer` in `src/identity/transport_stack.py:188-190`, and
-  `src/virtualizers/microvm/rootfs.py:458`). The subset check is a TODO there. It
-  can use the claims of the type `descriptor-subset` that the node accepts (see the item on
-  claims). The packer writes the full gateway stack when `service.json` has
-  `uses_gateway`.
+  architectures (#714) and the network of a share (#713) still use tags.
+- **`node_protocol`** and its subset check: #716.
 - **The folder of a descriptor is its place.** The formals have no `place=` line any more
   (`descriptors/REASON.md`, rule 2.1), and `facts/` has one folder for each place. The code
   in `src/` must get the descriptors of a place from the folder of that place (for example
@@ -97,41 +95,20 @@ code, not of the contract.
   reader refuses a repeated formal and never an order (REASON 3.1). The check of
   `src/identity/execution_receipt.py` (`devices is not sorted and without repeats`) must
   refuse only the repeats.
-- **Claims of synonym and of subset.** Nodo has no store of claims and no classes. It
-  must read the opinions of the types `descriptor-synonym` and `descriptor-subset`, keep
-  the claims, build the classes of synonyms, and use them where it compares formals by
-  their bytes: the match of the architectures and of the requirements (REASON 2.5), with
-  the risk of each place (REASON 2.11). A claim in mode `id` on Ergo needs the reader of
-  the content by its digest (see the item on mode `id` below).
-- **Architectures**: the announcement now writes the formals (`ANNOUNCED_FORMALS` in
-  `src/utils/cost_functions/architecture_resources.py`: `linux-amd64`; `linux-arm64` and
-  `linux-arm64-any-page`). Not done: the match still uses tags
-  (`src/virtualizers/architecture.py:45-65`),
-  and the configuration flag `TRUST_METADATA_ARCHITECTURE` reads tags from `Metadata`,
-  which the proto removed. The packer must write the most general one that the binaries meet
-  (`contract/descriptors/architectures/REASON.md`).
-- **Benchmarks** are one run at the start of the node, with no statistic. The rule
-  "use the score of the next larger working set" is removed: a node that did not
-  measure a working set refuses, or measures it. A node measures again at a period
-  that the operator sets, and announces a percentile only with enough measures (low
-  priority, REASON 1.7). The fallback is still in `_score_for`
-  (`src/utils/benchmark.py:200-215`) and in `src/packers/README.md`.
+- **Claims of synonym and of subset** (store, classes, and their use where formals are
+  compared): #716.
+- **Architectures** (match by formal, remove `TRUST_METADATA_ARCHITECTURE`): #714.
+- **Benchmarks** (no fallback to the next larger working set): #715.
 - **The bibliography as a source of descriptors.** The packer writes
   `Service.bibliography` and each writer of a signed message writes
   `Signed.Body.bibliography` (done). A reader does not use the bibliography as a source of
   descriptors yet; it uses only the files of `contract/descriptors/`.
-- **Schemas.** `Signed.Body.context` is done: it is the schema built from the bytes of the
-  `.proto` files (`src/identity/schemas.py`). Not done: (a) the packer writes no
-  `Service.schema` (field 1); (b) a reader does not decide that two schemas agree by their
-  lines of structure (stage 3). `src/utils/protocol_schema.py` is used only by
-  `transport_stack` (`formal_conflicts`).
-- **The configuration file.** The node always writes the ConfigurationFile to
-  `/__config__` (`GUEST_CONFIG_TARGETS` in `src/virtualizers/microvm/rootfs.py:47`). It
-  must write it only when the service has the setting
-  `policies/container_init/config-file`, at the path of its value, and encode it in the
-  schema of the service. The packer must write the setting `config-file` with the value
-  `/__config__` for each service that reads the configuration (for example each service
-  with `uses_gateway`). This needs `Service.schema` (item above).
+- **`Service.schema` and the configuration file**: #712. Decided (owner, 2026-12-09
+  chat): `Service.schema` holds the descriptor of the schema of the `Service` message
+  itself, with its bibliography from protobuf down to the stone, so that a reader
+  understands exactly the rest of a `Service` message. It is not the configuration file:
+  the service declares the format of that file in a Policy (the setting `config-file`).
+  The check of two schemas by their lines of structure is in #716.
 - **Fault reports on a ledger.** Done in the off-chain proof (#704): a fault is an opinion
   of the type `celaut-node-fault` with amount 1 and a serialized `FaultEvidence` (the
   full descriptor of the reason and the signed messages that the node kept, or none).
@@ -197,12 +174,7 @@ code, not of the contract.
   (`8fdacbc1...`, in `tests/test_node_reputation.py`) comes from the bytes of the tree. The
   contract is not on the chain, so nobody has checked it, or the filter of R4 and R5 by
   rendered value, against the explorer. Check both when the first box exists.
-- **A network share** names its network by its tag, and its id is a hash over the tag
-  (`src/utils/shared_filesystems.py`: `network=<tag>` and
-  `share_id = H("network", tag, formal, ...)`). The code must follow
-  `policies/filesystem_entry/share`: the key `network` is the position of the network
-  in `Service.network`, and the id is a SHA-256 over the bytes of the domain, as the
-  formal says (key `share_id.network`).
+- **A network share** (the network by its position, the id a SHA-256 of the domain): #713.
 - **Rules of the layer `celaut-gateway` that the code does not follow yet** (keys of the
   formal of `celaut-gateway.descriptor`):
   - `envs_digest`: the digest has the algorithm of the type of the `Hash`, and the text
@@ -253,28 +225,16 @@ code, not of the contract.
   gives `host`, and another tag gives a domain of celaut instances with the key `name`.
   A value `${NAME}` gives the setting `template`. The keys of a proof-of-work value that
   the formal does not name are refused ("Another key is not valid").
-  - Open question: the grant of an ancestor (`match_networks`) keeps the rule of the old
-    tags: two domains of one kind match if the keys of one are in the other with the same
-    values. A parent with fewer keys grants more. Is a stricter rule necessary (equal
-    domains only, or only the parent with fewer keys)?
-  - Open question: a layer whose protocol has no formal is compared by its tags
-    (`same_layer_protocol`). The contract compares formals only. Must a reader refuse such
-    a layer?
+  - Decided (owner, 2026-12-09 chat), done in PR #721: in the grant of an ancestor
+    (`match_networks`) the parent with fewer keys grants more, and the rule is written in
+    the formal of the network kind; a reader ignores a layer whose protocol has no formal,
+    and does not refuse the message.
 - **Open question: the wake of a hibernated instance** (question 4 of PR comment
   7425214458, with no answer yet). A request without `hibernated = false` on a
   hibernated instance does not wake it. The contract says that its resources are the ones
   that it gets when it wakes. The node does not keep them yet.
-- **Tests that skip because they import removed code.** The owner attestation and
-  `ledger_proofs` are removed from `src/`, the docs and the TUI, but 31 tests skip with no
-  failure because their module imports the removed code:
-  `tests/test_low_priority_bug_sweep.py` (17 tests; it imports `set_owner_attestation`
-  from `src.utils.contract_xattrs`, and the same guard hides tests that are not about the
-  attestation) and `tests/test_signed_announcement_cache.py` (14 tests; it imports
-  `src.reputation_system.fetch` and `proof_attestation`).
-- **The docs of stage 7.** `docs/NETWORKS.md` (`protocol_stack`, `pow.chain`, and the text
-  that says that unknown `pow.*` keys are kept), `docs/TUNNELING.md` (`TokenMessage`,
-  `DescendantTunnel`, `slot`), `docs/PACKING.md` and `docs/USAGE.md` (`protocol_stack`,
-  `pow.chain`) still describe the old messages. `docs/proposals/` is history.
+- **The 31 tests that skip because they import removed code**: PR #720.
+- **The docs of stage 7** (networks, tunneling, packing and usage): #718.
 
 ### Decided, and not in the code yet
 
@@ -296,19 +256,8 @@ code, not of the contract.
 
 These wait for a decision or for other work. They are not part of #699.
 
-- **`Peer.rates` and `Peer.limits`.** The node writes neither (`ANNOUNCED_BY` in
-  `src/gateway/utils.py`). When it writes them: the rates are exact integers in the unit of
-  the formal (the configuration is in MU for each hour, so a rate for each second needs a
-  unit that gives an integer), `scarcity_max_multiplier` is not a rate (it is a promise),
-  and the limits are the ones that nodo enforces. Comment 7446058330, point 5:
-  "`Peer.rates` in `src` stays for later." `node_advertised_rates()`
-  (`src/utils/cost_functions/general_cost_functions.py`) still gives the old rates, with
-  the multiplier and the truncation (`// HOUR_SECONDS`). No code of `src/` calls it, but
-  `tests/test_node_advertised_rates.py`, the mocks of `tests/test_peer_activity_window.py`
-  and `tests/test_announcement_change.py`, and `docs/PRICING.md` name it.
-- **The facts `guest-kernel` and `device-models` of the start receipt** are always empty
-  (`src/gateway/launcher/local_execution/local_execution.py`). Leave them out until a
-  virtualizer gives them as formals (answer Q4 of 7427012294 in comment 7443029719).
+- **`Peer.rates` and `Peer.limits`** (deferred): #717.
+- **The facts `guest-kernel` and `device-models` of the start receipt** (blocked): #719.
 - **PR #649** (devices with VFIO, attach at the start only) is a draft. Its tags
   `pci:<vendor>:<device>+<alg>:<hash>` become an architecture formal (the family that
   the software needs), a model fact, and the setting of the guest kernel. The price
@@ -332,7 +281,7 @@ as a user that is not root, with `TMPDIR` on a tmpfs) has 8 failures, 6945 passe
 - `test_nosudo_p2`: the access to KVM with the groups of the unit.
 - `test_prune_cache`: a mock of the stop of a registered instance.
 
-Of the 47 skipped tests, 31 are the tests that import removed code (section 1). The others
+Of the 47 skipped tests, 31 are the tests that import removed code (PR #720). The others
 need root and `yq` (8), `grpc_tools` (6) or `rootlesskit` (2).
 
 ## 3. Implementation stages
