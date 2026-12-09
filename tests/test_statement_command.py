@@ -133,6 +133,20 @@ class StatementCommandTests(unittest.TestCase):
         self.assertFalse(document["chain"]["ok"])
         self.assertEqual(document["chain"]["seq"], 2)
 
+    def test_a_row_whose_hash_is_not_of_its_fields_fails_the_check(self):
+        """No row is passed over for an older rule of the hash (#699, comment
+        7436361051)."""
+        self.connection.execute(
+            "UPDATE balance_movements SET hash = ? WHERE account_id = 'tok-web' AND seq = 1",
+            ("ee" * 32,))
+        self.connection.commit()
+
+        ok, document = self.json_of(["web", "--json"])
+
+        self.assertFalse(ok)
+        self.assertEqual((document["chain"]["seq"], document["chain"]["problem"]),
+                         (1, "the hash is not the hash of the fields of the row"))
+
     def test_a_chain_that_starts_after_its_first_row_is_partial(self):
         self.connection.execute(
             "DELETE FROM balance_movements WHERE account_id = 'tok-web' AND seq = 1")
