@@ -213,6 +213,15 @@ class ServedConversationTests(_Database):
             with self.assertRaises(chat.ChatError, msg=bad):
                 chat.parse_ref(bad)
 
+    def test_the_number_of_a_ref_is_ascii_digits_only(self):
+        """``str.isdigit`` took ``client#\u0661\u0662`` as ``client#12``, and
+        ``client#\u00b2`` raised a ValueError instead of a ChatError."""
+        for bad in ("abc#\u0661\u0662", "abc#\u00b2", "abc#\uff11", "abc#012", "abc#+1",
+                    "abc# 1", "abc#1_2"):
+            with self.assertRaises(chat.ChatError, msg=bad):
+                chat.parse_ref(bad)
+        self.assertEqual(chat.parse_ref("a#b#10"), ("a#b", 10))
+
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class AssociationTests(_Database):
