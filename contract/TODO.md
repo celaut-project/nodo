@@ -13,16 +13,19 @@ The stone (REASON 2.10, `base` in `descriptors/schemas/REASON.md`). The first ve
 facts in protobuf, a stack machine, and programs for protobuf, UTF-8 and BLAKE2b. It is in
 `dev`, and no schema names it yet. The work is in issue #703, by its numbers of task.
 
-The open items of the stone:
+No item of the stone is open. The closed items of the stone:
 
-- Task 1, a test of the alien: a reader with no context gets only the bytes of the stone, and
-  must write a decoder and the hash from them. It stays open. Attempts 1 and 2 (PR #708)
-  found the two parts and calculated the id, but the stone did not say which bytes
-  `stone()` is: inside a service, the reader could not select the bytes of the stone. The
-  stone now gives the first bytes and the length of `stone()`.
-
-The closed items of the stone:
-
+- Task 1, the test of the alien. A reader with no context gets only bytes, and must write a
+  decoder and the hash from them, and calculate the id of the stone. Attempts 1 and 2
+  (PR #708) found the two parts and calculated the id of the stone, but they failed at the
+  step from `base = id(stone)` to the bytes of the stone: the stone did not say which bytes
+  `stone()` is, and inside a service the reader could not select them. Commit f6311012
+  added the facts on the first bytes and the length of `stone()`. Attempts 3 and 4 then
+  calculated the id from the bytes alone. Attempt 3 got only the formal (115 382 bytes): all
+  1270 facts are true, and it ran the hash program of the stone. Attempt 4 got a complete
+  Service (115 693 bytes) with the stone in its bibliography: it found the bytes of the stone
+  by the first bytes and the length of `stone()`, and calculated `base`. Both got the same id:
+  `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e87dfc518596a949795946ee8af1733921131a55d8f9e18361639e92187e74dd`.
 - Task 2, the second. The stone has the symbol `second`, and the fact
   `means(second(), 9192631770)`: the second is 9 192 631 770 periods of the radiation of
   the transition between the two hyperfine levels of the ground state of caesium 133. The
