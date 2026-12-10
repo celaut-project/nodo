@@ -1,6 +1,6 @@
 # Schemas
 
-A type of a message, with the source files that define it, so that a reader that did not
+A type of a message, with the text that defines it, so that a reader that did not
 get the bytes from their writer reads them with the meaning that the writer gave
 (REASON 1.8).
 

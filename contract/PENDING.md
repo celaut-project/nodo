@@ -127,12 +127,14 @@ full; then it becomes one line with its number:
   `Service.bibliography` and each writer of a signed message writes
   `Signed.Body.bibliography` (done). A reader does not use the bibliography as a source of
   descriptors yet; it uses only the files of `contract/descriptors/`.
-- **`Service.schema` and the configuration file**: #712. Decided (Josemi, 2026-12-09
-  (chat)): `Service.schema` holds the descriptor of the schema of the `Service` message
-  itself, with its bibliography from protobuf down to the stone, so that a reader
-  understands exactly the rest of a `Service` message. It is not the configuration file:
-  the service declares the format of that file in a Policy (the setting `config-file`).
-  The check of two schemas by their lines of structure is in #716.
+- **`Service.schema` and the configuration file** (#712). Done: the packer writes
+  `Service.schema`, the schema of the `Service` message itself. Its formal gives `base`
+  (the stone), `class`, `documents` (the text of `Service` and of the messages that it
+  reaches), `language` and `type`, and `Service.bibliography` holds the documents. The
+  setting `config-file` gives the path of the configuration file: the packer writes it
+  only with `"config_file": true` in `service.json`, and the node writes the file only
+  with the setting. Still to do: the check of two schemas by their lines of structure
+  (#716), and the key `prose-language`, which needs a document of ASD-STE100.
 - **Fault reports on a ledger.** Done in the off-chain proof (#704): a fault is an opinion
   of the type `celaut-node-fault` with amount 1 and a serialized `FaultEvidence` (the
   full descriptor of the reason and the signed messages that the node kept, or none).

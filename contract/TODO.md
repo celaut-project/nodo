@@ -184,18 +184,6 @@ in the bibliography (rule 3.13):
     Unicode and other documents. They are documents of the second level: the formal of
     `ergo-rest` names only the documents of the first level.
 
-This descriptor does not follow a decision of the owner:
-
-- **`policies/container_init/config-file`.** Decided (Josemi, 2026-12-09 (chat)):
-  `Service.schema` is the descriptor of the schema of the message `Service` itself, with a
-  bibliography that explains all, from protobuf down to the stone. It is not the
-  ConfigurationFile. The service declares the format of the configuration file in a
-  Policy: the setting `config-file`. The lines `content=` and `refuse=` of the formal still
-  say that the file is encoded "as the schema in Service.schema of the instance defines
-  it", and its prose says the same. Change the formal and the prose to follow the
-  decision. The descriptor gets a new id: do it before the freeze, in its own commit
-  (#712, task 4).
-
 ## 3. Work on the `.proto` files before the freeze
 
 - Before the freeze, check again that each comment added to the `.proto` files after
