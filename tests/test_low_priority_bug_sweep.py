@@ -1,9 +1,8 @@
-"""Four small failures, each in its own place, none of which had a case pinning it.
+"""Small failures, each in its own place, none of which had a case pinning it.
 
 Grouped because they were reported and fixed together, not because they are related:
 
 - a hostile certificate must reach a caller as `CertificateError` and nothing else (#312)
-- a peer that announced no owner attestation has claimed nothing to disbelieve (#315)
 - one arch resolution, so the overhead the operator is shown is the one the VM boots
   with (#321)
 - a panic marker only counts at the start of a real line, including at the seam of the
@@ -20,16 +19,13 @@ try:
     from tests.config_bootstrap import load_example_config
     load_example_config()
     from cryptography import x509
-    from protos import celaut_pb2
     from src.identity.tls_identity import CertificateError, peer_id_from_certificate
-    from src.manager import manager
     from src.virtualizers.microvm import limits
     from src.virtualizers.microvm.guest_panic import (
         SERIAL_TAIL_BYTES,
         guest_panic_line,
         read_serial_tail,
     )
-    from src.utils.contract_xattrs import set_owner_attestation
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
 
@@ -77,52 +73,6 @@ class HostileCertificateTests(unittest.TestCase):
         ):
             with self.assertRaises(CertificateError):
                 peer_id_from_certificate(b"whatever")
-
-
-@unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
-class UnattestedProofIsNotADisownedProofTests(unittest.TestCase):
-    """What the log says about a proof that fails the ownership check (issue #315).
-
-    A proof arriving with no attestation says nothing about who holds it, so there is
-    nothing to disbelieve; one carrying an attestation that does not verify is a claim
-    this node checked and rejected. Both used to read as "does not own", which blamed a
-    peer for having stated nothing.
-    """
-
-    def _lines(self, contract):
-        lines = []
-        with unittest.mock.patch.object(manager.log, "LOGGER", lines.append):
-            verdict = manager.validate_reputation_proof(
-                contract_ledger=contract, peer_id="ab" * 32)
-        return verdict, " ".join(lines)
-
-    def test_a_proof_with_no_attestation_is_not_accused_of_being_disowned(self):
-        contract = celaut_pb2.Contract()
-        verdict, logged = self._lines(contract)
-        self.assertFalse(verdict)
-        self.assertIn("no owner attestation", logged)
-        self.assertNotIn("does not own", logged)
-
-    def test_an_unusable_peer_id_is_not_reported_as_a_bad_attestation(self):
-        # A third case: nothing is wrong with the proof, there is simply no key to check
-        # its attestation against. Reachable only if an unverified peer got this far,
-        # and reporting it as a bad attestation would be the same misattribution the
-        # rest of this fix undoes.
-        contract = celaut_pb2.Contract()
-        set_owner_attestation(contract, "02" + "11" * 32, "ff" * 65)
-        lines = []
-        with unittest.mock.patch.object(manager.log, "LOGGER", lines.append):
-            manager.validate_reputation_proof(contract_ledger=contract, peer_id="not-a-key")
-        logged = " ".join(lines)
-        self.assertIn("not a usable key", logged)
-        self.assertNotIn("does not verify", logged)
-
-    def test_an_attestation_that_does_not_verify_is_reported_as_such(self):
-        contract = celaut_pb2.Contract()
-        set_owner_attestation(contract, "02" + "11" * 32, "ff" * 65)
-        verdict, logged = self._lines(contract)
-        self.assertFalse(verdict)
-        self.assertIn("does not verify", logged)
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")

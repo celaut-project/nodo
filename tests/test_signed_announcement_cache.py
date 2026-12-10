@@ -1,10 +1,10 @@
 """Signing a `GetPeerInfo` answer once per change, not once per caller (issue #304).
 
-A signed announcement is a public object: `manager._passes_anti_replay` says so in as
-many words -- `ts` guards only against a downgrade to a stale address, nothing from the
-caller enters the signed payload, and the claim is safe to accept from anyone relaying
-it. So a fresh signature per caller buys nothing, on an RPC that is unauthenticated and
-callable at any rate. These pin that it is not made, and that nothing is given up for it.
+A signed announcement is a public object: the node answers with a ``Signed`` Peer, `ts`
+guards only against a downgrade to a stale address, nothing from the caller enters the
+signed body, and the message is safe to accept from anyone relaying it. So a fresh
+signature per caller buys nothing, on an RPC that is unauthenticated and callable at any
+rate. These pin that it is not made, and that nothing is given up for it.
 """
 import time
 import unittest
@@ -15,25 +15,17 @@ try:
     from tests.config_bootstrap import load_example_config
     load_example_config()
     from protos import celaut_pb2
-    from src.utils import keyvalue
     from src.gateway import utils as gateway_utils
     from src.identity import node_identity as ni
-    from src.reputation_system import fetch as reputation_fetch
-    from src.reputation_system import offchain_proof
-    from src.reputation_system import proof_attestation
+    from src.identity import signed as signed_module
+    from src.identity.transport_stack import declare_transport
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
-
-PROOF_ID = "46bf6503dfa0551e7a74f005f33b717f26115ed21f338297639040d3d0cfe484"
-WALLET_MNEMONIC = (
-    "ozone drill grab fiber curtain grace pudding thank cruise elder eight picnic"
-)
 
 
 def _announcement(ip="1.2.3.4", port=8080):
     peer = celaut_pb2.Peer()
-    uri = peer.uri.add(ip=ip, port=port)
-    uri.transport.tags.append("tcp")
+    declare_transport(peer.uri.add(ip=ip, port=port), prose=False)
     return peer
 
 
@@ -46,37 +38,34 @@ class SignedAnnouncementCacheTests(unittest.TestCase):
     def _counting_signer(self):
         """Wraps the real signer so the count is of real signatures, not of stubs."""
         calls = []
-        real = ni.sign_peer_payload
+        real = signed_module.sign_body
         patch = unittest.mock.patch.object(
-            ni, "sign_peer_payload", lambda p: (calls.append(p), real(p))[1]
+            signed_module, "sign_body", lambda body: (calls.append(body), real(body))[1]
         )
         return calls, patch
 
     def test_two_identical_announcements_are_signed_once(self):
         calls, patch = self._counting_signer()
         with patch:
-            first, second = _announcement(), _announcement()
-            gateway_utils._sign_peer(first)
-            gateway_utils._sign_peer(second)
+            first = gateway_utils._sign_peer(_announcement())
+            second = gateway_utils._sign_peer(_announcement())
 
         self.assertEqual(len(calls), 1)
+        self.assertIsNotNone(first)
         self.assertEqual(first.SerializeToString(), second.SerializeToString())
 
     def test_a_cached_answer_still_verifies(self):
         # The point of caching a signature is that it stays a valid one: what is served
-        # the second time has to check out exactly as the first did.
-        peer = _announcement()
-        gateway_utils._sign_peer(peer)
-        served = _announcement()
-        gateway_utils._sign_peer(served)
+        # the second time has to open exactly as the first did, as a Peer of this node.
+        first = gateway_utils._sign_peer(_announcement())
+        served = gateway_utils._sign_peer(_announcement())
 
-        self.assertTrue(ni.verify_peer_payload(
-            served.public_key,
-            ni.canonical_peer_payload(
-                served.public_key, served.ts, ni.canonical_peer_content_digest(served)
-            ),
-            served.signature,
-        ))
+        opened = signed_module.open_signed(served, celaut_pb2.Peer)
+        self.assertIsNotNone(opened)
+        self.assertEqual(opened.signer_hex, ni.get_node_public_key_hex())
+        self.assertEqual(opened.content.ts, celaut_pb2.Peer.FromString(
+            celaut_pb2.Signed.Body.FromString(first.body).content).ts)
+        self.assertEqual([uri.ip for uri in opened.content.uri], ["1.2.3.4"])
 
     def test_changed_content_is_signed_again(self):
         # The cache is keyed on the content digest, which already covers every field
@@ -90,15 +79,16 @@ class SignedAnnouncementCacheTests(unittest.TestCase):
         self.assertEqual(len(calls), 2)
 
     def test_a_declaration_change_is_signed_again(self):
-        # Not just the addresses: the digest covers the payment contracts, the rates,
-        # the proofs, the signature scheme and each address's protocol stack, so a
-        # change in any of them has to reach the wire.
+        # Not just the addresses: the digest covers every field of the Peer but `ts` and
+        # the expiry of each address, so a change in the payment contracts, the rates,
+        # the limits, the resources or the tree of layers has to reach the wire.
         calls, patch = self._counting_signer()
         with patch:
             gateway_utils._sign_peer(_announcement())
-            with_rate = _announcement()
-            keyvalue.set_value(with_rate.rates, "exec", celaut_pb2.Amount(n="10"))
-            gateway_utils._sign_peer(with_rate)
+            with_limit = _announcement()
+            with_limit.limits.add(
+                descriptor=celaut_pb2.Descriptor(formal=b"name=a limit"), value=10)
+            gateway_utils._sign_peer(with_limit)
 
         self.assertEqual(len(calls), 2)
 
@@ -207,78 +197,6 @@ class TwoAnnouncementShapesShareTheCacheTests(unittest.TestCase):
 
             gateway_utils._sign_peer(_announcement(ip="10.0.0.0"))
             self.assertEqual(len(calls), so_far + 1, "the oldest shape was not dropped")
-
-
-@unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
-class AttestedLedgerProofsDoNotMoveTheContentKeyTests(unittest.TestCase):
-    """A pointer to a proof on a ledger has to describe the same content twice (issue #314).
-
-    The pointers are in the own ``ReputationProof`` (``ledger_proofs``), not in the
-    ``Peer``. The proof digest covers their owner attestation. Ergo's Schnorr signing
-    draws a random nonce, so an attestation signed per build gives identical content a
-    different key, and a node with work to do (``TARGET_OFFCHAIN_POW_BITS``) would look for
-    a new nonce each time. These go through ``local_proofs``, where the attestation is
-    made: a hand-built ``Contract`` never reaches it, so a case that builds one cannot see
-    this.
-    """
-
-    _counting_signer = SignedAnnouncementCacheTests._counting_signer
-
-    def setUp(self):
-        gateway_utils._signed_peers.clear()
-        self.addCleanup(gateway_utils._signed_peers.clear)
-        proof_attestation._owner_attestation.cache_clear()
-        self.addCleanup(proof_attestation._owner_attestation.cache_clear)
-
-        # Only the two keys, everything else through to the real config. ConfigManager
-        # is a Singleton, so this object is the one the whole process reads: a mock that
-        # answered `default` to anything unlisted would also blank out
-        # `identity.MNEMONIC`, leaving the node with no peer_id to attest and nothing to
-        # sign -- which looks exactly like the cache working.
-        real_get = reputation_fetch.env_manager.get
-
-        def config(key, default=None):
-            if key == "ledgers.ergo.reputation.REPUTATION_PROOF_ID":
-                return PROOF_ID
-            if key == "ledgers.ergo.WALLET_MNEMONIC":
-                return WALLET_MNEMONIC
-            return real_get(key, default)
-
-        patch = unittest.mock.patch.object(reputation_fetch.env_manager, "get", config)
-        patch.start()
-        self.addCleanup(patch.stop)
-
-    @staticmethod
-    def _proof_with_pointers():
-        """A proof carrying the pointers of this node, as ``build_own_proof`` assembles it."""
-        proof = celaut_pb2.ReputationProof(publisher=ni.get_node_public_key_hex())
-        proof.ledger_proofs.extend(offchain_proof._own_ledger_proofs())
-        return proof
-
-    def test_the_proof_is_attested(self):
-        # Guards the rest: an unattested pointer carries no signature xattr, so the keys
-        # below would match for the wrong reason.
-        proof = self._proof_with_pointers()
-        self.assertEqual(len(proof.ledger_proofs), 1)
-        self.assertEqual(
-            proof_attestation.attested_proof_owner(
-                proof.ledger_proofs[0], ni.get_node_public_key_hex()
-            ),
-            proof_attestation._wallet_public_key_hex(WALLET_MNEMONIC),
-        )
-
-    def test_identical_content_keeps_one_key_and_one_digest(self):
-        keys = {offchain_proof._content_key(self._proof_with_pointers()) for _ in range(3)}
-        digests = {offchain_proof.proof_digest(self._proof_with_pointers()) for _ in range(3)}
-        self.assertEqual(len(keys), 1, f"content key moved: {keys}")
-        self.assertEqual(len(digests), 1, f"proof digest moved: {digests}")
-
-    def test_a_pointer_moves_the_digest(self):
-        with_pointer = self._proof_with_pointers()
-        without = celaut_pb2.ReputationProof(publisher=with_pointer.publisher)
-        self.assertNotEqual(
-            offchain_proof.proof_digest(with_pointer), offchain_proof.proof_digest(without)
-        )
 
 
 if __name__ == "__main__":
