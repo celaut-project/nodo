@@ -41,7 +41,7 @@ exists instead of a one-line call into a library:
   conventions disagree about which signatures are valid. Nodo follows the contract, so a
   signature accepted here is one that can actually be redeemed. Note that basis-tracker's
   Rust verifier reads ``e`` as *unsigned* and therefore accepts negative-challenge
-  signatures that the contract would reject (see ``tests/test_ergo_schnorr.py``).
+  signatures that the contract would reject (see ``tests/reputation_system/test_ergo_schnorr.py``).
 * **When signing, both ``e`` and ``z`` are forced to have their top byte < 0x80**, retrying
   the nonce otherwise. The signer serializes the residue ``z = (k + e*s) mod n``
   directly. If its top bit were set, the contract would read those bytes as
@@ -184,7 +184,8 @@ def verify(message: bytes, public_key: bytes, signature: bytes) -> bool:
         return False
 
     z = int.from_bytes(z_bytes, "big", signed=True) % ORDER
-    if not 0 < z < ORDER:
+    # ``z`` is already reduced modulo ORDER: only the zero scalar is left to refuse.
+    if z == 0:
         return False
 
     e = challenge(a_bytes, message, public_key) % ORDER
