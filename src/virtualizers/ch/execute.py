@@ -382,10 +382,7 @@ def execute(
             )
 
             config_targets = rootfs.guest_config_targets(service=service)
-            log.LOGGER(
-                f"[CH][{vmachine_id}] guest config targets={config_targets} "
-                f"(service.container.config_declaration.path={list(service.container.config_declaration.path)})"
-            )
+            log.LOGGER(f"[CH][{vmachine_id}] guest config targets={config_targets}")
             for target_path in config_targets:
                 log.LOGGER(f"[CH][{vmachine_id}] injecting config into guest target: {target_path}")
                 guest_metadata.put(host_file=config_host_path, guest_target=target_path)

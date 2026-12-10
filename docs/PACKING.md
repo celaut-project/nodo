@@ -401,9 +401,6 @@ The `service.json` file defines **runtime metadata** for the service: its archit
     "init": {
         "entry_path": ["usr", "local", "bin", "start.sh"]
     },
-    "config_declaration": {
-        "path": ["__config__"]
-    },
     "api": [
         {
             "port": 8080,
@@ -1037,25 +1034,17 @@ The older `entrypoint` top-level field is still supported and will be automatica
 
 ---
 
-#### `config_declaration`
-- **Type:** `object`
+#### `config_file`
+- **Type:** `boolean`
 - **Required:** No
-- **Default:** `{"path": ["__config__"]}`
-- **Description:** Declares the path inside the container filesystem where the service expects to find its runtime configuration.
+- **Default:** none (no configuration file)
+- **Description:** Asks for the setting `config-file` (the policy `policies/container_init/config-file` in `Container.Init.policies`, issue #712). The node writes the `ConfigurationFile` of the instance to a file, one time, before the first process of the instance starts. The service reads it to find the gateway of the node, the peers of its networks, its resources and its devices.
+
+There is no default. `true` writes the setting, with the value `/__config__`: the author does not choose the path. No key, or `false`, writes no setting, and the node gives the instance no configuration file. The packer refuses any other value. The key `config_declaration` was removed: the packer ignores it, so use `config_file: true`. The formal of the setting gives the format of the file: the message `ConfigurationFile` of `celaut.proto`, in the wire encoding of protobuf. `Service.schema` does not give it: it is the schema of the message `Service`.
 
 ```json
 {
-    "config_declaration": {
-        "path": ["__config__"]
-    }
-}
-```
-
-```json
-{
-    "config_declaration": {
-        "path": ["etc", "myservice", "config"]
-    }
+    "config_file": true
 }
 ```
 
@@ -1547,9 +1536,6 @@ hashed into the service id.
     },
     "init": {
         "entry_path": ["usr", "local", "bin", "serve"]
-    },
-    "config_declaration": {
-        "path": ["etc", "mlservice", "config"]
     },
     "api": [
         {
@@ -2566,13 +2552,9 @@ Once the `.service.zip` is received, the packer extracts it and begins a multi-s
 │  │   │   ├── entry_path[]                        │
 │  │   │   └── xattrs                              │
 │  │   │                                           │
-│  │   ├── resources                               │
-│  │   │   ├── at_init (mem, disk, cpu, blkio)     │
-│  │   │   └── at_most (mem, disk, cpu, blkio)     │
-│  │   │                                           │
-│  │   └── config_declaration                      │
-│  │       ├── path[]                              │
-│  │       └── format                              │
+│  │   └── resources                               │
+│  │       ├── at_init (mem, disk, cpu, blkio)     │
+│  │       └── at_most (mem, disk, cpu, blkio)     │
 │  │                                               │
 │  ├── api                                         │
 │  │   │                                           │

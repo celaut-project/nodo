@@ -22,7 +22,7 @@ from protos import registry_pb2
 from src.utils.config import ConfigManager
 from src.packers.service_json import (
     WORKLOAD_FIELDS, benchmark_at_most_message, populate_environment_workloads)
-from src.utils import keyvalue, notice
+from src.utils import config_file, keyvalue, notice
 from src.identity import schemas, transport_stack
 from src.utils.benchmark import parse_benchmark, unrecognised_keys
 from src.utils.hashing import (
@@ -621,6 +621,18 @@ class ZipContainerPacker:
                 "setting of the start is a policy, and no such setting is defined yet."
             )
 
+    def parseConfigFile(self):
+        """The setting ``config-file`` (#712): where the node writes the configuration file.
+
+        There is no default. ``service.json`` asks for it with ``"config_file": true``; no
+        key, or ``false``, writes no setting, and the node gives the instance no
+        configuration file. The packer writes the value ``/__config__``. The key
+        ``config_declaration`` was removed: the packer ignores it.
+        """
+        setting = config_file.setting_from_json(self.json.get(config_file.JSON_KEY))
+        if setting is not None:
+            policies.set_policy(self.service.container.init.policies, setting)
+
     def parseNotice(self):
         """The setting ``notice`` (#645): where the service reads the notices of the node.
 
@@ -906,14 +918,8 @@ class ZipContainerPacker:
         
         # Arch
         
-        # Config file spec.
-        config_declaration = self.json.get("config_declaration", {"path": ["__config__"]})
-        config_path = _normalize_path_segments(config_declaration.get("path", ["__config__"]))
-        self.service.container.config_declaration.path.extend(config_path)
-        self.service.container.config_declaration.format.CopyFrom(
-            celaut.Descriptor()
-        )
         self.service.container.architecture.tags.extend([self.json.get('architecture')])
+        self.parseConfigFile()
         self.parseNotice()
         self.parseNodeProtocolStack()
 

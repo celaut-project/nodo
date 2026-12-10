@@ -56,6 +56,7 @@ WAKE = "wake"
 RECEIPTS = "receipts"
 REMAINING_HOPS = "remaining-hops"
 NOTICE = "notice"
+CONFIG_FILE = "config-file"
 
 _SETTING_FILES = {
     SHARE: "policies/filesystem_entry/share.descriptor",
@@ -67,6 +68,7 @@ _SETTING_FILES = {
     RECEIPTS: "policies/tunnel_request/receipts.descriptor",
     REMAINING_HOPS: "policies/tunnel_request/remaining-hops.descriptor",
     NOTICE: "policies/container_init/notice.descriptor",
+    CONFIG_FILE: "policies/container_init/config-file.descriptor",
 }
 
 
@@ -83,6 +85,7 @@ WAKE_FORMAL: bytes = _setting_file(WAKE).formal
 RECEIPTS_FORMAL: bytes = _setting_file(RECEIPTS).formal
 REMAINING_HOPS_FORMAL: bytes = _setting_file(REMAINING_HOPS).formal
 NOTICE_FORMAL: bytes = _setting_file(NOTICE).formal
+CONFIG_FILE_FORMAL: bytes = _setting_file(CONFIG_FILE).formal
 
 # The keys that `entry_metadata` defines for `ItemBranch.xattrs`, from its formal.
 _entry_keys = descriptor_file.formal_value(ENTRY_METADATA_FORMAL, "keys")
@@ -210,6 +213,19 @@ def parse_empty_value(value: bytes) -> bool:
     return True
 
 
+def parse_path_value(value: bytes) -> str:
+    """``config-file``: a path, as UTF-8 text: ``/`` and then one or more names separated by
+    ``/``. A name is one or more bytes that are not ``/`` and not the byte 0, and it is
+    not ``.`` or ``..``."""
+    text = _text(value, "the value")
+    if not text.startswith("/"):
+        raise ValueError(f"expected a path that starts with '/', got {text!r}")
+    for name in text[1:].split("/"):
+        if not name or name in (".", "..") or "\x00" in name:
+            raise ValueError(f"expected names separated by '/', got {text!r}")
+    return text
+
+
 def parse_hops_value(value: bytes) -> int:
     """``remaining-hops``: a number of nodes, at most 10 digits 0 to 9 in base 10, no zero at
     the start unless the number is 0."""
@@ -253,6 +269,7 @@ _SETTINGS: Dict[bytes, Setting] = {
                 frozenset({PLACE_TUNNEL_REQUEST, PLACE_RECURSION_GUARD, PLACE_STATEMENT_REQUEST}),
                 parse_hops_value),
         Setting(NOTICE, NOTICE_FORMAL, frozenset({PLACE_INIT}), parse_empty_value),
+        Setting(CONFIG_FILE, CONFIG_FILE_FORMAL, frozenset({PLACE_INIT}), parse_path_value),
     )
 }
 

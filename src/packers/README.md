@@ -8,9 +8,7 @@
   "init": {
     "entry_path": ["service", "start"]
   },
-  "config_declaration": {
-    "path": ["config", "runtime", "node.pb"]
-  },
+  "config_file": true,
   "api": [
     {
       "port": 8080,
@@ -138,8 +136,7 @@
   - **Per-entry metadata** (the contract below) is mandatory for `ro`. This packer
     already emits every key on every branch for every service, so there is nothing
     extra to declare; it is asserted before the policy is set.
-- `config_declaration.path` is serialized to `container.config_declaration.path`.
-- If `service.json` provides slash-based input (for example `"/config/runtime/node.pb"`), packer normalizes it to segmented form.
+- `config_file: true` writes the setting `policies/container_init/config-file`, with the value `/__config__`, in `container.init.policies`. No key, or `false`, writes no setting. The key `config_declaration` was removed: the packer ignores it.
 - `api[].transport` is required and serialized to `api.slot[].transport.tags` (host transport, e.g. `tcp`, `udp`).
 - `api[].protocol` is serialized to `api.slot[].protocol_stack[*].tags` (application protocol stack over transport). It may also be the full tags/prose/formal object form, read by the same descriptor parser as `network[].protocol_stack`.
 - `api[].mu_per_call` is serialized to `api.slot[].mu_per_call` (amounts in MU, the node's unit of account).

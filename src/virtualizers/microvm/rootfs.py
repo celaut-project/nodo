@@ -41,9 +41,8 @@ from src.virtualizers.microvm.network import NETWORK_BRIDGE_NAME
 
 sc = SQLConnection()
 
-# The serialized configuration goes to the filesystem root, deterministically,
-# whatever `service.container.config_declaration.path` says: the guest's own
-# /init reads it from there.
+# The serialized configuration goes to the filesystem root, deterministically: the
+# guest's own /init reads it from there.
 GUEST_CONFIG_TARGETS = ["/__config__"]
 
 GUEST_ENTRYPOINT_PATH = "/.__nodo_entrypoint"

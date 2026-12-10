@@ -22,7 +22,6 @@ Status: **implemented in protobuf schema** and adapted in the main Python consum
     `owner_public_key` and `owner_signature`)
 - `Service.Container`
   - `init` (`entry_path`, `policies`)
-  - `config_declaration`
 - `Service.Api.Slot`
   - `transport`
   - `mu_per_call`

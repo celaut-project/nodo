@@ -274,7 +274,7 @@ error, nothing irreversible; the entrypoint comes from `service.json →
 init.entry_path` and ports come from `service.json → api`. Make the
 entrypoint executable in the image (e.g. `RUN chmod +x /usr/local/bin/worker`).
 The full `service.json` / `pack_config.json` / Dockerfile spec — including
-`resources`, `api`, `envs`, `config_declaration`, `network`, and dependencies — is
+`resources`, `api`, `envs`, `config_file`, `network`, and dependencies — is
 in [`../PACKING.md`](../PACKING.md).
 
 > **If this service launches others, `network` is not a per-service field.**
