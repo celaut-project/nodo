@@ -23,7 +23,7 @@ from src.utils.config import ConfigManager
 from src.packers.service_json import (
     WORKLOAD_FIELDS, benchmark_at_most_message, populate_environment_workloads)
 from src.utils import keyvalue, notice
-from src.identity import transport_stack
+from src.identity import schemas, transport_stack
 from src.utils.benchmark import parse_benchmark, unrecognised_keys
 from src.utils.hashing import (
     BLAKE2B_ID, HASH_SPECS, SHA3_256_ID, get_configured_hash_spec, hash_stream_many,
@@ -1400,13 +1400,22 @@ class ZipContainerPacker:
         # this re-reads the same bytes under the schema that says `bytes`.
         spec = celaut.Service()
         spec.ParseFromString(self.service.SerializeToString())
+        # Field 1 is the schema of the message Service itself (#712): a reader reads it
+        # first. Its formal names the stone and the document of the definition of Service,
+        # so the bibliography below holds both.
+        spec.schema.CopyFrom(schemas.schema(spec.DESCRIPTOR.full_name))
         # The bibliography makes the service self-contained (REASON 2.9). It is a part of
         # the bytes of the service, so the id covers it.
         descriptor_file.keep_formal_of_repeated(spec, self.full_descriptors)
         spec.ClearField("bibliography")
+        # The document of the schema is not a file of the contract: it is built from the
+        # definitions of Service, so it goes in as a full descriptor.
+        full = dict(self.full_descriptors)
+        for document in schemas.documents(spec.DESCRIPTOR.full_name):
+            full.setdefault(bytes(document.formal), document)
         spec.bibliography.extend(descriptor_file.message_bibliography(
             [spec] + ([self.root_filesystem] if self.root_filesystem is not None else []),
-            self.full_descriptors,
+            full,
         ))
         # The top of what gets written to disk, so it states the hash type outright:
         # there is nothing above it to inherit from, and this is the pointer another

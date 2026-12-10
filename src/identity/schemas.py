@@ -1,9 +1,12 @@
-"""The schema of a signed content: ``Signed.Body.context`` (REASON 1.8, ``schemas/REASON.md``).
+"""The schema of a message: ``Service.schema`` and ``Signed.Body.context`` (REASON 1.8,
+``schemas/REASON.md``).
 
-A schema names the type of a message and the source files that define it, as documents,
-by their ids. The files of ``contract/`` are the source: this module reads them and
-builds the formal from their bytes, so a change to a byte of a file (also of a comment)
-is a new schema, as ``schemas/REASON.md`` says.
+A schema names a type of a message and gives its definition: the text of the ``.proto``
+source of that type and of each type that it reaches, with their comments, and nothing
+else of the files. A formal has no newline in a value, so the text is a document, and the
+formal names it by its id (``documents``). The files of ``contract/`` are the source: this
+module reads them and builds the text from their bytes, so a change to a byte of a
+definition (also of a comment) is a new schema, as ``schemas/REASON.md`` says.
 
 ``contract/descriptors/schemas/`` has no files yet: its ``REASON.md`` says to write them
 when ``celaut.proto`` is frozen. Until then this node builds each schema from the files
@@ -20,7 +23,7 @@ from __future__ import annotations
 import functools
 import os
 import re
-from typing import Dict, List
+from typing import Dict, List, Tuple
 
 from protos import celaut_pb2
 from src.identity.node_identity import component_formal
@@ -44,6 +47,19 @@ LANGUAGE_DOCUMENTS = (
 )
 
 
+# The stone: the document that teaches a reader, from the laws of the universe only, all
+# that it needs to read the other bytes (``schemas/REASON.md``, line ``base``).
+STONE_DOCUMENT = "documents/stone.descriptor"
+
+
+@functools.lru_cache(maxsize=None)
+def base() -> str:
+    """The value of the line ``base``: the id of the stone."""
+    return descriptor_file.formal_id(
+        descriptor_file.read(os.path.join(descriptor_file.ROOT, STONE_DOCUMENT)).formal
+    )
+
+
 @functools.lru_cache(maxsize=None)
 def language() -> str:
     """The value of the line ``language``: the ids of ``LANGUAGE_DOCUMENTS``, sorted."""
@@ -55,6 +71,10 @@ def language() -> str:
     ))
 
 _IMPORT = re.compile(r'^\s*import\s+(?:public\s+|weak\s+)?"([^"]+)"\s*;', re.MULTILINE)
+_HEADER = re.compile(r'^(syntax\s*=.*;|package\s+[\w.]+\s*;)\s*$', re.MULTILINE)
+_PACKAGE = re.compile(r'^package\s+([\w.]+)\s*;', re.MULTILINE)
+_DEFINITION = re.compile(r'(?:message|enum|service)\s+(\w+)\s*\{')
+_IDENTIFIER = re.compile(r'[A-Za-z_]\w*')
 
 
 def _read(rel: str) -> bytes:
@@ -83,20 +103,139 @@ def root_of(type_name: str) -> str:
     raise KeyError(type_name)
 
 
+def _blank_comments_and_strings(text: str) -> str:
+    """``text`` with each comment and each string as spaces (same length, same newlines)."""
+    out = []
+    i, n = 0, len(text)
+    while i < n:
+        two = text[i:i + 2]
+        if two == "//":
+            j = text.find("\n", i)
+            j = n if j < 0 else j
+        elif two == "/*":
+            j = text.find("*/", i + 2)
+            j = n if j < 0 else j + 2
+        elif text[i] in "\"'":
+            j = i + 1
+            while j < n and text[j] != text[i]:
+                j += 2 if text[j] == "\\" else 1
+            j = min(j + 1, n)
+        else:
+            out.append(text[i])
+            i += 1
+            continue
+        out.append("".join(c if c == "\n" else " " for c in text[i:j]))
+        i = j
+    return "".join(out)
+
+
+class _Definition:
+    """A message, an enum or a service of the top level of a file, with its comments."""
+
+    def __init__(self, name: str, text: str, code: str):
+        self.name = name
+        self.text = text      # as the file has it, with the comment before it
+        self.code = code      # the same, with no comment and no string
+
+
+def _definitions(source: str) -> List[_Definition]:
+    """The definitions of the top level of the file ``source``, in the order of the file."""
+    code = _blank_comments_and_strings(source)
+    lines = source.split("\n")
+    starts = [0]
+    for line in lines[:-1]:
+        starts.append(starts[-1] + len(line) + 1)
+    found: List[_Definition] = []
+    depth = 0
+    i = 0
+    while i < len(code):
+        if depth == 0 and (i == 0 or code[i - 1] == "\n"):
+            m = _DEFINITION.match(code, i)
+            if m:
+                j, level = m.end(), 1
+                while j < len(code) and level:
+                    level += {"{": 1, "}": -1}.get(code[j], 0)
+                    j += 1
+                end = code.find("\n", j)
+                end = len(code) if end < 0 else end
+                first = starts.index(i)           # the line of the definition
+                while first > 0 and lines[first - 1].lstrip().startswith("//"):
+                    first -= 1                    # the comment right before it
+                found.append(_Definition(m.group(1), source[starts[first]:end],
+                                         code[i:end]))
+                i = end
+                continue
+        depth += {"{": 1, "}": -1}.get(code[i], 0)
+        i += 1
+    return found
+
+
+def _top_level_name(type_name: str, package: str) -> str:
+    """``Service`` for ``celaut.Service`` or ``celaut.Service.Container``."""
+    if not type_name.startswith(package + "."):
+        raise KeyError(type_name)
+    return type_name[len(package) + 1:].split(".")[0]
+
+
+@functools.lru_cache(maxsize=None)
+def _extracts(type_name: str) -> Tuple[Tuple[str, bytes], ...]:
+    """The definition of ``type_name`` and of each type that it reaches, at all depths.
+
+    One ``(file, text)`` for each file that has a definition of the closure, in the order
+    of the closure. The text is the header of the file (``syntax`` and ``package``) and
+    the definitions, as the file has them, with the comments, in the order of the file.
+    Nothing else of the file is in it: a type that the root does not reach is not.
+    """
+    root = root_of(type_name)
+    sources = {rel: _read(rel).decode("utf-8") for rel in _closure(root)}
+    definitions = {rel: _definitions(text) for rel, text in sources.items()}
+    by_name: Dict[str, Tuple[str, _Definition]] = {}
+    for rel in sources:                    # the root first: its names win
+        for d in definitions[rel]:
+            by_name.setdefault(d.name, (rel, d))
+
+    package = _PACKAGE.search(sources[root]).group(1)
+    first = _top_level_name(type_name, package)
+    if first not in by_name or by_name[first][0] != root:
+        raise KeyError(type_name)
+    needed = {first}
+    todo = [first]
+    while todo:
+        for word in _IDENTIFIER.findall(by_name[todo.pop()][1].code):
+            if word in by_name and word not in needed:
+                needed.add(word)
+                todo.append(word)
+
+    out = []
+    for rel in sources:
+        chosen = [d for d in definitions[rel] if d.name in needed and by_name[d.name][1] is d]
+        if chosen:
+            header = "\n".join(m.group(0).strip() for m in _HEADER.finditer(sources[rel]))
+            body = "\n\n".join(d.text for d in chosen)
+            out.append((rel, f"{header}\n\n{body}\n".encode("utf-8")))
+    return tuple(out)
+
+
 @functools.lru_cache(maxsize=None)
 def _formal(type_name: str) -> bytes:
-    root = root_of(type_name)
-    files = sorted(
-        f"{rel} {descriptor_file.formal_id(_read(rel))}" for rel in _closure(root)
-    )
+    documents = sorted(descriptor_file.formal_id(text) for _rel, text in _extracts(type_name))
     return component_formal({
+        "base": base(),
         "class": "schema",
-        "name": type_name,
-        "type": type_name,
-        "root": root,
-        "files": ",".join(files),
+        "documents": ",".join(documents),
         "language": language(),
+        "type": type_name,
     })
+
+
+def documents(type_name: str) -> List[celaut_pb2.Descriptor]:
+    """The documents that the formal of ``schema(type_name)`` names, as new messages.
+
+    A message that holds the schema can hold them in its bibliography (REASON 2.9): the
+    formal of each one is its text.
+    """
+    return [celaut_pb2.Descriptor(tags=[f"{type_name} ({rel})"], formal=text)
+            for rel, text in _extracts(type_name)]
 
 
 def schema(type_name: str) -> celaut_pb2.Descriptor:
