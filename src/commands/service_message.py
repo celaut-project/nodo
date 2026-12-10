@@ -325,6 +325,13 @@ def verdict(service) -> Dict[str, Any]:
                 checks.append(_check(
                     "filesystem", "container.filesystem", False, str(error),
                     code=code_of(shared_filesystems.declarations_for_filesystem)))
+            try:
+                from src.utils import config_file
+                config_file.reject_entry(config_file.path_of(service), filesystem)
+            except ValueError as error:
+                checks.append(_check(
+                    "filesystem", "container.init.policies", False, str(error),
+                    code=code_of(config_file.reject_entry)))
 
     try:
         from src.utils.network_policy import NetworkPolicy

@@ -101,6 +101,7 @@ from typing import Dict, List, Mapping, Optional
 
 from protos import celaut_pb2 as celaut
 from src.manager.network_templates import Missing, substitute
+from src.utils import config_file
 from src.utils.container_filesystem import FilesystemNotStored, load_container_filesystem
 from src.utils import policies
 
@@ -313,6 +314,7 @@ def declarations_for_service(service: celaut.Service) -> List[SharedDir]:
         return []
     declarations = declarations_for_filesystem(filesystem)
     _reject_undeclared_networks(service, declarations)
+    config_file.reject_entry(config_file.path_of(service), filesystem)
     return declarations
 
 

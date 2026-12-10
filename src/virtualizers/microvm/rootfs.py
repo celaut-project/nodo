@@ -35,15 +35,20 @@ from src.virtualizers.microvm.bundle_formats import (
     ROOTFS_FORMAT_SQUASHFS,
     ROOTFS_IMAGE_NAMES,
 )
+from src.utils import config_file
 from src.virtualizers.microvm.errors import MicroVMError
 from src.virtualizers.microvm.host import run
 from src.virtualizers.microvm.network import NETWORK_BRIDGE_NAME
 
 sc = SQLConnection()
 
-# The serialized configuration goes to the filesystem root, deterministically: the
-# guest's own /init reads it from there.
-GUEST_CONFIG_TARGETS = ["/__config__"]
+# The serialized configuration goes to the path that the setting `config-file` gives, and
+# only for a service that has the setting (#712).
+#
+# A read-only rootfs gets it on the metadata disk, and the guest's own /init copies the
+# file with this name to the root of the filesystem. So the only path that a read-only
+# rootfs can take is "/" and this name; a service with another path is refused there.
+METADATA_CONFIG_NAME = "__config__"
 
 GUEST_ENTRYPOINT_PATH = "/.__nodo_entrypoint"
 
@@ -88,9 +93,22 @@ METADATA_DISK_BYTES = 4 * 1024 * 1024
 METADATA_DISK_OVERHEAD_BYTES = 512 * 1024
 
 
-def guest_config_targets(service: celaut.Service) -> List[str]:
-    _ = service
-    return list(GUEST_CONFIG_TARGETS)
+def guest_config_targets(service: celaut.Service, read_only: bool = False) -> List[str]:
+    """The paths in the guest where the node writes the configuration file: the value of the
+    setting ``config-file`` of the service, or none if the service has no setting.
+
+    Raises ``MicroVMError`` for a read-only rootfs and a path that the metadata disk does
+    not carry (see ``METADATA_CONFIG_NAME``).
+    """
+    path = config_file.path_of(service)
+    if path is None:
+        return []
+    if read_only and path != "/" + METADATA_CONFIG_NAME:
+        raise MicroVMError(
+            f"the setting config-file gives the path '{path}', and a read-only rootfs "
+            f"carries the configuration file only at '/{METADATA_CONFIG_NAME}'"
+        )
+    return [path]
 
 
 class GuestMetadata:

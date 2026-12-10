@@ -42,3 +42,49 @@ def setting_from_json(value: Any) -> Optional[celaut_pb2.Policy]:
     raise ValueError(
         f"service.json '{JSON_KEY}' must be true, to ask for the configuration file, or false."
     )
+
+
+def path_of_policies(settings) -> Optional[str]:
+    """The path that the setting ``config-file`` gives in a list of policies (the
+    ``Init.policies`` of a service or of a ``pack.Service``), or None if the list has no such
+    setting. Raises ``ValueError`` if the value is not a path."""
+    for setting in settings:
+        if bytes(setting.descriptor.formal) == policies.CONFIG_FILE_FORMAL:
+            return policies.parse_path_value(setting.value)
+    return None
+
+
+def path_of(service: Optional[celaut_pb2.Service]) -> Optional[str]:
+    """The path that the setting ``config-file`` of ``service`` gives, or None if it has no
+    setting. None, or anything that is not a service, has none. Raises ``ValueError`` if
+    the value is not a path: a node refuses that service (``policies.check_list``)."""
+    if not isinstance(service, celaut_pb2.Service):
+        return None
+    return path_of_policies(service.container.init.policies)
+
+
+def is_entry(filesystem: celaut_pb2.Service.Container.Filesystem, path: str) -> bool:
+    """Whether ``path`` (``/`` and then names) is an entry of the filesystem: a file, a link,
+    a device or a directory, at any depth."""
+    names = path.split("/")[1:]
+    tree = filesystem
+    for position, name in enumerate(names):
+        branch = next((b for b in tree.branch if b.name == name), None)
+        if branch is None:
+            return False
+        if position == len(names) - 1:
+            return True
+        if not branch.HasField("filesystem"):
+            return False        # a file or a link: nothing is below it
+        tree = branch.filesystem
+    return False
+
+
+def reject_entry(path: Optional[str], filesystem: celaut_pb2.Service.Container.Filesystem) -> None:
+    """Raise ``ValueError`` if ``path`` is already an entry of ``filesystem``: the formal of
+    the setting says that the node refuses the service (line ``refuse``). No path, no check."""
+    if path is not None and is_entry(filesystem, path):
+        raise ValueError(
+            f"the setting config-file gives the path '{path}', and it is already an entry of "
+            f"the filesystem of the service"
+        )

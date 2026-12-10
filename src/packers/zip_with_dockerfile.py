@@ -813,6 +813,14 @@ class ZipContainerPacker:
                 declarations_for_filesystem(root_filesystem)
             except ValueError as e:
                 raise ValueError(f"service.json: invalid policy: {e}") from e
+            # The setting config-file is in the init by now (parseConfigFile). The image
+            # must not have an entry at its path: a node refuses that service.
+            try:
+                config_file.reject_entry(
+                    config_file.path_of_policies(self.service.container.init.policies),
+                    root_filesystem)
+            except ValueError as e:
+                raise ValueError(f"service.json: {e}") from e
 
             # A policy repeats on many entries: each entry keeps only its formal, and
             # the bibliography of the service holds the full descriptor one time (#697).

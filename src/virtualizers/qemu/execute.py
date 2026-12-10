@@ -536,7 +536,8 @@ def execute(
                 read_only=rootfs_read_only,
             )
 
-            for target_path in rootfs.guest_config_targets(service=service):
+            for target_path in rootfs.guest_config_targets(
+                    service=service, read_only=rootfs_read_only):
                 guest_metadata.put(host_file=config_host_path, guest_target=target_path)
 
             with open(entrypoint_host_path, "w", encoding="utf-8") as f:

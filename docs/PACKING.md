@@ -1048,6 +1048,8 @@ There is no default. `true` writes the setting, with the value `/__config__`: th
 }
 ```
 
+A service that reads the configuration file (the gateway, the peers of its networks, its resources, its devices, the values of `envs`) needs this key. The sections of `envs`, `network` and `uses_gateway` write "`__config__`" for the file that the key asks for. A service with no key gets no file. The path `/__config__` is the only one that a read-only root filesystem carries: the node refuses a service with a read-only root filesystem and any other path. The node also refuses a service whose image already has an entry at the path.
+
 ---
 
 #### `uses_gateway`
@@ -1235,7 +1237,7 @@ A service with no declaration (`false`, or one that was packed before the notice
 > **Note:** The packer writes the names into `Service.Container.environment_variables`, each with an empty `DataFormat`, so `nodo service_envs` lists them and `nodo execute` asks for them. The declaration is part of the spec, so it is part of the service id. Per-variable `<name>.field` descriptors are **not** embedded.
 
 At launch the values for these names come from `Configuration.environment_variables`
-(`nodo execute -e <key> <value>`). A service always finds them inside `__config__`
+(`nodo execute -e <key> <value>`). A service that has `config_file: true` always finds them inside `__config__`
 (`config.environment_variables`) whether or not it reads the rest of this section —
 but a name that also matches the shape `[A-Za-z_][A-Za-z0-9_]*`, is not one of a
 short reserved list (`LD_PRELOAD`, `LD_LIBRARY_PATH`, `LD_AUDIT`), and whose value
