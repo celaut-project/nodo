@@ -298,9 +298,10 @@ esac
 log "mounting rootfs: type=$ROOTFSTYPE access=$ROOTACCESS"
 if [ "$ROOTACCESS" = "ro" ]; then
     # A read-only image cannot receive this instance's own files, and the node has
-    # up to four to deliver: __config__, .__nodo_entrypoint and (when applicable)
-    # .__nodo_virtiofs and .__nodo_envs. On the writable path they are written
-    # straight into the image offline, with debugfs; squashfs and erofs have no
+    # up to four to deliver: .__nodo_entrypoint and (when applicable) __config__ (only a
+    # service with the setting config-file has it), .__nodo_virtiofs and .__nodo_envs.
+    # On the writable path they are written straight into the image offline, with
+    # debugfs; squashfs and erofs have no
     # writer, in debugfs or anywhere else, so they arrive on a second virtio-blk
     # device instead and are laid over the image here.
     #
@@ -374,7 +375,9 @@ mkdir -p /newroot/sys/fs/cgroup
 mount -t cgroup2 none /newroot/sys/fs/cgroup \
     || log "warning: could not mount cgroup2 at /sys/fs/cgroup (container-runtime services may fail)"
 
-[ -f /newroot/__config__ ] || fatal "missing /__config__ in service rootfs"
+# The configuration file is optional (#712): the node writes it only for a service that has
+# the setting config-file, at the path of its value. A service with no setting has none, and
+# that is not an error.
 [ -f /newroot/.__nodo_entrypoint ] || fatal "missing /.__nodo_entrypoint metadata file"
 
 ENTRYPOINT=""
