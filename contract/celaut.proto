@@ -449,9 +449,6 @@ message Service {
 // example TLS by ALPN, or gRPC by the path of the service). The formal of each child
 // includes the value by which its parent selects it.
 //
-// For example, the gRPC layer of a node has these children: the bee-rpc layer, with the
-// layer celaut-gateway over it, and the gRPC services of optional protocols.
-//
 // By default, a party compares two layers by the exact bytes of their formal. A
 // published layer never changes. A new version of a protocol, or a variant of it, is a
 // new formal: a node announces it as a sibling of the old one, and keeps the old one
@@ -555,9 +552,7 @@ message ConfigurationFile {
         // peers, and to the other addresses that the formal of the domain allows.
         repeated Instance peer_instances = 2;
     }
-    // The gateway of the node, as the instance can reach it. The instance asks the
-    // gateway for the Peer of the node (GetPeerInfo) to learn its rates, its conditions
-    // and its promises.
+    // The gateway of the node, as the instance can reach it.
     Instance gateway = 1;
     // The Configuration of the start.
     Configuration config = 2;
@@ -830,11 +825,9 @@ message Peer {
     // ts is more than the ts of the last Peer that it accepted from the same signer.
     uint64 ts = 1;
 
-    // Where the node is.
     // All the addresses of the node.
     repeated Uri uri = 2;
 
-    // What the node charges, and what it limits.
     // The payment contracts that the node accepts, and the value of each in MU. They are
     // the same for all the addresses. No two entries have the same contract (the same
     // ledger, the same protocol and the same xattrs): a sender writes one entry for each
@@ -848,7 +841,6 @@ message Peer {
     // instance), or as their formal says.
     repeated Limit limits = 5;
 
-    // What the node can run.
     // The maximum resources that the node supports, one entry for each architecture
     // that it runs. If the list is not empty, the node does not run an architecture
     // that is not in it. If the list is empty, the node gives no data about its
@@ -866,15 +858,15 @@ message Peer {
     // a reader does not read a device architecture as a main architecture.
     repeated ArchitectureResources devices = 7;
 
-    // How the node behaves. The two lists have the meaning of the lists of
-    // EstimatedCost, but here they are announcements: they say what the node does now.
-    // The lists of the offer are the authority for one instance.
-    // The conditions of the node: a list of Policy in an announcement. For example: the
-    // hours in which it takes new work, or how its price changes when a resource is
-    // scarce.
+    // The conditions of the node: a list of Policy in an announcement. It has the meaning
+    // of EstimatedCost.conditions, but here it says what the node does now: the offer is
+    // the authority for one instance. For example: the hours in which it takes new work,
+    // or how its price changes when a resource is scarce.
     repeated Policy conditions = 8;
-    // The promises of the node: a list of Policy in an announcement. For example: the
-    // maximum scarcity multiplier, or a notice period before a stop.
+    // The promises of the node: a list of Policy in an announcement. It has the meaning
+    // of EstimatedCost.promises, but here it says what the node does now: the offer is
+    // the authority for one instance. For example: the maximum scarcity multiplier, or a
+    // notice period before a stop.
     repeated Policy promises = 9;
 }
 
@@ -956,8 +948,7 @@ message EstimatedCost {
 //
 // The node keeps a reference while its instance lives, and after the start ended as long
 // as it keeps the movement that pays the start (see BalanceStatement.retention_days).
-// The movement that pays the start carries the reference in its kind. A caller can then
-// tell which request caused each start that it paid for.
+// The movement that pays the start carries the reference in its kind.
 message StartReference {
     // From 1 to 64 bytes. The node refuses a longer reference.
     bytes ref = 1;
@@ -1036,55 +1027,6 @@ message StartReceipt {
 // The messages that act on an instance, and the answers that more than one RPC uses.
 // -----------------------
 
-// The life of an instance.
-//
-// An instance is a process that the node runs on the container of a service. It has
-// two states, and no other: it runs (there is a process), or it is hibernated (there
-// is no process). Other ways to stop and continue are not new states: they are
-// policies of hibernation, with their own causes and costs.
-//
-// A hibernated instance keeps its identity: its token, its addresses and ports, its
-// account and its balance. It also keeps its state: the filesystem of its container
-// as the process left it. It has no process, and the node reserves none of its
-// resources. Its resources keep their values: they are what the node gives to the
-// instance when it wakes. Where the node keeps the state is its own decision.
-//
-// A hibernated instance has no devices: the node detaches all of them. Before the node
-// detaches a device by its own decision (a hibernation or a stop that the instance did
-// not ask for), it gives the notice that the settings of the device ask for. When the
-// instance wakes, the node attaches again the entries of Container.devices that it
-// attaches at the start, with the resources that they had. They can be other devices,
-// with new ids, but not for an entry where the caller selected a device
-// (Configuration.policies): the node gives that same device again, or the instance
-// stays hibernated and the answer says why. The node does not attach again a device of
-// an entry with a setting to attach on request: the new process asks for it.
-//
-// If a device fails or the node loses it, the node detaches it and stops its charge.
-// InstanceState no longer shows it. The instance can ask for the entry again
-// (DeviceChange.Attach).
-//
-// To wake an instance is to start a new process on the state that the node kept. By
-// default, the new process starts from the entrypoint of the service. A service that
-// needs another way to continue declares it with a policy in Container.Init. A node
-// that does not know that policy refuses the service. The node places the instance
-// again: it checks its capacity and the benchmarks of the service. If it cannot, the
-// instance stays hibernated, and the answer says why. A wake starts a new process, so
-// it has a StartReceipt. The statement of the account of the instance gives it
-// (BalanceStatement.receipts), also for a wake that no caller asked for.
-//
-// An instance hibernates when its parent asks (ModifyServiceSystemResources), when its
-// balance cannot pay the next maintenance period, or when a condition of the offer
-// that the caller accepted says so (EstimatedCost.conditions). It wakes when its parent
-// asks, when a deposit pays a maintenance period, or when a condition of the offer or a
-// policy of the service says so. A node that cannot hibernate an instance refuses the
-// request and gives the reason.
-//
-// The node charges a hibernated instance for the state that it keeps, at a Rate of
-// Peer.rates. The formal of that rate defines the base of the charge, for example the
-// size of the kept state. How long the node keeps a hibernated instance that cannot
-// pay is a promise of the offer (EstimatedCost.promises). With no such promise, the
-// caller assumes none: the node can stop the instance.
-
 // A token.
 message TokenMessage {
     // The token. In StopService and GetMetrics: an instance token. In the response of
@@ -1146,8 +1088,8 @@ message ModifyServiceSystemResourcesInput {
     // False: the node wakes it. Absent: the state does not change. A request can set
     // the resources and the state together: the node applies the resources first. A
     // request that asks for the state that the instance has already is not an error.
-    // A node that cannot hibernate the instance refuses, and gives the reason. See "The
-    // life of an instance".
+    // A node that cannot hibernate the instance refuses, and gives the reason. See
+    // InstanceState.
     optional bool hibernated = 4;
 }
 
@@ -1205,6 +1147,53 @@ message AttachedDevice {
 
 // The state of an instance now: the answer of GetMetrics and of
 // ModifyServiceSystemResources.
+//
+// An instance is a process that the node runs on the container of a service. It has
+// two states, and no other: it runs (there is a process), or it is hibernated (there
+// is no process). Other ways to stop and continue are not new states: they are
+// policies of hibernation, with their own causes and costs.
+//
+// A hibernated instance keeps its identity: its token, its addresses and ports, its
+// account and its balance. It also keeps its state: the filesystem of its container
+// as the process left it. It has no process, and the node reserves none of its
+// resources. Its resources keep their values: they are what the node gives to the
+// instance when it wakes. Where the node keeps the state is its own decision.
+//
+// A hibernated instance has no devices: the node detaches all of them. Before the node
+// detaches a device by its own decision (a hibernation or a stop that the instance did
+// not ask for), it gives the notice that the settings of the device ask for. When the
+// instance wakes, the node attaches again the entries of Container.devices that it
+// attaches at the start, with the resources that they had. They can be other devices,
+// with new ids, but not for an entry where the caller selected a device
+// (Configuration.policies): the node gives that same device again, or the instance
+// stays hibernated and the answer says why. The node does not attach again a device of
+// an entry with a setting to attach on request: the new process asks for it.
+//
+// If a device fails or the node loses it, the node detaches it and stops its charge.
+// InstanceState no longer shows it. The instance can ask for the entry again
+// (DeviceChange.Attach).
+//
+// To wake an instance is to start a new process on the state that the node kept. By
+// default, the new process starts from the entrypoint of the service. A service that
+// needs another way to continue declares it with a policy in Container.Init. A node
+// that does not know that policy refuses the service. The node places the instance
+// again: it checks its capacity and the benchmarks of the service. If it cannot, the
+// instance stays hibernated, and the answer says why. A wake starts a new process, so
+// it has a StartReceipt. The statement of the account of the instance gives it
+// (BalanceStatement.receipts), also for a wake that no caller asked for.
+//
+// An instance hibernates when its parent asks (ModifyServiceSystemResources), when its
+// balance cannot pay the next maintenance period, or when a condition of the offer
+// that the caller accepted says so (EstimatedCost.conditions). It wakes when its parent
+// asks, when a deposit pays a maintenance period, or when a condition of the offer or a
+// policy of the service says so. A node that cannot hibernate an instance refuses the
+// request and gives the reason.
+//
+// The node charges a hibernated instance for the state that it keeps, at a Rate of
+// Peer.rates. The formal of that rate defines the base of the charge, for example the
+// size of the kept state. How long the node keeps a hibernated instance that cannot
+// pay is a promise of the offer (EstimatedCost.promises). With no such promise, the
+// caller assumes none: the node can stop the instance.
 message InstanceState {
     // The resources of the instance now, as a list of Quantity with only formals of
     // resources.
@@ -1214,8 +1203,7 @@ message InstanceState {
     // The devices that the instance has now, also the ones that the node attached at
     // the start. Empty if the instance has none.
     repeated AttachedDevice devices = 3;
-    // True if the instance is hibernated now: it has no process (see "The life of an
-    // instance").
+    // True if the instance is hibernated now: it has no process (see InstanceState).
     bool hibernated = 4;
     // The addresses of the instance now. They can change when the node places the
     // instance again.
@@ -1339,23 +1327,19 @@ message BalanceStatement {
     // signs it again for its own caller.
     bool relayed = 2;
 
-    // Which account.
     // The account_ref of the account (see Names).
     Hash account_ref = 3;
     // In the answer to a read with instance_ref: the service of the instance that the
-    // statement is about, as its content hash. The caller can then know which service
-    // each descendant runs. Absent when the node does not know it, and in the answer to
-    // a read without instance_ref.
+    // statement is about, as its content hash. Absent when the node does not know it,
+    // and in the answer to a read without instance_ref.
     Hash service_id = 4;
     // In the answer to a read with instance_ref: the instance_ref of the request. The
-    // node signs that the statement is the account of that descendant, so it cannot say
-    // later that the statement was of another account. A reader refuses an answer to a
-    // read with instance_ref that does not have the same instance_ref. A node that
-    // relays sets the instance_ref that its own caller asked for. Absent in the answer
-    // to a read without instance_ref.
+    // node signs that the statement is the account of that descendant. A reader refuses
+    // an answer to a read with instance_ref that does not have the same instance_ref. A
+    // node that relays sets the instance_ref that its own caller asked for. Absent in
+    // the answer to a read without instance_ref.
     Hash instance_ref = 5;
 
-    // The range that the request asked for.
     // The first movement that the request asked for. 0 means none given.
     uint64 from_seq = 6;
     // The last movement that the request asked for. 0 means none given.
@@ -1367,7 +1351,6 @@ message BalanceStatement {
     // again from the last seq it received.
     repeated BalanceMovement movements = 8;
 
-    // The state of the account.
     // The balance of the account at the head, in MU.
     Amount balance = 9;
     // The last movement of the account when the node answered. The balance is the
@@ -1562,95 +1545,85 @@ message ReputationProof {
 // Signed.
 service Gateway {
     // Starts a service. The caller sends a Client and the service as content hashes or
-    // as the full Service. It can also send a Configuration and a
-    // RecursionGuard, and a StartReference that makes the request idempotent. The node
-    // returns a ServiceInstance with the addresses of the instance, its token and a
-    // signed start receipt. The node can start the service on a peer and give the
-    // addresses of that instance. If the node does not have the service and the caller
-    // does not send it, the node refuses with an error. When the node refuses because it
-    // does not know a formal, the error status carries the descriptor of each formal
-    // that it does not know in its details. The celaut-gateway layer defines the exact
-    // form.
+    // as the full Service. It can also send a Configuration, a RecursionGuard and a
+    // StartReference. The node returns a ServiceInstance. The node can start the service
+    // on a peer and give the addresses of that instance. If the node does not have the
+    // service and the caller does not send it, the node refuses with an error. When the
+    // node refuses because it does not know a formal, the details of the error status
+    // carry the descriptor of each such formal (the celaut-gateway layer gives the form).
     rpc StartService(stream buffer.Buffer) returns (stream buffer.Buffer) {}
     // Stops an instance. The TokenMessage gives the instance token. If the parent of
     // the instance is a client, the request must also have that Client. The node gives
-    // the balance that the instance did not use back to its parent, and returns a Refund
-    // with that amount. If the node does not know the token, the Refund is 0.
+    // the unused balance back to the parent, and returns a Refund with that amount. If
+    // the node does not know the token, the Refund is 0.
     rpc StopService(stream buffer.Buffer) returns (stream buffer.Buffer) {}
-    // Changes the balance of an instance. The service_token gives the instance. The
-    // parent of the instance pays or gets the difference. If the parent is a client, the
-    // request must also have that Client, for a positive and for a negative difference.
-    // The node returns an Ack.
+    // Changes the balance of an instance (ModifyDepositInput). If the parent is a
+    // client, the request must also have that Client, for a positive and for a negative
+    // difference. The node returns an Ack.
     rpc ModifyDeposit(stream buffer.Buffer) returns (stream buffer.Buffer) {}
     // Returns the Signed Peer of the node.
     rpc GetPeerInfo(stream buffer.Buffer) returns (stream buffer.Buffer) {}
-    // Returns a stream of Signed Peer. Each one is the advertisement of a third party
-    // that this node knows. The node sends the advertisement as it is, never changed.
-    // The number of Peers has a limit. If the node does not share its known peers, the
-    // stream is empty.
+    // Returns a stream of Signed Peer of third parties that the node knows, each as its
+    // signer sent it. The number of Peers has a limit. If the node does not share its
+    // known peers, the stream is empty.
     rpc ListPeers(stream buffer.Buffer) returns (stream buffer.Buffer) {}
-    // Returns a stream of Signed ReputationProof: first the proof of the node, then
-    // proofs of other nodes that the node holds. The node sends each proof as its
-    // publisher signed it, never changed. The number of proofs has a limit. If the node
-    // does not share reputation proofs, the stream is empty.
+    // Returns a stream of Signed ReputationProof: first the proof of the node, then the
+    // proofs of other nodes that it holds, each as its publisher signed it. The number
+    // of proofs has a limit. If the node does not share reputation proofs, the stream is
+    // empty.
     rpc GetReputationProofs(stream buffer.Buffer) returns (stream buffer.Buffer) {}
-    // Gives the node one Signed ReputationProof, in place of the node taking it with
-    // GetReputationProofs. The node checks it in the same way. The node can refuse the
-    // call before it reads the proof. The answer is an Ack. A node that does not accept
-    // pushed proofs refuses every call.
+    // Gives the node one Signed ReputationProof. The node checks it as a proof that it
+    // takes with GetReputationProofs, and can refuse the call before it reads the proof.
+    // The answer is an Ack. A node that does not accept pushed proofs refuses every call.
     rpc PushReputationProof(stream buffer.Buffer) returns (stream buffer.Buffer) {}
 
     // Takes a Service.Network and returns the addresses of the members of that network
-    // that the node can find. The node does not ask other nodes. This is what the node
-    // believes, not a proof: the caller must make sure that each address is correct.
-    // The node refuses a network that it does not allow, and a network that it cannot
-    // resolve. The request is a network as an instance uses it: the node refuses a
-    // network with a setting that changes the value of its domain at a start. If the node
-    // does not know the formal of the domain, the error gives it. For a local instance,
-    // the request must agree with a network that its service declares, after the node
-    // applies the settings of that network. The node then also lets that instance
-    // connect to the addresses.
+    // that the node can find. The node does not ask other nodes. The answer is what the
+    // node believes, not a proof: the caller must make sure that each address is correct.
+    // The node refuses a network that it does not allow or cannot resolve, and a network
+    // with a setting that changes the value of its domain at a start. If the node does
+    // not know the formal of the domain, the error gives it. For a local instance, the
+    // request must agree with a network that its service declares, after the node applies
+    // the settings of that network. The node then also lets that instance connect to the
+    // addresses.
     rpc ResolveNetwork(stream buffer.Buffer) returns (stream buffer.Buffer) {}
-    // Takes a ShareLocationRequest with the id of a network share. Returns a
-    // ShareLocation that tells if the node holds that share now. The node does not ask
-    // other nodes. Only a network share is reported, never a share from a parent to its
-    // children.
+    // Takes a ShareLocationRequest. Returns a ShareLocation that tells if the node holds
+    // that network share now. The node does not ask other nodes. It never reports a share
+    // from a parent to its children.
     rpc LocateShare(stream buffer.Buffer) returns (stream buffer.Buffer) {}
     // Sends the Signed Peer of the caller, with a Client. The node returns an Ack:
     // accepted is true if the node knows the caller now.
     rpc IntroducePeer(stream buffer.Buffer) returns (stream buffer.Buffer) {}
-    // Returns a new Client. The caller can send a Client with a proposed client_id. It
-    // can also send a Signed Client to bind the client to a peer. The node binds it only
-    // if it already knows that peer. If not, use AssociateClient later. If the node
-    // needs a proof of work, it returns a PoWRequired. Then the caller sends the Client
-    // again, with the same client_id, the challenge and a solution.
+    // Returns a new Client. The caller can send a Client with a proposed client_id, and
+    // a Signed Client to bind the client to a peer. The node binds it only if it already
+    // knows that peer: if not, use AssociateClient later. If the node needs a proof of
+    // work, it returns a PoWRequired. Then the caller sends the Client again, with the
+    // same client_id, the challenge and a solution.
     rpc GenerateClient(stream buffer.Buffer) returns (stream buffer.Buffer) {}
     // Binds a client_id to the identity of the caller, after IntroducePeer stored the
     // caller as a peer. The caller sends a Signed Client. The node returns an Ack.
     rpc AssociateClient(stream buffer.Buffer) returns (stream buffer.Buffer) {}
-    // Returns a TokenMessage with a new deposit token for the client. The payer writes
-    // this token in its ledger transaction. The payment contract gives where and how.
-    // A local instance of the node can call it with an empty client_id: the token then
-    // pays into the balance of the caller.
+    // Returns a TokenMessage with a new deposit token for the client. A local instance
+    // of the node can call it with an empty client_id: the token then pays into the
+    // balance of the caller. The payer writes the token in its ledger transaction (see
+    // Payment).
     rpc GenerateDepositToken(stream buffer.Buffer) returns (stream buffer.Buffer) {}
-    // Tells the node about a payment. The Payment gives the deposit token, the contract
-    // and the amount. The node examines the ledger. Then it adds the amount to the
-    // client that got that deposit token. The node accepts each deposit token one time.
+    // Tells the node about a Payment. The node examines the ledger, and then adds the
+    // amount to the client that got the deposit token. The node accepts each deposit
+    // token one time.
     rpc Payable(stream buffer.Buffer) returns (stream buffer.Buffer) {}
-    // Changes the resources of an instance, and hibernates or wakes it (see
-    // ModifyServiceSystemResourcesInput). A local instance of the node can call it for
-    // itself: the node identifies it by its address. Anyone can call it for another
+    // Changes the resources and the devices of an instance, and hibernates or wakes it
+    // (see ModifyServiceSystemResourcesInput). A local instance of the node can call it
+    // for itself: the node identifies it by its address. Anyone can call it for another
     // instance with its service_token (and the Client of its parent, if the parent is a
     // client). The node takes a fee from the balance of the instance that changes. It
     // returns the InstanceState.
     rpc ModifyServiceSystemResources(stream buffer.Buffer) returns (stream buffer.Buffer) {}
     // Takes the same objects as StartService. Returns a Signed EstimatedCost: the offer
     // of this node to run the service. It starts nothing. A node that cannot run the
-    // service now refuses with the reason. If the node does not have the service and
-    // the caller does not send it, the node refuses with an error. When the node refuses
-    // because it does not know a formal, the error status carries the descriptor of
-    // each formal that it does not know in its details. The celaut-gateway layer defines
-    // the exact form. The node ignores a RecursionGuard here.
+    // service now refuses with the reason. A service that the node does not have, and a
+    // formal that it does not know, give the errors of StartService. The node ignores a
+    // RecursionGuard here.
     rpc GetServiceEstimatedCost(stream buffer.Buffer) returns (stream buffer.Buffer) {}
     // Takes a Service.Container, complete or partial: the architecture, the resources,
     // the devices and the settings of one instance. Returns a ResourceAvailability that
@@ -1658,39 +1631,36 @@ service Gateway {
     // known service. The architecture is necessary, also in a partial container.
     rpc GetResourceAvailability(stream buffer.Buffer) returns (stream buffer.Buffer) {}
     // Takes a content hash. Returns the hashes and the Service, at the StartService
-    // indices, so the caller can send them to StartService without a
-    // change.
+    // indices.
     rpc GetService(stream buffer.Buffer) returns (stream buffer.Buffer) {}
     // Takes an instance token. Returns the InstanceState.
     rpc GetMetrics(stream buffer.Buffer) returns (stream buffer.Buffer) {}
-    // Takes a Client. Returns the balance of the client, as an Amount. The node does not
-    // charge for the answer. The balance of a client is not available with an instance
-    // token.
+    // Takes a Client. Returns the balance of the client, as an Amount, with no charge.
+    // The balance of a client is not available with an instance token.
     rpc GetClientMetrics(stream buffer.Buffer) returns (stream buffer.Buffer) {}
     // Takes a BalanceStatementRequest and returns a Signed BalanceStatement: the
     // movements of the balance of the caller, or of a child of the caller, or, with
     // instance_ref, of a descendant of one of them. The caller pays for it, at the rates
-    // of the node for a statement. The node writes the charge as a movement before it
-    // answers. The node refuses with a status code: RESOURCE_EXHAUSTED when the caller
-    // cannot pay for the answer, PERMISSION_DENIED when the account is not the caller's
-    // or below it, NOT_FOUND when the account does not exist, and UNIMPLEMENTED for an
-    // instance that this node delegated to another node.
+    // of the node for a statement: the node writes the charge as a movement before it
+    // answers. The node refuses with RESOURCE_EXHAUSTED when the caller cannot pay,
+    // PERMISSION_DENIED when the account is not the caller's or below it, NOT_FOUND when
+    // the account does not exist, and UNIMPLEMENTED for an instance that this node
+    // delegated to another node.
     rpc GetBalanceStatement(stream buffer.Buffer) returns (stream buffer.Buffer) {}
-    // Opens a byte stream to a declared slot of an instance. First, the caller sends a
-    // TunnelRequest. Then each side sends raw bytes. For a slot with a stream transport,
-    // when the stream of the caller stops, the node closes the write side of the
-    // connection to the service. For a slot with a datagram transport, each message is
-    // one datagram. The node takes the traffic cost from the balance of the instance. If
-    // a setting of the request asks for them, the node also sends Signed
+    // Opens a byte stream to a declared slot of an instance. The caller sends a
+    // TunnelRequest, and then each side sends raw bytes. For a slot with a stream
+    // transport, when the stream of the caller stops, the node closes the write side of
+    // the connection to the service. For a slot with a datagram transport, each message
+    // is one datagram. The node takes the traffic cost from the balance of the instance.
+    // If a setting of the request asks for them, the node also sends Signed
     // TunnelCheckpoint messages, and a last one when the stream stops normally. The node
-    // refuses with a status code: PERMISSION_DENIED when no chain below the token links the
-    // descendant, RESOURCE_EXHAUSTED when the instance cannot pay or the node has no
-    // traffic allowance left, UNAVAILABLE when the instance does not answer or is not
-    // alive, and INVALID_ARGUMENT for a request that is not correct. When a node below
-    // refuses after the stream started, the stream stops with no more bytes. A caller
-    // that has no token can send a Uri in place of the TunnelRequest: the address that
-    // the node published for a slot. The node opens the stream only if a policy of the
-    // slot allows it. In this mode there are no checkpoints, and every failure is
-    // UNAVAILABLE, with one text.
+    // refuses with PERMISSION_DENIED when no chain below the token links the descendant,
+    // RESOURCE_EXHAUSTED when the instance cannot pay or the node has no traffic
+    // allowance left, UNAVAILABLE when the instance does not answer or is not alive, and
+    // INVALID_ARGUMENT for a request that is not correct. When a node below refuses after
+    // the stream started, the stream stops with no more bytes. A caller that has no token
+    // can send a Uri in place of the TunnelRequest: the address that the node published
+    // for a slot. The node opens the stream only if a policy of the slot allows it. In
+    // this mode there are no checkpoints, and every failure is UNAVAILABLE, with one text.
     rpc ServiceTunnel(stream buffer.Buffer) returns (stream buffer.Buffer) {}
 }

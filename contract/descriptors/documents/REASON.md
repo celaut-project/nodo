@@ -34,3 +34,9 @@ the notice if it can keep or send it. A node that cannot send the document does 
 send the message: it cannot remove the entry (REASON 2.9). If the document changes (a
 new version, a correction), it is a new file. Copy the bytes with no change: a document
 that ends with a newline keeps it, and the file then ends with two newlines.
+
+The names that a document gives. A document names other documents (for example RFC 8259
+names IEEE 754). The formal that names the first one gives only the names that the part
+that applies uses (rule 3.13 of `../REASON.md`). If the part that applies does not use a
+name, or the document of the name has no public copy, the formal does not give the name.
+The prose of that formal says which names it leaves out and why. See `protocols/address/ergo-rest.descriptor`.

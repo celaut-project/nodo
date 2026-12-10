@@ -556,6 +556,20 @@ a note for developers goes in this file, not in a detached comment.
 The test: **if a sentence of a comment changes, can two parties act in two ways?** If
 yes, it is a rule and it stays. If no, it is a reason, and it goes in this file.
 
+Decisions on the detached comments and the banners of `celaut.proto`:
+
+- "The life of an instance" is the comment of the message `InstanceState`, which it
+  describes alone.
+- The NAMES block stays detached: it covers eight messages (`Hash`, `ServiceInstance`,
+  `TokenMessage`, `Payment`, `StartReceipt`, `BalanceMovement`, `BalanceStatement`,
+  `TunnelCheckpoint`) and no one of them owns it. The prose of `celaut-gateway` holds it.
+- The section banners stay detached: each names a group of messages. They are in no
+  descriptor.
+- A cut of a sentence that tells a party what to do is a mistake. `GenerateDepositToken`
+  keeps "the payer writes the token in its ledger transaction". The cut in `GetService`
+  ("so the caller can send them to StartService") stays: the indices are the rule, the
+  use is a consequence.
+
 ## 6. Numbers, signatures and hashes
 
 **Rule 6.1. Exact numbers only.** Signed or hashed data has no floating-point

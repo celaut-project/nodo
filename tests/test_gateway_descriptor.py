@@ -57,7 +57,10 @@ class GatewayDescriptorTests(unittest.TestCase):
 
     def test_the_prose_has_the_comments_that_belong_to_no_message(self):
         self.assertIn("NAMES.", self.d.prose)
-        self.assertIn("The life of an instance.", self.d.prose)
+        # The life of an instance is the comment of InstanceState, so it is in its doc.
+        self.assertNotIn("The life of an instance", self.d.prose)
+        self.assertIn("A hibernated instance keeps its identity",
+                      self.pairs["schema.celaut.InstanceState.doc"])
         self.assertNotIn("-----", self.d.prose)
 
     def test_a_comment_names_only_a_block_that_the_prose_has(self):

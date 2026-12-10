@@ -10,6 +10,20 @@ answer. The formal names the description of the API of the release 6.0.8 of the
 reference node: if a new version changes one of these fields, that is a new formal. The
 port of the address selects the layer: nothing in TCP selects it.
 
+The documents that the formal names name other documents. The formal gives only the
+names that the part that applies uses (rule 3.13), and these names are not in the
+bibliography:
+- RFC 8259 section 6 names IEEE 754. The sentence is advice on the range of numbers, not a
+  rule, and IEEE sells the document, so there is no public copy. The formal does not need
+  it: it gives each number with its type, and the one that must be exact
+  (fullBlocksScore) as a base-10 integer.
+- OpenAPI 3.0.2 names JSON Schema, CommonMark and RFC 3986. The formal gives the fields
+  that a node reads, so a node does not read the schemas of the file. CommonMark is only
+  for the description fields, and RFC 3986 is only for the relative URLs and for
+  allowReserved, which the calls do not use.
+- YAML 1.2.2 names RFC 3986, RFC 4151, RFC 2119, ECMA-404 and others. The file does not
+  use the tags that need them. Unicode is in the refs.
+
 A layer has no value.
 
 === formal
