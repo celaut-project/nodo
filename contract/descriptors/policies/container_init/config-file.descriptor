@@ -5,9 +5,10 @@ instance to a file in the filesystem of the instance. The service reads it to fi
 gateway of the node, the peers of its networks, its resources and its devices.
 
 The value is the path of the file, as UTF-8 text: "/", then names separated by "/".
-Example: /__config__. The file holds the bytes of the ConfigurationFile, encoded as the
-schema of the Service of the instance defines the message (Service.schema). So the
-service reads the message of the version of the contract that it was built with.
+Example: /__config__. The file holds the bytes of the message ConfigurationFile of
+celaut.proto, in the wire encoding of protobuf. This setting defines the format of the
+file. The schema of the Service (Service.schema) does not define it: it is the schema of
+the message Service.
 
 The node writes the file one time, before the first process of the instance starts.
 The file shows the instance at its start. A wake starts the process again on the same
@@ -17,14 +18,14 @@ as the setting notice does, or as the answer of an RPC of the gateway. The node 
 the gateway of the file reachable for the life of the instance. A change that the
 instance makes to the file has no effect on the node. With no setting, the node does not give a ConfigurationFile to the instance.
 A node refuses the service if the path is already an entry of the filesystem of the
-service, or if it cannot encode the message in the schema of the service.
+service.
 
 === formal
 class=setting
-content=the bytes of the message ConfigurationFile of the instance, encoded as the schema in Service.schema of the instance defines it
+content=the bytes of the message ConfigurationFile of the instance (the message ConfigurationFile of celaut.proto), in the wire encoding of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:592ccf98c3898ffbb98816f77b229be43827296abdfee445900cdbb1312463a9
 default=absent: the node does not give a ConfigurationFile to the instance
 gateway=the node keeps the gateway of the file reachable by the instance for the life of the instance
 name=config-file
-refuse=the node refuses the service if the path is an entry of the filesystem of the service, or if the node cannot encode the message in the schema of the service
+refuse=the node refuses the service if the path is an entry of the filesystem of the service
 value=a path, as UTF-8 text: the character / and then one or more names separated by the character /; a name is one or more bytes that are not / and not the byte 0, and is not . or ..
 when=the node writes the file one time, before the first process of the instance starts; it does not write it again at a wake; a change that the instance makes to the file has no effect on the node
