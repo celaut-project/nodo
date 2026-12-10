@@ -4,6 +4,7 @@ The setting gives the path of the file. A service with no setting gets no file. 
 refuses a path that is already an entry of the filesystem of the service (the line
 ``refuse`` of the formal).
 """
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -14,6 +15,8 @@ from tests.config_bootstrap import load_example_config
 load_example_config()
 
 from protos import celaut_pb2 as celaut  # noqa: E402
+from protos import pack_pb2  # noqa: E402
+from src.packers.zip_with_dockerfile import ZipContainerPacker  # noqa: E402
 from src.utils import config_file, policies  # noqa: E402
 from src.utils.shared_filesystems import declarations_for_service  # noqa: E402
 from src.virtualizers.microvm import rootfs  # noqa: E402
@@ -153,6 +156,46 @@ class AnEntryOfTheFilesystemIsRefused(unittest.TestCase):
         service = _service("/a/../b")
         with self.assertRaises(policies.PolicyError):
             declarations_for_service(service)
+
+
+class ThePackerRefusesWhatTheNodeRefuses(unittest.TestCase):
+    def _packer(self, json_keys):
+        packer = ZipContainerPacker.__new__(ZipContainerPacker)
+        packer.json = json_keys
+        packer.service = pack_pb2.Service()
+        packer.parseConfigFile()
+        return packer
+
+    def test_an_image_with_an_entry_at_the_path_is_refused(self):
+        packer = self._packer({"config_file": True})
+        with self.assertRaisesRegex(ValueError, "service.json: .*'/__config__'.*already an entry"):
+            packer._refuse_config_file_entry(_tree(_file("__config__")))
+
+    def test_an_image_with_no_entry_at_the_path_is_packed(self):
+        self._packer({"config_file": True})._refuse_config_file_entry(_tree(_file("other")))
+
+    def test_with_no_setting_the_image_is_not_checked(self):
+        self._packer({})._refuse_config_file_entry(_tree(_file("__config__")))
+
+
+class TheSourceHasNoFixedPathOrOldField(unittest.TestCase):
+    """Acceptance of #712: the path of the file is the value that the packer writes, and
+    nothing in ``src/`` uses ``config_declaration``."""
+
+    @staticmethod
+    def _sources():
+        root = Path(__file__).resolve().parent.parent / "src"
+        return {p: p.read_text(encoding="utf-8") for p in root.rglob("*.py")}
+
+    def test_the_path_is_written_in_one_place(self):
+        found = {p.name for p, text in self._sources().items()
+                 if re.search(r"""["']/__config__["']""", text)}
+        self.assertEqual(found, {"config_file.py"})
+
+    def test_no_code_uses_config_declaration(self):
+        found = {p.name for p, text in self._sources().items()
+                 if re.search(r"""\.config_declaration\b|["']config_declaration["']""", text)}
+        self.assertEqual(found, set())
 
 
 if __name__ == "__main__":

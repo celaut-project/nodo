@@ -621,6 +621,16 @@ class ZipContainerPacker:
                 "setting of the start is a policy, and no such setting is defined yet."
             )
 
+    def _refuse_config_file_entry(self, root_filesystem) -> None:
+        """The setting config-file is in the init by now (``parseConfigFile``). The image must
+        not have an entry at its path: a node refuses that service."""
+        try:
+            config_file.reject_entry(
+                config_file.path_of_policies(self.service.container.init.policies),
+                root_filesystem)
+        except ValueError as e:
+            raise ValueError(f"service.json: {e}") from e
+
     def parseConfigFile(self):
         """The setting ``config-file`` (#712): where the node writes the configuration file.
 
@@ -813,14 +823,7 @@ class ZipContainerPacker:
                 declarations_for_filesystem(root_filesystem)
             except ValueError as e:
                 raise ValueError(f"service.json: invalid policy: {e}") from e
-            # The setting config-file is in the init by now (parseConfigFile). The image
-            # must not have an entry at its path: a node refuses that service.
-            try:
-                config_file.reject_entry(
-                    config_file.path_of_policies(self.service.container.init.policies),
-                    root_filesystem)
-            except ValueError as e:
-                raise ValueError(f"service.json: {e}") from e
+            self._refuse_config_file_entry(root_filesystem)
 
             # A policy repeats on many entries: each entry keeps only its formal, and
             # the bibliography of the service holds the full descriptor one time (#697).
