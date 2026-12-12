@@ -221,9 +221,10 @@ Each item must be done before the code of nodo follows the contract.
   same setup gives back the ErgoTree of the old contract, byte for byte). A test with
   `@fleet-sdk/mock-chain` passes 26 cases: the owner path, the locked box (R4, R5, R6,
   R8, R9 and the amount of tokens), the public top-up, and a box with R6 as a Boolean.
-  The script is not reviewed by the authors of reputation-systems and it is not
-  deployed. Put the script and the test in that repository, and have them review it.
-  A node does not write boxes of the protocol until the authors accept the script.
+  Done: the authors of reputation-systems accept the script (2026-12-12). The script is
+  in that repository (`src/lib/contracts/reputation_proof.es`, with the same text as the
+  prose of the protocol), with its test (`tests/reputation_proof.test.ts`). So a node can
+  write boxes of the protocol.
 - **The web application and the source application of reputation-systems** must follow
   the layout of the contract: R4 as the digest of the formal of the opinion type, and R6 as a pair
   of Booleans. Each type of these applications that goes on the ledger (for example
