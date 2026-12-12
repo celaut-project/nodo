@@ -425,7 +425,7 @@ class Gateway(celaut_pb2_grpc.Gateway):
             request_iterator, indices=rpc_input("GenerateDepositToken"), timeout=simple_rpc_timeout_seconds(),
         )
         client_id = request.client_id if request else ""
-        caller = require_caller(context, client_id)
+        caller = require_caller(context, client_id)  # caller type = client_id or local_instance_id
         # A client_id, or the token of the calling instance (#630): the account.
         account_id = deposit_account(caller, client_id)
         yield from BeeClient.respond(

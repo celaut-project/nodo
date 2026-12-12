@@ -222,11 +222,14 @@ def require_father(context, token: str, client_id: str = "") -> None:
     holding another client's token must not stop its instance. The ``client_id`` goes
     through ``require_caller``, so it also pays the shared rate limit.
 
-    When the father is not a client -- another instance, or a node that delegated the
-    child here (``RecursionGuard``, delegated aliases) -- no ``client_id`` stands behind
-    the instance, the token is the only credential this node can check, and the call
-    passes as it did before. So does a token this node does not know: the call itself
-    answers that.
+    A node that delegated the child here is a client: it minted a ``client_id`` on this
+    node first (``get_client_id_on_other_peer``) and started the child with it, so this
+    check applies to it.
+
+    When the father is not a client -- another instance of this node -- no ``client_id``
+    stands behind the instance, the token is the only credential this node can check,
+    and the call passes as it did before. So does a token this node does not know: the
+    call itself answers that.
 
     ``token`` is the id the father holds: a local instance's token, or the alias of a
     delegated one (``SQLConnection.father_of``).

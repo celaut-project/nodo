@@ -32,7 +32,7 @@ Los RPCs se apoyan en estas piezas; un fallo aquí afecta a todos.
       `src/gateway/client_gate.py:83`)
 - [ ] `require_caller` / `require_father` / `parse_with_client`: orden de las comprobaciones,
       qué pasa con `client_id` vacío o ajeno (`src/gateway/client_gate.py:169-243`)
-- [ ] Límite de ritmo por cliente y cuarentena (`_ClientCallWindow`,
+- [x] Límite de ritmo por cliente y cuarentena (`_ClientCallWindow`,
       `src/gateway/client_gate.py:100`)
 - [ ] Identidad del nodo y firma: `Signed`, codificación canónica, anti-replay
       (`src/identity/*`, `docs/CANONICAL_ENCODING.md`, `manager.py:449`)
