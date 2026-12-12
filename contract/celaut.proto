@@ -24,6 +24,19 @@ import "buffer.proto";
 // the formal that names it. The formal of a document is the bytes of the document, and it
 // names no descriptor. The id of a descriptor is the digest of its formal, with the
 // algorithm of the type of the id. The tags and the prose are not a part of the id.
+//
+// The formal of a descriptor that is not a document is lines of key=value, in the form
+// that the stone teaches. Its line class gives the id of a class descriptor: the formal
+// names it, as it names other descriptors. A class descriptor gives the places of this
+// contract where a descriptor of its class is valid, and what each line of a formal of
+// its class means. It has no line class, as a document. Its formal has a line name, a
+// line place, and a line line.<key> for each line <key> of a formal of the class. The
+// line place gives the fields that hold a descriptor of the class, or says that no
+// field holds one and what uses a descriptor of the class. The value of a line
+// line.<key> starts with "must:" if each formal of the class has the line <key>, or
+// with "can:" if a formal can have no such line. Then it says what the value of the
+// line <key> means. A formal can have a line whose key its class descriptor does not
+// give: the value of that line says what it means.
 message Descriptor {
     // Names, for a reader.
     repeated string tags = 1;
