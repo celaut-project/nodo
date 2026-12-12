@@ -1,0 +1,35 @@
+tags: objective-coverage, coverage, registry coverage
+
+An opinion that a service is a solution of an objective. A registry of objectives uses
+it: a coverage binds one service to one objective (contract REASON 1.6). A node does not
+need to know this type.
+
+The object is the object of an opinion of the type objective: the text <type>:<digest>
+of the formal of the objective. The content is the id of one service: the text
+<type>:<digest> of the serialized Service (rule 6.3 of descriptors/REASON.md), with no
+other byte. Any hash is valid, as for the object of service-metadata. It is not JSON.
+With a hash of 32 bytes, it is 129 bytes, so a box can always hold it.
+
+A positive opinion says that a party that runs the service gets what the formal of the
+objective says. A negative opinion, with the same object and content, says that it does
+not. One opinion holds one service. A coverage with no service is not valid.
+
+A reader groups the opinions of one object by their content (the service). It weighs
+each service with the amounts of the opinions, and if each is positive or negative. A
+reader can also add, as indirect coverages, the services that it finds in the results
+of the benchmarks of the objective. The type of a benchmark coverage is a different type.
+A reader can find one Service under two ids, each with a different hash. Two such
+contents are two keys, unless the reader also knows that the two ids are of one Service.
+
+The type does not depend on a ledger. The content is small, so on a ledger a publisher
+can always put the content in the box, not its digest. A reader also accepts a box that
+holds the digest, if it gets bytes whose digest is equal.
+
+=== formal
+about=a party that runs the Service that the content gives gets what the formal of the objective says, where the object is the text <type>:<digest> of that formal: positive, it does; negative, it does not
+class=opinion-type
+content=the bytes, in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f4daef988c2a937f8f3c4506cca9f22a9735b5208fdc4342028753ec537bd9da, of the id of one Service, with no other byte: the text T:D, where T is the digest of the empty input with a hash, D is the digest, with that same hash, of the bytes of the serialized Service in the wire encoding of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:592ccf98c3898ffbb98816f77b229be43827296abdfee445900cdbb1312463a9, both T and D in the digits 0 to 9 and the letters a to f (base 16), two characters for each byte, in the order of the bytes, the high 4 bits first, and one colon is between them
+hash.type=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8
+name=objective-coverage
+object=the object of an opinion of the formal 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:9accb0b8845507306308f561363ac836a4266be3c60e440400afe82f51298493, the same bytes with no change: the text <type>:<digest> of the formal of the objective
+reader=a reader does not use an opinion whose content does not have the form of the line content; a reader groups the opinions of one object by their content, and weighs each Service with ReputationOpinion.amount and ReputationOpinion.positive of the opinions

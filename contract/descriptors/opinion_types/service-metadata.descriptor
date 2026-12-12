@@ -1,0 +1,47 @@
+tags: service-metadata, service metadata
+
+An opinion about a text that describes a service for a person: a name, a description and
+tags. A client shows this text next to a service, for example in the list of the services
+of a registry of objectives, and a person uses the tags to find a service. The text is
+only for a person: a reader does not use it to make a decision about the service.
+
+The Service already holds a text of its author, Service.prose. This type is the text
+that other parties give about the service: each publisher can give a different text, and
+the weight of the opinions tells a client which text to show.
+
+The object is the id of the service, with the same bytes as the object of the type
+service-data: the text <type>:<digest> of the bytes of the serialized Service (rule 6.3
+of descriptors/REASON.md). Use the id of the service, not the id of a box: on a ledger,
+any party can change the id of a box (for example with an increase of the ERG of the
+box), and a box id is a value of one ledger.
+
+The content is one JSON object with exactly these members:
+
+- description: a text for a person, in CommonMark.
+- name: a short name for a person.
+- tags: an array of strings: words for a person, to find the service.
+
+Example of a content:
+
+{"description":"Sorts a list of integers in ascending order.","name":"sorter","tags":["sort","integers"]}
+
+A positive opinion says that the text of the content describes the service correctly. A
+negative opinion with the same object and content says that the text is not correct for
+that service, or that it gives a wrong idea of the service.
+
+The type does not depend on a ledger. On a ledger, the box holds the content or its
+digest, as the reputation protocol of that ledger gives. A content with a long
+description does not fit in a box, so the publisher then selects the mode id: the box
+holds the digest of the content, and a reader gets the content from a source of bytes by
+digest (for example a file source), and uses it only if its digest agrees.
+
+=== formal
+about=a text that describes, for a person, the Service whose id is the object; positive, the publisher says that the content describes that Service correctly; negative, with the same object and content, the publisher says that the content is not correct for that Service, or that it gives a wrong idea of that Service
+class=opinion-type
+content=the bytes of a JSON text (section 2 of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f09a6cffec194529f501fb332784d4dd49e50b1f06443691f01a92bcdb191594) in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f4daef988c2a937f8f3c4506cca9f22a9735b5208fdc4342028753ec537bd9da, whose value is an object (section 4 of that document) with only the members description, name and tags, each one time (two names are one name if section 8.3 of that document finds them equal); a string is a string of section 7 of that document, and an array is an array of section 5 of that document; the value of a string is its characters after its escapes are read as section 7 of that document gives, and an escape that gives a code point from D800 to DFFF in base 16 that is not one of a pair (section 8.2 of that document) makes the content not valid
+content.description=a string in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:7bd88ca0fa924333392edd1f395232e922bc1b9e9a60c299498601b6218f279b: a text for a person about the Service of the object
+content.name=a string: a short name of the Service of the object, for a person
+content.tags=an array of 0 or more strings: words for a person, to find the Service of the object
+name=service-metadata
+object=the bytes, in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f4daef988c2a937f8f3c4506cca9f22a9735b5208fdc4342028753ec537bd9da, of the id of one Service, with no other byte: the text T:D, where T is the digest of the empty input with a hash, D is the digest, with that same hash, of the bytes of the serialized Service in the wire encoding of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:592ccf98c3898ffbb98816f77b229be43827296abdfee445900cdbb1312463a9, both T and D in the digits 0 to 9 and the letters a to f (base 16), two characters for each byte, in the order of the bytes, the high 4 bits first, and one colon is between them
+reader=a reader does not use an opinion whose content does not have the form of the line content; the content is only for a person, and a reader does not use it to make a decision about the Service of the object

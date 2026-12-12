@@ -1,0 +1,57 @@
+tags: dependency-trust-framework, trust-assessment, trust framework, dependency and trust framework
+
+An opinion about the trust and the access of each action of a network. A network is a
+strict definition of the kind network: its formal gives the actions that a peer can do,
+how the peers find each other, and the protocol. A registry of objectives uses this type
+to show how much a user must trust other parties when the user does each action.
+
+The object is the object of an opinion of the type strict-definition of the kind
+network: the text <type>:<digest> of the bytes of the formal of the network. It is not
+the id of a box. A reader gets the formal from the opinions of the type strict-definition
+about the same object.
+
+The content is a JSON object with one member, actions. Its value is an array with one
+item for each action of the network. Each item is an object with three members:
+
+- access: 1 or 2.
+  - 1: the user operates the software on a machine that the user controls.
+  - 2: the user must use a system that a different party operates.
+- name: the name of the action, as a key of actions in the formal of the network.
+- trust: 1, 2 or 3.
+  - 1: only a program on a ledger that no party can change decides if the action is
+    valid.
+  - 2: the action is valid only if other parties do their work correctly, and only
+    the money that they can get or lose makes them do it correctly.
+  - 3: the action is valid only if a fixed set of parties does its work correctly, and a
+    party cannot become a member of that set without the permission of the set.
+
+A higher number is less trust or less access for the user. The set of the names is
+the set of the actions of the network, with no name two times. A number is read as an
+exact value in base 10, so 1, 1.0 and 10E-1 are all the value 1.
+
+Example of a content, for a network whose formal has the actions send and stake:
+
+    {"actions":[{"access":1,"name":"send","trust":1},{"access":2,"name":"stake","trust":2}]}
+
+The content holds no score. A reader calculates the scores from the levels, for example
+the weakest link (the highest level of all the actions) and the average risk.
+
+A positive opinion says that the content is the assessment of the network by the
+publisher. A negative opinion, with the same content, says that this assessment is not
+correct. A reader does not use a content whose names are not the names of the actions of
+the network.
+
+The type does not depend on a ledger. On a ledger, the box holds the content or its
+digest, as the reputation protocol of that ledger gives.
+
+=== formal
+about=the trust and the access of each action of the network whose formal gives the object; positive, the content is a correct assessment of each action of that network; negative, with the same content, the content is not a correct assessment of that network
+class=opinion-type
+content=the bytes of a JSON text (section 2 of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f09a6cffec194529f501fb332784d4dd49e50b1f06443691f01a92bcdb191594) in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f4daef988c2a937f8f3c4506cca9f22a9735b5208fdc4342028753ec537bd9da, whose value is an object (section 4 of that document) with only the member actions, one time; in each object of the content, no name is two times, and two names are one name if section 8.3 of that document finds them equal; the value of a string is its characters after its escapes are read as section 7 of that document gives, and an escape that gives a code point from D800 to DFFF in base 16 that is not one of a pair (section 8.2 of that document) makes the content not valid; the value of a number (section 6 of that document) is the exact value in base 10 that its characters give, with no rounding
+content.actions=an array (section 5 of that document) with one item or more; each item is an object with only the members access, name and trust, each one time; no two items have equal values of the member name, and two values are equal if section 8.3 of that document finds them equal; the set of the values of the member name is equal to the set of the names of the members of the member actions of the formal of the network (the line object), with no other name and no name less
+content.actions.access=a number whose value is 1 or 2: the access of the user to the action; 1, the user operates the software of the action on a machine that the user controls; 2, the user must use a system that a different party operates to do the action; a higher value is less access for the user
+content.actions.name=a string: the name of one action of the network
+content.actions.trust=a number whose value is 1, 2 or 3: how the action is valid; 1, only a program on a ledger that no party can change decides if the action is valid; 2, the action is valid only if other parties do their work correctly, and only the money that they can get or lose makes them do it correctly; 3, the action is valid only if a fixed set of parties does its work correctly, and a party cannot become a member of that set without the permission of the set; a higher value is less trust for the user
+name=dependency-trust-framework
+object=the object of an opinion of the type 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:cbf6004ef3db087eee8aee66fe239a18e0ae33f61e32ea193c9bc17a5e288e6e whose member kind is network: the bytes of the text <type>:<digest> of the formal of the network; the formal of the network is the value of the member formal of the content of that opinion, which gives this object, and it has the form of the line network of that type
+reader=a reader does not use an opinion whose content does not have the form of the line content, whose object is not the text <type>:<digest> of a formal of a network that has the form of the line network of the type of the line object, or whose set of the values of the member name is not equal to the set of the names of the actions of that formal; the content holds no score, and a reader calculates each score from the values of access and trust

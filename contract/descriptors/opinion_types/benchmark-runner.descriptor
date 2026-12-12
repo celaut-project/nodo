@@ -1,0 +1,41 @@
+tags: benchmark-runner, runner, benchmark coverage
+
+An opinion that a service is a runner of a benchmark of an objective: the service does
+the measurements of the benchmark. A registry of objectives uses it. A node does not
+need to know this type.
+
+The object is the id of the benchmark: the text <type>:<digest> that the key id of the
+type objective-benchmark gives, from the bytes of the content of the benchmark. It is
+not the id of a box: on a ledger, any party can change the id of a box, and a box id is
+a value of one ledger. The content is the id of one service: the text <type>:<digest>
+of the digest of the serialized Service, with no other byte. It is not JSON. With the
+hash of hash.type, it is 129 bytes, so a box can always hold it.
+
+A positive opinion says that the service takes a service under test and gives
+measurements in the form of the benchmark: one value for each item of
+case_descriptors and one value for each item of performance_metrics of the content of
+the benchmark. A negative opinion, with the same object and content, says that it does
+not. One opinion holds one service.
+
+This type is not the type objective-coverage. A coverage says that a service is a
+solution of an objective. A runner says that a service measures the solutions with a
+benchmark. The two objects have the same form: each one is a text <type>:<digest> with
+the same hash. A reader cannot know from the bytes if an object is the id of an
+objective or the id of a benchmark. For this reason, a different type is necessary,
+so that one type gives one meaning to its object.
+
+A reader groups the opinions of one benchmark by their content (the service), so it
+shows each service one time. A result of a service on the benchmark (the type
+benchmark-result) does not make the service a runner.
+
+The type does not depend on a ledger. The content is small, so on a ledger the box
+holds the content, not its digest.
+
+=== formal
+about=the Service that the content gives measures a Service under test with the benchmark whose id is the object: positive, it takes a Service under test and gives, for each case, one value for each item of the key content.case_descriptors and one value for each item of the key content.performance_metrics of the formal of the benchmark (see object), with the meaning of these items; negative, it does not
+class=opinion-type
+content=the bytes, in the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f4daef988c2a937f8f3c4506cca9f22a9735b5208fdc4342028753ec537bd9da, of the text <type>:<digest> of the id of one Service, with no other byte: <type> is hash.type, <digest> is the digest of the serialized Service with the hash whose type hash.type gives, both in the digits 0 to 9 and the letters a to f, base 16, and one colon is between them
+hash.type=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8
+name=benchmark-runner
+object=the bytes, in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f4daef988c2a937f8f3c4506cca9f22a9735b5208fdc4342028753ec537bd9da, of the id of the benchmark that the key id of the formal 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f045df93cfe34230010589149e15bc5bce6dd97fd3887ca16f7f29cf08976fda gives, with no other byte; the benchmark is the content of an opinion of that formal
+reader=a reader does not use an opinion whose content is not of this form; an opinion with an empty content is not valid; a reader groups the opinions of one object by their content, so each Service is one item for one benchmark, and weighs each Service with ReputationOpinion.amount and ReputationOpinion.positive of the opinions; only an opinion of this type says that a Service measures with a benchmark: an opinion of another type about a Service, for example a result of the Service on the benchmark, does not

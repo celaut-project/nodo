@@ -1,0 +1,57 @@
+tags: benchmark-result, result
+
+An opinion about the result of a service on a benchmark: the values that the service
+gave on the cases of the benchmark. The object is the id of the benchmark (the key id of
+the type objective-benchmark), the id of the bytes of the content of the benchmark. So
+a reader that has a benchmark finds its results with the object alone. Results do not
+use the id of a box: on a ledger, any party can change the id of a box (for example
+with an increase of the ERG of the box), and a box id is a value of one ledger.
+
+The content is a JSON object with exactly these members:
+
+- data: the cases that the publisher measured. Each case has case_meta (exactly one
+  value for each item of case_descriptors of the benchmark, in the same order) and
+  metrics_values (exactly one value for each item of performance_metrics of the
+  benchmark, in the same order).
+- notes: a text for a person, in CommonMark. It can be empty.
+- service: the id of the service, <type>:<digest> of the serialized Service.
+- source: null, or the id of a file with more data of the result, for example the log
+  of the measurements.
+- timestamp: the time of the result, in seconds since 1 January 1970 (UTC), with no
+  leap seconds.
+
+A number in data is an exact value in base 10, as its characters write it. A reader
+does not read it as a binary floating-point value, so two readers get the same value.
+The content has no member for the benchmark: the object gives it.
+
+Example of a content (on one line in the opinion):
+
+{"data":[{"case_meta":[1024],"metrics_values":[0.0021]}],"notes":"",
+"service":"<id of the service>","source":null,"timestamp":1765370000}
+
+The id of the result is the id of the bytes of the content, with the hash
+blake2b-256, as UTF-8 text (the same form as the id of a benchmark). A forum or a score names the result by this id. On a ledger where the box
+holds the digest of the content (mode id), the box gives the id of the result with no
+content. Results are large, so the publisher usually selects the mode id.
+
+A positive opinion says that the service gave these values on these cases with this
+benchmark. A negative opinion with the same object and content says that these values
+are not true: a dispute. A reader can also count a positive result as an indirect
+coverage: the service is a solution of the objective of the benchmark. A reader does not use a
+result whose benchmark it does not know. It does not use a case whose arrays do not
+have the length that the benchmark gives. The other cases still count.
+
+=== formal
+about=a result of the service of content.service on the benchmark of the object; positive, the publisher says that the service gave the values of content.data on the cases of content.data with this benchmark; negative, with the same object and content, the publisher says that these values are not true
+class=opinion-type
+content=the bytes, in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f4daef988c2a937f8f3c4506cca9f22a9735b5208fdc4342028753ec537bd9da, of one JSON object (section 4 of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f09a6cffec194529f501fb332784d4dd49e50b1f06443691f01a92bcdb191594), with no other bytes before it or after it except the white space of section 2 of that document; the object has the members data, notes, service, source and timestamp, each one time, and no other member; a member is a pair of a name and a value of section 4 of that document, a string is a string of section 7 of that document, an array is an array of section 5 of that document, a number is a number of section 6 of that document, and null is the literal name of section 3 of that document; the value of a number is the exact value that its characters give in base 10, with its fraction and its exponent, with no rounding
+content.data=an array of 0 or more items; each item is a case: an object with the members case_meta and metrics_values, each one time and no other member; case_meta is an array of numbers with one value for each item of content.case_descriptors of the benchmark, and value i, counted from 0, has the meaning of item i of content.case_descriptors; metrics_values is an array of numbers with one value for each item of content.performance_metrics of the benchmark, and value j, counted from 0, has the meaning of item j of content.performance_metrics
+content.notes=a string whose value is a text in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:7bd88ca0fa924333392edd1f395232e922bc1b9e9a60c299498601b6218f279b; it can be empty
+content.service=a string whose value is the id of one Service: the digest of the empty input with a hash, the character :, and the digest of the bytes of the serialized Service with that same hash, each digest in the digits 0 to 9 and the letters a to f (base 16), with no other character
+content.source=null, or a string whose value is the id of the bytes of one file: the digest of the empty input with a hash, the character :, and the digest of the bytes of the file with that same hash, each digest in the digits 0 to 9 and the letters a to f (base 16), with no other character; the publisher gives the file with more data of the result; the content does not give the form of the file; a reader gets the bytes of the file from any source that gives bytes by their digest, and uses them only if their digest with that hash is the second digest of the id
+content.timestamp=a number with only the digits 0 to 9, with no zero at the start unless the value is 0: the number of seconds since 00:00:00 of 1 January 1970 in the time of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8bc32f6e1fcbe6b1e7cf2ec52bfa5c85361b0841c5d538c8bf47c30718aff266, with no leap seconds, that the publisher gives to the result
+hash.type=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8
+id=the id of the result is the bytes, in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f4daef988c2a937f8f3c4506cca9f22a9735b5208fdc4342028753ec537bd9da, of the text <type>:<digest>: <type> is 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8, <digest> is the digest of the bytes of the content with the hash whose type is 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8, both in the digits 0 to 9 and the letters a to f, base 16, and one colon is between them; where the opinion holds that digest of the content and not the content, the id is the same text with that digest, and a reader gets the id with no content; an opinion that names this result names it by this id
+name=benchmark-result
+object=the bytes, in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f4daef988c2a937f8f3c4506cca9f22a9735b5208fdc4342028753ec537bd9da, of the id of the benchmark that the key id of the formal 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f045df93cfe34230010589149e15bc5bce6dd97fd3887ca16f7f29cf08976fda gives, with no other byte; the benchmark is the content of an opinion of that formal
+reader=a reader does not use a content that is not in the form of the key content, or a result whose benchmark it does not know; a reader does not use a case of content.data whose case_meta does not have one value for each item of content.case_descriptors of the benchmark, or whose metrics_values does not have one value for each item of content.performance_metrics of the benchmark; the other cases and the other parts of the opinion still count; a reader can count a positive result whose benchmark it knows as an indirect coverage of the objective of the benchmark (the member objective of the content of the benchmark) by the service of content.service

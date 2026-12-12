@@ -1,0 +1,47 @@
+tags: objective-benchmark, benchmark
+
+An opinion about a benchmark of an objective: a method to measure the solutions of
+the objective. The object is the id of the objective, the same bytes as the object of
+the opinions of the type objective. So a reader that has an objective finds its benchmarks with the
+object alone.
+
+The content is a JSON object. It gives the name and the description of the benchmark,
+the cases (case_descriptors) and the metrics (performance_metrics). The order of the
+two arrays has a meaning. Item i of case_descriptors gives the meaning of value i of
+case_meta of a result. Item j of performance_metrics gives the meaning of value j of
+metrics_values of a result. If higher_is_better is true, a larger value is a better
+result. The member objective repeats the object, so two objectives never have the same
+benchmark id. The member source is null, or the id of a file with more data of the
+benchmark, for example the program that measures a solution.
+
+The id of the benchmark is the id of the bytes of the content, with the hash
+blake2b-256. Results and runners name the benchmark by this id. They do not use the id
+of a box: on a ledger, any party can change the id of a box (for example with an
+increase of the ERG of the box), and a box id is a value of one ledger. On a ledger
+where the box holds the digest of the content (mode id), the box gives the id of the
+benchmark with no content. A large benchmark uses the mode id.
+
+A positive opinion says that the content is a correct method to measure the solutions
+of the objective. A negative opinion says that it is not. A reader does not use a
+content whose member objective is not the object, or whose arrays do not have the
+correct form. The other parts of the opinion still count.
+
+Example of a content (on one line in the opinion):
+
+{"case_descriptors":[{"description":"Size of the input, in bytes.","name":"size"}],
+"description":"Sorts lists of integers.","name":"sort-1",
+"objective":"<id of the objective>","performance_metrics":[{"description":"Time to
+sort, in seconds.","higher_is_better":false,"name":"time"}],"source":null}
+
+=== formal
+about=a benchmark of the objective: the content gives a method to measure the solutions of the objective; positive, the publisher says that the content is a correct method to measure the solutions of the objective; negative, it is not
+class=opinion-type
+content=the bytes, in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f4daef988c2a937f8f3c4506cca9f22a9735b5208fdc4342028753ec537bd9da, of one object (section 4 of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f09a6cffec194529f501fb332784d4dd49e50b1f06443691f01a92bcdb191594), with no other bytes before it or after it except the white space of section 2 of that document; the object has the members case_descriptors, description, name, objective, performance_metrics and source, each one time, and no other member; a member is a pair of a name and a value of section 4 of that document, a string is a string of section 7 of that document, an array is an array of section 5 of that document, and true, false and null are the literal names of section 3 of that document; description is a string whose value is a text in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:7bd88ca0fa924333392edd1f395232e922bc1b9e9a60c299498601b6218f279b, the description of the benchmark; name is a string, the name of the benchmark
+content.case_descriptors=an array of 0 or more items, in an order that has a meaning; each item is an object with the members description and name, each one time and no other member, and the value of each member is a string; item i, counted from 0, gives the name and the meaning of value i of the list case_meta of each case of a result that names this benchmark by its id
+content.objective=a string whose value is the object, character for character
+content.performance_metrics=an array of 0 or more items, in an order that has a meaning; each item is an object with the members description, higher_is_better and name, each one time and no other member; the value of description and of name is a string, and the value of higher_is_better is true or false; item j, counted from 0, gives the name and the meaning of value j of the list metrics_values of each case of a result that names this benchmark by its id; if higher_is_better is true, a larger value is a better result; if it is false, a smaller value is a better result
+content.source=null, or a string whose value is the text <type>:<digest> of the bytes of one file: <type> is the type of a hash, the digest of the empty input with that hash, <digest> is the digest of the bytes of the file with that hash, both in the digits 0 to 9 and the letters a to f, base 16, and one colon is between them; the file is a file that the publisher gives with more data of the benchmark; the content does not give the form of the file; a reader gets the bytes of the file from any source that gives bytes by their digest, and uses them only if their digest with the hash of the type of the id is the digest of the id
+id=the id of the benchmark is the bytes, in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f4daef988c2a937f8f3c4506cca9f22a9735b5208fdc4342028753ec537bd9da, of the text <type>:<digest>: <type> is 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8, <digest> is the digest of the bytes of the content with the hash whose type is 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8, both in the digits 0 to 9 and the letters a to f, base 16, and one colon is between them; where the opinion holds that digest of the content and not the content, the id is the same text with that digest, and a reader gets the id with no content; an opinion that names this benchmark names it by this id
+name=objective-benchmark
+object=the object of an opinion of the formal 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:9accb0b8845507306308f561363ac836a4266be3c60e440400afe82f51298493, the same bytes with no change: the id of the objective; the benchmark is a method to measure the solutions of that objective
+reader=a reader does not use a content that is not in the form of the key content, whose member objective is not equal to the object, or whose member case_descriptors or performance_metrics is not in the form that its key gives; the other parts of the opinion still count

@@ -4,9 +4,15 @@ The identity of the model of a PCI device: two 16-bit numbers in the configurati
 space of a PCI function, which the maker of the device sets. A PCI Express device has
 the same two numbers at the same places.
 
+The line `read` gives one way to read the configuration space (ECAM) with a public
+document. The PCI Express Base Specification of PCI-SIG, which only its members can
+get, defines it, and the other ways (for example the ports of x86) are not in the
+bibliography yet.
+
 === formal
 class=concept
 device=the 16-bit number at bytes 2 and 3 of the configuration space of the function, byte 2 with the 8 bits of lowest value: the line PCI_DEVICE_ID of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:03233adf0591556b984b45e671cef464d89b310a3e992708751449212b1a21e4 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8838c53fe7cacf1f3335e5b444e7f23561d34a8bb59eea48051cc6afa11079b0) (the offset after 0x, base 16, and the size in its comment)
 name=pci-function-id
+read=for a function that has a window of memory of the Enhanced Configuration Access Mechanism, read the byte at the offset that the line PCIE_ECAM_OFFSET of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1f0c2bb00554c0c630fc7de08b208c0fd7f1b5eeeb84bade2f3451213da4f5cc gives (the macros PCIE_ECAM_BUS_SHIFT to PCIE_ECAM_REG of the same document give its parts): bus is the bus number, devfn is an 8-bit number for the device and the function, and where is the offset in the configuration space, the vendor is at 0 and 1, the device is at 2 and 3; this document does not give the address of the window or the parts of devfn
 text=<vendor>:<device>, each as 4 characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f4daef988c2a937f8f3c4506cca9f22a9735b5208fdc4342028753ec537bd9da: the digits 0 to 9 and the letters a to f, base 16
 vendor=the 16-bit number at bytes 0 and 1 of the configuration space of the function, byte 0 with the 8 bits of lowest value: the line PCI_VENDOR_ID of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:03233adf0591556b984b45e671cef464d89b310a3e992708751449212b1a21e4 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8838c53fe7cacf1f3335e5b444e7f23561d34a8bb59eea48051cc6afa11079b0)

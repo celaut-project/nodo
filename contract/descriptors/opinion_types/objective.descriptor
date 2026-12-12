@@ -1,0 +1,57 @@
+tags: objective, registry objective
+
+An opinion about an objective: a task that a client wants a service to do, which a
+formal defines. A registry of objectives uses it. Coverages bind services to the
+objective, and benchmarks and results measure them (contract REASON 1.6 and 1.7). A
+node does not need to know this type.
+
+The object is the id of the formal of the objective: the text <type>:<digest> of the
+UTF-8 bytes of the formal, with the hash of hash.type. Only the formal is the identity
+(rule 1.3 of descriptors/REASON.md). Two publishers that write another name, prose or
+tags about the same formal speak about the same objective. A client that has a formal
+finds the opinions of its objective by these bytes. The formal is never empty.
+
+The content is one JSON object with exactly these members:
+
+- domain: a text for a person, for example "math"; it can be empty.
+- extends: strings whose bytes are the objects of other objectives, sorted, with no
+  repeat. A reader adds a service that implements one of them to the possible services
+  for this objective: the benchmarks then tell if it is good for this objective. The benchmarks of these
+  objectives also apply to this objective. This applies at all depths. A cycle adds
+  nothing.
+- formal: the formal of the objective. A reader does not use an opinion whose formal
+  does not give the object.
+- name: a short name for a person.
+- prose: the text for a person, in CommonMark.
+- source: null, or the id <type>:<digest> of a file with more material about the
+  objective, with any hash type. A reader uses the bytes of the file only if their
+  digest is the digest of the id.
+- tags: words for a person, to find the objective.
+
+Example of a content (a formal of one line):
+
+{"domain":"","extends":[],"formal":"Sort a list of integers.","name":"sort","prose":"Sort a list of integers in ascending order.","source":null,"tags":["sort"]}
+
+A positive opinion says that the content describes a valid objective with this formal.
+A negative opinion says that it does not: spam, a task that is not clear, or a copy.
+When many opinions are about one object, a reader selects the name and the prose by
+the weight of the opinions.
+
+The type does not depend on a ledger. On a ledger, the publisher selects if the box
+holds the content or its digest: the content when it fits, else its digest.
+
+=== formal
+about=the objective whose formal gives the object: a task that a service can do, as content.formal defines it; a positive opinion says that the content describes a valid objective with this formal; a negative opinion says that it does not
+class=opinion-type
+content=the bytes, in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f4daef988c2a937f8f3c4506cca9f22a9735b5208fdc4342028753ec537bd9da, of one object (section 4 of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f09a6cffec194529f501fb332784d4dd49e50b1f06443691f01a92bcdb191594), with no other bytes before it or after it except the white space of section 2 of that document; the object has the members domain, extends, formal, name, prose, source and tags, each one time, and no other member; a string is a string of section 7 of that document, and the bytes of a string are the bytes, in that concept, of the characters of its value; an array is an array of section 5 of that document; null is the literal name of section 3 of that document
+content.domain=a string; it can be empty
+content.extends=an array of strings, sorted by their bytes, with no item two times; each item is a string whose bytes, in the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f4daef988c2a937f8f3c4506cca9f22a9735b5208fdc4342028753ec537bd9da, are the object of an opinion of this type, and gives an objective of the list; a reader adds each service that an opinion says implements an objective of the list to the possible services for this objective, and each method to measure the solutions of an objective of the list to the methods to measure the solutions of this objective; this applies at all depths, and a cycle adds nothing
+content.formal=a string that is not empty: the formal of the objective
+content.name=a string
+content.prose=a string in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:7bd88ca0fa924333392edd1f395232e922bc1b9e9a60c299498601b6218f279b
+content.source=null, or a string whose value is the text <type>:<digest> of the bytes of one file: <type> is the type of a hash, the digest of the empty input with that hash, <digest> is the digest of the bytes of the file with that hash, both in the digits 0 to 9 and the letters a to f, base 16, and one colon is between them; the file is a file that the publisher gives with more material about the objective; the content does not give the form of the file; a reader gets the bytes of the file from any source that gives bytes by their digest, and uses them only if their digest with the hash of the type of the id is the digest of the id
+content.tags=an array of strings
+hash.type=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8
+name=objective
+object=the bytes, in the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f4daef988c2a937f8f3c4506cca9f22a9735b5208fdc4342028753ec537bd9da, of the text <type>:<digest> of the bytes of content.formal: <type> is hash.type, <digest> is the digest of these bytes with the hash whose type hash.type gives, both in the digits 0 to 9 and the letters a to f, base 16, and one colon is between them
+reader=a reader does not use an opinion whose content is not of this form, or whose object is not the text <type>:<digest> of the bytes of content.formal; content.domain, content.name, content.prose and content.tags are only for a person; when many opinions are about one object, a reader selects content.name and content.prose by the weight of the opinions
