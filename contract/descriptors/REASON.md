@@ -115,12 +115,12 @@ by their bytes, unless the formal says that the order has a meaning.
 **Rule 3.3. Two keys are always necessary** (except in a document, rule 3.13, and in a
 class descriptor, `classes/REASON.md`, which has no `class=` line).
 
-- `class=`: the id of the class descriptor of the class of the descriptor (section 4):
-  the formal of `classes/<class>.descriptor`, where `<class>` is the class of the folder
-  (rule 2.1). It is not the name of the class: a name is a label, and the class
-  descriptor gives the places and the meaning of the lines of the class, so it goes in
-  the bibliography with the formal. The class is a property of the thing (REASON 2.4):
-  the memory as a resource and the price of the memory are two things.
+- `class=`: the id of the class descriptor of the class of the descriptor (section 4).
+  It is the id of the formal of `classes/<class>.descriptor`, where `<class>` is the
+  class of the folder (rule 2.1). It is not the name of the class: a name is a label.
+  The class descriptor gives the places and the meaning of the lines of the class, so it
+  goes in the bibliography with the formal. The class is a property of the thing
+  (REASON 2.4): the memory as a resource and the price of the memory are two things.
 - `name=`: a short name, unique in its class. Without it, two descriptors with the same
   keys (for example two settings with `values=off,on`) are one formal.
 
@@ -254,9 +254,9 @@ says, for each place, if the list is a requirement or an announcement (REASON 3.
 node refuses a descriptor in a place of another class.
 
 The tables give the name of each class. Each class, except `document` and `class`, has a
-class descriptor `classes/<name>.descriptor` (`classes/REASON.md`): its line `place`
-gives the places, and its lines `line.<key>` give what each line of a formal of the
-class means. The line `class` of a formal is the id of that class descriptor (rule 3.3).
+class descriptor `classes/<name>.descriptor` (`classes/REASON.md`). Its line `place`
+gives the places. Its lines `line.<key>` give what each line of a formal of the class
+means. The line `class` of a formal is the id of that class descriptor (rule 3.3).
 
 The folders, by use:
 

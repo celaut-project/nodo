@@ -1,7 +1,7 @@
 tags: movement-kind, class
 
-The class of a kind of movement of a balance: what a movement means, for example a
-payment, a charge or the start of a child, and the form of its value.
+The class of a kind of movement of a balance: what a movement means, and the form of its
+value. Examples are a payment, a charge and the start of a child.
 
 === formal
 line.amount=can: the values that BalanceMovement.amount can have in a movement of the kind; with no such line, the kind does not limit it

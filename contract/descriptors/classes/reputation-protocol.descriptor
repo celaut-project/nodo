@@ -1,9 +1,10 @@
 tags: reputation-protocol, class
 
-The class of a kind of reputation proof on a ledger: how the boxes of a proof are laid
-out, how a box marks its opinion type, and how a box tells if it holds the content or
-its digest. No message points to a proof on a ledger: the nodes that write and read
-proofs on one ledger agree on the protocol through the ledger.
+The class of a kind of reputation proof on a ledger. It says how a proof puts its
+opinions in the boxes of the ledger, and how a box marks its opinion type. It also says
+how a box tells if it holds the content or its digest. No message points to a proof on a
+ledger. The nodes that write and read proofs on one ledger agree on the protocol through
+the ledger.
 
 === formal
 line.hash.type=can: the type of a hash, as Hash.type gives it (the digest of the empty input, in the digits 0 to 9 and the letters a to f, base 16): the hash that the other lines of the formal use

@@ -1,9 +1,9 @@
 tags: architecture, class
 
 The class of an architecture: what the software of a service programs against. It is the
-instruction set, the interface of the kernel, and what the node gives to the processes,
-for example a virtual machine with a guest kernel. A node runs a service only if it runs
-its architecture, and it announces each architecture that it runs.
+instruction set, the interface of the kernel, and what the node gives to the processes.
+An example is a virtual machine with a guest kernel. A node runs a service only if it
+runs its architecture, and it announces each architecture that it runs.
 
 === formal
 line.abi=can: the id of the concept of the system calls of the kernel that the processes use

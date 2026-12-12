@@ -1,7 +1,7 @@
 tags: proof-of-work, class
 
-The class of a proof of work: the rule of the work that a node asks for before it gives
-a new client, or the work of a signed message.
+The class of a proof of work. It gives the rule of the work that a node asks for before
+it gives a new client, or the work of a signed message.
 
 === formal
 line.difficulty=can: the form of the difficulty (PoWRequired.difficulty)

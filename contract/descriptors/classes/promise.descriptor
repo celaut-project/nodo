@@ -1,7 +1,7 @@
 tags: promise, class
 
-The class of a promise: a term of an offer or of a node that binds the node, for example
-a bound on the growth of the price. A caller that does not know a promise ignores it,
+The class of a promise: a term of an offer or of a node that binds the node. An example
+is a bound on the growth of the price. A caller that does not know a promise ignores it,
 and with no promise the caller assumes none.
 
 === formal

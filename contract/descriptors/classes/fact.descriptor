@@ -1,8 +1,8 @@
 tags: fact, class
 
 The class of a fact: what a node attests about a device, about a start or about an
-address, for example the model of a device. A reader keeps a fact that it does not know,
-and does not use it.
+address. An example is the model of a device. A reader keeps a fact that it does not
+know, and does not use it.
 
 === formal
 line.default=can: what an absent entry of the fact means

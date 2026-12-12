@@ -1,9 +1,9 @@
 tags: opinion-type, class
 
-The class of an opinion type: the kind of thing that an opinion of a reputation proof is
-about, what the opinion says about it, and the form of its content. A type does not
-depend on a ledger: the same type is valid in an opinion that a node signs and in an
-opinion on any ledger.
+The class of an opinion type. It gives the kind of thing that an opinion of a reputation
+proof is about, and what the opinion says about it. It also gives the form of its
+content. A type does not depend on a ledger. The same type is valid in an opinion that a
+node signs and in an opinion on any ledger.
 
 === formal
 line.about=must: what an opinion of the type says about its object

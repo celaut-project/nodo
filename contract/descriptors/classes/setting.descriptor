@@ -1,6 +1,6 @@
 tags: setting, class
 
-The class of a setting: a Policy that binds the reader of its list, for example how a
+The class of a setting: a Policy that binds the reader of its list. An example is how a
 third party reaches one port of the service. A node that does not know a setting, or
 does not understand its value, refuses.
 

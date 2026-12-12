@@ -1,7 +1,7 @@
 tags: limit, class
 
-The class of a limit: a supply that a node limits and that is not its capacity, for
-example the number of calls of one client in a window.
+The class of a limit: a supply that a node limits and that is not its capacity. An
+example is the number of calls of one client in a window.
 
 === formal
 line.name=must: a short name of the descriptor, that no other descriptor of the class has, so that two formals with the same other lines are not one formal; it has no other meaning

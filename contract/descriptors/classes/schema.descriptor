@@ -1,6 +1,6 @@
 tags: schema, class
 
-The class of a schema: a type of a message, with the text that defines it, so that a
+The class of a schema: a type of a message, with the text that defines it. With it, a
 reader that did not get the bytes from their writer reads them with the meaning that the
 writer gave. A formal of this class has no line name: the ids of its documents tell two
 schemas apart.

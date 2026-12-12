@@ -1,8 +1,8 @@
 tags: domain, class
 
-The class of a kind of network: the domain of a network that a service uses, for example
-all the addresses, a host name with its ports, or the peers of one chain. The member is
-in the value, so one descriptor is for all the members of one kind.
+The class of a kind of network: the domain of a network that a service uses. Examples
+are all the addresses, a host name with its ports, and the peers of one chain. The
+member is in the value, so one descriptor is for all the members of one kind.
 
 === formal
 line.grant=can: when an ancestor grants this network to a descendant, from the values of the two entries

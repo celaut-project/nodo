@@ -1,8 +1,8 @@
 tags: fault-reason, class
 
-The class of a reason of a fault report: what an accused node did wrong, which messages
-that it signed prove it, and how a reader checks them with the public key of the accused
-only.
+The class of a reason of a fault report. It says what an accused node did wrong, and
+which messages that it signed prove it. It also says how a reader checks them with the
+public key of the accused only.
 
 === formal
 line.about=must: the fault that the reason names

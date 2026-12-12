@@ -28,15 +28,15 @@ import "buffer.proto";
 // The formal of a descriptor that is not a document is lines of key=value, in the form
 // that the stone teaches. Its line class gives the id of a class descriptor: the formal
 // names it, as it names other descriptors. A class descriptor gives the places of this
-// contract where a descriptor of its class is valid, and what each line of a formal of
-// its class means. It has no line class, as a document. Its formal has a line name, a
-// line place, and a line line.<key> for each line <key> of a formal of the class. The
-// line place gives the fields that hold a descriptor of the class, or says that no
-// field holds one and what uses a descriptor of the class. The value of a line
-// line.<key> starts with "must:" if each formal of the class has the line <key>, or
-// with "can:" if a formal can have no such line. Then it says what the value of the
-// line <key> means. A formal can have a line whose key its class descriptor does not
-// give: the value of that line says what it means.
+// contract where a descriptor of its class is valid. It also gives what each line of a
+// formal of its class means. It has no line class, as a document. Its formal has a line
+// name, a line place, and a line line.<key> for each line <key> of a formal of the
+// class. The line place gives the fields that hold a descriptor of the class. If no
+// field holds one, the line place says so, and says what uses a descriptor of the
+// class. The value of a line line.<key> starts with "must:" if each formal of the class
+// has the line <key>. It starts with "can:" if a formal can have no such line. Then it
+// says what the value of the line <key> means. A formal can have a line whose key its
+// class descriptor does not give: the value of that line says what it means.
 message Descriptor {
     // Names, for a reader.
     repeated string tags = 1;

@@ -1,7 +1,7 @@
 tags: format, class
 
 The class of a format of an environment variable: the form of the value of a variable
-that a service declares, for example a decimal integer or a JSON text.
+that a service declares. Examples are a decimal integer and a JSON text.
 
 === formal
 line.name=must: a short name of the descriptor, that no other descriptor of the class has, so that two formals with the same other lines are not one formal; it has no other meaning

@@ -1,7 +1,7 @@
 tags: source, class
 
 The class of a source of a dependency: where a party can get the full service of a
-dependency, for example a file in the filesystem of the service that declares it.
+dependency. An example is a file in the filesystem of the service that declares it.
 
 === formal
 line.name=must: a short name of the descriptor, that no other descriptor of the class has, so that two formals with the same other lines are not one formal; it has no other meaning

@@ -1,8 +1,8 @@
 tags: benchmark, class
 
-The class of a benchmark: a score that a node measures on an architecture or a device,
-for example the integer operations per second of one core. A node compares a score with
-the minimum of a service, and never adds two scores.
+The class of a benchmark: a score that a node measures on an architecture or a device.
+An example is the integer operations per second of one core. A node compares a score
+with the minimum of a service, and never adds two scores.
 
 === formal
 line.absent=can: what an absent score means in an announcement and in a requirement

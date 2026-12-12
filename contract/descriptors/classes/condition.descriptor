@@ -1,8 +1,8 @@
 tags: condition, class
 
-The class of a condition: a term of an offer or of a node that binds the caller, for
-example what the node does with an instance when its window of activity closes. A caller
-that does not know a condition does not accept the offer.
+The class of a condition: a term of an offer or of a node that binds the caller. An
+example is what the node does with an instance when its window of activity closes. A
+caller that does not know a condition does not accept the offer.
 
 === formal
 line.default=can: what an absent entry of the condition means
