@@ -14,9 +14,9 @@ instance.
 
 === formal
 base=1073741824 bytes of the resource disk of a hibernated instance for 3600 seconds
-class=rate
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:34fb84d724961653ec9c905e8c2f3d2043a1cf1c5ac4b698c0a129d61f56bc38
 name=kept-state
-of=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b5b0f6710ac461e3ccb0153b3a9e13a0cd82f909c94ea0cafb3d242089f2f327
+of=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1a879cceb07bd46100aefee4dade270d689161beef945b1e42150b17fa821942
 rounding=the node computes each charge in proportion and rounds it down to a whole MU
-scope=the id <type>:<digest> of the formal of an architecture, in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f4daef988c2a937f8f3c4506cca9f22a9735b5208fdc4342028753ec537bd9da; the rate applies to the instances of that architecture; empty: the general rate
+scope=the id <type>:<digest> of the formal of an architecture, in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:7c49d47cd0e6c95f4ad7101fb98ef1ba156502a2e17aa5085feacc5f25df44cb; the rate applies to the instances of that architecture; empty: the general rate
 state=the disk of the hibernated instance, at its value in the resources of the instance

@@ -82,7 +82,8 @@ class FormalRulesTests(unittest.TestCase):
                 if df.is_class(rel):
                     self.assertNotIn("class", pairs, "a class descriptor has no line class")
                 else:
-                    self.assertEqual(pairs.get("class"), df.folder_class(os.path.dirname(rel)))
+                    # The line class is the id of the class descriptor of the folder.
+                    self.assertEqual(pairs.get("class"), df.folder_class_id(os.path.dirname(rel)))
                 self.assertEqual(os.path.basename(rel), f"{pairs.get('name')}{df.SUFFIX}")
 
     def test_a_class_descriptor_gives_its_places_and_its_lines(self):
@@ -102,6 +103,10 @@ class FormalRulesTests(unittest.TestCase):
                 for key, value in lines.items():
                     self.assertRegex(key, r"^line\.[A-Za-z0-9_.+-]+$")
                     self.assertRegex(value, r"^(must|can): \S", key)
+                # It names only documents and class descriptors (classes/REASON.md).
+                for fid in df.references(df.read(os.path.join(ROOT, rel)).formal):
+                    named = df.resolve(fid)
+                    self.assertTrue(named and (df.is_document(named) or df.is_class(named)), fid)
 
     def test_each_formal_has_the_lines_that_its_class_descriptor_says_it_must_have(self):
         must = {}

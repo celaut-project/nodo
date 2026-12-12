@@ -79,7 +79,8 @@ class StaticFieldsTests(unittest.TestCase):
 
     def test_formal(self):
         self.assertIn(b"name=blake2b-trailing-zeros", POW_FORMAL)
-        self.assertIn(b"class=proof-of-work", POW_FORMAL)
+        from src.utils import descriptor_file
+        self.assertIn(b"class=" + descriptor_file.class_id("proof-of-work").encode(), POW_FORMAL)
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")

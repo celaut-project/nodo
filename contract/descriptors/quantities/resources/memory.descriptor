@@ -13,8 +13,8 @@ within its capacity, and charges for it. The node can give more than the value (
 example a floor); StartReceipt.reserved gives what it gave.
 
 === formal
-class=resource
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6652cf223edbf35ffdb3df9e9d429321a7710d71537ecdf3a1888ceba4acedac
 floor=the node can give more than the value; StartReceipt.reserved gives what it gave
-measure=the RAM (the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2bace50dc7ac6964c11c5403a51dc3072262530e65cd1f5d3ae170689f82f316) of the guest (the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1c54eb5df791b5a650f02bf768f19afb1362db5421b2cc6f68baa7c7a29a0a33) that the processes of the instance can use at one time, as a total for the instance, not per core; the memory that the kernel of the guest uses for itself is not counted, and the node adds it when it boots the guest; swap space (memory that the kernel keeps on a block device, the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:197fc74170a333b6ccf7151c2816baa3d55e19eb075a0e9456c4ea110dc091aa, or in a file when the RAM is full) is not counted
+measure=the RAM (the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:eddd6865a29ae80cd271fbfe3cfbde03dcd4990512e05303829a532487127e3b) of the guest (the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:cfd0355404c22f69d67e87dfa535fd45a016c39d21514cabcb3c5c12ca7f1475) that the processes of the instance can use at one time, as a total for the instance, not per core; the memory that the kernel of the guest uses for itself is not counted, and the node adds it when it boots the guest; swap space (memory that the kernel keeps on a block device, the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:c9ce560ec744eaad8a33b6b7522e183583430b31a8db0b9badb597b3b029c274, or in a file when the RAM is full) is not counted
 name=memory
 unit=byte

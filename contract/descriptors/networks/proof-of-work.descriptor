@@ -25,7 +25,7 @@ ancestor.
 
 === formal
 check=what each node reports about its own chain; the proof of work is not verified
-class=domain
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:15961141c42534d5477d6f45ca495878c6c7b2b33a63b95c396a97614c1b5f35
 grant=an ancestor grants the network of a descendant only if the two have this formal and the value of the descendant has each line of the value of the ancestor, with the same bytes; so a value with fewer lines grants more networks, and the network of a descendant cannot have fewer lines than the network of its ancestor
 members=the nodes of the chain that has the first block pow.first_block and the rules pow.rules, whose main chain contains the block pow.block_id, with a cumulative difficulty of at least pow.min_cumulative_difficulty, a height of at least pow.min_height and a last block not older than pow.max_tip_age_s seconds
 name=proof-of-work

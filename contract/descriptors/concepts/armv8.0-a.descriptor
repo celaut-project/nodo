@@ -9,7 +9,7 @@ at its last issue for version 8.0, defines each instruction: the formal names th
 that apply.
 
 === formal
-class=concept
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:7744f2d465e2cd21cd9823a31e8808ffb9cfdd8f9d0c2a218a1c77b879289e23
 hwcap=the value of AT_HWCAP (the type 16 of the auxiliary vector: the page getauxval(3) of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:0547755fe776075c828d11f43fd868af1338cc669c8f0b4ac8a72dddcea42698 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:accfb481cbcda00e6b0a11e59b3ae7b67a4069fa932bf7ceef9d6081272fe814)) has bit 0 (HWCAP_FP) and bit 1 (HWCAP_ASIMD) set to 1: the entries HWCAP_FP and HWCAP_ASIMD of section 2 of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ab5616fcbaaf062b98ae731c1b8811c024621663499614dcdf6e85fe05c97f54 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:71778ff22330e06c269fff284437515bf3edf899d3e3f9488d5ac0bc22c5b013), each with the field of the register that it implies
 manual=the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48262ad73a0a6a11a1b38f11c56558f2282a37ddab6a68cdca64025a01186996 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:accfb481cbcda00e6b0a11e59b3ae7b67a4069fa932bf7ceef9d6081272fe814): part B (the AArch64 state at EL0) and part C (the A64 instruction set: each instruction, its encoding and its pseudocode)
 name=armv8.0-a

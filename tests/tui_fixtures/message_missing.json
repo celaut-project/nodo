@@ -43,8 +43,8 @@
      "amd64",
      "x86_64"
     ],
-    "prose": "A Linux virtual machine on x86-64, 64-bit. The software of the service runs as Linux\nprocesses in a guest with its own kernel. It does not share the kernel of the host.\n\nThe node guarantees only the instructions of the baseline level of x86-64\n(x86-64-v1). Software that needs a higher level (for example AVX2 of x86-64-v3) can\nfail. Another level is another architecture, with another formal. The node can run the\nguest natively or with an emulator: the benchmarks of the node show the difference.\n\nThe setting guest-kernel of Container.Init selects the kernel (0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:936ffec075e64e62d2011f4f3edf0557c4518ea395807d9d8fbb5b0669c5da7c).\nWith no such setting, the node selects the kernel.\n\nThe kernel uses pages of 4096 bytes, and the software can depend on it. Another page\nsize is another architecture.\n\nWho is bound: the node that runs the service. An architecture has no value.",
-    "formal": "abi=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6249af48c7a0c6d4bb6effc13c9ec2c94b151b63c38082ff91a1b55540f9fdb9\nclass=architecture\nisa=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1ec69000e4151e60aac88ecc028cb7be46e64cb5e0c1ce6dec1e82c864323d3e\nkernel=the node starts a virtual machine (the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1c54eb5df791b5a650f02bf768f19afb1362db5421b2cc6f68baa7c7a29a0a33) for each instance, and boots in it a kernel image of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:45abedc7fae80cd973338844892ffd3e8d7a6ebf90817b8f5dabcc119e2d7ab3; the processes of the instance do not share the kernel of the host\nkernel.setting=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:936ffec075e64e62d2011f4f3edf0557c4518ea395807d9d8fbb5b0669c5da7c\nname=linux-amd64\npage=4096 bytes: the kernel uses pages (definition 3.248 (Page) of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5dd925be58ed836308859cb1796d9006a7ff6b32eaa1281fd0f28c4604773ed9 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:db84e22d9099166de3be7bb1aa264279c5deccd087f9142159c009a534881b43)) of 4096 bytes, and the software can depend on it\nprocess=a process is as definition 3.279 (Process) of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5dd925be58ed836308859cb1796d9006a7ff6b32eaa1281fd0f28c4604773ed9 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:db84e22d9099166de3be7bb1aa264279c5deccd087f9142159c009a534881b43) gives; 64-bit: the addresses and the general registers of a process have 64 bits; little-endian: in a number of more than one byte, the byte at the lowest address holds the 8 bits of lowest value"
+    "prose": "A Linux virtual machine on x86-64, 64-bit. The software of the service runs as Linux\nprocesses in a guest with its own kernel. It does not share the kernel of the host.\n\nThe node guarantees only the instructions of the baseline level of x86-64\n(x86-64-v1). Software that needs a higher level (for example AVX2 of x86-64-v3) can\nfail. Another level is another architecture, with another formal. The node can run the\nguest natively or with an emulator: the benchmarks of the node show the difference.\n\nThe setting guest-kernel of Container.Init selects the kernel (0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2c4b31695dededf8b447acae239b0fe4db4349d9441d5ec5aa7a2870294570b7).\nWith no such setting, the node selects the kernel.\n\nThe kernel uses pages of 4096 bytes, and the software can depend on it. Another page\nsize is another architecture.\n\nWho is bound: the node that runs the service. An architecture has no value.",
+    "formal": "abi=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:beac887511186b41e008c0968f0991633c9daf9f2b72a2b03be87eb204a70f59\nclass=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:9ca956a41a3f54ac15c40fbc5c68998a18465c638f086aea5dd52ed5acc0d9bf\nisa=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:d1d994f1145f4ee235f1ca360bd8a56e5ed57d71f23d4bb5b7eb95eb8c37dfaf\nkernel=the node starts a virtual machine (the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:cfd0355404c22f69d67e87dfa535fd45a016c39d21514cabcb3c5c12ca7f1475) for each instance, and boots in it a kernel image of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ee86ae7bc4047a7ed8a821793b46821bbefebf2630edb1aa54d34bb12da786bb; the processes of the instance do not share the kernel of the host\nkernel.setting=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2c4b31695dededf8b447acae239b0fe4db4349d9441d5ec5aa7a2870294570b7\nname=linux-amd64\npage=4096 bytes: the kernel uses pages (definition 3.248 (Page) of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5dd925be58ed836308859cb1796d9006a7ff6b32eaa1281fd0f28c4604773ed9 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:db84e22d9099166de3be7bb1aa264279c5deccd087f9142159c009a534881b43)) of 4096 bytes, and the software can depend on it\nprocess=a process is as definition 3.279 (Process) of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5dd925be58ed836308859cb1796d9006a7ff6b32eaa1281fd0f28c4604773ed9 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:db84e22d9099166de3be7bb1aa264279c5deccd087f9142159c009a534881b43) gives; 64-bit: the addresses and the general registers of a process have 64 bits; little-endian: in a number of more than one byte, the byte at the lowest address holds the 8 bits of lowest value"
    }
   ]
  },
@@ -69,32 +69,32 @@
   }
  ],
  "bibliography": {
-  "size_bytes": 2867,
+  "size_bytes": 2984,
   "entries": [
    {
     "index": 0,
-    "id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:cae0edd7f6065911670f88c7f105338312a439b1a33cec64e884aa4395814bc6",
-    "size_bytes": 2867,
+    "id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:9c19eecf3329a0ed0193b2567a112caca2f7d5cbca84546b5fdaf75faf96a4e5",
+    "size_bytes": 2984,
     "named_by": []
    }
   ],
   "missing": [
    {
-    "id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1c54eb5df791b5a650f02bf768f19afb1362db5421b2cc6f68baa7c7a29a0a33",
+    "id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:cfd0355404c22f69d67e87dfa535fd45a016c39d21514cabcb3c5c12ca7f1475",
     "named_by": [
      "bibliography[0]"
     ],
     "file": "concepts/virtual-machine.descriptor"
    },
    {
-    "id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1ec69000e4151e60aac88ecc028cb7be46e64cb5e0c1ce6dec1e82c864323d3e",
+    "id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:d1d994f1145f4ee235f1ca360bd8a56e5ed57d71f23d4bb5b7eb95eb8c37dfaf",
     "named_by": [
      "bibliography[0]"
     ],
     "file": "concepts/x86-64-v1.descriptor"
    },
    {
-    "id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:45abedc7fae80cd973338844892ffd3e8d7a6ebf90817b8f5dabcc119e2d7ab3",
+    "id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ee86ae7bc4047a7ed8a821793b46821bbefebf2630edb1aa54d34bb12da786bb",
     "named_by": [
      "bibliography[0]"
     ],
@@ -108,14 +108,14 @@
     "file": "documents/posix-2024-base-definitions-chapter-3.descriptor"
    },
    {
-    "id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6249af48c7a0c6d4bb6effc13c9ec2c94b151b63c38082ff91a1b55540f9fdb9",
+    "id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:beac887511186b41e008c0968f0991633c9daf9f2b72a2b03be87eb204a70f59",
     "named_by": [
      "bibliography[0]"
     ],
     "file": "concepts/linux-syscalls-x86-64.descriptor"
    },
    {
-    "id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:936ffec075e64e62d2011f4f3edf0557c4518ea395807d9d8fbb5b0669c5da7c",
+    "id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2c4b31695dededf8b447acae239b0fe4db4349d9441d5ec5aa7a2870294570b7",
     "named_by": [
      "bibliography[0]"
     ],

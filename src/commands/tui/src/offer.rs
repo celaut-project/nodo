@@ -1715,7 +1715,8 @@ mod tests {
         assert!(shown.contains("src/gateway/utils.py · _local_payment_contracts"), "{shown}");
         assert!(shown.contains("mu_per_unit"), "{shown}");
         assert!(shown.contains("VALUE") && shown.contains("FORMAL"), "{shown}");
-        assert!(shown.contains("class=payment-protocol"), "{shown}");
+        // The line class is the id of the class descriptor (classes/payment-protocol).
+        assert!(shown.contains("class=0e5751c026e5"), "{shown}");
         assert!(shown.contains("BIBLIOGRAPHY OF THE ANNOUNCEMENT"), "{shown}");
         assert!(shown.contains("signed ts 1796551709"), "{shown}");
         assert!(shown.contains("1 address"), "{shown}");

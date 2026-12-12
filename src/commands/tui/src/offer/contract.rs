@@ -2004,7 +2004,8 @@ mod tests {
                 assert!(shown.contains(part), "{width}: {part} is missing:\n{shown}");
             }
             assert!(shown.contains(&short_id(&id)), "{width}: {shown}");
-            assert!(shown.contains("class=promise"), "{width}: {shown}");
+            // The line class is the id of the class descriptor: a link to its file.
+            assert!(shown.contains("class=→ classes/promise"), "{width}: {shown}");
         }
     }
 

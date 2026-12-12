@@ -221,7 +221,7 @@ def _formal(type_name: str) -> bytes:
     documents = sorted(descriptor_file.formal_id(text) for _rel, text in _extracts(type_name))
     return component_formal({
         "base": base(),
-        "class": "schema",
+        "class": descriptor_file.class_id("schema"),
         "documents": ",".join(documents),
         "language": language(),
         "type": type_name,

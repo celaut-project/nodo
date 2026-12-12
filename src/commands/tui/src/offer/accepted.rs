@@ -790,7 +790,8 @@ mod tests {
         let shown = text(&draw(&mut app, 104, 60));
         assert!(shown.contains("USED"), "{shown}");
         assert!(shown.contains("FORMAL"), "{shown}");
-        assert!(shown.contains("class=setting"), "{shown}");
+        // The line class is the id of the class descriptor (classes/setting).
+        assert!(shown.contains("class=0e5751c026e5"), "{shown}");
         assert!(shown.contains("places"), "{shown}");
         // At 60 columns the descriptor is the one pane.
         let shown = text(&draw(&mut app, 60, 40));

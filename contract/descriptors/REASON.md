@@ -49,11 +49,13 @@ name is the value of the line `name=` of its formal (rule 3.3). The folders foll
 uses: one folder for one place of `celaut.proto`, or for a group of places that take
 the same descriptors (section 4). The folder of a descriptor is its place: its formal
 has no `place=` line, and a node that reads a place takes the descriptors from the folder of
-that place. A descriptor that is valid in two places has one file in each folder, with the
+that place. (The line `place` of a class descriptor gives the places of the descriptors of
+its class, not a place of the class descriptor.) A descriptor that is valid in two places has one file in each folder, with the
 same bytes: it has one id, so it is one formal. Each folder has a `REASON.md` that says what the
 group is for, the places, the position of the list for each reader, the form of the
-value, and what nodo does with it. A folder that holds descriptors gives its class in
-a line `Class: `<class>`.`. A folder that only holds folders has no such line.
+value, and what nodo does with it. A folder that holds descriptors gives the name of its
+class in a line `Class: `<class>`.`. A folder that only holds folders has no such line.
+The class descriptor of the class is `classes/<class>.descriptor` (section 4).
 
 **Rule 2.2. The format.** UTF-8, with LF line ends only. The parts, in this order:
 
@@ -75,11 +77,14 @@ The memory of one instance, in bytes. It is a total for the instance, not per co
 The node reserves it and enforces it.
 
 === formal
-class=resource
+class=<the id of classes/resource.descriptor>
 measure=the most memory that the processes of the instance can hold at one time
 name=memory
 unit=byte
 ```
+
+In the file, the line `class` holds the id of `classes/resource.descriptor` (rule 3.3):
+`<type>:<digest>`, 129 characters. `INDEX.md` gives it.
 
 `src/utils/descriptor_file.py` reads this format. It is the reference: if this text and
 the reader do not agree, report it.
@@ -110,8 +115,12 @@ by their bytes, unless the formal says that the order has a meaning.
 **Rule 3.3. Two keys are always necessary** (except in a document, rule 3.13, and in a
 class descriptor, `classes/REASON.md`, which has no `class=` line).
 
-- `class=`: the class of the descriptor (section 4). It is a property of the thing
-  (REASON 2.4): the memory as a resource and the price of the memory are two things.
+- `class=`: the id of the class descriptor of the class of the descriptor (section 4):
+  the formal of `classes/<class>.descriptor`, where `<class>` is the class of the folder
+  (rule 2.1). It is not the name of the class: a name is a label, and the class
+  descriptor gives the places and the meaning of the lines of the class, so it goes in
+  the bibliography with the formal. The class is a property of the thing (REASON 2.4):
+  the memory as a resource and the price of the memory are two things.
 - `name=`: a short name, unique in its class. Without it, two descriptors with the same
   keys (for example two settings with `values=off,on`) are one formal.
 
@@ -119,7 +128,8 @@ class descriptor, `classes/REASON.md`, which has no `class=` line).
 must get the same behavior as nodo. Remove the tags, the name and the prose: the formal
 must be specific enough to say all that it needs. Put in the formal each fact that two
 nodes must agree on: the unit, the form of the value, the default, how a node
-measures or checks it. The places where it is valid are in its folder (rule 2.1). The
+measures or checks it. The places where it is valid are in its folder (rule 2.1) and in
+its class descriptor (line `place`). The
 prose gives context and examples, for a person. It does not define anything: a fact that only the prose says is not a fact of the
 descriptor (rule 3.14).
 
@@ -243,6 +253,11 @@ The class says in which places of the contract the descriptor is valid. The cont
 says, for each place, if the list is a requirement or an announcement (REASON 3.2). A
 node refuses a descriptor in a place of another class.
 
+The tables give the name of each class. Each class, except `document` and `class`, has a
+class descriptor `classes/<name>.descriptor` (`classes/REASON.md`): its line `place`
+gives the places, and its lines `line.<key>` give what each line of a formal of the
+class means. The line `class` of a formal is the id of that class descriptor (rule 3.3).
+
 The folders, by use:
 
 | Folder | Class | Places |
@@ -321,8 +336,10 @@ What the formal of each class must give:
 | `document` | (none) | no place: only in another formal | the exact bytes of the document (rule 3.13) |
 | `class` | (none) | no place: only in the line `class` of another formal | the places of a descriptor of the class (`place`), and what each line of a formal of the class means (`line.<key>`), as `classes/REASON.md` gives |
 
-To add a class, add a row here first. A class is a kind of place, not a kind of thing.
-The test reads the classes from the first column of this table.
+To add a class, add a row here first, then write its class descriptor in `classes/`. A
+class is a kind of place, not a kind of thing. The test reads the classes from the first
+column of this table. A change to a class descriptor changes the id of each formal of
+its class: run the cascade (rule 1.4).
 
 **Rule 4.1. A resource adds, a benchmark compares.** A resource is consumed: the node
 adds the values of its instances and keeps the sum within its capacity. A benchmark is
@@ -380,7 +397,9 @@ it from that list.
 
 **Rule 6.3. The tests.** `tests/test_descriptor_files.py` checks that each file follows
 sections 2 and 3, that it is in a folder with a `REASON.md` and a class, that its
-`class=` line is the class of its folder, that the generated part of `INDEX.md` is
+`class=` line is the id of the class descriptor of the class of its folder, that each
+class descriptor has the form of `classes/REASON.md`, that each formal has the lines that
+its class descriptor marks with `must:`, that the generated part of `INDEX.md` is
 current, and that each id in a formal is the digest of a formal of
 `contract/descriptors/`, so that a bibliography can hold it and a service that uses it
 can be self-contained (REASON 2.9). It also checks that the bibliography that nodo
@@ -412,9 +431,10 @@ Do these steps for each new descriptor:
    Check rule 4.1 or rule 4.2 if they apply.
 4. Look in `INDEX.md` and in the folder for a descriptor of the same thing. Use it if
    it exists. Do not make a second formal for one thing.
-5. Write the formal (section 3): `class`, `name`, the unit, the form of the value, the
-   default, the references by id. Ask: can a second implementer get the same behavior
-   from it?
+5. Write the formal (section 3): `class` (the id of the class descriptor of the
+   folder), `name`, the unit, the form of the value, the default, the references by id.
+   Give each line that the class descriptor marks with `must:`. Ask: can a second
+   implementer get the same behavior from it?
    Then do the check of rule 3.11. Make a list of each term of the formal. Mark each
    term as one of these: a word of ASD-STE100, a name of `celaut.proto`, a number with a
    unit of the base, or the id of a descriptor. If a term is none of these, make a

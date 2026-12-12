@@ -157,10 +157,13 @@ class ServeBytesTests(_Db, unittest.TestCase):
     def test_the_answer_stays_within_the_bytes(self):
         with self.me, _settings():
             own = offchain_proof.own_proof().signed.ByteSize()
-            out = list(offchain_proof.serve(max_bytes=own + 25_000))
-        # The own proof, then only the proofs that fit: two of about 10 KB.
+            # Room for two proofs of the peers and a half (each one is about 10 KB of
+            # content, and the bibliography of its Signed.Body).
+            room = own + 2 * max(self.sizes.values()) + min(self.sizes.values()) // 2
+            out = list(offchain_proof.serve(max_bytes=room))
+        # The own proof, then only the proofs that fit: two.
         self.assertEqual(_publisher(out[0]), self.me.peer_id)
-        self.assertLessEqual(sum(p.ByteSize() for p in out), own + 25_000)
+        self.assertLessEqual(sum(p.ByteSize() for p in out), room)
         self.assertEqual(len(out), 3)
 
     def test_the_own_proof_goes_also_when_it_is_over_the_bytes(self):
@@ -185,7 +188,9 @@ class ServeBytesTests(_Db, unittest.TestCase):
                 patch.object(type(self.sql), "get_offchain_proofs",
                              side_effect=AssertionError("reads every proof")):
             own = offchain_proof.own_proof().signed.ByteSize()
-            out = list(offchain_proof.serve(max_bytes=own + 12_000))
+            # Room for one proof of a peer and a half.
+            room = own + max(self.sizes.values()) + min(self.sizes.values()) // 2
+            out = list(offchain_proof.serve(max_bytes=room))
         self.assertEqual(len(out), 2)
         self.assertEqual(len(reads), 1)
 

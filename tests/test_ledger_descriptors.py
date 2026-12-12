@@ -16,7 +16,7 @@ try:
     load_example_config()
     from protos import celaut_pb2
     from src.identity.node_identity import parse_component_formal
-    from src.utils import ledger_descriptors
+    from src.utils import descriptor_file, ledger_descriptors
     from src.utils.payment_protocol import protocol_id, same_payment_protocol
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
@@ -48,7 +48,7 @@ class DescriptorTests(unittest.TestCase):
         network = _formal(payment)
         for key in NETWORK_KEYS:
             self.assertIn(key, network)
-        self.assertEqual(network["class"], "ledger")
+        self.assertEqual(network["class"], descriptor_file.class_id("ledger"))
         self.assertEqual(network["name"], "ergo-mainnet")
 
     def test_a_payment_ledger_is_the_network_only(self):

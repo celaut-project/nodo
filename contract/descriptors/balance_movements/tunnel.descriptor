@@ -5,7 +5,7 @@ A kind of movement of a balance: a charge for a ServiceTunnel, for its opening o
 The value is lines key=value. A key that the movement has no use for is absent.
 
 === formal
-class=movement-kind
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:4ba710c2150d0f2a8570d612cf82d838237140c0a6c7034ed3034d36573431e0
 means=a charge for a ServiceTunnel: its opening, or its traffic
 name=tunnel
-value=lines key=value in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f4daef988c2a937f8f3c4506cca9f22a9735b5208fdc4342028753ec537bd9da, sorted by key, each line ends with the byte 10, a number in base 10 with no zero at the start unless it is 0; open is 1 in the movement that opens the tunnel; bytes is the number of bytes of the traffic that the movement charges; execution_name is the lowercase hexadecimal of the value of the name of the execution, as the receipts of the tunnel carry it; session (optional) is the lowercase hexadecimal of the session of the checkpoints of the tunnel, when the caller asked for them
+value=lines key=value in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:7c49d47cd0e6c95f4ad7101fb98ef1ba156502a2e17aa5085feacc5f25df44cb, sorted by key, each line ends with the byte 10, a number in base 10 with no zero at the start unless it is 0; open is 1 in the movement that opens the tunnel; bytes is the number of bytes of the traffic that the movement charges; execution_name is the lowercase hexadecimal of the value of the name of the execution, as the receipts of the tunnel carry it; session (optional) is the lowercase hexadecimal of the session of the checkpoints of the tunnel, when the caller asked for them

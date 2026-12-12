@@ -83,7 +83,8 @@ class DeclarationTests(unittest.TestCase):
     def test_each_layer_names_its_class_and_name(self):
         for declared in _path(_uri()):
             pairs = parse_component_formal(declared.formal)
-            self.assertEqual(pairs.get("class"), "layer", declared.tags[0])
+            # The line class is the id of the class descriptor of the class layer.
+            self.assertEqual(pairs.get("class"), descriptor_file.class_id("layer"), declared.tags[0])
             self.assertEqual(pairs.get("name"), declared.tags[0])
 
     def test_only_the_gateway_layer_holds_schema_lines(self):

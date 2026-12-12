@@ -1587,7 +1587,8 @@ pub(crate) mod tests {
         assert!(shown.contains("on_tunnel"), "the value of the policy: {shown}");
         assert!(shown.contains("used by this node"), "{shown}");
         assert!(shown.contains("src/utils/policies.py"), "the code of the JSON: {shown}");
-        assert!(shown.contains("class=setting"), "the formal: {shown}");
+        // The line class is the id of the class descriptor (classes/setting).
+        assert!(shown.contains("class=0e5751c026e5"), "the formal: {shown}");
     }
 
     #[test]

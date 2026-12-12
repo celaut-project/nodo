@@ -131,7 +131,9 @@ class MessageTests(unittest.TestCase):
         policy = celaut_pb2.Policy()
         policy.CopyFrom(wake)
         policy.descriptor.formal += f"\nnote={named}".encode()
-        document = _message(_service(slot_policies=[policy]))
+        # The formal names its class descriptor too: the bibliography holds it.
+        setting = descriptor_file.load_message("classes/setting.descriptor")
+        document = _message(_service(slot_policies=[policy], bibliography=[setting]))
         bibliography = document["bibliography"]
         self.assertFalse(bibliography["self_contained"])
         self.assertEqual([m["id"] for m in bibliography["missing"]], [named])
@@ -141,8 +143,10 @@ class MessageTests(unittest.TestCase):
     def test_an_entry_that_nobody_names_has_no_name_and_an_entry_that_is_named_has_one(self):
         wake = policies.make("wake", b"never")
         loose = descriptor_file.load_message("architectures/linux-amd64.descriptor")
+        # The formal of wake names its class descriptor: the bibliography holds it.
+        setting = descriptor_file.load_message("classes/setting.descriptor")
         document = _message(_service(
-            slot_policies=[wake], bibliography=[loose, wake.descriptor], architecture=None))
+            slot_policies=[wake], bibliography=[loose, wake.descriptor, setting], architecture=None))
         entries = {e["id"]: e for e in document["bibliography"]["entries"]}
         self.assertEqual(entries[_id(wake)]["named_by"], ["api.slot[0].policies[0]"])
         loose_id = descriptor_file.formal_id(bytes(loose.formal))

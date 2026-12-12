@@ -9,7 +9,7 @@ The limit has no scope.
 An absent limit is not a promise of no limit. The node is bound.
 
 === formal
-class=limit
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:9784c28016057eaac63a244fdc70ba52e9daad555ee7ea5499629b20ad36fd79
 name=chat-stored
 per=one client
 rule=Above the limit, the node deletes the oldest messages of the client.

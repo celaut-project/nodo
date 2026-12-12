@@ -27,21 +27,21 @@ None.
 - `place`: the fields of `celaut.proto` that hold a descriptor of the class, with the
   entry that holds it (for example `Quantity.descriptor`), or `none` and what uses a
   descriptor of the class (for example only another formal, by its id).
-- `line.<key>`: one line for each line `<key>` that a formal of the class can give. The
-  value starts with `must:` if each formal of the class has the line, or with `can:` if
-  a formal can have no such line. Then it says what the value of the line `<key>` means.
-  Give the lines of the column "The formal must give" of section 4 of `../REASON.md`
-  and of the `REASON.md` of each folder of the class. Give also the lines that many
-  formals of the class have and whose value alone does not say what it is (for example
-  a line whose value is only an id).
+- `line.<key>`: one line for each line `<key>` of the class. The value starts with
+  `must:` if each formal of the class has the line, or with `can:` if a formal can have
+  no such line. Then it says what the value of the line `<key>` means. Give the lines of
+  the column "The formal must give" of section 4 of `../REASON.md` and of the
+  `REASON.md` of each folder of the class, and the lines that many formals of the class
+  have (for example a line whose value is only an id).
 
 A formal can have a line that its class descriptor does not give: the value of that
 line says the fact (the comment of `Descriptor`). A formal of the class `schema` has no
 line `name` (rule 3.3 of `../REASON.md`), so its class descriptor has no `line.name`.
 
-A class descriptor names no formal that has a line `class`. It can name another class
-descriptor (for example `opinion-type` names `concept` in `line.id`). The ids make a
-graph with no loop: a formal cannot name a formal that names it.
+A class descriptor names only documents and other class descriptors, never a formal
+that has a line `class` (for example `opinion-type` names the class descriptor `concept`
+in `line.id`). The ids make a graph with no loop: a formal cannot name a formal that
+names it, and each formal with a line `class` names its class descriptor.
 
 The classes `document` and `class` have no class descriptor: their descriptors have no
 line `class`, and the formal that names one of them says what it is.
