@@ -117,8 +117,8 @@ class B3SignedQuoteOverridesOffer(_Db, unittest.TestCase):
         from src.gateway.launcher.delegate_execution import delegate_execution as de
 
         self.connection.execute(
-            "INSERT INTO delegated_instances (id, token_delegation, peer_id) "
-            "VALUES ('alias', 'tok', 'peer')")
+            "INSERT INTO delegated_instances (id, token_delegation, peer_id, father_id) "
+            "VALUES ('alias', 'tok', 'peer', 'father')")
         self.connection.commit()
         offered = estimated_cost(
             init_maintenance_cost=celaut_pb2.Amount(n="10"),

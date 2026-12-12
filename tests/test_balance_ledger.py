@@ -1047,9 +1047,9 @@ class StartReferenceBooksTests(_Database):
         self.sc.finish_start_ref("client", "dead", b"", "instance-that-died")
         self.sc.fail_start_ref("client", "failed", "no room")
         connection = SQLConnection._connection
-        connection.execute("INSERT INTO local_instances (id, name) VALUES ('instance-that-lives', 'a')")
-        connection.execute("INSERT INTO local_instances (id, name, killed_at) "
-                           "VALUES ('instance-that-died', 'b', CURRENT_TIMESTAMP)")
+        connection.execute("INSERT INTO local_instances (id, name, father_id) VALUES ('instance-that-lives', 'a', 'father')")
+        connection.execute("INSERT INTO local_instances (id, name, father_id, killed_at) "
+                           "VALUES ('instance-that-died', 'b', 'father', CURRENT_TIMESTAMP)")
         connection.execute("UPDATE start_refs SET ts = 0")
         connection.commit()
 
