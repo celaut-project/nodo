@@ -175,18 +175,19 @@ def service_extended(
             _type=celaut.Service
         )
 
-get_only_the_ip_from_context = lambda context_peer: __get_only_the_ip_from_context_method(context_peer)
+def get_only_the_ip_from_context(context_peer: str) -> Optional[str]:
+    """The IP of the caller, or None if the peer is not 'ipv4:...' or 'ipv6:...'.
 
-
-def __get_only_the_ip_from_context_method(context_peer: str) -> str:
-    try:
-        ipv = context_peer.split(':')[0]
-        if ipv in ('ipv4', 'ipv6'):
-            ip = context_peer[5:-1 * (len(context_peer.split(':')[
-                                              -1]) + 1)]  # The format is 'ipv4:49.123.106.100:4442', we don't want 'ipv4:' nor the port.
-            return ip[1:-1] if ipv == 'ipv6' else ip
-    except Exception as e:
-        raise Exception('Error getting the ip from the context: ' + str(e))
+    The format is 'ipv4:49.123.106.100:4442' or 'ipv6:[::1]:4442'.
+    We do not want the 'ipv4:' prefix nor the port.
+    None is a contract: the onion server marks its callers with the 'onion:' prefix,
+    so they are not taken for a local instance.
+    """
+    ipv, _, rest = context_peer.partition(':')
+    if ipv not in ('ipv4', 'ipv6'):
+        return None
+    ip = rest.rsplit(':', 1)[0]
+    return ip[1:-1] if ipv == 'ipv6' else ip
 
 
 def _clean_ip_value(value: str) -> str:
