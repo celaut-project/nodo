@@ -30,11 +30,11 @@ Los RPCs se apoyan en estas piezas; un fallo aquí afecta a todos.
 - [ ] Envoltorio `Buffer` en streaming: `BeeClient.parse_one` / `respond`, índices por RPC
       (`rpc_input`), timeouts de lectura (`src/utils/bee_client.py`,
       `src/gateway/client_gate.py:83`)
-- [x] `require_caller` / `require_father` / `parse_with_client`: orden de las comprobaciones,
+- [ ] `require_caller` / `require_father` / `parse_with_client`: orden de las comprobaciones,
       qué pasa con `client_id` vacío o ajeno (`src/gateway/client_gate.py:169-243`)
-- [x] Límite de ritmo por cliente y cuarentena (`_ClientCallWindow`,
+- [ ] Límite de ritmo por cliente y cuarentena (`_ClientCallWindow`,
       `src/gateway/client_gate.py:100`)
-- [x] Identidad del nodo y firma: `Signed`, codificación canónica, anti-replay
+- [ ] Identidad del nodo y firma: `Signed`, codificación canónica, anti-replay
       (`src/identity/*`, `docs/CANONICAL_ENCODING.md`, `manager.py:449`)
 - [ ] TLS: certificado ligado a la clave del nodo (`src/identity/tls_identity.py`,
       `grpc_transport.py`)
