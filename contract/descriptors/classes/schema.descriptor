@@ -1,0 +1,15 @@
+tags: schema, class
+
+The class of a schema: a type of a message, with the text that defines it, so that a
+reader that did not get the bytes from their writer reads them with the meaning that the
+writer gave. A formal of this class has no line name: the ids of its documents tell two
+schemas apart.
+
+=== formal
+line.base=must: the id of the stone: the document that teaches a reader all that it needs to read the other bytes
+line.documents=must: the ids of the documents that define the type: the text of the source of the type and of each type that it reaches, at all levels, with the comments; sorted, separated by commas
+line.language=must: the ids of the documents of the language of these texts and of the encoding of the messages, sorted, separated by commas
+line.prose-language=can: the id of the document of the language of the comments of these texts
+line.type=must: the full name of the type, as the documents of the line documents define it
+name=schema
+place=Service.schema and Signed.Body.context: the full Descriptor

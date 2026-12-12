@@ -1,0 +1,54 @@
+# Classes
+
+A class descriptor: the descriptor of one class of `../REASON.md`, section 4. The line
+`class` of each formal of key=value lines is the id of a class descriptor. The class
+descriptor says where a descriptor of its class is valid in `celaut.proto`, and what each
+line of a formal of its class means. So the meaning of the keys travels in the
+bibliography with the formals that use them, and a reader does not need a `REASON.md`.
+
+Class: `class`.
+
+A class descriptor has no `class=` line, as a document: the class is of the folder.
+
+## Places
+
+None in `celaut.proto`. A class descriptor is only in the line `class` of another
+formal, by its id. The comment of `Descriptor` in `celaut.proto` defines the line
+`class` and the form of a class descriptor.
+
+## Value
+
+None.
+
+## The formal must give
+
+- `name`: the name of the class, as the tables of section 4 of `../REASON.md` give it.
+  The file name is `<name>.descriptor`.
+- `place`: the fields of `celaut.proto` that hold a descriptor of the class, with the
+  entry that holds it (for example `Quantity.descriptor`), or `none` and what uses a
+  descriptor of the class (for example only another formal, by its id).
+- `line.<key>`: one line for each line `<key>` that a formal of the class can give. The
+  value starts with `must:` if each formal of the class has the line, or with `can:` if
+  a formal can have no such line. Then it says what the value of the line `<key>` means.
+  Give the lines of the column "The formal must give" of section 4 of `../REASON.md`
+  and of the `REASON.md` of each folder of the class. Give also the lines that many
+  formals of the class have and whose value alone does not say what it is (for example
+  a line whose value is only an id).
+
+A formal can have a line that its class descriptor does not give: the value of that
+line says the fact (the comment of `Descriptor`). A formal of the class `schema` has no
+line `name` (rule 3.3 of `../REASON.md`), so its class descriptor has no `line.name`.
+
+A class descriptor names no formal that has a line `class`. It can name another class
+descriptor (for example `opinion-type` names `concept` in `line.id`). The ids make a
+graph with no loop: a formal cannot name a formal that names it.
+
+The classes `document` and `class` have no class descriptor: their descriptors have no
+line `class`, and the formal that names one of them says what it is.
+
+## The ids
+
+A change to a class descriptor changes its id, and so the id of each formal of the
+class. Run `python -m src.utils.descriptor_file --cascade` after the change (rule 1.4
+of `../REASON.md`). The code of nodo does not hold the id of a class: it reads the file
+`classes/<name>.descriptor` (`class_id` in `src/utils/descriptor_file.py`).

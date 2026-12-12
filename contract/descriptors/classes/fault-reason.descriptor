@@ -1,0 +1,14 @@
+tags: fault-reason, class
+
+The class of a reason of a fault report: what an accused node did wrong, which messages
+that it signed prove it, and how a reader checks them with the public key of the accused
+only.
+
+=== formal
+line.about=must: the fault that the reason names
+line.check=must: how a reader decides, only from the messages of FaultEvidence.evidence, that they show the fault, with no clock, no database and no trust in the publisher
+line.messages=must: which messages that the accused signed FaultEvidence.evidence holds, and the most of each
+line.name=must: a short name of the descriptor, that no other descriptor of the class has, so that two formals with the same other lines are not one formal; it has no other meaning
+line.place=must: how a reader finds in these messages the account (BalanceStatement.account_ref) and the movement (BalanceMovement.seq) where the fault shows
+name=fault-reason
+place=FaultEvidence.reason: the full Descriptor

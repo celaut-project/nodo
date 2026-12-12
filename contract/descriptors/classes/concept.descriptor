@@ -1,0 +1,13 @@
+tags: concept, class
+
+The class of a concept: a term that other formals use, and that has variants or that
+more than one descriptor uses. A concept is a part of other descriptors: no field of the
+contract holds it. Its variants are siblings, so a formal that changes from one variant
+to another changes one id.
+
+=== formal
+line.name=must: a short name of the descriptor, that no other descriptor of the class has, so that two formals with the same other lines are not one formal; it has no other meaning
+line.refs=can: the names that the other lines of the formal use for documents and descriptors, and the id of each one
+line.variant=can: the variant of the term, so that two variants have two formals
+name=concept
+place=none: no field of this contract holds a descriptor of the class; another formal names it by its id

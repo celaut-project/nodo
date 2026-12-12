@@ -1,0 +1,13 @@
+tags: domain, class
+
+The class of a kind of network: the domain of a network that a service uses, for example
+all the addresses, a host name with its ports, or the peers of one chain. The member is
+in the value, so one descriptor is for all the members of one kind.
+
+=== formal
+line.grant=can: when an ancestor grants this network to a descendant, from the values of the two entries
+line.members=must: the members of the network, and how a node finds them
+line.name=must: a short name of the descriptor, that no other descriptor of the class has, so that two formals with the same other lines are not one formal; it has no other meaning
+line.value=must: the form of Policy.value, and what an empty value means
+name=domain
+place=Policy.descriptor of Service.Network.domain

@@ -1,0 +1,16 @@
+tags: setting, class
+
+The class of a setting: a Policy that binds the reader of its list, for example how a
+third party reaches one port of the service. A node that does not know a setting, or
+does not understand its value, refuses.
+
+=== formal
+line.default=can: what an absent entry of the setting means: a value, or what the node does
+line.keys=can: the keys of a value of lines key=value, sorted, separated by commas; other lines give the form of the value of each key
+line.name=must: a short name of the descriptor, that no other descriptor of the class has, so that two formals with the same other lines are not one formal; it has no other meaning
+line.refuse=can: when a node or a receiver refuses because of the setting
+line.rule=can: what the node does for the setting, with the value of the entry
+line.value=can: the form of Policy.value, and what an empty value means
+line.values=can: each value that Policy.value can have, sorted, separated by commas; a value that is not in the list is not valid
+name=setting
+place=Policy.descriptor of the entries of Service.Container.Init.policies, Service.Container.Filesystem.policies, Service.Container.Filesystem.ItemBranch.policies, Service.Api.Slot.policies, Service.Network.policies, Device.policies, Configuration.policies, TunnelRequest.policies, BalanceStatementRequest.policies and RecursionGuard.policies: a requirement

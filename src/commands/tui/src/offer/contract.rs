@@ -86,7 +86,7 @@ pub const FIELD_FOLDERS: &[(&str, &[&str])] = &[
 /// The folders that have no place in the proto. A descriptor of such a folder is only in
 /// the formal of another descriptor, by its id (or a node uses it with no field). The
 /// rows are the rows of REASON.md that say "no place".
-pub const NO_PLACE: &[&str] = &["concepts", "documents", "contracts/reputation"];
+pub const NO_PLACE: &[&str] = &["classes", "concepts", "documents", "contracts/reputation"];
 
 /// The folders that the field `field` takes.
 pub fn folders_of(field: &str) -> &'static [&'static str] {

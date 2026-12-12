@@ -1,0 +1,14 @@
+tags: condition, class
+
+The class of a condition: a term of an offer or of a node that binds the caller, for
+example what the node does with an instance when its window of activity closes. A caller
+that does not know a condition does not accept the offer.
+
+=== formal
+line.default=can: what an absent entry of the condition means
+line.name=must: a short name of the descriptor, that no other descriptor of the class has, so that two formals with the same other lines are not one formal; it has no other meaning
+line.rule=can: what the node does under the condition, with the value of the entry
+line.value=can: the form of Policy.value, and what an empty value means
+line.values=can: each value that Policy.value can have, sorted, separated by commas; a value that is not in the list is not valid
+name=condition
+place=Policy.descriptor of the entries of EstimatedCost.conditions and Peer.conditions: a term that binds the caller

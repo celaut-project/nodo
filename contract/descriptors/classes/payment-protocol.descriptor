@@ -1,0 +1,15 @@
+tags: payment-protocol, class
+
+The class of a kind of payment contract on a ledger: what the attributes of the contract
+mean, and how to pay.
+
+=== formal
+line.name=must: a short name of the descriptor, that no other descriptor of the class has, so that two formals with the same other lines are not one formal; it has no other meaning
+line.payment.accepted=must: when the payee accepts a payment
+line.payment.deposit_token=must: where a payment holds Payment.deposit_token
+line.payment.kind=must: the kind of output that a payment makes on the ledger
+line.payment.output=must: the output that a payment makes, and its amount
+line.payment.rate.unit=must: the unit of ContractRate.mu_per_unit
+line.payment.xattr.required=must: the keys of Contract.xattrs that each contract of the kind has, sorted, separated by commas; for each key of Contract.xattrs, a line payment.xattr.<key> gives its meaning and the form of its value
+name=payment-protocol
+place=Contract.protocol of a payment contract (ContractRate.contract in Peer.payment_contracts and Service.Api.payment_contracts, and Payment.contract): the full Descriptor

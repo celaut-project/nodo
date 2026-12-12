@@ -1,0 +1,13 @@
+tags: reputation-protocol, class
+
+The class of a kind of reputation proof on a ledger: how the boxes of a proof are laid
+out, how a box marks its opinion type, and how a box tells if it holds the content or
+its digest. No message points to a proof on a ledger: the nodes that write and read
+proofs on one ledger agree on the protocol through the ledger.
+
+=== formal
+line.hash.type=can: the type of a hash, as Hash.type gives it (the digest of the empty input, in the digits 0 to 9 and the letters a to f, base 16): the hash that the other lines of the formal use
+line.ledger=must: the id of the ledger that holds the proofs
+line.name=must: a short name of the descriptor, that no other descriptor of the class has, so that two formals with the same other lines are not one formal; it has no other meaning
+name=reputation-protocol
+place=none: no field of this contract holds a descriptor of the class; the nodes that write and read reputation proofs on the ledger of the line ledger use it, and its formal gives the form of a proof and of its opinions (ReputationOpinion) on that ledger

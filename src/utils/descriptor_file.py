@@ -13,6 +13,9 @@ is not ``key=value`` lines, and it can hold any byte.
 
 Each folder holds the descriptors of one use: one place, or a group of places, of
 ``celaut.proto``. The ``REASON.md`` of a folder gives its class in a line ``Class: `x```.
+The folder ``classes/`` holds one class descriptor for each class: the line ``class`` of a
+formal is the id of the class descriptor of its class (``class_id``). A class descriptor
+has no line ``class``, as a document.
 
 Run this module to write the generated part of ``contract/descriptors/INDEX.md``:
 ``python -m src.utils.descriptor_file``. With ``--cascade``, it first replaces the old
@@ -92,11 +95,26 @@ def _sha256(data: bytes) -> str:
 ALGORITHMS = {f(b""): f for f in (_blake2b_256, _sha256)}
 ID = re.compile(rb"\b([0-9a-f]{64}):([0-9a-f]{64})\b")
 DOCUMENTS = "documents"
+CLASSES = "classes"
 
 
 def is_document(rel: str) -> bool:
     """True if the file at ``rel`` is a document: its formal is the bytes of the document."""
     return rel.split(os.sep)[0] == DOCUMENTS
+
+
+def is_class(rel: str) -> bool:
+    """True if the file at ``rel`` is a class descriptor: its formal has no line ``class``."""
+    return rel.split(os.sep)[0] == CLASSES
+
+
+def class_id(name: str, root: str = ROOT) -> str:
+    """The id of the class descriptor of the class ``name`` (``classes/<name>.descriptor``).
+
+    It is the value of the line ``class`` of each formal of that class. Raises
+    ``FileNotFoundError`` for a class with no class descriptor (``document``, ``class``).
+    """
+    return formal_id(read(os.path.join(root, CLASSES, name + SUFFIX)).formal)
 
 
 def references(formal: bytes) -> List[str]:
@@ -321,10 +339,21 @@ def folders(root: str = ROOT) -> List[str]:
 
 
 def folder_class(folder: str, root: str = ROOT) -> Optional[str]:
-    """The class that the rules file of ``folder`` gives, or None for a group folder."""
+    """The name of the class that the rules file of ``folder`` gives, or None for a group
+    folder."""
     with open(os.path.join(root, folder, FOLDER_RULES), encoding="utf-8") as f:
         m = CLASS_LINE.search(f.read())
     return m.group(1) if m else None
+
+
+def folder_class_id(folder: str, root: str = ROOT) -> Optional[str]:
+    """The value of the line ``class`` of each formal of ``folder``: the id of the class
+    descriptor of its class. None for a group folder, and for ``documents/`` and
+    ``classes/``, whose formals have no line ``class``."""
+    if folder.split(os.sep)[0] in (DOCUMENTS, CLASSES):
+        return None
+    name = folder_class(folder, root)
+    return None if name is None else class_id(name, root)
 
 
 def index_rows(root: str = ROOT) -> List[Tuple[str, str, str]]:

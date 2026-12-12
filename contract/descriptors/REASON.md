@@ -107,7 +107,8 @@ document, rule 3.13):
 **Rule 3.2. A list in a value** is items separated by `,` with no space. Sort the items
 by their bytes, unless the formal says that the order has a meaning.
 
-**Rule 3.3. Two keys are always necessary** (except in a document, rule 3.13).
+**Rule 3.3. Two keys are always necessary** (except in a document, rule 3.13, and in a
+class descriptor, `classes/REASON.md`, which has no `class=` line).
 
 - `class=`: the class of the descriptor (section 4). It is a property of the thing
   (REASON 2.4): the memory as a resource and the price of the memory are two things.
@@ -284,6 +285,7 @@ The folders, by use:
 | `proof_of_work/` | proof-of-work | `PoWRequired.descriptor` |
 | `concepts/` | concept | no place: only in the formal of another descriptor, by its id |
 | `documents/` | document | no place: only in the formal of another descriptor, by its id |
+| `classes/` | class | no place: only in the line `class` of another formal, by its id |
 
 To add a folder, add a row here and write its `REASON.md`. A folder is a use, not a
 kind of thing: the memory as a resource and the price of the memory are in two
@@ -317,6 +319,7 @@ What the formal of each class must give:
 | `proof-of-work` | `Descriptor` | `PoWRequired.descriptor` | the rule of the work, and the unit of the difficulty |
 | `concept` | (none) | no place: only in another formal | what the term is, in terms of the base (rule 3.11), and its variant |
 | `document` | (none) | no place: only in another formal | the exact bytes of the document (rule 3.13) |
+| `class` | (none) | no place: only in the line `class` of another formal | the places of a descriptor of the class (`place`), and what each line of a formal of the class means (`line.<key>`), as `classes/REASON.md` gives |
 
 To add a class, add a row here first. A class is a kind of place, not a kind of thing.
 The test reads the classes from the first column of this table.

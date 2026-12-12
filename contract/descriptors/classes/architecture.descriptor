@@ -1,0 +1,17 @@
+tags: architecture, class
+
+The class of an architecture: what the software of a service programs against. It is the
+instruction set, the interface of the kernel, and what the node gives to the processes,
+for example a virtual machine with a guest kernel. A node runs a service only if it runs
+its architecture, and it announces each architecture that it runs.
+
+=== formal
+line.abi=can: the id of the concept of the system calls of the kernel that the processes use
+line.isa=can: the id of the concept of the instruction set that the processes execute
+line.kernel=can: the kernel that the processes use, and if they share the kernel of the host
+line.kernel.setting=can: the id of the setting of Service.Container.Init.policies that selects the kernel image that the instance boots
+line.name=must: a short name of the descriptor, that no other descriptor of the class has, so that two formals with the same other lines are not one formal; it has no other meaning
+line.page=can: the size of a page of the memory that the software sees, in bytes, and if the software can depend on that size
+line.process=can: what a process of the instance is: the document that defines it, the number of bits of its addresses, and the order of the bytes of a number
+name=architecture
+place=Service.Container.architecture, Device.architecture and ArchitectureResources.architecture: the full Descriptor, with no value

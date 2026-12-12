@@ -1,0 +1,12 @@
+tags: fact, class
+
+The class of a fact: what a node attests about a device, about a start or about an
+address, for example the model of a device. A reader keeps a fact that it does not know,
+and does not use it.
+
+=== formal
+line.default=can: what an absent entry of the fact means
+line.name=must: a short name of the descriptor, that no other descriptor of the class has, so that two formals with the same other lines are not one formal; it has no other meaning
+line.value=must: the form of Policy.value, and what an empty value means
+name=fact
+place=Policy.descriptor of the entries of ArchitectureResources.facts, StartReceipt.facts and Uri.facts

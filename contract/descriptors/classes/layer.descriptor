@@ -1,0 +1,18 @@
+tags: layer, class
+
+The class of a layer of an address: a transport, or a protocol that a layer below it
+carries. What an address speaks is a tree of layers, and a requirement is a path in that
+tree.
+
+=== formal
+line.hash.type=can: the type of a hash, as Hash.type gives it (the digest of the empty input, in the digits 0 to 9 and the letters a to f, base 16): the hash that the other lines of the formal use
+line.kind=can: the kind of the transport: a stream of bytes, or datagrams
+line.message=can: the form of one message of the layer
+line.name=must: a short name of the descriptor, that no other descriptor of the class has, so that two formals with the same other lines are not one formal; it has no other meaning
+line.port=can: where the port of the layer comes from, for example from each address
+line.refs=can: the names that the other lines of the formal use for documents and descriptors, and the id of each one
+line.selected_by=can: what selects this layer in the layer below it, for example the port of the address
+line.spec=can: the document that defines the protocol of the layer, and the part of it that applies
+line.transport=can: the id of the layer below this layer
+name=layer
+place=Layer.protocol (in Uri.protocol, Layer.above, Service.Network.protocol, Service.Container.node_protocol and Service.Api.Slot.protocol), and each item of Rate.target: the full Descriptor

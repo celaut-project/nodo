@@ -79,8 +79,61 @@ class FormalRulesTests(unittest.TestCase):
                 pairs = dict(
                     line.split("=", 1) for line in _lines(df.read(os.path.join(ROOT, rel)).formal)
                 )
-                self.assertEqual(pairs.get("class"), df.folder_class(os.path.dirname(rel)))
+                if df.is_class(rel):
+                    self.assertNotIn("class", pairs, "a class descriptor has no line class")
+                else:
+                    self.assertEqual(pairs.get("class"), df.folder_class(os.path.dirname(rel)))
                 self.assertEqual(os.path.basename(rel), f"{pairs.get('name')}{df.SUFFIX}")
+
+    def test_a_class_descriptor_gives_its_places_and_its_lines(self):
+        # classes/REASON.md: the lines name and place, and line.<key> lines whose value
+        # starts with must: or can: (the comment of Descriptor in celaut.proto).
+        found = [rel for rel in df.files() if df.is_class(rel)]
+        self.assertTrue(found)
+        for rel in found:
+            with self.subTest(rel):
+                pairs = dict(
+                    line.split("=", 1) for line in _lines(df.read(os.path.join(ROOT, rel)).formal)
+                )
+                self.assertTrue(pairs.get("place"), "a class descriptor gives its places")
+                lines = {k: v for k, v in pairs.items() if k.startswith("line.")}
+                self.assertTrue(lines)
+                self.assertEqual(set(pairs) - set(lines), {"name", "place"})
+                for key, value in lines.items():
+                    self.assertRegex(key, r"^line\.[A-Za-z0-9_.+-]+$")
+                    self.assertRegex(value, r"^(must|can): \S", key)
+
+    def test_each_formal_has_the_lines_that_its_class_descriptor_says_it_must_have(self):
+        must = {}
+        for rel in df.files():
+            if df.is_class(rel):
+                pairs = dict(
+                    line.split("=", 1) for line in _lines(df.read(os.path.join(ROOT, rel)).formal)
+                )
+                must[pairs["name"]] = {
+                    k[len("line."):] for k, v in pairs.items()
+                    if k.startswith("line.") and v.startswith("must:")
+                }
+        for rel in df.files():
+            if df.is_document(rel) or df.is_class(rel):
+                continue
+            with self.subTest(rel):
+                keys = {line.split("=", 1)[0] for line in _lines(df.read(os.path.join(ROOT, rel)).formal)}
+                self.assertLessEqual(must[df.folder_class(os.path.dirname(rel))], keys)
+
+    def test_each_class_with_a_line_class_has_one_class_descriptor(self):
+        # The classes document and class have none: their formals have no line class.
+        used = {df.folder_class(folder) for folder in df.folders()} - {None, "document", "class"}
+        held = {
+            os.path.basename(rel)[:-len(df.SUFFIX)] for rel in df.files() if df.is_class(rel)
+        }
+        self.assertEqual(held, used)
+        for name in used:
+            with self.subTest(name):
+                self.assertEqual(
+                    df.class_id(name),
+                    df.formal_id(df.read(os.path.join(ROOT, df.CLASSES, name + df.SUFFIX)).formal),
+                )
 
     def test_each_folder_gives_a_known_class_or_is_a_group(self):
         classes = set(re.findall(r"^\| `([a-z-]+)` \|", open(

@@ -1,0 +1,20 @@
+tags: benchmark, class
+
+The class of a benchmark: a score that a node measures on an architecture or a device,
+for example the integer operations per second of one core. A node compares a score with
+the minimum of a service, and never adds two scores.
+
+=== formal
+line.absent=can: what an absent score means in an announcement and in a requirement
+line.clock=can: the clock that the node reads to measure the time of a run
+line.hash.type=can: the type of a hash, as Hash.type gives it (the digest of the empty input, in the digits 0 to 9 and the letters a to f, base 16): the hash that the other lines of the formal use
+line.method=must: how the node measures the score, so that two nodes measure the same thing
+line.name=must: a short name of the descriptor, that no other descriptor of the class has, so that two formals with the same other lines are not one formal; it has no other meaning
+line.process=can: what does the work of a run, for example one process on one core
+line.score=can: how the node calculates the score (Quantity.value) from the counts of the runs
+line.stat=must: the statistic of the measures: one run, a mean, or a percentile with its window
+line.tools=can: the programs that do the runs in the guest, with the document of each program
+line.unit=must: the unit of Quantity.value
+line.working_set=can: the number of bytes of memory that one run reads and writes
+name=benchmark
+place=Quantity.descriptor of the entries of Service.Container.Resources.benchmarks and ArchitectureResources.benchmarks: the Quantity is a benchmark, as the comment of Quantity gives

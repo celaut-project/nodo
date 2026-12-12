@@ -1,0 +1,15 @@
+tags: proof-of-work, class
+
+The class of a proof of work: the rule of the work that a node asks for before it gives
+a new client, or the work of a signed message.
+
+=== formal
+line.difficulty=can: the form of the difficulty (PoWRequired.difficulty)
+line.hash.type=must: the type of the hash of the work, as Hash.type gives it (the digest of the empty input, in the digits 0 to 9 and the letters a to f, base 16)
+line.input=must: the bytes that the hash takes
+line.name=must: a short name of the descriptor, that no other descriptor of the class has, so that two formals with the same other lines are not one formal; it has no other meaning
+line.rule=can: the rule that tells if a digest is a solution for a difficulty
+line.unit=must: the unit of the difficulty
+line.work=can: the work of one digest, as a number in the unit of the line unit
+name=proof-of-work
+place=PoWRequired.descriptor: the full Descriptor; another formal can also name it by its id, for the work of a message (for example ReputationProof.pow_nonce)
