@@ -1,0 +1,496 @@
+//! Tests with a small stone and a small set of descriptors, in a folder of the system.
+
+use probe_check::blake2b;
+use probe_check::check::{Alert, Checker, Report, Vocabulary, VocabularySource};
+use probe_check::stone;
+use probe_check::store::Store;
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+// ---- A small stone: the raw bytes, then facts.
+
+fn varint(mut n: u64) -> Vec<u8> {
+    let mut out = Vec::new();
+    loop {
+        let b = (n & 0x7f) as u8;
+        n >>= 7;
+        if n == 0 {
+            out.push(b);
+            return out;
+        }
+        out.push(b | 0x80);
+    }
+}
+
+fn field(number: u64, wire: u64, payload: &[u8]) -> Vec<u8> {
+    let mut out = varint(number << 3 | wire);
+    if wire == 2 {
+        out.extend(varint(payload.len() as u64));
+    }
+    out.extend(payload);
+    out
+}
+
+fn num(n: u64) -> Vec<u8> {
+    field(3, 0, &varint(n))
+}
+fn bytes(b: &[u8]) -> Vec<u8> {
+    field(4, 2, b)
+}
+fn sym(op: u64, args: &[Vec<u8>]) -> Vec<u8> {
+    let mut out = field(1, 0, &varint(op));
+    for a in args {
+        out.extend(field(2, 2, a));
+    }
+    out
+}
+
+const MEANS: u64 = 47;
+const ID: u64 = 52;
+const STONE: u64 = 56;
+
+fn stone_bytes(words: &[&str]) -> Vec<u8> {
+    let mut out: Vec<u8> = (1..=8).map(|k| ((1u32 << k) - 1) as u8).collect();
+    out.extend(0..=255u8);
+    for n in 0..=300u64 {
+        out.extend(varint(n));
+    }
+    let mut facts = vec![sym(1, &[num(2), num(2)])]; // eq(2, 2)
+    for (i, w) in words.iter().enumerate() {
+        facts.push(sym(MEANS, &[bytes(w.as_bytes()), num(i as u64)]));
+    }
+    facts.push(sym(MEANS, &[bytes(b"base"), sym(ID, &[sym(STONE, &[])])]));
+    for f in facts {
+        out.extend(field(1, 2, &f));
+    }
+    out
+}
+
+// ---- A folder of descriptors.
+
+struct Dir(PathBuf);
+
+impl Dir {
+    fn new(name: &str) -> Dir {
+        let p = std::env::temp_dir().join(format!("probe-check-{}-{}", name, std::process::id()));
+        let _ = std::fs::remove_dir_all(&p);
+        std::fs::create_dir_all(p.join("documents")).unwrap();
+        Dir(p)
+    }
+    /// Write a descriptor file; the id is the one of its formal.
+    fn put(&self, rel: &str, formal: &[u8]) -> String {
+        let mut data = b"tags: test\n\nprose\n\n=== formal\n".to_vec();
+        data.extend(formal);
+        data.push(b'\n');
+        let path = self.0.join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, data).unwrap();
+        blake2b::id(formal)
+    }
+    fn path(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for Dir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+const WORDS: &[&str] = &[
+    "sum", "first", "list", "byte", "equal", "number", "name", "refs", "rule",
+];
+
+fn check(dir: &Dir, root: &str, stone_id: &str) -> Report {
+    let store = Store::load(dir.path()).unwrap();
+    let vocabulary = Vocabulary {
+        words: stone::vocabulary(&store.get(stone_id).unwrap().formal).unwrap(),
+        source: VocabularySource::Stone,
+    };
+    let stones: HashSet<String> = [stone_id.to_string()].into();
+    let schema = HashSet::new();
+    Checker::new(&store, &vocabulary, &stones, &schema).run(root)
+}
+
+fn kinds(r: &Report) -> Vec<&'static str> {
+    r.alerts.iter().map(|a| a.kind).collect()
+}
+
+fn find<'a>(r: &'a Report, kind: &str) -> &'a Alert {
+    r.alerts
+        .iter()
+        .find(|a| a.kind == kind)
+        .unwrap_or_else(|| panic!("no alert {}: {:?}", kind, r.alerts))
+}
+
+fn setup(name: &str) -> (Dir, String) {
+    let d = Dir::new(name);
+    let stone_id = d.put("documents/stone.descriptor", &stone_bytes(WORDS));
+    (d, stone_id)
+}
+
+// ---- Tests.
+
+#[test]
+fn blake2b_vectors() {
+    assert_eq!(
+        blake2b::digest_hex(b""),
+        "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8"
+    );
+    assert_eq!(
+        blake2b::digest_hex(b"abc"),
+        "bddd813c634239723171ef3fee98579b94964e3bb1cb3e427262c8c068d52319"
+    );
+    // More than one block of 128 bytes, and a size that is a multiple of 128.
+    assert_eq!(blake2b::digest_hex(&[0u8; 128]).len(), 64);
+    assert_ne!(
+        blake2b::digest_hex(&[0u8; 128]),
+        blake2b::digest_hex(&[0u8; 129])
+    );
+}
+
+#[test]
+fn the_stone_gives_its_words() {
+    let v = stone::vocabulary(&stone_bytes(WORDS)).unwrap();
+    for w in WORDS {
+        assert!(v.contains(*w), "{}", w);
+    }
+    assert!(v.contains("base"));
+    assert_eq!(v.len(), WORDS.len() + 1);
+}
+
+#[test]
+fn a_descriptor_that_passes() {
+    let (d, s) = setup("pass");
+    // Words of the stone, numbers (decimal, base 16, with a point), an id, and a `name` line.
+    let root = d.put(
+        "a/ok.descriptor",
+        format!(
+            "first=sum list byte 42 0x1F 1.5\nname=anything at all, Foo_Bar\nrule={}",
+            s
+        )
+        .as_bytes(),
+    );
+    let r = check(&d, &root, &s);
+    assert!(r.alerts.is_empty(), "{:?}", r.alerts);
+    assert_eq!((r.visited, r.stones), (1, 1));
+}
+
+#[test]
+fn a_word_and_a_name_that_nothing_defines() {
+    let (d, s) = setup("term");
+    let root = d.put(
+        "a/bad.descriptor",
+        format!("base={}\nrule=sum banana Foo_Bar\nsum=first", s).as_bytes(),
+    );
+    let r = check(&d, &root, &s);
+    let w = find(&r, "unknown-word");
+    assert_eq!((w.term.as_str(), w.line), ("banana", 2));
+    let n = find(&r, "unknown-name");
+    assert_eq!((n.term.as_str(), n.line), ("Foo_Bar", 2));
+    assert_eq!(r.alerts.len(), 2);
+}
+
+#[test]
+fn an_inflected_word_has_its_base_form() {
+    let (d, s) = setup("base");
+    let root = d.put(
+        "a/x.descriptor",
+        format!("first=sums lists bytes numbers {}", s).as_bytes(),
+    );
+    assert!(check(&d, &root, &s).alerts.is_empty());
+}
+
+#[test]
+fn a_name_that_a_document_defines() {
+    let (d, s) = setup("doc");
+    let doc = d.put(
+        "documents/spec.descriptor",
+        format!("struct CMainParams {{ int pchMessageStart; }} // {}", s).as_bytes(),
+    );
+    let root = d.put(
+        "a/x.descriptor",
+        format!(
+            "first=CMainParams.pchMessageStart {} {}\nsum=OtherName {}",
+            doc, s, doc
+        )
+        .as_bytes(),
+    );
+    let r = check(&d, &root, &s);
+    assert_eq!(kinds(&r), vec!["unknown-name"], "{:?}", r.alerts);
+    assert_eq!(r.alerts[0].term, "OtherName");
+    assert_eq!(r.documents, 1);
+}
+
+#[test]
+fn a_document_must_name_a_stone() {
+    let (d, s) = setup("docstone");
+    let doc = d.put("documents/bare.descriptor", b"a document with no id");
+    let root = d.put("a/x.descriptor", format!("first={} {}", doc, s).as_bytes());
+    let r = check(&d, &root, &s);
+    assert_eq!(kinds(&r), vec!["document-without-stone"], "{:?}", r.alerts);
+    assert_eq!(r.alerts[0].descriptor, doc);
+}
+
+#[test]
+fn a_name_that_the_refs_line_defines() {
+    let (d, s) = setup("refs");
+    let doc = d.put(
+        "documents/spec.descriptor",
+        format!("text {}", s).as_bytes(),
+    );
+    let root = d.put(
+        "a/x.descriptor",
+        format!("first=IEEE754 {} {}\nrefs=IEEE754 is {}", doc, s, doc).as_bytes(),
+    );
+    let r = check(&d, &root, &s);
+    assert!(r.alerts.is_empty(), "{:?}", r.alerts);
+}
+
+#[test]
+fn a_refs_line_that_is_only_an_id() {
+    let (d, s) = setup("bareref");
+    let root = d.put(
+        "a/x.descriptor",
+        format!("first=sum\nrefs={}", s).as_bytes(),
+    );
+    let r = check(&d, &root, &s);
+    assert!(r.alerts.is_empty(), "{:?}", r.alerts);
+    assert_eq!(r.stones, 1);
+}
+
+#[test]
+fn a_reference_to_a_missing_descriptor() {
+    let (d, s) = setup("missing");
+    let ghost = blake2b::id(b"no file has this formal");
+    let root = d.put(
+        "a/x.descriptor",
+        format!("first={} {}", ghost, s).as_bytes(),
+    );
+    let r = check(&d, &root, &s);
+    assert_eq!(kinds(&r), vec!["missing-descriptor"]);
+    assert_eq!(r.alerts[0].term, ghost);
+    assert_eq!(r.alerts[0].line, 1);
+}
+
+#[test]
+fn a_cycle() {
+    // The id of a formal is the hash of its bytes, so a real cycle cannot exist. The test
+    // gives two descriptors ids that their bytes do not give.
+    let (d, s) = setup("cycle");
+    let mut store = Store::load(d.path()).unwrap();
+    let (a, b) = (blake2b::id(b"id of a"), blake2b::id(b"id of b"));
+    store.add(
+        a.clone(),
+        "a.descriptor".into(),
+        format!("first={} {}", b, s).into_bytes(),
+        false,
+    );
+    store.add(
+        b.clone(),
+        "b.descriptor".into(),
+        format!("first={}", a).into_bytes(),
+        false,
+    );
+    let vocabulary = Vocabulary {
+        words: stone::vocabulary(&store.get(&s).unwrap().formal).unwrap(),
+        source: VocabularySource::Stone,
+    };
+    let stones: HashSet<String> = [s.clone()].into();
+    let schema = HashSet::new();
+    let r = Checker::new(&store, &vocabulary, &stones, &schema).run(&a);
+    assert_eq!(kinds(&r), vec!["cycle"], "{:?}", r.alerts);
+    assert_eq!(r.alerts[0].descriptor, b);
+    assert!(
+        r.alerts[0]
+            .message
+            .contains("a.descriptor -> b.descriptor -> a.descriptor"),
+        "{}",
+        r.alerts[0].message
+    );
+    assert_eq!(r.visited, 2);
+}
+
+#[test]
+fn a_branch_that_does_not_end_in_the_stone() {
+    let (d, s) = setup("leaf");
+    let leaf = d.put("a/leaf.descriptor", b"first=sum list");
+    let root = d.put(
+        "a/root.descriptor",
+        format!("first={}\nsum={}", leaf, s).as_bytes(),
+    );
+    let r = check(&d, &root, &s);
+    assert_eq!(kinds(&r), vec!["leaf-not-stone"]);
+    assert_eq!(r.alerts[0].descriptor, leaf);
+    assert_eq!(r.visited, 2);
+}
+
+#[test]
+fn each_descriptor_is_visited_once() {
+    let (d, s) = setup("once");
+    let shared = d.put("a/shared.descriptor", format!("first={}", s).as_bytes());
+    let left = d.put(
+        "a/left.descriptor",
+        format!("first={} {}", shared, s).as_bytes(),
+    );
+    let right = d.put(
+        "a/right.descriptor",
+        format!("sum={} {}", shared, s).as_bytes(),
+    );
+    let root = d.put(
+        "a/root.descriptor",
+        format!("first={}\nsum={}", left, right).as_bytes(),
+    );
+    let r = check(&d, &root, &s);
+    assert!(r.alerts.is_empty(), "{:?}", r.alerts);
+    assert_eq!(r.visited, 4);
+}
+
+// ---- The binary.
+
+fn run(args: &[&str]) -> (i32, String, String) {
+    let o = Command::new(env!("CARGO_BIN_EXE_probe-check"))
+        .args(args)
+        .output()
+        .unwrap();
+    (
+        o.status.code().unwrap(),
+        String::from_utf8_lossy(&o.stdout).into(),
+        String::from_utf8_lossy(&o.stderr).into(),
+    )
+}
+
+fn file(d: &Dir, rel: &str) -> String {
+    d.path().join(rel).to_str().unwrap().to_string()
+}
+
+#[test]
+fn a_file_gives_exit_codes_and_json() {
+    let (d, s) = setup("cli");
+    std::fs::write(d.path().join("INDEX.md"), "index").unwrap();
+    d.put("a/good.descriptor", format!("first={}", s).as_bytes());
+    d.put("a/bad.descriptor", format!("first=banana {}", s).as_bytes());
+    let (good, bad) = (file(&d, "a/good.descriptor"), file(&d, "a/bad.descriptor"));
+
+    // The stone is documents/stone.descriptor of the folder with INDEX.md.
+    let (code, out, _) = run(&[&good]);
+    assert_eq!(code, 0, "{}", out);
+    let (code, out, _) = run(&[&bad]);
+    assert_eq!(code, 1);
+    assert!(
+        out.contains("unknown-word") && out.contains("banana"),
+        "{}",
+        out
+    );
+    let (code, out, _) = run(&[&bad, "--json"]);
+    assert_eq!(code, 1);
+    assert!(
+        out.contains("\"kind\":\"unknown-word\"")
+            && out.contains("\"term\":\"banana\"")
+            && out.contains("\"ok\":false"),
+        "{}",
+        out
+    );
+}
+
+#[test]
+fn a_folder_checks_each_descriptor_and_skips_the_other_files() {
+    let (d, s) = setup("folder");
+    d.put("a/good.descriptor", format!("first={}", s).as_bytes());
+    d.put(
+        "a/b/bad.descriptor",
+        format!("first=banana {}", s).as_bytes(),
+    );
+    d.put("c/other.descriptor", format!("first=pear {}", s).as_bytes());
+    // Files that are not *.descriptor: they are not read, also when they look like one.
+    std::fs::write(d.path().join("a/notes.md"), "first=kiwi").unwrap();
+    std::fs::write(
+        d.path().join("a/x.txt"),
+        "tags: x\n\n=== formal\nfirst=kiwi\n",
+    )
+    .unwrap();
+    let dir = d.path().to_str().unwrap();
+
+    // The folder `a`: two descriptors, and `banana` is the only alert.
+    let (code, out, _) = run(&[&file(&d, "a"), "--dir", dir]);
+    assert_eq!(code, 1, "{}", out);
+    assert!(
+        out.contains("banana") && !out.contains("pear") && !out.contains("kiwi"),
+        "{}",
+        out
+    );
+    assert!(out.contains("(2 descriptors)"), "{}", out);
+    // The whole folder: the file of the stone is a stone and is not checked.
+    let (code, out, _) = run(&[dir]);
+    assert_eq!(code, 1, "{}", out);
+    assert!(
+        out.contains("banana") && out.contains("pear") && !out.contains("kiwi"),
+        "{}",
+        out
+    );
+    assert!(
+        out.contains("(3 descriptors)") || out.contains("(4 descriptors)"),
+        "{}",
+        out
+    );
+    // A folder with no descriptor, a file that is not *.descriptor, a path that is not there.
+    std::fs::create_dir_all(d.path().join("empty")).unwrap();
+    assert_eq!(run(&[&file(&d, "empty"), "--dir", dir]).0, 2);
+    assert_eq!(run(&[&file(&d, "a/notes.md"), "--dir", dir]).0, 2);
+    assert_eq!(run(&[&file(&d, "nothing"), "--dir", dir]).0, 2);
+}
+
+#[test]
+fn the_folder_of_the_descriptors_is_the_nearest_one_with_index_md() {
+    let (d, s) = setup("index");
+    std::fs::write(d.path().join("INDEX.md"), "index").unwrap();
+    d.put("a/b/x.descriptor", format!("first=sum {}", s).as_bytes());
+    // The ids are looked for in the whole folder, not only in the folder `a/b`.
+    let (code, out, _) = run(&[&file(&d, "a/b")]);
+    assert_eq!(code, 0, "{}", out);
+}
+
+#[test]
+fn the_arguments_are_checked() {
+    let (d, s) = setup("args");
+    d.put("a/x.descriptor", format!("first={}", s).as_bytes());
+    let x = file(&d, "a/x.descriptor");
+    let other = blake2b::id(b"nothing");
+    assert_eq!(run(&[]).0, 2);
+    assert_eq!(run(&[&x, &x]).0, 2);
+    assert_eq!(run(&[&x, "--stone", &other]).0, 2);
+    assert_eq!(run(&[&x, "--bogus"]).0, 2);
+    assert_eq!(run(&["--help"]).0, 0);
+}
+
+#[test]
+fn the_words_file_replaces_the_stone() {
+    let (d, s) = setup("words");
+    d.put("a/x.descriptor", format!("first=banana {}", s).as_bytes());
+    let x = file(&d, "a/x.descriptor");
+    let words = d.path().join("words.txt");
+    std::fs::write(&words, "banana\nFirst\n\n").unwrap();
+    let words = words.to_str().unwrap();
+    let (code, out, _) = run(&[&x, "--stone", &s, "--words", words]);
+    assert_eq!(code, 0, "{}", out);
+    assert!(out.contains("not a full test of the probe"), "{}", out);
+    // The stone can be missing from the folder when the words come from a file.
+    let other = blake2b::id(b"a stone that is not here");
+    d.put(
+        "a/y.descriptor",
+        format!("first=banana {}", other).as_bytes(),
+    );
+    assert_eq!(
+        run(&[
+            &file(&d, "a/y.descriptor"),
+            "--stone",
+            &other,
+            "--words",
+            words
+        ])
+        .0,
+        0
+    );
+}

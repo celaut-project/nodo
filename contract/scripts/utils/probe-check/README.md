@@ -1,0 +1,98 @@
+# probe-check
+
+`probe-check` checks the test of the probe (`contract/REASON.md` rule 2.10, and rule 3.11 of
+`contract/descriptors/REASON.md`) on a descriptor: can the alien read each term of the
+formal, from the bytes of the service only?
+
+The crate is independent of nodo. It has no dependency (no other crate):
+it has its own BLAKE2b and its own decoder of the stone. It does not use
+`contract/scripts/stone.py`. Build and run it alone:
+
+```sh
+cd contract/scripts/utils/probe-check
+cargo build --release      # target/release/probe-check
+cargo test
+```
+
+## Use
+
+```sh
+probe-check <path> [--dir <folder>] [--stone <id>] [--schema <file>] [--words <file>] [--json]
+```
+
+`<path>` is a folder or one file:
+
+```sh
+probe-check contract/descriptors                                  # all the descriptors
+probe-check contract/descriptors/classes                          # a folder, with all its sub-folders
+probe-check contract/descriptors/concepts/utf-8.descriptor        # one descriptor
+```
+
+For a folder, the check starts from each file `*.descriptor` in it, and goes down the graph of
+each one. A descriptor that many of them reach is checked one time. The other files of the
+folder (`*.md`, `*.txt`, and so on) are not read. A file that is not `*.descriptor` and that
+the user names is an error.
+
+| Option | Meaning |
+| --- | --- |
+| `<path>` | A folder, or one file `*.descriptor`. |
+| `--dir <folder>` | The folder of all the descriptors, where the ids are looked for (all files `*.descriptor`, with all sub-folders). The id of a file is the BLAKE2b-256 of its formal, so the bytes always match the id. Default: the nearest folder at or above `<path>` that has a file `INDEX.md` (for `contract/descriptors/classes`, it is `contract/descriptors`); if none has it, `<path>` (a folder) or the folder of the file. |
+| `--stone <id>` | A stone. It can repeat. The check stops a branch at a stone, and does not read it as a formal. Default: `documents/stone.descriptor` of `--dir`. |
+| `--words <file>` | The words, one for each line. The crate does not decode the stone. The output says that the vocabulary comes from a file: this is not a full test of the probe. |
+| `--schema <file>` | A file whose names the schema defines (for example `contract/celaut.proto`: `Quantity`, `descriptor`). It can repeat. This is a shortcut: the file is not in the graph of the descriptors, so a name that it defines is accepted in each formal, also when the formal does not name the descriptor of the schema. |
+| `--json` | The output as JSON. |
+
+Exit code: `0` no alert, `1` at least one alert, `2` an error (the path or a stone is not
+there, the stone cannot be decoded, a wrong argument).
+
+## What it checks
+
+1. **The vocabulary.** By default, it decodes the bytes of each stone and takes the words
+   from the facts `means(word, x)`. The decoder finds the start of the facts in the bytes:
+   it takes the first offset from which all the bytes to the end are facts (field 1 of
+   protobuf, each one a `Term`). The number of the symbol `means` comes from the fact
+   `means(base, id(stone()))`.
+2. **The terms of the formal.** Each line `key=value` is cut into terms (`src/formal.rs`):
+   - an id `<type>:<digest>`: it is a reference to a descriptor;
+   - a number: digits, `0x...`, or 16 digits of base 16 or more (a digest). The unit of a
+     number is **not** checked;
+   - a word (letters only, in lowercase or with a capital first letter): it must be in the
+     vocabulary, in its base form (`bits` is `bit`, `ordered` is `order`);
+   - a name (`CMainParams`, `PCI_VENDOR_ID`, `x86`, `Quantity.descriptor`): each part must
+     be a name that the `refs` line of the formal defines, a name of a `--schema` file, a
+     token of a document or a descriptor that the formal names by its id, or a word of the
+     vocabulary.
+
+   The key is cut too. The value of the line `name` is not checked: it is a label (rule 3.3).
+3. **The graph.** The check goes from each descriptor of `<path>` to each descriptor that a formal
+   names, one visit for each descriptor. A document (a file of the folder `documents/`) ends
+   its branch: its bytes are not read as a formal (rule 3.13), but they must hold the id of a
+   stone (`document-without-stone`). A stone ends a branch.
+
+## Alerts
+
+An alert has the descriptor (id and file), the term, and the first line of the formal with
+it. A term that is many times in a formal makes one alert, with its number of times.
+
+| Alert | Meaning |
+| --- | --- |
+| `unknown-word` | The word is not in the stone. This is the expected result for a word that the stone cannot teach (`contract/TODO.md`): it shows the work that is left. |
+| `unknown-name` | No document of the formal, no `refs` line and no schema file defines the name. |
+| `bad-line` | A line of the formal is not `key=value`. |
+| `missing-descriptor` | The formal names an id that no file of the folder has. |
+| `unknown-hash-type` | The type of the id is not the hash of nodo (BLAKE2b-256). |
+| `cycle` | A descriptor is on its own path. The message gives the path. |
+| `document-without-stone` | A document reached by the graph has no id of a stone in its bytes. |
+| `leaf-not-stone` | A branch ends in a descriptor that is not a document and not a stone: its formal names nothing. |
+
+## Limits of the first version
+
+- The base form of a word is found by removing the endings of a regular grammar
+  (`s`, `es`, `ies`, `ed`, `ing`, `er`, `est`, `ly`). Irregular forms are not found.
+- A name is found in a document by its text. A document whose bytes are not text (a PDF
+  with compressed streams, a binary) gives no name. The check then makes an alert for the
+  names that only that document defines.
+- A class descriptor (folder `classes/`) holds the line `refs` with the stone (rule 3.13), so
+  it ends its branch at the stone.
+- The `unknown-word` alerts of the real descriptors are many: the stone teaches only some
+  words (`contract/TODO.md`, task 3).

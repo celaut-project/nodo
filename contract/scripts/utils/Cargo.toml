@@ -1,0 +1,6 @@
+# The tools of the contract. Each crate builds and runs alone (`cd probe-check && cargo build`).
+# They are in one workspace only to share the folder `target/`. None of them depends on nodo
+# or on the other one.
+[workspace]
+resolver = "2"
+members = ["probe-check", "descriptor-browser"]

@@ -1,0 +1,10 @@
+[package]
+name = "probe-check"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Checks the test of the probe (REASON 2.10, rule 3.11) on a descriptor and on the graph under it"
+
+# No dependency: the crate does not use nodo code or other crates, so it builds alone.
+[dependencies]
+

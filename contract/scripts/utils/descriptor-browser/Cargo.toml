@@ -1,0 +1,29 @@
+[package]
+name = "descriptor-browser"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Reads and browses the descriptor files of the celaut contract and the comments of celaut.proto, with no node"
+
+[lib]
+name = "descriptor_browser"
+
+[[bin]]
+name = "descriptor-browser"
+path = "src/main.rs"
+
+[dependencies]
+# Same versions as the TUI crate (src/commands/tui/Cargo.toml).
+ratatui = "0.26.0"
+crossterm = "0.27.0"
+unicode-width = "0.1"
+blake2 = "0.10"
+sha2 = "0.10"
+prost = "0.11"
+prost-types = "0.11"
+
+[build-dependencies]
+prost-build = "0.11"
+# Vendored protoc: the build needs no protobuf install.
+protoc-bin-vendored = "3"
+
