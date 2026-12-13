@@ -430,7 +430,7 @@ profile holds ~99,999,9xx of its 99,999,999 tokens in one self-pointing box and 
 
 So dividing by `emissionAmount` makes every real opinion in the system 0.000001 % — the
 same unreadable figure for all of them. This is where nodo parts from
-`ReputationProof.compute` in `reputation-systems/reputation-system`, which uses the
+`ReputationProof.compute` in `reputation-systems/sigma-reputation-system`, which uses the
 minted supply: same numerator, a denominator that excludes the reserve. It is summed
 from the proof's own boxes rather than as `emissionAmount - reserved`, so tokens parked
 outside the contract cannot dilute the opinions either; on the live proofs the two agree

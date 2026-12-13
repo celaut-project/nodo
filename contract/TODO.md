@@ -212,7 +212,7 @@ Each item must be done before the code of nodo follows the contract.
   `bash/guest-kernel/SHA256SUMS.pinned`), so that the formal and the service measure with
   the same program. This is a separate pull request.
 - **The contract `reputation_proof.es`** in
-  `github.com/reputation-systems/reputation-system`. It replaces the old contract: the
+  `github.com/reputation-systems/sigma-reputation-system`. It replaces the old contract: the
   protocol `contracts/reputation/ergo-reputation-proof` describes only the
   contract of the script. The script has no check of the opinion type and no data input. R4 is the
   digest of the formal of the opinion type. R6 is a pair (locked, id). R9 is the
@@ -233,5 +233,5 @@ Each item must be done before the code of nodo follows the contract.
   of an opinion with `hexOrUtf8ToBytes`: the bytes of base 16 digits if the text looks
   like them, else UTF-8. So two objects can have the same R5. The protocol
   `contracts/reputation/ergo-reputation-proof` says that R5 holds the bytes of the
-  object with no change. Issue: reputation-systems/reputation-system#19
-  (https://github.com/reputation-systems/reputation-system/issues/19).
+  object with no change. Issue: reputation-systems/sigma-reputation-system#19
+  (https://github.com/reputation-systems/sigma-reputation-system/issues/19).

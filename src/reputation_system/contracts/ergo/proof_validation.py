@@ -46,7 +46,7 @@ def _boxes_off_canonical_contract(boxes: List[dict]) -> List[str]:
 
     A proof the wallet "owns" (its R7 matches) but whose box lives on a different contract
     instance — e.g. a locally-recompiled ErgoTree v0 — is invisible to
-    reputation-systems/reputation-system. Boxes without an ``ergoTree`` field are left to
+    reputation-systems/sigma-reputation-system. Boxes without an ``ergoTree`` field are left to
     the ownership check (not flagged here).
     """
     canonical = REPUTATION_PROOF_ERGO_TREE.lower()

@@ -18,7 +18,7 @@ unanswerable. Against the assigned supply, one token out of the ninety-five a pr
 deployed is 1.05%, which is what it means.
 
 This is where :class:`Opinion.weight` parts from ``ReputationProof.compute`` in
-reputation-systems/reputation-system, which divides by the token's ``emissionAmount``.
+reputation-systems/sigma-reputation-system, which divides by the token's ``emissionAmount``.
 Same numerator, a denominator that excludes the reserve.
 
 This module holds the shape and the arithmetic; a ledger module produces the opinions
@@ -71,7 +71,7 @@ class Opinion:
     published_at: Optional[int]
     box_id: str
     #: Total nanoERG irrecoverably sunk into the publishing proof, across all of its
-    #: unspent boxes -- ``total_burned`` in reputation-systems/reputation-system. The
+    #: unspent boxes -- ``total_burned`` in reputation-systems/sigma-reputation-system. The
     #: floor is the min-box value each of its boxes needs to exist, so a proof sitting
     #: at 0.001 ERG has had nothing sacrificed into it.
     burned_nanoerg: int = 0

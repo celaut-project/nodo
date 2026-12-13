@@ -32,7 +32,7 @@ services into reproducible **content-addressed** specifications, execute
 deterministic decentralized workloads inside **microVMs**, and discover
 on-chain **objectives** in the **Celaut Registry**. The only agent-accessible read path to
 objectives is the read-only **Model Context Protocol (MCP)** server; publishing is
-done with the `reputation-system` TypeScript library (there is **no `nodo` CLI
+done with the `sigma-reputation-system` TypeScript library (there is **no `nodo` CLI
 for objectives**).
 
 > **Verified against** celaut-project/nodo `dev` @ `ecf07b59` on 2026-10-30.
@@ -404,7 +404,7 @@ bundles:
   Ergo **explorer API** (`CELAUT_EXPLORER_API`, default
   `https://api.ergoplatform.com`) — the agent never reads the chain directly.
 * **Publish (not agent-facing):** creating Objective/Coverage/Benchmark/Result
-  entities is done with the **`reputation-system` TypeScript library**
+  entities is done with the **`sigma-reputation-system` TypeScript library**
   (`createReputationBox({...})`), from an app with a connected wallet. There is
   **no `nodo` CLI** and no MCP tool for publishing (`createObjective` etc. are
   explicitly *not* exposed by the server).
