@@ -44,12 +44,13 @@ def setting_from_json(value: Any) -> Optional[celaut_pb2.Policy]:
     )
 
 
-def path_of_policies(settings) -> Optional[str]:
+def path_of_policies(settings, bibliography=None) -> Optional[str]:
     """The path that the setting ``config-file`` gives in a list of policies (the
     ``Init.policies`` of a service or of a ``pack.Service``), or None if the list has no such
-    setting. Raises ``ValueError`` if the value is not a path."""
+    setting. Raises ``ValueError`` if the value is not a path. ``bibliography`` is the one of
+    the artifact that holds the list, or ``None`` for catalog form."""
     for setting in settings:
-        if bytes(setting.descriptor.formal) == policies.CONFIG_FILE_FORMAL:
+        if policies.is_setting(setting, policies.CONFIG_FILE, bibliography):
             return policies.parse_path_value(setting.value)
     return None
 
@@ -60,7 +61,7 @@ def path_of(service: Optional[celaut_pb2.Service]) -> Optional[str]:
     the value is not a path: a node refuses that service (``policies.check_list``)."""
     if not isinstance(service, celaut_pb2.Service):
         return None
-    return path_of_policies(service.container.init.policies)
+    return path_of_policies(service.container.init.policies, service.bibliography)
 
 
 def is_entry(filesystem: celaut_pb2.Service.Container.Filesystem, path: str) -> bool:

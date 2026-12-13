@@ -278,30 +278,67 @@ def known_settings() -> List[Setting]:
     return sorted(_SETTINGS.values(), key=lambda s: s.formal)
 
 
+_BY_HASH: Dict[str, Setting] = {}
+
+
+def _setting_by_hash() -> Dict[str, Setting]:
+    """The known settings by the local hash of their descriptor (catalog form). The hash
+    is an index of this node. The identity of a setting is the structure of its formal."""
+    if not _BY_HASH:
+        for setting in _SETTINGS.values():
+            message = descriptor_file.as_message(_setting_file(setting.name))
+            _BY_HASH[descriptor_file.local_hash(message)] = setting
+    return _BY_HASH
+
+
+def _local_hash(descriptor, bibliography) -> str:
+    """The local hash of ``descriptor``. ``bibliography`` is the one of the artifact that
+    holds it, or ``None`` for catalog form. A bibliography that breaks a rule is a
+    :class:`PolicyError`."""
+    try:
+        return descriptor_file.local_hash(descriptor, bibliography)
+    except ValueError as e:
+        raise PolicyError(f"a policy has a formal that cannot be read: {e}") from None
+
+
+def is_setting(policy: celaut.Policy, name: str, bibliography=None) -> bool:
+    """True if the formal of ``policy`` is equal, by structure, to the formal of the setting
+    ``name``. ``bibliography`` is as in :func:`check_list`."""
+    try:
+        found = _setting_by_hash().get(_local_hash(policy.descriptor, bibliography))
+    except PolicyError:
+        return False
+    return found is not None and found.name == name
+
+
 def check_list(
     policies: Iterable[celaut.Policy],
     place: str,
     where: str,
+    bibliography=None,
 ) -> Dict[str, object]:
     """Validate one ``policies`` list and return ``{setting name: parsed value}``.
 
     ``where`` names the place in the service for the error (``"directory '/data'"``).
-    Raises :class:`PolicyError` for an empty ``formal``, a repeated one, one that is
-    not known, a known one in the wrong ``place``, and a value that is not valid.
+    ``bibliography`` is the bibliography of the artifact that holds the policies. ``None``
+    says that they are in catalog form (policies that this node built).
+    Raises :class:`PolicyError` for an empty ``formal``, a repeated one (equal by
+    structure), one that is not known, a known one in the wrong ``place``, and a value that
+    is not valid.
     """
     out: Dict[str, object] = {}
     seen = set()
     for policy in policies:
         name = describe(policy)
-        formal = bytes(policy.descriptor.formal)
-        if not formal:
+        if not len(policy.descriptor.formal):
             raise PolicyError(f"{name} on {where} has an empty formal, so it is not valid")
-        if formal in seen:
+        key = _local_hash(policy.descriptor, bibliography)
+        if key in seen:
             raise PolicyError(
                 f"{name} on {where} repeats the formal of another policy of the same list"
             )
-        seen.add(formal)
-        setting = _SETTINGS.get(formal)
+        seen.add(key)
+        setting = _setting_by_hash().get(key)
         if setting is None:
             raise PolicyError(f"{name} on {where}: this node does not know this setting")
         if place not in setting.places:
@@ -334,11 +371,9 @@ def make(name: str, value: bytes) -> celaut.Policy:
     """A policy for a known setting, with its ``formal``. For the packer."""
     for setting in _SETTINGS.values():
         if setting.name == name:
-            d = _setting_file(name)
+            # Catalog form: each reference is an index of ``descriptor_file.files()``.
             return celaut.Policy(
-                descriptor=celaut.Descriptor(
-                    tags=list(d.tags), prose=d.prose, formal=d.formal
-                ),
+                descriptor=descriptor_file.as_message(_setting_file(name)),
                 value=value,
             )
     raise KeyError(name)
@@ -370,11 +405,15 @@ def share_value(
 
 
 def set_policy(policies, policy: celaut.Policy) -> None:
-    """Put ``policy`` in a ``repeated Policy`` field, replacing one of the same
-    ``formal``, and leave the list sorted by ``formal`` bytes."""
-    kept = [p for p in policies if bytes(p.descriptor.formal) != bytes(policy.descriptor.formal)]
+    """Put ``policy`` in a ``repeated Policy`` field, replacing one of an equal ``formal``,
+    and leave the list sorted. The policies are in catalog form (as :func:`make` writes
+    them). The order is the one of the local hash of the formal: it has no meaning."""
+    def key(p):
+        return descriptor_file.local_hash(p.descriptor)
+
+    kept = [p for p in policies if key(p) != key(policy)]
     kept.append(policy)
-    kept.sort(key=lambda p: bytes(p.descriptor.formal))
+    kept.sort(key=key)
     copies = [celaut.Policy.FromString(p.SerializeToString()) for p in kept]
     del policies[:]
     policies.extend(copies)
@@ -388,14 +427,15 @@ class SlotAccess:
     wake: str = WAKE_NEVER
 
 
-def slot_access(slot: celaut.Service.Api.Slot) -> SlotAccess:
+def slot_access(slot: celaut.Service.Api.Slot, bibliography=None) -> SlotAccess:
     """The settings of ``slot`` (#669). Raises :class:`PolicyError` if the slot is not valid.
+    ``bibliography`` is as in :func:`check_list`.
 
     Two pairs are not valid, because the tunnel is the only way for both: ``wake=on_tunnel``
     and ``tunnel_auth=address`` need an ``access`` other than ``direct``.
     """
     where = f"slot {slot.port}"
-    parsed = check_list(slot.policies, PLACE_API_SLOT, where)
+    parsed = check_list(slot.policies, PLACE_API_SLOT, where, bibliography)
     result = SlotAccess(
         access=parsed.get(ACCESS, ACCESS_ANY),
         tunnel_auth=parsed.get(TUNNEL_AUTH, TUNNEL_AUTH_TOKEN),
@@ -412,4 +452,4 @@ def slot_access(slot: celaut.Service.Api.Slot) -> SlotAccess:
 def check_service_slots(service: celaut.Service) -> None:
     """Refuse a service that has a slot that this node does not accept (#669)."""
     for slot in service.api.slot:
-        slot_access(slot)
+        slot_access(slot, service.bibliography)

@@ -73,7 +73,8 @@ class RoundTripTests(unittest.TestCase):
     def test_the_declared_signature_scheme_parses_as_one_of_these_documents(self):
         """The convention this node writes and the convention it reads are one."""
         from src.identity import signed
-        parsed = ni.parse_component_formal(bytes(signed.signature_scheme().formal))
+        from src.utils import descriptor_file
+        parsed = ni.parse_component_formal(descriptor_file.formal_text(signed.signature_scheme()))
 
         self.assertEqual(parsed["curve"], "edwards25519")
         self.assertEqual(parsed["spec"], "RFC8032")

@@ -208,6 +208,7 @@ def from_parts(
     *,
     document: bool = False,
     documents: FrozenSet[int] = frozenset(),
+    check: bool = True,
 ) -> bytes:
     """The authoring formal of ``parts``: each reference becomes the id of the entry.
 
@@ -215,9 +216,12 @@ def from_parts(
     graph. ``document`` says that ``parts`` is a document: the reference then becomes the
     trailer ``refs=<id>``. ``documents`` has the indexes of the entries that are documents.
     The wire does not say what a document is, so the caller does. Raises
-    ``FormalPartsError`` for a graph with a cycle or a ref out of range.
+    ``FormalPartsError`` for a graph with a cycle or a ref out of range. ``check`` false
+    skips the test of the whole graph: use it for a bibliography that is large or lazy (the
+    files of the contract). A cycle then gives a ``KeyError``, so the caller must know it has none.
     """
-    check_acyclic(bibliography)
+    if check:
+        check_acyclic(bibliography)
     ids: Dict[int, str] = {}
 
     def render(sequence, as_document: bool) -> bytes:
@@ -271,18 +275,20 @@ _ALGORITHMS: Dict[str, Callable[[bytes], "hashlib._Hash"]] = {
 
 
 def local_hash(descriptor, bibliography: Sequence, algo: str = "blake2b-256",
-               memo: Optional[Dict[int, bytes]] = None) -> str:
+               memo: Optional[Dict[int, bytes]] = None, *, check: bool = True) -> str:
     """A local hash of a descriptor, to index it. It is not a part of the contract.
 
     It hashes the parts, with each reference replaced by the local hash of the entry that
     it names. Two equal descriptors give the same hash, in any bibliography. Do not write
     it on the wire. ``memo`` (index to hash) lets a caller reuse the work for one
-    bibliography.
+    bibliography. ``check`` false skips the test for a cycle: use it for a bibliography
+    that the caller knows has none (the files of the contract), or one that it checked.
     """
     if algo not in _ALGORITHMS:
         raise FormalPartsError(f"unknown algorithm {algo!r}")
     make = _ALGORITHMS[algo]
-    check_acyclic(bibliography)
+    if check:
+        check_acyclic(bibliography)
     hashes: Dict[int, bytes] = memo if memo is not None else {}
 
     def digest(sequence) -> bytes:

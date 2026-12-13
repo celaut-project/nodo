@@ -1,6 +1,6 @@
 """A layer whose protocol has no formal (Josemi, 2026-12-09).
 
-A reader compares layers by the exact bytes of their formals. A layer with no formal
+A reader compares layers by the structure of their formals. A layer with no formal
 names no protocol that it can compare, so the reader ignores it, with the layers above
 it: it is not matched by its tags, and the reader does not refuse the whole tree for
 it. That is what ``transport_descriptor`` already says of a transport that the node
@@ -20,8 +20,16 @@ except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
 
 
+def _descriptor(tags=(), formal=b""):
+    """A descriptor whose formal is one text part (no part if ``formal`` is empty)."""
+    descriptor = celaut.Descriptor(tags=list(tags))
+    if formal:
+        descriptor.formal.add().text = formal
+    return descriptor
+
+
 def _layer(tags=(), formal=b"", above=()):
-    layer = celaut.Layer(protocol=celaut.Descriptor(tags=list(tags), formal=formal))
+    layer = celaut.Layer(protocol=_descriptor(tags, formal))
     layer.above.extend(above)
     return layer
 
@@ -29,9 +37,22 @@ def _layer(tags=(), formal=b"", above=()):
 @unittest.skipIf(IMPORT_ERROR, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class SameLayerProtocolTests(unittest.TestCase):
     def test_equal_formals_are_the_same_protocol(self):
-        a = celaut.Descriptor(tags=["x"], formal=b"name=x")
-        b = celaut.Descriptor(tags=["y"], formal=b"name=x")
+        a = _descriptor(["x"], b"name=x")
+        b = _descriptor(["y"], b"name=x")
         self.assertTrue(ts.same_layer_protocol(a, b))
+
+    def test_equal_behind_the_references_of_two_bibliographies(self):
+        # The same protocol, each with its own bibliography: the order of the entries and
+        # the indexes do not matter.
+        stone = _descriptor(["class"], b"name=class")
+        extra = _descriptor(["other"], b"name=other")
+        a, b = _descriptor(["x"], b"class="), _descriptor(["x"], b"class=")
+        a.formal.add().ref = 0
+        b.formal.add().ref = 1
+        self.assertTrue(ts.same_layer_protocol(a, b, [stone], [extra, stone]))
+        self.assertFalse(ts.same_layer_protocol(a, b, [stone], [stone, extra]))
+        # A reference with no entry: not the same protocol, and no error.
+        self.assertFalse(ts.same_layer_protocol(a, b, [stone], []))
 
     def test_equal_tags_with_no_formal_are_not_the_same_protocol(self):
         a = celaut.Descriptor(tags=["grpc"])
@@ -39,8 +60,8 @@ class SameLayerProtocolTests(unittest.TestCase):
         self.assertFalse(ts.same_layer_protocol(a, b))
 
     def test_a_formal_is_not_the_same_as_no_formal(self):
-        a = celaut.Descriptor(tags=["grpc"], formal=b"name=grpc")
-        b = celaut.Descriptor(tags=["grpc"])
+        a = _descriptor(["grpc"], b"name=grpc")
+        b = _descriptor(["grpc"])
         self.assertFalse(ts.same_layer_protocol(a, b))
         self.assertFalse(ts.same_layer_protocol(b, a))
 

@@ -5,8 +5,6 @@ bytes as they came, and never serializes the body again.
 """
 from __future__ import annotations
 
-import functools
-
 from typing import List, NamedTuple, Optional
 
 from cryptography.exceptions import InvalidSignature
@@ -16,7 +14,7 @@ from google.protobuf.descriptor import FieldDescriptor
 from protos import celaut_pb2 as celaut
 from src.identity import node_identity
 from src.identity.node_identity import normalize_public_key_hex
-from src.utils import descriptor_file
+from src.utils import descriptor_file, formal_parts
 
 ED25519_REL = "signatures/schemes/ed25519.descriptor"
 
@@ -44,26 +42,24 @@ def descriptors_in(msg) -> List[celaut.Descriptor]:
     return out
 
 
-def signed_bibliography(formals) -> List[celaut.Descriptor]:
+def _copy(message):
+    """A copy of ``message``, so that the caller's message does not change."""
+    out = type(message)()
+    out.CopyFrom(message)
+    return out
+
+
+def signed_bibliography(messages, extras=()) -> List[celaut.Descriptor]:
     """The bibliography that this node writes in a ``Signed.Body``.
 
-    Each descriptor of ``contract/descriptors/`` that ``formals`` name, at any depth,
-    one time, in the order of the bytes of their formals. Documents are left out: they
-    name files of many megabytes, and the message names them by their ids (the writer
-    selects the entries, REASON 2.9). An id that is not a file of the contract (for
-    example a ``.proto`` file of a schema) is left out too.
+    ``messages`` hold descriptors in catalog form (``src/utils/descriptor_file.py``). This
+    function writes into each reference of these descriptors the index of its entry in
+    the result, so give it copies. The result has each descriptor of ``contract/descriptors/``
+    that they name, at any depth, with the documents, and each descriptor of ``extras`` that
+    they reach, one time each (REASON 2.9). The order is a post-order of the graph, so the
+    same descriptors give the same bibliography. The order has no meaning for a reader.
     """
-    return [celaut.Descriptor.FromString(data)
-            for data in _bibliography_bytes(tuple(bytes(f) for f in formals))]
-
-
-@functools.lru_cache(maxsize=256)
-def _bibliography_bytes(formals: tuple) -> tuple:
-    # The files of the contract do not change while the node runs, and a tunnel signs a
-    # checkpoint with the same formals each time: one walk of the descriptors for each
-    # set of formals, not one for each signature.
-    return tuple(d.SerializeToString() for d in descriptor_file.bibliography_messages(
-        list(formals), documents=False, strict=False))
+    return list(descriptor_file.message_bibliography(list(messages), extras=extras))
 
 
 def body_for(content, signer: bytes,
@@ -72,23 +68,24 @@ def body_for(content, signer: bytes,
     is signed.
 
     ``context`` is the schema of the content. Absent, it is the schema of the type of
-    ``content`` (``src/identity/schemas.py``). The bibliography holds each descriptor
-    that the formals of the context, of the scheme and of each ``Descriptor`` in the
-    content name (:func:`signed_bibliography`).
+    ``content`` (``src/identity/schemas.py``). The context, the scheme and each ``Descriptor``
+    in the content are in catalog form. The body holds them with the references of its own
+    bibliography, which holds each descriptor that they name (:func:`signed_bibliography`).
+    ``content`` does not change: the body holds a serialized copy of it.
     """
+    from src.identity import schemas
     if context is None:
-        from src.identity import schemas
         context = schemas.of_message(content)
-    scheme = signature_scheme()
-    formals = [bytes(context.formal), bytes(scheme.formal)]
-    formals.extend(bytes(d.formal) for d in descriptors_in(content) if d.formal)
-    return celaut.Signed.Body(
-        context=context,
-        signer=bytes(signer),
-        scheme=scheme,
-        content=content.SerializeToString(),
-        bibliography=signed_bibliography(formals),
-    )
+    try:
+        # The documents of the schema of the content, if the context names them.
+        extras = schemas.documents(content.DESCRIPTOR.full_name)
+    except KeyError:
+        extras = []
+    body = celaut.Signed.Body(context=context, signer=bytes(signer), scheme=signature_scheme())
+    content = _copy(content)
+    body.bibliography.extend(signed_bibliography([body, content], extras))
+    body.content = content.SerializeToString()
+    return body
 
 
 def body_of(content, context: Optional[celaut.Descriptor] = None) -> Optional[celaut.Signed.Body]:
@@ -133,10 +130,20 @@ def wrap(content, context: Optional[celaut.Descriptor] = None) -> Optional[celau
     return sign_body(body.SerializeToString())
 
 
-def knows_scheme(scheme: celaut.Descriptor) -> bool:
-    """True if this node can verify ``scheme``: its formal is the formal of ed25519."""
-    formal = bytes(scheme.formal)
-    return bool(formal) and formal == bytes(signature_scheme().formal)
+def knows_scheme(scheme: celaut.Descriptor, bibliography=()) -> bool:
+    """True if this node can verify ``scheme``: it is equal to ed25519, by structure.
+
+    ``bibliography`` is the bibliography of the artifact that holds ``scheme``
+    (``Signed.Body.bibliography``). The default is empty: a scheme that has a reference is
+    then unknown, as no entry stands in its place. ``None`` says that ``scheme`` is in
+    catalog form, as :func:`signature_scheme` gives it.
+    """
+    if not len(scheme.formal):
+        return False
+    try:
+        return descriptor_file.equal(scheme, bibliography, signature_scheme(), None)
+    except descriptor_file.FormalPartsError:
+        return False
 
 
 def verify(signed: celaut.Signed) -> bool:
@@ -151,7 +158,7 @@ def verify(signed: celaut.Signed) -> bool:
         body = celaut.Signed.Body.FromString(signed.body)
     except Exception:
         return False
-    if not body.signer or not knows_scheme(body.scheme):
+    if not body.signer or not knows_scheme(body.scheme, body.bibliography):
         return False
     public_key_hex = body.signer.hex()
     if normalize_public_key_hex(public_key_hex) != public_key_hex:
@@ -185,8 +192,9 @@ def open_signed(signed: celaut.Signed, cls) -> Optional[Opened]:
 
     None if the signature does not verify, if the context is not the schema of ``cls``
     that this node knows (``Signed.Body.context``), or if the content does not parse.
-    The bibliography never makes a reader refuse a message (REASON 2.9), so it is not
-    read here.
+    None too if a reference of a descriptor has no entry, if the references have a cycle,
+    or if a formal is not in normal form (REASON 2.9). The reader needs the bibliography to
+    compare the context, so a body with a wrong bibliography is refused.
     """
     from src.identity import schemas
 
@@ -196,11 +204,18 @@ def open_signed(signed: celaut.Signed, cls) -> Optional[Opened]:
         body = celaut.Signed.Body.FromString(signed.body)
     except Exception:
         return None
-    if not schemas.is_schema_of(body.context, cls.DESCRIPTOR.full_name):
+    if not schemas.is_schema_of(body.context, cls.DESCRIPTOR.full_name, body.bibliography):
         return None
     try:
         message = cls.FromString(body.content)
     except Exception:
+        return None
+    try:
+        # The references of each descriptor must name an entry, and the entries must be an
+        # acyclic graph in normal form (REASON 2.9).
+        formal_parts.validate(
+            [body.context, body.scheme] + descriptors_in(message), body.bibliography)
+    except formal_parts.FormalPartsError:
         return None
     return Opened(bytes(body.signer).hex(), body, message)
 

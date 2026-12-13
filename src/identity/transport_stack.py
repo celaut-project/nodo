@@ -8,25 +8,37 @@ layer is a ``Descriptor`` of a protocol. This node announces one path for each a
 The layers are the files of ``contract/descriptors/protocols/address/``. This module
 reads them and holds no copy of their bytes (``contract/PENDING.md`` section 1).
 
-A node compares two layers by the exact bytes of their formals (REASON 2.5). It does
+A node compares two layers by the structure of their formals (REASON 2.5): the same
+parts, and equal descriptors behind the references (``descriptor_file.equal``). It does
 not read inside a formal to find a subset or a synonym here: that is a decision of a
 party, with the claims of the types ``descriptor-subset`` and ``descriptor-synonym``.
-Two layers with other bytes are two protocols. A layer with an empty formal names no
+Two layers with other parts are two protocols. A layer with an empty formal names no
 protocol, and a node refuses it.
+
+The layers that this node builds are in catalog form (``src/utils/descriptor_file.py``): a
+reference indexes the files of the contract. A layer that a peer sent has the references of
+the bibliography of its artifact (``Signed.Body.bibliography``). A function that compares
+a layer of a peer takes that bibliography. A bibliography that is ``None`` says catalog form,
+and it is the default of the functions that compare two layers of any origin. A bibliography
+that is empty is the bibliography of an artifact with no entry: a reference in the layer has no
+entry, and the layer is not equal to any other. The functions that read an address of a peer
+(``speaks_our_transport_stack``, ``address_stack``) and the reports (``compare_layer_stacks``,
+``compare_component_sets``) have the empty bibliography as the default for the peer side.
 
 The prose is for a reader. A node never compares it. It travels only where the
 operator decides that it is worth the bytes (``communication.SHARE_PROSE_ON_*``).
 """
-from typing import Dict, Final, Iterable, List, Optional, Tuple
+import functools
+from typing import Dict, Final, Iterable, List, Optional, Sequence, Tuple
 
 from protos import celaut_pb2
 from protos.gateway_bee import GATEWAY_RPCS
 from src.identity.node_identity import (
     ComponentFormalError,
     parse_component_formal,
-    same_component,
 )
-from src.utils import integer_text
+from src.utils import descriptor_file, integer_text
+from src.utils.formal_parts import FormalPartsError
 from src.utils.config import ConfigManager
 
 # The gRPC service of the celaut-gateway layer.
@@ -42,7 +54,9 @@ SHARE_PROSE_ON_GET_PEER_INFO_KEY: Final[str] = (
 )
 SHARE_PROSE_ON_LEDGER_KEY: Final[str] = "communication.SHARE_PROSE_ON_LEDGER"
 
-Layer = Tuple[Tuple[str, ...], str, bytes]
+# A layer from a file: the tags, the prose and the parts of the formal, in catalog form.
+# A part is ``("text", bytes)`` or ``("ref", int)`` (``src/utils/formal_parts.py``).
+Layer = Tuple[Tuple[str, ...], str, Tuple[Tuple[str, object], ...]]
 
 
 # ---------------------------------------------------------------------------------
@@ -52,12 +66,14 @@ Layer = Tuple[Tuple[str, ...], str, bytes]
 ONION_V3_TAG: Final[str] = "tor-onion-v3"
 
 
+@functools.lru_cache(maxsize=None)
 def _layer_from_file(rel: str) -> Layer:
-    """One layer from ``contract/descriptors/``, as ``(tags, prose, formal)``."""
-    from src.utils import descriptor_file
-    import os
-    d = descriptor_file.read(os.path.join(descriptor_file.ROOT, rel))
-    return tuple(d.tags), d.prose, d.formal
+    """One layer from ``contract/descriptors/``, as ``(tags, prose, parts)``. The files of
+    the contract do not change while the node runs."""
+    message = descriptor_file.load_message(rel)
+    parts = tuple((kind, value) for kind, value in (
+        (part.WhichOneof("part"), getattr(part, part.WhichOneof("part"))) for part in message.formal))
+    return tuple(message.tags), message.prose, parts
 
 
 def _layer_rel(tag: str) -> str:
@@ -180,8 +196,8 @@ def gateway_protocol_stack(*, prose: bool = False):
     comparison.
     """
     return [
-        _descriptor(tags, description, formal, prose=prose)
-        for tags, description, formal in _layers()[1:]
+        _descriptor(tags, description, parts, prose=prose)
+        for tags, description, parts in _layers()[1:]
     ]
 
 
@@ -190,20 +206,26 @@ def declares_gateway_layer(protocol_stack: Iterable) -> bool:
     return any(GATEWAY_LAYER_TAG in layer.tags for layer in protocol_stack)
 
 
-def _descriptor(tags, description, formal, *, prose: bool):
-    return celaut_pb2.Descriptor(
+def _descriptor(tags, description, parts, *, prose: bool):
+    message = celaut_pb2.Descriptor(
         tags=list(tags),
         prose=description if prose else "",
-        formal=formal,
     )
+    for kind, value in parts:
+        part = message.formal.add()
+        if kind == "text":
+            part.text = bytes(value)
+        else:
+            part.ref = value
+    return message
 
 
 def _layer_tree(tag: str = "tcp", *, prose: bool = True):
     """One transport root: the transport carries tls, http2, grpc, bee-rpc, celaut-gateway."""
     chain = [transport_component(tag), *_layers()]
     current = None
-    for tags, description, formal in reversed(chain):
-        layer = celaut_pb2.Layer(protocol=_descriptor(tags, description, formal, prose=prose))
+    for tags, description, parts in reversed(chain):
+        layer = celaut_pb2.Layer(protocol=_descriptor(tags, description, parts, prose=prose))
         if current is not None:
             layer.above.append(current)
         current = layer
@@ -306,25 +328,41 @@ MAX_PATH_LAYERS: Final[int] = 32
 MAX_PATHS: Final[int] = 256
 
 
-def compatible_layers(a, b) -> bool:
+def _equal(a, a_bibliography, b, b_bibliography) -> bool:
+    """True if the formals of two descriptors are equal by structure, and not empty. A
+    reference with no entry makes the pair not equal: it is not an error of the caller."""
+    if not len(a.formal) or not len(b.formal):
+        return False
+    try:
+        return descriptor_file.equal(a, a_bibliography, b, b_bibliography)
+    except FormalPartsError:
+        return False
+
+
+def compatible_layers(a, b, a_bibliography: Optional[Sequence] = None,
+                      b_bibliography: Optional[Sequence] = None) -> bool:
     """True if two layers name the same protocol: equal, non-empty formals (REASON 2.5).
+
+    ``a_bibliography`` and ``b_bibliography`` are the bibliographies of the artifacts that
+    hold ``a`` and ``b`` (see the top of this module).
 
     A layer that declares only tags names a protocol without its parameters, so it
     gives this node nothing to compare.
     """
-    formal_a, formal_b = bytes(a.formal), bytes(b.formal)
-    return bool(formal_a) and formal_a == formal_b
+    return _equal(a, a_bibliography, b, b_bibliography)
 
 
-def compatible_layer_stacks(a_layers, b_layers) -> bool:
-    """True if two ordered lists of layers are equal, layer for layer, by exact bytes.
+def compatible_layer_stacks(a_layers, b_layers, a_bibliography: Optional[Sequence] = None,
+                            b_bibliography: Optional[Sequence] = None) -> bool:
+    """True if two ordered lists of layers are equal, layer for layer, by structure.
 
     The order is part of the protocol: ``grpc`` over ``tls`` is not ``tls`` over ``grpc``.
     """
     a_layers, b_layers = list(a_layers), list(b_layers)
     if len(a_layers) != len(b_layers):
         return False
-    return all(compatible_layers(a, b) for a, b in zip(a_layers, b_layers))
+    return all(compatible_layers(a, b, a_bibliography, b_bibliography)
+               for a, b in zip(a_layers, b_layers))
 
 
 def transport_tags(address) -> List[str]:
@@ -342,45 +380,60 @@ def _layers_of(address) -> List:
     return list(address.protocol) if hasattr(address, "protocol") else list(address)
 
 
-def speaks_our_transport_stack(address) -> bool:
+def _known_transport(protocol, bibliography) -> bool:
+    """True if ``protocol`` is the root of a transport that this node knows."""
+    return any(
+        _equal(protocol, bibliography, transport_descriptor(tag), None)
+        for tag in ("tcp", ONION_V3_TAG)
+    )
+
+
+def speaks_our_transport_stack(address, bibliography: Sequence = ()) -> bool:
     """True if a path of the tree of ``address`` is the stack of this node.
 
-    ``address`` is a ``Uri`` or the list of its roots. The root of the path is the
-    transport (``tcp`` or ``tor-onion-v3``), which this node also speaks. Each layer
-    above it must have the exact bytes of the layer of this node at that position. An
-    address with no layers declares nothing, and a node refuses it.
+    ``address`` is a ``Uri`` or the list of its roots. ``bibliography`` is the bibliography
+    of the artifact that holds it. The root of the path is the transport (``tcp`` or
+    ``tor-onion-v3``), which this node also speaks. Each layer above it must be equal, by
+    structure, to the layer of this node at that position. An address with no layers
+    declares nothing, and a node refuses it.
     """
     ours = node_transport_stack(prose=False)[1:]
-    transports = {
-        bytes(transport_component(tag)[2]) for tag in ("tcp", ONION_V3_TAG)
-    }
     for path in layer_paths(_layers_of(address)):
-        if not path or bytes(path[0].formal) not in transports:
+        if not path or not _known_transport(path[0], bibliography):
             continue
-        if compatible_layer_stacks(path[1:], ours):
+        if compatible_layer_stacks(path[1:], ours, bibliography, None):
             return True
     return False
 
 
-def address_stack(address) -> List:
+def address_stack(address, bibliography: Sequence = ()) -> List:
     """The path of ``address`` that this node compares with its own stack.
 
     The first path whose root is a transport that this node knows, without that root.
     An empty list if no path has such a root. For a report (``nodo protocol``), not
-    for a decision: :func:`speaks_our_transport_stack` decides.
+    for a decision: :func:`speaks_our_transport_stack` decides. ``bibliography`` is the
+    bibliography of the artifact that holds ``address``.
     """
     ours = node_transport_stack(prose=False)[1:]
-    transports = {
-        bytes(transport_component(tag)[2]) for tag in ("tcp", ONION_V3_TAG)
-    }
     candidates = [
         path[1:] for path in layer_paths(_layers_of(address))
-        if path and bytes(path[0].formal) in transports
+        if path and _known_transport(path[0], bibliography)
     ]
     for path in candidates:
-        if compatible_layer_stacks(path, ours):
+        if compatible_layer_stacks(path, ours, bibliography, None):
             return path
     return candidates[0] if candidates else []
+
+
+def formal_text(descriptor, bibliography: Optional[Sequence] = None) -> bytes:
+    """The formal of ``descriptor`` as text, to compare its keys in a report
+    (:func:`formal_difference`). An id stands in the place of each reference. A reference
+    with no entry makes the text of the parts that have no reference only, so a report
+    never raises. ``None`` is catalog form, as in :func:`compatible_layers`."""
+    try:
+        return descriptor_file.formal_text(descriptor, bibliography)
+    except (FormalPartsError, KeyError, IndexError):
+        return b"".join(bytes(p.text) for p in descriptor.formal if p.WhichOneof("part") == "text")
 
 
 def _formal_pairs(formal: bytes) -> Dict[str, str]:
@@ -446,7 +499,7 @@ def _schemas_agree(a: str, b: str) -> bool:
 def formal_conflicts(ours: bytes, theirs: bytes) -> Dict[str, Dict[str, Optional[str]]]:
     """The keys on which two ``formal`` fields of the celaut-gateway layer contradict.
 
-    The stack of an address is compared by exact bytes (:func:`compatible_layers`).
+    The stack of an address is compared by structure (:func:`compatible_layers`).
     This function is the reading that a party can do when it judges a requirement of a
     service, for example whether the gateway layer that a service declares is a subset
     of its own (REASON 2.5, opinion type ``descriptor-subset``).
@@ -481,7 +534,23 @@ def formal_conflicts(ours: bytes, theirs: bytes) -> Dict[str, Dict[str, Optional
     return conflicts
 
 
-def compare_component_sets(ours: Iterable, theirs: Iterable) -> List[Dict]:
+def same_component(a, b, a_bibliography: Optional[Sequence] = None,
+                   b_bibliography: Optional[Sequence] = None) -> bool:
+    """Whether two descriptors of a component name the same thing: the rule of
+    ``node_identity.same_component``, with the formals compared by structure.
+
+    If both sides have a formal, the formals decide. If one side has none, the tags decide:
+    one shared tag is enough. The bibliographies are as in :func:`compatible_layers`: the
+    first descriptor is ours (catalog form), the second one comes from a peer.
+    """
+    if len(a.formal) and len(b.formal):
+        return _equal(a, a_bibliography, b, b_bibliography)
+    return bool(set(a.tags) & set(b.tags))
+
+
+def compare_component_sets(ours: Iterable, theirs: Iterable,
+                           ours_bibliography: Optional[Sequence] = None,
+                           theirs_bibliography: Optional[Sequence] = ()) -> List[Dict]:
     """:func:`compare_layer_stacks` for components that have no order.
 
     A set of components has no order, so its report pairs components rather than
@@ -495,7 +564,7 @@ def compare_component_sets(ours: Iterable, theirs: Iterable) -> List[Dict]:
     pairs: Dict[int, Tuple[int, str]] = {}
 
     for status, pairs_with in (
-        ("match", same_component),
+        ("match", lambda a, b: same_component(a, b, ours_bibliography, theirs_bibliography)),
         ("differs", lambda a, b: bool(set(a.tags) & set(b.tags))),
     ):
         for i, component in enumerate(ours):
@@ -517,7 +586,8 @@ def compare_component_sets(ours: Iterable, theirs: Iterable) -> List[Dict]:
             entry["their_tags"] = list(theirs[j].tags)
             if status == "differs":
                 entry["formal_difference"] = formal_difference(
-                    bytes(component.formal), bytes(theirs[j].formal)
+                    formal_text(component, ours_bibliography),
+                    formal_text(theirs[j], theirs_bibliography),
                 )
         report.append(entry)
     for j in unpaired:
@@ -526,22 +596,27 @@ def compare_component_sets(ours: Iterable, theirs: Iterable) -> List[Dict]:
 
 
 
-def compare_layer_stacks(ours: Iterable, theirs: Iterable) -> List[Dict]:
+def compare_layer_stacks(ours: Iterable, theirs: Iterable,
+                         ours_bibliography: Optional[Sequence] = None,
+                         theirs_bibliography: Optional[Sequence] = ()) -> List[Dict]:
     """Layer by layer, where two ordered stacks agree and where not.
 
     The explanation of the verdict of :func:`compatible_layer_stacks`, for an operator.
     One entry for each position, each with a ``status``:
 
     ``match``
-        The two layers at that position have the same formal, byte for byte.
+        The two layers at that position have equal formals, by structure.
     ``differs``
-        Both sides have a layer there, with other bytes. ``formal_difference`` names
+        Both sides have a layer there, with other parts. ``formal_difference`` names
         the keys that are not equal when the two share a tag (the same protocol with
         other parameters). It is not there when they name other protocols.
     ``missing``
         A layer of ours with nothing at that position in theirs.
     ``extra``
         A layer of theirs with nothing at that position in ours.
+
+    ``ours`` is in catalog form by default, and ``theirs`` has the bibliography of the
+    artifact that holds it (see the top of this module).
     """
     ours, theirs = list(ours), list(theirs)
     layers: List[Dict] = []
@@ -554,30 +629,31 @@ def compare_layer_stacks(ours: Iterable, theirs: Iterable) -> List[Dict]:
             continue
         a, b = ours[position], theirs[position]
         entry = {"tags": list(a.tags), "their_tags": list(b.tags)}
-        if compatible_layers(a, b):
+        if compatible_layers(a, b, ours_bibliography, theirs_bibliography):
             entry["status"] = "match"
         else:
             entry["status"] = "differs"
             if set(a.tags) & set(b.tags):
                 entry["formal_difference"] = formal_difference(
-                    bytes(a.formal), bytes(b.formal)
+                    formal_text(a, ours_bibliography), formal_text(b, theirs_bibliography)
                 )
         layers.append(entry)
     return layers
 
 
-def same_layer_protocol(a, b) -> bool:
+def same_layer_protocol(a, b, a_bibliography: Optional[Sequence] = None,
+                        b_bibliography: Optional[Sequence] = None) -> bool:
     """True if the protocols ``a`` and ``b`` of two layers are the same.
 
-    The formals decide, by their exact bytes. A protocol with no formal names no
+    The formals decide, by structure. A protocol with no formal names no
     protocol that a reader can compare: it is the same as no other protocol, and its
     tags are not compared (as an unknown transport, :func:`transport_descriptor`).
     """
-    formal_a = bytes(a.formal)
-    return bool(formal_a) and formal_a == bytes(b.formal)
+    return _equal(a, a_bibliography, b, b_bibliography)
 
 
-def layer_subset(a_layers, b_layers, depth: int = 0) -> bool:
+def layer_subset(a_layers, b_layers, depth: int = 0, a_bibliography: Optional[Sequence] = None,
+                 b_bibliography: Optional[Sequence] = None) -> bool:
     """True if the tree ``a_layers`` is a subset of the tree ``b_layers``.
 
     Each layer of A has a layer of B with the same protocol (``same_layer_protocol``), at
@@ -594,8 +670,9 @@ def layer_subset(a_layers, b_layers, depth: int = 0) -> bool:
     for a in a_layers:
         if not a.protocol.formal:
             continue
-        if not any(same_layer_protocol(a.protocol, b.protocol)
-                   and layer_subset(a.above, b.above, depth + 1) for b in b_layers):
+        if not any(same_layer_protocol(a.protocol, b.protocol, a_bibliography, b_bibliography)
+                   and layer_subset(a.above, b.above, depth + 1, a_bibliography, b_bibliography)
+                   for b in b_layers):
             return False
     return True
 
@@ -636,7 +713,7 @@ def transport_descriptor(tag: str = "tcp", *, prose: bool = False):
     reader that does not know it ignores that root.
     """
     try:
-        tags, description, formal = transport_component(tag)
+        tags, description, parts = transport_component(tag)
     except ValueError:
         return celaut_pb2.Descriptor(tags=[tag])
-    return _descriptor(tags, description, formal, prose=prose)
+    return _descriptor(tags, description, parts, prose=prose)

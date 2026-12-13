@@ -1,18 +1,20 @@
-"""The bibliography of a receipt, a statement and a FaultEvidence: the rule of the Peer.
+"""The bibliography of a receipt, a statement and a FaultEvidence: the rule of the reader.
 
-The writer selects the entries of ``Signed.Body.bibliography`` (REASON 2.9). nodo writes
-the descriptors that the formals name and leaves out the documents: the message names
-them by their ids (``signed.signed_bibliography``), as a signed ``Peer`` does (#702). A
-reader does not read the bibliography, so it accepts a body with the complete
-bibliography and a body with no bibliography (``signed.open_signed``).
+The writer chooses the entries and the order of ``Signed.Body.bibliography`` (REASON 2.9).
+Each descriptor in the body holds a formal that is a list of parts, and a ``ref`` part is
+an index into this bibliography. So the reader needs the bibliography to compare the
+context with the schema that it knows. ``signed.open_signed`` refuses a body whose
+bibliography is missing or wrong: a reference without an entry, a cycle, or a formal that
+is not in normal form. A body with the complete bibliography opens.
 
 The bibliography is in the signed bytes. So the signature, the digest of a receipt
 (``execution_receipt.receipt_digest``, that the ledger keeps in the cause of a movement)
 and the digest of a FaultEvidence (``fault_proofs.digest``) are over the bibliography that
-the writer put in the body. A reader must have all of it to calculate them. A copy whose
-bibliography was removed after the signature does not verify, and the reader gets the
-result that it gets for each body that does not verify: a problem of the receipt, no
-statement, no proven fault. Nothing raises, and nothing is accepted.
+the writer put in the body. A copy whose bibliography was removed after the signature does
+not verify. A copy that the signer signed again with a wrong bibliography verifies, but the
+reader refuses it. In both cases the reader gets the result that it gets for each body that
+does not open: a problem of the receipt, no statement, no proven fault. Nothing raises, and
+nothing is accepted.
 """
 import hashlib
 import time
@@ -31,21 +33,21 @@ from src.identity import signed as signed_mod  # noqa: E402
 from src.identity import statement_signature  # noqa: E402
 from src.reputation_system import fault_proofs  # noqa: E402
 from src.reputation_system.reasons import Reason  # noqa: E402
-from src.utils import descriptor_file  # noqa: E402
 from tests.reputation_system.test_offchain_reputation import (  # noqa: E402
     _Signer, _chain, _evidence, _page,
 )
 from tests.test_receipt_statement import Row  # noqa: E402
 
 
-def _complete_bibliography(signed: celaut_pb2.Signed, cls) -> list:
-    """Each descriptor that the formals of the body name, with the documents: the formals
-    of ``signed.body_for`` (context, scheme, each ``Descriptor`` in the content)."""
-    body = celaut_pb2.Signed.Body.FromString(signed.body)
-    formals = [bytes(body.context.formal), bytes(body.scheme.formal)]
-    formals.extend(bytes(d.formal) for d in signed_mod.descriptors_in(
-        cls.FromString(body.content)) if d.formal)
-    return descriptor_file.bibliography_messages(formals, documents=True, strict=False)
+def _bibliography_of(signed: celaut_pb2.Signed) -> list:
+    """The complete bibliography that the writer put in the body of ``signed``."""
+    return list(celaut_pb2.Signed.Body.FromString(signed.body).bibliography)
+
+
+def _short(signed: celaut_pb2.Signed) -> list:
+    """The bibliography of ``signed`` without its last entry. The last entry is the root of
+    the graph, so a reference of the body points to a missing entry."""
+    return _bibliography_of(signed)[:-1]
 
 
 def _signed_with(signed: celaut_pb2.Signed, key: ed25519.Ed25519PrivateKey,
@@ -68,6 +70,12 @@ def _bibliography_removed(signed: celaut_pb2.Signed) -> celaut_pb2.Signed:
 
 def _entries(signed: celaut_pb2.Signed) -> int:
     return len(celaut_pb2.Signed.Body.FromString(signed.body).bibliography)
+
+
+def _wrong_versions(signed: celaut_pb2.Signed, key) -> dict:
+    """Copies of ``signed`` that the signer signed again with a bibliography that is wrong."""
+    return {"empty": _signed_with(signed, key, []),
+            "short": _signed_with(signed, key, _short(signed))}
 
 
 class ReceiptBibliography(unittest.TestCase):
@@ -94,27 +102,22 @@ class ReceiptBibliography(unittest.TestCase):
             found[kind] = stream.checkpoint(mu_charged=15, final=True)
         return found
 
-    def test_each_receipt_with_the_complete_or_no_bibliography_is_valid(self):
+    def test_a_receipt_with_the_complete_bibliography_is_valid_and_a_wrong_one_is_not(self):
         for kind, receipt in self.receipts().items():
-            cls = er._CLASSES[kind]
-            complete = _signed_with(receipt, self.key, _complete_bibliography(receipt, cls))
-            empty = _signed_with(receipt, self.key, [])
             with self.subTest(kind=kind):
-                self.assertGreater(_entries(complete), _entries(receipt))
-                self.assertEqual(_entries(empty), 0)
+                self.assertGreater(_entries(receipt), 0)
                 self.assertEqual(er.problems(receipt, peer_id=self.peer_id), [])
-                self.assertEqual(er.problems(complete, peer_id=self.peer_id), [])
-                self.assertEqual(er.problems(empty, peer_id=self.peer_id), [])
+                for name, wrong in _wrong_versions(receipt, self.key).items():
+                    with self.subTest(kind=kind, bibliography=name):
+                        self.assertNotEqual(er.problems(wrong, peer_id=self.peer_id), [])
 
     def test_the_digest_of_a_receipt_needs_its_whole_bibliography(self):
         for kind, receipt in self.receipts().items():
-            complete = _signed_with(receipt, self.key,
-                                    _complete_bibliography(receipt, er._CLASSES[kind]))
-            removed = _bibliography_removed(complete)
+            removed = _bibliography_removed(receipt)
             with self.subTest(kind=kind):
-                self.assertEqual(er.receipt_digest(complete),
-                                 hashlib.blake2b(complete.body, digest_size=32).hexdigest())
-                self.assertNotEqual(er.receipt_digest(removed), er.receipt_digest(complete))
+                self.assertEqual(er.receipt_digest(receipt),
+                                 hashlib.blake2b(receipt.body, digest_size=32).hexdigest())
+                self.assertNotEqual(er.receipt_digest(removed), er.receipt_digest(receipt))
                 self.assertEqual(er.problems(removed, peer_id=self.peer_id),
                                  ["the signature does not verify"])
 
@@ -122,20 +125,17 @@ class ReceiptBibliography(unittest.TestCase):
         close = self.receipts()[er.TUNNEL_TYPE]
         name = er.execution_name(self.token, self.peer_id)
         now = int(time.time())
-        for bibliography in ([], _complete_bibliography(close, celaut_pb2.TunnelCheckpoint)):
-            signed = _signed_with(close, self.key, bibliography)
-            rows = [Row(1, now, -15, "tunnel", {"execution_name": name, "session": "ab" * 16,
+
+        def rows(signed):
+            return [Row(1, now, -15, "tunnel", {"execution_name": name, "session": "ab" * 16,
                                               "open": True}),
                     Row(2, now, 0, "tunnel", {"execution_name": name, "session": "ab" * 16,
                                             "close": True, "mu_charged": "15",
                                             "receipt_digest": er.receipt_digest(signed)})]
-            with self.subTest(entries=len(bibliography)):
-                self.assertEqual(rs.check([signed], rows, peer_id=self.peer_id)["findings"],
-                                 [])
-                if bibliography:
-                    report = rs.check([_bibliography_removed(signed)], rows,
-                                      peer_id=self.peer_id)
-                    self.assertNotEqual(report["findings"], [])
+        self.assertEqual(rs.check([close], rows(close), peer_id=self.peer_id)["findings"], [])
+        removed = _bibliography_removed(close)
+        self.assertNotEqual(
+            rs.check([removed], rows(close), peer_id=self.peer_id)["findings"], [])
 
 
 class StatementBibliography(unittest.TestCase):
@@ -147,25 +147,34 @@ class StatementBibliography(unittest.TestCase):
                                                        (-10, "build", None)]))
         self.signed = statement_signature.signed_of(self.page)
 
-    def test_a_page_with_the_complete_or_no_bibliography_opens(self):
-        complete = _signed_with(self.signed, self.key, _complete_bibliography(
-            self.signed, celaut_pb2.BalanceStatement))
-        empty = _signed_with(self.signed, self.key, [])
-        self.assertGreater(_entries(complete), _entries(self.signed))
-        for signed in (self.signed, complete, empty):
-            with self.subTest(entries=_entries(signed)):
-                self.assertEqual(statement_signature.open_statement(signed, self.peer.peer_id),
-                                 self.page)
+    def assert_is_page(self, opened):
+        """``opened`` is the page. Its descriptors hold references of the body, so the
+        test does not compare them with the descriptors of the page in catalog form."""
+        self.assertIsNotNone(opened)
+        self.assertEqual(opened.account_ref, self.page.account_ref)
+        self.assertEqual((opened.from_seq, opened.to_seq, opened.head_seq),
+                         (self.page.from_seq, self.page.to_seq, self.page.head_seq))
+        self.assertEqual(len(opened.movements), len(self.page.movements))
 
-    def test_a_page_whose_bibliography_was_removed_does_not_open(self):
-        complete = _signed_with(self.signed, self.key, _complete_bibliography(
-            self.signed, celaut_pb2.BalanceStatement))
-        for signed in (self.signed, complete):
-            with self.subTest(entries=_entries(signed)):
-                removed = _bibliography_removed(signed)
+    def test_a_page_with_the_complete_bibliography_opens(self):
+        self.assertGreater(_entries(self.signed), 0)
+        self.assert_is_page(statement_signature.open_statement(self.signed, self.peer.peer_id))
+        again = _signed_with(self.signed, self.key, _bibliography_of(self.signed))
+        self.assert_is_page(statement_signature.open_statement(again, self.peer.peer_id))
+
+    def test_a_page_with_a_missing_or_wrong_bibliography_is_refused(self):
+        for name, wrong in _wrong_versions(self.signed, self.key).items():
+            with self.subTest(bibliography=name):
+                # The signer signed the wrong body, so only the reader of the
+                # bibliography refuses it.
                 self.assertIsNone(statement_signature.open_statement(
-                    removed, self.peer.peer_id))
-                self.assertFalse(statement_signature.verify(removed, self.peer.peer_id))
+                    wrong, self.peer.peer_id))
+                self.assertFalse(statement_signature.verify(wrong, self.peer.peer_id))
+
+    def test_a_page_whose_bibliography_was_removed_after_the_signature_does_not_open(self):
+        removed = _bibliography_removed(self.signed)
+        self.assertIsNone(statement_signature.open_statement(removed, self.peer.peer_id))
+        self.assertFalse(statement_signature.verify(removed, self.peer.peer_id))
 
 
 class FaultEvidenceBibliography(unittest.TestCase):
@@ -186,28 +195,28 @@ class FaultEvidenceBibliography(unittest.TestCase):
         evidence.evidence.append(signed)
         return evidence
 
-    def test_the_complete_or_no_bibliography_proves_the_fault(self):
-        complete = self.with_page(_signed_with(self.signed, self.key, _complete_bibliography(
-            self.signed, celaut_pb2.BalanceStatement)))
-        empty = self.with_page(_signed_with(self.signed, self.key, []))
-        for evidence in (self.evidence, complete, empty):
-            with self.subTest(entries=_entries(evidence.evidence[0])):
-                proven = fault_proofs.check(evidence)
-                self.assertIsNotNone(proven)
-                self.assertEqual(proven.reason, Reason.STATEMENT_INCONSISTENT)
-                self.assertEqual(proven.accused, self.peer.peer_id)
-        self.assertEqual(fault_proofs.digest(complete),
+    def test_the_complete_bibliography_proves_the_fault(self):
+        self.assertGreater(_entries(self.signed), 0)
+        proven = fault_proofs.check(self.evidence)
+        self.assertIsNotNone(proven)
+        self.assertEqual(proven.reason, Reason.STATEMENT_INCONSISTENT)
+        self.assertEqual(proven.accused, self.peer.peer_id)
+        self.assertEqual(fault_proofs.digest(self.evidence),
                          fault_proofs.digest(celaut_pb2.FaultEvidence.FromString(
-                             complete.SerializeToString())))
+                             self.evidence.SerializeToString())))
+
+    def test_evidence_with_a_missing_or_wrong_bibliography_proves_nothing(self):
+        for name, wrong in _wrong_versions(self.signed, self.key).items():
+            with self.subTest(bibliography=name):
+                evidence = self.with_page(wrong)
+                self.assertIsNone(fault_proofs.check(evidence))
+                self.assertNotEqual(fault_proofs.digest(evidence),
+                                    fault_proofs.digest(self.evidence))
 
     def test_evidence_whose_bibliography_was_removed_proves_nothing(self):
-        complete = self.with_page(_signed_with(self.signed, self.key, _complete_bibliography(
-            self.signed, celaut_pb2.BalanceStatement)))
-        for evidence in (self.evidence, complete):
-            with self.subTest(entries=_entries(evidence.evidence[0])):
-                removed = self.with_page(_bibliography_removed(evidence.evidence[0]))
-                self.assertIsNone(fault_proofs.check(removed))
-                self.assertNotEqual(fault_proofs.digest(removed), fault_proofs.digest(evidence))
+        removed = self.with_page(_bibliography_removed(self.signed))
+        self.assertIsNone(fault_proofs.check(removed))
+        self.assertNotEqual(fault_proofs.digest(removed), fault_proofs.digest(self.evidence))
 
 
 if __name__ == "__main__":

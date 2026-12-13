@@ -111,8 +111,8 @@ class DocumentTests(unittest.TestCase):
         self.assertEqual(len(entries), 1)
         protocol = ledger_descriptors.bitcoin_payment_protocol()
         ledger = ledger_descriptors.bitcoin_payment_ledger()
-        self.assertEqual(entries[0]["id"], descriptor_file.formal_id(bytes(protocol.formal)))
-        self.assertEqual(entries[0]["ledger_id"], descriptor_file.formal_id(bytes(ledger.formal)))
+        self.assertEqual(entries[0]["id"], offer._id(protocol))
+        self.assertEqual(entries[0]["ledger_id"], offer._id(ledger))
         self.assertEqual(entries[0]["value"]["mu_per_unit"], "1000")
         self.assertEqual(entries[0]["code"], "src/gateway/utils.py:_local_payment_contracts")
         self.assertIn(entries[0]["id"], self.files)
@@ -122,8 +122,10 @@ class DocumentTests(unittest.TestCase):
         self.assertNotIn("contracts/payment/bitcoin-p2wpkh.descriptor", by_file)
 
     def test_the_bibliography_names_files_of_the_contract(self):
-        for fid in self.document["announcement"]["bibliography"]:
-            self.assertIn(fid, self.files)
+        # A signed Peer also holds the document of its schema, which is not a file.
+        not_files = [fid for fid in self.document["announcement"]["bibliography"]
+                     if fid not in self.files]
+        self.assertLessEqual(len(not_files), 1)
 
     def test_the_document_is_json(self):
         json.dumps(self.document)
@@ -144,10 +146,72 @@ class DocumentTests(unittest.TestCase):
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
+class DescriptorIdTests(unittest.TestCase):
+    """A descriptor has no id on the wire. The document gives the id of the file of the
+    contract that has an equal formal, found by structure (the local hash), and so it does
+    not depend on the order of a bibliography or on the digest of a hash type."""
+
+    def test_the_id_of_a_file_is_found_by_structure(self):
+        for rel in ("classes/setting.descriptor", "architectures/linux-amd64.descriptor",
+                    "protocols/address/celaut-gateway.descriptor"):
+            with self.subTest(rel):
+                file = descriptor_file.read(f"{descriptor_file.ROOT}/{rel}")
+                self.assertEqual(offer._id(descriptor_file.load_message(rel)),
+                                 descriptor_file.formal_id(file.formal))
+
+    def test_a_descriptor_behind_a_bibliography_has_the_id_of_its_file(self):
+        rel = "architectures/linux-amd64.descriptor"
+        holder = celaut_pb2.Service()
+        holder.container.architecture.CopyFrom(descriptor_file.load_message(rel))
+        entries = descriptor_file.message_bibliography([holder])
+        file = descriptor_file.read(f"{descriptor_file.ROOT}/{rel}")
+        self.assertEqual(offer._id(holder.container.architecture, entries),
+                         descriptor_file.formal_id(file.formal))
+        # The entries are what the place names: each one has the id of a file.
+        ids = [offer._id(entry, entries) for entry in entries]
+        self.assertTrue(ids)
+        self.assertTrue(all(fid in offer._files() for fid in ids))
+
+    def test_a_descriptor_of_no_file_has_the_id_of_its_text(self):
+        descriptor = celaut_pb2.Descriptor()
+        descriptor.formal.add().text = b"class=setting\nname=made-up"
+        self.assertEqual(offer._id(descriptor), descriptor_file.formal_id(b"class=setting\nname=made-up"))
+        self.assertNotIn(offer._id(descriptor), offer._files())
+
+    def test_an_empty_formal_has_the_empty_id(self):
+        self.assertEqual(offer._id(celaut_pb2.Descriptor()), descriptor_file.formal_id(b""))
+
+    def test_tags_and_prose_do_not_change_the_id(self):
+        rel = "classes/setting.descriptor"
+        descriptor = descriptor_file.load_message(rel)
+        other = celaut_pb2.Descriptor()
+        other.CopyFrom(descriptor)
+        other.tags[:] = ["another"]
+        other.prose = "another text"
+        self.assertEqual(offer._id(descriptor), offer._id(other))
+
+    def test_the_files_are_the_ids_of_the_formals(self):
+        self.assertEqual(offer._files(), {
+            descriptor_file.formal_id(descriptor_file.read(f"{descriptor_file.ROOT}/{rel}").formal): rel
+            for rel in reversed(descriptor_file.files())})
+
+    def test_an_entry_of_a_limit_has_the_id_of_the_file(self):
+        rel = next(r for r in descriptor_file.files() if r.startswith("limits/") and r.endswith(".descriptor"))
+        limit = celaut_pb2.Peer().limits.add(value=5)
+        limit.descriptor.CopyFrom(descriptor_file.load_message(rel))
+        use = offer._Use()
+        entry = offer._announcement_entry("limits", limit, use, "code")
+        file = descriptor_file.read(f"{descriptor_file.ROOT}/{rel}")
+        self.assertEqual(entry["id"], descriptor_file.formal_id(file.formal))
+        self.assertEqual(list(use.ids), [entry["id"]])
+
+
+@unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class UnknownTests(unittest.TestCase):
     def test_an_id_that_no_file_has_is_unknown(self):
         contract = _bitcoin_contract()
-        contract.contract.protocol.formal = b"class=payment-protocol\nname=made-up"
+        del contract.contract.protocol.formal[:]
+        contract.contract.protocol.formal.add().text = b"class=payment-protocol\nname=made-up"
         document = _document([contract])
         expected = descriptor_file.formal_id(b"class=payment-protocol\nname=made-up")
         entry = next(e for e in document["unknown"] if e["id"] == expected)
@@ -196,6 +260,69 @@ class RegistryTests(unittest.TestCase):
         self.assertIn("payment_contracts: no database", errors[0])
         self.assertEqual(document["announcement"]["fields"]["payment_contracts"], [])
         self.assertTrue(document["services"]["settings"])
+
+
+@unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
+class BodyFormTests(unittest.TestCase):
+    """The ids of descriptors that hold references to the bibliography of a ``Signed.Body``.
+    These tests do not use ``policies.py``."""
+
+    @classmethod
+    def setUpClass(cls):
+        from src.identity import signed
+        cls.signed = signed
+        peer = celaut_pb2.Peer()
+        peer.payment_contracts.add().CopyFrom(_bitcoin_contract())
+        arch = peer.resources.add()
+        arch.architecture.CopyFrom(descriptor_file.load_message("architectures/linux-amd64.descriptor"))
+        cls.peer = peer
+        cls.body = signed.body_for(peer, b"\0" * 32)
+        cls.bibliography = list(cls.body.bibliography)
+        cls.body_peer = celaut_pb2.Peer.FromString(cls.body.content)
+
+    def test_the_refs_of_the_body_are_not_the_refs_of_the_catalog(self):
+        # The body changes the index of each reference, so the catalog form gives a wrong id.
+        catalog = self.peer.resources[0].architecture
+        body = self.body_peer.resources[0].architecture
+        self.assertEqual(offer._id(catalog), offer._id(body, self.bibliography))
+        self.assertNotEqual(offer._id(catalog), offer._id(body))
+
+    def test_an_entry_with_a_bibliography_has_the_id_of_the_catalog_entry(self):
+        use = offer._Use()
+        catalog = offer._announcement_entry("resources", self.peer.resources[0], use, "c")
+        body = offer._announcement_entry(
+            "resources", self.body_peer.resources[0], use, "c", self.bibliography)
+        self.assertEqual(catalog["id"], body["id"])
+        contract = offer._announcement_entry(
+            "payment_contracts", self.peer.payment_contracts[0], use, "c")
+        in_body = offer._announcement_entry(
+            "payment_contracts", self.body_peer.payment_contracts[0], use, "c", self.bibliography)
+        self.assertEqual(contract["id"], in_body["id"])
+        self.assertEqual(contract["ledger_id"], in_body["ledger_id"])
+
+    def test_a_signed_announcement_reports_the_same_ids_as_an_unsigned_one(self):
+        with mock.patch.object(gateway, "_local_payment_contracts", lambda: [_bitcoin_contract()]):
+            signed = offer.build(now=1764579240, sign=True)["announcement"]
+            plain = offer.build(now=1764579240, sign=False)["announcement"]
+        self.assertTrue(signed["signed"])
+        self.assertFalse(plain["signed"])
+        for name, entries in plain["fields"].items():
+            self.assertEqual([e["id"] for e in entries],
+                             [e["id"] for e in signed["fields"][name]], name)
+        files = offer._files()
+        self.assertTrue(signed["fields"]["payment_contracts"])
+        for entries in signed["fields"].values():
+            for entry in entries:
+                self.assertIn(entry["id"], files)
+        self.assertTrue(set(plain["bibliography"]) <= set(signed["bibliography"]))
+        self.assertTrue(signed["bibliography"])
+
+    def test_the_bibliography_of_a_signed_announcement_is_the_one_of_the_body(self):
+        with mock.patch.object(gateway, "_local_payment_contracts", lambda: [_bitcoin_contract()]):
+            report = offer._announcement(offer._Use(), sign=True)
+        self.assertTrue(report["signed"])
+        files = offer._files()
+        self.assertLessEqual(len([i for i in report["bibliography"] if i not in files]), 1)
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")

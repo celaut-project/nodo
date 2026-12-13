@@ -10,8 +10,10 @@ authority.
         One JSON document (schema 1) with:
 
         * ``announcement``: the ``Peer`` that the node signs, field by field. Each entry
-          has the ``id`` of its descriptor (``<type>:<digest>`` of the formal), its value
-          and ``code``, the function that writes it.
+          has the ``id`` of its descriptor, its value and ``code``, the function that
+          writes it. The id is the id of the file of the contract that has an equal formal
+          (``<type>:<digest>``, the handle of the author of the file). A descriptor that no
+          file equals has the id that a file with its text would have.
         * ``services``: what the node accepts in a service: settings (``Policy``), the
           architectures, devices, payment protocols and ledgers. Each entry has an ``id``
           and ``code``.
@@ -68,10 +70,66 @@ def code_of(function: Callable) -> str:
     return f"{relative}:{name}"
 
 
-def _id(descriptor) -> str:
+class _FileIndex:
+    """The files of the contract, by id and by local hash.
+
+    The id of a file is the handle of its author (``<type>:<digest>`` of the text of its
+    formal). On the wire a descriptor has no id: it is equal to a file or it is not. The
+    local hash (``descriptor_file.local_hash``) is the key of this node to find the file
+    that a descriptor equals.
+    """
+
+    def __init__(self) -> None:
+        from src.utils import descriptor_file
+
+        view = descriptor_file.catalog_view()
+        memo: Dict[int, bytes] = {}
+        self.by_id: Dict[str, str] = {}
+        self.by_hash: Dict[str, str] = {}
+        for i, rel in enumerate(view.rels):
+            d = descriptor_file.read(os.path.join(descriptor_file.ROOT, rel))
+            fid = descriptor_file.formal_id(d.formal)
+            self.by_id.setdefault(fid, rel)
+            self.by_hash.setdefault(descriptor_file.local_hash(view[i], None, memo), fid)
+
+
+_INDEX: Dict[Any, _FileIndex] = {}
+
+
+def _file_index() -> _FileIndex:
+    """The ``_FileIndex`` of the files of the contract. It is built again if a file changes."""
     from src.utils import descriptor_file
 
-    return descriptor_file.formal_id(bytes(descriptor.formal))
+    stamp = []
+    for rel in descriptor_file.files():
+        st = os.stat(os.path.join(descriptor_file.ROOT, rel))
+        stamp.append((rel, st.st_size, st.st_mtime_ns))
+    key = tuple(stamp)
+    if key not in _INDEX:
+        _INDEX.clear()
+        _INDEX[key] = _FileIndex()
+    return _INDEX[key]
+
+
+def _id(descriptor, bibliography=None, memo: Optional[Dict[int, bytes]] = None,
+        checked: bool = False) -> str:
+    """The id of ``descriptor``: the id of the file that it equals, and else the id that a
+    file with its text would have. ``bibliography`` is the one of the artifact that holds
+    it; ``None`` says that the descriptor is in catalog form (``descriptor_file.equal``).
+
+    ``memo`` (see ``formal_parts.local_hash``) lets a caller reuse the work for one
+    bibliography. ``checked`` says that the caller validated the bibliography.
+    """
+    from src.utils import descriptor_file, formal_parts
+
+    if bibliography is not None and checked:
+        local = formal_parts.local_hash(descriptor, bibliography, memo=memo, check=False)
+    else:
+        local = descriptor_file.local_hash(descriptor, bibliography, memo)
+    found = _file_index().by_hash.get(local)
+    if found is not None:
+        return found
+    return descriptor_file.formal_id(descriptor_file.formal_text(descriptor, bibliography))
 
 
 def _text(value: Any) -> Any:
@@ -104,12 +162,19 @@ class _Use:
         self.ids.setdefault(descriptor_id, []).append(where)
 
 
-def _announcement_entry(name: str, item, use: _Use, code: str) -> Dict[str, Any]:
-    """One entry of a list of a ``Peer``."""
+def _announcement_entry(name: str, item, use: _Use, code: str, bibliography=None,
+                        memo: Optional[Dict[int, bytes]] = None) -> Dict[str, Any]:
+    """One entry of a list of a ``Peer``. ``bibliography`` is the one of the artifact that
+    holds the ``Peer`` (the body of a ``Signed``). ``None`` says that the ``Peer`` is in
+    catalog form (not signed)."""
+
+    def ident(descriptor) -> str:
+        return _id(descriptor, bibliography, memo)
+
     where = f"announcement.{name}"
     if name == "payment_contracts":
         contract = item.contract
-        protocol_id, ledger_id = _id(contract.protocol), _id(contract.ledger)
+        protocol_id, ledger_id = ident(contract.protocol), ident(contract.ledger)
         use.add(protocol_id, where)
         use.add(ledger_id, where)
         return {
@@ -122,28 +187,28 @@ def _announcement_entry(name: str, item, use: _Use, code: str) -> Dict[str, Any]
             "code": code,
         }
     if name in ("resources", "devices"):
-        use.add(_id(item.architecture), where)
+        use.add(ident(item.architecture), where)
         quantities = []
         for field in ("resources", "benchmarks"):
             for quantity in getattr(item, field):
-                use.add(_id(quantity.descriptor), where)
+                use.add(ident(quantity.descriptor), where)
                 quantities.append({
-                    "id": _id(quantity.descriptor),
+                    "id": ident(quantity.descriptor),
                     "kind": field,
                     "value": quantity.value if quantity.HasField("value") else None,
                 })
         facts = []
         for fact in item.facts:
-            use.add(_id(fact.descriptor), where)
-            facts.append({"id": _id(fact.descriptor), "value": _text(fact.value)})
+            use.add(ident(fact.descriptor), where)
+            facts.append({"id": ident(fact.descriptor), "value": _text(fact.value)})
         return {
-            "id": _id(item.architecture),
+            "id": ident(item.architecture),
             "value": {"quantities": quantities, "facts": facts},
             "code": code,
         }
     # Policy (conditions, promises), Rate and Limit: a descriptor and a value.
-    use.add(_id(item.descriptor), where)
-    return {"id": _id(item.descriptor), "value": _scalars(item, skip=("descriptor",)), "code": code}
+    use.add(ident(item.descriptor), where)
+    return {"id": ident(item.descriptor), "value": _scalars(item, skip=("descriptor",)), "code": code}
 
 
 def _announcement(use: _Use, sign: bool = True) -> Dict[str, Any]:
@@ -168,6 +233,7 @@ def _announcement(use: _Use, sign: bool = True) -> Dict[str, Any]:
     digest = gateway._content_digest(peer)
 
     signed = None
+    bibliography_list = None
     try:
         if not sign:
             raise RuntimeError("the caller asked for no signature")
@@ -175,24 +241,36 @@ def _announcement(use: _Use, sign: bool = True) -> Dict[str, Any]:
         copy.CopyFrom(peer)
         signed = gateway._sign_peer(copy)
         if signed is not None:
-            peer = copy
+            # Read the Peer back from the signed body: its descriptors hold references to
+            # the bibliography of the body, and the report uses that bibliography.
+            body = gateway.celaut_pb2.Signed.Body.FromString(signed.body)
+            peer = gateway.celaut_pb2.Peer.FromString(body.content)
+            bibliography_list = list(body.bibliography)
     except Exception:
         signed = None
+        bibliography_list = None
 
+    memo: Dict[int, bytes] = {}
     fields: Dict[str, List[Dict[str, Any]]] = {}
     for name in ANNOUNCED_LISTS:
         writer = gateway.ANNOUNCED_BY.get(name)
         code = code_of(writer) if writer else "unknown"
         fields[name] = [
-            _announcement_entry(name, item, use, code) for item in getattr(peer, name)
+            _announcement_entry(name, item, use, code, bibliography_list, memo)
+            for item in getattr(peer, name)
         ]
 
-    from src.utils import descriptor_file
+    if bibliography_list is not None:
+        bibliography = [_id(entry, bibliography_list, memo) for entry in bibliography_list]
+    else:
+        from src.utils import descriptor_file
 
-    bibliography = [
-        descriptor_file.formal_id(bytes(d.formal))
-        for d in descriptor_file.message_bibliography([peer])
-    ]
+        # Not signed: the bibliography that a signed Peer would hold. The places change,
+        # so use a copy.
+        copy = type(peer)()
+        copy.CopyFrom(peer)
+        entries = descriptor_file.message_bibliography([copy])
+        bibliography = [_id(entry, entries) for entry in entries]
     return {
         "signed": signed is not None,
         "ts": int(peer.ts),
@@ -258,13 +336,7 @@ def _services(use: _Use) -> Dict[str, List[Dict[str, Any]]]:
 
 def _files() -> Dict[str, str]:
     """The id of the formal of each file of the contract, by id: ``{id: relative path}``."""
-    from src.utils import descriptor_file
-
-    out: Dict[str, str] = {}
-    for rel in descriptor_file.files():
-        d = descriptor_file.read(os.path.join(descriptor_file.ROOT, rel))
-        out.setdefault(descriptor_file.formal_id(d.formal), rel)
-    return out
+    return dict(_file_index().by_id)
 
 
 def build(now: Optional[int] = None, sign: bool = True) -> Dict[str, Any]:

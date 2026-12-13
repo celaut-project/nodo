@@ -136,7 +136,7 @@ def _entry(aliases: Sequence[str], descriptor, cores, ram, disk) -> celaut.Archi
     """The entry of one architecture, with the tags of this node and, if the contract has it, its formal."""
     entry = celaut.ArchitectureResources()
     if descriptor is not None:
-        entry.architecture.formal = descriptor.formal
+        entry.architecture.formal.extend(descriptor.formal)
     entry.architecture.tags.extend(aliases)
     at_most = registry_pb2.Sysresources()
     if cores:

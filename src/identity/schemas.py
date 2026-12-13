@@ -4,7 +4,7 @@
 A schema names a type of a message and gives its definition: the text of the ``.proto``
 source of that type and of each type that it reaches, with their comments, and nothing
 else of the files. A formal has no newline in a value, so the text is a document, and the
-formal names it by its id (``documents``). The files of ``contract/`` are the source: this
+formal names it by a reference (``documents``). The files of ``contract/`` are the source: this
 module reads them and builds the text from their bytes, so a change to a byte of a
 definition (also of a comment) is a new schema, as ``schemas/REASON.md`` says.
 
@@ -13,7 +13,7 @@ when ``celaut.proto`` is frozen. Until then this node builds each schema from th
 that it runs with. It holds no copy of the bytes of a descriptor file.
 
 A reader of a ``Signed`` reads the content only when the context is the schema of the
-type that the place needs, by the exact bytes of the formal (REASON 2.5). Two nodes that
+type that the place needs, equal by structure (REASON 2.5, ``is_schema_of``). Two nodes that
 run other versions of the files have other schemas, and each refuses the content of the
 other. A reader that reads two schemas and decides that they agree is a later decision of
 a party (REASON 2.5), not of this module.
@@ -27,7 +27,7 @@ from typing import Dict, List, Tuple
 
 from protos import celaut_pb2
 from src.identity.node_identity import component_formal
-from src.utils import descriptor_file
+from src.utils import descriptor_file, formal_parts
 
 CONTRACT_DIR = os.path.normpath(os.path.join(os.path.dirname(__file__), "..", "..", "contract"))
 
@@ -218,6 +218,8 @@ def _extracts(type_name: str) -> Tuple[Tuple[str, bytes], ...]:
 
 @functools.lru_cache(maxsize=None)
 def _formal(type_name: str) -> bytes:
+    """The authoring formal of the schema: the text of a descriptor file. Each id in it
+    becomes a reference on the wire (``schema``)."""
     documents = sorted(descriptor_file.formal_id(text) for _rel, text in _extracts(type_name))
     return component_formal({
         "base": base(),
@@ -228,19 +230,66 @@ def _formal(type_name: str) -> bytes:
     })
 
 
+@functools.lru_cache(maxsize=None)
+def _documents(type_name: str) -> Tuple[celaut_pb2.Descriptor, ...]:
+    stone = descriptor_file.catalog_view().index_of(base())
+    if stone is None:
+        raise KeyError(base())
+    out = []
+    for rel, text in _extracts(type_name):
+        message = celaut_pb2.Descriptor(tags=[f"{type_name} ({rel})"])
+        message.formal.add().text = text
+        message.formal.add().ref = stone
+        out.append(message)
+    return tuple(out)
+
+
 def documents(type_name: str) -> List[celaut_pb2.Descriptor]:
     """The documents that the formal of ``schema(type_name)`` names, as new messages.
 
-    A message that holds the schema can hold them in its bibliography (REASON 2.9): the
-    formal of each one is its text.
+    A document is ``[text(the text), ref(the stone)]`` (REASON 2.2). A document is in catalog
+    form, as the descriptor of ``schema``. The text is not a file of the contract.
     """
-    return [celaut_pb2.Descriptor(tags=[f"{type_name} ({rel})"], formal=text)
-            for rel, text in _extracts(type_name)]
+    return [d for d in _documents(type_name)]
+
+
+@functools.lru_cache(maxsize=None)
+def _schema(type_name: str) -> celaut_pb2.Descriptor:
+    view = descriptor_file.catalog_view()
+    first_extra = len(view)
+    extract_ids = {descriptor_file.formal_id(text): first_extra + k
+                   for k, (_rel, text) in enumerate(_extracts(type_name))}
+    parts, ids = formal_parts.to_parts(_formal(type_name))
+    where = []
+    for fid in ids:
+        index = extract_ids.get(fid)
+        if index is None:
+            index = view.index_of(fid)
+        where.append(index)
+    message = celaut_pb2.Descriptor(tags=[type_name])
+    for kind, value in formal_parts.normalize(
+            (formal_parts.TEXT, ids[v].encode()) if k == formal_parts.REF and where[v] is None
+            else (k, where[v] if k == formal_parts.REF else v)
+            for k, v in parts):
+        part = message.formal.add()
+        if kind == formal_parts.TEXT:
+            part.text = bytes(value)
+        else:
+            part.ref = value
+    return message
 
 
 def schema(type_name: str) -> celaut_pb2.Descriptor:
-    """The schema of ``type_name`` (for example ``celaut.Peer``), as a new message."""
-    return celaut_pb2.Descriptor(tags=[type_name], formal=_formal(type_name))
+    """The schema of ``type_name`` (for example ``celaut.Peer``), as a new message.
+
+    It is in catalog form (``src/utils/descriptor_file.py``): a reference indexes
+    ``files()``, and an index past the end names ``documents(type_name)``. The writer of an
+    artifact gives both to ``descriptor_file.message_bibliography`` (``extras``), and the
+    references become indexes into the bibliography of the artifact.
+    """
+    message = celaut_pb2.Descriptor()
+    message.CopyFrom(_schema(type_name))
+    return message
 
 
 def of_message(message) -> celaut_pb2.Descriptor:
@@ -248,7 +297,28 @@ def of_message(message) -> celaut_pb2.Descriptor:
     return schema(message.DESCRIPTOR.full_name)
 
 
-def is_schema_of(context, type_name: str) -> bool:
-    """True if ``context`` is the schema of ``type_name`` that this node knows, by bytes."""
-    formal = bytes(context.formal)
-    return bool(formal) and formal == _formal(type_name)
+@functools.lru_cache(maxsize=None)
+def _view(type_name: str) -> "descriptor_file.CatalogView":
+    # The documents of the schema are not files, so the view holds them as extras.
+    return descriptor_file.catalog_view(extras=documents(type_name))
+
+
+def is_schema_of(context, type_name: str, bibliography=()) -> bool:
+    """True if ``context`` is the schema of ``type_name`` that this node knows.
+
+    The two are equal by structure (REASON 2.5): the same parts, and equal descriptors
+    behind the references. ``bibliography`` is the bibliography of the artifact that holds
+    ``context`` (``Signed.Body.bibliography``). The default is empty: a context that has a
+    reference is then not a schema, as no entry stands in its place. ``None`` says that
+    ``context`` is in catalog form, as ``schema(type_name)`` gives it, with the extras
+    ``documents(type_name)``. A context with no part, or that is not valid, is no schema.
+    """
+    if not len(context.formal):
+        return False
+    try:
+        expected = _schema(type_name)
+        return formal_parts.equal(
+            context, _view(type_name) if bibliography is None else bibliography,
+            expected, _view(type_name))
+    except (formal_parts.FormalPartsError, KeyError):
+        return False

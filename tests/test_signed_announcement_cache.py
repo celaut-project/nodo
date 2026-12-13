@@ -86,8 +86,8 @@ class SignedAnnouncementCacheTests(unittest.TestCase):
         with patch:
             gateway_utils._sign_peer(_announcement())
             with_limit = _announcement()
-            with_limit.limits.add(
-                descriptor=celaut_pb2.Descriptor(formal=b"name=a limit"), value=10)
+            limit = with_limit.limits.add(value=10)
+            limit.descriptor.formal.add().text = b"name=a limit"
             gateway_utils._sign_peer(with_limit)
 
         self.assertEqual(len(calls), 2)

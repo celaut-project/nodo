@@ -37,6 +37,11 @@ def _reached(root):
     return found
 
 
+def _catalog(type_name):
+    """The bibliography of ``schemas.schema(type_name)``: the files and the documents."""
+    return descriptor_file.catalog_view(extras=schemas.documents(type_name))
+
+
 def _text(type_name):
     parts = schemas._extracts(type_name)
     assert len(parts) == 1, parts
@@ -45,7 +50,7 @@ def _text(type_name):
 
 class SchemaDefinitionTests(unittest.TestCase):
     def test_the_formal_has_only_the_keys_that_define_the_schema(self):
-        formal = bytes(schemas.schema("celaut.Peer").formal).decode()
+        formal = descriptor_file.formal_text(schemas.schema("celaut.Peer"), _catalog("celaut.Peer")).decode()
         self.assertEqual([line.split("=", 1)[0] for line in formal.split("\n")],
                          ["base", "class", "documents", "language", "type"])
 
@@ -71,16 +76,41 @@ class SchemaDefinitionTests(unittest.TestCase):
     def test_the_formal_names_the_id_of_the_text(self):
         for name in ("celaut.Service", "celaut.Peer"):
             with self.subTest(name):
-                formal = bytes(schemas.schema(name).formal)
                 documents = schemas.documents(name)
+                parts = list(schemas.schema(name).formal)
+                # The formal names each document by a reference, and a document is its text
+                # and a reference to the stone.
+                refs = [p.ref for p in parts if p.WhichOneof("part") == "ref"]
+                first_extra = len(descriptor_file.catalog_view())
                 self.assertEqual(
-                    descriptor_file.formal_value(formal, "documents"),
-                    ",".join(sorted(descriptor_file.formal_id(bytes(d.formal)) for d in documents)))
+                    sorted(r for r in refs if r >= first_extra),
+                    list(range(first_extra, first_extra + len(documents))))
+                for document in documents:
+                    self.assertEqual([p.WhichOneof("part") for p in document.formal], ["text", "ref"])
+                texts = [bytes(d.formal[0].text) for d in documents]
+                self.assertEqual(texts, [text for _rel, text in schemas._extracts(name)])
 
     def test_two_types_have_two_schemas(self):
-        self.assertNotEqual(schemas.schema("celaut.Service").formal, schemas.schema("celaut.Peer").formal)
-        self.assertTrue(schemas.is_schema_of(schemas.schema("celaut.Peer"), "celaut.Peer"))
-        self.assertFalse(schemas.is_schema_of(schemas.schema("celaut.Peer"), "celaut.Service"))
+        self.assertNotEqual(list(schemas.schema("celaut.Service").formal), list(schemas.schema("celaut.Peer").formal))
+        self.assertTrue(schemas.is_schema_of(schemas.schema("celaut.Peer"), "celaut.Peer", None))
+        self.assertFalse(schemas.is_schema_of(schemas.schema("celaut.Peer"), "celaut.Service", None))
+
+    def test_a_reference_with_no_bibliography_is_not_a_schema(self):
+        self.assertFalse(schemas.is_schema_of(schemas.schema("celaut.Peer"), "celaut.Peer"))
+        self.assertFalse(schemas.is_schema_of(celaut.Descriptor(), "celaut.Peer", None))
+
+    def test_the_schema_is_equal_behind_the_bibliography_of_a_body(self):
+        body = celaut.Signed.Body(context=schemas.schema("celaut.Peer"))
+        entries = descriptor_file.message_bibliography(
+            [body], extras=schemas.documents("celaut.Peer"))
+        self.assertTrue(schemas.is_schema_of(body.context, "celaut.Peer", entries))
+        self.assertFalse(schemas.is_schema_of(body.context, "celaut.Service", entries))
+        # One byte more in the text of a document makes another schema.
+        changed = [celaut.Descriptor.FromString(e.SerializeToString()) for e in entries]
+        for entry in changed:
+            if len(entry.formal) == 2 and entry.formal[0].WhichOneof("part") == "text":
+                entry.formal[0].text = entry.formal[0].text + b" "
+        self.assertFalse(schemas.is_schema_of(body.context, "celaut.Peer", changed))
 
 
 if __name__ == "__main__":

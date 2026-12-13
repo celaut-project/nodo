@@ -15,9 +15,14 @@ The code is the authority and this module repeats no rule of it:
   ``architecture_resources.request_misfit`` and ``NetworkPolicy``.
 
 A ``bytes`` field is written as its size and the hash of its content, never as the content:
-the filesystem of the service, a large document. The exception is the ``formal`` of a
-descriptor and the ``value`` of a policy, which are text for a person, up to
-``MAX_TEXT_BYTES``.
+the filesystem of the service, a large document. The exception is the ``text`` of a part
+of a formal and the ``value`` of a policy, which are text for a person, up to
+``MAX_TEXT_BYTES``. A reference part is written as its index into the bibliography.
+
+A descriptor has no id on the wire. The ``id`` in this document is the id of the file of the
+contract that has an equal formal (``offer._id``), or the id that a file with the text of
+the descriptor would have. The bibliography is self-contained if each reference of a formal
+has an entry, the references have no cycle, and no formal names an id in its text.
 
 There is no support for an old format. A policy with no formal is a policy that this node
 does not know: the verdict refuses it, like any other unknown setting.
@@ -31,7 +36,7 @@ SCHEMA = 1
 MAX_TEXT_BYTES = 64 * 1024
 
 # Fields whose bytes are text for a person: (message full name, field name).
-_TEXT_FIELDS = {("celaut.Descriptor", "formal"), ("celaut.Policy", "value")}
+_TEXT_FIELDS = {("celaut.FormalPart", "text"), ("celaut.Policy", "value")}
 
 _DESCRIPTOR = "celaut.Descriptor"
 _POLICY = "celaut.Policy"
@@ -113,13 +118,25 @@ def walk(message, path: str = "") -> Iterator[Tuple[str, str, Any]]:
                 yield from walk(item, where)
 
 
-def _places(service) -> List[Dict[str, Any]]:
-    """Each descriptor and policy of the service: path, kind, id and formal."""
-    from src.utils import descriptor_file
+def _safe_id(descriptor, bibliography, memo=None, checked: bool = False) -> str:
+    """``offer._id``. For a reference with no entry, the id of the text parts only: a
+    report does not raise for a bad message, and the bibliography check says what is wrong."""
+    from src.commands import offer
+    from src.utils import descriptor_file, formal_parts
 
+    try:
+        return offer._id(descriptor, bibliography, memo, checked)
+    except (formal_parts.FormalPartsError, IndexError):
+        return descriptor_file.formal_id(b"".join(
+            bytes(p.text) for p in descriptor.formal if p.WhichOneof("part") == "text"))
+
+
+def _places(service) -> List[Dict[str, Any]]:
+    """Each descriptor and policy of the service: path, kind, id and descriptor."""
+    memo: Dict[int, bytes] = {}
     return [
-        {"path": path, "kind": kind, "id": descriptor_file.formal_id(bytes(descriptor.formal)),
-         "formal": bytes(descriptor.formal)}
+        {"path": path, "kind": kind, "id": _safe_id(descriptor, service.bibliography, memo),
+         "descriptor": descriptor}
         for path, kind, descriptor in walk(service)
     ]
 
@@ -159,57 +176,90 @@ def used_ids(document: Dict[str, Any]) -> Dict[str, str]:
     return used
 
 
-def _bibliography(service, places: List[Dict[str, Any]], files: Dict[str, str]) -> Dict[str, Any]:
-    """The entries, who names each one, and the ids that no entry has."""
+def _refs(descriptor) -> List[int]:
+    """The indexes in the reference parts of ``descriptor``, in order, with repeats."""
+    return [part.ref for part in descriptor.formal if part.WhichOneof("part") == "ref"]
+
+
+def _ids_in_text(descriptor) -> List[str]:
+    """The ids that the text parts of ``descriptor`` hold. They should be references."""
     from src.utils import descriptor_file
 
+    text = b"".join(bytes(p.text) for p in descriptor.formal if p.WhichOneof("part") == "text")
+    return descriptor_file.references(text)
+
+
+def _bibliography(service, places: List[Dict[str, Any]], files: Dict[str, str]) -> Dict[str, Any]:
+    """The entries, who names each one, and what the references and the text name that
+    has no entry."""
+    from src.identity import schemas
+    from src.utils import descriptor_file, formal_parts
+
+    bibliography = service.bibliography
+    problem: Optional[str] = None
+    try:
+        formal_parts.validate([p["descriptor"] for p in places], bibliography)
+    except formal_parts.FormalPartsError as error:
+        problem = str(error)
+
+    memo: Dict[int, bytes] = {}
     entries = []
     by_id: Dict[str, int] = {}
-    for index, entry in enumerate(service.bibliography):
-        formal = bytes(entry.formal)
-        entry_id = descriptor_file.formal_id(formal)
+    for index, entry in enumerate(bibliography):
+        entry_id = _safe_id(entry, bibliography, memo, checked=problem is None)
         by_id.setdefault(entry_id, index)
-        entries.append({
-            "index": index, "id": entry_id, "size_bytes": entry.ByteSize(),
-            "formal": formal, "named_by": [],
-        })
+        entries.append({"index": index, "id": entry_id, "size_bytes": entry.ByteSize(), "named_by": []})
 
-    def names(formal: bytes, entry_id: Optional[str] = None) -> List[str]:
-        """The ids that a formal names. A document names none: its bytes are not a formal."""
-        rel = files.get(entry_id) if entry_id else None
-        if (rel is not None and descriptor_file.is_document(rel)) or len(formal) > MAX_TEXT_BYTES:
-            return []
-        return descriptor_file.references(formal)
+    def is_document(index: int) -> bool:
+        """A document names no id in its text: its bytes are not a formal."""
+        rel = files.get(entries[index]["id"])
+        if rel is not None and descriptor_file.is_document(rel):
+            return True
+        entry = bibliography[index]
+        kinds = [part.WhichOneof("part") for part in entry.formal]
+        # A document that is not a file of the contract (the text of a schema): its text,
+        # then a reference to the stone.
+        if kinds == ["text", "ref"] and 0 <= entry.formal[1].ref < len(bibliography):
+            return files.get(entries[entry.formal[1].ref]["id"]) == schemas.STONE_DOCUMENT
+        return False
 
-    # ``named`` is who names each id; ``referenced`` is the ids that a formal names in its
-    # text. The own id of a place is in the first only: a place holds its formal, so it
-    # needs no entry, and the writer of the bibliography adds none for it.
-    named: Dict[str, List[str]] = {}
-    referenced: set = set()
+    named: Dict[int, List[str]] = {}
+    missing: Dict[Any, List[str]] = {}
+
+    def name(owner_path: str, descriptor, skip_text: bool) -> None:
+        for ref in _refs(descriptor):
+            if 0 <= ref < len(entries):
+                named.setdefault(ref, []).append(owner_path)
+            else:
+                missing.setdefault(("ref", ref), []).append(owner_path)
+        if not skip_text:
+            for fid in _ids_in_text(descriptor):
+                missing.setdefault(("id", fid), []).append(owner_path)
+
     for place in places:
-        for fid in names(place["formal"]):
-            named.setdefault(fid, []).append(place["path"])
-            referenced.add(fid)
+        name(place["path"], place["descriptor"],
+             sum(len(p.text) for p in place["descriptor"].formal) > MAX_TEXT_BYTES)
         if place["id"] in by_id:
-            named.setdefault(place["id"], []).append(place["path"])
+            named.setdefault(by_id[place["id"]], []).append(place["path"])
     for entry in entries:
-        for fid in names(entry["formal"], entry["id"]):
-            if fid != entry["id"]:
-                named.setdefault(fid, []).append(f"bibliography[{entry['index']}]")
-                referenced.add(fid)
+        index = entry["index"]
+        name(f"bibliography[{index}]", bibliography[index],
+             is_document(index) or sum(len(p.text) for p in bibliography[index].formal) > MAX_TEXT_BYTES)
 
     for entry in entries:
-        entry["named_by"] = sorted(set(named.get(entry["id"], [])))
-        del entry["formal"]
-    missing = [
-        {"id": fid, "named_by": sorted(set(paths)), "file": files.get(fid)}
-        for fid, paths in sorted(named.items()) if fid not in by_id and fid in referenced
-    ]
+        entry["named_by"] = sorted(set(named.get(entry["index"], [])) - {f"bibliography[{entry['index']}]"})
+    rows = []
+    for (kind, value), paths in sorted(missing.items(), key=lambda item: (item[0][0], str(item[0][1]))):
+        row: Dict[str, Any] = {kind: value, "named_by": sorted(set(paths))}
+        if kind == "id":
+            row["file"] = files.get(value)
+        rows.append(row)
     return {
         "size_bytes": sum(e["size_bytes"] for e in entries),
         "entries": entries,
-        "missing": missing,
-        "self_contained": not missing,
+        "missing": rows,
+        "problem": problem,
+        "self_contained": not rows and problem is None,
     }
 
 
@@ -223,25 +273,26 @@ def _check(name: str, path: str, ok: Optional[bool], message: str, *, code: str 
     return check
 
 
-def _policy_checks(name: str, path: str, policy_list, place: str, where: str) -> List[Dict[str, Any]]:
+def _policy_checks(name: str, path: str, policy_list, place: str, where: str,
+                   bibliography=()) -> List[Dict[str, Any]]:
     """What ``policies.check_list`` says about a list, one check for each policy that it
     refuses, and one for the list if it refuses it with each policy alone accepted."""
     from src.commands.offer import code_of
-    from src.utils import descriptor_file, policies
+    from src.utils import policies
 
     code = code_of(policies.check_list)
     checks: List[Dict[str, Any]] = []
     for index, policy in enumerate(policy_list):
         try:
-            policies.check_list([policy], place, where)
+            policies.check_list([policy], place, where, bibliography)
         except policies.PolicyError as error:
             checks.append(_check(
                 name, f"{path}[{index}]", False, str(error), code=code,
-                descriptor_id=descriptor_file.formal_id(bytes(policy.descriptor.formal)),
+                descriptor_id=_safe_id(policy.descriptor, bibliography),
             ))
     if not checks:
         try:
-            parsed = policies.check_list(policy_list, place, where)
+            parsed = policies.check_list(policy_list, place, where, bibliography)
             checks.append(_check(
                 name, path, True,
                 f"{len(parsed)} of {len(policy_list)} settings known, values valid", code=code,
@@ -293,14 +344,15 @@ def verdict(service) -> Dict[str, Any]:
         ))
 
     checks += _policy_checks("init", "container.init.policies", list(service.container.init.policies),
-                             policies.PLACE_INIT, "init")
+                             policies.PLACE_INIT, "init", service.bibliography)
     for index, slot in enumerate(service.api.slot):
         path = f"api.slot[{index}]"
         slot_checks = _policy_checks(
-            "slot", f"{path}.policies", list(slot.policies), policies.PLACE_API_SLOT, f"slot {slot.port}")
+            "slot", f"{path}.policies", list(slot.policies), policies.PLACE_API_SLOT, f"slot {slot.port}",
+            service.bibliography)
         if all(c["ok"] for c in slot_checks):
             try:
-                policies.slot_access(slot)
+                policies.slot_access(slot, service.bibliography)
             except (policies.PolicyError, ValueError) as error:
                 slot_checks.append(_check("slot", path, False, str(error), code=code_of(policies.slot_access)))
         checks += slot_checks
@@ -313,7 +365,8 @@ def verdict(service) -> Dict[str, Any]:
             "filesystem", "container.filesystem", None, f"the tree is not stored here: {error}"))
     else:
         root = _policy_checks("filesystem", "container.filesystem.policies",
-                              list(filesystem.policies), policies.PLACE_ROOT, "the root filesystem")
+                              list(filesystem.policies), policies.PLACE_ROOT, "the root filesystem",
+                              service.bibliography)
         checks += root
         if all(c["ok"] for c in root):
             try:

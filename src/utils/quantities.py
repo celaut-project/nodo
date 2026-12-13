@@ -52,7 +52,8 @@ def _read(rel: str) -> descriptor_file.DescriptorFile:
 
 
 def _descriptor(d: descriptor_file.DescriptorFile) -> celaut.Descriptor:
-    return celaut.Descriptor(tags=list(d.tags), prose=d.prose, formal=d.formal)
+    # Catalog form: each reference is an index of ``descriptor_file.files()``.
+    return descriptor_file.as_message(d)
 
 
 _RESOURCES: Dict[str, descriptor_file.DescriptorFile] = {

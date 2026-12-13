@@ -28,6 +28,12 @@ list ``files(root)``, because the bibliography of its artifact does not exist ye
 descriptors of the messages that it gets. Do not write a descriptor in catalog form to the
 wire.
 
+A consumer compares two descriptors with ``equal`` and indexes them with ``local_hash``. A
+bibliography that is ``None`` means catalog form: ``CatalogView`` reads the files as the
+entries. ``message_bibliography`` takes ``extras``: descriptors that are not files, named by an
+index past the end of ``files(root)`` (the documents of a schema). ``formal_text`` writes the
+authoring text of a descriptor, for a report.
+
 Run this module to write the generated part of ``contract/descriptors/INDEX.md``:
 ``python -m src.utils.descriptor_file``. With ``--cascade``, it first replaces the old
 id of each formal that changed since ``HEAD`` with its new id, in all the files. With
@@ -37,7 +43,7 @@ bibliography, and writes nothing.
 import hashlib
 import os
 import re
-from typing import Callable, Dict, Iterable, List, NamedTuple, Optional, Tuple
+from typing import Callable, Dict, Iterable, List, NamedTuple, Optional, Sequence, Tuple
 
 from src.utils import formal_parts
 from src.utils.formal_parts import FormalPartsError  # noqa: F401  (part of this API)
@@ -445,7 +451,7 @@ def keep_formal_of_repeated(message, full: Dict[bytes, object]) -> None:
 
 
 def message_bibliography(messages, full: Optional[Dict[bytes, object]] = None,
-                         root: str = ROOT, *, documents: bool = True):
+                         root: str = ROOT, *, documents: bool = True, extras: Sequence = ()):
     """The bibliography that nodo writes for ``messages`` (for example a Service and its
     filesystem): each descriptor of the contract that their descriptors name, at any
     depth, and each descriptor of ``full`` (see ``keep_formal_of_repeated``) with what it
@@ -458,23 +464,32 @@ def message_bibliography(messages, full: Optional[Dict[bytes, object]] = None,
     bibliography of a service holds the documents too (REASON 2.10 and 7.5): it is the full
     closure, and ``documents`` false raises ``ValueError``. An id that is not a file of the
     contract stays text.
+
+    ``extras`` has descriptors that are not files of the contract, in catalog form, and a
+    reference ``len(files(root)) + k`` names ``extras[k]`` (for example the documents of a
+    schema, ``schemas.documents``). Each extra that a place reaches goes in the result.
     """
     if not documents:
         raise ValueError("a bibliography cannot leave out a document: a reference must name an entry")
     catalog = _Catalog(root)
     full = full or {}
+    extras = list(extras)
+    first_extra = len(catalog.rels)
     places = [d for m in messages for d in descriptor_places(m)]
 
     def own(node):
         """The parts of a node, in catalog form."""
         if isinstance(node, int):
+            if node >= first_extra:
+                return [formal_parts.unpack(p) for p in extras[node - first_extra].formal]
             return catalog.load(node)[1]
         return [formal_parts.unpack(p) for p in full[node[1]].formal]
 
     def check(parts):
         for index in _refs(parts):
-            if index >= len(catalog.rels):
-                raise DescriptorFileError(f"the ref {index} is not an index of files(root)")
+            if index >= first_extra + len(extras):
+                raise DescriptorFileError(
+                    f"the ref {index} is not an index of files(root) or of the extras")
         return parts
 
     def children(node) -> list:
@@ -489,13 +504,16 @@ def message_bibliography(messages, full: Optional[Dict[bytes, object]] = None,
     # An entry of ``full`` that equals a file of the closure is not a second entry.
     keys = {}
     for node in order:
-        if isinstance(node, int):
+        if isinstance(node, int) and node < first_extra:
             keys.setdefault(_parts_key(own(node)), node)
     order = [n for n in order if isinstance(n, int) or _parts_key(own(n)) not in keys]
     index = {node: position for position, node in enumerate(order)}
     entries = []
     for node in order:
-        if isinstance(node, int):
+        if isinstance(node, int) and node >= first_extra:
+            source = extras[node - first_extra]
+            entries.append(_message(DescriptorFile(list(source.tags), source.prose, b""), own(node), index))
+        elif isinstance(node, int):
             d, parts, _ = catalog.load(node)
             entries.append(_message(d, parts, index))
         else:
@@ -506,6 +524,125 @@ def message_bibliography(messages, full: Optional[Dict[bytes, object]] = None,
             if part.WhichOneof("part") == "ref":
                 part.ref = index[part.ref]
     return entries
+
+
+class CatalogView:
+    """The files of ``root`` (and ``extras``) as a bibliography in catalog form.
+
+    It is a sequence of ``celaut.Descriptor``: entry ``i`` is the file ``files(root)[i]``,
+    and entry ``len(files(root)) + k`` is ``extras[k]``. Each entry is read when it is asked
+    for, so a document of many megabytes is read only if a comparison reaches it. Use it as
+    the bibliography of a descriptor in catalog form, for ``equal`` and ``local_hash``. It
+    has no cycle: a file names other files by their digests.
+    """
+
+    def __init__(self, root: str = ROOT, extras: Sequence = ()):
+        self._catalog = _Catalog(root)
+        self._extras = list(extras)
+        self._loaded: Dict[int, object] = {}
+
+    def __len__(self) -> int:
+        return len(self._catalog.rels) + len(self._extras)
+
+    def __getitem__(self, i: int):
+        if not isinstance(i, int) or i < 0 or i >= len(self):
+            raise IndexError(i)
+        first_extra = len(self._catalog.rels)
+        if i >= first_extra:
+            return self._extras[i - first_extra]
+        if i in self._loaded:
+            return self._loaded[i]
+        d, parts, _ = self._catalog.load(i)
+        message = _message(d, parts)
+        if not is_document(self._catalog.rels[i]):
+            self._loaded[i] = message
+        else:
+            # A document can be many megabytes: do not keep it.
+            self._catalog._cache.pop(i, None)
+        return message
+
+    def __iter__(self):
+        return (self[i] for i in range(len(self)))
+
+    def documents(self):
+        """The indexes of the entries that are documents: the files of the folder
+        ``documents/``, and the extras of the form ``[text, ref]``."""
+        first_extra = len(self._catalog.rels)
+        found = {i for i, rel in enumerate(self._catalog.rels) if is_document(rel)}
+        for k, extra in enumerate(self._extras):
+            if [part.WhichOneof("part") for part in extra.formal] == ["text", "ref"]:
+                found.add(first_extra + k)
+        return frozenset(found)
+
+    def index_of(self, fid: str) -> Optional[int]:
+        """The index of the file whose id is ``fid``, or None."""
+        return self._catalog.find(fid)
+
+    @property
+    def rels(self) -> List[str]:
+        """The relative paths of the files: ``rels[i]`` is the file of entry ``i``."""
+        return self._catalog.rels
+
+
+_DEFAULT_VIEW: List[Optional[CatalogView]] = [None]
+
+
+def catalog_view(root: str = ROOT, extras: Sequence = ()) -> CatalogView:
+    """A ``CatalogView``. With the default root and no extras it is one shared object: the
+    files of the contract do not change while the node runs."""
+    if root is not ROOT or extras:
+        return CatalogView(root, extras)
+    if _DEFAULT_VIEW[0] is None:
+        _DEFAULT_VIEW[0] = CatalogView()
+    return _DEFAULT_VIEW[0]
+
+
+def equal(d1, b1: Optional[Sequence], d2, b2: Optional[Sequence]) -> bool:
+    """True if two descriptors are equal by structure (``formal_parts.equal``).
+
+    ``b1`` is the bibliography of ``d1`` and ``b2`` is the bibliography of ``d2``. A
+    bibliography that is ``None`` means that its descriptor is in catalog form (see the top
+    of this module): its references index ``files(ROOT)``. Use ``None`` for a descriptor
+    that this node built and did not write to an artifact yet. For a descriptor that a peer
+    sent, give the bibliography of the artifact, even if it is empty: a reference with no
+    entry is then a ``FormalPartsError``, and no file of this node stands in its place.
+    """
+    return formal_parts.equal(
+        d1, catalog_view() if b1 is None else b1, d2, catalog_view() if b2 is None else b2)
+
+
+def local_hash(descriptor, bibliography: Optional[Sequence] = None,
+               memo: Optional[Dict[int, bytes]] = None) -> str:
+    """The local hash of a descriptor (``formal_parts.local_hash``). A ``None`` bibliography
+    means catalog form, as in ``equal``. It is for an index of this node, not for the wire."""
+    if bibliography is None:
+        return formal_parts.local_hash(descriptor, catalog_view(), memo=memo, check=False)
+    return formal_parts.local_hash(descriptor, bibliography, memo=memo)
+
+
+def formal_text(descriptor, bibliography: Optional[Sequence] = None) -> bytes:
+    """The authoring formal of a descriptor (``formal_parts.from_parts``): its text, with each
+    reference replaced by the id of the entry. For a report to a person, never for a
+    decision. ``bibliography`` is as in ``equal``: ``None`` is catalog form.
+
+    The wire does not say which entry is a document, so for a bibliography that is a list,
+    the id of a document is the id of a formal with no trailer. For a ``CatalogView`` the
+    files that are documents are known, and so are the extras of the form of a document
+    (a text and a reference), so their ids are right. A top descriptor of that form is a
+    document too, unless its text ends with ``=`` (a class descriptor).
+    """
+    if bibliography is None:
+        bibliography = catalog_view()
+    if isinstance(bibliography, CatalogView):
+        documents = bibliography.documents()
+        shape = [part.WhichOneof("part") for part in descriptor.formal]
+        # A class descriptor has the same shape (text, then a reference to the stone), but its
+        # text ends with ``=``: the reference is the value of a key.
+        is_document = (shape == ["text", "ref"] and descriptor.formal[1].ref in documents
+                       and not descriptor.formal[0].text.endswith(b"="))
+        return formal_parts.from_parts(
+            descriptor, bibliography, document=is_document, documents=documents, check=False)
+    return formal_parts.from_parts(descriptor, bibliography)
 
 
 def _parts_key(parts) -> tuple:
