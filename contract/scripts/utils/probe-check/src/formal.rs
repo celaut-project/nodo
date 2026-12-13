@@ -38,10 +38,16 @@ pub struct Term {
     /// The number of the line of the formal, from 1.
     pub line: usize,
     pub key: String,
+    /// True for a term of the key of the line, false for a term of the value.
+    pub in_key: bool,
 }
 
 pub struct Formal {
     pub terms: Vec<Term>,
+    /// The keys of the lines, in order (one entry for each line `key=value`).
+    pub keys: Vec<String>,
+    /// The id that the line `class=` names, if it has one.
+    pub class: Option<String>,
     /// The names that the line `refs` defines, and their parts.
     pub defined: HashSet<String>,
 }
@@ -138,7 +144,7 @@ fn scan(text: &[u8]) -> Vec<Tok> {
     out
 }
 
-fn push_chain(out: &mut Vec<Term>, parts: Vec<String>, line: usize, key: &str) {
+fn push_chain(out: &mut Vec<Term>, parts: Vec<String>, line: usize, key: &str, in_key: bool) {
     let text = parts.join(".");
     let kind = if parts.len() == 1 {
         match classify(&parts[0]) {
@@ -156,12 +162,15 @@ fn push_chain(out: &mut Vec<Term>, parts: Vec<String>, line: usize, key: &str) {
         text,
         line,
         key: key.to_string(),
+        in_key,
     });
 }
 
 pub fn parse(formal: &[u8]) -> Formal {
     let mut terms = Vec::new();
     let mut defined = HashSet::new();
+    let mut keys = Vec::new();
+    let mut class = None;
     for (n, raw) in formal.split(|&b| b == b'\n').enumerate() {
         let line = n + 1;
         let Some(eq) = raw.iter().position(|&b| b == b'=') else {
@@ -170,11 +179,13 @@ pub fn parse(formal: &[u8]) -> Formal {
                 text: String::from_utf8_lossy(raw).into_owned(),
                 line,
                 key: String::new(),
+                in_key: false,
             });
             continue;
         };
         let (key_bytes, value) = (&raw[..eq], &raw[eq + 1..]);
         let key = String::from_utf8_lossy(key_bytes).into_owned();
+        keys.push(key.clone());
         // The key: each part of it is one term.
         for tok in scan(key_bytes) {
             if let Tok::Chain(parts) = tok {
@@ -183,7 +194,7 @@ pub fn parse(formal: &[u8]) -> Formal {
                     .flat_map(|p| p.split('_'))
                     .filter(|p| !p.is_empty())
                 {
-                    push_chain(&mut terms, vec![p.to_string()], line, &key);
+                    push_chain(&mut terms, vec![p.to_string()], line, &key, true);
                 }
             }
         }
@@ -212,6 +223,7 @@ pub fn parse(formal: &[u8]) -> Formal {
                             text: id,
                             line,
                             key: key.clone(),
+                            in_key: false,
                         });
                     }
                 }
@@ -220,17 +232,28 @@ pub fn parse(formal: &[u8]) -> Formal {
         }
         for tok in scan(value) {
             match tok {
-                Tok::Id(id) => terms.push(Term {
-                    kind: Kind::Id,
-                    text: id,
-                    line,
-                    key: key.clone(),
-                }),
-                Tok::Chain(parts) => push_chain(&mut terms, parts, line, &key),
+                Tok::Id(id) => {
+                    if key == "class" && class.is_none() {
+                        class = Some(id.clone());
+                    }
+                    terms.push(Term {
+                        kind: Kind::Id,
+                        text: id,
+                        line,
+                        key: key.clone(),
+                        in_key: false,
+                    });
+                }
+                Tok::Chain(parts) => push_chain(&mut terms, parts, line, &key, false),
             }
         }
     }
-    Formal { terms, defined }
+    Formal {
+        terms,
+        keys,
+        class,
+        defined,
+    }
 }
 
 /// The base forms that a word can have: the word itself, then the word with an ending of

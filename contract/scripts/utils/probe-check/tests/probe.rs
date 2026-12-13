@@ -494,3 +494,114 @@ fn the_words_file_replaces_the_stone() {
         0
     );
 }
+
+// ---- Keys that a class descriptor defines (rule 3.3).
+
+#[test]
+fn a_key_that_the_class_descriptor_defines_is_not_read_as_words() {
+    let (d, s) = setup("keycovered");
+    let class = d.put(
+        "classes/c.descriptor",
+        format!("line.banana=sum\nline.kiwi.fruit=sum\nname=c\nrefs={}", s).as_bytes(),
+    );
+    let root = d.put(
+        "a/x.descriptor",
+        format!("banana=sum\nclass={}\nkiwi.fruit=sum", class).as_bytes(),
+    );
+    let r = check(&d, &root, &s);
+    assert!(r.alerts.is_empty(), "{:?}", r.alerts);
+}
+
+#[test]
+fn a_key_that_the_class_descriptor_does_not_define_stays_an_alert() {
+    let (d, s) = setup("keynotcovered");
+    let class = d.put(
+        "classes/c.descriptor",
+        format!("line.banana=sum\nline.unit=sum\nname=c\nrefs={}", s).as_bytes(),
+    );
+    // `unit.banana` is not the whole key of any line; `cherry` has no line; the key `line.unit`
+    // in a formal of a class is not the key `unit`.
+    let root = d.put(
+        "a/x.descriptor",
+        format!(
+            "banana.cherry=sum\nclass={}\ncherry=sum\nline.unit=sum",
+            class
+        )
+        .as_bytes(),
+    );
+    let r = check(&d, &root, &s);
+    let mut terms: Vec<&str> = r.alerts.iter().map(|a| a.term.as_str()).collect();
+    terms.sort();
+    assert_eq!(
+        terms,
+        vec!["banana", "cherry", "line", "unit"],
+        "{:?}",
+        r.alerts
+    );
+    // No class line: nothing defines the key.
+    let bare = d.put("a/y.descriptor", format!("banana=sum {}", s).as_bytes());
+    let r = check(&d, &bare, &s);
+    assert_eq!(kinds(&r), vec!["unknown-word"], "{:?}", r.alerts);
+}
+
+#[test]
+fn the_words_of_a_value_are_still_checked_under_a_covered_key() {
+    let (d, s) = setup("valuechecked");
+    let class = d.put(
+        "classes/c.descriptor",
+        format!("line.banana=sum\nname=c\nrefs={}", s).as_bytes(),
+    );
+    let root = d.put(
+        "a/x.descriptor",
+        format!("banana=cherry\nclass={}", class).as_bytes(),
+    );
+    let r = check(&d, &root, &s);
+    assert_eq!(kinds(&r), vec!["unknown-word"], "{:?}", r.alerts);
+    assert_eq!(r.alerts[0].term, "cherry");
+}
+
+#[test]
+fn the_key_class_is_reserved() {
+    let (d, s) = setup("keyclass");
+    // The vocabulary has no `class`, and the class descriptor has no line for it.
+    let class = d.put(
+        "classes/c.descriptor",
+        format!("line.sum=sum\nname=c\nrefs={}", s).as_bytes(),
+    );
+    let root = d.put(
+        "a/x.descriptor",
+        format!("class={}\nsum=first", class).as_bytes(),
+    );
+    let r = check(&d, &root, &s);
+    assert!(r.alerts.is_empty(), "{:?}", r.alerts);
+}
+
+#[test]
+fn the_keys_of_a_class_descriptor_are_reserved() {
+    let (d, s) = setup("keyclassdesc");
+    // `place` and `line` are not in the vocabulary; `banana` is not either.
+    let root = d.put(
+        "classes/c.descriptor",
+        format!(
+            "line.banana=sum\nline.kiwi.fruit=first\nname=sum\nplace=sum\nrefs={}",
+            s
+        )
+        .as_bytes(),
+    );
+    let r = check(&d, &root, &s);
+    assert!(r.alerts.is_empty(), "{:?}", r.alerts);
+}
+
+#[test]
+fn a_formal_with_other_keys_is_not_a_class_descriptor() {
+    let (d, s) = setup("notclassdesc");
+    // The lines look like a class descriptor, but one line is not reserved and there is no class.
+    let root = d.put(
+        "a/x.descriptor",
+        format!("line.banana=sum\nplace=sum\nsum=first\nrefs={}", s).as_bytes(),
+    );
+    let r = check(&d, &root, &s);
+    let mut terms: Vec<&str> = r.alerts.iter().map(|a| a.term.as_str()).collect();
+    terms.sort();
+    assert_eq!(terms, vec!["banana", "line", "place"], "{:?}", r.alerts);
+}

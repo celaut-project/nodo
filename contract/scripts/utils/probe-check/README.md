@@ -64,6 +64,16 @@ there, the stone cannot be decoded, a wrong argument).
      vocabulary.
 
    The key is cut too. The value of the line `name` is not checked: it is a label (rule 3.3).
+
+   The words of a key are not checked when the key is defined (rule 3.3):
+   - the whole key is `X`, and the class descriptor that the line `class=` of the formal names
+     has the line `line.X` (the referenced descriptor defines the key). The key `unit` is
+     covered by `line.unit`; the key `line.unit` of a formal of a class is not;
+   - the key is `class`;
+   - the formal is a class descriptor (no `class=` line, and all its lines are `name`, `place`,
+     `refs` or `line.*`), and the key is `name`, `place`, `refs` or `line.<key>`.
+
+   The other keys are checked word by word. The words of a value are always checked.
 3. **The graph.** The check goes from each descriptor of `<path>` to each descriptor that a formal
    names, one visit for each descriptor. A document (a file of the folder `documents/`) ends
    its branch: its bytes are not read as a formal (rule 3.13), but they must hold the id of a

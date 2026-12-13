@@ -133,6 +133,18 @@ impl<'a> Checker<'a> {
             }
         }
         let sources: Vec<&Entry> = ids.iter().filter_map(|i| self.store.get(i)).collect();
+        // The lines `line.<key>` of the class descriptor that this formal names (rule 3.3).
+        let class_lines: HashSet<String> = f
+            .class
+            .as_ref()
+            .and_then(|c| self.store.get(c))
+            .map(|c| class_line_keys(&c.formal))
+            .unwrap_or_default();
+        let is_class_descriptor = f.class.is_none()
+            && !f.keys.is_empty()
+            && f.keys
+                .iter()
+                .all(|k| matches!(k.as_str(), "name" | "place" | "refs") || k.starts_with("line."));
         let mut alerts: Vec<Alert> = Vec::new();
         let mut seen: HashMap<(&'static str, String), usize> = HashMap::new();
         let mut add =
@@ -155,6 +167,16 @@ impl<'a> Checker<'a> {
                 }
             };
         for t in &f.terms {
+            // A key that a class descriptor defines, or a reserved key, is not read as words.
+            if t.in_key
+                && (t.key == "class"
+                    || class_lines.contains(&t.key)
+                    || (is_class_descriptor
+                        && (matches!(t.key.as_str(), "name" | "place" | "refs")
+                            || t.key.starts_with("line."))))
+            {
+                continue;
+            }
             match &t.kind {
                 Kind::Number | Kind::Id => {}
                 Kind::BadLine => add(
@@ -345,6 +367,18 @@ impl<'a> Checker<'a> {
             .map(|i| i + 1)
             .unwrap_or(0)
     }
+}
+
+/// The `X` of each line `line.X=...` of a class descriptor.
+fn class_line_keys(formal: &[u8]) -> HashSet<String> {
+    formal
+        .split(|&b| b == b'\n')
+        .filter_map(|l| {
+            let eq = l.iter().position(|&b| b == b'=')?;
+            let k = String::from_utf8_lossy(&l[..eq]).into_owned();
+            k.strip_prefix("line.").map(str::to_string)
+        })
+        .collect()
 }
 
 fn contains(data: &[u8], needle: &[u8]) -> bool {
