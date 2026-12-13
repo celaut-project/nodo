@@ -195,6 +195,7 @@ def compare_with(signed, certificate_peer_id: Optional[str]) -> Dict:
     except Exception:
         scheme = celaut_pb2.Descriptor()
     signer = signer_of(signed) if signed is not None else ""
+    bibliography = bibliography_of(signed) if signed is not None else []
 
     our_stack = node_transport_stack(prose=False)[1:]
     our_transports = {"tcp", "tor-onion-v3"}
@@ -207,8 +208,9 @@ def compare_with(signed, certificate_peer_id: Optional[str]) -> Dict:
                 "tags": transport_tags(uri),
                 "match": bool(our_transports & set(transport_tags(uri))),
             },
-            "speaks": speaks_our_transport_stack(uri),
-            "layers": compare_layer_stacks(our_stack, address_stack(uri)),
+            "speaks": speaks_our_transport_stack(uri, bibliography),
+            "layers": compare_layer_stacks(
+                our_stack, address_stack(uri, bibliography), None, bibliography),
         })
 
     signature_verifies = signed is not None and verified_peer_public_key(signed) is not None
@@ -216,7 +218,7 @@ def compare_with(signed, certificate_peer_id: Optional[str]) -> Dict:
     # for) has to be the signer of the announcement, or the announcement is somebody
     # else's -- `add_peer_instance` refuses that peer, so this does too.
     identity_matches = bool(signer) and certificate_peer_id == signer
-    speaks_scheme = knows_scheme(scheme)
+    speaks_scheme = knows_scheme(scheme, bibliography)
     return {
         "peer_id": signer or None,
         "certificate_peer_id": certificate_peer_id,
@@ -225,11 +227,11 @@ def compare_with(signed, certificate_peer_id: Optional[str]) -> Dict:
         "signature_scheme": {
             "declares_scheme": bool(scheme.formal),
             "speaks": speaks_scheme,
-            "layers": compare_layer_stacks([signature_scheme()], [scheme] if scheme.formal else []),
+            "layers": compare_layer_stacks(
+                [signature_scheme()], [scheme] if scheme.formal else [], None, bibliography),
         },
         "uris": uris,
-        "ledgers": _compare_ledgers(
-            peer, bibliography_of(signed) if signed is not None else None),
+        "ledgers": _compare_ledgers(peer, bibliography if signed is not None else None),
         "compatible": signature_verifies and identity_matches and speaks_scheme and any(
             u["speaks"] and u["transport"]["match"] for u in uris
         ),

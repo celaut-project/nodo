@@ -275,8 +275,10 @@ class NetworkPolicy:
             self,
             networks: Sequence[celaut.Service.Network],
             subject: str = "",
+            bibliography=None,
     ) -> Optional[Rejection]:
         """The first reason to refuse ``networks``, or None if the policy allows them.
+        ``bibliography`` is the one of the artifact that holds the networks.
 
         The blacklist sweep covers every tag before the whitelist sweep begins, so
         "the blacklist wins" holds across networks and not only within one: a
@@ -286,12 +288,12 @@ class NetworkPolicy:
         if not self.restricts:
             return None
 
-        declared = tuple(tuple(_names(network)) for network in networks)
+        declared = tuple(tuple(_names(network, bibliography)) for network in networks)
         # (network index, tag as declared, tag as matched)
         tags = [
             (index, tag, tag.strip().lower())
             for index, network in enumerate(networks, start=1)
-            for tag in _names(network)
+            for tag in _names(network, bibliography)
             if tag and tag.strip()
         ]
         if not tags:
@@ -318,24 +320,25 @@ class NetworkPolicy:
         return None
 
 
-def _names(network) -> list:
-    """The local name of the domain of ``network`` (``network_domain.name_of``)."""
+def _names(network, bibliography=None) -> list:
+    """The local name of the domain of ``network`` (``network_domain.name_of``).
+    ``bibliography`` is the one of the artifact that holds it (None: catalog form)."""
     from src.utils.network_domain import names_of
-    return names_of(network)
+    return names_of(network, bibliography)
 
 
 def unknown_kind_rejection(
-        networks: Sequence[celaut.Service.Network], subject: str = "",
+        networks: Sequence[celaut.Service.Network], subject: str = "", bibliography=None,
 ) -> Optional[Rejection]:
     """A rejection for the first network whose domain this node cannot name, or None."""
     from src.utils.network_domain import name_of
     for index, network in enumerate(networks, start=1):
-        if name_of(network) is None:
+        if name_of(network, bibliography) is None:
             tags = list(network.domain.descriptor.tags)
             return Rejection(
                 tag=",".join(tags) or "<no tags>", network_index=index,
                 rule=UNKNOWN_KIND_RULE, pattern=None,
-                declared=tuple(tuple(_names(n)) for n in networks), candidates=(),
+                declared=tuple(tuple(_names(n, bibliography)) for n in networks), candidates=(),
                 subject=subject,
                 reason=f"tags {tags or '<none>'}, formal of "
                        f"{len(network.domain.descriptor.formal)} bytes",
@@ -347,18 +350,20 @@ def enforce_network_policy(
         networks: Sequence[celaut.Service.Network],
         subject: str = "",
         policy: Optional[NetworkPolicy] = None,
+        bibliography=None,
 ) -> None:
     """Raise :class:`NetworkPolicyRejection` if the policy refuses ``networks``.
+    ``bibliography`` is the one of the artifact that holds them (None: catalog form).
 
     ``policy`` defaults to whatever ``config.yaml`` said when this process loaded it,
     read through the shared :class:`ConfigManager`. An edited policy takes effect on
     the next daemon start; `nodo tui` writes the change and restarts in one step.
     """
-    unknown = unknown_kind_rejection(networks, subject=subject)
+    unknown = unknown_kind_rejection(networks, subject=subject, bibliography=bibliography)
     if unknown is not None:
         raise NetworkPolicyRejection(unknown)
     resolved = policy if policy is not None else NetworkPolicy.from_config()
-    rejection = resolved.check(networks=networks, subject=subject)
+    rejection = resolved.check(networks=networks, subject=subject, bibliography=bibliography)
     if rejection is not None:
         raise NetworkPolicyRejection(rejection)
 
@@ -394,6 +399,7 @@ def hidden_mode_rejection(
         networks: Sequence[celaut.Service.Network],
         subject: str = "",
         env_manager: Optional[ConfigManager] = None,
+        bibliography=None,
 ) -> Optional[Rejection]:
     """The first network a hidden node cannot reach itself, or None.
 
@@ -409,9 +415,9 @@ def hidden_mode_rejection(
         # nothing leaves the host directly. Whether Tor is ready is the launcher's
         # question, at launch time: see ``needs_outside_egress``.
         return None
-    declared = tuple(tuple(_names(network)) for network in networks)
+    declared = tuple(tuple(_names(network, bibliography)) for network in networks)
     for index, network in enumerate(networks, start=1):
-        for tag in _names(network):
+        for tag in _names(network, bibliography):
             reason = direct_egress_reason(tag, manager)
             if reason:
                 return Rejection(
@@ -424,10 +430,11 @@ def hidden_mode_rejection(
 def needs_outside_egress(
         networks: Sequence[celaut.Service.Network],
         env_manager: Optional[ConfigManager] = None,
+        bibliography=None,
 ) -> Optional[str]:
     """The first tag of ``networks`` whose traffic leaves this host, or None."""
     for network in networks:
-        for tag in _names(network):
+        for tag in _names(network, bibliography):
             if direct_egress_reason(tag, env_manager):
                 return tag
     return None
@@ -435,6 +442,7 @@ def needs_outside_egress(
 
 def tor_egress_unready_reason(
         networks: Sequence[celaut.Service.Network],
+        bibliography=None,
 ) -> Optional[str]:
     """Why this node cannot run ``networks`` right now because Tor is not ready, or None.
 
@@ -452,7 +460,7 @@ def tor_egress_unready_reason(
 
     if registry.TOR.transparent_proxy() is not None:
         return None
-    outside_tag = needs_outside_egress(networks)
+    outside_tag = needs_outside_egress(networks, bibliography=bibliography)
     if not outside_tag:
         return None
     return f"hidden mode sends '{outside_tag}' through Tor, and Tor is not ready"
@@ -465,9 +473,10 @@ class HiddenModeRejection(NetworkPolicyRejection):
 def enforce_hidden_mode(
         networks: Sequence[celaut.Service.Network],
         subject: str = "",
+        bibliography=None,
 ) -> None:
     """Raise :class:`HiddenModeRejection` if a hidden node would reach ``networks`` itself."""
-    rejection = hidden_mode_rejection(networks=networks, subject=subject)
+    rejection = hidden_mode_rejection(networks=networks, subject=subject, bibliography=bibliography)
     if rejection is not None:
         raise HiddenModeRejection(rejection)
 

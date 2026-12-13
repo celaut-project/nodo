@@ -1122,9 +1122,11 @@ class ZipContainerPacker:
             protocol.prose = prose
 
         if 'formal' in declaration:
-            protocol.formal = self._parse_formal(
-                declaration['formal'], f"{where}: 'formal'"
-            )
+            # The authoring text becomes parts, in catalog form: the bibliography of the
+            # service is written for them in ``save``.
+            written = self._parse_formal(declaration['formal'], f"{where}: 'formal'")
+            protocol.formal.extend(descriptor_file.as_message(
+                descriptor_file.DescriptorFile([], "", written)).formal)
 
         return protocol
 
@@ -1132,7 +1134,7 @@ class ZipContainerPacker:
         """A flat ``{key: value}`` object -> the ``formal`` bytes every reader expects.
 
         Written by ``node_identity.component_formal`` rather than joined here: that
-        function sorts the keys, and a ``formal`` is compared **byte for byte** by
+        function sorts the keys, and a ``formal`` is compared by its text (as parts) by
         everything that reads one (``same_component``, `match_networks`), so two
         service.json files declaring the same parameters in a different key order
         have to pack to the same bytes. Building them anywhere else would be a
@@ -1425,14 +1427,12 @@ class ZipContainerPacker:
         # the bytes of the service, so the id covers it.
         descriptor_file.keep_formal_of_repeated(spec, self.full_descriptors)
         spec.ClearField("bibliography")
-        # The document of the schema is not a file of the contract: it is built from the
-        # definitions of Service, so it goes in as a full descriptor.
-        full = dict(self.full_descriptors)
-        for document in schemas.documents(spec.DESCRIPTOR.full_name):
-            full.setdefault(bytes(document.formal), document)
+        # The documents of the schema are not files of the contract: they are built from the
+        # definitions of Service, so they go in as extras (a reference past the files).
         spec.bibliography.extend(descriptor_file.message_bibliography(
             [spec] + ([self.root_filesystem] if self.root_filesystem is not None else []),
-            full,
+            dict(self.full_descriptors),
+            extras=schemas.documents(spec.DESCRIPTOR.full_name),
         ))
         # The top of what gets written to disk, so it states the hash type outright:
         # there is nothing above it to inherit from, and this is the pointer another

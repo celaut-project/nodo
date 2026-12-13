@@ -50,8 +50,8 @@ def without_load(offer: celaut_pb2.EstimatedCost) -> celaut_pb2.EstimatedCost:
     from src.utils import terms
     copy = celaut_pb2.EstimatedCost()
     copy.CopyFrom(offer)
-    formal = bytes(terms.descriptor(terms.LAUNCH_LOAD).formal)
-    kept = [p for p in copy.promises if bytes(p.descriptor.formal) != formal]
+    kept = [celaut_pb2.Policy.FromString(p.SerializeToString())
+            for p in copy.promises if not terms.is_term(p, terms.LAUNCH_LOAD)]
     del copy.promises[:]
     copy.promises.extend(kept)
     return copy
@@ -82,7 +82,8 @@ def content(offer) -> Optional[celaut_pb2.EstimatedCost]:
         return offer
     if isinstance(offer, celaut_pb2.Signed):
         from src.identity import signed
-        return signed.content(offer, celaut_pb2.EstimatedCost)
+        found = signed.content(offer, celaut_pb2.EstimatedCost)
+        return None if found is None else _local(found, offer)
     return None
 
 
@@ -95,7 +96,18 @@ def verify(offer: Optional[celaut_pb2.Signed], peer_id: str) -> Optional[celaut_
     opened = signed.open_signed(offer, celaut_pb2.EstimatedCost)
     if opened is None or opened.signer_hex != normalize_public_key_hex(peer_id or ""):
         return None
-    return opened.content
+    return _local(opened.content, offer)
+
+
+def _local(content: celaut_pb2.EstimatedCost, offer: celaut_pb2.Signed) -> celaut_pb2.EstimatedCost:
+    """``content`` with its terms in catalog form: the references of a term index the
+    bibliography of the body of ``offer``, and a reader of this node reads catalog form."""
+    from src.utils import terms
+    try:
+        bibliography = list(celaut_pb2.Signed.Body.FromString(bytes(offer.body)).bibliography)
+    except Exception:
+        bibliography = []
+    return terms.localize(content, bibliography)
 
 
 def committed_until(offer: Optional[celaut_pb2.Signed], peer_id: str) -> int:

@@ -86,11 +86,10 @@ class _PeerFixture:
                 if transport == "udp":
                     root.CopyFrom(descriptor_file.load_message("protocols/address/udp.descriptor"))
                 else:
-                    root.CopyFrom(celaut_pb2.Descriptor(
-                        tags=[transport], formal=f"class=layer\nname={transport}".encode()
-                    ))
+                    from tests.bibliography_helper import descriptor_of
+                    root.CopyFrom(descriptor_of(f"class=layer\nname={transport}", [transport]))
         rate = peer.payment_contracts.add()
-        rate.contract.ledger.formal = contract
+        rate.contract.ledger.formal.add().text = contract
         rate.mu_per_unit.n = "1"
         return peer
 
@@ -99,16 +98,33 @@ class _PeerFixture:
         from src.identity import schemas, signed as signed_mod
 
         peer.ts = ts
-        body = celaut_pb2.Signed.Body(
-            context=context if context is not None else schemas.schema("celaut.Peer"),
-            signer=bytes.fromhex(self.pubkey),
-            scheme=scheme if scheme is not None else signed_mod.signature_scheme(),
-            content=peer.SerializeToString(),
-        )
+        body = self._body(peer, context=context, scheme=scheme)
         body_bytes = body.SerializeToString()
         return celaut_pb2.Signed(
             body=body_bytes, signature=(key or self._private_key).sign(body_bytes)
         )
+
+    def _body(self, peer, *, context=None, scheme=None):
+        """The ``Signed.Body`` of ``peer``, with the bibliography that a node writes.
+
+        ``peer`` is in catalog form. A copy of it is kept, so that ``_tamper`` can change it
+        and write the body again.
+        """
+        from src.identity import schemas, signed as signed_mod
+
+        self._catalog_peer = celaut_pb2.Peer()
+        self._catalog_peer.CopyFrom(peer)
+        wire = celaut_pb2.Peer()
+        wire.CopyFrom(peer)
+        body = celaut_pb2.Signed.Body(
+            context=context if context is not None else schemas.schema("celaut.Peer"),
+            signer=bytes.fromhex(self.pubkey),
+            scheme=scheme if scheme is not None else signed_mod.signature_scheme(),
+        )
+        body.bibliography.extend(signed_mod.signed_bibliography(
+            [body, wire], schemas.documents("celaut.Peer") + schemas.documents("celaut.Client")))
+        body.content = wire.SerializeToString()
+        return body
 
     def _peer(self, uris, *, signed=True, ts=100, contract=b"HONEST", transport="tcp"):
         """A Signed Peer. With ``signed`` false the signature is empty: not signed."""
@@ -117,13 +133,13 @@ class _PeerFixture:
             envelope.ClearField("signature")
         return envelope
 
-    @staticmethod
-    def _tamper(envelope, change):
-        """``envelope`` with ``change`` applied to its Peer, and the old signature kept."""
-        body = celaut_pb2.Signed.Body.FromString(envelope.body)
-        peer = celaut_pb2.Peer.FromString(body.content)
+    def _tamper(self, envelope, change):
+        """``envelope`` with ``change`` applied to its Peer (in catalog form), and the old
+        signature kept. The new body has a bibliography that fits its content."""
+        peer = celaut_pb2.Peer()
+        peer.CopyFrom(self._catalog_peer)
         change(peer)
-        body.content = peer.SerializeToString()
+        body = self._body(peer)
         return celaut_pb2.Signed(body=body.SerializeToString(), signature=envelope.signature)
 
     def _uris(self, peer_id):
@@ -141,7 +157,9 @@ class PeerIdentityRegistrationTests(_PeerFixture, unittest.TestCase):
 
     def test_swapped_payment_contract_is_rejected(self):
         def swap(peer):
-            peer.payment_contracts[0].contract.ledger.formal = b"ATTACKER"
+            ledger = peer.payment_contracts[0].contract.ledger
+            del ledger.formal[:]
+            ledger.formal.add().text = b"ATTACKER"
         peer = self._tamper(self._peer([("10.0.0.1", 9999)]), swap)
         self.assertIsNone(manager.verified_peer_public_key(peer))
 
@@ -217,10 +235,11 @@ class PeerIdentityRegistrationTests(_PeerFixture, unittest.TestCase):
         self.assertIsNone(manager.add_peer_instance(self._content([("10.0.0.1", 9999)])))
 
     def test_a_peer_signing_with_another_scheme_is_refused(self):
+        from tests.bibliography_helper import descriptor_of
         # A reader that cannot verify the scheme reads the message as not signed.
         for scheme in (
             celaut_pb2.Descriptor(tags=["ed25519"]),
-            celaut_pb2.Descriptor(tags=["ed25519ph"], formal=b"class=signature-scheme\nname=x"),
+            descriptor_of(b"class=signature-scheme\nname=x", ["ed25519ph"]),
         ):
             peer = self._sign(self._content([("10.0.0.1", 9999)]), scheme=scheme)
             self.assertIsNone(manager.verified_peer_public_key(peer))

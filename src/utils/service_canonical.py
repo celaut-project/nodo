@@ -92,6 +92,36 @@ def enforce_spec(data, what: str = "The specification of the service") -> None:
     _enforce(data, celaut_pb2.Service.DESCRIPTOR, what)
 
 
+def enforce_bibliography(data, what: str = "The specification of the service") -> None:
+    """Check the bibliography of the bytes of a ``Service`` (REASON 2.9).
+
+    Each reference in range, no cycle, each formal in normal form. A service that fails is
+    refused, even when ``misc.CANONICAL_SERVICE`` is ``off``: a reference that a node reads
+    with another bibliography has another meaning. Raises :class:`ServiceNotCanonical`.
+    """
+    from google.protobuf.message import DecodeError
+
+    from src.utils import descriptor_file, formal_parts
+    try:
+        service = celaut_pb2.Service.FromString(bytes(data))
+    except DecodeError:
+        return  # Bytes that do not parse have no bibliography. The check of the encoding says so.
+    try:
+        formal_parts.validate(list(descriptor_file.descriptor_places(service)), service.bibliography)
+    except formal_parts.FormalPartsError as e:
+        raise ServiceNotCanonical(f"{what} has a bibliography that breaks a rule: {e}.") from e
+
+
+def enforce_bibliography_path(service_path: Union[str, os.PathLike], what: Optional[str] = None) -> None:
+    """Check the bibliography of the specification of the service stored at ``service_path``."""
+    try:
+        with _mapped(spec_file(service_path)) as data:
+            enforce_bibliography(data, what or f"The specification of the service at {service_path}")
+    except OSError as e:
+        raise ServiceNotCanonical(
+            f"The specification of the service cannot be read to check it ({e}).") from e
+
+
 def enforce_spec_path(service_path: Union[str, os.PathLike], what: Optional[str] = None) -> None:
     """Check the specification of the service stored at ``service_path``."""
     if policy() == OFF:

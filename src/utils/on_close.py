@@ -5,6 +5,7 @@ The configuration, the database rows and the log use the names ("refuse", "stop"
 The names and the default are read from the file of the contract: the code holds no copy.
 """
 import functools
+import os
 from typing import Tuple
 
 from src.utils import descriptor_file
@@ -19,7 +20,7 @@ def descriptor():
 
 @functools.lru_cache(maxsize=1)
 def _values() -> Tuple[Tuple[str, ...], str]:
-    formal = bytes(descriptor().formal)
+    formal = descriptor_file.read(os.path.join(descriptor_file.ROOT, REL)).formal
     names = tuple(descriptor_file.formal_value(formal, "values").split(","))
     return names, descriptor_file.formal_value(formal, "default")
 

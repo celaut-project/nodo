@@ -50,7 +50,7 @@ class AnnouncedResourcesTests(unittest.TestCase):
         from src.utils import descriptor_file
 
         entries = self._announce(served=(AMD64, ARM64))
-        ids = [descriptor_file.formal_id(bytes(e.architecture.formal)) for e in entries]
+        ids = [descriptor_file.formal_id(descriptor_file.formal_text(e.architecture)) for e in entries]
         files = {}
         for rel in descriptor_file.files():
             if rel.startswith("architectures/") and rel.count("/") == 1 and rel.endswith(".descriptor"):
@@ -235,7 +235,9 @@ class StoredAnnouncementTests(unittest.TestCase):
         # The node stores the announcement as it came: a Signed Peer.
         peer = celaut.Peer()
         peer.resources.append(_announced(mem_limit=GIB))
-        body = celaut.Signed.Body(content=peer.SerializeToString())
+        from src.utils import descriptor_file
+        body = celaut.Signed.Body(bibliography=descriptor_file.message_bibliography([peer]))
+        body.content = peer.SerializeToString()
         blob = celaut.Signed(body=body.SerializeToString()).SerializeToString()
         self.assertEqual(self._stored(blob), [_announced(mem_limit=GIB)])
 
@@ -340,17 +342,10 @@ class SignatureCoversResourcesTests(unittest.TestCase):
         peer.resources.append(_announced(AMD64, **at_most))
         return self.fixture._sign(peer, ts)
 
-    @staticmethod
-    def _tampered(signed, tamper):
-        """``signed`` with ``tamper`` done on its Peer, and the same signature."""
-        body = celaut.Signed.Body.FromString(signed.body)
-        peer = celaut.Peer.FromString(body.content)
-        tamper(peer)
-        body.content = peer.SerializeToString()
-        out = celaut.Signed()
-        out.CopyFrom(signed)
-        out.body = body.SerializeToString()
-        return out
+    def _tampered(self, signed, tamper):
+        """``signed`` with ``tamper`` done on its Peer (in catalog form), and the same
+        signature."""
+        return self.fixture._tamper(signed, tamper)
 
     def test_a_signed_announcement_with_resources_verifies(self):
         import src.manager.manager as manager

@@ -202,7 +202,7 @@ class AuthorizationTests(unittest.TestCase):
         with patch.object(ms.sc, "internal_instance_exists", return_value=True), \
              patch.object(
                  networks, "filter_networks_with_ancestors",
-                 side_effect=lambda networks, father_id: networks,
+                 side_effect=lambda networks, father_id, bibliography=None: networks,
              ):
             refs = ms.authorize_network_shares(
                 _member(tag="x"), "vm-parent", _config(HDFS_CLUSTER="prod")

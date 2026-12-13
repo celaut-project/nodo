@@ -22,7 +22,7 @@ try:
     load_example_config()
 
     from protos import celaut_pb2 as celaut
-    from src.utils import keyvalue
+    from src.utils import descriptor_file, keyvalue
     from src.utils import policies
     from src.utils.shared_filesystems import declarations_for_filesystem, declarations_for_service
     from src.packers.zip_with_dockerfile import (
@@ -102,7 +102,7 @@ class SharedFilesystemsPropertyTests(unittest.TestCase):
             {"role": "shared", "tag": "demo-share", "env": "SHARE_ID", "access": "rw"},
         )
         self.assertEqual(len(tree.branch[0].policies), 1)
-        self.assertEqual(bytes(tree.branch[0].policies[0].descriptor.formal), policies.SHARE_FORMAL)
+        self.assertEqual(descriptor_file.formal_text(tree.branch[0].policies[0].descriptor), policies.SHARE_FORMAL)
         # The xattrs are file attributes: the packer writes no setting there.
         self.assertEqual(len(tree.branch[0].xattrs), 0)
 

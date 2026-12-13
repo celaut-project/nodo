@@ -13,7 +13,7 @@ reads the terms that nodo uses:
 * ``conditions/on-close``: what the node does with the instance when it closes
   (``on_close``).
 
-A term is found by the bytes of its formal, never by its tags. The value of the
+A term is found by its formal, equal by structure, never by its tags. The value of the
 key=value terms is the canonical form of ``node_identity.component_formal``.
 """
 from __future__ import annotations
@@ -54,20 +54,47 @@ def descriptor(rel: str) -> celaut.Descriptor:
     return celaut.Descriptor.FromString(_descriptor_bytes(rel))
 
 
-def _formal(rel: str) -> bytes:
-    return bytes(descriptor(rel).formal)
+@functools.lru_cache(maxsize=None)
+def _known_terms() -> Dict[str, celaut.Descriptor]:
+    out = {}
+    for rel in (PRICE_BOUND, LAUNCH_LOAD, SCHEDULE, ON_CLOSE):
+        d = descriptor(rel)
+        out[descriptor_file.local_hash(d)] = d
+    return out
+
+
+def localize(estimated_cost: celaut.EstimatedCost, bibliography) -> celaut.EstimatedCost:
+    """A copy of ``estimated_cost`` whose conditions and promises are in catalog form
+    (``descriptor_file.localize``): the readers of this module then work with the default
+    ``bibliography=None``. ``bibliography`` is the one of the ``Signed`` that held it. The
+    copy is for the use of this node. Do not send it."""
+    out = celaut.EstimatedCost()
+    out.CopyFrom(estimated_cost)
+    for policy in list(out.conditions) + list(out.promises):
+        descriptor_file.localize(policy.descriptor, bibliography, _known_terms())
+    return out
 
 
 def make(rel: str, value: bytes) -> celaut.Policy:
     return celaut.Policy(descriptor=descriptor(rel), value=bytes(value))
 
 
-def find(policies: Iterable[celaut.Policy], rel: str) -> Optional[celaut.Policy]:
-    """The last entry of ``policies`` with the formal of ``rel``, or None."""
-    formal = _formal(rel)
+def is_term(policy: celaut.Policy, rel: str, bibliography=None) -> bool:
+    """True if the formal of ``policy`` is equal, by structure, to the one of ``rel``."""
+    try:
+        return descriptor_file.equal(policy.descriptor, bibliography, descriptor(rel), None)
+    except ValueError:
+        return False
+
+
+def find(policies: Iterable[celaut.Policy], rel: str, bibliography=None) -> Optional[celaut.Policy]:
+    """The last entry of ``policies`` with the formal of ``rel``, or None.
+
+    ``bibliography`` is the one of the artifact that holds the policies. ``None`` means
+    catalog form (policies that this node built)."""
     found = None
     for policy in policies:
-        if bytes(policy.descriptor.formal) == formal:
+        if is_term(policy, rel, bibliography):
             found = policy
     return found
 
@@ -75,10 +102,11 @@ def find(policies: Iterable[celaut.Policy], rel: str) -> Optional[celaut.Policy]
 def set_term(policies, policy: celaut.Policy) -> None:
     """Put ``policy`` in the repeated field ``policies``, in place of an entry with the
     same formal."""
-    formal = bytes(policy.descriptor.formal)
-    kept = [p for p in policies if bytes(p.descriptor.formal) != formal]
+    key = descriptor_file.local_hash(policy.descriptor)
+    kept = [p for p in policies if descriptor_file.local_hash(p.descriptor) != key]
+    copies = [celaut.Policy.FromString(p.SerializeToString()) for p in kept + [policy]]
     del policies[:]
-    policies.extend(kept + [policy])
+    policies.extend(copies)
 
 
 def _pairs(value: bytes) -> Optional[Dict[str, str]]:
@@ -110,12 +138,12 @@ def price_bound(volatility: float, period_seconds: int) -> celaut.Policy:
     }))
 
 
-def read_price_bound(promises: Iterable[celaut.Policy]) -> Optional[Tuple[float, int]]:
+def read_price_bound(promises: Iterable[celaut.Policy], bibliography=None) -> Optional[Tuple[float, int]]:
     """``(volatility, period_seconds)`` of the promise ``price-bound``, or None with no
     promise. A value that is not valid, or a ``num / den`` over the largest float, is a
     bound of 0 (a fixed price) in one period: the caller holds the node to the strictest
     reading."""
-    policy = find(promises, PRICE_BOUND)
+    policy = find(promises, PRICE_BOUND, bibliography)
     if policy is None:
         return None
     pairs = _pairs(policy.value) or {}
@@ -136,8 +164,7 @@ def read_price_bound(promises: Iterable[celaut.Policy]) -> Optional[Tuple[float,
 def _resource_ids() -> Dict[str, str]:
     """The id of each resource of the load, by its name in the code."""
     return {
-        name: descriptor_file.formal_id(bytes(descriptor_file.load_message(rel).formal))
-        for name, rel in _LOAD_RESOURCES.items()
+        name: descriptor_file.file_id(rel) for name, rel in _LOAD_RESOURCES.items()
     }
 
 
@@ -150,10 +177,10 @@ def launch_load(load_ppm: Dict[str, int]) -> celaut.Policy:
     }))
 
 
-def read_launch_load(promises: Iterable[celaut.Policy]) -> Dict[str, int]:
+def read_launch_load(promises: Iterable[celaut.Policy], bibliography=None) -> Dict[str, int]:
     """The load of the promise ``launch-load`` by the name of each resource; empty with no
     promise or with a value that is not valid."""
-    policy = find(promises, LAUNCH_LOAD)
+    policy = find(promises, LAUNCH_LOAD, bibliography)
     if policy is None:
         return {}
     pairs = _pairs(policy.value) or {}
@@ -175,10 +202,10 @@ def schedule(spans: Iterable[Tuple[int, int]]) -> Optional[celaut.Policy]:
     return make(SCHEDULE, text.encode("utf-8")) if text else None
 
 
-def read_schedule(conditions: Iterable[celaut.Policy]) -> List[Tuple[int, int]]:
+def read_schedule(conditions: Iterable[celaut.Policy], bibliography=None) -> List[Tuple[int, int]]:
     """The spans of the condition ``schedule``; empty with no condition or a value that is
     not valid."""
-    policy = find(conditions, SCHEDULE)
+    policy = find(conditions, SCHEDULE, bibliography)
     if policy is None:
         return []
     spans = []
@@ -198,10 +225,10 @@ def on_close(name: str) -> celaut.Policy:
     return make(ON_CLOSE, on_close_values.to_value(name))
 
 
-def read_on_close(conditions: Iterable[celaut.Policy]) -> Optional[str]:
+def read_on_close(conditions: Iterable[celaut.Policy], bibliography=None) -> Optional[str]:
     """The name of the condition ``on-close``, or None with no condition."""
     from src.utils import on_close as on_close_values
-    policy = find(conditions, ON_CLOSE)
+    policy = find(conditions, ON_CLOSE, bibliography)
     return None if policy is None else on_close_values.to_name(policy.value)
 
 
@@ -241,15 +268,15 @@ def next_close(spans: Iterable[Tuple[int, int]], now: float) -> int:
     return 0
 
 
-def closing_of(estimated_cost, now: Optional[float] = None) -> Tuple[str, int]:
+def closing_of(estimated_cost, now: Optional[float] = None, bibliography=None) -> Tuple[str, int]:
     """``(on_close, closes_at)`` of an offer: what the node does with the instance when it
     closes (the default of ``on-close`` with no condition), and the unix time of its next
     close by the condition ``schedule`` (0 with no schedule, or no close soon)."""
     import time
     from src.utils import on_close as on_close_values
     conditions = list(getattr(estimated_cost, "conditions", []))
-    name = read_on_close(conditions) or on_close_values.default()
-    return name, next_close(read_schedule(conditions), time.time() if now is None else now)
+    name = read_on_close(conditions, bibliography) or on_close_values.default()
+    return name, next_close(read_schedule(conditions, bibliography), time.time() if now is None else now)
 
 
 def node_terms(bound, load_ppm: Optional[Dict[str, int]] = None,

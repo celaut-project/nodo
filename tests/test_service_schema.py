@@ -62,13 +62,15 @@ class ThePackerWritesTheSchemaOfService(unittest.TestCase):
         return self.spec
 
     def test_the_service_has_the_schema_of_the_message_service(self):
-        schema = self._save().schema
+        spec = self._save()
+        schema = spec.schema
         self.assertEqual(list(schema.tags), ["celaut.Service"])
         self.assertTrue(schema.formal)
-        self.assertEqual(bytes(schema.formal), bytes(schemas.schema("celaut.Service").formal))
+        self.assertIn(b"type=celaut.Service", descriptor_file.formal_text(schema, spec.bibliography))
 
     def test_the_formal_names_the_stone_the_language_the_type_and_the_definition(self):
-        formal = bytes(self._save().schema.formal)
+        spec = self._save()
+        formal = descriptor_file.formal_text(spec.schema, spec.bibliography)
         self.assertEqual(descriptor_file.formal_value(formal, "base"), _id(schemas.STONE_DOCUMENT))
         keys = [line.split("=", 1)[0] for line in formal.decode().split("\n")]
         self.assertEqual(keys, ["base", "class", "documents", "language", "type"])
@@ -76,14 +78,18 @@ class ThePackerWritesTheSchemaOfService(unittest.TestCase):
 
     def test_the_bibliography_reaches_the_stone_the_language_and_the_definition(self):
         spec = self._save()
-        by_id = {descriptor_file.formal_id(bytes(d.formal)): d for d in spec.bibliography}
-        self.assertIn(_id(schemas.STONE_DOCUMENT), by_id)
-        for rel in schemas.LANGUAGE_DOCUMENTS:
-            self.assertIn(_id(rel), by_id)
-        ids = descriptor_file.formal_value(bytes(spec.schema.formal), "documents").split(",")
+        by_id = {descriptor_file.formal_id(descriptor_file.formal_text(d, spec.bibliography)): d
+                 for d in spec.bibliography}
+        for rel in (schemas.STONE_DOCUMENT, *schemas.LANGUAGE_DOCUMENTS):
+            wanted = descriptor_file.load_message(rel)
+            self.assertTrue(
+                any(descriptor_file.equal(d, spec.bibliography, wanted, None) for d in spec.bibliography),
+                rel)
+        ids = descriptor_file.formal_value(
+            descriptor_file.formal_text(spec.schema, spec.bibliography), "documents").split(",")
         self.assertEqual(len(ids), 1)
         self.assertIn(ids[0], by_id)
-        text = bytes(by_id[ids[0]].formal).decode("utf-8")
+        text = descriptor_file.formal_text(by_id[ids[0]], spec.bibliography).decode("utf-8")
         self.assertIn("message Service {", text)
         self.assertNotIn("message Peer {", text)
 

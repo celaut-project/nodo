@@ -36,7 +36,7 @@ from typing import Dict, List, Optional, Tuple
 from protos import celaut_pb2 as celaut
 from src.database.sql_connection import SQLConnection
 from src.utils.registry_errors import ServiceNotInRegistry, ServiceSpecUnavailable
-from src.utils import keyvalue
+from src.utils import descriptor_file, keyvalue
 from src.utils.shared_filesystems import (
     ShareRef,
     SharedDir,
@@ -314,7 +314,8 @@ def authorize_network_shares(
             network = declared_network(service, ref.network)
             try:
                 allowed = filter_networks_with_ancestors(
-                    networks=[network], father_id=father_id
+                    networks=[network], father_id=father_id,
+                    bibliography=descriptor_file.bibliography_of(service),
                 )
             except NetworkAuthorizationError as e:
                 raise ShareAuthorizationError(

@@ -12,7 +12,7 @@ from src.identity.node_identity import (
     parse_component_formal,
 )
 from src.identity.transport_stack import layer_subset
-from src.utils import integer_text, network_domain
+from src.utils import descriptor_file, integer_text, network_domain
 from src.utils.network_domain import names_of
 from src.manager.network_templates import Missing, find_placeholders, has_placeholders, substitute
 from src.utils.logger import LOGGER
@@ -148,7 +148,8 @@ def resolve_domain(domain: str, ports=DEFAULT_HOSTNAME_PORTS) -> List[celaut.Uri
         raise ValueError(f"Cannot resolve domain: {domain}")
 
 
-def _slot_exposes(slot: celaut.Service.Api.Slot, network: celaut.Service.Network) -> bool:
+def _slot_exposes(slot: celaut.Service.Api.Slot, network: celaut.Service.Network,
+                  bibliography=None) -> bool:
     """Whether one API slot offers what peers of ``network`` are expected to speak.
 
     The tree of the network (``Service.Network.protocol``) must be a subset of the
@@ -162,7 +163,7 @@ def _slot_exposes(slot: celaut.Service.Api.Slot, network: celaut.Service.Network
     """
     if not len(network.protocol):
         return True
-    return layer_subset(network.protocol, slot.protocol)
+    return layer_subset(network.protocol, slot.protocol, 0, None, bibliography)
 
 
 def _launch_envs(instance_id: str) -> Dict[str, bytes]:
@@ -188,7 +189,7 @@ def _declared_for_member(instance_id: str, spec: celaut.Service) -> List[celaut.
     """The networks ``spec`` declares, with each ``${VAR}`` of a ``formal`` filled in
     from the environment this instance was launched with (#621).
 
-    ``match_networks`` compares a ``formal`` byte for byte, and a request carries the
+    ``same_domain`` compares the formal and the value, and a request carries the
     *completed* ask (``check_network_request`` refuses an unfilled one). The spec of an
     instance launched with ``CLUSTER=abc`` still says ``db.cluster=${CLUSTER}``, so
     without this such an instance could never be indexed as a member of the very
@@ -202,7 +203,7 @@ def _declared_for_member(instance_id: str, spec: celaut.Service) -> List[celaut.
     envs: Optional[Dict[str, bytes]] = None
     declared: List[celaut.Service.Network] = []
     for network in spec.network:
-        if not network_domain.template_keys(network):
+        if not network_domain.template_keys(network, descriptor_file.bibliography_of(spec)):
             declared.append(network)
             continue
         if envs is None:
@@ -274,12 +275,13 @@ def local_network_instances(
             continue
 
         if not any(
-            network_domain.same_domain(network, declared)
+            network_domain.same_domain(network, declared, None, descriptor_file.bibliography_of(spec))
             for declared in _declared_for_member(instance_id, spec)
         ):
             continue
 
-        exposing = [slot for slot in spec.api.slot if _slot_exposes(slot, network)]
+        exposing = [slot for slot in spec.api.slot
+                    if _slot_exposes(slot, network, descriptor_file.bibliography_of(spec))]
         if not exposing:
             continue
 
@@ -603,6 +605,7 @@ def _formal_pairs(formal: bytes, whose: str) -> Dict[str, str]:
 def request_fits_declaration(
     declared: celaut.Service.Network,
     requested: celaut.Service.Network,
+    declared_bibliography=None,
 ) -> Optional[str]:
     """``None`` if ``requested`` fits inside ``declared``, else why it does not (#385).
 
@@ -632,7 +635,8 @@ def request_fits_declaration(
     The asymmetry is the point. Templates and additions narrow; removals and edits
     broaden; only the narrowing direction is granted.
     """
-    if bytes(declared.domain.descriptor.formal) != bytes(requested.domain.descriptor.formal):
+    if not network_domain.same_formal(declared.domain.descriptor, declared_bibliography,
+                                      requested.domain.descriptor, None):
         return (
             f"the kind of the domain {names_of(requested)} is not the declared kind of "
             f"{names_of(declared)}. "
@@ -642,7 +646,7 @@ def request_fits_declaration(
 
     declared_pairs = _formal_pairs(declared.domain.value, "the declared network's")
     requested_pairs = _formal_pairs(requested.domain.value, "the requested network's")
-    open_keys = set(network_domain.template_keys(declared)) & set(
+    open_keys = set(network_domain.template_keys(declared, declared_bibliography)) & set(
         find_placeholders(declared.domain.value))
 
     for key, value in declared_pairs.items():
@@ -690,7 +694,8 @@ def check_network_request(
 
     reasons = []
     for index, declared in enumerate(declared_networks, start=1):
-        reason = request_fits_declaration(declared, requested)
+        reason = request_fits_declaration(
+            declared, requested, getattr(declared_networks, "bibliography", None))
         if reason is None:
             return
         reasons.append(f"  #{index} {names_of(declared)}: {reason}")
@@ -699,6 +704,12 @@ def check_network_request(
         f"the request for {names_of(requested)} does not fit any network the "
         "calling instance's service declares:\n" + "\n".join(reasons)
     )
+
+
+class DeclaredNetworks(list):
+    """The networks that a spec declares, with the bibliography of that spec."""
+
+    bibliography: list = []
 
 
 def declared_networks_of_caller(caller_ip: str) -> Optional[List[celaut.Service.Network]]:
@@ -745,7 +756,9 @@ def declared_networks_of_caller(caller_ip: str) -> Optional[List[celaut.Service.
             "not checked against a declaration."
         )
         return None
-    return list(spec.network)
+    declared = DeclaredNetworks(spec.network)
+    declared.bibliography = descriptor_file.bibliography_of(spec)
+    return declared
 
 
 def grant_resolved_network(
@@ -905,11 +918,12 @@ def resolve_network_for_peer(
     return resolution
 
 
-def match_networks(parent: celaut.Service.Network, child: celaut.Service.Network) -> bool:
+def match_networks(parent: celaut.Service.Network, child: celaut.Service.Network,
+                   parent_bibliography=None, child_bibliography=None) -> bool:
     """Whether the network ``parent`` of an ancestor grants the network ``child``.
 
     The rule is in the formal of each kind of network (key ``grant``,
-    ``contract/descriptors/networks/``): the two domains have the same formal, and the
+    ``contract/descriptors/networks/``): the two domains have equal formals (by structure), and the
     value of the child has each line of the value of the parent. A parent with fewer
     lines grants more networks, and a child cannot ask for more than its parent
     (``network_domain.grants``).
@@ -917,10 +931,13 @@ def match_networks(parent: celaut.Service.Network, child: celaut.Service.Network
     ``protocol`` is not compared here: it says what the peers are expected to speak,
     not which domain this is.
     """
-    return network_domain.grants(parent, child)
+    return network_domain.grants(parent, child, parent_bibliography, child_bibliography)
 
-def filter_networks_with_ancestors(networks: List[celaut.Service.Network], father_id: str) -> List[celaut.Service.Network]:
+def filter_networks_with_ancestors(networks: List[celaut.Service.Network], father_id: str,
+                                   bibliography=None) -> List[celaut.Service.Network]:
     """Keep only the networks that every ancestor of ``father_id`` also declares.
+
+    ``bibliography`` is the one of the artifact that holds ``networks`` (None: catalog form).
 
     This is the authorization control for ``Service.Network``: a network is usable
     only if every ancestor declares one that grants it (:func:`match_networks`).
@@ -971,12 +988,13 @@ def filter_networks_with_ancestors(networks: List[celaut.Service.Network], fathe
 
     for network in networks:
         for spec_net in spec.network:
-            if match_networks(spec_net, network):
+            if match_networks(spec_net, network, descriptor_file.bibliography_of(spec), bibliography):
                 filtered.append(network)
                 break  # Exit the inner loop
 
     ancestor_id = sc.get_internal_father_id(id=father_id)
     if sc.internal_instance_exists(id=ancestor_id):
-        filtered = filter_networks_with_ancestors(networks=filtered, father_id=ancestor_id)
+        filtered = filter_networks_with_ancestors(
+            networks=filtered, father_id=ancestor_id, bibliography=bibliography)
 
     return filtered

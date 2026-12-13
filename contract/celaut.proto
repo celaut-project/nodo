@@ -20,8 +20,7 @@ import "buffer.proto";
 //
 // A formal is a list of parts (FormalPart). A part is text or a reference. A reference
 // names another descriptor: it is an index into the bibliography of the Service, of the
-// Signed.Body or of the Payment that holds the Descriptor (Service.bibliography,
-// Signed.Body.bibliography, Payment.bibliography).
+// Signed.Body or of the Payment that holds the Descriptor.
 // A reference holds no digest. The formal of a document is the bytes of the document as
 // one text part, then a reference to the stone.
 //
@@ -410,9 +409,9 @@ message Service {
         // is, how a node finds the members, and which addresses the instance can reach.
         // Its value gives the parameters of the domain, in the form that the formal
         // defines. For example: a host name and its ports, or the identity of a database
-        // that instances share. Two domains are the same only if their formals have the
-        // same bytes and their values have the same bytes, after the node applies the
-        // settings of the network. The tags and the prose are for a reader: a node never
+        // that instances share. Two domains are the same only if their formals are
+        // equal (see FormalPart) and their values have the same bytes, after the node applies
+        // the settings of the network. The tags and the prose are for a reader: a node never
         // compares two domains by them. A node that does not know the formal does not run
         // the service.
         Policy domain = 1;
@@ -473,7 +472,7 @@ message Service {
     // not refuse a list for its order.
     repeated Clause initial_environment_workload = 7;
     // The bibliography of the service: the descriptors that the reference parts of the
-    // formals of the service point to (FormalPart.ref), at any depth, also documents. The
+    // formals of the service point to , at any depth, also documents. The
     // formals of the entries can have references too: they point into this same list. The
     // writer selects the entries and their order. The order has no meaning for a reader.
     // The list is a part of the bytes of the service, so the id of the service covers it,
@@ -821,7 +820,7 @@ message Signed {
         bytes content = 4;
         // The bibliography of the body: the descriptors that the reference parts of the
         // formals of context, of scheme and of each Descriptor in content point to
-        // (FormalPart.ref), at any depth. It has the rules of Service.bibliography: the
+        // , at any depth. It has the rules of Service.bibliography: the
         // writer selects the entries and their order, the order has no meaning, the
         // signature covers the list, and a reader validates it.
         repeated Descriptor bibliography = 5;
@@ -860,6 +859,12 @@ message PoWRequired {
     // The difficulty of the work, as a number in the unit that the formal defines. It is
     // a copy for the caller: the node uses the difficulty in the challenge.
     uint32 difficulty = 3;
+    // The bibliography of the message: the descriptors that the reference parts
+    // in the formal of descriptor point to, at any depth. It has the rules
+    // of Service.bibliography: the node chooses the order, and the order has no meaning. A
+    // caller does not read a reference as an index of its own files. The caller validates
+    // the bibliography (each reference in range, no cycle, normal form).
+    repeated Descriptor bibliography = 4;
 }
 
 // What a node announces about itself: its addresses, its prices and its resources. The
@@ -1300,7 +1305,7 @@ message Payment {
     // The amount, in MU of the node that receives the payment.
     Amount amount = 3;
     // The bibliography of the payment: the descriptors that the reference parts
-    // (FormalPart.ref) in the formals of contract.ledger and contract.protocol point
+    // in the formals of the ledger and of the protocol of the contract point
     // to, at any depth. A payment is a message with no Signed around it, so it holds its
     // own bibliography. It has the rules of Service.bibliography: the payer chooses the
     // order, and the order has no meaning. A payee does not read a reference as an index of

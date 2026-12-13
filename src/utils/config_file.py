@@ -14,7 +14,7 @@ from __future__ import annotations
 from typing import Any, Optional
 
 from protos import celaut_pb2
-from src.utils import policies
+from src.utils import descriptor_file, policies
 
 #: The key of ``service.json`` that asks for the setting: ``true``. No key, or ``false``,
 #: writes no setting.
@@ -61,7 +61,7 @@ def path_of(service: Optional[celaut_pb2.Service]) -> Optional[str]:
     the value is not a path: a node refuses that service (``policies.check_list``)."""
     if not isinstance(service, celaut_pb2.Service):
         return None
-    return path_of_policies(service.container.init.policies, service.bibliography)
+    return path_of_policies(service.container.init.policies, descriptor_file.bibliography_of(service))
 
 
 def is_entry(filesystem: celaut_pb2.Service.Container.Filesystem, path: str) -> bool:

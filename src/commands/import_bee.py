@@ -205,6 +205,7 @@ def import_bee(
         # (docs/CANONICAL_ENCODING.md). `misc.CANONICAL_SERVICE: warn` imports it anyway.
         try:
             service_canonical.enforce_spec_path(service_dir, "The service to import")
+            service_canonical.enforce_bibliography_path(service_dir, "The service to import")
         except service_canonical.ServiceNotCanonical as e:
             print(str(e))
             _discard(metadata_dir, service_dir, blocks_before)

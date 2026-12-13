@@ -33,7 +33,6 @@ from mnemonic import Mnemonic
 from src.utils import uri_facts
 from protos import celaut_pb2
 from src.utils.config import ConfigManager
-from src.utils import keyvalue
 
 # A raw Ed25519 public key is 32 bytes -> 64 hex characters.
 _PUBLIC_KEY_HEX_LENGTH = 64
@@ -144,7 +143,17 @@ def parse_component_formal(formal: bytes) -> Dict[str, str]:
     return pairs
 
 
-def same_component(a, b) -> bool:
+def _equal_formals(a, a_bibliography, b, b_bibliography) -> bool:
+    """Whether the formals of ``a`` and ``b`` are equal by structure (``descriptor_file.equal``).
+    A formal that breaks a rule of the contract is not equal to any."""
+    from src.utils import descriptor_file
+    try:
+        return descriptor_file.equal(a, a_bibliography, b, b_bibliography)
+    except ValueError:
+        return False
+
+
+def same_component(a, b, a_bibliography=None, b_bibliography=None) -> bool:
     """Whether two tags/prose/formal descriptors name the same thing.
 
     Public because it is not only a step inside :func:`same_component_stack`: a
@@ -154,7 +163,8 @@ def same_component(a, b) -> bool:
     ``Uri.Protocol``, a ``Contract.Ledger``, a ``Service.Network`` -- which is what
     declaring every replaceable component in the same shape is for.
 
-    ``formal`` decides whenever **both** sides declare one, as the strictest and most
+    ``formal`` (equal by structure; ``a_bibliography`` and ``b_bibliography`` are the ones of
+    the artifacts that hold the two sides) decides whenever **both** sides declare one, as the strictest and most
     machine-readable identity: two components pointing at different specifications name
     different things however their tags read, which is what makes the field worth
     declaring at all.
@@ -181,13 +191,12 @@ def same_component(a, b) -> bool:
     ``prose`` is not compared at all: it is human text this node has no way to judge,
     and making it decisive would refuse a peer for rewording a sentence.
     """
-    formal_a, formal_b = bytes(a.formal), bytes(b.formal)
-    if formal_a and formal_b:
-        return formal_a == formal_b
+    if len(a.formal) and len(b.formal):
+        return _equal_formals(a, a_bibliography, b, b_bibliography)
     return bool(set(a.tags) & set(b.tags))
 
 
-def same_declaration(a, b) -> bool:
+def same_declaration(a, b, a_bibliography=None, b_bibliography=None) -> bool:
     """Whether two components declare the very same thing, in full.
 
     The strict form of :func:`same_component`, for the places where the whole
@@ -195,15 +204,14 @@ def same_declaration(a, b) -> bool:
     from. There a tag cannot stand in: a tag-only ``ergo`` ledger says nothing about
     the network, the units or how a deposit is bound, so a peer that declares only
     tags has not said what this node needs to check. Both sides must therefore carry
-    a non-empty ``formal``, and those bytes must be equal. A layer of the transport
-    stack also needs a non-empty ``formal``, but it is compared by protobuf's rules
-    (``transport_stack.compatible_layers``), not byte for byte.
+    a non-empty ``formal``, and the two formals must be equal by structure. Each
+    bibliography is the one of the artifact that holds its component (None: catalog form).
 
     ``same_component``'s tag fallback stays for descriptors that are loose by design
     (signature-scheme building blocks, a URI's transport, network slots).
     """
-    formal_a, formal_b = bytes(a.formal), bytes(b.formal)
-    return bool(formal_a) and bool(formal_b) and formal_a == formal_b
+    return (bool(len(a.formal)) and bool(len(b.formal))
+            and _equal_formals(a, a_bibliography, b, b_bibliography))
 
 
 def normalize_public_key_hex(public_key_hex: str) -> Optional[str]:
@@ -266,22 +274,6 @@ def get_node_public_key_hex() -> Optional[str]:
     if not mnemonic:
         return None
     return _cached_keypair(mnemonic)[0]
-
-
-def canonical_contract_message(contract) -> str:
-    """Deterministic encoding of one ``Contract`` (a ledger, a protocol and its xattrs)."""
-    xattrs = ";".join(
-        f"{key}={bytes(value).hex()}" for key, value in keyvalue.items(contract.xattrs)
-    )
-    return "~".join([
-        contract.ledger.formal.hex(),
-        ",".join(sorted(contract.ledger.tags)),
-        contract.ledger.prose,
-        contract.protocol.formal.hex(),
-        ",".join(sorted(contract.protocol.tags)),
-        contract.protocol.prose,
-        xattrs,
-    ])
 
 
 def canonical_peer_payload(public_key_hex: str, ts: int, content_digest: str) -> str:

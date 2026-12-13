@@ -6,7 +6,7 @@ from typing import Dict, Generator, Iterable, List, Optional, Tuple
 import secrets
 import threading
 
-from src.utils import quantities
+from src.utils import descriptor_file, quantities
 from src.manager.resources import IOBigData
 from protos import celaut_pb2
 from protos import registry_pb2
@@ -27,14 +27,12 @@ from src.utils.instance_names import normalize_instance_name, random_instance_na
 from src.identity.grpc_transport import node_channel, peer_channel
 from src.gateway.client_pow import (
     DEFAULT_MAX_WORK_FREE_CLIENTS_PER_DIFFICULTY,
-    POW_FORMAL,
-    POW_PROSE,
-    POW_TAGS,
     PoWError,
     current_difficulty,
     is_uuid4_hex,
     make_challenge,
     parse_and_verify_challenge,
+    required_message,
     server_secret,
     solve_pow,
     verify_solution,
@@ -317,7 +315,8 @@ def descends_from_dev_client(id: Optional[str], max_depth: int = 64) -> bool:
     return False
 
 
-def _store_peer_uris(peer: celaut_pb2.Peer, peer_id: str) -> List[Tuple[str, int]]:
+def _store_peer_uris(peer: celaut_pb2.Peer, peer_id: str,
+                     bibliography=()) -> List[Tuple[str, int]]:
     """Persist every address ``peer`` announced, each with the transport it declares.
 
     ``resolve_slot_transport_protocols`` reads ``.transport.tags`` and ``.port``, both
@@ -353,6 +352,7 @@ def _store_peer_uris(peer: celaut_pb2.Peer, peer_id: str) -> List[Tuple[str, int
                 uri,
                 logger_fn=log.LOGGER,
                 context=f"[PEER][{peer_id}]",
+                bibliography=bibliography,
             )
         except ValueError as e:
             log.LOGGER(f"[PEER][{peer_id}] Ignoring {uri.ip}:{uri.port}: {e}")
@@ -363,7 +363,7 @@ def _store_peer_uris(peer: celaut_pb2.Peer, peer_id: str) -> List[Tuple[str, int
                 "host-supported transport. Skipping."
             )
             continue
-        if not speaks_our_transport_stack(uri):
+        if not speaks_our_transport_stack(uri, bibliography):
             # The address carries a transport this host speaks but layers something
             # else on top of it -- a different TLS extension OID, a different signed
             # payload, a different set of RPCs. Dialling it would reach a listener and
@@ -380,7 +380,8 @@ def _store_peer_uris(peer: celaut_pb2.Peer, peer_id: str) -> List[Tuple[str, int
             differing = [
                 "/".join(layer["tags"]) + f":{layer['status']}"
                 for layer in compare_layer_stacks(
-                    node_transport_stack(prose=False)[1:], address_stack(uri)
+                    node_transport_stack(prose=False)[1:], address_stack(uri, bibliography),
+                    theirs_bibliography=bibliography,
                 )
                 if layer["status"] != "match"
             ]
@@ -393,6 +394,7 @@ def _store_peer_uris(peer: celaut_pb2.Peer, peer_id: str) -> List[Tuple[str, int
         sc.add_peer_uri(
             uri=uri, peer_id=peer_id,
             transport=routed.tag if routed else protocol.value,
+            bibliography=bibliography,
         )
         stored.append((uri.ip, uri.port))
     return stored
@@ -528,7 +530,7 @@ def register_peer_instance(peer: celaut_pb2.Signed,
     sc.set_peer_last_ts(peer_id=peer_id, ts=peer.ts)
 
     # Addresses
-    _store_peer_uris(peer=peer, peer_id=peer_id)
+    _store_peer_uris(peer=peer, peer_id=peer_id, bibliography=bibliography)
 
     # Contracts
     for rate in peer.payment_contracts:
@@ -606,7 +608,7 @@ def update_peer_instance(peer: celaut_pb2.Peer, peer_id: str,
     # Addresses. add_peer_uri upserts on (peer_id, ip, port), so re-registering a known
     # peer accumulates its reachable addresses instead of wiping them down to whatever
     # it happened to advertise this time (issue #236).
-    stored = _store_peer_uris(peer=peer, peer_id=peer_id)
+    stored = _store_peer_uris(peer=peer, peer_id=peer_id, bibliography=bibliography)
 
     # Contracts
     if not peer.payment_contracts:
@@ -936,8 +938,7 @@ def generate_client_or_pow_required(client_id: str = "", challenge: str = "",
         raise PoWError("Client already exists.")
 
     log.LOGGER(f'Proof of work required for a new client, difficulty {difficulty}.')
-    return celaut_pb2.PoWRequired(
-        descriptor=celaut_pb2.Descriptor(tags=POW_TAGS, prose=POW_PROSE, formal=POW_FORMAL),
+    return required_message(
         challenge=make_challenge(
             client_id=client_id, difficulty=difficulty, secret=secret
         ),
@@ -1303,7 +1304,7 @@ def _revive_locked(token: str) -> bool:
     # What it holds now, not what its manifest declared: a resize since the launch is in
     # the row. The ceiling stays the manifest's.
     resources = registry_pb2.Resources()
-    resources.CopyFrom(quantities.local_resources(service.container.resources))
+    resources.CopyFrom(quantities.local_resources(service.container.resources, descriptor_file.bibliography_of(service)))
     resources.at_init.CopyFrom(registry_pb2.Sysresources(
         mem_limit=int(sys_req['mem_limit'] or 0),
         disk_space=int(sys_req['disk_space'] or 0),

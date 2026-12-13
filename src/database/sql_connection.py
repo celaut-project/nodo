@@ -2679,7 +2679,7 @@ class SQLConnection(metaclass=Singleton):
         ).fetchone()
         return bytes(row[0]) if row and row[0] else None
 
-    def add_peer_uri(self, uri: celaut_pb2.Uri, peer_id: str, transport: str):
+    def add_peer_uri(self, uri: celaut_pb2.Uri, peer_id: str, transport: str, bibliography=()):
         """
         Adds or merges one of a peer's addresses into the database.
 
@@ -2694,6 +2694,7 @@ class SQLConnection(metaclass=Singleton):
             peer_id (str): The ID of the peer that announced it.
             transport (str): Host-supported transport this address speaks ("tcp"/"udp"),
                 resolved from the root of ``uri.protocol`` by the caller.
+            bibliography: The bibliography of the artifact that holds ``uri``.
         """
         # Single atomic upsert against idx_uri_peer_ip_port. A SELECT-then-INSERT would
         # race: _execute commits per statement, so the lock is released in between and
@@ -2712,7 +2713,7 @@ class SQLConnection(metaclass=Singleton):
                 peer_id,
                 uri.ip,
                 uri.port,
-                uri_facts.expiry_of(uri) or None,
+                uri_facts.expiry_of(uri, bibliography) or None,
                 transport,
                 protocol_stack.SerializeToString(),
             ),

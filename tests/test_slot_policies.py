@@ -8,6 +8,7 @@ try:
 
     from protos import celaut_pb2 as celaut
     from src.utils import policies
+    from tests.bibliography_helper import descriptor_of, formal_of
     from src.utils import shared_filesystems as sf
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
@@ -67,7 +68,7 @@ class SlotSettingsTests(unittest.TestCase):
 
     def test_an_unknown_formal_and_a_repeated_one_are_refused(self):
         slot = celaut.Service.Api.Slot(port=1)
-        slot.policies.append(celaut.Policy(descriptor=celaut.Descriptor(formal=b"other=1"), value=b"x"))
+        slot.policies.append(celaut.Policy(descriptor=descriptor_of(b"other=1"), value=b"x"))
         with self.assertRaises(policies.PolicyError):
             policies.slot_access(slot)
         twice = celaut.Service.Api.Slot(port=1)
@@ -100,8 +101,9 @@ class PackerTests(unittest.TestCase):
         self.assertEqual(
             policies.slot_access(slot), policies.SlotAccess("any", "address", "on_tunnel")
         )
-        formals = [bytes(p.descriptor.formal) for p in slot.policies]
-        self.assertEqual(formals, sorted(formals))
+        from src.utils import descriptor_file
+        keys = [descriptor_file.local_hash(p.descriptor) for p in slot.policies]
+        self.assertEqual(keys, sorted(keys))
 
     def test_a_slot_without_policies_has_none(self):
         self.assertEqual(len(_packed({}).policies), 0)

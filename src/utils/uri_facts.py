@@ -5,7 +5,7 @@ become incorrect is the fact ``address-expiry``
 (``contract/descriptors/facts/uri/address-expiry.descriptor``), a ``Policy`` in
 ``Uri.facts``. Its value is the number of seconds since 1970 in base 10, with no zero at
 the start unless the value is 0, at most 20 characters. An absent fact: the node gives
-no estimate. A fact is identified by its ``formal`` bytes, never by its tags.
+no estimate. A fact is identified by its formal, equal by structure, never by its tags.
 
 A value that does not follow the formal is read as an absent fact: an announcement is
 read with the facts that a reader knows, and an expiry is an estimate that binds nobody.
@@ -28,7 +28,14 @@ def _descriptor() -> celaut.Descriptor:
 
 
 ADDRESS_EXPIRY: celaut.Descriptor = _descriptor()
-ADDRESS_EXPIRY_FORMAL: bytes = ADDRESS_EXPIRY.formal
+_ADDRESS_EXPIRY_HASH: str = descriptor_file.local_hash(ADDRESS_EXPIRY)
+
+
+def _is_expiry(fact, bibliography=None) -> bool:
+    try:
+        return descriptor_file.local_hash(fact.descriptor, bibliography) == _ADDRESS_EXPIRY_HASH
+    except ValueError:
+        return False
 
 
 def expiry_fact(seconds: int) -> celaut.Policy:
@@ -36,10 +43,11 @@ def expiry_fact(seconds: int) -> celaut.Policy:
     return celaut.Policy(descriptor=ADDRESS_EXPIRY, value=str(int(seconds)).encode())
 
 
-def expiry_of(uri) -> int:
-    """The expiry of ``uri`` in seconds since 1970, or 0 if it gives none."""
+def expiry_of(uri, bibliography=None) -> int:
+    """The expiry of ``uri`` in seconds since 1970, or 0 if it gives none.
+    ``bibliography`` is the one of the artifact that holds ``uri`` (None: catalog form)."""
     for fact in uri.facts:
-        if bytes(fact.descriptor.formal) == ADDRESS_EXPIRY_FORMAL:
+        if _is_expiry(fact, bibliography):
             value = bytes(fact.value)
             if _DECIMAL.match(value) and int(value) < 2 ** 64:
                 return int(value)
@@ -47,9 +55,10 @@ def expiry_of(uri) -> int:
     return 0
 
 
-def clear_expiry(uri) -> None:
+def clear_expiry(uri, bibliography=None) -> None:
     """Remove the fact ``address-expiry`` of ``uri``, and keep its other facts."""
-    kept = [f for f in uri.facts if bytes(f.descriptor.formal) != ADDRESS_EXPIRY_FORMAL]
+    kept = [celaut.Policy.FromString(f.SerializeToString())
+            for f in uri.facts if not _is_expiry(f, bibliography)]
     del uri.facts[:]
     uri.facts.extend(kept)
 

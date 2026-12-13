@@ -31,7 +31,7 @@ class SettingTests(unittest.TestCase):
         formal = descriptor_file.read(os.path.join(
             descriptor_file.ROOT, "policies/container_init/config-file.descriptor")).formal
         self.assertEqual(policies.CONFIG_FILE_FORMAL, formal)
-        self.assertEqual(bytes(config_file.policy().descriptor.formal), formal)
+        self.assertEqual(descriptor_file.formal_text(config_file.policy().descriptor), formal)
 
     def test_the_value_is_the_path(self):
         self.assertEqual(bytes(config_file.policy().value), b"/__config__")
@@ -76,7 +76,7 @@ class PackerTests(unittest.TestCase):
     def test_true_writes_the_setting_with_the_path(self):
         settings = _pack({"config_file": True}).container.init.policies
         self.assertEqual(len(settings), 1)
-        self.assertEqual(bytes(settings[0].descriptor.formal), policies.CONFIG_FILE_FORMAL)
+        self.assertEqual(descriptor_file.formal_text(settings[0].descriptor), policies.CONFIG_FILE_FORMAL)
         self.assertEqual(bytes(settings[0].value), b"/__config__")
 
     def test_the_setting_goes_to_the_stored_service(self):

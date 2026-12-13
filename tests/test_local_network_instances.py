@@ -32,7 +32,8 @@ except Exception as exc:  # pragma: no cover - environment-dependent
 
 
 def _protocol(*tags, formal=b""):
-    return celaut.Descriptor(tags=list(tags), formal=formal)
+    from tests.bibliography_helper import descriptor_of
+    return descriptor_of(formal, tags)
 
 
 def _network(tags=("postgres",), protocol_stack=(), formal=b""):

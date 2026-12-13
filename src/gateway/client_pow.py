@@ -53,7 +53,25 @@ _POW = descriptor_file.read(
 )
 POW_TAGS: Final = list(_POW.tags)
 POW_PROSE: Final[str] = _POW.prose
-POW_FORMAL: Final[bytes] = _POW.formal
+POW_FORMAL: Final[bytes] = _POW.formal  # The authoring text of the formal (a file).
+
+
+@lru_cache(maxsize=1)
+def _required_prototype() -> bytes:
+    from protos import celaut_pb2
+    required = celaut_pb2.PoWRequired(descriptor=descriptor_file.as_message(_POW))
+    required.bibliography.extend(descriptor_file.message_bibliography([required]))
+    return required.SerializeToString()
+
+
+def required_message(challenge: str, difficulty: int):
+    """The ``PoWRequired`` for ``challenge``: the descriptor of the rule, with the bibliography
+    that its references point to (REASON 3.16)."""
+    from protos import celaut_pb2
+    required = celaut_pb2.PoWRequired.FromString(_required_prototype())
+    required.challenge = challenge
+    required.difficulty = difficulty
+    return required
 
 # How many clients this node hands out per difficulty level, when nothing is configured.
 DEFAULT_MAX_WORK_FREE_CLIENTS_PER_DIFFICULTY: Final[int] = 500

@@ -1,4 +1,4 @@
-from src.utils import quantities
+from src.utils import descriptor_file, quantities
 from protos import registry_pb2
 from src.utils.utils import read_service_from_disk
 from typing import Generator, Optional, Tuple
@@ -98,7 +98,7 @@ class GetServiceEstimatedCostIterable(AbstractInputServiceIterable):
             # The lists of the operator refuse the domain itself, on this node and on
             # any peer it would delegate to (#280). So they are not a reason to ask
             # the peers: they end the quote. Hidden mode is different (see below).
-            enforce_network_policy(networks=service.network, subject=f"service {self.service_hash}")
+            enforce_network_policy(networks=service.network, bibliography=descriptor_file.bibliography_of(service), subject=f"service {self.service_hash}")
 
             local_price, local_refusal = self._local_offer()
             price = self._best_offer(service, local_price)
@@ -173,7 +173,8 @@ class GetServiceEstimatedCostIterable(AbstractInputServiceIterable):
         # balancer would select this node, pay it, and get the service from a third
         # node. Outside the cache, like the room check below: Tor's state changes, the
         # price does not.
-        tor_unready = tor_egress_unready_reason(networks)
+        networks, networks_bibliography = networks
+        tor_unready = tor_egress_unready_reason(networks, networks_bibliography)
         if tor_unready:
             return None, Exception(f"This node cannot run the service right now: {tor_unready}.")
         # No room, no offer (#280): the same gate `generate_estimated_cost` applies
@@ -222,7 +223,7 @@ class GetServiceEstimatedCostIterable(AbstractInputServiceIterable):
         quotes = peer_round(
             self.service_hash, configuration,
             ask=lambda: quotes_from_peers(
-                resources=quantities.local_resources(service.container.resources), metadata=self.metadata,
+                resources=quantities.local_resources(service.container.resources, descriptor_file.bibliography_of(service)), metadata=self.metadata,
                 configuration=configuration, peer_arch=peer_arch, timeout=budget,
             ),
         )
@@ -234,7 +235,7 @@ class GetServiceEstimatedCostIterable(AbstractInputServiceIterable):
         try:
             own = own_price(
                 metadata=self.metadata, configuration=configuration,
-                resources=quantities.local_resources(service.container.resources),
+                resources=quantities.local_resources(service.container.resources, descriptor_file.bibliography_of(service)),
                 arch=get_arch_tag(service=service, metadata=self.metadata), service=service,
             )
         except Exception as e:
@@ -262,13 +263,13 @@ class GetServiceEstimatedCostIterable(AbstractInputServiceIterable):
         # networks the policy rejects only gets the peer's balancer to
         # select us and fail at launch (#280).
         enforce_network_policy(
-            networks=service.network,
+            networks=service.network, bibliography=descriptor_file.bibliography_of(service),
             subject=f"service {self.service_hash}",
         )
         # A hidden node quotes only what it would run itself, and it runs nothing whose
         # traffic leaves this host directly: that traffic shows its IP address.
         enforce_hidden_mode(
-            networks=service.network,
+            networks=service.network, bibliography=descriptor_file.bibliography_of(service),
             subject=f"service {self.service_hash}",
         )
 
@@ -278,7 +279,7 @@ class GetServiceEstimatedCostIterable(AbstractInputServiceIterable):
         # node offers one price and bills another.
         service_arch = get_arch_tag(service=service, metadata=self.metadata)
 
-        resources = quantities.local_resources(service.container.resources)
+        resources = quantities.local_resources(service.container.resources, descriptor_file.bibliography_of(service))
         # Kept for the same reason `service_arch` is read here: disk is
         # priced differently for a `read_mode=ro` service (it holds its
         # image and no writable capacity), and the quote and the charge
@@ -297,7 +298,12 @@ class GetServiceEstimatedCostIterable(AbstractInputServiceIterable):
         )
         networks = tuple(celaut_pb2.Service.Network.FromString(network.SerializeToString())
                          for network in priced_service.network)
-        return price, resources, service_arch, networks
+        # The networks hold references into the bibliography of the service: keep it.
+        bibliography = descriptor_file.bibliography_of(priced_service)
+        if bibliography is not None:
+            bibliography = tuple(celaut_pb2.Descriptor.FromString(entry.SerializeToString())
+                                 for entry in bibliography)
+        return price, resources, service_arch, (networks, bibliography)
 
     def final(self):
         logger('End request for the cost of a service.')

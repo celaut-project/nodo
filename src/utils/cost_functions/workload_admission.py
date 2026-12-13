@@ -61,7 +61,7 @@ reuses and no more.
 from __future__ import annotations
 from typing import Final, List, Optional, Tuple
 
-from src.utils import quantities
+from src.utils import descriptor_file, quantities
 from protos import celaut_pb2 as celaut
 from protos import registry_pb2
 from src.utils import logger as log
@@ -219,7 +219,7 @@ WORKLOAD_FIELDS: Final[Tuple[str, ...]] = (
 )
 
 
-def group_request(workload: celaut.Service.Workload) -> celaut.ArchitectureResources:
+def group_request(workload: celaut.Service.Workload, bibliography=None) -> celaut.ArchitectureResources:
     """What one descendant workload asks of whoever would run it.
 
     The shape is the one of the dependency service (#538): the limits of
@@ -228,13 +228,17 @@ def group_request(workload: celaut.Service.Workload) -> celaut.ArchitectureResou
     ``at_most.benchmark`` has no meaning and is dropped. A service that gives no
     ``at_most`` is limited by its ``at_init``. The architecture is the dependency
     service's, or left empty -- "whatever you natively run" -- when it does not say.
+
+    ``bibliography`` is the one of the service that holds the workload: the descriptors of
+    a nested service point into it. The request that this function returns is in catalog
+    form.
     """
     request = celaut.ArchitectureResources()
     if not (workload.HasField("dependency") and workload.dependency.HasField("service")):
         return request
     container = workload.dependency.service.container
     request.architecture.CopyFrom(container.architecture)
-    resources = quantities.local_resources(container.resources)
+    resources = quantities.local_resources(container.resources, bibliography)
     ask = registry_pb2.Sysresources()
     ask.CopyFrom(resources.at_most if resources.HasField("at_most") else resources.at_init)
     del ask.benchmark[:]
@@ -306,11 +310,12 @@ def _unsatisfiable_workloads(
         ignore_network: Optional[str],
         *,
         stop_at_first: bool,
+        bibliography=None,
 ) -> List[str]:
     """Every workload of ``group`` that fits nowhere, described one per entry."""
     failures: List[str] = []
     for workload_index, workload in enumerate(group.workloads):
-        request = group_request(workload)
+        request = group_request(workload, bibliography)
         if workload.count == 0 or not (len(request.resources) or len(request.benchmarks)):
             continue  # No resource requirement declared; trivially satisfiable.
 
@@ -349,7 +354,7 @@ def _unsatisfiable_clauses(
             for group_index, group in enumerate(clause.any_of):
                 missing = _unsatisfiable_workloads(
                     group, f"{clause_path}.any_of[{group_index}]", ignore_network,
-                    stop_at_first=stop_at_first,
+                    stop_at_first=stop_at_first, bibliography=descriptor_file.bibliography_of(service),
                 )
                 if not missing:
                     refused = []
@@ -467,7 +472,7 @@ def evaluate_start_funding(
         initial_mu=initial_mu,
         build_mu=build_mu,
         minimum_mu=start_funding.minimum_runtime_mu(
-            resources=quantities.local_resources(service.container.resources),
+            resources=quantities.local_resources(service.container.resources, descriptor_file.bibliography_of(service)),
             service_hash=service_hash,
             arch=arch,
             service=service,

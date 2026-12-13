@@ -14,7 +14,7 @@ from __future__ import annotations
 import math
 from typing import Dict, Optional, Tuple
 
-from src.utils import quantities
+from src.utils import descriptor_file, quantities
 from protos import celaut_pb2
 from protos import registry_pb2
 from src.utils.arch_guard import (
@@ -355,7 +355,7 @@ def resolve_boot_mem_bytes(resources: Optional[registry_pb2.Resources]) -> int:
 def requested_disk_space_bytes(service: celaut_pb2.Service) -> Optional[int]:
     """The disk figure a service's manifest asks for, or None if it names none."""
     try:
-        resources = quantities.local_resources(service.container.resources)
+        resources = quantities.local_resources(service.container.resources, descriptor_file.bibliography_of(service))
     except Exception:
         return None
 

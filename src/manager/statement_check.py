@@ -324,14 +324,15 @@ def anchor_at_head(statement: celaut_pb2.BalanceStatement) -> Mark:
                 0 if balance is None else balance, int(statement.ts))
 
 
-def advertised_rates(peer: Optional[celaut_pb2.Peer]) -> Dict[str, int]:
-    """The rates in the ``Peer`` of a peer (``Peer.rates``)."""
+def advertised_rates(peer: Optional[celaut_pb2.Peer], bibliography=()) -> Dict[str, int]:
+    """The rates in the ``Peer`` of a peer (``Peer.rates``). ``bibliography`` is the one of
+    the ``Signed`` that holds it."""
     from src.utils.rates import rates_by_name
 
     if peer is None:
         return {}
     rates = {}
-    for key, amount in rates_by_name(peer.rates).items():
+    for key, amount in rates_by_name(peer.rates, bibliography).items():
         try:
             rates[key] = int(amount.n)
         except (TypeError, ValueError):
@@ -343,12 +344,13 @@ def stored_rates(peer_id: str) -> Dict[str, int]:
     """The rates in the last ``Peer`` that this node stored for ``peer_id``."""
     from src.database.sql_connection import SQLConnection
 
-    from src.utils.peer_gossip import peer_of_advertisement
+    from src.utils.peer_gossip import bibliography_of_advertisement, peer_of_advertisement
 
-    peer = peer_of_advertisement(SQLConnection().get_peer_advertisement(peer_id=peer_id))
+    blob = SQLConnection().get_peer_advertisement(peer_id=peer_id)
+    peer = peer_of_advertisement(blob)
     if peer is None:
         return {}
-    return advertised_rates(peer)
+    return advertised_rates(peer, bibliography_of_advertisement(blob))
 
 
 def caused_by_father(row: Row) -> bool:

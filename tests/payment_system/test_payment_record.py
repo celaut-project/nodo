@@ -182,7 +182,7 @@ class OutgoingPaymentRecordTests(unittest.TestCase):
 class IncomingPaymentRecordTests(unittest.TestCase):
 
     def _receive(self, valid: bool):
-        ledger = celaut_pb2.Descriptor(tags=["ergo"], prose="Ergo chain", formal=b"")
+        ledger = celaut_pb2.Descriptor(tags=["ergo"], prose="Ergo chain")
         connection = mock.MagicMock()
         connection.deposit_token_exists.return_value = True
         connection.account_id_from_deposit_token.return_value = "client-1"

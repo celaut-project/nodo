@@ -21,6 +21,7 @@ try:
     from protos import celaut_pb2
     from src.identity import transport_stack
     from src.manager import manager
+    from tests.bibliography_helper import store_peer_uris
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
     manager = None  # type: ignore[assignment]
@@ -35,7 +36,7 @@ class StorePeerUrisTransportStackTests(unittest.TestCase):
         patcher = mock.patch.object(
             manager.sc,
             "add_peer_uri",
-            side_effect=lambda uri, peer_id, transport: self.added.append(
+            side_effect=lambda uri, peer_id, transport, **kw: self.added.append(
                 (uri.ip, uri.port, transport)
             ),
         )
@@ -53,11 +54,16 @@ class StorePeerUrisTransportStackTests(unittest.TestCase):
         return peer
 
     @staticmethod
+    def _set_formal(descriptor, text):
+        del descriptor.formal[:]
+        descriptor.formal.add().text = text
+
+    @staticmethod
     def _first_layer_above_the_transport(uri):
         return uri.protocol[0].above[0].protocol
 
     def test_an_address_speaking_our_stack_is_stored(self):
-        stored = manager._store_peer_uris(self._peer(), PEER)
+        stored = store_peer_uris(manager, self._peer(), PEER)
         self.assertEqual(stored, [("10.0.0.1", 8080)])
         self.assertEqual(self.added, [("10.0.0.1", 8080, "tcp")])
 
@@ -65,9 +71,9 @@ class StorePeerUrisTransportStackTests(unittest.TestCase):
         # tcp resolves fine; what rides on it does not. Storing the address anyway is
         # what the declaration exists to prevent.
         peer = self._peer()
-        self._first_layer_above_the_transport(peer.uri[0]).formal = b"host_key_oid=1.2.3.4\n"
+        self._set_formal(self._first_layer_above_the_transport(peer.uri[0]), b"host_key_oid=1.2.3.4\n")
 
-        stored = manager._store_peer_uris(peer, PEER)
+        stored = store_peer_uris(manager, peer, PEER)
 
         self.assertEqual(stored, [])
         self.assertEqual(self.added, [])
@@ -76,16 +82,16 @@ class StorePeerUrisTransportStackTests(unittest.TestCase):
         # The return value is what a caller prunes against, so an address refused here
         # must not survive as a stale row carrying its previous transport.
         peer = self._peer()
-        self._first_layer_above_the_transport(peer.uri[0]).formal = b"host_key_oid=1.2.3.4\n"
+        self._set_formal(self._first_layer_above_the_transport(peer.uri[0]), b"host_key_oid=1.2.3.4\n")
         good = peer.uri.add(ip="10.0.0.2", port=8080)
         transport_stack.declare_transport_stack(good, prose=False)
 
-        self.assertEqual(manager._store_peer_uris(peer, PEER), [("10.0.0.2", 8080)])
+        self.assertEqual(store_peer_uris(manager, peer, PEER), [("10.0.0.2", 8080)])
 
     def test_an_address_declaring_no_stack_is_refused(self):
         # Every node declares what its addresses speak. One that declares nothing gives
         # this node nothing to check before dialling it, so it is not stored.
-        self.assertEqual(manager._store_peer_uris(self._peer(declare=False), PEER), [])
+        self.assertEqual(store_peer_uris(manager, self._peer(declare=False), PEER), [])
 
     def test_rewording_the_prose_does_not_refuse_an_address(self):
         # Only `formal` and the tags decide. Prose is the same protocol written out,
@@ -97,7 +103,7 @@ class StorePeerUrisTransportStackTests(unittest.TestCase):
             layer.protocol.prose = "however this peer chose to describe it"
             layers.extend(layer.above)
 
-        self.assertEqual(manager._store_peer_uris(peer, PEER), [("10.0.0.1", 8080)])
+        self.assertEqual(store_peer_uris(manager, peer, PEER), [("10.0.0.1", 8080)])
 
 
 if __name__ == "__main__":

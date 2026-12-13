@@ -26,7 +26,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 
 from protos import celaut_pb2 as celaut
 from protos import registry_pb2
-from src.utils import logger as log, notice
+from src.utils import descriptor_file, logger as log, notice
 from src.utils.config import ConfigManager
 from src.utils.firewall import policy as fw_policy
 from src.utils.privileges import without_capabilities
@@ -667,6 +667,7 @@ def execute(
                     slot,
                     logger_fn=log.LOGGER,
                     context=f"[CH][{vmachine_id}]",
+                    bibliography=descriptor_file.bibliography_of(service),
                 )
                 if not protocol:
                     log.LOGGER(

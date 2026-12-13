@@ -35,7 +35,7 @@ try:
     load_example_config()
 
     from protos import celaut_pb2 as celaut
-    from src.utils import keyvalue, policies
+    from src.utils import descriptor_file, keyvalue, policies
     from tests.share_policies import add_share, declare_entry_metadata
     from src.utils.filesystem_xattrs import (
         FILESYSTEM_METADATA_KEYS,
@@ -300,8 +300,8 @@ class ReadOnlyFilesystemPropertyTests(unittest.TestCase):
                 packer._apply_read_only_filesystem(declared)
                 self.assertTrue(_declared(declared))
                 self.assertEqual(
-                    [bytes(p.descriptor.formal) for p in declared.policies
-                     if p.descriptor.formal == policies.ENTRY_METADATA_FORMAL],
+                    [descriptor_file.formal_text(p.descriptor) for p in declared.policies
+                     if descriptor_file.formal_text(p.descriptor) == policies.ENTRY_METADATA_FORMAL],
                     [policies.ENTRY_METADATA_FORMAL],
                 )
                 self.assertEqual(len(declared.branch[0].filesystem.policies), 0)

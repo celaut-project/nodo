@@ -50,6 +50,11 @@ class PeerUriRefreshTests(unittest.TestCase):
         uri.protocol.add(protocol=celaut_pb2.Descriptor(tags=[transport]))
         return uri
 
+    def _add(self, uri, **kwargs):
+        # The bibliography that a stored announcement has: its references index it.
+        from src.utils import descriptor_file
+        self.sc.add_peer_uri(uri=uri, bibliography=descriptor_file.message_bibliography([uri]), **kwargs)
+
     def _count(self):
         return self.conn.execute(
             "SELECT COUNT(*) FROM uri WHERE peer_id=?", (PEER,)
@@ -58,30 +63,30 @@ class PeerUriRefreshTests(unittest.TestCase):
     def test_readding_the_same_address_is_idempotent(self):
         # Re-registering the same address on every re-handshake must not pile up rows.
         for _ in range(3):
-            self.sc.add_peer_uri(uri=self._uri(), peer_id=PEER, transport="tcp")
+            self._add(uri=self._uri(), peer_id=PEER, transport="tcp")
         self.assertEqual(self._count(), 1)
 
     def test_readding_with_a_new_address_accumulates(self):
         # A peer re-registering from a second address keeps the first one too,
         # instead of losing it the way clear-then-reinsert used to.
-        self.sc.add_peer_uri(uri=self._uri(ip="10.0.0.1"), peer_id=PEER, transport="tcp")
-        self.sc.add_peer_uri(uri=self._uri(ip="10.0.0.2"), peer_id=PEER, transport="tcp")
+        self._add(uri=self._uri(ip="10.0.0.1"), peer_id=PEER, transport="tcp")
+        self._add(uri=self._uri(ip="10.0.0.2"), peer_id=PEER, transport="tcp")
         self.assertEqual(self._count(), 2)
 
     def test_a_second_port_is_its_own_address(self):
-        self.sc.add_peer_uri(uri=self._uri(port=8080), peer_id=PEER, transport="tcp")
-        self.sc.add_peer_uri(uri=self._uri(port=9090), peer_id=PEER, transport="tcp")
+        self._add(uri=self._uri(port=8080), peer_id=PEER, transport="tcp")
+        self._add(uri=self._uri(port=9090), peer_id=PEER, transport="tcp")
         self.assertEqual(self._count(), 2)
 
     def test_readvertising_refreshes_the_expiry_in_place(self):
-        self.sc.add_peer_uri(uri=self._uri(expiry=1000), peer_id=PEER, transport="tcp")
-        self.sc.add_peer_uri(uri=self._uri(expiry=5000), peer_id=PEER, transport="tcp")
+        self._add(uri=self._uri(expiry=1000), peer_id=PEER, transport="tcp")
+        self._add(uri=self._uri(expiry=5000), peer_id=PEER, transport="tcp")
         self.assertEqual(self._count(), 1)
         self.assertEqual(self.sc.get_peer_expiry_unix_timestamp(peer_id=PEER), 5000)
 
     def test_the_declared_transport_is_stored_per_address(self):
         # is_open needs it to know a UDP address cannot be probed with a TCP connect.
-        self.sc.add_peer_uri(uri=self._uri(ip="10.0.0.1"), peer_id=PEER, transport="tcp")
+        self._add(uri=self._uri(ip="10.0.0.1"), peer_id=PEER, transport="tcp")
         self.sc.add_peer_uri(
             uri=self._uri(ip="10.0.0.2", transport="udp"), peer_id=PEER, transport="udp"
         )
@@ -92,12 +97,12 @@ class PeerUriRefreshTests(unittest.TestCase):
 
     def test_the_soonest_expiry_is_the_one_reported(self):
         # maintain.peer_deposits refreshes a peer once any of its addresses expires.
-        self.sc.add_peer_uri(uri=self._uri(ip="10.0.0.1", expiry=9000), peer_id=PEER, transport="tcp")
-        self.sc.add_peer_uri(uri=self._uri(ip="10.0.0.2", expiry=3000), peer_id=PEER, transport="tcp")
+        self._add(uri=self._uri(ip="10.0.0.1", expiry=9000), peer_id=PEER, transport="tcp")
+        self._add(uri=self._uri(ip="10.0.0.2", expiry=3000), peer_id=PEER, transport="tcp")
         self.assertEqual(self.sc.get_peer_expiry_unix_timestamp(peer_id=PEER), 3000)
 
     def test_no_expiry_reads_back_as_none(self):
-        self.sc.add_peer_uri(uri=self._uri(expiry=0), peer_id=PEER, transport="tcp")
+        self._add(uri=self._uri(expiry=0), peer_id=PEER, transport="tcp")
         self.assertIsNone(self.sc.get_peer_expiry_unix_timestamp(peer_id=PEER))
 
 

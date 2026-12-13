@@ -2,42 +2,42 @@ from __future__ import annotations
 from typing import Tuple
 
 from protos import celaut_pb2
-from hashlib import sha3_256
 from src.identity.node_identity import component_formal
+from src.utils import descriptor_file
 from src.utils.contract_xattrs import set_script, set_token_id
+from src.utils.payment_protocol import protocol_hash
 from src.utils.logger import LOGGER
 
 # The payment protocol of a simulated payment (#671). Nothing is paid, but the formal
 # still defines the xattrs that `process_payment` writes, as every payment protocol does.
-_PROTOCOL = celaut_pb2.Descriptor(
-    tags=["simulated"],
-    prose=(
+_PROTOCOL = descriptor_file.as_message(descriptor_file.DescriptorFile(
+    ["simulated"],
+    (
         "Simulated payments: nothing settles, nothing moves. The script attribute is "
         "the script that the payer gives. Nothing is paid to it. The token_id "
         "attribute is empty. The two attributes are always present."
     ),
-    formal=component_formal({
+    component_formal({
         "payment.kind": "simulated",
         "payment.xattr.script": "the script bytes that the payer gives; nothing is paid "
                                 "to them",
         "payment.xattr.token_id": "empty: there is no asset",
         "payment.xattr.required": "script, token_id",
     }),
-)
-CONTRACT_HASH = sha3_256(_PROTOCOL.formal).hexdigest()
+))
+CONTRACT_HASH = protocol_hash(_PROTOCOL)
 
 
 def protocol() -> celaut_pb2.Descriptor:
     return _PROTOCOL
 
 
-# The TAG is the identity, here as everywhere else; `PROSE` and `FORMAL` only describe.
+# The TAG is the identity, here as everywhere else; `PROSE` only describes.
 LEDGER = "simulated"
 PROSE = "Simulated payments: nothing settles, nothing moves."
-# There is no chain, so there is nothing a formal specification could describe.
-FORMAL = b""
-
-simulated_ledger = celaut_pb2.Descriptor(tags=[LEDGER], prose=PROSE, formal=FORMAL)
+# There is no chain, so there is nothing a formal specification could describe: the ledger has
+# no formal.
+simulated_ledger = celaut_pb2.Descriptor(tags=[LEDGER], prose=PROSE)
 # A simulated payment settles on no chain, so nothing here can be double-spent and
 # there is no box for a sweep to consume.
 needs_unspent_proof = False

@@ -34,6 +34,17 @@ def peer_of_advertisement(blob):
         return None
 
 
+def bibliography_of_advertisement(blob) -> list:
+    """The bibliography of a stored advertisement (see :func:`peer_of_advertisement`), or an
+    empty list if the bytes are absent or do not parse."""
+    if not blob:
+        return []
+    try:
+        return bibliography_of(celaut_pb2.Signed.FromString(blob))
+    except Exception:
+        return []
+
+
 def bibliography_of(signed) -> list:
     """The bibliography of the body of a ``Signed`` (a list of ``Descriptor``). It is the
     bibliography of the ``Peer`` in that body. Empty when the body does not parse."""
@@ -62,13 +73,16 @@ def relayable_peer(signed, peer_id: str, now=None) -> bool:
             or not signed.signature or signer_of(signed) != peer_id):
         return False
     try:
-        peer = celaut_pb2.Peer.FromString(celaut_pb2.Signed.Body.FromString(signed.body).content)
+        body = celaut_pb2.Signed.Body.FromString(signed.body)
+        peer = celaut_pb2.Peer.FromString(body.content)
     except Exception:
         return False
     if not peer.uri:
         return False
+    bibliography = list(body.bibliography)
     now = time.time() if now is None else now
-    return any(not uri_facts.expiry_of(uri) or uri_facts.expiry_of(uri) > now
+    return any(not uri_facts.expiry_of(uri, bibliography)
+               or uri_facts.expiry_of(uri, bibliography) > now
                for uri in peer.uri)
 
 

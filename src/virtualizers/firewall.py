@@ -27,10 +27,11 @@ def serialize_transport_protocol(protocol: Optional[TransportProtocol]) -> bytes
 
 
 def _transport_formals():
-    """The formal of each transport layer that this host can forward, from the contract."""
+    """The local hash of the formal of each transport layer that this host can forward,
+    from the contract."""
     from src.utils import descriptor_file
     return {
-        bytes(descriptor_file.load_message(f"protocols/address/{p.value}.descriptor").formal): p
+        descriptor_file.file_hash(f"protocols/address/{p.value}.descriptor"): p
         for p in TransportProtocol
     }
 
@@ -40,12 +41,14 @@ def resolve_slot_transport_protocols(
     *,
     logger_fn: Callable[[str], None] = logger,
     context: str = "[FW]",
+    bibliography=None,
 ) -> Optional[TransportProtocol]:
     """The transport of an address or of a slot: the root of its tree of layers.
 
     ``slot`` is a ``Uri`` or a ``Service.Api.Slot``: both give ``layers`` and a port. A
-    root is matched by the exact bytes of its formal (REASON 2.5) against the files
-    ``protocols/address/tcp.descriptor`` and ``udp.descriptor``. A root that this host
+    root is matched by the structure of its formal (REASON 2.2) against the files
+    ``protocols/address/tcp.descriptor`` and ``udp.descriptor``. ``bibliography`` is the one
+    of the artifact that holds ``slot`` (``None``: catalog form). A root that this host
     does not know is ignored. Two roots of other transports are an error: one port is one
     transport here.
     """
@@ -61,12 +64,17 @@ def resolve_slot_transport_protocols(
     known = _transport_formals()
     resolved: List[TransportProtocol] = []
     for root in roots:
-        formal = bytes(root.protocol.formal)
-        if not formal:
+        if not len(root.protocol.formal):
             raise ValueError(
                 f"{context} Slot port={port} has a transport with an empty formal."
             )
-        protocol = known.get(formal)
+        from src.utils import descriptor_file
+        try:
+            protocol = known.get(descriptor_file.local_hash(root.protocol, bibliography))
+        except ValueError as e:
+            raise ValueError(
+                f"{context} Slot port={port} has a transport with a formal that cannot be read: {e}"
+            ) from None
         if not protocol:
             logger_fn(
                 f"{context} Slot port={port} transport {list(root.protocol.tags)} is unsupported "

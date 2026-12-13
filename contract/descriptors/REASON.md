@@ -305,6 +305,7 @@ the reader. The table gives that bibliography for each message.
 | `Payment` (sent to `Payable`) | `Payment.bibliography`. The payer chooses the order. The payee validates it and refuses the payment if it is not valid. |
 | `BalanceStatementRequest`, `TunnelRequest` and `RecursionGuard` (field `policies`), and `Configuration` (field `policies`) | None yet. A node writes and reads these `Policy` entries in the catalog form of its own files. This is a known gap. A message of this row that travels between two nodes must get its own `bibliography` before the rule holds for it. |
 | `ModifyServiceSystemResourcesInput`, `DeviceChange`, `InstanceState`, `ServiceInstance`, `Instance`, `ResourceAvailability` (field `unknown_formals`) and the `Service.Container` that `GetResourceAvailability` takes | None yet. The same known gap. |
+| `PoWRequired` | `PoWRequired.bibliography`. The node chooses the order. |
 | A `ConfigurationFile` | A local object: the node writes it to the disk of an instance of the same node. It does not send it to another node. |
 
 A reader never guesses a bibliography. A message with no bibliography has references that

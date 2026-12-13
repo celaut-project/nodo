@@ -28,10 +28,12 @@ except Exception as import_exc:  # pragma: no cover - environment-dependent
 Filesystem = celaut.Service.Container.Filesystem if IMPORT_ERROR is None else None
 
 
+from tests.bibliography_helper import formal_of  # noqa: E402
+
+
 def _policy(formal, value=b"", tags=()):
-    return celaut.Policy(
-        descriptor=celaut.Descriptor(tags=list(tags), formal=formal), value=value
-    )
+    from tests.bibliography_helper import descriptor_of
+    return celaut.Policy(descriptor=descriptor_of(formal, tags), value=value)
 
 
 def _dir(name, *policy_list, children=()):
@@ -150,7 +152,7 @@ class ListTests(unittest.TestCase):
         policies.set_policy(fs.policies, _policy(b"zzz"))
         policies.set_policy(fs.policies, _policy(b"aaa"))
         policies.set_policy(fs.policies, _policy(b"mmm"))
-        self.assertEqual([bytes(p.descriptor.formal) for p in fs.policies], [b"aaa", b"mmm", b"zzz"])
+        self.assertEqual([formal_of(p.descriptor) for p in fs.policies], [b"aaa", b"mmm", b"zzz"])
 
     def test_a_list_that_is_not_sorted_is_still_read(self):
         # A sender sorts. A reader refuses repeats, not disorder: order has no meaning.

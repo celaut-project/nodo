@@ -10,7 +10,8 @@ def layer(tag: str) -> celaut_pb2.Layer:
     if tag in _FILES:
         protocol = descriptor_file.load_message(f"protocols/address/{tag}.descriptor")
     else:
-        protocol = celaut_pb2.Descriptor(tags=[tag], formal=f"class=layer\nname={tag}".encode())
+        from tests.bibliography_helper import descriptor_of
+        protocol = descriptor_of(f"class=layer\nname={tag}", [tag])
     return celaut_pb2.Layer(protocol=protocol)
 
 

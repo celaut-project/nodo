@@ -284,12 +284,13 @@ class AnnouncementTests(unittest.TestCase):
 
     def test_the_announced_address_is_one_a_peer_accepts(self):
         from src.manager import manager
+        from tests.bibliography_helper import store_peer_uris
         uris = self._uris(routing__HIDDEN=True)
         peer = gateway_utils._unsigned_peer(uris, quiet=True)
         added = []
         with mock.patch.object(manager.sc, "add_peer_uri",
-                               side_effect=lambda uri, peer_id, transport: added.append(transport)):
-            stored = manager._store_peer_uris(peer, "peer-1")
+                               side_effect=lambda uri, peer_id, transport, **kw: added.append(transport)):
+            stored = store_peer_uris(manager, peer, "peer-1")
         self.assertEqual(stored, [(self.host, 8090)])
         self.assertEqual(added, ["tor-onion-v3"])
 

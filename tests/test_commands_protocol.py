@@ -15,6 +15,8 @@ try:
     from protos import celaut_pb2
     from src.commands import protocol
     from src.identity import transport_stack
+    from src.utils import descriptor_file
+    from tests.bibliography_helper import descriptor_of
     from src.manager import manager
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
@@ -35,9 +37,28 @@ def _peer(*, stack=True, scheme=None, change=None):
         context=schemas.schema("celaut.Peer"),
         signer=bytes.fromhex("ab" * 32),
         scheme=scheme if scheme is not None else signed.signature_scheme(),
-        content=peer.SerializeToString(),
     )
+    body.bibliography.extend(signed.signed_bibliography(
+        [body, peer], schemas.documents("celaut.Peer")))
+    body.content = peer.SerializeToString()
     return celaut_pb2.Signed(body=body.SerializeToString(), signature=b"x")
+
+
+def _edit(descriptor, change):
+    """Change the text of a formal (it has text parts and references)."""
+    for part in descriptor.formal:
+        if part.WhichOneof("part") == "text":
+            part.text = change(bytes(part.text))
+            return
+    raise AssertionError("no text in the formal")
+
+
+def _append(descriptor, text):
+    """Add ``text`` at the end of a formal, in the normal form."""
+    if descriptor.formal and descriptor.formal[-1].WhichOneof("part") == "text":
+        descriptor.formal[-1].text = bytes(descriptor.formal[-1].text) + text
+    else:
+        descriptor.formal.add().text = text
 
 
 def _layer(peer, position):
@@ -54,7 +75,7 @@ class OwnDeclarationTests(unittest.TestCase):
         announced = transport_stack.node_transport_stack(prose=False)
         self.assertEqual(
             [(d["tags"], d["formal"].encode()) for d in declared],
-            [(list(c.tags), bytes(c.formal)) for c in announced],
+            [(list(c.tags), descriptor_file.formal_text(c)) for c in announced],
         )
 
     def test_the_prose_is_there_even_though_announcements_drop_it(self):
@@ -90,7 +111,7 @@ class ComparisonTests(unittest.TestCase):
     def test_a_different_layer_makes_it_incompatible_and_says_where(self):
         def change(peer):
             tls = _layer(peer, 1).protocol
-            tls.formal = bytes(tls.formal).replace(b"alpn=h2", b"alpn=h3")
+            _edit(tls, lambda text: text.replace(b"alpn=h2", b"alpn=h3"))
         report = protocol.compare_with(_peer(change=change), "ab" * 32)
         self.assertFalse(report["compatible"])
         layer = next(l for l in report["uris"][0]["layers"] if "tls" in l["tags"])
@@ -100,7 +121,7 @@ class ComparisonTests(unittest.TestCase):
         # REASON 2.5: exact bytes. A subset check is a decision of a party (stage 3).
         def change(peer):
             gateway = _layer(peer, 5).protocol
-            gateway.formal = bytes(gateway.formal) + b"\nrpc.ZNewMethod=in:1=celaut.Client;out:;auth:none"
+            _append(gateway, b"\nrpc.ZNewMethod=in:1=celaut.Client;out:;auth:none")
         report = protocol.compare_with(_peer(change=change), "ab" * 32)
         self.assertFalse(report["compatible"])
         layer = report["uris"][0]["layers"][-1]
@@ -122,7 +143,7 @@ class ComparisonTests(unittest.TestCase):
         self.assertFalse(report["compatible"])
 
     def test_another_signature_scheme_is_not_compatible(self):
-        peer = _peer(scheme=celaut_pb2.Descriptor(tags=["x"], formal=b"class=signature-scheme"))
+        peer = _peer(scheme=descriptor_of(b"class=signature-scheme", ["x"]))
         report = protocol.compare_with(peer, "ab" * 32)
         self.assertFalse(report["signature_scheme"]["speaks"])
         self.assertFalse(report["compatible"])

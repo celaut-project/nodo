@@ -18,7 +18,7 @@ from src.packers.service_json import (  # noqa: E402
     parse_service_spec,
     populate_environment_workloads,
 )
-from src.utils import keyvalue, quantities, rates  # noqa: E402
+from src.utils import descriptor_file, keyvalue, quantities, rates  # noqa: E402
 from src.utils.benchmark import parse_benchmark  # noqa: E402
 
 PACKER_IMPORT_ERROR = None
@@ -217,7 +217,7 @@ class ServiceJsonObjectSyntaxTests(unittest.TestCase):
             ["int_ops_per_sec", "sha256_hashes_per_sec"],
         )
         self.assertEqual(
-            [bytes(q.descriptor.formal) for q in service.container.resources.benchmarks],
+            [descriptor_file.local_hash(q.descriptor) for q in service.container.resources.benchmarks],
             [quantities.BENCHMARK_FORMALS["int_ops_per_sec"],
              quantities.BENCHMARK_FORMALS["sha256_hashes_per_sec"]],
         )

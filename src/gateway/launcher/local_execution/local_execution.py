@@ -11,7 +11,7 @@ from src.virtualizers.architecture import get_arch_tag
 from src.virtualizers.interface import build, execute, get_configured_virtualizer
 from src.virtualizers.selection import select_virtualizer
 from src.manager.manager import reserve_instance_name
-from src.utils import utils, logger as log
+from src.utils import descriptor_file, logger as log, utils
 from src.utils import activity_window, dead_instances, keyvalue
 from src.utils.instance_names import extract_instance_name
 from src.utils.utils import from_amount
@@ -277,6 +277,7 @@ def local_execution(
             slot,
             logger_fn=log.LOGGER,
             context="[LOCAL_EXEC]",
+            bibliography=descriptor_file.bibliography_of(service),
         )
         if not protocol:
             log.LOGGER(

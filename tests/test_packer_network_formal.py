@@ -43,7 +43,7 @@ try:
     from protos import celaut_pb2 as celaut
     from src.identity.node_identity import component_formal, parse_component_formal
     from src.packers.zip_with_dockerfile import ZipContainerPacker
-    from src.utils import network_domain
+    from src.utils import descriptor_file, network_domain
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
     ZipContainerPacker = None  # type: ignore[assignment]
@@ -349,7 +349,7 @@ class TestProtocolStack(unittest.TestCase):
         protocol = _stack(network)[0]
         self.assertEqual(list(protocol.tags), ["ergo-node-api"])
         self.assertEqual(protocol.prose, "the node's REST API")
-        self.assertEqual(parse_component_formal(protocol.formal), {"api.version": "4"})
+        self.assertEqual(parse_component_formal(descriptor_file.formal_text(protocol)), {"api.version": "4"})
 
     def test_an_absent_protocol_stack_writes_nothing(self):
         network = _networks({"network": [{"tags": ["ipv4"], "prose": "p"}]})[0]

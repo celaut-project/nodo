@@ -83,7 +83,9 @@ class ShouldSkipPeerTests(unittest.TestCase):
 
         def stored(announced):
             # A stored advertisement is a serialized Signed whose content is the Peer.
-            body = celaut.Signed.Body(content=announced.SerializeToString())
+            from src.utils import descriptor_file
+            body = celaut.Signed.Body(bibliography=descriptor_file.message_bibliography([announced]))
+            body.content = announced.SerializeToString()
             return celaut.Signed(body=body.SerializeToString()).SerializeToString()
 
         with mock.patch("src.database.sql_connection.SQLConnection", return_value=sc):

@@ -21,6 +21,7 @@ try:
 
     from protos import celaut_pb2 as celaut
     from src.identity.node_identity import parse_component_formal
+    from src.utils import descriptor_file
     from src.identity.transport_stack import layer_paths
     from src.packers.zip_with_dockerfile import ZipContainerPacker
 except Exception as import_exc:  # pragma: no cover - environment-dependent
@@ -63,7 +64,7 @@ class TestApiProtocolStack(unittest.TestCase):
         chat = _layers(slot)[1]
         self.assertEqual(list(chat.tags), ["chat"])
         self.assertEqual(chat.prose, "an echo")
-        self.assertEqual(parse_component_formal(chat.formal), {"chat.max": "10000"})
+        self.assertEqual(parse_component_formal(descriptor_file.formal_text(chat)), {"chat.max": "10000"})
 
     def test_protocol_keeps_its_bytes(self):
         """One layer, as before, for a tag list and for an absent key."""

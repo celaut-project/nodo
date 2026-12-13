@@ -101,7 +101,7 @@ from typing import Dict, List, Mapping, Optional
 
 from protos import celaut_pb2 as celaut
 from src.manager.network_templates import Missing, substitute
-from src.utils import config_file
+from src.utils import config_file, descriptor_file
 from src.utils.container_filesystem import FilesystemNotStored, load_container_filesystem
 from src.utils import policies
 
@@ -351,7 +351,7 @@ def declared_network(
     """
     from src.utils.network_domain import names_of
     for network in service.network:
-        if tag in names_of(network):
+        if tag in names_of(network, descriptor_file.bibliography_of(service)):
             return network
     return None
 

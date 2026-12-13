@@ -17,7 +17,7 @@ The report has two parts:
 from __future__ import annotations
 from typing import Any, Dict, Iterable, List, Optional, Sequence
 
-from src.utils import quantities
+from src.utils import descriptor_file, quantities
 from src.identity.transport_stack import layer_protocols
 from src.utils import rates
 from src.utils import network_domain
@@ -101,6 +101,17 @@ def _short(value: bytes, size: int = 12) -> str:
     return value.hex()[:size]
 
 
+def _formal_of(descriptor: celaut.Descriptor, service: celaut.Service) -> bytes:
+    """The authoring text of the formal of ``descriptor`` (in the bibliography of ``service``),
+    or empty if the formal cannot be read. For a report to a person only."""
+    if not len(descriptor.formal):
+        return b""
+    try:
+        return descriptor_file.formal_text(descriptor, descriptor_file.bibliography_of(service))
+    except (ValueError, KeyError, IndexError):
+        return b""
+
+
 def _formal_lines(formal: bytes) -> List[str]:
     if not formal:
         return []
@@ -140,7 +151,7 @@ def _network_assumptions(service: celaut.Service, out: _Assumptions, node: Dict[
                                "its own dependencies, and you reach it through its ports.")
     for network in service.network:
         prose = ""
-        for tag in network_domain.names_of(network) or ["<unknown kind>"]:
+        for tag in network_domain.names_of(network, descriptor_file.bibliography_of(service)) or ["<unknown kind>"]:
             kind = classify_tag(tag)
             if kind == "open":
                 out.add(RISK, "Network", "Unrestricted Internet: it can reach any server, so it can "
@@ -161,7 +172,7 @@ def _network_assumptions(service: celaut.Service, out: _Assumptions, node: Dict[
 
 
 def _resource_assumptions(service: celaut.Service, out: _Assumptions) -> None:
-    resources = quantities.local_resources(service.container.resources) if service.container.HasField("resources") else None
+    resources = quantities.local_resources(service.container.resources, descriptor_file.bibliography_of(service)) if service.container.HasField("resources") else None
     if resources is None:
         out.add(WARN, "Cost", "Declares no resources: the specification does not bound what it "
                               "uses, so it cannot bound what it costs.")
@@ -178,7 +189,7 @@ def _resource_assumptions(service: celaut.Service, out: _Assumptions) -> None:
             out.add(INFO, "Cost", f"Needs a node at least this fast: {name}.")
     out.add(INFO, "Cost", "The price is set by the node that runs it (a start cost plus a cost while "
                           "it runs). `nodo estimate <service>` quotes it before you pay.")
-    if any(rates.call_rates(slot) for slot in service.api.slot):
+    if any(rates.call_rates(slot, descriptor_file.bibliography_of(service)) for slot in service.api.slot):
         out.add(INFO, "Cost", "Some methods list an MU price per call. It is information; the node "
                               "does not charge it.")
 
@@ -209,7 +220,7 @@ def _api_assumptions(service: celaut.Service, out: _Assumptions) -> None:
         out.add(OK, "Interface", "Exposes no ports.")
     for slot in service.api.slot:
         try:
-            access = policies.slot_access(slot)
+            access = policies.slot_access(slot, descriptor_file.bibliography_of(service))
         except policies.PolicyError as error:
             out.add(RISK, "Interface", f"Port {slot.port} is not valid and this node would refuse "
                                        f"the service: {error}")
@@ -248,7 +259,7 @@ def _machine_assumptions(service: celaut.Service, out: _Assumptions, node: Dict[
     if service.container.devices:
         out.add(WARN, "Machine", f"Needs {len(service.container.devices)} device"
                                  f"{'' if len(service.container.devices) == 1 else 's'} of the node.")
-    if any(bytes(p.descriptor.formal) == policies.NOTICE_FORMAL
+    if any(policies.is_setting(p, policies.NOTICE, descriptor_file.bibliography_of(service))
            for p in service.container.init.policies):
         out.add(INFO, "Machine", "Gets a notice before the node stops it, so it can finish its work.")
 
@@ -284,13 +295,14 @@ def _machine_section(service: celaut.Service) -> List[str]:
     lines = [f"Architecture: {', '.join(container.architecture.tags) or '(not declared)'}"]
     if container.architecture.prose:
         lines.append(f"    {container.architecture.prose}")
-    lines += [f"    {line}" for line in _formal_lines(container.architecture.formal)]
+    lines += [f"    {line}" for line in _formal_lines(_formal_of(container.architecture, service))]
     lines.append(f"Entry point: {' '.join(container.init.entry_path) or '(none)'}")
-    if any(bytes(p.descriptor.formal) == policies.NOTICE_FORMAL for p in container.init.policies):
+    if any(policies.is_setting(p, policies.NOTICE, descriptor_file.bibliography_of(service))
+           for p in container.init.policies):
         lines.append("Stop notice: /dev/hvc0")
     lines.append("")
     if container.HasField("resources"):
-        local = quantities.local_resources(container.resources)
+        local = quantities.local_resources(container.resources, descriptor_file.bibliography_of(service))
         for label, sysres in (("At start (reserved)", local.at_init),
                               ("At most (limit)", local.at_most)):
             parts = describe_sysresources(sysres)
@@ -325,7 +337,7 @@ def _network_section(service: celaut.Service, node: Dict[str, Any]) -> List[str]
     lines: List[str] = []
     for number, network in enumerate(service.network, start=1):
         lines.append(f"Network {number}")
-        for tag in network_domain.names_of(network) or ["<unknown kind>"]:
+        for tag in network_domain.names_of(network, descriptor_file.bibliography_of(service)) or ["<unknown kind>"]:
             lines.append(f"    {tag}  ->  {reach[classify_tag(tag)]}")
         lines += [f"    {line}" for line in _formal_lines(network.domain.value)]
         for protocol in layer_protocols(network.protocol):
@@ -344,14 +356,14 @@ def _api_section(service: celaut.Service) -> List[str]:
             or "(no protocol declared)"
         lines.append(f"Port {slot.port}  {stack}")
         try:
-            access = policies.slot_access(slot)
+            access = policies.slot_access(slot, descriptor_file.bibliography_of(service))
             lines.append(f"    access={access.access}  tunnel_auth={access.tunnel_auth}  wake={access.wake}")
         except policies.PolicyError as error:
             lines.append(f"    NOT VALID: {error}")
         for protocol in layer_protocols(slot.protocol):
             if protocol.prose:
                 lines.append(f"    {_protocol_text(protocol)}: {protocol.prose}")
-        for method, amount in rates.call_rates(slot).items():
+        for method, amount in rates.call_rates(slot, descriptor_file.bibliography_of(service)).items():
             lines.append(f"    {method}: {amount.value} MU per call (information only)")
         lines.append("")
     if not service.api.slot:
@@ -361,33 +373,33 @@ def _api_section(service: celaut.Service) -> List[str]:
     return lines
 
 
-def _workload_text(workload: celaut.Service.Workload) -> str:
+def _workload_text(workload: celaut.Service.Workload, bibliography=None) -> str:
     dependency = workload.dependency
     name = _short(dependency.hash[0].value) if dependency.hash else "(by specification)"
     text = f"{workload.count} x {name}"
     if dependency.service.container.architecture.tags:
         text += f" [{', '.join(dependency.service.container.architecture.tags)}]"
     if dependency.service.container.HasField("resources"):
-        parts = describe_sysresources(quantities.local_resources(dependency.service.container.resources).at_init)
+        parts = describe_sysresources(quantities.local_resources(dependency.service.container.resources, bibliography).at_init)
         if parts:
             text += " reserving " + ", ".join(parts)
     return text
 
 
-def _clauses_lines(title: str, clauses: Sequence[celaut.Service.Clause]) -> List[str]:
+def _clauses_lines(title: str, clauses: Sequence[celaut.Service.Clause], bibliography=None) -> List[str]:
     if not clauses:
         return []
     lines = [title]
     for number, clause in enumerate(clauses, start=1):
         lines.append(f"  Requirement {number}: one of these groups")
         for group in clause.any_of:
-            lines.append("    group: " + " AND ".join(_workload_text(w) for w in group.workloads))
+            lines.append("    group: " + " AND ".join(_workload_text(w, bibliography) for w in group.workloads))
     return lines + [""]
 
 
 def _deps_section(service: celaut.Service) -> List[str]:
-    lines = _clauses_lines("Started at launch:", service.initial_environment_workload)
-    lines += _clauses_lines("May start while running:", service.possible_environment_workload)
+    lines = _clauses_lines("Started at launch:", service.initial_environment_workload, descriptor_file.bibliography_of(service))
+    lines += _clauses_lines("May start while running:", service.possible_environment_workload, descriptor_file.bibliography_of(service))
     return lines or ["This service starts no other services."]
 
 
@@ -489,5 +501,5 @@ def build_report(
         "sections": [{"key": key, "title": title, "lines": lines_by_key[key]} for key, title in SECTIONS],
         "env": [spec.to_json() for spec in env_specs(service)],
         "architecture": list(service.container.architecture.tags),
-        "network": [network_domain.names_of(network) for network in service.network],
+        "network": [network_domain.names_of(network, descriptor_file.bibliography_of(service)) for network in service.network],
     }

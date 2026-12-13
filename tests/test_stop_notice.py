@@ -26,7 +26,7 @@ try:
     load_example_config()
 
     from protos import celaut_pb2, pack_pb2
-    from src.utils import quantities
+    from src.utils import descriptor_file, quantities
     from protos import registry_pb2
     from src.database.migrate import create_tables
     from src.database.sql_connection import SQLConnection
@@ -84,8 +84,8 @@ class SpecTests(unittest.TestCase):
         self.assertNotEqual(service.SerializeToString(), before)
         self.assertTrue(notice.is_declared(service))
         setting = service.container.init.policies[0]
-        self.assertEqual(bytes(setting.descriptor.formal), policies.NOTICE_FORMAL)
-        self.assertIn(b"/dev/hvc0", bytes(setting.descriptor.formal))
+        self.assertEqual(descriptor_file.formal_text(setting.descriptor), policies.NOTICE_FORMAL)
+        self.assertIn(b"/dev/hvc0", descriptor_file.formal_text(setting.descriptor))
         self.assertEqual(bytes(setting.value), b"")
 
     def test_the_pack_schema_carries_it_to_the_stored_schema(self):
@@ -117,7 +117,7 @@ class PackerTests(unittest.TestCase):
     def test_true_writes_the_setting_with_an_empty_value(self):
         settings = _pack(True).container.init.policies
         self.assertEqual(len(settings), 1)
-        self.assertEqual(bytes(settings[0].descriptor.formal), policies.NOTICE_FORMAL)
+        self.assertEqual(descriptor_file.formal_text(settings[0].descriptor), policies.NOTICE_FORMAL)
         self.assertEqual(bytes(settings[0].value), b"")
         self.assertEqual(list(settings[0].descriptor.tags), list(notice.policy().descriptor.tags))
 

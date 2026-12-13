@@ -429,6 +429,8 @@ def fetch_service_from_peers(wanted: str) -> bool:
             try:
                 service_canonical.enforce_spec_path(
                     service_dir, f"The service {wanted} that the peer {peer} sent")
+                service_canonical.enforce_bibliography_path(
+                    service_dir, f"The service {wanted} that the peer {peer} sent")
             except service_canonical.ServiceNotCanonical as e:
                 log.LOGGER(f"Service {wanted} not stored: {e}")
                 if os.path.isdir(service_dir):

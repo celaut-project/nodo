@@ -452,4 +452,4 @@ def slot_access(slot: celaut.Service.Api.Slot, bibliography=None) -> SlotAccess:
 def check_service_slots(service: celaut.Service) -> None:
     """Refuse a service that has a slot that this node does not accept (#669)."""
     for slot in service.api.slot:
-        slot_access(slot, service.bibliography)
+        slot_access(slot, descriptor_file.bibliography_of(service))

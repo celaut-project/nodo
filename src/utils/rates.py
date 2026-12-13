@@ -6,9 +6,9 @@ narrows it (for example the name of a method), and ``value`` is the amount. A ``
 is a number: its descriptor is a file of ``contract/descriptors/limits/``, ``value`` is the
 number and ``scope`` narrows it.
 
-A node compares two formals by their exact bytes (REASON 2.5). A list of rates is an
+A node compares two formals by their structure (REASON 2.2). A list of rates is an
 announcement: a reader keeps a rate that it does not know and does not use it. In one
-list, two rates do not have the same formal, target and scope, and a sender sorts the list
+list, two rates do not have equal formals, targets and scopes, and a sender sorts the list
 (``sort_rates``). The same holds for limits, by formal and scope.
 
 The name of a rate or a limit is the first tag of its descriptor (``call``,
@@ -43,18 +43,28 @@ def descriptor(name: str) -> celaut_pb2.Descriptor:
 
 
 @lru_cache(maxsize=None)
-def _names_by_formal() -> Dict[bytes, str]:
-    return {d.formal: name for name, (_, d) in _descriptors().items()}
+def _names_by_hash() -> Dict[str, str]:
+    """The names by the local hash of the descriptor (an index of this node)."""
+    return {descriptor_file.local_hash(d): name for name, (_, d) in _descriptors().items()}
 
 
-def name_of(message) -> Optional[str]:
-    """The name of a ``Rate`` or a ``Limit``, or None if the node does not know its formal."""
-    return _names_by_formal().get(bytes(message.descriptor.formal))
+def name_of(message, bibliography=None) -> Optional[str]:
+    """The name of a ``Rate`` or a ``Limit``, or None if the node does not know its formal.
+    ``bibliography`` is the one of the artifact that holds ``message`` (None: catalog form)."""
+    try:
+        return _names_by_hash().get(descriptor_file.local_hash(message.descriptor, bibliography))
+    except ValueError:
+        return None
+
+
+def _hash(descriptor) -> str:
+    """The key of a descriptor in catalog form (the node sorts what it writes)."""
+    return descriptor_file.local_hash(descriptor)
 
 
 def _sort_key(rate) -> tuple:
-    return (bytes(rate.descriptor.formal),
-            tuple(bytes(t.formal) for t in rate.target),
+    return (_hash(rate.descriptor),
+            tuple(_hash(t) for t in rate.target),
             bytes(rate.scope))
 
 
@@ -68,7 +78,7 @@ def sort_rates(rates) -> None:
 def sort_limits(limits) -> None:
     """Sort a repeated field of ``Limit`` by formal, then scope."""
     ordered = sorted((_copy(item) for item in limits),
-                     key=lambda item: (bytes(item.descriptor.formal), bytes(item.scope)))
+                     key=lambda item: (_hash(item.descriptor), bytes(item.scope)))
     del limits[:]
     limits.extend(ordered)
 
@@ -92,25 +102,25 @@ def limit(name: str, value: Optional[int], *, scope: bytes = b"") -> celaut_pb2.
     return out
 
 
-def rates_by_name(rates) -> Dict[str, celaut_pb2.Amount]:
+def rates_by_name(rates, bibliography=None) -> Dict[str, celaut_pb2.Amount]:
     """The rates that the node knows, with no scope and no target, by name.
 
     A rate with a scope or a target is a narrower price: it is not in this table.
     """
     out: Dict[str, celaut_pb2.Amount] = {}
     for item in rates:
-        name = name_of(item)
+        name = name_of(item, bibliography)
         if name is None or item.scope or len(item.target):
             continue
         out[name] = item.value
     return out
 
 
-def limits_by_name(limits) -> Dict[str, Optional[int]]:
+def limits_by_name(limits, bibliography=None) -> Dict[str, Optional[int]]:
     """The limits that the node knows, with no scope, by name."""
     out: Dict[str, Optional[int]] = {}
     for item in limits:
-        name = name_of(item)
+        name = name_of(item, bibliography)
         if name is None or item.scope:
             continue
         out[name] = item.value if item.HasField("value") else None
@@ -132,10 +142,11 @@ def set_call_rates(slot, per_method: Dict[str, str]) -> None:
     sort_rates(slot.rates)
 
 
-def call_rates(slot) -> Dict[str, celaut_pb2.Amount]:
-    """The price of one call of each method of ``slot``, by the name of the method."""
+def call_rates(slot, bibliography=None) -> Dict[str, celaut_pb2.Amount]:
+    """The price of one call of each method of ``slot``, by the name of the method.
+    ``bibliography`` is the one of the artifact that holds the slot (None: catalog form)."""
     out: Dict[str, celaut_pb2.Amount] = {}
     for item in slot.rates:
-        if name_of(item) == CALL:
+        if name_of(item, bibliography) == CALL:
             out[bytes(item.scope).decode("utf-8", "replace")] = item.value
     return out

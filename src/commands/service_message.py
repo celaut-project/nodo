@@ -337,7 +337,7 @@ def verdict(service) -> Dict[str, Any]:
     else:
         checks.append(_check("architecture", "container.architecture", True, f"{arch} is run by this node", code=code))
         misfit = resources.request_misfit(
-            resources.announced_resources(), arch, resources.ask_of(quantities.local_resources(service.container.resources)))
+            resources.announced_resources(), arch, resources.ask_of(quantities.local_resources(service.container.resources, service.bibliography)))
         checks.append(_check(
             "resources", "container.resources", misfit is None,
             "within what this node announces" if misfit is None else misfit, code=code,

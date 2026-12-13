@@ -173,7 +173,8 @@ class ParentWithFewerKeysGrantsMoreTest(unittest.TestCase):
         from src.utils import network_domain
         for kind in network_domain.KINDS:
             with self.subTest(kind=kind):
-                formal = bytes(network_domain.kind_descriptor(kind).formal)
+                from src.utils import descriptor_file
+                formal = descriptor_file.formal_text(network_domain.kind_descriptor(kind))
                 grant = [line for line in formal.split(b"\n") if line.startswith(b"grant=")]
                 self.assertEqual(len(grant), 1)
                 self.assertIn(b"fewer lines grants more networks", grant[0])

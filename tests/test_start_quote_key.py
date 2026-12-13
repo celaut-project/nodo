@@ -6,6 +6,7 @@ keys of the maintenance terms and ``base``. The node writes the quote of a local
 in that key.
 """
 import json
+import os
 import unittest
 
 IMPORT_ERROR = None
@@ -33,8 +34,8 @@ class StartQuoteKeyTests(unittest.TestCase):
         return policy, ledger.parse_kind_value(policy.value)
 
     def test_the_formal_of_start_gives_the_key_quote(self):
-        formal = bytes(descriptor_file.load_message(
-            "balance_movements/start.descriptor").formal).decode("utf-8")
+        formal = descriptor_file.read(os.path.join(
+            descriptor_file.ROOT, "balance_movements/start.descriptor")).formal.decode("utf-8")
         self.assertIn("quote (optional) is the quote of the node for the instance", formal)
         for key in (*statement_check.QUOTE_TERMS, "base"):
             self.assertIn(key, formal)
@@ -42,7 +43,7 @@ class StartQuoteKeyTests(unittest.TestCase):
     def test_the_start_is_written_with_the_formal_of_start(self):
         policy, _ = self._value(statement_check.start_quote_detail(TERMS, SHAPE))
         written = descriptor_file.load_message("balance_movements/start.descriptor")
-        self.assertEqual(bytes(policy.descriptor.formal), bytes(written.formal))
+        self.assertTrue(descriptor_file.equal(policy.descriptor, None, written, None))
 
     def test_the_quote_is_one_line_of_sorted_compact_ascii_json(self):
         policy, keys = self._value({"execution_name": "ab",

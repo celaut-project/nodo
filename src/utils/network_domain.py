@@ -2,18 +2,18 @@
 
 The kinds are the files of ``contract/descriptors/networks/``: ``all-addresses``,
 ``host-name``, ``celaut-instances`` and ``proof-of-work``. A node knows a kind only by the
-exact bytes of its formal (REASON 2.5): the tags and the prose never decide. A node that
+structure of its formal (REASON 2.2): the tags and the prose never decide. A node that
 does not know the kind does not run the service.
 
 The value of the domain is ``key=value`` lines, sorted by key (``all-addresses`` has an
-empty value). Two networks are the same domain only if their formals and their values
-have the same bytes, after the settings of the network.
+empty value). Two networks are the same domain only if their formals are equal by structure and
+their values have the same bytes, after the settings of the network.
 
 The node gives one **name** to a domain for its configuration, its policy lists and its
 logs (``name_of``): ``*`` for all the addresses, the host for a host name,
 ``pow:<chain>`` for a proof-of-work network, and for a domain of celaut instances the
 value of its key ``name`` (the text of the value if it has no key ``name``). The name is local
-to this node: it is never sent, and two domains are compared by their bytes, not by it
+to this node: it is never sent, and two domains are compared by their formals and values, not by it
 (``same_domain``).
 
 ``from_service_json`` reads the form of ``service.json`` (a tag and an optional formal of
@@ -56,15 +56,26 @@ def template_descriptor() -> celaut_pb2.Descriptor:
 
 
 @lru_cache(maxsize=None)
-def _kind_by_formal() -> Dict[bytes, str]:
-    return {kind_descriptor(kind).formal: kind for kind in KINDS}
+def _kind_by_hash() -> Dict[str, str]:
+    """The kinds by the local hash of their descriptor (an index of this node)."""
+    return {descriptor_file.local_hash(kind_descriptor(kind)): kind for kind in KINDS}
 
 
-def kind_of(network) -> Optional[str]:
-    """The kind of the domain of ``network``, or None if the node does not know it."""
+def _hash(descriptor, bibliography) -> Optional[str]:
+    try:
+        return descriptor_file.local_hash(descriptor, bibliography)
+    except ValueError:
+        return None
+
+
+def kind_of(network, bibliography=None) -> Optional[str]:
+    """The kind of the domain of ``network``, or None if the node does not know it.
+
+    ``bibliography`` is the one of the artifact that holds the network. ``None`` means
+    catalog form (a network that this node built)."""
     if not network.HasField("domain"):
         return None
-    return _kind_by_formal().get(bytes(network.domain.descriptor.formal))
+    return _kind_by_hash().get(_hash(network.domain.descriptor, bibliography))
 
 
 def parse_value(value: bytes) -> Dict[str, str]:
@@ -106,13 +117,44 @@ def domain(kind: str, pairs: Optional[Dict[str, str]] = None) -> celaut_pb2.Poli
                              value=encode_value(pairs or {}))
 
 
-def template_keys(network) -> List[str]:
-    """The keys of the value that the setting ``template`` names (empty with no setting)."""
-    formal = template_descriptor().formal
+def local_form(network, bibliography=None) -> celaut_pb2.Service.Network:
+    """A copy of ``network`` whose domain and settings are in catalog form.
+
+    A network of a service has references into the bibliography of that service. The copy
+    has no such reference in its domain and its settings: a domain of a known kind holds
+    the descriptor of that kind in the files of the contract, and so does a known setting
+    (``template``). A setting that this node does not know is left out. A domain of an
+    unknown kind has no formal. Keep this copy in a place that has no bibliography (a
+    ``ConfigurationFile``), and read it with the default ``bibliography=None``.
+    """
+    out = celaut_pb2.Service.Network()
+    out.CopyFrom(network)
+    if network.HasField("domain"):
+        kind = kind_of(network, bibliography)
+        if kind is None:
+            out.domain.descriptor.ClearField("formal")
+        else:
+            out.domain.descriptor.CopyFrom(kind_descriptor(kind))
+    del out.policies[:]
+    template = _template_hash()
     for policy in network.policies:
-        if bytes(policy.descriptor.formal) == formal:
+        if _hash(policy.descriptor, bibliography) == template:
+            out.policies.add(descriptor=template_descriptor(), value=policy.value)
+    return out
+
+
+def template_keys(network, bibliography=None) -> List[str]:
+    """The keys of the value that the setting ``template`` names (empty with no setting)."""
+    template = _template_hash()
+    for policy in network.policies:
+        if _hash(policy.descriptor, bibliography) == template:
             return [k for k in policy.value.decode("utf-8").split(",") if k]
     return []
+
+
+@lru_cache(maxsize=None)
+def _template_hash() -> str:
+    return descriptor_file.local_hash(template_descriptor())
 
 
 def template_setting(keys: Iterable[str]) -> celaut_pb2.Policy:
@@ -122,13 +164,12 @@ def template_setting(keys: Iterable[str]) -> celaut_pb2.Policy:
 
 @lru_cache(maxsize=None)
 def _rules_ids() -> Dict[str, str]:
-    return {descriptor_file.formal_id(descriptor_file.load_message(rel).formal): chain
-            for chain, rel in _POW_RULES.items()}
+    return {descriptor_file.file_id(rel): chain for chain, rel in _POW_RULES.items()}
 
 
 def rules_id(chain: str) -> str:
     """The id of the concept that gives the rules of ``chain`` (the key pow.rules)."""
-    return descriptor_file.formal_id(descriptor_file.load_message(_POW_RULES[chain]).formal)
+    return descriptor_file.file_id(_POW_RULES[chain])
 
 
 def chain_of_rules(rules: str) -> Optional[str]:
@@ -136,9 +177,9 @@ def chain_of_rules(rules: str) -> Optional[str]:
     return _rules_ids().get((rules or "").strip().lower())
 
 
-def name_of(network) -> Optional[str]:
+def name_of(network, bibliography=None) -> Optional[str]:
     """The local name of the domain of ``network``, or None if the node cannot name it."""
-    kind = kind_of(network)
+    kind = kind_of(network, bibliography)
     if kind == ALL_ADDRESSES:
         return ALL_ADDRESSES_NAME
     pairs = values(network)
@@ -154,24 +195,33 @@ def name_of(network) -> Optional[str]:
     return None
 
 
-def same_domain(a, b) -> bool:
-    """True if the domains of the networks ``a`` and ``b`` have equal formals and values."""
-    return (bytes(a.domain.descriptor.formal) == bytes(b.domain.descriptor.formal)
+def same_formal(a, a_bibliography, b, b_bibliography) -> bool:
+    """True if two descriptors are equal by structure. A formal that breaks a rule is not equal."""
+    try:
+        return descriptor_file.equal(a, a_bibliography, b, b_bibliography)
+    except ValueError:
+        return False
+
+
+def same_domain(a, b, a_bibliography=None, b_bibliography=None) -> bool:
+    """True if the domains of the networks ``a`` and ``b`` have equal formals (by structure)
+    and equal values. Each bibliography is the one of the artifact that holds its network."""
+    return (same_formal(a.domain.descriptor, a_bibliography, b.domain.descriptor, b_bibliography)
             and bytes(a.domain.value) == bytes(b.domain.value))
 
 
-def names_of(network) -> List[str]:
+def names_of(network, bibliography=None) -> List[str]:
     """``[name_of(network)]``, or an empty list for a domain that the node cannot name."""
-    name = name_of(network)
+    name = name_of(network, bibliography)
     return [name] if name else []
 
 
-def is_all_addresses(network) -> bool:
-    return kind_of(network) == ALL_ADDRESSES
+def is_all_addresses(network, bibliography=None) -> bool:
+    return kind_of(network, bibliography) == ALL_ADDRESSES
 
 
-def is_pow(network) -> bool:
-    return kind_of(network) == PROOF_OF_WORK
+def is_pow(network, bibliography=None) -> bool:
+    return kind_of(network, bibliography) == PROOF_OF_WORK
 
 
 def from_service_json(tag: str, formal: bytes = b"", *, first_block: str = "") -> celaut_pb2.Policy:
@@ -206,11 +256,11 @@ def from_service_json(tag: str, formal: bytes = b"", *, first_block: str = "") -
     return domain(CELAUT_INSTANCES, pairs)
 
 
-def grants(parent, child) -> bool:
+def grants(parent, child, parent_bibliography=None, child_bibliography=None) -> bool:
     """True if the network ``parent`` of an ancestor grants the network ``child``.
 
     The rule is the key ``grant`` of the formal of each kind of network: the kinds
-    have the same formal, and each line of the value of the parent is in the value of
+    have equal formals, and each line of the value of the parent is in the value of
     the child, with the same value. A parent that fixes fewer keys grants more domains
     of its kind (for example a proof-of-work network with only its chain). A child
     that fixes fewer keys than its parent asks for more, and is not granted. A value
@@ -218,7 +268,8 @@ def grants(parent, child) -> bool:
     """
     if not parent.HasField("domain") or not child.HasField("domain"):
         return False
-    if bytes(parent.domain.descriptor.formal) != bytes(child.domain.descriptor.formal):
+    if not same_formal(parent.domain.descriptor, parent_bibliography,
+                        child.domain.descriptor, child_bibliography):
         return False
     try:
         granted = parse_value(parent.domain.value)

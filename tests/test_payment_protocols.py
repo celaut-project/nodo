@@ -33,7 +33,10 @@ class PaymentProtocolTests(unittest.TestCase):
         protocol = ledger_descriptors.bitcoin_payment_protocol()
         other = celaut_pb2.Descriptor()
         other.CopyFrom(protocol)
-        other.formal = bytes(protocol.formal).replace(b"payment.min_confirmations=1", b"payment.min_confirmations=5")
+        # The formal names the key of the parameter and holds no value for it.
+        from src.utils import descriptor_file
+        text = descriptor_file.formal_text(protocol)
+        self.assertNotIn(b"payment.min_confirmations=1", text)
         self.assertEqual(protocol_id(protocol), protocol_id(other))
 
     def test_a_contract_has_no_contract_type_xattr(self):

@@ -20,6 +20,7 @@ try:
     from protos import celaut_pb2
     from src.identity import grpc_transport, transport_stack
     from src.manager import manager
+    from tests.bibliography_helper import store_peer_uris
     from src.routing import registry
     from src.routing.base import RoutingUnavailable
     from src.routing.tor import TorBackend, is_onion_host, is_onion_v3
@@ -218,7 +219,7 @@ class PeerIntakeTests(unittest.TestCase):
         self.added = []
         patcher = mock.patch.object(
             manager.sc, "add_peer_uri",
-            side_effect=lambda uri, peer_id, transport: self.added.append(
+            side_effect=lambda uri, peer_id, transport, **kw: self.added.append(
                 (uri.ip, uri.port, transport)
             ),
         )
@@ -237,39 +238,40 @@ class PeerIntakeTests(unittest.TestCase):
         return peer
 
     def test_an_onion_address_is_stored_with_its_own_transport(self):
-        stored = manager._store_peer_uris(self._peer(ONION, "tor-onion-v3"), PEER)
+        stored = store_peer_uris(manager, self._peer(ONION, "tor-onion-v3"), PEER)
         self.assertEqual(stored, [(ONION, 443)])
         self.assertEqual(self.added, [(ONION, 443, "tor-onion-v3")])
 
     def test_it_is_stored_even_while_tor_is_off_so_enabling_it_later_works(self):
         self.assertFalse(registry.TOR.available())
         self.assertEqual(
-            manager._store_peer_uris(self._peer(ONION, "tor-onion-v3"), PEER), [(ONION, 443)]
+            store_peer_uris(manager, self._peer(ONION, "tor-onion-v3"), PEER), [(ONION, 443)]
         )
 
     def test_mixed_tags_are_refused(self):
-        self.assertEqual(manager._store_peer_uris(self._peer(ONION, "tcp", "tor-onion-v3"), PEER), [])
+        self.assertEqual(store_peer_uris(manager, self._peer(ONION, "tcp", "tor-onion-v3"), PEER), [])
         self.assertEqual(self.added, [])
 
     def test_an_onion_host_declared_as_tcp_is_refused(self):
-        self.assertEqual(manager._store_peer_uris(self._peer(ONION, "tcp"), PEER), [])
+        self.assertEqual(store_peer_uris(manager, self._peer(ONION, "tcp"), PEER), [])
         self.assertEqual(self.added, [])
 
     def test_the_onion_tag_on_an_ip_is_refused(self):
-        self.assertEqual(manager._store_peer_uris(self._peer("10.0.0.1", "tor-onion-v3"), PEER), [])
+        self.assertEqual(store_peer_uris(manager, self._peer("10.0.0.1", "tor-onion-v3"), PEER), [])
 
     def test_a_malformed_onion_name_is_refused(self):
-        self.assertEqual(manager._store_peer_uris(self._peer("short.onion", "tor-onion-v3"), PEER), [])
+        self.assertEqual(store_peer_uris(manager, self._peer("short.onion", "tor-onion-v3"), PEER), [])
 
     def test_clearnet_addresses_are_unchanged(self):
-        self.assertEqual(manager._store_peer_uris(self._peer("10.0.0.1", "tcp"), PEER), [("10.0.0.1", 443)])
+        self.assertEqual(store_peer_uris(manager, self._peer("10.0.0.1", "tcp"), PEER), [("10.0.0.1", 443)])
         self.assertEqual(self.added, [("10.0.0.1", 443, "tcp")])
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class DescriptorTests(unittest.TestCase):
     def test_the_onion_transport_never_carries_tcp(self):
-        tags, _, formal = transport_stack.transport_component("tor-onion-v3")
+        tags, _, parts = transport_stack.transport_component("tor-onion-v3")
+        formal = b"".join(bytes(value) for kind, value in parts if kind == "text")
         self.assertEqual(tags, ("tor-onion-v3",))
         self.assertIn(b"kind=stream", formal)
         self.assertIn(b"spec=rend-spec-v3", formal)

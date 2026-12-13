@@ -306,7 +306,10 @@ class GenerateClientTests(unittest.TestCase):
         self.assertEqual(response.difficulty, 1)
         self.assertEqual(list(response.descriptor.tags), POW_TAGS)
         self.assertEqual(response.descriptor.prose, POW_PROSE)
-        self.assertEqual(response.descriptor.formal, POW_FORMAL)
+        from src.utils import descriptor_file
+        self.assertTrue(descriptor_file.equal(
+            response.descriptor, response.bibliography,
+            descriptor_file.as_message(client_pow._POW), None))
         # Nothing was created, and nothing was written down to remember the request.
         self.assertEqual(self.created, [])
         self.assertEqual(self.existing, set())
@@ -620,7 +623,9 @@ class GenerateClientWireTests(unittest.TestCase):
     def test_the_two_responses_stay_distinguishable(self):
         client = celaut_pb2.Client(client_id=uuid4().hex)
         pow_required = celaut_pb2.PoWRequired(
-            descriptor=celaut_pb2.Descriptor(tags=POW_TAGS, prose=POW_PROSE, formal=POW_FORMAL),
+            descriptor=celaut_pb2.Descriptor(
+                tags=POW_TAGS, prose=POW_PROSE,
+                formal=[celaut_pb2.FormalPart(text=POW_FORMAL)]),
             challenge="a:b:1:c", difficulty=1,
         )
 

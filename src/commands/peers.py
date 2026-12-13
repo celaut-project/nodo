@@ -58,8 +58,9 @@ def _peer_records(connection, peer_id=None):
         protocol_stack = []
         advertisement_error = None
         if advertisement:
-            from src.utils.peer_gossip import peer_of_advertisement
+            from src.utils.peer_gossip import bibliography_of_advertisement, peer_of_advertisement
             announced = peer_of_advertisement(advertisement)
+            announced_bibliography = bibliography_of_advertisement(advertisement)
             if announced is None:
                 advertisement_error = "it is not a Signed Peer"
                 announced = celaut.Peer()
@@ -77,7 +78,7 @@ def _peer_records(connection, peer_id=None):
             # before nodes published them.
             from src.utils.rates import rates_by_name
             advertised_rates = {
-                rate: amount.n for rate, amount in rates_by_name(announced.rates).items()
+                rate: amount.n for rate, amount in rates_by_name(announced.rates, announced_bibliography).items()
             }
         # Every proof the peer pointed to, not just one: a node can hold several, and
         # each is an opinion set it published (issue #281). They are in the

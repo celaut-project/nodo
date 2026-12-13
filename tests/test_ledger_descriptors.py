@@ -209,7 +209,7 @@ class ForeignLedgerTests(unittest.TestCase):
         # A node from before ledgers were declared: its rate is per whole unit, and
         # read here as per base unit it would be wrong by 10^9 (#467).
         for tag in ("ergo", "bitcoin"):
-            legacy = celaut_pb2.Descriptor(tags=[tag], formal=b"")
+            legacy = celaut_pb2.Descriptor(tags=[tag])
             self.assertFalse(manager._accept_contract(self._contract(legacy), "p"))
             self.assertIsNone(payment_process._ledger_tag(legacy))
 

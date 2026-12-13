@@ -26,7 +26,7 @@ from __future__ import annotations
 
 from typing import Iterable, Mapping, Optional, Tuple
 
-from src.utils import terms
+from src.utils import descriptor_file, terms
 from src.utils import quantities
 from protos import celaut_pb2 as celaut, celaut_pb2
 from protos import registry_pb2
@@ -135,7 +135,7 @@ def priced_shape(
     """
     if service is None:
         return {}
-    start, most = billable_shapes(quantities.local_resources(service.container.resources), service_id, service)
+    start, most = billable_shapes(quantities.local_resources(service.container.resources, descriptor_file.bibliography_of(service)), service_id, service)
     shape = {"arch": arch, "launch_bp": launch_price_bp(system_scarcity())}
     for key in ("mem_limit", "disk_space", "cpu_period", "cpu_quota"):
         shape[key] = shape[f"base_{key}"] = int(getattr(start, key))

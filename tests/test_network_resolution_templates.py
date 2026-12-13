@@ -241,8 +241,10 @@ class TemplateCompletionTests(unittest.TestCase):
 
         # The resolution holds the network, with the domain that it completed.
         self.assertEqual(network_fixtures.names(resolution[0].network), ["pow:ergo"])
-        self.assertEqual(bytes(resolution[0].network.domain.descriptor.formal),
-                         bytes(service.network[0].domain.descriptor.formal))
+        from src.utils import descriptor_file
+        self.assertTrue(descriptor_file.equal(
+            resolution[0].network.domain.descriptor, None,
+            service.network[0].domain.descriptor, descriptor_file.bibliography_of(service)))
 
 
 @unittest.skipIf(IMPORT_ERROR, f"Missing runtime dependencies: {IMPORT_ERROR}")

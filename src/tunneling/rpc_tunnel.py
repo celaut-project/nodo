@@ -124,7 +124,7 @@ from protos import celaut_pb2
 from src.database.sql_connection import SQLConnection
 from src.identity import execution_receipt
 from src.tunneling import inbound, logger
-from src.utils import host_limits, policies
+from src.utils import descriptor_file, host_limits, policies
 from src.utils.config import ConfigManager
 from src.utils.cost_functions.execution_cost import traffic_charge_mu
 from src.utils.monetary import format_mu, prices
@@ -577,7 +577,7 @@ def tunnel_request(token: str, slot, *, instance_ref: str = "", receipts: bool =
     if remaining_hops is not None:
         settings.append(policies.make(policies.REMAINING_HOPS, str(int(remaining_hops)).encode()))
     # A sender sorts the list by formal (the rule of a list of Policy).
-    request.policies.extend(sorted(settings, key=lambda p: bytes(p.descriptor.formal)))
+    request.policies.extend(sorted(settings, key=lambda p: descriptor_file.local_hash(p.descriptor)))
     return request
 
 

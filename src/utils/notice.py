@@ -24,7 +24,7 @@ import time
 from typing import Any, Dict, List, Optional
 
 from protos import celaut_pb2
-from src.utils import policies
+from src.utils import descriptor_file, policies
 from src.virtualizers.architecture import UnsupportedArchitectureException
 
 #: The verbs of the lines. A service ignores a verb that it does not know.
@@ -102,7 +102,7 @@ def _settings(service: Optional[celaut_pb2.Service]) -> List[celaut_pb2.Policy]:
         return []
     return [
         p for p in service.container.init.policies
-        if bytes(p.descriptor.formal) == policies.NOTICE_FORMAL
+        if policies.is_setting(p, policies.NOTICE, descriptor_file.bibliography_of(service))
     ]
 
 

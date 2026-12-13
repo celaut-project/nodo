@@ -39,7 +39,7 @@ from protos import celaut_pb2 as celaut
 from protos import registry_pb2
 from src.database.sql_connection import SQLConnection
 from src.manager.modify_resources import modify_sysreq
-from src.utils import logger as log, notice
+from src.utils import descriptor_file, logger as log, notice
 from src.utils.config import ConfigManager
 from src.virtualizers.architecture import UnsupportedArchitectureException
 from src.virtualizers.microvm import bundle as microvm_bundle
@@ -803,7 +803,8 @@ def execute(
                 if not slot:
                     continue
                 protocol = resolve_slot_transport_protocols(
-                    slot, logger_fn=log.LOGGER, context=f"[QEMU][{vmachine_id}]"
+                    slot, logger_fn=log.LOGGER, context=f"[QEMU][{vmachine_id}]",
+                    bibliography=descriptor_file.bibliography_of(service),
                 )
                 if not protocol:
                     continue

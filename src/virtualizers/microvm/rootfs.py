@@ -17,7 +17,7 @@ import tempfile
 from pathlib import Path
 from typing import Dict, List, Optional
 
-from src.utils import network_domain
+from src.utils import descriptor_file, network_domain
 from protos import celaut_pb2 as celaut
 from protos import registry_pb2
 from src.database.sql_connection import SQLConnection
@@ -377,7 +377,8 @@ def build_network_resolution(
     """
     networks = service.network
     if father_id and sc.internal_instance_exists(id=father_id):
-        networks = filter_networks_with_ancestors(networks=networks, father_id=father_id)
+        networks = filter_networks_with_ancestors(
+            networks=networks, father_id=father_id, bibliography=descriptor_file.bibliography_of(service))
 
     # Defence in depth for the operator's network policy (#280). The launcher and the
     # cost path already refuse a service whose declaration the policy rejects, so
@@ -386,10 +387,12 @@ def build_network_resolution(
     # the network, because reaching this line at all means an earlier check did not
     # run, and a guest silently started without the egress it asked for is the
     # unexplained rejection this policy exists to replace.
-    enforce_network_policy(networks=networks, subject="this instance")
+    enforce_network_policy(networks=networks, subject="this instance",
+                           bibliography=descriptor_file.bibliography_of(service))
     # And hidden mode (routing.HIDDEN): the launcher skips this node for such a service,
     # so reaching this line means it did not.
-    enforce_hidden_mode(networks=networks, subject="this instance")
+    enforce_hidden_mode(networks=networks, subject="this instance",
+                        bibliography=descriptor_file.bibliography_of(service))
 
     # The requesting instance's own environment values feed `${VAR}` selection
     # keys in a network's `formal` (#385).
@@ -456,7 +459,7 @@ def build_network_resolution(
         )
         resolutions.append(
             celaut.ConfigurationFile.NetworkResolution(
-                network=network_to_resolve,
+                network=network_domain.local_form(network_to_resolve, descriptor_file.bibliography_of(service)),
                 peer_instances=instances,
             )
         )

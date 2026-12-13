@@ -566,9 +566,15 @@ class StartReceiptTests(unittest.TestCase):
                 initial_mu=1000, resources=resolved)
         receipt = start.signed
         self.assertEqual(er.problems(receipt, peer_id=_peer_id(), token=TOKEN), [])
-        from src.utils import quantities
-        self.assertEqual(list(er.read(receipt).content.reserved),
-                         quantities.resource_quantities(resolved))
+        from src.utils import descriptor_file, quantities
+        body = celaut_pb2.Signed.Body.FromString(bytes(receipt.body))
+
+        def key(q, bibliography):
+            return descriptor_file.local_hash(q.descriptor, bibliography), q.value
+
+        self.assertEqual(
+            [key(q, body.bibliography) for q in er.read(receipt).content.reserved],
+            [key(q, None) for q in quantities.resource_quantities(resolved)])
 
     def test_no_identity_key_means_no_start_receipt(self):
         from src.gateway.launcher.local_execution import local_execution as le
@@ -709,8 +715,10 @@ class DeclarationTests(unittest.TestCase):
         """The layer gives the schema of the receipts and the rules that celaut.proto leaves to it."""
         from src.identity import transport_stack
         from src.identity.node_identity import parse_component_formal
+        from src.utils import descriptor_file
         _tags, prose, formal = transport_stack.gateway_component()
-        pairs = parse_component_formal(formal)
+        pairs = parse_component_formal(
+            descriptor_file.formal_text(transport_stack._descriptor(_tags, prose, formal, prose=False)))
         for key in ("schema.celaut.StartReceipt", "schema.celaut.TunnelCheckpoint",
                     "schema.celaut.EventChain", "envs_digest", "event_chain"):
             self.assertIn(key, pairs)

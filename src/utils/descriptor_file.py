@@ -661,6 +661,52 @@ def formal_value(formal: bytes, key: str) -> str:
     return values[0].decode("utf-8")
 
 
+def bibliography_of(service) -> Optional[Sequence]:
+    """The bibliography to read the descriptors of ``service`` (a ``Service``).
+
+    It is ``service.bibliography``. A service that has no entry there is in catalog form:
+    it is a service that this node builds (the packer, a test), and its references index the
+    files of the contract (see the top of this module). A service that came from the wire
+    cannot be in that state when it has a reference: the node refuses it when it receives it
+    (``service_canonical.enforce_bibliography``), so a service with a reference has a
+    bibliography. The result is ``None`` for catalog form.
+    """
+    return service.bibliography if len(service.bibliography) else None
+
+
+def localize(descriptor, bibliography, known: Dict[str, object]) -> None:
+    """Rewrite the formal of ``descriptor`` (a ``celaut.Descriptor``, in the bibliography
+    ``bibliography``) in catalog form, in place.
+
+    ``known`` maps a local hash to a descriptor in catalog form. If the hash of ``descriptor``
+    is in ``known``, its formal becomes the formal of that descriptor. If not (or if the
+    bibliography breaks a rule), the formal becomes one text part that no known descriptor
+    has, so a reader with the default ``bibliography=None`` finds the kind unknown. The tags
+    and the prose do not change. A node uses this on a message that it keeps for its own
+    use (a quote that it opened). It does not send the result.
+    """
+    try:
+        key = local_hash(descriptor, bibliography)
+    except ValueError:
+        key = "invalid"
+    found = known.get(key)
+    del descriptor.formal[:]
+    if found is not None:
+        descriptor.formal.extend(found.formal)
+    else:
+        descriptor.formal.add().text = b"unknown formal " + key.encode("ascii")
+
+
+def file_id(rel: str, root: str = ROOT) -> str:
+    """The authoring id of the file ``rel`` (relative to ``root``): the id of its formal text."""
+    return formal_id(read(os.path.join(root, rel)).formal)
+
+
+def file_hash(rel: str, root: str = ROOT) -> str:
+    """The local hash of the file ``rel`` (relative to ``root``), in catalog form."""
+    return local_hash(load_message(rel, root))
+
+
 def formal_id(formal: bytes) -> str:
     """The id of a formal, ``<type>:<digest>``, with the algorithm that nodo uses."""
     return f"{hash_type()}:{hashlib.blake2b(formal, digest_size=32).hexdigest()}"
