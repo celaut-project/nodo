@@ -2,8 +2,8 @@
 
 Each one is a file of ``contract/descriptors/`` (``ledgers/``, ``contracts/payment/``,
 ``contracts/reputation/``). This module reads the files and holds no copy of their bytes
-(``contract/PENDING.md`` section 1). A node compares two of them by the exact bytes of
-their formals (REASON 2.5).
+(``contract/PENDING.md`` section 1). A node compares two of them by the structure of
+their formals (REASON 2.2).
 
 The ledger (``Contract.ledger``) is the network only: the chain, the network, the units
 and the rules. The protocol (``Contract.protocol``) is the kind of contract on that
@@ -22,7 +22,6 @@ The tag of a ledger is its name (``ergo-mainnet``, ``bitcoin-mainnet``). The *ch
 from typing import Optional
 
 from protos import celaut_pb2
-from src.identity.node_identity import same_declaration
 from src.utils.config import ConfigManager
 from src.utils import descriptor_file, integer_text
 from src.utils.config_validation import (
@@ -30,6 +29,7 @@ from src.utils.config_validation import (
     MAX_PAYEE_MIN_CONFIRMATIONS,
     config_count,
 )
+from src.utils.formal_parts import FormalPartsError
 from src.utils.contract_xattrs import MIN_CONFIRMATIONS_KEY, get_min_confirmations
 from src.utils.payment_protocol import protocol_id, same_payment_protocol
 
@@ -90,7 +90,7 @@ def _ledger_file(tag: str):
     """
     try:
         return descriptor_file.load_message(f"ledgers/{tag}.descriptor")
-    except OSError:
+    except (OSError, ValueError):
         return None
 
 
@@ -167,14 +167,22 @@ def bitcoin_payment_protocol():
 # Payee parameters
 # ---------------------------------------------------------------------------------
 
-def same_payment_ledger(a, b) -> bool:
+def same_payment_ledger(a, b, a_bibliography=None, b_bibliography=None) -> bool:
     """Whether two payment declarations name the same ledger: the same network.
 
-    ``node_identity.same_declaration``: a non-empty ``formal`` on both sides, equal byte
-    for byte. A payment ledger has no payee parameters since #671: they are xattrs of the
-    payment contract (``min_confirmations``), not lines of a formal.
+    Both sides must have a formal that is not empty, and the two formals must be equal by
+    structure (``descriptor_file.equal``). Tags and prose do not count. A bibliography is
+    the one of the artifact that holds its descriptor. ``None`` says that the descriptor
+    is in catalog form (a descriptor that this node built). A bibliography that breaks a
+    rule gives False. A payment ledger has no payee parameters since #671: they are xattrs
+    of the payment contract (``min_confirmations``), not lines of a formal.
     """
-    return same_declaration(a, b)
+    if not len(a.formal) or not len(b.formal):
+        return False
+    try:
+        return descriptor_file.equal(a, a_bibliography, b, b_bibliography)
+    except FormalPartsError:
+        return False
 
 
 def declared_min_confirmations(contract) -> Optional[int]:

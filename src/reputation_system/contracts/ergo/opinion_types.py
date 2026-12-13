@@ -1,7 +1,9 @@
 """The opinion types that nodo uses on the Ergo reputation contract.
 
-R4 of a proof box holds the 32 bytes of the blake2b-256 digest of the formal of the
-opinion type (the digest part of the id ``<type>:<digest>``). The box holds no hash type.
+R4 of a proof box holds the 32 bytes of the blake2b-256 digest of the authoring formal of
+the opinion type (the digest part of the id ``<type>:<digest>`` of its file). This digest
+is a local handle of the Ergo box. It is not an id of the descriptor on the wire. The box
+holds no hash type.
 A reader maps R4 to a type only with the constants of this module. A box with another R4
 is of an unknown type, and a reader skips it.
 
@@ -19,6 +21,7 @@ import os
 from typing import Dict, Optional
 
 from src.utils import descriptor_file
+from src.utils.formal_parts import FormalPartsError
 
 CELAUT_NODE = "celaut-node"
 CELAUT_NODE_FAULT = "celaut-node-fault"
@@ -60,10 +63,23 @@ def descriptor_of(type_name: str):
     return descriptor_file.load_message(f"opinion_types/{type_name}{descriptor_file.SUFFIX}")
 
 
-def type_of_descriptor(descriptor) -> Optional[str]:
-    """The name of the type whose formal has the bytes of ``descriptor.formal``, or None
-    if nodo does not use it. R4 is the digest of that formal."""
-    return type_of(hashlib.blake2b(bytes(descriptor.formal), digest_size=32).digest())
+def type_of_descriptor(descriptor, bibliography=None) -> Optional[str]:
+    """The name of the type that ``descriptor`` is equal to, or None if nodo does not use it.
+
+    The comparison is by structure (``descriptor_file.equal``). ``bibliography`` is the
+    bibliography of the artifact that holds ``descriptor``. ``None`` says that the
+    descriptor is in catalog form. A descriptor with no formal, or with a bibliography
+    that breaks a rule, is of no type.
+    """
+    if not len(descriptor.formal):
+        return None
+    for name in R4_OF_TYPE:
+        try:
+            if descriptor_file.equal(descriptor_of(name), None, descriptor, bibliography):
+                return name
+        except FormalPartsError:
+            return None
+    return None
 
 
 def r4_of(type_name: str) -> bytes:

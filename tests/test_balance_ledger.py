@@ -436,17 +436,18 @@ class LedgerChainTests(_Database):
 
     def test_a_row_is_the_same_hash_for_any_implementation(self):
         """A fixed vector: another implementation of the chain can check itself with it.
-        The kind holds the full descriptor of its file, so the vector changes with it."""
+        The hash holds the local hash of the formal of the kind, so the vector changes with
+        the files of the kind."""
         genesis = ledger.genesis_hash("acct")
         self.assertEqual(
             genesis, "4d754ff1bc79afaa5f564f5f8afc57addbf565e6ea85946592a622db18df05c2")
         self.assertEqual(
             ledger.movement_hash(genesis, 1, 1700000000, 500, 500, "credit", None, None),
-            "284df37f05e1fa38d9aadddd62cd943d0b7d96b5d40eaebb43909f993339d269")
+            "295d42c6760920b20778af41e74ce5238af8ca33ab3b6f58dc80b80af11a1ad3")
         self.assertEqual(
             ledger.movement_hash("ab" * 32, 2, 1700000001, -10, 490, "child_start",
                                  ledger.instance_ref("tok"), '{"rows":"3"}'),
-            "6654668843f3400e1ff82e029612b63709c0ab143597ee3431006ee92c36afac")
+            "2f6cff2d001e6668a39a0c596b73e21ccafc104d45d2e518e90b17b01ba516e8")
 
     def test_a_key_cannot_pass_for_a_separator(self):
         """The value of a kind is lines key=value: a key with "=" or a line end, or a value
@@ -461,15 +462,28 @@ class LedgerChainTests(_Database):
 
     def test_the_hash_is_of_the_canonical_encoding_with_its_prefix(self):
         """BalanceMovement.prev_hash: the hash of "celaut-balance-movement:" and the
-        canonical encoding of the movement."""
+        canonical encoding of the movement. The descriptor of the kind is in the encoding as
+        the local hash of its structure, so the hash does not depend on a bibliography."""
         import hashlib
+        from src.utils import descriptor_file
         movement = ledger.movement_message("ab" * 32, 2, 7, -10, 490, "child_start",
                                            ledger.instance_ref("tok"), {"rows": "3"})
         self.assertEqual(ledger.kind_of(movement.kind), ("child_start", {"rows": "3"}))
         self.assertEqual(movement.kind.value, b"rows=3\n")
+        canonical = type(movement)()
+        canonical.CopyFrom(movement)
+        digest = descriptor_file.local_hash(movement.kind.descriptor)
+        canonical.kind.ClearField("descriptor")
+        canonical.kind.descriptor.formal.add().text = digest.encode("ascii")
         self.assertEqual(
             ledger.message_hash(movement),
-            hashlib.blake2b(b"celaut-balance-movement:" + movement.SerializeToString(),
+            hashlib.blake2b(b"celaut-balance-movement:" + canonical.SerializeToString(),
+                            digest_size=32).hexdigest())
+        # Tags and prose of the descriptor do not count, and a bibliography does not change it.
+        movement.kind.descriptor.prose = "other words"
+        self.assertEqual(
+            ledger.message_hash(movement),
+            hashlib.blake2b(b"celaut-balance-movement:" + canonical.SerializeToString(),
                             digest_size=32).hexdigest())
 
     def test_a_reference_is_not_the_alias_of_a_delegated_instance(self):

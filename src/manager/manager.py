@@ -19,6 +19,7 @@ from src.utils import logger as log
 from src.utils import dead_instances
 from src.utils.instance_lock import forget as forget_instance_lock, instance_lock
 from src.utils import utils
+from src.utils.peer_gossip import bibliography_of
 from src.utils.bee_client import BeeClient
 from src.routing import registry as routing
 from src.utils.config import ConfigManager
@@ -498,6 +499,7 @@ def register_peer_instance(peer: celaut_pb2.Signed,
         )
         return None, False
     peer_id, peer = opened
+    bibliography = bibliography_of(signed)
 
     from src.identity.node_identity import get_node_public_key_hex
 
@@ -530,17 +532,18 @@ def register_peer_instance(peer: celaut_pb2.Signed,
 
     # Contracts
     for rate in peer.payment_contracts:
-        if not _accept_contract(rate.contract, peer_id):
+        if not _accept_contract(rate.contract, peer_id, bibliography):
             continue
         log.LOGGER(f"Adding contract {rate.contract.ledger.tags} for peer {peer_id}")
         try:
-            sc.add_contract(contract=rate.contract, peer_id=peer_id, mu_per_unit=from_amount(rate.mu_per_unit))
+            sc.add_contract(contract=rate.contract, peer_id=peer_id,
+                            mu_per_unit=from_amount(rate.mu_per_unit), bibliography=bibliography)
         except Exception as e:
             log.LOGGER(f"Error adding contract {rate.contract} for peer {peer_id}: {e}")
 
     return peer_id, True
 
-def _accept_contract(contract: celaut_pb2.Contract, peer_id: str) -> bool:
+def _accept_contract(contract: celaut_pb2.Contract, peer_id: str, bibliography=None) -> bool:
     """Whether a payment contract a peer advertises is one this node can pay to.
 
     Two things must match, each on its whole declaration and not on its tags. The ledger
@@ -548,7 +551,7 @@ def _accept_contract(contract: celaut_pb2.Contract, peer_id: str) -> bool:
     payment_ledger``): a contract that says "ergo" but declares another network or other
     units cannot be paid by this node. And the payment protocol
     (``payment_protocol.same_payment_protocol`` against ``ledger_descriptors.
-    payment_protocol``, #671): the exact bytes of its formal. A node that does not know
+    payment_protocol``, #671): its formal, equal by structure. A node that does not know
     the formal does not know the keys of the contract nor how to pay, so it does not use
     the contract. A contract with only a tag (a node from before ledgers were declared)
     is refused too: its rate is per whole unit, and it would be read here as per base
@@ -568,14 +571,15 @@ def _accept_contract(contract: celaut_pb2.Contract, peer_id: str) -> bool:
 
     tags = list(contract.ledger.tags)
     ours = payment_ledger(tags[0]) if tags else None
-    if ours is None or not same_payment_ledger(contract.ledger, ours):
+    if ours is None or not same_payment_ledger(contract.ledger, ours, bibliography):
         log.LOGGER(
             f"[PEER][{peer_id}] Skipping a payment contract on ledger {tags or '(none)'}: "
             "it does not declare a ledger this node settles on."
         )
         return False
     our_protocol = payment_protocol(tags[0])
-    if our_protocol is None or not same_payment_protocol(contract.protocol, our_protocol):
+    if our_protocol is None or not same_payment_protocol(
+            contract.protocol, our_protocol, bibliography):
         log.LOGGER(
             f"[PEER][{peer_id}] Skipping a payment contract on ledger {tags}: "
             "its payment protocol is not one this node knows."
@@ -595,6 +599,7 @@ def update_peer_instance(peer: celaut_pb2.Peer, peer_id: str,
     """Refresh a known peer; returns the addresses actually stored (see
     :func:`_store_peer_uris`), which is what a caller may then prune down to."""
     log.LOGGER(f"Updating peer {peer_id}")
+    bibliography = bibliography_of(signed)
 
     sc.set_peer_advertisement(peer_id=peer_id, advertisement=_peer_advertisement(signed))
 
@@ -607,11 +612,12 @@ def update_peer_instance(peer: celaut_pb2.Peer, peer_id: str,
     if not peer.payment_contracts:
         log.LOGGER(f"Peer {peer_id} advertises no payment contract; it cannot be paid.")
     for rate in peer.payment_contracts:
-        if not _accept_contract(rate.contract, peer_id):
+        if not _accept_contract(rate.contract, peer_id, bibliography):
             continue
         log.LOGGER(f"Adding contract {rate.contract.ledger.tags} for peer {peer_id}")
         try:
-            sc.add_contract(contract=rate.contract, peer_id=peer_id, mu_per_unit=from_amount(rate.mu_per_unit))
+            sc.add_contract(contract=rate.contract, peer_id=peer_id,
+                            mu_per_unit=from_amount(rate.mu_per_unit), bibliography=bibliography)
         except Exception as e:
             # One malformed contract must not abort the rest of the refresh.
             log.LOGGER(f"Error adding contract {rate.contract} for peer {peer_id}: {e}")

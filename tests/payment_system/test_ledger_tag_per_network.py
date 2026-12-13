@@ -22,7 +22,7 @@ try:
     from src.database.sql_connection import SQLConnection
     from src.payment_system.contracts.bitcoin import interface as btc
     from src.payment_system.contracts.registry import PaymentMethod
-    from src.utils import ledger_descriptors
+    from src.utils import descriptor_file, ledger_descriptors
     from src.utils.contract_xattrs import set_min_confirmations, set_script, set_token_id
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
@@ -143,7 +143,9 @@ class StoredRowTests(unittest.TestCase):
             "SELECT ledger, formal FROM contract_instance"
         ).fetchone()
         self.assertEqual(row["ledger"], "bitcoin-regtest")
-        self.assertEqual(bytes(row["formal"]), bytes(contract.ledger.formal))
+        # The row keeps the local key of the formal (the local hash), not a wire id.
+        self.assertEqual(bytes(row["formal"]),
+                         descriptor_file.local_hash(contract.ledger).encode("ascii"))
 
     def test_a_row_of_another_network_is_not_read(self):
         # The node was on mainnet, then the config changed NETWORK to regtest.
@@ -160,8 +162,7 @@ class StoredRowTests(unittest.TestCase):
     def test_a_row_with_the_tag_but_another_declaration_is_not_read(self):
         self._store("regtest", b"\x00\x14" + b"\x11" * 20)
         self.connection.execute(
-            "UPDATE contract_instance SET formal = CAST(REPLACE(formal, "
-            "CAST('satoshi' AS BLOB), CAST('millisatoshi' AS BLOB)) AS BLOB)"
+            "UPDATE contract_instance SET formal = CAST('another-declaration' AS BLOB)"
         )
         self.assertEqual(self._scripts("regtest"), [])
 

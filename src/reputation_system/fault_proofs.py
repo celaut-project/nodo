@@ -28,6 +28,7 @@ What each reason needs:
   mark, so no time before it counts.
 """
 from __future__ import annotations
+import functools
 from dataclasses import dataclass
 from typing import Dict, Iterable, List, Optional, Sequence
 
@@ -389,14 +390,32 @@ def has_reason_file(reason: str) -> bool:
     return True
 
 
-def reason_of(descriptor: celaut_pb2.Descriptor) -> str:
+@functools.lru_cache(maxsize=None)
+def _known_reason(reason: str) -> celaut_pb2.Descriptor:
+    """The descriptor of ``reason``, for reading only (do not change it)."""
+    return reason_descriptor(reason)
+
+
+def reason_of(descriptor: celaut_pb2.Descriptor, bibliography=None) -> str:
     """The ``Reason`` of ``FaultEvidence.reason``, or "" when this node does not know it.
-    The reader compares the formal: a descriptor with another formal, or with none, is a
-    reason that this node does not know."""
+    The reader compares the formal by structure (``descriptor_file.equal``): a descriptor
+    with another formal, or with none, is a reason that this node does not know.
+
+    ``bibliography`` is the bibliography of the artifact that holds the descriptor (the
+    ``Signed`` of the proof). ``None`` says that the descriptor is in catalog form, as this
+    node builds it. A bibliography that breaks a rule gives "".
+    """
+    from src.utils import descriptor_file
+    from src.utils.formal_parts import FormalPartsError
+
+    if not len(descriptor.formal):
+        return ""
     for reason in PROVABLE:
-        if bytes(reason_descriptor(reason).formal) == bytes(descriptor.formal) \
-                and descriptor.formal:
-            return reason
+        try:
+            if descriptor_file.equal(_known_reason(reason), None, descriptor, bibliography):
+                return reason
+        except FormalPartsError:
+            return ""
     return ""
 
 
@@ -418,8 +437,12 @@ def _split(evidence: celaut_pb2.FaultEvidence):
         elif signer != accused:
             return None
         body = celaut_pb2.Signed.Body.FromString(item.body)
-        if schemas.is_schema_of(body.context, celaut_pb2.BalanceStatement.DESCRIPTOR.full_name):
-            statements.append(celaut_pb2.BalanceStatement.FromString(body.content))
+        if schemas.is_schema_of(body.context, celaut_pb2.BalanceStatement.DESCRIPTOR.full_name,
+                                body.bibliography):
+            # The kinds of the movements are in catalog form from here on: their references
+            # index the bibliography of this Signed, which the later code does not know.
+            statements.append(ledger.to_catalog_form(
+                celaut_pb2.BalanceStatement.FromString(body.content), list(body.bibliography)))
         else:
             receipts.append(item)
     return accused, statements, receipts
@@ -433,14 +456,17 @@ def accused_of(evidence: celaut_pb2.FaultEvidence) -> str:
     return ""
 
 
-def check(evidence: celaut_pb2.FaultEvidence) -> Optional[Proven]:
+def check(evidence: celaut_pb2.FaultEvidence, bibliography=None) -> Optional[Proven]:
     """The fault that ``evidence`` proves against the signer of its messages, or None.
+
+    ``bibliography`` is the bibliography of the artifact that holds the evidence, for the
+    reason (:func:`reason_of`). ``None`` says that the reason is in catalog form.
 
     Every statement and every receipt must be signed by one key, the accused, and all
     the statements must be of one account. A relayed statement is refused. Never raises.
     """
     try:
-        reason = reason_of(evidence.reason)
+        reason = reason_of(evidence.reason, bibliography)
         if reason not in PROVABLE:
             return None
         split = _split(evidence)

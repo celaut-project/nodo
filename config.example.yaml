@@ -423,8 +423,10 @@ reputation:
   OFFCHAIN_PULL_INTERVAL_SECONDS: 300
   # The most proofs in one answer, and in one pull.
   MAX_OFFCHAIN_PROOFS_PER_RESPONSE: 25
-  # A received proof above this size is refused.
-  MAX_OFFCHAIN_PROOF_BYTES: 1048576
+  # A received proof above this size is refused. A proof holds the bibliography of its
+  # fault reports: the reason of a report, with its documents. One reason is up to 2.4 MB.
+  # So the limit is 16 MiB. It was 1 MiB when a formal was a list of ids.
+  MAX_OFFCHAIN_PROOF_BYTES: 16777216
   # Limits on who may take proofs from this node (GetReputationProofs) and who may give
   # it proofs (PushReputationProof). They come on top of the call limit of every client
   # (communication.CLIENT_RATE_LIMIT_*), which counts calls and not bytes. All are in memory

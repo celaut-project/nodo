@@ -539,7 +539,7 @@ class Receipt(NamedTuple):
 def _type_of(body: celaut_pb2.Signed.Body) -> Optional[str]:
     from src.identity import schemas
     for type_name in _CLASSES:
-        if schemas.is_schema_of(body.context, type_name):
+        if schemas.is_schema_of(body.context, type_name, body.bibliography):
             return type_name
     return None
 

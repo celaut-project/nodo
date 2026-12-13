@@ -131,6 +131,13 @@ class AdmitTests(unittest.TestCase):
                              offchain_limits.DEFAULTS["PULL_CALLS_PER_CLIENT_PER_HOUR"])
 
 
+def _type_x():
+    """A descriptor with one text part: a type that this node does not know."""
+    descriptor = celaut_pb2.Descriptor()
+    descriptor.formal.add().text = b"x"
+    return descriptor
+
+
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class ServeBytesTests(_Db, unittest.TestCase):
 
@@ -144,7 +151,7 @@ class ServeBytesTests(_Db, unittest.TestCase):
             publisher = _Signer()
             self.add_peer(publisher.peer_id)
             proof = _proof(publisher, [celaut_pb2.ReputationOpinion(
-                type=celaut_pb2.Descriptor(formal=b"x"), object=bytes.fromhex("ab" * 32),
+                type=_type_x(), object=bytes.fromhex("ab" * 32),
                 amount=1, content=b"z" * 10_000)], ts=NOW + i)
             raw = proof.signed.SerializeToString()
             self.sizes[publisher.peer_id] = len(raw)
@@ -314,7 +321,7 @@ class PushTickTests(unittest.TestCase):
         # own_proof() gives a Kept: the proof, its publisher and its Signed.
         self.proof = offchain_proof.Kept("p", celaut_pb2.ReputationProof(ts=1), celaut_pb2.Signed())
         self.fault = celaut_pb2.ReputationOpinion(
-            type=celaut_pb2.Descriptor(formal=b"x"), object=bytes.fromhex("ab" * 32), amount=0,
+            type=_type_x(), object=bytes.fromhex("ab" * 32), amount=0,
             positive=False, content=b'{"reason":"r"}')
 
     def _tick(self, proof, peers=("a", "b", "c", "d"), **config):
@@ -346,7 +353,7 @@ class PushTickTests(unittest.TestCase):
         body = celaut_pb2.ReputationProof()
         body.CopyFrom(self.proof.proof)
         body.opinions.append(celaut_pb2.ReputationOpinion(
-            type=celaut_pb2.Descriptor(formal=b"x"), object=bytes.fromhex("cd" * 32), amount=0,
+            type=_type_x(), object=bytes.fromhex("cd" * 32), amount=0,
             positive=False, content=b'{"reason":"s"}'))
         other = offchain_proof.Kept("p", body, celaut_pb2.Signed())
         taken, pushed = self._tick(other)

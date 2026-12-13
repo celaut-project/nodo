@@ -41,10 +41,13 @@ from src.commands import _catalogue as catalogue
 from src.utils import integer_text
 
 
-def _component(component, *, prose: bool = True) -> Dict:
+def _component(component, *, prose: bool = True, bibliography=None) -> Dict:
+    from src.utils import descriptor_file
+
     entry = {
         "tags": list(component.tags),
-        "formal": bytes(component.formal).decode("utf-8", errors="replace"),
+        "formal": descriptor_file.formal_text(component, bibliography).decode(
+            "utf-8", errors="replace"),
     }
     if prose:
         entry["prose"] = component.prose
@@ -88,14 +91,16 @@ def own_declaration(*, prose: bool = True) -> Dict:
     }
 
 
-def _compare_ledgers(peer) -> List[Dict]:
+def _compare_ledgers(peer, bibliography=None) -> List[Dict]:
     """Each ledger ``peer`` declares, against this node's declaration of the same ledger.
 
     Each payment contract against how this node declares that ledger for payments. A
     ledger this node has no declaration for there is ``unknown``. The ledgers of the
     proofs of a peer are not in its ``Peer`` (they are in its ``ReputationProof``), so
-    they are not compared here.
+    they are not compared here. ``bibliography`` is the bibliography of the ``Signed`` that
+    holds ``peer``. ``None`` says that ``peer`` is in catalog form.
     """
+    from src.utils import descriptor_file
     from src.identity.transport_stack import formal_difference
     from src.utils.ledger_descriptors import (
         payment_ledger,
@@ -121,13 +126,17 @@ def _compare_ledgers(peer) -> List[Dict]:
         entry = {"where": where, "tags": tags}
         if ours is None:
             entry["status"] = "unknown"
-        elif same(ledger, ours):
+        elif same(ledger, ours, bibliography, None):
             entry["status"] = "match"
         else:
             entry["status"] = "differs"
-            entry["formal_difference"] = formal_difference(
-                bytes(ours.formal), bytes(ledger.formal)
-            )
+            try:
+                entry["formal_difference"] = formal_difference(
+                    descriptor_file.formal_text(ours),
+                    descriptor_file.formal_text(ledger, bibliography),
+                )
+            except descriptor_file.FormalPartsError as e:
+                entry["formal_difference"] = {"error": str(e)}
         report.append(entry)
     return report
 
@@ -177,7 +186,7 @@ def compare_with(signed, certificate_peer_id: Optional[str]) -> Dict:
         transport_tags,
     )
     from src.manager.manager import stored_peer, verified_peer_public_key
-    from src.utils.peer_gossip import signer_of
+    from src.utils.peer_gossip import bibliography_of, signer_of
 
     peer = stored_peer(signed.SerializeToString()) if signed is not None else None
     peer = peer if peer is not None else celaut_pb2.Peer()
@@ -219,7 +228,8 @@ def compare_with(signed, certificate_peer_id: Optional[str]) -> Dict:
             "layers": compare_layer_stacks([signature_scheme()], [scheme] if scheme.formal else []),
         },
         "uris": uris,
-        "ledgers": _compare_ledgers(peer),
+        "ledgers": _compare_ledgers(
+            peer, bibliography_of(signed) if signed is not None else None),
         "compatible": signature_verifies and identity_matches and speaks_scheme and any(
             u["speaks"] and u["transport"]["match"] for u in uris
         ),

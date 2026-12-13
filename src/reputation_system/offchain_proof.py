@@ -18,7 +18,9 @@ The opinions of this node are:
 
 The type of each opinion is the descriptor ``opinion_types/celaut-node`` or
 ``opinion_types/celaut-node-fault`` (tags and formal), and the object is the bytes of the
-public key of the subject. A reader compares both by their bytes.
+public key of the subject. A reader compares the type by the structure of its formal
+(``descriptor_file.equal``, against the bibliography of the ``Signed``), and the object by
+its bytes.
 
 The proof also holds a proof of work (#677): ``pow_nonce``, which the signature covers.
 The work is the number of leading zero bits of a hash of the signed bytes (the
@@ -29,7 +31,8 @@ for a nonce only when ``TARGET_OFFCHAIN_POW_BITS`` is above 0.
 import hashlib
 import threading
 import time
-from typing import Dict, Iterable, List, Optional
+import functools
+from typing import Dict, Iterable, List, Optional, Sequence
 
 from protos import celaut_pb2
 from src.identity import signed as signed_mod
@@ -37,7 +40,9 @@ from src.identity.node_identity import get_node_public_key_hex
 from src.reputation_system import fault_proofs
 from src.reputation_system.contracts.ergo import opinion_types
 from src.utils import logger as log
+from src.utils import descriptor_file
 from src.utils.config import ConfigManager
+from src.utils.formal_parts import FormalPartsError
 
 env_manager = ConfigManager()
 
@@ -77,11 +82,20 @@ def _setting(key: str, default):
     return default if value is None else value
 
 
+# The default size limit of one received proof: 16 MiB. It was 1 MiB when a formal was a
+# list of ids. Now the bibliography of the Signed holds each descriptor that the proof
+# names, with its documents (REASON 2.9 and 2.10). The closure of one fault reason is up
+# to 2.4 MB, so a proof with one fault report did not fit in 1 MiB. A proof of scores only
+# is about 170 KB. The limit stays a guard against a hostile peer, and it is set in
+# ``reputation.MAX_OFFCHAIN_PROOF_BYTES``.
+DEFAULT_MAX_PROOF_BYTES = 16 * 1024 * 1024
+
+
 def max_proof_bytes() -> int:
     try:
-        return max(0, int(_setting("MAX_OFFCHAIN_PROOF_BYTES", 1048576)))
+        return max(0, int(_setting("MAX_OFFCHAIN_PROOF_BYTES", DEFAULT_MAX_PROOF_BYTES)))
     except (TypeError, ValueError):
-        return 1048576
+        return DEFAULT_MAX_PROOF_BYTES
 
 
 def publish_fault_evidence() -> bool:
@@ -123,20 +137,57 @@ def share_proofs() -> bool:
 class Kept:
     """A ``Signed`` ``ReputationProof``: its publisher (the signer), its date and its
     opinions. ``signed`` is the message as it came, and a node passes it on with no
-    change (``Signed.body``)."""
+    change (``Signed.body``).
 
-    __slots__ = ("publisher", "ts", "proof", "signed")
+    ``bibliography`` is the bibliography of the ``Signed``: the references of the
+    descriptors in ``proof`` (the types, and the reasons inside the content of a fault
+    report) index it. ``None`` says that ``proof`` is in catalog form.
+    """
+
+    __slots__ = ("publisher", "ts", "proof", "signed", "bibliography", "_types")
 
     def __init__(self, publisher: str, proof: celaut_pb2.ReputationProof,
-                 signed: celaut_pb2.Signed):
+                 signed: celaut_pb2.Signed, bibliography: Optional[Sequence] = None):
         self.publisher = publisher
         self.proof = proof
         self.ts = int(proof.ts)
         self.signed = signed
+        self.bibliography = bibliography
+        self._types: Dict[bytes, Optional[str]] = {}
 
     @property
     def opinions(self):
         return self.proof.opinions
+
+    def type_name(self, opinion) -> Optional[str]:
+        """``NODE_TYPE`` or ``FAULT_TYPE`` when the type of ``opinion`` is equal to it, else
+        None. Each distinct formal is compared one time."""
+        key = descriptor_file.formal_key(opinion.type)
+        if key not in self._types:
+            self._types[key] = type_name_of(opinion.type, self.bibliography)
+        return self._types[key]
+
+
+@functools.lru_cache(maxsize=None)
+def _known_type(type_name: str) -> celaut_pb2.Descriptor:
+    """The descriptor of ``type_name``, for reading only (do not change it)."""
+    return opinion_types.descriptor_of(type_name)
+
+
+def type_name_of(descriptor: celaut_pb2.Descriptor, bibliography=None) -> Optional[str]:
+    """``NODE_TYPE`` or ``FAULT_TYPE`` when ``descriptor`` is equal to that type by
+    structure, else None. ``bibliography`` is the one of the artifact that holds the
+    descriptor, and ``None`` says that the descriptor is in catalog form. A descriptor
+    with no formal, or with a bibliography that breaks a rule, is of no type."""
+    if not len(descriptor.formal):
+        return None
+    for name in (NODE_TYPE, FAULT_TYPE):
+        try:
+            if descriptor_file.equal(_known_type(name), None, descriptor, bibliography):
+                return name
+        except FormalPartsError:
+            return None
+    return None
 
 
 def read(data, verify: bool = True) -> Optional[Kept]:
@@ -155,13 +206,13 @@ def read(data, verify: bool = True) -> Optional[Kept]:
         opened = signed_mod.open_signed(signed, celaut_pb2.ReputationProof)
         if opened is None:
             return None
-        return Kept(opened.signer_hex, opened.content, signed)
+        return Kept(opened.signer_hex, opened.content, signed, list(opened.body.bibliography))
     try:
         body = celaut_pb2.Signed.Body.FromString(signed.body)
         proof = celaut_pb2.ReputationProof.FromString(body.content)
     except Exception:
         return None
-    return Kept(bytes(body.signer).hex(), proof, signed)
+    return Kept(bytes(body.signer).hex(), proof, signed, list(body.bibliography))
 
 
 def _body_bytes(data) -> bytes:
@@ -249,20 +300,63 @@ def mine(body: celaut_pb2.Signed.Body, proof: celaut_pb2.ReputationProof, bits: 
             return None
 
 
+def _wire_body(proof: celaut_pb2.ReputationProof):
+    """``(body, wire)`` for ``proof``, or None with no identity key.
+
+    ``proof`` is in catalog form. ``wire`` is a copy of it whose descriptors have the
+    references of the bibliography of ``body``: the types of the opinions, and the reason
+    inside the content of each fault report. The content of a report is the bytes of a
+    ``FaultEvidence``, so this function reads it, writes the references into its reason,
+    and serializes it again. A content that does not parse stays as it is. ``proof`` does
+    not change.
+    """
+    from src.identity import node_identity, schemas
+
+    hex_key = node_identity.get_node_public_key_hex()
+    if not hex_key or not node_identity.get_identity_mnemonic():
+        return None
+    wire = celaut_pb2.ReputationProof()
+    wire.CopyFrom(proof)
+    reports = []
+    for opinion in wire.opinions:
+        if not opinion.content or type_name_of(opinion.type) != FAULT_TYPE:
+            continue
+        try:
+            reports.append((opinion, celaut_pb2.FaultEvidence.FromString(bytes(opinion.content))))
+        except Exception:
+            continue
+    body = celaut_pb2.Signed.Body(
+        context=schemas.of_message(wire), signer=bytes.fromhex(hex_key),
+        scheme=signed_mod.signature_scheme())
+    try:
+        extras = schemas.documents(wire.DESCRIPTOR.full_name)
+    except KeyError:
+        extras = []
+    body.bibliography.extend(
+        signed_mod.signed_bibliography([body, wire] + [evidence for _, evidence in reports], extras))
+    for opinion, evidence in reports:
+        opinion.content = evidence.SerializeToString(deterministic=True)
+    body.content = wire.SerializeToString()
+    return body, wire
+
+
 def sign(proof: celaut_pb2.ReputationProof, bits: int = 0,
          stop: Optional[threading.Event] = None) -> Optional[Kept]:
     """``proof`` in a ``Signed`` by this node, with at least ``bits`` of work. None with no
-    identity key, or if ``stop`` was set first."""
-    body = signed_mod.body_of(proof)
-    if body is None:
+    identity key, or if ``stop`` was set first. ``proof`` is in catalog form. The
+    :class:`Kept` that it gives holds the proof as it is in the ``Signed``, with the
+    references of the bibliography of the ``Signed``."""
+    built = _wire_body(proof)
+    if built is None:
         return None
-    raw = mine(body, proof, bits, stop=stop) if bits else body.SerializeToString()
+    body, wire = built
+    raw = mine(body, wire, bits, stop=stop) if bits else body.SerializeToString()
     if raw is None:
         return None
     envelope = signed_mod.sign_body(raw)
     if envelope is None:
         return None
-    return Kept(bytes(body.signer).hex(), proof, envelope)
+    return Kept(bytes(body.signer).hex(), wire, envelope, list(body.bibliography))
 
 
 def verify(data) -> bool:
@@ -351,6 +445,17 @@ def _key_seq(row) -> int:
 
 def _fault_opinions(sql, exclude: str,
                     room: Optional[int] = None) -> List[celaut_pb2.ReputationOpinion]:
+    """:func:`_fault_opinions_and_cut`, with the log of a cut. For a caller that has no
+    other check of the size."""
+    opinions, full = _fault_opinions_and_cut(sql, exclude, room)
+    if full:
+        log.LOGGER(f"[REPUTATION] The proof of this node would be over {max_proof_bytes()} "
+                   f"bytes, the size that peers accept. {len(opinions)} fault reports are in "
+                   f"it, and the older ones are left out. The scores are all in it.")
+    return opinions
+
+
+def _fault_opinions_and_cut(sql, exclude: str, room: Optional[int] = None):
     """The fault reports: an opinion of the type ``celaut-node-fault`` about the node, with
     amount 1 and a ``FaultEvidence`` as content, the newest first, at most
     ``reputation.MAX_FAULT_REPORTS`` in all.
@@ -364,8 +469,10 @@ def _fault_opinions(sql, exclude: str,
     go with none. A report with the same content is written once.
 
     ``room`` is the number of bytes that the reports may use. The first report that does
-    not fit stops the list: the older reports are left out and the node logs it once. With
-    None the size has no limit.
+    not fit stops the list: the older reports are left out. With None the size has no limit.
+    The result is ``(opinions, cut)``: ``cut`` is true when the list stopped for ``room``.
+    ``room`` counts the bytes of the opinions only. The bibliography that the reports add to
+    the ``Signed`` is not in it, so the caller checks the real size.
     """
     limit = max_fault_reports()
     seen_faults, seen_content, opinions = set(), set(), []
@@ -417,11 +524,7 @@ def _fault_opinions(sql, exclude: str,
             continue
         seen_faults.add(key)
         add(row["peer_id"], _fault_content(fault_proofs.reason_descriptor(row["reason"])))
-    if full:
-        log.LOGGER(f"[REPUTATION] The proof of this node would be over {max_proof_bytes()} "
-                   f"bytes, the size that peers accept. {len(opinions)} fault reports are in "
-                   f"it, and the older ones are left out. The scores are all in it.")
-    return opinions[:limit]
+    return opinions[:limit], full
 
 
 def own_pow_bits() -> int:
@@ -437,26 +540,30 @@ def _unsigned_own_proof() -> celaut_pb2.ReputationProof:
     me = get_node_public_key_hex() or ""
     proof = celaut_pb2.ReputationProof(ts=int(time.time()))
     proof.opinions.extend(_score_opinions(sql, me))
+    score_count = len(proof.opinions)
     # The scores stay whatever the faults are. The reports use what is left under the size
     # that a peer accepts (``receive`` refuses a proof over ``max_proof_bytes``). The
     # envelope of the ``Signed`` is measured here, not guessed.
     scores_size = _signed_size(proof)
     if scores_size is None:
-        proof.opinions.extend(_fault_opinions(sql, me, room=0))
+        proof.opinions.extend(_fault_opinions_and_cut(sql, me, room=0)[0])
         return proof
     envelope = scores_size - proof.ByteSize() + ENVELOPE_MARGIN
     room = max_proof_bytes() - envelope - proof.ByteSize()
-    proof.opinions.extend(_fault_opinions(sql, me, room=max(0, room)))
-    # Check the real size: drop the oldest report while the signed proof is too large.
+    reports, cut = _fault_opinions_and_cut(sql, me, room=max(0, room))
+    proof.opinions.extend(reports)
+    # Check the real size: drop the oldest report while the signed proof is too large. The
+    # bibliography of the reports (their reasons) is in the size, and not in ``room``.
     dropped = 0
     while len(proof.opinions) > 0 and _signed_size(proof) > max_proof_bytes():
-        if proof.opinions[-1].type.tags != fault_type().tags:
+        if type_name_of(proof.opinions[-1].type) != FAULT_TYPE:
             break
         del proof.opinions[-1]
         dropped += 1
-    if dropped:
-        log.LOGGER(f"[REPUTATION] The proof of this node was over {max_proof_bytes()} bytes. "
-                   f"{dropped} more fault reports are left out. The scores are all in it.")
+    if cut or dropped:
+        log.LOGGER(f"[REPUTATION] The proof of this node would be over {max_proof_bytes()} "
+                   f"bytes, the size that peers accept. {len(proof.opinions) - score_count} "
+                   f"fault reports are in it, and the older ones are left out. The scores are all in it.")
     return proof
 
 
@@ -599,7 +706,7 @@ FROM_EVIDENCE = object()
 
 
 def apply_evidence(evidence: celaut_pb2.FaultEvidence, me: str, known: set,
-                   accused=FROM_EVIDENCE) -> bool:
+                   accused=FROM_EVIDENCE, bibliography=None) -> bool:
     """Score the fault that ``evidence`` proves against ``accused``, as a fault that this
     node saw itself (#652), once for each fault.
 
@@ -615,9 +722,12 @@ def apply_evidence(evidence: celaut_pb2.FaultEvidence, me: str, known: set,
     from src.database.sql_connection import SQLConnection
     from src.reputation_system import interface
 
-    proven = fault_proofs.check(evidence)
+    proven = fault_proofs.check(evidence, bibliography)
     if proven is None:
         return False
+    canonical = celaut_pb2.FaultEvidence()
+    canonical.CopyFrom(evidence)
+    canonical.reason.CopyFrom(fault_proofs.reason_descriptor(proven.reason))
     if accused is not FROM_EVIDENCE and (
             not isinstance(accused, str) or not accused or accused.lower() != proven.accused):
         return False
@@ -636,7 +746,7 @@ def apply_evidence(evidence: celaut_pb2.FaultEvidence, me: str, known: set,
         movement_only=True)
     if not sql.record_fault_evidence(
             proven.accused, proven.reason, proven.account_ref, proven.key_seq,
-            fault_proofs.digest(evidence), evidence.SerializeToString(), "received"):
+            fault_proofs.digest(canonical), canonical.SerializeToString(), "received"):
         return False
     if scored_here:
         return False
@@ -661,7 +771,8 @@ def apply_evidence(evidence: celaut_pb2.FaultEvidence, me: str, known: set,
     return True
 
 
-def apply_fault_report(opinion: celaut_pb2.ReputationOpinion, me: str, known: set) -> bool:
+def apply_fault_report(opinion: celaut_pb2.ReputationOpinion, me: str, known: set,
+                       bibliography=None) -> bool:
     """Read an opinion of the type ``celaut-node-fault`` and score its fault
     (:func:`apply_evidence`). The content must be a serialized ``FaultEvidence``: a content
     that does not parse is refused. A report with no evidence has only the word of its
@@ -674,7 +785,8 @@ def apply_fault_report(opinion: celaut_pb2.ReputationOpinion, me: str, known: se
     if not evidence.evidence or not opinion.object:
         return False
     try:
-        return apply_evidence(evidence, me, known, accused=bytes(opinion.object).hex())
+        return apply_evidence(evidence, me, known, accused=bytes(opinion.object).hex(),
+                              bibliography=bibliography)
     except Exception as e:
         log.LOGGER(f"Cannot score a fault report: {e}")
         return False
@@ -717,16 +829,15 @@ def receive(raw: bytes, known: Optional[set] = None) -> Optional[str]:
     if last is not None and kept.ts <= last:
         return "not newer than the kept proof"
     # The evidence is checked in every case: valid evidence needs no trust in who sends it.
-    fault_formal = bytes(fault_type().formal)
     checked = 0
     for opinion in kept.opinions:
-        if bytes(opinion.type.formal) != fault_formal:
+        if kept.type_name(opinion) != FAULT_TYPE:
             continue
         if checked >= MAX_EVIDENCES_CHECKED:
             break
         checked += 1
         try:
-            apply_fault_report(opinion, me, known)
+            apply_fault_report(opinion, me, known, kept.bibliography)
         except Exception as e:
             log.LOGGER(f"Cannot check the evidence in the proof of {kept.publisher}: {e}")
     if kept.publisher not in known:
@@ -740,14 +851,13 @@ def scores(kept: Kept) -> Dict[str, tuple]:
     without fault reports and without the publisher itself. A subject with more than one
     score keeps the sum of the signed amounts.
 
-    The type is compared by the bytes of its formal, and the object by its bytes: the
+    The type is compared by the structure of its formal, and the object by its bytes: the
     bytes of the public key of the subject, whose lowercase hexadecimal is its peer_id.
     """
     out: Dict[str, int] = {}
-    formal = bytes(node_type().formal)
     publisher = bytes.fromhex(kept.publisher) if kept.publisher else b""
     for opinion in kept.opinions:
-        if bytes(opinion.type.formal) != formal or not opinion.amount:
+        if kept.type_name(opinion) != NODE_TYPE or not opinion.amount:
             continue
         subject = bytes(opinion.object)
         if not subject or subject == publisher:

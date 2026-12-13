@@ -23,6 +23,8 @@ from src.utils.bee_client import BeeClient
 from src.utils import logger as _l
 from src.identity.grpc_transport import peer_channel
 from src.identity.tls_identity import CertificateError
+from src.utils import descriptor_file, formal_parts
+from src.utils.formal_parts import FormalPartsError
 from src.utils.utils import to_amount
 from src.utils.monetary import format_mu
 from src.database.access_functions.ledgers import get_peer_contract_instances
@@ -146,7 +148,7 @@ def _donation_accrual():
     return accrual
 
 
-def _ledger_tag(ledger) -> Optional[str]:
+def _ledger_tag(ledger, bibliography=None) -> Optional[str]:
     """The tag ("ergo-mainnet") of a `Contract.Ledger` as it arrives on the wire, if it is ours.
 
     Only for the incoming side, where a peer sends the whole advertised message. The
@@ -160,6 +162,11 @@ def _ledger_tag(ledger) -> Optional[str]:
     paying into this node's ledger, whatever its tag says. The payer's own payee
     parameters (its ``min_confirmations`` xattr) are not compared: they say how the
     payer is paid, not how it pays (#626).
+
+    ``bibliography`` is the one of the `Payment` that holds the ledger
+    (``Payment.bibliography``). The references of the ledger index that list, and never
+    the files of this node. ``None`` says that the ledger is in catalog form: use it only
+    for a ledger that this node built.
     """
     from src.utils.ledger_descriptors import payment_ledger, same_payment_ledger
 
@@ -167,7 +174,40 @@ def _ledger_tag(ledger) -> Optional[str]:
     if not tags:
         return None
     ours = payment_ledger(tags[0])
-    return tags[0] if ours is not None and same_payment_ledger(ledger, ours) else None
+    return tags[0] if ours is not None and same_payment_ledger(ledger, ours, bibliography) else None
+
+
+def payment_message(deposit_token: str, amount_mu: int, contract: celaut_pb2.Contract) -> celaut_pb2.Payment:
+    """The `Payment` that a payer sends to `Payable`, with its own bibliography.
+
+    ``contract`` is in catalog form (this node built it from its files). The function does
+    not change it. The `Payment` holds a copy with references into
+    ``Payment.bibliography``. This node chooses the order of that list. A payee does not
+    read the order, and does not use its own files to read a reference.
+    """
+    payment = celaut_pb2.Payment(
+        amount=to_amount(amount_mu),
+        deposit_token=deposit_token,
+        contract=contract,
+    )
+    # The copy in `payment` is a new object: the call writes the indices into it only.
+    payment.bibliography.extend(descriptor_file.message_bibliography([payment]))
+    return payment
+
+
+def payment_bibliography_error(payment: celaut_pb2.Payment) -> Optional[str]:
+    """Why ``payment.bibliography`` cannot be used, or None when it is valid.
+
+    The rules are the ones of every artifact: each reference of the ledger, of the
+    protocol and of the entries is in range, the references have no cycle, and each formal
+    is in normal form.
+    """
+    holders = [payment.contract.ledger, payment.contract.protocol]
+    try:
+        formal_parts.validate(holders, list(payment.bibliography))
+    except FormalPartsError as e:
+        return str(e)
+    return None
 
 
 def _address_of(script) -> Optional[str]:
@@ -651,11 +691,9 @@ def __attempt_payment_communication(peer_id: str, peer_amount: int, deposit_toke
                 _l.LOGGER(f"No client_id at peer {peer_id} to communicate the payment with.")
                 return False
 
-            BeeClient.payable(channel, celaut_pb2.Payment(
-                amount=to_amount(peer_amount),
-                deposit_token=deposit_token,
-                contract=contract_ledger,
-            ), client_id=client_id)
+            BeeClient.payable(
+                channel, payment_message(deposit_token, peer_amount, contract_ledger),
+                client_id=client_id)
 
             _l.LOGGER(f"Payment of {peer_amount} (peer MU) to {peer_id} communicated successfully.")
             return True
@@ -941,7 +979,8 @@ _deposit_claims_lock = Lock()
 
 
 def validate_payment_process(amount: int, ledger: celaut_pb2.Descriptor, contract: bytes,
-                             script: bytes, token: str, asset: str = "") -> bool:
+                             script: bytes, token: str, asset: str = "",
+                             bibliography=None) -> bool:
     """Prove and credit one incoming payment.
 
     ``token`` is the *deposit* token -- the local UUID the payer wrote into the box'
@@ -949,6 +988,9 @@ def validate_payment_process(amount: int, ledger: celaut_pb2.Descriptor, contrac
     the thing being paid *in*: the ledger's native unit ("ERG") or a token id. Two
     different things have historically been called "token" around this code; these two
     names are the distinction, and only the second one is money.
+
+    ``bibliography`` is ``Payment.bibliography``: the list that the references of
+    ``ledger`` index. ``None`` says that ``ledger`` is in catalog form (this node built it).
     """
     if not sc.deposit_token_exists(token_id=token, status='pending'):
         raise Exception(f"Deposit token {token} doesn't exists.")
@@ -957,18 +999,19 @@ def validate_payment_process(amount: int, ledger: celaut_pb2.Descriptor, contrac
             raise Exception(f"Deposit token {token} is already being validated.")
         _deposit_claims.add(token)
     try:
-        return _validate_claimed_payment(amount, ledger, contract, script, token, asset)
+        return _validate_claimed_payment(amount, ledger, contract, script, token, asset, bibliography)
     finally:
         with _deposit_claims_lock:
             _deposit_claims.discard(token)
 
 
 def _validate_claimed_payment(amount: int, ledger: celaut_pb2.Descriptor, contract: bytes,
-                              script: bytes, token: str, asset: str = "") -> bool:
+                              script: bytes, token: str, asset: str = "",
+                              bibliography=None) -> bool:
     # The wire carries the whole `Contract.Ledger` a peer advertises. It is checked
     # against this node's own declaration of that ledger and reduced to its tag here,
     # once; everything below this line works in tags.
-    ledger_tag: str = _ledger_tag(ledger) or ""
+    ledger_tag: str = _ledger_tag(ledger, bibliography) or ""
     # Resolved once, up front, because the payment record needs it whichever way the
     # validation goes -- a deposit we refused is exactly the one a client will ask about.
     try:

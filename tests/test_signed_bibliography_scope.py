@@ -118,8 +118,11 @@ class ReceiptBibliography(unittest.TestCase):
                 self.assertEqual(er.receipt_digest(receipt),
                                  hashlib.blake2b(receipt.body, digest_size=32).hexdigest())
                 self.assertNotEqual(er.receipt_digest(removed), er.receipt_digest(receipt))
-                self.assertEqual(er.problems(removed, peer_id=self.peer_id),
-                                 ["the signature does not verify"])
+                # The context has references. With no bibliography they are out of range,
+                # so the reader does not take the body as a receipt.
+                self.assertEqual(
+                    er.problems(removed, peer_id=self.peer_id),
+                    ["not a Signed StartReceipt, TunnelCheckpoint or ObserveCheckpoint"])
 
     def test_a_close_anchored_by_its_digest_agrees_only_with_its_whole_bibliography(self):
         close = self.receipts()[er.TUNNEL_TYPE]

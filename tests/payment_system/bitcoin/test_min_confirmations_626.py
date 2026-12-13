@@ -31,7 +31,7 @@ try:
     from src.payment_system.contracts.bitcoin import interface as btc
     from src.payment_system.contracts.bitcoin.backend import BackendUnavailable
     from src.payment_system.exceptions import NOT_CONFIRMED_YET, PaymentNotConfirmed
-    from src.utils import ledger_descriptors
+    from src.utils import descriptor_file, ledger_descriptors
     from src.utils.bitcoin_units import script_pubkey_from_address
     from src.utils.config_validation import ConfigValidationError
     from src.utils.contract_xattrs import (
@@ -99,17 +99,34 @@ def _declaration(min_confirmations):
     return contract
 
 
+def _text(descriptor):
+    """The authoring text of a descriptor: its parts, with each reference as an id."""
+    return descriptor_file.formal_text(descriptor)
+
+
 def _formal(protocol):
-    return parse_component_formal(protocol.formal)
+    return parse_component_formal(_text(protocol))
 
 
 def _with_formal_line(protocol, line):
-    """``protocol`` with the formal line ``line`` added, sorted by key."""
-    lines = [l for l in bytes(protocol.formal).split(b"\n")] + [line]
+    """``protocol`` with the formal line ``line`` added at the end of its last text part."""
     out = celaut_pb2.Descriptor()
     out.CopyFrom(protocol)
-    out.formal = b"\n".join(sorted(lines, key=lambda l: l.split(b"=", 1)[0]))
+    if len(out.formal) and out.formal[-1].WhichOneof("part") == "text":
+        out.formal[-1].text = bytes(out.formal[-1].text) + b"\n" + line
+    else:
+        out.formal.add().text = b"\n" + line
     return out
+
+
+def _replace_text(descriptor, old: bytes, new: bytes):
+    """A copy of ``descriptor`` whose text parts have ``new`` in place of ``old``."""
+    copy = celaut_pb2.Descriptor()
+    copy.CopyFrom(descriptor)
+    for part in copy.formal:
+        if part.WhichOneof("part") == "text":
+            part.text = bytes(part.text).replace(old, new)
+    return copy
 
 
 def _announced(min_confirmations):
@@ -159,7 +176,7 @@ class DeclarationTests(unittest.TestCase):
                     _announced(configured)
 
     def test_the_formal_stays_canonical(self):
-        keys = [l.split(b"=", 1)[0] for l in bytes(_protocol().formal).split(b"\n")]
+        keys = [l.split(b"=", 1)[0] for l in _text(_protocol()).split(b"\n")]
         self.assertEqual(keys, sorted(keys))
 
     def test_ergo_states_no_payee_parameter(self):
@@ -167,7 +184,7 @@ class DeclarationTests(unittest.TestCase):
 
     def test_two_numbers_are_the_same_protocol(self):
         one, three = _declaration(1), _declaration(3)
-        self.assertEqual(one.protocol.formal, three.protocol.formal)
+        self.assertEqual(list(one.protocol.formal), list(three.protocol.formal))
         self.assertNotEqual(get_min_confirmations(one), get_min_confirmations(three))
         self.assertTrue(same_payment_protocol(one.protocol, three.protocol))
         self.assertEqual(protocol_id(one.protocol), protocol_id(three.protocol))
@@ -200,8 +217,7 @@ class DeclarationTests(unittest.TestCase):
             celaut_pb2.Contract(ledger=_ledger(), protocol=other)))
 
     def test_every_other_line_is_still_compared_byte_for_byte(self):
-        other = _protocol()
-        other.formal = bytes(other.formal).replace(b"satoshi", b"millisatoshi")
+        other = _replace_text(_protocol(), b"satoshi", b"millisatoshi")
         self.assertFalse(same_payment_protocol(other, _protocol()))
         empty = celaut_pb2.Descriptor(tags=["bitcoin-p2wpkh"])
         self.assertFalse(same_payment_protocol(empty, _protocol()))
@@ -526,8 +542,7 @@ class GatewayTests(unittest.TestCase):
         error = PaymentNotConfirmed(token=TOKEN, tx_id="tx-1", confirmations=0, wanted=3)
         from src.utils.utils import to_amount
 
-        payment = celaut_pb2.Payment(deposit_token=TOKEN, amount=to_amount(1000),
-                                     contract=_declaration(1))
+        payment = payment_process.payment_message(TOKEN, 1000, _declaration(1))
         with mock.patch.object(gateway, "parse_with_client", return_value=(payment, "c")), \
                 mock.patch.object(gateway, "require_caller"), \
                 mock.patch.object(gateway, "validate_payment_process", side_effect=error):
@@ -553,8 +568,13 @@ def _peer_announcing(announced):
 
 
 def _stored(peer):
-    """A stored advertisement: a serialized Signed whose content is the Peer."""
-    body = celaut_pb2.Signed.Body(content=peer.SerializeToString())
+    """A stored advertisement: a serialized Signed whose content is the Peer. The body
+    holds the bibliography that the references of the contract index."""
+    copy = celaut_pb2.Peer()
+    copy.CopyFrom(peer)
+    entries = descriptor_file.message_bibliography([copy])
+    body = celaut_pb2.Signed.Body(content=copy.SerializeToString())
+    body.bibliography.extend(entries)
     return celaut_pb2.Signed(body=body.SerializeToString()).SerializeToString()
 
 

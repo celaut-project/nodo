@@ -425,12 +425,16 @@ class OwnProofSizeTests(_Db, unittest.TestCase):
         self.addCleanup(self.me.__exit__)
 
     def test_many_faults_stay_under_the_size_that_peers_accept_and_keep_the_scores(self):
+        # The proof holds the bibliography of its reports: the reason, and each signed page
+        # of the evidence, with their documents. A report is about 2.5 MB, so the test
+        # uses a few of them, and the limits are set from the measured sizes.
         peers = [_Signer() for _ in range(5)]
         for peer in peers:
             self.add_peer(peer.peer_id)
         killed = _chain("c", [(100, "start", None), (-80, "refund", {"lost": "father_gone"}),
                               (0, "stop", {"reason": "process_lost", "leftover": 80})])
-        for n in range(40):
+        faults = 6
+        for n in range(faults):
             accused = _Signer()
             evidence = _evidence(Reason.KILLED_WITH_MU, accused.peer_id,
                                  [_page(accused, f"acc{n}", killed)])
@@ -439,33 +443,44 @@ class OwnProofSizeTests(_Db, unittest.TestCase):
                 fault_proofs.digest(evidence), evidence.SerializeToString(), "received"))
             self.connection.execute("UPDATE fault_evidence SET ts = ? WHERE account_ref = ?",
                                     (1000 + n, f"ref{n}"))
+        with patch("src.reputation_system.interface.compute_reputation", return_value=7):
+            with patch.object(offchain_proof, "max_fault_reports", return_value=0):
+                scores_only = offchain_proof.build_own_proof().signed.ByteSize()
+            with patch.object(offchain_proof, "max_fault_reports", return_value=1):
+                with_one = offchain_proof.build_own_proof().signed.ByteSize()
+            with patch.object(offchain_proof, "max_fault_reports", return_value=2):
+                with_two = offchain_proof.build_own_proof().signed.ByteSize()
+        # The first report brings the bibliography of its reason. The next ones bring their pages.
+        one_report = with_one - scores_only
+        next_report = with_two - with_one
+        self.assertGreater(next_report, 0)
         # Scan many limits, with steps smaller than one report, so that a wrong envelope
         # size shows in at least one of them.
-        for limit in range(12000, 60000, 211):
+        for limit in range(scores_only, with_two + (faults - 2) * next_report,
+                           max(1, next_report // 7)):
             with self.subTest(limit=limit):
                 self._check_limit(limit, peers)
-        self._check_limit(60000, peers, strict=True)
+        self._check_limit(with_two + next_report // 2, peers, strict=True, faults=faults)
 
-    def _check_limit(self, limit, peers, strict=False):
+    def _check_limit(self, limit, peers, strict=False, faults=0):
         with patch.object(offchain_proof, "max_proof_bytes", return_value=limit), \
                 patch.object(offchain_proof, "max_fault_reports", return_value=64), \
                 patch("src.reputation_system.interface.compute_reputation", return_value=7), \
                 patch.object(offchain_proof.log, "LOGGER") as logger:
             kept = offchain_proof.build_own_proof()
         self.assertLessEqual(kept.signed.ByteSize(), limit)
-        scores = [o for o in kept.opinions if o.type.tags != offchain_proof.fault_type().tags]
+        is_fault = lambda o: kept.type_name(o) == offchain_proof.FAULT_TYPE
+        scores = [o for o in kept.opinions if not is_fault(o)]
         self.assertEqual(len(scores), len(peers))
         if not strict:
             return
-        scores = [o for o in kept.opinions if o.type.tags != offchain_proof.fault_type().tags]
-        faults = [o for o in kept.opinions if o.type.tags == offchain_proof.fault_type().tags]
-        self.assertEqual(len(scores), len(peers))
-        self.assertTrue(0 < len(faults) < 40)
+        reports = [o for o in kept.opinions if is_fault(o)]
+        self.assertTrue(0 < len(reports) < faults)
         left_out = [m for m in logger.call_args_list if "left out" in str(m)]
         self.assertEqual(len(left_out), 1)
-        # Newest first: the kept reports are the 40 - len(faults) newest... the oldest is out.
-        newest = {bytes.fromhex(r["accused"]) for r in self.sql.get_fault_evidence(len(faults))}
-        self.assertEqual({o.object for o in faults}, newest)
+        # Newest first: the kept reports are the newest, and the oldest is out.
+        newest = {bytes.fromhex(r["accused"]) for r in self.sql.get_fault_evidence(len(reports))}
+        self.assertEqual({o.object for o in reports}, newest)
 
     def test_a_proof_with_few_faults_leaves_none_out(self):
         with patch("src.reputation_system.interface.compute_reputation", return_value=7), \

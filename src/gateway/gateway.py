@@ -32,7 +32,11 @@ from src.manager.chat import ChatError, get_client_thread, receive_chat_message
 from src.manager.metrics import get_client_metrics, get_metrics
 from src.manager.networks import NetworkRequestRejected, resolve_network_for_peer
 from src.payment_system.exceptions import PaymentNotConfirmed
-from src.payment_system.payment_process import generate_deposit_token, validate_payment_process
+from src.payment_system.payment_process import (
+    generate_deposit_token,
+    payment_bibliography_error,
+    validate_payment_process,
+)
 from src.utils import activity_window, dead_instances, policies
 from src.utils import logger as log
 from src.utils.bee_client import BeeClient
@@ -442,7 +446,13 @@ class Gateway(celaut_pb2_grpc.Gateway):
         # Select the payment validator by the formal of the payment protocol (#671); the
         # raw ErgoTree/propositionBytes travels as ``script`` (never a textual address).
         # A node that does not know the formal has no validator for it, and refuses.
-        protocol_id = contract_protocol_id(payment.contract)
+        # The references of the contract index Payment.bibliography, never the files of
+        # this node. A bibliography that breaks a rule refuses the payment.
+        reason = payment_bibliography_error(payment)
+        if reason is not None:
+            raise Exception(f'Error: the bibliography of the payment is not valid: {reason}.')
+        bibliography = list(payment.bibliography)
+        protocol_id = contract_protocol_id(payment.contract, bibliography)
         if not protocol_id:
             raise Exception('Error: the payment contract has no payment protocol.')
         try:
@@ -457,6 +467,7 @@ class Gateway(celaut_pb2_grpc.Gateway):
                 # one contract can be paid in a chain's native unit and in a token, and
                 # inferring the asset from the ledger cannot tell those apart.
                 asset=get_token_id(payment.contract),
+                bibliography=bibliography,
             )
         except PaymentNotConfirmed as e:
             # Too early, not invalid (#626): the deposit token stays pending, and the

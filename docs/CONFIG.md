@@ -261,7 +261,7 @@ prove it alone. See [`REPUTATION.md`](REPUTATION.md#off-chain-reputation).
 | `reputation.PULL_OFFCHAIN_PROOFS` | `true` | Ask one random peer for its proofs at each interval. |
 | `reputation.OFFCHAIN_PULL_INTERVAL_SECONDS` | `300` | The time between two pulls. |
 | `reputation.MAX_OFFCHAIN_PROOFS_PER_RESPONSE` | `25` | The most proofs in one answer, and in one pull. A proof that is refused counts too. |
-| `reputation.MAX_OFFCHAIN_PROOF_BYTES` | `1048576` | A received proof above this size is refused. |
+| `reputation.MAX_OFFCHAIN_PROOF_BYTES` | `16777216` | A received proof above this size is refused. |
 | `reputation.MAX_OFFCHAIN_BYTES_PER_RESPONSE` | `4194304` | The most bytes in one answer of `GetReputationProofs`. The proof of this node goes first and always; a kept proof that does not fit is skipped. |
 | `reputation.PULL_CALLS_PER_CLIENT_PER_HOUR` | `24` | The calls of `GetReputationProofs` that one client may make in an hour. The pull of another node is 12 an hour by default. Over it, the call is refused. `0` refuses all. |
 | `reputation.PULL_BYTES_PER_CLIENT_PER_HOUR` | `16777216` | The bytes of proofs that one client may take in an hour. |

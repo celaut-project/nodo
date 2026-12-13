@@ -29,8 +29,23 @@ except Exception as import_exc:  # pragma: no cover - environment-dependent
     MANAGER_IMPORT_ERROR = import_exc
 
 
+def _text(descriptor):
+    """The authoring text of a descriptor: its parts, with each reference as an id."""
+    return descriptor_file.formal_text(descriptor)
+
+
 def _formal(ledger):
-    return parse_component_formal(ledger.formal)
+    return parse_component_formal(_text(ledger))
+
+
+def _replace_text(descriptor, old: bytes, new: bytes):
+    """A copy of ``descriptor`` whose text parts have ``new`` in place of ``old``."""
+    copy = celaut_pb2.Descriptor()
+    copy.CopyFrom(descriptor)
+    for part in copy.formal:
+        if part.WhichOneof("part") == "text":
+            part.text = bytes(part.text).replace(old, new)
+    return copy
 
 
 NETWORK_KEYS = (
@@ -86,7 +101,7 @@ class DescriptorTests(unittest.TestCase):
         self.assertIn("mode id", reputation["R9.id"])
         # The type NFTs and the script hash of the old contract are gone, in the attributes
         # and in the prose.
-        text = ledger.formal.decode("utf-8", "replace")
+        text = _text(ledger).decode("utf-8", "replace")
         for removed in ("dpg_script_hash", "type NFT", "TYPE_NFT", "protobuf JSON"):
             self.assertNotIn(removed, text)
 
@@ -115,7 +130,7 @@ class DescriptorTests(unittest.TestCase):
         formal = _formal(ledger_descriptors.bitcoin_payment_protocol())
         self.assertEqual(_formal(ledger_descriptors.bitcoin_payment_ledger())["name"], "bitcoin-mainnet")
         self.assertIn("OP_RETURN", formal["payment.deposit_token"])
-        self.assertTrue(formal["payment.kind"].startswith("p2wpkh"))
+        self.assertTrue(formal["payment.kind"].startswith("pay-to-witness"))
 
     def test_the_rate_unit_is_the_base_unit(self):
         # ContractRate.mu_per_unit is MU per nanoERG / satoshi / token base unit; the
@@ -128,14 +143,14 @@ class DescriptorTests(unittest.TestCase):
         # A wallet's derivation path, a deposit token's lifetime and a proof's total
         # supply are each node's own.
         for ledger in ledger_descriptors.payment_ledgers() + ledger_descriptors.reputation_ledgers():
-            text = bytes(ledger.formal).decode()
+            text = _text(ledger).decode()
             self.assertNotIn("m/44'", text)
             self.assertNotIn("ttl", text.lower())
             self.assertNotIn("total", text.lower())
 
     def test_formal_is_canonical(self):
         for ledger in ledger_descriptors.payment_ledgers() + ledger_descriptors.reputation_ledgers():
-            keys = [l.split("=", 1)[0] for l in bytes(ledger.formal).decode().splitlines()]
+            keys = [l.split("=", 1)[0] for l in _text(ledger).decode().splitlines()]
             self.assertEqual(keys, sorted(keys))
 
     def test_payments_and_proofs_use_their_own_declaration(self):
@@ -167,9 +182,11 @@ class ForeignLedgerTests(unittest.TestCase):
         # #671: the node knows a payment protocol only by the bytes of its formal.
         ledger = ledger_descriptors.ergo_payment_ledger()
         ours = ledger_descriptors.ergo_payment_protocol()
-        for formal in (b"", bytes(ours.formal) + b"\npayment.extra=1",
-                       bytes(ledger_descriptors.bitcoin_payment_protocol().formal)):
-            other = celaut_pb2.Descriptor(tags=list(ours.tags), prose=ours.prose, formal=formal)
+        for formal in (b"", _text(ours) + b"\npayment.extra=1",
+                       _text(ledger_descriptors.bitcoin_payment_protocol())):
+            other = celaut_pb2.Descriptor(tags=list(ours.tags), prose=ours.prose)
+            if formal:
+                other.formal.add().text = formal
             with self.subTest(formal=formal[:20]):
                 self.assertFalse(manager._accept_contract(self._contract(ledger, other), "p"))
 
@@ -185,7 +202,7 @@ class ForeignLedgerTests(unittest.TestCase):
 
     def test_a_contract_tagged_ergo_but_declaring_another_network_is_not(self):
         ledger = ledger_descriptors.ergo_payment_ledger()
-        ledger.formal = bytes(ledger.formal).replace(b"name=ergo-mainnet", b"name=ergo-testnet")
+        ledger = _replace_text(ledger, b"name=ergo-mainnet", b"name=ergo-testnet")
         self.assertFalse(manager._accept_contract(self._contract(ledger), "p"))
 
     def test_a_ledger_declaring_only_its_tag_is_not_stored(self):
@@ -197,22 +214,23 @@ class ForeignLedgerTests(unittest.TestCase):
             self.assertIsNone(payment_process._ledger_tag(legacy))
 
     def test_a_proof_ledger_declaring_only_its_tag_does_not_match(self):
-        from src.identity.node_identity import same_component, same_declaration
-
-        legacy = celaut_pb2.Descriptor(tags=[ledger_descriptors.ergo_tag()], formal=b"")
+        legacy = celaut_pb2.Descriptor(tags=[ledger_descriptors.ergo_tag()])
         ours = ledger_descriptors.reputation_ledger(ledger_descriptors.ergo_tag())
-        self.assertTrue(same_component(legacy, ours))  # the loose rule, kept elsewhere
-        self.assertFalse(same_declaration(legacy, ours))
-        self.assertFalse(same_declaration(legacy, legacy))  # two empty formals agree on nothing
+        same = ledger_descriptors.same_payment_ledger
+        self.assertFalse(same(legacy, ours))
+        self.assertFalse(same(ours, legacy))
+        self.assertFalse(same(legacy, legacy))  # two empty formals agree on nothing
+        self.assertTrue(same(ours, ours))
 
     def test_a_ledger_this_node_does_not_know_is_not_stored(self):
-        ledger = celaut_pb2.Descriptor(tags=["dogecoin"], formal=b"chain=dogecoin")
+        ledger = celaut_pb2.Descriptor(tags=["dogecoin"])
+        ledger.formal.add().text = b"chain=dogecoin"
         self.assertFalse(manager._accept_contract(self._contract(ledger), "p"))
 
     def test_an_incoming_payment_on_another_ledger_has_no_tag(self):
         ledger = ledger_descriptors.bitcoin_payment_ledger()
         self.assertEqual(payment_process._ledger_tag(ledger), ledger_descriptors.bitcoin_tag())
-        ledger.formal = bytes(ledger.formal).replace(b"satoshi", b"millisatoshi")
+        ledger = _replace_text(ledger, b"satoshi", b"millisatoshi")
         self.assertIsNone(payment_process._ledger_tag(ledger))
 
 
@@ -297,9 +315,8 @@ class ProtocolCommandLedgerTests(unittest.TestCase):
         rate = peer.payment_contracts.add()
         rate.contract.ledger.CopyFrom(ledger_descriptors.ergo_payment_ledger())
         rate.contract.protocol.CopyFrom(ledger_descriptors.ergo_payment_protocol())
-        rate.contract.ledger.formal = bytes(rate.contract.ledger.formal).replace(
-            b"name=ergo-mainnet", b"name=ergo-testnet"
-        )
+        rate.contract.ledger.CopyFrom(_replace_text(
+            rate.contract.ledger, b"name=ergo-mainnet", b"name=ergo-testnet"))
         report = protocol._compare_ledgers(peer)
         self.assertEqual([r["status"] for r in report],
                          ["differs", "match"])

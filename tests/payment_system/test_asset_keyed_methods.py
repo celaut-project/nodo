@@ -12,13 +12,13 @@ is the table's unique key and the `ON CONFLICT` target that has to match it.
 """
 import sqlite3
 import unittest
-from hashlib import sha3_256
 
 IMPORT_ERROR = None
 try:
     from protos import celaut_pb2
     from src.database import migrate
     from src.database.sql_connection import SQLConnection
+    from src.utils.payment_protocol import protocol_hash
     from src.utils.contract_xattrs import (
         set_address,
         set_script,
@@ -29,7 +29,15 @@ except Exception as import_exc:  # pragma: no cover - environment-dependent
     SQLConnection = None  # type: ignore[assignment]
 
 CONTRACT = "proveDlog(decodePoint())"
-CONTRACT_HASH = sha3_256(CONTRACT.encode("utf-8")).hexdigest()
+
+
+def _protocol():
+    return celaut_pb2.Descriptor(
+        tags=["ergo-p2pk"], formal=[celaut_pb2.FormalPart(text=CONTRACT.encode("utf-8"))])
+
+
+# The key of the database: sha3 of the local hash of the formal (it is not on the wire).
+CONTRACT_HASH = protocol_hash(_protocol()) if IMPORT_ERROR is None else ""
 SCRIPT = bytes.fromhex("0008cd03" + "77" * 32)
 ADDRESS = "9walletADDR"
 TOKEN = "ab" * 32
@@ -49,16 +57,14 @@ class AssetKeyedMethodTests(unittest.TestCase):
         SQLConnection._connection = self.connection
         self.addCleanup(lambda: setattr(SQLConnection, "_connection", saved))
 
-        self.ledger = celaut_pb2.Descriptor(tags=["ergo"], prose="Ergo", formal=b"")
+        self.ledger = celaut_pb2.Descriptor(tags=["ergo"], prose="Ergo")
 
     def _advertise(self, asset, rate, script=SCRIPT, peer_id="LOCAL"):
         """One payment method, as `add_contract` receives it off the wire."""
         contract = celaut_pb2.Contract(ledger=self.ledger)
         set_token_id(contract, asset)
         set_script(contract, script)
-        contract.protocol.CopyFrom(
-            celaut_pb2.Descriptor(tags=["ergo-p2pk"], formal=CONTRACT.encode("utf-8"))
-        )
+        contract.protocol.CopyFrom(_protocol())
         set_address(contract, ADDRESS)
         self.sql.add_contract(contract=contract, peer_id=peer_id, mu_per_unit=rate)
         return contract

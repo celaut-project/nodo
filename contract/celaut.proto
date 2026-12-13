@@ -19,8 +19,9 @@ import "buffer.proto";
 // compare by tag, the place says so.
 //
 // A formal is a list of parts (FormalPart). A part is text or a reference. A reference
-// names another descriptor: it is an index into the bibliography of the Service or of the
-// Signed.Body that holds the Descriptor (Service.bibliography, Signed.Body.bibliography).
+// names another descriptor: it is an index into the bibliography of the Service, of the
+// Signed.Body or of the Payment that holds the Descriptor (Service.bibliography,
+// Signed.Body.bibliography, Payment.bibliography).
 // A reference holds no digest. The formal of a document is the bytes of the document as
 // one text part, then a reference to the stone.
 //
@@ -52,8 +53,8 @@ message Descriptor {
 }
 
 // One part of a formal. A text part holds bytes of the formal. A reference part holds an
-// index into the bibliography of the artifact that holds the Descriptor (the Service or
-// the Signed.Body). A reference holds no digest of any hash algorithm. The writer of the
+// index into the bibliography of the artifact that holds the Descriptor (the Service, the
+// Signed.Body or the Payment). A reference holds no digest of any hash algorithm. The writer of the
 // artifact chooses the order of the bibliography. The order has no meaning.
 //
 // A formal is in normal form: it has no empty text part, and it has no two text parts in
@@ -1298,6 +1299,14 @@ message Payment {
     Contract contract = 2;
     // The amount, in MU of the node that receives the payment.
     Amount amount = 3;
+    // The bibliography of the payment: the descriptors that the reference parts
+    // (FormalPart.ref) in the formals of contract.ledger and contract.protocol point
+    // to, at any depth. A payment is a message with no Signed around it, so it holds its
+    // own bibliography. It has the rules of Service.bibliography: the payer chooses the
+    // order, and the order has no meaning. A payee does not read a reference as an index of
+    // its own files. The payee validates the bibliography (each reference in range, no
+    // cycle, normal form) and refuses the payment if it is not valid.
+    repeated Descriptor bibliography = 4;
 }
 
 // The request of GetBalanceStatement. The caller asks for a range of movements by their

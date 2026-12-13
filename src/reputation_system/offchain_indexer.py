@@ -117,10 +117,12 @@ def _fault_key(proof) -> str:
     import hashlib
     from src.reputation_system import offchain_proof
 
-    fault_formal = bytes(offchain_proof.fault_type().formal)
     digest = hashlib.blake2b(digest_size=16)
+    # A ``Kept`` knows the bibliography of its ``Signed``. A bare proof is in catalog form.
+    type_name = getattr(proof, "type_name", None) or (
+        lambda opinion: offchain_proof.type_name_of(opinion.type))
     for opinion in proof.opinions:
-        if bytes(opinion.type.formal) == fault_formal:
+        if type_name(opinion) == offchain_proof.FAULT_TYPE:
             digest.update(bytes(opinion.object) + bytes(opinion.content))
     return digest.hexdigest()
 

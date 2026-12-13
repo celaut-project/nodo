@@ -34,6 +34,15 @@ def peer_of_advertisement(blob):
         return None
 
 
+def bibliography_of(signed) -> list:
+    """The bibliography of the body of a ``Signed`` (a list of ``Descriptor``). It is the
+    bibliography of the ``Peer`` in that body. Empty when the body does not parse."""
+    try:
+        return list(celaut_pb2.Signed.Body.FromString(bytes(signed.body)).bibliography)
+    except Exception:
+        return []
+
+
 def signer_of(signed) -> str:
     """The lowercase hexadecimal of the signer of a ``Signed``, or an empty text."""
     try:

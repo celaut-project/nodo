@@ -310,10 +310,15 @@ def local_hash(descriptor, bibliography: Sequence, algo: str = "blake2b-256",
             if node in hashes:
                 stack.pop()
                 continue
-            waiting = [c for c in _ref_children(bibliography[node]) if c not in hashes]
+            try:
+                entry = bibliography[node]
+            except IndexError:
+                raise FormalPartsError(
+                    f"a ref is {node}, and the bibliography has {len(bibliography)} entries") from None
+            waiting = [c for c in _ref_children(entry) if c not in hashes]
             if waiting:
                 stack.extend(waiting)
             else:
-                hashes[node] = digest(parts_of(bibliography[node]))
+                hashes[node] = digest(parts_of(entry))
                 stack.pop()
     return digest(parts_of(descriptor)).hex()

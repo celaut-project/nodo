@@ -27,6 +27,17 @@ def movement_hash(movement: celaut_pb2.BalanceMovement) -> str:
     return ledger.message_hash(movement)
 
 
+def _catalog_form(statement: celaut_pb2.BalanceStatement,
+                  body: celaut_pb2.Signed.Body) -> Optional[celaut_pb2.BalanceStatement]:
+    """``statement`` with the kind of each movement in catalog form (``ledger.to_catalog_form``),
+    so that the code that reads the rows needs no bibliography. None if the bibliography of
+    ``body`` breaks a rule."""
+    try:
+        return ledger.to_catalog_form(statement, list(body.bibliography))
+    except (ValueError, IndexError):
+        return None
+
+
 def open_statement(signed: celaut_pb2.Signed,
                    peer_id: str) -> Optional[celaut_pb2.BalanceStatement]:
     """The ``BalanceStatement`` in ``signed``, if ``peer_id`` signed it. Else None."""
@@ -35,7 +46,7 @@ def open_statement(signed: celaut_pb2.Signed,
     opened = signed_mod.open_signed(signed, celaut_pb2.BalanceStatement)
     if opened is None or opened.signer_hex != normalize_public_key_hex(peer_id or ""):
         return None
-    return opened.content
+    return _catalog_form(opened.content, opened.body)
 
 
 def verify(signed: celaut_pb2.Signed, peer_id: str) -> bool:
@@ -75,7 +86,10 @@ def content_of(statement) -> Optional[celaut_pb2.BalanceStatement]:
     ``statement`` itself when it is one."""
     if statement is None or isinstance(statement, celaut_pb2.BalanceStatement):
         return statement
-    return signed_mod.content(statement, celaut_pb2.BalanceStatement)
+    content = signed_mod.content(statement, celaut_pb2.BalanceStatement)
+    if content is None:
+        return None
+    return _catalog_form(content, celaut_pb2.Signed.Body.FromString(statement.body))
 
 
 def page_bytes(statement) -> bytes:
@@ -92,8 +106,7 @@ def parse_page(data: Optional[bytes]):
         return None
     try:
         signed = celaut_pb2.Signed.FromString(bytes(data))
-        statement = signed_mod.content(signed, celaut_pb2.BalanceStatement) \
-            if signed.body else None
+        statement = content_of(signed) if signed.body else None
     except Exception:
         signed, statement = None, None
     if statement is not None:

@@ -46,7 +46,7 @@ ConfigManager(config_path=str(_CONFIG)).load_config()
 try:
     from protos import celaut_pb2 as celaut  # noqa: E402
     from src.payment_system import ledgers  # noqa: E402
-    from src.utils.payment_protocol import protocol_id  # noqa: E402
+    from src.utils.payment_protocol import protocol_id, same_payment_protocol  # noqa: E402
     from src.utils.contract_xattrs import (  # noqa: E402
         get_address,
         get_script,
@@ -71,7 +71,14 @@ BITCOIN_LEDGER = "bitcoin"
 # sides derive the same hash from, so a test that read it from the code under test
 # could not notice it changing.
 ERGO_CONTRACT = "proveDlog(decodePoint())"
-ERGO_CONTRACT_HASH = sha3_256(ERGO_CONTRACT.encode("utf-8")).hexdigest()
+
+def _expected_protocol():
+    """The protocol that the fake module builds: one text part, with no reference."""
+    return celaut.Descriptor(formal=[celaut.FormalPart(text=ERGO_CONTRACT.encode("utf-8"))])
+
+
+# The key of the database for a protocol: sha3 of its local hash (not on the wire).
+ERGO_CONTRACT_HASH = sha3_256(protocol_id(_expected_protocol())).hexdigest()
 
 
 def _contract(contract=ERGO_CONTRACT, ledger="ergo", asset="ERG", rate=1,
@@ -85,12 +92,13 @@ def _contract(contract=ERGO_CONTRACT, ledger="ergo", asset="ERG", rate=1,
     module = mock.Mock()
     # The formal of the payment protocol is the identity of the contract type (#671).
     module.protocol.return_value = celaut.Descriptor(
-        tags=[f"{ledger}-test"], formal=contract.encode("utf-8")
+        tags=[f"{ledger}-test"],
+        formal=[celaut.FormalPart(text=contract.encode("utf-8"))],
     )
     module.CONTRACT_HASH = sha3_256(contract.encode("utf-8")).hexdigest()
     module.LEDGER = ledger
     module.PROSE = f"{ledger} chain"
-    module.FORMAL = b""
+    module.FORMAL = []
     # What peers receive. A real module builds this from LEDGER/PROSE/FORMAL; the point
     # is that it comes from the contract rather than from the database.
     module.ledger.return_value = celaut.Descriptor(
@@ -170,7 +178,8 @@ class PaymentContractAdvertisementTests(unittest.TestCase):
         # derive the same CONTRACT_HASH this node looks its instances up by.
         [method] = self._advertised([(PROPOSITION_BYTES, ERGO_LEDGER)])
         identity = protocol_id(method.contract.protocol)
-        self.assertEqual(identity, ERGO_CONTRACT.encode("utf-8"))
+        self.assertEqual(identity, protocol_id(_expected_protocol()))
+        self.assertTrue(same_payment_protocol(method.contract.protocol, _expected_protocol()))
         self.assertEqual(sha3_256(identity).hexdigest(), ERGO_CONTRACT_HASH)
         self.assertNotIn("contract_type", [kv.key for kv in method.contract.xattrs])
 
@@ -232,7 +241,7 @@ class MultipleContractAdvertisementTests(unittest.TestCase):
         )
         self.assertEqual(
             {protocol_id(m.contract.protocol) for m in methods},
-            {ERGO_CONTRACT.encode("utf-8")},
+            {protocol_id(_expected_protocol())},
         )
 
     def test_each_contract_carries_its_own_asset_and_rate(self):

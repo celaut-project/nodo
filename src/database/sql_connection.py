@@ -316,6 +316,21 @@ def _local_capacity_changed() -> None:
     QueryCache().invalidate("GetResourceAvailability")
 
 
+def _ledger_key(ledger, bibliography=None) -> bytes:
+    """What a row keeps of the declaration of a ledger: the local hash of its formal
+    (``descriptor_file.local_hash``), or empty when there is no formal. Two equal
+    declarations give the same key. It is a key of this node's database, not a wire id.
+    A bibliography that breaks a rule gives empty."""
+    from src.utils import descriptor_file
+
+    if not len(ledger.formal):
+        return b""
+    try:
+        return descriptor_file.local_hash(ledger, bibliography).encode("ascii")
+    except descriptor_file.FormalPartsError:
+        return b""
+
+
 def _same_stored_ledger(stored_formal, ledger) -> bool:
     """Whether a row's stored ``formal`` declares ``ledger``.
 
@@ -325,11 +340,9 @@ def _same_stored_ledger(stored_formal, ledger) -> bool:
     if isinstance(stored_formal, str):
         stored_formal = stored_formal.encode("utf-8")
     stored = bytes(stored_formal or b"")
-    if not stored and not bytes(ledger.formal or b""):
+    if not stored and not len(ledger.formal):
         return True
-    from src.utils.ledger_descriptors import same_payment_ledger
-
-    return same_payment_ledger(celaut_pb2.Descriptor(formal=stored), ledger)
+    return stored == _ledger_key(ledger)
 
 
 class SQLConnection(metaclass=Singleton):
@@ -2705,7 +2718,8 @@ class SQLConnection(metaclass=Singleton):
             ),
         )
 
-    def add_contract(self, contract: celaut_pb2.Contract, peer_id: str = LOCAL_PEER_ID, mu_per_unit: int = 0):
+    def add_contract(self, contract: celaut_pb2.Contract, peer_id: str = LOCAL_PEER_ID, mu_per_unit: int = 0,
+                     bibliography=None):
         """
         Registers one payment method advertised by a peer (or by this node).
 
@@ -2713,6 +2727,8 @@ class SQLConnection(metaclass=Singleton):
             contract (celaut_pb2.Contract): The contract to add.
             peer_id (Optional[str]): The ID of the peer or None for a self contract (to be send to clients.)
             mu_per_unit (Int): MU that one unit of this contract is worth.
+            bibliography: The bibliography of the artifact that holds the contract (the
+                ``Signed`` of a peer). ``None`` says that the contract is in catalog form.
 
         Neither the ledger nor the contract is stored as an object any more. Which
         ledgers and contracts exist is settled by the build -- `contracts/registry.py`
@@ -2728,7 +2744,7 @@ class SQLConnection(metaclass=Singleton):
         # and wallet-independent, so the same kind of contract matches across nodes. A
         # contract with no protocol formal is not registered: this node cannot pay it.
         raw_script: bytes = get_script(contract)
-        type_bytes: bytes = contract_protocol_id(contract)
+        type_bytes: bytes = contract_protocol_id(contract, bibliography)
         if not type_bytes:
             logger.LOGGER(
                 f"Not registering a contract from {peer_id}: it has no payment protocol, "
@@ -2770,7 +2786,7 @@ class SQLConnection(metaclass=Singleton):
         # The whole declaration of the ledger, kept so a reader can check that the row
         # is on the ledger it means (`get_peer_contract_instances(ledger=...)`), not
         # only on a ledger with the same tag.
-        formal: bytes = bytes(contract.ledger.formal or b"")
+        formal: bytes = _ledger_key(contract.ledger, bibliography)
         self._execute("INSERT INTO contract_instance "
                     "(address, ledger, contract_hash, token_id, peer_id, mu_per_unit, formal) "
                     "VALUES (?,?,?,?,?,?,?) "
@@ -2795,8 +2811,8 @@ class SQLConnection(metaclass=Singleton):
                 asset must not be handed another's rows -- on Ergo they share a
                 contract, a script and an address, and differ only here.
             ledger (Contract.Ledger): Only the instances on this ledger, when given: the
-                same tag, and a stored ``formal`` that declares the same ledger
-                (``ledger_descriptors.same_payment_ledger``). A row written on another
+                same tag, and a stored key (the local hash of the formal) of an
+                equal ledger. A row written on another
                 network of the same chain is not given back.
 
         Yields:

@@ -794,14 +794,20 @@ after a read is scored by the reporter itself, with the local penalty, and its e
 cannot prove it: the page has no row after the mark. This is a known limit, not a bug.
 The reporter runs `fault_proofs.attach`, so that report goes without evidence.
 
+**Why the size limit is 16 MiB.** The limit was 1 MiB when a formal was a list of ids.
+Now the bibliography of a signed proof holds each descriptor that the proof names, with
+its documents. A proof with scores only is about 170 KB. The closure of one fault reason
+is up to 2.4 MB, so a proof with a fault report did not fit in 1 MiB. The limit is a guard
+against a hostile peer. Set `reputation.MAX_OFFCHAIN_PROOF_BYTES` to change it.
+
 **Cost of a pull.** A node that pulls reads at most `MAX_OFFCHAIN_PROOFS_PER_RESPONSE`
-proofs (25), and it refuses each proof over `MAX_OFFCHAIN_PROOF_BYTES` (1 MiB) before it
+proofs (25), and it refuses each proof over `MAX_OFFCHAIN_PROOF_BYTES` (16 MiB) before it
 parses it. A proof holds at most `MAX_OPINIONS` opinions (4096), and the node checks the
 evidence of at most `MAX_EVIDENCES_CHECKED` of them (64). One evidence holds at most
 `fault_proofs.MAX_STATEMENTS` statements (4) and `MAX_RECEIPTS` receipts (16), and
 `check` refuses a larger one without a check. So the worst case of one pull is:
 
-- 25 MiB to parse (25 proofs of 1 MiB). An honest node sends at most 4 MiB
+- 400 MiB to parse (25 proofs of 16 MiB). An honest node sends at most 4 MiB
   (`MAX_OFFCHAIN_BYTES_PER_RESPONSE`), but a hostile peer is not held to that limit;
 - 1600 evidence checks (25 proofs of 64 evidences), each with up to 4 statements and
   16 receipts to verify. This applies also to the proofs of publishers that are not

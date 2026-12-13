@@ -294,6 +294,22 @@ the artifact selects the order of the bibliography, and the order has no meaning
   each `ref` replaced by the local hash of the descriptor that it names. This hash is
   an implementation detail. It is not in the contract, and no message holds it.
 
+**Rule 3.16. Each message that holds a `Descriptor` has one bibliography.** A reference
+indexes the bibliography of the message that holds the `Descriptor`, never the files of
+the reader. The table gives that bibliography for each message.
+
+| Message that holds the `Descriptor` | Its bibliography |
+|---|---|
+| `Service` and its parts | `Service.bibliography` |
+| The content of a `Signed` (`Peer`, `EstimatedCost`, `StartReceipt`, `BalanceStatement`, `ReputationProof`, and the others) | `Signed.Body.bibliography` |
+| `Payment` (sent to `Payable`) | `Payment.bibliography`. The payer chooses the order. The payee validates it and refuses the payment if it is not valid. |
+| `BalanceStatementRequest`, `TunnelRequest` and `RecursionGuard` (field `policies`), and `Configuration` (field `policies`) | None yet. A node writes and reads these `Policy` entries in the catalog form of its own files. This is a known gap. A message of this row that travels between two nodes must get its own `bibliography` before the rule holds for it. |
+| `ModifyServiceSystemResourcesInput`, `DeviceChange`, `InstanceState`, `ServiceInstance`, `Instance`, `ResourceAvailability` (field `unknown_formals`) and the `Service.Container` that `GetResourceAvailability` takes | None yet. The same known gap. |
+| A `ConfigurationFile` | A local object: the node writes it to the disk of an instance of the same node. It does not send it to another node. |
+
+A reader never guesses a bibliography. A message with no bibliography has references that
+no reader can resolve against the files of another node.
+
 ## 4. The classes and the folders
 
 The class says in which places of the contract the descriptor is valid. The contract

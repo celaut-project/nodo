@@ -50,18 +50,20 @@ def declared_contract(peer_id: str, ledger_tag: str, contract_hash: str,
     from src.utils.payment_protocol import protocol_hash
 
     try:
-        from src.utils.peer_gossip import peer_of_advertisement
+        from src.utils.peer_gossip import bibliography_of, peer_of_advertisement
 
-        peer = peer_of_advertisement((connection or SQLConnection()).get_peer_advertisement(peer_id))
+        blob = (connection or SQLConnection()).get_peer_advertisement(peer_id)
+        peer = peer_of_advertisement(blob)
         if peer is None:
             return None
+        bibliography = bibliography_of(celaut_pb2.Signed.FromString(blob))
         for rate in peer.payment_contracts:
             contract = rate.contract
             tags = list(contract.ledger.tags)
             if not tags or tags[0] != ledger_tag:
                 continue
             # The hash `SQLConnection.add_contract` keyed the stored contract by.
-            hashed = protocol_hash(contract.protocol)
+            hashed = protocol_hash(contract.protocol, bibliography)
             if hashed is None or (contract_hash and hashed != contract_hash):
                 continue
             return contract

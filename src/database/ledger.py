@@ -182,12 +182,16 @@ def _kind_descriptor(stem: str) -> bytes:
 
 
 @functools.lru_cache(maxsize=1)
-def _stems_by_formal() -> dict:
+def _stems_by_hash() -> dict:
+    """The stem of each known kind by the local hash of its descriptor (catalog form). The
+    hash is an index of this node. The identity of a kind is the structure of its formal
+    (REASON 2.2 of the contract)."""
     from protos import celaut_pb2
+    from src.utils import descriptor_file
     out = {}
     for stem in [k.replace("_", "-") for k in KINDS] + list(_ACTION_KINDS):
         descriptor = celaut_pb2.Descriptor.FromString(_kind_descriptor(stem))
-        out[bytes(descriptor.formal)] = stem
+        out[descriptor_file.local_hash(descriptor)] = stem
     return out
 
 
@@ -251,11 +255,25 @@ def kind_policy(kind: str, detail=None):
         value=kind_value(keys))
 
 
-def kind_of(policy) -> tuple:
+def kind_of(policy, bibliography=None) -> tuple:
     """``(kind, detail)`` of ``BalanceMovement.kind``: the kind of this node and the keys
-    of the value. The kind is "" for a formal that this node does not know."""
+    of the value. The kind is "" for a formal that this node does not know.
+
+    The kind is found by the structure of the formal, not by bytes. ``bibliography`` is the
+    bibliography of the artifact that holds the policy. ``None`` says that the policy is in
+    catalog form (a policy that this node built). A formal that is empty, or a bibliography
+    that breaks a rule, gives the kind "".
+    """
+    from src.utils import descriptor_file
+    from src.utils.formal_parts import FormalPartsError
+
     keys = parse_kind_value(policy.value)
-    stem = _stems_by_formal().get(bytes(policy.descriptor.formal))
+    stem = None
+    if len(policy.descriptor.formal):
+        try:
+            stem = _stems_by_hash().get(descriptor_file.local_hash(policy.descriptor, bibliography))
+        except (FormalPartsError, ValueError):
+            stem = None
     if stem is None:
         return "", keys
     if stem in _ACTION_KINDS:
@@ -302,11 +320,70 @@ def movement_message(prev_hash: str, seq: int, ts: int, amount_mu, balance_after
     return movement
 
 
-def message_hash(movement) -> str:
+@functools.lru_cache(maxsize=4096)
+def _catalog_hash(formal: bytes) -> str:
+    """The local hash of a kind in catalog form, by its serialized parts (cached)."""
+    from protos import celaut_pb2
+    from src.utils import descriptor_file
+    descriptor = celaut_pb2.Descriptor.FromString(formal)
+    return descriptor_file.local_hash(descriptor)
+
+
+def _kind_hash(descriptor, bibliography=None) -> str:
+    """The local hash of the descriptor of a kind: its structure, with no tags and no prose."""
+    from protos import celaut_pb2
+    from src.utils import descriptor_file
+    if bibliography is None:
+        return _catalog_hash(celaut_pb2.Descriptor(formal=descriptor.formal).SerializeToString())
+    return descriptor_file.local_hash(descriptor, bibliography)
+
+
+def message_hash(movement, bibliography=None) -> str:
     """The hash of a ``BalanceMovement``: blake2b-256 of ``celaut-balance-movement:``
-    and the canonical encoding of the movement, with its ``prev_hash``."""
-    data = movement.SerializeToString(deterministic=True)
+    and the canonical encoding of the movement, with its ``prev_hash``.
+
+    The descriptor of the kind is not hashed as it stands: its references index the
+    bibliography of the artifact that holds the movement, and the writer chooses that
+    order. The hash holds the local hash of its structure (``descriptor_file.local_hash``)
+    in its place, with no tags and no prose. So the hash of a movement is the same in every
+    bibliography. ``bibliography`` is the one of the artifact that holds the movement.
+    ``None`` says that the movement is in catalog form (a movement that this node built).
+    A bibliography that breaks a rule raises ``FormalPartsError`` (a ``ValueError``).
+    """
+    from protos import celaut_pb2
+    canonical = celaut_pb2.BalanceMovement()
+    canonical.CopyFrom(movement)
+    digest = _kind_hash(movement.kind.descriptor, bibliography)
+    canonical.kind.ClearField("descriptor")
+    canonical.kind.descriptor.formal.add().text = digest.encode("ascii")
+    data = canonical.SerializeToString(deterministic=True)
     return hashlib.blake2b(_MOVEMENT_PREFIX.encode("utf-8") + data, digest_size=32).hexdigest()
+
+
+def to_catalog_form(statement, bibliography):
+    """A copy of ``statement`` (a ``BalanceStatement`` in the artifact whose bibliography is
+    ``bibliography``) with the kind of each movement in catalog form, so that the code that
+    reads rows needs no bibliography. :func:`message_hash` gives the same hash for the copy
+    as for the movement in the artifact. A kind that this node does not know gets an empty
+    descriptor: its hash changes, so a chain that holds such a movement does not verify. A
+    bibliography that breaks a rule raises ``FormalPartsError`` (a ``ValueError``).
+    """
+    from protos import celaut_pb2
+    copy = celaut_pb2.BalanceStatement()
+    copy.CopyFrom(statement)
+    for movement in copy.movements:
+        if not len(movement.kind.descriptor.formal):
+            continue
+        stem = None
+        if bibliography is not None:
+            from src.utils import descriptor_file
+            stem = _stems_by_hash().get(descriptor_file.local_hash(movement.kind.descriptor, bibliography))
+        else:
+            stem = _stems_by_hash().get(_kind_hash(movement.kind.descriptor))
+        movement.kind.ClearField("descriptor")
+        if stem is not None:
+            movement.kind.descriptor.CopyFrom(celaut_pb2.Descriptor.FromString(_kind_descriptor(stem)))
+    return copy
 
 
 def movement_hash(prev_hash: str, seq: int, ts: int, amount_mu, balance_after_mu,

@@ -8,6 +8,7 @@ The signature covers the exact bytes of the ``Signed.Body``, which hold the sche
 and the bibliography of the contract files, so it is not a fixed vector here.
 """
 import hashlib
+import os
 import unittest
 
 IMPORT_ERROR = None
@@ -134,14 +135,27 @@ class VectorTests(unittest.TestCase):
         self.assertTrue(er.verify(start.signed, peer_id=VECTOR_PEER_ID, token=VECTOR_TOKEN))
 
     def test_the_salt_is_not_in_the_signed_bytes(self):
-        self.assertNotIn(VECTOR_SALT, _start().signed.body)
+        # A fixed salt can by chance be inside a document of the bibliography (the
+        # bytes 0 to 15 are in one of them). A random salt makes that impossible.
+        salt = os.urandom(16)
+        start = _start(salt=salt)
+        self.assertEqual(start.salt, salt)
+        self.assertNotIn(salt, start.signed.body)
 
     def test_the_start_names_what_the_node_reserved_by_formal(self):
-        from src.utils import quantities
-        c = _content(_start().signed)
-        self.assertEqual(list(c.reserved), quantities.resource_quantities(
-            registry_pb2.Sysresources(**VECTOR_RESOURCES)))
-        self.assertTrue(all(q.descriptor.formal for q in c.reserved))
+        from src.utils import descriptor_file, quantities
+        signed = _start().signed
+        c = _content(signed)
+        bibliography = list(celaut_pb2.Signed.Body.FromString(signed.body).bibliography)
+        expected = quantities.resource_quantities(registry_pb2.Sysresources(**VECTOR_RESOURCES))
+        self.assertEqual(len(c.reserved), len(expected))
+        # The references of a quantity index the bibliography of the body. The expected
+        # quantities are in catalog form (None). The two are equal by structure.
+        for got, want in zip(c.reserved, expected):
+            self.assertEqual(got.value, want.value)
+            self.assertTrue(descriptor_file.equal(
+                got.descriptor, bibliography, want.descriptor, None))
+        self.assertTrue(all(len(q.descriptor.formal) for q in c.reserved))
 
     def test_a_start_on_a_peer_reserves_nothing_here(self):
         c = _content(_start(resources=None).signed)
@@ -172,8 +186,11 @@ class VectorTests(unittest.TestCase):
     def test_the_context_is_the_schema_of_the_content(self):
         from src.identity import schemas
         body = celaut_pb2.Signed.Body.FromString(_checkpoint().body)
-        self.assertTrue(schemas.is_schema_of(body.context, "celaut.TunnelCheckpoint"))
-        self.assertEqual(bytes(body.scheme.formal), bytes(signed_mod.signature_scheme().formal))
+        from src.utils import descriptor_file
+        bibliography = list(body.bibliography)
+        self.assertTrue(schemas.is_schema_of(body.context, "celaut.TunnelCheckpoint", bibliography))
+        self.assertTrue(descriptor_file.equal(
+            body.scheme, bibliography, signed_mod.signature_scheme(), None))
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
@@ -270,7 +287,8 @@ class TamperTests(unittest.TestCase):
     def test_a_scheme_this_code_does_not_verify(self):
         receipt = _start().signed
         body = celaut_pb2.Signed.Body.FromString(receipt.body)
-        body.scheme.formal = b"class=signature-scheme\nname=other\n"
+        del body.scheme.formal[:]
+        body.scheme.formal.add().text = b"class=signature-scheme\nname=other\n"
         data = body.SerializeToString()
         self.assertIn("the signature does not verify",
                       er.problems(celaut_pb2.Signed(body=data, signature=_key().sign(data))))

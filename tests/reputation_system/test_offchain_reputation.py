@@ -486,7 +486,7 @@ class ReceiveTests(_Db, unittest.TestCase):
         # The evidence is kept, and this node publishes it in its own proof.
         reports = offchain_proof._fault_opinions(self.sql, self.me.peer_id)
         self.assertEqual([r.object for r in reports], [bytes.fromhex(self.accused.peer_id)])
-        self.assertEqual(bytes(reports[0].type.formal), bytes(offchain_proof.fault_type().formal))
+        self.assertEqual(offchain_proof.type_name_of(reports[0].type), offchain_proof.FAULT_TYPE)
         self.assertEqual(reports[0].amount, 1)
         self.assertFalse(reports[0].positive)
         content = _content_of(reports[0])
