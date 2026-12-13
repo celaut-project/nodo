@@ -16,21 +16,25 @@ contract.
 
 - `tags`: names, for a reader;
 - `prose`: the text, for an implementer;
-- `formal`: the bytes that nodes compare.
+- `formal`: the definition that nodes compare. In a file, it is bytes. On the wire, it
+  is a list of parts (rule 3.15).
 
-A `Descriptor` does not hold the descriptors that its formal names by their ids. The
-bibliography of the message can hold them (REASON 2.9). Nodo builds the full
-bibliography, so that its services are self-contained, from the ids of the formals of
-the message, with the files of this folder (`bibliography` in
-`src/utils/descriptor_file.py`).
+A file names other descriptors by their ids. This is the authoring form: the id is a
+handle that the writer of a file uses (rule 6.1). On the wire, the formal of a
+`Descriptor` is a list of parts: text, and references (`ref`) to entries of the
+bibliography of the message that holds it (REASON 2.9). A reference holds no digest.
+Nodo builds the full bibliography, so that its services are self-contained, from the
+ids of the formals of the message, with the files of this folder (`bibliography` in
+`src/utils/descriptor_file.py`). It then converts each id to a reference (rule 3.15).
 
 Every entry of the contract holds a `Descriptor`: a `Policy`, a `Quantity`, a `Rate` and
 a `Limit` are a `Descriptor` plus a value (REASON 2.1). The value (and the scope of a
 rate or a limit) is of each use, so it is never in the file.
 
-**Rule 1.3. Only the formal is the identity.** Nodes compare two descriptors by the
-exact bytes of their formals (REASON 2.2). A change to the tags or to the prose does
-not change the identity. A change to one byte of the formal makes a new descriptor.
+**Rule 1.3. Only the formal is the identity.** Nodes compare two descriptors by
+structural equality of their formals (REASON 2.2, rule 3.15). A change to the tags or
+to the prose does not change the identity. A change to one byte of the text of the
+formal, or to a descriptor that it names, makes a new descriptor.
 
 **Rule 1.4. A published formal never changes.** A formal is published when a service,
 a signed message or a node uses it outside this repository. Before the freeze of
@@ -51,7 +55,7 @@ the same descriptors (section 4). The folder of a descriptor is its place: its f
 has no `place=` line, and a node that reads a place takes the descriptors from the folder of
 that place. (The line `place` of a class descriptor gives the places of the descriptors of
 its class, not a place of the class descriptor.) A descriptor that is valid in two places has one file in each folder, with the
-same bytes: it has one id, so it is one formal. Each folder has a `REASON.md` that says what the
+same bytes: it has one authoring id, so it is one formal. Each folder has a `REASON.md` that says what the
 group is for, the places, the position of the list for each reader, the form of the
 value, and what nodo does with it. A folder that holds descriptors gives the name of its
 class in a line `Class: `<class>`.`. A folder that only holds folders has no such line.
@@ -131,7 +135,7 @@ nodes must agree on: the unit, the form of the value, the default, how a node
 measures or checks it. The places where it is valid are in its folder (rule 2.1) and in
 its class descriptor (line `place`). The
 prose gives context and examples, for a person. It does not define anything: a fact that only the prose says is not a fact of the
-descriptor (rule 3.14).
+descriptor (rule 3.15).
 
 **Rule 3.5. A property goes in the formal; a behavior does not** (REASON 2.4). "Memory
 is in bytes and is a total" is a property. "Release the memory when the instance
@@ -142,11 +146,12 @@ values of the contract are integers: select a unit that makes the values integer
 example `unit=core/1000` for the CPU, not a fraction of a core). No floating-point
 values. A ratio is two integers (REASON 6.1).
 
-**Rule 3.7. A reference to another formal is its id.** A descriptor that is about
-another descriptor (a price of a resource, a benchmark of a device) names it by its id,
-`<type>:<digest>` (REASON 3.5, 6.3), never by its name. The id is in `INDEX.md`.
-Example: `of=<id of the formal of memory>`. If the formal that you name changes, your
-formal changes too: it is a new descriptor.
+**Rule 3.7. A reference to another formal is its id in the file.** A descriptor that is
+about another descriptor (a price of a resource, a benchmark of a device) names it in
+its file by its authoring id, `<type>:<digest>` (rule 6.1), never by its name. The id
+is in `INDEX.md`. Example: `of=<id of the formal of memory>`. On the wire, each such id
+is a reference to an entry of the bibliography (rule 3.15). If the formal that you name
+changes, your formal changes too: it is a new descriptor.
 
 **Rule 3.8. A replacement names the old formal.** A descriptor that replaces another has
 `replaces=<id of the old formal>`, and its formal says that a list with both is not
@@ -158,7 +163,9 @@ the empty input, in lowercase hexadecimal (REASON 6.3, 6.4), for example
 "SHA-256" or "BLAKE2b", in the formal or in an id. A variant with another digest size,
 a key, a salt or a personalization has another empty digest, so the type also fixes the
 variant. A digest in a formal is an id, `<type>:<digest>`, also when another format
-writes it in another way (for example the digest of a container image).
+writes it in another way (for example the digest of a container image). This applies to
+the file. On the wire, the id of a descriptor is a reference (rule 3.15), and a digest
+of another thing stays text.
 
 **Rule 3.10. No implementation in a formal.** No path of nodo, no name of a module, no key
 of the configuration of nodo, no name of this project. A formal is for all
@@ -177,8 +184,8 @@ term of a formal is one of these three:
    descriptor;
 2. a number with a unit of the base: bit, byte (8 bits) or second. The stone teaches
    these units. Write a larger unit as a multiple (1073741824 bytes, 3600 seconds);
-3. the id of another descriptor. A document is a descriptor (rule 3.13): its id is the
-   digest of the bytes of the document. Give the part of the document that applies
+3. the id of another descriptor. A document is a descriptor (rule 3.13): its formal is the
+   bytes of the document and a reference to the stone. Give the part of the document that applies
    (for example a section), and how to read it: which rows, which columns, which
    tables, which symbols. A position alone is not enough.
 
@@ -193,26 +200,34 @@ the formal also names the document that defines the thing.
 **Rule 3.12. A concept or a document.** Make a descriptor of `concepts/` for a term only
 when the term has variants (so the variant is one leaf, and a change of it is a change
 of one id), or when more than one descriptor uses it. For any other term, name the
-document directly. A document is named only by the hash of its bytes (its exact bytes and the trailer of rule 3.13). Its public
-name (for example "RFC 768") and its version go in its tags and its prose, and its
-license notice goes in its prose (rule 3.13).
+document directly. A document is named only by its formal: the exact bytes and the
+reference to the stone (rule 3.13). Its public name (for example "RFC 768") and its
+version go in its tags and its prose. Its license notice goes in its prose (rule 3.13).
 
-The descriptors make a graph: a formal names its parts by their ids, and the parts can
-be shared. It is not the tree of the layers of an address (REASON 2.7). In that tree,
-the children of a layer are alternatives. In a formal, the parts are all true together.
-Nodes still compare only the bytes of the formal that is in the place of the contract;
-its parts change its bytes, because their ids are in it. The bibliography of a message
-can hold the descriptors of this graph (REASON 2.9).
+The descriptors make a graph. A formal names its parts by references. The parts can be
+shared. The graph is not the tree of the layers of an address (REASON 2.7). In that
+tree, the children of a layer are alternatives. In a formal, the parts are all true
+together. Nodes compare the formal that is in the place of the contract, and the parts
+that it names, by structural equality (rule 3.15). The bibliography of a message holds
+the descriptors of this graph (REASON 2.9).
 
 **Rule 3.13. A document is a descriptor whose formal is the document.** The formal is
 the exact bytes of the document (a specification, a file of the source of a program, a
-program), then the trailer `\nrefs=<id of the stone>`: a line `refs` that
-names the stone by its id alone (the alien does not know what a stone is), so that the branch of the graph ends at the stone (rule 3.12). The
-trailer is part of the formal and of the id. The formal is not `key=value` lines, and it
-has no `class=` and no `name=` line. The reader knows that it is a document from the
-formal that names it ("the rows of the document <id>"). The bytes before the trailer
-are not read as a formal, and nodo does not follow an id in a document when it builds a
-bibliography. `contract/scripts/document_refs.py` writes the trailer. A document is written in a
+program), then a reference to the stone. The reference names the stone and nothing
+else (the alien does not know what a stone is). So the branch of the graph ends at the
+stone (rule 3.12).
+
+On the wire, the formal of a document is two parts:
+`[text(the exact bytes of the document), ref(the stone)]`. In the file (authoring
+form), the reference is the trailer `\nrefs=<id of the stone>`: a line `refs`. The
+trailer exists only in the file. The converter of rule 3.15 changes it to the `ref`
+part and removes the line.
+
+The formal is not `key=value` lines. It has no `class=` and no `name=` line. The
+reader knows that it is a document from the formal that names it ("the rows of the
+document <id>"). The bytes of the text are not read as a formal. Nodo does not follow
+an id in the text of a document when it builds a bibliography.
+`contract/scripts/document_refs.py` writes the trailer. A document is written in a
 natural language, except the stone (REASON 2.10). The alien knows only the words that the
 stone teaches: the words of ASD-STE100 (rule 3.11). A document in English outside
 ASD-STE100, or in another natural language, is readable for the later civilization but
@@ -250,6 +265,34 @@ definition is what an implementation must do to agree with the others: the rules
 node checks, written as facts (for example the layout of a block, the rule of the work,
 the rule of the adjustment of the difficulty). Write these rules as concepts, and name the
 paper as a document only for the reasons.
+
+**Rule 3.15. The formal on the wire is a list of parts.** In a message, the formal of a
+`Descriptor` is a list of parts (`FormalPart`). A part is a text (bytes) or a reference
+(`ref`). A `ref` is an index into the bibliography of the artifact that holds the
+`Descriptor` (REASON 2.9). A `ref` holds no digest of any hash algorithm. The writer of
+the artifact selects the order of the bibliography, and the order has no meaning.
+
+- **Conversion.** A tool converts a file to parts. In a document, the text is the exact
+  bytes of the document, and the reference is the stone (rule 3.13). In a class
+  descriptor and in any other formal, each id (64 hexadecimal characters, `:`, 64
+  hexadecimal characters) becomes a `ref` part. The text around it stays text.
+- **Normal form.** No part is an empty text. No two text parts are in a row: merge them.
+  A reader rejects a list that is not in normal form.
+- **Structural equality.** Two descriptors, each one in its own bibliography, are equal
+  if and only if their lists have the same length. Then, part by part, a text and a
+  text have equal bytes, or a `ref` and a `ref` name two descriptors that are equal
+  (apply this rule to them). Any other pair is not equal. Tags and prose do not count.
+- **Memo.** An implementation keeps a memo of the pairs that it already compared. So a
+  shared part is compared one time. The fully expanded formal of a descriptor can be
+  hundreds of megabytes, and the documents are most of it. So nobody compares or
+  hashes it as one text.
+- **Validation of an artifact.** Each `ref` is an index in the range of the
+  bibliography. The graph of the references has no cycle (a depth-first search
+  finds it). Each list is in normal form. A reader rejects an artifact that fails one
+  of these checks.
+- **Local hash.** A node can compute a hash of a descriptor to index it: the parts, with
+  each `ref` replaced by the local hash of the descriptor that it names. This hash is
+  an implementation detail. It is not in the contract, and no message holds it.
 
 ## 4. The classes and the folders
 
@@ -383,9 +426,12 @@ names the member changes.
 
 ## 6. Ids, index and tests
 
-**Rule 6.1. The id.** The id of a descriptor is the id of its formal: `<type>:<digest>`,
-with the type as the digest of the empty input (REASON 6.3). Nodo uses blake2b-256.
-Another algorithm gives another id for the same bytes, and both are valid.
+**Rule 6.1. The id.** The id of a descriptor is the authoring handle of a `.descriptor`
+file: `<type>:<digest>`, with the type as the digest of the empty input (REASON 6.3).
+It is the digest of the text of the file formal. Nodo uses blake2b-256. Another
+algorithm gives another id for the same bytes, and both are valid. The contract defines
+no id of a descriptor on the wire (rule 3.15). A node can compute a local hash to index
+descriptors (rule 3.15). That hash is not part of the contract.
 
 **Rule 6.2. The index.** `INDEX.md` has two parts. The first part lists each file with
 its tags and its id: it is generated, between two marker lines, so do not edit it.
@@ -404,7 +450,7 @@ sections 2 and 3, that it is in a folder with a `REASON.md` and a class, that it
 `class=` line is the id of the class descriptor of the class of its folder, that each
 class descriptor has the form of `classes/REASON.md`, that each formal has the lines that
 its class descriptor marks with `must:`, that the generated part of `INDEX.md` is
-current, and that each id in a formal is the digest of a formal of
+current, and that each id in a formal of a file is the id of a file of
 `contract/descriptors/`, so that a bibliography can hold it and a service that uses it
 can be self-contained (REASON 2.9). It also checks that the bibliography that nodo
 builds for a set of formals holds each descriptor one time, in the order of the bytes

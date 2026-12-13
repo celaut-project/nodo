@@ -49,8 +49,8 @@ payment protocol). So there are three classes, not two:
 3. A formal that a node can ignore (for example a benchmark that it did not measure).
 
 For the second class, the contract holds a place for the formal, never the thing. Two
-nodes then agree by the exact bytes of that formal. They work together for that thing
-only when the bytes are equal, or when one of them finds an implementation (rule 1.6).
+nodes then agree by that formal. They work together for that thing
+only when the formals are equal (rule 2.2), or when one of them finds an implementation (rule 1.6).
 
 **Rule 1.5. The elemental test.** Some concepts are not cases of an open set. They
 are part of what the contract describes, and the contract cannot describe its basic
@@ -83,12 +83,12 @@ node could do nothing: the contract would have to change first.
 Consequences:
 
 - Every formal must carry enough to find an implementation: tags and prose for a
-  person, and the exact bytes as the search key for a node.
+  person, and the formal as the search key for a node.
 - A thing that a service can do for a node (verify, convert, measure, transport) is
   a good candidate for a formal: the network can supply it.
 - The trust moves to the binding "this service implements this formal". A party
   (a client or a node) uses a service for a formal that it does not know only when
-  it trusts a binding of the exact bytes of the formal to the content hash of the
+  it trusts a binding of the formal to the content hash of the
   service. Without a trusted binding, the old answer stays: a node never accepts a
   signature that nobody verified.
 - The binding is not in the contract: two nodes work together with no agreement on
@@ -98,7 +98,7 @@ Consequences:
   flow is on the client: it reads the registry, selects one service, and asks a node
   to run it by its hash. A node needs a source of its own only when it must use a
   service itself (for example, to verify a peer with an unknown signature scheme).
-- The contract gives only what the search needs: the exact bytes of the formal as
+- The contract gives only what the search needs: the formal as
   the key, a refusal that names the formal (rule 3.7), and a service id that also
   covers the schema of the service (rule 1.8), so that nobody can read a binding with
   another meaning.
@@ -147,9 +147,9 @@ names by their ids (the bibliography of the message can hold them, rule 2.9), an
 document of the language of those files. So the schema
 gives the structure of each message, the name of each field, and what each field
 means. A comment is a part of the schema. Nobody can know if two different comments
-are a correction of one meaning or two meanings: only equal bytes show that two schemas
-speak of the same thing. A reader can decide that two schemas with different bytes
-agree (rule 2.5), for example because their messages have the same fields with the
+are a correction of one meaning or two meanings: only structural equality (rule 2.5)
+shows that two schemas speak of the same thing. A reader can decide that two schemas
+that are not equal agree (rule 2.5), for example because their messages have the same fields with the
 same names. Then that reader takes the risk of a wrong meaning. A published
 schema never changes its meaning: a new meaning is a new schema. The place of the
 schema is the one thing that all variants keep, as all of them keep the place of the
@@ -170,9 +170,13 @@ scope) is of each use, so it is never in the descriptor. Use this shape again be
 you make a new one. The descriptor files and their rules are in `contract/descriptors/`
 (`contract/descriptors/REASON.md`).
 
-**Rule 2.2. Identity is the exact bytes.** Nodes identify an entry only by the bytes
-of its `formal`. Tags and prose never identify it. A published formal never changes.
-A new meaning is a new formal.
+**Rule 2.2. Identity is the structure of the formal.** Nodes identify an entry only by
+its `formal`. On the wire, a formal is a list of parts: text, and references (`ref`) to
+entries of the bibliography of the message (rule 2.9). Two formals are equal if and
+only if they have the same parts, and each pair of references names two equal
+descriptors (rule 2.5). Tags and prose never identify an entry. The contract defines no
+id of a descriptor on the wire. A published formal never changes. A new meaning is a
+new formal.
 
 **Rule 2.3. The formal fixes the unit.** The value of an entry is in the unit that
 its formal defines. Do not use the formal of one thing for a value in another unit.
@@ -183,19 +187,33 @@ an error.) The contract gives no units and no scales.
 not.** "Memory is in bytes and is a total, not per core" is a property: it goes in
 the formal. "Release this memory when the instance hibernates" is a behavior: it goes
 in a policy attached to the entry, never in the formal. If a behavior goes in the
-formal, one thing gets two formals, and two nodes no longer compare equal bytes.
+formal, one thing gets two formals, and two nodes no longer find that the formals are
+equal (rule 2.5).
 
-**Rule 2.5. Exact bytes by default; reading is a decision of each party.** By
-default, a party compares two formals by their exact bytes, and does not look inside
-them. A party can also read two formals and decide that they are compatible (for
-example when one is a subset of the other). That is a decision of that party, never an
-obligation of the contract, and that party carries its risk. Nodo compares the layers
-of a peer by exact bytes, and reads them only where it judges a requirement of a
-service (for example: is the gateway layer that a service declares a subset of its
-own? A party can share this decision with the opinion type `descriptor-subset`). A
-service declares in `Container.node_protocol` only the RPCs of the
-gateway that it uses, as a small formal, and not the full layer of the node. So the id
-of a service does not change with each release of a node.
+**Rule 2.5. Structural equality by default; reading is a decision of each party.** By
+default, a party compares two formals by structural equality. It does not look inside
+their text.
+
+Two formals are equal if and only if their lists of parts have the same length. Then,
+part by part, one of these must be true:
+
+- A text and a text have equal bytes.
+- A reference and a reference name two descriptors that are equal. Each descriptor is
+  in the bibliography of its own artifact.
+
+Any other pair is not equal. A party keeps a memo of the pairs that it already
+compared. The details are in `contract/descriptors/REASON.md`, rule 3.15.
+
+A party can also read two formals and decide that they are compatible (for example
+when one is a subset of the other). That is a decision of that party. It is never an
+obligation of the contract, and that party carries its risk.
+
+Nodo compares the layers of a peer by structural equality. It reads them only where it
+judges a requirement of a service. For example: is the gateway layer that a service
+declares a subset of its own? A party can share this decision with the opinion type
+`descriptor-subset`. A service declares in `Container.node_protocol` only the RPCs of
+the gateway that it uses, as a small formal, and not the full layer of the node. So the
+formal of a service does not change with each release of a node.
 
 A formal does not grow by an edit. A new version or a variant of a formal is a new
 formal. Where two parties must keep to talk during a change (the layers of an
@@ -224,37 +242,36 @@ it then does not touch the other branches. A protocol that a celaut service impl
 such protocols: two nodes work together without them, so they are not in
 `celaut.proto`.
 
-**Rule 2.9. A message can hold what its formals name.** A formal names other formals by
-their ids (rule 6.3). A `Descriptor` does not hold them. The bibliography of the
-message can hold them: `Service.bibliography`, and `Signed.Body.bibliography` for a
-signed message. The writer selects the entries and their order.
+**Rule 2.9. A message can hold what its formals name.** On the wire, a formal names
+other formals by references: a `ref` part is an index into the bibliography of the
+artifact that holds the `Descriptor`. A `ref` holds no digest. The bibliography is
+`Service.bibliography`, and `Signed.Body.bibliography` for a signed message. The writer
+selects the entries and their order.
 
-- The id of a descriptor is the digest of its formal (rule 2.2). The bibliography is
-  not a part of the id of a descriptor. But it is a part of the bytes of a `Service`,
-  so the id of the service covers it, as it covers each other field. In a signed
-  message it is in the `Body`, so the signature covers it. A node that stores or
-  forwards the message keeps it with no change.
+- A descriptor has no id on the wire (rule 2.2). The bibliography is a part of the
+  bytes of a `Service`, so the id of the service covers it, as it covers each other
+  field. In a signed message it is in the `Body`, so the signature covers it. A node
+  that stores or forwards the message keeps it with no change.
 - The order has no meaning for a reader. Two writers that put the same entries in two
   orders make two services, as two writers that write two proses do. A packer that
   wants the same id from the same source (a reproducible build) selects a fixed order
-  for itself, for example by the bytes of the formals. Do not sort by id: the id
-  depends on the hash algorithm, and each implementation selects its algorithm (rule
-  6.4).
-- A reader calculates the id of each entry with its own algorithm, and uses the
-  bibliography as a source of descriptors, with what it already knows. It does not
-  refuse a message because of the bibliography: an entry that no formal names, or a
-  repeated entry, has no effect. A formal that names an id that the reader does not
-  find is a formal that it does not know, and its place gives what the reader does
-  (rule 3.2).
-- Why the reader does not check that the bibliography is complete: to check it, the
-  reader must follow each id, and it must know which entries are documents, because
-  the formal of a document is the bytes of another file and names no descriptor. Only
-  the formal that names a document says that it is a document. So a reader that does
-  not know that formal cannot check the bibliography, and two readers could disagree
-  about one service. A node compares formals by their bytes (rule 2.5): if it knows
-  them, it runs the service; if not, rule 1.6 applies. Whether a service carries what
-  it names is a quality of the service, that its users and the reputation of its
-  publishers judge.
+  for itself. Do not sort by an id of a hash algorithm: each implementation selects
+  its algorithm (rule 6.4).
+- A reader validates the artifact. Each `ref` must be an index in the range of the
+  bibliography. The graph of the references must have no cycle (a depth-first search
+  finds it). Each list of parts must be in normal form: no empty text part, and no two
+  text parts in a row. A reader rejects an artifact that fails one of these checks. An
+  entry that no formal names, or a repeated entry, has no effect.
+- A reader can compute a local hash to index the descriptors: the parts, with each `ref`
+  replaced by the local hash of the descriptor that it names. This hash is an
+  implementation detail. It is not in the contract.
+- A reference cannot name a descriptor that the bibliography does not hold, so a
+  validated artifact is closed. A document is a descriptor whose formal is
+  `[text(the bytes), ref(the stone)]`. So the reader does not need to know which
+  entries are documents to validate the artifact. Whether a service carries what it
+  needs to be understood is a quality of the service, that its users and the
+  reputation of its publishers judge. A node compares formals by structural equality
+  (rule 2.5): if it knows them, it runs the service; if not, rule 1.6 applies.
 - A `Service` that a `Dependency` holds, and a `Signed` in the content of a signed
   message, hold their own bibliographies.
 - A place can hold a descriptor with only its formal: empty tags and prose. A reader
@@ -262,7 +279,7 @@ signed message. The writer selects the entries and their order.
   formal. A formal is never left out of the place, because nodes compare it there
   (rule 2.2). This is a choice of the writer, not a rule of the contract: it saves bytes
   only where one descriptor repeats at many places, for example the policies of the
-  entries of a filesystem. It does not change the id of a descriptor.
+  entries of a filesystem. It does not change the equality of descriptors.
 - A descriptor in another message (a request or an answer between two parties) has
   no bibliography. The reader finds the descriptors that its formal names in what it
   already knows.
@@ -330,27 +347,28 @@ other, with no loss. A claim that one formal is a subset of the other is not a s
 claim: it has its own opinion type, `descriptor-subset` (rule 2.5). A synonym is a
 subset in the two directions.
 
-- **Nothing changes in the bytes.** The id of a descriptor, of a `Service` and of a
-  `Signed` is of the bytes. A synonym changes what a party does with two ids, not the
-  ids. So a message that holds the old formal and a message that holds the new formal
+- **Nothing changes in the bytes.** The id of a `Service` and of a `Signed` is of the
+  bytes. A synonym changes what a party does with two formals, not the formals. So a message that holds the old formal and a message that holds the new formal
   work together, and the network does not split. A formal does not need to name the
   formal that it replaces (rule 2.6): a third party can make the claim, also after the
   fact.
-- **A party keeps claims and classes.** A class is a set of ids that the party
+- **A party keeps claims and classes.** A class is a set of descriptors that the party
   treats as one thing. A party builds its classes only from the claims that it accepts,
   and it keeps the claims, so that it can remove one and build the classes again. The
   relation is symmetric and transitive inside a party. One false claim joins two classes.
   The contract gives no rule for a claim that many publishers reject: each party decides,
   with the weight of the opinions, and it removes the claim if it decides so. A class
-  needs only the ids: the bytes of the formals are in the bibliography when a party must
-  check a claim. Both ids of a claim have the same hash type, because the id depends on
-  the algorithm (rule 6.4).
-- **A derived claim needs no trust.** The formal B is the formal A with some ids
-  replaced, and each replaced id is a synonym pair that the party accepts. The meaning
+  needs no id on the wire. A claim holds the two descriptors in its own bibliography,
+  and a party names each one by a `ref` (rule 2.9). The party compares them by
+  structural equality (rule 2.5). The party MAY index its classes with a local hash. That
+  hash is an implementation detail and not a part of the contract. The formals are in
+  the bibliography, so a party can check a claim.
+- **A derived claim needs no trust.** The formal B is the formal A with some references
+  replaced, and each replaced reference is a synonym pair that the party accepts. The meaning
   of a formal is its text and the meaning of the ids that it names (rules 3.11 and 3.14
   of `contract/descriptors/REASON.md`), so the replacement cannot change it. A party
   checks it with the two formals. This is what stops the cascade: a fix of one formal
-  gives a new id to each formal that names it, and one claim for the fix gives the
+  makes a new formal of each formal that names it, and one claim for the fix gives the
   derived claims for all of them.
 - **A declared claim needs trust.** It is the claim of a publisher with no derivation:
   a fix in the bytes of a leaf, or of a document. The reader weighs it by the
@@ -438,9 +456,10 @@ has all three. An
 object with all the roles has fields with no meaning in most places (rule 4.2). Also,
 facts do not map one to one to things: a score can be about two resources, and a price
 can be about an action and not a resource. So each role is its own list, each fact is
-in one place, and a formal that is about another formal names it by its id (rule 6.3).
-A reader that wants "everything about one thing" joins the lists by the id. That view
-is for the reader, not for the contract.
+in one place, and a formal that is about another formal names it by a reference in
+the bibliography (rule 2.9). In a `.descriptor` file, it names it by the authoring id
+(rule 6.3). A reader that wants "everything about one thing" joins the lists by that
+reference. That view is for the reader, not for the contract.
 
 **Rule 3.6. An unknown field number follows rule 3.2.** Protobuf has its own unknown
 thing: a field number. In a requirement, the reader refuses: a node does not run a
@@ -588,8 +607,10 @@ a message that has an id (a `Service`, a `Filesystem`) needs a canonical encodin
 (`docs/CANONICAL_ENCODING.md`).
 
 **Rule 6.3. Text names a formal by its id.** Where a formal must appear in text
-(JSON, logs, a CLI, a key in a configuration), use the id of its bytes, never its
-tags. The id is `<type>:<digest>`, both in lowercase hexadecimal. The type is the
+(JSON, logs, a CLI, a key in a configuration, a `.descriptor` file), use its id, never
+its tags. The id is the authoring handle of the file (`contract/descriptors/REASON.md`,
+rule 6.1), not an id on the wire. It is `<type>:<digest>`, both in lowercase
+hexadecimal. The type is the
 digest of the empty input, as in `Hash`. A short form is only for a
 display.
 
@@ -692,9 +713,8 @@ To compress or to remove repeated bytes in storage or on the wire is the work of
 layer above (for example the blocks of bee-rpc, which are not part of the protobuf).
 
 The bibliography (rule 2.9) is not such a trick. It is the form of the graph of the
-formals. A formal holds the ids of its parts, and an id is the digest of the formal of
-the part, so the formals are a Merkle DAG. A flat list of the nodes of a DAG, each one
-time, is the normal form of a graph. A tree of the same DAG (each descriptor with its
+formals. A formal holds references to its parts, so the formals are a DAG. A flat list
+of the nodes of a DAG, each one time, is the normal form of a graph. A tree of the same DAG (each descriptor with its
 parts inside it) repeats each shared part at each path to it, so the tree grows
 exponentially with the depth of the closure. Issue #697 measured it: to resolve each
 term to ASD-STE100, the closure has approximately 20,000 descriptors (approximately
