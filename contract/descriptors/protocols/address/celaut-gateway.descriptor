@@ -46,7 +46,7 @@ error.unknown_formal=the status of the refusal has the trailer grpc-status-detai
 event_chain=the head after one more event is the digest, with the algorithm of the type of EventChain.head, of the UTF-8 of prev|seq|direction|length|payload; prev is the lowercase hex of the head before it, and for the first event as many zeros as the digest has hex digits; seq counts the events of the chain from 1; direction is in or out; length is the decimal number of bytes of the payload; payload is the lowercase hex of the digest of the payload with the same algorithm
 movement.hash=the digest, with the algorithm that BalanceMovement.prev_hash.type names, of the UTF-8 of celaut-balance-movement: followed by the canonical_encoding of the BalanceMovement with its prev_hash
 name=celaut-gateway
-reputation_proof.pow=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:903937f3970f3967a725025db0f4123a9c1276e009e4642b33de7669df74ad81
+reputation_proof.pow=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:df85b95fd42e06de676cb652326961864d76a3f029e316653a7a1beff221d6df
 rpc.AssociateClient=in:1=celaut.Signed,2=celaut.Client;out:1=celaut.Ack;auth:client
 rpc.AssociateClient.doc=Binds a client_id to the identity of the caller, after IntroducePeer stored the caller as a peer. The caller sends a Signed Client. The node returns an Ack.
 rpc.GenerateClient=in:1=celaut.Client,2=celaut.Signed;out:1=celaut.Client,2=celaut.PoWRequired;auth:none

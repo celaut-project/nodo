@@ -8,4 +8,5 @@ The value is lines key=value. A key that the movement has no use for is absent.
 class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:c42f4ce845c27a374c511421a9f9359be0f55e2ebd16fca37247143e2979c100
 means=the resources of an instance changed (ModifyServiceSystemResources)
 name=resource-change
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e87dfc518596a949795946ee8af1733921131a55d8f9e18361639e92187e74dd
 value=lines key=value in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1f98c6d4d40e2655f1469206dc7aa1dfed0db2ded2e19af436752e261504e613, sorted by key, each line ends with the byte 10, a number in base 10 with no zero at the start unless it is 0; actor (optional) is operator, client or instance, the party that asked for the movement; with no actor line the node wrote the movement by its own rule

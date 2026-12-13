@@ -18,6 +18,7 @@ bound.
 === formal
 class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f7e678b849e7464d38baf21d9fff121769a55e391ce3fa9161dfb113dd62230e
 name=closed-growth
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e87dfc518596a949795946ee8af1733921131a55d8f9e18361639e92187e74dd
 rule=while the schedule is closed, the node can refuse a request to ModifyServiceSystemResources that sets a resource of an instance above the value that the resources of the instance hold, or that wakes a hibernated instance, and the refusal gives the reason that the schedule is closed
 schedule=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:10ea5577c3f57f833e5b49445cbdce54e45f5a7e81f61fe77336adb30dcc4d05
 value=empty

@@ -17,5 +17,5 @@ magic=the 4 bytes 1, 0, 2, 4: the line magicBytes of the document 0e5751c026e543
 message=the 4 bytes of magic, then 1 byte of code, then the length of the data as a 4-byte signed integer, big-endian, 0 or more; if the length is more than 0: 4 bytes of checksum, then the data
 name=ergo-p2p
 selected_by=the port of the address
-transport=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6eeb1a450d7871cd03d4ebed116cbfdbd439eb7607290382e1269f01b2ac8e74
+transport=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:d3e7705f2801495b3ecede1cd3c921e42237d3b44e500dee151c73fc1c6a7077
 use=a node does not read the codes or the data: it only lets an instance connect to the address

@@ -6,4 +6,4 @@ The transport is TCP, as RFC 9293 specifies. Each address gives one IP address a
 class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:06d063a9b3ff8992c8760276a4f9922160c7d850d9b25ca1856630c71e9df20a
 name=tcp
 port=per-address
-spec=RFC9293
+spec=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:398fa45cb32fb2a940b2ab0c810177e3717c5012227896a050ba45152892bd79

@@ -17,5 +17,6 @@ base=1073741824 bytes of the resource for 3600 seconds
 class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:c976ae8435577aa038d073d6326d12a23b10ca3e90709e16d675c0545998bb84
 name=disk-time
 of=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:64f703f2ad151914fa131bbded56a79e05c2aed439cc65d4d408c1226ea61f49
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e87dfc518596a949795946ee8af1733921131a55d8f9e18361639e92187e74dd
 rounding=the node computes each charge in proportion and rounds it down to a whole MU
 scope=the id <type>:<digest> of the formal of an architecture, in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1f98c6d4d40e2655f1469206dc7aa1dfed0db2ded2e19af436752e261504e613; the rate applies to the instances of that architecture; empty: the general rate

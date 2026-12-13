@@ -14,5 +14,6 @@ base=1073741824 bytes
 class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:c976ae8435577aa038d073d6326d12a23b10ca3e90709e16d675c0545998bb84
 name=network-bytes
 of=the bytes that the node relays through ServiceTunnel for an instance, the two directions added
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e87dfc518596a949795946ee8af1733921131a55d8f9e18361639e92187e74dd
 rounding=the node computes each charge in proportion and rounds it down to a whole MU
 scope=none

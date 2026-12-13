@@ -24,13 +24,14 @@ not confirmed yet. The payer can ask again before the deposit token expires.
 === formal
 class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ec6ead66109dd89c2cb3709f4b8a0027865001dc163e8a0f0c8019a5e9396904
 name=bitcoin-p2wpkh
-payment.accepted=the transaction is confirmed; the payee selects how many confirmations and can state the number in payment.xattr.min_confirmations
+payment.accepted=the transaction is confirmed; the payee selects how many confirmations and can state the number in the key min_confirmations of Contract.xattrs
 payment.deposit_token=an OP_RETURN output of the same transaction; its data is the UTF-8 deposit token, at most 80 bytes
-payment.kind=p2wpkh: pay-to-witness-public-key-hash
-payment.output=one output to payment.xattr.script with at least the amount, in satoshi
+payment.kind=pay-to-witness-public-key-hash
+payment.output=one output to the key script of Contract.xattrs with at least the amount, in satoshi
 payment.rate.unit=ContractRate.mu_per_unit is MU per satoshi
-payment.xattr.address=informative; payment.xattr.script decides
+payment.xattr.address=informative; the key script of Contract.xattrs decides
 payment.xattr.min_confirmations=the number of confirmations that the payee needs, in base 10, from 1 to 36
 payment.xattr.required=script, token_id
 payment.xattr.script=scriptPubKey bytes that receive the payment
 payment.xattr.token_id=BTC
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e87dfc518596a949795946ee8af1733921131a55d8f9e18361639e92187e74dd
