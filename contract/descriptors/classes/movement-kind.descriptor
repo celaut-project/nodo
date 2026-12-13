@@ -10,3 +10,4 @@ line.name=must: a short name of the descriptor, that no other descriptor of the 
 line.value=must: the form of Policy.value: lines key=value, sorted by key, each with the byte 10 at its end; the keys that the kind uses, and what each one means
 name=movement-kind
 place=Policy.descriptor of BalanceMovement.kind
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e87dfc518596a949795946ee8af1733921131a55d8f9e18361639e92187e74dd

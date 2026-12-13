@@ -21,9 +21,12 @@ None.
 
 ## The formal must give
 
-The exact bytes of the document, and nothing more (rule 3.13 of `../REASON.md`). The
-formal has no `class=` and no `name=` line. The id of the document is the digest of
-these bytes. The file name is the first tag.
+The exact bytes of the document, then the trailer `\nrefs=<id of the stone>`
+(rule 3.13 of `../REASON.md`). The trailer makes each branch of the graph end at the
+stone. The formal has no `class=` and no `name=` line. The id of the document is the
+digest of the bytes and the trailer, so it is not the digest of the original file: the
+public name and version of the original go in the tags and the prose. The file name is
+the first tag. `contract/scripts/document_refs.py` writes the trailer.
 
 The public name of the document (for example "RFC 768"), its version and where it
 comes from go in the tags and the prose. A document can have any license. The prose
@@ -32,8 +35,8 @@ who holds the copyright and the license, as the document gives them. The documen
 on the wire, in the bibliography of a message: each node and each operator decides from
 the notice if it can keep or send it. A node that cannot send the document does not
 send the message: it cannot remove the entry (REASON 2.9). If the document changes (a
-new version, a correction), it is a new file. Copy the bytes with no change: a document
-that ends with a newline keeps it, and the file then ends with two newlines.
+new version, a correction), it is a new file. Copy the bytes of the original with no change, then add the trailer: a document that ends
+with a newline keeps it, and the trailer starts with another newline.
 
 The names that a document gives. A document names other documents (for example RFC 8259
 names IEEE 754). The formal that names the first one gives only the names that the part

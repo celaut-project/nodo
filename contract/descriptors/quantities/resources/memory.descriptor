@@ -13,8 +13,8 @@ within its capacity, and charges for it. The node can give more than the value (
 example a floor); StartReceipt.reserved gives what it gave.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6652cf223edbf35ffdb3df9e9d429321a7710d71537ecdf3a1888ceba4acedac
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:170b7716ec79d4397c0b5d8ac64ee50401beb52e07e96ed39e2bd1e643623421
 floor=the node can give more than the value; StartReceipt.reserved gives what it gave
-measure=the RAM (the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:eddd6865a29ae80cd271fbfe3cfbde03dcd4990512e05303829a532487127e3b) of the guest (the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:cfd0355404c22f69d67e87dfa535fd45a016c39d21514cabcb3c5c12ca7f1475) that the processes of the instance can use at one time, as a total for the instance, not per core; the memory that the kernel of the guest uses for itself is not counted, and the node adds it when it boots the guest; swap space (memory that the kernel keeps on a block device, the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:c9ce560ec744eaad8a33b6b7522e183583430b31a8db0b9badb597b3b029c274, or in a file when the RAM is full) is not counted
+measure=the RAM (the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:cf4ffef14c913d445507093b2d17914a627dfac48bb466292fecb7b062920bc9) of the guest (the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:39758564e37961c98497f972ac7bb3805489cbbea9261bd431242c752885e56d) that the processes of the instance can use at one time, as a total for the instance, not per core; the memory that the kernel of the guest uses for itself is not counted, and the node adds it when it boots the guest; swap space (memory that the kernel keeps on a block device, the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:71074fee0965d494a368da732cc1efc7a691e292517190a59c45b27223e25df2, or in a file when the RAM is full) is not counted
 name=memory
 unit=byte

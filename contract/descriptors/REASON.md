@@ -193,7 +193,7 @@ the formal also names the document that defines the thing.
 **Rule 3.12. A concept or a document.** Make a descriptor of `concepts/` for a term only
 when the term has variants (so the variant is one leaf, and a change of it is a change
 of one id), or when more than one descriptor uses it. For any other term, name the
-document directly. A document is named only by the hash of its exact bytes. Its public
+document directly. A document is named only by the hash of its bytes (its exact bytes and the trailer of rule 3.13). Its public
 name (for example "RFC 768") and its version go in its tags and its prose, and its
 license notice goes in its prose (rule 3.13).
 
@@ -205,11 +205,14 @@ its parts change its bytes, because their ids are in it. The bibliography of a m
 can hold the descriptors of this graph (REASON 2.9).
 
 **Rule 3.13. A document is a descriptor whose formal is the document.** The formal is
-the exact bytes of the document: a specification, a file of the source of a program, a
-program. It is not `key=value` lines, and it has no `class=` and no `name=` line. The
-reader knows that it is a document from the formal that names it ("the rows of the
-document <id>"). A document names no descriptor: its bytes are not read as a formal,
-and nodo does not follow an id in it when it builds a bibliography. A document is written in a
+the exact bytes of the document (a specification, a file of the source of a program, a
+program), then the trailer `\nrefs=<id of the stone>`: a line `refs` that
+names the stone by its id alone (the alien does not know what a stone is), so that the branch of the graph ends at the stone (rule 3.12). The
+trailer is part of the formal and of the id. The formal is not `key=value` lines, and it
+has no `class=` and no `name=` line. The reader knows that it is a document from the
+formal that names it ("the rows of the document <id>"). The bytes before the trailer
+are not read as a formal, and nodo does not follow an id in a document when it builds a
+bibliography. `contract/scripts/document_refs.py` writes the trailer. A document is written in a
 natural language, except the stone (REASON 2.10). The alien knows only the words that the
 stone teaches: the words of ASD-STE100 (rule 3.11). A document in English outside
 ASD-STE100, or in another natural language, is readable for the later civilization but
@@ -217,7 +220,8 @@ not for the alien: it does not pass the test of the probe, and the contract acce
 that the document itself defines need no descriptor. If a document names another document
 by its public name (for example "IEEE 754"), the formal that names the first one also gives
 the id of the second one, in a line `refs`: `<public name> is <id>`, separated by `;` and
-sorted. Give only the names that the part that applies uses.
+sorted. A
+line `refs` that is only an id names a descriptor with no public name (the stone, above). Give only the names that the part that applies uses.
 
 Any document can be a document, with any license. The prose of a document gives its
 license notice: who holds the copyright, and the license, as the document gives them.
@@ -333,7 +337,7 @@ What the formal of each class must give:
 | `format` | `Descriptor` | `DescriptorKeyValue.value` (environment variables) | the form of the bytes |
 | `proof-of-work` | `Descriptor` | `PoWRequired.descriptor` | the rule of the work, and the unit of the difficulty |
 | `concept` | (none) | no place: only in another formal | what the term is, in terms of the base (rule 3.11), and its variant |
-| `document` | (none) | no place: only in another formal | the exact bytes of the document (rule 3.13) |
+| `document` | (none) | no place: only in another formal | the exact bytes of the document, then the line `refs` with the stone (rule 3.13) |
 | `class` | (none) | no place: only in the line `class` of another formal | the places of a descriptor of the class (`place`), and what each line of a formal of the class means (`line.<key>`), as `classes/REASON.md` gives |
 
 To add a class, add a row here first, then write its class descriptor in `classes/`. A

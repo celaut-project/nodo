@@ -11,7 +11,7 @@ With no setting, the mode is start. The node is bound: it uses the first mode of
 list that it supports, or refuses the service.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:9784a17926035ab634f1800234615cc476d7610345629890bc5fa2f26a2d44e9
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:bf7116210c4764ff7794db780f7847e4a20a15283ba871db7102d03b8f99a6db
 default=start
 name=attach
 request=the node attaches the device when the instance asks with DeviceChange.Attach, and detaches it when the instance asks

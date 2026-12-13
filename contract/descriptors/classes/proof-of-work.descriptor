@@ -13,3 +13,4 @@ line.unit=must: the unit of the difficulty
 line.work=can: the work of one digest, as a number in the unit of the line unit
 name=proof-of-work
 place=PoWRequired.descriptor: the full Descriptor; another formal can also name it by its id, for the work of a message (for example ReputationProof.pow_nonce)
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e87dfc518596a949795946ee8af1733921131a55d8f9e18361639e92187e74dd

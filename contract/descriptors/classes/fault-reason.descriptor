@@ -12,3 +12,4 @@ line.name=must: a short name of the descriptor, that no other descriptor of the 
 line.place=must: how a reader finds in these messages the account (BalanceStatement.account_ref) and the movement (BalanceMovement.seq) where the fault shows
 name=fault-reason
 place=FaultEvidence.reason: the full Descriptor
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e87dfc518596a949795946ee8af1733921131a55d8f9e18361639e92187e74dd

@@ -12,11 +12,23 @@ NOT_IN_BIBLIOGRAPHY: set = set()
 KEY = re.compile(r"^[A-Za-z0-9_.+-]+$")
 
 
+def STONE_ID() -> str:
+    return df.formal_id(df.read(os.path.join(ROOT, df.DOCUMENTS, "stone" + df.SUFFIX)).formal)
+
+
 def _lines(formal: bytes):
     return formal.decode("utf-8").split("\n")
 
 
 class FileFormatTests(unittest.TestCase):
+
+    def test_each_document_but_the_stone_ends_with_the_reference_to_the_stone(self):
+        # Rule 3.13: each branch of the graph ends at the stone.
+        tail = f"\nrefs={STONE_ID()}".encode()
+        for rel in df.files():
+            if df.is_document(rel) and os.path.basename(rel) != "stone" + df.SUFFIX:
+                with self.subTest(rel):
+                    self.assertTrue(df.read(os.path.join(ROOT, rel)).formal.endswith(tail))
 
     def test_each_file_has_the_format_of_a_descriptor_file(self):
         self.assertTrue(df.files(), "no descriptor file found")
@@ -99,7 +111,8 @@ class FormalRulesTests(unittest.TestCase):
                 self.assertTrue(pairs.get("place"), "a class descriptor gives its places")
                 lines = {k: v for k, v in pairs.items() if k.startswith("line.")}
                 self.assertTrue(lines)
-                self.assertEqual(set(pairs) - set(lines), {"name", "place"})
+                self.assertEqual(set(pairs) - set(lines), {"name", "place", "refs"})
+                self.assertEqual(pairs["refs"], STONE_ID())
                 for key, value in lines.items():
                     self.assertRegex(key, r"^line\.[A-Za-z0-9_.+-]+$")
                     self.assertRegex(value, r"^(must|can): \S", key)

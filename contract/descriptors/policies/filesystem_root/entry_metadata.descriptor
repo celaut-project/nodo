@@ -9,7 +9,7 @@ none gets the default of the node. A node that finds one of the keys in a tree w
 this setting does not run the service.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:9784a17926035ab634f1800234615cc476d7610345629890bc5fa2f26a2d44e9
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:bf7116210c4764ff7794db780f7847e4a20a15283ba871db7102d03b8f99a6db
 encoding=base-10 integers as UTF-8 text
 entry=all keys or none
 keys=device.is_block,device.major,device.minor,gid,mode,mtime_ns,uid

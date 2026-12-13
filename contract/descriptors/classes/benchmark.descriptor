@@ -18,3 +18,4 @@ line.unit=must: the unit of Quantity.value
 line.working_set=can: the number of bytes of memory that one run reads and writes
 name=benchmark
 place=Quantity.descriptor of the entries of Service.Container.Resources.benchmarks and ArchitectureResources.benchmarks: the Quantity is a benchmark, as the comment of Quantity gives
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e87dfc518596a949795946ee8af1733921131a55d8f9e18361639e92187e74dd

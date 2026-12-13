@@ -12,11 +12,11 @@ and for a member of a share with role=network, it is the instance itself.
 With no condition, the node does not stop an instance for this reason. The caller is bound.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2b8affe4b39f373d907db64be3567cc9ac4aa22638ba4b5064376657463c7ada
-disk=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1a879cceb07bd46100aefee4dade270d689161beef945b1e42150b17fa821942
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f7e678b849e7464d38baf21d9fff121769a55e391ce3fa9161dfb113dd62230e
+disk=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:64f703f2ad151914fa131bbded56a79e05c2aed439cc65d4d408c1226ea61f49
 name=disk-over-at-most
 order=the node charges the instance before it stops anything
 rule=when the bytes of the disk of an instance, with the bytes that the promise share-cost gives to it, are more than the value of the resource disk in Resources.at_most of its service, the node charges the disk at that value and stops for ever the instances that write the disk, as the line stops says
-share-cost=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:207aed38e0a3d8855f951e1f7ffbb894dce442ea76c44a8fe010478868b64fe7
+share-cost=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:648d5a0f3d3383de4f7290cbe3a235862d552b7f53fc39014020a78aaa3d4a54
 stops=for an instance with role=shared that has guests, the node stops its guests; for any other instance, the node stops the instance itself
 value=empty

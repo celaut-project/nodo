@@ -9,7 +9,7 @@ A node gives the variable to the process of the service only if its name is a C
 identifier. A node refuses a value with a NUL byte.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ebdbdd35dfbb884b243daabf5b028267669968bea9cd71e8d6c972f704aac755
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:cc00fa5c3e4a292113bd0d99bce9c50a28d24e2597bdc7cf4b968f6686f38be7
 name=any
 refuse=a node refuses a value with a byte of the value 0
 value=any bytes with no byte of the value 0; no other check

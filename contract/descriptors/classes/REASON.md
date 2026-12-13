@@ -38,6 +38,10 @@ A formal can have a line that its class descriptor does not give: the value of t
 line says the fact (the comment of `Descriptor`). A formal of the class `schema` has no
 line `name` (rule 3.3 of `../REASON.md`), so its class descriptor has no `line.name`.
 
+- `refs`: `<id of the stone>`, with no name. Each branch of the graph ends at the stone
+  (rule 3.12 of `../REASON.md`), and a class descriptor names nothing else that does.
+  `contract/scripts/document_refs.py` writes the line.
+
 A class descriptor names only documents and other class descriptors. It never names a
 formal that has a line `class`. For example, `opinion-type` names the class descriptor
 `concept` in `line.id`. The ids make a graph with no loop: a formal cannot name a formal

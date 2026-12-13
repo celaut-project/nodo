@@ -9,10 +9,11 @@ node signs and in an opinion on any ledger.
 line.about=must: what an opinion of the type says about its object
 line.amount=can: what ReputationOpinion.amount means for the type; with no such line, it is the weight that the publisher puts on the object
 line.content=can: the full form of ReputationOpinion.content for the type, which does not depend on a ledger; lines whose keys start with content. can give the parts of that form; with no line content, the content is empty
-line.id=can: the id of a descriptor of the class 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:7744f2d465e2cd21cd9823a31e8808ffb9cfdd8f9d0c2a218a1c77b879289e23: it gives an id to each opinion of the type, and says how a reader calculates it
+line.id=can: the id of a descriptor of the class 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:c6973ec03bf64cc4b2c4d6d42aa84efc1075c7c64a68ffd140cc83bf37b8a1bd: it gives an id to each opinion of the type, and says how a reader calculates it
 line.name=must: a short name of the descriptor, that no other descriptor of the class has, so that two formals with the same other lines are not one formal; it has no other meaning
 line.object=must: the bytes that ReputationOpinion.object holds for the type, in one form, on a ledger and off it
 line.positive=can: the values that ReputationOpinion.positive can have for the type; with no such line, true is an opinion for the object and false is an opinion against it
 line.reader=can: what a reader does with an opinion of the type: the opinions that it refuses or does not use, and how it follows the object
 name=opinion-type
 place=ReputationOpinion.type: the full Descriptor
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e87dfc518596a949795946ee8af1733921131a55d8f9e18361639e92187e74dd
