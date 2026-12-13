@@ -191,10 +191,10 @@ class FormalRulesTests(unittest.TestCase):
                 with self.assertRaises(KeyError):
                     df.bibliography([df.read(os.path.join(ROOT, rel)).formal])
 
-    def test_the_bibliography_of_nodo_is_sorted_with_no_repeat_and_closed(self):
+    def test_the_bibliography_of_nodo_is_a_post_order_with_no_repeat_and_closed(self):
         # The contract does not fix the order or require the closure (REASON 2.9): this is
         # what nodo writes, so that its services are self-contained and its builds give
-        # the same id from the same source.
+        # the same bibliography from the same source.
         formals = [
             df.read(os.path.join(ROOT, rel)).formal
             for rel in df.files()
@@ -202,28 +202,31 @@ class FormalRulesTests(unittest.TestCase):
         ]
         entries = df.bibliography(formals)
         self.assertTrue(entries)
-        ids = [fid for fid, _ in entries]
-        held_formals = [df.read(os.path.join(ROOT, rel)).formal for _, rel in entries]
-        self.assertEqual(held_formals, sorted(held_formals))
-        self.assertEqual(len(held_formals), len(set(held_formals)))
-        self.assertEqual(len(entries), len({rel for _, rel in entries}))
+        rels = [rel for _, rel in entries]
+        self.assertEqual(len(rels), len(set(rels)))
         # Each entry is the descriptor of its id.
         for fid, rel in entries:
-            typ, digest = fid.split(":")
-            self.assertEqual(df.ALGORITHMS[typ](df.read(os.path.join(ROOT, rel)).formal), digest)
-        # Closed: each id of each formal, and of each entry that is not a document, is the
-        # digest of the formal of an entry. Exact: each entry is the descriptor of such an id.
-        held = {rel: df.read(os.path.join(ROOT, rel)).formal for _, rel in entries}
+            self.assertEqual(df.resolve(fid), rel)
+        # Closed, and a post-order: each id of each formal that is not a document names an
+        # entry, and that entry is before the formal.
+        position = {rel: i for i, rel in enumerate(rels)}
         named = set()
-        for formal in formals + [f for rel, f in held.items() if not df.is_document(rel)]:
-            for fid in df.references(formal):
-                typ, digest = fid.split(":")
-                match = {rel for rel, f in held.items() if df.ALGORITHMS[typ](f) == digest}
-                self.assertEqual(len(match), 1, fid)
-                named |= match
-        self.assertEqual(named, set(held))
+        for formal in formals:
+            named |= {df.resolve(fid) for fid in df.references(formal)}
+        for rel in rels:
+            if df.is_document(rel):
+                continue
+            for fid in df.references(df.read(os.path.join(ROOT, rel)).formal):
+                target = df.resolve(fid)
+                named.add(target)
+                self.assertLess(position[target], position[rel])
+        self.assertEqual(named, set(rels))
         # The order of the formals does not change the bibliography.
         self.assertEqual(df.bibliography(list(reversed(formals))), entries)
+
+    def test_a_bibliography_cannot_leave_out_the_documents(self):
+        with self.assertRaises(ValueError):
+            df.bibliography([], documents=False)
 
     def test_the_bibliography_holds_one_entry_for_two_occurrences(self):
         sub = next(

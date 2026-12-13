@@ -17,6 +17,17 @@ The folder ``classes/`` holds one class descriptor for each class: the line ``cl
 formal is the id of the class descriptor of its class (``class_id``). A class descriptor
 has no line ``class``, as a document.
 
+On the wire, the formal of a descriptor is a list of parts, not these bytes (see
+``src/utils/formal_parts.py``). The id of a file is only the handle of its author. This
+module converts a file to a ``celaut.Descriptor`` (``as_message``, ``load_message``) and
+builds the bibliography of an artifact (``bibliography_messages``, ``message_bibliography``).
+
+The catalog form: a descriptor that ``load_message`` returns has references that index the
+list ``files(root)``, because the bibliography of its artifact does not exist yet.
+``message_bibliography`` builds the bibliography, and it writes the right indexes into the
+descriptors of the messages that it gets. Do not write a descriptor in catalog form to the
+wire.
+
 Run this module to write the generated part of ``contract/descriptors/INDEX.md``:
 ``python -m src.utils.descriptor_file``. With ``--cascade``, it first replaces the old
 id of each formal that changed since ``HEAD`` with its new id, in all the files. With
@@ -26,7 +37,10 @@ bibliography, and writes nothing.
 import hashlib
 import os
 import re
-from typing import Dict, Iterable, List, NamedTuple, Optional, Tuple
+from typing import Callable, Dict, Iterable, List, NamedTuple, Optional, Tuple
+
+from src.utils import formal_parts
+from src.utils.formal_parts import FormalPartsError  # noqa: F401  (part of this API)
 
 SUFFIX = ".descriptor"
 TAGS_PREFIX = b"tags:"
@@ -161,82 +175,220 @@ def resolve(fid: str, root: str = ROOT) -> Optional[str]:
     return None
 
 
+class _Catalog:
+    """The files of ``root`` as a graph. Its descriptors are in catalog form.
+
+    A reference of a file names the index of another file in ``files(root)``. An id that no
+    file has stays text, and ``load`` lists it.
+    """
+
+    def __init__(self, root: str):
+        self.root = root
+        self.rels = files(root)
+        self._by_type: Dict[str, Dict[str, int]] = {}
+        self._cache: Dict[int, Tuple[DescriptorFile, list, List[str]]] = {}
+
+    def find(self, fid: str) -> Optional[int]:
+        typ, digest = fid.split(":")
+        if typ not in ALGORITHMS:
+            return None
+        if typ not in self._by_type:
+            table: Dict[str, int] = {}
+            for i, rel in enumerate(self.rels):
+                table.setdefault(_digests(self.root, rel)[typ], i)
+            self._by_type[typ] = table
+        return self._by_type[typ].get(digest)
+
+    def convert(self, formal: bytes, document: bool) -> Tuple[list, List[str]]:
+        """The parts of an authoring formal in catalog form, and the ids that no file has."""
+        parts, ids = formal_parts.to_parts(formal, document)
+        where = [self.find(fid) for fid in ids]
+        lost = [fid for fid, w in zip(ids, where) if w is None]
+        if document and lost:
+            # The stone is not a file: the document keeps its trailer as text.
+            return formal_parts.normalize([(formal_parts.TEXT, bytes(formal))]), lost
+        parts = formal_parts.normalize(
+            (formal_parts.TEXT, ids[v].encode()) if k == formal_parts.REF and where[v] is None
+            else (k, where[v] if k == formal_parts.REF else v)
+            for k, v in parts
+        )
+        return parts, lost
+
+    def children(self, i: int) -> Tuple[List[int], List[str]]:
+        """The indexes of the files that file ``i`` names, and the ids that no file has.
+
+        For a document it reads only the end of the file: the stone is in the trailer, and
+        a document can be many megabytes.
+        """
+        rel = self.rels[i]
+        if i in self._cache or not is_document(rel):
+            _, parts, lost = self.load(i)
+            return _refs(parts), lost
+        path = os.path.join(self.root, rel)
+        with open(path, "rb") as f:
+            f.seek(0, os.SEEK_END)
+            f.seek(max(0, f.tell() - 256))
+            tail = f.read()
+        m = formal_parts.TRAILER.search(tail[:-1] if tail.endswith(b"\n") else tail)
+        if m is None:
+            return [], []
+        stone = self.find(m.group(1).decode())
+        return ([stone], []) if stone is not None else ([], [m.group(1).decode()])
+
+    def load(self, i: int) -> Tuple[DescriptorFile, list, List[str]]:
+        """The file, its parts in catalog form, and the ids that no file has."""
+        if i not in self._cache:
+            rel = self.rels[i]
+            d = read(os.path.join(self.root, rel))
+            parts, lost = self.convert(d.formal, is_document(rel))
+            self._cache[i] = (d, parts, lost)
+        return self._cache[i]
+
+
+def _post_order(roots: Iterable, children: Callable[[object], List]) -> list:
+    """The nodes that ``roots`` reach, children first, each one time, with no recursion."""
+    order, visited = [], set()
+    for root in roots:
+        if root in visited:
+            continue
+        visited.add(root)
+        path = [(root, iter(children(root)))]
+        while path:
+            node, it = path[-1]
+            for child in it:
+                if child not in visited:
+                    visited.add(child)
+                    path.append((child, iter(children(child))))
+                    break
+            else:
+                order.append(node)
+                path.pop()
+    return order
+
+
+def _refs(parts: Iterable) -> List[int]:
+    """The distinct indexes of the references of ``parts``, in the order of first use."""
+    out: List[int] = []
+    for kind, value in (formal_parts.unpack(p) for p in parts):
+        if kind == formal_parts.REF and value not in out:
+            out.append(value)
+    return out
+
+
+def _message(d: DescriptorFile, parts: Iterable, index: Optional[Dict[int, int]] = None):
+    """A ``celaut.Descriptor`` with the tags and the prose of ``d`` and the ``parts``.
+
+    ``index`` maps each reference to a new one.
+    """
+    from protos import celaut_pb2
+    message = celaut_pb2.Descriptor(tags=list(d.tags), prose=d.prose)
+    _write_parts(message, parts, index)
+    return message
+
+
+def _write_parts(message, parts: Iterable, index: Optional[Dict[int, int]] = None) -> None:
+    for kind, value in (formal_parts.unpack(p) for p in parts):
+        part = message.formal.add()
+        if kind == formal_parts.TEXT:
+            part.text = bytes(value)
+        else:
+            part.ref = value if index is None else index[value]
+
+
 def bibliography(
     formals: Iterable[bytes], root: str = ROOT, *, documents: bool = True, strict: bool = True,
 ) -> List[Tuple[str, str]]:
     """The full bibliography that nodo writes for a message whose descriptors have
-    ``formals``, so that the message is self-contained (REASON 2.9).
+    ``formals`` (authoring form), so that the message is self-contained (REASON 2.9).
 
     It is the closure: each file whose id is in one of ``formals``, or in the formal of a
-    file of the closure. The formal of a document names no file. The result has one
-    ``(id, file)`` pair for each file, with the first id that names it, sorted by the bytes
-    of the formals. The contract does not fix the order: this one is the choice of nodo,
-    so that the same formals give the same bibliography (a reproducible build).
+    file of the closure. The formal of a document names the stone only. The result has one
+    ``(id, file)`` pair for each file, with the first id that names it. The order is a
+    post-order of the graph: a file comes after each file that it names. The contract does
+    not fix the order. This one is the choice of nodo: the same formals give the same
+    bibliography (a reproducible build). It visits the formals in the order of their
+    bytes, and the ids of a formal in the order of their first use.
 
     It raises ``KeyError`` with the id, for an id that no file of ``root`` has, or whose
     type is not an algorithm of ``ALGORITHMS``. With ``strict`` false it leaves that id
     out: a formal can name a file that is not a descriptor of ``root`` (for example a
     schema names the ``.proto`` files).
 
-    With ``documents`` false the result has no document (``documents/``): the formal
-    of a document is the bytes of a file, and some are many megabytes. The message then
-    names them only by their ids. The writer selects the entries (REASON 2.9).
+    A reference must name an entry, so the result always holds the documents. A value of
+    ``documents`` that is false raises ``ValueError``.
     """
-    contents = {rel: read(os.path.join(root, rel)).formal for rel in files(root)}
-    digests: Dict[str, Dict[str, str]] = {}
+    if not documents:
+        raise ValueError("a bibliography cannot leave out a document: a reference must name an entry")
+    catalog = _Catalog(root)
+    named: Dict[int, str] = {}
 
-    def find(fid: str) -> str:
-        typ, digest = fid.split(":")
-        algorithm = ALGORITHMS.get(typ)
-        if algorithm is None:
+    def find(fid: str) -> Optional[int]:
+        i = catalog.find(fid)
+        if i is None and strict:
             raise KeyError(fid)
-        if typ not in digests:
-            digests[typ] = {}
-            for rel, f in contents.items():
-                digests[typ].setdefault(algorithm(f), rel)
-        if digest not in digests[typ]:
-            raise KeyError(fid)
-        return digests[typ][digest]
+        if i is not None:
+            named.setdefault(i, fid)
+        return i
 
-    found: Dict[str, str] = {}
-    todo = list(formals)
-    while todo:
-        for fid in references(todo.pop()):
-            try:
-                rel = find(fid)
-            except KeyError:
-                if strict:
-                    raise
-                continue
-            if not documents and is_document(rel):
-                continue
-            if rel not in found:
-                found[rel] = fid
-                if not is_document(rel):
-                    todo.append(contents[rel])
-    return sorted(((fid, rel) for rel, fid in found.items()), key=lambda e: contents[e[1]])
+    def children(i: int) -> List[int]:
+        kids, lost = catalog.children(i)
+        if lost and strict:
+            raise KeyError(lost[0])
+        return kids
+
+    roots: List[int] = []
+    for formal in sorted(set(bytes(f) for f in formals)):
+        for fid in references(formal):
+            i = find(fid)
+            if i is not None:
+                roots.append(i)
+    # ``named`` needs the first id for each file: walk the formals of the closure too.
+    order = _post_order(roots, children)
+    for i in order:
+        if not is_document(catalog.rels[i]):
+            for fid in references(catalog.load(i)[0].formal):
+                find(fid)
+    return [(named[i], catalog.rels[i]) for i in order]
 
 
-def as_message(d: DescriptorFile):
-    """The file as a ``celaut.Descriptor``."""
-    from protos import celaut_pb2
-    return celaut_pb2.Descriptor(tags=list(d.tags), prose=d.prose, formal=d.formal)
+def as_message(d: DescriptorFile, root: str = ROOT, *, document: bool = False):
+    """The file as a ``celaut.Descriptor``, in catalog form (see the top of this module).
+
+    An id that names no file of ``root`` stays text. ``document`` says that the file is a
+    document: its formal is the exact bytes and the trailer ``refs=``.
+    """
+    parts, _ = _Catalog(root).convert(d.formal, document)
+    return _message(d, parts)
 
 
 def load_message(rel: str, root: str = ROOT):
-    """The descriptor file ``rel`` (relative to ``root``) as a ``celaut.Descriptor``."""
-    return as_message(read(os.path.join(root, rel)))
+    """The descriptor file ``rel`` (relative to ``root``) as a ``celaut.Descriptor``, in
+    catalog form."""
+    catalog = _Catalog(root)
+    d, parts, _ = catalog.load(catalog.rels.index(os.path.normpath(rel)))
+    return _message(d, parts)
 
 
 def bibliography_messages(
     formals: Iterable[bytes], root: str = ROOT, *, documents: bool = True, strict: bool = True,
 ):
-    """``bibliography`` as ``celaut.Descriptor`` messages, in the same order."""
-    return [
-        load_message(rel, root)
-        for _fid, rel in bibliography(formals, root, documents=documents, strict=strict)
-    ]
+    """``bibliography`` as ``celaut.Descriptor`` messages, in the same order. Each
+    reference is an index into this list."""
+    if not documents:
+        raise ValueError("a bibliography cannot leave out a document: a reference must name an entry")
+    entries = bibliography(formals, root, strict=strict)
+    catalog = _Catalog(root)
+    order = [catalog.rels.index(rel) for _fid, rel in entries]
+    return _entries(catalog, order)
 
+
+def _entries(catalog: _Catalog, order: List[int]) -> list:
+    index = {node: position for position, node in enumerate(order)}
+    out = []
+    for i in order:
+        d, parts, _ = catalog.load(i)
+        out.append(_message(d, parts, index))
+    return out
 
 
 def descriptor_places(message):
@@ -262,24 +414,32 @@ def descriptor_places(message):
                 yield from descriptor_places(item)
 
 
+def formal_key(d) -> bytes:
+    """A key of the parts of a descriptor: equal parts give equal keys. The tags and the
+    prose are not in it. Two descriptors in the same bibliography (or in catalog form) are
+    equal if their keys are equal."""
+    from protos import celaut_pb2
+    return celaut_pb2.Descriptor(formal=d.formal).SerializeToString(deterministic=True)
+
+
 def keep_formal_of_repeated(message, full: Dict[bytes, object]) -> None:
     """At each place of a descriptor that repeats in ``message``, keep only its formal
-    (REASON 2.9, #697). The full descriptor goes one time into ``full`` (key: the bytes
-    of its formal), and the writer puts it in the bibliography. A reader finds it there
-    by the id of the formal. A descriptor that is at one place only does not change.
+    (REASON 2.9, #697). The full descriptor goes one time into ``full`` (key:
+    ``formal_key``), and the writer puts it in the bibliography. A reader finds it there
+    by structural equality. A descriptor that is at one place only does not change.
     """
     places = list(descriptor_places(message))
     count: Dict[bytes, int] = {}
     for d in places:
-        count[bytes(d.formal)] = count.get(bytes(d.formal), 0) + 1
+        count[formal_key(d)] = count.get(formal_key(d), 0) + 1
     for d in places:
-        formal = bytes(d.formal)
-        if count[formal] < 2:
+        key = formal_key(d)
+        if count[key] < 2:
             continue
-        if (d.tags or d.prose) and formal not in full:
+        if (d.tags or d.prose) and key not in full:
             copy = type(d)()
             copy.CopyFrom(d)
-            full[formal] = copy
+            full[key] = copy
         d.ClearField("tags")
         d.ClearField("prose")
 
@@ -287,20 +447,70 @@ def keep_formal_of_repeated(message, full: Dict[bytes, object]) -> None:
 def message_bibliography(messages, full: Optional[Dict[bytes, object]] = None,
                          root: str = ROOT, *, documents: bool = True):
     """The bibliography that nodo writes for ``messages`` (for example a Service and its
-    filesystem): each descriptor of the contract that their formals name, at any depth,
-    and each descriptor of ``full`` (see ``keep_formal_of_repeated``) with what its
-    formal names. One entry for each formal, in the order of the bytes of the formals.
-    The bibliography of a service holds the documents too (REASON 2.10 and 7.5): it is
-    the full closure. With ``documents`` false it has no document. An id that is not a
-    file of the contract is left out.
+    filesystem): each descriptor of the contract that their descriptors name, at any
+    depth, and each descriptor of ``full`` (see ``keep_formal_of_repeated``) with what it
+    names. The descriptors of ``messages`` and of ``full`` are in catalog form. An entry of
+    ``full`` that is equal to a file of the closure gives its place to the file.
+
+    This function changes the messages: it writes into each reference of their descriptors
+    the index of the entry in the result. It does not change ``full``. The result is a
+    post-order of the graph, so the same input gives the same bibliography. The
+    bibliography of a service holds the documents too (REASON 2.10 and 7.5): it is the full
+    closure, and ``documents`` false raises ``ValueError``. An id that is not a file of the
+    contract stays text.
     """
-    formals = [bytes(d.formal) for m in messages for d in descriptor_places(m)]
-    formals += list((full or {}).keys())
-    entries = {bytes(d.formal): d for d in bibliography_messages(
-        formals, root, documents=documents, strict=False)}
-    for formal, d in (full or {}).items():
-        entries.setdefault(formal, d)
-    return [entries[f] for f in sorted(entries)]
+    if not documents:
+        raise ValueError("a bibliography cannot leave out a document: a reference must name an entry")
+    catalog = _Catalog(root)
+    full = full or {}
+    places = [d for m in messages for d in descriptor_places(m)]
+
+    def own(node):
+        """The parts of a node, in catalog form."""
+        if isinstance(node, int):
+            return catalog.load(node)[1]
+        return [formal_parts.unpack(p) for p in full[node[1]].formal]
+
+    def check(parts):
+        for index in _refs(parts):
+            if index >= len(catalog.rels):
+                raise DescriptorFileError(f"the ref {index} is not an index of files(root)")
+        return parts
+
+    def children(node) -> list:
+        return _refs(check(own(node)))
+
+    full_nodes = [("full", key) for key in sorted(full)]
+    place_refs: List[int] = []
+    for key in sorted({formal_key(d) for d in places}):
+        d = next(p for p in places if formal_key(p) == key)
+        place_refs += _refs(check([formal_parts.unpack(p) for p in d.formal]))
+    order = _post_order(full_nodes + place_refs, children)
+    # An entry of ``full`` that equals a file of the closure is not a second entry.
+    keys = {}
+    for node in order:
+        if isinstance(node, int):
+            keys.setdefault(_parts_key(own(node)), node)
+    order = [n for n in order if isinstance(n, int) or _parts_key(own(n)) not in keys]
+    index = {node: position for position, node in enumerate(order)}
+    entries = []
+    for node in order:
+        if isinstance(node, int):
+            d, parts, _ = catalog.load(node)
+            entries.append(_message(d, parts, index))
+        else:
+            source = full[node[1]]
+            entries.append(_message(DescriptorFile(list(source.tags), source.prose, b""), own(node), index))
+    for d in places:
+        for part in d.formal:
+            if part.WhichOneof("part") == "ref":
+                part.ref = index[part.ref]
+    return entries
+
+
+def _parts_key(parts) -> tuple:
+    return tuple((k, bytes(v) if k == formal_parts.TEXT else v) for k, v in parts)
+
 
 def formal_value(formal: bytes, key: str) -> str:
     """The value of the line ``key=value`` of a formal of ``key=value`` lines.
