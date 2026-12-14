@@ -35,6 +35,31 @@ def contract_protocol_id(contract) -> bytes:
     return protocol_id(contract.protocol)
 
 
+# The line of a formal that lists the keys of the ``Payment.xattrs`` that a payer sends
+# (``payment.payer_xattr.keys=key, key``). A formal without the line lists none.
+PAYER_XATTR_KEYS_LINE = "payment.payer_xattr.keys"
+
+
+def payer_xattr_keys(protocol) -> frozenset:
+    """The keys of ``Payment.xattrs`` that the formal of ``protocol`` defines.
+
+    Empty when the formal has no ``payment.payer_xattr.keys`` line: the protocols that
+    exist before this line list none, so a payment of them with a key is refused.
+    """
+    prefix = (PAYER_XATTR_KEYS_LINE + "=").encode("utf-8")
+    for line in formal_lines(protocol_id(protocol)):
+        if line.startswith(prefix):
+            text = line[len(prefix):].decode("utf-8")
+            return frozenset(key.strip() for key in text.split(",") if key.strip())
+    return frozenset()
+
+
+def unknown_payer_xattrs(protocol, xattrs) -> list:
+    """The keys of ``xattrs`` that the formal of ``protocol`` does not define."""
+    known = payer_xattr_keys(protocol)
+    return sorted({entry.key for entry in xattrs} - known)
+
+
 def protocol_hash(protocol) -> Optional[str]:
     """The ``contract_hash`` of ``protocol``, or None when it has no formal."""
     identity = protocol_id(protocol)

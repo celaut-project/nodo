@@ -1266,6 +1266,11 @@ message Payment {
     Contract contract = 2;
     // The amount, in MU of the node that receives the payment.
     Amount amount = 3;
+    // The values of this payment that the payer sends. The formal of the protocol of
+    // `contract` defines the keys: what they mean, how they are encoded and which of
+    // them are required. A node that finds a key that the formal does not define
+    // refuses the payment.
+    repeated BytesKeyValue xattrs = 4;
 }
 
 // The request of GetBalanceStatement. The caller asks for a range of movements by their

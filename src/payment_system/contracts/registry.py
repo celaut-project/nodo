@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from importlib import import_module
-from typing import Any, Dict, List, Optional, Protocol, Tuple, runtime_checkable
+from typing import Any, Dict, List, Mapping, Optional, Protocol, Tuple, runtime_checkable
 
 from protos import celaut_pb2
 from src.utils.config import ConfigManager
@@ -164,7 +164,10 @@ class PaymentContract(Protocol):
     #: ``ledger`` is the TAG, not the message: it is what a stored contract instance
     #: carries and all either call ever checks.
     def process_payment(self, amount: int, deposit_token: str, ledger: str, script: bytes): ...
-    def payment_process_validator(self, amount: int, token: str, ledger: str, script: bytes) -> bool: ...
+    #: ``xattrs`` are the values that the payer sent (``Payment.xattrs``), as a
+    #: ``{key: bytes}`` dict. A validator that needs none ignores it.
+    def payment_process_validator(self, amount: int, token: str, ledger: str, script: bytes,
+                                  xattrs: Optional[Mapping[str, bytes]] = None) -> bool: ...
     def check_sender_balance(self, amount: int) -> bool: ...
     def settlement_floors_mu(self) -> Tuple[int, int]: ...
 
