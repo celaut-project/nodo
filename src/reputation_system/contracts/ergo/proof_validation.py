@@ -4,7 +4,7 @@ from protos import celaut_pb2 as celaut
 
 from src.identity.node_identity import get_node_public_key_hex, same_declaration
 from src.reputation_system.contracts.ergo import opinion_types
-from src.reputation_system.contracts.ergo.proof_box import parse_proof_box
+from src.reputation_system.contracts.ergo.proof_box import object_key, parse_proof_box
 from src.reputation_system.contracts.ergo.utils import (
     box_register,
     decode_coll_byte_hex,
@@ -79,7 +79,7 @@ def _node_own_proof_token_id(
     # tokens that no peer gets) or name us (a box of an older write). It is not an
     # opinion we hold about another peer.
     try:
-        if not parsed.is_reserve and parsed.object != bytes.fromhex(identity_key):
+        if not parsed.is_reserve and parsed.object_key != object_key(bytes.fromhex(identity_key)):
             return None
     except ValueError:
         return None

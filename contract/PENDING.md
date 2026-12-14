@@ -141,7 +141,7 @@ full; then it becomes one line with its number:
   A receiver reads it and checks the messages with the public key of the accused only
   (`offchain_proof.apply_fault_report`). Still to do: nodo writes no fault box on Ergo
   (the faults stay in the off-chain proof), and it logs that one time. The signed messages
-  make the content large, so the box must be in mode `id` (R6 is (true, true), R9 is the
+  make the content large, so the box must be in mode `id` (R6 is (true, (false, true)), R9 is the
   digest of the content), and nodo cannot publish a file by its digest yet (see the item
   about mode `id`). Before the code writes a fault box, it must add again the selection of
   the faults for the ledger (`ledger_fault_reports` and `add_fault_boxes` are removed; they

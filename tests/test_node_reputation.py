@@ -331,7 +331,7 @@ class ExplorerFilterTests(unittest.TestCase):
     # `{"R4": <type>, "R5": <identity key>}` narrowed the search to the box of that node.
     # The same filter, with R4 as the digest of the formal of the type, must be checked
     # against the explorer when the first box of the contract exists.
-    TEMPLATE_HASH = "8fdacbc178edada3f97e8c5f404a50975216828182e57b7e0e4ea55b8aaac44d"
+    TEMPLATE_HASH = "e94a322a97a2fccbe0a159d42614f57419e0e1a281c780b2c6abd242e6f9e512"
 
     def test_the_template_hash_the_search_needs_is_derived_from_the_pinned_tree(self):
         self.assertEqual(

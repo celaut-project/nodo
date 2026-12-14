@@ -340,14 +340,23 @@ no type box, no type NFT and no data input.
   `src/reputation_system/contracts/ergo/opinion_types.py`: `celaut-node`,
   `celaut-node-fault`, `celaut-node-locator` and `plain-text`. A box with another R4 is of an
   unknown type, and nodo skips it.
-- **R5** — `Coll[Byte]`: the bytes of the object, as the type gives them. For the types of a
-  node, they are the bytes of its **identity public key** (the peer id is their lowercase
-  base 16 text). For `plain-text`, they are the UTF-8 bytes of the text. If R5 is the
-  proof token id, the box is a reserve box.
-- **R6** — `(Boolean, Boolean)` = `(locked, id)`. `locked` is true for a locked box. `id` is
-  false if R9 is the content (mode inline), and true if R9 is the digest of the content
-  (mode id). The serialized values are `550000`, `550001`, `550100` and `550101`. A box
-  whose R6 is one Boolean is an old box, and nodo skips it.
+- **R5** — `Coll[Byte]`: the object, or its digest. In mode raw, R5 holds the bytes of the
+  object, as the type gives them. For the types of a node, they are the bytes of its
+  **identity public key** (the peer id is their lowercase base 16 text). For `plain-text`,
+  they are the UTF-8 bytes of the text. In mode digest, R5 holds the 32 bytes of the
+  BLAKE2b-256 digest of the object. The **object key** is the BLAKE2b-256 digest of the
+  object. It is the same in the two modes. Nodo writes mode raw when the object has at most
+  `MAX_OBJECT_BYTES` (1024) bytes, and mode digest if it has more. If R5 is the proof token
+  id in mode raw, the box is a reserve box.
+- **R6** — `(Boolean, (Boolean, Boolean))` = `(locked, (object_digest, content_digest))`.
+  `locked` is true for a locked box. `object_digest` is false if R5 is the object (mode
+  raw), and true if R5 is its digest (mode digest). `content_digest` is false if R9 is the
+  content (mode inline), and true if R9 is the digest of the content (mode id). The
+  serialized value is `3d55` and three Boolean bytes: for example `3d55000000` and
+  `3d55010001`. The compiler of Sigma does not accept a tuple of three, so the value is a
+  pair that holds a pair. A box whose R6 is one Boolean or a pair of Booleans is an old box,
+  and nodo skips it. A locked box keeps its two modes: the script does not let the owner
+  change R5, R6 or R9.
 - **R7** — the owner's `propositionBytes` (`0008cd` + the *author's* public key)
 - **R8** — `Boolean`: true for a positive opinion
 - **R9** — `Coll[Byte]`: in mode inline, the content with no change; in mode id, the digest
@@ -357,8 +366,8 @@ no type box, no type NFT and no data input.
   such box (`ContentNeedsModeId`). Nodo reads a box in mode id as an opinion with no
   content: the amount, the object and the polarity still count.
 
-The opinion about a node (`celaut-node`) has an **empty content**: R9 is empty and `id` is
-false. Nodo writes no `Peer` in a box. Nodo writes no fault box on Ergo now: the content of
+The opinion about a node (`celaut-node`) has an **empty content**: R9 is empty and `content_digest`
+is false. Nodo writes no `Peer` in a box. Nodo writes no fault box on Ergo now: the content of
 `celaut-node-fault` is a serialized `FaultEvidence`. A content with signed messages needs
 mode id and a file that is available by its digest (`contract/PENDING.md`). The faults stay in the off-chain proof. The setting
 `reputation.MAX_FAULT_REPORTS_ON_LEDGER` has no effect until then.
@@ -398,6 +407,9 @@ this node":
   old contract). R6 is not in the filter: a search matches a register by its whole value,
   so a client cannot ask for `locked` alone. Nodo reads R6 from `serializedValue`, and
   never from `renderedValue`.
+- an object has two forms in R5: the object (mode raw) and its digest (mode digest). A search
+  by object asks for the two forms, and nodo keeps a box only if the object key of the
+  box is the key of the wanted object.
 
 A template hash names a contract's *code*, not its exact tree: constant segregation
 makes it shared by every tree with the same code and different constants. So what comes

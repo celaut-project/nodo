@@ -28,7 +28,7 @@ import requests
 from src.routing import ledger_http
 
 from src.reputation_system.contracts.ergo import opinion_types
-from src.reputation_system.contracts.ergo.proof_box import ProofBox, parse_proof_box
+from src.reputation_system.contracts.ergo.proof_box import ProofBox, object_key, parse_proof_box
 from src.reputation_system.contracts.ergo.utils import (
     ProofStanding,
     ergo_tree_template_hash,
@@ -147,7 +147,8 @@ def _opinion_box_about(box: dict, node_id: str) -> Optional[ProofBox]:
     parsed = parse_proof_box(box)
     if parsed is None or parsed.type_name != opinion_types.CELAUT_NODE:
         return None
-    if parsed.object != wanted:
+    # One object has one key in the two modes of R5: the object, or its digest.
+    if parsed.object_key != object_key(wanted):
         return None
     # A box that points at its own token id is the proof's reserve -- how it declares
     # itself and parks the supply it has not assigned to anything (see `proof_standing`).
@@ -256,26 +257,30 @@ def opinions_about(node_id: str) -> List[Opinion]:
     # Rendered values -- the raw payload hex, no type tag. The endpoint matches those
     # and returns nothing at all for a serialized `0e…` value, so writing the filter
     # the other way would read as "nobody has an opinion about this node".
-    registers = {
-        "R4": opinion_types.CELAUT_NODE_R4.hex(),
-        "R5": object_bytes.hex(),
-    }
+    # An object has two forms in R5: the object (mode raw) and its digest (mode digest).
+    # One search asks for each form. `_is_opinion_about` checks the mode of each box.
+    forms = [object_bytes, object_key(object_bytes)]
 
     chain = _Chain(explorer_api_url())
     # The explorer can return one box twice, for example when a page shifts while boxes
     # are spent. One box is one opinion, so a repeated box id is skipped.
     seen_boxes = set()
     opinions = []
-    for box in _opinion_boxes(chain.api_url, registers):
-        box_id = box.get("boxId") if isinstance(box, dict) else None
-        if box_id:
-            if box_id in seen_boxes:
+    for form in forms:
+        registers = {
+            "R4": opinion_types.CELAUT_NODE_R4.hex(),
+            "R5": form.hex(),
+        }
+        for box in _opinion_boxes(chain.api_url, registers):
+            box_id = box.get("boxId") if isinstance(box, dict) else None
+            if box_id:
+                if box_id in seen_boxes:
+                    continue
+                seen_boxes.add(box_id)
+            if not _is_opinion_about(box, node_id):
                 continue
-            seen_boxes.add(box_id)
-        if not _is_opinion_about(box, node_id):
-            continue
-        opinion = _opinion(box, chain)
-        if opinion:
-            opinions.append(opinion)
+            opinion = _opinion(box, chain)
+            if opinion:
+                opinions.append(opinion)
     logger(f"Found {len(opinions)} on-chain opinions about {node_id}.")
     return opinions
