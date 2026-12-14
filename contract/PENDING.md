@@ -141,7 +141,7 @@ full; then it becomes one line with its number:
   A receiver reads it and checks the messages with the public key of the accused only
   (`offchain_proof.apply_fault_report`). Still to do: nodo writes no fault box on Ergo
   (the faults stay in the off-chain proof), and it logs that one time. The signed messages
-  make the content large, so the box must be in mode `id` (R6 is (true, true), R9 is the
+  make the content large, so the box must be in mode `id` (R6 is (true, (false, true)), R9 is the
   digest of the content), and nodo cannot publish a file by its digest yet (see the item
   about mode `id`). Before the code writes a fault box, it must add again the selection of
   the faults for the ledger (`ledger_fault_reports` and `add_fault_boxes` are removed; they
@@ -197,7 +197,7 @@ full; then it becomes one line with its number:
   `protos/celaut_pb2.py` does not have it. The filter of ERG
   (`ledgers.ergo.reputation.DISCOVERY_MIN_LOCKED_ERG`) stays for that reader.
 - **The explorer search of boxes of the contract.** The template hash of the ErgoTree
-  (`8fdacbc1...`, in `tests/test_node_reputation.py`) comes from the bytes of the tree. The
+  (`e94a322a...`, in `tests/test_node_reputation.py`) comes from the bytes of the tree. The
   contract is not on the chain, so nobody has checked it, or the filter of R4 and R5 by
   rendered value, against the explorer. Check both when the first box exists.
 - **A network share** (the network by its position, the id a SHA-256 of the domain): #713.

@@ -4,22 +4,24 @@
 Token 0 is the proof token, and its amount is the weight. The registers:
 
 * R4 ``Coll[Byte]``: the 32 bytes of the digest of the formal of the opinion type.
-* R5 ``Coll[Byte]``: the bytes of the object, as the type gives them.
-* R6 ``(Boolean, Boolean)``: ``(locked, id)``.
+* R5 ``Coll[Byte]``: the bytes of the object, as the type gives them (``object_digest`` false,
+  mode raw), or the 32-byte digest of the object (``object_digest`` true, mode digest).
+* R6 ``(Boolean, (Boolean, Boolean))``: ``(locked, (object_digest, content_digest))``.
 * R7 ``Coll[Byte]``: the propositionBytes of the owner.
 * R8 ``Boolean``: true for a positive opinion.
-* R9 ``Coll[Byte]``: the content (``id`` false, mode inline), or the 32-byte digest of
-  the content (``id`` true, mode id).
+* R9 ``Coll[Byte]``: the content (``content_digest`` false, mode inline), or the 32-byte
+  digest of the content (``content_digest`` true, mode id).
 
 Anybody can write a box at the contract, so a reader skips a box that does not have this
 layout. It does not raise.
 """
+import hashlib
 import re
 from typing import NamedTuple, Optional
 
 from src.reputation_system.contracts.ergo import opinion_types
 from src.reputation_system.contracts.ergo.utils import (
-    decode_bool_pair,
+    decode_r6,
     decode_bool_serialized,
     decode_coll_byte,
     serialized_register,
@@ -29,6 +31,11 @@ from src.reputation_system.contracts.ergo.utils import (
 # most 4096 bytes in all, so a longer R9 is not from a real box.
 MAX_CONTENT_BYTES = 4096
 _HEX = re.compile(r"^[0-9a-f]*$")
+
+
+def object_key(obj: bytes) -> bytes:
+    """The key of an object: its blake2b-256 digest. R5 holds the object or this digest."""
+    return hashlib.blake2b(obj, digest_size=32).digest()
 
 
 class ProofBox(NamedTuple):
@@ -41,11 +48,13 @@ class ProofBox(NamedTuple):
     type_digest: bytes
     #: The name of the type (``opinion_types``), or None if nodo does not know R4.
     type_name: Optional[str]
-    #: R5.
+    #: R5: the object (mode raw), or the digest of the object (mode digest).
     object: bytes
     #: The first Boolean of R6.
     locked: bool
-    #: The second Boolean of R6: true if R9 is the digest of the content (mode id).
+    #: The second Boolean of R6: true if R5 is the digest of the object (mode digest).
+    object_by_digest: bool
+    #: The third Boolean of R6: true if R9 is the digest of the content (mode id).
     by_id: bool
     #: R7.
     owner: bytes
@@ -69,8 +78,15 @@ class ProofBox(NamedTuple):
         return self.r9 if self.by_id else None
 
     @property
+    def object_key(self) -> bytes:
+        """The key of the object of the opinion: the same in the two modes of R5."""
+        return self.object if self.object_by_digest else object_key(self.object)
+
+    @property
     def is_reserve(self) -> bool:
         """True if R5 is the proof token id: the box holds tokens that are not an opinion."""
+        if self.object_by_digest:
+            return False
         try:
             return self.object == bytes.fromhex(self.proof_id)
         except ValueError:
@@ -81,7 +97,7 @@ def parse_proof_box(box: dict) -> Optional[ProofBox]:
     """``box`` as a :class:`ProofBox`, or None if it does not follow the layout of the contract.
 
     Not of the layout: no proof token, or a register that is missing or has another type
-    (for example R6 as one Boolean, as in the old contract), an amount
+    (for example R6 as one Boolean or as a pair of Booleans, as in the old contracts), an amount
     that is not more than zero, or an R9 of more than ``MAX_CONTENT_BYTES``. An R4 that
     nodo does not know, of any length, is not a reason to refuse: ``type_name`` is None
     and the caller skips the opinion.
@@ -103,11 +119,13 @@ def parse_proof_box(box: dict) -> Optional[ProofBox]:
 
     r4 = decode_coll_byte(serialized_register(box, "R4"))
     r5 = decode_coll_byte(serialized_register(box, "R5"))
-    pair = decode_bool_pair(serialized_register(box, "R6"))
+    r6 = decode_r6(serialized_register(box, "R6"))
     r7 = decode_coll_byte(serialized_register(box, "R7"))
     positive = decode_bool_serialized(serialized_register(box, "R8"))
     r9 = decode_coll_byte(serialized_register(box, "R9"))
-    if (r4 is None or r5 is None or pair is None or not r7 or positive is None
+    if r6 is not None and r5 is not None and r6[1] and len(r5) != 32:
+        return None  # R5 in mode digest is a digest of 32 bytes
+    if (r4 is None or r5 is None or r6 is None or not r7 or positive is None
             or r9 is None or len(r9) > MAX_CONTENT_BYTES):
         return None
 
@@ -118,8 +136,9 @@ def parse_proof_box(box: dict) -> Optional[ProofBox]:
         type_digest=r4,
         type_name=opinion_types.type_of(r4),
         object=r5,
-        locked=pair[0],
-        by_id=pair[1],
+        locked=r6[0],
+        object_by_digest=r6[1],
+        by_id=r6[2],
         owner=r7,
         positive=positive,
         r9=r9,

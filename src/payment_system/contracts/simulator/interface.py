@@ -90,7 +90,8 @@ def process_payment(amount: int, deposit_token: str, ledger: str, script: bytes)
     return contract
 
 
-def payment_process_validator(amount: int, token: str, ledger: str, script: bytes) -> bool:
+def payment_process_validator(amount: int, token: str, ledger: str, script: bytes,
+                              xattrs=None) -> bool:
     return True
 
 def check_sender_balance(amount: int) -> bool:

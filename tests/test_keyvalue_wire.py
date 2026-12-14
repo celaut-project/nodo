@@ -171,6 +171,9 @@ class SchemaTests(unittest.TestCase):
             sorted(_legacy()[1]),
             sorted([
                 ("legacy_celaut", "Contract", "xattrs", 3),
+                # Never a map: a later field (#726). It is rebuilt as one only because
+                # the reconstruction restores every *KeyValue field (same wire bytes).
+                ("legacy_celaut", "Payment", "xattrs", 4),
                 ("legacy_celaut", "Service.Container.Filesystem.ItemBranch", "xattrs", 5),
                 ("legacy_celaut", "Configuration", "environment_variables", 1),
             ]),

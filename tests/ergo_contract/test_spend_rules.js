@@ -9,7 +9,9 @@ const unhex = (h) => Uint8Array.from(Buffer.from(h, 'hex'));
 const tree = { toHex: () => Buffer.from(compiled.bytes).toString('hex') };
 const TOKEN = hex(blake2b256(Buffer.from('proof-token')));
 const R4 = SColl(SByte, blake2b256(Buffer.from('formal'))).toHex();
-const pair = (locked, id) => SPair(SBool(locked), SBool(id)).toHex();
+// R6 = (locked, (object_digest, content_digest)): the second argument is the mode of R9.
+const pair = (locked, id, objectDigest = false) =>
+  SPair(SBool(locked), SPair(SBool(objectDigest), SBool(id))).toHex();
 const bool = (b) => SBool(b).toHex();
 const bytes = (s) => SColl(SByte, Buffer.from(s)).toHex();
 
@@ -66,6 +68,7 @@ for (const id of [false, true]) {
   c = setup(L);
   check(`locked(id=${id}): cannot unlock`, run(c, c.owner, [{ amount: 1000, regs: { R6: pair(false, id) } }]), false);
   c = setup(L);
+  check(`locked(id=${id}): cannot change the mode of R5`, run(c, c.owner, [{ amount: 1000, regs: { R6: pair(true, id, true) } }]), false);
   check(`locked(id=${id}): cannot change mode`, run(c, c.owner, [{ amount: 1000, regs: { R6: pair(true, !id) } }]), false);
   c = setup(L);
   check(`locked(id=${id}): cannot change R9`, run(c, c.owner, [{ amount: 1000, regs: { R9: bytes('changed') } }]), false);

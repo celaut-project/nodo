@@ -800,7 +800,7 @@ def _paid_to_script(transaction: dict, script_hex: str) -> int:
 
 
 def payment_process_validator(amount: int, token: str, ledger: str,
-                              script: bytes) -> bool:
+                              script: bytes, xattrs=None) -> bool:
     """Whether a confirmed transaction paid us ``amount`` MU carrying ``token``.
 
     Raises `PaymentNotConfirmed` when the transaction exists and pays enough but does not

@@ -306,7 +306,9 @@ def proof_standing(
         contract += int(box.get("value") or 0)
         amount = int(assets[0].get("amount") or 0)
         pointer = (decode_coll_byte_hex(str(box_register(box, "R5") or "")) or "").lower()
-        if pointer == token:
+        r6 = decode_r6(serialized_register(box, "R6"))
+        # The reserve is R5 raw and equal to the proof token id. R5 in mode digest is the digest of an object.
+        if pointer == token and not (r6 and r6[1]):
             reserved += amount
         else:
             assigned += amount
@@ -382,10 +384,11 @@ def box_register(box: dict, register: str) -> Optional[str]:
 # The serialized constants of the registers of a proof box. The explorer gives
 # them in ``serializedValue``. A reader parses these, and never ``renderedValue``.
 #   Boolean         0100 (false), 0101 (true)
-#   (Boolean, Boolean)   55 followed by the two Booleans: 550000, 550001, 550100, 550101
+#   (Boolean, (Boolean, Boolean))   3d55 followed by the three Booleans, one byte each:
+#                   3d55010001 is (true, (false, true))
 #   Coll[Byte]      0e, the length as a VLQ, then the bytes (an empty one is 0e00)
 _SERIALIZED_BOOLEAN = {"0100": False, "0101": True}
-_PAIR_TYPE_CODE = "55"
+_R6_TYPE_CODE = "3d55"
 
 
 def serialized_register(box: dict, register: str) -> Optional[str]:
@@ -451,28 +454,27 @@ def decode_bool_serialized(serialized: Optional[str]) -> Optional[bool]:
     return _SERIALIZED_BOOLEAN.get((serialized or "").strip().lower())
 
 
-def decode_bool_pair(serialized: Optional[str]) -> Optional[Tuple[bool, bool]]:
-    """A serialized ``(Boolean, Boolean)`` as a tuple, or None for any other value.
+def decode_r6(serialized: Optional[str]) -> Optional[Tuple[bool, bool, bool]]:
+    """A serialized R6, ``(Boolean, (Boolean, Boolean))``, as ``(locked, object_digest, content_digest)``.
 
-    Only ``550000``, ``550001``, ``550100`` and ``550101`` are pairs of Booleans. A box
-    whose R6 is one Boolean (``0100`` or ``0101``) is an old box (a type NFT in R4, R6 as one
-    Boolean, another ErgoTree).
+    Any other value gives None. Only ``3d55`` followed by three Booleans of one byte each
+    (``00`` or ``01``) is an R6, so there are eight values. A box whose R6 is one Boolean
+    (``0100`` or ``0101``) or a pair of Booleans (``550000`` ...) is a box of an older
+    contract, with another ErgoTree.
     """
     value = (serialized or "").strip().lower()
-    if len(value) != 6 or not value.startswith(_PAIR_TYPE_CODE):
+    if len(value) != 10 or not value.startswith(_R6_TYPE_CODE):
         return None
-    # In a pair, each Boolean is one byte: 00 or 01.
-    bytes_of_pair = {"00": False, "01": True}
-    first = bytes_of_pair.get(value[2:4])
-    second = bytes_of_pair.get(value[4:6])
-    if first is None or second is None:
+    flags = {"00": False, "01": True}
+    parts = [flags.get(value[i:i + 2]) for i in (4, 6, 8)]
+    if any(part is None for part in parts):
         return None
-    return first, second
+    return parts[0], parts[1], parts[2]
 
 
-def encode_bool_pair(first: bool, second: bool) -> str:
-    """The serialized hex of the pair ``(first, second)`` of Booleans."""
-    return _PAIR_TYPE_CODE + ("01" if first else "00") + ("01" if second else "00")
+def encode_r6(locked: bool, object_digest: bool, content_digest: bool) -> str:
+    """The serialized hex of R6, ``(locked, (object_digest, content_digest))``."""
+    return _R6_TYPE_CODE + "".join("01" if flag else "00" for flag in (locked, object_digest, content_digest))
 
 
 def get_public_key(mnemonic_phrase: str) -> object:

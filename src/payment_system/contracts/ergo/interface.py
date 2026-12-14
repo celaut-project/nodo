@@ -943,9 +943,11 @@ def _await_settlement(tx_id: str, script: bytes, asset, ergo=None) -> celaut_pb2
 
 
 # Validate the payment by checking for an unspent box with the token in register R4 at the wallet.
-def payment_process_validator(amount: int, token: str, ledger: str, script: bytes) -> bool:
+def payment_process_validator(amount: int, token: str, ledger: str, script: bytes,
+                              xattrs=None) -> bool:
     """Prove an incoming ERG payment."""
-    return _validate(amount=amount, token=token, ledger=ledger, script=script, asset=None)
+    return _validate(amount=amount, token=token, ledger=ledger, script=script,
+                     xattrs=xattrs, asset=None)
 
 
 def _box_token_amount(box_dict: dict, token_id: str) -> int:
@@ -1048,7 +1050,7 @@ def _r4_bytes(box_dict: dict) -> Optional[bytes]:
 
 
 def _validate(amount: int, token: str, ledger: str, script: bytes,
-              asset) -> bool:
+              xattrs=None, *, asset) -> bool:
     """Prove one incoming payment: ERG when ``asset`` is ``None``, that token otherwise.
 
     Being paid in a token needs no ERG in this wallet at all -- the payer supplies both

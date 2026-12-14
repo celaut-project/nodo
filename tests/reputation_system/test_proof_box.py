@@ -1,7 +1,7 @@
 """The register layout of the reputation proof contract, as nodo reads it.
 
 Fixtures of the protocol (``ergo-reputation-proof.descriptor``): the serialized pairs
-550000, 550001, 550100 and 550101 for (locked, id); Boolean true 0101 and false 0100;
+3d55 and three Booleans for (locked, (object_digest, content_digest)); Boolean true 0101 and false 0100;
 Coll[Byte] 0e20 and 32 bytes; an empty Coll[Byte] 0e00.
 """
 from unittest import mock
@@ -14,13 +14,13 @@ load_example_config()
 from src.reputation_system.contracts.ergo import opinion_types  # noqa: E402
 from src.reputation_system.contracts.ergo import opinions as ergo_opinions  # noqa: E402
 from src.reputation_system.contracts.ergo import transaction  # noqa: E402
-from src.reputation_system.contracts.ergo.proof_box import parse_proof_box  # noqa: E402
+from src.reputation_system.contracts.ergo.proof_box import object_key, parse_proof_box  # noqa: E402
 from src.reputation_system.contracts.ergo.utils import (  # noqa: E402
     ProofStanding,
-    decode_bool_pair,
+    decode_r6,
     decode_bool_serialized,
     decode_coll_byte,
-    encode_bool_pair,
+    encode_r6,
     encode_coll_byte,
     serialized_register,
 )
@@ -30,10 +30,12 @@ from tests.reputation_system.ergo_boxes import (  # noqa: E402
     EMPTY_COLL_BYTE,
     NODE_ID,
     NODE_KEY,
-    PAIR_FALSE_FALSE,
-    PAIR_FALSE_TRUE,
-    PAIR_TRUE_FALSE,
-    PAIR_TRUE_TRUE,
+    R6_FALSE_FALSE,
+    R6_FALSE_TRUE,
+    R6_OBJECT_DIGEST,
+    R6_OBJECT_DIGEST_ID,
+    R6_TRUE_FALSE,
+    R6_TRUE_TRUE,
     PROOF,
     coll_byte,
     proof_box,
@@ -44,29 +46,34 @@ DIGEST = bytes(range(32))
 
 # ----- the serialized constants --------------------------------------------------------
 
-@pytest.mark.parametrize("serialized, pair", [
-    ("550000", (False, False)),
-    ("550001", (False, True)),
-    ("550100", (True, False)),
-    ("550101", (True, True)),
+@pytest.mark.parametrize("serialized, flags", [
+    ("3d55000000", (False, False, False)),
+    ("3d55000001", (False, False, True)),
+    ("3d55000100", (False, True, False)),
+    ("3d55000101", (False, True, True)),
+    ("3d55010000", (True, False, False)),
+    ("3d55010001", (True, False, True)),
+    ("3d55010100", (True, True, False)),
+    ("3d55010101", (True, True, True)),
 ])
-def test_the_four_pairs_decode_and_encode(serialized, pair):
-    assert decode_bool_pair(serialized) == pair
-    assert encode_bool_pair(*pair) == serialized
+def test_the_eight_values_of_r6_decode_and_encode(serialized, flags):
+    assert decode_r6(serialized) == flags
+    assert encode_r6(*flags) == serialized
 
 
 @pytest.mark.parametrize("value", [
-    "", "0100", "0101",              # one Boolean: the old contract
-    "550002", "550200", "5500", "55000000", "540000", "0e20" + "00" * 32, "zz0000",
+    "", "0100", "0101",                          # one Boolean: the first contract
+    "550000", "550101",                          # a pair of Booleans: the second contract
+    "3d55000002", "3d55000200", "3d550000", "3d5500000000", "3d54000000", "0e20" + "00" * 32, "zz55000000",
 ])
-def test_any_other_value_is_not_a_pair_of_booleans(value):
-    assert decode_bool_pair(value) is None
+def test_any_other_value_is_not_an_r6(value):
+    assert decode_r6(value) is None
 
 
 def test_the_boolean_constants():
     assert decode_bool_serialized(BOOLEAN_TRUE) is True
     assert decode_bool_serialized(BOOLEAN_FALSE) is False
-    for value in ("", "true", "0102", "0e00", PAIR_FALSE_FALSE):
+    for value in ("", "true", "0102", "0e00", R6_FALSE_FALSE):
         assert decode_bool_serialized(value) is None
 
 
@@ -97,11 +104,11 @@ def test_a_coll_byte_with_the_wrong_length_or_type_is_not_one(value):
 
 def test_a_register_is_read_from_its_serialized_value_and_never_from_the_rendered_one():
     box = {"additionalRegisters": {
-        "R6": {"serializedValue": PAIR_TRUE_FALSE, "renderedValue": "(true, false)"},
+        "R6": {"serializedValue": R6_TRUE_FALSE, "renderedValue": "(true, (false, false))"},
         "R8": {"renderedValue": "true"},      # no serialized value
         "R9": "0e00",                         # the node gives a bare string
     }}
-    assert serialized_register(box, "R6") == PAIR_TRUE_FALSE
+    assert serialized_register(box, "R6") == R6_TRUE_FALSE
     assert serialized_register(box, "R8") is None
     assert serialized_register(box, "R9") == "0e00"
     assert serialized_register(box, "R4") is None
@@ -111,7 +118,7 @@ def test_a_register_is_read_from_its_serialized_value_and_never_from_the_rendere
 
 def test_a_box_of_the_contract_is_read_in_all_its_parts():
     box = proof_box(
-        r4=opinion_types.CELAUT_NODE_FAULT_R4, r5=NODE_KEY, r6=PAIR_TRUE_FALSE,
+        r4=opinion_types.CELAUT_NODE_FAULT_R4, r5=NODE_KEY, r6=R6_TRUE_FALSE,
         r8=BOOLEAN_FALSE, r9=b"content", amount=7, box_id="box-1",
     )
     parsed = parse_proof_box(box)
@@ -126,12 +133,12 @@ def test_a_box_of_the_contract_is_read_in_all_its_parts():
 
 
 def test_an_empty_content_is_an_empty_r9_in_mode_inline():
-    parsed = parse_proof_box(proof_box(r6=PAIR_FALSE_FALSE, r9=b""))
+    parsed = parse_proof_box(proof_box(r6=R6_FALSE_FALSE, r9=b""))
     assert parsed.content == b""
 
 
 def test_in_mode_id_r9_is_the_digest_and_the_content_is_unknown():
-    parsed = parse_proof_box(proof_box(r6=PAIR_FALSE_TRUE, r9=DIGEST))
+    parsed = parse_proof_box(proof_box(r6=R6_FALSE_TRUE, r9=DIGEST))
     assert parsed.by_id is True
     assert parsed.content is None
     assert parsed.content_digest == DIGEST
@@ -143,10 +150,11 @@ def test_a_box_whose_object_is_the_proof_token_is_a_reserve():
 
 @pytest.mark.parametrize("registers", [
     {"r6": "0100"},                  # an old box: R6 is one Boolean
+    {"r6": "550000"},                # an old box: R6 is a pair of Booleans
     {"r6": "0101"},
     {"r6": None},
     {"r8": None},
-    {"r8": PAIR_FALSE_FALSE},        # R8 with the type of R6
+    {"r8": R6_FALSE_FALSE},        # R8 with the type of R6
     {"r9": None},
     {"r7": b""},
     {"assets": []},
@@ -188,7 +196,7 @@ def test_an_opinion_in_mode_inline_has_its_content():
 
 
 def test_an_opinion_in_mode_id_counts_with_no_content():
-    box = proof_box(r6=PAIR_TRUE_TRUE, r9=DIGEST, amount=3, r8=BOOLEAN_FALSE)
+    box = proof_box(r6=R6_TRUE_TRUE, r9=DIGEST, amount=3, r8=BOOLEAN_FALSE)
     assert ergo_opinions._is_opinion_about(box, NODE_ID)
     read = ergo_opinions._opinion(box, StubChain())
     assert read is not None
@@ -226,14 +234,18 @@ def test_the_reader_asks_the_explorer_for_the_type_and_the_object():
             proof_box(box_id="unknown type", r4=bytes([9]) * 32),
             proof_box(box_id="old layout", r6="0100"),
             proof_box(box_id="other node", r5=bytes([1]) * 32),
-            proof_box(box_id="mode id", r6=PAIR_FALSE_TRUE, r9=DIGEST),
+            proof_box(box_id="mode id", r6=R6_FALSE_TRUE, r9=DIGEST),
         ])
 
     with mock.patch.object(ergo_opinions, "_Chain", StubChain), \
             mock.patch.object(ergo_opinions, "explorer_api_url", return_value="http://x"), \
             mock.patch.object(ergo_opinions, "_opinion_boxes", boxes):
         found = ergo_opinions.opinions_about(NODE_ID.upper())
-    assert seen == [{"R4": opinion_types.CELAUT_NODE_R4.hex(), "R5": NODE_ID}]
+    # One search for each form of the object in R5: the key, and the digest of the key.
+    assert seen == [
+        {"R4": opinion_types.CELAUT_NODE_R4.hex(), "R5": NODE_ID},
+        {"R4": opinion_types.CELAUT_NODE_R4.hex(), "R5": object_key(NODE_KEY).hex()},
+    ]
     assert [o.box_id for o in found] == ["ours", "mode id"]
     assert [o.content for o in found] == [b"", None]
 
@@ -294,8 +306,9 @@ def test_a_box_of_a_node_is_written_with_the_registers_of_the_contract():
     assert tokens == [(PROOF, 5)]
     assert r4 == ("of", opinion_types.CELAUT_NODE_R4)
     assert r5 == ("of", NODE_KEY)               # the bytes, and not the text of the key
-    # R6 is a pair of Booleans: not locked, mode inline.
-    assert r6 == ("pair", ("of", ("boolean", False)), ("of", ("boolean", False)))
+    # R6 is (locked, (object_digest, content_digest)): not locked, R5 raw, R9 inline.
+    assert r6 == ("pair", ("of", ("boolean", False)),
+                  ("pair", ("of", ("boolean", False)), ("of", ("boolean", False))))
     assert r7 == ("of", bytes.fromhex("0008cd" + "02" * 33))
     assert r8 == ("of", ("boolean", True))
     assert r9 == ("of", b"")                   # the opinion about a node has no content
@@ -325,7 +338,10 @@ def test_the_content_is_inline_up_to_the_limit():
         assigned_object={"type": opinion_types.PLAIN_TEXT, "value": "a"}, content=content,
     )
     assert registers[5] == ("of", content)
-    assert registers[2][1:] == (("of", ("boolean", False)), ("of", ("boolean", False)))
+    assert registers[2][1:] == (
+        ("of", ("boolean", False)),
+        ("pair", ("of", ("boolean", False)), ("of", ("boolean", False))),
+    )
 
 
 def test_a_content_that_needs_mode_id_raises_and_writes_no_box():
@@ -391,9 +407,44 @@ def test_the_tokens_that_no_peer_gets_are_written_in_a_reserve_box():
     assert parse_proof_box(proof_box(r5=bytes.fromhex(PROOF))).is_reserve
 
 
-def test_an_object_that_makes_the_box_too_big_is_refused():
-    with pytest.raises(ValueError):
-        _write(assigned_object={
-            "type": opinion_types.PLAIN_TEXT,
-            "value": "a" * (transaction.MAX_OBJECT_BYTES + 1),
-        })
+def test_an_object_that_makes_the_box_too_big_goes_in_mode_digest():
+    text = "a" * (transaction.MAX_OBJECT_BYTES + 1)
+    _, (_, r5, r6, *_rest) = _write(assigned_object={"type": opinion_types.PLAIN_TEXT, "value": text})
+    assert r5 == ("of", object_key(text.encode("utf-8")))     # R5 is the digest of the object
+    assert r6 == ("pair", ("of", ("boolean", False)),
+                  ("pair", ("of", ("boolean", True)), ("of", ("boolean", False))))
+
+
+def test_an_object_that_fits_stays_in_mode_raw():
+    text = "a" * transaction.MAX_OBJECT_BYTES
+    _, (_, r5, r6, *_rest) = _write(assigned_object={"type": opinion_types.PLAIN_TEXT, "value": text})
+    assert r5 == ("of", text.encode("utf-8"))
+    assert r6[2][1] == ("of", ("boolean", False))
+
+
+# ----- the object in mode digest ------------------------------------------------------------
+
+def test_a_box_in_mode_digest_has_the_key_of_its_object():
+    raw = parse_proof_box(proof_box(r5=NODE_KEY))
+    digest = parse_proof_box(proof_box(r5=object_key(NODE_KEY), r6=R6_OBJECT_DIGEST))
+    assert raw.object_by_digest is False and digest.object_by_digest is True
+    assert raw.object_key == digest.object_key == object_key(NODE_KEY)
+
+
+def test_r5_in_mode_digest_must_be_a_digest_of_32_bytes():
+    assert parse_proof_box(proof_box(r5=b"short", r6=R6_OBJECT_DIGEST)) is None
+
+
+def test_a_box_in_mode_digest_is_never_a_reserve():
+    # Even if the digest equals the bytes of the proof token id, R5 is not the proof token id.
+    assert not parse_proof_box(proof_box(r5=bytes.fromhex(PROOF), r6=R6_OBJECT_DIGEST)).is_reserve
+
+
+def test_an_opinion_about_a_node_is_found_in_the_two_modes_of_r5():
+    raw = proof_box(box_id="raw", r5=NODE_KEY)
+    digest = proof_box(box_id="digest", r5=object_key(NODE_KEY), r6=R6_OBJECT_DIGEST)
+    other = proof_box(box_id="other", r5=object_key(b"another key"), r6=R6_OBJECT_DIGEST)
+    # A box in mode raw whose bytes are the digest of the node is an opinion about another object.
+    forged = proof_box(box_id="forged", r5=object_key(NODE_KEY))
+    for box, expected in ((raw, True), (digest, True), (other, False), (forged, False)):
+        assert (ergo_opinions._opinion_box_about(box, NODE_ID) is not None) is expected, box["boxId"]

@@ -15,7 +15,7 @@ from src.gateway.iterables.push_reputation_proof_iterable import PushReputationP
 from src.gateway.iterables.resource_availability_iterable import GetResourceAvailabilityIterable
 from src.gateway.iterables.start_service_iterable import StartServiceIterable
 from src.utils.contract_xattrs import get_script, get_token_id
-from src.utils.payment_protocol import contract_protocol_id
+from src.utils.payment_protocol import contract_protocol_id, unknown_payer_xattrs
 from src.tunneling.rpc_tunnel import (
     TunnelError,
     TunnelExhausted,
@@ -455,6 +455,13 @@ class Gateway(celaut_pb2_grpc.Gateway):
         protocol_id = contract_protocol_id(payment.contract, bibliography)
         if not protocol_id:
             raise Exception('Error: the payment contract has no payment protocol.')
+        # The formal of the protocol defines the keys that the payer can send. A key that
+        # it does not define refuses the payment, before anything is validated.
+        unknown = unknown_payer_xattrs(payment.contract.protocol, payment.xattrs)
+        if unknown:
+            raise Exception(
+                f"Error: the payment protocol does not define these xattrs: {', '.join(unknown)}."
+            )
         try:
             valid = validate_payment_process(
                 amount=from_amount(payment.amount),
@@ -468,6 +475,8 @@ class Gateway(celaut_pb2_grpc.Gateway):
                 # inferring the asset from the ledger cannot tell those apart.
                 asset=get_token_id(payment.contract),
                 bibliography=bibliography,
+                # The values that the payer sends, for a validator that needs them.
+                xattrs=payment.xattrs,
             )
         except PaymentNotConfirmed as e:
             # Too early, not invalid (#626): the deposit token stays pending, and the

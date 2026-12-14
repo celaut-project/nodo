@@ -97,8 +97,9 @@ class DescriptorTests(unittest.TestCase):
         self.assertEqual(len({opinion_types.CELAUT_NODE_R4, opinion_types.CELAUT_NODE_FAULT_R4,
                               opinion_types.CELAUT_NODE_LOCATOR_R4,
                               opinion_types.PLAIN_TEXT_R4}), 4)
-        self.assertIn("(Boolean, Boolean)", reputation["R6"])
-        self.assertIn("mode id", reputation["R9.id"])
+        self.assertIn("(Boolean, (Boolean, Boolean))", reputation["R6"])
+        self.assertIn("mode id", reputation["R9.digest"])
+        self.assertIn("mode digest", reputation["R5.digest"])
         # The type NFTs and the script hash of the old contract are gone, in the attributes
         # and in the prose.
         text = _text(ledger).decode("utf-8", "replace")

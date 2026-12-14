@@ -2,7 +2,7 @@ from src.reputation_system import envs
 from src.reputation_system.contracts.ergo import opinion_types, proof_validation, utils
 from tests.reputation_system.ergo_boxes import (
     BOOLEAN_FALSE,
-    PAIR_TRUE_TRUE,
+    R6_TRUE_TRUE,
     coll_byte as _coll_byte,
     proof_box,
 )
@@ -40,7 +40,7 @@ def test_decode_coll_byte_hex_handles_multibyte_vlq_and_rendered_form():
 
 
 def test_validate_box_structure_accepts_the_registers_of_the_contract():
-    box = proof_box(r5=bytes.fromhex(PROOF_ID), r8=BOOLEAN_FALSE, r9=bytes([4]) * 32, r6=PAIR_TRUE_TRUE)
+    box = proof_box(r5=bytes.fromhex(PROOF_ID), r8=BOOLEAN_FALSE, r9=bytes([4]) * 32, r6=R6_TRUE_TRUE)
     assert proof_validation._validate_box_structure(box)
 
 

@@ -90,7 +90,7 @@ def test_the_tree_is_the_tree_of_the_descriptor():
 def test_the_address_is_the_address_of_the_tree_of_the_descriptor():
     expected = p2s_address(descriptor_formal_line("contract.ergo_tree"))
     assert envs.REPUTATION_PROOF_ADDRESS == expected
-    assert envs.REPUTATION_PROOF_ADDRESS.startswith("3C4gskaihDCRwjCmvDoH1X6LGTD3H2qnDMAUg82A3WqU")
+    assert envs.REPUTATION_PROOF_ADDRESS.startswith("FLUb1KmGogsX6mLHqaFHZ7dxv7JGz3rXJwGC1ytBaXUBQ")
     assert envs.REPUTATION_PROOF_ADDRESS != OLD_ADDRESS
 
 

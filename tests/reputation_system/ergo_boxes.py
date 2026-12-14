@@ -5,7 +5,8 @@ checks the code against the fixtures of the protocol and not against itself.
 
 Serialized constants of the protocol (``ergo-reputation-proof.descriptor``):
     Boolean true 0101, false 0100
-    pair (Boolean, Boolean): 550000, 550001, 550100, 550101 for (locked, id)
+    (Boolean, (Boolean, Boolean)): 3d55 and one byte for each Boolean, for (locked, (object_digest, content_digest)):
+        3d55000000 is (false, (false, false)), 3d55010001 is (true, (false, true))
     Coll[Byte]: 0e, the length as a VLQ, then the bytes; empty is 0e00
 """
 from typing import Optional, Tuple
@@ -13,19 +14,23 @@ from typing import Optional, Tuple
 from src.reputation_system.contracts.ergo import opinion_types
 from src.reputation_system.envs import REPUTATION_PROOF_ERGO_TREE
 
-PAIR_FALSE_FALSE = "550000"
-PAIR_FALSE_TRUE = "550001"
-PAIR_TRUE_FALSE = "550100"
-PAIR_TRUE_TRUE = "550101"
+# R6 with R5 in mode raw: (locked, (false, content_digest)). The name is R6_<locked>_<content_digest>.
+R6_FALSE_FALSE = "3d55000000"
+R6_FALSE_TRUE = "3d55000001"
+R6_TRUE_FALSE = "3d55010000"
+R6_TRUE_TRUE = "3d55010001"
+# R6 with R5 in mode digest, not locked: content in mode inline, and content in mode id.
+R6_OBJECT_DIGEST = "3d55000100"
+R6_OBJECT_DIGEST_ID = "3d55000101"
 BOOLEAN_TRUE = "0101"
 BOOLEAN_FALSE = "0100"
 EMPTY_COLL_BYTE = "0e00"
 
 PAIRS = {
-    (False, False): PAIR_FALSE_FALSE,
-    (False, True): PAIR_FALSE_TRUE,
-    (True, False): PAIR_TRUE_FALSE,
-    (True, True): PAIR_TRUE_TRUE,
+    (False, False): R6_FALSE_FALSE,
+    (False, True): R6_FALSE_TRUE,
+    (True, False): R6_TRUE_FALSE,
+    (True, True): R6_TRUE_TRUE,
 }
 
 NODE_KEY = bytes.fromhex("ed6df5dfbea1f0932dc7fdd25d0f0543f6086ef110fc888f1acd5c89af4c84b8")
@@ -56,7 +61,7 @@ def proof_box(
     *,
     r4: bytes = opinion_types.CELAUT_NODE_R4,
     r5: bytes = NODE_KEY,
-    r6: Optional[str] = PAIR_FALSE_FALSE,
+    r6: Optional[str] = R6_FALSE_FALSE,
     r7: bytes = OWNER,
     r8: Optional[str] = BOOLEAN_TRUE,
     r9: Optional[bytes] = b"",

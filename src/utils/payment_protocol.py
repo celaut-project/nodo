@@ -43,6 +43,48 @@ def contract_protocol_id(contract, bibliography=None) -> bytes:
     return protocol_id(contract.protocol, bibliography)
 
 
+# The line of a formal that lists the keys of the ``Payment.xattrs`` that a payer sends
+# (``payment.payer_xattr.keys=key, key``). A formal without the line lists none.
+PAYER_XATTR_KEYS_LINE = "payment.payer_xattr.keys"
+
+# Stands for a reference part when the text parts of a formal are read as lines. It is not
+# a byte of a key, so a line that holds a reference never gives a key.
+_REFERENCE = b"\x00"
+
+
+def _formal_lines(protocol):
+    """The lines of the formal of ``protocol``, with each reference part as ``_REFERENCE``."""
+    data = b"".join(
+        bytes(part.text) if part.WhichOneof("part") == "text" else _REFERENCE
+        for part in protocol.formal)
+    return data.split(b"\n")
+
+
+def payer_xattr_keys(protocol) -> frozenset:
+    """The keys of ``Payment.xattrs`` that the formal of ``protocol`` defines.
+
+    Empty when the formal has no ``payment.payer_xattr.keys`` line: the protocols that
+    exist before this line list none, so a payment of them with a key is refused. The line
+    holds text only. If it holds a reference part, it gives no key.
+    """
+    if protocol is None:
+        return frozenset()
+    prefix = (PAYER_XATTR_KEYS_LINE + "=").encode("utf-8")
+    for line in _formal_lines(protocol):
+        if line.startswith(prefix):
+            if _REFERENCE in line:
+                return frozenset()
+            text = line[len(prefix):].decode("utf-8")
+            return frozenset(key.strip() for key in text.split(",") if key.strip())
+    return frozenset()
+
+
+def unknown_payer_xattrs(protocol, xattrs) -> list:
+    """The keys of ``xattrs`` that the formal of ``protocol`` does not define."""
+    known = payer_xattr_keys(protocol)
+    return sorted({entry.key for entry in xattrs} - known)
+
+
 def protocol_hash(protocol, bibliography=None) -> Optional[str]:
     """The ``contract_hash`` of ``protocol``, or None when it has no formal."""
     identity = protocol_id(protocol, bibliography)

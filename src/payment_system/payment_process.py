@@ -20,6 +20,7 @@ from protos import celaut_pb2
 from src.database.sql_connection import SQLConnection
 from src.utils.bee_client import BeeClient
 
+from src.utils import keyvalue
 from src.utils import logger as _l
 from src.identity.grpc_transport import peer_channel
 from src.identity.tls_identity import CertificateError
@@ -980,7 +981,7 @@ _deposit_claims_lock = Lock()
 
 def validate_payment_process(amount: int, ledger: celaut_pb2.Descriptor, contract: bytes,
                              script: bytes, token: str, asset: str = "",
-                             bibliography=None) -> bool:
+                             bibliography=None, xattrs=()) -> bool:
     """Prove and credit one incoming payment.
 
     ``token`` is the *deposit* token -- the local UUID the payer wrote into the box'
@@ -991,6 +992,9 @@ def validate_payment_process(amount: int, ledger: celaut_pb2.Descriptor, contrac
 
     ``bibliography`` is ``Payment.bibliography``: the list that the references of
     ``ledger`` index. ``None`` says that ``ledger`` is in catalog form (this node built it).
+
+    ``xattrs`` are the values of ``Payment.xattrs`` that the payer sent. The validator
+    of the payment method gets them as a ``{key: bytes}`` dict.
     """
     if not sc.deposit_token_exists(token_id=token, status='pending'):
         raise Exception(f"Deposit token {token} doesn't exists.")
@@ -999,7 +1003,8 @@ def validate_payment_process(amount: int, ledger: celaut_pb2.Descriptor, contrac
             raise Exception(f"Deposit token {token} is already being validated.")
         _deposit_claims.add(token)
     try:
-        return _validate_claimed_payment(amount, ledger, contract, script, token, asset, bibliography)
+        return _validate_claimed_payment(amount, ledger, contract, script, token, asset,
+                                         bibliography, xattrs)
     finally:
         with _deposit_claims_lock:
             _deposit_claims.discard(token)
@@ -1007,7 +1012,7 @@ def validate_payment_process(amount: int, ledger: celaut_pb2.Descriptor, contrac
 
 def _validate_claimed_payment(amount: int, ledger: celaut_pb2.Descriptor, contract: bytes,
                               script: bytes, token: str, asset: str = "",
-                              bibliography=None) -> bool:
+                              bibliography=None, xattrs=()) -> bool:
     # The wire carries the whole `Contract.Ledger` a peer advertises. It is checked
     # against this node's own declaration of that ledger and reduced to its tag here,
     # once; everything below this line works in tags.
@@ -1022,7 +1027,7 @@ def _validate_claimed_payment(amount: int, ledger: celaut_pb2.Descriptor, contra
     try:
         _r = bool(account_id) and __check_payment_process(
             amount=amount, ledger=ledger_tag, token=token,
-            contract=contract, script=script, asset=asset,
+            contract=contract, script=script, asset=asset, xattrs=xattrs,
         ) and _manager_module().increase_local_balance_for_client(
             account_id=account_id, amount_mu=amount,
             detail={"deposit_token": token, "ledger": ledger_tag},
@@ -1064,7 +1069,8 @@ def _validate_claimed_payment(amount: int, ledger: celaut_pb2.Descriptor, contra
 
 
 def __check_payment_process(amount: int, ledger: str, token: str,
-                            contract: bytes, script: bytes, asset: str = "") -> bool:
+                            contract: bytes, script: bytes, asset: str = "",
+                            xattrs=()) -> bool:
     _l.LOGGER('Check payment process to ' + token + ' of ' + str(amount))
     if not sc.deposit_token_exists(token_id=token, status='pending'):
         _l.LOGGER(f"No token {token} in pending deposit_tokens")
@@ -1087,7 +1093,7 @@ def __check_payment_process(amount: int, ledger: str, token: str,
     if _validator is None:
         _l.LOGGER(f"No payment method registered for {key}; refusing the deposit.")
         return False
-    return _validator(amount, token, ledger, script)
+    return _validator(amount, token, ledger, script, dict(keyvalue.items(xattrs)))
 
 
 def _pause_and_drain_deposits(timeout: int = DEPOSIT_DRAIN_TIMEOUT) -> bool:

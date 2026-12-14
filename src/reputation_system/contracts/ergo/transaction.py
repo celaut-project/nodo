@@ -1,6 +1,7 @@
 import json
 from typing import List, Optional, Tuple, TypedDict
 
+from src.reputation_system.contracts.ergo.proof_box import object_key
 from src.reputation_system.contracts.ergo import opinion_types
 from src.reputation_system.envs import REPUTATION_PROOF_ADDRESS
 from src.utils.config import ConfigManager
@@ -22,9 +23,11 @@ DEFAULT_TOKEN_AMOUNT = int(env_manager.get('ledgers.ergo.reputation.TOTAL_REPUTA
 # file by its digest yet (contract/PENDING.md), so it refuses a bigger content.
 MAX_INLINE_CONTENT_BYTES = 2048
 
-# The most bytes of R5 that nodo writes. The types of a node have 32 bytes. The type
-# plain-text has the text of the object, with no limit of its own, and a box of Ergo has
-# at most 4096 bytes in all.
+# The most bytes of object that nodo writes in R5 in mode raw. The types of a node have 32
+# bytes, or more if the key of a signature scheme is large. The type plain-text has the
+# text of the object, with no limit of its own, and a box of Ergo has at most 4096 bytes in
+# all. A bigger object goes in mode digest: R5 holds its blake2b-256 digest, and the
+# readers of the boxes of the object ask for the two forms.
 MAX_OBJECT_BYTES = 1024
 
 
@@ -128,18 +131,18 @@ def __build_proof_box(
 ):
     """One box of the proof, with the registers of the contract.
 
-    The box is never locked. The mode is chosen for each box: inline, as long as the
-    content fits (``MAX_INLINE_CONTENT_BYTES``). A bigger content raises
-    :class:`ContentNeedsModeId` and no box is built.
+    The box is never locked. The modes are chosen for each box. R5 is the object (mode raw),
+    as long as it fits (``MAX_OBJECT_BYTES``), and else its digest (mode digest). R9 is the
+    content (mode inline), as long as it fits (``MAX_INLINE_CONTENT_BYTES``). A bigger content
+    raises :class:`ContentNeedsModeId` and no box is built.
     """
     type_name = assigned_object["type"] if assigned_object else opinion_types.PLAIN_TEXT
     # Both raise a ValueError before anything is built.
     r4 = opinion_types.r4_of(type_name)
     r5 = opinion_types.object_to_bytes(type_name, assigned_object["value"] if assigned_object else "")
-    if len(r5) > MAX_OBJECT_BYTES:
-        raise ValueError(
-            f"The object has {len(r5)} bytes, more than {MAX_OBJECT_BYTES}. The box would be too big."
-        )
+    object_by_digest = len(r5) > MAX_OBJECT_BYTES
+    if object_by_digest:
+        r5 = object_key(r5)
     content = bytes(content or b"")
     require_inline(content)
 
@@ -162,8 +165,11 @@ def __build_proof_box(
                 .tokens([ergo_token_cls(proof_id, jpype.JLong(abs(int(token_amount))))]) \
                 .registers([
                     org_appkit.ErgoValue.of(_java_bytes(jpype, r4)),                                 # R4: digest of the formal of the type
-                    org_appkit.ErgoValue.of(_java_bytes(jpype, r5)),                                 # R5: the bytes of the object, as the type gives them
-                    org_appkit.ErgoValue.pairOf(boolean(False), boolean(False)),                     # R6: (locked, id): not locked, mode inline
+                    org_appkit.ErgoValue.of(_java_bytes(jpype, r5)),                                 # R5: the object as the type gives it, or its digest
+                    org_appkit.ErgoValue.pairOf(                                                     # R6: (locked, (object_digest, content_digest))
+                        boolean(False),                                                              #     not locked
+                        org_appkit.ErgoValue.pairOf(boolean(object_by_digest), boolean(False)),      #     mode of R5, mode inline
+                    ),
                     org_appkit.ErgoValue.of(_java_bytes(jpype, owner_proposition)),                  # R7: raw propositionBytes of the owner
                     boolean(int(token_amount) >= 0),                                                 # R8: positive (sign of the amount)
                     org_appkit.ErgoValue.of(_java_bytes(jpype, content)),                            # R9: the content

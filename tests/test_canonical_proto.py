@@ -113,7 +113,10 @@ class AnotherEncodingOfTheSameValueIsRefused(unittest.TestCase):
         refuses(self, ARCH, field(1, 2, b"\x81\x00"), "extra bytes")
 
     def test_a_value_at_its_default(self):
-        refuses(self, ARCH, self.CANONICAL + length(3, b""), "default")
+        # Field 3 (formal) is a list of FormalPart messages, not bytes: an empty element
+        # there is one empty part, which protobuf writes too. The normal form of the parts
+        # refuses it (formal_parts.check_normal_form), not the encoding.
+        refuses(self, ARCH, self.CANONICAL[:13] + length(2, b""), "default")
         refuses(self, ARCH, length(2, b""), "default")
 
     def test_a_number_at_its_default(self):

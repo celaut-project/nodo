@@ -212,26 +212,25 @@ Each item must be done before the code of nodo follows the contract.
   `bash/guest-kernel/SHA256SUMS.pinned`), so that the formal and the service measure with
   the same program. This is a separate pull request.
 - **The contract `reputation_proof.es`** in
-  `github.com/reputation-systems/reputation-system`. It replaces the old contract: the
+  `github.com/reputation-systems/sigma-reputation-system`. It replaces the old contract: the
   protocol `contracts/reputation/ergo-reputation-proof` describes only the
   contract of the script. The script has no check of the opinion type and no data input. R4 is the
-  digest of the formal of the opinion type. R6 is a pair (locked, id). R9 is the
+  digest of the formal of the opinion type. R6 is (locked, (object_digest, content_digest)). R5 is the object or its digest. R9 is the
   content or its digest. A locked box keeps R8 too. The script and its ErgoTree are in
   the protocol (compiled with `@fleet-sdk/compiler` 0.12.0, option `version: 1`; the
   same setup gives back the ErgoTree of the old contract, byte for byte). A test with
   `@fleet-sdk/mock-chain` passes 26 cases: the owner path, the locked box (R4, R5, R6,
-  R8, R9 and the amount of tokens), the public top-up, and a box with R6 as a Boolean.
+  R8, R9 and the amount of tokens), the public top-up, and a box with R6 as a Boolean. The case of the mode of R5 (a locked box cannot change it) is added.
   Done: the authors of reputation-systems accept the script (2026-12-12). The script is
   in that repository (`src/lib/contracts/reputation_proof.es`, with the same text as the
   prose of the protocol), with its test (`tests/reputation_proof.test.ts`). So a node can
   write boxes of the protocol.
 - **The web application and the source application of reputation-systems** must follow
-  the layout of the contract: R4 as the digest of the formal of the opinion type, and R6 as a pair
-  of Booleans. Each type of these applications that goes on the ledger (for example
+  the layout of the contract: R4 as the digest of the formal of the opinion type, and R6 as (locked, (object_digest, content_digest)). Each type of these applications that goes on the ledger (for example
   FILE_SOURCE) needs a descriptor, because R4 is the digest of its formal.
 - **The encoding of R5 in reputation-systems.** The web application encodes the object
   of an opinion with `hexOrUtf8ToBytes`: the bytes of base 16 digits if the text looks
   like them, else UTF-8. So two objects can have the same R5. The protocol
   `contracts/reputation/ergo-reputation-proof` says that R5 holds the bytes of the
-  object with no change. Issue: reputation-systems/reputation-system#19
-  (https://github.com/reputation-systems/reputation-system/issues/19).
+  object with no change. Issue: reputation-systems/sigma-reputation-system#19
+  (https://github.com/reputation-systems/sigma-reputation-system/issues/19).
