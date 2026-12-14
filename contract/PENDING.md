@@ -197,7 +197,7 @@ full; then it becomes one line with its number:
   `protos/celaut_pb2.py` does not have it. The filter of ERG
   (`ledgers.ergo.reputation.DISCOVERY_MIN_LOCKED_ERG`) stays for that reader.
 - **The explorer search of boxes of the contract.** The template hash of the ErgoTree
-  (`8fdacbc1...`, in `tests/test_node_reputation.py`) comes from the bytes of the tree. The
+  (`e94a322a...`, in `tests/test_node_reputation.py`) comes from the bytes of the tree. The
   contract is not on the chain, so nobody has checked it, or the filter of R4 and R5 by
   rendered value, against the explorer. Check both when the first box exists.
 - **A network share** (the network by its position, the id a SHA-256 of the domain): #713.
