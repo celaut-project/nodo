@@ -34,10 +34,9 @@ def signed_peer(*addresses, ts=100, identity_index=0):
     for address in addresses or ("8.8.8.8",):
         uri = peer.uri.add(ip=address, port=40001, facts=[uri_facts.expiry_fact(int(time.time()) + 3600)])
         declare_transport(uri, prose=False, tag="tcp")
-    body = pb.Signed.Body(
-        context=schemas.schema("celaut.Peer"), signer=bytes.fromhex(pubkey),
-        scheme=signed_mod.signature_scheme(), content=peer.SerializeToString(),
-    ).SerializeToString()
+    # The body holds the bibliography that the references of its descriptors index.
+    body = signed_mod.body_for(
+        peer, bytes.fromhex(pubkey), schemas.schema("celaut.Peer")).SerializeToString()
     return pb.Signed(body=body, signature=key.sign(body))
 
 

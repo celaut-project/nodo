@@ -35,10 +35,9 @@ def signed_peer(*addresses, ts=100, expiry=0, identity_index=0):
         uri = peer.uri.add(ip=address, port=40001, facts=[uri_facts.expiry_fact(expiry)])
         # An address that declares no stack is not spoken to, so is not stored.
         declare_transport_stack(uri, prose=False)
-    body = pb.Signed.Body(
-        context=schemas.schema("celaut.Peer"), signer=bytes.fromhex(pubkey),
-        scheme=signed_mod.signature_scheme(), content=peer.SerializeToString(),
-    ).SerializeToString()
+    # The body holds the bibliography that the references of its descriptors index.
+    body = signed_mod.body_for(
+        peer, bytes.fromhex(pubkey), schemas.schema("celaut.Peer")).SerializeToString()
     return pb.Signed(body=body, signature=key.sign(body))
 
 
