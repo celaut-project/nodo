@@ -17,6 +17,7 @@ try:
     from src.payment_system import payment_process
     from src.utils import descriptor_file, ledger_descriptors
     from src.utils.payment_protocol import contract_protocol_id, same_payment_protocol
+    from tests.parse_stand_in import stand_in
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
 
@@ -46,12 +47,6 @@ def _permuted(payment, order):
                 part.ref = where[part.ref]
     return out
 
-
-
-def _parsed(payment):
-    """A stand-in for parse_with_client_skipping: a generator that returns what it parsed."""
-    return payment, "c"
-    yield  # makes this a generator
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class PaymentBibliographyTests(unittest.TestCase):
@@ -157,7 +152,7 @@ class PayableTests(unittest.TestCase):
 
         context = mock.MagicMock()
         context.abort.side_effect = RuntimeError("aborted")
-        with mock.patch.object(gateway, "parse_with_client_skipping", side_effect=lambda *a, **k: _parsed(payment)), \
+        with mock.patch.object(gateway, "parse_with_client_skipping", side_effect=stand_in(payment)), \
                 mock.patch.object(gateway, "require_caller"), \
                 mock.patch.object(gateway, "validate_payment_process", return_value=True) as validate:
             list(gateway.Gateway.Payable(mock.MagicMock(), iter(()), context))
@@ -179,7 +174,7 @@ class PayableTests(unittest.TestCase):
 
         payment = payment_process.payment_message("token", 5, _contract())
         del payment.bibliography[:]
-        with mock.patch.object(gateway, "parse_with_client_skipping", side_effect=lambda *a, **k: _parsed(payment)), \
+        with mock.patch.object(gateway, "parse_with_client_skipping", side_effect=stand_in(payment)), \
                 mock.patch.object(gateway, "require_caller"), \
                 mock.patch.object(gateway, "validate_payment_process") as validate:
             with self.assertRaisesRegex(Exception, "bibliography of the payment"):

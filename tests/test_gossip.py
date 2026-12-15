@@ -21,6 +21,7 @@ from src.manager import gossip, manager
 from src.utils.bee_client import BeeClient
 from src.utils.peer_gossip import gossip_limit, iter_gossip_peers, relayable_peer, signer_of
 from tests.test_peer_identity_registration import _PeerFixture
+from tests.parse_stand_in import stand_in
 
 
 def signed_peer(*addresses, ts=100, expiry=0, identity_index=0):
@@ -470,7 +471,7 @@ class TestTransitiveRegistration(_PeerFixture):
         monkeypatch.setattr(gateway_module, "require_caller", lambda context, client_id: client_id)
         for claim, client in ((c, "b-client"), (d, "d-client")):
             monkeypatch.setattr(gateway_module, "parse_with_client_skipping",
-                                _skipping_parse(claim, client))
+                                stand_in(claim, client))
             list(Gateway().IntroducePeer(iter(()), MagicMock()))
         # Relay (B introduces C) and unassociated caller (D) are marked the same way.
         assert manager.sc.peer_learned_via_gossip(peer_id=signer_of(c))
@@ -480,20 +481,12 @@ class TestTransitiveRegistration(_PeerFixture):
         self.conn.execute("INSERT INTO clients (id, balance_mu) VALUES ('e-client', '0')")
         self.conn.commit()
         monkeypatch.setattr(gateway_module, "parse_with_client_skipping",
-                            _skipping_parse(e, "e-client"))
+                            stand_in(e, "e-client"))
         list(Gateway().IntroducePeer(iter(()), MagicMock()))
         assert manager.sc.peer_learned_via_gossip(peer_id=signer_of(e))
         # `nodo connect` marks it chosen, which is the only way to clear it.
         manager.sc.mark_peer_chosen(peer_id=signer_of(e))
         assert not manager.sc.peer_learned_via_gossip(peer_id=signer_of(e))
-
-
-def _skipping_parse(payload, client):
-    """A stand-in for parse_with_client_skipping: a generator that returns what it parsed."""
-    def parse(*args, **kwargs):
-        return payload, client
-        yield  # makes this a generator
-    return parse
 
 
 def test_config_defaults():

@@ -42,6 +42,7 @@ try:
         set_xattr_text,
     )
     from src.utils.payment_protocol import protocol_id, same_payment_protocol
+    from tests.parse_stand_in import stand_in
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
 
@@ -145,11 +146,6 @@ def _announced(min_confirmations):
 # 1. The declaration
 # ---------------------------------------------------------------------------------
 
-
-def _parsed(payment):
-    """A stand-in for parse_with_client_skipping: a generator that returns what it parsed."""
-    return payment, "c"
-    yield  # makes this a generator
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class DeclarationTests(unittest.TestCase):
@@ -549,7 +545,7 @@ class GatewayTests(unittest.TestCase):
         from src.utils.utils import to_amount
 
         payment = payment_process.payment_message(TOKEN, 1000, _declaration(1))
-        with mock.patch.object(gateway, "parse_with_client_skipping", side_effect=lambda *a, **k: _parsed(payment)), \
+        with mock.patch.object(gateway, "parse_with_client_skipping", side_effect=stand_in(payment)), \
                 mock.patch.object(gateway, "require_caller"), \
                 mock.patch.object(gateway, "validate_payment_process", side_effect=error):
             with self.assertRaises(_Aborted):
