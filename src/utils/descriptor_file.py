@@ -765,6 +765,8 @@ def render_generated(root: str = ROOT) -> str:
         "",
         "The id is `<type>:<digest>` of the formal (REASON 6.3), with blake2b-256: the",
         "algorithm that nodo uses. Another algorithm gives other ids for the same bytes.",
+        "The id is a tool for the files of this folder. It is not on the wire: a `ref` in an",
+        "artifact is an index into its bibliography, and the bibliography holds the documents.",
         "",
         "| File | Tags | Id |",
         "| --- | --- | --- |",

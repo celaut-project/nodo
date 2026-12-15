@@ -12,6 +12,10 @@ other. Each one builds and runs alone: `cd <crate> && cargo build --release`. Fr
 The Python scripts of the folder above (`stone.py`, `gateway.py`, `document_refs.py`) write
 files of the contract. These crates only read them.
 
+The tools find a reference in a file by its id (`<type>:<digest>`). The id is a name for the
+files of this folder only. On the wire, a `ref` is an index into the bibliography of the
+artifact, and that bibliography holds the whole closure, documents included.
+
 ## Build
 
 ```sh
