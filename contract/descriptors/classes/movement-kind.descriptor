@@ -7,6 +7,7 @@ value. Examples are a payment, a charge and the start of a child.
 line.amount=can: the values that BalanceMovement.amount can have in a movement of the kind; with no such line, the kind does not limit it
 line.means=must: what a movement of the kind means
 line.name=must: a short name of the descriptor, that no other descriptor of the class has, so that two formals with the same other lines are not one formal; it has no other meaning
+line.refs=can: the names that the other lines of the formal use for documents and descriptors, and the id of each one
 line.value=must: the form of Policy.value: lines key=value, sorted by key, each with the byte 10 at its end; the keys that the kind uses, and what each one means
 name=movement-kind
 place=Policy.descriptor of BalanceMovement.kind

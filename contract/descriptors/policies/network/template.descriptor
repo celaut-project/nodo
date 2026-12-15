@@ -16,7 +16,7 @@ With no setting, the value of the domain is fixed: the node changes nothing. The
 is bound.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:bf7116210c4764ff7794db780f7847e4a20a15283ba871db7102d03b8f99a6db
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ff6136586cf30ca528c308b68cf71bd80c7f08a1e5991904c5df3d820e5ec023
 default=absent: the value of the domain is fixed
 domain=the value of the domain is key=value lines
 fill=at each start the node puts the value of the variable NAME of Configuration.environment_variables in its place, as text of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1f98c6d4d40e2655f1469206dc7aa1dfed0db2ded2e19af436752e261504e613; a value with a newline (the byte 10) is not valid

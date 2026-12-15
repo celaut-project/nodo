@@ -13,10 +13,10 @@ never more than the promise scarcity-max allows. A fall of the price is not limi
 With no promise, the price can grow with no bound. The node is bound.
 
 === formal
-cap=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:7d764dcdd65b2016a1a18cffec71781a2eee8a2c49833cfd6f85c67c9fc74ea9
+cap=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:533fffb8a7ec629dfe71528b2a4eb126181a3fc789933570f90294f7c9ab46c1
 class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e4068efa7d7b5c181930ee702c46030d87d9fe2e1a16bfdcc760f139332114d8
 name=price-bound
 period_index=k = floor(seconds since the launch / period) + 1; k = 1 when period is 0
-resources=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a93c9a049664403d3c5be891b82d4a09495b030e7374695926b578759d996611,0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:64f703f2ad151914fa131bbded56a79e05c2aed439cc65d4d408c1226ea61f49,0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8f728c9dc902eb968d97664a01718aa1f9c6f55220eb3f98605852610de7dd24
+resources=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a93c9a049664403d3c5be891b82d4a09495b030e7374695926b578759d996611,0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:af805162b9419937aa43d7cc77e1bae61d13a4fd818cad0d75bd14b51b4a682f,0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8f728c9dc902eb968d97664a01718aa1f9c6f55220eb3f98605852610de7dd24
 rule=in the period k, the price of each resource in resources is at most floor(P*(num+den)^k/den^k), where P is its price at the launch of the instance
 value=key=value lines sorted by key: den (1 or more), num (0 or more), period (seconds, 0 or more), base 10

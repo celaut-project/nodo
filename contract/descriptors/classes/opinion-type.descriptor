@@ -14,6 +14,7 @@ line.name=must: a short name of the descriptor, that no other descriptor of the 
 line.object=must: the bytes that ReputationOpinion.object holds for the type, in one form, on a ledger and off it
 line.positive=can: the values that ReputationOpinion.positive can have for the type; with no such line, true is an opinion for the object and false is an opinion against it
 line.reader=can: what a reader does with an opinion of the type: the opinions that it refuses or does not use, and how it follows the object
+line.refs=can: the names that the other lines of the formal use for documents and descriptors, and the id of each one
 name=opinion-type
 place=ReputationOpinion.type: the full Descriptor
 refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e87dfc518596a949795946ee8af1733921131a55d8f9e18361639e92187e74dd

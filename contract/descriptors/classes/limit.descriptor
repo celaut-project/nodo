@@ -6,6 +6,7 @@ example is the number of calls of one client in a window.
 === formal
 line.name=must: a short name of the descriptor, that no other descriptor of the class has, so that two formals with the same other lines are not one formal; it has no other meaning
 line.per=must: what the limit counts for: for example one client, or all the clients of the node together
+line.refs=can: the names that the other lines of the formal use for documents and descriptors, and the id of each one
 line.rule=can: how the node applies the limit, for example what it does above the limit
 line.scope=must: the form of Limit.scope and what it names, or the word none: then the limit has no scope, and Limit.scope is empty
 line.unit=must: the unit of Limit.value
