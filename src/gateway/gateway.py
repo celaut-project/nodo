@@ -24,7 +24,7 @@ from src.tunneling.rpc_tunnel import (
     service_tunnel,
 )
 from src.gateway.utils import generate_full_node_peer_info
-from src.gateway.client_gate import ClientRequired, deposit_account, parse_with_client, require_caller, require_father, simple_rpc_timeout_seconds
+from src.gateway.client_gate import ClientRequired, deposit_account, parse_with_client, parse_with_client_skipping, require_caller, require_father, simple_rpc_timeout_seconds
 from src.manager import balance_statement, hibernation, stopping
 from src.manager.manager import ALLOW_DEBT, actor_of, add_peer_instance, descends_from_dev_client, modify_deposit, stop_instance, generate_client_or_pow_required, get_internal_service_id_by_uri, spend_mu, \
     hotplug, get_sysresources, associate_client_with_peer
@@ -252,7 +252,10 @@ class Gateway(celaut_pb2_grpc.Gateway):
         # never stopped a flood of new, validly-signed ones, each still worth a DB
         # write. A client_id is what makes that expensive to repeat -- see
         # client_gate.require_caller.
-        peer, client_id = parse_with_client(request_iterator, method="IntroducePeer")
+        # The Signed Peer holds its documents as blocks. The reader asks the sender to skip
+        # the blocks that this node holds, and stops when it has the peer and the Client.
+        peer, client_id = yield from parse_with_client_skipping(
+            request_iterator, method="IntroducePeer")
         require_caller(context, client_id)
 
         log.LOGGER('Introduce peer method.')

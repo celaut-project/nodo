@@ -310,6 +310,10 @@ class BeeClient:
             indices_serializer=rpc_input("IntroducePeer"),
             indices_parser=rpc_output("IntroducePeer"),
             timeout=timeout,
+            # The peer asks this node to skip the blocks that it holds. It stops reading
+            # at the Client, so it needs one: with no Client the peer waits for the end of
+            # the request, and block_skip keeps the request open.
+            block_skip=bool(client_id),
         )
 
     @staticmethod

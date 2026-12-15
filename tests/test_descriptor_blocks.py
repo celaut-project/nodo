@@ -23,6 +23,7 @@ from tests.config_bootstrap import load_example_config
 load_example_config()
 
 from protos import celaut_pb2 as pb
+from protos.gateway_bee import rpc_input
 from src.identity import signed as signed_mod
 from src.utils import descriptor_blocks
 from src.utils.bee_client import BeeClient
@@ -397,10 +398,9 @@ def test_generate_client_sends_the_pow_required_with_its_blocks_in_full(remote, 
     assert counter.received < expected.ByteSize() + 100_000
 
 
-def test_payable_and_introduce_peer_send_each_block_in_full(remote, channel):
-    """A skip request goes in the direction of the response. The receiver of a request
-    cannot ask the sender to skip a block before it has read the request. A request always
-    carries the blocks. The receiver reads the same bytes as with the inline form."""
+def test_payable_sends_each_block_in_full(remote, channel):
+    """The handler of Payable reads the request until it ends. It does not ask the sender to
+    skip a block. The receiver reads the same bytes as with the inline form."""
     from src.payment_system import payment_process
     from src.utils import ledger_descriptors
     channel, counter = channel
@@ -413,12 +413,58 @@ def test_payable_and_introduce_peer_send_each_block_in_full(remote, channel):
     assert counter.sent >= payment.ByteSize()
     assert remote.digests["Payable"] == hashlib.sha256(payment.SerializeToString()).hexdigest()
 
-    counter.reset()
+
+def test_introduce_peer_sends_a_small_request_to_a_peer_that_holds_the_blocks(remote, channel):
+    """The peer holds the blocks of the contract documents. It asks the sender to skip them
+    while it reads the request, and it stops reading at the Client. The first and the second
+    call send a small request, and the peer reads the same Signed."""
+    channel, counter = channel
     signed = the_peers()[0]
-    ack = BeeClient.introduce_peer(channel, signed, client_id="a" * 32, timeout=120)
+    digest = hashlib.sha256(signed.SerializeToString()).hexdigest()
+    for _ in range(2):
+        counter.reset()
+        remote.digests.clear()
+        ack = BeeClient.introduce_peer(channel, signed, client_id="a" * 32, timeout=120)
+        assert ack.accepted
+        assert counter.sent < 5_000_000
+        assert remote.digests["IntroducePeer"] == digest
+
+
+def test_introduce_peer_from_a_caller_without_block_skip_sends_each_block_in_full(remote, channel):
+    """An old node does not use block_skip. It ignores the skip requests, and the handler
+    still answers."""
+    from protos.gateway_bee import rpc_output
+    from protos import celaut_pb2_grpc
+    channel, counter = channel
+    signed = the_peers()[0]
+    ack = BeeClient.call_one(
+        method=celaut_pb2_grpc.GatewayStub(channel).IntroducePeer,
+        input=[signed, pb.Client(client_id="a" * 32)],
+        indices_serializer=rpc_input("IntroducePeer"),
+        indices_parser=rpc_output("IntroducePeer"),
+        timeout=120,
+    )
     assert ack.accepted
     assert counter.sent > 25_000_000
     assert remote.digests["IntroducePeer"] == hashlib.sha256(signed.SerializeToString()).hexdigest()
+
+
+def test_introduce_peer_without_a_client_is_refused_as_before(remote, channel):
+    channel, counter = channel
+    with pytest.raises(grpc.RpcError):
+        BeeClient.introduce_peer(channel, the_peers()[0], client_id="", timeout=120)
+    assert "IntroducePeer" not in remote.digests
+
+
+def test_parse_with_client_skipping_returns_what_it_has_when_the_request_ends():
+    from src.gateway.client_gate import parse_with_client_skipping
+    signed = the_peers()[0]
+    handler = parse_with_client_skipping(iter(_stream(signed)), method="IntroducePeer")
+    with pytest.raises(StopIteration) as stop:
+        while True:
+            next(handler)
+    payload, client_id = stop.value.value
+    assert payload == signed and client_id == ""
 
 
 def test_service_message_is_a_report_and_sends_nothing():

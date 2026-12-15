@@ -469,8 +469,8 @@ class TestTransitiveRegistration(_PeerFixture):
         self.conn.commit()
         monkeypatch.setattr(gateway_module, "require_caller", lambda context, client_id: client_id)
         for claim, client in ((c, "b-client"), (d, "d-client")):
-            monkeypatch.setattr(gateway_module, "parse_with_client",
-                                lambda *a, claim=claim, client=client, **kw: (claim, client))
+            monkeypatch.setattr(gateway_module, "parse_with_client_skipping",
+                                _skipping_parse(claim, client))
             list(Gateway().IntroducePeer(iter(()), MagicMock()))
         # Relay (B introduces C) and unassociated caller (D) are marked the same way.
         assert manager.sc.peer_learned_via_gossip(peer_id=signer_of(c))
@@ -479,12 +479,21 @@ class TestTransitiveRegistration(_PeerFixture):
         e = signed_peer(identity_index=4)
         self.conn.execute("INSERT INTO clients (id, balance_mu) VALUES ('e-client', '0')")
         self.conn.commit()
-        monkeypatch.setattr(gateway_module, "parse_with_client", lambda *a, **kw: (e, "e-client"))
+        monkeypatch.setattr(gateway_module, "parse_with_client_skipping",
+                            _skipping_parse(e, "e-client"))
         list(Gateway().IntroducePeer(iter(()), MagicMock()))
         assert manager.sc.peer_learned_via_gossip(peer_id=signer_of(e))
         # `nodo connect` marks it chosen, which is the only way to clear it.
         manager.sc.mark_peer_chosen(peer_id=signer_of(e))
         assert not manager.sc.peer_learned_via_gossip(peer_id=signer_of(e))
+
+
+def _skipping_parse(payload, client):
+    """A stand-in for parse_with_client_skipping: a generator that returns what it parsed."""
+    def parse(*args, **kwargs):
+        return payload, client
+        yield  # makes this a generator
+    return parse
 
 
 def test_config_defaults():

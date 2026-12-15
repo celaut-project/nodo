@@ -29,11 +29,13 @@ the shared rate limiter below -- one sliding window per ``client_id``, across ev
 gated RPC together (not a separate budget per method: ``IntroducePeer`` and
 ``GetMetrics`` don't need independent bookkeeping to make the point).
 """
+import concurrent.futures
 import threading
 import time
 from collections import OrderedDict, deque
 from typing import Deque, Optional
 
+from bee_rpc.control import StreamControl
 from google.protobuf.message import Message
 
 from protos import celaut_pb2
@@ -243,6 +245,31 @@ def require_father(context, token: str, client_id: str = "") -> None:
         )
 
 
+# How long the handler waits for the reader before it looks for skip requests to send.
+# The sender goes on with the body of a block until a skip request arrives, so the wait is
+# short. A message that the reader has ready does not wait for it.
+SKIP_POLL_SECONDS = 0.005
+
+_END = object()
+
+
+def _payload_and_client_types(method: str) -> "tuple[dict, type]":
+    """The request indices of ``method`` and the type of its payload.
+
+    The indices come from ``protos.gateway_bee.GATEWAY_RPCS``, which is also what this
+    node announces for ``method``. The method must take one payload message and one
+    ``Client``.
+    """
+    indices = rpc_input(method)
+    payload_types = [t for t in indices.values() if t is not celaut_pb2.Client]
+    if len(indices) != 2 or len(payload_types) != 1:
+        raise ValueError(
+            f"{method} does not take one payload and one Client "
+            "(protos.gateway_bee.GATEWAY_RPCS)."
+        )
+    return indices, payload_types[0]
+
+
 def parse_with_client(
         request_iterator,
         method: str,
@@ -250,9 +277,8 @@ def parse_with_client(
 ) -> "tuple[Optional[Message], str]":
     """Parse a ``method`` request stream that may carry its payload and/or a ``Client``.
 
-    The indices come from ``protos.gateway_bee.GATEWAY_RPCS``, which is also what this
-    node announces for ``method``. The method must take one payload message and one
-    ``Client``.
+    The method must take one payload message and one ``Client``
+    (see ``_payload_and_client_types``).
 
     Returns ``(payload_or_None, client_id)`` -- ``client_id`` is ``""`` when no
     ``Client`` was sent, the same empty-string convention ``require_caller`` and
@@ -264,14 +290,7 @@ def parse_with_client(
     ``next()`` to hang on. ``timeout`` defaults to ``simple_rpc_timeout_seconds()``,
     since every caller of this is exactly that: a handful of small control messages.
     """
-    indices = rpc_input(method)
-    payload_types = [t for t in indices.values() if t is not celaut_pb2.Client]
-    if len(indices) != 2 or len(payload_types) != 1:
-        raise ValueError(
-            f"{method} does not take one payload and one Client "
-            "(protos.gateway_bee.GATEWAY_RPCS)."
-        )
-    payload_type = payload_types[0]
+    indices, payload_type = _payload_and_client_types(method)
     if timeout is None:
         timeout = simple_rpc_timeout_seconds()
     payload = None
@@ -285,4 +304,62 @@ def parse_with_client(
             client_id = r.client_id
         elif isinstance(r, payload_type):
             payload = r
+    return payload, client_id
+
+
+def parse_with_client_skipping(
+        request_iterator,
+        method: str,
+        timeout: Optional[float] = None,
+):
+    """Like ``parse_with_client``, for a payload that holds bee-rpc blocks. Use it with
+    ``yield from`` in a handler.
+
+    The generator yields skip requests (``StreamControl``, bee-rpc) in the response
+    direction while it reads. A sender that uses ``block_skip`` stops the body of each
+    block that this node holds, so the node does not receive it. Any other sender
+    ignores the requests and sends each block in full.
+
+    It stops reading when it holds the payload and the ``Client``. It does not wait for
+    the end of the request, because a sender with ``block_skip`` keeps the request open
+    until the response ends. If the request ends first, it returns what it has. The
+    value of the generator is ``(payload_or_None, client_id)``.
+
+    ``timeout`` (default ``simple_rpc_timeout_seconds()``) bounds the wait for each next
+    message, as in ``parse_with_client``. A reader that waits longer raises
+    ``TimeoutError``.
+    """
+    indices, payload_type = _payload_and_client_types(method)
+    if timeout is None:
+        timeout = simple_rpc_timeout_seconds()
+    control = StreamControl()
+    parser = BeeClient.parse(request_iterator, indices=indices, control=control)
+    payload = None
+    client_id = ""
+    has_client = False
+    executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+    try:
+        while True:
+            future = executor.submit(next, parser, _END)
+            deadline = time.monotonic() + timeout
+            while True:
+                try:
+                    message = future.result(timeout=SKIP_POLL_SECONDS)
+                    break
+                except concurrent.futures.TimeoutError:
+                    if time.monotonic() >= deadline:
+                        raise TimeoutError(f"No message received within {timeout}s.")
+                    yield from control.pending_outbound()
+            yield from control.pending_outbound()
+            if message is _END:
+                break
+            if isinstance(message, celaut_pb2.Client):
+                client_id, has_client = message.client_id, True
+            elif isinstance(message, payload_type):
+                payload = message
+            if payload is not None and has_client:
+                break
+    finally:
+        # A reader that waits on the socket ends when the call ends.
+        executor.shutdown(wait=False)
     return payload, client_id

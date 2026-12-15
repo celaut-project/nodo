@@ -47,10 +47,14 @@ Who can skip a block:
 - GenerateClient cannot use block_skip. The server reads the request until it ends, and
   block_skip keeps the request open until the response ends. The PoWRequired goes with its
   blocks in full.
-- A request. A skip request travels in the direction of the response. The receiver of a
-  request cannot ask the sender to skip before it has read the request. IntroducePeer,
-  Payable and the other requests send each block in full. The receiver gets the same
-  bytes as with the inline form.
+- A request, when the handler reads it with ``client_gate.parse_with_client_skipping``
+  (IntroducePeer). The handler sends the skip requests in the response direction while it
+  reads. A caller that uses ``block_skip`` stops each block that the peer holds. The handler
+  stops reading when it has the payload and the Client, because ``block_skip`` keeps the
+  request open until the response ends. A caller without ``block_skip`` sends each block
+  in full. The receiver gets the same bytes in both cases.
+- Payable and the other requests send each block in full. Their handlers read the request
+  until it ends.
 
 A node that gets a response with Dir mode (keep_blocks) keeps each block in its block
 directory. The node does not receive that block again.

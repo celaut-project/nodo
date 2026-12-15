@@ -5,7 +5,8 @@ Usage: ``python -m tests._block_peer_server BLOCK_DIR``
 The process serves a Gateway with a Signed Peer for GetPeerInfo and ListPeers, a PoWRequired
 for GenerateClient, and a digest of what it receives in Payable and IntroducePeer. It prints
 ``PORT <n>`` when it is ready. It prints ``RECEIVED <rpc> <sha256 of the expanded bytes>``
-for each Payable and IntroducePeer request. It stops when its input closes.
+for each Payable and IntroducePeer request. IntroducePeer asks the sender to skip the
+blocks that the peer holds (the contract documents). It stops when its input closes.
 """
 import hashlib
 import sys
@@ -21,8 +22,9 @@ from bee_rpc.utils import Enviroment
 from protos import celaut_pb2 as pb, celaut_pb2_grpc as rpc
 from protos.gateway_bee import rpc_input
 from src.gateway import client_pow, gateway as gateway_module
-from src.gateway.client_gate import parse_with_client
+from src.gateway.client_gate import parse_with_client, parse_with_client_skipping
 from src.gateway.iterables import list_peers_iterable
+from src.utils import descriptor_blocks
 from src.utils.bee_client import BeeClient
 from tests.test_gossip import signed_peer
 
@@ -30,6 +32,8 @@ from tests.test_gossip import signed_peer
 def main(block_dir: str) -> None:
     Enviroment.block_dir = block_dir
     Enviroment.block_depth = 3
+    # The peer holds the blocks of the contract documents, so it can skip them in a request.
+    descriptor_blocks.restore_contract_blocks()
     peers = [signed_peer(identity_index=i) for i in range(2)]
     gateway_module.generate_full_node_peer_info = lambda fresh=False: peers[0]
     gateway_module.require_caller = lambda context, client: None
@@ -46,7 +50,10 @@ def main(block_dir: str) -> None:
             yield from BeeClient.respond()
 
         def IntroducePeer(self, request_iterator, context, **kwargs):
-            peer, _ = parse_with_client(request_iterator, method="IntroducePeer")
+            peer, client_id = yield from parse_with_client_skipping(
+                request_iterator, method="IntroducePeer")
+            if not client_id:
+                raise Exception("IntroducePeer needs a Client.")
             print("RECEIVED IntroducePeer", hashlib.sha256(peer.SerializeToString()).hexdigest(),
                   flush=True)
             yield from BeeClient.respond(pb.Ack(accepted=True))
