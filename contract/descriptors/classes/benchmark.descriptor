@@ -11,6 +11,7 @@ line.hash.type=can: the type of a hash, as Hash.type gives it (the digest of the
 line.method=must: how the node measures the score, so that two nodes measure the same thing
 line.name=must: a short name of the descriptor, that no other descriptor of the class has, so that two formals with the same other lines are not one formal; it has no other meaning
 line.process=can: what does the work of a run, for example one process on one core
+line.refs=can: the names that the other lines of the formal use for documents and descriptors, and the id of each one
 line.score=can: how the node calculates the score (Quantity.value) from the counts of the runs
 line.stat=must: the statistic of the measures: one run, a mean, or a percentile with its window
 line.tools=can: the programs that do the runs in the guest, with the document of each program
