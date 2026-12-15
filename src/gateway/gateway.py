@@ -39,7 +39,7 @@ from src.payment_system.payment_process import (
 )
 from src.utils import activity_window, dead_instances, policies
 from src.utils import logger as log
-from src.utils.bee_client import BeeClient
+from src.utils.bee_client import BeeClient, StreamControl
 from src.utils.utils import from_amount, get_only_the_ip_from_context, to_amount
 from src.utils.config import ConfigManager
 from src.utils.network_policy import NetworkPolicyRejection
@@ -128,13 +128,18 @@ class Gateway(celaut_pb2_grpc.Gateway):
             raise Exception('Was imposible stop the service. ' + str(e))
 
     def GetPeerInfo(self, request_iterator, context, **kwargs):
+        # The Signed Peer holds its documents as blocks. The control carries the blocks that
+        # the caller holds, so this node does not send them again (issue #371).
+        control = StreamControl()
         client_id = BeeClient.parse_one(
             request_iterator, indices=rpc_input("GetPeerInfo"), timeout=simple_rpc_timeout_seconds(),
+            control=control,
         )
         require_caller(context, client_id.client_id if client_id else "")
         log.LOGGER(f'Request for instance by {context.peer()}')
         gateway_instance = generate_full_node_peer_info()
-        yield from BeeClient.respond(gateway_instance)
+        control.watch()
+        yield from BeeClient.respond(gateway_instance, control=control)
 
     def ListPeers(self, request_iterator, context, **kwargs):
         yield from ListPeersIterable(request_iterator, context)

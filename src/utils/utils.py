@@ -19,6 +19,7 @@ from protos import celaut_pb2
 from src.database.access_functions.peers import get_peer_ids, get_peer_directions
 from src.manager.resources import mem_manager
 from src.routing import registry
+from src.utils import descriptor_blocks
 from src.utils import logger as log
 from src.utils.registry_errors import (
     ServiceNotInRegistry,
@@ -88,6 +89,9 @@ def load_service_from_disk(service_hash: str) -> celaut.Service:
         with mem_manager(mem_size, timeout=WAIT_FOR_UNLOCK_MEMORY) as iolock:
             service = celaut.Service()
             service.ParseFromString(read_file(filename=filename))
+            # A peer can send the documents of the bibliography as blocks. This service
+            # has the same bytes that the peer hashed (src/utils/descriptor_blocks.py).
+            descriptor_blocks.expand_bibliography(service.bibliography)
             log.LOGGER(f"Service {service_hash} loaded.")
             return service
     except TimeoutError as e:

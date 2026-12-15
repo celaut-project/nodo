@@ -36,6 +36,7 @@ from bee_rpc.control import StreamControl
 
 from protos import celaut_pb2
 from protos import chat_pb2, celaut_pb2_grpc
+from src.utils import descriptor_blocks
 from protos.gateway_bee import (
     GetService_output_message_mode,
     rpc_input,
@@ -95,12 +96,15 @@ class BeeClient:
     @staticmethod
     def parse_one(
             request_iterator, indices, partitions_message_mode: Any = True, default=None,
-            timeout: Optional[float] = None,
+            timeout: Optional[float] = None, control: Optional[StreamControl] = None,
     ):
         """The common case: exactly one message is expected out of the request, or
-        ``default`` when the caller sent nothing (or the wrong type)."""
+        ``default`` when the caller sent nothing (or the wrong type). ``control`` is the
+        one that the response uses (``respond``): the request direction then carries the
+        blocks that the caller already holds."""
         return next(
-            BeeClient.parse(request_iterator, indices, partitions_message_mode, timeout=timeout),
+            BeeClient.parse(request_iterator, indices, partitions_message_mode,
+                            control=control, timeout=timeout),
             default,
         )
 
@@ -144,6 +148,9 @@ class BeeClient:
         stops with a RuntimeError, not with an empty stream. This method reads the first
         message before bee_rpc does, and sends an empty stream if there is none.
         """
+        # A message that holds descriptors goes with its documents as blocks. The bytes
+        # that the peer reads are the same (``src/utils/descriptor_blocks.py``).
+        message_iterator = descriptor_blocks.wire(message_iterator)
         if isinstance(indices, dict) and set(indices) <= {0} and message_iterator is not None:
             return BeeClient._respond_from_first(message_iterator, indices, control)
         return bee.serialize_to_buffer(
@@ -173,22 +180,37 @@ class BeeClient:
             partitions_message_mode_parser: Any = True,
             timeout: Optional[float] = None,
             block_skip: bool = False,
+            keep_blocks: bool = False,
     ):
         """The raw response generator -- iterate this for a streamed response
         (``GetService``'s blocks) or hand it straight back to a caller that relays it
         itself (``ServiceTunnel``'s two-way bridge). ``block_skip`` opts into
         bee_rpc's reverse-direction block skipping; see ``client_grpc``'s own
         docstring for what that changes about the request generator's lifetime.
+
+        ``keep_blocks`` reads each response in Dir mode. bee_rpc then saves each block of
+        the response in the block directory of this node, and a later call skips it. The
+        caller gets the messages, not the directories.
         """
-        return bee.client_grpc(
+        responses = bee.client_grpc(
             method=method,
-            input=input,
+            # The documents of a message that holds descriptors go as blocks.
+            input=descriptor_blocks.wire(input),
             indices_parser=indices_parser,
             indices_serializer=indices_serializer,
-            partitions_message_mode_parser=partitions_message_mode_parser,
+            partitions_message_mode_parser=False if keep_blocks else partitions_message_mode_parser,
             timeout=timeout,
             block_skip=block_skip,
         )
+        return BeeClient._messages(responses) if keep_blocks else responses
+
+    @staticmethod
+    def _messages(responses):
+        try:
+            for item in responses:
+                yield descriptor_blocks.read_message(item)
+        finally:
+            responses.close()
 
     @staticmethod
     def call_one(
@@ -200,13 +222,14 @@ class BeeClient:
             timeout: Optional[float] = None,
             default=None,
             block_skip: bool = False,
+            keep_blocks: bool = False,
     ):
         """The common case: exactly one response message is expected, or
         ``default`` (a closed port, a peer that never answers, ...)."""
         return next(
             BeeClient.call(
                 method, input, indices_parser, indices_serializer,
-                partitions_message_mode_parser, timeout, block_skip,
+                partitions_message_mode_parser, timeout, block_skip, keep_blocks,
             ),
             default,
         )
@@ -225,6 +248,10 @@ class BeeClient:
             method=celaut_pb2_grpc.GatewayStub(channel).GetPeerInfo,
             input=celaut_pb2.Client(client_id=client_id) if client_id else None,
             indices_serializer=rpc_input("GetPeerInfo"),
+            # The Signed Peer holds its documents as blocks. Tell the peer which blocks this
+            # node holds, and keep the blocks that it gets.
+            block_skip=True,
+            keep_blocks=True,
             indices_parser=rpc_output("GetPeerInfo"),
         )
 
@@ -265,6 +292,10 @@ class BeeClient:
             indices_serializer=rpc_input("ListPeers"),
             indices_parser=rpc_output("ListPeers"),
             timeout=timeout,
+            # The peers hold their documents as blocks. Tell the peer which blocks this node
+            # holds, and keep the blocks that it gets.
+            block_skip=True,
+            keep_blocks=True,
         )
 
     @staticmethod
@@ -309,6 +340,11 @@ class BeeClient:
             indices_parser=rpc_output("GenerateClient"),
             indices_serializer=rpc_input("GenerateClient"),
             timeout=timeout,
+            # No block_skip here. The request has a Client and, sometimes, a Signed binding.
+            # The server reads the request until it ends, and block_skip keeps the request
+            # open until the response ends. So the server would wait for the end of the
+            # request, and the call would not finish. The PoWRequired goes with its
+            # documents as blocks, and this node receives each block in full.
         )
 
     @staticmethod

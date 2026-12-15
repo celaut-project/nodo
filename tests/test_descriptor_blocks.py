@@ -1,0 +1,424 @@
+"""The transport form of an artifact with descriptors: documents as bee-rpc blocks.
+
+The writer (``src/utils/descriptor_blocks.py``) must keep one rule: the bytes that a peer reads
+after it expands the blocks are the bytes that were signed or hashed.
+"""
+import hashlib
+import inspect
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+
+import grpc
+import pytest
+from bee_rpc import block_builder, buffer_pb2
+from bee_rpc.client import Dir, parse_from_buffer, serialize_to_buffer
+from bee_rpc.reader import read_multiblock_directory
+from bee_rpc.utils import Enviroment, block_pointer
+
+from tests.config_bootstrap import load_example_config
+load_example_config()
+
+from protos import celaut_pb2 as pb
+from src.identity import signed as signed_mod
+from src.utils import descriptor_blocks
+from src.utils.bee_client import BeeClient
+from tests.test_gossip import signed_peer
+
+
+@pytest.fixture(autouse=True)
+def block_dir(monkeypatch):
+    """A block directory of its own, that nests as deep as a node sends."""
+    directory = tempfile.mkdtemp(prefix="descriptor-blocks-") + "/"
+    monkeypatch.setattr(Enviroment, "block_dir", directory)
+    monkeypatch.setattr(Enviroment, "block_depth", 3)
+    descriptor_blocks._text_ids.clear()
+    descriptor_blocks._body_ids.clear()
+    yield directory
+    shutil.rmtree(directory, ignore_errors=True)
+
+
+def expanded(directory) -> bytes:
+    return b"".join(read_multiblock_directory(str(directory), ignore_blocks=True))
+
+
+def sha3(data: bytes) -> str:
+    return hashlib.sha3_256(data).hexdigest()
+
+
+def document(size=3000, seed=b"d"):
+    """A bibliography with a stone and a document that has the shape of the contract."""
+    entries = [pb.Descriptor(tags=["stone"]), pb.Descriptor(tags=["doc"])]
+    entries[0].formal.add(text=b"stone " * 100)
+    entries[1].formal.add(text=(seed * size)[:size])
+    entries[1].formal.add(ref=0)
+    return entries
+
+
+def test_a_signed_peer_goes_with_its_documents_as_blocks(block_dir):
+    signed = signed_peer()
+    original = signed.SerializeToString()
+    wire = descriptor_blocks.to_wire(signed)
+    try:
+        assert wire is not None and wire.type is pb.Signed
+        # The expanded bytes are the signed bytes: the signature still verifies. The signature
+        # goes first and the body goes last, because a reader that parses a message in memory
+        # stops at the end of the first block.
+        assert expanded(wire.dir) == (pb.Signed(signature=signed.signature).SerializeToString()
+                                      + pb.Signed(body=signed.body).SerializeToString())
+        assert pb.Signed.FromString(expanded(wire.dir)) == signed
+        assert signed_mod.verify(pb.Signed.FromString(expanded(wire.dir)))
+        # The body is a block of its own: its id is the hash of the signed bytes.
+        assert os.path.isdir(block_dir + sha3(signed.body))
+        # Each big document is a block: the one of 22 MB is a file with its exact bytes.
+        body = pb.Signed.Body.FromString(signed.body)
+        biggest = max((p.text for e in body.bibliography for p in e.formal if p.WhichOneof("part") == "text"),
+                      key=len)
+        assert len(biggest) > 20_000_000
+        with open(block_dir + sha3(biggest), "rb") as f:
+            assert f.read() == biggest
+        # The message that the sender frames is small: the documents are in the blocks.
+        assert len(open(os.path.join(wire.dir, "wbp.bin"), "rb").read()) < 200
+        assert len(open(os.path.join(wire.dir, "1"), "rb").read()) < 200
+    finally:
+        shutil.rmtree(wire.dir)
+    # The caller's message is not changed.
+    assert signed.SerializeToString() == original
+
+
+def test_the_body_that_does_not_parse_again_to_the_same_bytes_goes_inline():
+    signed = signed_peer()
+    # The fields are in another order than the one that the serializer writes. The parser
+    # reads them, but a block of the parsed message would not expand to the signed bytes.
+    body = pb.Signed.Body.FromString(signed.body)
+    bibliography = pb.Signed.Body(bibliography=body.bibliography).SerializeToString()
+    del body.bibliography[:]
+    odd = pb.Signed(body=bibliography + body.SerializeToString(), signature=signed.signature)
+    assert pb.Signed.Body.FromString(odd.body).SerializeToString() != odd.body
+    assert descriptor_blocks.to_wire(odd) is None
+
+
+def test_a_message_with_no_descriptors_goes_as_it_is():
+    assert descriptor_blocks.to_wire(pb.Client(client_id="a" * 32)) is None
+    client = pb.Client(client_id="a" * 32)
+    assert descriptor_blocks.wire(client) is client
+    assert descriptor_blocks.wire([]) == []
+    assert descriptor_blocks.wire(None) is None
+
+
+def service_dir(bibliography, prose=None):
+    """A service in the registry: a multiblock directory with a block for its filesystem."""
+    filesystem = bytes.fromhex(descriptor_blocks.ensure_block(os.urandom(5000)))
+    service = pb.Service()
+    service.container.filesystem = block_pointer(block_id=filesystem).SerializeToString()
+    service.bibliography.extend(bibliography)
+    service_id, directory = block_builder.build_multiblock(service, [filesystem])
+    return service, filesystem, service_id, directory
+
+
+def test_a_payment_goes_with_its_bibliography_as_one_block_at_the_end(block_dir):
+    """A message with the bibliography as its last field has the other fields first. One
+    block with the bibliography follows. A reader in memory gets the same bytes."""
+    payment = pb.Payment(deposit_token="token")
+    payment.bibliography.extend(document())
+    wire = descriptor_blocks.to_wire(payment)
+    try:
+        assert wire is not None and wire.type is pb.Payment
+        assert expanded(wire.dir) == payment.SerializeToString()
+        assert os.path.isfile(block_dir + sha3(payment.bibliography[1].formal[0].text))
+    finally:
+        shutil.rmtree(wire.dir)
+    received = next(parse_from_buffer(iter(_stream(payment)), indices={1: pb.Payment},
+                                       partitions_message_mode=True))
+    assert received == payment
+
+
+def test_a_pow_required_and_a_service_go_the_same_way(block_dir):
+    required = pb.PoWRequired(challenge="c", difficulty=3)
+    required.bibliography.extend(document())
+    service = pb.Service()
+    service.bibliography.extend(document(seed=b"s"))
+    for message in (required, service):
+        wire = descriptor_blocks.to_wire(message)
+        try:
+            assert wire is not None and wire.type is type(message)
+            # The id of a service is the hash of its bytes: the expanded bytes are the same.
+            assert expanded(wire.dir) == message.SerializeToString()
+        finally:
+            shutil.rmtree(wire.dir)
+
+
+def test_a_text_part_of_64_kib_is_a_block_in_any_entry(block_dir):
+    big = os.urandom(64 * 1024)
+    entries = [pb.Descriptor(), pb.Descriptor()]
+    entries[0].formal.add(text=big)
+    entries[1].formal.add(text=b"x" * 1000)
+    service, filesystem, _, directory = service_dir(entries)
+    wire = descriptor_blocks.to_wire(Dir(dir=directory, _type=pb.Service))
+    try:
+        assert expanded(wire.dir) == expanded(directory)
+        assert os.path.isfile(block_dir + sha3(big))
+        assert not os.path.exists(block_dir + sha3(b"x" * 1000))
+    finally:
+        shutil.rmtree(wire.dir)
+        shutil.rmtree(directory)
+
+
+def test_a_prose_with_characters_that_are_not_ascii_does_not_move_the_blocks(block_dir):
+    entries = document()
+    entries[1].prose = "Syntax \u2014 \u00e9\u00e8\u00fc \u201cquoted\u201d"
+    entries[0].prose = "\u2713" * 20
+    service, filesystem, _, directory = service_dir(entries)
+    wire = descriptor_blocks.to_wire(Dir(dir=directory, _type=pb.Service))
+    try:
+        assert expanded(wire.dir) == expanded(directory)
+    finally:
+        shutil.rmtree(wire.dir)
+        shutil.rmtree(directory)
+
+
+def test_a_service_in_the_registry_goes_with_its_documents_as_blocks(block_dir):
+    """The stored service keeps the documents inline. Its filesystem is a block already."""
+    service, filesystem, service_id, directory = service_dir(document())
+    original = expanded(directory)
+    wire = descriptor_blocks.to_wire(Dir(dir=directory, _type=pb.Service))
+    try:
+        assert wire is not None and wire.dir != directory
+        assert expanded(wire.dir) == original
+        # The id of the service is the hash of the expanded bytes, and it did not change.
+        assert sha3(expanded(wire.dir)) == sha3(original) == service_id.hex()
+        assert os.path.isfile(block_dir + sha3(service.bibliography[1].formal[0].text))
+        # The filesystem block stays as a block.
+        assert filesystem.hex() in open(os.path.join(wire.dir, "_.json")).read()
+    finally:
+        shutil.rmtree(wire.dir)
+        shutil.rmtree(directory)
+
+
+def test_a_service_that_a_peer_sent_with_blocks_reads_with_its_documents(block_dir):
+    service = pb.Service()
+    service.bibliography.extend(document())
+    expected = service.SerializeToString()
+    block_id = descriptor_blocks.ensure_block(service.bibliography[1].formal[0].text)
+    service.bibliography[1].formal[0].text = block_pointer(block_id=block_id).SerializeToString()
+    assert descriptor_blocks.expand_bibliography(service.bibliography) == 1
+    assert service.SerializeToString() == expected
+    # A text that is not a pointer, or that points to a block that this node lacks, stays.
+    assert descriptor_blocks.expand_bibliography(service.bibliography) == 0
+    shutil.rmtree(block_dir)
+    os.makedirs(block_dir)
+    service.bibliography[1].formal[0].text = block_pointer(block_id="ab" * 32).SerializeToString()
+    assert descriptor_blocks.expand_bibliography(service.bibliography) == 0
+
+
+def test_the_blocks_of_the_documents_of_the_contract_are_made_from_its_files(block_dir):
+    written = descriptor_blocks.restore_contract_blocks()
+    assert written > 50
+    assert descriptor_blocks.restore_contract_blocks() == 0
+    # A Peer holds the documents of the contract: this node has the blocks of all of them,
+    # except the stone, which is not a file.
+    signed = signed_peer()
+    wire = descriptor_blocks.to_wire(signed)
+    shutil.rmtree(wire.dir)
+    body = pb.Signed.Body.FromString(signed.body)
+    texts = [p.text for e in body.bibliography for p in e.formal
+             if p.WhichOneof("part") == "text" and len(p.text) >= descriptor_blocks.MIN_DOCUMENT_TEXT]
+    assert len(texts) >= 10
+    held = [t for t in texts if os.path.exists(block_dir + sha3(t))]
+    assert len(held) == len(texts)
+    # A block that was lost is made again from the bytes that are in hand.
+    lost = max(texts, key=len)
+    os.remove(block_dir + sha3(lost))
+    wire = descriptor_blocks.to_wire(signed)
+    shutil.rmtree(wire.dir)
+    assert os.path.isfile(block_dir + sha3(lost))
+
+
+def _stream(item):
+    return list(serialize_to_buffer(message_iterator=descriptor_blocks.wire([item]), indices={}))
+
+
+def test_a_stream_of_a_signed_peer_parses_to_the_same_signed_message():
+    signed = signed_peer()
+    received = next(parse_from_buffer(iter(_stream(signed)), indices={1: pb.Signed},
+                                       partitions_message_mode=True))
+    assert received == signed
+    assert signed_mod.verify(received)
+
+
+class _Counter(grpc.StreamStreamClientInterceptor):
+    """The bytes of payload that cross the channel, in each direction."""
+
+    def __init__(self):
+        self.received = 0
+        self.sent = 0
+
+    def reset(self):
+        self.received = self.sent = 0
+
+    def intercept_stream_stream(self, continuation, client_call_details, request_iterator):
+        def count_sent(requests):
+            for buffer in requests:
+                self.sent += len(buffer.chunk)
+                yield buffer
+
+        def count_received(responses):
+            for buffer in responses:
+                self.received += len(buffer.chunk)
+                yield buffer
+        return count_received(continuation(client_call_details, count_sent(request_iterator)))
+
+
+class Remote:
+    """A peer in its own process. Its block directory is not the one of the test."""
+
+    def __init__(self, directory):
+        self.process = subprocess.Popen(
+            [sys.executable, "-m", "tests._block_peer_server", directory],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+            cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+        )
+        self.digests = {}
+        self.port = None
+        ready = threading.Event()
+
+        def read():
+            for line in self.process.stdout:
+                words = line.split()
+                if words[:1] == ["PORT"]:
+                    self.port = int(words[1])
+                    ready.set()
+                elif words[:1] == ["RECEIVED"]:
+                    self.digests[words[1]] = words[2]
+        threading.Thread(target=read, daemon=True).start()
+        assert ready.wait(120), "The peer did not start."
+
+    def stop(self):
+        self.process.stdin.close()
+        self.process.wait(30)
+
+
+@pytest.fixture
+def remote():
+    directory = tempfile.mkdtemp(prefix="remote-blocks-") + "/"
+    peer = Remote(directory)
+    yield peer
+    peer.stop()
+    shutil.rmtree(directory, ignore_errors=True)
+
+
+@pytest.fixture
+def channel(remote):
+    counter = _Counter()
+    with grpc.insecure_channel(f"127.0.0.1:{remote.port}") as plain:
+        yield grpc.intercept_channel(plain, counter), counter
+
+
+def the_peers():
+    return [signed_peer(identity_index=i) for i in range(2)]
+
+
+def texts(signed):
+    body = pb.Signed.Body.FromString(signed.body)
+    return [p.text for e in body.bibliography for p in e.formal if p.WhichOneof("part") == "text"]
+
+
+def test_get_peer_info_sends_a_block_one_time_to_a_caller_that_keeps_it(remote, channel, block_dir):
+    channel, counter = channel
+    signed = the_peers()[0]
+    pdf = max(texts(signed), key=len)
+    # The caller holds no block: it receives the 25 MB, and it keeps the blocks.
+    assert not os.path.exists(block_dir + sha3(pdf))
+    assert BeeClient.get_peer_info(channel, client_id="a" * 32) == signed
+    assert counter.received > 25_000_000
+    with open(block_dir + sha3(pdf), "rb") as f:
+        assert f.read() == pdf
+    # The second call: the caller tells the peer to skip each block. The stone is not a
+    # file of the contract, and a few chunks leave before the request arrives.
+    counter.reset()
+    received = BeeClient.get_peer_info(channel, client_id="a" * 32)
+    assert received == signed and signed_mod.verify(received)
+    assert counter.received < 1_000_000
+
+
+def test_a_node_that_has_the_contract_documents_receives_a_peer_without_them(remote, channel):
+    channel, counter = channel
+    descriptor_blocks.restore_contract_blocks()
+    signed = the_peers()[0]
+    assert BeeClient.get_peer_info(channel, client_id="a" * 32) == signed
+    # Some chunks of a big document leave before the skip request arrives. How many depends
+    # on the load of the machine. The call receives 25 MB without the skip.
+    assert counter.received < 12_000_000
+
+
+def test_a_caller_that_holds_only_the_big_document_does_not_receive_that_one(remote, channel):
+    channel, counter = channel
+    signed = the_peers()[0]
+    descriptor_blocks.ensure_block(max(texts(signed), key=len))
+    assert BeeClient.get_peer_info(channel, client_id="a" * 32) == signed
+    # The other documents are 3 MB. A chunk of the big one can leave before the request.
+    assert counter.received < 8_000_000
+
+
+def test_list_peers_sends_the_documents_one_time(remote, channel):
+    channel, counter = channel
+    peers = the_peers()
+    assert list(BeeClient.list_peers(channel, client_id="a" * 32, timeout=120)) == peers
+    # Two peers hold the same documents. The caller keeps the blocks of the first peer and
+    # skips them for the second.
+    assert 25_000_000 < counter.received < 35_000_000
+    counter.reset()
+    received = list(BeeClient.list_peers(channel, client_id="a" * 32, timeout=120))
+    assert received == peers
+    assert all(signed_mod.verify(p) for p in received)
+    # The peer sends the second Signed before the skip request for its blocks arrives, so
+    # some chunks are already in flight. Without the skip the call receives 50 MB.
+    assert counter.received < 10_000_000
+
+
+def test_generate_client_sends_the_pow_required_with_its_blocks_in_full(remote, channel):
+    """GenerateClient cannot use block_skip. The server reads the request until it ends. A
+    call with block_skip keeps the request open until the response ends, so the two would wait
+    for each other. The caller receives each block in full, and it reads the same message."""
+    from src.gateway import client_pow
+    channel, counter = channel
+    descriptor_blocks.restore_contract_blocks()
+    expected = client_pow.required_message("c" * 32, 3)
+    assert BeeClient.generate_client(channel, client_id="a" * 32) == expected
+    assert counter.received > 2_000_000
+    assert counter.received < expected.ByteSize() + 100_000
+
+
+def test_payable_and_introduce_peer_send_each_block_in_full(remote, channel):
+    """A skip request goes in the direction of the response. The receiver of a request
+    cannot ask the sender to skip a block before it has read the request. A request always
+    carries the blocks. The receiver reads the same bytes as with the inline form."""
+    from src.payment_system import payment_process
+    from src.utils import ledger_descriptors
+    channel, counter = channel
+    contract = pb.Contract(ledger=ledger_descriptors.ergo_payment_ledger(),
+                           protocol=ledger_descriptors.ergo_payment_protocol())
+    payment = payment_process.payment_message("token", 5, contract)
+    # The caller of Payable holds the blocks of the documents. They still cross the channel.
+    descriptor_blocks.restore_contract_blocks()
+    BeeClient.payable(channel, payment, client_id="a" * 32)
+    assert counter.sent >= payment.ByteSize()
+    assert remote.digests["Payable"] == hashlib.sha256(payment.SerializeToString()).hexdigest()
+
+    counter.reset()
+    signed = the_peers()[0]
+    ack = BeeClient.introduce_peer(channel, signed, client_id="a" * 32, timeout=120)
+    assert ack.accepted
+    assert counter.sent > 25_000_000
+    assert remote.digests["IntroducePeer"] == hashlib.sha256(signed.SerializeToString()).hexdigest()
+
+
+def test_service_message_is_a_report_and_sends_nothing():
+    """``nodo inspect --message`` writes a JSON document for a person. It does not open a
+    channel, so it has no send path for the writer."""
+    from src.commands import service_message
+    source = inspect.getsource(service_message)
+    assert "grpc" not in source and "bee_rpc" not in source and "serialize_to_buffer" not in source

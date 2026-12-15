@@ -1806,15 +1806,19 @@ def pack_zip(zip: str, saveit: bool = SAVE_ALL) -> Generator[buffer_pb2.Buffer, 
         )
         
     else:
+        # The documents of the bibliography go as blocks. The id of the service is the hash
+        # of the expanded bytes, and the expanded bytes do not change
+        # (src/utils/descriptor_blocks.py).
+        from src.utils import descriptor_blocks
         yield from grpcbb.serialize_to_buffer(
-                message_iterator=[
+                message_iterator=descriptor_blocks.wire([
                     pack_pb2.PackOutputServiceId(
                         id=bytes.fromhex(service_id)
                     ),
                     metadata,
                     grpcbb.Dir(dir=service, _type=pack_pb2.Service)
                     if type(service) is str else service
-                ],
+                ]),
                 indices=gateway_bee.PackOutput_indices
         )
 
