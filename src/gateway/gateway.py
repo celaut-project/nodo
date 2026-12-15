@@ -448,7 +448,8 @@ class Gateway(celaut_pb2_grpc.Gateway):
 
     def Payable(self, request_iterator, context, **kwargs):
         log.LOGGER('Request for payment.')
-        payment, client_id = parse_with_client(request_iterator, method="Payable")
+        payment, client_id = yield from parse_with_client_skipping(
+            request_iterator, method="Payable")
         require_caller(context, client_id)
         raw_script = get_script(payment.contract)
         # Select the payment validator by the formal of the payment protocol (#671); the

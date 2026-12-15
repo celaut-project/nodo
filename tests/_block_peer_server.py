@@ -5,7 +5,7 @@ Usage: ``python -m tests._block_peer_server BLOCK_DIR``
 The process serves a Gateway with a Signed Peer for GetPeerInfo and ListPeers, a PoWRequired
 for GenerateClient, and a digest of what it receives in Payable and IntroducePeer. It prints
 ``PORT <n>`` when it is ready. It prints ``RECEIVED <rpc> <sha256 of the expanded bytes>``
-for each Payable and IntroducePeer request. IntroducePeer asks the sender to skip the
+for each Payable and IntroducePeer request. Both ask the sender to skip the
 blocks that the peer holds (the contract documents). It stops when its input closes.
 """
 import hashlib
@@ -44,7 +44,8 @@ def main(block_dir: str) -> None:
 
     class Peer(gateway_module.Gateway):
         def Payable(self, request_iterator, context, **kwargs):
-            payment, _ = parse_with_client(request_iterator, method="Payable")
+            payment, _ = yield from parse_with_client_skipping(
+                request_iterator, method="Payable")
             print("RECEIVED Payable", hashlib.sha256(payment.SerializeToString()).hexdigest(),
                   flush=True)
             yield from BeeClient.respond()

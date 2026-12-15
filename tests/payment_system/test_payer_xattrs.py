@@ -60,6 +60,12 @@ def _payment(protocol, xattrs=()):
     return with_bibliography(payment)
 
 
+
+def _parsed(payment):
+    """A stand-in for parse_with_client_skipping: a generator that returns what it parsed."""
+    return payment, "c"
+    yield  # makes this a generator
+
 @unittest.skipIf(IMPORT_ERROR is not None, f"imports unavailable: {IMPORT_ERROR}")
 class PayerXattrKeysTests(unittest.TestCase):
 
@@ -86,7 +92,7 @@ class PayableXattrsTests(unittest.TestCase):
 
     def _payable(self, payment):
         from src.gateway import gateway
-        with mock.patch.object(gateway, "parse_with_client", return_value=(payment, "c")), \
+        with mock.patch.object(gateway, "parse_with_client_skipping", side_effect=lambda *a, **k: _parsed(payment)), \
                 mock.patch.object(gateway, "require_caller"), \
                 mock.patch.object(gateway, "validate_payment_process",
                                   return_value=True) as validate:

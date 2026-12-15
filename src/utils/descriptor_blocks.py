@@ -42,19 +42,24 @@ follow it. The two forms above put the blocks last.
 
 Who can skip a block:
 
+A skip request goes in the direction of the response. The receiver of a message sends it to
+the sender, and the sender (with ``block_skip``) stops the body of each block that the
+receiver holds.
+
 - A response. The caller sends a skip request for each block that it holds. GetPeerInfo and
   ListPeers use block_skip. The caller that holds a block does not receive its bytes again.
-- GenerateClient cannot use block_skip. The server reads the request until it ends, and
-  block_skip keeps the request open until the response ends. The PoWRequired goes with its
-  blocks in full.
 - A request, when the handler reads it with ``client_gate.parse_with_client_skipping``
-  (IntroducePeer). The handler sends the skip requests in the response direction while it
-  reads. A caller that uses ``block_skip`` stops each block that the peer holds. The handler
-  stops reading when it has the payload and the Client, because ``block_skip`` keeps the
-  request open until the response ends. A caller without ``block_skip`` sends each block
-  in full. The receiver gets the same bytes in both cases.
-- Payable and the other requests send each block in full. Their handlers read the request
-  until it ends.
+  (IntroducePeer and Payable). That function reads the request on a worker thread, so the
+  handler thread can send the skip requests while it reads. A caller that uses
+  ``block_skip`` stops each block that the peer holds. The handler stops reading when it has
+  the payload and the Client, because ``block_skip`` keeps the request open until the
+  response ends. A caller without ``block_skip`` sends each block in full. The receiver
+  gets the same bytes in both cases.
+- GenerateClient does not use block_skip. Its answer (PoWRequired) also holds blocks, so the
+  client would have to keep the request open to skip them. The handler reads the request
+  until it ends, so it would wait for the end and the call would not finish. The PoWRequired
+  goes with its blocks in full.
+- The other requests send each block in full. Their handlers read the request until it ends.
 
 A node that gets a response with Dir mode (keep_blocks) keeps each block in its block
 directory. The node does not receive that block again.

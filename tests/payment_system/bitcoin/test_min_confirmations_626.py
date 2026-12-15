@@ -145,6 +145,12 @@ def _announced(min_confirmations):
 # 1. The declaration
 # ---------------------------------------------------------------------------------
 
+
+def _parsed(payment):
+    """A stand-in for parse_with_client_skipping: a generator that returns what it parsed."""
+    return payment, "c"
+    yield  # makes this a generator
+
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class DeclarationTests(unittest.TestCase):
 
@@ -543,7 +549,7 @@ class GatewayTests(unittest.TestCase):
         from src.utils.utils import to_amount
 
         payment = payment_process.payment_message(TOKEN, 1000, _declaration(1))
-        with mock.patch.object(gateway, "parse_with_client", return_value=(payment, "c")), \
+        with mock.patch.object(gateway, "parse_with_client_skipping", side_effect=lambda *a, **k: _parsed(payment)), \
                 mock.patch.object(gateway, "require_caller"), \
                 mock.patch.object(gateway, "validate_payment_process", side_effect=error):
             with self.assertRaises(_Aborted):

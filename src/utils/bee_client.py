@@ -344,11 +344,11 @@ class BeeClient:
             indices_parser=rpc_output("GenerateClient"),
             indices_serializer=rpc_input("GenerateClient"),
             timeout=timeout,
-            # No block_skip here. The request has a Client and, sometimes, a Signed binding.
-            # The server reads the request until it ends, and block_skip keeps the request
-            # open until the response ends. So the server would wait for the end of the
-            # request, and the call would not finish. The PoWRequired goes with its
-            # documents as blocks, and this node receives each block in full.
+            # No block_skip here. A skip request goes in the direction of the response. The
+            # answer (PoWRequired) also holds blocks, so this node would have to keep the
+            # request open to skip them. The handler reads the request until it ends, so it
+            # would wait for the end, and the call would not finish. Leave it as it is: this
+            # node receives each block of the PoWRequired in full.
         )
 
     @staticmethod
@@ -482,12 +482,17 @@ class BeeClient:
     def payable(channel, payment: celaut_pb2.Payment, client_id: str) -> None:
         """``Client & Payment -> Empty``. The peer gates Payable like every RPC but
         GenerateClient (``client_gate.parse_with_client``: payload at 1, Client at 2),
-        so a Payment sent without a Client is refused before it is ever validated."""
+        so a Payment sent without a Client is refused before it is ever validated.
+
+        The Payment holds the documents of the contract as blocks. The peer asks this
+        node to skip the blocks that it holds, so ``block_skip`` is on. The peer stops
+        reading at the Client, which is always given."""
         BeeClient.call_one(
             method=celaut_pb2_grpc.GatewayStub(channel).Payable,
             input=[payment, celaut_pb2.Client(client_id=client_id)],
             indices_serializer=rpc_input("Payable"),
             indices_parser=rpc_output("Payable"),
+            block_skip=True,
         )
 
     @staticmethod

@@ -398,18 +398,41 @@ def test_generate_client_sends_the_pow_required_with_its_blocks_in_full(remote, 
     assert counter.received < expected.ByteSize() + 100_000
 
 
-def test_payable_sends_each_block_in_full(remote, channel):
-    """The handler of Payable reads the request until it ends. It does not ask the sender to
-    skip a block. The receiver reads the same bytes as with the inline form."""
+def _the_payment():
     from src.payment_system import payment_process
     from src.utils import ledger_descriptors
-    channel, counter = channel
     contract = pb.Contract(ledger=ledger_descriptors.ergo_payment_ledger(),
                            protocol=ledger_descriptors.ergo_payment_protocol())
-    payment = payment_process.payment_message("token", 5, contract)
-    # The caller of Payable holds the blocks of the documents. They still cross the channel.
+    return payment_process.payment_message("token", 5, contract)
+
+
+def test_payable_sends_a_small_request_to_a_peer_that_holds_the_blocks(remote, channel):
+    """The peer holds the blocks of the contract documents. It asks the sender to skip them
+    while it reads, and it stops reading at the Client. The peer reads the same Payment."""
+    channel, counter = channel
+    payment = _the_payment()
+    digest = hashlib.sha256(payment.SerializeToString()).hexdigest()
     descriptor_blocks.restore_contract_blocks()
     BeeClient.payable(channel, payment, client_id="a" * 32)
+    assert counter.sent < payment.ByteSize() // 2
+    assert remote.digests["Payable"] == digest
+
+
+def test_payable_from_a_caller_without_block_skip_sends_each_block_in_full(remote, channel):
+    """An old node does not use block_skip. It sends each block in full, and the handler
+    still answers with the same Payment."""
+    from protos.gateway_bee import rpc_output
+    from protos import celaut_pb2_grpc
+    channel, counter = channel
+    payment = _the_payment()
+    descriptor_blocks.restore_contract_blocks()
+    BeeClient.call_one(
+        method=celaut_pb2_grpc.GatewayStub(channel).Payable,
+        input=[payment, pb.Client(client_id="a" * 32)],
+        indices_serializer=rpc_input("Payable"),
+        indices_parser=rpc_output("Payable"),
+        timeout=120,
+    )
     assert counter.sent >= payment.ByteSize()
     assert remote.digests["Payable"] == hashlib.sha256(payment.SerializeToString()).hexdigest()
 
