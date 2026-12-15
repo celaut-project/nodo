@@ -27,6 +27,20 @@ pub fn text(r: &Report, c: &Context) -> String {
         "visited: {} descriptors ({} documents, {} stones reached)\n",
         r.visited, r.documents, r.stones
     );
+    out += &alerts_text(r);
+    out += &summary(r);
+    out
+}
+
+/// The final line: how many alerts, in how many descriptors.
+fn summary(r: &Report) -> String {
+    let bad: BTreeSet<&str> = r.alerts.iter().map(|a| a.descriptor.as_str()).collect();
+    format!("\n{} alerts in {} descriptors\n", r.alerts.len(), bad.len())
+}
+
+/// The lines of the alerts, grouped by descriptor.
+fn alerts_text(r: &Report) -> String {
+    let mut out = String::new();
     let mut last = "";
     for a in &r.alerts {
         if a.descriptor != last {
@@ -58,8 +72,6 @@ pub fn text(r: &Report, c: &Context) -> String {
             a.kind, at, key, term, many, a.message
         );
     }
-    let bad: BTreeSet<&str> = r.alerts.iter().map(|a| a.descriptor.as_str()).collect();
-    out += &format!("\n{} alerts in {} descriptors\n", r.alerts.len(), bad.len());
     out
 }
 
@@ -99,5 +111,22 @@ pub fn json(r: &Report, c: &Context) -> String {
         escape(&r.target), r.roots, source, c.vocabulary_size,
         c.vocabulary_source == VocabularySource::Stone,
         r.visited, r.documents, r.stones, r.alerts.is_empty(), alerts.join(",")
+    )
+}
+
+/// The report of the check of an artifact from the wire (text).
+pub fn artifact_text(r: &Report) -> String {
+    let mut out = format!("checked: {} ({} bibliography entries)\n", r.target, r.roots);
+    out += &alerts_text(r);
+    out += &summary(r);
+    out
+}
+
+/// The report of the check of an artifact from the wire (JSON).
+pub fn artifact_json(r: &Report) -> String {
+    let alerts: Vec<String> = r.alerts.iter().map(alert_json).collect();
+    format!(
+        "{{\"artifact\":{},\"entries\":{},\"ok\":{},\"alerts\":[{}]}}\n",
+        escape(&r.target), r.roots, r.alerts.is_empty(), alerts.join(",")
     )
 }

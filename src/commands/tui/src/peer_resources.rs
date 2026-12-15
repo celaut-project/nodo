@@ -26,7 +26,7 @@ use crate::app::protos;
 use std::collections::BTreeMap;
 
 /// The descriptors of the quantities, read from the repository at build time. Two
-/// quantities are the same resource only if their `formal` bytes are the same
+/// quantities are the same resource only if their `formal` parts are the same
 /// (`contract/descriptors/quantities/`), the same rule `src/utils/quantities.py` applies.
 const CPU_DESCRIPTOR: &str = include_str!("../../../../contract/descriptors/quantities/resources/cpu.descriptor");
 const MEMORY_DESCRIPTOR: &str = include_str!("../../../../contract/descriptors/quantities/resources/memory.descriptor");
@@ -55,10 +55,30 @@ fn benchmark_key(descriptor: &str) -> Option<&str> {
     tags.split(',').map(str::trim).find(|tag| tag.ends_with("_per_sec"))
 }
 
+/// True if the formal of a descriptor on the wire is the formal of a descriptor file. The
+/// wire formal is a list of parts (`FormalPart`). The file formal gives the same list: its
+/// ids are the places of the references. The two lists must have the same length. A text
+/// part must be equal to a text part. A reference part must stand where the file has an id.
+///
+/// This check does not compare the descriptor that a reference names. The TUI has not the
+/// files of those descriptors, and only the node that owns the peer can validate the
+/// bibliography. The text and the places of the references must be equal.
+pub(crate) fn wire_matches(wire: &[protos::FormalPart], formal: &[u8]) -> bool {
+    use crate::contract_model::{formal_parts, AuthoringPart};
+    use protos::formal_part::Part;
+    let file = formal_parts(formal);
+    wire.len() == file.len()
+        && wire.iter().zip(&file).all(|(w, f)| match (&w.part, f) {
+            (Some(Part::Text(bytes)), AuthoringPart::Text(text)) => bytes == text,
+            (Some(Part::Ref(_)), AuthoringPart::Id(_)) => true,
+            _ => false,
+        })
+}
+
 /// The value of the first quantity with this formal, if it states one.
 fn value_of(list: &[protos::Quantity], formal: &[u8]) -> Option<u64> {
     list.iter()
-        .find(|quantity| quantity.descriptor.as_ref().is_some_and(|d| d.formal == formal))
+        .find(|quantity| quantity.descriptor.as_ref().is_some_and(|d| wire_matches(&d.formal, formal)))
         .and_then(|quantity| quantity.value)
 }
 
@@ -203,7 +223,7 @@ pub fn announced_resources(peer: &protos::Peer) -> Announced {
                     let formal = quantity.descriptor.as_ref()?.formal.as_slice();
                     let key = BENCHMARK_DESCRIPTORS
                         .iter()
-                        .find(|descriptor| formal_of(descriptor) == formal)
+                        .find(|descriptor| wire_matches(formal, formal_of(descriptor)))
                         .and_then(|descriptor| benchmark_key(descriptor))?;
                     Some((key.to_string(), quantity.value?))
                 })
@@ -411,10 +431,34 @@ pub(crate) mod tests {
         pub(crate) benchmarks: Vec<protos::Quantity>,
     }
 
+    /// The formal parts that a writer puts on the wire for the formal of a file: each text
+    /// stays text, and each id is a reference. The tests have no bibliography, so each
+    /// reference has the index of its id in the formal.
+    pub(crate) fn wire_formal(formal: &[u8]) -> Vec<protos::FormalPart> {
+        use crate::contract_model::{formal_parts, AuthoringPart};
+        use protos::formal_part::Part;
+        let mut ids: Vec<String> = Vec::new();
+        formal_parts(formal)
+            .into_iter()
+            .map(|part| protos::FormalPart {
+                part: Some(match part {
+                    AuthoringPart::Text(bytes) => Part::Text(bytes),
+                    AuthoringPart::Id(id) => {
+                        let at = ids.iter().position(|known| *known == id).unwrap_or(ids.len());
+                        if at == ids.len() {
+                            ids.push(id);
+                        }
+                        Part::Ref(at as u32)
+                    }
+                }),
+            })
+            .collect()
+    }
+
     pub(crate) fn quantity(descriptor: &str, value: Option<u64>) -> protos::Quantity {
         protos::Quantity {
             descriptor: Some(protos::Descriptor {
-                formal: formal_of(descriptor).to_vec(),
+                formal: wire_formal(formal_of(descriptor)),
                 ..Default::default()
             }),
             value,
@@ -660,10 +704,23 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_wire_formal_matches_by_parts() {
+        let id = format!("{}:{}", "1".repeat(64), "2".repeat(64));
+        let file = format!("class={id}\nname=x");
+        let wire = wire_formal(file.as_bytes());
+        assert!(wire_matches(&wire, file.as_bytes()));
+        // Another text, another length, and a text where the file has an id do not match.
+        assert!(!wire_matches(&wire, format!("class={id}\nname=y").as_bytes()));
+        assert!(!wire_matches(&wire, format!("class={id}").as_bytes()));
+        assert!(!wire_matches(&wire, b"class=\nname=x"));
+        assert!(!wire_matches(&[protos::FormalPart { part: None }], b"k=v"));
+    }
+
+    #[test]
     fn a_quantity_with_an_unknown_formal_adds_nothing() {
         let mut sys = sys(2, GIB, GIB);
         sys.resources.push(protos::Quantity {
-            descriptor: Some(protos::Descriptor { formal: b"class=resource\nname=unknown".to_vec(), ..Default::default() }),
+            descriptor: Some(protos::Descriptor { formal: wire_formal(b"class=resource\nname=unknown"), ..Default::default() }),
             value: Some(7),
         });
         let Announced::Declared(offers) =

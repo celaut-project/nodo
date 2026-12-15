@@ -6,7 +6,7 @@
 
 use crate::app::{trailer, Browser, Focus, Link, Mode, Row, PREVIEW_BYTES};
 use crate::theme::*;
-use descriptor_browser::DescriptorFile;
+use descriptor_browser::{authoring_text, formal_parts, AuthoringPart, DescriptorFile};
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Style, Stylize};
 use ratatui::text::{Line, Span};
@@ -432,11 +432,18 @@ pub fn detail_layout(app: &Browser) -> (Vec<Line<'static>>, Option<usize>, Vec<u
     }
     if !file.is_document() {
         out.push(Line::raw(""));
-        let text = clean(&String::from_utf8_lossy(&file.formal));
+        // The wire holds the formal as parts. The text that the reader sees is rebuilt
+        // from them: each id is a reference on the wire, and here it is the id again.
+        let parts = formal_parts(&file.formal);
+        let rebuilt = authoring_text(&parts);
+        let refs = parts.iter().filter(|p| matches!(p, AuthoringPart::Id(_))).count();
+        let text = clean(&String::from_utf8_lossy(&rebuilt));
         out.push(heading(format!(
-            "formal ({} bytes, {} lines)",
-            file.formal.len(),
-            clean_lines(&text).len()
+            "formal ({} bytes, {} lines, {} parts, {} references)",
+            rebuilt.len(),
+            clean_lines(&text).len(),
+            parts.len(),
+            refs
         )));
         numbered(&text, &mut out);
     }

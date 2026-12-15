@@ -1705,7 +1705,7 @@ mod tests {
     fn the_wide_layout_has_the_tree_and_the_detail() {
         let mut app = ready_app();
         select(&mut app, |row| matches!(row, Row::Entry { field: 0, .. }));
-        let screen = draw(&mut app, 104, 34);
+        let screen = draw(&mut app, 104, 40);
         let shown = text(&screen);
         println!("{}", screen.iter().map(|l| l.trim_end()).collect::<Vec<_>>().join("\n"));
         assert!(shown.contains("Peer · announced"), "{shown}");

@@ -32,7 +32,8 @@ a detail pane on the right. One line of key help is at the bottom.
 
 The detail pane shows, for a descriptor: the path, the id, the class, the tags, the prose,
 the references (the ids named in the formal, each with the file that has it) and the formal
-with line numbers. For a document it shows the size, the first 2048 bytes as text (or a
+with line numbers. The heading of the formal also counts its parts: on the wire the formal is a
+list of text parts and references (`FormalPart`), and the program rebuilds the text from them. For a document it shows the size, the first 2048 bytes as text (or a
 hex dump if the bytes are not text) and the trailer line `refs=<id>`. For a folder it shows
 the `REASON.md` of the folder.
 
@@ -48,7 +49,7 @@ the `REASON.md` of the folder.
 | `n`, `N` | Select the next or the previous reference. |
 | `f` | Follow the selected reference. The program selects the file and clears a filter that hides it. |
 | Backspace | Go back to the file before the last follow. |
-| `b` | Show or hide the bibliography: all files that the selected file names, directly or not, sorted by formal. `n`, `N` and `f` work on it. |
+| `b` | Show or hide the bibliography: all files that the selected file names, directly or not, in post-order (a file comes after each file that it names). `n`, `N` and `f` work on it. |
 | `/` | Filter. Words are separated by spaces and all must match, in the path, id, tags, prose or text of the formal. Enter keeps the filter. Esc clears it. |
 | `e` | Show or hide the files that do not follow the format. |
 | `r` | Read the folder again. |
@@ -103,9 +104,10 @@ real terminal: the raw mode and the event loop in `src/main.rs` have no automati
 | `parse_descriptor` | Split the bytes of a descriptor file into tags, prose and formal. |
 | `formal_id`, `hash_type` | The id `<type>:<digest>` of a formal (BLAKE2b-256). |
 | `references` | The ids named in a formal. |
+| `formal_parts`, `authoring_text` | The parts of a formal (text, or id that the wire holds as a reference), and the text that the parts make. |
 | `is_document` | True for a file in `documents/`. |
 | `folder_class` | The class that the `REASON.md` of a folder gives. |
-| `Descriptors::load` | Read all files. Then `find`, `by_rel` and `bibliography` (the closure of references). |
+| `Descriptors::load` | Read all files. Then `find`, `by_rel` and `bibliography` (the closure of references, in post-order, with the documents). |
 | `ProtoDoc::embedded` | The messages, fields and enums of `celaut.proto`, with their comments. |
 
 ## What it does not have

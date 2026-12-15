@@ -11,8 +11,8 @@
      "amd64",
      "x86_64"
     ],
-    "prose": "A Linux virtual machine on x86-64, 64-bit. The software of the service runs as Linux\nprocesses in a guest with its own kernel. It does not share the kernel of the host.\n\nThe node guarantees only the instructions of the baseline level of x86-64\n(x86-64-v1). Software that needs a higher level (for example AVX2 of x86-64-v3) can\nfail. Another level is another architecture, with another formal. The node can run the\nguest natively or with an emulator: the benchmarks of the node show the difference.\n\nThe setting guest-kernel of Container.Init selects the kernel (0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2c4b31695dededf8b447acae239b0fe4db4349d9441d5ec5aa7a2870294570b7).\nWith no such setting, the node selects the kernel.\n\nThe kernel uses pages of 4096 bytes, and the software can depend on it. Another page\nsize is another architecture.\n\nWho is bound: the node that runs the service. An architecture has no value.",
-    "formal": "abi=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:beac887511186b41e008c0968f0991633c9daf9f2b72a2b03be87eb204a70f59\nclass=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:9ca956a41a3f54ac15c40fbc5c68998a18465c638f086aea5dd52ed5acc0d9bf\nisa=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:d1d994f1145f4ee235f1ca360bd8a56e5ed57d71f23d4bb5b7eb95eb8c37dfaf\nkernel=the node starts a virtual machine (the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:cfd0355404c22f69d67e87dfa535fd45a016c39d21514cabcb3c5c12ca7f1475) for each instance, and boots in it a kernel image of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ee86ae7bc4047a7ed8a821793b46821bbefebf2630edb1aa54d34bb12da786bb; the processes of the instance do not share the kernel of the host\nkernel.setting=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2c4b31695dededf8b447acae239b0fe4db4349d9441d5ec5aa7a2870294570b7\nname=linux-amd64\npage=4096 bytes: the kernel uses pages (definition 3.248 (Page) of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5dd925be58ed836308859cb1796d9006a7ff6b32eaa1281fd0f28c4604773ed9 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:db84e22d9099166de3be7bb1aa264279c5deccd087f9142159c009a534881b43)) of 4096 bytes, and the software can depend on it\nprocess=a process is as definition 3.279 (Process) of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5dd925be58ed836308859cb1796d9006a7ff6b32eaa1281fd0f28c4604773ed9 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:db84e22d9099166de3be7bb1aa264279c5deccd087f9142159c009a534881b43) gives; 64-bit: the addresses and the general registers of a process have 64 bits; little-endian: in a number of more than one byte, the byte at the lowest address holds the 8 bits of lowest value"
+    "prose": "A Linux virtual machine on x86-64, 64-bit. The software of the service runs as Linux\nprocesses in a guest with its own kernel. It does not share the kernel of the host.\n\nThe node guarantees only the instructions of the baseline level of x86-64\n(x86-64-v1). Software that needs a higher level (for example AVX2 of x86-64-v3) can\nfail. Another level is another architecture, with another formal. The node can run the\nguest natively or with an emulator: the benchmarks of the node show the difference.\n\nThe setting guest-kernel of Container.Init selects the kernel (0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:21f5829fe40d8f98c407de673ea38181404db64c3f2f1d0681999bf0223d08a7).\nWith no such setting, the node selects the kernel.\n\nThe kernel uses pages of 4096 bytes, and the software can depend on it. Another page\nsize is another architecture.\n\nWho is bound: the node that runs the service. An architecture has no value.",
+    "formal": "abi=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:92f4031f0edf51c0d34d4169f818230c594c5bb9101552521399c9daea136701\nclass=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1f2a960f70738f2353cfa98b69a7d916d0df9f098f1ea267eb0994d1a012ca44\nisa=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a5d1a2c51a86a327aade8b5adf6105c24e9c914c7aab42790506f6fd6081a92d\nkernel=the node starts a virtual machine (the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:39758564e37961c98497f972ac7bb3805489cbbea9261bd431242c752885e56d) for each instance, and boots in it a kernel image of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ac83b05ce7aa269db84dafa5e0cc05fd936f63c6f0b586bfedc6b6650b696384; the processes of the instance do not share the kernel of the host\nkernel.setting=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:21f5829fe40d8f98c407de673ea38181404db64c3f2f1d0681999bf0223d08a7\nname=linux-amd64\npage=4096 bytes: the kernel uses pages (definition 3.248 (Page) of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6005cf4a90b41d048fa525f86f8b411ce9689af3662318eda632489ebbe71f43 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1f5ba9ef00b731e9e856584756b21d59c9a388d0bb580bfbd3da7849bad7494e)) of 4096 bytes, and the software can depend on it\nprocess=a process is as definition 3.279 (Process) of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6005cf4a90b41d048fa525f86f8b411ce9689af3662318eda632489ebbe71f43 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1f5ba9ef00b731e9e856584756b21d59c9a388d0bb580bfbd3da7849bad7494e) gives; 64-bit: the addresses and the general registers of a process have 64 bits; little-endian: in a number of more than one byte, the byte at the lowest address holds the 8 bits of lowest value"
    },
    "filesystem": {
     "size_bytes": 22800,
@@ -30,7 +30,7 @@
          "wake"
         ],
         "prose": "A setting of a slot of the API: does a tunnel connection wake a hibernated instance?\nThe value is never or on_tunnel. The default is never.",
-        "formal": "class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:9784a17926035ab634f1800234615cc476d7610345629890bc5fa2f26a2d44e9\ndefault=never\nname=wake\nvalues=never,on_tunnel"
+        "formal": "class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:bf7116210c4764ff7794db780f7847e4a20a15283ba871db7102d03b8f99a6db\ndefault=never\nname=wake\nvalues=never,on_tunnel"
        },
        "value": "on_tunnel"
       }
@@ -44,7 +44,7 @@
      "linux-syscalls-x86-64"
     ],
     "prose": "The system calls that a process of an x86-64 guest can use, and their numbers: the calls\nof Linux 6.12 for 64-bit processes. A kernel of a later version also gives them: Linux\ndoes not remove or change a system call that processes use. The manual pages of Linux\ndefine the behavior of each call.",
-    "formal": "behavior=the behavior of each call is the one that the page of the call in section 2 of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:0547755fe776075c828d11f43fd868af1338cc669c8f0b4ac8a72dddcea42698 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:accfb481cbcda00e6b0a11e59b3ae7b67a4069fa932bf7ceef9d6081272fe814) gives on x86-64; a kernel can give more than the page gives, and the software must not depend on it; the page syscall(2) of that document gives how a process calls it\ncalls=the rows of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:da80dd0e7e4809297615e93a242849a073bc3b47fdcc404dd44223d0b8ecb044 whose second column is common or 64; the first column is the number of the call, the third column is its name\nclass=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:7744f2d465e2cd21cd9823a31e8808ffb9cfdd8f9d0c2a218a1c77b879289e23\nname=linux-syscalls-x86-64\nvariant=Linux 6.12, 64-bit processes; the calls for x32 are not a part of it"
+    "formal": "behavior=the behavior of each call is the one that the page of the call in section 2 of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:babd49adcf7c071a3748bec45672d09b14eea613a63f1f712c3aaa7006ba57d7 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a73356deb7a897fd49a57d82083c72e7aafa73fbd303585a101d901c63b7fb73) gives on x86-64; a kernel can give more than the page gives, and the software must not depend on it; the page syscall(2) of that document gives how a process calls it\ncalls=the rows of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:775eada7a29776c93b7c7872d4bbe3dfd24616d78489b8cae621b9db33c38e03 whose second column is common or 64; the first column is the number of the call, the third column is its name\nclass=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:c6973ec03bf64cc4b2c4d6d42aa84efc1075c7c64a68ffd140cc83bf37b8a1bd\nname=linux-syscalls-x86-64\nvariant=Linux 6.12, 64-bit processes; the calls for x32 are not a part of it"
    },
    {
     "tags": [
@@ -52,7 +52,7 @@
      "bzimage"
     ],
     "prose": "The kernel image that a virtual machine of x86-64 boots: a bzImage file of Linux, loaded\nas the boot protocol of Linux 6.12 says. The node can give it an initial RAM disk.",
-    "formal": "boot=the virtual machine loads and starts the file in 64-bit mode, as the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:56abcf25ee655f7698ebda6a79e5dd507b98222f4463ec8920a7293243480fcf (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:71778ff22330e06c269fff284437515bf3edf899d3e3f9488d5ac0bc22c5b013) gives; the fields of struct boot_params that the loader fills are the rows of the table of the document that the line refs names, and only the column Offset/Size of that table (two numbers in bytes, base 16) gives the place and the size of each field: no header file gives the layout of the struct\nclass=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:7744f2d465e2cd21cd9823a31e8808ffb9cfdd8f9d0c2a218a1c77b879289e23\nfile=a bzImage file of Linux, with the header that the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:56abcf25ee655f7698ebda6a79e5dd507b98222f4463ec8920a7293243480fcf (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:71778ff22330e06c269fff284437515bf3edf899d3e3f9488d5ac0bc22c5b013) gives\ninitial_ram_disk=a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:150c1da53572ebdeac3d2c69cba82acb72681406a610704674d21c38a3afdbd8 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:71778ff22330e06c269fff284437515bf3edf899d3e3f9488d5ac0bc22c5b013), given as the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:56abcf25ee655f7698ebda6a79e5dd507b98222f4463ec8920a7293243480fcf (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:71778ff22330e06c269fff284437515bf3edf899d3e3f9488d5ac0bc22c5b013) says\nname=linux-kernel-image-x86-64\nrefs=Documentation/arch/x86/zero-page.rst is 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:754d4f8c71a9e568dd2273b9f297e7df07a1e29118cc8fc590eed9294cf2480c (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:71778ff22330e06c269fff284437515bf3edf899d3e3f9488d5ac0bc22c5b013)\nvariant=x86-64, the boot protocol of Linux 6.12"
+    "formal": "boot=the virtual machine loads and starts the file in 64-bit mode, as the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2f142b326e8783f5aa9f5a8697a4c186a392ec388cadd2ebafc5c4e80d0dee08 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b38613e9bc60afcacca329f48422df84ddc86b0e4d1d115cf4f48c92a4cc6c36) gives; the fields of struct boot_params that the loader fills are the rows of the table of the document that the line refs names, and only the column Offset/Size of that table (two numbers in bytes, base 16) gives the place and the size of each field: no header file gives the layout of the struct\nclass=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:c6973ec03bf64cc4b2c4d6d42aa84efc1075c7c64a68ffd140cc83bf37b8a1bd\nfile=a bzImage file of Linux, with the header that the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2f142b326e8783f5aa9f5a8697a4c186a392ec388cadd2ebafc5c4e80d0dee08 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b38613e9bc60afcacca329f48422df84ddc86b0e4d1d115cf4f48c92a4cc6c36) gives\ninitial_ram_disk=a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5b9980a407925894f7a0ba2e8ecef641aab664d596443b25ae38577c82aa816f (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b38613e9bc60afcacca329f48422df84ddc86b0e4d1d115cf4f48c92a4cc6c36), given as the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2f142b326e8783f5aa9f5a8697a4c186a392ec388cadd2ebafc5c4e80d0dee08 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b38613e9bc60afcacca329f48422df84ddc86b0e4d1d115cf4f48c92a4cc6c36) says\nname=linux-kernel-image-x86-64\nrefs=Documentation/arch/x86/zero-page.rst is 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8876c1e1b8ef91d327933577ac7b64a88bc2af816057a5a18d9e7d48b8392278 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b38613e9bc60afcacca329f48422df84ddc86b0e4d1d115cf4f48c92a4cc6c36)\nvariant=x86-64, the boot protocol of Linux 6.12"
    },
    {
     "tags": [
@@ -60,14 +60,14 @@
      "virtual cpu"
     ],
     "prose": "A core of a processor: the part that executes one sequence of instructions at a time. A\nvirtual CPU is a core of a virtual machine. The unit of the CPU (thousandths of a core)\nand the score of one process count in cores.",
-    "formal": "class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:7744f2d465e2cd21cd9823a31e8808ffb9cfdd8f9d0c2a218a1c77b879289e23\ncore=a part of a processor that executes one sequence of instructions at a time, with its own registers; the instructions are those of the instruction set of the architecture\nname=core"
+    "formal": "class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:c6973ec03bf64cc4b2c4d6d42aa84efc1075c7c64a68ffd140cc83bf37b8a1bd\ncore=a part of a processor that executes one sequence of instructions at a time, with its own registers; the instructions are those of the instruction set of the architecture\nname=core"
    },
    {
     "tags": [
      "x86-64-v1"
     ],
     "prose": "The baseline level of the x86-64 instruction set: the instructions that every x86-64\nprocessor executes. A processor has this level when the CPUID instruction reports all\nthe features of the formal, and the operating system enables FXSAVE and FXRSTOR. A\nsoftware that needs a later level (for example AVX2) needs another concept. The manual\nof the maker defines each instruction: the formal names the parts that apply.",
-    "formal": "class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:7744f2d465e2cd21cd9823a31e8808ffb9cfdd8f9d0c2a218a1c77b879289e23\ncpuid.0x80000001.edx=bits 11 and 29 are 1: the rows EDX[11] (SYSCALL_SYSRET_64) and EDX[29] (INTEL64) of table 21-90 of volume 1 of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a2bfc03a6f3090a3a1e65f38738e79bffa8a814d580cd272371828853b929397 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:accfb481cbcda00e6b0a11e59b3ae7b67a4069fa932bf7ceef9d6081272fe814); the column Description of each row gives what the bit gives\ncpuid.1.edx=bits 0, 8, 15, 23, 24, 25 and 26 are 1: the rows EDX[0] (FPU), EDX[8] (CMPXCHG8B), EDX[15] (CMOV), EDX[23] (MMX), EDX[24] (FXSR), EDX[25] (SSE) and EDX[26] (SSE2) of table 21-10 of volume 1 of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a2bfc03a6f3090a3a1e65f38738e79bffa8a814d580cd272371828853b929397 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:accfb481cbcda00e6b0a11e59b3ae7b67a4069fa932bf7ceef9d6081272fe814); the column Description of each row gives what the bit gives\ncr4=bit 9 is 1: the flag OSFXSR of the register CR4, as section 2.5 of volume 3 of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a2bfc03a6f3090a3a1e65f38738e79bffa8a814d580cd272371828853b929397 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:accfb481cbcda00e6b0a11e59b3ae7b67a4069fa932bf7ceef9d6081272fe814) gives (the operating system supports FXSAVE, FXRSTOR and the SSE instructions)\nmanual=the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a2bfc03a6f3090a3a1e65f38738e79bffa8a814d580cd272371828853b929397 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:accfb481cbcda00e6b0a11e59b3ae7b67a4069fa932bf7ceef9d6081272fe814): volume 1, chapters 3 to 11 (the execution environment, and the groups of instructions of this list); volume 2, chapters 3 to 6 (each instruction, with the instruction CPUID); volume 3, section 2.5 (the register CR4)\nname=x86-64-v1\nrule=the software uses no instruction that a feature outside this list gives\nvariant=the first level: the features of the lines cpuid.1.edx, cpuid.0x80000001.edx and cr4, and no other"
+    "formal": "class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:c6973ec03bf64cc4b2c4d6d42aa84efc1075c7c64a68ffd140cc83bf37b8a1bd\ncpuid.0x80000001.edx=bits 11 and 29 are 1: the rows EDX[11] (SYSCALL_SYSRET_64) and EDX[29] (INTEL64) of table 21-90 of volume 1 of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ce69996b326c248efe0ef2482d0d7ed1929b560ebe7645a5ef938122eacfb18a (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a73356deb7a897fd49a57d82083c72e7aafa73fbd303585a101d901c63b7fb73); the column Description of each row gives what the bit gives\ncpuid.1.edx=bits 0, 8, 15, 23, 24, 25 and 26 are 1: the rows EDX[0] (FPU), EDX[8] (CMPXCHG8B), EDX[15] (CMOV), EDX[23] (MMX), EDX[24] (FXSR), EDX[25] (SSE) and EDX[26] (SSE2) of table 21-10 of volume 1 of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ce69996b326c248efe0ef2482d0d7ed1929b560ebe7645a5ef938122eacfb18a (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a73356deb7a897fd49a57d82083c72e7aafa73fbd303585a101d901c63b7fb73); the column Description of each row gives what the bit gives\ncr4=bit 9 is 1: the flag OSFXSR of the register CR4, as section 2.5 of volume 3 of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ce69996b326c248efe0ef2482d0d7ed1929b560ebe7645a5ef938122eacfb18a (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a73356deb7a897fd49a57d82083c72e7aafa73fbd303585a101d901c63b7fb73) gives (the operating system supports FXSAVE, FXRSTOR and the SSE instructions)\nmanual=the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ce69996b326c248efe0ef2482d0d7ed1929b560ebe7645a5ef938122eacfb18a (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a73356deb7a897fd49a57d82083c72e7aafa73fbd303585a101d901c63b7fb73): volume 1, chapters 3 to 11 (the execution environment, and the groups of instructions of this list); volume 2, chapters 3 to 6 (each instruction, with the instruction CPUID); volume 3, section 2.5 (the register CR4)\nname=x86-64-v1\nrule=the software uses no instruction that a feature outside this list gives\nvariant=the first level: the features of the lines cpuid.1.edx, cpuid.0x80000001.edx and cr4, and no other"
    },
    {
     "tags": [
@@ -75,7 +75,7 @@
      "guest"
     ],
     "prose": "A virtual machine: a machine that the host makes from a part of its processors, its\nmemory and its devices, for each instance. The software in it (the guest) runs as on a\nphysical machine of the architecture. A reader can build it as a physical machine, or as\na program that executes the instructions of the instruction set of the architecture.",
-    "formal": "class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:7744f2d465e2cd21cd9823a31e8808ffb9cfdd8f9d0c2a218a1c77b879289e23\nguest=the guest is the software that runs in the virtual machine: its kernel and its processes (definition 3.279 (Process) of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5dd925be58ed836308859cb1796d9006a7ff6b32eaa1281fd0f28c4604773ed9 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:db84e22d9099166de3be7bb1aa264279c5deccd087f9142159c009a534881b43))\nisolation=the guest cannot read or write the memory or the devices of the host or of another virtual machine; the host can stop the virtual machine at any time\nmachine=the virtual machine has cores (the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:41f9687c3149448b7f44b1199cbc0597a0ad60ec334b170bd5d6f3280b35dea3) that execute the instruction set of the architecture of the container, RAM (the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:eddd6865a29ae80cd271fbfe3cfbde03dcd4990512e05303829a532487127e3b), and the devices that the formals of the instance give; the guest sees them as a physical machine\nname=virtual-machine"
+    "formal": "class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:c6973ec03bf64cc4b2c4d6d42aa84efc1075c7c64a68ffd140cc83bf37b8a1bd\nguest=the guest is the software that runs in the virtual machine: its kernel and its processes (definition 3.279 (Process) of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6005cf4a90b41d048fa525f86f8b411ce9689af3662318eda632489ebbe71f43 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1f5ba9ef00b731e9e856584756b21d59c9a388d0bb580bfbd3da7849bad7494e))\nisolation=the guest cannot read or write the memory or the devices of the host or of another virtual machine; the host can stop the virtual machine at any time\nmachine=the virtual machine has cores (the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:24ecf713e0fe2723d0b1c464c9a03c4fb276153f6bfe0d109539691877f6c8e4) that execute the instruction set of the architecture of the container, RAM (the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:cf4ffef14c913d445507093b2d17914a627dfac48bb466292fecb7b062920bc9), and the devices that the formals of the instance give; the guest sees them as a physical machine\nname=virtual-machine"
    },
    {
     "tags": [
@@ -83,7 +83,7 @@
      "memory"
     ],
     "prose": "RAM: the memory that the processors read and write by address, with their instructions,\nwith no file and no device between. Its bytes are lost when the machine stops.",
-    "formal": "class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:7744f2d465e2cd21cd9823a31e8808ffb9cfdd8f9d0c2a218a1c77b879289e23\nlost=the bytes are lost when the machine stops\nname=ram\nram=the memory that the cores (the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:41f9687c3149448b7f44b1199cbc0597a0ad60ec334b170bd5d6f3280b35dea3) of a machine read and write by address with their instructions of load and store, with no file and no device between them"
+    "formal": "class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:c6973ec03bf64cc4b2c4d6d42aa84efc1075c7c64a68ffd140cc83bf37b8a1bd\nlost=the bytes are lost when the machine stops\nname=ram\nram=the memory that the cores (the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:24ecf713e0fe2723d0b1c464c9a03c4fb276153f6bfe0d109539691877f6c8e4) of a machine read and write by address with their instructions of load and store, with no file and no device between them"
    },
    {
     "tags": [
@@ -91,14 +91,14 @@
      "kernel"
     ],
     "prose": "A setting of the start of the service: the guest kernel that the instance boots. It is\none setting for the instance and all its devices.\n\nThe value is the ids of the kernel image, one for each hash type, separated by commas\nand sorted by their bytes. An id is <type>:<digest> in lowercase hexadecimal, where the\ntype is the digest of the empty input (REASON 6.3). The hash is of the bytes of the\nkernel image file that the virtual machine loads. It is not the hash of an initial RAM\ndisk. Example, with one hash type: 0e57...a8:5c1f...9d.\n\nWith no setting, the service has no preference: the node selects the kernel. A node\nboots a kernel only if the hash of its bytes, with the algorithm of one of the types,\nis equal to the digest of that type. A node that does not have such a kernel refuses\nthe service. The node is bound.\n\nThe page size of the kernel must be one that the architecture of the container allows.\nThe node refuses a kernel with another page size: the software of the service can\ndepend on it.",
-    "formal": "class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:9784a17926035ab634f1800234615cc476d7610345629890bc5fa2f26a2d44e9\ndefault=absent: the node selects the kernel\nhashed=the bytes of the kernel image that the virtual machine (the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:cfd0355404c22f69d67e87dfa535fd45a016c39d21514cabcb3c5c12ca7f1475) loads: a file of the concept that the line kernel of the architecture of the container names, without an initial RAM disk (a file of the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:150c1da53572ebdeac3d2c69cba82acb72681406a610704674d21c38a3afdbd8 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:71778ff22330e06c269fff284437515bf3edf899d3e3f9488d5ac0bc22c5b013))\nmatch=the node boots a kernel only if its hash with the algorithm of one type in the value is equal to the digest of that type\nname=guest-kernel\npage=the page size (definition 3.249 (Page Size) of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5dd925be58ed836308859cb1796d9006a7ff6b32eaa1281fd0f28c4604773ed9 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:db84e22d9099166de3be7bb1aa264279c5deccd087f9142159c009a534881b43)) of the kernel is one that the architecture of the container allows; the node refuses a kernel with another page size\nvalue=the ids <type>:<digest> of the kernel image, one for each hash type, each in the digits 0 to 9 and the letters a to f, base 16, sorted, separated by commas"
+    "formal": "class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:bf7116210c4764ff7794db780f7847e4a20a15283ba871db7102d03b8f99a6db\ndefault=absent: the node selects the kernel\nhashed=the bytes of the kernel image that the virtual machine (the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:39758564e37961c98497f972ac7bb3805489cbbea9261bd431242c752885e56d) loads: a file of the concept that the line kernel of the architecture of the container names, without an initial RAM disk (a file of the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5b9980a407925894f7a0ba2e8ecef641aab664d596443b25ae38577c82aa816f (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b38613e9bc60afcacca329f48422df84ddc86b0e4d1d115cf4f48c92a4cc6c36))\nmatch=the node boots a kernel only if its hash with the algorithm of one type in the value is equal to the digest of that type\nname=guest-kernel\npage=the page size (definition 3.249 (Page Size) of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6005cf4a90b41d048fa525f86f8b411ce9689af3662318eda632489ebbe71f43 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1f5ba9ef00b731e9e856584756b21d59c9a388d0bb580bfbd3da7849bad7494e)) of the kernel is one that the architecture of the container allows; the node refuses a kernel with another page size\nvalue=the ids <type>:<digest> of the kernel image, one for each hash type, each in the digits 0 to 9 and the letters a to f, base 16, sorted, separated by commas"
    },
    {
     "tags": [
      "wake"
     ],
     "prose": "A setting of a slot of the API: does a tunnel connection wake a hibernated instance?\nThe value is never or on_tunnel. The default is never.",
-    "formal": "class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:9784a17926035ab634f1800234615cc476d7610345629890bc5fa2f26a2d44e9\ndefault=never\nname=wake\nvalues=never,on_tunnel"
+    "formal": "class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:bf7116210c4764ff7794db780f7847e4a20a15283ba871db7102d03b8f99a6db\ndefault=never\nname=wake\nvalues=never,on_tunnel"
    }
   ]
  },
@@ -106,7 +106,7 @@
   {
    "path": "container.architecture",
    "kind": "Descriptor",
-   "id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:9c19eecf3329a0ed0193b2567a112caca2f7d5cbca84546b5fdaf75faf96a4e5",
+   "id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:29148496481177223e7d0c96523717786f9d71074e21677e00761169995e5c47",
    "node": {
     "state": "unused",
     "file": "architectures/linux-amd64.descriptor"
@@ -115,7 +115,7 @@
   {
    "path": "api.slot[0].policies[0]",
    "kind": "Policy",
-   "id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:181c09043e7093c506faf5e233cee302e4cc83be4823118801591099a8fd3055",
+   "id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:974b35ca4bcf568510e1485167e5d60cf8c41ecb79b33dd3aea72d761b224c89",
    "in_bibliography": 7,
    "node": {
     "state": "used",
@@ -128,7 +128,7 @@
   "entries": [
    {
     "index": 0,
-    "id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:beac887511186b41e008c0968f0991633c9daf9f2b72a2b03be87eb204a70f59",
+    "id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:92f4031f0edf51c0d34d4169f818230c594c5bb9101552521399c9daea136701",
     "size_bytes": 1399,
     "named_by": [
      "container.architecture"
@@ -136,7 +136,7 @@
    },
    {
     "index": 1,
-    "id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ee86ae7bc4047a7ed8a821793b46821bbefebf2630edb1aa54d34bb12da786bb",
+    "id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ac83b05ce7aa269db84dafa5e0cc05fd936f63c6f0b586bfedc6b6650b696384",
     "size_bytes": 2488,
     "named_by": [
      "container.architecture"
@@ -144,7 +144,7 @@
    },
    {
     "index": 2,
-    "id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:41f9687c3149448b7f44b1199cbc0597a0ad60ec334b170bd5d6f3280b35dea3",
+    "id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:24ecf713e0fe2723d0b1c464c9a03c4fb276153f6bfe0d109539691877f6c8e4",
     "size_bytes": 565,
     "named_by": [
      "bibliography[4]",
@@ -153,7 +153,7 @@
    },
    {
     "index": 3,
-    "id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:d1d994f1145f4ee235f1ca360bd8a56e5ed57d71f23d4bb5b7eb95eb8c37dfaf",
+    "id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a5d1a2c51a86a327aade8b5adf6105c24e9c914c7aab42790506f6fd6081a92d",
     "size_bytes": 2854,
     "named_by": [
      "container.architecture"
@@ -161,7 +161,7 @@
    },
    {
     "index": 4,
-    "id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:cfd0355404c22f69d67e87dfa535fd45a016c39d21514cabcb3c5c12ca7f1475",
+    "id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:39758564e37961c98497f972ac7bb3805489cbbea9261bd431242c752885e56d",
     "size_bytes": 1626,
     "named_by": [
      "bibliography[6]",
@@ -170,7 +170,7 @@
    },
    {
     "index": 5,
-    "id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:eddd6865a29ae80cd271fbfe3cfbde03dcd4990512e05303829a532487127e3b",
+    "id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:cf4ffef14c913d445507093b2d17914a627dfac48bb466292fecb7b062920bc9",
     "size_bytes": 672,
     "named_by": [
      "bibliography[4]"
@@ -178,7 +178,7 @@
    },
    {
     "index": 6,
-    "id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2c4b31695dededf8b447acae239b0fe4db4349d9441d5ec5aa7a2870294570b7",
+    "id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:21f5829fe40d8f98c407de673ea38181404db64c3f2f1d0681999bf0223d08a7",
     "size_bytes": 2666,
     "named_by": [
      "container.architecture"
@@ -186,7 +186,7 @@
    },
    {
     "index": 7,
-    "id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:181c09043e7093c506faf5e233cee302e4cc83be4823118801591099a8fd3055",
+    "id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:974b35ca4bcf568510e1485167e5d60cf8c41ecb79b33dd3aea72d761b224c89",
     "size_bytes": 333,
     "named_by": [
      "api.slot[0].policies[0]"
@@ -195,14 +195,14 @@
   ],
   "missing": [
    {
-    "id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:0547755fe776075c828d11f43fd868af1338cc669c8f0b4ac8a72dddcea42698",
+    "id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:babd49adcf7c071a3748bec45672d09b14eea613a63f1f712c3aaa7006ba57d7",
     "named_by": [
      "bibliography[0]"
     ],
     "file": "documents/man-pages-6.10.descriptor"
    },
    {
-    "id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:150c1da53572ebdeac3d2c69cba82acb72681406a610704674d21c38a3afdbd8",
+    "id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5b9980a407925894f7a0ba2e8ecef641aab664d596443b25ae38577c82aa816f",
     "named_by": [
      "bibliography[1]",
      "bibliography[6]"
@@ -210,14 +210,14 @@
     "file": "documents/linux-6.12-initramfs-buffer-format.descriptor"
    },
    {
-    "id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:56abcf25ee655f7698ebda6a79e5dd507b98222f4463ec8920a7293243480fcf",
+    "id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2f142b326e8783f5aa9f5a8697a4c186a392ec388cadd2ebafc5c4e80d0dee08",
     "named_by": [
      "bibliography[1]"
     ],
     "file": "documents/linux-6.12-x86-boot-protocol.descriptor"
    },
    {
-    "id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5dd925be58ed836308859cb1796d9006a7ff6b32eaa1281fd0f28c4604773ed9",
+    "id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6005cf4a90b41d048fa525f86f8b411ce9689af3662318eda632489ebbe71f43",
     "named_by": [
      "bibliography[4]",
      "bibliography[6]",
@@ -226,7 +226,7 @@
     "file": "documents/posix-2024-base-definitions-chapter-3.descriptor"
    },
    {
-    "id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:71778ff22330e06c269fff284437515bf3edf899d3e3f9488d5ac0bc22c5b013",
+    "id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b38613e9bc60afcacca329f48422df84ddc86b0e4d1d115cf4f48c92a4cc6c36",
     "named_by": [
      "bibliography[1]",
      "bibliography[6]"
@@ -234,21 +234,21 @@
     "file": "documents/restructuredtext-0.21.2.descriptor"
    },
    {
-    "id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:754d4f8c71a9e568dd2273b9f297e7df07a1e29118cc8fc590eed9294cf2480c",
+    "id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8876c1e1b8ef91d327933577ac7b64a88bc2af816057a5a18d9e7d48b8392278",
     "named_by": [
      "bibliography[1]"
     ],
     "file": "documents/linux-6.12-x86-zero-page.descriptor"
    },
    {
-    "id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a2bfc03a6f3090a3a1e65f38738e79bffa8a814d580cd272371828853b929397",
+    "id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ce69996b326c248efe0ef2482d0d7ed1929b560ebe7645a5ef938122eacfb18a",
     "named_by": [
      "bibliography[3]"
     ],
     "file": "documents/intel-sdm-325462-093.descriptor"
    },
    {
-    "id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:accfb481cbcda00e6b0a11e59b3ae7b67a4069fa932bf7ceef9d6081272fe814",
+    "id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a73356deb7a897fd49a57d82083c72e7aafa73fbd303585a101d901c63b7fb73",
     "named_by": [
      "bibliography[0]",
      "bibliography[3]"
@@ -256,14 +256,14 @@
     "file": "documents/pdf-32000-1-2008.descriptor"
    },
    {
-    "id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:da80dd0e7e4809297615e93a242849a073bc3b47fdcc404dd44223d0b8ecb044",
+    "id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:775eada7a29776c93b7c7872d4bbe3dfd24616d78489b8cae621b9db33c38e03",
     "named_by": [
      "bibliography[0]"
     ],
     "file": "documents/linux-6.12-syscall-64-table.descriptor"
    },
    {
-    "id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:db84e22d9099166de3be7bb1aa264279c5deccd087f9142159c009a534881b43",
+    "id": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1f5ba9ef00b731e9e856584756b21d59c9a388d0bb580bfbd3da7849bad7494e",
     "named_by": [
      "bibliography[4]",
      "bibliography[6]",

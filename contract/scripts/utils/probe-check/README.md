@@ -79,6 +79,41 @@ there, the stone cannot be decoded, a wrong argument).
    its branch: its bytes are not read as a formal (rule 3.13), but they must hold the id of a
    stone (`document-without-stone`). A stone ends a branch.
 
+## Check of an artifact from the wire
+
+The option `--artifact <file>` checks an artifact as a node sends it. It does not need a
+folder of descriptors, and it does not test the probe. It checks the rules of
+`FormalPart` in `contract/celaut.proto`:
+
+- Each formal is in normal form: no empty text part, no two text parts in a row, and no
+  part that has neither text nor reference.
+- Each reference is an index in range of the bibliography.
+- The graph of the references has no cycle (a depth-first search).
+
+```
+probe-check --artifact service.bin
+probe-check --artifact signed.bin --type signed --json
+probe-check --artifact bibliography.json
+```
+
+The file is protobuf bytes, or a JSON file of this shape:
+`{"bibliography":[{"formal":[{"text":"..."},{"ref":1}]}]}`. The program reads JSON if the
+first byte that is not a space is `{`. For protobuf, `--type` gives the message:
+`service` (default, field 8), `signed` (the bibliography of the `Body` in the field 1),
+`body` (field 5) or `payment` (field 5). The decoder is small and has no dependency.
+
+The alerts have the same report format. The descriptor is `bibliography[<index>]`.
+
+| Alert | Meaning |
+| --- | --- |
+| `empty-text` | A text part has no bytes. |
+| `text-after-text` | Two text parts are in a row. The writer must merge them. |
+| `empty-part` | A part has neither text nor reference. |
+| `ref-out-of-range` | A reference is not an index of the bibliography. |
+| `cycle` | The references go back to a descriptor on their own path. The message gives the path. |
+
+Exit code: 0 no alert, 1 at least one alert, 2 error (the file cannot be read or decoded).
+
 ## Alerts
 
 An alert has the descriptor (id and file), the term, and the first line of the formal with

@@ -874,7 +874,7 @@ fn file_detail(c: &ContractState, model: &ContractModel, at: usize, b: &mut Buil
             b.flow(vec![link_seg(format!("→ {}", rel_name(&model.descriptors.files[*target].rel)), Target::File(*target))], 2);
         }
         if c.show_closure {
-            let closure = model.descriptors.bibliography(&[file.formal.as_slice()], true, false).unwrap_or_default();
+            let closure = model.descriptors.bibliography(&[file.formal.as_slice()], false).unwrap_or_default();
             b.rule(&format!("CLOSURE ({} files)", closure.len()));
             for entry in &closure {
                 b.flow(
@@ -2148,7 +2148,7 @@ mod tests {
         let app = contract_app();
         let (at, _) = linking_file(&app);
         let model = model(&app);
-        let expected = model.descriptors.bibliography(&[model.descriptors.files[at].formal.as_slice()], true, false).unwrap().len();
+        let expected = model.descriptors.bibliography(&[model.descriptors.files[at].formal.as_slice()], false).unwrap().len();
         let mut c = ContractState::new(model);
         c.show_closure = true;
         let mut b = Builder::new(80, usize::MAX);

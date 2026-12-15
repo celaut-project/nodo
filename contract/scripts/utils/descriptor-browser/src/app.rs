@@ -265,7 +265,7 @@ impl Browser {
         if self.mode == Mode::Bibliography {
             let entries = self
                 .desc
-                .bibliography(&[own], true, false)
+                .bibliography(&[own], false)
                 .unwrap_or_default();
             return entries
                 .into_iter()

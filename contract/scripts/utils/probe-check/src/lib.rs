@@ -3,6 +3,7 @@
 //!
 //! The crate does not depend on nodo or on other crates.
 
+pub mod artifact;
 pub mod blake2b;
 pub mod check;
 pub mod formal;

@@ -1,3 +1,4 @@
+use probe_check::artifact::{self, Kind};
 use probe_check::check::{Checker, Vocabulary, VocabularySource};
 use probe_check::store::{Store, SUFFIX};
 use probe_check::{report, stone};
@@ -8,6 +9,7 @@ use std::process::ExitCode;
 
 const USAGE: &str = "\
 Usage: probe-check <path> [options]
+       probe-check --artifact <file> [--type <kind>] [--json]
 
 Checks the test of the probe on the descriptors at <path>, and on the graph of descriptors
 under each one.
@@ -26,6 +28,13 @@ under each one.
   --schema <file>   a file whose names (message, field, RPC) are defined by the schema, for
                     example celaut.proto. It can repeat.
   --json            write the alerts as JSON
+  --artifact <file> check an artifact from the wire and nothing else (no <path>): a file with
+                    a serialized Service, Signed or Payment (protobuf bytes), or a JSON file
+                    {\"bibliography\":[{\"formal\":[{\"text\":\"...\"}|{\"ref\":N}]}]}. It checks
+                    the normal form of each formal, the range of each reference and the
+                    cycles. It does not check the probe.
+  --type <kind>     the message in the protobuf file: service (default), signed, body or
+                    payment
   -h, --help        this text
 
 Exit code: 0 no alert, 1 at least one alert, 2 error (the path or a stone is missing, the
@@ -33,6 +42,8 @@ bytes of a stone cannot be decoded, or the arguments are wrong).";
 
 struct Args {
     path: PathBuf,
+    artifact: Option<PathBuf>,
+    kind: Kind,
     dir: Option<PathBuf>,
     stones: Vec<String>,
     words: Option<PathBuf>,
@@ -43,6 +54,7 @@ struct Args {
 fn parse_args() -> Result<Option<Args>, String> {
     let mut it = std::env::args().skip(1);
     let (mut path, mut dir, mut words) = (None, None, None);
+    let (mut artifact, mut kind) = (None, Kind::Service);
     let (mut stones, mut schema, mut json) = (Vec::new(), Vec::new(), false);
     while let Some(a) = it.next() {
         let mut value = |name: &str| it.next().ok_or(format!("{} needs a value", name));
@@ -53,13 +65,24 @@ fn parse_args() -> Result<Option<Args>, String> {
             "--words" => words = Some(PathBuf::from(value("--words")?)),
             "--schema" => schema.push(PathBuf::from(value("--schema")?)),
             "--json" => json = true,
+            "--artifact" => artifact = Some(PathBuf::from(value("--artifact")?)),
+            "--type" => {
+                let t = value("--type")?;
+                kind = Kind::parse(&t).ok_or(format!("unknown type {}", t))?;
+            }
             s if s.starts_with("--") => return Err(format!("unknown option {}", s)),
             _ if path.is_none() => path = Some(PathBuf::from(a)),
             _ => return Err("only one path".into()),
         }
     }
     Ok(Some(Args {
-        path: path.ok_or("the path is missing")?,
+        path: match (&artifact, path) {
+            (Some(_), None) => PathBuf::new(),
+            (Some(_), Some(_)) => return Err("--artifact takes no path".into()),
+            (None, p) => p.ok_or("the path is missing")?,
+        },
+        artifact,
+        kind,
         dir,
         stones,
         words,
@@ -94,7 +117,23 @@ fn relative(path: &Path, dir: &Path) -> Result<String, String> {
         .join("/"))
 }
 
+fn run_artifact(file: &Path, a: &Args) -> Result<bool, String> {
+    let data = std::fs::read(file).map_err(|e| format!("cannot read {}: {}", file.display(), e))?;
+    let bib = artifact::read(&data, a.kind).map_err(|e| format!("{}: {}", file.display(), e))?;
+    let r = artifact::check(&file.display().to_string(), &bib);
+    let text = if a.json {
+        report::artifact_json(&r)
+    } else {
+        report::artifact_text(&r)
+    };
+    let _ = std::io::stdout().write_all(text.as_bytes());
+    Ok(r.alerts.is_empty())
+}
+
 fn run(a: Args) -> Result<bool, String> {
+    if let Some(f) = &a.artifact {
+        return run_artifact(f, &a);
+    }
     let path = a
         .path
         .canonicalize()

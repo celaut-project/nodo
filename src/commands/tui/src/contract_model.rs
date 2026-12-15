@@ -227,6 +227,60 @@ pub fn references(formal: &[u8]) -> Vec<String> {
     out
 }
 
+/// One part of an authoring formal, as the wire holds it (`FormalPart` in `celaut.proto`):
+/// bytes of text, or an id that the wire replaces by a reference.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AuthoringPart {
+    Text(Vec<u8>),
+    /// An id `<type>:<digest>`: the wire holds a reference in its place.
+    Id(String),
+}
+
+/// The parts of the formal of a file that is not a document. Each id is an `Id` part. The
+/// text around it stays text. The result is in normal form: no empty text, and no two
+/// texts in a row. It is `to_parts` of `src/utils/formal_parts.py`.
+pub fn formal_parts(formal: &[u8]) -> Vec<AuthoringPart> {
+    let is_word = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'_';
+    let is_hex = |byte: u8| matches!(byte, b'0'..=b'9' | b'a'..=b'f');
+    let mut parts: Vec<AuthoringPart> = Vec::new();
+    let (mut start, mut last) = (0, 0);
+    while start + 129 <= formal.len() {
+        let id = &formal[start..start + 129];
+        let starts_ok = start == 0 || !is_word(formal[start - 1]);
+        let end_ok = start + 129 == formal.len() || !is_word(formal[start + 129]);
+        let shape_ok = id[..64].iter().all(|b| is_hex(*b))
+            && id[64] == b':'
+            && id[65..].iter().all(|b| is_hex(*b));
+        if starts_ok && end_ok && shape_ok {
+            if last < start {
+                parts.push(AuthoringPart::Text(formal[last..start].to_vec()));
+            }
+            parts.push(AuthoringPart::Id(String::from_utf8_lossy(id).into_owned()));
+            start += 129;
+            last = start;
+        } else {
+            start += 1;
+        }
+    }
+    if last < formal.len() {
+        parts.push(AuthoringPart::Text(formal[last..].to_vec()));
+    }
+    parts
+}
+
+/// The authoring text that the parts make: the bytes of each text, and each id as text.
+/// It is the inverse of `formal_parts`.
+pub fn authoring_text(parts: &[AuthoringPart]) -> Vec<u8> {
+    let mut out = Vec::new();
+    for part in parts {
+        match part {
+            AuthoringPart::Text(bytes) => out.extend_from_slice(bytes),
+            AuthoringPart::Id(id) => out.extend_from_slice(id.as_bytes()),
+        }
+    }
+    out
+}
+
 /// True if the file at `rel` is a document: its formal is the bytes of the document and
 /// it names no descriptor.
 pub fn is_document(rel: &str) -> bool {
@@ -389,44 +443,117 @@ impl Descriptors {
     /// `formals` (REASON 2.9). It is `bibliography` of `descriptor_file.py`.
     ///
     /// It is the closure: each file whose id is in one of `formals`, or in the formal of
-    /// a file of the closure. The formal of a document names no file. The result has one
-    /// entry for each file, with the first id that names it, sorted by the bytes of the
-    /// formals.
+    /// a file of the closure. The formal of a document names the stone only (its trailer).
+    /// The result has one entry for each file, with the first id that names it. A reference
+    /// must name an entry, so the result always holds the documents.
+    ///
+    /// The order is a post-order of the graph: a file comes after each file that it names.
+    /// It visits the formals in the order of their bytes, and the ids of a formal in the
+    /// order of their first use.
     ///
     /// With `strict`, an id that no file has is an error (the id). Without it, the id is
-    /// left out. With `documents` false, the result has no document.
+    /// left out.
     pub fn bibliography(
         &self,
         formals: &[&[u8]],
-        documents: bool,
         strict: bool,
     ) -> Result<Vec<BibliographyEntry>, String> {
-        let mut found: Vec<BibliographyEntry> = Vec::new();
-        let mut seen: HashSet<usize> = HashSet::new();
-        let mut todo: Vec<&[u8]> = formals.to_vec();
-        while let Some(formal) = todo.pop() {
-            for id in references(formal) {
-                let Some(at) = self.find(&id) else {
-                    if strict {
-                        return Err(id);
-                    }
-                    continue;
-                };
-                let file = &self.files[at];
-                if !documents && file.is_document() {
-                    continue;
+        // The ids that a file names, in the order of their first use.
+        let ids_of = |at: usize| -> Vec<String> {
+            let file = &self.files[at];
+            if file.is_document() {
+                match document_trailer(&file.formal) {
+                    Some(line) => references(line),
+                    None => Vec::new(),
                 }
-                if seen.insert(at) {
-                    found.push(BibliographyEntry { id, file: at });
-                    if !file.is_document() {
-                        todo.push(&file.formal);
+            } else {
+                references(&file.formal)
+            }
+        };
+        let mut sorted: Vec<&[u8]> = formals.to_vec();
+        sorted.sort();
+        sorted.dedup();
+        let mut named: HashMap<usize, String> = HashMap::new();
+        let mut roots: Vec<usize> = Vec::new();
+        for formal in sorted {
+            for id in references(formal) {
+                match self.find(&id) {
+                    Some(at) => {
+                        named.entry(at).or_insert(id);
+                        roots.push(at);
+                    }
+                    None if strict => return Err(id),
+                    None => {}
+                }
+            }
+        }
+        // The children of a file: the distinct files that its ids name.
+        let children = |at: usize| -> Result<Vec<usize>, String> {
+            let mut out: Vec<usize> = Vec::new();
+            for id in ids_of(at) {
+                match self.find(&id) {
+                    Some(child) => {
+                        if !out.contains(&child) {
+                            out.push(child);
+                        }
+                    }
+                    None if strict => return Err(id),
+                    None => {}
+                }
+            }
+            Ok(out)
+        };
+        let mut order: Vec<usize> = Vec::new();
+        let mut visited: HashSet<usize> = HashSet::new();
+        for root in roots {
+            if !visited.insert(root) {
+                continue;
+            }
+            let mut path: Vec<(usize, std::vec::IntoIter<usize>)> =
+                vec![(root, children(root)?.into_iter())];
+            while let Some((node, iter)) = path.last_mut() {
+                let node = *node;
+                let mut next = None;
+                for child in iter.by_ref() {
+                    if visited.insert(child) {
+                        next = Some(child);
+                        break;
+                    }
+                }
+                match next {
+                    Some(child) => path.push((child, children(child)?.into_iter())),
+                    None => {
+                        order.push(node);
+                        path.pop();
                     }
                 }
             }
         }
-        found.sort_by(|a, b| self.files[a.file].formal.cmp(&self.files[b.file].formal));
-        Ok(found)
+        // `named` needs the first id for each file: walk the formals of the closure too.
+        for &at in &order {
+            for id in ids_of(at) {
+                if let Some(child) = self.find(&id) {
+                    named.entry(child).or_insert(id);
+                }
+            }
+        }
+        Ok(order
+            .into_iter()
+            .map(|at| BibliographyEntry {
+                id: named.remove(&at).unwrap_or_default(),
+                file: at,
+            })
+            .collect())
     }
+}
+
+/// The last line of a document, if it is `refs=<id>` after a line break. It is the
+/// trailer that names the stone.
+fn document_trailer(formal: &[u8]) -> Option<&[u8]> {
+    let body = formal.strip_suffix(b"\n").unwrap_or(formal);
+    let start = body.iter().rposition(|b| *b == b'\n')? + 1;
+    let line = &body[start..];
+    (line.len() == 5 + 129 && line.starts_with(b"refs=")).then_some(line)
 }
 
 // ---------------------------------------------------------------------------
@@ -1026,7 +1153,7 @@ impl ContractModel {
         match self.file(item) {
             Some(file) if !file.is_document() => self
                 .descriptors
-                .bibliography(&[file.formal.as_slice()], true, false)
+                .bibliography(&[file.formal.as_slice()], false)
                 .unwrap_or_default(),
             _ => Vec::new(),
         }
@@ -1245,6 +1372,28 @@ mod tests {
     }
 
     #[test]
+    fn the_parts_of_a_formal_rebuild_its_text() {
+        let a = format!("{}:{}", "a".repeat(64), "b".repeat(64));
+        let formal = format!("class={a}\nname=x\nref={a}");
+        let parts = formal_parts(formal.as_bytes());
+        assert_eq!(
+            parts,
+            vec![
+                AuthoringPart::Text(b"class=".to_vec()),
+                AuthoringPart::Id(a.clone()),
+                AuthoringPart::Text(b"\nname=x\nref=".to_vec()),
+                AuthoringPart::Id(a.clone()),
+            ]
+        );
+        assert_eq!(authoring_text(&parts), formal.as_bytes());
+        // An id at each end gives no empty text, and a formal with no id is one text.
+        let two = format!("{a}-{a}");
+        assert_eq!(formal_parts(two.as_bytes()).len(), 3);
+        assert_eq!(formal_parts(b"k=v"), vec![AuthoringPart::Text(b"k=v".to_vec())]);
+        assert!(formal_parts(b"").is_empty());
+    }
+
+    #[test]
     fn references_keep_the_order_of_the_first_occurrence_and_need_word_boundaries() {
         let a = format!("{}:{}", "a".repeat(64), "b".repeat(64));
         let b = format!("{}:{}", "c".repeat(64), "d".repeat(64));
@@ -1310,7 +1459,7 @@ mod tests {
             .iter()
             .enumerate()
             .filter(|(_, f)| !f.is_document())
-            .map(|(at, f)| (at, files.bibliography(&[f.formal.as_slice()], true, false).unwrap().len()))
+            .map(|(at, f)| (at, files.bibliography(&[f.formal.as_slice()], false).unwrap().len()))
             .filter(|(_, n)| *n > 0)
             .collect();
         assert!(with_closure.len() >= 3, "the contract has descriptors with a closure");
@@ -1346,7 +1495,7 @@ print(json.dumps(out))
         for at in chosen {
             let file = &files.files[at];
             let rust_side: Vec<(String, String)> = files
-                .bibliography(&[file.formal.as_slice()], true, false)
+                .bibliography(&[file.formal.as_slice()], false)
                 .unwrap()
                 .into_iter()
                 .map(|e| (e.id, files.files[e.file].rel.clone()))
@@ -1362,17 +1511,33 @@ print(json.dumps(out))
     }
 
     #[test]
-    fn a_closure_without_documents_has_none_and_a_missing_id_is_strict() {
+    fn a_closure_is_in_post_order_and_a_missing_id_is_strict() {
         let files = descriptors();
         let stranger = format!("k={}:{}\n", "1".repeat(64), "2".repeat(64));
         assert_eq!(
-            files.bibliography(&[stranger.as_bytes()], true, true),
+            files.bibliography(&[stranger.as_bytes()], true),
             Err(format!("{}:{}", "1".repeat(64), "2".repeat(64)))
         );
-        assert_eq!(files.bibliography(&[stranger.as_bytes()], true, false), Ok(Vec::new()));
+        assert_eq!(files.bibliography(&[stranger.as_bytes()], false), Ok(Vec::new()));
         for file in files.files.iter().filter(|f| !f.is_document()) {
-            let closure = files.bibliography(&[file.formal.as_slice()], false, false).unwrap();
-            assert!(closure.iter().all(|e| !files.files[e.file].is_document()), "{}", file.rel);
+            // A post-order: a file comes after each file that it names, and the documents
+            // are in the closure.
+            let closure = files.bibliography(&[file.formal.as_slice()], false).unwrap();
+            let place: HashMap<usize, usize> =
+                closure.iter().enumerate().map(|(i, e)| (e.file, i)).collect();
+            for (i, entry) in closure.iter().enumerate() {
+                let named = &files.files[entry.file];
+                let own: Vec<String> = if named.is_document() {
+                    document_trailer(&named.formal).map(references).unwrap_or_default()
+                } else {
+                    references(&named.formal)
+                };
+                for id in own {
+                    if let Some(at) = files.find(&id) {
+                        assert!(place[&at] < i, "{} before {}", id, named.rel);
+                    }
+                }
+            }
         }
     }
 
@@ -1557,7 +1722,11 @@ print(json.dumps(out))
         // The bibliography of the announcement resolves to files.
         let bibliography = model.announcement_bibliography();
         assert_eq!(bibliography.len(), offer.announcement.bibliography.len());
-        assert!(bibliography.iter().all(|(_, file)| file.is_some()));
+        // The entry of a resource holds the values of the node, so no file has its formal.
+        // Each other entry has a file.
+        let without_file = bibliography.iter().filter(|(_, file)| file.is_none()).count();
+        assert!(without_file <= 1, "{bibliography:?}");
+        assert!(bibliography.len() > without_file);
     }
 
     #[test]
