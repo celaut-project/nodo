@@ -311,7 +311,22 @@ def test_rpc_four_way_wiring_and_actual_gateway_handler():
         assert call.call_args.args[2] == "/celaut.Gateway/ListPeers"
 
 
-def test_live_grpc_multiple_messages_cap_empty_policy_and_auth(monkeypatch):
+# The first call moves two Signed Peers of 25 MB each as blocks. It costs about 3 s on the
+# development machine: 0.5 s to write the blocks, 1.5 s for the stream and 1 s for the garbage
+# collection that bee-rpc runs for each chunk file. The old limit of 2 s was set for a 3 KB
+# message. The calls that answer with no peer, or with an error, still end at once.
+TMO = 30
+
+
+def test_live_grpc_multiple_messages_cap_empty_policy_and_auth(monkeypatch, tmp_path):
+    """A Signed Peer holds about 25 MB of documents. The node sends them as bee-rpc blocks
+    and the reader expands them from a block directory. The two sides of this test share one
+    process, so they share one block directory. The directory is a temporary one, and it
+    nests as deep as a node sends. The timeout is the limit for the call that moves the
+    blocks (see TMO)."""
+    from bee_rpc.utils import Enviroment
+    monkeypatch.setattr(Enviroment, "block_dir", str(tmp_path) + "/")
+    monkeypatch.setattr(Enviroment, "block_depth", 3)
     peers = [signed_peer(identity_index=i) for i in range(3)]
     sc, rows = database(*peers)
     settings = {"communication.MAX_PEERS_PER_GOSSIP_RESPONSE": 2}
@@ -328,13 +343,13 @@ def test_live_grpc_multiple_messages_cap_empty_policy_and_auth(monkeypatch):
     grpc_server.start()
     try:
         with grpc.insecure_channel(f"127.0.0.1:{port}") as channel:
-            received = list(BeeClient.list_peers(channel, client_id="allowed", timeout=2))
+            received = list(BeeClient.list_peers(channel, client_id="allowed", timeout=TMO))
             assert received == peers[:2]
             assert all(manager.verified_peer_public_key(p) == signer_of(p) for p in received)
             settings["communication.SHARE_KNOWN_PEERS"] = False
-            assert list(BeeClient.list_peers(channel, client_id="allowed", timeout=2)) == []
+            assert list(BeeClient.list_peers(channel, client_id="allowed", timeout=TMO)) == []
             with pytest.raises(grpc.RpcError):
-                list(BeeClient.list_peers(channel, timeout=2))
+                list(BeeClient.list_peers(channel, timeout=TMO))
     finally:
         grpc_server.stop(0).wait()
 

@@ -368,8 +368,13 @@ def test_list_peers_sends_the_documents_one_time(remote, channel):
     peers = the_peers()
     assert list(BeeClient.list_peers(channel, client_id="a" * 32, timeout=120)) == peers
     # Two peers hold the same documents. The caller keeps the blocks of the first peer and
-    # skips them for the second.
-    assert 25_000_000 < counter.received < 35_000_000
+    # asks the sender to skip them for the second. The peer sends the second Signed before
+    # that request arrives, so how many chunks of it are already in flight depends on the load
+    # of the machine (a run under load received 36.8 MB). The bound does not depend on timing:
+    # the call must receive the documents of the first peer, and it must receive less than the
+    # two peers in full. The second call below is the exact proof that the blocks are kept.
+    full = sum(p.ByteSize() for p in peers) + sum(len(t) for p in peers for t in texts(p))
+    assert 25_000_000 < counter.received < full - 2_000_000
     counter.reset()
     received = list(BeeClient.list_peers(channel, client_id="a" * 32, timeout=120))
     assert received == peers
@@ -422,3 +427,65 @@ def test_service_message_is_a_report_and_sends_nothing():
     from src.commands import service_message
     source = inspect.getsource(service_message)
     assert "grpc" not in source and "bee_rpc" not in source and "serialize_to_buffer" not in source
+
+
+def test_the_signature_and_the_peer_are_the_same_with_inline_parts_and_with_blocks(block_dir):
+    """The signature covers the expanded bytes. A receiver that reads the blocks gets the
+    same Signed, the signature verifies and open_signed gives the same Peer as for the
+    inline form. The result does not depend on which parts went as blocks."""
+    signed = signed_peer()
+    inline_peer = signed_mod.open_signed(signed, pb.Peer)
+    received = next(parse_from_buffer(iter(_stream(signed)), indices={1: pb.Signed},
+                                       partitions_message_mode=True))
+    assert received.SerializeToString() == signed.SerializeToString()
+    assert signed_mod.verify(received)
+    assert signed_mod.open_signed(received, pb.Peer) == inline_peer
+    # A change in a document that a block holds breaks the signature. The blocks are not
+    # a way to change the signed content.
+    forged = pb.Signed.FromString(received.SerializeToString())
+    body = pb.Signed.Body.FromString(forged.body)
+    big = max((p for e in body.bibliography for p in e.formal if p.WhichOneof("part") == "text"),
+              key=lambda p: len(p.text))
+    big.text = big.text[:-1] + bytes([big.text[-1] ^ 1])
+    forged.body = body.SerializeToString()
+    assert not signed_mod.verify(forged)
+
+
+def test_the_id_of_a_service_is_the_same_with_inline_parts_and_with_blocks(block_dir):
+    """The id of a service is the hash of its bytes. A service with its documents as blocks
+    expands to the bytes of the inline form, so a receiver computes the same id."""
+    service = pb.Service()
+    service.bibliography.extend(document(size=200_000))
+    inline_id = sha3(service.SerializeToString())
+    wire = descriptor_blocks.to_wire(service)
+    try:
+        assert wire is not None
+        assert os.path.isfile(block_dir + sha3(service.bibliography[1].formal[0].text))
+        assert sha3(expanded(wire.dir)) == inline_id
+    finally:
+        shutil.rmtree(wire.dir)
+    received = next(parse_from_buffer(iter(_stream(service)), indices={1: pb.Service},
+                                       partitions_message_mode=True))
+    assert sha3(received.SerializeToString()) == inline_id
+
+
+def test_a_block_that_the_receiver_holds_with_other_bytes_is_never_read_as_the_document(block_dir):
+    """A receiver that already has a block does not receive it again, so it trusts its own
+    file. If the file does not match its hash, the read must fail or use the right bytes.
+    The receiver must not return a Signed with other content."""
+    signed = signed_peer()
+    big = max(texts(signed), key=len)
+    wire = descriptor_blocks.to_wire(signed)
+    shutil.rmtree(wire.dir)
+    path = block_dir + sha3(big)
+    with open(path, "r+b") as f:
+        f.seek(100)
+        f.write(b"\x00\x01\x02\x03")
+    stored = descriptor_blocks.compact_signed(signed)
+    # Either the read fails, or the block was made again from the right bytes. A Signed with
+    # the damaged bytes must never come out.
+    try:
+        result = descriptor_blocks.expand_signed(stored)
+    except Exception:
+        return
+    assert result == signed and signed_mod.verify(result)
