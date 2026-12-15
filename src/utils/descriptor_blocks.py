@@ -55,10 +55,10 @@ receiver holds.
   the payload and the Client, because ``block_skip`` keeps the request open until the
   response ends. A caller without ``block_skip`` sends each block in full. The receiver
   gets the same bytes in both cases.
-- GenerateClient does not use block_skip. Its answer (PoWRequired) also holds blocks, so the
-  client would have to keep the request open to skip them. The handler reads the request
-  until it ends, so it would wait for the end and the call would not finish. The PoWRequired
-  goes with its blocks in full.
+- GenerateClient, in both directions. The caller that sends a Client uses ``block_skip``
+  and holds the blocks of the PoWRequired answer, so the answer is small. The handler stops
+  reading when it holds the Client (it waits a short time for a binding that is on its way).
+  A caller without a Client keeps the old form, with no ``block_skip``.
 - The other requests send each block in full. Their handlers read the request until it ends.
 
 A node that gets a response with Dir mode (keep_blocks) keeps each block in its block

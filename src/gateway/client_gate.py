@@ -330,36 +330,69 @@ def parse_with_client_skipping(
     ``TimeoutError``.
     """
     indices, payload_type = _payload_and_client_types(method)
+    state = {"payload": None, "client_id": "", "has_client": False}
+
+    def handle(message):
+        if isinstance(message, celaut_pb2.Client):
+            state["client_id"], state["has_client"] = message.client_id, True
+        elif isinstance(message, payload_type):
+            state["payload"] = message
+        return None if state["payload"] is None or not state["has_client"] else 0.0
+
+    yield from read_request_skipping(
+        request_iterator, indices, StreamControl(), handle, timeout=timeout)
+    return state["payload"], state["client_id"]
+
+
+def read_request_skipping(
+        request_iterator,
+        indices,
+        control: StreamControl,
+        handle,
+        timeout: Optional[float] = None,
+):
+    """Read a request on a worker thread. Use it with ``yield from`` in a handler.
+
+    The generator yields the skip requests of ``control`` in the response direction while it
+    reads (see ``parse_with_client_skipping``). It does not wait for the end of the request.
+
+    ``handle(message)`` gets each message. It returns ``None`` to keep reading. It returns a
+    number of seconds when the handler holds what it needs: the reader then waits at most
+    that long for one more message and calls ``handle`` again if one comes. ``0.0`` stops at
+    once. If the request ends, the reader stops. ``timeout`` (default
+    ``simple_rpc_timeout_seconds()``) bounds the wait for each next message. A reader that
+    waits longer raises ``TimeoutError``.
+    """
     if timeout is None:
         timeout = simple_rpc_timeout_seconds()
-    control = StreamControl()
     parser = BeeClient.parse(request_iterator, indices=indices, control=control)
-    payload = None
-    client_id = ""
-    has_client = False
     executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+    wait = timeout
     try:
         while True:
             future = executor.submit(next, parser, _END)
-            deadline = time.monotonic() + timeout
+            deadline = time.monotonic() + wait
             while True:
                 try:
                     message = future.result(timeout=SKIP_POLL_SECONDS)
                     break
                 except concurrent.futures.TimeoutError:
                     if time.monotonic() >= deadline:
+                        if wait < timeout:
+                            # The grace time is over: the handler has what it needs.
+                            return
                         raise TimeoutError(f"No message received within {timeout}s.")
                     yield from control.pending_outbound()
             yield from control.pending_outbound()
             if message is _END:
-                break
-            if isinstance(message, celaut_pb2.Client):
-                client_id, has_client = message.client_id, True
-            elif isinstance(message, payload_type):
-                payload = message
-            if payload is not None and has_client:
-                break
+                return
+            more = handle(message)
+            if more is None:
+                wait = timeout
+            elif more <= 0:
+                return
+            else:
+                wait = more
     finally:
         # A reader that waits on the socket ends when the call ends.
         executor.shutdown(wait=False)
-    return payload, client_id

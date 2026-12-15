@@ -24,7 +24,7 @@ from src.tunneling.rpc_tunnel import (
     service_tunnel,
 )
 from src.gateway.utils import generate_full_node_peer_info
-from src.gateway.client_gate import ClientRequired, deposit_account, parse_with_client, parse_with_client_skipping, require_caller, require_father, simple_rpc_timeout_seconds
+from src.gateway.client_gate import ClientRequired, deposit_account, parse_with_client, parse_with_client_skipping, read_request_skipping, require_caller, require_father, simple_rpc_timeout_seconds
 from src.manager import balance_statement, hibernation, stopping
 from src.manager.manager import ALLOW_DEBT, actor_of, add_peer_instance, descends_from_dev_client, modify_deposit, stop_instance, generate_client_or_pow_required, get_internal_service_id_by_uri, spend_mu, \
     hotplug, get_sysresources, associate_client_with_peer
@@ -65,6 +65,11 @@ def _tunnel_status(error: TunnelError) -> grpc.StatusCode:
     if isinstance(error, TunnelUnavailable):
         return grpc.StatusCode.UNAVAILABLE
     return grpc.StatusCode.INVALID_ARGUMENT
+
+
+# How long GenerateClient waits for a binding after it holds the Client. The caller sends
+# the binding before the Client, so a binding that is not here yet is rare.
+GENERATE_CLIENT_BINDING_GRACE_SECONDS = 0.05
 
 
 class Gateway(celaut_pb2_grpc.Gateway):
@@ -281,16 +286,35 @@ class Gateway(celaut_pb2_grpc.Gateway):
         # is the whole exchange, exactly as before.
         # A Client, and with it a Signed Client of the caller to bind the client to the
         # caller as a peer. Both are optional.
-        request, binding = None, None
-        for message in BeeClient.parse(
-                request_iterator, indices=rpc_input("GenerateClient"),
-                timeout=simple_rpc_timeout_seconds(),
-        ):
-            if isinstance(message, celaut_pb2.Client):
-                request = message
-            elif isinstance(message, celaut_pb2.Signed):
-                binding = message
+        # The caller can send them in any order. The Client holds the proposed client_id,
+        # and the PoWRequired answer holds blocks that the caller may hold already. The
+        # control carries the skip requests for them (issue #371). A caller that asks for
+        # them keeps the request open until the answer ends, so the handler does not read
+        # to the end: it stops when it holds the Client.
+        control = StreamControl()
+        state = {"request": None, "binding": None}
 
+        def handle(message):
+            if isinstance(message, celaut_pb2.Client):
+                state["request"] = message
+            elif isinstance(message, celaut_pb2.Signed):
+                state["binding"] = message
+            if state["request"] is None:
+                return None
+            if state["binding"] is not None:
+                return 0.0
+            # The caller sends the binding first. A binding that is already on its way
+            # still gets this short wait. A binding that arrives later is lost. That is
+            # acceptable: the binding is opportunistic, and AssociateClient binds the
+            # client later.
+            return GENERATE_CLIENT_BINDING_GRACE_SECONDS
+
+        yield from read_request_skipping(
+            request_iterator, rpc_input("GenerateClient"), control, handle,
+            timeout=simple_rpc_timeout_seconds(),
+        )
+        request, binding = state["request"], state["binding"]
+        control.watch()
         yield from BeeClient.respond(
                 message_iterator=generate_client_or_pow_required(
                     client_id=request.client_id if request else "",
@@ -301,7 +325,8 @@ class Gateway(celaut_pb2_grpc.Gateway):
                 # A copy: bee-rpc adds its own `0: bytes` entry to whatever it is
                 # handed, and this one is a module-level constant shared with the
                 # calling side.
-                indices=rpc_output("GenerateClient")
+                indices=rpc_output("GenerateClient"),
+                control=control,
         )
 
     def AssociateClient(self, request_iterator, context, **kwargs):

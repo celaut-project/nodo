@@ -338,17 +338,25 @@ class BeeClient:
             message.challenge = challenge
         if pow_solution:
             message.pow_solution = pow_solution
+        # The binding goes first and the Client goes last. The server stops reading when it
+        # holds the Client, and it waits only a short time for a binding after that.
+        # With a Client, the PoWRequired answer holds blocks. Tell the peer which blocks this
+        # node holds, so that it skips them. With block_skip the request stays open until the
+        # answer ends, and the server waits for a Client. So a call without a client_id keeps
+        # the old form.
+        # No keep_blocks here, unlike get_peer_info. In Dir mode, bee-rpc 0.0.5 fails to read
+        # a PoWRequired ("Invalid block on _.json file"), with or without a skipped block. So
+        # this node reads the answer in memory and does not save the blocks that it gets.
+        # Those blocks are the contract documents. The node writes them at start
+        # (descriptor_blocks.restore_contract_blocks).
+        with_client = bool(client_id)
         return BeeClient.call_one(
             method=celaut_pb2_grpc.GatewayStub(channel).GenerateClient,
-            input=[message, binding] if binding is not None else message,
+            input=[binding, message] if binding is not None else message,
             indices_parser=rpc_output("GenerateClient"),
             indices_serializer=rpc_input("GenerateClient"),
             timeout=timeout,
-            # No block_skip here. A skip request goes in the direction of the response. The
-            # answer (PoWRequired) also holds blocks, so this node would have to keep the
-            # request open to skip them. The handler reads the request until it ends, so it
-            # would wait for the end, and the call would not finish. Leave it as it is: this
-            # node receives each block of the PoWRequired in full.
+            block_skip=with_client,
         )
 
     @staticmethod

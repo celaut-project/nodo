@@ -276,9 +276,9 @@ class _Counter(grpc.StreamStreamClientInterceptor):
 class Remote:
     """A peer in its own process. Its block directory is not the one of the test."""
 
-    def __init__(self, directory):
+    def __init__(self, directory, pace=0.0):
         self.process = subprocess.Popen(
-            [sys.executable, "-m", "tests._block_peer_server", directory],
+            [sys.executable, "-m", "tests._block_peer_server", directory, str(pace)],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
             cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
         )
@@ -293,7 +293,7 @@ class Remote:
                     self.port = int(words[1])
                     ready.set()
                 elif words[:1] == ["RECEIVED"]:
-                    self.digests[words[1]] = words[2]
+                    self.digests[words[1]] = " ".join(words[2:])
         threading.Thread(target=read, daemon=True).start()
         assert ready.wait(120), "The peer did not start."
 
@@ -311,11 +311,32 @@ def remote():
     shutil.rmtree(directory, ignore_errors=True)
 
 
-@pytest.fixture
-def channel(remote):
+def _counted_channel(remote):
     counter = _Counter()
     with grpc.insecure_channel(f"127.0.0.1:{remote.port}") as plain:
         yield grpc.intercept_channel(plain, counter), counter
+
+
+@pytest.fixture
+def channel(remote):
+    yield from _counted_channel(remote)
+
+
+# The time that the slow peer waits after each buffer of a GenerateClient answer. The skip
+# request of the caller needs about 50 ms to come back, in a loaded process more.
+SLOW_PEER_PACE_SECONDS = 0.2
+
+
+@pytest.fixture
+def slow_channel():
+    """A channel to a peer that sends its answer as slowly as a real link carries it."""
+    directory = tempfile.mkdtemp(prefix="remote-blocks-") + "/"
+    peer = Remote(directory, pace=SLOW_PEER_PACE_SECONDS)
+    try:
+        yield from _counted_channel(peer)
+    finally:
+        peer.stop()
+        shutil.rmtree(directory, ignore_errors=True)
 
 
 def the_peers():
@@ -385,17 +406,100 @@ def test_list_peers_sends_the_documents_one_time(remote, channel):
     assert counter.received < 10_000_000
 
 
-def test_generate_client_sends_the_pow_required_with_its_blocks_in_full(remote, channel):
-    """GenerateClient cannot use block_skip. The server reads the request until it ends. A
-    call with block_skip keeps the request open until the response ends, so the two would wait
-    for each other. The caller receives each block in full, and it reads the same message."""
+def _call_generate_client(channel, requests, timeout=20, block_skip=False):
+    """Call GenerateClient with the exact request messages and the options given."""
+    from protos import celaut_pb2_grpc
+    from protos.gateway_bee import rpc_output
+    return BeeClient.call_one(
+        method=celaut_pb2_grpc.GatewayStub(channel).GenerateClient,
+        input=requests, indices_parser=rpc_output("GenerateClient"),
+        indices_serializer=rpc_input("GenerateClient"), timeout=timeout,
+        block_skip=block_skip,
+    )
+
+
+def _binding(client_id):
+    """A Signed Client of the caller, as the manager sends it: no documents inside."""
+    return pb.Signed(body=pb.Client(client_id=client_id).SerializeToString())
+
+
+def _wait_for(remote, key, timeout=5):
+    import time
+    end = time.monotonic() + timeout
+    while key not in remote.digests and time.monotonic() < end:
+        time.sleep(0.02)
+    return remote.digests.get(key)
+
+
+def test_generate_client_sends_a_small_pow_required_to_a_caller_that_holds_the_blocks(slow_channel):
+    """One call is enough: the peer is slow, so the skip request of the caller arrives
+    before the peer reads the big document."""
     from src.gateway import client_pow
-    channel, counter = channel
+    channel, counter = slow_channel
     descriptor_blocks.restore_contract_blocks()
     expected = client_pow.required_message("c" * 32, 3)
-    assert BeeClient.generate_client(channel, client_id="a" * 32) == expected
+    assert BeeClient.generate_client(channel, client_id="a" * 32, timeout=60) == expected
+    print("GENERATE_CLIENT_BYTES", counter.received)
+    # Without the skip, the answer is 2.3 MB (the next test).
+    assert counter.received < 300_000
+
+
+def test_generate_client_from_a_caller_that_holds_no_block_receives_them_in_full(remote, channel):
+    from src.gateway import client_pow
+    channel, counter = channel
+    expected = client_pow.required_message("c" * 32, 3)
+    assert BeeClient.generate_client(channel, client_id="a" * 32, timeout=20) == expected
     assert counter.received > 2_000_000
     assert counter.received < expected.ByteSize() + 100_000
+
+
+def test_generate_client_without_block_skip_gets_the_same_answer_and_the_binding(remote, channel):
+    from src.gateway import client_pow
+    channel, counter = channel
+    expected = client_pow.required_message("c" * 32, 3)
+    binding = _binding("a" * 32)
+    client = pb.Client(client_id="a" * 32)
+    # The old form: no block_skip, so the request ends with a half-close.
+    assert _call_generate_client(channel, [client]) == expected
+    assert _wait_for(remote, "GenerateClient") == "a" * 32 + " -"
+    remote.digests.clear()
+    assert _call_generate_client(channel, [client, binding]) == expected
+    after = remote.digests["GenerateClient"]
+    remote.digests.clear()
+    assert _call_generate_client(channel, [binding, client]) == expected
+    before = remote.digests["GenerateClient"]
+    digest = hashlib.sha256(binding.SerializeToString()).hexdigest()
+    assert after == before == "a" * 32 + " " + digest
+
+
+def test_generate_client_reads_the_binding_before_and_after_the_client_with_block_skip(remote, channel):
+    channel, counter = channel
+    binding = _binding("b" * 32)
+    client = pb.Client(client_id="b" * 32)
+    digest = hashlib.sha256(binding.SerializeToString()).hexdigest()
+    for requests in ([binding, client], [client, binding]):
+        remote.digests.clear()
+        # The messages go at once, so the binding is in the grace time.
+        assert _call_generate_client(channel, requests, block_skip=True) is not None
+        assert remote.digests["GenerateClient"] == "b" * 32 + " " + digest
+
+
+def test_generate_client_without_a_client_gives_the_first_free_client_answer(remote, channel):
+    channel, counter = channel
+    assert _call_generate_client(channel, iter(())) is not None
+    assert _wait_for(remote, "GenerateClient") == "- -"
+    remote.digests.clear()
+    assert BeeClient.generate_client(channel, timeout=20) is not None
+    assert _wait_for(remote, "GenerateClient") == "- -"
+
+
+def test_generate_client_ends_when_the_caller_keeps_the_request_open(remote, channel):
+    import time
+    channel, counter = channel
+    started = time.monotonic()
+    answer = _call_generate_client(channel, pb.Client(client_id="c" * 32), block_skip=True)
+    assert answer is not None
+    assert time.monotonic() - started < 10
 
 
 def _the_payment():
