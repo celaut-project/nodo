@@ -91,7 +91,7 @@ def load_service_from_disk(service_hash: str) -> celaut.Service:
             service.ParseFromString(read_file(filename=filename))
             # A peer can send the documents of the bibliography as blocks. This service
             # has the same bytes that the peer hashed (src/utils/descriptor_blocks.py).
-            descriptor_blocks.expand_bibliography(service.bibliography)
+            descriptor_blocks.expand_bibliography(service.bibliography, strict=True)
             log.LOGGER(f"Service {service_hash} loaded.")
             return service
     except TimeoutError as e:
@@ -102,7 +102,7 @@ def load_service_from_disk(service_hash: str) -> celaut.Service:
             f"Timed out after {WAIT_FOR_UNLOCK_MEMORY}s waiting to unlock memory for "
             f"service {service_hash}."
         ) from e
-    except (IOError, FileNotFoundError) as e:
+    except (IOError, FileNotFoundError, descriptor_blocks.MissingBlock) as e:
         log.LOGGER(f'The service {service_hash} is on the registry but could not be read: {e}')
         raise ServiceSpecUnavailable(
             f"Service {service_hash} is on the registry but could not be read: {e}"

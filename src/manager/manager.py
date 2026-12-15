@@ -401,12 +401,17 @@ def _store_peer_uris(peer: celaut_pb2.Peer, peer_id: str,
 
 
 def _peer_advertisement(signed: celaut_pb2.Signed) -> bytes:
-    """The bytes stored in ``peer.advertisement``: the ``Signed`` Peer as it arrived.
+    """The bytes stored in ``peer.advertisement``: the ``Signed`` Peer as it arrived, with a
+    block pointer in place of each document of its bibliography.
 
-    The body is kept with no change, so the signature stays verifiable: a node that
-    passes the message on sends these bytes (``Signed.body``, ``ListPeers``).
+    The body keeps its meaning with no change, so the signature stays verifiable: a reader
+    expands the pointers (``descriptor_blocks.expand_signed``), and a node that passes the
+    message on sends the expanded body (``Signed.body``, ``ListPeers``). The documents are
+    blocks in the block directory, one time each, so a peer does not cost 25 MB of storage.
+    ``storage:prune_blocks`` keeps these blocks.
     """
-    return signed.SerializeToString()
+    from src.utils import descriptor_blocks
+    return descriptor_blocks.compact_signed(signed)
 
 
 def open_peer(signed: celaut_pb2.Signed) -> Optional[Tuple[str, celaut_pb2.Peer]]:

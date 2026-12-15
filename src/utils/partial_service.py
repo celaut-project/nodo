@@ -11,6 +11,7 @@ can still be priced and delegated, because a delegation sends hashes only.
 import os
 from typing import Iterable, List, Optional, Set
 
+from src.utils import descriptor_blocks
 from src.utils.block_tree import MissingManifestError, block_tree
 from src.utils.config import ConfigManager
 
@@ -75,16 +76,30 @@ def require_complete(service_id: str, action: str) -> None:
 def filesystem_blocks(
         service_id: str, registry: Optional[str] = None, blockdir: Optional[str] = None,
 ) -> List[str]:
-    """The blocks of the filesystem of a service: every block that its ``_.json`` names.
+    """The blocks of the filesystem of a service: every block that its ``_.json`` names,
+    except the documents of its bibliography.
 
     The packer stores the filesystem as one block (and, in the older inline shape, as one
-    block for each large file). The service has no other block. A service that is one
-    file, or has no ``_.json``, has none.
+    block for each large file). A peer can send the documents of the bibliography as
+    blocks too (``descriptor_blocks``). They are not part of the filesystem: the
+    specification points to them, and a partial service keeps them. A service that is one
+    file, or has no ``_.json``, has no block.
     """
     directory = service_dir(service_id, registry)
     if not os.path.isdir(directory):
         return []
-    return block_tree(directory, blockdir or BLOCKDIR)
+    documents = set(descriptor_blocks.service_blocks(directory))
+    return [b for b in block_tree(directory, blockdir or BLOCKDIR) if b not in documents]
+
+
+def all_service_ids(registry: Optional[str] = None) -> List[str]:
+    """The ids of the services in the registry that are a directory, complete or partial."""
+    registry = registry or REGISTRY
+    try:
+        names = os.listdir(registry)
+    except OSError:
+        return []
+    return [name for name in names if os.path.isdir(os.path.join(registry, name))]
 
 
 def complete_service_ids(registry: Optional[str] = None) -> List[str]:
@@ -103,9 +118,12 @@ def complete_service_ids(registry: Optional[str] = None) -> List[str]:
 def blocks_in_use(
         exclude: Iterable[str] = (), registry: Optional[str] = None, blockdir: Optional[str] = None,
 ) -> Set[str]:
-    """The blocks that the complete services need, except those of ``exclude``.
+    """The blocks that the complete services need, except those of ``exclude``, and the
+    documents that the specification of any service points to.
 
-    A partial service does not need a block: it does not use its filesystem. Raises
+    A partial service does not need a block of its filesystem: it does not use it. It
+    needs its documents, because its specification points to them (the bytes of the
+    service are the expanded ones). Raises
     ``MissingManifestError`` or ``InvalidBlockIdError`` if a service cannot be read, and
     the caller must then remove nothing.
     """
@@ -115,6 +133,8 @@ def blocks_in_use(
         if service_id in skipped:
             continue
         used.update(block_tree(service_dir(service_id, registry), blockdir or BLOCKDIR))
+    for service_id in all_service_ids(registry):
+        used.update(descriptor_blocks.service_blocks(service_dir(service_id, registry)))
     return used
 
 
@@ -124,6 +144,7 @@ __all__ = [
     "PartialServiceError",
     "blocks_in_use",
     "clear_partial",
+    "all_service_ids",
     "complete_service_ids",
     "filesystem_blocks",
     "is_partial",

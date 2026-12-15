@@ -199,14 +199,26 @@ class PeerIdentityRegistrationTests(_PeerFixture, unittest.TestCase):
             "an unsigned announcement overwrote a verified peer's advertisement",
         )
 
-    def test_the_advertisement_is_the_signed_message_as_it_came(self):
+    def test_the_advertisement_is_the_signed_message_with_its_documents_as_blocks(self):
+        import shutil
+        import tempfile
+        from unittest import mock
+
+        from bee_rpc.utils import Enviroment
+        from src.utils import descriptor_blocks
+
+        directory = tempfile.mkdtemp(prefix="peer-identity-blocks-") + "/"
+        self.addCleanup(shutil.rmtree, directory, True)
         envelope = self._peer([("10.0.0.1", 9999)])
-        manager.add_peer_instance(envelope)
-        stored = self.conn.execute(
-            "SELECT advertisement FROM peer WHERE id=?", (self.pubkey,)
-        ).fetchone()[0]
-        self.assertEqual(celaut_pb2.Signed.FromString(stored).body, envelope.body)
-        self.assertEqual(manager.stored_peer(stored).uri[0].ip, "10.0.0.1")
+        with mock.patch.object(Enviroment, "block_dir", directory):
+            manager.add_peer_instance(envelope)
+            stored = self.conn.execute(
+                "SELECT advertisement FROM peer WHERE id=?", (self.pubkey,)
+            ).fetchone()[0]
+            # The documents are block pointers, and the expanded body is the signed one.
+            self.assertLess(len(stored), len(envelope.SerializeToString()))
+            self.assertEqual(descriptor_blocks.expand_signed(stored), envelope)
+            self.assertEqual(manager.stored_peer(stored).uri[0].ip, "10.0.0.1")
 
     def test_an_address_whose_transport_is_unusable_is_not_kept(self):
         manager.add_peer_instance(self._peer([("5.6.7.8", 9999)], ts=100))

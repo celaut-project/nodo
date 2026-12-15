@@ -13,6 +13,10 @@ This module adds that, without a change in bee-rpc. It has two parts.
   service is a "depth-1 block". Every such block is part of the filesystem: the packer
   stores the filesystem as one block, or, in the older inline shape, as one block per
   large file.
+* A block that is a document of the bibliography is not part of the filesystem. The tag of
+  its field is the one of ``FormalPart.text``, and the tag of the filesystem is the one of
+  ``Service.Container.filesystem``. The session does not omit a document block, so
+  bee-rpc stores it as it does without a session, and the service keeps its documents.
 * It reads the length of each of these blocks from the varint that comes just before the
   block, in the bytes of the service. This length is the same whether the sender sends
   the body of the block or skips it.
@@ -45,6 +49,9 @@ from src.utils.hashing import HashSpec
 # A varint has at most 10 bytes.
 _TAIL_BYTES = 16
 
+# The tag of ``FormalPart.text`` (field 1, bytes): a block with this tag is a document.
+_TEXT_TAG = 0x0A
+
 _local = threading.local()
 
 
@@ -56,16 +63,19 @@ def current() -> Optional["OmitSession"]:
     return getattr(_local, "session", None)
 
 
-def _trailing_varint(tail: bytes) -> Optional[int]:
-    """The varint that ends ``tail``, or None if it does not end with one."""
+def _trailing_varint(tail: bytes, with_tag: bool = False):
+    """The varint that ends ``tail``, or None if it does not end with one. With
+    ``with_tag``, ``(value, byte before the varint or None)``."""
     if not tail or tail[-1] & 0x80:
-        return None
+        return (None, None) if with_tag else None
     start = len(tail) - 1
     while start > 0 and tail[start - 1] & 0x80:
         start -= 1
     value = 0
     for shift, byte in enumerate(tail[start:]):
         value |= (byte & 0x7F) << (7 * shift)
+    if with_tag:
+        return value, (tail[start - 1] if start > 0 else None)
     return value
 
 
@@ -90,6 +100,8 @@ class OmitSession:
         self._body = 0
         # Depth-1 blocks of the service: id -> length of its expansion.
         self.lengths: Dict[str, int] = {}
+        # The depth-1 blocks that are documents of the bibliography. They are stored.
+        self.documents: set = set()
         # The ids in the order that they came.
         self.omitted: List[str] = []
         # The blocks that are not on disk, for the size functions of bee-rpc.
@@ -137,7 +149,10 @@ class OmitSession:
             self._start_depth1(block_id)
 
     def _start_depth1(self, block_id: str) -> None:
-        length = _trailing_varint(bytes(self._tail))
+        length, tag = _trailing_varint(bytes(self._tail), with_tag=True)
+        if tag == _TEXT_TAG and length is not None:
+            self.documents.add(block_id)
+            return
         if length is None:
             raise OmitError(
                 f"The block {block_id} does not follow the length of its field, so its "
@@ -150,6 +165,8 @@ class OmitSession:
             self.control.request_skip(block_id)
 
     def _check_body(self, block_id: str) -> None:
+        if block_id in self.documents:
+            return
         if self._body != self.lengths[block_id]:
             raise OmitError(
                 f"The block {block_id} has {self._body} bytes, and its field says "

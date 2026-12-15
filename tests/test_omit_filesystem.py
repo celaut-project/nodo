@@ -217,6 +217,56 @@ class ImportTests(Fixture):
         self.assertEqual(os.listdir(self.registry), [])
         self.assertEqual(os.listdir(self.blocks), [])
 
+    def make_service_with_document(self):
+        """A complete service whose bibliography has a document as a block, beside the block of
+        its filesystem: the form of a service that a peer sent with its documents as blocks."""
+        from src.utils import descriptor_blocks
+        service = celaut.Service()
+        service.container.init.entry_path.append("/bin/true")
+        text = b"a document " * 400
+        stone = service.bibliography.add()
+        stone.formal.add(text=b"stone " * 100)
+        entry = service.bibliography.add()
+        entry.formal.add(text=text)
+        entry.formal.add(ref=0)
+        document_id = bytes.fromhex(descriptor_blocks.ensure_block(text))
+        entry.formal[0].text = block_pointer(block_id=document_id).SerializeToString()
+        big = os.path.join(self.root, "big.bin")
+        with open(big, "wb") as f:
+            f.write(b"S" * BLOCK_BYTES)
+        filesystem, _ = block_builder.create_block(file_path=big, copy=True)
+        os.remove(big)
+        service.container.filesystem = block_pointer(block_id=filesystem).SerializeToString()
+        _, built = block_builder.build_multiblock(
+            pf_object_with_block_pointers=service, blocks=[filesystem, document_id])
+        service_id = import_module._compute_service_hash(built, self.spec)
+        shutil.move(built, os.path.join(self.registry, service_id))
+        metadata = registry_pb2.Metadata(hashtag=registry_pb2.Metadata.HashTag(
+            hash=[celaut.Hash(type=self.spec.id_bytes, value=bytes.fromhex(service_id))],
+            tag=["doc"]))
+        with open(os.path.join(self.metadata, service_id), "wb") as f:
+            f.write(metadata.SerializeToString())
+        return service_id, text, filesystem.hex(), document_id.hex()
+
+    def test_the_documents_of_a_service_are_stored_when_its_filesystem_is_not(self):
+        for verify in (True, False):
+            with self.subTest(verify=verify):
+                service_id, text, filesystem, document_id = self.make_service_with_document()
+                bee = self.export(service_id)
+                self.forget(service_id, [filesystem, document_id])
+                with patch.object(import_module, "VALIDATE_ON_IMPORT", verify):
+                    self.assertEqual(self.do_import(bee, omit_fs=True), service_id)
+                self.assertTrue(self.is_partial(service_id))
+                self.assertFalse(os.path.exists(os.path.join(self.blocks, filesystem)))
+                self.assertTrue(os.path.exists(os.path.join(self.blocks, document_id)))
+                # The specification reads with its documents: the bytes that were hashed.
+                service = nodo_utils.load_service_from_disk(service_id)
+                self.assertEqual(service.bibliography[1].formal[0].text, text)
+                shutil.rmtree(os.path.join(self.registry, service_id))
+                os.remove(os.path.join(self.metadata, service_id))
+                if os.path.exists(os.path.join(self.blocks, document_id)):
+                    os.remove(os.path.join(self.blocks, document_id))
+
     def test_without_validation_the_filesystem_is_skipped_and_the_id_is_not_checked(self):
         service_id, blocks = self.make_service("svc", b"S")
         bee = self.export(service_id)

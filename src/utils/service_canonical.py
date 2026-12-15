@@ -101,11 +101,17 @@ def enforce_bibliography(data, what: str = "The specification of the service") -
     """
     from google.protobuf.message import DecodeError
 
-    from src.utils import descriptor_file, formal_parts
+    from src.utils import descriptor_blocks, descriptor_file, formal_parts
     try:
         service = celaut_pb2.Service.FromString(bytes(data))
     except DecodeError:
         return  # Bytes that do not parse have no bibliography. The check of the encoding says so.
+    try:
+        # A peer can send the documents as blocks. The rules are for the expanded bytes,
+        # which are the bytes that the id covers.
+        descriptor_blocks.expand_bibliography(service.bibliography, strict=True)
+    except descriptor_blocks.MissingBlock as e:
+        raise ServiceNotCanonical(f"{what} has a document that is not in this node: {e}") from e
     try:
         formal_parts.validate(list(descriptor_file.descriptor_places(service)), service.bibliography)
     except formal_parts.FormalPartsError as e:
