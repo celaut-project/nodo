@@ -17,7 +17,7 @@ with fewer lines grants more networks; a descendant cannot ask for more than its
 ancestor.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:cfef9514a4d7ec4d9797a73640e410b4337e935872052e88a65283186c4fdb79
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:74d51c16f8b334e1d17316d7777b0f9c9b5faec8bd730a7cec5164af747abb77
 grant=an ancestor grants the network of a descendant only if the two have this formal and the value of the descendant has each line of the value of the ancestor, with the same bytes; so a value with fewer lines grants more networks, and the network of a descendant cannot have fewer lines than the network of its ancestor
 members=the addresses of 32 bits (section 2.3 and the field Destination Address of section 3.1 of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:9863e6625afcd13043aadf6a25a4f2f402e818bf2678dedb98fb84b12633df48) of the A records (section 3.4.1 of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2d7c6e59ab5cf9e7e762daf38999a41a6a59b871dab31edcd8b0c22a5f15fdcb) of host, which the node resolves at each start, on the ports
 name=host-name

@@ -9,7 +9,7 @@ The rate has no scope. A reader that does not know the rate ignores it.
 
 === formal
 base=one
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:c976ae8435577aa038d073d6326d12a23b10ca3e90709e16d675c0545998bb84
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5ec16ed928c1debc96879b31b133c44f12c2eec6e11e519814f00861c025be97
 name=statement-row
 of=one movement in a GetBalanceStatement answer, charged to the caller with the query
 refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e87dfc518596a949795946ee8af1733921131a55d8f9e18361639e92187e74dd

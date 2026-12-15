@@ -7,6 +7,7 @@ service charges a caller for the use of a slot.
 line.base=must: the quantity that Rate.value is the price of, for example 1073741824 bytes for 3600 seconds, or one call
 line.name=must: a short name of the descriptor, that no other descriptor of the class has, so that two formals with the same other lines are not one formal; it has no other meaning
 line.of=must: what is charged: the id of a resource, or an action
+line.refs=can: the names that the other lines of the formal use for documents and descriptors, and the id of each one
 line.rounding=can: how the node rounds each charge to an integer
 line.scope=must: the form of Rate.scope and what it names, or the word none: then the rate has no scope, and Rate.scope is empty
 line.target=can: in Service.Api.Slot.rates, what Rate.target selects, and what an empty target means
