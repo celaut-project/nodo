@@ -8,6 +8,5 @@ pub mod blake2b;
 pub mod check;
 pub mod formal;
 pub mod report;
-pub mod schema;
 pub mod stone;
 pub mod store;

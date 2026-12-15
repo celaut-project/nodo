@@ -110,8 +110,7 @@ fn check(dir: &Dir, root: &str, stone_id: &str) -> Report {
         source: VocabularySource::Stone,
     };
     let stones: HashSet<String> = [stone_id.to_string()].into();
-    let schema = HashSet::new();
-    Checker::new(&store, &vocabulary, &stones, &schema).run(root)
+    Checker::new(&store, &vocabulary, &stones).run(root)
 }
 
 fn kinds(r: &Report) -> Vec<&'static str> {
@@ -299,8 +298,7 @@ fn a_cycle() {
         source: VocabularySource::Stone,
     };
     let stones: HashSet<String> = [s.clone()].into();
-    let schema = HashSet::new();
-    let r = Checker::new(&store, &vocabulary, &stones, &schema).run(&a);
+    let r = Checker::new(&store, &vocabulary, &stones).run(&a);
     assert_eq!(kinds(&r), vec!["cycle"], "{:?}", r.alerts);
     assert_eq!(r.alerts[0].descriptor, b);
     assert!(

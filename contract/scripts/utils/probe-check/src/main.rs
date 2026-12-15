@@ -25,8 +25,6 @@ under each one.
                     words. It can repeat. Default: documents/stone.descriptor of --dir.
   --words <file>    take the words from the file (one for each line) and do not decode the
                     stones. The check is then not a full test of the probe.
-  --schema <file>   a file whose names (message, field, RPC) are defined by the schema, for
-                    example celaut.proto. It can repeat.
   --json            write the alerts as JSON
   --artifact <file> check an artifact from the wire and nothing else (no <path>): a file with
                     a serialized Service, Signed or Payment (protobuf bytes), or a JSON file
@@ -47,7 +45,6 @@ struct Args {
     dir: Option<PathBuf>,
     stones: Vec<String>,
     words: Option<PathBuf>,
-    schema: Vec<PathBuf>,
     json: bool,
 }
 
@@ -55,7 +52,7 @@ fn parse_args() -> Result<Option<Args>, String> {
     let mut it = std::env::args().skip(1);
     let (mut path, mut dir, mut words) = (None, None, None);
     let (mut artifact, mut kind) = (None, Kind::Service);
-    let (mut stones, mut schema, mut json) = (Vec::new(), Vec::new(), false);
+    let (mut stones, mut json) = (Vec::new(), false);
     while let Some(a) = it.next() {
         let mut value = |name: &str| it.next().ok_or(format!("{} needs a value", name));
         match a.as_str() {
@@ -63,7 +60,6 @@ fn parse_args() -> Result<Option<Args>, String> {
             "--dir" => dir = Some(PathBuf::from(value("--dir")?)),
             "--stone" => stones.push(value("--stone")?),
             "--words" => words = Some(PathBuf::from(value("--words")?)),
-            "--schema" => schema.push(PathBuf::from(value("--schema")?)),
             "--json" => json = true,
             "--artifact" => artifact = Some(PathBuf::from(value("--artifact")?)),
             "--type" => {
@@ -86,7 +82,6 @@ fn parse_args() -> Result<Option<Args>, String> {
         dir,
         stones,
         words,
-        schema,
         json,
     }))
 }
@@ -239,14 +234,8 @@ fn run(a: Args) -> Result<bool, String> {
             }
         }
     };
-    let mut schema_names = HashSet::new();
-    for file in &a.schema {
-        let data =
-            std::fs::read(file).map_err(|e| format!("cannot read {}: {}", file.display(), e))?;
-        schema_names.extend(probe_check::schema::names_of(&data));
-    }
     let stones: HashSet<String> = stone_ids.into_iter().collect();
-    let checker = Checker::new(&store, &vocabulary, &stones, &schema_names);
+    let checker = Checker::new(&store, &vocabulary, &stones);
     let r = checker.run_many(&a.path.display().to_string(), &roots);
     let ctx = report::Context {
         vocabulary_source: vocabulary.source,

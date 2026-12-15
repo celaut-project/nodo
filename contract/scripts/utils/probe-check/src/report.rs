@@ -127,6 +127,9 @@ pub fn artifact_json(r: &Report) -> String {
     let alerts: Vec<String> = r.alerts.iter().map(alert_json).collect();
     format!(
         "{{\"artifact\":{},\"entries\":{},\"ok\":{},\"alerts\":[{}]}}\n",
-        escape(&r.target), r.roots, r.alerts.is_empty(), alerts.join(",")
+        escape(&r.target),
+        r.roots,
+        r.alerts.is_empty(),
+        alerts.join(",")
     )
 }

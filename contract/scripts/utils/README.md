@@ -41,7 +41,6 @@ $U/probe-check contract/descriptors                              # all the descr
 $U/probe-check contract/descriptors/classes                      # one folder
 $U/probe-check contract/descriptors/concepts/utf-8.descriptor    # one file
 $U/probe-check contract/descriptors --json                       # as JSON
-$U/probe-check contract/descriptors --schema contract/celaut.proto   # names of the schema (a shortcut)
 $U/probe-check contract/descriptors --words words.txt            # words from a file, no decoding of the stone
 $U/probe-check --help
 ```

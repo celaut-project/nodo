@@ -17,7 +17,7 @@ cargo test
 ## Use
 
 ```sh
-probe-check <path> [--dir <folder>] [--stone <id>] [--schema <file>] [--words <file>] [--json]
+probe-check <path> [--dir <folder>] [--stone <id>] [--words <file>] [--json]
 ```
 
 `<path>` is a folder or one file:
@@ -39,7 +39,6 @@ the user names is an error.
 | `--dir <folder>` | The folder of all the descriptors, where the ids are looked for (all files `*.descriptor`, with all sub-folders). The id of a file is the BLAKE2b-256 of its formal, so the bytes always match the id. Default: the nearest folder at or above `<path>` that has a file `INDEX.md` (for `contract/descriptors/classes`, it is `contract/descriptors`); if none has it, `<path>` (a folder) or the folder of the file. |
 | `--stone <id>` | A stone. It can repeat. The check stops a branch at a stone, and does not read it as a formal. Default: `documents/stone.descriptor` of `--dir`. |
 | `--words <file>` | The words, one for each line. The crate does not decode the stone. The output says that the vocabulary comes from a file: this is not a full test of the probe. |
-| `--schema <file>` | A file whose names the schema defines (for example `contract/celaut.proto`: `Quantity`, `descriptor`). It can repeat. This is a shortcut: the file is not in the graph of the descriptors, so a name that it defines is accepted in each formal, also when the formal does not name the descriptor of the schema. |
 | `--json` | The output as JSON. |
 
 Exit code: `0` no alert, `1` at least one alert, `2` an error (the path or a stone is not
@@ -59,7 +58,7 @@ there, the stone cannot be decoded, a wrong argument).
    - a word (letters only, in lowercase or with a capital first letter): it must be in the
      vocabulary, in its base form (`bits` is `bit`, `ordered` is `order`);
    - a name (`CMainParams`, `PCI_VENDOR_ID`, `x86`, `Quantity.descriptor`): each part must
-     be a name that the `refs` line of the formal defines, a name of a `--schema` file, a
+     be a name that the `refs` line of the formal defines, a
      token of a document or a descriptor that the formal names by its id, or a word of the
      vocabulary.
 
@@ -122,7 +121,7 @@ it. A term that is many times in a formal makes one alert, with its number of ti
 | Alert | Meaning |
 | --- | --- |
 | `unknown-word` | The word is not in the stone. This is the expected result for a word that the stone cannot teach (`contract/TODO.md`): it shows the work that is left. |
-| `unknown-name` | No document of the formal, no `refs` line and no schema file defines the name. |
+| `unknown-name` | No document of the formal and no `refs` line defines the name. |
 | `bad-line` | A line of the formal is not `key=value`. |
 | `missing-descriptor` | The formal names an id that no file of the folder has. |
 | `unknown-hash-type` | The type of the id is not the hash of nodo (BLAKE2b-256). |

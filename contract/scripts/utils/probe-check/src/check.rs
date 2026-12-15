@@ -55,8 +55,6 @@ pub struct Checker<'a> {
     pub store: &'a Store,
     pub vocabulary: &'a Vocabulary,
     pub stones: &'a HashSet<String>,
-    /// Names (and parts of names) that the schema defines, for any formal.
-    pub schema_names: &'a HashSet<String>,
     tokens: RefCell<HashMap<String, HashSet<u64>>>,
 }
 
@@ -90,17 +88,11 @@ pub fn token_hashes(data: &[u8]) -> HashSet<u64> {
 }
 
 impl<'a> Checker<'a> {
-    pub fn new(
-        store: &'a Store,
-        vocabulary: &'a Vocabulary,
-        stones: &'a HashSet<String>,
-        schema_names: &'a HashSet<String>,
-    ) -> Self {
+    pub fn new(store: &'a Store, vocabulary: &'a Vocabulary, stones: &'a HashSet<String>) -> Self {
         Checker {
             store,
             vocabulary,
             stones,
-            schema_names,
             tokens: RefCell::new(HashMap::new()),
         }
     }
@@ -202,7 +194,6 @@ impl<'a> Checker<'a> {
                         .iter()
                         .filter(|p| {
                             !(f.defined.contains(*p)
-                                || self.schema_names.contains(*p)
                                 || (classify_is_number(p))
                                 || self.defined_by(&sources, p)
                                 || (matches!(formal::classify(p), Class::Word(_))
@@ -215,7 +206,7 @@ impl<'a> Checker<'a> {
                             &t.text,
                             t.line,
                             &t.key,
-                            "no document of the formal, no `refs` line and no schema defines this name".into(),
+                            "no document of the formal, no `refs` line defines this name".into(),
                         );
                     }
                 }
