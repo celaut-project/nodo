@@ -20,4 +20,4 @@ metadata=none
 name=grpc
 path=/<package>.<service>/<method>
 refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e87dfc518596a949795946ee8af1733921131a55d8f9e18361639e92187e74dd
-spec=grpc/PROTOCOL-HTTP2
+spec=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:9e433ef2ebc332d91267eaf26df8274132a1e22dfde3061759a65735d8b199a6
