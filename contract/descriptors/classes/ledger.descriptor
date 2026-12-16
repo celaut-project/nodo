@@ -13,6 +13,7 @@ line.consensus=must: the rules that each node of the chain checks: which blocks 
 line.model=can: how the ledger holds the assets, for example in boxes or in outputs that a transaction spends
 line.name=must: a short name of the descriptor, that no other descriptor of the class has, so that two formals with the same other lines are not one formal; it has no other meaning
 line.network=must: what tells the network of the ledger from other networks of the same rules, for example the bytes at the start of each message
+line.refs=can: the names that the other lines of the formal use for documents and descriptors, and the id of each one
 line.script=can: the language of the scripts that hold the assets
 name=ledger
 place=Contract.ledger: the full Descriptor

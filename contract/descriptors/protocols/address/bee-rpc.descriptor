@@ -34,7 +34,7 @@ headless_object=index 1, or index 0 when the method has no index 1
 name=bee-rpc
 object=concat(chunk) from first buffer to separator=true
 objects_per_stream=many
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e87dfc518596a949795946ee8af1733921131a55d8f9e18361639e92187e74dd
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6405121fbdd6933f242232557d11059bdcd1ea2de4cd0a408813b813917aebab; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e87dfc518596a949795946ee8af1733921131a55d8f9e18361639e92187e74dd
 signal=each signal=true toggles: first pauses the peer's sending, next resumes it
 signal_only_buffer=carries no object
 skip=receiver to sender: Buffer.skip names a block the receiver holds

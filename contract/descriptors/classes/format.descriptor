@@ -5,6 +5,7 @@ that a service declares. Examples are a decimal integer and a JSON text.
 
 === formal
 line.name=must: a short name of the descriptor, that no other descriptor of the class has, so that two formals with the same other lines are not one formal; it has no other meaning
+line.refs=can: the names that the other lines of the formal use for documents and descriptors, and the id of each one
 line.value=must: the form of the bytes of the value of the variable that Configuration.environment_variables gives, and how a node or a caller checks it
 name=format
 place=DescriptorKeyValue.value of the entries of Service.Container.environment_variables: the full Descriptor

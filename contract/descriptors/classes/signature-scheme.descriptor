@@ -7,6 +7,7 @@ and the form of the signature.
 line.algorithm=must: the algorithm of the signature
 line.name=must: a short name of the descriptor, that no other descriptor of the class has, so that two formals with the same other lines are not one formal; it has no other meaning
 line.public_key_bytes=can: the number of bytes of a public key (Signed.Body.signer)
+line.refs=can: the names that the other lines of the formal use for documents and descriptors, and the id of each one
 line.signature_bytes=can: the number of bytes of a signature (Signed.signature)
 line.spec=can: the document that defines the algorithm, and the part of it that applies
 name=signature-scheme
