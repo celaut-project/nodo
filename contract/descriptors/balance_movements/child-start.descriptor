@@ -5,7 +5,7 @@ A kind of movement of a balance: the account paid the MU of the start of a child
 A later movement names the child when it exists. The value is lines key=value. A key that the movement has no use for is absent.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f096db81601486b06eeccf678bccc64035f8a66e60d4f8b5e40720aeb2aa76a7
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8caac10538ffbed9012052e8b7c17a735cd1b857ecce80664a4438609857cb75
 means=the account paid the MU of the start of a child; a later movement names the child when it exists
 name=child-start
 refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e87dfc518596a949795946ee8af1733921131a55d8f9e18361639e92187e74dd

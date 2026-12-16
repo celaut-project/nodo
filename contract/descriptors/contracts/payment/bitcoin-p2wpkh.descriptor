@@ -22,7 +22,7 @@ it: the deposit token stays pending and the payee tells the payer that the payme
 not confirmed yet. The payer can ask again before the deposit token expires.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b04d391995cf3b7c5919f445c9fc82d9ec776929329843d5dce6b87bf1c2d3dc
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:eb775b36de53f99b0a4eb744ced804a0057b91cf35e4a81949422ed895094077
 name=bitcoin-p2wpkh
 payment.accepted=the transaction is confirmed; the payee selects how many confirmations and can state the number in the key min_confirmations of Contract.xattrs
 payment.deposit_token=an OP_RETURN output of the same transaction; its data is the UTF-8 deposit token, at most 80 bytes

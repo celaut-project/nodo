@@ -40,13 +40,13 @@ peer_id: the id of a node, as Signed.Body.signer defines it.
 
 === formal
 canonical_encoding=the encoding of a message that has an id, as protobuf bytes: the fields in ascending order of number; a field that is not repeated at most once; a varint with no extra bytes; no negative number; a field with no presence (a scalar, string or bytes that is not optional) not written at its default value; a field with presence (a message, an optional field, a member of a oneof) written if and only if it is set, also when empty; a list of numbers packed in one field; no map, float, double, signed or fixed-width number
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ee02ec2cef0f0207aea58f13fc07a904a3ba40d64e4ab2ab124a44ec4a8e41c2
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:4efab7d8520ab80adf30fe2714e42d64ba4c3ed50ce030861f70b27b709481a0
 envs_digest=the digest, with the algorithm of the type of StartReceipt.envs_digest, of the 16 bytes of ServiceInstance.envs_salt followed by the UTF-8 of the canonical text of the environment variables; the canonical text has one entry for each variable, sorted by the UTF-8 bytes of its name and joined by '/'; an entry is origin~hex(UTF-8(name))~hex(value); origin is client or node; hex is lowercase base 16; value is the raw bytes that the service got
 error.unknown_formal=the status of the refusal has the trailer grpc-status-details-bin: a google.rpc.Status whose details are google.protobuf.Any, one for each formal that the node does not know, with the type_url type.googleapis.com/celaut.Descriptor and the serialized Descriptor as value
 event_chain=the head after one more event is the digest, with the algorithm of the type of EventChain.head, of the UTF-8 of prev|seq|direction|length|payload; prev is the lowercase hex of the head before it, and for the first event as many zeros as the digest has hex digits; seq counts the events of the chain from 1; direction is in or out; length is the decimal number of bytes of the payload; payload is the lowercase hex of the digest of the payload with the same algorithm
 movement.hash=the digest, with the algorithm that BalanceMovement.prev_hash.type names, of the UTF-8 of celaut-balance-movement: followed by the canonical_encoding of the BalanceMovement with its prev_hash
 name=celaut-gateway
-reputation_proof.pow=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:834ff5f95f866021f9bf677daf47718e521e7d4744e93b92e7df8328a06f206c
+reputation_proof.pow=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:77f1def9f566620c5e4f98dc44db41fa1a19547b091b41246c8bc7239a7c33fa
 rpc.AssociateClient=in:1=celaut.Signed,2=celaut.Client;out:1=celaut.Ack;auth:client
 rpc.AssociateClient.doc=Binds a client_id to the identity of the caller, after IntroducePeer stored the caller as a peer. The caller sends a Signed Client. The node returns an Ack.
 rpc.GenerateClient=in:1=celaut.Client,2=celaut.Signed;out:1=celaut.Client,2=celaut.PoWRequired;auth:none
