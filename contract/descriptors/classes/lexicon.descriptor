@@ -1,0 +1,15 @@
+tags: lexicon, class
+
+The class of a lexicon: a list of words that a reader learns, with a text for each word.
+A word that the stone does not teach, for example "the", has one entry in a lexicon. A
+formal that has the lexicon in its bibliography can use the word.
+
+The formal of this class uses only the words of the stone. A lexicon cannot teach the
+words of its own class descriptor: the class descriptor would have to name the lexicon,
+and the lexicon names the class descriptor.
+
+=== formal
+line.name=must: string, letters and minus, different each formal. No more.
+name=lexicon
+place=none: no field. Formal: id. More lines: key=value. Key: one string, lowercase letters. Value: text, not empty. Value and key: same.
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e87dfc518596a949795946ee8af1733921131a55d8f9e18361639e92187e74dd

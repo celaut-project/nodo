@@ -363,6 +363,7 @@ The folders, by use:
 | `environment_formats/` | format | `DescriptorKeyValue.value` of `Container.environment_variables` |
 | `proof_of_work/` | proof-of-work | `PoWRequired.descriptor` |
 | `concepts/` | concept | no place: only in the formal of another descriptor, by its id |
+| `lexicons/` | lexicon | no place: only in the formal of another descriptor, by its id |
 | `documents/` | document | no place: only in the formal of another descriptor, by its id |
 | `classes/` | class | no place: only in the line `class` of another formal, by its id |
 
@@ -397,6 +398,7 @@ What the formal of each class must give:
 | `format` | `Descriptor` | `DescriptorKeyValue.value` (environment variables) | the form of the bytes |
 | `proof-of-work` | `Descriptor` | `PoWRequired.descriptor` | the rule of the work, and the unit of the difficulty |
 | `concept` | (none) | no place: only in another formal | what the term is, in terms of the base (rule 3.11), and its variant |
+| `lexicon` | (none) | no place: only in another formal | one line `word=text` for each word that it teaches (`lexicons/REASON.md`) |
 | `document` | (none) | no place: only in another formal | the exact bytes of the document, then the line `refs` with the stone (rule 3.13) |
 | `class` | (none) | no place: only in the line `class` of another formal | the places of a descriptor of the class (`place`), and what each line of a formal of the class means (`line.<key>`), as `classes/REASON.md` gives |
 
