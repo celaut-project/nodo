@@ -13,5 +13,5 @@ of a container. The node reserves the value on the device and enforces it.
 class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b5df18ef4628dd9b9d37ebdab5a48c6c91315a191138c00629d1464ad60eab1d
 measure=the memory of one device that the instance can use at one time, as a total for the device
 name=device-memory
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6405121fbdd6933f242232557d11059bdcd1ea2de4cd0a408813b813917aebab
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6907479c5a2522cd9f3467612e1e5f8f13c3c35a292f9373cea16842c4cb6484
 unit=byte
