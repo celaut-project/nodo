@@ -13,11 +13,11 @@ With no condition, the node does not stop an instance for this reason. The calle
 
 === formal
 class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2c3835ac89752a8e8238f61d87b4e0380b8e8eb853ff6a1fa62088b4dcb00bfd
-disk=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:59bcc5fa3473884f2ad8f52c3dec7051134ce279f7a44c31b7f7e1efd2d691d0
+disk=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e98f8552751524a6c517a09f17a009525b4766ae3aa437c641068770fc1c4deb
 name=disk-over-at-most
 order=the node charges the instance before it stops anything
 refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:c32a8c197bd64188d6b92b7eda09728488312b6e114d6ca45db2548fbe7efb75; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e87dfc518596a949795946ee8af1733921131a55d8f9e18361639e92187e74dd
 rule=when the bytes of the disk of an instance, with the bytes that the promise share-cost gives to it, are more than the value of the resource disk in Resources.at_most of its service, the node charges the disk at that value and stops for ever the instances that write the disk, as the line stops says
-share-cost=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:0ea61e6318850d22a2af80d3526fd46b8c5072196dca83fd811b75c7c347f3eb
+share-cost=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8b9d5efff0e0200154d0eef1162ed3826227f6350047f3b9ed37b1c874aa90e3
 stops=for an instance with role=shared that has guests, the node stops its guests; for any other instance, the node stops the instance itself
 value=empty

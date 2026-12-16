@@ -16,7 +16,7 @@ instance.
 base=1073741824 bytes of the resource disk of a hibernated instance for 3600 seconds
 class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:365759f05cc6dcc1cc6b83d36f50ebb434a76d8db67569cf156d19866b8ee9a1
 name=kept-state
-of=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:59bcc5fa3473884f2ad8f52c3dec7051134ce279f7a44c31b7f7e1efd2d691d0
+of=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e98f8552751524a6c517a09f17a009525b4766ae3aa437c641068770fc1c4deb
 refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e87dfc518596a949795946ee8af1733921131a55d8f9e18361639e92187e74dd
 rounding=the node computes each charge in proportion and rounds it down to a whole MU
 scope=the id <type>:<digest> of the formal of an architecture, in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:312200d2c21ba6486458c35a2fc120b5776f64cadc81b040f6042293e070c16c; the rate applies to the instances of that architecture; empty: the general rate

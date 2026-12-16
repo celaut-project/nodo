@@ -6,5 +6,5 @@ with no file and no device between. Its bytes are lost when the machine stops.
 === formal
 class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:535aaeb221bdd42079041978ad2fe220a4c4e6241366a58b66cc06d6d5300259
 lost=the bytes are lost when the machine stops
+means=the memory that the cores (0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:79be61d19f0254e96b645788dddaabdf769c9849093e3f312682f8cc3dd016df) of a machine read and write by address with their instructions of load and store, with no file and no device between them
 name=ram
-ram=the memory that the cores (the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b61e5fb651fd28c51a06a421371f0a2c2295f879168c006c4b7600d751560350) of a machine read and write by address with their instructions of load and store, with no file and no device between them

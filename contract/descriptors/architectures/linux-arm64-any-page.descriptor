@@ -9,7 +9,7 @@ extension (for example SVE) can fail. Another level is another architecture, wit
 another formal. The node can run the guest natively or with an emulator: the
 benchmarks of the node show the difference.
 
-The setting guest-kernel of Container.Init selects the kernel (0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:bdc886ef1d9d1ce2c259bae63a88c04f1da437c93ed845f1cee772c52a38adab).
+The setting guest-kernel of Container.Init selects the kernel (0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:99ed3ed7ca2dae8ac5996da802e732e39fa06f67303f2f2444034626d55be722).
 With no such setting, the node selects the kernel.
 
 The software reads the page size when it runs, and its segments are aligned for the
@@ -22,8 +22,8 @@ Who is bound: the node that runs the service. An architecture has no value.
 abi=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a4ce8bc38820f4cca33afee24770dc3824b3863f7cda9c7c46722124094ea1f2
 class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:11d6ac0d65ee8bff3896343eb7e1a8e122277c0d6c38f65428fe3206afed250a
 isa=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:64cd186222e7a7f5f0513fedd1161fcb9a077429cecf17b3f297278b2d72d92d
-kernel=the node starts a virtual machine (the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:518b2bdaec127162fd8e4ef9cdd5ea6669cbfd9895c6ac5afa56a8044d9914f5) for each instance, and boots in it a kernel image of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e8e80627f6dc71af3a47f21488f3ef9194dc56c6b1fa19fd59821376bb9c9b8e; the processes of the instance do not share the kernel of the host
-kernel.setting=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:bdc886ef1d9d1ce2c259bae63a88c04f1da437c93ed845f1cee772c52a38adab
+kernel=the node starts a virtual machine (the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2a60bbfd8d0d0f4a4270776529bde717a83da4e36d9aac40cae1b5c6c3807d8a) for each instance, and boots in it a kernel image of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e8e80627f6dc71af3a47f21488f3ef9194dc56c6b1fa19fd59821376bb9c9b8e; the processes of the instance do not share the kernel of the host
+kernel.setting=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:99ed3ed7ca2dae8ac5996da802e732e39fa06f67303f2f2444034626d55be722
 name=linux-arm64-any-page
 page=any of 4096, 16384 or 65536 bytes: the software reads the page size (definition 3.249 (Page Size) of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6005cf4a90b41d048fa525f86f8b411ce9689af3662318eda632489ebbe71f43 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1f5ba9ef00b731e9e856584756b21d59c9a388d0bb580bfbd3da7849bad7494e)) when it runs, and does not depend on it; the segments of its programs start at a multiple of 65536 bytes
 process=a process is as definition 3.279 (Process) of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6005cf4a90b41d048fa525f86f8b411ce9689af3662318eda632489ebbe71f43 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1f5ba9ef00b731e9e856584756b21d59c9a388d0bb580bfbd3da7849bad7494e) gives; 64-bit: the addresses and the general registers of a process have 64 bits; little-endian: in a number of more than one byte, the byte at the lowest address holds the 8 bits of lowest value

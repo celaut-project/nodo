@@ -6,5 +6,5 @@ and the score of one process count in cores.
 
 === formal
 class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:535aaeb221bdd42079041978ad2fe220a4c4e6241366a58b66cc06d6d5300259
-core=a part of a processor that executes one sequence of instructions at a time, with its own registers; the instructions are those of the instruction set of the architecture
+core=a part of a processor that executes one sequence of instructions at a time, with its own registers; the instructions are those of the instruction set of the processor
 name=core
