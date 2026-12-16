@@ -691,10 +691,12 @@ def service_blocks(service_path: str) -> List[str]:
 # ---------------------------------------------------------------------------
 
 def restore_contract_blocks() -> int:
-    """Write the block of each document of ``contract/descriptors/documents`` that is not in
-    the block directory. Return the number of blocks that this call wrote.
+    """Write the block of each document of ``contract/descriptors/documents``, and of each
+    lexicon of ``contract/descriptors/lexicons``, that is not in the block directory. Return
+    the number of blocks that this call wrote.
 
-    A node always has these files. With their blocks in the block directory, the node asks a
+    A node always has these files. A lexicon is in the bibliography of most formals, so its
+    text is in most messages. With their blocks in the block directory, the node asks a
     sender to skip them. Then a peer sends a Peer, or a service, with none of their bytes.
     The node runs this function in the background when it starts to serve.
     """
@@ -702,7 +704,7 @@ def restore_contract_blocks() -> int:
 
     written = 0
     for rel in descriptor_file.files():
-        if not descriptor_file.is_document(rel):
+        if not (descriptor_file.is_document(rel) or descriptor_file.is_lexicon(rel)):
             continue
         try:
             descriptor = descriptor_file.load_message(rel)
