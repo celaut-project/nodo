@@ -13,7 +13,11 @@ The descriptor has two sources:
 - ``celaut-gateway.head``, written by hand, in the format of a descriptor file: the tags,
   the start of the prose, and the lines of the formal that celaut.proto does not give
   (the bee-rpc indices and the authentication of each RPC, the hash types of the id of a
-  service).
+  service). The head holds no id: it names a descriptor file by its path, as
+  ``{file:<path>}``, and this module writes the id of the file.
+- The files of the contract: the line ``class`` (the class descriptor of the folder) and
+  the line ``refs`` (the lexicon ``celaut-core``, which teaches the words and the names
+  of the descriptor, and names ``technical-english-core``).
 - ``celaut.proto``, compiled with its comments (``--include_source_info``):
   - ``schema.<message>``: the fields of each message (``src/identity/protocol_schema.py``).
   - ``schema.<message>.doc``, ``schema.<message>.<number>.doc``, ``service.doc`` and
@@ -43,6 +47,9 @@ PROTO = "celaut.proto"
 HEAD = os.path.join(HERE, "celaut-gateway.head")
 PATH = os.path.join(df.ROOT, "protocols", "address", "celaut-gateway" + df.SUFFIX)
 SERVICE = "Gateway"
+# The lexicon that the descriptor names in its line refs.
+LEXICON = os.path.join(df.LEXICONS, "celaut-core" + df.SUFFIX)
+_FILE_REF = re.compile(r"\{file:([^{}]+)\}")
 
 # Field numbers in descriptor.proto, which make the paths of SourceCodeInfo.Location.
 _FILE_MESSAGE_TYPE = 4
@@ -202,7 +209,13 @@ def build() -> bytes:
              for m in _messages(pool.FindFileByName(f.name).message_types_by_name.values())}
     _check_rpcs(head_pairs, service, known)
 
-    generated = {"service": service.full_name}
+    head_pairs = {key: _FILE_REF.sub(lambda m: df.file_id(m.group(1)), value)
+                  for key, value in head_pairs.items()}
+    generated = {
+        "service": service.full_name,
+        "class": df.folder_class_id(os.path.dirname(os.path.relpath(PATH, df.ROOT))),
+        "refs": df.file_id(LEXICON),
+    }
     generated.update(schema_pairs(proto))
     generated.update(doc_pairs(source))
     for key in generated:
