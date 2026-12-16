@@ -9,7 +9,7 @@ The rate has no scope. A reader that does not know the rate ignores it.
 
 === formal
 base=one
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6f06da69ed31dff96566e848251eb71ccced4b85a00010ecec6749a19a00c596
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:44b7d311be43ac7edd94d6178fcc8ac2ee2b8a5dec95a20670b8e2ba5701fe06
 name=tunnel-open
 of=one ServiceTunnel stream that the node opens to an instance
 refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e87dfc518596a949795946ee8af1733921131a55d8f9e18361639e92187e74dd

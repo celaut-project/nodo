@@ -10,7 +10,7 @@ A status that is not OK tells that the server refused the call or that the call 
 
 === formal
 call=bidirectional-stream
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:41eb19e0740b983d29a025fe3ce805f46ef305f9fe730f16e8ef775ffa7992bb
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ee02ec2cef0f0207aea58f13fc07a904a3ba40d64e4ab2ab124a44ec4a8e41c2
 content_type=application/grpc
 error=status-not-ok
 error_details=human-readable
