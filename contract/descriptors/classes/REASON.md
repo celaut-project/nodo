@@ -38,14 +38,24 @@ A formal can have a line that its class descriptor does not give: the value of t
 line says the fact (the comment of `Descriptor`). A formal of the class `schema` has no
 line `name` (rule 3.3 of `../REASON.md`), so its class descriptor has no `line.name`.
 
-- `refs`: `<id of the stone>`, with no name. Each branch of the graph ends at the stone
-  (rule 3.12 of `../REASON.md`), and a class descriptor names nothing else that does.
-  `contract/scripts/document_refs.py` writes the line.
+- `refs`: `<id of the stone>`, with no name, and the id of each lexicon that the words of
+  the formal need (`technical-english-core`, or `celaut-core`, which names it), with no
+  name. Each branch of the graph ends at the stone (rule 3.12 of `../REASON.md`).
+  `contract/scripts/document_refs.py` keeps the id of the stone in the line.
 
-A class descriptor names only documents and other class descriptors. It never names a
-formal that has a line `class`. For example, `opinion-type` names the class descriptor
-`concept` in `line.id`. The ids make a graph with no loop: a formal cannot name a formal
-that names it. Each formal with a line `class` names its class descriptor.
+A class descriptor names only documents, other class descriptors and lexicons. It never
+names a formal of another class that has a line `class`. For example, `opinion-type` names
+the class descriptor `concept` in `line.id`. The ids make a graph with no loop: a formal
+cannot name a formal that names it. Each formal with a line `class` names its class
+descriptor, so it gets the words of the lexicons that its class descriptor names
+(`../lexicons/REASON.md`). A formal does not name again a lexicon that its class descriptor
+names.
+
+Exception: the class descriptor `lexicon` names only the stone. Each lexicon names this
+class descriptor in its line `class`, so a lexicon in its line `refs` would make a loop.
+Its formal uses only the words of the stone. Also a class descriptor whose formals a lexicon
+names (for example `concept`: the entries of `celaut-core` name concepts) cannot name that
+lexicon.
 
 The classes `document` and `class` have no class descriptor. Their descriptors have no
 line `class`, and the formal that names one of them says what it is.

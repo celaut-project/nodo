@@ -20,10 +20,10 @@ digest with no bit 1 has the work of its length in bits (256).
 The celaut-gateway layer names it for the work of a ReputationProof.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:27fe43334c6de7770b50b1137bb22ef22bdabb69e2da6a6fd865d8aa44536cdd
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:246e1771357b26fb86727f242c4d60a18fb3c06aa97222aac9a0aa805b858dc5
 hash.type=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8
 input=the bytes of the field body of the celaut.Signed message that holds the proof, exactly as they are, with nothing before or after them
 name=leading-zero-bits
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:db13af7f5a52535ff4978090790f4a6c8ff6d03a12f2f4ba67e15748db85e6f4; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e87dfc518596a949795946ee8af1733921131a55d8f9e18361639e92187e74dd
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e87dfc518596a949795946ee8af1733921131a55d8f9e18361639e92187e74dd
 unit=one bit of the digest
 work=the number of bits 0 at the start of the digest, before its first bit 1: the count starts at the most significant bit of the first byte and goes from the most significant bit to the least significant bit of each byte, then to the next byte; a digest with no bit 1 has the work of its length in bits

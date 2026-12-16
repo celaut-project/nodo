@@ -13,8 +13,7 @@ time, the node can stop the instance and give back its balance.
 With no promise, the node can stop the instance at the first failure. The node is bound.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:cd92a827080aaad0f2ac60eeb6f7fe8e1c5fad93702de511fef008dcdb5dba07
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:3d0a6229e2065ec571eaa1c1a93684445fe92b43ad0fe474013a44a70be1b0af
 name=wake-failure-grace
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:db13af7f5a52535ff4978090790f4a6c8ff6d03a12f2f4ba67e15748db85e6f4
 rule=the node does not stop for this reason an instance that holds a balance for a maintenance period before value seconds pass, counted from the first failure of a series of failures to start its process with no start that worked between them; the instance stays hibernated and the node tries again; after value seconds the node can stop the instance and gives back its balance
 value=seconds, base 10; 0 is no wait

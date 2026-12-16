@@ -5,8 +5,7 @@ or address. The default is token. With address, the caller gives the address of 
 instance that it knows, with no token.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ff6136586cf30ca528c308b68cf71bd80c7f08a1e5991904c5df3d820e5ec023
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:cf06e45dfd3dd338f3e27380c43f31034d02dbc80d730a7b4c108b724253d804
 default=token
 name=tunnel_auth
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:db13af7f5a52535ff4978090790f4a6c8ff6d03a12f2f4ba67e15748db85e6f4
 values=address,token

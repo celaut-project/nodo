@@ -14,7 +14,7 @@ R4, as Coll[Byte] of its UTF-8 bytes. The payee accepts the payment when this bo
 exists and is not spent. The box can be in a block or in the mempool.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:c0a1403b1482afbdfddd02511b6ea54a37d8748b7dc4f01e9fa0fc808e0aee8b
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:9592928e0773e07f8f0760336781a7e9ca3bbbad418e07541fed7d77655bcdf3
 name=ergo-p2pk
 payment.accepted=that box exists and is unspent, in a block or in the mempool
 payment.deposit_token=the register R4 of the object ErgoBox of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:4c9355a4248881473adcd65ab1cf3a9cf20759416e49f1c86b9615436aa35dd9, a collection of bytes (the trait Coll of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e1bfbf374a886bdcfb582fb99f340db98eb8145eab5f4bb828533fe339ec64b2, with the type parameter Byte), UTF-8 of the deposit token
@@ -25,4 +25,4 @@ payment.xattr.address=informative; the key script of Contract.xattrs decides
 payment.xattr.required=script, token_id
 payment.xattr.script=the bytes of the field propositionBytes of the class ErgoTree of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:157818e2a7a459d167615d516c3fc9abce3c4b04e365fc98b17c327aa0e7052b that receive the payment
 payment.xattr.token_id=ERG, or the token id of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:12a41c7e6bb938cf17be84d19f11f43563613b44b1e430fcf7be2fca3aacf157 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:bc1a1feeba5d38b27ee022897939d1134a9b81f0b3de0f976eac83e1ba9a90fc)
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:db13af7f5a52535ff4978090790f4a6c8ff6d03a12f2f4ba67e15748db85e6f4; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e87dfc518596a949795946ee8af1733921131a55d8f9e18361639e92187e74dd
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e87dfc518596a949795946ee8af1733921131a55d8f9e18361639e92187e74dd

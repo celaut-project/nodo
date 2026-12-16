@@ -3,14 +3,13 @@ tags: device-links, nvlink
 A fact of a device: the devices of the node that have a direct link to this device,
 which does not go through the host (for example NVLink between two GPUs).
 
-The value is the stable ids (the fact device-id, 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f20ec3266ab888dd1e4e0acc061e866cff8e41416994912cf712d77fc7f99a29) of the
+The value is the stable ids (the fact device-id, 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:68a2e80be59f0f553ba082c01e07b9c50d0faabe7ccfbd6d5f588801cce3a6b3) of the
 linked devices, sorted by their bytes and separated by commas. Example: gpu-1,gpu-2.
 
 An absent fact: the node attests no link. The node is bound: it attests the fact.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e67a3666ef2ced2874c10e3f073102d7cd8f93c87e7f51f882cbe63df9f47702
-link=a direct link between the two devices that does not go through the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:84c9559639c0b7c8f2d3ec7f0e0d76d8d84be6fa75285c2cadf515d3528f8e23 of the host
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:358b300f9b60e0a66172bd2830d3295c18d28142329c39b577e06f22a1458171
+link=a direct link between the two devices that does not go through the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:14a27f8af71c4c163199ca4187e8ebeca74cc8b55ce43b14ed6e6c1960d8b981 of the host
 name=device-links
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:db13af7f5a52535ff4978090790f4a6c8ff6d03a12f2f4ba67e15748db85e6f4
-value=the values of the fact 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f20ec3266ab888dd1e4e0acc061e866cff8e41416994912cf712d77fc7f99a29 of the devices with a direct link to this device, sorted, separated by commas
+value=the values of the fact 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:68a2e80be59f0f553ba082c01e07b9c50d0faabe7ccfbd6d5f588801cce3a6b3 of the devices with a direct link to this device, sorted, separated by commas

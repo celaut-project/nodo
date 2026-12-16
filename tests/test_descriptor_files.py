@@ -112,14 +112,23 @@ class FormalRulesTests(unittest.TestCase):
                 lines = {k: v for k, v in pairs.items() if k.startswith("line.")}
                 self.assertTrue(lines)
                 self.assertEqual(set(pairs) - set(lines), {"name", "place", "refs"})
-                self.assertEqual(pairs["refs"], STONE_ID())
+                # The stone, and the lexicons that the words need (classes/REASON.md). The
+                # class lexicon names only the stone: a lexicon names it in its line class.
+                named_ids = pairs["refs"].split("; ")
+                self.assertIn(STONE_ID(), named_ids)
+                if rel == os.path.join(df.CLASSES, "lexicon" + df.SUFFIX):
+                    self.assertEqual(named_ids, [STONE_ID()])
+                for fid in named_ids:
+                    if fid != STONE_ID():
+                        self.assertTrue(df.is_lexicon(df.resolve(fid) or ""), fid)
                 for key, value in lines.items():
                     self.assertRegex(key, r"^line\.[A-Za-z0-9_.+-]+$")
                     self.assertRegex(value, r"^(must|can): \S", key)
-                # It names only documents and class descriptors (classes/REASON.md).
+                # It names only documents, class descriptors and lexicons (classes/REASON.md).
                 for fid in df.references(df.read(os.path.join(ROOT, rel)).formal):
                     named = df.resolve(fid)
-                    self.assertTrue(named and (df.is_document(named) or df.is_class(named)), fid)
+                    self.assertTrue(named and (df.is_document(named) or df.is_class(named)
+                                               or df.is_lexicon(named)), fid)
 
     def test_each_formal_has_the_lines_that_its_class_descriptor_says_it_must_have(self):
         must = {}

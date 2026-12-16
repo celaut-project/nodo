@@ -11,11 +11,11 @@ With no setting, the node sends no checkpoints. The node is bound: a node that c
 checkpoints refuses the request.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ff6136586cf30ca528c308b68cf71bd80c7f08a1e5991904c5df3d820e5ec023
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:cf06e45dfd3dd338f3e27380c43f31034d02dbc80d730a7b4c108b724253d804
 default=absent: the node sends no checkpoints
 descendant=for a tunnel to a descendant, the execution name of a checkpoint comes from the instance_ref
 name=receipts
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:db13af7f5a52535ff4978090790f4a6c8ff6d03a12f2f4ba67e15748db85e6f4; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e87dfc518596a949795946ee8af1733921131a55d8f9e18361639e92187e74dd
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e87dfc518596a949795946ee8af1733921131a55d8f9e18361639e92187e74dd
 refuse=a node that cannot send checkpoints refuses the request
 send=Signed TunnelCheckpoint messages to the caller, from time to time while the stream is open, and one with close set when the stream stops normally
 value=empty

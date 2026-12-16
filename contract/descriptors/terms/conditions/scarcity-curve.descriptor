@@ -13,12 +13,11 @@ scarcity-max. With e = 1, the price grows in a straight line with the load.
 With no condition, the price does not change with the load. The caller is bound.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:980e7183719daec729b90fb13024164bd64a9a34a18941a39afab764bea734dd
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:044ffa2de8cc8b9d15a450b79203d176d5e484430bf7c222ff8044884207f099
 load=for each resource in resources: the part of the capacity of the node that is in use, in millionths, as the node measures it
-max=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1d14dff9fa351fba47946cf43889d6dbe9ea54c786c7efbb4a93a0d1d9cff81e
+max=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ca0c17b8d8b2ad3a0de6ed57a8fd520ed66a55a2fc763dc748e6260d46ffce3f
 multiplier=floor(10000 + (M-1)*10000*S/1000000), in units of 1/10000, where M is the value of the promise of the line max
 name=scarcity-curve
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:db13af7f5a52535ff4978090790f4a6c8ff6d03a12f2f4ba67e15748db85e6f4
-resources=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:9d2002a5e35687e7a43a337e82f5ad2e3e10b12161536dd253a1fa7462a13c08,0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5185d615929d209fc5c747fb680b2fb103394e76126c2d4e49b554226e8ef815,0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:9eabd68ef9b140381adae166a98c1f5ca39ae29f36e499fb05123808dee27d14
+resources=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1e690a70313a9fb1f57b6eff50f61e28bbdf539bed5b98cea374810913027d32,0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b2658c84421e6aa3d2f383e20b40b30eff34e5dcd6508a6a5b5b175274a1e004,0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b1e4de3ec2556147c2a5e05cc650a429b243d39d7261dee965eb81d061efcc45
 shape=S is the largest integer s with s^den*1000000^num <= L^num*1000000^den; L is the load in millionths
 value=key=value lines sorted by key: den (1 or more), num (1 or more), base 10; the exponent is num/den

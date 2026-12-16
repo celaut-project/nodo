@@ -2,14 +2,15 @@
 of ``contract/descriptors/REASON.md``).
 
 Each path of the graph of descriptors must end at the stone (rule 3.12). A document names no
-descriptor in its own bytes, and a class descriptor names only documents and other class
-descriptors, so each of them holds a line ``refs`` that is only the id of the stone, with no
-name (the alien does not know what a stone is):
+descriptor in its own bytes, and a class descriptor names only documents, other class
+descriptors and lexicons, so each of them holds a line ``refs`` with the id of the stone, with
+no name (the alien does not know what a stone is):
 
 - the formal of a document is its exact bytes, then the trailer
   ``\\nrefs=<id of the stone>``;
-- the formal of a class descriptor has the line ``refs=<id of the stone>``,
-  in its place by the order of the keys (rule 3.1).
+- the formal of a class descriptor has the id of the stone in its line ``refs``, in its
+  place by the order of the keys (rule 3.1). The other ids of the line (the lexicons of
+  ``classes/REASON.md``) stay.
 
 The line is part of the formal, so it is part of the id.
 
@@ -34,8 +35,16 @@ def stone_id(root: str = df.ROOT) -> str:
 
 
 def _with_line(formal: bytes, line: bytes) -> bytes:
-    """The lines of a formal of key=value lines, with ``line`` in its place (sorted by key)."""
-    lines = [l for l in formal.split(b"\n") if not l.startswith(b"refs=")] + [line]
+    """The lines of a formal of key=value lines, with the ids of ``line`` (``refs=<ids>``) in
+    its line ``refs``. The other ids of that line stay. The ids are sorted, the lines are
+    sorted by key."""
+    lines = formal.split(b"\n")
+    old = [l for l in lines if l.startswith(b"refs=")]
+    items = old[0][len(b"refs="):].split(b"; ") if old else []
+    for item in line[len(b"refs="):].split(b"; "):
+        if item not in items:
+            items.append(item)
+    lines = [l for l in lines if not l.startswith(b"refs=")] + [b"refs=" + b"; ".join(sorted(items))]
     return b"\n".join(sorted(lines, key=lambda l: l.split(b"=", 1)[0]))
 
 
