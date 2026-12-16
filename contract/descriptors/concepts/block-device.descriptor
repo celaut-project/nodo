@@ -5,7 +5,7 @@ writes a full block by its number. The guest sees it as a block special file, an
 hold a file system on it.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e1298a0ea9f10f4b31ae3ac9a0b9466eef7ac752b1542b76075bd069b5a87da0
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:dd949448853584ffd2a877eac6577b9e702b6dea6b5fc540ac4be7673d944fbf
 device=a device that holds a fixed number of blocks, each of the same number of bytes; it reads and writes a full block by its number, and keeps the bytes when the machine stops
 guest=in the guest it is a block special file (definition 3.50 (Block Special File) of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6005cf4a90b41d048fa525f86f8b411ce9689af3662318eda632489ebbe71f43 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1f5ba9ef00b731e9e856584756b21d59c9a388d0bb580bfbd3da7849bad7494e)); a file system (definition 3.153 (File System) of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6005cf4a90b41d048fa525f86f8b411ce9689af3662318eda632489ebbe71f43 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1f5ba9ef00b731e9e856584756b21d59c9a388d0bb580bfbd3da7849bad7494e)) can be on it
 name=block-device

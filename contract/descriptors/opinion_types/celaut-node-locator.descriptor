@@ -18,7 +18,7 @@ content when the address changes.
 
 === formal
 about=where a reader can get the signed Peer of the node: positive, the publisher got it at this address; negative, the publisher did not
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:08a7f8373c2a1687e3f68ab6b4f10f82de082acb297621fcb166acce16f41203
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1f37c23709ffe8fc260e1f83667ece307eda03b87b6b2592c155af70fff5db03
 content=three lines of key=value, sorted by the bytes of the key, separated by one byte 10, with no byte 10 at the end: ip, path, port
 content.ip=the IP address or the host name, as Uri.ip gives it
 content.path=the ids of the protocols of the layers, as <type>:<digest> in lowercase base 16 text, separated by the character comma, in order: the first is a root of Uri.layers, and each next one is in Layer.above of the one before it; the last one is the layer that carries the gateway of the node

@@ -14,7 +14,7 @@ R4, as Coll[Byte] of its UTF-8 bytes. The payee accepts the payment when this bo
 exists and is not spent. The box can be in a block or in the mempool.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:9592928e0773e07f8f0760336781a7e9ca3bbbad418e07541fed7d77655bcdf3
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:06fb05bd3c6f686977c750ced7015868ebd1ae34ac81a5546112a89c72e13502
 name=ergo-p2pk
 payment.accepted=that box exists and is unspent, in a block or in the mempool
 payment.deposit_token=the register R4 of the object ErgoBox of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:4c9355a4248881473adcd65ab1cf3a9cf20759416e49f1c86b9615436aa35dd9, a collection of bytes (the trait Coll of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e1bfbf374a886bdcfb582fb99f340db98eb8145eab5f4bb828533fe339ec64b2, with the type parameter Byte), UTF-8 of the deposit token

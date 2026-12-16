@@ -9,10 +9,10 @@ The limit has no scope.
 An absent limit is not a promise of no limit. The node is bound.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b2efa51485ead9b9ed4b93d525bc874c250eaff16ef06a1316cfd9e4242214af
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:37db92dbc204a399dd42e65ad6685b5fa64f54555c3c2a2539f1b9d65535e99b
 name=network-bytes-per-day
 per=all the clients of the node together
 refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e87dfc518596a949795946ee8af1733921131a55d8f9e18361639e92187e74dd
-rule=The day starts at 00:00:00 of the local time of the node: the time of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:40ed90edb27e1292e1f6c6576c33f191ef3acd433b8a0728937ee39b9890f73b plus the offset of the time zone that the host of the node uses. When the node has no bytes left, it refuses the traffic with the status RESOURCE_EXHAUSTED (the row with the number 8 of the table of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6abcc42cebba4af8ab343a88314c1ebebeded08168e31898bbd92b36f684960d (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:bc1a1feeba5d38b27ee022897939d1134a9b81f0b3de0f976eac83e1ba9a90fc)).
+rule=The day starts at 00:00:00 of the local time of the node: the time of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e503b482a299aeae8380306b8020091830ad731671e594bc33ca0169b94ddb76 plus the offset of the time zone that the host of the node uses. When the node has no bytes left, it refuses the traffic with the status RESOURCE_EXHAUSTED (the row with the number 8 of the table of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6abcc42cebba4af8ab343a88314c1ebebeded08168e31898bbd92b36f684960d (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:bc1a1feeba5d38b27ee022897939d1134a9b81f0b3de0f976eac83e1ba9a90fc)).
 scope=none
 unit=bytes

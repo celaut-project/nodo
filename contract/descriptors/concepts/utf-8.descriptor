@@ -7,7 +7,7 @@ Character Database gives the meaning of each character.
 
 === formal
 characters=the characters 0 to 127 are the characters of the table of section 2 of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:84f7dcc354b3bba9733ebef67f6eb6b2244fb77f7d6663da55e2fbb5f0614d29 (the row and the column of a character give its number); for example the digits 0 to 9 are the bytes 48 to 57, the letters a to z are the bytes 97 to 122, the space is the byte 32, the newline is the byte 10
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e1298a0ea9f10f4b31ae3ac9a0b9466eef7ac752b1542b76075bd069b5a87da0
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:dd949448853584ffd2a877eac6577b9e702b6dea6b5fc540ac4be7673d944fbf
 encoding=each character is 1 to 4 bytes, as section 3 of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:4ca9044f3185d03e6f6b88963be6b5e17779559cc6581b2ee3e6b5a7fd1c3153 gives; the bytes 192, 193 and 245 to 255 never occur
 meaning=the meaning of each character is the line of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:23f668dd86e5291d69da30b88efe5d661ee6b046776d092522f32f5aa6c6dc36 whose first field (the fields are separated by ';') is the number of the character in base 16: the second field is its name; a line whose name ends with ', First>' and the next line, which ends with ', Last>', give a range of characters
 name=utf-8

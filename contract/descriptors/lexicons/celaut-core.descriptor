@@ -1,0 +1,72 @@
+tags: lexicon, celaut
+
+The lexicon of the words of the domain of Celaut that the formals use: node, instance,
+service, document, and so on. It names technical-english-core, so a formal that names this
+lexicon gets the words of English too. Each entry gives the word in use, and texts with an
+equal meaning that use only the words of the stone, the words of technical-english-core
+and the words of the entries before it, in the order below. An entry gives the id of the
+concept of the word (concepts/) when there is one. A concept does not name this lexicon:
+the lexicon names the concept, so the concept uses only the words of the stone and of
+English (rule 3.11).
+
+Order of the entries: node, descriptor, document, concept, service, instance, movement,
+guest, ledger, block, chain, architecture, hibernate, token, port, kernel, seq, protocol,
+fault, transaction, boot, maintenance, percentile, benchmark, layer, asset, script,
+contract, null, box, unspent, filesystem, ts, peer, linux, proc, uptime, applet, ash, awk,
+dd, tar, receipt, tunnel, satoshi, hibernation, gateway, pathname, celaut, dev, slot.
+
+=== formal
+applet=an applet: one program of a package that holds many programs in one file. the applets of the tool: its programs, each with its own file.
+architecture=the architecture of a machine: the instruction set that its processors execute. a program for one architecture: a program whose instructions are of that instruction set. two architectures: two different instruction sets.
+ash=the applet ash: a program that reads a text of instructions, one line at a time, and runs them. a loop of the ash: a loop in such a text.
+asset=an asset of a ledger: a kind of value that the accounts of the ledger hold and pay. the native asset: the asset that the ledger itself makes. a token is an asset too.
+awk=the applet awk: a program that reads the lines of a text, selects the lines and the fields that match its own program, and writes them.
+benchmark=a benchmark: a measure of how much work of one defined kind a machine does in one second, for example the count of integer operations; a node gives it as a score. a benchmark is not consumed: two instances do not use it up.
+block=a block of a ledger: one part of the record of the ledger, with the hash of the block before it. a new block: the next part of the record. the first block: the part with no block before it. a block of a file: a part of its bytes that a transport sends one time.
+boot=a machine boots a kernel: the machine loads the kernel image into its memory and runs it first, after its start. the boot of a machine: that start.
+box=a box of a ledger: an output of a transaction, with its value, its script and its registers. a transaction spends boxes and makes new boxes.
+celaut=Celaut: this system: its contract, its nodes and its services. the gateway of Celaut: the gateway of a node of this system.
+chain=the chain of a ledger: its blocks, from the first block, each with the hash of the block before it. two chains: two such sequences of blocks, for example of two ledgers.
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:61b976e631e4784e24a313c6bcdce6faf7e59625580eda40bdbaf0c28d6e04be
+concept=a concept: a descriptor that says what one term is, with no word of this list, and the ids of the documents that define it. the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:bdae3c4a064bf738a725bf6527ee3a13289d305721893f6bac421326eba1613d: the descriptor that says what a node is.
+contract=a contract: the rules that two parties accept, for example the rules of the messages of this system, or the script that locks an asset on a ledger until a transaction meets its condition.
+dd=the applet dd: a program that copies bytes from one file to another, in blocks of a size that its arguments give.
+descriptor=a descriptor: a text of lines key=value (its formal), with tags and prose; its id is the hash of the formal. a descriptor gives the id of another descriptor: the formal of the first descriptor holds the id of the second one. each formal is a descriptor.
+dev=the directory /dev: the files of the devices of a machine, for example /dev/null, a file that reads as empty and accepts any bytes, and /dev/zero, a file of zero bytes.
+document=a document: a descriptor whose formal is the exact bytes of a text from outside, for example a specification, then a line with the id of the stone. a formal gives the id of a document: the reader reads the document to know a term of the formal.
+fault=a fault of a node: a thing that the node did against its promises or against the rules, for example a balance that does not match its movements. a reason finds a fault: the reason proves that the fault exists.
+filesystem=the filesystem of a service: the tree of its directories and its files, in one image. a process of the service sees the filesystem as its files.
+gateway=the gateway of a node: the address and the protocol where the node receives requests from clients and from other nodes.
+guest=the guest of an instance: the software that runs in its virtual machine, with its own processes. the host is outside the virtual machine; the guest is inside.
+hibernate=a node hibernates an instance: the node stores the state of the instance, its memory and its disk, and stops it; later the instance can wake from that state. a hibernated instance: an instance that is stopped with its state kept, and that can wake.
+hibernation=the hibernation of an instance: the time from when the node hibernates it until it wakes.
+instance=an instance of a service: one process of that service that a node starts for a client (0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5d45bb19efb63ba6e47c080c4f46f9c7261ac781fd77a669565df63418a7e5b2). two instances of one service: two processes from the same package, each with its own memory and disk.
+kernel=the kernel of a machine: the program that controls its processors, its memory and its devices, and that starts and stops its other processes. the kernel image: the file of the kernel that a machine loads and runs.
+layer=a layer of a connection: one protocol of the stack of protocols of the connection. the layer above: the protocol that the layer carries. two layers: two protocols, one over the other.
+ledger=a ledger: a public record of the balance of each account and of each payment, that the machines of one network keep the same (0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:d31660fba654a2674f7c477ad590974a26c844a118b5ee359fc640707f159181). a payment on a ledger: a payment that the record of the ledger holds.
+linux=Linux: the kernel that the guest of an instance runs. the source of Linux 6.12: the files of version 6.12 of that kernel.
+maintenance=the maintenance of an instance: the charge that the node takes for each period that the instance runs, for its resources. one maintenance period: one such period.
+movement=a movement: one row of the statement of the balance of an account (0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:c7a1e2a0ecb53161e2ed69eef7a82411f3d373a45c9f00f44b439a8bdad2c399). the movements of an account: the rows, in their order. a movement of the kind deposit: a row whose amount a client paid into the account.
+name=celaut-core
+node=a node starts a process for a client: a program on a host (0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:bdae3c4a064bf738a725bf6527ee3a13289d305721893f6bac421326eba1613d) starts a process for a client. two nodes: two such programs, each on its own host. the node of a client: the program that the client sends its requests to.
+null=a value is null: the value is absent, and the format of the text says so with the word null. null when the line is false: absent when the line is false.
+pathname=a pathname: a string that gives a file by the directories from the root to it, separated by /. a relative pathname: a pathname from a directory that is not the root.
+peer=a peer of a node: another node that the node knows on the network, with its address and its public key. the Peer of a node: the signed message that gives them.
+percentile=the 95 percentile of the measures: the value that 95 hundredths of the measures are less than or equal to. the 50 percentile: the value that 50 hundredths of the measures are less than or equal to.
+port=a port: a number from 0 to 65535 that selects one point of connection at an address of the network. the port 443 of a server: the point 443 at the address of that server.
+proc=the directory /proc of Linux: the files that the kernel makes to show its state. a file of /proc: such a file.
+protocol=a protocol: the rules of the messages between two parties: their form, their order and their meaning. the protocol of a connection: the rules of the messages of that connection.
+receipt=a start receipt: a message that the node signs when it starts an instance, with the id of the instance and the time; the receipt proves the start.
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:afbb09b2a3308b75fa1afbd3c65dc848b857b02735c570179163acd3c1029b65
+satoshi=one satoshi: the base unit of the native asset of one ledger, the smallest amount that the ledger records. an amount in satoshi: an integer count of that unit.
+script=the script of an output of a ledger: the program that says which transaction can spend the output. the key script: a script that a signature of one key unlocks.
+seq=the seq of a movement: its number in the order of the movements of the account, 1 for the first one. the movement of seq 3: the third movement. two seqs: two such numbers.
+service=a service: a program in one package, with its files and the format of its messages (0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:7756c2418da2929822e7816f8f1a23c07c9e9ea3e542bc2b81586090b3e7c7da). the id of a service: the hash of the bytes of its package. a node starts a process of a service: the node starts a process from the package.
+slot=a slot of a rate: the unit of time or of work that one charge of the rate pays for, for example one hour or one call. every call of the slot: each call that the slot holds.
+tar=the applet tar: a program that writes many files into one archive, and reads them back from it.
+token=a deposit token: a short string that a client holds and sends to prove which account pays. a token of a ledger: a unit of value on the ledger with its own id, other than the native unit of the ledger.
+transaction=a transaction of a ledger: a signed message that spends outputs and makes new outputs, and that the ledger records in a block. a transaction spends an output: after it, the output is spent.
+ts=the ts of a movement: its time, in seconds since the epoch. its ts minus 60: the time one minute before the movement.
+tunnel=a tunnel: a connection that a node opens and carries for an instance, between the instance and another address; the node counts its traffic in bytes.
+unspent=an output is unspent: no transaction spent it. an unspent box: a box that the ledger still holds.
+uptime=the file /proc/uptime: its first number is the time in seconds since the boot of the kernel. the uptime: that time.
