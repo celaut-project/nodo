@@ -15,4 +15,4 @@ line.value=can: the form of Policy.value, and what an empty value means
 line.values=can: each value that Policy.value can have, sorted, separated by commas; a value that is not in the list is not valid
 name=setting
 place=Policy.descriptor of the entries of Service.Container.Init.policies, Service.Container.Filesystem.policies, Service.Container.Filesystem.ItemBranch.policies, Service.Api.Slot.policies, Service.Network.policies, Device.policies, Configuration.policies, TunnelRequest.policies, BalanceStatementRequest.policies and RecursionGuard.policies: a requirement
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:4e320c06627d53dbfef7308112bf5855c3fa2204e183a9ce257bb14d025c94e5; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e87dfc518596a949795946ee8af1733921131a55d8f9e18361639e92187e74dd
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2d455e43b197091463bd556c20fdd4bfb487bd25bd2233bff5508f5a01d85ea4; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e87dfc518596a949795946ee8af1733921131a55d8f9e18361639e92187e74dd

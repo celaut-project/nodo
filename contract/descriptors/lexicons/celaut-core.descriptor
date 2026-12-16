@@ -19,7 +19,8 @@ grpc, auth, datagram, policy, scheme, resize, workload, alpn, spec, rend, num, d
 mempool, sdk, fleet, bus, pci, usb, lastts, cpu, ref, findings, char, env, gid, uid,
 nondevice, vcpu, canonical, protobuf, oneof, bin, prev, pow, rpc, doc, ack, uri, bool,
 unix, bibliography, artifact, validate, entrypoint, tcp, udp, caller, classes, api, fully,
-http, salt, bee, header, ca, oid, ok, tls, curve, eddsa, prehash, exporter.
+http, salt, bee, header, ca, oid, ok, tls, curve, eddsa, prehash, exporter, f, c, z, s, b,
+n, k, l, m, p, q, r, t, v, x, d.
 
 === formal
 ack=an ack: a message that says that the other party received a message and accepts it.
@@ -32,6 +33,7 @@ ash=the applet ash: a program that reads a text of instructions, one line at a t
 asset=an asset of a ledger: a kind of value that the accounts of the ledger hold and pay. the native asset: the asset that the ledger itself makes. a token is an asset too.
 auth=auth: authentication. auth of the client: the node checks the identity of the client.
 awk=the applet awk: a program that reads the lines of a text, selects the lines and the fields that match its own program, and writes them.
+b=in base 16 the digit b is 11. part B of a document: the part of the document with the letter b. b is 7: the value that the formal calls b is 7.
 bee=bee-rpc: the protocol of the calls of a node: rpc over grpc, with blocks of bytes that the receiver can skip when it holds them.
 benchmark=a benchmark: a measure of how much work of one defined kind a machine does in one second, for example the count of integer operations; a node gives it as a score. a benchmark is not consumed: two instances do not use it up.
 bibliography=the bibliography of a message: the list of the descriptors that its descriptors give by id, each one time, with the descriptors that they give. a reference is an index into it.
@@ -42,6 +44,7 @@ boot=a machine boots a kernel: the machine loads the kernel image into its memor
 box=a box of a ledger: an output of a transaction, with its value, its script and its registers. a transaction spends boxes and makes new boxes.
 bs=bs=1048576, an argument of the applet dd: the size of one block is 1048576 bytes.
 bus=a bus: a path that carries data between the processors of a machine and its devices. a device on a bus: a device that the bus connects.
+c=in base 16 the digit c is 12. part C of a document: the part of the document with the letter c.
 ca=a ca: a certificate authority: a party whose certificate signs other certificates. ca:true: the certificate is one of a ca.
 caller=a caller: a party that makes a call, for example a client of a node.
 canonical=the canonical encoding: the one encoding that each writer makes of the same message, so that the bytes and the hash are the same.
@@ -56,6 +59,7 @@ concept=a concept: a descriptor that says what one term is, with no word of this
 contract=a contract: the rules that two parties accept, for example the rules of the messages of this system, or the script that locks an asset on a ledger until a transaction meets its condition.
 cpu=a cpu: a processor of a machine. the cpu share: the part of the time of the processors that one process gets.
 curve=a curve: a set of points, each a pair of numbers, that one rule gives. a public key of a signature scheme can be such a point.
+d=in base 16 the digit d is 13. difficulty=d: the difficulty is the value that the formal calls d.
 datagram=a datagram: one message that the network carries as one item, with no connection and with no order. datagrams: such messages.
 dd=the applet dd: a program that copies bytes from one file to another, in blocks of a size that its arguments give.
 den=den: the number below in a ratio. in 3/4 the den is 4: num/den is 3/4.
@@ -68,6 +72,7 @@ entrypoint=the entrypoint of a service: the program and its arguments that start
 env=env: environment. an env variable: a variable of the environment of a process.
 ergo=Ergo: a public ledger and the network of machines that keep it. a box of Ergo: an output of a transaction of that ledger.
 exporter=the exporter of a share: the instance that gives the share to other instances.
+f=the letters a to f: the digits 10 to 15 of base 16. in base 16 the digit f is 15.
 fault=a fault of a node: a thing that the node did against its promises or against the rules, for example a balance that does not match its movements. a reason finds a fault: the reason proves that the fault exists.
 filesystem=the filesystem of a service: the tree of its directories and its files, in one image. a process of the service sees the filesystem as its files.
 findings=the findings of a reason: the facts that it found.
@@ -85,15 +90,19 @@ http=http: a protocol of requests and responses between a client and a server, o
 init=init: initial. the init cost: the initial cost. the init process of a guest: the first process that its kernel starts.
 instance=an instance of a service: one process of that service that a node starts for a client (0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5d45bb19efb63ba6e47c080c4f46f9c7261ac781fd77a669565df63418a7e5b2). two instances of one service: two processes from the same package, each with its own memory and disk.
 ip=the ip of a machine: its address on the network, for example 10.0.0.1.
+k=k: an integer that a formal calls k, for example k 32: the value of k is 32. its k is 1: the value of k for that period is 1.
 kernel=the kernel of a machine: the program that controls its processors, its memory and its devices, and that starts and stops its other processes. the kernel image: the file of the kernel that a machine loads and runs.
+l=L: a value that a formal calls L, for example L, the integer of the seconds of one loop.
 lastts=lastts: the ts of the last period.
 layer=a layer of a connection: one protocol of the stack of protocols of the connection. the layer above: the protocol that the layer carries. two layers: two protocols, one over the other.
 ledger=a ledger: a public record of the balance of each account and of each payment, that the machines of one network keep the same (0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:d31660fba654a2674f7c477ad590974a26c844a118b5ee359fc640707f159181). a payment on a ledger: a payment that the record of the ledger holds.
 linux=Linux: the kernel that the guest of an instance runs. the source of Linux 6.12: the files of version 6.12 of that kernel.
+m=M: a value that a formal calls M, for example M is the multiplier of the curve.
 maintenance=the maintenance of an instance: the charge that the node takes for each period that the instance runs, for its resources. one maintenance period: one such period.
 mempool=the mempool of a node of a ledger: the transactions that the node received and that are not in a block yet.
 min=min: the minimum. the min height: the minimum height.
 movement=a movement: one row of the statement of the balance of an account (0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:c7a1e2a0ecb53161e2ed69eef7a82411f3d373a45c9f00f44b439a8bdad2c399). the movements of an account: the rows, in their order. a movement of the kind deposit: a row whose amount a client paid into the account.
+n=n: an integer that a formal calls n. an integer n: a number, for example n is 26. n decimals: a count of n digits after the point.
 name=celaut-core
 node=a node starts a process for a client: a program on a host (0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:bdae3c4a064bf738a725bf6527ee3a13289d305721893f6bac421326eba1613d) starts a process for a client. two nodes: two such programs, each on its own host. the node of a client: the program that the client sends its requests to.
 nondevice=a nondevice entry: an entry that is not a device: a file, a directory or a link.
@@ -102,6 +111,7 @@ num=num: the top number of a ratio. in 3/4 the num is 3.
 oid=an oid: an object identifier: a sequence of numbers separated by points that gives one thing, for example 2.25.276.
 ok=ok: not an error. status-not-ok: a status that says an error.
 oneof=a oneof: a group of fields of a protobuf message of which at most one is set.
+p=P: a value that a formal calls P, for example P is the largest amount. p-256: one curve whose points are pairs of numbers of 256 bits.
 pathname=a pathname: a string that gives a file by the directories from the root to it, separated by /. a relative pathname: a pathname from a directory that is not the root.
 payee=the payee of a payment: the party that receives the payment. the payee accepts a payment: the party that receives it says that it is valid.
 pci=pci: a bus of devices of a machine where each device has an id of its vendor and an id of its model.
@@ -115,6 +125,8 @@ prev=prev: previous. prev is the hash of the record before it.
 proc=the directory /proc of Linux: the files that the kernel makes to show its state. a file of /proc: such a file.
 protobuf=protobuf: the format of the messages of this contract: fields by number, written as bytes. a protobuf message: a message in that format.
 protocol=a protocol: the rules of the messages between two parties: their form, their order and their meaning. the protocol of a connection: the rules of the messages of that connection.
+q=q: a value that a formal calls q: b is q divided by the difficulty.
+r=R: the first part of a signature of eddsa, a point on the curve. R||S: the bytes of R, then the bytes of S.
 receipt=a start receipt: a message that the node signs when it starts an instance, with the id of the instance and the time; the receipt proves the start.
 ref=a ref: a reference: a value that gives another thing, for example an id. celaut-execution-ref: the text that starts the bytes of such a reference.
 refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:afbb09b2a3308b75fa1afbd3c65dc848b857b02735c570179163acd3c1029b65
@@ -123,6 +135,7 @@ resize=to resize a device: to change its size. the devices to resize: the device
 ro=ro: read only: a process can read the files, but it cannot write them.
 rpc=an rpc: a call that a client makes to a method of a server over the network, with a request and a response. the rpc of a node: the methods that the node offers.
 rw=rw: read and write: a process can read the files and write them.
+s=s: a value that a formal calls s, for example s is the integer of the seconds of a period. S: another value of the same formal, that it calls S: s and S are two values.
 salt=a salt: random bytes that a party adds before a hash, so that the hash of the same data is different each time.
 satoshi=one satoshi: the base unit of the native asset of one ledger, the smallest amount that the ledger records. an amount in satoshi: an integer count of that unit.
 schema=a schema of a message: a descriptor that gives the type of the message and the text of its definition in the files of the contract. the schema of a page: the schema of the type of that message.
@@ -133,6 +146,7 @@ seq=the seq of a movement: its number in the order of the movements of the accou
 service=a service: a program in one package, with its files and the format of its messages (0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:7756c2418da2929822e7816f8f1a23c07c9e9ea3e542bc2b81586090b3e7c7da). the id of a service: the hash of the bytes of its package. a node starts a process of a service: the node starts a process from the package.
 slot=a slot of a rate: the unit of time or of work that one charge of the rate pays for, for example one hour or one call. every call of the slot: each call that the slot holds.
 spec=a spec: a specification. the spec of a protocol: the document that defines it.
+t=t: a value that a formal calls t, for example t is the amount of the leftover. T: the integer of the seconds of the period of the price.
 tar=the applet tar: a program that writes many files into one archive, and reads them back from it.
 tcp=tcp: the transport of a stream of bytes over the network, with a connection and the bytes in order.
 tls=tls: a protocol over tcp: the parties check their certificates, and no other party can read or change the bytes of the stream.
@@ -148,7 +162,10 @@ unspent=an output is unspent: no transaction spent it. an unspent box: a box tha
 uptime=the file /proc/uptime: its first number is the time in seconds since the boot of the kernel. the uptime: that time.
 uri=a uri: a string that gives the place of a resource on the network, for example an address and a port.
 usb=usb: a bus of devices that connect to a machine from outside, each with an id of its vendor and an id of its product.
+v=v: a value that a formal calls v, for example v is a number of the price, rounded.
 validate=a reader validates an artifact: the reader checks that it follows the rules before it uses it.
 vcpu=a vcpu: a virtual cpu: one core of a virtual machine. 4 vcpus: four such cores.
 workload=a workload of a service: a count of processes and the resources of each one, that the service can need at one time. the cost of a workload: the count times the cost of one process.
+x=x: the value of a loop that a formal calls x, for example x=x*2: the next value of x is two times x.
 xattr=an xattr of a contract: one extra pair key=value of the contract, for example the address of the payee. the xattrs: all such pairs.
+z=the letters a to z: the 26 lowercase letters of ascii, the bytes 97 to 122. a string of the letters a to z: a string of lowercase letters only.
