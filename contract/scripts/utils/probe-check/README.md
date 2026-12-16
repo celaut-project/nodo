@@ -17,7 +17,7 @@ cargo test
 ## Use
 
 ```sh
-probe-check <path> [--dir <folder>] [--stone <id>] [--words <file>] [--json]
+probe-check <path> [--dir <folder>] [--stone <id>] [--lexicon <id>] [--json]
 ```
 
 `<path>` is a folder or one file:
@@ -38,19 +38,32 @@ the user names is an error.
 | `<path>` | A folder, or one file `*.descriptor`. |
 | `--dir <folder>` | The folder of all the descriptors, where the ids are looked for (all files `*.descriptor`, with all sub-folders). The id of a file is the BLAKE2b-256 of its formal, so the bytes always match the id. Default: the nearest folder at or above `<path>` that has a file `INDEX.md` (for `contract/descriptors/classes`, it is `contract/descriptors`); if none has it, `<path>` (a folder) or the folder of the file. |
 | `--stone <id>` | A stone. It can repeat. The check stops a branch at a stone, and does not read it as a formal. Default: `documents/stone.descriptor` of `--dir`. |
-| `--words <file>` | The words, one for each line. The crate does not decode the stone. The output says that the vocabulary comes from a file: this is not a full test of the probe. |
+| `--lexicon <id>` | The id of the class descriptor of a lexicon. It can repeat. Default: `classes/lexicon.descriptor` of `--dir`. If the file is not there, the check gives a warning and no lexicon defines a word. An id that no file has, or an id of a descriptor with a line `class=`, is an error. |
 | `--json` | The output as JSON. |
 
-Exit code: `0` no alert, `1` at least one alert, `2` an error (the path or a stone is not
-there, the stone cannot be decoded, a wrong argument).
+The output names the stones and the lexicon classes that the check used (in JSON:
+`vocabulary.stones` and `vocabulary.lexicon_classes`), so that a result can be repeated.
+
+Exit code: `0` no alert, `1` at least one alert, `2` an error (the path, a stone or a lexicon
+class is not there, the stone cannot be decoded, a wrong argument).
 
 ## What it checks
 
-1. **The vocabulary.** By default, it decodes the bytes of each stone and takes the words
+1. **The vocabulary.** It decodes the bytes of each stone and takes the words
    from the facts `means(word, x)`. The decoder finds the start of the facts in the bytes:
    it takes the first offset from which all the bytes to the end are facts (field 1 of
    protobuf, each one a `Term`). The number of the symbol `means` comes from the fact
-   `means(base, id(stone()))`.
+   `means(base, id(stone()))`. There is no other source of words in the command line.
+
+   **The lexicons.** The stone is fixed, and it says that `<term>=<definition>` is the form
+   of a definition. A descriptor is a *lexicon* when its line `class=` names the class
+   descriptor of `--lexicon`. In a lexicon, each line `word=definition` defines the word
+   `word`, when the key is one word (letters only) and the value is not empty. The keys
+   `class`, `name` and `refs` define no word. A word that a lexicon defines is known for the
+   formal that has the lexicon in its bibliography (the graph from the formal to the leaves,
+   which are stones), and for the lexicon itself, so the definitions can use the words of
+   the lexicon. Nothing else teaches a word: not a line `key=value` of another formal (it
+   gives a value to a key, it does not define the key), and not the bytes of a document.
 2. **The terms of the formal.** Each line `key=value` is cut into terms (`src/formal.rs`):
    - an id `<type>:<digest>`: it is a reference to a descriptor;
    - a number: digits, `0x...`, or 16 digits of base 16 or more (a digest). The unit of a
@@ -120,7 +133,7 @@ it. A term that is many times in a formal makes one alert, with its number of ti
 
 | Alert | Meaning |
 | --- | --- |
-| `unknown-word` | The word is not in the stone. This is the expected result for a word that the stone cannot teach (`contract/TODO.md`): it shows the work that is left. |
+| `unknown-word` | The word is not in the stone, and no lexicon of the bibliography defines it. This is the expected result for a word that the stone cannot teach (`contract/TODO.md`) until a lexicon defines it: it shows the work that is left. |
 | `unknown-name` | No document of the formal and no `refs` line defines the name. |
 | `bad-line` | A line of the formal is not `key=value`. |
 | `missing-descriptor` | The formal names an id that no file of the folder has. |

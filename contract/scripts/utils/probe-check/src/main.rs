@@ -1,5 +1,5 @@
 use probe_check::artifact::{self, Kind};
-use probe_check::check::{Checker, Vocabulary, VocabularySource};
+use probe_check::check::{Checker, Vocabulary};
 use probe_check::store::{Store, SUFFIX};
 use probe_check::{report, stone};
 use std::collections::HashSet;
@@ -23,8 +23,12 @@ under each one.
                     file INDEX.md; if none has it, <path> (or the folder of the file).
   --stone <id>      a stone: the id of a descriptor that ends a branch, and that gives the
                     words. It can repeat. Default: documents/stone.descriptor of --dir.
-  --words <file>    take the words from the file (one for each line) and do not decode the
-                    stones. The check is then not a full test of the probe.
+  --lexicon <id>    the id of the class descriptor of a lexicon. It can repeat. A descriptor
+                    whose line `class=` names it is a lexicon: each key of its lines, with a
+                    value that is not empty, is a word that it defines. The words of a lexicon
+                    are known for each formal that has the lexicon in its bibliography (and
+                    for the lexicon itself). Default: classes/lexicon.descriptor of --dir,
+                    if the file is there; if not, no lexicon defines a word.
   --json            write the alerts as JSON
   --artifact <file> check an artifact from the wire and nothing else (no <path>): a file with
                     a serialized Service, Signed or Payment (protobuf bytes), or a JSON file
@@ -44,22 +48,22 @@ struct Args {
     kind: Kind,
     dir: Option<PathBuf>,
     stones: Vec<String>,
-    words: Option<PathBuf>,
+    lexicons: Vec<String>,
     json: bool,
 }
 
 fn parse_args() -> Result<Option<Args>, String> {
     let mut it = std::env::args().skip(1);
-    let (mut path, mut dir, mut words) = (None, None, None);
+    let (mut path, mut dir) = (None, None);
     let (mut artifact, mut kind) = (None, Kind::Service);
-    let (mut stones, mut json) = (Vec::new(), false);
+    let (mut stones, mut lexicons, mut json) = (Vec::new(), Vec::new(), false);
     while let Some(a) = it.next() {
         let mut value = |name: &str| it.next().ok_or(format!("{} needs a value", name));
         match a.as_str() {
             "-h" | "--help" => return Ok(None),
             "--dir" => dir = Some(PathBuf::from(value("--dir")?)),
             "--stone" => stones.push(value("--stone")?),
-            "--words" => words = Some(PathBuf::from(value("--words")?)),
+            "--lexicon" => lexicons.push(value("--lexicon")?),
             "--json" => json = true,
             "--artifact" => artifact = Some(PathBuf::from(value("--artifact")?)),
             "--type" => {
@@ -81,7 +85,7 @@ fn parse_args() -> Result<Option<Args>, String> {
         kind,
         dir,
         stones,
-        words,
+        lexicons,
         json,
     }))
 }
@@ -203,44 +207,52 @@ fn run(a: Args) -> Result<bool, String> {
         }
     }
 
-    let words_file = a.words.as_ref().map(|p| p.display().to_string());
-    let vocabulary = match &a.words {
-        Some(file) => {
-            let text = std::fs::read_to_string(file)
-                .map_err(|e| format!("cannot read {}: {}", file.display(), e))?;
-            let words = text
-                .lines()
-                .map(|l| l.trim().to_ascii_lowercase())
-                .filter(|l| !l.is_empty())
-                .collect();
-            Vocabulary {
-                words,
-                source: VocabularySource::File,
-            }
+    let mut words = HashSet::new();
+    for s in &stone_ids {
+        let e = store
+            .get(s)
+            .ok_or(format!("the stone {} is not in {}", s, dir.display()))?;
+        let w = stone::vocabulary(&e.formal).map_err(|e| format!("stone {}: {}", s, e))?;
+        words.extend(w);
+    }
+    let vocabulary = Vocabulary { words };
+
+    // The classes of the lexicons.
+    let mut lexicon_ids = a.lexicons.clone();
+    if lexicon_ids.is_empty() {
+        match store
+            .entries
+            .iter()
+            .find(|e| e.path == "classes/lexicon.descriptor")
+        {
+            Some(e) => lexicon_ids.push(e.id.clone()),
+            None => eprintln!(
+                "warning: --lexicon is missing, and {} has no classes/lexicon.descriptor: no lexicon defines a word",
+                dir.display()
+            ),
         }
-        None => {
-            let mut words = HashSet::new();
-            for s in &stone_ids {
-                let e =
-                    store
-                        .get(s)
-                        .ok_or(format!("the stone {} is not in {}", s, dir.display()))?;
-                let w = stone::vocabulary(&e.formal).map_err(|e| format!("stone {}: {}", s, e))?;
-                words.extend(w);
-            }
-            Vocabulary {
-                words,
-                source: VocabularySource::Stone,
-            }
+    }
+    for l in &lexicon_ids {
+        let e = store.get(l).ok_or(format!(
+            "the lexicon class {} is not in {}",
+            l,
+            dir.display()
+        ))?;
+        if probe_check::formal::parse(&e.formal).class.is_some() {
+            return Err(format!(
+                "{} is not a class descriptor: its formal has a line `class=`",
+                l
+            ));
         }
-    };
-    let stones: HashSet<String> = stone_ids.into_iter().collect();
-    let checker = Checker::new(&store, &vocabulary, &stones);
+    }
+    let stones: HashSet<String> = stone_ids.iter().cloned().collect();
+    let lexicons: HashSet<String> = lexicon_ids.iter().cloned().collect();
+    let checker = Checker::new(&store, &vocabulary, &stones, &lexicons);
     let r = checker.run_many(&a.path.display().to_string(), &roots);
     let ctx = report::Context {
-        vocabulary_source: vocabulary.source,
         vocabulary_size: vocabulary.words.len(),
-        words_file: words_file.as_deref(),
+        stones: &stone_ids,
+        lexicons: &lexicon_ids,
     };
     let text = if a.json {
         report::json(&r, &ctx)

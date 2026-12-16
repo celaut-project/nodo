@@ -1,7 +1,7 @@
 //! Tests with a small stone and a small set of descriptors, in a folder of the system.
 
 use probe_check::blake2b;
-use probe_check::check::{Alert, Checker, Report, Vocabulary, VocabularySource};
+use probe_check::check::{Alert, Checker, Report, Vocabulary};
 use probe_check::stone;
 use probe_check::store::Store;
 use std::collections::HashSet;
@@ -107,10 +107,10 @@ fn check(dir: &Dir, root: &str, stone_id: &str) -> Report {
     let store = Store::load(dir.path()).unwrap();
     let vocabulary = Vocabulary {
         words: stone::vocabulary(&store.get(stone_id).unwrap().formal).unwrap(),
-        source: VocabularySource::Stone,
     };
     let stones: HashSet<String> = [stone_id.to_string()].into();
-    Checker::new(&store, &vocabulary, &stones).run(root)
+    let lexicons: HashSet<String> = HashSet::new();
+    Checker::new(&store, &vocabulary, &stones, &lexicons).run(root)
 }
 
 fn kinds(r: &Report) -> Vec<&'static str> {
@@ -295,10 +295,10 @@ fn a_cycle() {
     );
     let vocabulary = Vocabulary {
         words: stone::vocabulary(&store.get(&s).unwrap().formal).unwrap(),
-        source: VocabularySource::Stone,
     };
     let stones: HashSet<String> = [s.clone()].into();
-    let r = Checker::new(&store, &vocabulary, &stones).run(&a);
+    let lexicons: HashSet<String> = HashSet::new();
+    let r = Checker::new(&store, &vocabulary, &stones, &lexicons).run(&a);
     assert_eq!(kinds(&r), vec!["cycle"], "{:?}", r.alerts);
     assert_eq!(r.alerts[0].descriptor, b);
     assert!(
@@ -464,33 +464,183 @@ fn the_arguments_are_checked() {
 }
 
 #[test]
-fn the_words_file_replaces_the_stone() {
-    let (d, s) = setup("words");
-    d.put("a/x.descriptor", format!("first=banana {}", s).as_bytes());
-    let x = file(&d, "a/x.descriptor");
+fn the_option_words_does_not_exist() {
+    let (d, s) = setup("nowords");
+    d.put("a/x.descriptor", format!("first={}", s).as_bytes());
     let words = d.path().join("words.txt");
-    std::fs::write(&words, "banana\nFirst\n\n").unwrap();
-    let words = words.to_str().unwrap();
-    let (code, out, _) = run(&[&x, "--stone", &s, "--words", words]);
+    std::fs::write(&words, "banana\n").unwrap();
+    let (code, _, err) = run(&[
+        &file(&d, "a/x.descriptor"),
+        "--words",
+        words.to_str().unwrap(),
+    ]);
+    assert_eq!(code, 2);
+    assert!(err.contains("unknown option --words"), "{}", err);
+}
+
+// ---- Lexicons: words that a descriptor of a lexicon class defines.
+
+/// A folder with a stone, the class of a lexicon, and INDEX.md. Returns the ids of the
+/// stone and of the class.
+fn lexicon_setup(name: &str) -> (Dir, String, String) {
+    let (d, s) = setup(name);
+    std::fs::write(d.path().join("INDEX.md"), "index").unwrap();
+    let class = d.put(
+        "classes/lexicon.descriptor",
+        format!("name=lexicon\nplace=sum\nrefs={}", s).as_bytes(),
+    );
+    (d, s, class)
+}
+
+#[test]
+fn a_lexicon_in_the_bibliography_defines_words() {
+    let (d, s, class) = lexicon_setup("lexicon");
+    let lex = d.put(
+        "lexicons/core.descriptor",
+        format!("class={}\nbanana=sum first\ncherry=list", class).as_bytes(),
+    );
+    d.put(
+        "a/x.descriptor",
+        format!("first=banana cherry {}", lex).as_bytes(),
+    );
+    // The lexicon is two steps away: the whole bibliography counts.
+    let mid = d.put("a/mid.descriptor", format!("first={}", lex).as_bytes());
+    d.put("a/y.descriptor", format!("first=banana {}", mid).as_bytes());
+    let (code, out, err) = run(&[&file(&d, "a/x.descriptor")]);
+    assert_eq!(code, 0, "{}{}", out, err);
+    assert!(out.contains("lexicon class: "), "{}", out);
+    assert_eq!(run(&[&file(&d, "a/y.descriptor")]).0, 0);
+    // Without the lexicon in the bibliography, the word is an alert.
+    d.put("a/z.descriptor", format!("first=banana {}", s).as_bytes());
+    let (code, out, _) = run(&[&file(&d, "a/z.descriptor")]);
+    assert_eq!(code, 1, "{}", out);
+    assert!(out.contains("unknown-word"), "{}", out);
+}
+
+#[test]
+fn a_lexicon_can_use_its_own_words() {
+    let (d, _s, class) = lexicon_setup("lexicon-self");
+    d.put(
+        "lexicons/core.descriptor",
+        format!("class={}\nbanana=cherry sum\ncherry=banana first", class).as_bytes(),
+    );
+    let (code, out, _) = run(&[&file(&d, "lexicons/core.descriptor")]);
     assert_eq!(code, 0, "{}", out);
-    assert!(out.contains("not a full test of the probe"), "{}", out);
-    // The stone can be missing from the folder when the words come from a file.
-    let other = blake2b::id(b"a stone that is not here");
+}
+
+#[test]
+fn an_empty_definition_defines_no_word() {
+    let (d, _s, class) = lexicon_setup("lexicon-empty");
+    let lex = d.put(
+        "lexicons/core.descriptor",
+        format!("class={}\nbanana=\ncherry=  \nkiwi=sum", class).as_bytes(),
+    );
+    d.put(
+        "a/x.descriptor",
+        format!("first=banana cherry kiwi {}", lex).as_bytes(),
+    );
+    let (code, out, _) = run(&[&file(&d, "a/x.descriptor")]);
+    assert_eq!(code, 1, "{}", out);
+    assert!(
+        out.contains("\"banana\"") && out.contains("\"cherry\""),
+        "{}",
+        out
+    );
+    assert!(!out.contains("\"kiwi\""), "{}", out);
+}
+
+#[test]
+fn a_formal_that_is_not_a_lexicon_defines_no_word() {
+    let (d, s, _class) = lexicon_setup("lexicon-not");
+    // `banana=sum` in a formal of another class gives a value, not a definition.
+    let other = d.put(
+        "classes/other.descriptor",
+        format!("line.banana=sum\nname=other\nrefs={}", s).as_bytes(),
+    );
+    let thing = d.put(
+        "a/thing.descriptor",
+        format!("class={}\nbanana=sum", other).as_bytes(),
+    );
+    d.put(
+        "a/x.descriptor",
+        format!("first=banana {}", thing).as_bytes(),
+    );
+    // A formal with the key and no class: the same.
+    let plain = d.put("a/plain.descriptor", format!("banana=sum {}", s).as_bytes());
     d.put(
         "a/y.descriptor",
-        format!("first=banana {}", other).as_bytes(),
+        format!("first=banana {}", plain).as_bytes(),
     );
-    assert_eq!(
-        run(&[
-            &file(&d, "a/y.descriptor"),
-            "--stone",
-            &other,
-            "--words",
-            words
-        ])
-        .0,
-        0
+    for f in ["a/x.descriptor", "a/y.descriptor"] {
+        let (code, out, _) = run(&[&file(&d, f)]);
+        assert_eq!(code, 1, "{} {}", f, out);
+        assert!(out.contains("unknown-word"), "{}", out);
+    }
+}
+
+#[test]
+fn a_document_defines_no_word() {
+    let (d, s, _class) = lexicon_setup("lexicon-doc");
+    // The bytes hold `banana=sum` and the id of the stone.
+    let doc = d.put(
+        "documents/text.descriptor",
+        format!("banana=sum\n{}", s).as_bytes(),
     );
+    d.put("a/x.descriptor", format!("first=banana {}", doc).as_bytes());
+    let (code, out, _) = run(&[&file(&d, "a/x.descriptor")]);
+    assert_eq!(code, 1, "{}", out);
+    assert!(out.contains("unknown-word"), "{}", out);
+}
+
+#[test]
+fn the_option_lexicon_gives_the_class_and_the_output_names_it() {
+    let (d, s) = setup("lexicon-opt");
+    std::fs::write(d.path().join("INDEX.md"), "index").unwrap();
+    // The class is not in classes/lexicon.descriptor, so the option is needed.
+    let class = d.put(
+        "classes/words.descriptor",
+        format!("name=words\nplace=sum\nrefs={}", s).as_bytes(),
+    );
+    let lex = d.put(
+        "a/core.descriptor",
+        format!("class={}\nbanana=sum", class).as_bytes(),
+    );
+    d.put("a/x.descriptor", format!("first=banana {}", lex).as_bytes());
+    let x = file(&d, "a/x.descriptor");
+    // No default class: a warning, and the word is an alert. The output says `none`.
+    let (code, out, err) = run(&[&x]);
+    assert_eq!(code, 1, "{}", out);
+    assert!(err.contains("no lexicon defines a word"), "{}", err);
+    assert!(out.contains("lexicon class: none"), "{}", out);
+    // With the option: no alert, and the JSON has the ids.
+    let (code, out, _) = run(&[&x, "--lexicon", &class, "--json"]);
+    assert_eq!(code, 0, "{}", out);
+    assert!(
+        out.contains(&format!("\"lexicon_classes\":[\"{}\"]", class)),
+        "{}",
+        out
+    );
+    assert!(out.contains(&format!("\"stones\":[\"{}\"]", s)), "{}", out);
+    assert!(!out.contains("full_test"), "{}", out);
+}
+
+#[test]
+fn the_option_lexicon_is_checked() {
+    let (d, s, class) = lexicon_setup("lexicon-bad");
+    let lex = d.put(
+        "lexicons/core.descriptor",
+        format!("class={}\nbanana=sum", class).as_bytes(),
+    );
+    d.put("a/x.descriptor", format!("first={}", s).as_bytes());
+    let x = file(&d, "a/x.descriptor");
+    // An id that no file has.
+    let nothing = blake2b::id(b"nothing");
+    assert_eq!(run(&[&x, "--lexicon", &nothing]).0, 2);
+    // A lexicon is not a class descriptor: its formal has a line `class=`.
+    let (code, _, err) = run(&[&x, "--lexicon", &lex]);
+    assert_eq!(code, 2);
+    assert!(err.contains("not a class descriptor"), "{}", err);
+    assert_eq!(run(&[&x, "--lexicon"]).0, 2);
 }
 
 // ---- Keys that a class descriptor defines (rule 3.3).

@@ -1,28 +1,30 @@
 //! The output: text, and JSON.
 
-use crate::check::{Alert, Report, VocabularySource};
+use crate::check::{Alert, Report};
 use std::collections::BTreeSet;
 
 pub struct Context<'a> {
-    pub vocabulary_source: VocabularySource,
+    /// The number of words that the stones teach.
     pub vocabulary_size: usize,
-    /// The file of the words, when the vocabulary comes from a file.
-    pub words_file: Option<&'a str>,
+    /// The ids of the stones that the check used.
+    pub stones: &'a [String],
+    /// The ids of the class descriptors of the lexicons that the check used.
+    pub lexicons: &'a [String],
 }
 
 pub fn text(r: &Report, c: &Context) -> String {
     let mut out = String::new();
     out += &format!("checked: {} ({} descriptors)\n", r.target, r.roots);
-    match c.vocabulary_source {
-        VocabularySource::Stone => {
-            out += &format!("vocabulary: {} words, from the facts of the stone\n", c.vocabulary_size)
+    out += &format!(
+        "vocabulary: {} words, from the facts of the stone\nstone: {}\nlexicon class: {}\n",
+        c.vocabulary_size,
+        c.stones.join(", "),
+        if c.lexicons.is_empty() {
+            "none".to_string()
+        } else {
+            c.lexicons.join(", ")
         }
-        VocabularySource::File => out += &format!(
-            "vocabulary: {} words, from the file {}. The stone was not decoded, so this check is not a full test of the probe.\n",
-            c.vocabulary_size,
-            c.words_file.unwrap_or("?")
-        ),
-    }
+    );
     out += &format!(
         "visited: {} descriptors ({} documents, {} stones reached)\n",
         r.visited, r.documents, r.stones
@@ -100,16 +102,16 @@ fn alert_json(a: &Alert) -> String {
     )
 }
 
+fn id_list(ids: &[String]) -> String {
+    let v: Vec<String> = ids.iter().map(|i| escape(i)).collect();
+    format!("[{}]", v.join(","))
+}
+
 pub fn json(r: &Report, c: &Context) -> String {
-    let source = match c.vocabulary_source {
-        VocabularySource::Stone => "stone",
-        VocabularySource::File => "file",
-    };
     let alerts: Vec<String> = r.alerts.iter().map(alert_json).collect();
     format!(
-        "{{\"path\":{},\"roots\":{},\"vocabulary\":{{\"source\":\"{}\",\"words\":{},\"full_test\":{}}},\"visited\":{},\"documents\":{},\"stones\":{},\"ok\":{},\"alerts\":[{}]}}\n",
-        escape(&r.target), r.roots, source, c.vocabulary_size,
-        c.vocabulary_source == VocabularySource::Stone,
+        "{{\"path\":{},\"roots\":{},\"vocabulary\":{{\"words\":{},\"stones\":{},\"lexicon_classes\":{}}},\"visited\":{},\"documents\":{},\"stones\":{},\"ok\":{},\"alerts\":[{}]}}\n",
+        escape(&r.target), r.roots, c.vocabulary_size, id_list(c.stones), id_list(c.lexicons),
         r.visited, r.documents, r.stones, r.alerts.is_empty(), alerts.join(",")
     )
 }

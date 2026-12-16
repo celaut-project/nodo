@@ -10,6 +10,7 @@ use crate::formal::{self, Class, Kind};
 use crate::store::{Entry, Store};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Alert {
@@ -28,15 +29,10 @@ pub struct Alert {
     pub message: String,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum VocabularySource {
-    Stone,
-    File,
-}
-
+/// The words of the stones. Only the stone can make a word known by itself. A lexicon (see
+/// `Checker`) can make more words known, for the formals whose bibliography holds it.
 pub struct Vocabulary {
     pub words: HashSet<String>,
-    pub source: VocabularySource,
 }
 
 #[derive(Debug, Default)]
@@ -51,11 +47,22 @@ pub struct Report {
     pub alerts: Vec<Alert>,
 }
 
+/// What the check needs from one descriptor to find the words of the lexicons: the ids that
+/// it names, and the words that it defines when it is a lexicon.
+struct Node {
+    ids: Vec<String>,
+    words: HashSet<String>,
+}
+
 pub struct Checker<'a> {
     pub store: &'a Store,
     pub vocabulary: &'a Vocabulary,
     pub stones: &'a HashSet<String>,
+    /// The ids of the class descriptors of a lexicon. A descriptor is a lexicon when its line
+    /// `class=` names one of them.
+    pub lexicons: &'a HashSet<String>,
     tokens: RefCell<HashMap<String, HashSet<u64>>>,
+    nodes: RefCell<HashMap<String, Rc<Node>>>,
 }
 
 fn fnv(b: &[u8]) -> u64 {
@@ -88,19 +95,77 @@ pub fn token_hashes(data: &[u8]) -> HashSet<u64> {
 }
 
 impl<'a> Checker<'a> {
-    pub fn new(store: &'a Store, vocabulary: &'a Vocabulary, stones: &'a HashSet<String>) -> Self {
+    pub fn new(
+        store: &'a Store,
+        vocabulary: &'a Vocabulary,
+        stones: &'a HashSet<String>,
+        lexicons: &'a HashSet<String>,
+    ) -> Self {
         Checker {
             store,
             vocabulary,
             stones,
+            lexicons,
             tokens: RefCell::new(HashMap::new()),
+            nodes: RefCell::new(HashMap::new()),
         }
     }
 
-    fn in_vocabulary(&self, word: &str) -> bool {
+    /// True if the stone, or a word of `extra` (the words of the lexicons in the bibliography),
+    /// has the word in one of its base forms.
+    fn in_vocabulary(&self, word: &str, extra: &HashSet<String>) -> bool {
         formal::base_forms(word)
             .iter()
-            .any(|w| self.vocabulary.words.contains(w))
+            .any(|w| self.vocabulary.words.contains(w) || extra.contains(w))
+    }
+
+    fn node(&self, e: &Entry) -> Rc<Node> {
+        if let Some(n) = self.nodes.borrow().get(&e.id) {
+            return n.clone();
+        }
+        let f = formal::parse(&e.formal);
+        let mut ids: Vec<String> = Vec::new();
+        for t in &f.terms {
+            if t.kind == Kind::Id && !ids.contains(&t.text) {
+                ids.push(t.text.clone());
+            }
+        }
+        let is_lexicon = f.class.as_ref().is_some_and(|c| self.lexicons.contains(c));
+        let words = if is_lexicon {
+            lexicon_words(&e.formal)
+        } else {
+            HashSet::new()
+        };
+        let n = Rc::new(Node { ids, words });
+        self.nodes.borrow_mut().insert(e.id.clone(), n.clone());
+        n
+    }
+
+    /// The words that the lexicons of the bibliography of `e` define: the lexicons that the
+    /// graph reaches from `e`, and `e` itself when it is a lexicon. The graph stops at a stone
+    /// and at a document (its bytes are not a formal).
+    fn lexicon_vocabulary(&self, e: &Entry) -> HashSet<String> {
+        let mut words = HashSet::new();
+        if self.lexicons.is_empty() {
+            return words;
+        }
+        let mut seen: HashSet<String> = HashSet::new();
+        let mut todo: Vec<String> = vec![e.id.clone()];
+        while let Some(id) = todo.pop() {
+            if self.stones.contains(&id) || !seen.insert(id.clone()) {
+                continue;
+            }
+            let Some(entry) = self.store.get(&id) else {
+                continue;
+            };
+            if entry.is_document {
+                continue;
+            }
+            let n = self.node(entry);
+            words.extend(n.words.iter().cloned());
+            todo.extend(n.ids.iter().cloned());
+        }
+        words
     }
 
     /// True if a document (or a formal) that the descriptor names has the token.
@@ -137,6 +202,7 @@ impl<'a> Checker<'a> {
             && f.keys
                 .iter()
                 .all(|k| matches!(k.as_str(), "name" | "place" | "refs") || k.starts_with("line."));
+        let lexicon_words = self.lexicon_vocabulary(e);
         let mut alerts: Vec<Alert> = Vec::new();
         let mut seen: HashMap<(&'static str, String), usize> = HashMap::new();
         let mut add =
@@ -179,13 +245,14 @@ impl<'a> Checker<'a> {
                     "the line is not `key=value` (rule 3.1)".into(),
                 ),
                 Kind::Word(w) => {
-                    if !self.in_vocabulary(w) {
+                    if !self.in_vocabulary(w, &lexicon_words) {
                         add(
                             "unknown-word",
                             &t.text,
                             t.line,
                             &t.key,
-                            "the word is not in the stone".into(),
+                            "the word is not in the stone, and no lexicon of the bibliography defines it"
+                                .into(),
                         );
                     }
                 }
@@ -197,7 +264,7 @@ impl<'a> Checker<'a> {
                                 || (classify_is_number(p))
                                 || self.defined_by(&sources, p)
                                 || (matches!(formal::classify(p), Class::Word(_))
-                                    && self.in_vocabulary(&p.to_ascii_lowercase())))
+                                    && self.in_vocabulary(&p.to_ascii_lowercase(), &lexicon_words)))
                         })
                         .collect();
                     if !undefined.is_empty() {
@@ -370,6 +437,28 @@ fn class_line_keys(formal: &[u8]) -> HashSet<String> {
             k.strip_prefix("line.").map(str::to_string)
         })
         .collect()
+}
+
+/// The words that a lexicon formal defines: each line `word=definition` with a key that is
+/// one word and a value that is not empty. The keys `class`, `name` and `refs` are reserved
+/// (rule 3.3 and rule 3.13): they define no word.
+fn lexicon_words(formal: &[u8]) -> HashSet<String> {
+    let mut out = HashSet::new();
+    for l in formal.split(|&b| b == b'\n') {
+        let Some(eq) = l.iter().position(|&b| b == b'=') else {
+            continue;
+        };
+        let key = String::from_utf8_lossy(&l[..eq]).into_owned();
+        if matches!(key.as_str(), "class" | "name" | "refs")
+            || l[eq + 1..].iter().all(|b| b.is_ascii_whitespace())
+        {
+            continue;
+        }
+        if let Class::Word(w) = formal::classify(&key) {
+            out.insert(w);
+        }
+    }
+    out
 }
 
 fn contains(data: &[u8], needle: &[u8]) -> bool {
