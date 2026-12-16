@@ -7,5 +7,5 @@ with no file and no device between. Its bytes are lost when the machine stops.
 class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:c6973ec03bf64cc4b2c4d6d42aa84efc1075c7c64a68ffd140cc83bf37b8a1bd
 lost=the bytes are lost when the machine stops
 name=ram
-ram=the memory that the cores (the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:0d82a07023132ed94690061eb57f604fe09eafd16ef066cf7e55c2cff28716b6) of a machine read and write by address with their instructions of load and store, with no file and no device between them
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:07d4d1f97714c3ea8fb7afb85b8bdae36907066bd5d53ae5e806999569db1171
+ram=the memory that the cores (the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f7892263cba76d5d9412c4cff1b7473e8ac07ec08c0d050a1ce921abb3ebb9b1) of a machine read and write by address with their instructions of load and store, with no file and no device between them
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:db13af7f5a52535ff4978090790f4a6c8ff6d03a12f2f4ba67e15748db85e6f4
