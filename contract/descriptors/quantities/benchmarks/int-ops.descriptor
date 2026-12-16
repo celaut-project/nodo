@@ -18,7 +18,7 @@ each placement. A node that did not measure the score refuses.
 
 === formal
 absent=in an announcement an absent score is not measured, and is never 0; a node that did not measure the score refuses a requirement of it
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a4d455ffc11d45617f4bf23eb0adf217bb04395d5786711ff18bb3e96f241cc0
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b6e9041967da9c41687de8662e3bb90c64fd2bb9ac14ce0cffa0316ed4bbc35c
 clock=the first number of the file /proc/uptime of the guest (the page proc_uptime(5) of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:babd49adcf7c071a3748bec45672d09b14eea613a63f1f712c3aaa7006ba57d7 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a73356deb7a897fd49a57d82083c72e7aafa73fbd303585a101d901c63b7fb73)), in hundredths of a second
 method=a loop of the ash of the tool: x=(x*1103515245+12345)&2147483647, starting at x=1; read the clock after each 1000 steps; stop at the first read at or after 200 hundredths of a second
 name=int-ops

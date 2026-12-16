@@ -8,9 +8,9 @@ The value is lines key=value. A key that the movement has no use for is absent.
 
 === formal
 amount=zero: the movement moves nothing
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8caac10538ffbed9012052e8b7c17a735cd1b857ecce80664a4438609857cb75
-completes=the kind child-start of the id 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1de038daace53a15ef2989c6235dea5ed18aa2e8a31455308b6cf8fba70ebd07
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:53bfe09ff5b197ecbb7295b0469e8442c7bd1d4dcfb04ffb38e1c7cae50578e2
+completes=the kind child-start of the id 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ec272c4d0a78200b5119c326baf9ef18914333424eb927b27a79b22b9b1e9656
 means=the child of a movement of the kind child-start exists; instance_ref is the child
 name=child-bound
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e87dfc518596a949795946ee8af1733921131a55d8f9e18361639e92187e74dd
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:979529457e3209c86c492b2bde85c9fffa539da7047e7919a30d7c325c70d399; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e87dfc518596a949795946ee8af1733921131a55d8f9e18361639e92187e74dd
 value=lines key=value in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e51eb2da0604532472762ca686580dc346705aa1ae7af8bc811b5debde0d02be, sorted by key, each line ends with the byte 10, a number in base 10 with no zero at the start unless it is 0; starts_seq is the seq of the movement of the kind child-start that this movement completes; service_id is the lowercase hexadecimal of the value of the content hash of the service of the child, and service_id_type is the lowercase hexadecimal of the type of that hash; both are absent when the node does not know them
