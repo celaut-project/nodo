@@ -12,7 +12,7 @@ An absent limit is not a promise of no limit. The node is bound.
 class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e229503c3f5a22aff4e4a7d76e11df8a9ea8406b452fa9124c3a278f045fa7a3
 name=chat-message-bytes
 per=one client
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:07d4d1f97714c3ea8fb7afb85b8bdae36907066bd5d53ae5e806999569db1171
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:db13af7f5a52535ff4978090790f4a6c8ff6d03a12f2f4ba67e15748db85e6f4
 rule=The node refuses a message with more bytes.
 scope=none
 unit=bytes
