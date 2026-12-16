@@ -19,10 +19,10 @@ that runs AArch64 can announce this architecture, with the one of its page size.
 Who is bound: the node that runs the service. An architecture has no value.
 
 === formal
-abi=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a4ce8bc38820f4cca33afee24770dc3824b3863f7cda9c7c46722124094ea1f2
+abi=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a7d5df80280251d2a2d102eee25b67d6082af52106b24ffda7b5b985e5d16841
 class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:11d6ac0d65ee8bff3896343eb7e1a8e122277c0d6c38f65428fe3206afed250a
 isa=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:117d2ef0532810fb9d445a3815a8bdcefb7c8afd36403aad64f77678a6440750
-kernel=the node starts a virtual machine (the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2a60bbfd8d0d0f4a4270776529bde717a83da4e36d9aac40cae1b5c6c3807d8a) for each instance, and boots in it a kernel image of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e8e80627f6dc71af3a47f21488f3ef9194dc56c6b1fa19fd59821376bb9c9b8e; the processes of the instance do not share the kernel of the host
+kernel=the node starts a virtual machine (the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2a60bbfd8d0d0f4a4270776529bde717a83da4e36d9aac40cae1b5c6c3807d8a) for each instance, and boots in it a kernel image of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ebbc383755eab0b2d20c5b3a7c42dde6ee7cd3b79eac9bfb87b6af8cb9f1b170; the processes of the instance do not share the kernel of the host
 kernel.setting=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:99ed3ed7ca2dae8ac5996da802e732e39fa06f67303f2f2444034626d55be722
 name=linux-arm64-any-page
 page=any of 4096, 16384 or 65536 bytes: the software reads the page size (definition 3.249 (Page Size) of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6005cf4a90b41d048fa525f86f8b411ce9689af3662318eda632489ebbe71f43 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1f5ba9ef00b731e9e856584756b21d59c9a388d0bb580bfbd3da7849bad7494e)) when it runs, and does not depend on it; the segments of its programs start at a multiple of 65536 bytes
