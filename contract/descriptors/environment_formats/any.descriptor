@@ -11,7 +11,7 @@ identifier. A node refuses a value with a NUL byte.
 === formal
 class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:c69c6a4bc8d908998784aae39ade2b5160cdc88785f476ce4a14b6f1b6613b05
 name=any
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6907479c5a2522cd9f3467612e1e5f8f13c3c35a292f9373cea16842c4cb6484
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:07d4d1f97714c3ea8fb7afb85b8bdae36907066bd5d53ae5e806999569db1171
 refuse=a node refuses a value with a byte of the value 0
 value=any bytes with no byte of the value 0; no other check
 variable=the node gives the variable to the process of the service only if its name is one or more bytes of the values 65 to 90, 97 to 122, 48 to 57 and 95, and the first byte is not of the values 48 to 57

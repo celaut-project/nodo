@@ -11,5 +11,5 @@ An absent fact: the node gives no place. The node is bound: it attests the fact.
 === formal
 class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e67a3666ef2ced2874c10e3f073102d7cd8f93c87e7f51f882cbe63df9f47702
 name=device-place
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6907479c5a2522cd9f3467612e1e5f8f13c3c35a292f9373cea16842c4cb6484
-value=text of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:490df6a6cf42d398cc592f87b56fa3d2a1e48c2e9cac18257ec2428053b3adf6 for a person, one line (no byte 10), at most 256 bytes; no meaning for a program
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:07d4d1f97714c3ea8fb7afb85b8bdae36907066bd5d53ae5e806999569db1171
+value=text of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:807fe79183d1af20b298dede309b80cb76c0da07fa90694889519c01bbfa98b8 for a person, one line (no byte 10), at most 256 bytes; no meaning for a program
