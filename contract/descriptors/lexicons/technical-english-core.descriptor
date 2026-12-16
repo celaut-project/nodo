@@ -1,14 +1,71 @@
 tags: lexicon
 
-An example, and the start of the lexicon of the words of English that the stone does not
-teach. It has four words only: "a", "the", "of" and "is". Each entry gives the word in
-use, and texts that show what it does with the words that the reader knows. Add the
-other words in the order of how many times the formals use them.
+The lexicon of the words of English that the formals use and that the stone does not
+teach. Each entry gives the word in use, and texts with an equal meaning that use only the
+words of the stone and the words of the entries before it, in the order below. The words
+come in the order of how many times the formals use them (probe-check --json), with a word
+that a text needs put before the text. A word of one domain (node, service, schema, and so
+on) is not here: it is a concept, with its own descriptor in concepts/ (rule 3.11).
+
+Order of the entries: is, a, an, are, the, of, has, have, that, in, it, with, then, if,
+from, to, for, do, can, cannot, be, must, as, give, form, by, at, when, file, other,
+start, what, read, this, optional, page, type, on, hold, time, use, network, request,
+names, resource, rate, than, so, address, mean, reason, object, process, example.
 
 === formal
-a=one list. a list: any list. the list: one list, the same list. a list and a list: two lists.
+a=a list: one list, any list. a byte is eight bits: each byte is eight bits. a list and a list: two lists, or one list. a number is not a list.
+address=the address of a byte: the number of its position in the memory. the address zero: the first position in the memory. the address of a machine on a network: the number or the string that a message to the machine has.
+an=an item: a item. an index: a index. an entry: a entry. an output: a output. an empty list: a empty list.
+are=two and three are numbers: two is a number, and three is a number. all bytes are eight bits: each byte is eight bits. one and two are not equal: one is not two.
+as=the same as two: equal to two. the same length as the list: a length equal to the length of the list. the byte as an integer: the integer that is equal to the byte.
+at=the item at position two: the second item. at index zero: in position zero. at most ten: ten or less. at least two: two or more.
+be=a list can be empty: a list can have no items. is, are, be: the list is empty; the lists are empty; the list can be empty.
+by=divide ten by two: ten divided by two, five. multiply three by two: the product of three and two, six. sort the list by key: sort the list in the order of the keys.
+can=a list can have no items: a list with no items is a list, true. a byte can not have nine bits: a byte with nine bits, false. a program can stop: the program stops, or the program does not stop; both are true of a program.
+cannot=a byte cannot have nine bits: a byte can not have nine bits. cannot is can not.
 class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:930271286a7a04844f4068ee550c90bcc62fd4092c8f4780dd7fa6f2aad656e6
-is=one is one. two is two. one is not two. a list is a list. the first is the first.
+do=do not stop: no stop. the lists do not have the same length: the length of the first list is not equal to the length of the second list. it does not have an item: it has no item. does the list have two items? true or false.
+example=a number, for example five: a number; five is one number that it can be. a list, for example one, two: a list; the list one, two is one list that it can be.
+file=a file is a sequence of bytes that a machine can store and load as one part. the length of a file: the number of its bytes. the first byte of the file: the byte at position zero in the file.
+for=ten bytes for the hash: the hash has ten bytes. a key for each item: each item has a key. for each item of the list, add one: add one to each item of the list.
+form=the form of a line is key=value: a key, the character =, then a value. the number ten in the form of a string: the string of two digits, one and zero. the form of a list: the order and the size of its items.
+from=subtract two from five: five minus two, three. load a byte from the stack: load a byte that the stack has. from the list, the first item: the first item of the list.
+give=the key gives a value: the key has a value, and it is the output. two and three give five: the sum of two and three is five. give the list to the program: the input of the program is the list.
+has=the list has three items: the length of the list is three. a byte has eight bits: a byte is eight bits. the list has no items: the list is empty. the stack has the byte: the byte is an item of the stack.
+have=two lists have three items: each list has three items. one list has; two lists have. the lists have no items: each list is empty.
+hold=the stack holds three bytes: the stack has three bytes. the list holds the keys: the keys are in the list.
+if=if the list is empty, stop: the list is empty: stop. the list is not empty: no stop. if two is in the list, add one: two is in the list: add one. two is not in the list: no add.
+in=two is in the list one, two, three: an item of the list is two. five is not in the list one, two, three: no item of the list is five. the bytes in the stack: the bytes that the stack has.
+is=one plus one is two: true. one plus one is three: false. two is not three: true. ten is greater: ten and two, ten is greater. each byte is eight bits.
+it=the list has three items, and it is not empty: the list has three items, and the list is not empty. sort the list and push it: sort the list and push the list. its length is three: the length of it is three. the list and its first item: the list and the first item of the list.
+mean=the string one means one item: if a text has the string one, read one item. the meaning of a key: what the key is for, and what its value is. the mean of two and four is three: the sum, divided by the number of items.
+must=the list must be empty: if the list is not empty, it is false. the value must be one: a value that is not one is false. the list must not be empty: if the list is empty, it is false.
 name=technical-english-core
-of=a list of two items. the first item of the list. the last item of the list. the length of the list: the number of the items.
-the=the list: one list, the same list. a list: any list. the first list and the last list: two lists. the first of the list: the first item.
+names=the formal names the stone: the formal has the id of the stone. the names of three files: three strings, one for each file; with the string, a reader can load the file.
+network=a network: machines, each with a line to the other machines; a machine of the network can give a message to the other machines. two machines on a network: two machines of the same network.
+object=an object: one item that has fields; each field has a key and a value. the object has two fields: it has two pairs of a key and a value.
+of=the sum of two and three is five: two plus three is five. the first item of a list: a list, and the first item. a list of bytes: a list, and each item is a byte. the length of the list is three: the list, three items.
+on=the byte on the stack: the byte that is an item of the stack. push a byte on the stack: push a byte to the stack. the line on page two: the line in page two. a program on a machine: a program that the machine has and can run.
+optional=an optional key: a line can have the key, or not; a line with no key is not false. an optional field: the message can have the field, or not.
+other=the first item and the other item: two items, the first item and the second item. the other items of the list: the items of the list that are not the first item.
+page=a page: one part of a text or of a memory, with a size. a memory of ten pages: a memory in ten parts of the same size. the first page of a text: the first part of the text.
+process=a process: a program that a machine runs, with its memory and its state. two processes: two runs of programs, each with a memory and a state. process a file: read the file and do the steps of a program on its bytes.
+rate=a rate: a number per second, per hour or per day. a rate of ten bytes per second: in each second, ten bytes.
+read=read the first byte of the file: load the first byte of the file. read a line: load the bytes of the line. a reader of a file: a program or a machine that reads the file.
+reason=the reason for the stop is an empty stack: the program stops, and the stack is empty; that is what the stop is for.
+request=a request: a message to a program with an input; the program gives an output for it. request a file: give a request to a program; the output is the file.
+resource=a resource of a machine: a part of it that a program can use, as memory, or the instructions per second. the resources of a program: the memory and the instructions that it uses.
+so=the stack is empty, so the program stops: the stack is empty, and for that the program stops. add one so that the sum is ten: add one; then the sum is ten, and that is what the step is for.
+start=the start of the list: the first item. start at zero: the first value is zero. start the program: run the program from its first instruction. it starts at two: its first value is two.
+than=ten is greater than two: ten and two, ten is greater. two is less than ten: two and ten, two is less. more than two items: three or more items.
+that=a list that is empty: a list, and the list is empty. a number that is not zero: a number, and the number is not zero. the value that the key has: the key has a value; the value.
+the=a list is any list. the list is one list: the same list. a list and the list: one list, not two lists. the sum: one number, the sum. the first item: one item.
+then=add one, then add two: first add one; next, add two. sort the list, then push it: first sort the list; next, push it.
+this=a list has three items; this list is not empty: the same list is not empty. a key and its value; this value is a number: the value of the key is a number.
+time=the time: the day, the hour, the minute, the second. at the time of the message: at the second of the message. one time, two times: one step, two steps. three times two: three multiplied by two, six.
+to=add one to two: two plus one, three. push a byte to the stack: push a byte; then it is the last item of the stack. equal to two: is two. from one to four: one, two, three, four.
+type=the type of a value is integer: the value is an integer. the type of the field is string: the value of the field is a string. two types: integer and string.
+use=the program uses the stack: the program has the stack, and it does load and push with it. use a key: read the value of the key. the user of a file: a program that uses the file.
+what=what is the sum of two and three? five: the sum of two and three is five. the key gives what it has: the key gives the value that it has.
+when=stop when the stack is empty: if the stack is empty, stop. a list is empty when it has no items: if a list has no items, it is empty.
+with=a list with three items: a list that has three items. a key with a value: a key that has a value. a list with no items: an empty list.

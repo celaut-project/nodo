@@ -6,6 +6,7 @@ and with no promise the caller assumes none.
 
 === formal
 line.name=must: a short name of the descriptor, that no other descriptor of the class has, so that two formals with the same other lines are not one formal; it has no other meaning
+line.refs=can: the names that the other lines of the formal use for documents and descriptors, and the id of each one
 line.rule=can: what the node does so that the promise is true, with the value of the entry
 line.value=must: the form of Policy.value, and what an empty value means
 name=promise

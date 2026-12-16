@@ -13,8 +13,9 @@ within its capacity, and charges for it. The node can give more than the value (
 example a floor); StartReceipt.reserved gives what it gave.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:170b7716ec79d4397c0b5d8ac64ee50401beb52e07e96ed39e2bd1e643623421
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b5df18ef4628dd9b9d37ebdab5a48c6c91315a191138c00629d1464ad60eab1d
 floor=the node can give more than the value; StartReceipt.reserved gives what it gave
-measure=the RAM (the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:cf4ffef14c913d445507093b2d17914a627dfac48bb466292fecb7b062920bc9) of the guest (the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:39758564e37961c98497f972ac7bb3805489cbbea9261bd431242c752885e56d) that the processes of the instance can use at one time, as a total for the instance, not per core; the memory that the kernel of the guest uses for itself is not counted, and the node adds it when it boots the guest; swap space (memory that the kernel keeps on a block device, the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:71074fee0965d494a368da732cc1efc7a691e292517190a59c45b27223e25df2, or in a file when the RAM is full) is not counted
+measure=the RAM (the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5e96ac23ad2c5c160845116d06122efe1a8d7e9479f5cf9ad32e77374ddf4e2e) of the guest (the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:715c03ae2a586734f9e1fe146a203dfcf0f7cbb0eba2a32ecedf3ea9b576e31f) that the processes of the instance can use at one time, as a total for the instance, not per core; the memory that the kernel of the guest uses for itself is not counted, and the node adds it when it boots the guest; swap space (memory that the kernel keeps on a block device, the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:633917cfb4cb01f4646b4ba408fbd8b2c1a6d6eb3cf59bd173e9f3cc6e0cc39c, or in a file when the RAM is full) is not counted
 name=memory
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6405121fbdd6933f242232557d11059bdcd1ea2de4cd0a408813b813917aebab
 unit=byte

@@ -13,6 +13,7 @@ line.kernel.setting=can: the id of the setting of Service.Container.Init.policie
 line.name=must: a short name of the descriptor, that no other descriptor of the class has, so that two formals with the same other lines are not one formal; it has no other meaning
 line.page=can: the size of a page of the memory that the software sees, in bytes, and if the software can depend on that size
 line.process=can: what a process of the instance is: the document that defines it, the number of bits of its addresses, and the order of the bytes of a number
+line.refs=can: the names that the other lines of the formal use for documents and descriptors, and the id of each one
 name=architecture
 place=Service.Container.architecture, Device.architecture and ArchitectureResources.architecture: the full Descriptor, with no value
 refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e87dfc518596a949795946ee8af1733921131a55d8f9e18361639e92187e74dd
