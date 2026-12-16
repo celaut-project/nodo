@@ -219,15 +219,26 @@ def test_the_blocks_of_the_documents_of_the_contract_are_made_from_its_files(blo
     written = descriptor_blocks.restore_contract_blocks()
     assert written > 50
     assert descriptor_blocks.restore_contract_blocks() == 0
-    # A Peer holds the documents and the lexicons of the contract: this node has the blocks
-    # of all of them, except the stone, which is not a file.
+    # A Peer holds the documents and the lexicons of the contract: each text that the wire
+    # sends as a block (a document or a lexicon).
     signed = signed_peer()
+    body = pb.Signed.Body.FromString(signed.body)
+    bibliography = body.bibliography
+    lexicons = descriptor_blocks._lexicon_entries(bibliography)
+    texts = [p.text for i, e in enumerate(bibliography) for n, p in enumerate(e.formal)
+             if p.WhichOneof("part") == "text" and (
+                 (i in lexicons and descriptor_blocks._pointer_is_shorter(p.text))
+                 or (n == 0 and len(p.text) >= descriptor_blocks.MIN_DOCUMENT_TEXT
+                     and descriptor_blocks._is_document_entry(bibliography, i)))]
+    assert len(texts) >= 10 and lexicons
+    # The texts of the lexicons are held before the node sends: only the files made them.
+    for i in lexicons:
+        for p in bibliography[i].formal:
+            if p.WhichOneof("part") == "text" and descriptor_blocks._pointer_is_shorter(p.text):
+                assert os.path.exists(block_dir + sha3(p.text))
+    # A schema of the Peer has the shape of a document but is not a file: the wire makes it.
     wire = descriptor_blocks.to_wire(signed)
     shutil.rmtree(wire.dir)
-    body = pb.Signed.Body.FromString(signed.body)
-    texts = [p.text for e in body.bibliography for p in e.formal
-             if p.WhichOneof("part") == "text" and len(p.text) >= descriptor_blocks.MIN_DOCUMENT_TEXT]
-    assert len(texts) >= 10
     held = [t for t in texts if os.path.exists(block_dir + sha3(t))]
     assert len(held) == len(texts)
     # A block that was lost is made again from the bytes that are in hand.

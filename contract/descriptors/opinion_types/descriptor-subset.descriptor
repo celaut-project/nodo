@@ -22,9 +22,8 @@ the proof.
 
 === formal
 about=the first formal is a subset of the second formal: positive, a party that implements the second implements the first, and a value of the first is a value of the second; negative, it is not
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:69c3332d2558175221fef72483d9ab0e70478bd32e2f37fbb2554bc50b9b449e
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:08a7f8373c2a1687e3f68ab6b4f10f82de082acb297621fcb166acce16f41203
 content=empty
 name=descriptor-subset
 object=the two ids <type>:<digest> of the two formals, as the text of rule 6.3, with the same type, in this order and separated by one comma, with no other byte: the id of the subset, then the id of the whole
 reader=a reader accepts a claim by its own decision; the claim is not a proof of anything, except a claim that the reader checked itself with the two formals
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:db13af7f5a52535ff4978090790f4a6c8ff6d03a12f2f4ba67e15748db85e6f4

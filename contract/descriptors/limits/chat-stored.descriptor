@@ -9,10 +9,9 @@ The limit has no scope.
 An absent limit is not a promise of no limit. The node is bound.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e229503c3f5a22aff4e4a7d76e11df8a9ea8406b452fa9124c3a278f045fa7a3
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b2efa51485ead9b9ed4b93d525bc874c250eaff16ef06a1316cfd9e4242214af
 name=chat-stored
 per=one client
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:db13af7f5a52535ff4978090790f4a6c8ff6d03a12f2f4ba67e15748db85e6f4
 rule=Above the limit, the node deletes the oldest messages of the client.
 scope=none
 unit=messages

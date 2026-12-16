@@ -6,9 +6,8 @@ physical machine of the architecture. A reader can build it as a physical machin
 a program that executes the instructions of the instruction set of the architecture.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:c6973ec03bf64cc4b2c4d6d42aa84efc1075c7c64a68ffd140cc83bf37b8a1bd
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e1298a0ea9f10f4b31ae3ac9a0b9466eef7ac752b1542b76075bd069b5a87da0
 guest=the guest is the software that runs in the virtual machine: its kernel and its processes (definition 3.279 (Process) of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6005cf4a90b41d048fa525f86f8b411ce9689af3662318eda632489ebbe71f43 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1f5ba9ef00b731e9e856584756b21d59c9a388d0bb580bfbd3da7849bad7494e))
 isolation=the guest cannot read or write the memory or the devices of the host or of another virtual machine; the host can stop the virtual machine at any time
-machine=the virtual machine has cores (the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f7892263cba76d5d9412c4cff1b7473e8ac07ec08c0d050a1ce921abb3ebb9b1) that execute the instruction set of the architecture of the container, RAM (the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:84c9559639c0b7c8f2d3ec7f0e0d76d8d84be6fa75285c2cadf515d3528f8e23), and the devices that the formals of the instance give; the guest sees them as a physical machine
+machine=the virtual machine has cores (the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:c72a008bcc2ff550904a1144ae9c2350d64d76fdab82f89634029461140b2ca2) that execute the instruction set of the architecture of the container, RAM (the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:14a27f8af71c4c163199ca4187e8ebeca74cc8b55ce43b14ed6e6c1960d8b981), and the devices that the formals of the instance give; the guest sees them as a physical machine
 name=virtual-machine
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:db13af7f5a52535ff4978090790f4a6c8ff6d03a12f2f4ba67e15748db85e6f4

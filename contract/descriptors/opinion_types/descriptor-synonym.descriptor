@@ -22,10 +22,9 @@ the proof.
 
 === formal
 about=the two formals have one meaning: positive, a party that implements one implements the other and a value of one is a value of the other; negative, they do not
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:69c3332d2558175221fef72483d9ab0e70478bd32e2f37fbb2554bc50b9b449e
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:08a7f8373c2a1687e3f68ab6b4f10f82de082acb297621fcb166acce16f41203
 content=empty (a claim with no derivation), or the lines of a derivation, separated by one byte 10, with no byte 10 at the end: the first line is from=<id>, where <id> is one of the two ids of the object; each next line is <old id>=<new id>, and the lines are sorted by their bytes
 derivation=a reader makes a formal from the formal that the line from gives: it replaces each old id by its new id, in all the places where the old id is, and it does not replace any other byte; the result must be equal, byte for byte, to the formal of the other id of the object; each pair <old id>=<new id> must be a pair that the reader accepts, and both ids of a pair have the hash type of the ids of the object
 name=descriptor-synonym
 object=the two ids <type>:<digest> of the two formals, as the text of rule 6.3, with the same type, sorted by their bytes as text and separated by one comma, with no other byte
 reader=a reader accepts a claim by its own decision; the claim is not a proof of anything, except a derivation that the reader checked
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:db13af7f5a52535ff4978090790f4a6c8ff6d03a12f2f4ba67e15748db85e6f4

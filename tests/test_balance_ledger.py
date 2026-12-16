@@ -443,11 +443,11 @@ class LedgerChainTests(_Database):
             genesis, "4d754ff1bc79afaa5f564f5f8afc57addbf565e6ea85946592a622db18df05c2")
         self.assertEqual(
             ledger.movement_hash(genesis, 1, 1700000000, 500, 500, "credit", None, None),
-            "783ffa59dbb5893031da87b548f65f44c230f3f661c319c97e36dbf6ace953b3")
+            "ef78fee81dcb9802e60702d4c5bbd96dee31dc7db8493d6c73df89b12990d464")
         self.assertEqual(
             ledger.movement_hash("ab" * 32, 2, 1700000001, -10, 490, "child_start",
                                  ledger.instance_ref("tok"), '{"rows":"3"}'),
-            "78fd214a00a0cc8b45f9b22d349ccc3c50fbfa3a5e8fb6e4beb60f96ef2c7ef9")
+            "71b6795cb5bf7d45e6a137fd3771279ae590e8067cdcc5db27f5481621a44f5e")
 
     def test_a_key_cannot_pass_for_a_separator(self):
         """The value of a kind is lines key=value: a key with "=" or a line end, or a value
