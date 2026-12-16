@@ -13,10 +13,10 @@ A reader that does not know the rate ignores it. The offer is the authority for 
 instance.
 
 === formal
-base=1000 units of the resource (one core: the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e70a87fa4ecf67d8631e7c1522ecfa002cb5ccb840ead9bd4b3ca29e5879a97f) for 3600 seconds
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:276accc6f87b4286b511ebca3394f863fa56d956e49dfc99811f2e7b027d87d8
+base=1000 units of the resource (one core: the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b61e5fb651fd28c51a06a421371f0a2c2295f879168c006c4b7600d751560350) for 3600 seconds
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:365759f05cc6dcc1cc6b83d36f50ebb434a76d8db67569cf156d19866b8ee9a1
 name=cpu-time
-of=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:cdb016dca1228cbaf0ce572eef81e53c2e4500ad19fd17a778eb7696c292c0fb
+of=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a8a60ed0aa362140f7c61da8959ee1ec72f2e221174c3161bdebef31d7287a44
 refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e87dfc518596a949795946ee8af1733921131a55d8f9e18361639e92187e74dd
 rounding=the node computes each charge in proportion and rounds it down to a whole MU
-scope=the id <type>:<digest> of the formal of an architecture, in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e51eb2da0604532472762ca686580dc346705aa1ae7af8bc811b5debde0d02be; the rate applies to the instances of that architecture; empty: the general rate
+scope=the id <type>:<digest> of the formal of an architecture, in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:312200d2c21ba6486458c35a2fc120b5776f64cadc81b040f6042293e070c16c; the rate applies to the instances of that architecture; empty: the general rate

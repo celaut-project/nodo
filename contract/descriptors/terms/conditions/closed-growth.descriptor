@@ -16,9 +16,9 @@ With no condition, the node does not refuse a request for this reason. The calle
 bound.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:376afc36c1c3392f865cd795659d6fd6ac9f09389a71178e48275beb08714843
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2c3835ac89752a8e8238f61d87b4e0380b8e8eb853ff6a1fa62088b4dcb00bfd
 name=closed-growth
 refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e87dfc518596a949795946ee8af1733921131a55d8f9e18361639e92187e74dd
 rule=while the schedule is closed, the node can refuse a request to ModifyServiceSystemResources that sets a resource of an instance above the value that the resources of the instance hold, or that wakes a hibernated instance, and the refusal gives the reason that the schedule is closed
-schedule=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:dec9c9d1d1ad7f517ddfe9accb5f8361aa44b6f9b917849cc599b79675e32f81
+schedule=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:bc425cccc9ee8f53dc70a97595b76f31a3aafa1b30a0838ba7b4bc986a0472ea
 value=empty
