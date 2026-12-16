@@ -3,13 +3,13 @@ tags: device-links, nvlink
 A fact of a device: the devices of the node that have a direct link to this device,
 which does not go through the host (for example NVLink between two GPUs).
 
-The value is the stable ids (the fact device-id, 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:52a325a931c76fdbe07e329a8848dccf4e7fd7be6e1fa99c65b79e75d921033c) of the
+The value is the stable ids (the fact device-id, 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8e894cbfdb3e0a0766660e412bef602ee4dbf23ff4e986298f76434b491a1262) of the
 linked devices, sorted by their bytes and separated by commas. Example: gpu-1,gpu-2.
 
 An absent fact: the node attests no link. The node is bound: it attests the fact.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:c92f9d3ab5008ae0248a7f42a5b8f03086202902e9ef284fb9c15baeb8c65d2a
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:619091278e5f658fa6f564e818fee7ae4ad2a98938f36b96a14acaff270a37d4
 link=a direct link between the two devices that does not go through the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:bfd102e49b2d840ea4adfed1fc4bd0a7f8c747ea66cb8cca402250b6596d85b2 of the host
 name=device-links
-value=the values of the fact 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:52a325a931c76fdbe07e329a8848dccf4e7fd7be6e1fa99c65b79e75d921033c of the devices with a direct link to this device, sorted, separated by commas
+value=the values of the fact 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8e894cbfdb3e0a0766660e412bef602ee4dbf23ff4e986298f76434b491a1262 of the devices with a direct link to this device, sorted, separated by commas

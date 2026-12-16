@@ -8,8 +8,8 @@ The value is lines key=value. A key that the movement has no use for is absent.
 
 === formal
 amount=zero: the movement moves nothing
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ffec063be021fbc27e344e303601d54270a027c10d8de435b9d207fb0129db9e
-completes=the kind child-start of the id 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6efd7e8b1b4030f5b2e6177d363492a7f088b8978a56c019e9b31c5a5d1ecaae
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f096db81601486b06eeccf678bccc64035f8a66e60d4f8b5e40720aeb2aa76a7
+completes=the kind child-start of the id 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:63c621c28cd156947622cfc37517383bea6d80962898b6c44038058643691e1c
 means=the child of a movement of the kind child-start exists; instance_ref is the child
 name=child-bound
 refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e87dfc518596a949795946ee8af1733921131a55d8f9e18361639e92187e74dd

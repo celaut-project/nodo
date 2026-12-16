@@ -9,7 +9,7 @@ The scope is the window in seconds, as text. Example: 60. It is not empty.
 An absent limit is not a promise of no limit. The node is bound.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:37db92dbc204a399dd42e65ad6685b5fa64f54555c3c2a2539f1b9d65535e99b
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:198b4c5d8316adb5768b685aab182fa98fa0f98c768087af5925b152964ef405
 name=calls
 per=one client: the client_id of the caller; all the RPCs with client authentication count together
 refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e87dfc518596a949795946ee8af1733921131a55d8f9e18361639e92187e74dd
