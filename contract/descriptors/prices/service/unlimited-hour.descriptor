@@ -17,6 +17,6 @@ class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5ec16ed92
 covers=during the hour, the calls of the target are not charged with a rate of the formal call
 name=unlimited-hour
 of=the use of the target, with no charge for each call
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6405121fbdd6933f242232557d11059bdcd1ea2de4cd0a408813b813917aebab
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6907479c5a2522cd9f3467612e1e5f8f13c3c35a292f9373cea16842c4cb6484
 scope=none
 target=the layers from a root to the layer where the rate applies, in Rate.target; empty: the whole slot

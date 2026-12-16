@@ -10,5 +10,5 @@ behavior=the behavior of each call is the one that the page of the call in secti
 calls=the rows of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:775eada7a29776c93b7c7872d4bbe3dfd24616d78489b8cae621b9db33c38e03 whose second column is common or 64; the first column is the number of the call, the third column is its name
 class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:c6973ec03bf64cc4b2c4d6d42aa84efc1075c7c64a68ffd140cc83bf37b8a1bd
 name=linux-syscalls-x86-64
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6405121fbdd6933f242232557d11059bdcd1ea2de4cd0a408813b813917aebab
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6907479c5a2522cd9f3467612e1e5f8f13c3c35a292f9373cea16842c4cb6484
 variant=Linux 6.12, 64-bit processes; the calls for x32 are not a part of it
