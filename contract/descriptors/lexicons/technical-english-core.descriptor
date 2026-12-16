@@ -1,0 +1,14 @@
+tags: lexicon
+
+An example, and the start of the lexicon of the words of English that the stone does not
+teach. It has four words only: "a", "the", "of" and "is". Each entry gives the word in
+use, and texts that show what it does with the words that the reader knows. Add the
+other words in the order of how many times the formals use them.
+
+=== formal
+a=one list. a list: any list. the list: one list, the same list. a list and a list: two lists.
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:930271286a7a04844f4068ee550c90bcc62fd4092c8f4780dd7fa6f2aad656e6
+is=one is one. two is two. one is not two. a list is a list. the first is the first.
+name=technical-english-core
+of=a list of two items. the first item of the list. the last item of the list. the length of the list: the number of the items.
+the=the list: one list, the same list. a list: any list. the first list and the last list: two lists. the first of the list: the first item.
