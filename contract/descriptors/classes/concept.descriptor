@@ -6,9 +6,9 @@ contract holds it. Its variants are siblings, so a formal that changes from one 
 to another changes one id.
 
 === formal
-line.name=must: a short name of the descriptor, that no other descriptor of the class has, so that two formals with the same other lines are not one formal; it has no other meaning
-line.refs=can: the names that the other lines of the formal use for documents and descriptors, and the id of each one
+line.name=must: a short name of the formal, that no other formal of the class has, so that two formals with the same other lines are not one formal; it has no other meaning
+line.refs=can: the names that the other lines of the formal use for files and other formals, and the id of each one
 line.variant=can: the variant of the term, so that two variants have two formals
 name=concept
-place=none: no field of this contract holds a descriptor of the class; another formal names it by its id
+place=none: no field of a message holds a formal of the class; another formal names it by its id
 refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:afbb09b2a3308b75fa1afbd3c65dc848b857b02735c570179163acd3c1029b65; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e87dfc518596a949795946ee8af1733921131a55d8f9e18361639e92187e74dd

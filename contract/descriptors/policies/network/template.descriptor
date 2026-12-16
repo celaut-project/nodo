@@ -16,12 +16,12 @@ With no setting, the value of the domain is fixed: the node changes nothing. The
 is bound.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8fb5c4b6d26be534c2c7bed69ea1e13bd545f2e676faf5bfb9e90e7c4ae0a3a4
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:d1fd20d682b96cf3744c68706eaee181185004ff09a8283e6bd39c2dcd4d951e
 default=absent: the value of the domain is fixed
 domain=the value of the domain is key=value lines
-fill=at each start the node puts the value of the variable NAME of Configuration.environment_variables in its place, as text of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e51eb2da0604532472762ca686580dc346705aa1ae7af8bc811b5debde0d02be; a value with a newline (the byte 10) is not valid
+fill=at each start the node puts the value of the variable NAME of Configuration.environment_variables in its place, as text of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:312200d2c21ba6486458c35a2fc120b5776f64cadc81b040f6042293e070c16c; a value with a newline (the byte 10) is not valid
 missing=if a variable is absent, the node does not resolve the network at the start, and the network is not in the configuration file; the service can resolve it later with ResolveNetwork
 name=template
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:979529457e3209c86c492b2bde85c9fffa539da7047e7919a30d7c325c70d399; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e87dfc518596a949795946ee8af1733921131a55d8f9e18361639e92187e74dd
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:c32a8c197bd64188d6b92b7eda09728488312b6e114d6ca45db2548fbe7efb75; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e87dfc518596a949795946ee8af1733921131a55d8f9e18361639e92187e74dd
 template=the value of each such key is exactly ${NAME}: the characters '$' and '{', then NAME, then '}'; NAME is one or more of the letters A to Z and a to z, the digits 0 to 9 and '_', and does not start with a digit
 value=the keys of the value of the domain that are templates, sorted, separated by commas

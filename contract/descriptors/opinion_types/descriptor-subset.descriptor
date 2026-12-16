@@ -22,7 +22,7 @@ the proof.
 
 === formal
 about=the first formal is a subset of the second formal: positive, a party that implements the second implements the first, and a value of the first is a value of the second; negative, it is not
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e7751afad01c8e4e7e1961868894a60d2b77ed267661de0e6942f8a234ca9206
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:969069fd3b3c5cbc21bca52dae30d78780f51595f300717d40b66410ed9047f1
 content=empty
 name=descriptor-subset
 object=the two ids <type>:<digest> of the two formals, as the text of rule 6.3, with the same type, in this order and separated by one comma, with no other byte: the id of the subset, then the id of the whole

@@ -4,10 +4,10 @@ The identity of the model of a USB device: two 16-bit numbers of its device
 descriptor, which the maker of the device sets.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:dd949448853584ffd2a877eac6577b9e702b6dea6b5fc540ac4be7673d944fbf
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:535aaeb221bdd42079041978ad2fe220a4c4e6241366a58b66cc06d6d5300259
 name=usb-device-id
 product=the 16-bit number at bytes 10 and 11 of the device descriptor, byte 10 with the 8 bits of lowest value
 refs=idProduct is 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:af8df0f995e437cd1d33f8fc5be61bc9100f5ccb7edb068bbcf51c0105634347 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a73356deb7a897fd49a57d82083c72e7aafa73fbd303585a101d901c63b7fb73); idVendor is 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:af8df0f995e437cd1d33f8fc5be61bc9100f5ccb7edb068bbcf51c0105634347 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a73356deb7a897fd49a57d82083c72e7aafa73fbd303585a101d901c63b7fb73)
 spec=the device descriptor of section 9.6.1 of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:af8df0f995e437cd1d33f8fc5be61bc9100f5ccb7edb068bbcf51c0105634347 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a73356deb7a897fd49a57d82083c72e7aafa73fbd303585a101d901c63b7fb73): the rows idVendor and idProduct of its table 9-8, with the columns Offset and Size
-text=<vendor>:<product>, each as 4 characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e51eb2da0604532472762ca686580dc346705aa1ae7af8bc811b5debde0d02be: the digits 0 to 9 and the letters a to f, base 16
+text=<vendor>:<product>, each as 4 characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:312200d2c21ba6486458c35a2fc120b5776f64cadc81b040f6042293e070c16c: the digits 0 to 9 and the letters a to f, base 16
 vendor=the 16-bit number at bytes 8 and 9 of the device descriptor, byte 8 with the 8 bits of lowest value

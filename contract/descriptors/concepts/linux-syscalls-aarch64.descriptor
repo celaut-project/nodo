@@ -8,7 +8,7 @@ pages of Linux define the behavior of each call.
 === formal
 behavior=the behavior of each call is the one that the page of the call in section 2 of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:babd49adcf7c071a3748bec45672d09b14eea613a63f1f712c3aaa7006ba57d7 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a73356deb7a897fd49a57d82083c72e7aafa73fbd303585a101d901c63b7fb73) gives on AArch64; a kernel can give more than the page gives, and the software must not depend on it; the page syscall(2) of that document gives how a process calls it
 calls=the rows of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6d5ada2121f7656e1d6c40f77d7a9b2a7bbe8363bd5e3e294f4a770a82b4b996 whose second column is common, 64, renameat, rlimit or memfd_secret (the list of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:95cafeabec21378e47564cefc61328cc4e372fb198d11280d16628dfd282ea37); the first column is the number of the call, the third column is its name
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:dd949448853584ffd2a877eac6577b9e702b6dea6b5fc540ac4be7673d944fbf
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:535aaeb221bdd42079041978ad2fe220a4c4e6241366a58b66cc06d6d5300259
 name=linux-syscalls-aarch64
 refs=AArch64 is 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:3b183e4ef53bb79ef561c6b3f33015607290efa83d9c64535e88f4079620f61a (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a73356deb7a897fd49a57d82083c72e7aafa73fbd303585a101d901c63b7fb73)
 variant=Linux 6.12, 64-bit processes
