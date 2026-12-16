@@ -10,6 +10,6 @@ An absent fact: the node attests no link. The node is bound: it attests the fact
 
 === formal
 class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:da43747cfd814e04ef51f052efc3e15833215e6ff507a305bc4bc54fdaf22ef5
-link=a direct link between the two devices that does not go through the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a946468fea6c874f8fc0e6e6b24dbb476916ab90026bc86615979eda28431ecf of the host
+link=a direct link between the two devices that does not go through the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5d0543fe8698f35ed4a09a8b6a79ae9019594cc526ce9bbb5916467c99e567a7 of the host
 name=device-links
 value=the values of the fact 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:46d10f843a73bf6bbc236469b3b3858d770a6500ed9bf1fbdb2eb9513e789870 of the devices with a direct link to this device, sorted, separated by commas
