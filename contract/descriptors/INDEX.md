@@ -15,7 +15,7 @@ artifact is an index into its bibliography, and the bibliography holds the docum
 
 | File | Tags | Id |
 | --- | --- | --- |
-| [`architectures/linux-amd64.descriptor`](architectures/linux-amd64.descriptor) | linux-amd64, linux/amd64, amd64, x86_64 | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:352c57b4404b8abe1bfbf1283d11767ff5207e9fa0217106554eddf11a46b955` |
+| [`architectures/linux-amd64.descriptor`](architectures/linux-amd64.descriptor) | linux-amd64, linux/amd64, amd64, x86_64 | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:113ad028950ce7a00cf7f149835c914320d808edc1ddb5e0a03c8c5795722d73` |
 | [`architectures/linux-arm64-any-page.descriptor`](architectures/linux-arm64-any-page.descriptor) | linux-arm64-any-page, linux/arm64 | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b4e5cc0f311dc63d68e5c79e00e231d5318afc6535133f2e9674a240d42f3fda` |
 | [`architectures/linux-arm64.descriptor`](architectures/linux-arm64.descriptor) | linux-arm64, linux/arm64, arm64, aarch64 | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a43be3b6543d2103e41356501737f962b621e1a9a84b92e174784a898ef5d0c7` |
 | [`balance_movements/build.descriptor`](balance_movements/build.descriptor) | build | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:d7f5796d89e3e11cac7ed396f216bbd1ef724abcd36c5d05c792e563e144bdc7` |
@@ -67,7 +67,7 @@ artifact is an index into its bibliography, and the bibliography holds the docum
 | [`concepts/linux-kernel-image-arm64.descriptor`](concepts/linux-kernel-image-arm64.descriptor) | linux-kernel-image-arm64, image | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:694f61b35fcd22bda3dec550d863541280a248ff4a031cb8a14746d140ecb6ff` |
 | [`concepts/linux-kernel-image-x86-64.descriptor`](concepts/linux-kernel-image-x86-64.descriptor) | linux-kernel-image-x86-64, bzimage | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:cd8ae1fa5ec2f4c2d6059e5f1e73697fd0582dfd01b29a82a550e7e208cf3c60` |
 | [`concepts/linux-syscalls-aarch64.descriptor`](concepts/linux-syscalls-aarch64.descriptor) | linux-syscalls-aarch64 | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a2aac6ee2402d9a61ca365e9ae923801582a2a4c7b58a32e484868bc44d41bc2` |
-| [`concepts/linux-syscalls-x86-64.descriptor`](concepts/linux-syscalls-x86-64.descriptor) | linux-syscalls-x86-64 | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:4df431a2204995db1e3da159a5b9e1dab72e458f1b0bfd9ba6b51c858d848433` |
+| [`concepts/linux-syscalls-x86-64.descriptor`](concepts/linux-syscalls-x86-64.descriptor) | linux-syscalls-x86-64 | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6e8c70a6cd9b7df1835260dc8222beddc3ba5aae575e38ef12fda22e4890cb91` |
 | [`concepts/pci-function-id.descriptor`](concepts/pci-function-id.descriptor) | pci-function-id, pci-id | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:020d1671dd4e5c5592022a6c6e9935c61fb754b3e01929d3bfcd0f8a48d348cc` |
 | [`concepts/ram.descriptor`](concepts/ram.descriptor) | ram, memory | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:84c9559639c0b7c8f2d3ec7f0e0d76d8d84be6fa75285c2cadf515d3528f8e23` |
 | [`concepts/usb-device-id.descriptor`](concepts/usb-device-id.descriptor) | usb-device-id, usb-id | `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1c6ffadbce298c92a956fe0fe785f1bc403efd5811c5e80598c1d79865758fe7` |
