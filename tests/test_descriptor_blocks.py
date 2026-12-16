@@ -238,6 +238,101 @@ def test_the_blocks_of_the_documents_of_the_contract_are_made_from_its_files(blo
     assert os.path.isfile(block_dir + sha3(lost))
 
 
+def _lexicon_texts(bibliography):
+    """The text parts of the lexicons of ``bibliography``, by the test of the wire."""
+    return [p.text for i in sorted(descriptor_blocks._lexicon_entries(bibliography))
+            for p in bibliography[i].formal if p.WhichOneof("part") == "text"]
+
+
+def test_a_peer_sends_the_text_of_a_lexicon_as_a_pointer(block_dir):
+    """(a) The line ``class=`` of the lexicon names the class of a lexicon: each text of the
+    lexicon goes as a block, at any size."""
+    signed = signed_peer()
+    body = pb.Signed.Body.FromString(signed.body)
+    lexicon = _lexicon_texts(body.bibliography)
+    assert lexicon and all(len(t) < descriptor_blocks.MIN_BLOCK_TEXT for t in lexicon)
+    wire = descriptor_blocks.to_wire(signed)
+    try:
+        assert pb.Signed.FromString(expanded(wire.dir)) == signed
+        # The body that the sender frames, with the pointers, has no text of the lexicon.
+        body_id = sha3(signed.body)
+        sent = pb.Signed.Body.FromString(
+            open(os.path.join(block_dir + body_id, "wbp.bin"), "rb").read())
+        texts = [p.text for e in sent.bibliography for p in e.formal
+                 if p.WhichOneof("part") == "text"]
+        for text in lexicon:
+            assert text not in texts
+            assert block_pointer(block_id=bytes.fromhex(sha3(text))).SerializeToString() in texts
+            assert os.path.isfile(block_dir + sha3(text))
+    finally:
+        shutil.rmtree(wire.dir)
+
+
+def test_a_node_with_the_block_of_a_lexicon_expands_it_to_the_same_bytes(block_dir):
+    """(b) The pointer of a lexicon expands to the bytes of the lexicon."""
+    signed = signed_peer()
+    body = pb.Signed.Body.FromString(signed.body)
+    raw = body.SerializeToString()
+    assert descriptor_blocks._block_bibliography(body.bibliography, [])
+    assert not _lexicon_texts(body.bibliography) or all(
+        descriptor_blocks._pointer_id(t) for t in _lexicon_texts(body.bibliography))
+    assert descriptor_blocks.expand_bibliography(body.bibliography, strict=True) > 0
+    assert body.SerializeToString() == raw
+    # The node keeps the pointer form of the Peer and reads it back to the signed bytes.
+    stored = descriptor_blocks.compact_signed(signed)
+    assert len(stored) < len(signed.SerializeToString())
+    assert descriptor_blocks.expand_signed(stored) == signed
+
+
+def lexicon_like(class_text):
+    """A bibliography: the stone, a class that names only the stone, and an entry of 1000
+    bytes whose line ``class=`` names that class."""
+    entries = [pb.Descriptor(), pb.Descriptor(), pb.Descriptor()]
+    entries[0].formal.add(text=b"stone " * 100)
+    entries[1].formal.add(text=class_text)
+    entries[1].formal.add(ref=0)
+    entries[2].formal.add(text=b"a=" + b"x" * 500 + b"\nclass=")
+    entries[2].formal.add(ref=1)
+    entries[2].formal.add(text=b"\nz=" + b"y" * 500)
+    return entries
+
+
+def test_a_text_that_is_not_a_lexicon_and_is_under_the_limits_stays_inline(block_dir):
+    """(c) A class of the same shape, that is not the class of a lexicon: no text moves."""
+    entries = lexicon_like(b"line.a=a text of a class\nrefs=")
+    assert descriptor_blocks._lexicon_entries(entries) == set()
+    service = pb.Service()
+    service.bibliography.extend(entries)
+    before = service.SerializeToString()
+    assert not descriptor_blocks._block_bibliography(service.bibliography, [])
+    assert service.SerializeToString() == before
+    assert os.listdir(block_dir) == []
+
+
+def test_the_class_of_a_lexicon_is_known_by_its_hash_and_not_by_its_size(block_dir):
+    """The real class of a lexicon makes a small entry a lexicon, and the node writes the
+    blocks of each text of a lexicon file."""
+    signed = signed_peer()
+    body = pb.Signed.Body.FromString(signed.body)
+    index = next(iter(descriptor_blocks._lexicon_entries(body.bibliography)))
+    target = descriptor_blocks._class_ref(body.bibliography[index].formal)
+    entries = [pb.Descriptor(), pb.Descriptor(), pb.Descriptor()]
+    entries[0].CopyFrom(body.bibliography[body.bibliography[target].formal[1].ref])
+    entries[1].CopyFrom(body.bibliography[target])
+    entries[1].formal[1].ref = 0
+    entries[2].formal.add(text=b"word=" + b"a short text of a word " * 8 + b"\nclass=")
+    entries[2].formal.add(ref=1)
+    assert descriptor_blocks._lexicon_entries(entries) == {2}
+    assert descriptor_blocks._POINTER_BYTES < len(entries[2].formal[0].text) \
+        < descriptor_blocks.MIN_DOCUMENT_TEXT
+    assert descriptor_blocks._block_bibliography(entries, [])
+    assert descriptor_blocks._pointer_id(entries[2].formal[0].text)
+    # Each text of a lexicon file has its block after restore_contract_blocks.
+    descriptor_blocks.restore_contract_blocks()
+    for text in _lexicon_texts(body.bibliography):
+        assert os.path.isfile(block_dir + sha3(text))
+
+
 def _stream(item):
     return list(serialize_to_buffer(message_iterator=descriptor_blocks.wire([item]), indices={}))
 
