@@ -3,7 +3,8 @@
 The bibliography of an artifact holds the whole closure of its descriptors, with the
 documents. A Signed Peer holds about 25 MB. A descriptor has no hash in the contract, so a
 document has no name on the wire. The transport must not send the same document again and
-again. For this reason a text part of a document goes as a bee-rpc block. A node that holds
+again. For this reason a text part of a document goes as a bee-rpc block. A text of a
+lexicon goes the same way, at any size: a lexicon is in most bibliographies. A node that holds
 the block does not receive it again. A node that does not hold it receives it one time. The
 hash of a block is only in bee-rpc. It is not in the contract.
 
@@ -99,6 +100,8 @@ MIN_BLOCK_TEXT = 64 * 1024
 # A text part of a document entry goes as a block from this size. Each document of the
 # contract is bigger. A pointer does not help a smaller text.
 MIN_DOCUMENT_TEXT = 512
+# The size of a block pointer. A text of a lexicon goes as a block when it is longer.
+_POINTER_BYTES = len(block_pointer(block_id=bytes(32)).SerializeToString())
 
 _DESCRIPTOR = "celaut.Descriptor"
 
@@ -210,23 +213,123 @@ def _is_document_entry(bibliography, index: int) -> bool:
     return len(stone) == 1 and _is_text(stone[0])
 
 
+# The line of a formal that names its class. A descriptor is a lexicon when this line names
+# the class descriptor ``classes/lexicon.descriptor`` (the test of ``probe-check``).
+_CLASS_LINE = b"class="
+# The local hash of the class descriptor of a lexicon, from the file of this node. Empty if
+# the node has no such file: then no entry is a lexicon.
+_lexicon_class: List[str] = []
+
+
+def _lexicon_class_hash() -> str:
+    if not _lexicon_class:
+        from src.utils import descriptor_file
+        try:
+            value = descriptor_file.file_hash(
+                os.path.join(descriptor_file.CLASSES, "lexicon" + descriptor_file.SUFFIX))
+        except Exception as e:
+            LOGGER(f"The class descriptor of a lexicon was not read: {e}")
+            value = ""
+        with _lock:
+            _lexicon_class[:] = [value]
+    return _lexicon_class[0]
+
+
+def _class_ref(parts) -> Optional[int]:
+    """The index of the entry that the line ``class=`` of ``parts`` names. None if the formal
+    has no such line, or if its value is not one reference."""
+    for position, part in enumerate(parts[:-1]):
+        if not _is_text(part):
+            continue
+        text = part.text
+        if (text == _CLASS_LINE or text.endswith(b"\n" + _CLASS_LINE)) \
+                and parts[position + 1].WhichOneof("part") == "ref":
+            following = parts[position + 2] if position + 2 < len(parts) else None
+            if following is None or (_is_text(following) and following.text.startswith(b"\n")):
+                return parts[position + 1].ref
+    return None
+
+
+def _names_only_texts(bibliography, index: int) -> bool:
+    """True if each reference of entry ``index`` names an entry that is one text (the stone).
+    The class descriptor of a lexicon has this shape (classes/REASON.md)."""
+    for part in bibliography[index].formal:
+        if part.WhichOneof("part") == "ref":
+            if part.ref >= len(bibliography):
+                return False
+            target = bibliography[part.ref].formal
+            if len(target) != 1 or not _is_text(target[0]):
+                return False
+    return True
+
+
+def _lexicon_entries(bibliography) -> set:
+    """The indexes of the entries of ``bibliography`` that are lexicons: the line ``class=`` of
+    the entry names the class descriptor of a lexicon. Call it before a text becomes a
+    pointer: the hash of the class needs the texts that it names."""
+    found = set()
+    classes: Dict[int, bool] = {}
+    for index, entry in enumerate(bibliography):
+        target = _class_ref(entry.formal)
+        if target is None or target >= len(bibliography):
+            continue
+        if target not in classes:
+            from src.utils import descriptor_file
+            is_lexicon_class = False
+            if _names_only_texts(bibliography, target):
+                expected = _lexicon_class_hash()
+                try:
+                    is_lexicon_class = bool(expected) and descriptor_file.local_hash(
+                        bibliography[target], bibliography) == expected
+                except ValueError:
+                    is_lexicon_class = False
+            classes[target] = is_lexicon_class
+        if classes[target]:
+            found.add(index)
+    return found
+
+
+def _pointer_is_shorter(text: bytes) -> bool:
+    """True if a block pointer is shorter than ``text``. A lexicon text goes as a block at any
+    size, but a pointer must not make the message bigger."""
+    return len(text) > _POINTER_BYTES
+
+
 def _block_bibliography(bibliography, blocks: List[bytes]) -> bool:
-    """Write a block pointer in place of each document text of ``bibliography``. Do the same
-    for each text of ``MIN_BLOCK_TEXT`` bytes or more. True if one part changed."""
+    """Write a block pointer in place of each document text of ``bibliography`` and of each text
+    of a lexicon. Do the same for each text of ``MIN_BLOCK_TEXT`` bytes or more. True if one
+    part changed.
+
+    A text goes as a block in three cases:
+
+    - it has ``MIN_BLOCK_TEXT`` bytes or more;
+    - the entry is a document (``_is_document_entry``) and the text is its first part, with
+      ``MIN_DOCUMENT_TEXT`` bytes or more;
+    - the entry is a lexicon (``_lexicon_entries``): its line ``class=`` names the class
+      descriptor of a lexicon. The size of the lexicon does not count, only the pointer must
+      be shorter than the text. A lexicon is in the bibliography of most formals, so its
+      text is in most messages. The node holds its block (``restore_contract_blocks``).
+    """
     changed = False
+    lexicons = _lexicon_entries(bibliography)
     for index, entry in enumerate(bibliography):
         document = None
+        lexicon = index in lexicons
         for position, part in enumerate(entry.formal):
             if not _is_text(part):
                 continue
             size = len(part.text)
             if size < MIN_BLOCK_TEXT:
-                if position != 0 or size < MIN_DOCUMENT_TEXT:
-                    continue
-                if document is None:
-                    document = _is_document_entry(bibliography, index)
-                if not document:
-                    continue
+                if lexicon:
+                    if not _pointer_is_shorter(part.text):
+                        continue
+                else:
+                    if position != 0 or size < MIN_DOCUMENT_TEXT:
+                        continue
+                    if document is None:
+                        document = _is_document_entry(bibliography, index)
+                    if not document:
+                        continue
             block_id = bytes.fromhex(ensure_block(part.text))
             if block_id not in blocks:
                 blocks.append(block_id)
@@ -704,7 +807,8 @@ def restore_contract_blocks() -> int:
 
     written = 0
     for rel in descriptor_file.files():
-        if not (descriptor_file.is_document(rel) or descriptor_file.is_lexicon(rel)):
+        lexicon = descriptor_file.is_lexicon(rel)
+        if not (descriptor_file.is_document(rel) or lexicon):
             continue
         try:
             descriptor = descriptor_file.load_message(rel)
@@ -712,7 +816,10 @@ def restore_contract_blocks() -> int:
             LOGGER(f"The document {rel} was not read: {e}")
             continue
         for part in descriptor.formal:
-            if _is_text(part) and len(part.text) >= MIN_DOCUMENT_TEXT:
+            if not _is_text(part):
+                continue
+            # The same texts that _block_bibliography sends as blocks.
+            if len(part.text) >= MIN_DOCUMENT_TEXT or (lexicon and _pointer_is_shorter(part.text)):
                 written += _ensure_block(part.text)[1]
     return written
 
