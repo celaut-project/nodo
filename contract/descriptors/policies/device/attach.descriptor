@@ -11,7 +11,7 @@ With no setting, the mode is start. The node is bound: it uses the first mode of
 list that it supports, or refuses the service.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:cf06e45dfd3dd338f3e27380c43f31034d02dbc80d730a7b4c108b724253d804
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ab1087e794e06ca071d282e501f7bc70fd1ad3ff566a524d029d8d0c87de1c10
 default=start
 name=attach
 refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e87dfc518596a949795946ee8af1733921131a55d8f9e18361639e92187e74dd

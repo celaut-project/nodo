@@ -1,0 +1,10 @@
+tags: service
+
+A service: a program in one package with its files, its configuration and the format of
+its messages, whose id is the hash of its bytes.
+
+=== formal
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:dd949448853584ffd2a877eac6577b9e702b6dea6b5fc540ac4be7673d944fbf
+means=a program in one package: the image of its files, its configuration, the resources that it needs and the format of the messages that it sends and receives; its id is the hash of its bytes, so two packages with one different byte are two
+name=service
+start=a host can start a process from it, on request, as many times as a client asks

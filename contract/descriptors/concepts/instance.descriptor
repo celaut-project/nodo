@@ -1,0 +1,10 @@
+tags: instance
+
+An instance: one process that a host starts in a virtual machine from a program and its
+files, for a client, until it stops or the host stops it.
+
+=== formal
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:dd949448853584ffd2a877eac6577b9e702b6dea6b5fc540ac4be7673d944fbf
+means=one process that a host starts in a virtual machine from the image of a program and its files, for one client; it has its own memory, disk and network, and it runs until it stops, the client asks to stop it, or the account of the client cannot pay for it
+name=instance
+same=two processes that the host starts from the same image are two, each with its own memory and state

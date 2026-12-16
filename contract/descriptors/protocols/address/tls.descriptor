@@ -19,7 +19,7 @@ To open a connection, do these steps:
 === formal
 alpn=h2
 certificate=self-signed,p-256,ca:true
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:789f92169bdc1bb9a6fc3444212c1933cc0d916c9827b2f1cee37f55db8a0ab9
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:41eb19e0740b983d29a025fe3ce805f46ef305f9fe730f16e8ef775ffa7992bb
 client_auth=none
 host_key_critical=false
 host_key_extension=ascii:<identity_public_key_hex>:<signature_hex>

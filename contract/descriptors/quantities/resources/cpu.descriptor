@@ -12,8 +12,8 @@ node reserves the value, keeps the sum of its instances within its capacity, enf
 it, and charges for it.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:95c9f6fd65106174bad5d3b8ba032602b92477e965d146644982fb0edda598ea
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:7de3cdc9f73fa991c1f98db9202069aa3fcf68ce692ce09c37b137e7d3f365e5
 measure=the CPU time (definition 3.90 (CPU Time (Execution Time)) of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6005cf4a90b41d048fa525f86f8b411ce9689af3662318eda632489ebbe71f43 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1f5ba9ef00b731e9e856584756b21d59c9a388d0bb580bfbd3da7849bad7494e)) that the processes of the instance can use: in each period of 0.1 second, at most value/1000 times 0.1 second, summed over all the virtual CPUs of the guest
 name=cpu
 unit=core/1000
-vcpus=the guest has ceil(value/1000) virtual CPUs (the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:c72a008bcc2ff550904a1144ae9c2350d64d76fdab82f89634029461140b2ca2), and at least 1
+vcpus=the guest has ceil(value/1000) virtual CPUs (the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e70a87fa4ecf67d8631e7c1522ecfa002cb5ccb840ead9bd4b3ca29e5879a97f), and at least 1

@@ -33,6 +33,21 @@ uses only words that the reader knows. Use only the words of the stone, the word
 lexicon, and the words of the lexicons that it names (`probe-check` reads the whole
 bibliography, and a word that no entry teaches is an alert).
 
+## Two lexicons
+
+- `technical-english-core`: the general words of English that the formals use.
+- `celaut-core`: the words and the names of the domain of Celaut (`node`, `instance`,
+  `document`, the names of `celaut.proto`, ...). It names `technical-english-core` in its
+  line `refs`, so a formal that has `celaut-core` in its bibliography gets both. Each entry
+  gives the word in use, and the id of its concept (`../concepts/`) when there is one. A
+  text of `celaut-core` uses only the words of the stone, of `technical-english-core`, and
+  of the entries before it.
+- A concept cannot use a word of `celaut-core`: the lexicon names the concept, so a concept
+  that named the lexicon would make a loop. The class descriptor `concept` names only
+  `technical-english-core`.
+- The line `refs` of a lexicon names the lexicons that it uses (`line.refs` of the class
+  descriptor `lexicon`).
+
 ## How `probe-check` reads a lexicon
 
 - A descriptor is a lexicon when its line `class` names the class descriptor of the
