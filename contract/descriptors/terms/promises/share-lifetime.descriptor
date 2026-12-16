@@ -27,9 +27,9 @@ exporter=the instance whose entry has role=shared
 guest=an instance whose entry has role=guest and that its exporter started
 hibernate=a hibernation of an instance does not end a share; the directory of the share keeps its content, and the other members keep their access
 name=share-lifetime
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6907479c5a2522cd9f3467612e1e5f8f13c3c35a292f9373cea16842c4cb6484
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:07d4d1f97714c3ea8fb7afb85b8bdae36907066bd5d53ae5e806999569db1171
 rule=the node removes the directory of a share only when the share ends
-share=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:da127fdc684d2e0038e50f5b12d9880e471a0d037df41d29a8cbd2faec0c451e
+share=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:fcb62eef8549df2d4bab5ce02f126cb1863d69cb8c12e6892530c23c3637832f
 stops_for_ever=the node deletes the state of the instance; a hibernated instance is not stopped for ever
 value=empty
 wake=an instance that wakes is in its share again, with the content that the share holds, and the node does not check again the grant that its start had

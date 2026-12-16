@@ -46,8 +46,8 @@ error.unknown_formal=the status of the refusal has the trailer grpc-status-detai
 event_chain=the head after one more event is the digest, with the algorithm of the type of EventChain.head, of the UTF-8 of prev|seq|direction|length|payload; prev is the lowercase hex of the head before it, and for the first event as many zeros as the digest has hex digits; seq counts the events of the chain from 1; direction is in or out; length is the decimal number of bytes of the payload; payload is the lowercase hex of the digest of the payload with the same algorithm
 movement.hash=the digest, with the algorithm that BalanceMovement.prev_hash.type names, of the UTF-8 of celaut-balance-movement: followed by the canonical_encoding of the BalanceMovement with its prev_hash
 name=celaut-gateway
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6907479c5a2522cd9f3467612e1e5f8f13c3c35a292f9373cea16842c4cb6484
-reputation_proof.pow=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ea554a4c21cdd1d311be7994cde7a37315730d9bcef5daa2cd48f92db2e882bf
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:07d4d1f97714c3ea8fb7afb85b8bdae36907066bd5d53ae5e806999569db1171
+reputation_proof.pow=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:951086d1e5e64950856a437d0c5f8fa343093c3c3ba75bf258744a18a37938a9
 rpc.AssociateClient=in:1=celaut.Signed,2=celaut.Client;out:1=celaut.Ack;auth:client
 rpc.AssociateClient.doc=Binds a client_id to the identity of the caller, after IntroducePeer stored the caller as a peer. The caller sends a Signed Client. The node returns an Ack.
 rpc.GenerateClient=in:1=celaut.Client,2=celaut.Signed;out:1=celaut.Client,2=celaut.PoWRequired;auth:none

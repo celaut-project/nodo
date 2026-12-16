@@ -13,6 +13,6 @@ With no promise, the caller assumes nothing. The node is bound.
 alive=the node never deletes the movements of an account that lives, or of a dead account with an account alive below it
 class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:cd92a827080aaad0f2ac60eeb6f7fe8e1c5fad93702de511fef008dcdb5dba07
 name=statement-retention
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6907479c5a2522cd9f3467612e1e5f8f13c3c35a292f9373cea16842c4cb6484
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:07d4d1f97714c3ea8fb7afb85b8bdae36907066bd5d53ae5e806999569db1171
 rule=the node keeps the movements of a dead account for at least value days after its last movement
 value=a number of days of 86400 seconds, base 10; 0 is for ever
