@@ -9,7 +9,7 @@ wake the instance.
 With no promise, the node can stop the instance at once. The node is bound.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:edbfdf7608586b5f8714d771caa070ab9dabb3cc537af17e10e8ff89b997dd77
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f8a9b5c66d25c9f69f3c0b2a9c507b1252a1965ea12ff67c09a93ba3a307907f
 name=hibernated-grace
 rule=the node keeps the state of a hibernated instance that cannot pay for at least value seconds before it stops the instance
 value=seconds, base 10

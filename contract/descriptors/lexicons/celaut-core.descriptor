@@ -20,10 +20,25 @@ mempool, sdk, fleet, bus, pci, usb, lastts, cpu, ref, findings, char, env, gid, 
 nondevice, vcpu, canonical, protobuf, oneof, bin, prev, pow, rpc, doc, ack, uri, bool,
 unix, bibliography, artifact, validate, entrypoint, tcp, udp, caller, classes, api, fully,
 http, salt, bee, header, ca, oid, ok, tls, curve, eddsa, prehash, exporter, f, c, z, s, b,
-n, k, l, m, p, q, r, t, v, x, d.
+n, k, l, m, p, q, r, t, v, x, d, mu, gone, volatility, mem, tip, mtime, ns, url, possible,
+internal, subject, der, instance_ref, environment_variables, at_most, prev_hash,
+service_id, initial_mu, payment_contracts, at_init, token_id, from_seq, client_id,
+starts_seq, service_id_type, start_ref, instance_stopped, refunds_seq, father_gone,
+init_maintenance_cost, max_maintenance_cost, maintenance_seconds_loop, price_bounded,
+price_volatility, volatility_period_seconds, on_close, closes_at, mem_limit, disk_space,
+cpu_period, cpu_quota, out_of_balance, hibernated_out_of_balance, activity_window,
+node_protocol, deposit_token, work_rule, min_confirmations, object_digest, content_digest,
+ergo_tree, balance_after, oldest_seq, head_seq, head_hash, envs_digest, into_instance,
+from_instance, mu_charged, first_block, block_id, min_cumulative_difficulty, min_height,
+max_tip_age_s, on_tunnel, is_block, mtime_ns, type_url, canonical_encoding, service_token,
+account_ref, valid_until, initial_environment_workload, can_execute, peer_id,
+possible_environment_workload, envs_salt, uri_slot, internal_port,
+identity_public_key_hex, signature_hex, signature_scheme, subject_public_key_info_der_hex.
 
 === formal
+account_ref=the reference of the account of a statement.
 ack=an ack: a message that says that the other party received a message and accepts it.
+activity_window=a reason of a stop: the node stopped the instance at its closing time.
 alpn=alpn: an extension of the start of a connection, where the client and the server select the protocol that the connection carries after it.
 api=the api of a service: the slots where a process of the service receives calls and connections.
 applet=an applet: one program of a package that holds many programs in one file. the applets of the tool: its programs, each with its own file.
@@ -31,14 +46,18 @@ architecture=the architecture of a machine: the instruction set that its process
 artifact=an artifact: a message that holds descriptors and their bibliography, for example a service, a signed message or a payment.
 ash=the applet ash: a program that reads a text of instructions, one line at a time, and runs them. a loop of the ash: a loop in such a text.
 asset=an asset of a ledger: a kind of value that the accounts of the ledger hold and pay. the native asset: the asset that the ledger itself makes. a token is an asset too.
+at_init=the resources that a process of the service needs at its start.
+at_most=the most of each resource that a process of the service can use.
 auth=auth: authentication. auth of the client: the node checks the identity of the client.
 awk=the applet awk: a program that reads the lines of a text, selects the lines and the fields that match its own program, and writes them.
 b=in base 16 the digit b is 11. part B of a document: the part of the document with the letter b. b is 7: the value that the formal calls b is 7.
+balance_after=the balance of the account after a movement.
 bee=bee-rpc: the protocol of the calls of a node: rpc over grpc, with blocks of bytes that the receiver can skip when it holds them.
 benchmark=a benchmark: a measure of how much work of one defined kind a machine does in one second, for example the count of integer operations; a node gives it as a score. a benchmark is not consumed: two instances do not use it up.
 bibliography=the bibliography of a message: the list of the descriptors that its descriptors give by id, each one time, with the descriptors that they give. a reference is an index into it.
 bin=bin: bytes that are not text. a trailer whose key ends with -bin: a trailer whose value is bytes.
 block=a block of a ledger: one part of the record of the ledger, with the hash of the block before it. a new block: the next part of the record. the first block: the part with no block before it. a block of a file: a part of its bytes that a transport sends one time.
+block_id=the id of a block of a chain.
 bool=a bool: a boolean: true or false.
 boot=a machine boots a kernel: the machine loads the kernel image into its memory and runs it first, after its start. the boot of a machine: that start.
 box=a box of a ledger: an output of a transaction, with its value, its script and its registers. a transaction spends boxes and makes new boxes.
@@ -47,49 +66,81 @@ bus=a bus: a path that carries data between the processors of a machine and its 
 c=in base 16 the digit c is 12. part C of a document: the part of the document with the letter c.
 ca=a ca: a certificate authority: a party whose certificate signs other certificates. ca:true: the certificate is one of a ca.
 caller=a caller: a party that makes a call, for example a client of a node.
+can_execute=true when the node can execute the service with these resources, false if not.
 canonical=the canonical encoding: the one encoding that each writer makes of the same message, so that the bytes and the hash are the same.
+canonical_encoding=the canonical encoding of a message, as bytes.
 celaut=Celaut: this system: its contract, its nodes and its services. the gateway of Celaut: the gateway of a node of this system.
 chain=the chain of a ledger: its blocks, from the first block, each with the hash of the block before it. two chains: two such sequences of blocks, for example of two ledgers.
 char=char: character. a char device: a device that reads and writes one character, one byte, at a time.
 checkpoint=a checkpoint of a tunnel: a record that the node writes of the traffic of the tunnel until that time, with its count of bytes and a hash. the checkpoints of a tunnel: such records, in order.
 class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:61b976e631e4784e24a313c6bcdce6faf7e59625580eda40bdbaf0c28d6e04be
 classes=the classes of formal: the kinds of formal, each kind with its own descriptor that gives its lines.
+client_id=the id of a client of a node: the id that the node gives to the client when it registers it.
+closes_at=the time of the next closing of the node, in seconds since the epoch.
 coll=a Coll of bytes: a collection of bytes in the language of the scripts of Ergo: a list of bytes.
 concept=a concept: a descriptor that says what one term is, with no word of this list, and the ids of the documents that define it. the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:bdae3c4a064bf738a725bf6527ee3a13289d305721893f6bac421326eba1613d: the descriptor that says what a node is.
+content_digest=the digest of the content of an opinion.
 contract=a contract: the rules that two parties accept, for example the rules of the messages of this system, or the script that locks an asset on a ledger until a transaction meets its condition.
 cpu=a cpu: a processor of a machine. the cpu share: the part of the time of the processors that one process gets.
+cpu_period=the period of time over which the node counts the cpu quota of an instance.
+cpu_quota=the time of the cpu that an instance can use in each period of the cpu.
 curve=a curve: a set of points, each a pair of numbers, that one rule gives. a public key of a signature scheme can be such a point.
 d=in base 16 the digit d is 13. difficulty=d: the difficulty is the value that the formal calls d.
 datagram=a datagram: one message that the network carries as one item, with no connection and with no order. datagrams: such messages.
 dd=the applet dd: a program that copies bytes from one file to another, in blocks of a size that its arguments give.
 den=den: the number below in a ratio. in 3/4 the den is 4: num/den is 3/4.
+deposit_token=the deposit token of a payment: the token of the account that the payment credits.
+der=der: one encoding of the data of a certificate as bytes, with one form for each value.
 descriptor=a descriptor: a text of lines key=value (its formal), with tags and prose; its id is the hash of the formal. a descriptor gives the id of another descriptor: the formal of the first descriptor holds the id of the second one. each formal is a descriptor.
 dev=the directory /dev: the files of the devices of a machine, for example /dev/null, a file that reads as empty and accepts any bytes, and /dev/zero, a file of zero bytes.
+disk_space=the space of the disk of an instance, in bytes.
 doc=the doc of an rpc: the text that says what the rpc does.
 document=a document: a descriptor whose formal is the exact bytes of a text from outside, for example a specification, then a line with the id of the stone. a formal gives the id of a document: the reader reads the document to know a term of the formal.
 eddsa=eddsa: an algorithm of signatures whose keys are points on a curve. the key of eddsa: 32 bytes.
 entrypoint=the entrypoint of a service: the program and its arguments that start the first process of an instance.
 env=env: environment. an env variable: a variable of the environment of a process.
+environment_variables=the env variables that the configuration of an instance gives to its first process, each a pair of a key and a value.
+envs_digest=the digest of the env variables that the node gave to an instance at its start.
+envs_salt=the salt of the digest of the env variables, that the node selects for each start.
 ergo=Ergo: a public ledger and the network of machines that keep it. a box of Ergo: an output of a transaction of that ledger.
+ergo_tree=the script of a box of Ergo, as bytes.
 exporter=the exporter of a share: the instance that gives the share to other instances.
 f=the letters a to f: the digits 10 to 15 of base 16. in base 16 the digit f is 15.
+father_gone=a reason of a movement: the node takes the mu out of a stopped account, and no account of a parent is there to receive it.
 fault=a fault of a node: a thing that the node did against its promises or against the rules, for example a balance that does not match its movements. a reason finds a fault: the reason proves that the fault exists.
 filesystem=the filesystem of a service: the tree of its directories and its files, in one image. a process of the service sees the filesystem as its files.
 findings=the findings of a reason: the facts that it found.
+first_block=the id of the first block of a chain.
 fleet=fleet-sdk: one sdk of Ergo: a package of software to build the transactions of Ergo and to compile their scripts.
+from_instance=the hash of the instance that the traffic of a tunnel comes from.
+from_seq=the seq of the first movement that a page of a statement asks for.
 fully=fully: in full. fully resolved: resolved in full, with no link left.
 gateway=the gateway of a node: the address and the protocol where the node receives requests from clients and from other nodes.
 genesis=the genesis hash of an account: the hash that the first movement of the account gives as the hash before it, since no movement is before it. the genesis block: the first block of a chain.
 gid=the gid of a file: the number of the group of the file. the gid of a process: the number of its group.
+gone=gone: not there any more. a parent that is gone: a parent that stopped, with no account left.
 grpc=grpc: a protocol of calls between a client and a server over the network: the client calls a method, and the server returns messages and a status. the grpc status: the status of such a call.
 guest=the guest of an instance: the software that runs in its virtual machine, with its own processes. the host is outside the virtual machine; the guest is inside.
+head_hash=the hash of the last movement of an account.
+head_seq=the seq of the last movement of an account.
 header=the header of a block: its first part, with the hash of the block before it, the time and the proof of work. the headers of a chain: the header of each block.
 hibernate=a node hibernates an instance: the node stores the state of the instance, its memory and its disk, and stops it; later the instance can wake from that state. a hibernated instance: an instance that is stopped with its state kept, and that can wake.
+hibernated_out_of_balance=a reason of a stop: a hibernated instance whose account has no balance left.
 hibernation=the hibernation of an instance: the time from when the node hibernates it until it wakes.
 http=http: a protocol of requests and responses between a client and a server, over tcp.
+identity_public_key_hex=the public key of the identity of a node, in lowercase hexadecimal.
 init=init: initial. the init cost: the initial cost. the init process of a guest: the first process that its kernel starts.
+init_maintenance_cost=the cost of the first maintenance period of an instance, in the mu of the node.
+initial_environment_workload=the workload of the children that a service starts at its start.
+initial_mu=the mu that a client puts into the account of an instance at its start.
 instance=an instance of a service: one process of that service that a node starts for a client (0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5d45bb19efb63ba6e47c080c4f46f9c7261ac781fd77a669565df63418a7e5b2). two instances of one service: two processes from the same package, each with its own memory and disk.
+instance_ref=the lowercase hexadecimal of the reference of an instance, from the execution of the instance; two movements of one instance have the same reference.
+instance_stopped=a reason of a movement: the instance stopped before the node proved the payment.
+internal=internal: inside. an internal port: a port of the instance, inside its virtual machine.
+internal_port=the internal port of a slot of an instance.
+into_instance=the hash of the instance that the traffic of a tunnel goes into.
 ip=the ip of a machine: its address on the network, for example 10.0.0.1.
+is_block=true for a device of blocks, false for a char device.
 k=k: an integer that a formal calls k, for example k 32: the value of k is 32. its k is 1: the value of k for that period is 1.
 kernel=the kernel of a machine: the program that controls its processors, its memory and its devices, and that starts and stops its other processes. the kernel image: the file of the kernel that a machine loads and runs.
 l=L: a value that a formal calls L, for example L, the integer of the seconds of one loop.
@@ -99,29 +150,55 @@ ledger=a ledger: a public record of the balance of each account and of each paym
 linux=Linux: the kernel that the guest of an instance runs. the source of Linux 6.12: the files of version 6.12 of that kernel.
 m=M: a value that a formal calls M, for example M is the multiplier of the curve.
 maintenance=the maintenance of an instance: the charge that the node takes for each period that the instance runs, for its resources. one maintenance period: one such period.
+maintenance_seconds_loop=the seconds of one maintenance period.
+max_maintenance_cost=the largest cost of one maintenance period of an instance, in the mu of the node.
+max_tip_age_s=the most seconds since the tip of a chain.
+mem=mem: memory. mem limit: the limit of the memory.
+mem_limit=the limit of the memory of an instance, in bytes.
 mempool=the mempool of a node of a ledger: the transactions that the node received and that are not in a block yet.
 min=min: the minimum. the min height: the minimum height.
+min_confirmations=the minimum count of blocks after the block of a payment, before the payee accepts the payment.
+min_cumulative_difficulty=the minimum cumulative difficulty of a chain, the sum of the difficulty of its blocks.
+min_height=the minimum height of a chain: its minimum count of blocks.
 movement=a movement: one row of the statement of the balance of an account (0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:c7a1e2a0ecb53161e2ed69eef7a82411f3d373a45c9f00f44b439a8bdad2c399). the movements of an account: the rows, in their order. a movement of the kind deposit: a row whose amount a client paid into the account.
+mtime=the mtime of a file: the time of the last change of its content.
+mtime_ns=the mtime of a file, in ns since the epoch.
+mu=mu: the unit of value of a node: each charge, deposit and balance of the node is a count of mu. mu per unit: the count of mu for one unit of a resource.
+mu_charged=the mu that the node charged for the traffic of a tunnel.
 n=n: an integer that a formal calls n. an integer n: a number, for example n is 26. n decimals: a count of n digits after the point.
 name=celaut-core
 node=a node starts a process for a client: a program on a host (0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:bdae3c4a064bf738a725bf6527ee3a13289d305721893f6bac421326eba1613d) starts a process for a client. two nodes: two such programs, each on its own host. the node of a client: the program that the client sends its requests to.
+node_protocol=the protocol of the gateway of the node that a service uses to speak to the node.
 nondevice=a nondevice entry: an entry that is not a device: a file, a directory or a link.
+ns=ns: a unit of time: 1000000000 ns are one second.
 null=a value is null: the value is absent, and the format of the text says so with the word null. null when the line is false: absent when the line is false.
 num=num: the top number of a ratio. in 3/4 the num is 3.
+object_digest=the digest of the object of an opinion, the thing that the opinion is about.
 oid=an oid: an object identifier: a sequence of numbers separated by points that gives one thing, for example 2.25.276.
 ok=ok: not an error. status-not-ok: a status that says an error.
+oldest_seq=the seq of the first movement that the node still keeps.
+on_close=what the node does to an instance at its closing time: stop it, or hibernate it.
+on_tunnel=a hibernated instance wakes when a tunnel to it opens.
 oneof=a oneof: a group of fields of a protobuf message of which at most one is set.
+out_of_balance=a reason of a stop: the account of the instance has no balance left to pay.
 p=P: a value that a formal calls P, for example P is the largest amount. p-256: one curve whose points are pairs of numbers of 256 bits.
 pathname=a pathname: a string that gives a file by the directories from the root to it, separated by /. a relative pathname: a pathname from a directory that is not the root.
 payee=the payee of a payment: the party that receives the payment. the payee accepts a payment: the party that receives it says that it is valid.
+payment_contracts=the contracts of payment that a node or a service accepts, each with its ledger and its rules.
 pci=pci: a bus of devices of a machine where each device has an id of its vendor and an id of its model.
 peer=a peer of a node: another node that the node knows on the network, with its address and its public key. the Peer of a node: the signed message that gives them.
+peer_id=the id of a peer: the id of its proof.
 percentile=the 95 percentile of the measures: the value that 95 hundredths of the measures are less than or equal to. the 50 percentile: the value that 50 hundredths of the measures are less than or equal to.
 policy=a policy: a rule that a node follows, for example which streams a slot allows. the policies of hibernation: the rules of when to hibernate.
 port=a port: a number from 0 to 65535 that selects one point of connection at an address of the network. the port 443 of a server: the point 443 at the address of that server.
+possible=possible: that can be. a possible workload: a workload that a service can need.
+possible_environment_workload=the workloads of the children that a service can start later.
 pow=pow: proof of work: a number that a party finds by computing many hashes, that proves the work. the pow of a block: the proof of work of the block.
 prehash=prehash: a hash of the message before the signature. prehash=none: the signature is of the message itself.
 prev=prev: previous. prev is the hash of the record before it.
+prev_hash=the hash of the movement before this one; the first movement has the genesis hash of the account.
+price_bounded=true when the price of the maintenance cannot change more than its volatility in a period, false if not.
+price_volatility=the volatility of the price of the maintenance, as a number.
 proc=the directory /proc of Linux: the files that the kernel makes to show its state. a file of /proc: such a file.
 protobuf=protobuf: the format of the messages of this contract: fields by number, written as bytes. a protobuf message: a message in that format.
 protocol=a protocol: the rules of the messages between two parties: their form, their order and their meaning. the protocol of a connection: the rules of the messages of that connection.
@@ -130,6 +207,7 @@ r=R: the first part of a signature of eddsa, a point on the curve. R||S: the byt
 receipt=a start receipt: a message that the node signs when it starts an instance, with the id of the instance and the time; the receipt proves the start.
 ref=a ref: a reference: a value that gives another thing, for example an id. celaut-execution-ref: the text that starts the bytes of such a reference.
 refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:afbb09b2a3308b75fa1afbd3c65dc848b857b02735c570179163acd3c1029b65
+refunds_seq=the seq of the charge that a refund movement gives back.
 rend=rend: the meeting point of two parties in a network, where each one connects and the network joins the two connections. the spec of the version 3 of the protocol of that point.
 resize=to resize a device: to change its size. the devices to resize: the devices whose size changes.
 ro=ro: read only: a process can read the files, but it cannot write them.
@@ -144,27 +222,45 @@ script=the script of an output of a ledger: the program that says which transact
 sdk=an sdk: a package of software for the authors of programs of one system.
 seq=the seq of a movement: its number in the order of the movements of the account, 1 for the first one. the movement of seq 3: the third movement. two seqs: two such numbers.
 service=a service: a program in one package, with its files and the format of its messages (0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:7756c2418da2929822e7816f8f1a23c07c9e9ea3e542bc2b81586090b3e7c7da). the id of a service: the hash of the bytes of its package. a node starts a process of a service: the node starts a process from the package.
+service_id=the lowercase hexadecimal of the hash of the bytes of a service: its id.
+service_id_type=the lowercase hexadecimal of the hash type of the id of the service.
+service_token=the token that a node gives to an instance of a service, to call the node.
+signature_hex=a signature, in lowercase hexadecimal.
+signature_scheme=the signature scheme of the keys of a node.
 slot=a slot of a rate: the unit of time or of work that one charge of the rate pays for, for example one hour or one call. every call of the slot: each call that the slot holds.
 spec=a spec: a specification. the spec of a protocol: the document that defines it.
+start_ref=the lowercase hexadecimal of the reference of the start of an instance.
+starts_seq=the seq of the movement of the kind child-start that this movement completes.
+subject=the subject of a certificate: the party that the certificate is about, with its public key.
+subject_public_key_info_der_hex=the public key of the subject of a certificate, with its algorithm, in der, in lowercase hexadecimal.
 t=t: a value that a formal calls t, for example t is the amount of the leftover. T: the integer of the seconds of the period of the price.
 tar=the applet tar: a program that writes many files into one archive, and reads them back from it.
 tcp=tcp: the transport of a stream of bytes over the network, with a connection and the bytes in order.
+tip=the tip of a chain: its last block. the age of the tip: the time since that block.
 tls=tls: a protocol over tcp: the parties check their certificates, and no other party can read or change the bytes of the stream.
 token=a deposit token: a short string that a client holds and sends to prove which account pays. a token of a ledger: a unit of value on the ledger with its own id, other than the native unit of the ledger.
+token_id=the id of a token of a ledger.
 trait=a trait of a language of programs: a set of functions that a type implements. the trait Coll: the functions of a collection.
 transaction=a transaction of a ledger: a signed message that spends outputs and makes new outputs, and that the ledger records in a block. a transaction spends an output: after it, the output is spent.
 ts=the ts of a movement: its time, in seconds since the epoch. its ts minus 60: the time one minute before the movement.
 tunnel=a tunnel: a connection that a node opens and carries for an instance, between the instance and another address; the node counts its traffic in bytes.
+type_url=the url of the type of a message in a field that can hold a message of any type.
 udp=udp: the transport of datagrams over the network, with no connection and with no order.
 uid=the uid of a file: the number of the user of the file. the uid of a process: the number of the user that runs it.
 unix=unix seconds: the count of seconds since the start of the year 1970, with no leap second. the unix time: that count.
 unspent=an output is unspent: no transaction spent it. an unspent box: a box that the ledger still holds.
 uptime=the file /proc/uptime: its first number is the time in seconds since the boot of the kernel. the uptime: that time.
 uri=a uri: a string that gives the place of a resource on the network, for example an address and a port.
+uri_slot=the uri of a slot of an instance: its address and port.
+url=a url: a uri that gives where a resource is, for example the address of a server and a path on it.
 usb=usb: a bus of devices that connect to a machine from outside, each with an id of its vendor and an id of its product.
 v=v: a value that a formal calls v, for example v is a number of the price, rounded.
+valid_until=the time until which an offer or a quote is valid, in seconds since the epoch.
 validate=a reader validates an artifact: the reader checks that it follows the rules before it uses it.
 vcpu=a vcpu: a virtual cpu: one core of a virtual machine. 4 vcpus: four such cores.
+volatility=the volatility of a price: how much the price can change in one period. a price with no volatility: a price that does not change.
+volatility_period_seconds=the seconds of the period of the volatility of the price.
+work_rule=the rule of the proof of work of a chain: how the difficulty of the next block follows from the blocks before it.
 workload=a workload of a service: a count of processes and the resources of each one, that the service can need at one time. the cost of a workload: the count times the cost of one process.
 x=x: the value of a loop that a formal calls x, for example x=x*2: the next value of x is two times x.
 xattr=an xattr of a contract: one extra pair key=value of the contract, for example the address of the payee. the xattrs: all such pairs.

@@ -4,7 +4,7 @@ EdDSA over edwards25519, as specified in RFC 8032 (PureEdDSA, no context, no pre
 
 === formal
 algorithm=eddsa
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:4854a4ab512ea2e26acb40ff5e45e082b7103f59661d1e3e4910b60b2a731b3d
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:826c46fbc741d7a3b5d4256e679530750d48001c761f2032fb9874f53a1247f1
 context=none
 curve=edwards25519
 message=as-given

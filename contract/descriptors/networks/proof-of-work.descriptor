@@ -25,9 +25,10 @@ ancestor.
 
 === formal
 check=what each node reports about its own chain; the proof of work is not verified
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:31c18adbd8144fe50b819a807da366db557c000b6e8a88c979ed9a7781231b2c
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:903ed68cc2c039cfa4250c21d3339560892c563e1636a81e44fbee64cc7ce7d2
 grant=an ancestor grants the network of a descendant only if the two have this formal and the value of the descendant has each line of the value of the ancestor, with the same bytes; so a value with fewer lines grants more networks, and the network of a descendant cannot have fewer lines than the network of its ancestor
 members=the nodes of the chain that has the first block pow.first_block and the rules pow.rules, whose main chain contains the block pow.block_id, with a cumulative difficulty of at least pow.min_cumulative_difficulty, a height of at least pow.min_height and a last block not older than pow.max_tip_age_s seconds
 name=proof-of-work
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:979529457e3209c86c492b2bde85c9fffa539da7047e7919a30d7c325c70d399
 terms=block, id of a block, height, difficulty, cumulative difficulty, main chain, time and work are those that the concept pow.rules gives; a chain is the sequence of blocks that starts at the block that has the id pow.first_block; the last block is the last block of the main chain, and its age is the time since the time of that block, in seconds
 value=key=value lines sorted by key: pow.block_id (required: the id of a block, as the concept pow.rules writes it), pow.first_block (required: the id of the first block of the chain, as the concept pow.rules writes it), pow.max_tip_age_s (optional, seconds, base 10), pow.min_cumulative_difficulty (required, base 10), pow.min_height (optional, base 10), pow.rules (required: the id of a descriptor of the class concept that gives the terms of terms); no other key
