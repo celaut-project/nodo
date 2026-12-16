@@ -219,8 +219,8 @@ def test_the_blocks_of_the_documents_of_the_contract_are_made_from_its_files(blo
     written = descriptor_blocks.restore_contract_blocks()
     assert written > 50
     assert descriptor_blocks.restore_contract_blocks() == 0
-    # A Peer holds the documents of the contract: this node has the blocks of all of them,
-    # except the stone, which is not a file.
+    # A Peer holds the documents and the lexicons of the contract: this node has the blocks
+    # of all of them, except the stone, which is not a file.
     signed = signed_peer()
     wire = descriptor_blocks.to_wire(signed)
     shutil.rmtree(wire.dir)

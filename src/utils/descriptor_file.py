@@ -116,11 +116,17 @@ ALGORITHMS = {f(b""): f for f in (_blake2b_256, _sha256)}
 ID = re.compile(rb"\b([0-9a-f]{64}):([0-9a-f]{64})\b")
 DOCUMENTS = "documents"
 CLASSES = "classes"
+LEXICONS = "lexicons"
 
 
 def is_document(rel: str) -> bool:
     """True if the file at ``rel`` is a document: its formal is the bytes of the document."""
     return rel.split(os.sep)[0] == DOCUMENTS
+
+
+def is_lexicon(rel: str) -> bool:
+    """True if the file at ``rel`` is a lexicon: words for the formals (``lexicons/REASON.md``)."""
+    return rel.split(os.sep)[0] == LEXICONS
 
 
 def is_class(rel: str) -> bool:
