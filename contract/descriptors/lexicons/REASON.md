@@ -59,7 +59,8 @@ bibliography, and a word that no entry teaches is an alert).
   concept. Each lexicon names `technical-english-core` in its line `refs`, and the
   other lexicons that its texts need. `protobuf-encoding` has the names of the encoding
   of protobuf (the types of the numbers of a field). `rpc-serialization` has RPC and the
-  codes of the status, and it names `protobuf-encoding`.
+  codes of the status, and it names `protobuf-encoding`. The class descriptor `schema` and
+  `protocols/address/grpc` name `protobuf-encoding` too.
 - A concept cannot use a word of `celaut-core`: the lexicon names the concept, so a concept
   that named the lexicon would make a loop. The class descriptor `concept` names only
   `technical-english-core`.

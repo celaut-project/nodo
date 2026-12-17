@@ -37,6 +37,7 @@ are in `protos/`, not here.
 4. After a change, also a change to a comment only, run `bash/generate_protos.sh`. It
    runs `scripts/gateway.py`, which writes that descriptor again.
 5. Then run `python -m contract.scripts.schemas` from the root of the repository. It
-   writes the schemas and the documents of the extracts again. A change to a byte of a
+   writes the schemas and the documents of the extracts again. A schema holds the fields of
+   the messages of one loop and cites the schemas of the other types. A change to a byte of a
    `.proto` file, also a comment, gives new documents and new schemas. Then run
    `python -m src.utils.descriptor_file --cascade`.

@@ -17,9 +17,20 @@ Class: `schema`.
 
 ## Value
 
-None: a schema is a `Descriptor`. A change to a byte of the definition of the type or of a
-type that it reaches, also of a comment, is a new schema. A change to a type that it does
-not reach is not.
+None: a schema is a `Descriptor`. A change to a byte of the definition of a message of the
+schema, also of a comment, is a new schema. A change to a message that the schema does not
+cite is not.
+
+## What a schema holds
+
+A schema holds the fields of its messages. For a field of a message type, it cites the
+schema of that type by its id. So the schemas make a graph, and a reader follows the ids.
+
+Messages that reach each other are in a loop. A loop cannot cite an id, because an id
+covers the text that it cites. So all the messages of a loop are one schema, and they cite
+each other by their full names. A message in no loop is a schema of one message.
+
+The comments are not in the formal. They are in the documents.
 
 ## The formal must give
 
@@ -31,19 +42,21 @@ not reach is not.
   this key to find the stone: it finds the stone by its structure. When it completes the
   stone, it calculates the id of the stone and finds the same id here. This check shows
   that it reads the bytes correctly.
-- `type`: the full name of the type, for example `celaut.Service`. The text of
-  `documents` has the package and the definitions of many messages, and `type` says which
-  one is the root. It is a name that a lexicon defines (rule 3.11).
-- `documents`: the ids of the documents that define the type: the text of the `.proto`
-  source of the type and of each type that it reaches, at all depths, with the comments,
-  and nothing else of the files. A type that the root does not reach is not in the text,
-  and a file with no type of the closure gives no document. The text has the header of
-  the file (`syntax` and `package`) and the definitions, as the file has them, in the
-  order of the file. Items are separated by `,` and sorted (rule 3.2). A value of a
-  formal has no newline, so the text is a document and the formal names it by its id. The
-  document is a descriptor whose formal is the bytes of the text (rule 3.13). A reader
-  that has it knows the type, and the type that it reaches, without the other
-  messages of the contract.
+- `type`: the full names of the messages of the schema, for example `celaut.Peer`. They are
+  sorted and separated by `,`. A name is one that a lexicon defines (rule 3.11).
+- `fields.<full name>`: one line for each message of `type`. The value is the fields in the
+  order of their numbers, separated by `,`. A field is `<number>:<cardinality>:<type>`. The
+  cardinality is `singular`, `optional` or `repeated`. A field of a `oneof` has
+  `oneof.<name of the oneof>`. A map field is `<number>:map:<key type>:<value type>`.
+  The type is a scalar type of protobuf, the full name of a message of the same schema, or
+  `<id of a schema>/<full name>` for a message of another schema.
+- `documents`: the ids of the documents that define the messages of the schema. A document
+  is the text of the `.proto` source of those messages only, with the comments. It has the
+  header of the file (`syntax` and `package`) and the definitions, in the order of the
+  file. Items are separated by `,` and sorted (rule 3.2). A value of a formal has no
+  newline, so the text is a document and the formal names it by its id. The document is a
+  descriptor whose formal is the bytes of the text (rule 3.13). A reader that has it knows
+  the messages of the schema. It does not need the other messages of the contract.
 - `language`: the id of the document of the language of the files (for example the
   specification of the language of protobuf, version 3), and of the encoding of the
   messages on the wire.
@@ -51,8 +64,9 @@ not reach is not.
   files, and of the prose and the formals of the descriptors (the specification of
   ASD-STE100).
 
-The formal has no line `refs`. The class descriptor `schema` names `technical-english-core`
-and `celaut-core`. They teach the words and the names of `celaut.proto`
+The formal has no line `refs`. The class descriptor `schema` names `technical-english-core`,
+`celaut-core` and `protobuf-encoding`. They teach the words and the names of `celaut.proto`
+and of its encoding
 (`../classes/REASON.md`). Each formal of the class gets them from its class.
 
 The formal has no `root` and no `name`. The ids of `documents` tell two schemas apart, so
@@ -73,13 +87,16 @@ these documents (REASON 2.9). `Service.bibliography` holds them.
 - The script `contract/scripts/schemas.py` writes the schema files and the documents of
   the extracts. A person does not edit them. The node reads the files and does not read
   `celaut.proto`.
-- The script writes one schema for each type that a place needs (`celaut.Service`,
-  `celaut.Peer`, ...).
+- The script finds the loops with the protobuf compiler. It writes one schema for each loop
+  that a place needs, and one for each message that a schema cites. It writes the schemas
+  from the leaves to the root, so each id that a schema cites exists.
 - A change to a byte of `celaut.proto` or of a file of `contract/extensions/` gives new
-  documents. It gives new schemas for each type that it reaches. A comment is also a byte.
+  documents. It gives new schemas for the messages that it changes and for the schemas that
+  cite them. A comment is also a byte.
 - The owner runs the script after each such change, then runs
   `python -m src.utils.descriptor_file --cascade`.
-- `tests/test_schema_files.py` checks that the files hold what the script writes.
+- `tests/test_schema_files.py` checks that the files hold what the script writes, and that
+  the fields are the fields of the compiled `.proto`.
 - The layer `celaut-gateway` (`../protocols/address/celaut-gateway.descriptor`) holds
   in its formal the schema of each message of `celaut.proto` and the comment of each
   element, so two nodes compare them before they talk (REASON 1.8). A message that

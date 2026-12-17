@@ -1,16 +1,17 @@
 tags: schema, class
 
-The class of a schema: a type of a message, with the text that defines it. With it, a
-reader that did not get the bytes from their writer reads them with the meaning that the
+The class of a schema: the types of messages that reach each other, with their fields and
+the text that defines them. With it, a reader that did not get the bytes from their writer reads them with the meaning that the
 writer gave. A formal of this class has no line name: the ids of its documents tell two
 schemas apart.
 
 === formal
 line.base=must: the id of the stone: the document that teaches a reader all that it needs to read the other bytes
-line.documents=must: the ids of the documents that define the type: the text of the source of the type and of each type that it reaches, at all levels, with the comments; sorted, separated by commas
+line.documents=must: the ids of the documents that define the messages: the text of their source, with the comments; sorted, separated by commas
+line.fields=can: the key of a line is fields.<full name>, one line for each message of the line type; the value is the fields of the message in the order of their numbers, separated by commas; a field of a message of another schema has the id of that schema
 line.language=must: the ids of the documents of the language of these texts and of the encoding of the messages, sorted, separated by commas
 line.prose-language=can: the id of the document of the language of the comments of these texts
-line.type=must: the full name of the type, as the documents of the line documents define it
+line.type=must: the full names of the messages, sorted, separated by commas, as the documents of the line documents define them
 name=schema
 place=Service.schema and Signed.Body.context: the full Descriptor
 refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:616c0173c2a43dc37ef814cbb0dc61dddb73fe1e3d036a58cb4bf3ff66ef26c0; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5a82240029e79540fa68ed84543ecea48d3e54c055bbaae5b4ccaee9242e1888; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:dde176d5d61bf554677b4bab6d0de5f25a6e4d6138af68c1093565bf7a3c32d5

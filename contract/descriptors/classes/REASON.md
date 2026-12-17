@@ -37,6 +37,8 @@ None.
 A formal can have a line that its class descriptor does not give: the value of that
 line says the fact (the comment of `Descriptor`). A formal of the class `schema` has no
 line `name` (rule 3.3 of `../REASON.md`), so its class descriptor has no `line.name`.
+Its class descriptor names `protobuf-encoding`, because a schema formal has no line `refs`.
+It gives the lines `fields.<full name>` as `line.fields`, one line for each message.
 
 - `refs`: `<id of the stone>`, `technical-english-core`, and `celaut-core`. Name
   `celaut-core` only if the class descriptor needs its words or names. Each id has no
