@@ -52,7 +52,7 @@ class SchemaDefinitionTests(unittest.TestCase):
     def test_the_formal_has_only_the_keys_that_define_the_schema(self):
         formal = descriptor_file.formal_text(schemas.schema("celaut.Peer"), _catalog("celaut.Peer")).decode()
         self.assertEqual([line.split("=", 1)[0] for line in formal.split("\n")],
-                         ["base", "class", "documents", "language", "refs", "type"])
+                         ["base", "class", "documents", "language", "type"])
 
     def test_the_text_has_the_types_that_the_root_reaches_and_no_other(self):
         for root in (celaut.Service, celaut.Peer, celaut.Signed):
