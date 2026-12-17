@@ -42,9 +42,9 @@ change, then add the trailer: a document that ends with a newline keeps it, and 
 trailer starts with another newline.
 
 A document gives the exact source of a thing. It defines no name: a name is defined
-only by a key of a lexicon (`../lexicons/REASON.md`). The one exception is the public
-name in a line `refs` of a formal (below): it is a label for an id and has no meaning
-of its own.
+only by a key of a lexicon (`../lexicons/REASON.md`). The public name in a line `refs`
+is the one other token that a formal can use (below). It is a label for one id. It
+defines nothing.
 
 The public names of other documents. A document can cite other documents (for example
 RFC 8259 cites IEEE 754). The formal that names the first one gives, in its line

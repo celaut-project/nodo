@@ -182,10 +182,10 @@ term of a formal is one of these three:
    words of ASD-STE100 with their approved meaning. A lexicon (`lexicons/REASON.md`)
    defines the other words and all the names: a message, a field or an RPC of
    `celaut.proto`, a symbol of a specification, a constant of an ABI. A name is defined
-   only by a key of a lexicon that is in the bibliography of the formal, the class
-   descriptor included. A document gives the exact source of a thing and defines no
-   name. The one exception is the public name in a line `refs` (rule 3.13): it binds a
-   name to one id that the reader follows, and it gives no meaning;
+   only by a key of a lexicon. The lexicon is in the bibliography of the formal, or in
+   the bibliography of its class descriptor. A document gives the exact source of a
+   thing. It defines no name. The public name in a line `refs` is the one other token
+   that a formal can use (rule 3.13). It is a label for one id. It defines nothing;
 2. a number with a unit of the base: bit, byte (8 bits) or second. The stone teaches
    these units. Write a larger unit as a multiple (1073741824 bytes, 3600 seconds);
 3. the id of another descriptor. A document is a descriptor (rule 3.13): its formal is
@@ -193,11 +193,15 @@ term of a formal is one of these three:
    that applies (for example a section), and how to read it: which rows, which columns,
    which tables, which symbols. A position alone is not enough.
 
-Keep two things apart: the token of a name, and the thing that it names. The token
-(for example "x86-64-v1", "UDP" or "virtio console") must be a key of a lexicon. The
-thing (an instruction set, a protocol, a device) is a descriptor or a document, which
-the formal names by its id (rule 3.14 and `architectures/REASON.md`). The lexicon gives
-the token. It does not replace the thing.
+Keep two things apart: the token of a name, and the thing that it names. Take the
+token `AT_HWCAP`. The token is a key of the lexicon `linux-abi`. The lexicon says
+which token the formal uses. The thing that `AT_HWCAP` names is an entry of the
+auxiliary vector of the kernel. A document of the ABI gives that thing, and the formal
+names the document by its id (rule 3.14). The lexicon does not replace the document.
+The document does not define the token.
+
+A formal does not name a lexicon that its class descriptor names. It gets the words and
+the names of that lexicon through the class (`classes/REASON.md`).
 
 The test: **can that reader find the meaning of each term of the formal in the
 bibliography, and build a machine that does what the formal says?** If not, the formal
@@ -250,9 +254,9 @@ the lexicon that defines it in its bibliography (rule 3.11).
 
 If a document cites another document by its public name (for example "IEEE 754"), the
 formal that names the first one also gives the id of the second one, in a line `refs`:
-`<public name> is <id>`, separated by `;` and sorted. The public name there is a label
-for the id: it is the one name that a formal gives by itself (rule 3.11), and it has no
-meaning of its own. A line `refs` that is only an id names a descriptor with no public
+`<public name> is <id>`, separated by `;` and sorted. The public name in a line `refs`
+is the one other token that a formal can use (rule 3.11). It is a label for one id. It
+defines nothing. A line `refs` that is only an id names a descriptor with no public
 name (the stone, above). Give only the names that the part that applies uses.
 
 Any document can be a document, with any license. The prose of a document gives its
@@ -525,10 +529,14 @@ Do these steps for each new descriptor:
    Then do the check of rule 3.11. Make a list of each term of the formal. Mark each
    term as one of these: a word of ASD-STE100, a word or a name that a lexicon of the
    bibliography defines, a number with a unit of the base, or the id of a descriptor.
-   If a term is a name that no lexicon defines, add it as a key of a lexicon (the
-   lexicon of its domain). If the formal needs a thing that has no descriptor, make a
-   descriptor or a document for it (rule 3.12). If no document gives the thing, record
-   the gap in `TODO.md`. Do not leave the term in the formal.
+   A name comes from a lexicon only. Look for it in the lexicons of the bibliography,
+   the class descriptor included. If no lexicon defines it, add it as a key of the
+   lexicon of its domain (`lexicons/REASON.md`). Do not name a lexicon that the class
+   descriptor already names.
+   A thing that the formal needs is a different question. If it has no descriptor,
+   make a descriptor or a document for it (rule 3.12). If no document gives it, record
+   the gap in `TODO.md`. A document does not define the name of the thing.
+   Do not leave an undefined term in the formal.
 6. Write the tags and the prose. In the prose, give the context: what the thing is, an
    example of the value, what an absent entry means, and who is bound. Each fact that the
    behavior needs is already in the formal: the prose does not add one.

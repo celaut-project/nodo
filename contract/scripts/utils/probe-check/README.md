@@ -64,7 +64,8 @@ class is not there, the stone cannot be decoded, a wrong argument).
    not empty; the key is not an alert in its own lexicon. A word or a name that a lexicon
    defines is known for the formal that has the lexicon in its bibliography (the graph
    from the formal to the leaves, which are stones, the class included), and for the
-   lexicon itself, so the definitions can use the words of the lexicon. Nothing else
+   lexicon itself, so the definitions can use the words of the lexicon. A formal does not
+   name a lexicon that its class descriptor names: it gets it through the class. Nothing else
    teaches a word: not a line `key=value` of another formal (it gives a value to a key,
    it does not define the key), and not the bytes of a document.
 2. **The terms of the formal.** Each line `key=value` is cut into terms (`src/formal.rs`):

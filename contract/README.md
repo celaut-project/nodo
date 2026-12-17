@@ -8,7 +8,7 @@ depend on nodo. Another implementation needs only this folder.
 | `celaut.proto` | The contract: the messages and the services that two nodes need to work together. |
 | `extensions/` | Optional protocols of a node (`chat.proto`, `observe.proto`), each a branch of the address of the node with its own formal. |
 | `buffer.proto` | The `Buffer` of bee-rpc, which `celaut.proto` imports. It is a copy of the file of `bee-rpc-over-grpc-py`: keep the two equal. |
-| `descriptors/` | The second level: the descriptor files that the contract uses, one folder for each use, with the rules to write them. A name in a descriptor is defined only by a lexicon (`descriptors/lexicons/`), not by a document. |
+| `descriptors/` | The second level: the descriptor files that the contract uses, one folder for each use, with the rules to write them. A name in a descriptor is defined only by a lexicon (`descriptors/lexicons/`), not by a document. A formal gets the lexicons of its class descriptor and does not name them again. |
 | `REASON.md` | The rules to reason about the contract. Read it before a change. |
 | `scripts/` | The scripts that write a descriptor file: `stone.py` (the stone) and `gateway.py` (the layer `celaut-gateway`). Only for the generation of these files. |
 | `scripts/utils/` | The tools in Rust: `probe-check` (the test of the probe on a descriptor) and `descriptor-browser` (a terminal browser). They do not depend on nodo. |

@@ -46,8 +46,8 @@ line `name` (rule 3.3 of `../REASON.md`), so its class descriptor has no `line.n
   the stone is in the line.
 
 The `refs` line of a class descriptor has no public names. A name is defined only by a
-key of a lexicon, and the one exception is the public name in a line `refs` of a formal
-that cites a document (rule 3.13 of `../REASON.md`).
+key of a lexicon. The public name in a line `refs` is the one other token that a formal
+can use (rule 3.13 of `../REASON.md`). It is a label for one id. It defines nothing.
 
 A class descriptor names only documents, other class descriptors and lexicons. It never
 names a formal of another class that has a line `class`. For example, `opinion-type` names

@@ -8,8 +8,8 @@ bibliography can use them (rule 3.11 of `../REASON.md`).
 
 A name is defined only by a lexicon. A document gives the exact source of a thing (a
 specification, a manual, an ABI) and defines no name: the names that its text uses are
-keys of a lexicon. The one exception is the public name in a line `refs` of a formal
-(rule 3.13 of `../REASON.md`): it is a label for an id, with no meaning of its own.
+keys of a lexicon. The public name in a line `refs` is the one other token that a formal
+can use (rule 3.13 of `../REASON.md`). It is a label for one id. It defines nothing.
 
 Class: `lexicon`.
 
