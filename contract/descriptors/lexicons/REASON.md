@@ -8,8 +8,9 @@ bibliography can use them (rule 3.11 of `../REASON.md`).
 
 A name is defined only by a lexicon. A document gives the exact source of a thing
 (a specification, a manual, an ABI). It defines no name. The names that its text uses
-are keys of a lexicon. The public name in a line `refs` is the one other token that a formal
-can use (rule 3.13 of `../REASON.md`). It is a label for one id. It defines nothing.
+are keys of a lexicon. The public name in a line `refs` is the one other token that a
+formal can use (rule 3.13 of `../REASON.md`). It is a label for one id. It defines
+nothing.
 
 Class: `lexicon`.
 
@@ -78,7 +79,8 @@ bibliography, and a word that no entry teaches is an alert).
 
 A formal does not name a lexicon that its class descriptor names. This is true for
 words and for names. The formal gets them through the class (`../classes/REASON.md`).
-A formal names a lexicon only when the class does not, for example a lexicon of a domain that only some formals use.
+A formal names a lexicon only when the class does not, for example a lexicon of a
+domain that only some formals use.
 
 ## Order
 

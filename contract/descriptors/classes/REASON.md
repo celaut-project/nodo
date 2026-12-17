@@ -40,9 +40,8 @@ line `name` (rule 3.3 of `../REASON.md`), so its class descriptor has no `line.n
 
 - `refs`: `<id of the stone>`, `technical-english-core`, and `celaut-core`. Name
   `celaut-core` only if the class descriptor needs its words or names. Each id has no
-  name. A class
-  descriptor names `technical-english-core` itself. It does not leave it to
-  `celaut-core`, which also names it. Each branch of the graph ends at the stone
+  name. A class descriptor names `technical-english-core` itself. It does not leave it
+  to `celaut-core`, which also names it. Each branch of the graph ends at the stone
   (rule 3.12 of `../REASON.md`). `tests/test_descriptor_files.py` checks that the id of
   the stone is in the line.
 
