@@ -1,6 +1,6 @@
 """The schema files (contract/descriptors/schemas/REASON.md) and the documents of the
-extracts of the proto: the files hold what contract/scripts/schemas.py writes, each
-document that a schema names exists, and no file is stale."""
+extracts of the proto. The files hold what contract/scripts/schemas.py writes. Each
+document that a schema names exists. No file is stale."""
 import os
 import unittest
 

@@ -1,10 +1,10 @@
 """Write the schemas of the types that a place needs, and the documents that they name.
 
-A schema (``contract/descriptors/schemas/REASON.md``) names a type of a message and the
-documents that define it: the text of the ``.proto`` source of the type and of each type
-that it reaches, with the comments, and nothing else of the files. ``celaut.proto`` and the
-files of ``contract/extensions/`` are only the input of this module. They are not
-documents. This module reads them and writes:
+A schema (``contract/descriptors/schemas/REASON.md``) names a type of a message. It also
+names the documents that define the type. Those documents hold the text of the ``.proto``
+source of the type and of each type that it reaches, with the comments, and nothing else
+of the files. ``celaut.proto`` and the files of ``contract/extensions/`` are only the
+input of this module. They are not documents. This module reads them and writes:
 
 - A document in ``contract/descriptors/documents/`` for each extract of text. The formal
   is the exact bytes of the extract, then the trailer ``\nrefs=<id of the stone>``
@@ -14,19 +14,22 @@ documents. This module reads them and writes:
   no line ``refs``: the class ``schema`` names the lexicons.
 
 The node reads the files and does not use this module. The test
-``tests/test_schema_files.py`` checks that the files hold what this module writes. Run
-``python -m contract.scripts.schemas`` from the root of the repository after each change to
-``contract/celaut.proto`` or to a file of ``contract/extensions/``, also after a change to a
-comment only. Then run ``python -m src.utils.descriptor_file --cascade``.
+``tests/test_schema_files.py`` checks that the files hold what this module writes.
 
-This module imports ``src.identity.node_identity.component_formal`` (the one function that
-builds the bytes of a formal of ``key=value`` lines) and ``src.utils.descriptor_file``.
+Run ``python -m contract.scripts.schemas`` from the root of the repository. Run it after
+each change to ``contract/celaut.proto`` or to a file of ``contract/extensions/``. Run it
+also after a change to a comment only. Then run
+``python -m src.utils.descriptor_file --cascade``.
+
+This module imports ``src.identity.node_identity.component_formal``. That function builds
+the bytes of a formal of ``key=value`` lines. This module also imports
+``src.utils.descriptor_file``.
 
 The types. A type has a schema if a place of the contract needs it:
 
 - ``celaut.Service``: the place ``Service.schema`` (``src/packers/zip_with_dockerfile.py``).
 - The types of the content of a ``Signed``: the place ``Signed.Body.context``. A writer
-  gives ``schemas.of_message(content)`` and a reader checks ``schemas.is_schema_of``
+  gives ``schemas.of_message(content)``. A reader checks ``schemas.is_schema_of``
   (``src/identity/signed.py``). Each type has one use in ``src/``:
   ``celaut.Peer`` (``src/manager/manager.py``), ``celaut.Client`` (``src/manager/manager.py``),
   ``celaut.EstimatedCost`` (``src/utils/cost_functions/signed_offer.py``),
@@ -36,24 +39,23 @@ The types. A type has a schema if a place of the contract needs it:
   ``celaut.TunnelCheckpoint`` and ``celaut.observe.ObserveCheckpoint``
   (``src/identity/execution_receipt.py``), and ``celaut.chat.ChatEntry``
   (``src/identity/chat_signature.py``).
-
 - ``celaut.Amount``: a place of the tests, not of ``src/``. Three tests use an ``Amount`` as
-  a throwaway signed content (``tests/identity/test_signature_scheme_components.py``, in
-  ``body_for`` and ``wrap_with``, and ``tests/identity/test_execution_receipt.py``, in
-  ``wrap_with``). They call ``schemas.of_message``. ``schema()`` reads the files, so a type
-  with no file raises ``KeyError``, and the type has a file. The search of ``tests/`` found
-  only this extra type.
+  a throwaway signed content. They are ``body_for`` and ``wrap_with`` in
+  ``tests/identity/test_signature_scheme_components.py``, and ``wrap_with`` in
+  ``tests/identity/test_execution_receipt.py``. They call ``schemas.of_message``. The
+  function ``schema()`` raises ``KeyError`` for a type with no file. So ``celaut.Amount``
+  needs a file. The search of ``tests/`` found only this extra type.
+- ``celaut.Signed``: a place of the tests, not of ``src/``.
+  ``tests/identity/test_schema_definition.py`` reads the schema of the envelope. It checks
+  that the extract holds the types that the root reaches. No place of ``src/`` needs it:
+  the context of a body is the schema of its content.
 
-The line ``documents`` of a schema holds the ids of the documents with the trailer ``refs``
-(rule 3.13), the same as the ids of the document files.
+The line ``documents`` of a schema holds the ids of the documents with the trailer
+``refs`` (rule 3.13). These are the same as the ids of the document files.
 
-``celaut.Signed``: a place of the tests, not of ``src/``. ``tests/identity/test_schema_definition.py``
-reads the schema of the envelope to check that the extract holds the types that the root
-reaches. No place of ``src/`` needs it: the context of a body is the schema of its content.
-The layer
-``celaut-gateway`` does not use ``identity.schemas``: ``gateway.py`` gives the fields of
-each message (``src/identity/protocol_schema.py``), which is not the extract of the text
-of the ``.proto``, so it shares no code with this module.
+The layer ``celaut-gateway`` does not use ``identity.schemas``. The script ``gateway.py``
+gives the fields of each message (``src/identity/protocol_schema.py``). That is not the
+extract of the text of the ``.proto``. So ``gateway.py`` shares no code with this module.
 """
 from __future__ import annotations
 
