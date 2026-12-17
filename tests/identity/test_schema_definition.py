@@ -12,31 +12,6 @@ from src.identity import schemas  # noqa: E402
 from src.utils import descriptor_file  # noqa: E402
 
 
-def _top_level(descriptor):
-    while descriptor.containing_type:
-        descriptor = descriptor.containing_type
-    return descriptor.name
-
-
-def _reached(root):
-    """The top-level types that ``root`` reaches, by the generated descriptors."""
-    found, todo = set(), [root]
-    while todo:
-        d = todo.pop()
-        top = d
-        while top.containing_type:
-            top = top.containing_type
-        if top.name in found:
-            continue
-        found.add(top.name)
-        stack = [top]
-        while stack:
-            x = stack.pop()
-            todo.extend(f.message_type for f in x.fields if f.message_type)
-            stack.extend(x.nested_types)
-    return found
-
-
 def _catalog(type_name):
     """The bibliography of ``schemas.schema(type_name)``: the files and the documents."""
     return descriptor_file.catalog_view(extras=schemas.documents(type_name))
@@ -52,13 +27,16 @@ class SchemaDefinitionTests(unittest.TestCase):
     def test_the_formal_has_only_the_keys_that_define_the_schema(self):
         formal = descriptor_file.formal_text(schemas.schema("celaut.Peer"), _catalog("celaut.Peer")).decode()
         self.assertEqual([line.split("=", 1)[0] for line in formal.split("\n")],
-                         ["base", "class", "documents", "language", "type"])
+                         ["base", "class", "documents", "fields.celaut.Peer", "language", "type"])
 
-    def test_the_text_has_the_types_that_the_root_reaches_and_no_other(self):
+    def test_the_text_has_the_messages_of_the_component_and_no_other(self):
         for root in (celaut.Service, celaut.Peer, celaut.Signed):
             with self.subTest(root.DESCRIPTOR.name):
-                names = re.findall(r"^(?:message|enum|service) (\w+)", _text(root.DESCRIPTOR.full_name), re.M)
-                self.assertEqual(set(names), _reached(root.DESCRIPTOR))
+                name = root.DESCRIPTOR.full_name
+                formal = descriptor_file.formal_text(schemas.schema(name), _catalog(name)).decode()
+                component = descriptor_file.formal_value(formal.encode(), "type").split(",")
+                names = re.findall(r"^\s*message (\w+)", _text(name), re.M)
+                self.assertEqual(set(names), {m.split(".")[-1] for m in component})
 
     def test_service_does_not_reach_the_layer_above_the_serialization(self):
         for _rel, text in schemas._extracts("celaut.Service"):
@@ -70,8 +48,8 @@ class SchemaDefinitionTests(unittest.TestCase):
         self.assertTrue(text.startswith('syntax = "proto3";\npackage celaut;\n\n// '))
         self.assertIn("// The schema of this message: a requirement.", text)
         source = open(schemas.CONTRACT_DIR + "/celaut.proto", encoding="utf-8").read()
-        self.assertEqual(text.index("message Descriptor {") < text.index("message Service {"),
-                         source.index("message Descriptor {") < source.index("message Service {"))
+        self.assertEqual(text.index('package celaut;') < text.index("message Service {"),
+                         source.index('package celaut;') < source.index("message Service {"))
 
     def test_the_formal_names_the_id_of_the_text(self):
         for name in ("celaut.Service", "celaut.Peer"):

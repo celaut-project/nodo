@@ -73,8 +73,11 @@ class ThePackerWritesTheSchemaOfService(unittest.TestCase):
         formal = descriptor_file.formal_text(spec.schema, spec.bibliography)
         self.assertEqual(descriptor_file.formal_value(formal, "base"), _id(schemas.STONE_DOCUMENT))
         keys = [line.split("=", 1)[0] for line in formal.decode().split("\n")]
-        self.assertEqual(keys, ["base", "class", "documents", "language", "type"])
-        self.assertEqual(descriptor_file.formal_value(formal, "type"), "celaut.Service")
+        messages = ["celaut.Service", "celaut.Service.Clause", "celaut.Service.Group",
+                    "celaut.Service.Workload", "celaut.Service.Workload.Dependency"]
+        self.assertEqual(keys, ["base", "class", "documents"] + [f"fields.{m}" for m in messages]
+                         + ["language", "type"])
+        self.assertEqual(descriptor_file.formal_value(formal, "type"), ",".join(messages))
 
     def test_the_bibliography_reaches_the_stone_the_language_and_the_definition(self):
         spec = self._save()

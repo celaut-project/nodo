@@ -1,10 +1,12 @@
 """The schema of a message: ``Service.schema`` and ``Signed.Body.context`` (REASON 1.8,
 ``schemas/REASON.md``).
 
-A schema names a type of a message and gives its definition. Each document holds the text
-of the ``.proto`` definitions of the type and of each type that it reaches. It keeps the
-comments. It holds nothing else of the files. A formal has no newline in a value, so the text is a
-document. The formal names the document by a reference (``documents``).
+A schema is the schema of a component: the messages that reach each other (a loop is one
+schema). It gives the fields of each message. A field of a message of another component
+cites the schema of that component by its id, so the schemas that it cites are files of the
+catalog. Each document holds the text of the ``.proto`` definitions of the messages of the
+component. It keeps the comments. A formal has no newline in a value, so the text is a
+document. The formal names the documents by a reference (``documents``).
 
 The script ``contract/scripts/schemas.py`` generates the files. The scripts
 ``contract/scripts/stone.py`` and ``contract/scripts/gateway.py`` write their files in the
@@ -12,8 +14,8 @@ same way. The script reads ``celaut.proto``. It writes
 ``contract/descriptors/schemas/<type>.descriptor`` and the documents that it names. This
 module only reads those files: it reads no ``.proto`` and parses no definition. A change to
 a byte of a definition (also of a comment) is a new schema, after the script runs again
-(``schemas/REASON.md``). A type that has no file raises ``KeyError``: add the type to
-``TYPES`` in the script.
+(``schemas/REASON.md``). The module maps each type to its file from the line ``type`` of the
+files. A type that has no file raises ``KeyError``: add the type to ``TYPES`` in the script.
 
 A reader of a ``Signed`` reads the content only when the context is the schema of the
 type that the place needs, equal by structure (REASON 2.5, ``is_schema_of``). Two nodes that
@@ -77,21 +79,45 @@ def _stone() -> int:
 
 
 @functools.lru_cache(maxsize=None)
-def _file(type_name: str) -> descriptor_file.DescriptorFile:
-    """The file of the schema of ``type_name``. Raises KeyError if the type has no file."""
-    path = os.path.join(descriptor_file.ROOT, SCHEMAS, f"{type_name}{descriptor_file.SUFFIX}")
-    try:
-        return descriptor_file.read(path)
-    except FileNotFoundError:
-        raise KeyError(type_name) from None
+def _index() -> dict:
+    """The file of each type: ``{full name: path}``, from the line ``type`` of each schema.
+
+    A schema is the schema of a component: its line ``type`` lists the messages of the
+    component. The index is built one time, from the files themselves.
+    """
+    folder = os.path.join(descriptor_file.ROOT, SCHEMAS)
+    index = {}
+    for name in sorted(os.listdir(folder)):
+        if not name.endswith(descriptor_file.SUFFIX):
+            continue
+        path = os.path.join(folder, name)
+        formal = descriptor_file.read(path).formal
+        for type_name in descriptor_file.formal_value(formal, "type").split(","):
+            index[type_name] = path
+    return index
 
 
-def _document_ids(type_name: str) -> List[str]:
-    return descriptor_file.formal_value(_file(type_name).formal, "documents").split(",")
+def _path(type_name: str) -> str:
+    """The file of the schema of the component of ``type_name``. Raises KeyError if none."""
+    return _index()[type_name]
 
 
 @functools.lru_cache(maxsize=None)
+def _read(path: str) -> descriptor_file.DescriptorFile:
+    return descriptor_file.read(path)
+
+
+def _document_ids(path: str) -> List[str]:
+    return descriptor_file.formal_value(_read(path).formal, "documents").split(",")
+
+
 def _extracts(type_name: str) -> Tuple[Tuple[str, bytes], ...]:
+    """``_extracts_of`` for the schema of the component of ``type_name``."""
+    return _extracts_of(_path(type_name))
+
+
+@functools.lru_cache(maxsize=None)
+def _extracts_of(path: str) -> Tuple[Tuple[str, bytes], ...]:
     """The documents that the formal of the schema names: ``(file, text)`` for each.
 
     ``text`` is the formal of the document without its trailer: a newline, ``refs=`` and the
@@ -101,7 +127,7 @@ def _extracts(type_name: str) -> Tuple[Tuple[str, bytes], ...]:
     view = descriptor_file.catalog_view()
     trailer = b"\nrefs=" + base().encode()
     out = []
-    for fid in _document_ids(type_name):
+    for fid in _document_ids(path):
         index = view.index_of(fid)
         if index is None:
             raise KeyError(fid)
@@ -114,11 +140,11 @@ def _extracts(type_name: str) -> Tuple[Tuple[str, bytes], ...]:
 
 
 @functools.lru_cache(maxsize=None)
-def _documents(type_name: str) -> Tuple[celaut_pb2.Descriptor, ...]:
+def _documents(path: str) -> Tuple[celaut_pb2.Descriptor, ...]:
     stone = _stone()
     out = []
-    for rel, text in _extracts(type_name):
-        message = celaut_pb2.Descriptor(tags=[f"{type_name} ({rel})"])
+    for rel, text in _extracts_of(path):
+        message = celaut_pb2.Descriptor(tags=[rel])
         message.formal.add().text = text
         message.formal.add().ref = stone
         out.append(message)
@@ -128,26 +154,27 @@ def _documents(type_name: str) -> Tuple[celaut_pb2.Descriptor, ...]:
 def documents(type_name: str) -> List[celaut_pb2.Descriptor]:
     """The documents that the formal of ``schema(type_name)`` names, as new messages.
 
-    A document is ``[text(the text), ref(the stone)]`` (REASON 2.2). A document is in catalog
-    form, as the descriptor of ``schema``. The text is not a file of the contract.
+    They are the documents of the component of the type: the text of its own messages. A
+    document is ``[text(the text), ref(the stone)]`` (REASON 2.2), in catalog form. The
+    schemas that the component cites are files of the contract, so a bibliography that
+    reaches them holds their documents (at all depths) with no extra.
     """
-    return [d for d in _documents(type_name)]
+    return list(_documents(_path(type_name)))
 
 
 @functools.lru_cache(maxsize=None)
-def _schema(type_name: str) -> celaut_pb2.Descriptor:
+def _schema(path: str) -> celaut_pb2.Descriptor:
     view = descriptor_file.catalog_view()
     first_extra = len(view)
-    extract_ids = {fid: first_extra + k
-                   for k, fid in enumerate(_document_ids(type_name))}
-    parts, ids = formal_parts.to_parts(_file(type_name).formal)
+    extract_ids = {fid: first_extra + k for k, fid in enumerate(_document_ids(path))}
+    parts, ids = formal_parts.to_parts(_read(path).formal)
     where = []
     for fid in ids:
         index = extract_ids.get(fid)
         if index is None:
             index = view.index_of(fid)
         where.append(index)
-    message = celaut_pb2.Descriptor(tags=[type_name])
+    message = celaut_pb2.Descriptor()
     for kind, value in formal_parts.normalize(
             (formal_parts.TEXT, ids[v].encode()) if k == formal_parts.REF and where[v] is None
             else (k, where[v] if k == formal_parts.REF else v)
@@ -161,15 +188,18 @@ def _schema(type_name: str) -> celaut_pb2.Descriptor:
 
 
 def schema(type_name: str) -> celaut_pb2.Descriptor:
-    """The schema of ``type_name`` (for example ``celaut.Peer``), as a new message.
+    """The schema of the component of ``type_name`` (for example ``celaut.Peer``), as a new
+    message.
 
     It is in catalog form (``src/utils/descriptor_file.py``): a reference indexes
-    ``files()``, and an index past the end names ``documents(type_name)``. The writer of an
-    artifact gives both to ``descriptor_file.message_bibliography`` (``extras``), and the
-    references become indexes into the bibliography of the artifact.
+    ``files()`` (the schemas that it cites are files), and an index past the end names
+    ``documents(type_name)``. The writer of an artifact gives both to
+    ``descriptor_file.message_bibliography`` (``extras``), and the references become indexes
+    into the bibliography of the artifact. Raises ``KeyError`` if the type has no schema.
     """
     message = celaut_pb2.Descriptor()
-    message.CopyFrom(_schema(type_name))
+    message.CopyFrom(_schema(_path(type_name)))
+    message.tags.append(type_name)
     return message
 
 
@@ -179,9 +209,9 @@ def of_message(message) -> celaut_pb2.Descriptor:
 
 
 @functools.lru_cache(maxsize=None)
-def _view(type_name: str) -> "descriptor_file.CatalogView":
-    # The documents of the schema are not files, so the view holds them as extras.
-    return descriptor_file.catalog_view(extras=documents(type_name))
+def _view(path: str) -> "descriptor_file.CatalogView":
+    # The view holds the documents of the component as extras.
+    return descriptor_file.catalog_view(extras=_documents(path))
 
 
 def is_schema_of(context, type_name: str, bibliography=()) -> bool:
@@ -197,9 +227,11 @@ def is_schema_of(context, type_name: str, bibliography=()) -> bool:
     if not len(context.formal):
         return False
     try:
-        expected = _schema(type_name)
+        path = _path(type_name)
+        view = _view(path)
+        expected = _schema(path)
         return formal_parts.equal(
-            context, _view(type_name) if bibliography is None else bibliography,
-            expected, _view(type_name))
+            context, view if bibliography is None else bibliography,
+            expected, view)
     except (formal_parts.FormalPartsError, KeyError):
         return False
