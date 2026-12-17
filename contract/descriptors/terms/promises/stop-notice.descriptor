@@ -4,14 +4,14 @@ A promise of the node: the seconds between the notice and a stop or a hibernatio
 the instance did not ask for.
 
 The value is seconds, in base 10. Example: 15. The node sends the notice of the setting
-notice (0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:881f47bf20eb53614a8e43c7f2058ed484649e23012b00147610cd3acefea690) at least this many seconds before it
+notice (0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:717e73e56eb718e4def3bf97105322467d04bc471b03b089727d9708475f1b3b) at least this many seconds before it
 stops or hibernates the instance. It applies only to a service with that setting.
 
 With no promise, the node can stop the instance with no wait. The node is bound.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:7e3d5461c70f86493e5a88370a69c4c6333cc378acef546017d6805e64df8cb7
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:fcb4ec096a5a6113eddcc55f92c4bbf7e8569949567ffc6d9e63f7ef6ee7f599
 name=stop-notice
-notice=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:881f47bf20eb53614a8e43c7f2058ed484649e23012b00147610cd3acefea690
+notice=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:717e73e56eb718e4def3bf97105322467d04bc471b03b089727d9708475f1b3b
 rule=the node sends the notice at least value seconds before each stop or hibernation that the instance did not ask for; it applies only to a service with the setting of the line notice
 value=seconds, base 10

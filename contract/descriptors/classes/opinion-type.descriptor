@@ -9,7 +9,7 @@ node signs and in an opinion on any ledger.
 line.about=must: what an opinion of the type says about its object
 line.amount=can: what ReputationOpinion.amount means for the type; with no such line, it is the weight that the publisher puts on the object
 line.content=can: the full form of ReputationOpinion.content for the type, which does not depend on a ledger; lines whose keys start with content. can give the parts of that form; with no line content, the content is empty
-line.id=can: the id of a descriptor of the class 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:535aaeb221bdd42079041978ad2fe220a4c4e6241366a58b66cc06d6d5300259: it gives an id to each opinion of the type, and says how a reader calculates it
+line.id=can: the id of a descriptor of the class 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:19a4b3a1b86d450be9fa96c701f147c9a27ac67cc03abbd3d92378e534352dee: it gives an id to each opinion of the type, and says how a reader calculates it
 line.name=must: a short name of the descriptor, that no other descriptor of the class has, so that two formals with the same other lines are not one formal; it has no other meaning
 line.object=must: the bytes that ReputationOpinion.object holds for the type, in one form, on a ledger and off it
 line.positive=can: the values that ReputationOpinion.positive can have for the type; with no such line, true is an opinion for the object and false is an opinion against it
@@ -17,4 +17,4 @@ line.reader=can: what a reader does with an opinion of the type: the opinions th
 line.refs=can: the names that the other lines of the formal use for documents and descriptors, and the id of each one
 name=opinion-type
 place=ReputationOpinion.type: the full Descriptor
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:afbb09b2a3308b75fa1afbd3c65dc848b857b02735c570179163acd3c1029b65; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ebf3b35707435ffff79a8236a443dc93dcd2c6710af69aaf43e3003fb1d0388e; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e87dfc518596a949795946ee8af1733921131a55d8f9e18361639e92187e74dd
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:616c0173c2a43dc37ef814cbb0dc61dddb73fe1e3d036a58cb4bf3ff66ef26c0; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:468f4312d00543a3007d39d96c2be8f311da0c3ce38f468b92678c889385b367; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf

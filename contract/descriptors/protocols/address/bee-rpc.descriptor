@@ -25,7 +25,7 @@ block.overlap=forbidden
 block.previous_lengths_position=offsets, in the expanded content of the enclosing block or object, of the length varints that enclose the block
 block.start=Buffer.block naming the block
 block.verify=the receiver stores a block only if its expanded bytes hash to its id
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:fc9ea4151f15532b4ebea6f34b9e79107674f60ea3d3a4c26c5cecc25ba8822e
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:08dd4eee6f84af3de47b832a4e639a1fd71c2fc6b711754b9b4409f18cd35eb4
 empty_object=absent, except buffer.Empty
 head.index=selects the type of the object it starts; per method in celaut-gateway
 head.index.0=raw bytes, never a message
@@ -34,7 +34,7 @@ headless_object=index 1, or index 0 when the method has no index 1
 name=bee-rpc
 object=concat(chunk) from first buffer to separator=true
 objects_per_stream=many
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e87dfc518596a949795946ee8af1733921131a55d8f9e18361639e92187e74dd
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf
 signal=each signal=true toggles: first pauses the peer's sending, next resumes it
 signal_only_buffer=carries no object
 skip=receiver to sender: Buffer.skip names a block the receiver holds

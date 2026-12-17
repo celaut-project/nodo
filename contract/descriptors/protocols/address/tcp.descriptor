@@ -3,7 +3,7 @@ tags: tcp
 The transport is TCP, as RFC 9293 specifies. Each address gives one IP address and one port. The port is not part of the protocol. Each node selects its own port, and the address gives it.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:fc9ea4151f15532b4ebea6f34b9e79107674f60ea3d3a4c26c5cecc25ba8822e
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:08dd4eee6f84af3de47b832a4e639a1fd71c2fc6b711754b9b4409f18cd35eb4
 name=tcp
 port=per-address
-spec=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:398fa45cb32fb2a940b2ab0c810177e3717c5012227896a050ba45152892bd79
+spec=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e7394ed1fc2a40524b76118935c0cd14d5e48c90ae7a6dde0e2ef5fd1332927b

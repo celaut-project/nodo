@@ -18,9 +18,9 @@ with fewer lines grants more networks; a descendant cannot ask for more than its
 ancestor.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2d051ca503d8ab85380afd1ba2998d153fb61058a7d8ab576c83bef4028e8cfc
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:228144ff197d7290f46f77a34e6aa931cbdc1d79ab6ee9b93fabecc4ade70b08
 grant=an ancestor grants the network of a descendant only if the two have this formal and the value of the descendant has each line of the value of the ancestor, with the same bytes; so a value with fewer lines grants more networks, and the network of a descendant cannot have fewer lines than the network of its ancestor
 members=the instances, of this node and of the peers that it knows, whose service declares a network with an equal domain after its settings; on the ports of their Service.Api whose layers match the protocol stack of the network
 name=celaut-instances
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e87dfc518596a949795946ee8af1733921131a55d8f9e18361639e92187e74dd
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf
 value=key=value lines sorted by key, with no repeated key; the node compares the bytes and does not read the keys

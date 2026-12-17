@@ -951,6 +951,11 @@ def facts() -> List[Term]:
         (b"field", S.at(S.decode(b"\x08\x05"), 0)), (b"identifier", S.id()),
         (b"millisecond", S.div(S.second(), 1000)), (b"minute", S.mul(60, S.second())),
         (b"hour", S.mul(3600, S.second())), (b"day", S.mul(86400, S.second())),
+        # The keys that a formal and a lexicon reserve (the first key of a line), and the
+        # words of a rule: "each is true" (must) and "some can be true" (can).
+        (b"name", S.at(S.at(S.formal(b"name=v"), 0), 0)),
+        (b"class", S.at(S.at(S.formal(b"class=v"), 0), 0)),
+        (b"must", S.all()), (b"can", S.not_(S.none())),
     ]
     F += [S.means(w, m) for w, m in words]
     F += [S.eq(S.len(S.bits(255)), 8), S.eq(S.pow(2, 8), 256)]

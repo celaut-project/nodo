@@ -5,8 +5,8 @@ it near the rotation of the Earth. A time of day in a formal (for example 00:00:
 in this scale when the formal names this concept.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:535aaeb221bdd42079041978ad2fe220a4c4e6241366a58b66cc06d6d5300259
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:19a4b3a1b86d450be9fa96c701f147c9a27ac67cc03abbd3d92378e534352dee
 day=a day has 86400 seconds; a day that ends with a positive leap second has 86401, a day that ends with a negative leap second has 86399
 name=utc
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e68ccceeedd5fcd5b4a8c8647679e2e0cb763a43357eb664c31aaabe9a069ecc
-scale=the time scale UTC of Annex 1 of the file 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5bc03a0c72a66761b2d19d8f6303249e074dd6927bccd0f332d5c1cd0ee81542 (a file in the form 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a73356deb7a897fd49a57d82083c72e7aafa73fbd303585a101d901c63b7fb73): the text of the part of Annex 1 on UTC, and the leap seconds of section 2 of that part
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:85d05c64ee88aa990e2c7474b958b68026d85ea0bad7ad0691dbfe6394ecf88d
+scale=the time scale UTC of Annex 1 of the file 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6d0bd7c2ec5707261729c107f3261edcafdce56049c576b4d7f5770619d2ee7a (a file in the form 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:17ed0cd11710478836ba97de87dc2e5a2a37e40c5e1bab734254483ade43ea35): the text of the part of Annex 1 on UTC, and the leap seconds of section 2 of that part
