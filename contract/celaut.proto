@@ -436,8 +436,8 @@ message Service {
 
     // The schema of this message: a requirement. Its formal gives the full name of the
     // type. It refers to the document of the definition of the type (the text
-    // of Service and of each message that it reaches, with their comments, and no other
-    // message of the contract), the language of that text and of the encoding of the
+    // of the messages of the schema of Service only, with their comments. The schema names
+    // the schemas of the other messages), the language of that text and of the encoding of the
     // messages, and the stone. The stone is the document that teaches a reader with no
     // other knowledge to read the bytes. Its tags also give the full name of the type, for
     // example "celaut.Service". A reader reads this field first. It reads the other fields
@@ -800,7 +800,8 @@ message Signed {
     message Body {
         // The schema of the content. Its formal gives the full name of the type of the
         // content. It refers to the document of the definition of the type (the
-        // text of the type and of each message that it reaches, with their comments), the
+        // text of the messages of the schema of the type only, with their comments. The
+        // schema names the other schemas), the
         // language of that text and of the encoding of the messages, and the stone. Its
         // tags also give the full name of the type, for example "celaut.Peer". A reader
         // refuses a context that is not the type that the place needs. It reads the

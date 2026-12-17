@@ -28,10 +28,12 @@ The exact bytes of the document, then the trailer `\nrefs=<id of the stone>`
 stone. The formal has no `class=` and no `name=` line. The id of the document is the
 digest of the bytes and the trailer, so it is not the digest of the original file: the
 public name and version of the original go in the tags and the prose. The file name is
-the first tag. A person writes the trailer by hand, and `tests/test_descriptor_files.py` checks it.
+the first tag. A person writes the trailer by hand, and `tests/test_descriptor_files.py`
+checks it.
 The exception is an extract of a `.proto` file that a schema names (`celaut-proto-*`
 and the other `*-proto-*` files). It holds the text of the messages of one schema, with
-the comments. The comments of the messages are only in these documents. The script `contract/scripts/schemas.py` writes these
+the comments. The comments of the messages are only in these documents. The script
+`contract/scripts/schemas.py` writes these
 documents with their trailer, and `tests/test_schema_files.py` checks them. A person does
 not edit them (`../schemas/REASON.md`).
 

@@ -1,4 +1,4 @@
-"""The definition in a schema: the text of the type and of the types that it reaches
+"""The definition in a schema: the text of the messages of the schema only
 (``schemas/REASON.md``, line ``documents``)."""
 import re
 import unittest

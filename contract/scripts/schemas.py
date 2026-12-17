@@ -1,16 +1,16 @@
 """Write the schemas of the messages that a place needs, and the documents that they name.
 
-A schema (``contract/descriptors/schemas/REASON.md``) is the schema of a component: the
-messages of ``celaut.proto`` and of the files of ``contract/extensions/`` that reach each
-other (a strongly connected component of the graph of the types of the fields). The nodes
-are all the messages, nested ones too. A message that is in no loop is a component of its
+A schema (``contract/descriptors/schemas/REASON.md``) is the schema of a component. A
+component is a set of messages of ``celaut.proto`` and of the files of
+``contract/extensions/`` that reach each other. It is a strongly connected component of the
+graph of the types of the fields. The nodes are all the messages, nested ones too. A message that is in no loop is a component of its
 own, also when it is nested in another message. The formal of a schema holds the fields of
 each of its messages. A field of a message of another component cites the schema of that
 component by its id. This module writes:
 
 - A document in ``contract/descriptors/documents/`` for each component. The formal is the
-  exact bytes of the extract: the header of the file and the text of the messages of the
-  component, with the comments, and nothing else. A message that has nested messages of
+  exact bytes of the extract. The extract is the header of the file and the text of the
+  messages of the component, with the comments. It holds nothing else. A message that has nested messages of
   other components keeps its text with those definitions removed. A message that is nested
   in a message of another component has its own text, at its own indentation. Then comes the trailer
   ``\nrefs=<id of the stone>`` (``documents/REASON.md``). The file name is ``<file>-proto-<first message>``.
@@ -28,9 +28,10 @@ the fields in the order of their numbers, separated by ``,``. A field is
 - The cardinality is ``singular``, ``optional`` or ``repeated``. A field of a ``oneof`` has
   ``oneof.<name of the oneof>``.
 - A map field is ``<number>:map:<key type>:<value type>``.
-- The type is the name of a scalar of protobuf, the full name of a message of the same
-  component, or, for a message of another component, ``<id of its schema>/<full name>``. A
-  message in a loop is cited by its full name only inside its component.
+- The type is one of these names. A scalar of protobuf has its name. A message of the same
+  component has its full name. A message of another component is
+  ``<id of its schema>/<full name>``. A message in a loop is cited by its full name only
+  inside its component.
 
 This module writes the components from the leaves, so each id that a schema cites exists.
 It reads the messages with the protobuf compiler, not from the text. The text of the files

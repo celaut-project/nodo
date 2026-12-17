@@ -3,7 +3,7 @@
 
 A schema is the schema of a component: the messages that reach each other (a loop is one
 schema). It gives the fields of each message. A field of a message of another component
-cites the schema of that component by its id, so the schemas that it cites are files of the
+cites the schema of that component by its id. The schemas that it cites are files of the
 catalog. Each document holds the text of the ``.proto`` definitions of the messages of the
 component. It keeps the comments. A formal has no newline in a value, so the text is a
 document. The formal names the documents by a reference (``documents``).
@@ -18,7 +18,8 @@ a byte of a definition (also of a comment) is a new schema, after the script run
 files. A type that has no file raises ``KeyError``: add the type to ``TYPES`` in the script.
 
 A reader of a ``Signed`` reads the content only when the context is the schema of the
-type that the place needs, equal by structure (REASON 2.5, ``is_schema_of``). Two nodes that
+type that the place needs. The two schemas must be equal by structure (REASON 2.5,
+``is_schema_of``). Two nodes that
 run other versions of the files have other schemas, and each refuses the content of the
 other. A reader that reads two schemas and decides that they agree is a later decision of
 a party (REASON 2.5), not of this module.
