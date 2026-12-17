@@ -13,7 +13,7 @@ With no condition, the node does not stop a hibernated instance for this reason.
 caller is bound.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:21e58f3daa59010f86227e171f7a85d8c8025e2e0cb0499eba60df4ac66e5f84
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8c8f6f5946511f45ea7d662a3a3ae5c1b90cde633ca118a9d4270afbea4ab657
 name=hibernated-reclaim
 rule=when a start or a wake finds not enough free disk or no free address, the node can stop for ever the hibernated instances that cannot pay, from any parent, the oldest first by the time that each one has been hibernated, until the start or the wake fits; the node stops no other instance for this reason
 value=empty

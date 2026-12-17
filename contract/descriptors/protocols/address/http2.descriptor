@@ -3,7 +3,7 @@ tags: http2
 This layer is HTTP/2, as RFC 9113 specifies. The client selects HTTP/2 with ALPN "h2" in the TLS handshake. Do not use HTTP/1.1 or an HTTP upgrade.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:91ddc81bd8402d4e35e6c5d351a17b95c0dfb8f47980c9732888805ecb0374bd
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:d7fcccd518a648ea6241fcf04b2f61d7849a2f516f5aa6bc696efe133e0ae6b7
 name=http2
 negotiation=tls-alpn:h2
 refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:00c57deb6676b30cebea0685e703e0f2ed4ce7f72b09e6091aa05837cc662c4f

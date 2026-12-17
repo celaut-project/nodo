@@ -21,7 +21,7 @@ A node refuses the service if the path is already an entry of the filesystem of 
 service.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f9fbc85dc27ff7fb4018e5c44c3e2ce3ff1ed47f3f843fa1ab912b087bd3d053
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:4b9434a191a5441fb90ff15d33fef4ffb9dbcb8c173edf5ba08bc3a2ccb0b661
 content=the bytes of the message ConfigurationFile of the instance (the message ConfigurationFile of celaut.proto), in the wire encoding of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:40e8cc724e569d773609fdcf3bb5b44d86aaef4ded471dac93d147d30c97e85a
 default=absent: the node does not give a ConfigurationFile to the instance
 gateway=the node keeps the gateway of the file reachable by the instance for the life of the instance

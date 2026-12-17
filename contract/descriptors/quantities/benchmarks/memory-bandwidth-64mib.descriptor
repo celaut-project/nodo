@@ -18,7 +18,7 @@ each placement. A node that did not measure the score refuses.
 
 === formal
 absent=in an announcement an absent score is not measured, and is never 0; a node that did not measure the score refuses a requirement of it
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6332b22cb2b20c274b86f38e7179f53b84cf50b8f55ce9d82eb5024736a2f32b
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a24f16f577b43314acba6b862004d04699a70c641ff9825cfcddc9f820f520e0
 clock=the first number of the file /proc/uptime of the guest (the page proc_uptime(5) of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:babd49adcf7c071a3748bec45672d09b14eea613a63f1f712c3aaa7006ba57d7 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a73356deb7a897fd49a57d82083c72e7aafa73fbd303585a101d901c63b7fb73)), in hundredths of a second
 method=the dd of the tool: dd if=/dev/zero of=/dev/null bs=67108864 (the files of the page null(4) of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:babd49adcf7c071a3748bec45672d09b14eea613a63f1f712c3aaa7006ba57d7 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a73356deb7a897fd49a57d82083c72e7aafa73fbd303585a101d901c63b7fb73)), timed for count=c and for count=2c, with c=1, 2, 4, ...; stop when the second run takes at least 100 hundredths of a second more than the first
 name=memory-bandwidth-64mib

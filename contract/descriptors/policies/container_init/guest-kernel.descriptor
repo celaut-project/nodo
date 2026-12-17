@@ -19,7 +19,7 @@ The node refuses a kernel with another page size: the software of the service ca
 depend on it.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f9fbc85dc27ff7fb4018e5c44c3e2ce3ff1ed47f3f843fa1ab912b087bd3d053
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:4b9434a191a5441fb90ff15d33fef4ffb9dbcb8c173edf5ba08bc3a2ccb0b661
 default=absent: the node selects the kernel
 hashed=the bytes of the kernel image that the virtual machine (the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:154643d67e09a8b4d8a62548757bdd2d55f864cc9f474740b7baee9a2b84a86b) loads: a file of the concept that the line kernel of the architecture of the container names, without an initial RAM disk (a file of the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5b9980a407925894f7a0ba2e8ecef641aab664d596443b25ae38577c82aa816f (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b38613e9bc60afcacca329f48422df84ddc86b0e4d1d115cf4f48c92a4cc6c36))
 match=the node boots a kernel only if its hash with the algorithm of one type in the value is equal to the digest of that type

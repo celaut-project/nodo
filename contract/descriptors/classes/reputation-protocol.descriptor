@@ -13,4 +13,4 @@ line.name=must: a short name of the descriptor, that no other descriptor of the 
 line.refs=can: the names that the other lines of the formal use for documents and descriptors, and the id of each one
 name=reputation-protocol
 place=none: no field of this contract holds a descriptor of the class; the nodes that write and read reputation proofs on the ledger of the line ledger use it, and its formal gives the form of a proof and of its opinions (ReputationOpinion) on that ledger
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:9c13a482365de5a2880b14280e5edaf7221f0b0330d9567c7a942ab98cd711a7; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e87dfc518596a949795946ee8af1733921131a55d8f9e18361639e92187e74dd
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ebf3b35707435ffff79a8236a443dc93dcd2c6710af69aaf43e3003fb1d0388e; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e87dfc518596a949795946ee8af1733921131a55d8f9e18361639e92187e74dd

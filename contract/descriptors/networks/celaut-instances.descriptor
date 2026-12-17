@@ -18,7 +18,7 @@ with fewer lines grants more networks; a descendant cannot ask for more than its
 ancestor.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:4be5b594ea029c03d66a37356b4e050024a2dec22f7637c3e0463d4645dccc5d
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a941aabdd7ceb7cfaa9e770e330970b6965855c77e3ec7867b2bcc171e273ef9
 grant=an ancestor grants the network of a descendant only if the two have this formal and the value of the descendant has each line of the value of the ancestor, with the same bytes; so a value with fewer lines grants more networks, and the network of a descendant cannot have fewer lines than the network of its ancestor
 members=the instances, of this node and of the peers that it knows, whose service declares a network with an equal domain after its settings; on the ports of their Service.Api whose layers match the protocol stack of the network
 name=celaut-instances
