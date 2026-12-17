@@ -20,8 +20,8 @@ None.
 ## The formal must give
 
 What the term is, with only the terms of the base (rule 3.11 of `../REASON.md`): words
-of ASD-STE100, names that a lexicon defines (the names of `celaut.proto` too), numbers with a unit of the base, and the ids of
-other descriptors and documents. Give the variant in the formal (for example the level
+of ASD-STE100, names that a lexicon defines, numbers with a unit of the base, and the
+ids of other descriptors and documents. The names of `celaut.proto` are in a lexicon. Give the variant in the formal (for example the level
 "v1" of an instruction set), so that two variants have two formals.
 
 A concept must pass the test of the probe (rule 3.11 of `../REASON.md`): a reader with

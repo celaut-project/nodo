@@ -193,7 +193,7 @@ term of a formal is one of these three:
    tables, which symbols. A position alone is not enough.
 
 A technical name that is none of these (for example "x86-64-v1", "UDP", "virtio
-console") becomes a key of a lexicon, and a descriptor or a document gives the thing
+console") becomes a key of a lexicon. A descriptor or a document gives the thing
 that it names. The test: **can that reader find the
 meaning of each term of the formal in the bibliography, and build a machine that does
 what the formal says?** If not, the formal is not complete (rule 3.4): two implementers
@@ -206,8 +206,9 @@ when the term has variants (so the variant is one leaf, and a change of it is a 
 of one id), or when more than one descriptor uses it. For any other term, name the
 document directly. A document is named only by its formal: the exact bytes and the
 reference to the stone (rule 3.13). Its public name (for example "RFC 768") and its
-version go in its tags and its prose. The document gives the exact source: it does not
-define the names that its text uses. The names of the text are keys of a lexicon. Its license notice goes in its prose (rule 3.13).
+version go in its tags and its prose. Its license notice goes in its prose (rule 3.13).
+The document gives the exact source. It does not define the names that its text uses.
+The names of the text are keys of a lexicon.
 
 The descriptors make a graph. A formal names its parts by references. The parts can be
 shared. The graph is not the tree of the layers of an address (REASON 2.7). In that
@@ -236,11 +237,11 @@ The trailer is written by hand, and `tests/test_descriptor_files.py` checks it. 
 natural language, except the stone (REASON 2.10). The alien knows only the words that the
 stone teaches: the words of ASD-STE100 (rule 3.11). A document in English outside
 ASD-STE100, or in another natural language, is readable for the later civilization but
-not for the alien: it does not pass the test of the probe, and the contract accepts it. The words
-that the document itself defines need no descriptor, but its names are not defined by
-it: a formal that uses a name of the document has the lexicon that defines it in its
-bibliography (rule 3.11). If a document names another document
-by its public name (for example "IEEE 754"), the formal that names the first one also gives
+not for the alien: it does not pass the test of the probe, and the contract accepts it.
+The words that the document itself defines need no descriptor. The document does not
+define its names. A formal that uses a name of the document has the lexicon that
+defines it in its bibliography (rule 3.11).
+If a document names another document by its public name (for example "IEEE 754"), the formal that names the first one also gives
 the id of the second one, in a line `refs`: `<public name> is <id>`, separated by `;` and
 sorted. A
 line `refs` that is only an id names a descriptor with no public name (the stone, above). Give only the names that the part that applies uses.
