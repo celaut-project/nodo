@@ -48,8 +48,10 @@ The comments are not in the formal. They are in the documents.
   order of their numbers, separated by `,`. A field is `<number>:<cardinality>:<type>`. The
   cardinality is `singular`, `optional` or `repeated`. A field of a `oneof` has
   `oneof.<name of the oneof>`. A map field is `<number>:map:<key type>:<value type>`.
-  The type is a scalar type of protobuf, the full name of a message of the same schema, or
-  `<id of a schema>/<full name>` for a message of another schema.
+  The type of a scalar field is a scalar type of protobuf. The type of a field of a message
+  of the same schema is the full name of that message. The type of a field of a message of
+  another schema is `<id of a schema>/<full name>`. The formal gives this line for each
+  message. The class lists it as `can`, because its key is dynamic.
 - `documents`: the ids of the documents that define the messages of the schema. A document
   is the text of the `.proto` source of those messages only, with the comments. It has the
   header of the file (`syntax` and `package`) and the definitions, in the order of the
@@ -66,8 +68,7 @@ The comments are not in the formal. They are in the documents.
 
 The formal has no line `refs`. The class descriptor `schema` names `technical-english-core`,
 `celaut-core` and `protobuf-encoding`. They teach the words and the names of `celaut.proto`
-and of its encoding
-(`../classes/REASON.md`). Each formal of the class gets them from its class.
+and of its encoding (`../classes/REASON.md`). Each formal of the class gets them from its class.
 
 The formal has no `root` and no `name`. The ids of `documents` tell two schemas apart, so
 `name` has no work to do here: this is an exception to rule 3.3.

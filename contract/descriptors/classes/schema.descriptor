@@ -1,14 +1,14 @@
 tags: schema, class
 
 The class of a schema: the types of messages that reach each other, with their fields and
-the text that defines them. With it, a reader that did not get the bytes from their writer reads them with the meaning that the
-writer gave. A formal of this class has no line name: the ids of its documents tell two
-schemas apart.
+the text that defines them. With it, a reader that did not get the bytes from their writer
+reads them with the meaning that the writer gave. A formal of this class has no line name:
+the ids of its documents tell two schemas apart.
 
 === formal
 line.base=must: the id of the stone: the document that teaches a reader all that it needs to read the other bytes
-line.documents=must: the ids of the documents that define the messages: the text of their source, with the comments; sorted, separated by commas
-line.fields=can: the key of a line is fields.<full name>, one line for each message of the line type; the value is the fields of the message in the order of their numbers, separated by commas; a field of a message of another schema has the id of that schema
+line.documents=must: the ids of the documents that define the messages. Sorted, separated by commas
+line.fields=can: the key is fields.<full name>. One line for each message of the line type. The value is the fields of the message in the order of their numbers, separated by commas. A field of a message of another schema has the id of that schema
 line.language=must: the ids of the documents of the language of these texts and of the encoding of the messages, sorted, separated by commas
 line.prose-language=can: the id of the document of the language of the comments of these texts
 line.type=must: the full names of the messages, sorted, separated by commas, as the documents of the line documents define them
