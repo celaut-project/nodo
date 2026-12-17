@@ -227,14 +227,14 @@ def test_the_blocks_of_the_documents_of_the_contract_are_made_from_its_files(blo
     lexicons = descriptor_blocks._lexicon_entries(bibliography)
     texts = [p.text for i, e in enumerate(bibliography) for n, p in enumerate(e.formal)
              if p.WhichOneof("part") == "text" and (
-                 (i in lexicons and descriptor_blocks._pointer_is_shorter(p.text))
+                 (i in lexicons and descriptor_blocks._lexicon_part_is_block(p.text))
                  or (n == 0 and len(p.text) >= descriptor_blocks.MIN_DOCUMENT_TEXT
                      and descriptor_blocks._is_document_entry(bibliography, i)))]
     assert len(texts) >= 10 and lexicons
     # The texts of the lexicons are held before the node sends: only the files made them.
     for i in lexicons:
         for p in bibliography[i].formal:
-            if p.WhichOneof("part") == "text" and descriptor_blocks._pointer_is_shorter(p.text):
+            if p.WhichOneof("part") == "text" and descriptor_blocks._lexicon_part_is_block(p.text):
                 assert os.path.exists(block_dir + sha3(p.text))
     # A schema of the Peer has the shape of a document but is not a file: the wire makes it.
     wire = descriptor_blocks.to_wire(signed)
@@ -251,11 +251,11 @@ def test_the_blocks_of_the_documents_of_the_contract_are_made_from_its_files(blo
 
 def _lexicon_texts(bibliography):
     """The text parts of the lexicons of ``bibliography``, by the test of the wire. A text
-    that is not longer than its pointer (for example the separator of a line ``refs=`` with
+    under ``MIN_DOCUMENT_TEXT`` bytes (for example the separator of a line ``refs=`` with
     two ids) stays in the body: the wire does not make a block of it."""
     return [p.text for i in sorted(descriptor_blocks._lexicon_entries(bibliography))
             for p in bibliography[i].formal
-            if p.WhichOneof("part") == "text" and descriptor_blocks._pointer_is_shorter(p.text)]
+            if p.WhichOneof("part") == "text" and descriptor_blocks._lexicon_part_is_block(p.text)]
 
 
 def test_a_peer_sends_the_text_of_a_lexicon_as_a_pointer(block_dir):
@@ -334,11 +334,11 @@ def test_the_class_of_a_lexicon_is_known_by_its_hash_and_not_by_its_size(block_d
     entries[0].CopyFrom(body.bibliography[body.bibliography[target].formal[1].ref])
     entries[1].CopyFrom(body.bibliography[target])
     entries[1].formal[1].ref = 0
-    entries[2].formal.add(text=b"word=" + b"a short text of a word " * 8 + b"\nclass=")
+    entries[2].formal.add(text=b"word=" + b"a short text of a word " * 30 + b"\nclass=")
     entries[2].formal.add(ref=1)
     assert descriptor_blocks._lexicon_entries(entries) == {2}
-    assert descriptor_blocks._POINTER_BYTES < len(entries[2].formal[0].text) \
-        < descriptor_blocks.MIN_DOCUMENT_TEXT
+    assert descriptor_blocks.MIN_DOCUMENT_TEXT <= len(entries[2].formal[0].text) \
+        < descriptor_blocks.MIN_BLOCK_TEXT
     assert descriptor_blocks._block_bibliography(entries, [])
     assert descriptor_blocks._pointer_id(entries[2].formal[0].text)
     # Each text of a lexicon file has its block after restore_contract_blocks.
@@ -771,3 +771,55 @@ def test_a_block_that_the_receiver_holds_with_other_bytes_is_never_read_as_the_d
     except Exception:
         return
     assert result == signed and signed_mod.verify(result)
+
+
+def test_a_text_of_a_lexicon_under_the_minimum_stays_inline(block_dir):
+    """A short text between two references of a lexicon is not worth a block."""
+    signed = signed_peer()
+    body = pb.Signed.Body.FromString(signed.body)
+    index = next(iter(descriptor_blocks._lexicon_entries(body.bibliography)))
+    target = descriptor_blocks._class_ref(body.bibliography[index].formal)
+    entries = [pb.Descriptor(), pb.Descriptor(), pb.Descriptor()]
+    entries[0].CopyFrom(body.bibliography[body.bibliography[target].formal[1].ref])
+    entries[1].CopyFrom(body.bibliography[target])
+    entries[1].formal[1].ref = 0
+    short = b"word=" + b"x" * 60 + b"\nclass="
+    assert len(short) < descriptor_blocks.MIN_DOCUMENT_TEXT
+    entries[2].formal.add(text=short)
+    entries[2].formal.add(ref=1)
+    assert descriptor_blocks._lexicon_entries(entries) == {2}
+    descriptor_blocks._block_bibliography(entries, [])
+    assert entries[2].formal[0].text == short
+
+
+def test_a_failure_to_read_the_class_of_a_lexicon_is_not_kept(block_dir, monkeypatch):
+    """After a failed read, the next call reads the file again."""
+    from src.utils import descriptor_file
+    monkeypatch.setattr(descriptor_blocks, "_lexicon_class", [])
+    real = descriptor_file.file_hash
+    calls = []
+
+    def flaky(*args, **kwargs):
+        calls.append(1)
+        if len(calls) == 1:
+            raise OSError("the file is not there yet")
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(descriptor_file, "file_hash", flaky)
+    assert descriptor_blocks._lexicon_class_hash() == ""
+    assert descriptor_blocks._lexicon_class_hash() == real(
+        os.path.join(descriptor_file.CLASSES, "lexicon" + descriptor_file.SUFFIX))
+    assert len(calls) >= 2
+
+
+def test_a_strange_class_entry_is_not_a_lexicon_and_does_not_stop_the_blocks(block_dir, monkeypatch):
+    """Any error in the test of the class of an entry makes it 'not a lexicon'."""
+    signed = signed_peer()
+    body = pb.Signed.Body.FromString(signed.body)
+    from src.utils import descriptor_file
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("a strange entry")
+
+    monkeypatch.setattr(descriptor_file, "local_hash", broken)
+    assert descriptor_blocks._lexicon_entries(body.bibliography) == set()
