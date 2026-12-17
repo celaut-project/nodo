@@ -1,0 +1,12 @@
+tags: celaut.Signed
+
+The schema of the type celaut.Signed: the type of a message, with the documents that define it. A reader that has the documents knows the type and each type that it reaches.
+
+The script contract/scripts/schemas.py writes this file from contract/celaut.proto. Do not edit it.
+
+=== formal
+base=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:63c3ee47d7f582760fcf71eb50485354603c125cbf761150f434dc990dda286a
+documents=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:7a4b3ede82b2b4f134d290443c00f0232ece8b1b1cb1d4c671966b26e87e833a
+language=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:bcf49ee8f2b2ef864f737a992b1c6095f60714c8bbce381bcee75bbe423fc137,0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f7e6c2b8d7789cc7620a6036cab3c47d8a50ac799807152556a3d7fed909d4f0
+type=celaut.Signed

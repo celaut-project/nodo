@@ -49,8 +49,10 @@ The ids in the line ``documents`` of a schema are the ids of the documents with 
 (``src/identity/schemas._formal``) used the id of the bare text, so the line ``documents``
 differs from it by design. The ids of the schemas change on the wire when step 4 lands.
 
-``celaut.Signed`` and ``celaut.Signed.Body`` have no schema: no place needs the schema of the
-envelope, because the context of a body is the schema of its content. The layer
+``celaut.Signed``: a place of the tests, not of ``src/``. ``tests/identity/test_schema_definition.py``
+reads the schema of the envelope to check that the extract holds the types that the root
+reaches. No place of ``src/`` needs it: the context of a body is the schema of its content.
+The layer
 ``celaut-gateway`` does not use ``identity.schemas``: ``gateway.py`` has its own
 extract of the fields of each message.
 """
@@ -78,6 +80,7 @@ TYPES = (
     "celaut.Peer",
     "celaut.ReputationProof",
     "celaut.Service",
+    "celaut.Signed",
     "celaut.StartReceipt",
     "celaut.TunnelCheckpoint",
 )
