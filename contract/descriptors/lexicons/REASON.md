@@ -51,12 +51,15 @@ bibliography, and a word that no entry teaches is an alert).
   uses only the words of the stone, of `technical-english-core`, and of the entries
   before it.
 - The lexicons of a domain: `bitcoin-core`, `cpu-architecture`, `cryptography`,
-  `ergo-sigma`, `linux-abi`, `rpc-serialization`, `text-notation` and `web-formats`.
+  `ergo-sigma`, `linux-abi`, `protobuf-encoding`, `rpc-serialization`, `text-notation` and
+  `web-formats`.
   Each one has the names that the specifications of its domain define (an RFC, a
   manual, an ABI). The document of the specification gives the exact source. The
   lexicon defines the names. Each entry is a name with a text only, with no id of a
   concept. Each lexicon names `technical-english-core` in its line `refs`, and the
-  other lexicons that its texts need.
+  other lexicons that its texts need. `protobuf-encoding` has the names of the encoding
+  of protobuf (the types of the numbers of a field). `rpc-serialization` has RPC and the
+  codes of the status, and it names `protobuf-encoding`.
 - A concept cannot use a word of `celaut-core`: the lexicon names the concept, so a concept
   that named the lexicon would make a loop. The class descriptor `concept` names only
   `technical-english-core`.

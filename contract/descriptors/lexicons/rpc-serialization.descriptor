@@ -1,8 +1,8 @@
 tags: lexicon, rpc, protobuf
 
-The words and the names of RPC and of the format protobuf that the formals use: the status of a call of gRPC and its codes, the types of the numbers of a field, and the messages of google. It names technical-english-core, web-formats and celaut-core. Each entry has a text of its own, with only the words of the stone, the words of technical-english-core, celaut-core and web-formats, and the entries before it, in the order below. The source of each name is the documents of gRPC and of protobuf, in the files that the formals name.
+The words and the names of RPC and of the format protobuf that the formals use: the status of a call of gRPC and its codes, and the messages of google. It names technical-english-core, web-formats, celaut-core and protobuf-encoding, which teaches the types of the numbers of a field. Each entry has a text of its own, with only the words of the stone, the words of technical-english-core, celaut-core and web-formats, and the entries before it, in the order below. The source of each name is the documents of gRPC and of protobuf, in the files that the formals name.
 
-Order of the entries: RPC, RPCs, API, google, gRPC, uint32, uint64, any, Any, googleapis, com, Status, ABORTED, INVALID_ARGUMENT, NOT_FOUND, PERMISSION_DENIED, RESOURCE_EXHAUSTED, FAILED_PRECONDITION, UNIMPLEMENTED, UNAVAILABLE.
+Order of the entries: RPC, RPCs, API, google, gRPC, any, Any, googleapis, com, Status, ABORTED, INVALID_ARGUMENT, NOT_FOUND, PERMISSION_DENIED, RESOURCE_EXHAUSTED, FAILED_PRECONDITION, UNIMPLEMENTED, UNAVAILABLE.
 
 === formal
 ABORTED=the code 10 of the status of gRPC: the call stopped because of a conflict with another call, for example a check that failed. The caller can try again.
@@ -25,6 +25,4 @@ gRPC=gRPC: a system of RPC over a stream of HTTP version 2. The request and the 
 google=google: a party that made formats that are open, for example protobuf.
 googleapis=googleapis: the part of the text that Any holds for the type of a message, after the word type and a point. After the character /, the text has the full text of the type of the message.
 name=rpc-serialization
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b8abaf94ef72335106f249795eb5edb0bc31ce1b9d1cde7618a6b157c69a88e5; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:616c0173c2a43dc37ef814cbb0dc61dddb73fe1e3d036a58cb4bf3ff66ef26c0; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5a82240029e79540fa68ed84543ecea48d3e54c055bbaae5b4ccaee9242e1888
-uint32=uint32: a field of protobuf that holds an integer without sign, of 32 bits, that is 0 or more and less than 2^32.
-uint64=uint64: a field of protobuf that holds an integer without sign, of 64 bits, that is 0 or more and less than 2^64.
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b8abaf94ef72335106f249795eb5edb0bc31ce1b9d1cde7618a6b157c69a88e5; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:616c0173c2a43dc37ef814cbb0dc61dddb73fe1e3d036a58cb4bf3ff66ef26c0; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5a82240029e79540fa68ed84543ecea48d3e54c055bbaae5b4ccaee9242e1888; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:dde176d5d61bf554677b4bab6d0de5f25a6e4d6138af68c1093565bf7a3c32d5
