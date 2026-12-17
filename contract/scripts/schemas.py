@@ -13,10 +13,11 @@ documents. This module reads them and writes:
   formal has the lines ``base``, ``class``, ``documents``, ``language`` and ``type``. It has
   no line ``refs``: the class ``schema`` names the lexicons.
 
-The node reads the files and does not use this module. The test ``tests/test_schema_files.py`` checks that the files hold what this module
-writes. Run ``python -m contract.scripts.schemas`` from the root of the repository after each change to ``contract/celaut.proto`` or to a file
-of ``contract/extensions/``, also after a change to a comment only. Then run
-``python -m src.utils.descriptor_file --cascade``.
+The node reads the files and does not use this module. The test
+``tests/test_schema_files.py`` checks that the files hold what this module writes. Run
+``python -m contract.scripts.schemas`` from the root of the repository after each change to
+``contract/celaut.proto`` or to a file of ``contract/extensions/``, also after a change to a
+comment only. Then run ``python -m src.utils.descriptor_file --cascade``.
 
 This module imports ``src.identity.node_identity.component_formal`` (the one function that
 builds the bytes of a formal of ``key=value`` lines) and ``src.utils.descriptor_file``.
@@ -39,14 +40,12 @@ The types. A type has a schema if a place of the contract needs it:
 - ``celaut.Amount``: a place of the tests, not of ``src/``. Three tests use an ``Amount`` as
   a throwaway signed content (``tests/identity/test_signature_scheme_components.py``, in
   ``body_for`` and ``wrap_with``, and ``tests/identity/test_execution_receipt.py``, in
-  ``wrap_with``). They call ``schemas.of_message``. When ``schema()`` reads the files, a type
-  with no file raises ``KeyError``, so the type has a file. The search of ``tests/`` found
+  ``wrap_with``). They call ``schemas.of_message``. ``schema()`` reads the files, so a type
+  with no file raises ``KeyError``, and the type has a file. The search of ``tests/`` found
   only this extra type.
 
-The ids in the line ``documents`` of a schema are the ids of the documents with the trailer
-``refs`` (rule 3.13), the same as the ids of the document files. The old code
-(``src/identity/schemas._formal``) used the id of the bare text, so the line ``documents``
-differs from it by design. The ids of the schemas change on the wire when step 4 lands.
+The line ``documents`` of a schema holds the ids of the documents with the trailer ``refs``
+(rule 3.13), the same as the ids of the document files.
 
 ``celaut.Signed``: a place of the tests, not of ``src/``. ``tests/identity/test_schema_definition.py``
 reads the schema of the envelope to check that the extract holds the types that the root
