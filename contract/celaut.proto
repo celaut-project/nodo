@@ -435,10 +435,10 @@ message Service {
     }
 
     // The schema of this message: a requirement. Its formal gives the full name of the
-    // type. It refers to the document of the definition of the type (the text
-    // of the messages of the schema of Service only, with their comments. The schema names
-    // the schemas of the other messages), the language of that text and of the encoding of the
-    // messages, and the stone. The stone is the document that teaches a reader with no
+    // type. It refers to the document of the definition of the type.
+    // That document holds the text of the messages of this schema only, with their comments.
+    // The schema also refers to the schemas of the other messages. It refers to the language
+    // of that text and of the encoding of the messages, and to the stone. The stone is the document that teaches a reader with no
     // other knowledge to read the bytes. Its tags also give the full name of the type, for
     // example "celaut.Service". A reader reads this field first. It reads the other fields
     // only if it knows the formal, or if it reads the formal and decides that the two
@@ -799,10 +799,11 @@ message Signed {
     // What the party signed.
     message Body {
         // The schema of the content. Its formal gives the full name of the type of the
-        // content. It refers to the document of the definition of the type (the
-        // text of the messages of the schema of the type only, with their comments. The
-        // schema names the other schemas), the
-        // language of that text and of the encoding of the messages, and the stone. Its
+        // content. It refers to the document of the definition of the type.
+        // That document holds the text of the messages of this schema only, with their
+        // comments. The schema also refers to the schemas of the other messages. It refers
+        // to the language of that text and of the encoding of the messages, and to the
+        // stone. Its
         // tags also give the full name of the type, for example "celaut.Peer". A reader
         // refuses a context that is not the type that the place needs. It reads the
         // content only if it knows the formal, or if it reads the formal and decides that

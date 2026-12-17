@@ -4,7 +4,7 @@ The extract of the file contract/celaut.proto for the schema of celaut.Service, 
 
 The script contract/scripts/schemas.py writes this file from the source. Do not edit it. After a change to the source, run the script again.
 
-The formal is the exact bytes of the extract: 6974 bytes.
+The formal is the exact bytes of the extract: 7008 bytes.
 
 License notice: the source of nodo gives no license for this file.
 
@@ -75,10 +75,10 @@ message Service {
     }
 
     // The schema of this message: a requirement. Its formal gives the full name of the
-    // type. It refers to the document of the definition of the type (the text
-    // of the messages of the schema of Service only, with their comments. The schema names
-    // the schemas of the other messages), the language of that text and of the encoding of the
-    // messages, and the stone. The stone is the document that teaches a reader with no
+    // type. It refers to the document of the definition of the type.
+    // That document holds the text of the messages of this schema only, with their comments.
+    // The schema also refers to the schemas of the other messages. It refers to the language
+    // of that text and of the encoding of the messages, and to the stone. The stone is the document that teaches a reader with no
     // other knowledge to read the bytes. Its tags also give the full name of the type, for
     // example "celaut.Service". A reader reads this field first. It reads the other fields
     // only if it knows the formal, or if it reads the formal and decides that the two

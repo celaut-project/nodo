@@ -129,8 +129,7 @@ full; then it becomes one line with its number:
   descriptors yet; it uses only the files of `contract/descriptors/`.
 - **`Service.schema` and the configuration file** (#712). Done: the packer writes
   `Service.schema`, the schema of the `Service` message itself. Its formal gives `base`
-  (the stone), `class`, `documents` (the text of `Service` and of the messages that it
-  reaches), `language` and `type`, and `Service.bibliography` holds the documents. The
+  (the stone), `class`, `documents` (the text of the messages of its own schema only, with the comments), `language` and `type`, and `Service.bibliography` holds the documents. The
   setting `config-file` gives the path of the configuration file: the packer writes it
   only with `"config_file": true` in `service.json`, and the node writes the file only
   with the setting. Still to do: the check of two schemas by their lines of structure

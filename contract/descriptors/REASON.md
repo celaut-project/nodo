@@ -409,7 +409,7 @@ What the formal of each class must give:
 | `domain` | `Policy` | `Network.domain` | the form of the value, and how a node finds the members |
 | `architecture` | `Descriptor` | `Container.architecture`, `Device.architecture`, `ArchitectureResources.architecture` | what the software programs against |
 | `layer` | `Descriptor` | `Layer.protocol`, `Container.node_protocol`, `Network.protocol` | the protocol, and the value that selects it in its parent layer (REASON 2.7) |
-| `schema` | `Descriptor` | `Service.schema`, `Signed.Body.context` | the type, the `.proto` files that define it as documents, and their language (REASON 1.8) |
+| `schema` | `Descriptor` | `Service.schema`, `Signed.Body.context` | the type, the fields of its messages, the schemas of the types that they cite, the documents of its own messages, and their language (REASON 1.8) |
 | `signature-scheme` | `Descriptor` | `Signed.Body.scheme` | the algorithm, the key form and the signature form |
 | `ledger` | `Descriptor` | `Contract.ledger` | the network and its units, and nothing about a use of it |
 | `payment-protocol` | `Descriptor` | `Contract.protocol` of a payment contract | the keys of `Contract.xattrs`, and the way to pay |

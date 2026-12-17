@@ -3,9 +3,9 @@
 A schema (``contract/descriptors/schemas/REASON.md``) is the schema of a component. A
 component is a set of messages of ``celaut.proto`` and of the files of
 ``contract/extensions/`` that reach each other. It is a strongly connected component of the
-graph of the types of the fields. The nodes are all the messages, nested ones too. A message that is in no loop is a component of its
-own, also when it is nested in another message. The formal of a schema holds the fields of
-each of its messages. A field of a message of another component cites the schema of that
+graph of the types of the fields. The nodes are all the messages, nested ones too. A
+message that is in no loop is a component of its own, also when it is nested in another
+message. The formal of a schema holds the fields of each of its messages. A field of a message of another component cites the schema of that
 component by its id. This module writes:
 
 - A document in ``contract/descriptors/documents/`` for each component. The formal is the
@@ -420,7 +420,8 @@ def _document_file(component: Component, text: bytes) -> bytes:
     kinds = ", ".join(component.messages)
     prose = (
         f"The extract of the file {source} for the schema of {kinds}: the "
-        f"header of the file and the definition of {'these messages' if ',' in kinds else 'this message'}, as the file has them, "
+        f"header of the file and the definition of "
+        f"{'these messages' if ',' in kinds else 'this message'}, as the file has them, "
         f"with the comments, in the order of the file.\n\n"
         f"The script contract/scripts/schemas.py writes this file from the source. Do not "
         f"edit it. After a change to the source, run the script again.\n\n"
