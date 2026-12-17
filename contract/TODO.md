@@ -28,7 +28,7 @@ No item of the stone is open. The closed items of the stone:
   1270 facts are true, and it ran the hash program of the stone. Attempt 4 got a complete
   Service (115 693 bytes) with the stone in its bibliography: it found the bytes of the stone
   by the first bytes and the length of `stone()`, and calculated `base`. Both got the same id:
-  `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e87dfc518596a949795946ee8af1733921131a55d8f9e18361639e92187e74dd`.
+  `0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf`.
 - Task 2, the second. The stone has the symbol `second`, and the fact
   `means(second(), 9192631770)`: the second is 9 192 631 770 periods of the radiation of
   the transition between the two hyperfine levels of the ground state of caesium 133. The
@@ -39,7 +39,7 @@ No item of the stone is open. The closed items of the stone:
   without the documents, in their base form (`contract/scripts/stone.py` has the list of
   the words that the stone teaches). The tokens that are names (for example `grpc`,
   `linux`, `utc`, `x`) are not words: rule 3.14 of `descriptors/REASON.md` covers them.
-  The stone teaches 141 words of the formals, with the start list of the issue (equal,
+  The stone teaches 145 words of the formals, with the start list of the issue (equal,
   greater, less, sum, difference, product, remainder, first, last, all, none, and, or,
   not, true, false, length, list, bit, byte). To teach them, it has the symbols `gt`,
   `max`, `min`, `sort`, `all` and `none`. The stone cannot teach these words of the
@@ -55,9 +55,9 @@ No item of the stone is open. The closed items of the stone:
   available, back, bad, balance, bandwidth, be, because, become, before, begin, behave,
   behavior, believe, below, benchmark, bibliography, bidirectional, bill, bind, binding,
   bitstream, blob, block, body, boot, bound, box, branch, broken, buffer, build, bus,
-  but, by, call, caller, can, cancel, cannot, canonical, capacity, carry, case, cause,
+  but, by, call, caller, cancel, cannot, canonical, capacity, carry, case, cause,
   certificate, chain, challenge, change, chapter, charge, chat, check, checkpoint,
-  checksum, child, choose, chunk, claim, class, clause, client, clock, close, code,
+  checksum, child, choose, chunk, claim, clause, client, clock, close, code,
   collection, column, come, comment, commit, common, comparison, compatible, compile,
   compiler, complete, component, compressed, concept, concern, condition, config,
   configuration, configure, confirm, confirmation, conflict, connect, connection,
@@ -85,7 +85,7 @@ No item of the stone is open. The closed items of the stone:
   live, loader, local, location, locator, lock, logical, long, look, lookup, loop, lose,
   magic, main, maintenance, major, make, manifest, manual, many, map, mark, match,
   matter, may, mean, measure, meet, member, meter, method, minor, mode, model, modify,
-  monetary, move, movement, much, must, name, naming, native, necessary, need, nested,
+  monetary, move, movement, much, naming, native, necessary, need, nested,
   network, never, new, nobody, node, nonce, nor, normally, notice, now, null, object,
   objective, observe, occur, of, off, offer, ok, old, on, once, only, open, operating,
   operation, operator, opinion, option, optional, origin, other, otherwise, out,
