@@ -250,9 +250,12 @@ def test_the_blocks_of_the_documents_of_the_contract_are_made_from_its_files(blo
 
 
 def _lexicon_texts(bibliography):
-    """The text parts of the lexicons of ``bibliography``, by the test of the wire."""
+    """The text parts of the lexicons of ``bibliography``, by the test of the wire. A text
+    that is not longer than its pointer (for example the separator of a line ``refs=`` with
+    two ids) stays in the body: the wire does not make a block of it."""
     return [p.text for i in sorted(descriptor_blocks._lexicon_entries(bibliography))
-            for p in bibliography[i].formal if p.WhichOneof("part") == "text"]
+            for p in bibliography[i].formal
+            if p.WhichOneof("part") == "text" and descriptor_blocks._pointer_is_shorter(p.text)]
 
 
 def test_a_peer_sends_the_text_of_a_lexicon_as_a_pointer(block_dir):

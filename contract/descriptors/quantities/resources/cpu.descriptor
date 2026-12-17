@@ -15,6 +15,6 @@ it, and charges for it.
 class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:0415d4b7628271e0a22ae9ace984b5e454a8b6d53403a58aed58072699cbcdff
 measure=the CPU time (definition 3.90 (CPU Time (Execution Time)) of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6005cf4a90b41d048fa525f86f8b411ce9689af3662318eda632489ebbe71f43 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1f5ba9ef00b731e9e856584756b21d59c9a388d0bb580bfbd3da7849bad7494e)) that the processes of the instance can use: in each period of 0.1 second, at most value/1000 times 0.1 second, summed over all the virtual CPUs of the guest
 name=cpu
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f68688939957b59ab59f6580a9cc86ed8dccf7b80e4aa11002a90d8c5f57b473
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:623cab9a7d129472c487ce6840045110bd0a7bd1bfc6afeb1c4acc91f78e5139
 unit=core/1000
 vcpus=the guest has ceil(value/1000) virtual CPUs (the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:79be61d19f0254e96b645788dddaabdf769c9849093e3f312682f8cc3dd016df), and at least 1

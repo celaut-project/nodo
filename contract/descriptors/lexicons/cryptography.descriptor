@@ -1,8 +1,8 @@
 tags: lexicon, cryptography
 
-The names of cryptography that the formals use: the families of hash functions, the curves, the methods of signatures and the connections that only the two sides can read. It names technical-english-core. Each entry has a text of its own, with only the words of the stone, the words of technical-english-core and the entries before it, in the order below. The lexicons that concepts use name only technical-english-core, so the text of an entry uses no word of celaut-core.
+The names of cryptography that the formals use: the families of hash functions, the curves, the methods of signatures and the connections that only the two sides can read. It names technical-english-core and celaut-core. Each entry has a text of its own, with only the words of the stone, the words of technical-english-core, celaut-core and the entries before it, in the order below.
 
-Order of the entries: prime, modulo, curve, SHA, secp256k1, edwards25519, EdDSA, RFC8032, Ed25519, TLS, RFC8446, ALPN.
+Order of the entries: prime, modulo, SHA, secp256k1, edwards25519, EdDSA, RFC8032, Ed25519, TLS, RFC8446, ALPN.
 
 === formal
 ALPN=the extension of the start of a TLS connection with which the client gives a list of rules for the data, and the server selects one of them.
@@ -13,10 +13,9 @@ RFC8446=the file that gives the version 1.3 of TLS: the messages at the start of
 SHA=a family of hash functions. SHA-256 is the one that gives a digest of 256 bits.
 TLS=the rules for a connection that only the two sides can read: they agree on keys, they check their certificates, and then each message that they send has a check of its bytes and no other party can read it.
 class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:61b976e631e4784e24a313c6bcdce6faf7e59625580eda40bdbaf0c28d6e04be
-curve=a curve for keys: a set of points, each one a pair of integers modulo a prime, that follow one rule. The points of a curve can be added, and a public key is a point.
 edwards25519=the curve of the points that are modulo the prime 2^255 - 19. A method of signatures can use it for its keys, and a point has a form as bytes.
 modulo=modulo a prime: the remainder after the division by that prime. 7 modulo 5 is 2.
 name=cryptography
 prime=a prime: an integer that is more than 1 and that no integer other than 1 and itself divides with no remainder.
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:afbb09b2a3308b75fa1afbd3c65dc848b857b02735c570179163acd3c1029b65
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:afbb09b2a3308b75fa1afbd3c65dc848b857b02735c570179163acd3c1029b65; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ebf3b35707435ffff79a8236a443dc93dcd2c6710af69aaf43e3003fb1d0388e
 secp256k1=the curve of the points that are modulo the prime 2^256 - 2^32 - 977, where the second number times itself is the third power of the first number plus 7. Its points are used as public keys.

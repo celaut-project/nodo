@@ -2,7 +2,7 @@ tags: lexicon, cpu
 
 The words and the names of the architectures of processors that the formals use: the processor and the memory, the instruction CPUID and its registers of x86, and the states and the instruction set of AArch64. It names technical-english-core. Each entry has a text of its own, with only the words of the stone, the words of technical-english-core and the entries before it, in the order below. The source of each name is the manual of the architecture, in the files that the formals name.
 
-Order of the entries: instruction, register, x86, ARM, SIMD, CPU, CPUs, RAM, EAX, EBX, ECX, EDX, CPUID, CR4, AArch64, A64, EL0.
+Order of the entries: instruction, x86, ARM, SIMD, CPU, CPUs, RAM, EAX, EBX, ECX, EDX, CPUID, CR4, AArch64, A64, EL0.
 
 === formal
 A64=A64: the instruction set that a processor runs in the state AArch64. Each instruction has 32 bits.
@@ -23,5 +23,4 @@ class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:61b976e63
 instruction=an instruction: one step that a processor does. A program is a list of instructions, each one written as bytes.
 name=cpu-architecture
 refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:afbb09b2a3308b75fa1afbd3c65dc848b857b02735c570179163acd3c1029b65
-register=a register: a place inside a processor that holds one value, for example 32 bits. An instruction reads and writes registers.
 x86=x86: the family of processors that follow the instructions of the 8086.

@@ -1,8 +1,8 @@
 tags: lexicon, bitcoin
 
-The words and the names of Bitcoin Core 28.1 that the formals use for the work of the sequence of records of bitcoin: the structures, the fields, the functions and the parameters of consensus. It names cryptography, which names technical-english-core. Each entry has a text of its own, with only the words of the stone, the words of technical-english-core and cryptography, and the entries before it, in the order below. The source of each name is the code of Bitcoin Core: the files that the formals name give the exact bytes.
+The words and the names of Bitcoin Core 28.1 that the formals use for the work of the sequence of records of bitcoin: the structures, the fields, the functions and the parameters of consensus. It names technical-english-core, cryptography and celaut-core. Each entry has a text of its own, with only the words of the stone, the words of technical-english-core, celaut-core and cryptography, and the entries before it, in the order below. The source of each name is the code of Bitcoin Core: the files that the formals name give the exact bytes.
 
-Order of the entries: bitcoin, script, transaction, satoshi, miner, signet, regtest, testnet4, BIP94, COutPoint, CTxIn, CTxOut, CTransaction, CBlockHeader, CBlock, nVersion, hashPrevBlock, hashMerkleRoot, nTime, SetCompact, nBits, nNonce, nChainWork, GetHash, GetHex, GetBlockProof, consensus, powLimit, nPowTargetTimespan, nPowTargetSpacing, hashGenesisBlock, fPowAllowMinDifficultyBlocks, fPowNoRetargeting, enforce_BIP94, CheckProofOfWork, GetNextWorkRequired, CalculateNextWorkRequired, DifficultyAdjustmentInterval, pchMessageStart, signet_challenge, CMainParams, CRegTestParams, CTestNet4Params, SigNetParams, CheckSignetBlockSolution, HashWriter, BTC, OP_RETURN, scriptPubKey.
+Order of the entries: bitcoin, miner, signet, regtest, testnet4, BIP94, COutPoint, CTxIn, CTxOut, CTransaction, CBlockHeader, CBlock, nVersion, hashPrevBlock, hashMerkleRoot, nTime, SetCompact, nBits, nNonce, nChainWork, GetHash, GetHex, GetBlockProof, consensus, powLimit, nPowTargetTimespan, nPowTargetSpacing, hashGenesisBlock, fPowAllowMinDifficultyBlocks, fPowNoRetargeting, enforce_BIP94, CheckProofOfWork, GetNextWorkRequired, CalculateNextWorkRequired, DifficultyAdjustmentInterval, pchMessageStart, signet_challenge, CMainParams, CRegTestParams, CTestNet4Params, SigNetParams, CheckSignetBlockSolution, HashWriter, BTC, OP_RETURN, scriptPubKey.
 
 === formal
 BIP94=BIP94: a set of rules that fixes the adjustment of the difficulty in testnet4, so that a party cannot make the time of a record wrong to lower the difficulty.
@@ -48,12 +48,9 @@ nVersion=the field of a CBlockHeader that holds the version of the record.
 name=bitcoin-core
 pchMessageStart=the field of the parameters of a sequence that holds the four bytes that start each message that the machines of that sequence send to each other.
 powLimit=the parameter of consensus that holds the largest target that a record can have: the least difficulty.
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:7b37fa201658e3670f3347904b9c96def81ed6daa1bd389e1f7713b8b5f60682
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8bfdb57a71a66dd97a7441c9eced04a9b00f619f14648f666a2830c92d142635; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:afbb09b2a3308b75fa1afbd3c65dc848b857b02735c570179163acd3c1029b65; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ebf3b35707435ffff79a8236a443dc93dcd2c6710af69aaf43e3003fb1d0388e
 regtest=regtest: a sequence of records for tests on one machine, where a miner can make a new record at once.
-satoshi=one satoshi: one part in 100000000 of one bitcoin, and the least amount that the records hold.
-script=a script of bitcoin: a short program that a spender runs to show that it can spend an output.
 scriptPubKey=the field of an output of a transaction of bitcoin that holds the script that a spender must meet.
 signet=a signet: a sequence of records for tests, where each new record must have a signature that meets a script that is fixed for the signet.
 signet_challenge=the field of consensus of a signet that holds the script that the signature of each record must meet.
 testnet4=testnet4: a sequence of records for tests where the amounts have no value.
-transaction=a transaction of bitcoin: a list of inputs, each one the output of an earlier transaction that it spends, and a list of outputs, each one an amount and a script that the next spender must meet.

@@ -1,8 +1,8 @@
 tags: lexicon, ergo, sigma
 
-The words and the names of the program of Ergo 6.0.8 and of the language of sigma 6.0.7 that the formals use for the work of the sequence of records of Ergo: the units, the structures of the boxes, the registers, the functions and the settings of the proof of work. It names cryptography, which names technical-english-core. Each entry has a text of its own, with only the words of the stone, the words of technical-english-core and cryptography, and the entries before it, in the order below. The source of each name is the code of the program of Ergo and of sigma: the files that the formals name give the exact bytes.
+The words and the names of the program of Ergo 6.0.8 and of the language of sigma 6.0.7 that the formals use for the work of the sequence of records of Ergo: the units, the structures of the boxes, the registers, the functions and the settings of the proof of work. It names technical-english-core, cryptography and celaut-core. Each entry has a text of its own, with only the words of the stone, the words of technical-english-core, celaut-core and cryptography, and the entries before it, in the order below. The source of each name is the code of the program of Ergo and of sigma: the files that the formals name give the exact bytes.
 
-Order of the entries: proposition, sigma, ergo, autolykos, EIP, nanoERG, ERG, CoinsInOneErgo, ErgoBox, R0, R4, R5, R6, R7, R8, R9, ErgoTree, propositionBytes, 0008cd, decodePoint, proveDlog, n, k, powScheme, chainSettings, blockInterval, epochLength, useLastEpochs, initialDifficultyHex, version2ActivationHeight, version2ActivationDifficultyHex, genesisId, genesisBlockId, magicBytes, fullHeight, fullBlocksScore, lastHeaders, HeaderSerializer, AutolykosSolutionSerializer, serializeWithoutPow, serializedId, decodeCompactBits, requiredDifficulty, requiredDifficultyAfter, eip37Calculate, previousHeightsRequiredForRecalculation, checkPoWForVersion1, checkPoWForVersion2, hitForVersion2, calcN, toInsert, 6f98d5000000.
+Order of the entries: proposition, sigma, autolykos, EIP, nanoERG, ERG, CoinsInOneErgo, ErgoBox, R0, R4, R5, R6, R7, R8, R9, ErgoTree, propositionBytes, 0008cd, decodePoint, proveDlog, powScheme, chainSettings, blockInterval, epochLength, useLastEpochs, initialDifficultyHex, version2ActivationHeight, version2ActivationDifficultyHex, genesisId, genesisBlockId, magicBytes, fullHeight, fullBlocksScore, lastHeaders, HeaderSerializer, AutolykosSolutionSerializer, serializeWithoutPow, serializedId, decodeCompactBits, requiredDifficulty, requiredDifficultyAfter, eip37Calculate, previousHeightsRequiredForRecalculation, checkPoWForVersion1, checkPoWForVersion2, hitForVersion2, calcN, toInsert, 6f98d5000000.
 
 === formal
 0008cd=the three bytes at the start of the ErgoTree of an ErgoBox that one public key controls: they are followed by the 33 bytes of the key in its short form.
@@ -16,11 +16,11 @@ ErgoTree=the form in bytes of a proposition of Ergo: a tree of operations whose 
 HeaderSerializer=the object of the program of Ergo that writes a header as bytes.
 R0=the register of an ErgoBox that holds its amount in nanoERG.
 R4=the first register of an ErgoBox that a maker can fill with any value: the next five registers hold such values too, and a register with a higher number is used only if the registers before it hold a value.
-R5=the free register 2 register of an ErgoBox, after R4.
-R6=the free register 3 register of an ErgoBox, after R5.
-R7=the free register 4 register of an ErgoBox, after R6.
-R8=the free register 5 register of an ErgoBox, after R7.
-R9=the free register 6, the last register of an ErgoBox, after R8.
+R5=the second register of an ErgoBox that a maker can fill with any value: the register after R4.
+R6=the third register of an ErgoBox that a maker can fill with any value: the register after R5.
+R7=the register of an ErgoBox that a maker can fill with any value, after R6: the register that comes with the number 7.
+R8=the register of an ErgoBox that a maker can fill with any value, after R7: the register that comes with the number 8.
+R9=the last register of an ErgoBox that a maker can fill with any value, after R8: the register that comes with the number 9.
 autolykos=autolykos: the proof of work of Ergo. A party looks for a solution, and the hash of the solution must give a number that is less than the target.
 blockInterval=the setting in chainSettings that holds the time that one record must take.
 calcN=the function of the program of Ergo that gives n for a height: n grows slowly with the height, after the height 614400.
@@ -32,17 +32,14 @@ decodeCompactBits=the function of the program of Ergo that reads the short form 
 decodePoint=the function of the language of sigma that reads a point of the curve secp256k1 from its 33 bytes in the short form.
 eip37Calculate=the function of the program of Ergo that calculates the difficulty by the rules of EIP-37, from the header of each of the records before.
 epochLength=the setting in chainSettings that holds the number of records in one epoch of the adjustment of the difficulty.
-ergo=ergo: a system of value whose records form one sequence, with its own unit of value. Its main program is the program of Ergo, and the rules of spending use the language of sigma.
 fullBlocksScore=the field of the answer of the program of Ergo that holds the cumulative difficulty of the last record that the program has with all its parts.
 fullHeight=the field of the answer of the program of Ergo that holds the height of the last record that the program has with all its parts.
 genesisBlockId=the field of the answer of the program of Ergo that holds the id of the first record of the sequence.
 genesisId=the setting in chainSettings that holds the id of the first record of the sequence.
 hitForVersion2=the function of the program of Ergo that gives the number that must be less than the target in a record of version 2 or more.
 initialDifficultyHex=the setting in chainSettings that holds the difficulty of the first records, as text in base 16.
-k=k: in the rules of autolykos, the number of items of that list that a solution takes.
 lastHeaders=the call of the program of Ergo that gives the last header of its sequence and a few before it.
 magicBytes=the setting of the program of Ergo that holds the bytes that start each message that the machines of one sequence send to each other.
-n=n: in the rules of autolykos, the number of items of the list that a solution uses, as a power of two.
 name=ergo-sigma
 nanoERG=the least amount of value of Ergo: one part in 1000000000 of the unit of value.
 powScheme=the section of the settings of the program of Ergo that holds the parameters n and k of the proof of work autolykos, and the functions that check a solution.
@@ -50,7 +47,7 @@ previousHeightsRequiredForRecalculation=the function of the program of Ergo that
 proposition=a proposition: a statement that is true or false. A spender shows that it is true, and for a key it shows it with a signature.
 propositionBytes=the field of an ErgoBox that holds the bytes of its ErgoTree.
 proveDlog=the function of the language of sigma that makes a proposition which is true for a party that knows the private number of a public key, and that the party shows with a signature.
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:7b37fa201658e3670f3347904b9c96def81ed6daa1bd389e1f7713b8b5f60682
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8bfdb57a71a66dd97a7441c9eced04a9b00f619f14648f666a2830c92d142635; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:afbb09b2a3308b75fa1afbd3c65dc848b857b02735c570179163acd3c1029b65; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ebf3b35707435ffff79a8236a443dc93dcd2c6710af69aaf43e3003fb1d0388e
 requiredDifficulty=the field of a header in the program of Ergo that holds the difficulty that the record must have.
 requiredDifficultyAfter=the function of the program of Ergo that gives the difficulty that the record after a parent must have.
 serializeWithoutPow=the function of the program of Ergo that writes the fields of a header as bytes, with no solution of the proof of work.
