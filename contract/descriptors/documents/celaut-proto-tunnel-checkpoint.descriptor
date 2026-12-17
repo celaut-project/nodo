@@ -1,0 +1,77 @@
+tags: celaut-proto-tunnel-checkpoint, celaut.TunnelCheckpoint
+
+The extract of the file contract/celaut.proto for the schema of the type celaut.TunnelCheckpoint: the header of the file and the definition of the type and of each type that it reaches, as the file has them, with the comments, in the order of the file.
+
+The script contract/scripts/schemas.py writes this file from the source. Do not edit it. After a change to the source, run the script again.
+
+The formal is the exact bytes of the extract: 2845 bytes.
+
+License notice: the source of nodo gives no license for this file.
+
+=== formal
+syntax = "proto3";
+package celaut;
+
+// An amount in MU, the monetary unit of the node that issues it. MU has no value of its
+// own. Each payment contract gives the value of MU (ContractRate.mu_per_unit), so a
+// reader can convert a price. Do not assume a fixed rate.
+message Amount {
+    // A decimal integer, with a minus sign if it is negative. Most fields have a value
+    // of 0 or more. ModifyDepositInput.difference can be negative. A balance can be
+    // negative if the node allows debt.
+    string n = 1;
+}
+
+// One hash of an object: a service, an account, a chain of events, an execution. The
+// type says the algorithm.
+message Hash {
+    // The type of the hash: the digest of an empty input with that algorithm and output
+    // length. The value has the same length.
+    bytes type = 1;
+    // The digest of the object.
+    bytes value = 2;
+}
+
+// The events of one direction of a stream, up to a checkpoint.
+message EventChain {
+    // The number of events.
+    uint64 events = 1;
+    // The bytes of these events.
+    uint64 bytes = 2;
+    // The hash chain of these events, with the algorithm of its type. The layer of the
+    // stream gives how to calculate it.
+    Hash head = 3;
+}
+
+// What a node attests about a ServiceTunnel stream, up to a point. The node signs it
+// (Signed), and sends one from time to time when a setting of the TunnelRequest asks
+// for them. The chains cover all the messages of the tunnel that the meter accepted,
+// and nothing else. A checkpoint is evidence against the node, never for the node. The
+// celaut-gateway layer gives how to calculate each hash.
+message TunnelCheckpoint {
+    // When the node signed, in unix seconds, on the clock of the node.
+    uint64 ts = 1;
+    // The execution_name of the stream (see Names).
+    Hash execution_name = 2;
+    // A random identifier of the stream, that the node selects when the stream starts.
+    bytes session = 3;
+    // The port of the slot of the tunnel.
+    uint32 port = 4;
+    // The number of the checkpoint in the stream: 1 for the first, and one more for each
+    // next checkpoint.
+    uint64 seq = 5;
+    // True for the last checkpoint of the stream. The node sends it when the stream stops
+    // normally. A caller that cancels the stream gets no last checkpoint, so a stream
+    // with no last checkpoint is not by itself proof of a fault.
+    bool close = 6;
+    // The messages from the caller that the node sent to the service.
+    EventChain into_instance = 7;
+    // The messages from the service that the node sent to the caller.
+    EventChain from_instance = 8;
+    // What the node charged the instance for this tunnel up to the checkpoint, in MU: the
+    // charge to open it and the traffic it billed. It is the sum of the movements of
+    // this session in the balance statement.
+    Amount mu_charged = 9;
+}
+
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf

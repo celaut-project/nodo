@@ -1,0 +1,47 @@
+tags: chat-proto-chat-chat-entry, celaut.chat.ChatEntry
+
+The extract of the file contract/extensions/chat.proto for the schema of the type celaut.chat.ChatEntry: the header of the file and the definition of the type and of each type that it reaches, as the file has them, with the comments, in the order of the file.
+
+The script contract/scripts/schemas.py writes this file from the source. Do not edit it. After a change to the source, run the script again.
+
+The formal is the exact bytes of the extract: 1723 bytes.
+
+License notice: the source of nodo gives no license for this file.
+
+=== formal
+syntax = "proto3";
+package celaut.chat;
+
+// One message of a conversation, as the node keeps it. The node that keeps the
+// conversation signs each entry that it stores (Signed): the entries of the client too,
+// so the entry is a receipt that the node got the message, and the entries of the
+// operator. An entry that is not in a Signed with a valid signature is not valid. The
+// signature binds the node and nobody else: it does not prove that the client wrote the
+// text.
+message ChatEntry {
+    // The position of the message in the messages of the client. The first message has
+    // sequence 1. The node gives the sequence; it never changes and it grows by 1.
+    uint64 sequence = 1;
+    // The conversation of the message.
+    uint64 conversation_id = 2;
+    // The time that the node stored the message, in unix seconds.
+    uint64 ts = 3;
+    // True if the operator of the node wrote the message, false if the client did.
+    bool from_operator = 4;
+    // The text of the message.
+    string body = 5;
+    // The content hashes of a service that the writer shares, one for each hash type.
+    // Optional.
+    repeated Hash service = 6;
+    // The hash of the entry before this one in the same conversation, with the
+    // algorithm of its type. The first entry of a conversation has the hash that the
+    // celaut-chat layer gives for the start of a conversation. The layer also gives
+    // how to calculate the hash of an entry. Its type is the type of client_ref.
+    Hash prev_hash = 7;
+    // The client of the conversation, as a hash: the hash, with the algorithm of its
+    // type, of "celaut-chat-client:" followed by the client_id. Never the client_id
+    // itself.
+    Hash client_ref = 8;
+}
+
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf

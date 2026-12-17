@@ -1,0 +1,177 @@
+tags: celaut-proto-estimated-cost, celaut.EstimatedCost
+
+The extract of the file contract/celaut.proto for the schema of the type celaut.EstimatedCost: the header of the file and the definition of the type and of each type that it reaches, as the file has them, with the comments, in the order of the file.
+
+The script contract/scripts/schemas.py writes this file from the source. Do not edit it. After a change to the source, run the script again.
+
+The formal is the exact bytes of the extract: 10111 bytes.
+
+License notice: the source of nodo gives no license for this file.
+
+=== formal
+syntax = "proto3";
+package celaut;
+
+// A description of a thing that this contract does not define: a format, a protocol, a
+// ledger, an architecture, a signature scheme. It is the one form of each replaceable
+// component. The tags name the thing for a reader. The prose explains it to an
+// implementer. The formal defines it. Nodes compare two descriptors by the structure of
+// their formals (see FormalPart), and never by their tags or their prose. A published
+// formal never changes: a new meaning is a new formal. A descriptor with an empty
+// formal, that is, an empty list of parts, names a thing and does not identify it: a
+// reader can use it to look for the thing, and never to decide that two things are the
+// same. Where a place of this contract lets a reader
+// compare by tag, the place says so.
+//
+// A formal is a list of parts (FormalPart). A part is text or a reference. A reference
+// names another descriptor: it is an index into the bibliography of the Service, of the
+// Signed.Body or of the Payment that holds the Descriptor.
+// A reference holds no digest. The formal of a document is the bytes of the document as
+// one text part, then a reference to the stone.
+//
+// The id of a descriptor is not a part of the wire. A .descriptor file has an id as a
+// handle for the author: it is a "type:digest" text that the author computes on the text
+// of the file, and the tools of the repository write it into formals. The wire has no
+// such id. Two descriptors are equal when their formals are equal by structure. See
+// FormalPart. The tags and the prose are not a part of the comparison.
+//
+// The formal of a descriptor that is not a document is lines of key=value, in the form
+// that the stone teaches. Its line class gives a class descriptor: the formal
+// refers to it, as it refers to other descriptors. A class descriptor gives the places of this
+// contract where a descriptor of its class is valid. It also gives what each line of a
+// formal of its class means. It has no line class, as a document. Its formal has a line
+// name, a line place, and a line line.<key> for each line <key> of a formal of the
+// class. The line place gives the fields that hold a descriptor of the class. If no
+// field holds one, the line place says so, and says what uses a descriptor of the
+// class. The value of a line line.<key> starts with "must:" if each formal of the class
+// has the line <key>. It starts with "can:" if a formal can have no such line. Then it
+// says what the value of the line <key> means. A formal can have a line whose key its
+// class descriptor does not give: the value of that line says what it means.
+message Descriptor {
+    // Names, for a reader.
+    repeated string tags = 1;
+    // The text, for an implementer.
+    string prose = 2;
+    // The definition. It is what nodes compare, by structure (see FormalPart).
+    repeated FormalPart formal = 3;
+}
+
+// One part of a formal. A text part holds bytes of the formal. A reference part holds an
+// index into the bibliography of the artifact that holds the Descriptor (the Service, the
+// Signed.Body or the Payment). A reference holds no digest of any hash algorithm. The writer of the
+// artifact chooses the order of the bibliography. The order has no meaning.
+//
+// A formal is in normal form: it has no empty text part, and it has no two text parts in
+// a row (the writer merges them). A reader refuses a formal that is not in normal form.
+//
+// Two descriptors, each in its own bibliography, are equal if their lists of parts have
+// the same length and, part by part:
+// - text with text: the bytes are equal.
+// - reference with reference: the two descriptors that they name are equal. A reader
+//   compares them with the same rules. It keeps a memory of the pairs that it already
+//   compared, so that the work stays small.
+// - any other pair: not equal.
+//
+// A reader validates an artifact before it uses it: each reference is an index in range
+// of the bibliography, the graph of the references has no cycle, and each formal is in
+// normal form. A node can compute a local hash of a descriptor to index it. It replaces
+// each reference by the local hash of the descriptor that the reference names. That hash
+// is an implementation detail and is not a part of this contract.
+message FormalPart {
+    oneof part {
+        // Bytes of the formal.
+        bytes text = 1;
+        // An index into the bibliography of the artifact that holds the Descriptor.
+        uint32 ref = 2;
+    }
+}
+
+// An entry that a formal defines, with a value: a setting of a service, a condition or a
+// promise of an offer, a fact that a node attests. It is a Descriptor plus the value.
+// The formal of the entry is the formal of its descriptor. The formal defines what the
+// entry means, the form of its value, the places where it is valid, and what an absent
+// entry means. Nodes compare an entry by the structure of its formal (see FormalPart),
+// and never by its tags or its prose. In one list, two entries do not have equal
+// formals. The order of the list does not change the meaning, and a reader does not
+// refuse a list for its order. A reader refuses a list with a repeated formal. An entry with an empty formal is not valid. A value has exact numbers
+// only: a ratio is two integers.
+//
+// The place of a list decides what a reader does with a formal that it does not know, or
+// with a value that it does not understand. Each list says which of the two it is:
+// - A requirement binds the reader. The reader refuses: a node does not run the service,
+//   a caller does not accept the offer.
+// - An announcement only informs the reader. The reader keeps the entry and does not use
+//   it.
+// Before a reader refuses or ignores an entry, it can look for a service that implements
+// the formal. It uses such a service only if it trusts the binding of that service to
+// that formal. Where the reader finds the binding is its own decision, not a part of
+// this contract.
+message Policy {
+    // What the entry is. Its formal is what nodes compare, and it is not empty.
+    Descriptor descriptor = 1;
+    // The value of the entry. Its form is defined by the formal.
+    bytes value = 2;
+}
+
+// An amount in MU, the monetary unit of the node that issues it. MU has no value of its
+// own. Each payment contract gives the value of MU (ContractRate.mu_per_unit), so a
+// reader can convert a price. Do not assume a fixed rate.
+message Amount {
+    // A decimal integer, with a minus sign if it is negative. Most fields have a value
+    // of 0 or more. ModifyDepositInput.difference can be negative. A balance can be
+    // negative if the node allows debt.
+    string n = 1;
+}
+
+// The offer of a node to run a service: the cost, and the terms that the node keeps.
+// The node that answers sets it and signs it (Signed).
+//
+// The terms of the offer are in two lists of Policy: the conditions bind the caller,
+// and the promises bind the node. The test for a term is this: if the caller is better
+// off when the term is absent, the term is a condition. If the caller is equal or worse
+// off when the term is absent, the term is a promise. The node writes the conditions
+// and the promises of the offer that it keeps in the start movement of the instance.
+message EstimatedCost {
+    // The cost that the start spends, in MU. It is the cost to build the service, plus
+    // the cost to build its initial children. It does not include a balance, for the
+    // service or for its children. If the service is already built, its build cost is
+    // 0. The node takes the cost of the builds from Configuration.initial_mu, and the
+    // remainder is the balance of the instance.
+    //
+    // The initial children are the children of Service.initial_environment_workload.
+    // For each workload: count times the cost to build the child. The cost of a group is
+    // the sum of its workloads, the cost of a clause is the highest cost of its groups,
+    // and the total is the sum of the clauses. Each child gets its balance in its own
+    // StartService. The parent pays that start from its own balance.
+    Amount cost = 1;
+    // The cost of one maintenance period with the resources at_init, in MU, at the time
+    // of the offer. A promise of the offer can limit the cost of a later period. With
+    // no such promise, the cost of a later period can be higher.
+    Amount init_maintenance_cost = 2;
+    // The cost of one maintenance period with the resources at_most, in MU, at the time
+    // of the offer. It is not a limit on the charge of a period.
+    Amount max_maintenance_cost = 3;
+    // The length of one maintenance period, in seconds.
+    uint32 maintenance_seconds_loop = 4;
+    // The unix time, in seconds, until which the node keeps this offer for a start. A
+    // caller that sends the offer in Configuration.offer before this time gets an
+    // instance with the costs, the conditions and the promises of the offer. 0 means
+    // that the node makes no promise for the start.
+    uint64 valid_until = 5;
+    // The conditions of the offer: a list of Policy in a requirement for the caller. A
+    // condition binds the caller. For example: what the node does with the instance
+    // when its activity window closes, the schedule of the node, a new kind of charge,
+    // a limit of one instance. A caller that does not know a condition, or does not
+    // understand its value, does not accept the offer.
+    repeated Policy conditions = 6;
+    // The promises of the offer: a list of Policy in an announcement for the caller. A
+    // promise binds the node. For example: a limit on the growth of the maintenance
+    // price, the maximum scarcity multiplier, how long the node keeps a hibernated
+    // instance that cannot pay, a notice period before a stop. A caller that does not
+    // know a promise ignores it. A promise never reduces what the caller gets. If the
+    // node applies a promise against the caller, the signed offer is evidence against
+    // the node. A promise that is not in the list is not made.
+    repeated Policy promises = 7;
+}
+
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf

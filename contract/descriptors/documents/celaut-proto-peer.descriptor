@@ -1,0 +1,374 @@
+tags: celaut-proto-peer, celaut.Peer
+
+The extract of the file contract/celaut.proto for the schema of the type celaut.Peer: the header of the file and the definition of the type and of each type that it reaches, as the file has them, with the comments, in the order of the file.
+
+The script contract/scripts/schemas.py writes this file from the source. Do not edit it. After a change to the source, run the script again.
+
+The formal is the exact bytes of the extract: 21041 bytes.
+
+License notice: the source of nodo gives no license for this file.
+
+=== formal
+syntax = "proto3";
+package celaut;
+
+// A description of a thing that this contract does not define: a format, a protocol, a
+// ledger, an architecture, a signature scheme. It is the one form of each replaceable
+// component. The tags name the thing for a reader. The prose explains it to an
+// implementer. The formal defines it. Nodes compare two descriptors by the structure of
+// their formals (see FormalPart), and never by their tags or their prose. A published
+// formal never changes: a new meaning is a new formal. A descriptor with an empty
+// formal, that is, an empty list of parts, names a thing and does not identify it: a
+// reader can use it to look for the thing, and never to decide that two things are the
+// same. Where a place of this contract lets a reader
+// compare by tag, the place says so.
+//
+// A formal is a list of parts (FormalPart). A part is text or a reference. A reference
+// names another descriptor: it is an index into the bibliography of the Service, of the
+// Signed.Body or of the Payment that holds the Descriptor.
+// A reference holds no digest. The formal of a document is the bytes of the document as
+// one text part, then a reference to the stone.
+//
+// The id of a descriptor is not a part of the wire. A .descriptor file has an id as a
+// handle for the author: it is a "type:digest" text that the author computes on the text
+// of the file, and the tools of the repository write it into formals. The wire has no
+// such id. Two descriptors are equal when their formals are equal by structure. See
+// FormalPart. The tags and the prose are not a part of the comparison.
+//
+// The formal of a descriptor that is not a document is lines of key=value, in the form
+// that the stone teaches. Its line class gives a class descriptor: the formal
+// refers to it, as it refers to other descriptors. A class descriptor gives the places of this
+// contract where a descriptor of its class is valid. It also gives what each line of a
+// formal of its class means. It has no line class, as a document. Its formal has a line
+// name, a line place, and a line line.<key> for each line <key> of a formal of the
+// class. The line place gives the fields that hold a descriptor of the class. If no
+// field holds one, the line place says so, and says what uses a descriptor of the
+// class. The value of a line line.<key> starts with "must:" if each formal of the class
+// has the line <key>. It starts with "can:" if a formal can have no such line. Then it
+// says what the value of the line <key> means. A formal can have a line whose key its
+// class descriptor does not give: the value of that line says what it means.
+message Descriptor {
+    // Names, for a reader.
+    repeated string tags = 1;
+    // The text, for an implementer.
+    string prose = 2;
+    // The definition. It is what nodes compare, by structure (see FormalPart).
+    repeated FormalPart formal = 3;
+}
+
+// One part of a formal. A text part holds bytes of the formal. A reference part holds an
+// index into the bibliography of the artifact that holds the Descriptor (the Service, the
+// Signed.Body or the Payment). A reference holds no digest of any hash algorithm. The writer of the
+// artifact chooses the order of the bibliography. The order has no meaning.
+//
+// A formal is in normal form: it has no empty text part, and it has no two text parts in
+// a row (the writer merges them). A reader refuses a formal that is not in normal form.
+//
+// Two descriptors, each in its own bibliography, are equal if their lists of parts have
+// the same length and, part by part:
+// - text with text: the bytes are equal.
+// - reference with reference: the two descriptors that they name are equal. A reader
+//   compares them with the same rules. It keeps a memory of the pairs that it already
+//   compared, so that the work stays small.
+// - any other pair: not equal.
+//
+// A reader validates an artifact before it uses it: each reference is an index in range
+// of the bibliography, the graph of the references has no cycle, and each formal is in
+// normal form. A node can compute a local hash of a descriptor to index it. It replaces
+// each reference by the local hash of the descriptor that the reference names. That hash
+// is an implementation detail and is not a part of this contract.
+message FormalPart {
+    oneof part {
+        // Bytes of the formal.
+        bytes text = 1;
+        // An index into the bibliography of the artifact that holds the Descriptor.
+        uint32 ref = 2;
+    }
+}
+
+// One entry of a list of key-value entries, with a bytes value. In a list, a sender
+// sorts the entries by key (UTF-8 bytes, ascending), writes one entry for each key and
+// writes no empty key. A reader uses the last entry of a key. The value has explicit
+// presence, so an entry with an empty value is still written.
+message BytesKeyValue {
+    // The key.
+    string key = 1;
+    // The value.
+    optional bytes value = 2;
+}
+
+// An entry that a formal defines, with a value: a setting of a service, a condition or a
+// promise of an offer, a fact that a node attests. It is a Descriptor plus the value.
+// The formal of the entry is the formal of its descriptor. The formal defines what the
+// entry means, the form of its value, the places where it is valid, and what an absent
+// entry means. Nodes compare an entry by the structure of its formal (see FormalPart),
+// and never by its tags or its prose. In one list, two entries do not have equal
+// formals. The order of the list does not change the meaning, and a reader does not
+// refuse a list for its order. A reader refuses a list with a repeated formal. An entry with an empty formal is not valid. A value has exact numbers
+// only: a ratio is two integers.
+//
+// The place of a list decides what a reader does with a formal that it does not know, or
+// with a value that it does not understand. Each list says which of the two it is:
+// - A requirement binds the reader. The reader refuses: a node does not run the service,
+//   a caller does not accept the offer.
+// - An announcement only informs the reader. The reader keeps the entry and does not use
+//   it.
+// Before a reader refuses or ignores an entry, it can look for a service that implements
+// the formal. It uses such a service only if it trusts the binding of that service to
+// that formal. Where the reader finds the binding is its own decision, not a part of
+// this contract.
+message Policy {
+    // What the entry is. Its formal is what nodes compare, and it is not empty.
+    Descriptor descriptor = 1;
+    // The value of the entry. Its form is defined by the formal.
+    bytes value = 2;
+}
+
+// A payment contract on a ledger. The ledger gives the chain and its rules. The protocol
+// gives the kind of contract on that ledger. The xattrs give the values of this contract.
+//
+// The formal field of the protocol defines the keys of xattrs of the contract: what
+// they mean, how they are encoded and which of them are required.
+message Contract {
+    // The ledger of the contract. Its formal gives the network, the units and the rules.
+    Descriptor ledger = 1;
+    // The kind of contract on the ledger. A ledger can have more than one kind of
+    // contract. Its formal defines the keys of xattrs and the way to pay. A node that
+    // does not know the formal does not use the contract: it does not pay to it. A
+    // contract has a protocol with a formal that is not empty.
+    Descriptor protocol = 2;
+    // The values of this contract. The formal field of the protocol defines the keys.
+    repeated BytesKeyValue xattrs = 3;
+}
+
+// An amount in MU, the monetary unit of the node that issues it. MU has no value of its
+// own. Each payment contract gives the value of MU (ContractRate.mu_per_unit), so a
+// reader can convert a price. Do not assume a fixed rate.
+message Amount {
+    // A decimal integer, with a minus sign if it is negative. Most fields have a value
+    // of 0 or more. ModifyDepositInput.difference can be negative. A balance can be
+    // negative if the node allows debt.
+    string n = 1;
+}
+
+// A payment contract and the value of its asset in MU.
+message ContractRate {
+    // The contract that a payer pays into.
+    Contract contract = 1;
+    // The MU for the smallest unit of the asset that the ledger counts, and not for a
+    // whole unit of it. The value is an integer. The protocol of the contract can give
+    // the same rule.
+    Amount mu_per_unit = 2;
+}
+
+// One protocol that an address speaks, and the protocols that it carries. The layers of
+// an address make a tree. Its roots are the transports of the port (for example tcp and
+// udp on the same port number). Under a layer are the protocols that it can carry.
+//
+// A layer has more than one child only if its protocol can tell them apart (for
+// example TLS by ALPN, or gRPC by the path of the service). The formal of each child
+// includes the value by which its parent selects it.
+//
+// By default, a party compares two layers by the structure of their formal (see
+// FormalPart). A published layer never changes. A new version of a protocol, or a variant of it, is a
+// new formal: a node announces it as a sibling of the old one, and keeps the old one
+// while its callers need it. A caller looks for its own path, from a root and from child
+// to child, with a compatible layer at each step. If no path of the tree matches its
+// path, the caller does not call the address.
+//
+// A party can also read two formals and decide that they are compatible, for example
+// when one is a subset of the other. That is a decision of that party, not of the
+// contract, and that party carries its risk.
+//
+// The children of a layer follow the rules of a list of formals: no two with the same
+// formal, sorted by formal. A reader does not refuse a list for its order. A reader can
+// refuse a tree that is deeper or larger than its own limit.
+message Layer {
+    // The protocol of this layer.
+    Descriptor protocol = 1;
+    // The protocols that this layer carries. Empty for the top of a path.
+    repeated Layer above = 2;
+}
+
+// One address: of a node, or of a port of an instance. It gives what it speaks, so each
+// address describes itself. One address is one point of the network: an ip and a port.
+// An address does not repeat itself to announce more protocols: they are branches of
+// its tree.
+message Uri {
+    // The IP address or the host name.
+    string ip = 1;
+    // The port.
+    uint32 port = 2;
+    // What the address speaks: the roots of its tree of layers, one for each transport.
+    // In an address of an instance the list can be empty: Service.Api gives what the
+    // port speaks.
+    repeated Layer protocol = 3;
+    // Other facts of the address: a list of Policy in an announcement. For example: the
+    // time after which the address can become incorrect.
+    repeated Policy facts = 4;
+}
+
+// A quantity of a thing that a node measures, gives or asks for. It is a Descriptor plus
+// a number, as a Policy is a Descriptor plus a value. The formal of the quantity is the
+// formal of its descriptor. The formal defines what the quantity is: the thing, its
+// unit, if it is per core or total, and how a node measures it.
+//
+// There are two classes of formal, and the class is part of the definition of the
+// formal. A list that holds quantities says which class it takes:
+// - A resource is consumed. A node reserves it for the instance, adds the resources of
+//   all its instances and keeps the sum within its capacity, enforces it, and charges
+//   for it (Peer.rates). For example: memory, disk, CPU quota.
+// - A benchmark is not consumed. It is a score that the node measures. A node compares
+//   the score with the minimum of each service on its own, and never adds scores. A
+//   benchmark is not enforced, is not charged, and has no sense as a maximum. For
+//   example: integer operations per second of one core, bandwidth of the memory. Each
+//   formal gives a statistic of the measures: a mean, or a percentile for a score that
+//   must be stable.
+// A node refuses a formal in a list of the wrong class.
+//
+// Nodes compare a quantity by the structure of its formal (see FormalPart), and never by
+// its tags or its prose. One rule of comparison is for all the formals: more is better.
+// A node offers enough if its value is greater than or equal to the value that is asked for.
+// A thing that is better when it is less (a latency) is a rate (operations per second).
+// In one list, two quantities do not have equal formals. The order of the list does not
+// change the meaning, and a reader does not refuse a list for its order. A quantity with
+// an empty formal is not valid. A quantity without a value says nothing. It is not 0.
+//
+// What a node does with a formal that it does not know depends on the place:
+// - In a requirement or a limit (Container.Resources, Device.resources, a
+//   ModifyServiceSystemResources request, a GetResourceAvailability request), the node
+//   refuses. It does not run the service. In a GetResourceAvailability answer, it
+//   says can_execute false and gives the reason.
+// - In an announcement (Peer.resources, Peer.devices), the node keeps the quantity and
+//   does not use it. A node never refuses a peer because the peer measures a thing that
+//   the node does not know.
+message Quantity {
+    // What the quantity is. Its formal is what nodes compare, and it is not empty.
+    Descriptor descriptor = 1;
+    // The number, in the unit that the formal defines. It has explicit presence, so a
+    // value 0 is still written.
+    optional uint64 value = 2;
+}
+
+// What a party charges for one thing: a node for a resource that it reserves or an
+// action that it does (Peer.rates), or a service for the use of a slot
+// (Service.Api.Slot.rates). The formal names the thing and gives the unit of the price.
+// The rules of Quantity for the formal apply. A sender does not send a rate of 0. A list
+// of rates is an announcement: a reader keeps a rate that it does not know, and does
+// not use it. In one list, two rates do not have equal formals, equal targets (item by
+// item, by equal formals) and equal scopes. The order of the list has no meaning, and a
+// reader does not refuse a list for its order.
+message Rate {
+    // The model of the charge and its unit: for example each call, or an hour of use with
+    // no limit. Its formal is what nodes compare. A formal does not name a protocol: the
+    // target and the scope say where the rate applies.
+    Descriptor descriptor = 1;
+    // The layer where the rate applies, in a rate of Service.Api.Slot.rates: the layers of
+    // the tree of Service.Api.Slot.protocol, from a root to the layer, one Descriptor for
+    // each layer (Layer.protocol). A target is one branch: it has no more than one layer
+    // at each depth. Nodes compare each item by the structure of its formal (see FormalPart). An empty
+    // target is the whole slot. A rate for a layer applies also to the layers above it
+    // (the layers that it carries). If more than one rate with the same formal applies to
+    // a call, the rate with the longest target is used, and then the rate with a scope
+    // over the rate with an empty scope. A rate that is not for a slot (Peer.rates) has
+    // an empty target.
+    repeated Descriptor target = 2;
+    // Where the rate applies in the layer of the target, for a formal that has a scope.
+    // The formal of that layer defines the bytes of the scope and what they name (for
+    // example the name of a method). Nodes compare a scope by its exact bytes. An empty
+    // scope is the general rate of the layer. A rate with a scope replaces the general
+    // rate for that scope.
+    bytes scope = 3;
+    // The price, in MU, in the unit of the formal.
+    Amount value = 4;
+}
+
+// What a node limits: a supply that is not the capacity of the node. The formal names
+// the limit and gives its unit. The rules of Quantity for the formal apply. A list of
+// limits is an announcement. A limit that is absent is not a promise of no limit: the
+// conditions and the promises of the offer (EstimatedCost) are the authority for one
+// instance. In one list, two limits do not have equal formals and equal scopes. The
+// order of the list has no meaning, and a reader does not refuse a list for its order.
+message Limit {
+    // The limit and its unit. Its formal is what nodes compare.
+    Descriptor descriptor = 1;
+    // The number, in the unit of the formal.
+    optional uint64 value = 2;
+    // Where the limit applies, as in Rate.scope. An empty scope is the general limit.
+    bytes scope = 3;
+}
+
+// The resources and the scores of one architecture, as a node announces or reports
+// them. In Peer.resources and Peer.devices: the most that the node supports for that
+// architecture, and the scores that it measured. In AttachedDevice: what the node gave
+// to the instance. Each list follows the rules of a list of Quantity.
+message ArchitectureResources {
+    // The architecture.
+    Descriptor architecture = 1;
+    // The resources, as Quantity with formals of resources.
+    repeated Quantity resources = 2;
+    // The scores, as Quantity with formals of benchmarks. If the node did not measure a
+    // score, the score is absent, never 0.
+    repeated Quantity benchmarks = 3;
+    // Other facts of the machine or of the device: a list of Policy in an
+    // announcement. For example: the model, a stable id that a caller can select
+    // (Configuration.policies), where the device is, or the devices that it is linked
+    // to. A reader keeps a fact that it does not know.
+    repeated Policy facts = 4;
+}
+
+// What a node announces about itself: its addresses, its prices and its resources. The
+// node signs it (Signed): the signer is the identity of the node. A reader refuses a
+// Peer that is not in a Signed with a signature that verifies. Each list of a Peer is an
+// announcement: a reader keeps an entry that it does not know, and does not use it.
+message Peer {
+    // The unix time of the announcement, in seconds. A reader accepts a Peer only if its
+    // ts is more than the ts of the last Peer that it accepted from the same signer.
+    uint64 ts = 1;
+
+    // All the addresses of the node.
+    repeated Uri uri = 2;
+
+    // The payment contracts that the node accepts, and the value of each in MU. They are
+    // the same for all the addresses. No two entries have the same contract (the same
+    // ledger, the same protocol and the same xattrs): a sender writes one entry for each
+    // contract, and a reader uses the last entry of a contract. The order has no meaning.
+    repeated ContractRate payment_contracts = 3;
+    // The rates of the node: what it charges for each resource and for each action.
+    // Each rate is a base price. A condition or a promise of the node can say how the
+    // price changes.
+    repeated Rate rates = 4;
+    // The limits of the node. They are for one client (the caller that pays for the
+    // instance), or as their formal says.
+    repeated Limit limits = 5;
+
+    // The maximum resources that the node supports, one entry for each architecture
+    // that it runs. If the list is not empty, the node does not run an architecture
+    // that is not in it. If the list is empty, the node gives no data about its
+    // resources. Each value is a limit of capacity, not the free capacity now. The node
+    // can refuse a request that fits, because of load. The node always refuses a
+    // request that does not fit. Before a caller asks for a cost or for availability,
+    // it can skip a node whose entry does not fit the request.
+    repeated ArchitectureResources resources = 6;
+    // The devices that the node can give to an instance (see Device). One entry is one
+    // device as the guest sees it, as the node is configured now: a physical device or
+    // a part of one. The node repeats an entry for each device that it has, so this
+    // list can have two entries with the same architecture. The order of the list has
+    // no meaning. The values are a limit of capacity, not the free capacity now.
+    // GetResourceAvailability gives the real answer. This list is not Peer.resources:
+    // a reader does not read a device architecture as a main architecture.
+    repeated ArchitectureResources devices = 7;
+
+    // The conditions of the node: a list of Policy in an announcement. It has the meaning
+    // of EstimatedCost.conditions, but here it says what the node does now: the offer is
+    // the authority for one instance. For example: the hours in which it takes new work,
+    // or how its price changes when a resource is scarce.
+    repeated Policy conditions = 8;
+    // The promises of the node: a list of Policy in an announcement. It has the meaning
+    // of EstimatedCost.promises, but here it says what the node does now: the offer is
+    // the authority for one instance. For example: the maximum scarcity multiplier, or a
+    // notice period before a stop.
+    repeated Policy promises = 9;
+}
+
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf

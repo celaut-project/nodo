@@ -1,0 +1,36 @@
+tags: celaut-proto-observe-observe-checkpoint, celaut.observe.ObserveCheckpoint
+
+The extract of the file contract/celaut.proto for the schema of the type celaut.observe.ObserveCheckpoint: the header of the file and the definition of the type and of each type that it reaches, as the file has them, with the comments, in the order of the file.
+
+The script contract/scripts/schemas.py writes this file from the source. Do not edit it. After a change to the source, run the script again.
+
+The formal is the exact bytes of the extract: 720 bytes.
+
+License notice: the source of nodo gives no license for this file.
+
+=== formal
+syntax = "proto3";
+package celaut;
+
+// One hash of an object: a service, an account, a chain of events, an execution. The
+// type says the algorithm.
+message Hash {
+    // The type of the hash: the digest of an empty input with that algorithm and output
+    // length. The value has the same length.
+    bytes type = 1;
+    // The digest of the object.
+    bytes value = 2;
+}
+
+// The events of one direction of a stream, up to a checkpoint.
+message EventChain {
+    // The number of events.
+    uint64 events = 1;
+    // The bytes of these events.
+    uint64 bytes = 2;
+    // The hash chain of these events, with the algorithm of its type. The layer of the
+    // stream gives how to calculate it.
+    Hash head = 3;
+}
+
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf
