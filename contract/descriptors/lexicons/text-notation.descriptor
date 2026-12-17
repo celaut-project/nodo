@@ -1,0 +1,19 @@
+tags: lexicon, notation
+
+The signs and the names of notation that the formals use in their text and that are not the words of a language: the character low line, the form 2c, the ordinal 5th, the words AND and OR of a list of conditions, and the places NAME and VAR of a text with a form. It names technical-english-core. Each entry has a text of its own, with only the words of the stone, the words of technical-english-core and the entries before it, in the order below.
+
+Order of the entries: ordinal, placeholder, _, 2c, 5th, AND, OR, NAME, VAR.
+
+=== formal
+2c=2c: two times the value that is written after the 2.
+5th=5th: the ordinal of the number 5: the place in a list of the one that has 4 before it.
+AND=AND: in a list of conditions, the result is true only if all the conditions are true.
+NAME=NAME: a placeholder in a text with a form, for the term of a variable. The text says how a term of the variable is made.
+OR=OR: in a list of conditions, the result is true if at least one condition is true.
+VAR=VAR: a placeholder in the form ${VAR}, for the term of a variable. The form is replaced by the value of that variable.
+_=_: the character low line, the byte 95. A term can have it inside, to join two parts of the term.
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:61b976e631e4784e24a313c6bcdce6faf7e59625580eda40bdbaf0c28d6e04be
+name=text-notation
+ordinal=an ordinal: a number that gives the place of one thing in a list, written with the number and two letters, for example 5th.
+placeholder=a placeholder: a part of a text with a form that is replaced by a value when the text is used. NAME and VAR are placeholders.
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:afbb09b2a3308b75fa1afbd3c65dc848b857b02735c570179163acd3c1029b65
