@@ -5,16 +5,16 @@ Container.devices.
 
 The value is key=value lines, sorted by the bytes of the key, separated by a newline.
 The key is the position of the entry in base 10. The value is the stable id of a device
-of the node (the fact device-id, 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:67e53bf91473b85cd71d1edd787ccefa693992d0993a39991840a3262acf8bff). Example: 0=gpu-1.
+of the node (the fact device-id, 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:86526a4e18e8dfc91d52b368849c6351767dc01adccf3dceb955856764836f5e). Example: 0=gpu-1.
 
 With no setting, the node selects the devices. The node is bound: it gives that device,
 or it refuses the start. When the instance wakes, the node gives the same device, or
 the instance stays hibernated.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:4b9434a191a5441fb90ff15d33fef4ffb9dbcb8c173edf5ba08bc3a2ccb0b661
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:d38787a2c52c04b39542a40b8881bbfd809c55614a046fe8ee9813b82e2c8cc5
 default=absent: the node selects the devices
 name=device-selection
 rule=the node gives that device, or it refuses the start
-value=key=value lines sorted by key; the key is the position of an entry of Container.devices in base 10; the value is the value of the fact 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:67e53bf91473b85cd71d1edd787ccefa693992d0993a39991840a3262acf8bff of a device of the node
+value=key=value lines sorted by key; the key is the position of an entry of Container.devices in base 10; the value is the value of the fact 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:86526a4e18e8dfc91d52b368849c6351767dc01adccf3dceb955856764836f5e of a device of the node
 wake=when the instance wakes, the node gives the same device, or the instance stays hibernated

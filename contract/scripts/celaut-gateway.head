@@ -24,6 +24,7 @@ error.unknown_formal=the status of the refusal has the trailer grpc-status-detai
 event_chain=the head after one more event is the digest, with the algorithm of the type of EventChain.head, of the UTF-8 of prev|seq|direction|length|payload; prev is the lowercase hex of the head before it, and for the first event as many zeros as the digest has hex digits; seq counts the events of the chain from 1; direction is in or out; length is the decimal number of bytes of the payload; payload is the lowercase hex of the digest of the payload with the same algorithm
 movement.hash=the digest, with the algorithm that BalanceMovement.prev_hash.type names, of the UTF-8 of celaut-balance-movement: followed by the canonical_encoding of the BalanceMovement with its prev_hash
 name=celaut-gateway
+refs={file:lexicons/rpc-serialization.descriptor}; {file:lexicons/cpu-architecture.descriptor}; {file:lexicons/web-formats.descriptor}; {file:lexicons/text-notation.descriptor}; {file:lexicons/cryptography.descriptor}
 reputation_proof.pow={file:proof_of_work/leading-zero-bits.descriptor}
 rpc.AssociateClient=in:1=celaut.Signed,2=celaut.Client;out:1=celaut.Ack;auth:client
 rpc.GenerateClient=in:1=celaut.Client,2=celaut.Signed;out:1=celaut.Client,2=celaut.PoWRequired;auth:none

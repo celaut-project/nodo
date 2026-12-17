@@ -50,9 +50,10 @@ not reach is not.
 - `prose-language`: the id of the document of the language of the comments of the
   files, and of the prose and the formals of the descriptors (the specification of
   ASD-STE100).
-- `refs`: the id of the lexicon `celaut-core` (`../lexicons/REASON.md`), which teaches the
-  words and the names of `celaut.proto` and names `technical-english-core`.
-  `src/identity/schemas.py` writes it from the file, as the other ids.
+
+The formal has no line `refs`. The class descriptor `schema` names `technical-english-core`
+and `celaut-core`, which teach the words and the names of `celaut.proto`
+(`../classes/REASON.md`), so each formal of the class gets them from its class.
 
 The formal has no `root` and no `name`. The ids of `documents` tell two schemas apart, so
 `name` has no work to do here: this is an exception to rule 3.3.

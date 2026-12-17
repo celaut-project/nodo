@@ -5,7 +5,7 @@ A kind of movement of a balance: the resources of an instance changed.
 The value is lines key=value. A key that the movement has no use for is absent.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:bb17643a40d63af187653af68b5fe6c2baf4d75b5db70b1b0601b0805d132a9e
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:4bc2a89d326bf2837eaeead7a3dc272c75b7ef459dd13232e714c05ba44673ec
 means=the resources of an instance changed (ModifyServiceSystemResources)
 name=resource-change
 refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e87dfc518596a949795946ee8af1733921131a55d8f9e18361639e92187e74dd

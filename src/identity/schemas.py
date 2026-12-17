@@ -226,8 +226,7 @@ def _formal(type_name: str) -> bytes:
         "class": descriptor_file.class_id("schema"),
         "documents": ",".join(documents),
         "language": language(),
-        # The lexicon of the words and the names of celaut.proto (lexicons/REASON.md).
-        "refs": descriptor_file.file_id(os.path.join(descriptor_file.LEXICONS, "celaut-core.descriptor")),
+        # No line refs: the class schema names the lexicons (classes/REASON.md).
         "type": type_name,
     })
 

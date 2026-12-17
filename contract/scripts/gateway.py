@@ -15,9 +15,11 @@ The descriptor has two sources:
   (the bee-rpc indices and the authentication of each RPC, the hash types of the id of a
   service). The head holds no id: it names a descriptor file by its path, as
   ``{file:<path>}``, and this module writes the id of the file.
-- The files of the contract: the line ``class`` (the class descriptor of the folder) and
-  the line ``refs`` (the lexicon ``celaut-core``, which teaches the words and the names
-  of the descriptor, and names ``technical-english-core``).
+- The files of the contract: the line ``class`` (the class descriptor of the folder). The
+  descriptor has no line ``refs`` from the script for the lexicons of the class descriptor
+  (``technical-english-core`` and ``celaut-core``): the class descriptor names them
+  (``classes/REASON.md``). The head gives the line ``refs`` with the lexicons of the
+  domains that the class descriptor does not name (the codes of gRPC, TLS, and so on).
 - ``celaut.proto``, compiled with its comments (``--include_source_info``):
   - ``schema.<message>``: the fields of each message (``src/identity/protocol_schema.py``).
   - ``schema.<message>.doc``, ``schema.<message>.<number>.doc``, ``service.doc`` and
@@ -47,8 +49,6 @@ PROTO = "celaut.proto"
 HEAD = os.path.join(HERE, "celaut-gateway.head")
 PATH = os.path.join(df.ROOT, "protocols", "address", "celaut-gateway" + df.SUFFIX)
 SERVICE = "Gateway"
-# The lexicon that the descriptor names in its line refs.
-LEXICON = os.path.join(df.LEXICONS, "celaut-core" + df.SUFFIX)
 _FILE_REF = re.compile(r"\{file:([^{}]+)\}")
 
 # Field numbers in descriptor.proto, which make the paths of SourceCodeInfo.Location.
@@ -214,7 +214,6 @@ def build() -> bytes:
     generated = {
         "service": service.full_name,
         "class": df.folder_class_id(os.path.dirname(os.path.relpath(PATH, df.ROOT))),
-        "refs": df.file_id(LEXICON),
     }
     generated.update(schema_pairs(proto))
     generated.update(doc_pairs(source))
