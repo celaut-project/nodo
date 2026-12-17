@@ -1,0 +1,30 @@
+tags: celaut-proto-limit, celaut.Limit
+
+The extract of the file contract/celaut.proto for the schema of celaut.Limit: the header of the file and the definition of this message, as the file has them, with the comments, in the order of the file.
+
+The script contract/scripts/schemas.py writes this file from the source. Do not edit it. After a change to the source, run the script again.
+
+The formal is the exact bytes of the extract: 855 bytes.
+
+License notice: the source of nodo gives no license for this file.
+
+=== formal
+syntax = "proto3";
+package celaut;
+
+// What a node limits: a supply that is not the capacity of the node. The formal names
+// the limit and gives its unit. The rules of Quantity for the formal apply. A list of
+// limits is an announcement. A limit that is absent is not a promise of no limit: the
+// conditions and the promises of the offer (EstimatedCost) are the authority for one
+// instance. In one list, two limits do not have equal formals and equal scopes. The
+// order of the list has no meaning, and a reader does not refuse a list for its order.
+message Limit {
+    // The limit and its unit. Its formal is what nodes compare.
+    Descriptor descriptor = 1;
+    // The number, in the unit of the formal.
+    optional uint64 value = 2;
+    // Where the limit applies, as in Rate.scope. An empty scope is the general limit.
+    bytes scope = 3;
+}
+
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf

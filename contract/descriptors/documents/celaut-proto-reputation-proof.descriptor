@@ -1,116 +1,16 @@
 tags: celaut-proto-reputation-proof, celaut.ReputationProof
 
-The extract of the file contract/celaut.proto for the schema of the type celaut.ReputationProof: the header of the file and the definition of the type and of each type that it reaches, as the file has them, with the comments, in the order of the file.
+The extract of the file contract/celaut.proto for the schema of celaut.ReputationProof: the header of the file and the definition of this message, as the file has them, with the comments, in the order of the file.
 
 The script contract/scripts/schemas.py writes this file from the source. Do not edit it. After a change to the source, run the script again.
 
-The formal is the exact bytes of the extract: 7282 bytes.
+The formal is the exact bytes of the extract: 1246 bytes.
 
 License notice: the source of nodo gives no license for this file.
 
 === formal
 syntax = "proto3";
 package celaut;
-
-// A description of a thing that this contract does not define: a format, a protocol, a
-// ledger, an architecture, a signature scheme. It is the one form of each replaceable
-// component. The tags name the thing for a reader. The prose explains it to an
-// implementer. The formal defines it. Nodes compare two descriptors by the structure of
-// their formals (see FormalPart), and never by their tags or their prose. A published
-// formal never changes: a new meaning is a new formal. A descriptor with an empty
-// formal, that is, an empty list of parts, names a thing and does not identify it: a
-// reader can use it to look for the thing, and never to decide that two things are the
-// same. Where a place of this contract lets a reader
-// compare by tag, the place says so.
-//
-// A formal is a list of parts (FormalPart). A part is text or a reference. A reference
-// names another descriptor: it is an index into the bibliography of the Service, of the
-// Signed.Body or of the Payment that holds the Descriptor.
-// A reference holds no digest. The formal of a document is the bytes of the document as
-// one text part, then a reference to the stone.
-//
-// The id of a descriptor is not a part of the wire. A .descriptor file has an id as a
-// handle for the author: it is a "type:digest" text that the author computes on the text
-// of the file, and the tools of the repository write it into formals. The wire has no
-// such id. Two descriptors are equal when their formals are equal by structure. See
-// FormalPart. The tags and the prose are not a part of the comparison.
-//
-// The formal of a descriptor that is not a document is lines of key=value, in the form
-// that the stone teaches. Its line class gives a class descriptor: the formal
-// refers to it, as it refers to other descriptors. A class descriptor gives the places of this
-// contract where a descriptor of its class is valid. It also gives what each line of a
-// formal of its class means. It has no line class, as a document. Its formal has a line
-// name, a line place, and a line line.<key> for each line <key> of a formal of the
-// class. The line place gives the fields that hold a descriptor of the class. If no
-// field holds one, the line place says so, and says what uses a descriptor of the
-// class. The value of a line line.<key> starts with "must:" if each formal of the class
-// has the line <key>. It starts with "can:" if a formal can have no such line. Then it
-// says what the value of the line <key> means. A formal can have a line whose key its
-// class descriptor does not give: the value of that line says what it means.
-message Descriptor {
-    // Names, for a reader.
-    repeated string tags = 1;
-    // The text, for an implementer.
-    string prose = 2;
-    // The definition. It is what nodes compare, by structure (see FormalPart).
-    repeated FormalPart formal = 3;
-}
-
-// One part of a formal. A text part holds bytes of the formal. A reference part holds an
-// index into the bibliography of the artifact that holds the Descriptor (the Service, the
-// Signed.Body or the Payment). A reference holds no digest of any hash algorithm. The writer of the
-// artifact chooses the order of the bibliography. The order has no meaning.
-//
-// A formal is in normal form: it has no empty text part, and it has no two text parts in
-// a row (the writer merges them). A reader refuses a formal that is not in normal form.
-//
-// Two descriptors, each in its own bibliography, are equal if their lists of parts have
-// the same length and, part by part:
-// - text with text: the bytes are equal.
-// - reference with reference: the two descriptors that they name are equal. A reader
-//   compares them with the same rules. It keeps a memory of the pairs that it already
-//   compared, so that the work stays small.
-// - any other pair: not equal.
-//
-// A reader validates an artifact before it uses it: each reference is an index in range
-// of the bibliography, the graph of the references has no cycle, and each formal is in
-// normal form. A node can compute a local hash of a descriptor to index it. It replaces
-// each reference by the local hash of the descriptor that the reference names. That hash
-// is an implementation detail and is not a part of this contract.
-message FormalPart {
-    oneof part {
-        // Bytes of the formal.
-        bytes text = 1;
-        // An index into the bibliography of the artifact that holds the Descriptor.
-        uint32 ref = 2;
-    }
-}
-
-// One opinion of a ReputationProof. A reputation proof on a ledger also holds opinions:
-// its protocol gives their form on that ledger.
-message ReputationOpinion {
-    // What kind of object the opinion is about. The type does not depend on a ledger:
-    // on a ledger, the protocol of the proof gives how a box marks its type. The
-    // opinions are an announcement: a reader uses only the types that it knows, and
-    // keeps the others. For example, the types of a registry of objectives (objective,
-    // coverage, benchmark, result) are for the clients, and a node does not need to
-    // know them. The references of the formal of the type point into the bibliography of
-    // the Signed that holds the ReputationProof.
-    Descriptor type = 1;
-    // The object of the opinion, as the bytes that the formal of the type gives. Two
-    // objects are the same only if their bytes are equal.
-    bytes object = 2;
-    // How much of its opinion the publisher puts on the object, on the scale of the
-    // reputation of the publisher. The formal of the type can give another meaning.
-    uint64 amount = 3;
-    // True for an opinion for the object, false for an opinion against it.
-    bool positive = 4;
-    // Content of the opinion. The formal of the type gives its full form, which does
-    // not depend on a ledger. On a ledger, the protocol of the proof gives how a box
-    // tells if it holds the content with no change or the digest of the content, and
-    // the publisher selects one of the two for each box.
-    bytes content = 5;
-}
 
 // The opinions of a node, signed with its identity key (Signed). The signer is the
 // publisher, and its peer_id is the id of the proof. It is the off-chain form of a

@@ -1,0 +1,41 @@
+tags: celaut-proto-reputation-opinion, celaut.ReputationOpinion
+
+The extract of the file contract/celaut.proto for the schema of celaut.ReputationOpinion: the header of the file and the definition of this message, as the file has them, with the comments, in the order of the file.
+
+The script contract/scripts/schemas.py writes this file from the source. Do not edit it. After a change to the source, run the script again.
+
+The formal is the exact bytes of the extract: 1594 bytes.
+
+License notice: the source of nodo gives no license for this file.
+
+=== formal
+syntax = "proto3";
+package celaut;
+
+// One opinion of a ReputationProof. A reputation proof on a ledger also holds opinions:
+// its protocol gives their form on that ledger.
+message ReputationOpinion {
+    // What kind of object the opinion is about. The type does not depend on a ledger:
+    // on a ledger, the protocol of the proof gives how a box marks its type. The
+    // opinions are an announcement: a reader uses only the types that it knows, and
+    // keeps the others. For example, the types of a registry of objectives (objective,
+    // coverage, benchmark, result) are for the clients, and a node does not need to
+    // know them. The references of the formal of the type point into the bibliography of
+    // the Signed that holds the ReputationProof.
+    Descriptor type = 1;
+    // The object of the opinion, as the bytes that the formal of the type gives. Two
+    // objects are the same only if their bytes are equal.
+    bytes object = 2;
+    // How much of its opinion the publisher puts on the object, on the scale of the
+    // reputation of the publisher. The formal of the type can give another meaning.
+    uint64 amount = 3;
+    // True for an opinion for the object, false for an opinion against it.
+    bool positive = 4;
+    // Content of the opinion. The formal of the type gives its full form, which does
+    // not depend on a ledger. On a ledger, the protocol of the proof gives how a box
+    // tells if it holds the content with no change or the digest of the content, and
+    // the publisher selects one of the two for each box.
+    bytes content = 5;
+}
+
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf

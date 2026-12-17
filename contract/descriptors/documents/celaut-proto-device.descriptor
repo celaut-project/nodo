@@ -1,0 +1,48 @@
+tags: celaut-proto-device, celaut.Device
+
+The extract of the file contract/celaut.proto for the schema of celaut.Device: the header of the file and the definition of this message, as the file has them, with the comments, in the order of the file.
+
+The script contract/scripts/schemas.py writes this file from the source. Do not edit it. After a change to the source, run the script again.
+
+The formal is the exact bytes of the extract: 2389 bytes.
+
+License notice: the source of nodo gives no license for this file.
+
+=== formal
+syntax = "proto3";
+package celaut;
+
+// A device of the node that the node gives to one instance at a time: the node gives
+// the access and takes it back, and it charges for the device. The way from the device
+// to the guest does not matter (for example a bus, or a network of the node that the
+// node opens only to the instance). A thing that the instance reaches through a
+// network, and whose access the node does not control, is not a Device: the service
+// declares it as a Network. One Device is one device as the guest sees it: a physical
+// device, or a part of one. A service that needs two devices has two Device entries.
+message Device {
+    // The architecture of the device: what the software of the service programs
+    // against, as for the architecture of the container. Its formal fixes the
+    // granularity: for example a family of devices that the same software drives, or
+    // one model of device. A model that the software does not need is not part of it:
+    // it is a fact of the device (ArchitectureResources.facts), and a rate of a device
+    // can use it as its scope (Rate.scope). What the service needs to drive the device
+    // (for example the guest kernel) is not part of it either: it is a setting of the
+    // start, in Container.Init.policies. A device of a node matches the entry when the
+    // two architectures have the same formal. A service that must run on more than one
+    // architecture is a set of services, one for each architecture. A Device with no
+    // architecture is not valid.
+    Descriptor architecture = 1;
+    // The resources that the service needs from the device, with the same meaning as in
+    // Container.resources, but with formals of devices. A node refuses a formal that
+    // its definition does not allow for a device.
+    Service.Container.Resources resources = 2;
+    // Settings of the device: a list of Policy in a requirement. For example: when the
+    // node attaches the device, the notice that the service needs before the node
+    // detaches it, or the other entries of Container.devices that the device must be
+    // linked to, by their positions. With no setting, the node attaches the device before
+    // the instance starts, and the instance has it until it stops or hibernates. A node
+    // that does not know a setting refuses to start the service.
+    repeated Policy policies = 3;
+}
+
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf

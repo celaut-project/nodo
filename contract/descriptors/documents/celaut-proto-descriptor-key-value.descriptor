@@ -1,0 +1,24 @@
+tags: celaut-proto-descriptor-key-value, celaut.DescriptorKeyValue
+
+The extract of the file contract/celaut.proto for the schema of celaut.DescriptorKeyValue: the header of the file and the definition of this message, as the file has them, with the comments, in the order of the file.
+
+The script contract/scripts/schemas.py writes this file from the source. Do not edit it. After a change to the source, run the script again.
+
+The formal is the exact bytes of the extract: 280 bytes.
+
+License notice: the source of nodo gives no license for this file.
+
+=== formal
+syntax = "proto3";
+package celaut;
+
+// One entry of a list of key-value entries, with a Descriptor value. The list follows
+// the same rules as a list of BytesKeyValue.
+message DescriptorKeyValue {
+    // The key.
+    string key = 1;
+    // The value.
+    Descriptor value = 2;
+}
+
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf

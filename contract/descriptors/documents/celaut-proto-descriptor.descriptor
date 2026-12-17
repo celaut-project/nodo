@@ -1,0 +1,59 @@
+tags: celaut-proto-descriptor, celaut.Descriptor
+
+The extract of the file contract/celaut.proto for the schema of celaut.Descriptor: the header of the file and the definition of this message, as the file has them, with the comments, in the order of the file.
+
+The script contract/scripts/schemas.py writes this file from the source. Do not edit it. After a change to the source, run the script again.
+
+The formal is the exact bytes of the extract: 2911 bytes.
+
+License notice: the source of nodo gives no license for this file.
+
+=== formal
+syntax = "proto3";
+package celaut;
+
+// A description of a thing that this contract does not define: a format, a protocol, a
+// ledger, an architecture, a signature scheme. It is the one form of each replaceable
+// component. The tags name the thing for a reader. The prose explains it to an
+// implementer. The formal defines it. Nodes compare two descriptors by the structure of
+// their formals (see FormalPart), and never by their tags or their prose. A published
+// formal never changes: a new meaning is a new formal. A descriptor with an empty
+// formal, that is, an empty list of parts, names a thing and does not identify it: a
+// reader can use it to look for the thing, and never to decide that two things are the
+// same. Where a place of this contract lets a reader
+// compare by tag, the place says so.
+//
+// A formal is a list of parts (FormalPart). A part is text or a reference. A reference
+// names another descriptor: it is an index into the bibliography of the Service, of the
+// Signed.Body or of the Payment that holds the Descriptor.
+// A reference holds no digest. The formal of a document is the bytes of the document as
+// one text part, then a reference to the stone.
+//
+// The id of a descriptor is not a part of the wire. A .descriptor file has an id as a
+// handle for the author: it is a "type:digest" text that the author computes on the text
+// of the file, and the tools of the repository write it into formals. The wire has no
+// such id. Two descriptors are equal when their formals are equal by structure. See
+// FormalPart. The tags and the prose are not a part of the comparison.
+//
+// The formal of a descriptor that is not a document is lines of key=value, in the form
+// that the stone teaches. Its line class gives a class descriptor: the formal
+// refers to it, as it refers to other descriptors. A class descriptor gives the places of this
+// contract where a descriptor of its class is valid. It also gives what each line of a
+// formal of its class means. It has no line class, as a document. Its formal has a line
+// name, a line place, and a line line.<key> for each line <key> of a formal of the
+// class. The line place gives the fields that hold a descriptor of the class. If no
+// field holds one, the line place says so, and says what uses a descriptor of the
+// class. The value of a line line.<key> starts with "must:" if each formal of the class
+// has the line <key>. It starts with "can:" if a formal can have no such line. Then it
+// says what the value of the line <key> means. A formal can have a line whose key its
+// class descriptor does not give: the value of that line says what it means.
+message Descriptor {
+    // Names, for a reader.
+    repeated string tags = 1;
+    // The text, for an implementer.
+    string prose = 2;
+    // The definition. It is what nodes compare, by structure (see FormalPart).
+    repeated FormalPart formal = 3;
+}
+
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf

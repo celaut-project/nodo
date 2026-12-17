@@ -1,0 +1,44 @@
+tags: celaut-proto-layer, celaut.Layer
+
+The extract of the file contract/celaut.proto for the schema of celaut.Layer: the header of the file and the definition of this message, as the file has them, with the comments, in the order of the file.
+
+The script contract/scripts/schemas.py writes this file from the source. Do not edit it. After a change to the source, run the script again.
+
+The formal is the exact bytes of the extract: 1664 bytes.
+
+License notice: the source of nodo gives no license for this file.
+
+=== formal
+syntax = "proto3";
+package celaut;
+
+// One protocol that an address speaks, and the protocols that it carries. The layers of
+// an address make a tree. Its roots are the transports of the port (for example tcp and
+// udp on the same port number). Under a layer are the protocols that it can carry.
+//
+// A layer has more than one child only if its protocol can tell them apart (for
+// example TLS by ALPN, or gRPC by the path of the service). The formal of each child
+// includes the value by which its parent selects it.
+//
+// By default, a party compares two layers by the structure of their formal (see
+// FormalPart). A published layer never changes. A new version of a protocol, or a variant of it, is a
+// new formal: a node announces it as a sibling of the old one, and keeps the old one
+// while its callers need it. A caller looks for its own path, from a root and from child
+// to child, with a compatible layer at each step. If no path of the tree matches its
+// path, the caller does not call the address.
+//
+// A party can also read two formals and decide that they are compatible, for example
+// when one is a subset of the other. That is a decision of that party, not of the
+// contract, and that party carries its risk.
+//
+// The children of a layer follow the rules of a list of formals: no two with the same
+// formal, sorted by formal. A reader does not refuse a list for its order. A reader can
+// refuse a tree that is deeper or larger than its own limit.
+message Layer {
+    // The protocol of this layer.
+    Descriptor protocol = 1;
+    // The protocols that this layer carries. Empty for the top of a path.
+    repeated Layer above = 2;
+}
+
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf

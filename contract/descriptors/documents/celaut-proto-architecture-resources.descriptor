@@ -1,0 +1,34 @@
+tags: celaut-proto-architecture-resources, celaut.ArchitectureResources
+
+The extract of the file contract/celaut.proto for the schema of celaut.ArchitectureResources: the header of the file and the definition of this message, as the file has them, with the comments, in the order of the file.
+
+The script contract/scripts/schemas.py writes this file from the source. Do not edit it. After a change to the source, run the script again.
+
+The formal is the exact bytes of the extract: 1057 bytes.
+
+License notice: the source of nodo gives no license for this file.
+
+=== formal
+syntax = "proto3";
+package celaut;
+
+// The resources and the scores of one architecture, as a node announces or reports
+// them. In Peer.resources and Peer.devices: the most that the node supports for that
+// architecture, and the scores that it measured. In AttachedDevice: what the node gave
+// to the instance. Each list follows the rules of a list of Quantity.
+message ArchitectureResources {
+    // The architecture.
+    Descriptor architecture = 1;
+    // The resources, as Quantity with formals of resources.
+    repeated Quantity resources = 2;
+    // The scores, as Quantity with formals of benchmarks. If the node did not measure a
+    // score, the score is absent, never 0.
+    repeated Quantity benchmarks = 3;
+    // Other facts of the machine or of the device: a list of Policy in an
+    // announcement. For example: the model, a stable id that a caller can select
+    // (Configuration.policies), where the device is, or the devices that it is linked
+    // to. A reader keeps a fact that it does not know.
+    repeated Policy facts = 4;
+}
+
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf

@@ -1,0 +1,32 @@
+tags: celaut-proto-contract, celaut.Contract
+
+The extract of the file contract/celaut.proto for the schema of celaut.Contract: the header of the file and the definition of this message, as the file has them, with the comments, in the order of the file.
+
+The script contract/scripts/schemas.py writes this file from the source. Do not edit it. After a change to the source, run the script again.
+
+The formal is the exact bytes of the extract: 983 bytes.
+
+License notice: the source of nodo gives no license for this file.
+
+=== formal
+syntax = "proto3";
+package celaut;
+
+// A payment contract on a ledger. The ledger gives the chain and its rules. The protocol
+// gives the kind of contract on that ledger. The xattrs give the values of this contract.
+//
+// The formal field of the protocol defines the keys of xattrs of the contract: what
+// they mean, how they are encoded and which of them are required.
+message Contract {
+    // The ledger of the contract. Its formal gives the network, the units and the rules.
+    Descriptor ledger = 1;
+    // The kind of contract on the ledger. A ledger can have more than one kind of
+    // contract. Its formal defines the keys of xattrs and the way to pay. A node that
+    // does not know the formal does not use the contract: it does not pay to it. A
+    // contract has a protocol with a formal that is not empty.
+    Descriptor protocol = 2;
+    // The values of this contract. The formal field of the protocol defines the keys.
+    repeated BytesKeyValue xattrs = 3;
+}
+
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf

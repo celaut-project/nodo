@@ -1,0 +1,13 @@
+tags: celaut.Hash
+
+The schema of the message celaut.Hash: the type, with the fields of the message and the documents that define it. A field of a message of another schema cites that schema by its id.
+
+The script contract/scripts/schemas.py writes this file from contract/celaut.proto. Do not edit it.
+
+=== formal
+base=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:683a0eb1bf51394c9fdafc9f72320de0dfe8d0c56932c7c6913f1b7534b3d1ef
+documents=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:06756db60bd125d669402f2f650e5238475b1394383174923b2c6350a5c669af
+fields.celaut.Hash=1:singular:bytes,2:singular:bytes
+language=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:bcf49ee8f2b2ef864f737a992b1c6095f60714c8bbce381bcee75bbe423fc137,0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f7e6c2b8d7789cc7620a6036cab3c47d8a50ac799807152556a3d7fed909d4f0
+type=celaut.Hash

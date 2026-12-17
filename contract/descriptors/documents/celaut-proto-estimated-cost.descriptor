@@ -1,127 +1,16 @@
 tags: celaut-proto-estimated-cost, celaut.EstimatedCost
 
-The extract of the file contract/celaut.proto for the schema of the type celaut.EstimatedCost: the header of the file and the definition of the type and of each type that it reaches, as the file has them, with the comments, in the order of the file.
+The extract of the file contract/celaut.proto for the schema of celaut.EstimatedCost: the header of the file and the definition of this message, as the file has them, with the comments, in the order of the file.
 
 The script contract/scripts/schemas.py writes this file from the source. Do not edit it. After a change to the source, run the script again.
 
-The formal is the exact bytes of the extract: 10111 bytes.
+The formal is the exact bytes of the extract: 3450 bytes.
 
 License notice: the source of nodo gives no license for this file.
 
 === formal
 syntax = "proto3";
 package celaut;
-
-// A description of a thing that this contract does not define: a format, a protocol, a
-// ledger, an architecture, a signature scheme. It is the one form of each replaceable
-// component. The tags name the thing for a reader. The prose explains it to an
-// implementer. The formal defines it. Nodes compare two descriptors by the structure of
-// their formals (see FormalPart), and never by their tags or their prose. A published
-// formal never changes: a new meaning is a new formal. A descriptor with an empty
-// formal, that is, an empty list of parts, names a thing and does not identify it: a
-// reader can use it to look for the thing, and never to decide that two things are the
-// same. Where a place of this contract lets a reader
-// compare by tag, the place says so.
-//
-// A formal is a list of parts (FormalPart). A part is text or a reference. A reference
-// names another descriptor: it is an index into the bibliography of the Service, of the
-// Signed.Body or of the Payment that holds the Descriptor.
-// A reference holds no digest. The formal of a document is the bytes of the document as
-// one text part, then a reference to the stone.
-//
-// The id of a descriptor is not a part of the wire. A .descriptor file has an id as a
-// handle for the author: it is a "type:digest" text that the author computes on the text
-// of the file, and the tools of the repository write it into formals. The wire has no
-// such id. Two descriptors are equal when their formals are equal by structure. See
-// FormalPart. The tags and the prose are not a part of the comparison.
-//
-// The formal of a descriptor that is not a document is lines of key=value, in the form
-// that the stone teaches. Its line class gives a class descriptor: the formal
-// refers to it, as it refers to other descriptors. A class descriptor gives the places of this
-// contract where a descriptor of its class is valid. It also gives what each line of a
-// formal of its class means. It has no line class, as a document. Its formal has a line
-// name, a line place, and a line line.<key> for each line <key> of a formal of the
-// class. The line place gives the fields that hold a descriptor of the class. If no
-// field holds one, the line place says so, and says what uses a descriptor of the
-// class. The value of a line line.<key> starts with "must:" if each formal of the class
-// has the line <key>. It starts with "can:" if a formal can have no such line. Then it
-// says what the value of the line <key> means. A formal can have a line whose key its
-// class descriptor does not give: the value of that line says what it means.
-message Descriptor {
-    // Names, for a reader.
-    repeated string tags = 1;
-    // The text, for an implementer.
-    string prose = 2;
-    // The definition. It is what nodes compare, by structure (see FormalPart).
-    repeated FormalPart formal = 3;
-}
-
-// One part of a formal. A text part holds bytes of the formal. A reference part holds an
-// index into the bibliography of the artifact that holds the Descriptor (the Service, the
-// Signed.Body or the Payment). A reference holds no digest of any hash algorithm. The writer of the
-// artifact chooses the order of the bibliography. The order has no meaning.
-//
-// A formal is in normal form: it has no empty text part, and it has no two text parts in
-// a row (the writer merges them). A reader refuses a formal that is not in normal form.
-//
-// Two descriptors, each in its own bibliography, are equal if their lists of parts have
-// the same length and, part by part:
-// - text with text: the bytes are equal.
-// - reference with reference: the two descriptors that they name are equal. A reader
-//   compares them with the same rules. It keeps a memory of the pairs that it already
-//   compared, so that the work stays small.
-// - any other pair: not equal.
-//
-// A reader validates an artifact before it uses it: each reference is an index in range
-// of the bibliography, the graph of the references has no cycle, and each formal is in
-// normal form. A node can compute a local hash of a descriptor to index it. It replaces
-// each reference by the local hash of the descriptor that the reference names. That hash
-// is an implementation detail and is not a part of this contract.
-message FormalPart {
-    oneof part {
-        // Bytes of the formal.
-        bytes text = 1;
-        // An index into the bibliography of the artifact that holds the Descriptor.
-        uint32 ref = 2;
-    }
-}
-
-// An entry that a formal defines, with a value: a setting of a service, a condition or a
-// promise of an offer, a fact that a node attests. It is a Descriptor plus the value.
-// The formal of the entry is the formal of its descriptor. The formal defines what the
-// entry means, the form of its value, the places where it is valid, and what an absent
-// entry means. Nodes compare an entry by the structure of its formal (see FormalPart),
-// and never by its tags or its prose. In one list, two entries do not have equal
-// formals. The order of the list does not change the meaning, and a reader does not
-// refuse a list for its order. A reader refuses a list with a repeated formal. An entry with an empty formal is not valid. A value has exact numbers
-// only: a ratio is two integers.
-//
-// The place of a list decides what a reader does with a formal that it does not know, or
-// with a value that it does not understand. Each list says which of the two it is:
-// - A requirement binds the reader. The reader refuses: a node does not run the service,
-//   a caller does not accept the offer.
-// - An announcement only informs the reader. The reader keeps the entry and does not use
-//   it.
-// Before a reader refuses or ignores an entry, it can look for a service that implements
-// the formal. It uses such a service only if it trusts the binding of that service to
-// that formal. Where the reader finds the binding is its own decision, not a part of
-// this contract.
-message Policy {
-    // What the entry is. Its formal is what nodes compare, and it is not empty.
-    Descriptor descriptor = 1;
-    // The value of the entry. Its form is defined by the formal.
-    bytes value = 2;
-}
-
-// An amount in MU, the monetary unit of the node that issues it. MU has no value of its
-// own. Each payment contract gives the value of MU (ContractRate.mu_per_unit), so a
-// reader can convert a price. Do not assume a fixed rate.
-message Amount {
-    // A decimal integer, with a minus sign if it is negative. Most fields have a value
-    // of 0 or more. ModifyDepositInput.difference can be negative. A balance can be
-    // negative if the node allows debt.
-    string n = 1;
-}
 
 // The offer of a node to run a service: the cost, and the terms that the node keeps.
 // The node that answers sets it and signs it (Signed).

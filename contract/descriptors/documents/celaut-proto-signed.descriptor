@@ -1,10 +1,10 @@
 tags: celaut-proto-signed, celaut.Signed
 
-The extract of the file contract/celaut.proto for the schema of the type celaut.Signed: the header of the file and the definition of the type and of each type that it reaches, as the file has them, with the comments, in the order of the file.
+The extract of the file contract/celaut.proto for the schema of celaut.Signed: the header of the file and the definition of this message, as the file has them, with the comments, in the order of the file.
 
 The script contract/scripts/schemas.py writes this file from the source. Do not edit it. After a change to the source, run the script again.
 
-The formal is the exact bytes of the extract: 7221 bytes.
+The formal is the exact bytes of the extract: 864 bytes.
 
 License notice: the source of nodo gives no license for this file.
 
@@ -12,113 +12,10 @@ License notice: the source of nodo gives no license for this file.
 syntax = "proto3";
 package celaut;
 
-// A description of a thing that this contract does not define: a format, a protocol, a
-// ledger, an architecture, a signature scheme. It is the one form of each replaceable
-// component. The tags name the thing for a reader. The prose explains it to an
-// implementer. The formal defines it. Nodes compare two descriptors by the structure of
-// their formals (see FormalPart), and never by their tags or their prose. A published
-// formal never changes: a new meaning is a new formal. A descriptor with an empty
-// formal, that is, an empty list of parts, names a thing and does not identify it: a
-// reader can use it to look for the thing, and never to decide that two things are the
-// same. Where a place of this contract lets a reader
-// compare by tag, the place says so.
-//
-// A formal is a list of parts (FormalPart). A part is text or a reference. A reference
-// names another descriptor: it is an index into the bibliography of the Service, of the
-// Signed.Body or of the Payment that holds the Descriptor.
-// A reference holds no digest. The formal of a document is the bytes of the document as
-// one text part, then a reference to the stone.
-//
-// The id of a descriptor is not a part of the wire. A .descriptor file has an id as a
-// handle for the author: it is a "type:digest" text that the author computes on the text
-// of the file, and the tools of the repository write it into formals. The wire has no
-// such id. Two descriptors are equal when their formals are equal by structure. See
-// FormalPart. The tags and the prose are not a part of the comparison.
-//
-// The formal of a descriptor that is not a document is lines of key=value, in the form
-// that the stone teaches. Its line class gives a class descriptor: the formal
-// refers to it, as it refers to other descriptors. A class descriptor gives the places of this
-// contract where a descriptor of its class is valid. It also gives what each line of a
-// formal of its class means. It has no line class, as a document. Its formal has a line
-// name, a line place, and a line line.<key> for each line <key> of a formal of the
-// class. The line place gives the fields that hold a descriptor of the class. If no
-// field holds one, the line place says so, and says what uses a descriptor of the
-// class. The value of a line line.<key> starts with "must:" if each formal of the class
-// has the line <key>. It starts with "can:" if a formal can have no such line. Then it
-// says what the value of the line <key> means. A formal can have a line whose key its
-// class descriptor does not give: the value of that line says what it means.
-message Descriptor {
-    // Names, for a reader.
-    repeated string tags = 1;
-    // The text, for an implementer.
-    string prose = 2;
-    // The definition. It is what nodes compare, by structure (see FormalPart).
-    repeated FormalPart formal = 3;
-}
-
-// One part of a formal. A text part holds bytes of the formal. A reference part holds an
-// index into the bibliography of the artifact that holds the Descriptor (the Service, the
-// Signed.Body or the Payment). A reference holds no digest of any hash algorithm. The writer of the
-// artifact chooses the order of the bibliography. The order has no meaning.
-//
-// A formal is in normal form: it has no empty text part, and it has no two text parts in
-// a row (the writer merges them). A reader refuses a formal that is not in normal form.
-//
-// Two descriptors, each in its own bibliography, are equal if their lists of parts have
-// the same length and, part by part:
-// - text with text: the bytes are equal.
-// - reference with reference: the two descriptors that they name are equal. A reader
-//   compares them with the same rules. It keeps a memory of the pairs that it already
-//   compared, so that the work stays small.
-// - any other pair: not equal.
-//
-// A reader validates an artifact before it uses it: each reference is an index in range
-// of the bibliography, the graph of the references has no cycle, and each formal is in
-// normal form. A node can compute a local hash of a descriptor to index it. It replaces
-// each reference by the local hash of the descriptor that the reference names. That hash
-// is an implementation detail and is not a part of this contract.
-message FormalPart {
-    oneof part {
-        // Bytes of the formal.
-        bytes text = 1;
-        // An index into the bibliography of the artifact that holds the Descriptor.
-        uint32 ref = 2;
-    }
-}
-
 // A message that a party signed, as the exact bytes that it signed. One form is for
 // every signed message of this contract: a Peer, an offer, a balance statement, an
 // execution receipt, a reputation proof, the binding of a client to a peer.
 message Signed {
-    // What the party signed.
-    message Body {
-        // The schema of the content. Its formal gives the full name of the type of the
-        // content. It refers to the document of the definition of the type (the
-        // text of the type and of each message that it reaches, with their comments), the
-        // language of that text and of the encoding of the messages, and the stone. Its
-        // tags also give the full name of the type, for example "celaut.Peer". A reader
-        // refuses a context that is not the type that the place needs. It reads the
-        // content only if it knows the formal, or if it reads the formal and decides that
-        // the two schemas agree. The formal is not empty.
-        Descriptor context = 1;
-        // The public key of the signer, as the bytes that the scheme defines. This
-        // contract gives it no length and no encoding. Its lowercase hexadecimal is the
-        // id of the signer: for a node, its peer_id.
-        bytes signer = 2;
-        // The signature scheme: the cryptography of signer and of signature. Nodes
-        // compare it by the structure of its formal (see FormalPart). A scheme with more than one key
-        // or algorithm is one scheme with one formal. A reader refuses a scheme with an
-        // empty formal.
-        Descriptor scheme = 3;
-        // The serialized message of the type that context gives.
-        bytes content = 4;
-        // The bibliography of the body: the descriptors that the reference parts of the
-        // formals of context, of scheme and of each Descriptor in content point to
-        // , at any depth. It has the rules of Service.bibliography: the
-        // writer selects the entries and their order, the order has no meaning, the
-        // signature covers the list, and a reader validates it.
-        repeated Descriptor bibliography = 5;
-    }
     // A serialized Body: the exact bytes that the signer signed. A reader verifies the
     // signature on these bytes as they came, and never on a second serialization of
     // them. A node that passes the message on sends these bytes with no change.

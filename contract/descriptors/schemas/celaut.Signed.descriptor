@@ -1,12 +1,13 @@
 tags: celaut.Signed
 
-The schema of the type celaut.Signed: the type of a message, with the documents that define it. A reader that has the documents knows the type and each type that it reaches.
+The schema of the message celaut.Signed: the type, with the fields of the message and the documents that define it. A field of a message of another schema cites that schema by its id.
 
 The script contract/scripts/schemas.py writes this file from contract/celaut.proto. Do not edit it.
 
 === formal
 base=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf
 class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:683a0eb1bf51394c9fdafc9f72320de0dfe8d0c56932c7c6913f1b7534b3d1ef
-documents=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:7a4b3ede82b2b4f134d290443c00f0232ece8b1b1cb1d4c671966b26e87e833a
+documents=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ffac5e956ca4c5e547a7d1ea4efcd6da654fb56a30b716de997dd9a2f0355b2c
+fields.celaut.Signed=1:singular:bytes,2:singular:bytes
 language=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:bcf49ee8f2b2ef864f737a992b1c6095f60714c8bbce381bcee75bbe423fc137,0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f7e6c2b8d7789cc7620a6036cab3c47d8a50ac799807152556a3d7fed909d4f0
 type=celaut.Signed

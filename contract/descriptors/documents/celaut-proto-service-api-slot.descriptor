@@ -1,0 +1,38 @@
+tags: celaut-proto-service-api-slot, celaut.Service.Api.Slot
+
+The extract of the file contract/celaut.proto for the schema of celaut.Service.Api.Slot: the header of the file and the definition of this message, as the file has them, with the comments, in the order of the file.
+
+The script contract/scripts/schemas.py writes this file from the source. Do not edit it. After a change to the source, run the script again.
+
+The formal is the exact bytes of the extract: 1384 bytes.
+
+License notice: the source of nodo gives no license for this file.
+
+=== formal
+syntax = "proto3";
+package celaut;
+
+        // One port of the service and what it speaks.
+        message Slot {
+            // The port inside the container.
+            uint32 port = 1;
+            // What the port speaks: a tree of layers, as in Uri.protocol. The roots are
+            // the transports of the port, for example tcp and udp on the same port
+            // number. A slot is one port, and Instance.Uri_Slot.internal_port names one
+            // slot.
+            repeated Layer protocol = 2;
+            // The settings of the slot: a list of Policy in a requirement. A node that
+            // does not know a setting, or does not understand its value, does not run
+            // the service. A slot that does not set a setting has the default that the
+            // formal of that setting gives.
+            repeated Policy policies = 3;
+            // What the service charges a caller for the use of the slot. The formal of
+            // each rate says what is charged, for example each call, each byte or a
+            // subscription. Rate.target says the layer of the tree of layers where a rate
+            // applies, and Rate.scope says where in that layer, for example a method.
+            // This list is for the callers of the service: a node does not read it and
+            // does not charge it.
+            repeated Rate rates = 4;
+        }
+
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf

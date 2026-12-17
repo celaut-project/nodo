@@ -1,0 +1,33 @@
+tags: celaut-proto-uri, celaut.Uri
+
+The extract of the file contract/celaut.proto for the schema of celaut.Uri: the header of the file and the definition of this message, as the file has them, with the comments, in the order of the file.
+
+The script contract/scripts/schemas.py writes this file from the source. Do not edit it. After a change to the source, run the script again.
+
+The formal is the exact bytes of the extract: 831 bytes.
+
+License notice: the source of nodo gives no license for this file.
+
+=== formal
+syntax = "proto3";
+package celaut;
+
+// One address: of a node, or of a port of an instance. It gives what it speaks, so each
+// address describes itself. One address is one point of the network: an ip and a port.
+// An address does not repeat itself to announce more protocols: they are branches of
+// its tree.
+message Uri {
+    // The IP address or the host name.
+    string ip = 1;
+    // The port.
+    uint32 port = 2;
+    // What the address speaks: the roots of its tree of layers, one for each transport.
+    // In an address of an instance the list can be empty: Service.Api gives what the
+    // port speaks.
+    repeated Layer protocol = 3;
+    // Other facts of the address: a list of Policy in an announcement. For example: the
+    // time after which the address can become incorrect.
+    repeated Policy facts = 4;
+}
+
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf

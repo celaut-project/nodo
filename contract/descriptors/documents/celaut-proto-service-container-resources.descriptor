@@ -1,0 +1,38 @@
+tags: celaut-proto-service-container-resources, celaut.Service.Container.Resources
+
+The extract of the file contract/celaut.proto for the schema of celaut.Service.Container.Resources: the header of the file and the definition of this message, as the file has them, with the comments, in the order of the file.
+
+The script contract/scripts/schemas.py writes this file from the source. Do not edit it. After a change to the source, run the script again.
+
+The formal is the exact bytes of the extract: 1500 bytes.
+
+License notice: the source of nodo gives no license for this file.
+
+=== formal
+syntax = "proto3";
+package celaut;
+
+        // The resources of one instance of the service, and the scores that it needs.
+        // Each list follows the rules of a list of Quantity. A formal of a resource is
+        // valid only in at_init and at_most, and a formal of a benchmark only in
+        // benchmarks. A node refuses a formal in the wrong list.
+        message Resources {
+            // The resources that the instance needs at the start. A resource that is
+            // not in the list is 0 at the start.
+            repeated Quantity at_init = 1;
+            // The most that the instance can grow to. A resource that is not in the list
+            // cannot grow above its value in at_init. For each formal, the value in
+            // at_init is not more than the value in at_most. If it is, the service is
+            // not valid.
+            repeated Quantity at_most = 2;
+            // The minimum scores that the instance needs. A score does not have a start
+            // value and a maximum: the node meets it or does not. The node compares the
+            // scores each time that it places the instance: at the start, when it wakes
+            // the instance, and when it moves it. It makes no promise between two
+            // placements. A score that must be stable is a formal of a percentile (for
+            // example the 5th percentile over windows of one second), not a separate
+            // number.
+            repeated Quantity benchmarks = 3;
+        }
+
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf

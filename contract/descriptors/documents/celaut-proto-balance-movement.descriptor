@@ -1,0 +1,48 @@
+tags: celaut-proto-balance-movement, celaut.BalanceMovement
+
+The extract of the file contract/celaut.proto for the schema of celaut.BalanceMovement: the header of the file and the definition of this message, as the file has them, with the comments, in the order of the file.
+
+The script contract/scripts/schemas.py writes this file from the source. Do not edit it. After a change to the source, run the script again.
+
+The formal is the exact bytes of the extract: 1853 bytes.
+
+License notice: the source of nodo gives no license for this file.
+
+=== formal
+syntax = "proto3";
+package celaut;
+
+// One movement of a balance.
+message BalanceMovement {
+    // The number of the movement in its account. The first movement is 1, and each
+    // movement adds 1, with no gap.
+    uint64 seq = 1;
+    // When the node wrote the movement, in unix seconds, on the clock of the node.
+    uint64 ts = 2;
+    // The change of the balance, in MU. A charge is negative.
+    Amount amount = 3;
+    // The balance after the movement, in MU.
+    Amount balance_after = 4;
+    // What the movement is, and the data of its cause: a Policy in an announcement. The
+    // formal of its descriptor gives the kind of the movement, the form of its value and
+    // what each key of the value means. A reader that does not know the formal keeps the
+    // movement and checks its chain, its seq and its amount. It cannot match the movement
+    // to a cause: a negative amount is a charge that it cannot verify, and it is not a
+    // proof of a fault.
+    Policy kind = 5;
+    // The instance that the movement concerns, when it is not the account, or the account
+    // that the movement read: the formal of the kind says which. It is an instance_ref
+    // (see Names).
+    Hash instance_ref = 6;
+    // The hash of the movement before this one. For the first movement, the genesis
+    // hash of the account: the hash, with the algorithm of its type, of
+    // "celaut-balance-genesis:" followed by the lowercase hexadecimal of the value of
+    // account_ref. The hash of a movement is the hash, with the algorithm that
+    // prev_hash.type names, of "celaut-balance-movement:" followed by the canonical
+    // encoding of the movement, with its prev_hash. The celaut-gateway layer gives the
+    // canonical encoding. All the hashes of one account have the type of
+    // BalanceStatement.account_ref.
+    Hash prev_hash = 7;
+}
+
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf

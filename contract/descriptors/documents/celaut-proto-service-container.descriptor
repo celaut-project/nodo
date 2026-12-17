@@ -1,0 +1,54 @@
+tags: celaut-proto-service-container, celaut.Service.Container
+
+The extract of the file contract/celaut.proto for the schema of celaut.Service.Container: the header of the file and the definition of this message, as the file has them, with the comments, in the order of the file.
+
+The script contract/scripts/schemas.py writes this file from the source. Do not edit it. After a change to the source, run the script again.
+
+The formal is the exact bytes of the extract: 2556 bytes.
+
+License notice: the source of nodo gives no license for this file.
+
+=== formal
+syntax = "proto3";
+package celaut;
+
+    // What the node runs: the architecture, the filesystem, the entry point and the
+    // resources.
+    message Container {
+        // The architecture that the container needs. A container with no architecture
+        // is not valid: an empty architecture never means the native architecture of
+        // the node.
+        Descriptor architecture = 1;
+        // The filesystem of the container: the serialized Filesystem. On the wire, a
+        // bytes field and an embedded message field are the same bytes. A reader that
+        // must read the files parses these bytes as a Filesystem. A node that stores,
+        // hashes or forwards the Service keeps the bytes with no change.
+        bytes filesystem = 2;
+        // How the node starts the service.
+        Init init = 3;
+        // The resources of one instance.
+        optional Resources resources = 4;
+        // What the service uses of the node: a tree of layers, as in
+        // Service.Api.Slot.protocol, with the protocols that it speaks to the gateway of
+        // the node. It is a requirement. It must be a subset of the tree of layers of the
+        // address of the node (the rule of a subset is in Network.protocol). The service
+        // declares only the RPCs of the gateway that it uses, as a small formal, and not
+        // the full layer of the node. The node reads that formal: it accepts the gateway
+        // layer of the tree if it is a subset of its own gateway layer. An empty list
+        // declares that the service uses no RPC of the node: it does not change its own
+        // resources and does not start dependencies. A node that does not speak a
+        // protocol of the list does not run the service.
+        repeated Layer node_protocol = 5;
+        // The environment variables that the service declares, each with its format. A
+        // caller gives the values in Configuration.environment_variables.
+        repeated DescriptorKeyValue environment_variables = 6;
+        // The devices that the node gives to the instance (see Device). Repeat the entry
+        // for each device that the service needs, so the list can have two equal
+        // entries. The order of the list has a meaning: the position of an entry, from
+        // 0, is its number (DeviceChange.Attach.entry, AttachedDevice.entry). A reader
+        // does not sort the list. A node that has no free device for an entry that it
+        // attaches at the start refuses to start the service.
+        repeated Device devices = 7;
+    }
+
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf
