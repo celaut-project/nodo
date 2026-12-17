@@ -22,7 +22,7 @@ the proof.
 
 === formal
 about=the two formals have one meaning: positive, a party that implements one implements the other and a value of one is a value of the other; negative, they do not
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:de8cb94f0aa6c4446964be19e0033da11110463a9bded1911d5ca425d459e0ef
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:58ee810a59240ffbf0eeb7e6572310b31d14aa4efc191bac8376e3b9d276aeb9
 content=empty (a claim with no derivation), or the lines of a derivation, separated by one byte 10, with no byte 10 at the end: the first line is from=<id>, where <id> is one of the two ids of the object; each next line is <old id>=<new id>, and the lines are sorted by their bytes
 derivation=a reader makes a formal from the formal that the line from gives: it replaces each old id by its new id, in all the places where the old id is, and it does not replace any other byte; the result must be equal, byte for byte, to the formal of the other id of the object; each pair <old id>=<new id> must be a pair that the reader accepts, and both ids of a pair have the hash type of the ids of the object
 name=descriptor-synonym

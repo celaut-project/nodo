@@ -5,7 +5,7 @@ setting, the root filesystem is writable. The value ro needs the setting entry_m
 and all its keys on every entry.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:61dc685e8c1cfb641f35bcb32eabc9bb4f6d546e721dcf0bbc3f4d92c9b9312b
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:7c514c87e4038bb0e570552d46dee2ea8a83db71d9dd276d06ba46598f4f0869
 default=rw
 name=read_mode
 values=ro,rw

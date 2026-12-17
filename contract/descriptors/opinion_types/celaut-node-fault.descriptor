@@ -23,7 +23,7 @@ the publisher cannot change the fault after it publishes it.
 === formal
 about=a fault of the accused node: its own signed messages show it, or the publisher states it with no proof
 amount=1; it is not a weight, and a reader does not use it
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:de8cb94f0aa6c4446964be19e0033da11110463a9bded1911d5ca425d459e0ef
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:58ee810a59240ffbf0eeb7e6572310b31d14aa4efc191bac8376e3b9d276aeb9
 content=the bytes of a serialized FaultEvidence: its reason is the full descriptor of the reason of the fault, and its evidence is the signed messages of the accused that show the fault, or none
 ledger=on a ledger whose protocol can lock a box, the box is locked
 name=celaut-node-fault

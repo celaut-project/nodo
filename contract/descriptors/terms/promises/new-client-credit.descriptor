@@ -8,7 +8,7 @@ The value is an amount of MU, as a decimal integer of 0 or more. Example: 495000
 With no promise, the caller assumes no credit. The node is bound.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:fcb4ec096a5a6113eddcc55f92c4bbf7e8569949567ffc6d9e63f7ef6ee7f599
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:eecc22e3aa65d5bdfbd6265c15cb5b077898d7dfcc429b2a8c8424b7072421c2
 name=new-client-credit
 rule=the node credits the value to each new client one time, when it gives the client
 value=MU, a decimal integer of 0 or more
