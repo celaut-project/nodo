@@ -13,8 +13,8 @@ documents. This module reads them and writes:
   formal has the lines ``base``, ``class``, ``documents``, ``language`` and ``type``. It has
   no line ``refs``: the class ``schema`` names the lexicons.
 
-The node reads the files and does not use this module. ``tests/test_schema_files.py``
-checks that the files hold what this module writes. Run ``python -m contract.scripts.schemas``
+The node reads the files and does not use this module. Step 6 of the plan adds a test
+(``tests/test_schema_files.py``) that checks that the files hold what this module writes. Run ``python -m contract.scripts.schemas``
 from the root of the repository after each change to ``contract/celaut.proto`` or to a file
 of ``contract/extensions/``, also after a change to a comment only. Then run
 ``python -m src.utils.descriptor_file --cascade``.
@@ -37,6 +37,18 @@ The types. A type has a schema if a place of the contract needs it:
   (``src/identity/execution_receipt.py``), and ``celaut.chat.ChatEntry``
   (``src/identity/chat_signature.py``).
 
+- ``celaut.Amount``: a place of the tests, not of ``src/``. Three tests use an ``Amount`` as
+  a throwaway signed content (``tests/identity/test_signature_scheme_components.py``, in
+  ``body_for`` and ``wrap_with``, and ``tests/identity/test_execution_receipt.py``, in
+  ``wrap_with``). They call ``schemas.of_message``. When ``schema()`` reads the files, a type
+  with no file raises ``KeyError``, so the type has a file. The search of ``tests/`` found
+  only this extra type.
+
+The ids in the line ``documents`` of a schema are the ids of the documents with the trailer
+``refs`` (rule 3.13), the same as the ids of the document files. The old code
+(``src/identity/schemas._formal``) used the id of the bare text, so the line ``documents``
+differs from it by design. The ids of the schemas change on the wire when step 4 lands.
+
 ``celaut.Signed`` and ``celaut.Signed.Body`` have no schema: no place needs the schema of the
 envelope, because the context of a body is the schema of its content. The layer
 ``celaut-gateway`` does not use ``identity.schemas``: ``gateway.py`` has its own
@@ -57,6 +69,7 @@ CONTRACT_DIR = os.path.dirname(HERE)
 SCHEMAS = "schemas"
 
 TYPES = (
+    "celaut.Amount",
     "celaut.BalanceStatement",
     "celaut.chat.ChatEntry",
     "celaut.Client",
