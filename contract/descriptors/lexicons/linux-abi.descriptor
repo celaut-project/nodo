@@ -1,0 +1,35 @@
+tags: lexicon, linux, busybox
+
+The words and the names of the interface of the kernel of linux 6.12 and of its tools that the formals use: the entries of the auxiliary vector, the macros of PCI, the structure boot_params and the tools of BusyBox. It names cpu-architecture, which names technical-english-core. Each entry has a text of its own, with only the words of the stone, the words of technical-english-core and cryptography, and the entries before it, in the order below. The source of each name is the code of linux and of BusyBox: the files that the formals name give the exact bytes.
+
+Order of the entries: linux, kernel, bus, PCI, ECAM, arm64, 0x, AT_HWCAP, AT_HWCAP2, HWCAP_FP, HWCAP_ASIMD, PCI_VENDOR_ID, PCI_DEVICE_ID, PCIE_ECAM_BUS_SHIFT, PCIE_ECAM_BUS, PCIE_ECAM_DEVFN, PCIE_ECAM_REG, PCIE_ECAM_OFFSET, boot_params, bzImage, hvc0, x32, BusyBox, sha256sum, bzip2.
+
+=== formal
+0x=0x: the two characters at the start of a number that is written in base 16. 0x10 is 16.
+AT_HWCAP=the entry of the auxiliary vector that the kernel of linux gives to a program at its start, with the type 16: a number whose bits say which features of the processor the program can use. Each feature has an entry of its own.
+AT_HWCAP2=the entry of the auxiliary vector that the kernel of linux gives to a program at its start, with the type 26: a second number of bits for more features of the processor, as AT_HWCAP does.
+BusyBox=BusyBox: one program that holds a small version of many small tools, for example sha256sum, and that works as one tool or another by the term with which it is called.
+ECAM=ECAM: a way to read the configuration space of the functions of PCI as memory: each byte has an offset in one window of the memory of the machine.
+HWCAP_ASIMD=the bit 1 of AT_HWCAP on arm64: the processor has the instructions of Advanced SIMD.
+HWCAP_FP=the bit 0 of AT_HWCAP on arm64: the processor has floating point.
+PCI=PCI: a bus for the devices of a machine. Each device is a function with a number for its vendor and a number for its device, and a configuration space of bytes that tells what it is.
+PCIE_ECAM_BUS=the term in the source code of linux that puts the number of the bus in an offset of ECAM, from PCIE_ECAM_BUS_SHIFT.
+PCIE_ECAM_BUS_SHIFT=the number of bits that the number of the bus moves to the left in an offset of ECAM: 20.
+PCIE_ECAM_DEVFN=the term in the source code of linux that puts the 8-bit number of the device and the function in an offset of ECAM, from the bit 12.
+PCIE_ECAM_OFFSET=the term in the source code of linux that gives the offset in the window of memory of ECAM of a byte of the configuration space: the bus, the device and the function, and the offset of the byte, with PCIE_ECAM_BUS, PCIE_ECAM_DEVFN and PCIE_ECAM_REG.
+PCIE_ECAM_REG=the term in the source code of linux that puts the offset in the configuration space of the function in an offset of ECAM, in the bits 0 to 11.
+PCI_DEVICE_ID=the offset 2 in the configuration space of a function of PCI, with a size of 16 bits: the number of the type of device that the vendor gives to the function.
+PCI_VENDOR_ID=the offset 0 in the configuration space of a function of PCI, with a size of 16 bits: the number of the vendor of the function.
+arm64=arm64: the term that linux uses for the 64-bit instruction set of ARM.
+boot_params=the structure of the kernel of linux on x86-64 that the program that loads the kernel fills before it starts the kernel: the fields hold the options of the kernel as text, the place of the initial disk and the map of the memory.
+bus=a bus: the wires and the rules by which the parts of a machine send data to each other.
+bzImage=the form of the file of a kernel of linux on x86: a header, then a small program that makes the kernel long again, and then the kernel in a short form.
+bzip2=bzip2: a program that makes a file shorter, and the form of file that it makes.
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:61b976e631e4784e24a313c6bcdce6faf7e59625580eda40bdbaf0c28d6e04be
+hvc0=the first console device of a virtual machine: its file in the directory of devices has the major number 229 and the minor number 0.
+kernel=a kernel: the part of a system that has full control of the machine, and that gives to the programs the memory, the time of the processor and the devices.
+linux=linux: a kernel of free software that many systems use, and the family of systems that are built around it.
+name=linux-abi
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5e159f22f8f9e18783b6fd1f8ab300851bd2d49d3fe26df1e3888a6be7562ecb
+sha256sum=the tool that reads files and writes, for each one, its hash of 256 bits as 64 characters in base 16.
+x32=x32: an interface of the kernel of linux for programs of x86-64 that use addresses of 32 bits. The kernel that the formals use has it off.
