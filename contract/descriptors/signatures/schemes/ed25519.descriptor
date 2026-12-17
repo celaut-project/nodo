@@ -13,6 +13,7 @@ prehash=none
 private_key_bytes=32
 public_key_bytes=32
 public_key_encoding=hex-lowercase
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a5ccdbd372df44ea8b7a698be26a12544357c1e0d23e08941ec39d36b4e655bb
 signature_bytes=64
 signature_encoding=hex-lowercase
 signature_layout=R||S
