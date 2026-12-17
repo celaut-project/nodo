@@ -96,6 +96,11 @@ class FormalRulesTests(unittest.TestCase):
                 else:
                     # The line class is the id of the class descriptor of the folder.
                     self.assertEqual(pairs.get("class"), df.folder_class_id(os.path.dirname(rel)))
+                if os.path.dirname(rel) == "schemas":
+                    # schemas/REASON.md: the ids of the documents tell two schemas apart,
+                    # so a schema has no line name (an exception to rule 3.3).
+                    self.assertNotIn("name", pairs)
+                    continue
                 self.assertEqual(os.path.basename(rel), f"{pairs.get('name')}{df.SUFFIX}")
 
     def test_a_class_descriptor_gives_its_places_and_its_lines(self):
