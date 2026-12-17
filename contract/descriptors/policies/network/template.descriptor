@@ -16,12 +16,12 @@ With no setting, the value of the domain is fixed: the node changes nothing. The
 is bound.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:d1fd20d682b96cf3744c68706eaee181185004ff09a8283e6bd39c2dcd4d951e
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:79987090d20392b46bb331cf8ee4cf82d59affb4e997e6a98ff3da40d8aa0d16
 default=absent: the value of the domain is fixed
 domain=the value of the domain is key=value lines
 fill=at each start the node puts the value of the variable NAME of Configuration.environment_variables in its place, as text of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:7092b5572c215e12bf6d99f14a758c9697df6ec080089f60e56b2c90edea49be; a value with a newline (the byte 10) is not valid
 missing=if a variable is absent, the node does not resolve the network at the start, and the network is not in the configuration file; the service can resolve it later with ResolveNetwork
 name=template
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:98610da80c1935c555583f831c57050da522dcd1be30214039130d8d70ceecfb; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:c32a8c197bd64188d6b92b7eda09728488312b6e114d6ca45db2548fbe7efb75; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e87dfc518596a949795946ee8af1733921131a55d8f9e18361639e92187e74dd
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:98610da80c1935c555583f831c57050da522dcd1be30214039130d8d70ceecfb; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:509b31387315a9a7245da5339a7783e4a8ebd84f98c8b2e0c512ee1ea66d68cb; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e87dfc518596a949795946ee8af1733921131a55d8f9e18361639e92187e74dd
 template=the value of each such key is exactly ${NAME}: the characters '$' and '{', then NAME, then '}'; NAME is one or more of the letters A to Z and a to z, the digits 0 to 9 and '_', and does not start with a digit
 value=the keys of the value of the domain that are templates, sorted, separated by commas

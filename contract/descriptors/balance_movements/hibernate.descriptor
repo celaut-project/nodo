@@ -5,7 +5,7 @@ A kind of movement of a balance: an instance hibernates.
 The value is lines key=value. A key that the movement has no use for is absent.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8cef102caad58833fe494d0eeb0633f75a76bb90a8563b0c147a167a853ca410
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:37d3a2a3350addef4df74fee5c0ef29e9f29b4794c861adefc2c6c7b290b4b01
 means=an instance hibernates: it has no process
 name=hibernate
 value=lines key=value in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:7092b5572c215e12bf6d99f14a758c9697df6ec080089f60e56b2c90edea49be, sorted by key, each line ends with the byte 10, a number in base 10 with no zero at the start unless it is 0; actor (optional) is operator, client or instance, the party that asked for the movement; with no actor line the node wrote the movement by its own rule
