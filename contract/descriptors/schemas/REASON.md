@@ -75,8 +75,8 @@ these documents (REASON 2.9). `Service.bibliography` holds them.
   `celaut.proto`.
 - The script writes one schema for each type that a place needs (`celaut.Service`,
   `celaut.Peer`, ...).
-- A change to a byte of `celaut.proto` or of a file of `contract/extensions/`, also a
-  comment, gives new documents and new schemas for each type that it reaches.
+- A change to a byte of `celaut.proto` or of a file of `contract/extensions/` gives new
+  documents. It gives new schemas for each type that it reaches. A comment is also a byte.
 - The owner runs the script after each such change, then runs
   `python -m src.utils.descriptor_file --cascade`.
 - `tests/test_schema_files.py` checks that the files hold what the script writes.

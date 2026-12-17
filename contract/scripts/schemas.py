@@ -1,9 +1,9 @@
 """Write the schemas of the types that a place needs, and the documents that they name.
 
 A schema (``contract/descriptors/schemas/REASON.md``) names a type of a message. It also
-names the documents that define the type. Those documents hold the text of the ``.proto``
-source of the type and of each type that it reaches, with the comments, and nothing else
-of the files. ``celaut.proto`` and the files of ``contract/extensions/`` are only the
+names the documents that define the type. Each document holds the text of the ``.proto``
+definitions of the type and of each type that it reaches. It keeps the comments. It holds
+nothing else of the files. ``celaut.proto`` and the files of ``contract/extensions/`` are only the
 input of this module. They are not documents. This module reads them and writes:
 
 - A document in ``contract/descriptors/documents/`` for each extract of text. The formal

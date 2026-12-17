@@ -1,9 +1,9 @@
 """The schema of a message: ``Service.schema`` and ``Signed.Body.context`` (REASON 1.8,
 ``schemas/REASON.md``).
 
-A schema names a type of a message and gives its definition. The definition is the text of
-the ``.proto`` source of that type and of each type that it reaches, with their comments,
-and nothing else of the files. A formal has no newline in a value, so the text is a
+A schema names a type of a message and gives its definition. Each document holds the text
+of the ``.proto`` definitions of the type and of each type that it reaches. It keeps the
+comments. It holds nothing else of the files. A formal has no newline in a value, so the text is a
 document. The formal names the document by a reference (``documents``).
 
 The script ``contract/scripts/schemas.py`` generates the files. The scripts
