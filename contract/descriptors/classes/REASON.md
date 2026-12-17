@@ -38,9 +38,10 @@ A formal can have a line that its class descriptor does not give: the value of t
 line says the fact (the comment of `Descriptor`). A formal of the class `schema` has no
 line `name` (rule 3.3 of `../REASON.md`), so its class descriptor has no `line.name`.
 
-- `refs`: `<id of the stone>`, with no name, `technical-english-core`, and `celaut-core`
-  if the words or the names of the class descriptor need it, each with no name. A class
-  descriptor names `technical-english-core` itself, and does not leave it to
+- `refs`: `<id of the stone>`, `technical-english-core`, and `celaut-core`. Name
+  `celaut-core` only if the class descriptor needs its words or names. Each id has no
+  name. A class
+  descriptor names `technical-english-core` itself. It does not leave it to
   `celaut-core`, which also names it. Each branch of the graph ends at the stone
   (rule 3.12 of `../REASON.md`). `tests/test_descriptor_files.py` checks that the id of
   the stone is in the line.
@@ -56,9 +57,8 @@ cannot name a formal that names it. Each formal with a line `class` names its cl
 descriptor, so it gets the words of the lexicons that its class descriptor names
 (`../lexicons/REASON.md`). A formal does not name again a lexicon that its class descriptor
 names, and the generators (`src/identity/schemas.py`, `contract/scripts/gateway.py`) do not
-write it. The names go the same way: a name is defined only by a key of a lexicon, and a
-formal gets the lexicons, and so the words and the names that they define, through its
-class descriptor. A document defines no name.
+write it. A formal gets the lexicons through its class descriptor. So it gets the words
+and the names too. A document defines no name.
 
 Exception: the class descriptor `lexicon` names only the stone. Each lexicon names this
 class descriptor in its line `class`, so a lexicon in its line `refs` would make a loop.

@@ -180,8 +180,8 @@ term of a formal is one of these three:
 
 1. a word or a name that the bibliography of the formal defines. The stone teaches the
    words of ASD-STE100 with their approved meaning. A lexicon (`lexicons/REASON.md`)
-   defines the other words and all the names: a message, a field or an RPC of
-   `celaut.proto`, a symbol of a specification, a constant of an ABI. A name is defined
+   defines the other words. It defines all the names too: a message, a field or an RPC
+   of `celaut.proto`, a symbol of a specification, a constant of an ABI. A name is defined
    only by a key of a lexicon. The lexicon is in the bibliography of the formal, or in
    the bibliography of its class descriptor. A document gives the exact source of a
    thing. It defines no name. The public name in a line `refs` is the one other token

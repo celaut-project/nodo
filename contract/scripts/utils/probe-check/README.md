@@ -60,14 +60,15 @@ class is not there, the stone cannot be decoded, a wrong argument).
    descriptor of `--lexicon`. In a lexicon, each line `word=definition` defines the word
    `word`, when the key is one word (letters only) and the value is not empty. The keys
    `class`, `name` and `refs` define no word. A key that is one name (`CMainParams`,
-   `PCI_VENDOR_ID`, `starts_seq`, or a chain `a.B2`) defines that name, when the value is
-   not empty; the key is not an alert in its own lexicon. A word or a name that a lexicon
-   defines is known for the formal that has the lexicon in its bibliography (the graph
-   from the formal to the leaves, which are stones, the class included), and for the
-   lexicon itself, so the definitions can use the words of the lexicon. A formal does not
-   name a lexicon that its class descriptor names: it gets it through the class. Nothing else
-   teaches a word: not a line `key=value` of another formal (it gives a value to a key,
-   it does not define the key), and not the bytes of a document.
+   `PCI_VENDOR_ID`, `starts_seq`, or a chain `a.B2`) defines that name. The value must not
+   be empty. The key is not an alert in its own lexicon. A word or a name that a lexicon
+   defines is known for the formal that has the lexicon in its bibliography. The
+   bibliography is the graph from the formal to the leaves, which are stones. The class is
+   included. The word or the name is known for the lexicon itself too. So the definitions
+   can use the words of the lexicon. A formal does not name a lexicon that its class
+   descriptor names. It gets the lexicon through the class. Nothing else teaches a word.
+   A line `key=value` of another formal does not. It gives a value to a key and does not
+   define the key. The bytes of a document do not teach a word either.
 2. **The terms of the formal.** Each line `key=value` is cut into terms (`src/formal.rs`):
    - an id `<type>:<digest>`: it is a reference to a descriptor;
    - a number: digits, `0x...`, or 16 digits of base 16 or more (a digest). The unit of a
@@ -75,9 +76,14 @@ class is not there, the stone cannot be decoded, a wrong argument).
    - a word (letters only, in lowercase or with a capital first letter): it must be in the
      vocabulary, in its base form (`bits` is `bit`, `ordered` is `order`);
    - a name (`CMainParams`, `PCI_VENDOR_ID`, `x86`, `Quantity.descriptor`): each part must
-     be a name that a lexicon of the bibliography defines (a key of the lexicon), a word
-     of the vocabulary, or the public name in the `refs` line of the formal (the one
-     exception: it is a label for an id, rule 3.13). A document does not define a name.
+     be one of these three:
+     - a name that a lexicon of the bibliography defines (a key of the lexicon);
+     - a word of the vocabulary;
+     - the public name in the `refs` line of the formal.
+
+     The public name in a line `refs` is the one other token that a formal can use (rule
+     3.13). It is a label for one id. It defines nothing. A document does not define a
+     name.
 
    The key is cut too. The value of the line `name` is not checked: it is a label (rule 3.3).
 

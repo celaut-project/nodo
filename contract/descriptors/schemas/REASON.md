@@ -52,8 +52,8 @@ not reach is not.
   ASD-STE100).
 
 The formal has no line `refs`. The class descriptor `schema` names `technical-english-core`
-and `celaut-core`, which teach the words and the names of `celaut.proto`
-(`../classes/REASON.md`), so each formal of the class gets them from its class.
+and `celaut-core`. They teach the words and the names of `celaut.proto`
+(`../classes/REASON.md`). Each formal of the class gets them from its class.
 
 The formal has no `root` and no `name`. The ids of `documents` tell two schemas apart, so
 `name` has no work to do here: this is an exception to rule 3.3.
