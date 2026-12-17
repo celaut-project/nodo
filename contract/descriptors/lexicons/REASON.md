@@ -8,7 +8,8 @@ bibliography can use them (rule 3.11 of `../REASON.md`).
 
 A name is defined only by a lexicon. A document gives the exact source of a thing (a
 specification, a manual, an ABI) and defines no name: the names that its text uses are
-keys of a lexicon.
+keys of a lexicon. The one exception is the public name in a line `refs` of a formal
+(rule 3.13 of `../REASON.md`): it is a label for an id, with no meaning of its own.
 
 Class: `lexicon`.
 
@@ -83,4 +84,5 @@ the class does not, for example a lexicon of a domain that only some formals use
 
 Add a word or a name in the order of how many times the formals use it. The most used
 goes first (the count is in `probe-check --json`). A change to a lexicon changes its
-id, and so the id of each formal that names it: keep the lexicon stable (rule 1.4 of `../REASON.md`).
+id, and so the id of each formal that names it: keep the lexicon stable (rule 1.4 of
+`../REASON.md`).

@@ -41,9 +41,13 @@ line `name` (rule 3.3 of `../REASON.md`), so its class descriptor has no `line.n
 - `refs`: `<id of the stone>`, with no name, `technical-english-core`, and `celaut-core`
   if the words or the names of the class descriptor need it, each with no name. A class
   descriptor names `technical-english-core` itself, and does not leave it to
-  `celaut-core`, which also names it. Each branch of the graph ends at the stone (rule 3.12 of
-  `../REASON.md`). `tests/test_descriptor_files.py` checks that the id of the stone is in
-  the line.
+  `celaut-core`, which also names it. Each branch of the graph ends at the stone
+  (rule 3.12 of `../REASON.md`). `tests/test_descriptor_files.py` checks that the id of
+  the stone is in the line.
+
+The `refs` line of a class descriptor has no public names. A name is defined only by a
+key of a lexicon, and the one exception is the public name in a line `refs` of a formal
+that cites a document (rule 3.13 of `../REASON.md`).
 
 A class descriptor names only documents, other class descriptors and lexicons. It never
 names a formal of another class that has a line `class`. For example, `opinion-type` names

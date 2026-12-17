@@ -37,11 +37,18 @@ who holds the copyright and the license, as the document gives them. The documen
 on the wire, in the bibliography of a message: each node and each operator decides from
 the notice if it can keep or send it. A node that cannot send the document does not
 send the message: it cannot remove the entry (REASON 2.9). If the document changes (a
-new version, a correction), it is a new file. Copy the bytes of the original with no change, then add the trailer: a document that ends
-with a newline keeps it, and the trailer starts with another newline.
+new version, a correction), it is a new file. Copy the bytes of the original with no
+change, then add the trailer: a document that ends with a newline keeps it, and the
+trailer starts with another newline.
 
-The names that a document gives. A document names other documents (for example RFC 8259
-names IEEE 754). The formal that names the first one gives only the names that the part
-that applies uses (rule 3.13 of `../REASON.md`). If the part that applies does not use a
-name, or the document of the name has no public copy, the formal does not give the name.
-The prose of that formal says which names it leaves out and why. See `protocols/address/ergo-rest.descriptor`.
+A document gives the exact source of a thing. It defines no name: a name is defined
+only by a key of a lexicon (`../lexicons/REASON.md`). The one exception is the public
+name in a line `refs` of a formal (below): it is a label for an id and has no meaning
+of its own.
+
+The public names of other documents. A document can cite other documents (for example
+RFC 8259 cites IEEE 754). The formal that names the first one gives, in its line
+`refs`, only the public names that the part that applies uses (rule 3.13 of
+`../REASON.md`). If the part that applies does not use a name, or the document of the
+name has no public copy, the formal does not give the name. The prose of that formal
+says which names it leaves out and why. See `protocols/address/ergo-rest.descriptor`.

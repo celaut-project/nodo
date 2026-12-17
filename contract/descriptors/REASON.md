@@ -184,22 +184,27 @@ term of a formal is one of these three:
    `celaut.proto`, a symbol of a specification, a constant of an ABI. A name is defined
    only by a key of a lexicon that is in the bibliography of the formal, the class
    descriptor included. A document gives the exact source of a thing and defines no
-   name;
+   name. The one exception is the public name in a line `refs` (rule 3.13): it binds a
+   name to one id that the reader follows, and it gives no meaning;
 2. a number with a unit of the base: bit, byte (8 bits) or second. The stone teaches
    these units. Write a larger unit as a multiple (1073741824 bytes, 3600 seconds);
-3. the id of another descriptor. A document is a descriptor (rule 3.13): its formal is the
-   bytes of the document and a reference to the stone. Give the part of the document that applies
-   (for example a section), and how to read it: which rows, which columns, which
-   tables, which symbols. A position alone is not enough.
+3. the id of another descriptor. A document is a descriptor (rule 3.13): its formal is
+   the bytes of the document and a reference to the stone. Give the part of the document
+   that applies (for example a section), and how to read it: which rows, which columns,
+   which tables, which symbols. A position alone is not enough.
 
-A technical name that is none of these (for example "x86-64-v1", "UDP", "virtio
-console") becomes a key of a lexicon. A descriptor or a document gives the thing
-that it names. The test: **can that reader find the
-meaning of each term of the formal in the bibliography, and build a machine that does
-what the formal says?** If not, the formal is not complete (rule 3.4): two implementers
-can read the same bytes in two ways, and nothing finds it. A test that a machine passes
-(for example bits of CPUID) identifies the machine, but does not tell how to build it:
-the formal also names the document that defines the thing.
+Keep two things apart: the token of a name, and the thing that it names. The token
+(for example "x86-64-v1", "UDP" or "virtio console") must be a key of a lexicon. The
+thing (an instruction set, a protocol, a device) is a descriptor or a document, which
+the formal names by its id (rule 3.14 and `architectures/REASON.md`). The lexicon gives
+the token. It does not replace the thing.
+
+The test: **can that reader find the meaning of each term of the formal in the
+bibliography, and build a machine that does what the formal says?** If not, the formal
+is not complete (rule 3.4): two implementers can read the same bytes in two ways, and
+nothing finds it. A test that a machine passes (for example bits of CPUID) identifies
+the machine, but does not tell how to build it: the formal also names the document that
+defines the thing.
 
 **Rule 3.12. A concept or a document.** Make a descriptor of `concepts/` for a term only
 when the term has variants (so the variant is one leaf, and a change of it is a change
@@ -207,8 +212,8 @@ of one id), or when more than one descriptor uses it. For any other term, name t
 document directly. A document is named only by its formal: the exact bytes and the
 reference to the stone (rule 3.13). Its public name (for example "RFC 768") and its
 version go in its tags and its prose. Its license notice goes in its prose (rule 3.13).
-The document gives the exact source. It does not define the names that its text uses.
-The names of the text are keys of a lexicon.
+The document gives the exact source. It does not define the names that its text uses:
+those names are keys of a lexicon.
 
 The descriptors make a graph. A formal names its parts by references. The parts can be
 shared. The graph is not the tree of the layers of an address (REASON 2.7). In that
@@ -233,18 +238,22 @@ The formal is not `key=value` lines. It has no `class=` and no `name=` line. The
 reader knows that it is a document from the formal that names it ("the rows of the
 document <id>"). The bytes of the text are not read as a formal. Nodo does not follow
 an id in the text of a document when it builds a bibliography.
-The trailer is written by hand, and `tests/test_descriptor_files.py` checks it. A document is written in a
-natural language, except the stone (REASON 2.10). The alien knows only the words that the
-stone teaches: the words of ASD-STE100 (rule 3.11). A document in English outside
-ASD-STE100, or in another natural language, is readable for the later civilization but
-not for the alien: it does not pass the test of the probe, and the contract accepts it.
-The words that the document itself defines need no descriptor. The document does not
-define its names. A formal that uses a name of the document has the lexicon that
-defines it in its bibliography (rule 3.11).
-If a document names another document by its public name (for example "IEEE 754"), the formal that names the first one also gives
-the id of the second one, in a line `refs`: `<public name> is <id>`, separated by `;` and
-sorted. A
-line `refs` that is only an id names a descriptor with no public name (the stone, above). Give only the names that the part that applies uses.
+The trailer is written by hand, and `tests/test_descriptor_files.py` checks it.
+
+A document is written in a natural language, except the stone (REASON 2.10). The alien
+knows only the words that the stone teaches: the words of ASD-STE100 (rule 3.11). A
+document in English outside ASD-STE100, or in another natural language, is readable for
+the later civilization but not for the alien: it does not pass the test of the probe,
+and the contract accepts it. The words that the document itself uses need no
+descriptor. The document defines no name. A formal that uses a name of the document has
+the lexicon that defines it in its bibliography (rule 3.11).
+
+If a document cites another document by its public name (for example "IEEE 754"), the
+formal that names the first one also gives the id of the second one, in a line `refs`:
+`<public name> is <id>`, separated by `;` and sorted. The public name there is a label
+for the id: it is the one name that a formal gives by itself (rule 3.11), and it has no
+meaning of its own. A line `refs` that is only an id names a descriptor with no public
+name (the stone, above). Give only the names that the part that applies uses.
 
 Any document can be a document, with any license. The prose of a document gives its
 license notice: who holds the copyright, and the license, as the document gives them.
@@ -514,10 +523,12 @@ Do these steps for each new descriptor:
    Give each line that the class descriptor marks with `must:`. Ask: can a second
    implementer get the same behavior from it?
    Then do the check of rule 3.11. Make a list of each term of the formal. Mark each
-   term as one of these: a word of ASD-STE100, a name of `celaut.proto`, a number with a
-   unit of the base, or the id of a descriptor. If a term is none of these, make a
-   descriptor or a document for it (rule 3.12). If no document defines it, record the
-   gap in `TODO.md`. Do not leave the term in the formal.
+   term as one of these: a word of ASD-STE100, a word or a name that a lexicon of the
+   bibliography defines, a number with a unit of the base, or the id of a descriptor.
+   If a term is a name that no lexicon defines, add it as a key of a lexicon (the
+   lexicon of its domain). If the formal needs a thing that has no descriptor, make a
+   descriptor or a document for it (rule 3.12). If no document gives the thing, record
+   the gap in `TODO.md`. Do not leave the term in the formal.
 6. Write the tags and the prose. In the prose, give the context: what the thing is, an
    example of the value, what an absent entry means, and who is bound. Each fact that the
    behavior needs is already in the formal: the prose does not add one.
@@ -533,14 +544,15 @@ Do these steps for each new descriptor:
 - A name or a path of nodo in the formal.
 - A reference to another descriptor by its name or its tags, not by its id.
 - A hash algorithm named by a name, not by the digest of the empty input.
-- A term that is not a word of ASD-STE100, a name of `celaut.proto`, a number with a
-  unit of the base, or an id (rule 3.11).
+- A term that is not a word of ASD-STE100, a word or a name that a lexicon defines, a
+  number with a unit of the base, or an id (rule 3.11).
 - A formal that defines a thing by its own name (rule 3.14).
 - A formal that only nodo can read: its meaning is in the code, not in the text.
 - A fact that only the prose says: remove the tags, the name and the prose, and the
   formal is not enough to get the same behavior (rules 3.4 and 3.14).
 - A term that names a thing of our world (a brand, a product, a program, "the
-  behavior of Linux") with no document in the bibliography that defines it (rule 3.11).
+  behavior of Linux") with no descriptor or document in the bibliography that gives
+  the thing, or with no lexicon key for its name (rule 3.11).
 - An id of bytes that no file of this folder holds: a bibliography cannot hold them, so
   a service that names it cannot be self-contained.
 - A descriptor for each member of a group, in a place that has a value.

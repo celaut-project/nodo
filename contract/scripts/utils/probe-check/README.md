@@ -61,11 +61,12 @@ class is not there, the stone cannot be decoded, a wrong argument).
    `word`, when the key is one word (letters only) and the value is not empty. The keys
    `class`, `name` and `refs` define no word. A key that is one name (`CMainParams`,
    `PCI_VENDOR_ID`, `starts_seq`, or a chain `a.B2`) defines that name, when the value is
-   not empty; the key is not an alert in its own lexicon. A word or a name that a lexicon defines is known for the
-   formal that has the lexicon in its bibliography (the graph from the formal to the leaves,
-   which are stones, the class included), and for the lexicon itself, so the definitions can use the words of
-   the lexicon. Nothing else teaches a word: not a line `key=value` of another formal (it
-   gives a value to a key, it does not define the key), and not the bytes of a document.
+   not empty; the key is not an alert in its own lexicon. A word or a name that a lexicon
+   defines is known for the formal that has the lexicon in its bibliography (the graph
+   from the formal to the leaves, which are stones, the class included), and for the
+   lexicon itself, so the definitions can use the words of the lexicon. Nothing else
+   teaches a word: not a line `key=value` of another formal (it gives a value to a key,
+   it does not define the key), and not the bytes of a document.
 2. **The terms of the formal.** Each line `key=value` is cut into terms (`src/formal.rs`):
    - an id `<type>:<digest>`: it is a reference to a descriptor;
    - a number: digits, `0x...`, or 16 digits of base 16 or more (a digest). The unit of a
@@ -73,9 +74,9 @@ class is not there, the stone cannot be decoded, a wrong argument).
    - a word (letters only, in lowercase or with a capital first letter): it must be in the
      vocabulary, in its base form (`bits` is `bit`, `ordered` is `order`);
    - a name (`CMainParams`, `PCI_VENDOR_ID`, `x86`, `Quantity.descriptor`): each part must
-     be a name that the `refs` line of the formal defines, a name that a lexicon of the
-     bibliography defines (a key of the lexicon), or a word of the vocabulary. A document
-     does not define a name.
+     be a name that a lexicon of the bibliography defines (a key of the lexicon), a word
+     of the vocabulary, or the public name in the `refs` line of the formal (the one
+     exception: it is a label for an id, rule 3.13). A document does not define a name.
 
    The key is cut too. The value of the line `name` is not checked: it is a label (rule 3.3).
 
@@ -136,7 +137,7 @@ it. A term that is many times in a formal makes one alert, with its number of ti
 | Alert | Meaning |
 | --- | --- |
 | `unknown-word` | The word is not in the stone, and no lexicon of the bibliography defines it. This is the expected result for a word that the stone cannot teach (`contract/TODO.md`) until a lexicon defines it: it shows the work that is left. |
-| `unknown-name` | No `refs` line of the formal and no lexicon of the bibliography defines the name. |
+| `unknown-name` | No lexicon of the bibliography defines the name, and it is not a public name of the `refs` line of the formal. |
 | `bad-line` | A line of the formal is not `key=value`. |
 | `missing-descriptor` | The formal names an id that no file of the folder has. |
 | `unknown-hash-type` | The type of the id is not the hash of nodo (BLAKE2b-256). |
