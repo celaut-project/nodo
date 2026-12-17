@@ -13,9 +13,8 @@ documents. This module reads them and writes:
   formal has the lines ``base``, ``class``, ``documents``, ``language`` and ``type``. It has
   no line ``refs``: the class ``schema`` names the lexicons.
 
-The node reads the files and does not use this module. Step 6 of the plan adds a test
-(``tests/test_schema_files.py``) that checks that the files hold what this module writes. Run ``python -m contract.scripts.schemas``
-from the root of the repository after each change to ``contract/celaut.proto`` or to a file
+The node reads the files and does not use this module. The test ``tests/test_schema_files.py`` checks that the files hold what this module
+writes. Run ``python -m contract.scripts.schemas`` from the root of the repository after each change to ``contract/celaut.proto`` or to a file
 of ``contract/extensions/``, also after a change to a comment only. Then run
 ``python -m src.utils.descriptor_file --cascade``.
 
@@ -53,8 +52,9 @@ differs from it by design. The ids of the schemas change on the wire when step 4
 reads the schema of the envelope to check that the extract holds the types that the root
 reaches. No place of ``src/`` needs it: the context of a body is the schema of its content.
 The layer
-``celaut-gateway`` does not use ``identity.schemas``: ``gateway.py`` has its own
-extract of the fields of each message.
+``celaut-gateway`` does not use ``identity.schemas``: ``gateway.py`` gives the fields of
+each message (``src/identity/protocol_schema.py``), which is not the extract of the text
+of the ``.proto``, so it shares no code with this module.
 """
 from __future__ import annotations
 
