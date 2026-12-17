@@ -209,12 +209,17 @@ def build() -> bytes:
              for m in _messages(pool.FindFileByName(f.name).message_types_by_name.values())}
     _check_rpcs(head_pairs, service, known)
 
-    head_pairs = {key: _FILE_REF.sub(lambda m: df.file_id(m.group(1)), value)
-                  for key, value in head_pairs.items()}
-    generated = {
-        "service": service.full_name,
-        "class": df.folder_class_id(os.path.dirname(os.path.relpath(PATH, df.ROOT))),
-    }
+    def file_id(match) -> str:
+        try:
+            return df.file_id(match.group(1))
+        except OSError as e:
+            raise GatewayDescriptorError(f"{HEAD}: {{file:{match.group(1)}}} is not read: {e}")
+
+    head_pairs = {key: _FILE_REF.sub(file_id, value) for key, value in head_pairs.items()}
+    class_id = df.folder_class_id(os.path.dirname(os.path.relpath(PATH, df.ROOT)))
+    if class_id is None:
+        raise GatewayDescriptorError(f"{PATH} is in a folder with no class")
+    generated = {"service": service.full_name, "class": class_id}
     generated.update(schema_pairs(proto))
     generated.update(doc_pairs(source))
     for key in generated:
