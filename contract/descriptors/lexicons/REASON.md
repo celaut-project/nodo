@@ -6,7 +6,7 @@ stone. The stone teaches a small list of words. The formals use more words (for 
 has one entry for each of these words and names. A formal that has the lexicon in its
 bibliography can use them (rule 3.11 of `../REASON.md`).
 
-A name is defined only by a lexicon. A document gives the exact source of a thing
+A name is defined only by a key of a lexicon. A document gives the exact source of a thing
 (a specification, a manual, an ABI). It defines no name. The names that its text uses
 are keys of a lexicon. The public name in a line `refs` is the one other token that a
 formal can use (rule 3.13 of `../REASON.md`). It is a label for one id. It defines

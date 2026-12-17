@@ -54,9 +54,9 @@ names a formal of another class that has a line `class`. For example, `opinion-t
 the class descriptor `concept` in `line.id`. The ids make a graph with no loop: a formal
 cannot name a formal that names it. Each formal with a line `class` names its class
 descriptor, so it gets the words of the lexicons that its class descriptor names
-(`../lexicons/REASON.md`). A formal does not name again a lexicon that its class descriptor
-names, and the generators (`src/identity/schemas.py`, `contract/scripts/gateway.py`) do not
-write it. A formal gets the lexicons through its class descriptor. So it gets the words
+(`../lexicons/REASON.md`). A formal does not name a lexicon that its class descriptor
+names, and the generators (`src/identity/schemas.py`, `contract/scripts/gateway.py`)
+do not write it. A formal gets the lexicons through its class descriptor. So it gets the words
 and the names too. A document defines no name.
 
 Exception: the class descriptor `lexicon` names only the stone. Each lexicon names this
