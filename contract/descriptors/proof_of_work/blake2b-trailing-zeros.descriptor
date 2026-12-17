@@ -12,10 +12,10 @@ number of characters, from 0 to 64. Each character is 4 bits of work.
 The node asks for it in PoWRequired. The caller does the work.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:d552e3102946cf2bcf3c32bb5015db6e913701c7b4f8ea6a339c770646e2fff3
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:7254e5f4750464274d2e65148d36de1b4ba347c61a29f3fc8a8e9a09e20c350e
 difficulty=d, a number of characters of the hash in base 16, 0 to 64
 hash.type=786a02f742015903c6c6fd852552d272912f4740e15847618a86e217f71f5419d25e1031afee585313896444934eb04b903a685b1448b755d56f701afe9be2ce
-input=the challenge, then the solution, each as text of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:7092b5572c215e12bf6d99f14a758c9697df6ec080089f60e56b2c90edea49be, with nothing between
+input=the challenge, then the solution, each as text of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:d8f0a20a6f156c259c1e216c16e069798f4ef3ecf7bfb0bdebd60d8304c0a32b, with nothing between
 name=blake2b-trailing-zeros
 rule=the hash, in the digits 0 to 9 and the letters a to f (base 16, the most significant digit first), ends with d characters '0'
 unit=one digit of base 16 (4 bits)

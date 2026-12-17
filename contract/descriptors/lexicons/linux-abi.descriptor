@@ -1,8 +1,8 @@
 tags: lexicon, linux, busybox
 
-The words and the names of the interface of the kernel of linux 6.12 and of its tools that the formals use: the entries of the auxiliary vector, the macros of PCI, the structure boot_params and the tools of BusyBox. It names cpu-architecture, which names technical-english-core. Each entry has a text of its own, with only the words of the stone, the words of technical-english-core and cryptography, and the entries before it, in the order below. The source of each name is the code of linux and of BusyBox: the files that the formals name give the exact bytes.
+The words and the names of the interface of the kernel of linux 6.12 and of its tools that the formals use: the entries of the auxiliary vector, the macros of PCI, the structure boot_params and the tools of BusyBox. It names cpu-architecture, which names technical-english-core. Each entry has a text of its own, with only the words of the stone, the words of technical-english-core and cpu-architecture, and the entries before it, in the order below. The source of each name is the code of linux and of BusyBox: the files that the formals name give the exact bytes.
 
-Order of the entries: linux, kernel, bus, PCI, ECAM, arm64, 0x, AT_HWCAP, AT_HWCAP2, HWCAP_FP, HWCAP_ASIMD, PCI_VENDOR_ID, PCI_DEVICE_ID, PCIE_ECAM_BUS_SHIFT, PCIE_ECAM_BUS, PCIE_ECAM_DEVFN, PCIE_ECAM_REG, PCIE_ECAM_OFFSET, boot_params, bzImage, hvc0, x32, BusyBox, sha256sum, bzip2.
+Order of the entries: kernel, linux, bus, PCI, ECAM, arm64, 0x, AT_HWCAP, AT_HWCAP2, HWCAP_FP, HWCAP_ASIMD, PCI_VENDOR_ID, PCI_DEVICE_ID, PCIE_ECAM_BUS_SHIFT, PCIE_ECAM_BUS, PCIE_ECAM_DEVFN, PCIE_ECAM_REG, PCIE_ECAM_OFFSET, boot_params, bzImage, hvc0, x32, sha256sum, BusyBox, bzip2.
 
 === formal
 0x=0x: the two characters at the start of a number that is written in base 16. 0x10 is 16.
@@ -30,6 +30,6 @@ hvc0=the first console device of a virtual machine: its file in the directory of
 kernel=a kernel: the part of a system that has full control of the machine, and that gives to the programs the memory, the time of the processor and the devices.
 linux=linux: a kernel of free software that many systems use, and the family of systems that are built around it.
 name=linux-abi
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5e159f22f8f9e18783b6fd1f8ab300851bd2d49d3fe26df1e3888a6be7562ecb
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f68688939957b59ab59f6580a9cc86ed8dccf7b80e4aa11002a90d8c5f57b473
 sha256sum=the tool that reads files and writes, for each one, its hash of 256 bits as 64 characters in base 16.
 x32=x32: an interface of the kernel of linux for programs of x86-64 that use addresses of 32 bits. The kernel that the formals use has it off.

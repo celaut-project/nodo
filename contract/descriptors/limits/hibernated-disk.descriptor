@@ -9,7 +9,7 @@ The limit has no scope.
 An absent limit is not a promise of no limit. The node is bound.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:411169a6327d939f2f9a265589be5136ca81e199808927a1c7542b9c9de3d5f3
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:64dbfa153489540c50ee128863a52d4303b341917eba3b6bd9f53dc9939513b2
 name=hibernated-disk
 per=one parent: the client or the instance that started the instances
 rule=Above the limit, the node stops the oldest hibernated instances that cannot pay, and deletes their state.

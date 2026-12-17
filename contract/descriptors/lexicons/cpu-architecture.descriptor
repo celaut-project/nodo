@@ -2,7 +2,7 @@ tags: lexicon, cpu
 
 The words and the names of the architectures of processors that the formals use: the processor and the memory, the instruction CPUID and its registers of x86, and the states and the instruction set of AArch64. It names technical-english-core. Each entry has a text of its own, with only the words of the stone, the words of technical-english-core and the entries before it, in the order below. The source of each name is the manual of the architecture, in the files that the formals name.
 
-Order of the entries: instruction, register, x86, ARM, SIMD, CPU, CPUs, RAM, EAX, EBX, ECX, CPUID, EDX, CR4, AArch64, A64, EL0.
+Order of the entries: instruction, register, x86, ARM, SIMD, CPU, CPUs, RAM, EAX, EBX, ECX, EDX, CPUID, CR4, AArch64, A64, EL0.
 
 === formal
 A64=A64: the instruction set that a processor runs in the state AArch64. Each instruction has 32 bits.
@@ -12,10 +12,10 @@ CPU=CPU: the processor of a machine, the part that runs the instructions of the 
 CPUID=the instruction of x86 that tells a program what the processor has. The program puts a number, the input, in the register EAX, and the instruction puts the answer in the registers EAX, EBX, ECX and EDX.
 CPUs=CPUs: more than one CPU.
 CR4=the control register 4 of x86: its bits start features of the processor, for example the bit 9, that lets the system use the instructions of SIMD with the registers of floating point.
-EAX=the register of x86 of 32 bits where the program puts the input of CPUID, and where CPUID puts a part of its answer.
-EBX=the register of x86 of 32 bits where CPUID puts a part of its answer.
-ECX=the register of x86 of 32 bits where CPUID puts a part of its answer.
-EDX=the register of x86 of 32 bits that holds one part of the answer of CPUID. Each bit of it says if the processor has one feature.
+EAX=the register of x86 of 32 bits that a program uses for the first value of an instruction and for the first part of its result.
+EBX=the register of x86 of 32 bits that a program uses to hold a value for an instruction.
+ECX=the register of x86 of 32 bits that a program uses to hold a value for an instruction, for example a count.
+EDX=the register of x86 of 32 bits that holds a value. Each bit of it can say if the processor has one feature.
 EL0=EL0: the level of the state AArch64 that can do the least, where the programs of a person run.
 RAM=RAM: the memory of a machine that a program reads and writes at any address in about the same time. It loses its data when the machine stops.
 SIMD=SIMD: an instruction that does the same operation on many values at one time.

@@ -2,7 +2,7 @@ tags: lexicon, rpc, protobuf
 
 The words and the names of RPC and of the format protobuf that the formals use: the status of a call of gRPC and its codes, the types of the numbers of a field, and the messages of google. It names web-formats, which names technical-english-core. Each entry has a text of its own, with only the words of the stone, the words of technical-english-core and web-formats, and the entries before it, in the order below. The source of each name is the documents of gRPC and of protobuf, in the files that the formals name.
 
-Order of the entries: RPC, RPCs, API, google, protobuf, gRPC, uint32, uint64, any, Any, googleapis, com, rpc, Status, ABORTED, INVALID_ARGUMENT, NOT_FOUND, PERMISSION_DENIED, RESOURCE_EXHAUSTED, FAILED_PRECONDITION, UNIMPLEMENTED, UNAVAILABLE.
+Order of the entries: RPC, RPCs, API, protobuf, google, gRPC, uint32, uint64, any, Any, googleapis, com, rpc, Status, ABORTED, INVALID_ARGUMENT, NOT_FOUND, PERMISSION_DENIED, RESOURCE_EXHAUSTED, FAILED_PRECONDITION, UNIMPLEMENTED, UNAVAILABLE.
 
 === formal
 ABORTED=the code 10 of the status of gRPC: the call stopped because of a conflict with another call, for example a check that failed. The caller can try again.
@@ -22,11 +22,11 @@ any=any: a message of protobuf that holds the bytes of another message and, in a
 class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:61b976e631e4784e24a313c6bcdce6faf7e59625580eda40bdbaf0c28d6e04be
 com=com: the last part of the text type.googleapis.com.
 gRPC=gRPC: a system of RPC over a stream of HTTP version 2. The request and the response are messages in the format protobuf, and the end of each call has a status.
-google=google: a party that made formats that are open, for example google.protobuf.Any and google.rpc.Status.
-googleapis=googleapis: the first part of the text that google.protobuf.Any holds for the type of a message: the text has the form type.googleapis.com/ and then the full text of the type of the message.
+google=google: a party that made formats that are open, for example protobuf.
+googleapis=googleapis: the part of the text that Any holds for the type of a message, after the word type and a point. After the character /, the text has the full text of the type of the message.
 name=rpc-serialization
 protobuf=protobuf: a format of messages, with a list of the fields of each message, that gives each field a number and a type, and writes a message as bytes.
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:68881ae2122580bbf1f060134dfe14a8e6a1e307931e68d3655e7ede60aebb48
-rpc=rpc: the part of the term google.rpc.Status that comes after google.
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:00c57deb6676b30cebea0685e703e0f2ed4ce7f72b09e6091aa05837cc662c4f
+rpc=rpc: the part of the terms of the messages that google made for RPC, that comes after google and a point.
 uint32=uint32: a field of protobuf that holds an integer without sign, of 32 bits, that is 0 or more and less than 2^32.
 uint64=uint64: a field of protobuf that holds an integer without sign, of 64 bits, that is 0 or more and less than 2^64.

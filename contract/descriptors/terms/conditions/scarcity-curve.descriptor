@@ -13,11 +13,11 @@ scarcity-max. With e = 1, the price grows in a straight line with the load.
 With no condition, the price does not change with the load. The caller is bound.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:4c1e098f08a780ff03938076eec5b277c61e9e00d1635ba1b043f022443e9cc7
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:21e58f3daa59010f86227e171f7a85d8c8025e2e0cb0499eba60df4ac66e5f84
 load=for each resource in resources: the part of the capacity of the node that is in use, in millionths, as the node measures it
-max=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8639ba54861eab1544809f6d3278fddadfdc60b3f69bdccfe433d208f8f482e8
+max=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a08b58f91354659ed35b36057dbb3d8e0227df3c3cfc0f67b2b2b0187b807b87
 multiplier=floor(10000 + (M-1)*10000*S/1000000), in units of 1/10000, where M is the value of the promise of the line max
 name=scarcity-curve
-resources=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:783d6df98305cb4b6468321f977b6a5ee6db66ff8dd1161df91eece735c125ce,0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:77b2ab1d08707ce9b168aaa0d0373d80218f5e3f65a7a4281df10fc361708fe6,0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:d957e4a2832bfa603d297c0b4ae249d2acc99e6b45d0de19c876a0199734b725
+resources=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:563fdc9e9b409f1632d7503d4e3258a73dcaccbbad4fce82251f0f9d581db00d,0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:33278500e99eb0f37de64cc6303917c0146028bc695c71fdd3524186f3c5bbdc,0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5612fb518e1773ec50a5df11a6e8460417df07cd17b405d25089e7d674b21860
 shape=S is the largest integer s with s^den*1000000^num <= L^num*1000000^den; L is the load in millionths
 value=key=value lines sorted by key: den (1 or more), num (1 or more), base 10; the exponent is num/den

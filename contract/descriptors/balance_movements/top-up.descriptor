@@ -5,8 +5,8 @@ A kind of movement of a balance: the father of an instance adds MU to it.
 The movement is negative on the account of the father and positive on the account of the child. The value is lines key=value. A key that the movement has no use for is absent.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:37d3a2a3350addef4df74fee5c0ef29e9f29b4794c861adefc2c6c7b290b4b01
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5d57dccb1a014c25aee6c5b2f74cf47860d0f1cdeb09b40bb13a55fb84c53912
 means=the father of an instance adds MU to it; the amount is negative on the account of the father and positive on the account of the child
 name=top-up
 refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e87dfc518596a949795946ee8af1733921131a55d8f9e18361639e92187e74dd
-value=lines key=value in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:7092b5572c215e12bf6d99f14a758c9697df6ec080089f60e56b2c90edea49be, sorted by key, each line ends with the byte 10, a number in base 10 with no zero at the start unless it is 0; actor (optional) is client or instance, the kind of the father of the instance; with no actor line the node wrote the movement by its own rule
+value=lines key=value in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:d8f0a20a6f156c259c1e216c16e069798f4ef3ecf7bfb0bdebd60d8304c0a32b, sorted by key, each line ends with the byte 10, a number in base 10 with no zero at the start unless it is 0; actor (optional) is client or instance, the kind of the father of the instance; with no actor line the node wrote the movement by its own rule

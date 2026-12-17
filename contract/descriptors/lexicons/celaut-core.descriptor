@@ -9,31 +9,7 @@ concept of the word (concepts/) when there is one. A concept does not name this 
 the lexicon names the concept, so the concept uses only the words of the stone and of
 English (rule 3.11).
 
-Order of the entries: node, descriptor, document, concept, service, instance, movement,
-guest, ledger, block, chain, architecture, hibernate, token, port, kernel, seq, protocol,
-fault, transaction, boot, maintenance, percentile, benchmark, layer, asset, script,
-contract, null, box, unspent, filesystem, ts, peer, linux, proc, uptime, applet, ash, awk,
-dd, tar, receipt, tunnel, satoshi, hibernation, gateway, pathname, celaut, dev, slot,
-checkpoint, payee, bs, xattr, min, ergo, coll, trait, genesis, schema, init, ip, rw, ro,
-grpc, auth, datagram, policy, scheme, resize, workload, alpn, spec, rend, num, den,
-mempool, sdk, fleet, bus, pci, usb, lastts, cpu, ref, findings, char, env, gid, uid,
-nondevice, vcpu, canonical, protobuf, oneof, bin, prev, pow, rpc, doc, ack, uri, bool,
-unix, bibliography, artifact, validate, entrypoint, tcp, udp, caller, classes, api, fully,
-http, salt, bee, header, ca, oid, ok, tls, curve, eddsa, prehash, exporter, f, c, z, s, b,
-n, k, l, m, p, q, r, t, v, x, d, mu, gone, volatility, mem, tip, mtime, ns, url, possible,
-internal, subject, der, instance_ref, environment_variables, at_most, prev_hash,
-service_id, initial_mu, payment_contracts, at_init, token_id, from_seq, client_id,
-starts_seq, service_id_type, start_ref, instance_stopped, refunds_seq, father_gone,
-init_maintenance_cost, max_maintenance_cost, maintenance_seconds_loop, price_bounded,
-price_volatility, volatility_period_seconds, on_close, closes_at, mem_limit, disk_space,
-cpu_period, cpu_quota, out_of_balance, hibernated_out_of_balance, activity_window,
-node_protocol, deposit_token, work_rule, min_confirmations, object_digest, content_digest,
-ergo_tree, balance_after, oldest_seq, head_seq, head_hash, envs_digest, into_instance,
-from_instance, mu_charged, first_block, block_id, min_cumulative_difficulty, min_height,
-max_tip_age_s, on_tunnel, is_block, mtime_ns, type_url, canonical_encoding, service_token,
-account_ref, valid_until, initial_environment_workload, can_execute, peer_id,
-possible_environment_workload, envs_salt, uri_slot, internal_port,
-identity_public_key_hex, signature_hex, signature_scheme, subject_public_key_info_der_hex, MU, proto, md, REASON, CELAUT, HIBERNATE, STOP, BytesKeyValue, DescriptorKeyValue, FormalPart, ContractRate, mu_per_unit, ArchitectureResources, ConfigurationFile, initial_resources, NetworkResolution, Uri_Slot, AttachedDevice, DeviceChange, ItemBranch, EstimatedCost, PoWRequired, RecursionGuard, StartReference, ServiceInstance, StartReceipt, execution_name, TokenMessage, ModifyDepositInput, ModifyServiceSystemResourcesInput, InstanceState, ResourceAvailability, ShareLocationRequest, to_seq, share_id, ShareLocation, BalanceStatementRequest, BalanceMovement, prev_hash, BalanceStatement, retention_days, TunnelRequest, EventChain, TunnelCheckpoint, TunnelCheckpoints, ObserveCheckpoint, FaultEvidence, ReputationOpinion, ReputationProof, pow_nonce, StartService, StopService, ModifyDeposit, GetPeerInfo, ListPeers, GetReputationProofs, PushReputationProof, ResolveNetwork, LocateShare, IntroducePeer, GenerateClient, AssociateClient, GenerateDepositToken, ModifyServiceSystemResources, GetServiceEstimatedCost, GetResourceAvailability, GetService, GetMetrics, GetClientMetrics, GetBalanceStatement, ServiceTunnel.
+Order of the entries: node, descriptor, document, concept, service, instance, movement, guest, ledger, block, chain, architecture, hibernate, token, port, kernel, seq, protocol, fault, transaction, boot, maintenance, percentile, benchmark, layer, asset, script, contract, null, box, unspent, filesystem, ts, peer, linux, proc, uptime, applet, ash, awk, dd, tar, receipt, tunnel, satoshi, hibernation, gateway, pathname, celaut, dev, slot, checkpoint, payee, bs, xattr, min, ergo, coll, trait, genesis, schema, init, ip, rw, ro, grpc, auth, datagram, policy, scheme, resize, workload, alpn, spec, rend, num, den, mempool, sdk, fleet, bus, pci, usb, lastts, cpu, ref, findings, char, env, gid, uid, nondevice, vcpu, canonical, protobuf, oneof, bin, prev, pow, rpc, doc, ack, uri, bool, unix, bibliography, artifact, validate, entrypoint, tcp, udp, caller, classes, api, fully, http, salt, bee, header, ca, oid, ok, tls, curve, eddsa, prehash, exporter, f, c, z, s, b, n, k, l, m, p, q, r, t, v, x, d, mu, gone, volatility, mem, tip, mtime, ns, url, possible, internal, subject, der, instance_ref, environment_variables, at_most, prev_hash, service_id, initial_mu, payment_contracts, at_init, token_id, from_seq, client_id, starts_seq, service_id_type, start_ref, instance_stopped, refunds_seq, father_gone, init_maintenance_cost, max_maintenance_cost, maintenance_seconds_loop, price_bounded, price_volatility, volatility_period_seconds, on_close, closes_at, mem_limit, disk_space, cpu_period, cpu_quota, out_of_balance, hibernated_out_of_balance, activity_window, node_protocol, deposit_token, work_rule, min_confirmations, object_digest, content_digest, ergo_tree, balance_after, oldest_seq, head_seq, head_hash, envs_digest, into_instance, from_instance, mu_charged, first_block, block_id, min_cumulative_difficulty, min_height, max_tip_age_s, on_tunnel, is_block, mtime_ns, type_url, canonical_encoding, service_token, account_ref, valid_until, initial_environment_workload, can_execute, peer_id, possible_environment_workload, envs_salt, uri_slot, internal_port, identity_public_key_hex, signature_hex, signature_scheme, subject_public_key_info_der_hex, MU, md, REASON, CELAUT, proto, HIBERNATE, STOP, BytesKeyValue, DescriptorKeyValue, FormalPart, ContractRate, mu_per_unit, ArchitectureResources, ConfigurationFile, initial_resources, NetworkResolution, Uri_Slot, AttachedDevice, ItemBranch, EstimatedCost, PoWRequired, RecursionGuard, StartReference, ServiceInstance, execution_name, StartReceipt, TokenMessage, InstanceState, ResourceAvailability, to_seq, share_id, BalanceStatementRequest, BalanceMovement, retention_days, BalanceStatement, EventChain, TunnelCheckpoint, TunnelCheckpoints, ObserveCheckpoint, FaultEvidence, ReputationOpinion, pow_nonce, ReputationProof, StartService, StopService, ModifyDeposit, ModifyDepositInput, GetPeerInfo, ListPeers, GetReputationProofs, PushReputationProof, ResolveNetwork, LocateShare, ShareLocationRequest, ShareLocation, IntroducePeer, GenerateClient, AssociateClient, GenerateDepositToken, ModifyServiceSystemResources, DeviceChange, ModifyServiceSystemResourcesInput, GetServiceEstimatedCost, GetResourceAvailability, GetService, GetMetrics, GetClientMetrics, GetBalanceStatement, ServiceTunnel, TunnelRequest.
 
 === formal
 ArchitectureResources=the structure of celaut.proto that gives an architecture, and the resources, the benchmarks and the facts of a machine of that architecture.
@@ -41,7 +17,7 @@ AssociateClient=the call of the gateway of a node that binds a client_id to the 
 AttachedDevice=the structure of celaut.proto for a device that the node attached to an instance: its id, the description of the device, the address of the guest and the entry of the device.
 BalanceMovement=the structure of celaut.proto for one movement of a balance: its seq, the time, the amount, the balance_after, the kind, the instance_ref and the prev_hash.
 BalanceStatement=the structure of celaut.proto that a node signs to give the movements of a balance: the account_ref, the service_id, the instance_ref, the range, the movements, the balance, the head_seq, the head_hash, the oldest_seq, the retention_days and the receipts.
-BalanceStatementRequest=the structure of celaut.proto of the call GetBalanceStatement: the token, the range from_seq to to_seq, an instance_ref and policies.
+BalanceStatementRequest=the structure of celaut.proto of the call to get a statement of a balance: the token, the range from_seq to to_seq, an instance_ref and policies.
 BytesKeyValue=the structure of celaut.proto for one pair of a key and a value as bytes.
 CELAUT=CELAUT: the five letters that start the text that a node signs with its key of a connection, before the key of the node as bytes.
 ConfigurationFile=the structure of celaut.proto that a node writes in the file of configuration of an instance: its gateway, its configuration and its network.
@@ -165,7 +141,7 @@ envs_digest=the digest of the env variables that the node gave to an instance at
 envs_salt=the salt of the digest of the env variables, that the node selects for each start.
 ergo=Ergo: a public ledger and the network of machines that keep it. a box of Ergo: an output of a transaction of that ledger.
 ergo_tree=the script of a box of Ergo, as bytes.
-execution_name=the field of StartReceipt and of TunnelCheckpoint that holds the hash that identifies one execution of an instance.
+execution_name=the field of the receipt of the start of an instance and of a checkpoint of a tunnel that holds the hash that identifies one execution of an instance.
 exporter=the exporter of a share: the instance that gives the share to other instances.
 f=the letters a to f: the digits 10 to 15 of base 16. in base 16 the digit f is 15.
 father_gone=a reason of a movement: the node takes the mu out of a stopped account, and no account of a parent is there to receive it.
@@ -216,7 +192,7 @@ maintenance=the maintenance of an instance: the charge that the node takes for e
 maintenance_seconds_loop=the seconds of one maintenance period.
 max_maintenance_cost=the largest cost of one maintenance period of an instance, in the mu of the node.
 max_tip_age_s=the most seconds since the tip of a chain.
-md=md: the end of the term of a file of text, for example REASON.md.
+md=md: the end of the term of a file of text, after a point.
 mem=mem: memory. mem limit: the limit of the memory.
 mem_limit=the limit of the memory of an instance, in bytes.
 mempool=the mempool of a node of a ledger: the transactions that the node received and that are not in a block yet.
@@ -259,10 +235,10 @@ port=a port: a number from 0 to 65535 that selects one point of connection at an
 possible=possible: that can be. a possible workload: a workload that a service can need.
 possible_environment_workload=the workloads of the children that a service can start later.
 pow=pow: proof of work: a number that a party finds by computing many hashes, that proves the work. the pow of a block: the proof of work of the block.
-pow_nonce=the field of ReputationProof that holds the nonce of the proof of work of the proof.
+pow_nonce=the field of a proof of reputation that holds the nonce of the proof of work of the proof.
 prehash=prehash: a hash of the message before the signature. prehash=none: the signature is of the message itself.
 prev=prev: previous. prev is the hash of the record before it.
-prev_hash=the field of BalanceMovement that holds the hash of the movement before it.
+prev_hash=the hash of the movement before this one; the first movement has the genesis hash of the account.
 price_bounded=true when the price of the maintenance cannot change more than its volatility in a period, false if not.
 price_volatility=the volatility of the price of the maintenance, as a number.
 proc=the directory /proc of Linux: the files that the kernel makes to show its state. a file of /proc: such a file.
@@ -277,7 +253,7 @@ refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:afbb09b2a3
 refunds_seq=the seq of the charge that a refund movement gives back.
 rend=rend: the meeting point of two parties in a network, where each one connects and the network joins the two connections. the spec of the version 3 of the protocol of that point.
 resize=to resize a device: to change its size. the devices to resize: the devices whose size changes.
-retention_days=the field of BalanceStatement that holds the number of days that the node keeps a movement.
+retention_days=the field of a statement of a balance that holds the number of days that the node keeps a movement.
 ro=ro: read only: a process can read the files, but it cannot write them.
 rpc=an rpc: a call that a client makes to a method of a server over the network, with a request and a response. the rpc of a node: the methods that the node offers.
 rw=rw: read and write: a process can read the files and write them.
@@ -293,7 +269,7 @@ service=a service: a program in one package, with its files and the format of it
 service_id=the lowercase hexadecimal of the hash of the bytes of a service: its id.
 service_id_type=the lowercase hexadecimal of the hash type of the id of the service.
 service_token=the token that a node gives to an instance of a service, to call the node.
-share_id=the field of ShareLocationRequest that holds the id of a share of a network.
+share_id=the field of a request about a share that holds the id of a share of a network.
 signature_hex=a signature, in lowercase hexadecimal.
 signature_scheme=the signature scheme of the keys of a node.
 slot=a slot of a rate: the unit of time or of work that one charge of the rate pays for, for example one hour or one call. every call of the slot: each call that the slot holds.
@@ -307,7 +283,7 @@ tar=the applet tar: a program that writes many files into one archive, and reads
 tcp=tcp: the transport of a stream of bytes over the network, with a connection and the bytes in order.
 tip=the tip of a chain: its last block. the age of the tip: the time since that block.
 tls=tls: a protocol over tcp: the parties check their certificates, and no other party can read or change the bytes of the stream.
-to_seq=the field of BalanceStatementRequest that holds the last seq that the caller asks for.
+to_seq=the field of a request for a statement of a balance that holds the last seq that the caller asks for.
 token=a deposit token: a short string that a client holds and sends to prove which account pays. a token of a ledger: a unit of value on the ledger with its own id, other than the native unit of the ledger.
 token_id=the id of a token of a ledger.
 trait=a trait of a language of programs: a set of functions that a type implements. the trait Coll: the functions of a collection.

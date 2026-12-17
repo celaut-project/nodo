@@ -6,7 +6,7 @@ Order of the entries: IP, HTTP, GET, h2, JSON, UTF, UTC, NUL, v3.
 
 === formal
 GET=GET: the method of HTTP that asks for the thing that a path gives, with no change to the server.
-HTTP=HTTP: the rules of a request and a response over a stream of bytes. The request has a method, for example GET, a path and a list of fields, and then the response has a status and a list of fields.
+HTTP=HTTP: the rules of a request and a response over a stream of bytes. The request has a method, a path and a list of fields, and then the response has a status and a list of fields.
 IP=IP: the rules of the network that give each machine an address, and move data from one address to another.
 JSON=JSON: a text format of data: an object between { and }, with pairs of a string and a value; an array between [ and ]; a string between double quotes; a number; true or false.
 NUL=NUL: the byte with the value 0.
@@ -15,5 +15,5 @@ UTF=UTF: a family of forms that write the characters of text as bytes. UTF-8 wri
 class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:61b976e631e4784e24a313c6bcdce6faf7e59625580eda40bdbaf0c28d6e04be
 h2=h2: the term of ALPN that means version 2 of HTTP over TLS.
 name=web-formats
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a5ccdbd372df44ea8b7a698be26a12544357c1e0d23e08941ec39d36b4e655bb
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:7b37fa201658e3670f3347904b9c96def81ed6daa1bd389e1f7713b8b5f60682
 v3=v3: the third version of a set of rules, at the end of the term of that set.

@@ -2,7 +2,7 @@ tags: lexicon, ergo, sigma
 
 The words and the names of the program of Ergo 6.0.8 and of the language of sigma 6.0.7 that the formals use for the work of the sequence of records of Ergo: the units, the structures of the boxes, the registers, the functions and the settings of the proof of work. It names cryptography, which names technical-english-core. Each entry has a text of its own, with only the words of the stone, the words of technical-english-core and cryptography, and the entries before it, in the order below. The source of each name is the code of the program of Ergo and of sigma: the files that the formals name give the exact bytes.
 
-Order of the entries: sigma, proposition, autolykos, EIP, ergo, ERG, nanoERG, CoinsInOneErgo, ErgoBox, R0, R4, R5, R6, R7, R8, R9, ErgoTree, propositionBytes, 0008cd, decodePoint, proveDlog, n, k, powScheme, chainSettings, blockInterval, epochLength, useLastEpochs, initialDifficultyHex, version2ActivationHeight, version2ActivationDifficultyHex, genesisId, genesisBlockId, magicBytes, fullHeight, fullBlocksScore, lastHeaders, HeaderSerializer, AutolykosSolutionSerializer, serializeWithoutPow, serializedId, decodeCompactBits, requiredDifficulty, requiredDifficultyAfter, eip37Calculate, previousHeightsRequiredForRecalculation, checkPoWForVersion1, checkPoWForVersion2, hitForVersion2, calcN, toInsert, 6f98d5000000.
+Order of the entries: proposition, sigma, ergo, autolykos, EIP, nanoERG, ERG, CoinsInOneErgo, ErgoBox, R0, R4, R5, R6, R7, R8, R9, ErgoTree, propositionBytes, 0008cd, decodePoint, proveDlog, n, k, powScheme, chainSettings, blockInterval, epochLength, useLastEpochs, initialDifficultyHex, version2ActivationHeight, version2ActivationDifficultyHex, genesisId, genesisBlockId, magicBytes, fullHeight, fullBlocksScore, lastHeaders, HeaderSerializer, AutolykosSolutionSerializer, serializeWithoutPow, serializedId, decodeCompactBits, requiredDifficulty, requiredDifficultyAfter, eip37Calculate, previousHeightsRequiredForRecalculation, checkPoWForVersion1, checkPoWForVersion2, hitForVersion2, calcN, toInsert, 6f98d5000000.
 
 === formal
 0008cd=the three bytes at the start of the ErgoTree of an ErgoBox that one public key controls: they are followed by the 33 bytes of the key in its short form.
@@ -11,11 +11,11 @@ AutolykosSolutionSerializer=the object of the program of Ergo that writes the so
 CoinsInOneErgo=the constant of the program of Ergo that gives the number of nanoERG in one ERG: 1000000000.
 EIP=EIP: a text, with a number, that proposes a change to the rules of Ergo. EIP-37 changes the adjustment of the difficulty.
 ERG=the unit of value of Ergo: 1000000000 nanoERG.
-ErgoBox=the structure of Ergo for one unit of value that one move of value makes and a later move of value spends: an amount in nanoERG, a proposition as propositionBytes, a list of pairs of an id and an amount, the height at which it was made, and up to six more values in the registers R4 to R9.
+ErgoBox=the structure of Ergo for one unit of value that one move of value makes and a later move of value spends: an amount in nanoERG, a proposition as bytes, a list of pairs of an id and an amount, the height at which it was made, and up to six more values in registers.
 ErgoTree=the form in bytes of a proposition of Ergo: a tree of operations whose result says if a spender may spend an ErgoBox.
 HeaderSerializer=the object of the program of Ergo that writes a header as bytes.
 R0=the register of an ErgoBox that holds its amount in nanoERG.
-R4=the first register of an ErgoBox that a maker can fill with any value: the registers R4 to R9 hold such values, and a register with a higher number is used only if the registers before it hold a value.
+R4=the first register of an ErgoBox that a maker can fill with any value: the next five registers hold such values too, and a register with a higher number is used only if the registers before it hold a value.
 R5=the free register 2 register of an ErgoBox, after R4.
 R6=the free register 3 register of an ErgoBox, after R5.
 R7=the free register 4 register of an ErgoBox, after R6.
@@ -32,7 +32,7 @@ decodeCompactBits=the function of the program of Ergo that reads the short form 
 decodePoint=the function of the language of sigma that reads a point of the curve secp256k1 from its 33 bytes in the short form.
 eip37Calculate=the function of the program of Ergo that calculates the difficulty by the rules of EIP-37, from the header of each of the records before.
 epochLength=the setting in chainSettings that holds the number of records in one epoch of the adjustment of the difficulty.
-ergo=ergo: a system of value whose records form one sequence, with its own unit of value, the ERG. Its main program is the program of Ergo, and the rules of spending use the language of sigma.
+ergo=ergo: a system of value whose records form one sequence, with its own unit of value. Its main program is the program of Ergo, and the rules of spending use the language of sigma.
 fullBlocksScore=the field of the answer of the program of Ergo that holds the cumulative difficulty of the last record that the program has with all its parts.
 fullHeight=the field of the answer of the program of Ergo that holds the height of the last record that the program has with all its parts.
 genesisBlockId=the field of the answer of the program of Ergo that holds the id of the first record of the sequence.
@@ -44,18 +44,18 @@ lastHeaders=the call of the program of Ergo that gives the last header of its se
 magicBytes=the setting of the program of Ergo that holds the bytes that start each message that the machines of one sequence send to each other.
 n=n: in the rules of autolykos, the number of items of the list that a solution uses, as a power of two.
 name=ergo-sigma
-nanoERG=the least amount of value of Ergo: one part in 1000000000 of one ERG.
+nanoERG=the least amount of value of Ergo: one part in 1000000000 of the unit of value.
 powScheme=the section of the settings of the program of Ergo that holds the parameters n and k of the proof of work autolykos, and the functions that check a solution.
 previousHeightsRequiredForRecalculation=the function of the program of Ergo that gives the heights of the records whose header the adjustment of the difficulty reads.
-proposition=a proposition of sigma: a statement that is true or false. A spender shows that it is true, and for a key it shows it with a signature.
+proposition=a proposition: a statement that is true or false. A spender shows that it is true, and for a key it shows it with a signature.
 propositionBytes=the field of an ErgoBox that holds the bytes of its ErgoTree.
 proveDlog=the function of the language of sigma that makes a proposition which is true for a party that knows the private number of a public key, and that the party shows with a signature.
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a5ccdbd372df44ea8b7a698be26a12544357c1e0d23e08941ec39d36b4e655bb
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:7b37fa201658e3670f3347904b9c96def81ed6daa1bd389e1f7713b8b5f60682
 requiredDifficulty=the field of a header in the program of Ergo that holds the difficulty that the record must have.
 requiredDifficultyAfter=the function of the program of Ergo that gives the difficulty that the record after a parent must have.
 serializeWithoutPow=the function of the program of Ergo that writes the fields of a header as bytes, with no solution of the proof of work.
 serializedId=the function of the program of Ergo that gives the bytes whose hash is the id of a header: the fields with the solution.
-sigma=sigma: the language with which a unit of value of Ergo says which party may spend it: a proposition is built from a proof of the knowledge of a private number, with the words and, or and a count of proofs.
+sigma=sigma: the language with which a unit of value of a system of records says which party may spend it: a proposition is built from a proof of the knowledge of a private number, with the words and, or and a count of proofs.
 toInsert=the function of the program of Ergo that gives the cumulative difficulty of a header from the one of its parent, so that it can be put in the index of the records.
 useLastEpochs=the setting in chainSettings that holds the number of epochs before the last record that the adjustment of the difficulty uses.
 version2ActivationDifficultyHex=the setting in chainSettings that holds, as text in base 16, the difficulty at the height of version2ActivationHeight.
