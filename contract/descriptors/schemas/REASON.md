@@ -70,9 +70,16 @@ these documents (REASON 2.9). `Service.bibliography` holds them.
 
 ## Notes
 
-- Write one schema for each type that a place needs (`celaut.Service`, `celaut.Peer`,
-  ...), for each version of the files. Write the first ones when `celaut.proto` is
-  frozen: until then, each change makes new documents and new schemas.
+- The script `contract/scripts/schemas.py` writes the schema files and the documents of
+  the extracts. A person does not edit them. The node reads the files and does not read
+  `celaut.proto`.
+- The script writes one schema for each type that a place needs (`celaut.Service`,
+  `celaut.Peer`, ...).
+- A change to a byte of `celaut.proto` or of a file of `contract/extensions/`, also a
+  comment, gives new documents and new schemas for each type that it reaches.
+- The owner runs the script after each such change, then runs
+  `python -m src.utils.descriptor_file --cascade`.
+- `tests/test_schema_files.py` checks that the files hold what the script writes.
 - The layer `celaut-gateway` (`../protocols/address/celaut-gateway.descriptor`) holds
   in its formal the schema of each message of `celaut.proto` and the comment of each
   element, so two nodes compare them before they talk (REASON 1.8). A message that

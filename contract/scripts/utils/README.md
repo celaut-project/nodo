@@ -9,8 +9,9 @@ other. Each one builds and runs alone: `cd <crate> && cargo build --release`. Fr
 | `probe-check/` | Checks the test of the probe (REASON 2.10, rule 3.11 of `../../descriptors/REASON.md`) on a descriptor and on the graph under it. |
 | `descriptor-browser/` | A terminal browser for `contract/descriptors`: folders, formals, references, documents, bibliography. |
 
-The Python scripts of the folder above (`stone.py`, `gateway.py`) write
-files of the contract. These crates only read them.
+The Python scripts of the folder above (`stone.py`, `gateway.py`, `schemas.py`) write
+files of the contract. Run them from the root of the repository, for example
+`python -m contract.scripts.schemas`. These crates only read them.
 
 The tools find a reference in a file by its id (`<type>:<digest>`). The id is a name for the
 files of this folder only. On the wire, a `ref` is an index into the bibliography of the

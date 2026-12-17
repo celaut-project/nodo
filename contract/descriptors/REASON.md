@@ -499,16 +499,21 @@ of the formals, and is closed. The code of nodo does not hold the bytes of a des
 contract is the reference, and the code follows it).
 
 **Rule 6.4. The files that a script writes.** A person writes each descriptor file,
-except two. A script in `contract/scripts/` writes each of these two, and a test checks
+except three kinds. A script in `contract/scripts/` writes each of these, and a test checks
 that the file holds what the script writes:
 
 - `documents/stone.descriptor`: `contract/scripts/stone.py` (`tests/test_stone.py`).
 - `protocols/address/celaut-gateway.descriptor`: `contract/scripts/gateway.py`, from
   `celaut.proto` and `contract/scripts/celaut-gateway.head`
   (`tests/test_gateway_descriptor.py`).
+- `schemas/*.descriptor` and the extracts of the `.proto` files in `documents/`
+  (`*-proto-*`): `contract/scripts/schemas.py`, from `celaut.proto` and
+  `contract/extensions/*.proto` (`tests/test_schema_files.py`).
 
-Do not edit these two files. Change the sources and run the script from the root of the
-repository (`python -m contract.scripts.stone`, `python -m contract.scripts.gateway`).
+Do not edit these files. Change the sources and run the script from the root of the
+repository (`python -m contract.scripts.stone`, `python -m contract.scripts.gateway`,
+`python -m contract.scripts.schemas`). After `schemas`, run
+`python -m src.utils.descriptor_file --cascade`.
 
 ## 7. The process
 

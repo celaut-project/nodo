@@ -28,7 +28,11 @@ The exact bytes of the document, then the trailer `\nrefs=<id of the stone>`
 stone. The formal has no `class=` and no `name=` line. The id of the document is the
 digest of the bytes and the trailer, so it is not the digest of the original file: the
 public name and version of the original go in the tags and the prose. The file name is
-the first tag. The trailer is written by hand, and `tests/test_descriptor_files.py` checks it.
+the first tag. A person writes the trailer by hand, and `tests/test_descriptor_files.py` checks it.
+The exception is an extract of a `.proto` file that a schema names (`celaut-proto-*`
+and the other `*-proto-*` files). The script `contract/scripts/schemas.py` writes these
+documents with their trailer, and `tests/test_schema_files.py` checks them. A person does
+not edit them (`../schemas/REASON.md`).
 
 The public name of the document (for example "RFC 768"), its version and where it
 comes from go in the tags and the prose. A document can have any license. The prose

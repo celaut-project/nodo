@@ -10,7 +10,7 @@ depend on nodo. Another implementation needs only this folder.
 | `buffer.proto` | The `Buffer` of bee-rpc, which `celaut.proto` imports. It is a copy of the file of `bee-rpc-over-grpc-py`: keep the two equal. |
 | `descriptors/` | The second level: the descriptor files that the contract uses, one folder for each use, with the rules to write them. A name is defined only by a key of a lexicon (`descriptors/lexicons/`), not by a document. A formal does not name a lexicon that its class descriptor names. |
 | `REASON.md` | The rules to reason about the contract. Read it before a change. |
-| `scripts/` | The scripts that write a descriptor file: `stone.py` (the stone) and `gateway.py` (the layer `celaut-gateway`). Only for the generation of these files. |
+| `scripts/` | The scripts that write a descriptor file: `stone.py` (the stone), `gateway.py` (the layer `celaut-gateway`) and `schemas.py` (the schemas and the documents of the extracts of the `.proto` files). Only for the generation of these files. |
 | `scripts/utils/` | The tools in Rust: `probe-check` (the test of the probe on a descriptor) and `descriptor-browser` (a terminal browser). They do not depend on nodo. |
 | `TODO.md` | The open work on the contract itself, and in other repositories. |
 | `PENDING.md` | The work in `src/` to follow the contract. |
@@ -36,3 +36,7 @@ are in `protos/`, not here.
    element) that is not a banner of dashes.
 4. After a change, also a change to a comment only, run `bash/generate_protos.sh`. It
    runs `scripts/gateway.py`, which writes that descriptor again.
+5. Then run `python -m contract.scripts.schemas` from the root of the repository. It
+   writes the schemas and the documents of the extracts again. A change to a byte of a
+   `.proto` file, also a comment, gives new documents and new schemas. Then run
+   `python -m src.utils.descriptor_file --cascade`.
