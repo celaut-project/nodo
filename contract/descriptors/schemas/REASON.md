@@ -33,7 +33,7 @@ not reach is not.
   that it reads the bytes correctly.
 - `type`: the full name of the type, for example `celaut.Service`. The text of
   `documents` has the package and the definitions of many messages, and `type` says which
-  one is the root. It is a name that a document of the schema defines (rule 3.11).
+  one is the root. It is a name that a lexicon defines (rule 3.11).
 - `documents`: the ids of the documents that define the type: the text of the `.proto`
   source of the type and of each type that it reaches, at all depths, with the comments,
   and nothing else of the files. A type that the root does not reach is not in the text,

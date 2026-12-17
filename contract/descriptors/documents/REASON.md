@@ -2,8 +2,10 @@
 
 A document that a formal needs: a specification (an RFC, a manual of an
 instruction set, an ABI), a file of the source of a program, a program. The document
-gives the meaning of a technical name that the base of rule 3.11 of `../REASON.md` does
-not have.
+gives the exact source of a thing that the formal needs. It defines no name: a name is
+defined only by a key of a lexicon (`../lexicons/REASON.md`, rule 3.11 of
+`../REASON.md`). The names that the text of a document uses are in a lexicon of its
+domain.
 
 Class: `document`.
 

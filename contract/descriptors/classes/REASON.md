@@ -52,8 +52,9 @@ cannot name a formal that names it. Each formal with a line `class` names its cl
 descriptor, so it gets the words of the lexicons that its class descriptor names
 (`../lexicons/REASON.md`). A formal does not name again a lexicon that its class descriptor
 names, and the generators (`src/identity/schemas.py`, `contract/scripts/gateway.py`) do not
-write it. The names go the same way: a formal gets the lexicons, and so the words and the
-names that they define, through its class descriptor.
+write it. The names go the same way: a name is defined only by a key of a lexicon, and a
+formal gets the lexicons, and so the words and the names that they define, through its
+class descriptor. A document defines no name.
 
 Exception: the class descriptor `lexicon` names only the stone. Each lexicon names this
 class descriptor in its line `class`, so a lexicon in its line `refs` would make a loop.

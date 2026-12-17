@@ -178,10 +178,13 @@ encoding of protobuf or `celaut.proto`. The stone teaches these things (REASON 2
 and the schema of the service names the stone (`base` in `schemas/REASON.md`). Each
 term of a formal is one of these three:
 
-1. a word of ASD-STE100 with its approved meaning, or a name that a document of the
-   schema defines (a message, a field, an RPC of `celaut.proto`): the reader learns
-   the words from the stone, and it reads the schema of the service before a
-   descriptor;
+1. a word or a name that the bibliography of the formal defines. The stone teaches the
+   words of ASD-STE100 with their approved meaning. A lexicon (`lexicons/REASON.md`)
+   defines the other words and all the names: a message, a field or an RPC of
+   `celaut.proto`, a symbol of a specification, a constant of an ABI. A name is defined
+   only by a key of a lexicon that is in the bibliography of the formal, the class
+   descriptor included. A document gives the exact source of a thing and defines no
+   name;
 2. a number with a unit of the base: bit, byte (8 bits) or second. The stone teaches
    these units. Write a larger unit as a multiple (1073741824 bytes, 3600 seconds);
 3. the id of another descriptor. A document is a descriptor (rule 3.13): its formal is the
@@ -190,7 +193,8 @@ term of a formal is one of these three:
    tables, which symbols. A position alone is not enough.
 
 A technical name that is none of these (for example "x86-64-v1", "UDP", "virtio
-console") becomes a descriptor or a document. The test: **can that reader find the
+console") becomes a key of a lexicon, and a descriptor or a document gives the thing
+that it names. The test: **can that reader find the
 meaning of each term of the formal in the bibliography, and build a machine that does
 what the formal says?** If not, the formal is not complete (rule 3.4): two implementers
 can read the same bytes in two ways, and nothing finds it. A test that a machine passes
@@ -202,7 +206,8 @@ when the term has variants (so the variant is one leaf, and a change of it is a 
 of one id), or when more than one descriptor uses it. For any other term, name the
 document directly. A document is named only by its formal: the exact bytes and the
 reference to the stone (rule 3.13). Its public name (for example "RFC 768") and its
-version go in its tags and its prose. Its license notice goes in its prose (rule 3.13).
+version go in its tags and its prose. The document gives the exact source: it does not
+define the names that its text uses. The names of the text are keys of a lexicon. Its license notice goes in its prose (rule 3.13).
 
 The descriptors make a graph. A formal names its parts by references. The parts can be
 shared. The graph is not the tree of the layers of an address (REASON 2.7). In that
@@ -231,8 +236,10 @@ The trailer is written by hand, and `tests/test_descriptor_files.py` checks it. 
 natural language, except the stone (REASON 2.10). The alien knows only the words that the
 stone teaches: the words of ASD-STE100 (rule 3.11). A document in English outside
 ASD-STE100, or in another natural language, is readable for the later civilization but
-not for the alien: it does not pass the test of the probe, and the contract accepts it. The terms
-that the document itself defines need no descriptor. If a document names another document
+not for the alien: it does not pass the test of the probe, and the contract accepts it. The words
+that the document itself defines need no descriptor, but its names are not defined by
+it: a formal that uses a name of the document has the lexicon that defines it in its
+bibliography (rule 3.11). If a document names another document
 by its public name (for example "IEEE 754"), the formal that names the first one also gives
 the id of the second one, in a line `refs`: `<public name> is <id>`, separated by `;` and
 sorted. A
@@ -252,7 +259,8 @@ nothing. Each name in a formal must resolve to what the thing is (rule 3.11):
 - a value that identifies it with no name (for example the hash of the first block of a
   chain, or a number with a unit);
 - the id of a document or of a concept that defines it (for example the rules of
-  consensus of a chain, written as a concept, or the specification of a protocol);
+  consensus of a chain, written as a concept, or the specification of a protocol). The
+  names that these use are keys of a lexicon (rule 3.11);
 - the facts, written in the formal.
 
 The name of the thing stays in the tags and in the prose, for a person. A name that is
@@ -398,7 +406,7 @@ What the formal of each class must give:
 | `format` | `Descriptor` | `DescriptorKeyValue.value` (environment variables) | the form of the bytes |
 | `proof-of-work` | `Descriptor` | `PoWRequired.descriptor` | the rule of the work, and the unit of the difficulty |
 | `concept` | (none) | no place: only in another formal | what the term is, in terms of the base (rule 3.11), and its variant |
-| `lexicon` | (none) | no place: only in another formal | one line `word=text` for each word that it teaches (`lexicons/REASON.md`) |
+| `lexicon` | (none) | no place: only in another formal | one line `key=text` for each word or name that it teaches (`lexicons/REASON.md`) |
 | `document` | (none) | no place: only in another formal | the exact bytes of the document, then the line `refs` with the stone (rule 3.13) |
 | `class` | (none) | no place: only in the line `class` of another formal | the places of a descriptor of the class (`place`), and what each line of a formal of the class means (`line.<key>`), as `classes/REASON.md` gives |
 
