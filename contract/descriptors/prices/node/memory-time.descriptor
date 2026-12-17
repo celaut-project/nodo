@@ -19,4 +19,4 @@ name=memory-time
 of=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:4a2956b39963d95892921aa9499d9b319c2ad3b954dcda696ed737b4aeb722f3
 refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e87dfc518596a949795946ee8af1733921131a55d8f9e18361639e92187e74dd
 rounding=the node computes each charge in proportion and rounds it down to a whole MU
-scope=the id <type>:<digest> of the formal of an architecture, in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:72471b0e0b7d7e75ab02618cebd98eb253b6d1af92464c01161494f7f4bd05d4; the rate applies to the instances of that architecture; empty: the general rate
+scope=the id <type>:<digest> of the formal of an architecture, in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:7092b5572c215e12bf6d99f14a758c9697df6ec080089f60e56b2c90edea49be; the rate applies to the instances of that architecture; empty: the general rate
