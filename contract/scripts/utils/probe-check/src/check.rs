@@ -52,6 +52,7 @@ pub struct Report {
 struct Node {
     ids: Vec<String>,
     words: HashSet<String>,
+    names: HashSet<String>,
 }
 
 pub struct Checker<'a> {
@@ -61,37 +62,7 @@ pub struct Checker<'a> {
     /// The ids of the class descriptors of a lexicon. A descriptor is a lexicon when its line
     /// `class=` names one of them.
     pub lexicons: &'a HashSet<String>,
-    tokens: RefCell<HashMap<String, HashSet<u64>>>,
     nodes: RefCell<HashMap<String, Rc<Node>>>,
-}
-
-fn fnv(b: &[u8]) -> u64 {
-    let mut h: u64 = 0xcbf29ce484222325;
-    for &c in b {
-        h = (h ^ c as u64).wrapping_mul(0x100000001b3);
-    }
-    h
-}
-
-/// The hashes of the runs of ASCII letters, digits and `_` of some bytes.
-pub fn token_hashes(data: &[u8]) -> HashSet<u64> {
-    let mut out = HashSet::new();
-    let mut start = None;
-    for (i, &b) in data.iter().enumerate() {
-        let w = b.is_ascii_alphanumeric() || b == b'_';
-        match (w, start) {
-            (true, None) => start = Some(i),
-            (false, Some(s)) => {
-                out.insert(fnv(&data[s..i]));
-                start = None;
-            }
-            _ => {}
-        }
-    }
-    if let Some(s) = start {
-        out.insert(fnv(&data[s..]));
-    }
-    out
 }
 
 impl<'a> Checker<'a> {
@@ -106,7 +77,6 @@ impl<'a> Checker<'a> {
             vocabulary,
             stones,
             lexicons,
-            tokens: RefCell::new(HashMap::new()),
             nodes: RefCell::new(HashMap::new()),
         }
     }
@@ -131,23 +101,25 @@ impl<'a> Checker<'a> {
             }
         }
         let is_lexicon = f.class.as_ref().is_some_and(|c| self.lexicons.contains(c));
-        let words = if is_lexicon {
-            lexicon_words(&e.formal)
+        let (words, names) = if is_lexicon {
+            let (w, n, _) = lexicon_entries(&e.formal);
+            (w, n)
         } else {
-            HashSet::new()
+            (HashSet::new(), HashSet::new())
         };
-        let n = Rc::new(Node { ids, words });
+        let n = Rc::new(Node { ids, words, names });
         self.nodes.borrow_mut().insert(e.id.clone(), n.clone());
         n
     }
 
-    /// The words that the lexicons of the bibliography of `e` define: the lexicons that the
-    /// graph reaches from `e`, and `e` itself when it is a lexicon. The graph stops at a stone
-    /// and at a document (its bytes are not a formal).
-    fn lexicon_vocabulary(&self, e: &Entry) -> HashSet<String> {
+    /// The words and the names that the lexicons of the bibliography of `e` define: the
+    /// lexicons that the graph reaches from `e` (the class included), and `e` itself when it
+    /// is a lexicon. The graph stops at a stone and at a document (its bytes are not a formal).
+    fn lexicon_vocabulary(&self, e: &Entry) -> (HashSet<String>, HashSet<String>) {
         let mut words = HashSet::new();
+        let mut names = HashSet::new();
         if self.lexicons.is_empty() {
-            return words;
+            return (words, names);
         }
         let mut seen: HashSet<String> = HashSet::new();
         let mut todo: Vec<String> = vec![e.id.clone()];
@@ -163,21 +135,10 @@ impl<'a> Checker<'a> {
             }
             let n = self.node(entry);
             words.extend(n.words.iter().cloned());
+            names.extend(n.names.iter().cloned());
             todo.extend(n.ids.iter().cloned());
         }
-        words
-    }
-
-    /// True if a document (or a formal) that the descriptor names has the token.
-    fn defined_by(&self, sources: &[&Entry], part: &str) -> bool {
-        let h = fnv(part.as_bytes());
-        let mut cache = self.tokens.borrow_mut();
-        sources.iter().any(|e| {
-            cache
-                .entry(e.id.clone())
-                .or_insert_with(|| token_hashes(&e.formal))
-                .contains(&h)
-        })
+        (words, names)
     }
 
     /// The alerts for the terms of one descriptor, and the ids that it names (in order).
@@ -189,7 +150,6 @@ impl<'a> Checker<'a> {
                 ids.push(t.text.clone());
             }
         }
-        let sources: Vec<&Entry> = ids.iter().filter_map(|i| self.store.get(i)).collect();
         // The lines `line.<key>` of the class descriptor that this formal names (rule 3.3).
         let class_lines: HashSet<String> = f
             .class
@@ -202,7 +162,14 @@ impl<'a> Checker<'a> {
             && f.keys
                 .iter()
                 .all(|k| matches!(k.as_str(), "name" | "place" | "refs") || k.starts_with("line."));
-        let lexicon_words = self.lexicon_vocabulary(e);
+        let (lexicon_words, lexicon_names) = self.lexicon_vocabulary(e);
+        // The keys that `e` defines when it is a lexicon: they are not alerts in `e`.
+        let own_keys: HashSet<String> =
+            if f.class.as_ref().is_some_and(|c| self.lexicons.contains(c)) {
+                lexicon_entries(&e.formal).2
+            } else {
+                HashSet::new()
+            };
         let mut alerts: Vec<Alert> = Vec::new();
         let mut seen: HashMap<(&'static str, String), usize> = HashMap::new();
         let mut add =
@@ -235,6 +202,10 @@ impl<'a> Checker<'a> {
             {
                 continue;
             }
+            // A key that a lexicon defines as a name is not read as words or names in it.
+            if t.in_key && own_keys.contains(&t.key) {
+                continue;
+            }
             match &t.kind {
                 Kind::Number | Kind::Id => {}
                 Kind::BadLine => add(
@@ -262,7 +233,7 @@ impl<'a> Checker<'a> {
                         .filter(|p| {
                             !(f.defined.contains(*p)
                                 || (classify_is_number(p))
-                                || self.defined_by(&sources, p)
+                                || lexicon_names.contains(*p)
                                 || (matches!(formal::classify(p), Class::Word(_))
                                     && self.in_vocabulary(&p.to_ascii_lowercase(), &lexicon_words)))
                         })
@@ -273,7 +244,7 @@ impl<'a> Checker<'a> {
                             &t.text,
                             t.line,
                             &t.key,
-                            "no document of the formal, no `refs` line defines this name".into(),
+                            "no `refs` line of the formal and no lexicon of the bibliography defines this name".into(),
                         );
                     }
                 }
@@ -439,11 +410,13 @@ fn class_line_keys(formal: &[u8]) -> HashSet<String> {
         .collect()
 }
 
-/// The words that a lexicon formal defines: each line `word=definition` with a key that is
-/// one word and a value that is not empty. The keys `class`, `name` and `refs` are reserved
-/// (rule 3.3 and rule 3.13): they define no word.
-fn lexicon_words(formal: &[u8]) -> HashSet<String> {
-    let mut out = HashSet::new();
+/// The entries that a lexicon formal defines: each line `key=definition` with a value that is
+/// not empty. A key that is one word defines the word. A key that is one name (CamelCase,
+/// UPPER, `_` or `.`) defines the name, and each part of a chain (`a.b`) that is a name. The
+/// keys `class`, `name` and `refs` are reserved (rule 3.3 and rule 3.13): they define nothing.
+/// Returns the words, the names, and the keys that define a name.
+fn lexicon_entries(formal: &[u8]) -> (HashSet<String>, HashSet<String>, HashSet<String>) {
+    let (mut words, mut names, mut keys) = (HashSet::new(), HashSet::new(), HashSet::new());
     for l in formal.split(|&b| b == b'\n') {
         let Some(eq) = l.iter().position(|&b| b == b'=') else {
             continue;
@@ -451,14 +424,42 @@ fn lexicon_words(formal: &[u8]) -> HashSet<String> {
         let key = String::from_utf8_lossy(&l[..eq]).into_owned();
         if matches!(key.as_str(), "class" | "name" | "refs")
             || l[eq + 1..].iter().all(|b| b.is_ascii_whitespace())
+            || key.is_empty()
+            || !key
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'.')
         {
             continue;
         }
-        if let Class::Word(w) = formal::classify(&key) {
-            out.insert(w);
+        let parts: Vec<&str> = key.split('.').collect();
+        if parts.iter().any(|p| p.is_empty()) {
+            continue;
+        }
+        if parts.len() == 1 {
+            match formal::classify(&key) {
+                Class::Word(w) => {
+                    words.insert(w);
+                }
+                Class::Name => {
+                    names.insert(key.clone());
+                    keys.insert(key);
+                }
+                Class::Number => {}
+            }
+        } else {
+            let mut any = false;
+            for p in parts {
+                if formal::classify(p) == Class::Name {
+                    names.insert(p.to_string());
+                    any = true;
+                }
+            }
+            if any {
+                keys.insert(key);
+            }
         }
     }
-    out
+    (words, names, keys)
 }
 
 fn contains(data: &[u8], needle: &[u8]) -> bool {

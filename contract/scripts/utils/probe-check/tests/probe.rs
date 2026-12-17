@@ -203,7 +203,7 @@ fn an_inflected_word_has_its_base_form() {
 }
 
 #[test]
-fn a_name_that_a_document_defines() {
+fn a_name_that_only_a_document_holds_is_an_alert() {
     let (d, s) = setup("doc");
     let doc = d.put(
         "documents/spec.descriptor",
@@ -211,15 +211,11 @@ fn a_name_that_a_document_defines() {
     );
     let root = d.put(
         "a/x.descriptor",
-        format!(
-            "first=CMainParams.pchMessageStart {} {}\nsum=OtherName {}",
-            doc, s, doc
-        )
-        .as_bytes(),
+        format!("first=CMainParams.pchMessageStart {} {}", doc, s).as_bytes(),
     );
     let r = check(&d, &root, &s);
     assert_eq!(kinds(&r), vec!["unknown-name"], "{:?}", r.alerts);
-    assert_eq!(r.alerts[0].term, "OtherName");
+    assert_eq!(r.alerts[0].term, "CMainParams.pchMessageStart");
     assert_eq!(r.documents, 1);
 }
 
@@ -752,4 +748,111 @@ fn a_formal_with_other_keys_is_not_a_class_descriptor() {
     let mut terms: Vec<&str> = r.alerts.iter().map(|a| a.term.as_str()).collect();
     terms.sort();
     assert_eq!(terms, vec!["banana", "line", "place"], "{:?}", r.alerts);
+}
+
+// ---- Lexicons: names that a descriptor of a lexicon class defines.
+
+#[test]
+fn a_name_in_a_lexicon_of_the_bibliography_is_defined() {
+    let (d, s, class) = lexicon_setup("lexicon-name");
+    let lex = d.put(
+        "lexicons/core.descriptor",
+        format!(
+            "class={}\nCMainParams=sum first\nPCI_VENDOR_ID=list\nstarts_seq=sum\nbanana=sum",
+            class
+        )
+        .as_bytes(),
+    );
+    d.put(
+        "a/x.descriptor",
+        format!("first=CMainParams.banana PCI_VENDOR_ID starts_seq {}", lex).as_bytes(),
+    );
+    // Two steps away: the whole bibliography counts.
+    let mid = d.put("a/mid.descriptor", format!("first={}", lex).as_bytes());
+    d.put(
+        "a/y.descriptor",
+        format!("first=CMainParams {}", mid).as_bytes(),
+    );
+    let (code, out, err) = run(&[&file(&d, "a/x.descriptor")]);
+    assert_eq!(code, 0, "{}{}", out, err);
+    assert_eq!(run(&[&file(&d, "a/y.descriptor")]).0, 0);
+    // Without the lexicon in the bibliography, the name is an alert.
+    d.put(
+        "a/z.descriptor",
+        format!("first=CMainParams {}", s).as_bytes(),
+    );
+    let (code, out, _) = run(&[&file(&d, "a/z.descriptor")]);
+    assert_eq!(code, 1, "{}", out);
+    assert!(out.contains("unknown-name"), "{}", out);
+}
+
+#[test]
+fn a_name_in_a_lexicon_of_the_class_is_defined() {
+    let (d, s, lexclass) = lexicon_setup("lexicon-name-class");
+    let lex = d.put(
+        "lexicons/core.descriptor",
+        format!("class={}\nReputationOpinion=sum", lexclass).as_bytes(),
+    );
+    // The class of the formal names the lexicon.
+    let class = d.put(
+        "classes/thing.descriptor",
+        format!("name=thing\nplace=sum\nrefs={} {}", s, lex).as_bytes(),
+    );
+    d.put(
+        "a/x.descriptor",
+        format!("class={}\nfirst=ReputationOpinion", class).as_bytes(),
+    );
+    let (code, out, err) = run(&[&file(&d, "a/x.descriptor")]);
+    assert_eq!(code, 0, "{}{}", out, err);
+}
+
+#[test]
+fn a_name_that_a_document_holds_is_not_defined_when_a_lexicon_exists() {
+    let (d, s, class) = lexicon_setup("lexicon-name-doc");
+    let lex = d.put(
+        "lexicons/core.descriptor",
+        format!("class={}\nOther=sum", class).as_bytes(),
+    );
+    let doc = d.put(
+        "documents/text.descriptor",
+        format!("CMainParams {}", s).as_bytes(),
+    );
+    d.put(
+        "a/x.descriptor",
+        format!("first=CMainParams {} {}", doc, lex).as_bytes(),
+    );
+    let (code, out, _) = run(&[&file(&d, "a/x.descriptor")]);
+    assert_eq!(code, 1, "{}", out);
+    assert!(out.contains("unknown-name"), "{}", out);
+}
+
+#[test]
+fn a_key_that_is_a_name_is_not_an_alert_in_its_lexicon() {
+    let (d, _s, class) = lexicon_setup("lexicon-name-key");
+    d.put(
+        "lexicons/core.descriptor",
+        format!(
+            "class={}\nCMainParams=sum\nPCI_VENDOR_ID=sum CMainParams\nchain.Name2=sum\nrefs={}",
+            class, _s
+        )
+        .as_bytes(),
+    );
+    let (code, out, err) = run(&[&file(&d, "lexicons/core.descriptor")]);
+    assert_eq!(code, 0, "{}{}", out, err);
+}
+
+#[test]
+fn an_empty_value_defines_no_name() {
+    let (d, _s, class) = lexicon_setup("lexicon-name-empty");
+    let lex = d.put(
+        "lexicons/core.descriptor",
+        format!("class={}\nCMainParams=\nOther=sum", class).as_bytes(),
+    );
+    d.put(
+        "a/x.descriptor",
+        format!("first=CMainParams {}", lex).as_bytes(),
+    );
+    let (code, out, _) = run(&[&file(&d, "a/x.descriptor")]);
+    assert_eq!(code, 1, "{}", out);
+    assert!(out.contains("unknown-name"), "{}", out);
 }
