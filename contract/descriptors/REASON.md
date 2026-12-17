@@ -227,7 +227,7 @@ The formal is not `key=value` lines. It has no `class=` and no `name=` line. The
 reader knows that it is a document from the formal that names it ("the rows of the
 document <id>"). The bytes of the text are not read as a formal. Nodo does not follow
 an id in the text of a document when it builds a bibliography.
-`contract/scripts/document_refs.py` writes the trailer. A document is written in a
+The trailer is written by hand, and `tests/test_descriptor_files.py` checks it. A document is written in a
 natural language, except the stone (REASON 2.10). The alien knows only the words that the
 stone teaches: the words of ASD-STE100 (rule 3.11). A document in English outside
 ASD-STE100, or in another natural language, is readable for the later civilization but

@@ -41,7 +41,7 @@ line `name` (rule 3.3 of `../REASON.md`), so its class descriptor has no `line.n
 - `refs`: `<id of the stone>`, with no name, and the id of each lexicon that the words of
   the formal need (`technical-english-core`, or `celaut-core`, which names it), with no
   name. Each branch of the graph ends at the stone (rule 3.12 of `../REASON.md`).
-  `contract/scripts/document_refs.py` keeps the id of the stone in the line.
+  `tests/test_descriptor_files.py` checks that the id of the stone is in the line.
 
 A class descriptor names only documents, other class descriptors and lexicons. It never
 names a formal of another class that has a line `class`. For example, `opinion-type` names
