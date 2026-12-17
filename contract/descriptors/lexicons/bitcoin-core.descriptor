@@ -1,0 +1,59 @@
+tags: lexicon, bitcoin
+
+The words and the names of Bitcoin Core 28.1 that the formals use for the work of the sequence of records of bitcoin: the structures, the fields, the functions and the parameters of consensus. It names cryptography, which names technical-english-core. Each entry has a text of its own, with only the words of the stone, the words of technical-english-core and cryptography, and the entries before it, in the order below. The source of each name is the code of Bitcoin Core: the files that the formals name give the exact bytes.
+
+Order of the entries: bitcoin, transaction, script, satoshi, miner, signet, regtest, testnet4, BIP94, CBlockHeader, CBlock, CTransaction, CTxIn, CTxOut, COutPoint, nVersion, hashPrevBlock, hashMerkleRoot, nTime, nBits, nNonce, nChainWork, GetHash, GetHex, SetCompact, GetBlockProof, CheckProofOfWork, GetNextWorkRequired, CalculateNextWorkRequired, DifficultyAdjustmentInterval, nPowTargetTimespan, nPowTargetSpacing, powLimit, fPowAllowMinDifficultyBlocks, fPowNoRetargeting, enforce_BIP94, consensus, hashGenesisBlock, pchMessageStart, signet_challenge, CMainParams, CRegTestParams, CTestNet4Params, SigNetParams, CheckSignetBlockSolution, HashWriter, BTC, OP_RETURN, scriptPubKey.
+
+=== formal
+BIP94=BIP94: a set of rules that fixes the adjustment of the difficulty in testnet4, so that a party cannot make the time of a record wrong to lower the difficulty.
+BTC=the unit of value of bitcoin: 100000000 satoshi.
+CBlock=the structure of Bitcoin Core for a record: a CBlockHeader, and then the list of the transactions of the record.
+CBlockHeader=the structure of Bitcoin Core for the header of a record: the version, the hash of the header of the record before it, the root of the tree of hashes of its transactions, the time, nBits and the nonce.
+CMainParams=the structure of Bitcoin Core that holds the parameters of the main sequence.
+COutPoint=the structure of Bitcoin Core that points to one output of an earlier transaction: the hash of that transaction, and the index of the output in it.
+CRegTestParams=the structure of Bitcoin Core that holds the parameters of regtest.
+CTestNet4Params=the structure of Bitcoin Core that holds the parameters of testnet4.
+CTransaction=the structure of Bitcoin Core for a transaction: its version, its list of CTxIn, its list of CTxOut and its lock time.
+CTxIn=the structure of Bitcoin Core for one input of a transaction: a COutPoint, a script, and a sequence number.
+CTxOut=the structure of Bitcoin Core for one output of a transaction: an amount in satoshi, and a script.
+CalculateNextWorkRequired=the function of Bitcoin Core that gives the new nBits at the end of a period of the adjustment of the difficulty.
+CheckProofOfWork=the function of Bitcoin Core that checks that a hash is not more than the target that nBits gives, and that the target is not more than powLimit.
+CheckSignetBlockSolution=the function of Bitcoin Core that checks that a record of a signet has a signature that meets signet_challenge.
+DifficultyAdjustmentInterval=the function of Bitcoin Core that gives the number of records in a period of the adjustment of the difficulty: nPowTargetTimespan divided by nPowTargetSpacing.
+GetBlockProof=the function of Bitcoin Core that gives the work of one record from its nBits.
+GetHash=the function of Bitcoin Core that gives the hash of a CBlockHeader: the hash of 256 bits of the family SHA, applied two times, to its 80 bytes.
+GetHex=the function of Bitcoin Core that writes a hash as text in base 16, with its bytes in reverse order.
+GetNextWorkRequired=the function of Bitcoin Core that gives the nBits that the next record must have.
+HashWriter=the structure of Bitcoin Core that takes bytes and gives their hash of 256 bits of the family SHA, applied two times.
+OP_RETURN=the code of a script of bitcoin that marks an output that no one can spend, and that holds data.
+SetCompact=the function of Bitcoin Core that reads the short form of nBits and gives the target as an integer of 256 bits.
+SigNetParams=the structure of Bitcoin Core that holds the parameters of a signet.
+bitcoin=bitcoin: a system of value that has no owner. Its records form one sequence, and the program Bitcoin Core is the main implementation of its rules.
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:61b976e631e4784e24a313c6bcdce6faf7e59625580eda40bdbaf0c28d6e04be
+consensus=the structure of Bitcoin Core that holds the parameters of consensus of one sequence of records, for example powLimit, nPowTargetSpacing and hashGenesisBlock.
+enforce_BIP94=the flag of consensus that makes the rules of BIP94 apply to the adjustment of the difficulty.
+fPowAllowMinDifficultyBlocks=the flag of consensus that allows a record with the least difficulty, if the time of the record is late.
+fPowNoRetargeting=the flag of consensus that stops the adjustment of the difficulty: each record has the nBits of the record before it.
+hashGenesisBlock=the field of consensus that holds the hash of the first record of the sequence.
+hashMerkleRoot=the field of a CBlockHeader that holds the root of the tree of hashes of the transactions of the record.
+hashPrevBlock=the field of a CBlockHeader that holds the hash of the header of the record before it.
+miner=a miner: a party that looks for a nonce so that the hash of the header of a new record is not more than the target.
+nBits=the field of a CBlockHeader that holds the target of the record in the short form that SetCompact reads.
+nChainWork=the field of an entry of the index of records in Bitcoin Core that holds the sum of the work of this record and of each record before it.
+nNonce=the field of a CBlockHeader that holds the nonce: the number that a miner changes to find a hash that meets the target.
+nPowTargetSpacing=the parameter of consensus that holds the time that one record must take, in seconds.
+nPowTargetTimespan=the parameter of consensus that holds the time that one period of the adjustment of the difficulty must take, in seconds.
+nTime=the field of a CBlockHeader that holds the time of the record, in seconds since 00:00:00 of 1 January 1970.
+nVersion=the field of a CBlockHeader that holds the version of the record.
+name=bitcoin-core
+pchMessageStart=the field of the parameters of a sequence that holds the four bytes that start each message that the machines of that sequence send to each other.
+powLimit=the parameter of consensus that holds the largest target that a record can have: the least difficulty.
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a5ccdbd372df44ea8b7a698be26a12544357c1e0d23e08941ec39d36b4e655bb
+regtest=regtest: a sequence of records for tests on one machine, where a miner can make a new record at once.
+satoshi=one satoshi: one part in 100000000 of one bitcoin, and the least amount that the records hold.
+script=a script of bitcoin: a short program that a spender runs to show that it can spend an output.
+scriptPubKey=the field of an output of a transaction of bitcoin that holds the script that a spender must meet.
+signet=a signet: a sequence of records for tests, where each new record must have a signature that meets a script that is fixed for the signet.
+signet_challenge=the field of consensus of a signet that holds the script that the signature of each record must meet.
+testnet4=testnet4: a sequence of records for tests where the amounts have no value.
+transaction=a transaction of bitcoin: a list of inputs, each one the output of an earlier transaction that it spends, and a list of outputs, each one an amount and a script that the next spender must meet.
