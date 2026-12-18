@@ -14,6 +14,6 @@ does not have this form.
 class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ad236679ba1c5354ebdeb373061c596e1d17cd53c1452cc8a175b054d2a55af6
 default=absent: the node selects a name
 name=instance-name
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:3aa0840b3dd161c71139d595d43f95dffd066c9ce7fdba71a14ce09e613b1205
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5704e9da906b57b022822d7d129877fbd9e30d7d38f521a3a4349d16b5931b5b
 rule=the node refuses a value of another form; the name is not an id: two instances can have the same name
-value=1 to 63 characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b239b3dfec1492c437d969597dbedb5bd2d7b68d5d59bd0e95e055ccfb328dcf: one or more groups of the letters a to z and the digits 0 to 9, with one '-' between two groups; no '-' at the start or at the end, and no two '-' together
+value=1 to 63 characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:81bae3a3874734a11056204e515756a9785361381de809357f3b02a8ad69944b: one or more groups of the letters a to z and the digits 0 to 9, with one '-' between two groups; no '-' at the start or at the end, and no two '-' together

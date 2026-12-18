@@ -8,4 +8,4 @@ The value is lines key=value. A key that the movement has no use for is absent.
 class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e704d1dca7c810e0cc78932cc3b03753cdd011093ff58c4ea91b842dd06dd22f
 means=an instance hibernates: it has no process
 name=hibernate
-value=lines key=value in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b239b3dfec1492c437d969597dbedb5bd2d7b68d5d59bd0e95e055ccfb328dcf, sorted by key, each line ends with the byte 10, a number in base 10 with no zero at the start unless it is 0; actor (optional) is operator, client or instance, the party that asked for the movement; with no actor line the node wrote the movement by its own rule
+value=lines key=value in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:81bae3a3874734a11056204e515756a9785361381de809357f3b02a8ad69944b, sorted by key, each line ends with the byte 10, a number in base 10 with no zero at the start unless it is 0; actor (optional) is operator, client or instance, the party that asked for the movement; with no actor line the node wrote the movement by its own rule

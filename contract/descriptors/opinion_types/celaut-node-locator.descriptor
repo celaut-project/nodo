@@ -26,4 +26,4 @@ content.port=the port, as Uri.port gives it, in base 10
 name=celaut-node-locator
 object=the bytes of Signed.Body.signer of the Peer of the node
 reader=a reader accepts a Peer that it gets at the address only if Signed.Body.signer of the Peer is the object; the locator itself is not a proof of anything
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6dfcb8a46039465f5e4b297fa41c57536b6378bd78bdd0be22283abe4059f8aa; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f9b5ac176185e9540301037832d8894b447882057fa9d1b94fcc906eec4630f7; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf

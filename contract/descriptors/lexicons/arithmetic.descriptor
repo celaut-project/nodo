@@ -1,0 +1,22 @@
+tags: lexicon, arithmetic
+
+The words of arithmetic that the formals use: the prime, the remainder of a division (modulo), even and odd numbers, the parity, the inverse, the square and the cube of a number, and the operations on bits. It names technical-english-core and text-notation, which teaches the letters that a text uses for numbers. Each entry has a text of its own, with only the words of the stone, the words of technical-english-core and text-notation, and the entries before it, in the order below.
+
+Order of the entries: prime, modulo, even, odd, parity, inverse, square, xor, right, rotate, shift, cube.
+
+=== formal
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8bb3ee4550ba0fe55e5f3e32e1ba3501e438120a84dcc70e3bad2de703918b3f
+cube=the cube of a number: the number times itself, times itself. a cube root of a number a: a number whose cube is a.
+even=an even number: an integer that 2 divides with no remainder.
+inverse=the inverse of a number a in a system of numbers: the number x of that system such that a times x is 1 in that system.
+modulo=a modulo b: the remainder after the division of a by b. 7 modulo 5 is 2. A number that is less than 0 has a remainder that is 0 or more: -1 modulo 5 is 4.
+name=arithmetic
+odd=an odd number: an integer that is not even.
+parity=the parity of an integer: 0 if the integer is even, 1 if it is odd.
+prime=a prime: an integer that is more than 1 and that no integer other than 1 and itself divides with no remainder.
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a1635c6ebc07256953242f8b2efaa0c8c31406d07a39ffe8a1378d14a7ac0dbb; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5704e9da906b57b022822d7d129877fbd9e30d7d38f521a3a4349d16b5931b5b
+right=right: in a number written in bits with the biggest bit first, the side of the smallest bit. left: the other side.
+rotate=to rotate a number of k bits right by n bits: the bits move n places to the right, and the n bits that go out on the right come back on the left.
+shift=to shift a number right by n bits: the bits move n places to the right, the n bits that go out on the right are lost, and the n new bits on the left are 0.
+square=the square of a number: the number times itself. a square root of a number a: a number whose square is a.
+xor=x xor y, for two numbers of the same count of bits: the number whose bit at each position is 1 if only one of the two bits of x and y at that position is 1.

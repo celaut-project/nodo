@@ -76,8 +76,8 @@ class RoundTripTests(unittest.TestCase):
         from src.utils import descriptor_file
         parsed = ni.parse_component_formal(descriptor_file.formal_text(signed.signature_scheme()))
 
-        self.assertEqual(parsed["curve"], "edwards25519")
-        self.assertEqual(parsed["spec"], "RFC8032")
+        self.assertEqual(parsed["public_key_bytes"], "32")
+        self.assertEqual(parsed["signature_bytes"], "64")
 
 
 if __name__ == "__main__":

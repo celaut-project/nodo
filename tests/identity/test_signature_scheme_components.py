@@ -66,8 +66,10 @@ class TheSchemeIsOneDescriptorTests(unittest.TestCase):
 
     def test_the_formal_states_its_parameters(self):
         parsed = ni.parse_component_formal(_text(signed.signature_scheme()))
-        self.assertEqual(parsed["curve"], "edwards25519")
-        self.assertEqual(parsed["spec"], "RFC8032")
+        self.assertEqual(parsed["public_key_bytes"], "32")
+        self.assertEqual(parsed["signature_bytes"], "64")
+        for key in ("private_key", "public_key", "sign", "verify"):
+            self.assertIn(key, parsed)
 
     def test_each_signed_body_names_the_scheme(self):
         body = celaut.Signed.Body.FromString(signed.wrap_with(celaut.Amount(n="1"), _key()).body)

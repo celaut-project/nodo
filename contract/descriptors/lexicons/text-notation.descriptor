@@ -2,7 +2,7 @@ tags: lexicon, notation
 
 The signs and the names of notation that the formals use in their text and that are not the words of a language: the character low line, the form 2c, the ordinal 5th, the words AND and OR of a list of conditions, the places NAME and VAR of a text with a form, the letters that a formal uses as the name of a value, and the parts num and den of a ratio. It names technical-english-core. Each entry has a text of its own, with only the words of the stone, the words of technical-english-core and the entries before it, in the order below.
 
-Order of the entries: ordinal, placeholder, _, 2c, 5th, AND, OR, NAME, VAR, b, c, d, f, k, l, n, q, s, t, v, x, z, num, den.
+Order of the entries: ordinal, placeholder, _, 2c, 5th, AND, OR, NAME, VAR, b, c, d, f, k, l, n, q, s, t, v, x, z, num, den, h, i, u, y.
 
 === formal
 2c=2c: two times the value that is written after the 2.
@@ -18,6 +18,8 @@ class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8bb3ee455
 d=in base 16 the digit d is 13. d: a value that a formal calls d.
 den=den: the number below in a ratio. in 3/4 the den is 4: num/den is 3/4.
 f=the letters a to f: the digits 10 to 15 of base 16. in base 16 the digit f is 15.
+h=h: a value that a formal calls h.
+i=i: a value that a formal calls i, for example the position of a byte in a sequence.
 k=k: an integer that a formal calls k, for example k 32: the value of k is 32. its k is 1: the value of k for that period is 1.
 l=L: a value that a formal calls L, for example L is 10.
 n=n: an integer that a formal calls n. an integer n: a number, for example n is 26. n decimals: a count of n digits after the point.
@@ -29,6 +31,8 @@ q=q: a value that a formal calls q.
 refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a1635c6ebc07256953242f8b2efaa0c8c31406d07a39ffe8a1378d14a7ac0dbb
 s=s: a value that a formal calls s, for example s is 3. S: another value of the same formal, that it calls S: s and S are two values.
 t=t: a value that a formal calls t, for example t is 5. T: another value of the same formal, that it calls T: t and T are two values.
+u=u: a value that a formal calls u.
 v=v: a value that a formal calls v, for example v is 7.
-x=x: the value of a loop that a formal calls x, for example x=x*2: the next value of x is two times x.
+x=x: a value that a formal calls x.
+y=y: a value that a formal calls y.
 z=the letters a to z: the 26 lowercase letters of ascii, the bytes 97 to 122. a string of the letters a to z: a string of lowercase letters only.

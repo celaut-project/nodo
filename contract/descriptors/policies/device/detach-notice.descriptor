@@ -5,7 +5,7 @@ detaches the device by its own decision (a stop or a hibernation that the instan
 not ask for).
 
 The value is an integer in base 10. Example: 30. The node sends the notice of the
-setting notice (0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:076792e2d639b582e0b379261aa39c39faf9477db6a0bc906d1bb0d06170a893) at least this many seconds
+setting notice (0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:934a72674741d806ed434108d2e6b057d8063d1b84c95bb10b704facd497b88c) at least this many seconds
 before it detaches the device. The service must have that setting.
 
 With no setting, the service asks for no minimum. The node is bound.
@@ -14,6 +14,6 @@ With no setting, the service asks for no minimum. The node is bound.
 class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ad236679ba1c5354ebdeb373061c596e1d17cd53c1452cc8a175b054d2a55af6
 default=absent: no minimum
 name=detach-notice
-notice=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:076792e2d639b582e0b379261aa39c39faf9477db6a0bc906d1bb0d06170a893
+notice=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:934a72674741d806ed434108d2e6b057d8063d1b84c95bb10b704facd497b88c
 rule=the node sends the notice at least value seconds before it detaches the device by its own decision; the service must also have the setting of the line notice
 value=seconds, base 10

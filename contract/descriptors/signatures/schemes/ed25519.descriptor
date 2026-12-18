@@ -1,22 +1,18 @@
 tags: ed25519
 
-EdDSA over edwards25519, as specified in RFC 8032 (PureEdDSA, no context, no pre-hash). Private key: 32 uniformly random bytes. Public key: the 32-byte compressed encoding of the corresponding curve point, lowercase hex. Signature: the 64 bytes R || S of RFC 8032 section 5.1.6, lowercase hex, verified by the procedure in section 5.1.7. Message: the payload bytes, signed as given -- the algorithm hashes internally, so nothing pre-hashes them here.
+This is a way to sign a message. It uses two keys. The private key is a secret. Only you know it. The public key is not a secret. Everyone can know it.
+
+You sign a message with your private key. You get a signature. Anyone can check the signature with your public key. If someone changes the message, the check fails. If someone does not know your private key, they can not make a good signature.
+
+The name is Ed25519. The steps use only numbers and bytes. The descriptors that the formal names teach each step.
 
 === formal
-algorithm=eddsa
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:c8659385753274ebbb645629bd803f3f4ca62aa68e23c142cfc21664c304479d
-context=none
-curve=edwards25519
-message=as-given
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:9cd14a46ec1854da0f1d8e4a51c61cdf8a7e694c4f2bc373bf1ee106b0e6a619
 name=ed25519
-prehash=none
-private_key_bytes=32
+private_key=A private key is a sequence of 32 bytes. A person selects it at random, from all the sequences of 32 bytes.
+public_key=Let h be the digest of the private key, made as 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:fc130c1f7f2f88ecd2dde3c920bd887fcb49a1600d016c5d95cf4568834d31b5 says. h has 64 bytes. Let n be the number of the first 32 bytes of h, read least first as 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:cc24372cc5156fd539cb9641ec0fceee6abcd54f2b8b6a1de0d42ab2a841b729 says. Let a be 2^254 + (n modulo 2^254) - (n modulo 8). The public key is the bytes, as 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6b28e86a83da744d64eb309358070b03ec6fec478c8e5fa9903f07a3b318e3ea says, of the multiple of the base point by a. The base point and the multiples are those of 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:522d7e3f002b5b77265838999e7c2ef978fc85c7bfb46711393051aaec4c67ca.
 public_key_bytes=32
-public_key_encoding=hex-lowercase
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:96b348e0a297f660ff1b66ee07a1877730965975bde6e9af75cc57bcf906bde5
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1d13f4e8a8526833f9f651070b2ca32dcaefa3628a802232662fbb74e20de666
+sign=Make h and a as in the steps that make the public key. The message is any sequence of bytes, and nothing changes it before the signature. Let u be the number of the digest of (the last 32 bytes of h, then the message), read least first, modulo l. Here l is the number l of 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:522d7e3f002b5b77265838999e7c2ef978fc85c7bfb46711393051aaec4c67ca. Let the first part be the bytes, as 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6b28e86a83da744d64eb309358070b03ec6fec478c8e5fa9903f07a3b318e3ea says, of the multiple of the base point by u. Let k be the number of the digest of (the first part, then the public key, then the message), read least first, modulo l. Let s be (u + k * a) modulo l. The signature is the first part, then the 32 bytes of s, least first. It has 64 bytes.
 signature_bytes=64
-signature_encoding=hex-lowercase
-signature_layout=R||S
-spec=RFC8032
-variant=pure
-verification=RFC8032-5.1.7
+verify=A signature is valid for a public key and a message if and only if all of this is true. The signature has 64 bytes. The public key has 32 bytes. The first 32 bytes of the signature are the bytes of a point, the first point, as 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6b28e86a83da744d64eb309358070b03ec6fec478c8e5fa9903f07a3b318e3ea says. The public key is the bytes of a point, the key point. Let s be the number of the last 32 bytes of the signature, read least first. s is less than l. Let k be the number of the digest of (the first 32 bytes of the signature, then the public key, then the message), read least first, modulo l. The multiple of the base point by s is the sum of the first point and the multiple of the key point by k.

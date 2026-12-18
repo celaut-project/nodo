@@ -1,0 +1,18 @@
+tags: edwards25519, curve
+
+A curve is a set of points. Each point is two numbers, x and y. The two numbers must obey one rule. You can add two points and you get a third point. If you add the same point many times, you get a multiple of it.
+
+This curve has a special point, the base point. The multiples of the base point are the keys of Ed25519.
+
+=== formal
+base_point=The base point is the point (x, y) where x is 15112221349535400772501151409588531511454012693041857206046113283949847762202 and y is 46316835694926478169428394003475163141307993866256225615783033603165251855960. In the field, y is 4 / 5, and x has the parity 0.
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:22f4537da68901c215b16f6c498c1451f7c9f3185d019f744b08df02775fb008
+d=d is -121665 / 121666 in the field. In decimal, d is 37095705934669439343138083508754565189542113879843219016388785533085940283555.
+multiple=The multiple of a point h by a whole number n, with n of 0 or more, is a point. The multiple by 0 is the zero point. The multiple by n is the sum of the multiple by n - 1 and h.
+name=edwards25519
+numbers=The numbers and the operations (+, -, *, /) are those of 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5107534353a8fb857228e62f41c681cd9730e438ac2ed0aa2a6f84fe96caae9e.
+order=The number l is 2^252 + 27742317777372353535851937790883648493. l is a prime. The multiple of the base point by l is the zero point.
+point=A point is a pair (x, y) of numbers of the field such that -x * x + y * y is 1 + d * x * x * y * y in the field.
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1d13f4e8a8526833f9f651070b2ca32dcaefa3628a802232662fbb74e20de666
+sum=Take the point (x, y) and the point (u, v). Let t be d * x * u * y * v. Their sum is the point whose first number is (x * v + u * y) / (1 + t) and whose second number is (y * v + x * u) / (1 - t). The two numbers that divide are never 0. The sum of a point and the zero point is that point.
+zero_point=The pair (0, 1) is a point. It is the zero point.

@@ -50,7 +50,7 @@ bibliography, and a word that no entry teaches is an alert).
   id of its concept (`../concepts/`) when there is one. A name has a text only. A text
   uses only the words of the stone, of `technical-english-core`, and of the entries
   before it.
-- The lexicons of a domain: `bitcoin-core`, `cpu-architecture`, `cryptography`,
+- The lexicons of a domain: `arithmetic`, `bitcoin-core`, `cpu-architecture`, `cryptography`,
   `ergo-sigma`, `ledger-terms`, `linux-abi`, `protobuf-encoding`, `rpc-serialization`, `text-notation` and
   `web-formats`.
   Each one has the names that the specifications of its domain define (an RFC, a
@@ -60,6 +60,8 @@ bibliography, and a word that no entry teaches is an alert).
   other lexicons that its texts need. `protobuf-encoding` has the names of the encoding
   of protobuf (`protobuf`, `proto`, `oneof` and the types of the numbers of a field). It
   names only `technical-english-core`, so it does not depend on the domain of Celaut.
+  `arithmetic` has the words of numbers (the prime, the remainder, the parity, the inverse, the
+  square, the operations on bits). It names `technical-english-core` and `text-notation`.
   `ledger-terms` has the words that any ledger shares (the header of a block, the tip of a
   chain, the proof of work, the script and the box of an output, the mempool). It names
   `celaut-core`, which teaches `ledger`, `block`, `chain` and `transaction`. `rpc-serialization` has RPC and the
