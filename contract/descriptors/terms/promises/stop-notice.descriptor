@@ -10,7 +10,7 @@ stops or hibernates the instance. It applies only to a service with that setting
 With no promise, the node can stop the instance with no wait. The node is bound.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:716ae3b4827627ecb809a14c0cc25b5ce84c384a69f8544a085768d5d7c7ef88
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:0ca80eecbf8b9bd6969e496dae04429d14b0199b2888369f2f6c4aba32974a70
 name=stop-notice
 notice=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:92d5ca74b4ffb8fec773fd45c39b2c51e79cc28e65ba72eaf4fbe9b73598a289
 rule=the node sends the notice at least value seconds before each stop or hibernation that the instance did not ask for; it applies only to a service with the setting of the line notice

@@ -13,8 +13,9 @@ never more than the promise scarcity-max allows. A fall of the price is not limi
 With no promise, the price can grow with no bound. The node is bound.
 
 === formal
-cap=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ebf87192aeb78c3459a8a71b165883bd0bade15132950b1e403bcba1854c80f3
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:716ae3b4827627ecb809a14c0cc25b5ce84c384a69f8544a085768d5d7c7ef88
+cap=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:914b5c87ae60c20bb852e2c8f2de3ce9b52f36eb1aaf7f993e94ceefe474beb8
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:0ca80eecbf8b9bd6969e496dae04429d14b0199b2888369f2f6c4aba32974a70
+example=the value with the lines den=10, num=1 and period=3600 (the bytes 64656e3d31300a6e756d3d310a706572696f643d33363030); an instance 0 or 3599 seconds after its launch is in the period 1, at 3600 seconds in the period 2, at 7300 seconds in the period 3; with the price 12000 at the launch, the price is at most 13200 in the period 1, 14520 in the period 2 and 15972 in the period 3; in the period 20 the rule gives 80730, and the price is at most the cap
 name=price-bound
 period_index=k = floor(seconds since the launch / period) + 1; k = 1 when period is 0
 refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:dc86b8fec646886445e4056a2b3d014f6ee66978fcd3897b6bce7da4eed148f6; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:637611226d475e961ff41595ead82e211d96cd685fa7d3ff6684340e10a7c3ff
