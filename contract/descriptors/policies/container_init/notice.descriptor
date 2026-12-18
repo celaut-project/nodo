@@ -20,14 +20,14 @@ service.
 
 === formal
 channel=the port 0 of the first console device (section 5.3 of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:9f7141ab44f00c9e3efc2a920e565ed589b0a7015b6aad5a5c446345696ed808 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:d162eb129bce231795322a5acc52e01edd84545ca1a480b9d2a39fd55bfce3bb)) of the virtual machine (the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:dda773777fea161055619a1c5c5f5f8b7996cd6e78fe6511f47583f638ae3371); in the guest it is the character special file (definition 3.62 (Character Special File) of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:406361dd5c88e7a71d86ffdb95219defd3cea8323dca0893d303129296669401 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2b063f7c1c023a66633f95b24e14170543b4ac6ecaaf7d9efe940a9e012096b4)) /dev/hvc0, with the major number 229 and the minor number 0 (the line 229 char, minor 0, of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e3727d56eafeff53636fa37d9e04a1988e47bd31b75753d657b08386375dfb31)
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b47f598b48b4490e6140a3c285bcf3f3a3f23e40dd05751ac408da8e68011b2c
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:c876625e6087581b2de8e7bf795be8707846ef53ac9c2f8889bc49f0644bf058
 default=absent: the node sends no notice
-line=characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a237ed3cad8f6aaad865eb2b35fdc4abb68d447ed428cd4a02a36ba308fb9c90 with the values 32 to 126, in this order: <verb>, a space (the byte 32), <time>, a newline (the byte 10); at most 128 bytes with the newline
+line=characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:95510c58aa241e63ec06f09ce623ef2057d3b5020ee075e5246b2adfb765f9f4 with the values 32 to 126, in this order: <verb>, a space (the byte 32), <time>, a newline (the byte 10); at most 128 bytes with the newline
 name=notice
 other=the node can write other bytes to the console; the service ignores a line that does not have the form of the line line
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8af75486815713debd7bf9926e1efd30afda2c1a3a054ecf7bd7ea5709e0a902; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1c308239ac773a334b7626205aa2cbf7ea9414d4bf1baa4d9ed908d1a5a18ebd; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf
 refuse=a node that cannot write to the console of the guest refuses the service
-time=<time> is the number of seconds since 00:00:00 of 1 January 1970 in the time of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:67617ebd47533a2d402670a85fd79cfddfcf06e015bd8a2db22c3ddf2a5bcfbe, with no leap seconds, base 10; the node stops or hibernates the instance at this time, whether the service is ready or not
+time=<time> is the number of seconds since 00:00:00 of 1 January 1970 in the time of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2b2fea371454f1f3f625e7710bc65a8477c89565efaf9bb9717953b6f926cad9, with no leap seconds, base 10; the node stops or hibernates the instance at this time, whether the service is ready or not
 value=empty
 verb.unknown=the service ignores the line
 verbs=HIBERNATE,STOP

@@ -5,10 +5,10 @@ or address. The default is token. With address, the caller gives the address of 
 instance that it knows, with no token.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b47f598b48b4490e6140a3c285bcf3f3a3f23e40dd05751ac408da8e68011b2c
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:c876625e6087581b2de8e7bf795be8707846ef53ac9c2f8889bc49f0644bf058
 default=token
 example=the call ServiceTunnel with a TunnelRequest that has the token of the instance opens a tunnel to a slot with either value. The call with only a Uri at the index 3, with the address of the instance and the port of the slot, opens a tunnel only to a slot with the value address
 name=tunnel_auth
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:da078429b6ff945300faf36be56deb155e9958963a5d628311bb3c637908eecd
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:c6523114a21850cda4df7dc61b8a740a10f819ab25e23157a103fcb46a68f654
 rule=with the value token, a tunnel to the slot needs the token of the instance, in TunnelRequest.token. With the value address, a caller can also open a tunnel with no token: it gives a Uri with the address of the instance and the port of the slot, and the node finds the instance from them. A tunnel with the token works with both values
 values=address,token

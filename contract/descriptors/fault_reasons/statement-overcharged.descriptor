@@ -13,7 +13,7 @@ publisher.
 === formal
 about=a node charged the account of the publisher for a start, a top-up or a statement that the publisher did not ask for, or for more than the prices of the node
 check=a reader cannot decide this reason from signed messages of the accused; the publisher decides it from its own records (the starts that it delegated, the attempts to start, the top-ups that it reserved, the statements that it read and the prices that the accused gave), and these records are not signed; a reader finds no fault from the messages and has only the word of the publisher
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:3ce1b9b617c2cf62b1fa20966ba22b33e50e1f24150db763cf0aef0ebd6749c4
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:99962bb6eb2b6370dfa7fca3a70583cc483d195a2e931cc7fe8fabd9de668a8e
 messages=none that decide the reason; a report with this reason holds no proof, or holds pages of the accused that show the movement that the publisher names, and these pages do not show that the publisher did not cause it
 name=statement-overcharged
 place=the account is the account of the publisher at the accused; the movement is the seq that the publisher names in its report, when it names one

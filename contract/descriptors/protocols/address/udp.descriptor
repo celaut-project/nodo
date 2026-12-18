@@ -11,10 +11,10 @@ on it.
 
 === formal
 above=the port of the address selects the layer above: nothing in a datagram selects it
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:01be02fca993420a00f8ee5c5db6e5eeec1b18f27c8332c9dbc63f851c2b6b62
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:70a55c61896dc2c3d54e00745331f42f8947115a604c72a2ae581737f8d003f7
 example=an address with the port 8090 gives the 2 bytes 31 and 154 in the field Destination Port of each datagram that the client sends (8090 is 31 times 256, plus 154). A message of 3 bytes is one datagram of 11 bytes: the header of 8 bytes, then the 3 bytes
 kind=each message of the layer above is the data of one datagram of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:9c3dac3053f37294c9101baca87365c4bf3c8a6283876c3879e6c30b63c605bf: a datagram has a header of 8 bytes and then the data. A datagram can be lost, and the receiver can get two datagrams in another order
 name=udp
 port=the port of the server is Uri.port of the address: an integer from 1 to 65535, in the field Destination Port (16 bits, the most significant byte first) of each datagram that the client sends
-refs=IP is 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6d535d150c3b24a5146d2021c7c2c82fa6fd88379ff638f2cd24d6a67d87c1d9; TCP is 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e7394ed1fc2a40524b76118935c0cd14d5e48c90ae7a6dde0e2ef5fd1332927b; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:da078429b6ff945300faf36be56deb155e9958963a5d628311bb3c637908eecd
+refs=IP is 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6d535d150c3b24a5146d2021c7c2c82fa6fd88379ff638f2cd24d6a67d87c1d9; TCP is 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e7394ed1fc2a40524b76118935c0cd14d5e48c90ae7a6dde0e2ef5fd1332927b; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:c6523114a21850cda4df7dc61b8a740a10f819ab25e23157a103fcb46a68f654
 spec=the sections Format, Fields, IP Interface and Protocol Number of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:9c3dac3053f37294c9101baca87365c4bf3c8a6283876c3879e6c30b63c605bf
