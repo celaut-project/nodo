@@ -10,6 +10,7 @@ line.asset.native.decimals=can: an integer n, base 10: one unit of the asset of 
 line.asset.token=can: what identifies a token of the ledger that is not its own asset
 line.chain=must: what identifies the chain of the ledger, for example the id of its first block
 line.consensus=must: the rules that each node of the chain checks: which blocks are valid, and which chain is the main chain
+line.example=can: an amount or a block of the ledger with real values, that a reader can use to test a program
 line.model=can: how the ledger holds the assets, for example in boxes or in outputs that a transaction spends
 line.name=must: a short name of the descriptor, that no other descriptor of the class has, so that two formals with the same other lines are not one formal; it has no other meaning
 line.network=must: what tells the network of the ledger from other networks of the same rules, for example the bytes at the start of each message
