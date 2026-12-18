@@ -5,7 +5,8 @@ A kind of movement of a balance: one maintenance period of an instance.
 The value is lines key=value. A key that the movement has no use for is absent.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:0bdef59980048b5a144dda0953a811f2eade491af43b6e6014ebba7dfd394226
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f2dbf7504bad06ee2e3aad9f12c3ef7791d1fff89ffcba1b1845c15cd5f6d5d4
+example=a period of 10 seconds of an instance with mem_limit 536870912, disk_space 1073741824, cpu_period 100000 and cpu_quota 100000, at a price of 14 MU: the amount is -14, and the value is the 88 bytes 6370755f706572696f643d3130303030300a6370755f71756f74613d3130303030300a6469736b5f73706163653d313037333734313832340a6d656d5f6c696d69743d3533363837303931320a7365636f6e64733d31300a
 means=one maintenance period of an instance
 name=maintenance
 value=lines key=value in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b9c86436d0f38bb4d5ea06acd2ee656362bf13b17724206671b8486cca638078, sorted by key, each line ends with the byte 10, a number in base 10 with no zero at the start unless it is 0; seconds is the length of the period, in seconds; mem_limit and disk_space are the bytes of memory and of disk, and cpu_period and cpu_quota are the cpu period and the cpu quota that the node priced for the period (0 when the instance has no figure); adjustment is 1 in a movement that corrects earlier periods of a delegated instance by the resources that the statement of the peer shows for them, and such a movement has no other key
