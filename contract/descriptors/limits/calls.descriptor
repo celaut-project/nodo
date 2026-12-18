@@ -9,10 +9,10 @@ The scope is the window in seconds, as text. Example: 60. It is not empty.
 An absent limit is not a promise of no limit. The node is bound.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ed6e1653e618b1ea50ba8efaef05b5e00aa6326d305c773de4a686075235f872
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8147973d16afaf9c3a949146efc6bbc08ecd1c799896d93425802223bbc075f2
 name=calls
 per=one client: the client_id of the caller; all the RPCs with client authentication count together
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5d274608dfbb90a6a3fdf30ff55314d0485384ed46a554934ab14af459d8206c; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:38f0ae42a5d36d6eb7a87e2bf56c83904c9d8e8b1e84f115bae478ffe20c37f7; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf
 rule=When a client passes the limit, the node refuses its calls for a time that the node selects.
-scope=the window, in seconds, base 10, in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:9c79fcebaa1109e0ef67d5e78b8afee8af126bf79c2fa2becda32f99c1670ce6; not empty
+scope=the window, in seconds, base 10, in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ad913442997742a88bcbc46d7e228f67a5b1f0810ce01e33a33b836cadd9b880; not empty
 unit=calls

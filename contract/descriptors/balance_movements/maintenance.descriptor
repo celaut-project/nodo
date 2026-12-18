@@ -5,7 +5,7 @@ A kind of movement of a balance: one maintenance period of an instance.
 The value is lines key=value. A key that the movement has no use for is absent.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6b91863a15e0cdbe3c231f507d86c8a6e63a728686bfb85ea4eebb6a22d89ab5
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:c0101facaa1c085d5688989da74c45db1636de8a27f163e30e254faf4e11bd65
 means=one maintenance period of an instance
 name=maintenance
-value=lines key=value in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:9c79fcebaa1109e0ef67d5e78b8afee8af126bf79c2fa2becda32f99c1670ce6, sorted by key, each line ends with the byte 10, a number in base 10 with no zero at the start unless it is 0; seconds is the length of the period, in seconds; and one line for each resource that the node priced: the key is the id of the formal of the resource, as <type>:<digest> in lowercase hexadecimal, and the value is the amount that the node priced, in the unit of that formal
+value=lines key=value in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ad913442997742a88bcbc46d7e228f67a5b1f0810ce01e33a33b836cadd9b880, sorted by key, each line ends with the byte 10, a number in base 10 with no zero at the start unless it is 0; seconds is the length of the period, in seconds; and one line for each resource that the node priced: the key is the id of the formal of the resource, as <type>:<digest> in lowercase hexadecimal, and the value is the amount that the node priced, in the unit of that formal
