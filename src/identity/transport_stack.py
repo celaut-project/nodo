@@ -32,7 +32,7 @@ import functools
 from typing import Dict, Final, Iterable, List, Optional, Sequence, Tuple
 
 from protos import celaut_pb2
-from protos.gateway_bee import GATEWAY_RPCS
+from protos.gateway_bee import GATEWAY_RPCS, rpc_line
 from src.identity.node_identity import (
     ComponentFormalError,
     parse_component_formal,
@@ -139,16 +139,9 @@ def bee_rpc_component() -> Layer:
 # Layer 5: celaut-gateway
 # ---------------------------------------------------------------------------------
 
-def _type_name(message_type) -> str:
-    return "bytes" if message_type is bytes else message_type.DESCRIPTOR.full_name
-
-
-def _indices(table: Dict[int, type]) -> str:
-    return ",".join(f"{i}={_type_name(t)}" for i, t in sorted(table.items()))
-
-
 def gateway_rpc_pairs() -> Dict[str, str]:
-    """``rpc.<Method>`` -> the indices and the auth kind of ``GATEWAY_RPCS``.
+    """``rpc.<Method>`` -> the indices and the auth kind of ``GATEWAY_RPCS``, as the
+    sentence of ``protos.gateway_bee.rpc_line``.
 
     The code of the server and of the client reads ``GATEWAY_RPCS``. The formal of the
     file ``celaut-gateway.descriptor`` gives the same lines. A test compares the two,
@@ -163,8 +156,8 @@ def gateway_rpc_pairs() -> Dict[str, str]:
             f"extra {sorted(set(GATEWAY_RPCS) - served)}."
         )
     return {
-        f"rpc.{name}": f"in:{_indices(rpc.input)};out:{_indices(rpc.output)};auth:{rpc.auth}"
-        for name, rpc in GATEWAY_RPCS.items()
+        f"rpc.{name}": rpc_line(name)
+        for name in GATEWAY_RPCS
     }
 
 
@@ -463,8 +456,9 @@ def formal_difference(ours: bytes, theirs: bytes) -> Dict[str, Dict[str, Optiona
 
 
 # Keys whose values are items of a set that protobuf and gRPC let grow: a message of the
-# schema, and an RPC. One side can declare an item the other does not.
-_EXTENSIBLE_KEY_PREFIXES: Final = ("schema.", "rpc.")
+# schema, an RPC, and a kind of authentication that an RPC uses. One side can declare an
+# item the other does not.
+_EXTENSIBLE_KEY_PREFIXES: Final = ("schema.", "rpc.", "auth.")
 
 
 def _schema_fields(value: str) -> Optional[Dict[str, str]]:
@@ -512,8 +506,10 @@ def formal_conflicts(ours: bytes, theirs: bytes) -> Dict[str, Dict[str, Optional
       ``rpc.<Method>.doc``) that both sides declare must be equal: the comment is the
       meaning of the element.
     - An ``rpc.<Method>`` key that both sides declare must be equal: the bee-rpc
-      indices and the auth kind are what both ends of the call read.
-    - A ``schema.*`` or ``rpc.*`` key that only one side declares is not a conflict.
+      indices and the auth kind are what both ends of the call read. So must an
+      ``auth.<kind>`` key, the meaning of a kind of authentication.
+    - A ``schema.*``, ``rpc.*`` or ``auth.*`` key that only one side declares is not a
+      conflict.
     - Every other key must be on both sides, with the same value.
 
     The same form as :func:`formal_difference`, with ``None`` for a key one side does

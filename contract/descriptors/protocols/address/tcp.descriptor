@@ -4,7 +4,7 @@ The transport is TCP, as RFC 9293 specifies. Each address gives one IP address a
 
 === formal
 above=the port of the address selects the layer above: the bytes of the stream do not select it
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:fa996bf534c5a58617a02617dfa2a2247f6fb8d420fd99d7add7306bd5d40625
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:23922ff773d4236f552004ee1575b7e2813f099dedd7099d300c3a1f7b188d1c
 example=an address with the port 8090 gives the 2 bytes 31 and 154 in the field Destination Port of each segment that the client sends (8090 is 31 times 256, plus 154)
 kind=a stream of bytes in each direction between the client and the server, as the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e7394ed1fc2a40524b76118935c0cd14d5e48c90ae7a6dde0e2ef5fd1332927b gives it: the receiver gets the bytes in the order that the sender sent them, with no byte lost and no byte two times
 name=tcp

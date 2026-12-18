@@ -11,7 +11,7 @@ on it.
 
 === formal
 above=the port of the address selects the layer above: nothing in a datagram selects it
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:fa996bf534c5a58617a02617dfa2a2247f6fb8d420fd99d7add7306bd5d40625
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:23922ff773d4236f552004ee1575b7e2813f099dedd7099d300c3a1f7b188d1c
 example=an address with the port 8090 gives the 2 bytes 31 and 154 in the field Destination Port of each datagram that the client sends (8090 is 31 times 256, plus 154). A message of 3 bytes is one datagram of 11 bytes: the header of 8 bytes, then the 3 bytes
 kind=each message of the layer above is the data of one datagram of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:9c3dac3053f37294c9101baca87365c4bf3c8a6283876c3879e6c30b63c605bf: a datagram has a header of 8 bytes and then the data. A datagram can be lost, and the receiver can get two datagrams in another order
 name=udp
