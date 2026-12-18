@@ -308,6 +308,15 @@ solution creating the same client twice. The difficulty enforced is the one insi
 challenge, never the node's current one, so work already under way is not invalidated
 by other callers arriving meanwhile.
 
+A challenge also expires. It carries `expires_at` (unix seconds) under the same MAC, and
+the node refuses it after that, by its own clock. Without this, a caller could ask for
+many challenges while the difficulty is low, keep them, and solve them when the
+difficulty is higher. The time is `communication.POW_CHALLENGE_VALID_SECONDS` (600 by
+default). The `PoWRequired` has the same time in `expires_at`. A node that acts as a
+client stops the work when its clock passes it, then asks once for a new challenge with
+the same seed; if that one is late too, the request fails. The caller uses its own clock for
+this, so the clocks of the two nodes should be close.
+
 ### The `client_id` carries a tag
 
 The seed is not the identity of the client. The node creates the client under

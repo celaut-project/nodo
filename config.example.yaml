@@ -1414,6 +1414,13 @@ communication:
   CLIENT_RATE_LIMIT_MAX_CALLS: 120
   CLIENT_RATE_LIMIT_QUARANTINE_SECONDS: 300
 
+  # How long a proof-of-work challenge of GenerateClient is valid (issue #727), in seconds.
+  # The challenge holds its expiry under its MAC. After it, the node refuses the solution
+  # and the caller asks for a new challenge. It stops a caller from keeping challenges that
+  # it asked for while the difficulty was low. It must be positive. It needs time for
+  # the work: each step of difficulty is 16x the work. See src/gateway/client_pow.py.
+  POW_CHALLENGE_VALID_SECONDS: 600
+
   # How long a "simple" RPC -- one whose whole request is a handful of small
   # control messages, never a full service body (GetService, GetResourceAvailability,
   # ResolveNetwork, IntroducePeer, Payable, GetPeerInfo, ...) -- may wait for its next

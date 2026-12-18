@@ -9,6 +9,7 @@ difficulty moves underneath it.
 Difficulties here are kept at 1 or 2. A test is not a benchmark: each extra zero is 16x
 the hashing, and the rule being checked is identical at every level.
 """
+import time
 import unittest
 from unittest.mock import patch
 from uuid import uuid4
@@ -33,6 +34,9 @@ try:
     )
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
+
+# A challenge that has not expired, for the tests that are not about the expiry.
+FAR_FUTURE = 4_000_000_000
 
 SECRET = b"a server secret, known only here"
 OTHER_SECRET = b"some other node's server secret."
@@ -92,7 +96,8 @@ class ChallengeHmacTests(unittest.TestCase):
     def setUp(self):
         self.client_id = _client_id()
         self.challenge = make_challenge(
-            client_seed=self.client_id, difficulty=2, secret=SECRET, nonce="00" * 16
+            client_seed=self.client_id, difficulty=2, secret=SECRET, expires_at=FAR_FUTURE,
+            nonce="00" * 16
         )
 
     def test_a_challenge_this_node_issued_is_accepted_and_gives_its_fields_back(self):
@@ -102,48 +107,73 @@ class ChallengeHmacTests(unittest.TestCase):
         self.assertEqual(difficulty, 2)
 
     def test_a_modified_client_id_invalidates_the_mac(self):
-        _, nonce, difficulty, mac = self.challenge.split(":")
-        forged = ":".join((_client_id(), nonce, difficulty, mac))
+        _, nonce, difficulty, expires_at, mac = self.challenge.split(":")
+        forged = ":".join((_client_id(), nonce, difficulty, expires_at, mac))
         with self.assertRaises(PoWError):
             parse_and_verify_challenge(forged, SECRET)
 
     def test_a_modified_nonce_invalidates_the_mac(self):
-        client_id, _, difficulty, mac = self.challenge.split(":")
-        forged = ":".join((client_id, "11" * 16, difficulty, mac))
+        client_id, _, difficulty, expires_at, mac = self.challenge.split(":")
+        forged = ":".join((client_id, "11" * 16, difficulty, expires_at, mac))
         with self.assertRaises(PoWError):
             parse_and_verify_challenge(forged, SECRET)
 
     def test_a_lowered_difficulty_invalidates_the_mac(self):
         # The attack the HMAC exists for: solve difficulty 1 and claim it was asked for.
-        client_id, nonce, _, mac = self.challenge.split(":")
-        forged = ":".join((client_id, nonce, "1", mac))
+        client_id, nonce, _, expires_at, mac = self.challenge.split(":")
+        forged = ":".join((client_id, nonce, "1", expires_at, mac))
         with self.assertRaises(PoWError):
             parse_and_verify_challenge(forged, SECRET)
 
     def test_a_modified_mac_is_rejected(self):
-        client_id, nonce, difficulty, mac = self.challenge.split(":")
+        client_id, nonce, difficulty, expires_at, mac = self.challenge.split(":")
         flipped = ("0" if mac[0] != "0" else "1") + mac[1:]
         with self.assertRaises(PoWError):
-            parse_and_verify_challenge(":".join((client_id, nonce, difficulty, flipped)), SECRET)
+            parse_and_verify_challenge(":".join((client_id, nonce, difficulty, expires_at, flipped)), SECRET)
+
+    def test_a_modified_expiry_invalidates_the_mac(self):
+        # The attack the expiry exists against: keep a challenge, then move its time.
+        client_id, nonce, difficulty, _, mac = self.challenge.split(":")
+        forged = ":".join((client_id, nonce, difficulty, str(FAR_FUTURE + 1), mac))
+        with self.assertRaises(PoWError):
+            parse_and_verify_challenge(forged, SECRET)
+
+    def test_an_expired_challenge_is_refused_and_one_at_its_time_is_accepted(self):
+        challenge = make_challenge(
+            client_seed=_client_id(), difficulty=1, secret=SECRET, expires_at=1_000)
+        parse_and_verify_challenge(challenge, SECRET, now=1_000)
+        with self.assertRaises(PoWError):
+            parse_and_verify_challenge(challenge, SECRET, now=1_001)
+
+    def test_the_node_uses_its_own_clock_by_default(self):
+        past = make_challenge(
+            client_seed=_client_id(), difficulty=1, secret=SECRET,
+            expires_at=int(time.time()) - 1)
+        with self.assertRaises(PoWError):
+            parse_and_verify_challenge(past, SECRET)
+
+    def test_the_work_stops_when_the_deadline_passes(self):
+        with self.assertRaises(PoWError):
+            solve_pow(self.challenge, 8, deadline=time.time() - 1)
 
     def test_another_nodes_challenge_is_rejected(self):
         with self.assertRaises(PoWError):
             parse_and_verify_challenge(self.challenge, OTHER_SECRET)
 
     def test_a_malformed_challenge_is_rejected_rather_than_crashing(self):
-        for bad in ("", "not-a-challenge", "a:b:c", "a:b:c:d:e", f"{self.client_id}:n:x:mac"):
+        for bad in ("", "not-a-challenge", "a:b:c", "a:b:c:d:e:f", f"{self.client_id}:n:x:y:mac", "a:b:c:d"):
             with self.subTest(bad=bad), self.assertRaises(PoWError):
                 parse_and_verify_challenge(bad, SECRET)
 
     def test_two_challenges_for_the_same_client_differ(self):
         # The nonce is what makes them differ; a fixed one would make the work reusable.
-        a = make_challenge(client_seed=self.client_id, difficulty=1, secret=SECRET)
-        b = make_challenge(client_seed=self.client_id, difficulty=1, secret=SECRET)
+        a = make_challenge(client_seed=self.client_id, difficulty=1, secret=SECRET, expires_at=FAR_FUTURE)
+        b = make_challenge(client_seed=self.client_id, difficulty=1, secret=SECRET, expires_at=FAR_FUTURE)
         self.assertNotEqual(a, b)
 
     def test_a_challenge_cannot_be_issued_for_a_client_id_that_is_not_a_uuid4(self):
         with self.assertRaises(PoWError):
-            make_challenge(client_seed="not-a-uuid", difficulty=1, secret=SECRET)
+            make_challenge(client_seed="not-a-uuid", difficulty=1, secret=SECRET, expires_at=FAR_FUTURE)
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
@@ -152,7 +182,7 @@ class SolutionTests(unittest.TestCase):
 
     def setUp(self):
         self.challenge = make_challenge(
-            client_seed=_client_id(), difficulty=2, secret=SECRET
+            client_seed=_client_id(), difficulty=2, secret=SECRET, expires_at=FAR_FUTURE
         )
 
     def test_a_valid_solution_is_accepted(self):
@@ -172,7 +202,7 @@ class SolutionTests(unittest.TestCase):
             self.assertFalse(verify_solution(self.challenge, easy, 2))
 
     def test_a_solution_to_another_challenge_is_rejected(self):
-        other = make_challenge(client_seed=_client_id(), difficulty=2, secret=SECRET)
+        other = make_challenge(client_seed=_client_id(), difficulty=2, secret=SECRET, expires_at=FAR_FUTURE)
         self.assertFalse(verify_solution(self.challenge, solve_pow(other, 2), 2))
 
     def test_difficulty_zero_needs_no_solution(self):
@@ -355,8 +385,9 @@ class GenerateClientTests(unittest.TestCase):
 
     # -- the retry -----------------------------------------------------------------
 
-    def _challenge_for(self, client_id, difficulty=1):
-        return make_challenge(client_seed=client_id, difficulty=difficulty, secret=SECRET)
+    def _challenge_for(self, client_id, difficulty=1, expires_at=FAR_FUTURE):
+        return make_challenge(client_seed=client_id, difficulty=difficulty, secret=SECRET,
+                              expires_at=expires_at)
 
     def test_a_solved_challenge_creates_the_client_from_the_challenge(self):
         self.client_count = 500
@@ -409,8 +440,8 @@ class GenerateClientTests(unittest.TestCase):
         client_id = _client_id()
         challenge = self._challenge_for(client_id, difficulty=3)
         # Claim it was only ever difficulty 1, keeping the MAC.
-        cid, nonce, _, mac = challenge.split(":")
-        forged = ":".join((cid, nonce, "1", mac))
+        cid, nonce, _, expires_at, mac = challenge.split(":")
+        forged = ":".join((cid, nonce, "1", expires_at, mac))
 
         with patch.object(manager, "verify_solution") as verify:
             with self.assertRaises(PoWError):
@@ -528,6 +559,134 @@ class GenerateClientTests(unittest.TestCase):
         self.assertIsInstance(second, celaut_pb2.Client)
         self.assertEqual(second.client_id, make_client_id(client_id))
         self.assertEqual(self.created, [make_client_id(client_id)])
+
+
+@unittest.skipIf(MANAGER_IMPORT_ERROR is not None,
+                 f"Missing runtime dependencies: {MANAGER_IMPORT_ERROR}")
+class ChallengeExpiryTests(unittest.TestCase):
+    """The challenge has an expiry (issue #727). The node and the node as a client both use it.
+
+    ``required_message`` is replaced by a plain ``PoWRequired``: it reads the PoW descriptor
+    file, and this class is about the time, not about that file.
+    """
+
+    def setUp(self):
+        self.created = []
+        patcher = patch.multiple(
+            manager.sc,
+            add_client=lambda client_id, balance_mu, last_usage, unlimited=False:
+                self.created.append(client_id),
+            client_exists=lambda client_id: False,
+            count_clients=lambda: 500,
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        for name, value in (
+            ("server_secret", SECRET),
+        ):
+            p = patch.object(manager, name, return_value=value)
+            p.start()
+            self.addCleanup(p.stop)
+        p = patch.object(manager, "max_work_free_clients_per_difficulty", return_value=500)
+        p.start()
+        self.addCleanup(p.stop)
+        p = patch.object(
+            manager, "required_message",
+            side_effect=lambda challenge, difficulty, expires_at=0: celaut_pb2.PoWRequired(
+                challenge=challenge, difficulty=difficulty, expires_at=expires_at),
+        )
+        p.start()
+        self.addCleanup(p.stop)
+
+    # -- the node as a server ------------------------------------------------------
+
+    def test_the_challenge_and_the_message_carry_the_configured_time(self):
+        with patch.object(manager, "pow_challenge_valid_seconds", return_value=90), \
+             patch("time.time", return_value=1_000_000.0):
+            response = manager.generate_client_or_pow_required(client_seed=_client_id())
+        self.assertEqual(response.expires_at, 1_000_090)
+        self.assertEqual(response.challenge.split(":")[3], "1000090")
+
+    def test_the_time_comes_from_config_and_a_bad_value_falls_back_to_the_default(self):
+        for raw, expected in ((30, 30), ("45", 45), (0, 600), (-5, 600), ("x", 600), (None, 600)):
+            with self.subTest(raw=raw), \
+                 patch.object(manager.env_manager, "get", return_value=raw):
+                self.assertEqual(manager.pow_challenge_valid_seconds(), expected)
+
+    def test_a_solution_to_an_expired_challenge_is_refused_before_any_hashing(self):
+        seed = _client_id()
+        challenge = make_challenge(
+            client_seed=seed, difficulty=1, secret=SECRET, expires_at=int(time.time()) - 1)
+        with patch.object(manager, "verify_solution") as verify:
+            with self.assertRaises(PoWError):
+                manager.generate_client_or_pow_required(
+                    client_seed=seed, challenge=challenge, solution=solve_pow(challenge, 1))
+        verify.assert_not_called()
+        self.assertEqual(self.created, [])
+
+    def test_a_new_challenge_for_the_same_seed_works_after_the_first_expired(self):
+        seed = _client_id()
+        old = make_challenge(
+            client_seed=seed, difficulty=1, secret=SECRET, expires_at=int(time.time()) - 1)
+        with self.assertRaises(PoWError):
+            manager.generate_client_or_pow_required(client_seed=seed, challenge=old, solution="0")
+        fresh = manager.generate_client_or_pow_required(client_seed=seed)
+        answer = manager.generate_client_or_pow_required(
+            client_seed=seed, challenge=fresh.challenge, solution=solve_pow(fresh.challenge, 1))
+        self.assertEqual(answer.client_id, make_client_id(seed))
+
+    # -- the node as a client ------------------------------------------------------
+
+    def _required(self, expires_at, challenge="c"):
+        return celaut_pb2.PoWRequired(challenge=challenge, difficulty=0, expires_at=expires_at)
+
+    def _mint(self, answers):
+        calls = []
+
+        def generate_client(channel, **kwargs):
+            calls.append(kwargs)
+            return answers.pop(0)
+
+        with patch.object(manager.BeeClient, "generate_client", side_effect=generate_client):
+            return manager._mint_client_over_channel(object(), client_seed=_client_id()), calls
+
+    def test_a_challenge_in_time_is_solved_and_sent_back(self):
+        client = celaut_pb2.Client(client_id="the id")
+        result, calls = self._mint([self._required(int(time.time()) + 60), client])
+        self.assertEqual(result, "the id")
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(calls[1]["challenge"], "c")
+
+    def test_a_peer_that_sends_no_time_is_not_checked(self):
+        client = celaut_pb2.Client(client_id="the id")
+        result, calls = self._mint([self._required(0), client])
+        self.assertEqual(result, "the id")
+        self.assertEqual(len(calls), 2)
+
+    def test_a_challenge_that_is_already_late_is_replaced_once(self):
+        client = celaut_pb2.Client(client_id="the id")
+        late = self._required(int(time.time()) - 5, "old")
+        result, calls = self._mint([late, self._required(int(time.time()) + 60, "new"), client])
+        self.assertEqual(result, "the id")
+        # The first call, the new challenge, and the answer: the late one was never sent.
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(calls[2]["challenge"], "new")
+
+    def test_a_challenge_that_expires_during_the_work_is_replaced_once(self):
+        client = celaut_pb2.Client(client_id="the id")
+        answers = [self._required(int(time.time()) + 60, "old"),
+                   self._required(int(time.time()) + 60, "new"), client]
+        with patch.object(manager, "solve_pow",
+                          side_effect=[PoWError("The challenge expired before the work ended."), ""]):
+            result, calls = self._mint(answers)
+        self.assertEqual(result, "the id")
+        self.assertEqual(calls[2]["challenge"], "new")
+
+    def test_two_late_challenges_in_a_row_are_a_failure_with_no_endless_loop(self):
+        late = lambda: self._required(int(time.time()) - 5)
+        result, calls = self._mint([late(), late()])
+        self.assertIsNone(result)
+        self.assertEqual(len(calls), 2)
 
 
 @unittest.skipIf(MANAGER_IMPORT_ERROR is not None,

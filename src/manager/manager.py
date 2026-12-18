@@ -5,6 +5,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Dict, Generator, Iterable, List, Optional, Tuple
 import secrets
 import threading
+import time
 
 from src.utils import descriptor_file, quantities
 from src.manager.resources import IOBigData
@@ -27,6 +28,7 @@ from src.utils.instance_names import normalize_instance_name, random_instance_na
 from src.identity.grpc_transport import node_channel, peer_channel
 from src.gateway.client_pow import (
     DEFAULT_MAX_WORK_FREE_CLIENTS_PER_DIFFICULTY,
+    DEFAULT_POW_CHALLENGE_VALID_SECONDS,
     PoWError,
     current_difficulty,
     is_uuid4_hex,
@@ -861,6 +863,18 @@ def max_work_free_clients_per_difficulty() -> int:
     return value if value > 0 else DEFAULT_MAX_WORK_FREE_CLIENTS_PER_DIFFICULTY
 
 
+def pow_challenge_valid_seconds() -> int:
+    """How long a challenge of ``GenerateClient`` is valid (``communication.POW_CHALLENGE_VALID_SECONDS``)."""
+    raw = env_manager.get(
+        "communication.POW_CHALLENGE_VALID_SECONDS", DEFAULT_POW_CHALLENGE_VALID_SECONDS
+    )
+    try:
+        value = int(raw)
+    except (TypeError, ValueError):
+        value = DEFAULT_POW_CHALLENGE_VALID_SECONDS
+    return value if value > 0 else DEFAULT_POW_CHALLENGE_VALID_SECONDS
+
+
 def _created_client(client_seed: str, binding=None) -> celaut_pb2.Client:
     """Create the client of ``client_seed`` and, when the request proved it,
     opportunistically bind it to a peer.
@@ -948,11 +962,14 @@ def generate_client_or_pow_required(client_seed: str = "", challenge: str = "",
     # Not free. The seed is what the challenge binds to and what stops a solution being
     # spent twice.
     log.LOGGER(f'Proof of work required for a new client, difficulty {difficulty}.')
+    expires_at = int(time.time()) + pow_challenge_valid_seconds()
     return required_message(
         challenge=make_challenge(
-            client_seed=client_seed, difficulty=difficulty, secret=secret
+            client_seed=client_seed, difficulty=difficulty, secret=secret,
+            expires_at=expires_at,
         ),
         difficulty=difficulty,
+        expires_at=expires_at,
     )
 
 
@@ -1013,6 +1030,11 @@ def associate_client_with_peer(client_id: str, binding,
     return True, ""
 
 
+# How many challenges a node asks for, as a client, before it gives up (see
+# ``_mint_client_over_channel``).
+MAX_POW_ATTEMPTS = 2
+
+
 def _mint_client_over_channel(
         channel, client_seed: str, binding: Optional[dict] = None,
         timeout: Optional[float] = None,
@@ -1038,7 +1060,12 @@ def _mint_client_over_channel(
         channel, client_seed=client_seed, timeout=timeout, binding=binding
     )
 
-    if isinstance(client_msg, celaut_pb2.PoWRequired):
+    # The challenge has an expiry (``expires_at``, by the clock of the peer). If the time
+    # passes before the answer is ready, the node asks once more for a new challenge, with
+    # the same seed. A second expiry is a failure: the work does not fit the time of the peer.
+    for attempt in range(MAX_POW_ATTEMPTS):
+        if not isinstance(client_msg, celaut_pb2.PoWRequired):
+            break
         # The peer has given away its free clients. Its `difficulty` field only says what
         # to solve for; what it will actually check is sealed inside the challenge, so
         # there is nothing to gain by disbelieving it.
@@ -1046,16 +1073,35 @@ def _mint_client_over_channel(
             f'Peer requires a proof of work of difficulty '
             f'{client_msg.difficulty} for a new client.'
         )
+        # 0 is a peer that sends no time: there is nothing to check here.
+        deadline = float(client_msg.expires_at) or None
+        try:
+            if deadline is not None and time.time() > deadline:
+                raise PoWError("The challenge arrived already expired.")
+            solution = solve_pow(
+                challenge=client_msg.challenge, difficulty=client_msg.difficulty,
+                deadline=deadline,
+            )
+            if deadline is not None and time.time() > deadline:
+                raise PoWError("The challenge expired before the answer was ready.")
+        except PoWError as e:
+            if attempt + 1 >= MAX_POW_ATTEMPTS:
+                log.LOGGER(f'Proof of work for a new client failed: {e} No more attempts.')
+                return None
+            log.LOGGER(f'{e} Asks the peer for a new challenge.')
+            client_msg = BeeClient.generate_client(
+                channel, client_seed=client_seed, timeout=timeout, binding=binding
+            )
+            continue
         client_msg = BeeClient.generate_client(
             channel,
             client_seed=client_seed,
             challenge=client_msg.challenge,
-            pow_solution=solve_pow(
-                challenge=client_msg.challenge, difficulty=client_msg.difficulty
-            ),
+            pow_solution=solution,
             timeout=timeout,
             binding=binding,
         )
+        break
 
     if not client_msg or not isinstance(client_msg, celaut_pb2.Client):
         return None

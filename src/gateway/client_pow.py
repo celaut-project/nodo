@@ -25,6 +25,13 @@ rises as clients are created, so a caller that started work at 2 and finished af
 node moved to 3 did the work it was asked for; charging it the new price would make a
 valid challenge expire by nothing but other people's traffic.
 
+**A challenge expires, by time only.** It holds ``expires_at`` (unix seconds, under the
+MAC), and the node refuses it after that. Without it a caller could ask for many
+challenges while the difficulty is low, keep them, and solve them after the difficulty
+rose. The time is in ``communication.POW_CHALLENGE_VALID_SECONDS``. The node judges the
+challenge with its own clock. The ``PoWRequired`` also carries ``expires_at``, so a node
+that acts as a client can stop work on a challenge that is too late, and ask for a new one.
+
 **The id the node returns is not the seed the caller sent** (issue #727). The caller
 sends a UUID4 as ``client_seed`` (required) and the challenge binds to it. The node creates the client under
 ``make_client_id(uuid4)``: the UUID4 plus a tag that only this node can compute. A random
@@ -43,6 +50,7 @@ import hmac
 import os
 import secrets
 import string
+import time
 from functools import lru_cache
 from typing import Final, Optional, Tuple
 
@@ -70,20 +78,25 @@ def _required_prototype() -> bytes:
     return required.SerializeToString()
 
 
-def required_message(challenge: str, difficulty: int):
+# How long a challenge is valid, when nothing is configured.
+DEFAULT_POW_CHALLENGE_VALID_SECONDS: Final[int] = 600
+
+
+def required_message(challenge: str, difficulty: int, expires_at: int = 0):
     """The ``PoWRequired`` for ``challenge``: the descriptor of the rule, with the bibliography
     that its references point to (REASON 3.16)."""
     from protos import celaut_pb2
     required = celaut_pb2.PoWRequired.FromString(_required_prototype())
     required.challenge = challenge
     required.difficulty = difficulty
+    required.expires_at = expires_at
     return required
 
 # How many clients this node hands out per difficulty level, when nothing is configured.
 DEFAULT_MAX_WORK_FREE_CLIENTS_PER_DIFFICULTY: Final[int] = 500
 
-# Separates the four fields of a challenge. None of them can contain it: the id and the
-# nonce are hex, the difficulty is decimal, the mac is hex.
+# Separates the five fields of a challenge. None of them can contain it: the seed and the
+# nonce are hex, the difficulty and the expiry are decimal, the mac is hex.
 _FIELD_SEPARATOR: Final[str] = ":"
 
 # 16 bytes, the size used for a salt that only has to be unique.
@@ -220,15 +233,15 @@ def server_secret() -> bytes:
     ).digest()
 
 
-def _mac(client_seed: str, nonce: str, difficulty: int, secret: bytes) -> str:
-    """HMAC-SHA256 over the three authenticated fields, in a fixed order."""
-    material = f"{client_seed}{_FIELD_SEPARATOR}{nonce}{_FIELD_SEPARATOR}{difficulty}"
+def _mac(client_seed: str, nonce: str, difficulty: int, expires_at: int, secret: bytes) -> str:
+    """HMAC-SHA256 over the four authenticated fields, in a fixed order."""
+    material = _FIELD_SEPARATOR.join((client_seed, nonce, str(difficulty), str(expires_at)))
     return hmac.new(secret, material.encode("utf-8"), hashlib.sha256).hexdigest()
 
 
-def make_challenge(client_seed: str, difficulty: int, secret: bytes,
+def make_challenge(client_seed: str, difficulty: int, secret: bytes, expires_at: int,
                    nonce: Optional[str] = None) -> str:
-    """``client_seed:nonce:difficulty:mac``.
+    """``client_seed:nonce:difficulty:expires_at:mac``. ``expires_at`` is unix seconds.
 
     Deterministic given the nonce, so the node re-derives the MAC on the retry instead
     of remembering it. ``nonce`` is only ever passed in by a test; a caller of this on
@@ -241,34 +254,41 @@ def make_challenge(client_seed: str, difficulty: int, secret: bytes,
         raise PoWError(f"difficulty out of range: {difficulty}")
     nonce = nonce if nonce is not None else os.urandom(_NONCE_BYTES).hex()
     return _FIELD_SEPARATOR.join(
-        (client_seed, nonce, str(difficulty), _mac(client_seed, nonce, difficulty, secret))
+        (client_seed, nonce, str(difficulty), str(int(expires_at)),
+         _mac(client_seed, nonce, difficulty, int(expires_at), secret))
     )
 
 
-def parse_and_verify_challenge(challenge: str, secret: bytes) -> Tuple[str, str, int]:
+def parse_and_verify_challenge(challenge: str, secret: bytes,
+                               now: Optional[float] = None) -> Tuple[str, str, int]:
     """Unpack a challenge this node issued, or raise.
 
     Returns ``(client_seed, nonce, difficulty)``, and nothing in the challenge may be
     trusted until it has come back through here: the MAC is what says the node itself
     wrote those three values. Raises `PoWError` on anything else -- a wrong shape, a
-    difficulty that is not a number, a MAC that does not match.
+    difficulty that is not a number, a MAC that does not match, a challenge that expired
+    (``now`` defaults to the clock of this node).
     """
     parts = str(challenge or "").split(_FIELD_SEPARATOR)
-    if len(parts) != 4:
+    if len(parts) != 5:
         raise PoWError("Malformed challenge.")
-    client_seed, nonce, raw_difficulty, mac = parts
+    client_seed, nonce, raw_difficulty, raw_expires_at, mac = parts
 
     try:
         difficulty = int(raw_difficulty)
+        expires_at = int(raw_expires_at)
     except ValueError:
-        raise PoWError("Malformed challenge: difficulty is not an integer.")
+        raise PoWError("Malformed challenge: difficulty and expiry are integers.")
 
     # Recomputing the MAC over the *received* fields is the whole check: it fails for a
     # changed id, a changed nonce and a changed difficulty alike, because all three are
     # in the material. compare_digest because this runs for anonymous callers.
-    expected = _mac(client_seed, nonce, difficulty, secret)
+    expected = _mac(client_seed, nonce, difficulty, expires_at, secret)
     if not hmac.compare_digest(expected, mac):
         raise PoWError("Invalid challenge MAC.")
+
+    if (time.time() if now is None else now) > expires_at:
+        raise PoWError("The challenge expired. Ask for a new one.")
 
     # After the MAC, so a caller cannot tell a rejected-for-shape challenge from a
     # forged one by which complaint it gets. These hold for anything this node issued.
@@ -298,11 +318,14 @@ def verify_solution(challenge: str, solution: str, difficulty: int) -> bool:
     return pow_digest(challenge, solution).endswith("0" * difficulty)
 
 
-def solve_pow(challenge: str, difficulty: int) -> str:
+def solve_pow(challenge: str, difficulty: int, deadline: Optional[float] = None) -> str:
     """Do the work: the smallest counter whose digest ends in ``difficulty`` zeros.
 
     Counting from 0 rather than searching randomly, so a solution is reproducible and a
     test is not at the mercy of chance. Expected cost is 16**difficulty hashes.
+
+    ``deadline`` (unix seconds) is the ``expires_at`` of the challenge. The work stops
+    with `PoWError` when the clock passes it: a solution that comes later is refused.
     """
     if difficulty <= 0:
         return ""
@@ -315,3 +338,5 @@ def solve_pow(challenge: str, difficulty: int) -> str:
         if pow_digest(challenge, solution).endswith(suffix):
             return solution
         nonce += 1
+        if deadline is not None and nonce % 1024 == 0 and time.time() > deadline:
+            raise PoWError("The challenge expired before the work ended.")
