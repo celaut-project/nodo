@@ -16,10 +16,10 @@ With no setting, the value of the domain is fixed: the node changes nothing. The
 is bound.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:795ed702b350dca0a3a09e70766a24a3d79a88f2f904a9838c9e2a5cfc77c246
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ad236679ba1c5354ebdeb373061c596e1d17cd53c1452cc8a175b054d2a55af6
 default=absent: the value of the domain is fixed
 domain=the value of the domain is key=value lines
-fill=at each start the node puts the value of the variable NAME of Configuration.environment_variables in its place, as text of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:678f27f5c3c778527801c438fb4b0c3a96ad5fb3353b5e76689f3d78ad218a9b; a value with a newline (the byte 10) is not valid
+fill=at each start the node puts the value of the variable NAME of Configuration.environment_variables in its place, as text of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:d47ad6a597b601673ea2eda2e07889254c1c0ddb889f6db33150f9f5787b7e6f; a value with a newline (the byte 10) is not valid
 missing=if a variable is absent, the node does not resolve the network at the start, and the network is not in the configuration file; the service can resolve it later with ResolveNetwork
 name=template
 refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:3aa0840b3dd161c71139d595d43f95dffd066c9ce7fdba71a14ce09e613b1205; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf

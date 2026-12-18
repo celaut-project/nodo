@@ -9,7 +9,7 @@ The limit has no scope.
 An absent limit is not a promise of no limit. The node is bound.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:9f07af71d290443a4bc8d8b400ec5de857c30f1f7485839f3835474e4997c8b6
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:54d3e759ec72cc01dc98abb8089ada4fd330c06287963f9611c49c023e55566b
 name=network-rate
 per=all the clients of the node together
 rule=The node slows the traffic to stay at or below the value.

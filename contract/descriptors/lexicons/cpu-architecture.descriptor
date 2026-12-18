@@ -2,7 +2,7 @@ tags: lexicon, cpu
 
 The words and the names of the architectures of processors that the formals use: the processor and the memory, the instruction CPUID and its registers of x86, and the states and the instruction set of AArch64. It names technical-english-core. Each entry has a text of its own, with only the words of the stone, the words of technical-english-core and the entries before it, in the order below. The source of each name is the manual of the architecture, in the files that the formals name.
 
-Order of the entries: instruction, x86, ARM, SIMD, CPU, CPUs, RAM, EAX, EBX, ECX, EDX, CPUID, CR4, AArch64, A64, EL0.
+Order of the entries: instruction, x86, ARM, SIMD, CPU, CPUs, RAM, EAX, EBX, ECX, EDX, CPUID, CR4, AArch64, A64, EL0, cpu, vcpu.
 
 === formal
 A64=A64: the instruction set that a processor runs in the state AArch64. Each instruction has 32 bits.
@@ -20,7 +20,9 @@ EL0=EL0: the level of the state AArch64 that can do the least, where the program
 RAM=RAM: the memory of a machine that a program reads and writes at any address in about the same time. It loses its data when the machine stops.
 SIMD=SIMD: an instruction that does the same operation on many values at one time.
 class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8bb3ee4550ba0fe55e5f3e32e1ba3501e438120a84dcc70e3bad2de703918b3f
+cpu=a cpu: a processor of a machine. the cpu share: the part of the time of the processors that one process gets.
 instruction=an instruction: one step that a processor does. A program is a list of instructions, each one written as bytes.
 name=cpu-architecture
 refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a1635c6ebc07256953242f8b2efaa0c8c31406d07a39ffe8a1378d14a7ac0dbb
+vcpu=a vcpu: a virtual cpu: one core of a virtual machine. 4 vcpus: four such cores.
 x86=x86: the family of processors that follow the instructions of the 8086.

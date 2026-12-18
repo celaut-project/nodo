@@ -3,9 +3,9 @@ tags: tor-onion-v3
 The transport is a TCP stream over a Tor v3 onion service, as rend-spec-v3 specifies. The address gives a .onion host name and a virtual port.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e9b150dc1aba1c82bc968132f73ef1abf30aaadcd49ae12d8a5f40c600801643
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1492ca698036b3dee0461f0605037e4f6ba891016188e3becc8726e46df39a38
 kind=stream
 name=tor-onion-v3
 port=per-address
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:10e5b9b26362d559c0521ca641d7e175b6307b5e3c04530c977faede18afc51e
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6acb9e7314b150cf6d764eb278b20c119257184675e99640e0e763c85f048567
 spec=rend-spec-v3

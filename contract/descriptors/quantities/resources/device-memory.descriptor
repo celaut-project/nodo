@@ -10,7 +10,7 @@ An absent value says nothing (it is not 0). Valid only in the resources of a dev
 of a container. The node reserves the value on the device and enforces it.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:fe46a901e84b985ecdfee2efd0bdb8078c88bb3cc7cbd57abb4e363433192b46
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ddd9050104374aff0c2db1e7c910dd829887dccd9ad8ed7a5ddcb5470f7eba43
 measure=the memory of one device that the instance can use at one time, as a total for the device
 name=device-memory
 unit=byte

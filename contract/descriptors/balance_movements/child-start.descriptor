@@ -5,8 +5,8 @@ A kind of movement of a balance: the account paid the MU of the start of a child
 A later movement names the child when it exists. The value is lines key=value. A key that the movement has no use for is absent.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:00a483eb3c42c6635a83f691453df909884df69de4e7b4b05eef3e08f7bfb849
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e704d1dca7c810e0cc78932cc3b03753cdd011093ff58c4ea91b842dd06dd22f
 means=the account paid the MU of the start of a child; a later movement names the child when it exists
 name=child-start
 refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf
-value=lines key=value in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:678f27f5c3c778527801c438fb4b0c3a96ad5fb3353b5e76689f3d78ad218a9b, sorted by key, each line ends with the byte 10, a number in base 10 with no zero at the start unless it is 0; start_ref (optional) is the lowercase hexadecimal of the StartReference of the request, when the request had one
+value=lines key=value in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:d47ad6a597b601673ea2eda2e07889254c1c0ddb889f6db33150f9f5787b7e6f, sorted by key, each line ends with the byte 10, a number in base 10 with no zero at the start unless it is 0; start_ref (optional) is the lowercase hexadecimal of the StartReference of the request, when the request had one
