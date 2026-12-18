@@ -19,4 +19,4 @@ last=a receiver that gets 1 does the work and sends the request to no other node
 limit=the maximum of the receiver is the value of the limit 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b50842f423d9766653449b1a5670787379bd72dbd2abafd4772e0e5c8a4402d1; a value above the maximum becomes the maximum
 name=remaining-hops
 refuse=a receiver that gets 0 refuses; a receiver that does not understand the value refuses
-value=<hops> in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:d6404f9f13c2aa4ad39c75e91ae1b6c25ca0a41f44afea1b6db7d183e6c64a44 with the values 48 to 57, base 10, with no zero at the start unless the value is 0, at most 10 characters; <hops> is a number of nodes
+value=<hops> in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:700fb5830c38661d36fc502ee1234a6e919fae4ae37a1181f784ff90c233f533 with the values 48 to 57, base 10, with no zero at the start unless the value is 0, at most 10 characters; <hops> is a number of nodes

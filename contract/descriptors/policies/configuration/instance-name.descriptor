@@ -16,4 +16,4 @@ default=absent: the node selects a name
 name=instance-name
 refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5704e9da906b57b022822d7d129877fbd9e30d7d38f521a3a4349d16b5931b5b
 rule=the node refuses a value of another form; the name is not an id: two instances can have the same name
-value=1 to 63 characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:d6404f9f13c2aa4ad39c75e91ae1b6c25ca0a41f44afea1b6db7d183e6c64a44: one or more groups of the letters a to z and the digits 0 to 9, with one '-' between two groups; no '-' at the start or at the end, and no two '-' together
+value=1 to 63 characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:700fb5830c38661d36fc502ee1234a6e919fae4ae37a1181f784ff90c233f533: one or more groups of the letters a to z and the digits 0 to 9, with one '-' between two groups; no '-' at the start or at the end, and no two '-' together

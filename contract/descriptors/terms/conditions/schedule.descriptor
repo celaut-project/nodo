@@ -15,4 +15,4 @@ node can close.
 class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:690d8f797572ca575b50a1d6eedeebb988c63c7fb6da19e8c7b8e4eebc7ec421
 name=schedule
 rule=the node takes new work only inside a span
-value=the spans <start>-<end>, each a number of minutes (of 60 seconds) after 00:00:00 of the day in the time of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2c02b9d1496ba055e2864b3dbe61b177a1daabcfac51c3821cf294fa6a14c89a, 0 to 1439, base 10, sorted, separated by commas; a start after its end goes past 00:00:00; not empty
+value=the spans <start>-<end>, each a number of minutes (of 60 seconds) after 00:00:00 of the day in the time of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:83cb0235dd38f441d81749d89e4f6fa656e7642555dd2a8e57e23f3ff46f94cc, 0 to 1439, base 10, sorted, separated by commas; a start after its end goes past 00:00:00; not empty
