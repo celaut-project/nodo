@@ -12,7 +12,7 @@ With no condition, the node is always open. The caller is bound: it accepts that
 node can close.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e482eb4aea57e984db3f5a9951b9677bd5e9d717985b7c8d8147bff77e88e84b
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:bc49e1593d24dbfaef4ad6ff8880f6b4ff9dff1b78e813c58125090e6c311041
 example=the value 540-1020,1320-120: at the unix time 1700000000 (the minute 1333 of the day) the node is open, and it closes at 1700013600 (the minute 120 of the next day); the value 600-600 has no minute; the value 540-1440 is not valid, and a reader reads it as no condition, so the node is open at each minute
 name=schedule
 rule=the node takes new work only inside a span; a span has its start minute and not its end minute, so a span with start equal to end has no minute; a reader that gets a value that is not valid reads it as no condition
