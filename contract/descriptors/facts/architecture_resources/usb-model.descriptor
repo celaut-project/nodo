@@ -10,4 +10,4 @@ An absent fact: the node gives no USB model. The node is bound: it attests the f
 === formal
 class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b0a30bcf781ce54da3779093f2da24d01a9e3079f8e647b733ce42ccfddf4619
 name=usb-model
-value=the text of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:0230510728be366bf49c2015eab11ff7723a18ad301dfaadb402bf1d8993356b of the device
+value=the text of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:456d74bafd7e55adcc68f8465887ba4ce1e43d235db4c3d154f310e296f69116 of the device

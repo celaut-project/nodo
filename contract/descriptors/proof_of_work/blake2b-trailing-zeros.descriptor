@@ -15,7 +15,7 @@ The node asks for it in PoWRequired. The caller does the work.
 class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:20b3112813567101303f2eefb5b248faa663f1f5bb8fa873eaec2de061d67906
 difficulty=d, a number of characters of the hash in base 16, 0 to 64
 hash.type=786a02f742015903c6c6fd852552d272912f4740e15847618a86e217f71f5419d25e1031afee585313896444934eb04b903a685b1448b755d56f701afe9be2ce
-input=the challenge, then the solution, each as text of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:700fb5830c38661d36fc502ee1234a6e919fae4ae37a1181f784ff90c233f533, with nothing between
+input=the challenge, then the solution, each as text of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f2a6a0156784af79f3dfbefdec221f3ebd9ae79704a70759bba47ab06b02811a, with nothing between
 name=blake2b-trailing-zeros
 rule=the hash, in the digits 0 to 9 and the letters a to f (base 16, the most significant digit first), ends with d characters '0'
 unit=one digit of base 16 (4 bits)

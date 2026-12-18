@@ -5,6 +5,7 @@ The names of the formats and of the rules of the network that the formals use: I
 Order of the entries: IP, HTTP, GET, h2, JSON, UTF, UTC, NUL, v3, tcp, udp, datagram, http, ip, url, unix, rend.
 
 === formal
+ASCII=the text encoding of the characters 0 to 127: each character is one byte, with the value of the character.
 GET=GET: the method of HTTP that asks for the thing that a path gives, with no change to the server.
 HTTP=HTTP: the rules of a request and a response over a stream of bytes. The request has a method, a path and a list of fields, and then the response has a status and a list of fields.
 IP=IP: the rules of the network that give each machine an address, and move data from one address to another.
