@@ -18,7 +18,7 @@ one for each line.
 
 === formal
 access.default=rw
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e30582d2e9e4eacf4cd16e0791fff42290b554ff1c5266890cc9af45c74486e6
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:d13494bb6a63f6c8ec7f9442ea837d424226c9142a0cde7504c719daba1e1cb3
 keys=access,env,network,role,tag
 name=share
 network=the position of the network in Service.network, as a base 10 integer with no sign and no leading zero; only with role=network; the network must exist
