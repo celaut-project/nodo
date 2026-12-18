@@ -1,10 +1,15 @@
 tags: http2
 
-This layer is HTTP/2, as RFC 9113 specifies. The client selects HTTP/2 with ALPN "h2" in the TLS handshake. Do not use HTTP/1.1 or an HTTP upgrade.
+This layer is HTTP/2, as RFC 9113 specifies, with the header fields of RFC 7541.
+
+Over TLS, the client and the server select it with ALPN. The plaintext port of the
+gateway, for the services of the node, has no TLS: there the client starts with HTTP/2
+at once.
 
 === formal
 class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:68b6ffc46548a56279ac103d6110cdc319d7b4d1a8e6bc358de39b9699a6f899
+example=the client starts the connection with the 24 bytes 505249202a20485454502f322e300d0a0d0a534d0d0a0d0a and then a frame of the type 4. That frame with no setting is the 9 bytes 000000040000000000: 3 bytes of length (0), 1 byte of type (4), 1 byte of flags (0) and 4 bytes of the stream (0). The header fields :method with the value of the 4 bytes 80, 79, 83 and 84 (ASCII) and :scheme with the value https are the 2 bytes 131 and 135 (the entries 3 and 7 of the static table). The header field content-type with the 16 bytes 6170706c69636174696f6e2f67727063 can be the 18 bytes 5f106170706c69636174696f6e2f67727063: the byte 95 (the entry 31 of the static table, with indexing), the byte 16 (the length 16; the biggest bit is 0, so the string is not compressed), and the 16 bytes
 name=http2
-negotiation=tls-alpn:h2
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:3f3738439501764e417c8dfd89cfe297697f8e7018f29cf8c8e46323b6531f5e
-spec=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:0b78686337b3dae51aa878931f295d60c03bbbc4466d8cbdce0cdf56cdb73ded
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:3f3738439501764e417c8dfd89cfe297697f8e7018f29cf8c8e46323b6531f5e; RFC 7301 is 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f22d40f110a00329f71b1a9f56d271b25fba46d602a9135ec5dc0a714261246a
+selected_by=over the layer tls, the protocol name h2 (the 2 bytes 104 and 50), that the client and the server select as the document RFC 7301 gives it. Over a stream with no TLS, the client knows before it connects that the server uses HTTP/2, and it sends the 24 bytes of the start of the connection at once, as the section 3.3 of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:0b78686337b3dae51aa878931f295d60c03bbbc4466d8cbdce0cdf56cdb73ded gives it
+spec=the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:0b78686337b3dae51aa878931f295d60c03bbbc4466d8cbdce0cdf56cdb73ded gives the connection, the frames, the streams and the settings. The document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:4db2c037e0ea1aadb8f8cdbb7939e17e4ed7c965a3dbe6f067ec08cafa79cf91 gives the form of the header fields in the frames of the type 1 and of the type 9
