@@ -5,6 +5,7 @@ carries. What an address speaks is a tree of layers, and a requirement is a path
 tree.
 
 === formal
+line.above=can: what selects the layer above this layer, when more than one layer can be above it
 line.block=can: the rules for a block of the layer. The key block.<name> gives one rule or one value of the block.
 line.call=can: what one call of the layer is: what each side sends, and in which order
 line.client_auth=can: how the server of the layer checks the client: none means that it does not check
