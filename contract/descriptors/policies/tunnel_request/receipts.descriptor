@@ -11,7 +11,7 @@ With no setting, the node sends no checkpoints. The node is bound: a node that c
 checkpoints refuses the request.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:fb1047352fba34801b422e706be45ac26344721f23a5aac501eb816c3f6aea28
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:795ed702b350dca0a3a09e70766a24a3d79a88f2f904a9838c9e2a5cfc77c246
 default=absent: the node sends no checkpoints
 descendant=for a tunnel to a descendant, the execution name of a checkpoint comes from the instance_ref
 name=receipts

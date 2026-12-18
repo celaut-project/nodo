@@ -12,7 +12,7 @@ node reserves the value, keeps the sum of its instances within its capacity, enf
 it, and charges for it.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:3a6f4a5d6815949d2b54638a62750bd51ca3b0a06e248f396ec3e2078401bf89
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:fe46a901e84b985ecdfee2efd0bdb8078c88bb3cc7cbd57abb4e363433192b46
 measure=the CPU time (definition 3.90 (CPU Time (Execution Time)) of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:406361dd5c88e7a71d86ffdb95219defd3cea8323dca0893d303129296669401 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2b063f7c1c023a66633f95b24e14170543b4ac6ecaaf7d9efe940a9e012096b4)) that the processes of the instance can use: in each period of 0.1 second, at most value/1000 times 0.1 second, summed over all the virtual CPUs of the guest
 name=cpu
 refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:31ada6d620ab2e9ab12a830a75b980380a76c3eb19ebf45612f5ef7341f0f85f

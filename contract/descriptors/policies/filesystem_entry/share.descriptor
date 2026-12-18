@@ -18,11 +18,11 @@ one for each line.
 
 === formal
 access.default=rw
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:fb1047352fba34801b422e706be45ac26344721f23a5aac501eb816c3f6aea28
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:795ed702b350dca0a3a09e70766a24a3d79a88f2f904a9838c9e2a5cfc77c246
 keys=access,env,network,role,tag
 name=share
 network=the position of the network in Service.network, as a base 10 integer with no sign and no leading zero; only with role=network; the network must exist
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:08393c0e8d7c5922a53cb291a4e4dbee98ccc11fe38fded555ae75810c2f06c1; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:3aa0840b3dd161c71139d595d43f95dffd066c9ce7fdba71a14ce09e613b1205; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:cbb4cb51085bf3500c377a449e48a0b9e419f102e1b088120ee672a04e5e891c
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:10e5b9b26362d559c0521ca641d7e175b6307b5e3c04530c977faede18afc51e; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:3aa0840b3dd161c71139d595d43f95dffd066c9ce7fdba71a14ce09e613b1205; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:95bdb30b6150a31bf725b17761bcfbb7f384c2836da7febb5076c8cb4308a4c0
 role.values=guest,network,shared
 share_id.network=with role=network, ShareLocationRequest.share_id is <type>:<digest> in lowercase base 16 text, where type is e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 and digest is the digest of that algorithm over these fields in order, each as its length in 4 bytes big-endian and then its bytes: the UTF-8 text network; the bytes of the formal of Service.Network.domain; the value of Service.Network.domain, after each ${VAR} is replaced by the value that the member gives (the value as it is if it has none); the UTF-8 bytes of the tag of the share, or of the path of the directory if it has no tag; the UTF-8 bytes of the key env, or no bytes; the bytes of the value of that environment variable, or no bytes
 share_id.network.position=the position of the network is not a field of the id

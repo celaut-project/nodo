@@ -18,7 +18,7 @@ content when the address changes.
 
 === formal
 about=where a reader can get the signed Peer of the node: positive, the publisher got it at this address; negative, the publisher did not
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b316eb271253f1748e8fc1686a9aee1cd58be43d5353ddb54433e794893b873d
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:199250cb4c0439e46ac7ec0cfa65231903d073c38c030217ed2e8ea27b8ecdc8
 content=three lines of key=value, sorted by the bytes of the key, separated by one byte 10, with no byte 10 at the end: ip, path, port
 content.ip=the IP address or the host name, as Uri.ip gives it
 content.path=the ids of the protocols of the layers, as <type>:<digest> in lowercase base 16 text, separated by the character comma, in order: the first is a root of Uri.layers, and each next one is in Layer.above of the one before it; the last one is the layer that carries the gateway of the node
@@ -26,4 +26,4 @@ content.port=the port, as Uri.port gives it, in base 10
 name=celaut-node-locator
 object=the bytes of Signed.Body.signer of the Peer of the node
 reader=a reader accepts a Peer that it gets at the address only if Signed.Body.signer of the Peer is the object; the locator itself is not a proof of anything
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:08393c0e8d7c5922a53cb291a4e4dbee98ccc11fe38fded555ae75810c2f06c1; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:10e5b9b26362d559c0521ca641d7e175b6307b5e3c04530c977faede18afc51e; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf

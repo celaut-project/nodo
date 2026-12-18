@@ -2,7 +2,7 @@ tags: lexicon, linux, busybox
 
 The words and the names of the interface of the kernel of linux 6.12 and of its tools that the formals use: the entries of the auxiliary vector, the macros of PCI, the structure boot_params, the tools of BusyBox, the directories /proc and /dev, the numbers of the user and of the group of a file, and the boot of the kernel. It names technical-english-core, cpu-architecture and celaut-core. Each entry has a text of its own, with only the words of the stone, the words of technical-english-core, celaut-core and cpu-architecture, and the entries before it, in the order below. The source of each name is the code of linux and of BusyBox: the files that the formals name give the exact bytes.
 
-Order of the entries: PCI, ECAM, arm64, 0x, AT_HWCAP, AT_HWCAP2, HWCAP_FP, HWCAP_ASIMD, PCI_VENDOR_ID, PCI_DEVICE_ID, PCIE_ECAM_BUS_SHIFT, PCIE_ECAM_BUS, PCIE_ECAM_DEVFN, PCIE_ECAM_REG, PCIE_ECAM_OFFSET, boot_params, bzImage, hvc0, x32, sha256sum, BusyBox, bzip2, applet, ash, awk, dd, bs, tar, proc, dev, uid, gid, linux, kernel, boot, bus, pci, usb, is_block, mem, ro, rw, uptime.
+Order of the entries: PCI, ECAM, arm64, 0x, AT_HWCAP, AT_HWCAP2, HWCAP_FP, HWCAP_ASIMD, PCI_VENDOR_ID, PCI_DEVICE_ID, PCIE_ECAM_BUS_SHIFT, PCIE_ECAM_BUS, PCIE_ECAM_DEVFN, PCIE_ECAM_REG, PCIE_ECAM_OFFSET, boot_params, bzImage, hvc0, x32, sha256sum, BusyBox, bzip2, applet, ash, awk, dd, bs, tar, proc, dev, uid, gid, linux, kernel, boot, bus, pci, usb, is_block, mem, ro, rw, uptime, char, mtime, mtime_ns, nondevice.
 
 === formal
 0x=0x: the two characters at the start of a number that is written in base 16. 0x10 is 16.
@@ -30,6 +30,7 @@ bs=bs=1048576, an argument of the applet dd: the size of one block is 1048576 by
 bus=a bus: a path that carries data between the processors of a machine and its devices. a device on a bus: a device that the bus connects.
 bzImage=the form of the file of a kernel of linux on x86: a header, then a small program that makes the kernel long again, and then the kernel in a short form.
 bzip2=bzip2: a program that makes a file shorter, and the form of file that it makes.
+char=char: character. a char device: a device that reads and writes one character, one byte, at a time.
 class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8bb3ee4550ba0fe55e5f3e32e1ba3501e438120a84dcc70e3bad2de703918b3f
 dd=the applet dd: a program that copies bytes from one file to another, in blocks of a size that its arguments give.
 dev=the directory /dev: the files of the devices of a machine, for example /dev/null, a file that reads as empty and accepts any bytes, and /dev/zero, a file of zero bytes.
@@ -39,10 +40,13 @@ is_block=true for a device of blocks, false for a char device.
 kernel=the kernel of a machine: the program that controls its processors, its memory and its devices, and that starts and stops its other processes. the kernel image: the file of the kernel that a machine loads and runs.
 linux=Linux: the kernel that the guest of an instance runs. the source of Linux 6.12: the files of version 6.12 of that kernel.
 mem=mem: memory. mem limit: the limit of the memory.
+mtime=the mtime of a file: the time of the last change of its content.
+mtime_ns=the mtime of a file, in ns since the epoch.
 name=linux-abi
+nondevice=a nondevice entry: an entry that is not a device: a file, a directory or a link.
 pci=pci: a bus of devices of a machine where each device has an id of its vendor and an id of its model.
 proc=the directory /proc of Linux: the files that the kernel makes to show its state. a file of /proc: such a file.
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:31ada6d620ab2e9ab12a830a75b980380a76c3eb19ebf45612f5ef7341f0f85f; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a1635c6ebc07256953242f8b2efaa0c8c31406d07a39ffe8a1378d14a7ac0dbb; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a797b55273084bdb4a669e5c90e8668d511d197509d1daf46fc6773ddf630061
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:31ada6d620ab2e9ab12a830a75b980380a76c3eb19ebf45612f5ef7341f0f85f; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a1635c6ebc07256953242f8b2efaa0c8c31406d07a39ffe8a1378d14a7ac0dbb; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:663caaaf22e43efd24133fb6df91dbf2bd117595d0402d96799c9f8f2cba4de2
 ro=ro: read only: a process can read the files, but it cannot write them.
 rw=rw: read and write: a process can read the files and write them.
 sha256sum=the tool that reads files and writes, for each one, its hash of 256 bits as 64 characters in base 16.
