@@ -5,6 +5,7 @@ are all the addresses, a host name with its ports, and the peers of one chain. T
 member is in the value, so one descriptor is for all the members of one kind.
 
 === formal
+line.example=can: a value of the network with real values, and the members that it gives, that a reader can use to test a program
 line.grant=can: when an ancestor grants this network to a descendant, from the values of the two entries
 line.members=must: the members of the network, and how a node finds them
 line.name=must: a short name of the descriptor, that no other descriptor of the class has, so that two formals with the same other lines are not one formal; it has no other meaning
