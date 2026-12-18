@@ -307,6 +307,28 @@ solution creating the same client twice. The difficulty enforced is the one insi
 challenge, never the node's current one, so work already under way is not invalidated
 by other callers arriving meanwhile.
 
+### The `client_id` carries a tag
+
+The id that the caller proposes is not the id that the node returns. The node creates
+the client under `uuid4_hex + tag`, 64 hex characters, where
+`tag = HMAC-SHA256(key, "client-id" || uuid4_hex)[:16]`. The key is a personalised
+Blake2b of `identity.MNEMONIC` (personalisation `celaut-client-id`), so it is
+independent of the PoW key and it survives a restart. The caller must use the returned
+id from then on. A peer treats an id of another node as opaque.
+
+Every gated RPC (`require_caller`) checks in this order: the tag (CPU only), the
+rate-limit window, then the database. An id that this node did not issue does no
+database read in the client check and takes no slot in the window, so a flood of random
+ids cannot evict the state of real clients. The tag does not say that the client still
+exists: `client_exists` stays as the last step. A change of the mnemonic invalidates
+every id.
+
+**Migration.** A node does not accept a legacy id (32 hex characters, no tag). The owner
+of an old client cannot compute a tag. The old client must call `GenerateClient` again;
+its old balance is not carried over. The old `dev-` clients are not reused: the node
+creates new tagged ones. The lookup of local instances in `require_caller` still runs
+first for every caller and is not covered by the tag. It is a follow-up.
+
 ## Transport security
 
 Every hop between nodes is TLS. A node's certificate is self-signed and carries the

@@ -23,6 +23,8 @@ try:
         PoWError,
         current_difficulty,
         is_uuid4_hex,
+        make_client_id,
+        verify_client_id,
         make_challenge,
         parse_and_verify_challenge,
         pow_digest,
@@ -274,8 +276,8 @@ class GenerateClientTests(unittest.TestCase):
         response = manager.generate_client_or_pow_required(client_id=client_id)
 
         self.assertIsInstance(response, celaut_pb2.Client)
-        self.assertEqual(response.client_id, client_id)
-        self.assertEqual(self.created, [client_id])
+        self.assertEqual(response.client_id, make_client_id(client_id))
+        self.assertEqual(self.created, [make_client_id(client_id)])
 
     def test_a_caller_that_sends_no_client_id_still_works_while_it_is_free(self):
         # Protocol compatibility: every caller written before this existed sends
@@ -285,7 +287,7 @@ class GenerateClientTests(unittest.TestCase):
         response = manager.generate_client_or_pow_required()
 
         self.assertIsInstance(response, celaut_pb2.Client)
-        self.assertTrue(is_uuid4_hex(response.client_id))
+        self.assertTrue(verify_client_id(response.client_id))
         self.assertEqual(self.created, [response.client_id])
 
     def test_a_client_id_that_is_not_a_uuid4_is_refused_even_while_it_is_free(self):
@@ -357,8 +359,8 @@ class GenerateClientTests(unittest.TestCase):
         )
 
         self.assertIsInstance(response, celaut_pb2.Client)
-        self.assertEqual(response.client_id, client_id)
-        self.assertEqual(self.created, [client_id])
+        self.assertEqual(response.client_id, make_client_id(client_id))
+        self.assertEqual(self.created, [make_client_id(client_id)])
 
     def test_the_client_id_created_comes_from_the_challenge_not_from_the_request(self):
         # A caller that solves a challenge for A and asks for B gets A: the id outside
@@ -371,8 +373,8 @@ class GenerateClientTests(unittest.TestCase):
             client_id=decoy, challenge=challenge, solution=solve_pow(challenge, 1)
         )
 
-        self.assertEqual(response.client_id, authenticated_id)
-        self.assertEqual(self.created, [authenticated_id])
+        self.assertEqual(response.client_id, make_client_id(authenticated_id))
+        self.assertEqual(self.created, [make_client_id(authenticated_id)])
 
     def test_a_wrong_solution_is_refused(self):
         self.client_count = 500
@@ -412,7 +414,7 @@ class GenerateClientTests(unittest.TestCase):
         # id that was never going to be created.
         self.client_count = 500
         client_id = _client_id()
-        self.existing.add(client_id)
+        self.existing.add(make_client_id(client_id))
         challenge = self._challenge_for(client_id)
         solution = solve_pow(challenge, 1)
 
@@ -440,7 +442,7 @@ class GenerateClientTests(unittest.TestCase):
             manager.generate_client_or_pow_required(
                 client_id=client_id, challenge=challenge, solution=solution
             )
-        self.assertEqual(self.created, [client_id])
+        self.assertEqual(self.created, [make_client_id(client_id)])
 
     def test_nothing_is_written_between_the_challenge_and_the_retry(self):
         # §15: no temporary record of a pending client_id. The only write in the whole
@@ -458,7 +460,7 @@ class GenerateClientTests(unittest.TestCase):
             challenge=challenge,
             solution=solve_pow(challenge, difficulty),
         )
-        self.assertEqual(self.created, [client_id])
+        self.assertEqual(self.created, [make_client_id(client_id)])
 
     # -- concurrency ---------------------------------------------------------------
 
@@ -477,7 +479,7 @@ class GenerateClientTests(unittest.TestCase):
         )
 
         self.assertIsInstance(response, celaut_pb2.Client)
-        self.assertEqual(response.client_id, client_id)
+        self.assertEqual(response.client_id, make_client_id(client_id))
 
     def test_a_challenge_is_not_made_easier_by_the_global_difficulty_falling(self):
         # The other direction, which is the one that would be an exploit: a challenge
@@ -513,8 +515,8 @@ class GenerateClientTests(unittest.TestCase):
             solution=solve_pow(first.challenge, first.difficulty),
         )
         self.assertIsInstance(second, celaut_pb2.Client)
-        self.assertEqual(second.client_id, client_id)
-        self.assertEqual(self.created, [client_id])
+        self.assertEqual(second.client_id, make_client_id(client_id))
+        self.assertEqual(self.created, [make_client_id(client_id)])
 
 
 @unittest.skipIf(MANAGER_IMPORT_ERROR is not None,

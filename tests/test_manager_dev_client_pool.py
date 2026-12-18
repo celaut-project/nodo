@@ -67,7 +67,9 @@ class ManagerDevClientPoolTests(unittest.TestCase):
             self.assertTrue(manager.is_dev_client_id(LEFTOVER_EXTERNAL_CLIENT))
             self.assertTrue(manager.descends_from_dev_client(LEFTOVER_EXTERNAL_CLIENT))
 
-    def test_leftover_dev_external_client_is_reused_by_the_dev_pool(self):
+    def test_leftover_untagged_dev_client_is_not_reused_by_the_dev_pool(self):
+        # A row from before the tag (issue #727) cannot pass the gate: the pool makes a
+        # new tagged client instead.
         with patch.object(
             manager, "STANDARD_DEV_CLIENT_POOL_SIZE", 1
         ), patch.object(
@@ -77,11 +79,11 @@ class ManagerDevClientPoolTests(unittest.TestCase):
         ), patch.object(
             manager.sc, "add_client"
         ) as add_client:
-            manager.ensure_dev_client_pools()
             client_id = manager.get_execute_client(amount_mu=10**16)
 
-        self.assertEqual(client_id, LEFTOVER_EXTERNAL_CLIENT)
-        add_client.assert_not_called()
+        self.assertNotEqual(client_id, LEFTOVER_EXTERNAL_CLIENT)
+        self.assertTrue(manager.verify_client_id(client_id))
+        add_client.assert_called_once()
 
 
 if __name__ == "__main__":

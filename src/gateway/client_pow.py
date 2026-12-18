@@ -25,6 +25,12 @@ rises as clients are created, so a caller that started work at 2 and finished af
 node moved to 3 did the work it was asked for; charging it the new price would make a
 valid challenge expire by nothing but other people's traffic.
 
+**The id the node returns is not the id the caller proposed** (issue #727). The caller
+proposes a UUID4 and the challenge binds to it. The node creates the client under
+``make_client_id(uuid4)``: the UUID4 plus a tag that only this node can compute. A random
+``client_id`` fails ``verify_client_id`` with CPU only, before any rate limiter or DB read.
+The caller must use the returned id from then on.
+
 The secret backing the HMAC is derived from ``identity.MNEMONIC``, the node's own
 identity seed, through a personalised Blake2b -- so it survives a restart (in-flight
 challenges stay valid across one) and is unrelated to the Ed25519 key derived from the
@@ -86,6 +92,12 @@ _NONCE_BYTES: Final[int] = 16
 # Keeps this key unrelated to the Ed25519 identity key derived from the same mnemonic.
 _SECRET_PERSONALISATION: Final[bytes] = b"celaut-gc-pow"
 
+# Keeps the key of the client_id tag unrelated to the PoW key and to the identity key
+# (issue #727).
+_CLIENT_ID_PERSONALISATION: Final[bytes] = b"celaut-client-id"
+_CLIENT_ID_CONTEXT: Final[bytes] = b"client-id"
+_TAG_HEX_LENGTH: Final[int] = 32  # 16 bytes of the HMAC.
+
 _HEX_DIGITS: Final = frozenset(string.hexdigits.lower())
 _UUID4_HEX_LENGTH: Final[int] = 32
 
@@ -93,6 +105,9 @@ _UUID4_HEX_LENGTH: Final[int] = 32
 # reached by a caller inventing one; it stops a corrupted or absurd value turning a
 # validation into an endless string comparison, and caps what `solve_pow` will attempt.
 MAX_DIFFICULTY: Final[int] = 64
+
+# The longest prefix that a client_id may carry (``dev-``, ``dev-external-``).
+MAX_CLIENT_ID_PREFIX_LENGTH: Final[int] = 32
 
 
 class PoWError(Exception):
@@ -107,6 +122,64 @@ def is_uuid4_hex(client_id: str) -> bool:
     """
     candidate = str(client_id or "")
     return len(candidate) == _UUID4_HEX_LENGTH and set(candidate) <= _HEX_DIGITS
+
+
+@lru_cache(maxsize=4)
+def _client_id_key_for(mnemonic: str) -> bytes:
+    return hashlib.blake2b(
+        mnemonic.encode("utf-8"), key=_CLIENT_ID_PERSONALISATION, digest_size=32
+    ).digest()
+
+
+def client_id_key() -> bytes:
+    """The key of the ``client_id`` tag. Never leaves this node.
+
+    Derived from ``identity.MNEMONIC`` like ``server_secret``, with another
+    personalisation, so the two keys are independent. A change of the mnemonic changes
+    the key, and every id issued before stops verifying. A node with no mnemonic uses
+    the random key of the process.
+    """
+    mnemonic = get_identity_mnemonic()
+    if not mnemonic:
+        return _process_secret()
+    return _client_id_key_for(mnemonic)
+
+
+def _client_id_tag(prefix: str, uuid4_hex: str) -> str:
+    material = _CLIENT_ID_CONTEXT + prefix.encode("utf-8") + uuid4_hex.encode("utf-8")
+    return hmac.new(client_id_key(), material, hashlib.sha256).hexdigest()[:_TAG_HEX_LENGTH]
+
+
+def make_client_id(uuid4_hex: str, prefix: str = "") -> str:
+    """``prefix + uuid4_hex + tag``: a ``client_id`` that this node can verify with CPU only.
+
+    ``tag = HMAC-SHA256(key, "client-id" || prefix || uuid4_hex)[:16]``, in hex. The
+    ``prefix`` (``dev-`` for the dev clients of the node) is under the tag, so nobody can
+    make a second valid id out of one by changing it.
+    """
+    if not is_uuid4_hex(uuid4_hex):
+        raise PoWError("client_id must be the 32 hex characters of a UUID4.")
+    return f"{prefix}{uuid4_hex}{_client_id_tag(prefix, uuid4_hex)}"
+
+
+def verify_client_id(client_id: str) -> bool:
+    """Whether this node issued ``client_id``. CPU only: no database, no I/O.
+
+    It does not say that the client still exists: a deleted client keeps a valid tag.
+    """
+    candidate = str(client_id or "")
+    body_length = _UUID4_HEX_LENGTH + _TAG_HEX_LENGTH
+    if len(candidate) < body_length or len(candidate) > MAX_CLIENT_ID_PREFIX_LENGTH + body_length:
+        return False
+    prefix = candidate[:-body_length]
+    uuid4_hex = candidate[-body_length:-_TAG_HEX_LENGTH]
+    tag = candidate[-_TAG_HEX_LENGTH:]
+    if not is_uuid4_hex(uuid4_hex) or not set(tag) <= _HEX_DIGITS:
+        return False
+    try:
+        return hmac.compare_digest(_client_id_tag(prefix, uuid4_hex), tag)
+    except UnicodeEncodeError:
+        return False
 
 
 def current_difficulty(existing_clients: int, per_difficulty: int) -> int:

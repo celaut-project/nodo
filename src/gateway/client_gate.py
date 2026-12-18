@@ -24,7 +24,8 @@ Two exemptions, and nothing else:
 - ``GenerateClient`` itself, which is how a caller gets a ``client_id`` in the first
   place and is therefore never gated by this module.
 
-Everything else needs a ``client_id`` this node already minted, and is then subject to
+Everything else needs a ``client_id`` this node already minted (its tag verifies,
+``client_pow.verify_client_id``, issue #727), and is then subject to
 the shared rate limiter below -- one sliding window per ``client_id``, across every
 gated RPC together (not a separate budget per method: ``IntroducePeer`` and
 ``GetMetrics`` don't need independent bookkeeping to make the point).
@@ -41,7 +42,7 @@ from google.protobuf.message import Message
 from protos import celaut_pb2
 from protos.gateway_bee import rpc_input
 from src.database.sql_connection import SQLConnection
-from src.gateway.client_pow import is_uuid4_hex
+from src.gateway.client_pow import verify_client_id
 from src.manager.manager import get_internal_service_id_by_uri
 from src.utils import logger as log
 from src.utils.bee_client import BeeClient
@@ -51,9 +52,10 @@ from src.utils.utils import get_only_the_ip_from_context
 env_manager = ConfigManager()
 sc = SQLConnection()
 
-# Bounds how many distinct client_ids the sliding window remembers at once. A caller
-# cannot dodge the window by discarding a client_id for a fresh one -- minting one is
-# priced by issue #361 -- so this exists only to cap memory against however many
+# Bounds how many distinct client_ids the sliding window remembers at once. Only an id
+# with a valid tag reaches the window (``verify_client_id``, issue #727), so every id in
+# it came from GenerateClient. A caller cannot dodge the window by discarding a client_id
+# for a fresh one -- minting one is priced by issue #361 -- so this exists only to cap memory against however many
 # distinct clients are legitimately active, the same way utils.is_open's cache is
 # capped against however many addresses peers have announced.
 _MAX_TRACKED_CLIENTS = 10_000
@@ -179,10 +181,13 @@ def require_caller(context, client_id: str = "") -> str:
     if local_instance:
         return local_instance
 
-    # One indexed read decides: there is no way to tell a minted id from a guessed one
-    # without it, and no shape check in front of it any more -- the read is the same one
-    # ModifyServiceSystemResources already pays per call.
-    if not sc.client_exists(client_id=client_id):
+    # Order matters (issue #727), cheapest first:
+    # 1. The tag: CPU only. An id that this node did not issue stops here, so it costs no
+    #    DB read and takes no slot in the window.
+    # 2. The window: every id that reaches it came from GenerateClient, so a flood of
+    #    random ids cannot evict the state of a real client.
+    # 3. The DB: the tag does not say that the client still exists.
+    if not verify_client_id(client_id):
         raise ClientRequired(
             f"This RPC requires a client_id minted by GenerateClient first. Wrong or missing client_id: {client_id!r}"
         )
@@ -190,6 +195,11 @@ def require_caller(context, client_id: str = "") -> str:
     if not _window.allow(client_id):
         raise ClientRequired(
             f"Client {client_id} is calling too fast and is temporarily quarantined."
+        )
+
+    if not sc.client_exists(client_id=client_id):
+        raise ClientRequired(
+            f"This RPC requires a client_id minted by GenerateClient first. Wrong or missing client_id: {client_id!r}"
         )
 
     return client_id
@@ -209,7 +219,7 @@ def deposit_account(caller: str, client_id: str = "") -> str:
         return client_id  # a client: require_caller already checked it
     if not client_id or client_id == caller:
         return caller
-    if sc.client_exists(client_id=client_id):
+    if verify_client_id(client_id) and sc.client_exists(client_id=client_id):
         return client_id
     raise ClientRequired("A deposit token pays into a client or into the caller itself.")
 
@@ -237,7 +247,7 @@ def require_father(context, token: str, client_id: str = "") -> None:
     delegated one (``SQLConnection.father_of``).
     """
     father_id = sc.father_of(token)
-    if not father_id or not sc.client_exists(client_id=father_id):
+    if not father_id or not verify_client_id(father_id) or not sc.client_exists(client_id=father_id):
         return
     if require_caller(context, client_id) != father_id:
         raise ClientRequired(
