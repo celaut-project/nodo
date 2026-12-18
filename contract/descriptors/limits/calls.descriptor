@@ -9,11 +9,11 @@ The scope is the window in seconds, as text. Example: 60. It is not empty.
 An absent limit is not a promise of no limit. The node is bound.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:4ff8db35c4f75d58d31877ee1c91c5dcab53672342806615a4032e31a69e96e2
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:4fbe218b32357671cdf9fb85b16c49671c2158b7ba36696812659193f6788202
 example=with the value 120 and the scope 60, a client makes 120 calls in 50 seconds and the node lets them pass; the next call 5 seconds later finds 120 calls in the last 60 seconds, so the node refuses it, and refuses each call of the client for the time that the node selects (300 seconds by default)
 name=calls
 per=one client: the client_id of the caller; all the RPCs with client authentication count together
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:58b69d6cc8f15da6477d03c2180994635c1ee7b076c2338374c086a068c52680; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b8083cbe44675f02980493a87fd6e303a930b289b71eb89a7a3911bab05451a2; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf
 rule=The node counts the calls of the client that it let pass in the last scope seconds. A call that finds value calls in that count is refused, and then the node refuses each call of the client for a time that the node selects, and after that time it counts from 0.
-scope=the window, in seconds, base 10, in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:95510c58aa241e63ec06f09ce623ef2057d3b5020ee075e5246b2adfb765f9f4; not empty
+scope=the window, in seconds, base 10, in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b9c86436d0f38bb4d5ea06acd2ee656362bf13b17724206671b8486cca638078; not empty
 unit=calls

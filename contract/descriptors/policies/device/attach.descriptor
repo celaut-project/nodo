@@ -11,7 +11,7 @@ With no setting, the mode is start. The node is bound: it uses the first mode of
 list that it supports, or refuses the service.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:83f5d97617e95551df7922414b019dbbd41df4cc3a8e1a7e043ee77537b4ae68
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e48dcd0a56811ecc75744d4e20ccd30f924bb6b1217e208f3400dca4b70bc67f
 default=start
 example=with the value start, the node attaches the device before the instance starts, and the instance has it until it stops or hibernates; with the value request, the node attaches the device only when the instance asks with DeviceChange.Attach
 name=attach

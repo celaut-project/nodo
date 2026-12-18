@@ -10,9 +10,9 @@ millionths, from 0 to 1000000, in base 10.
 With no promise, the caller does not know the load. The node is bound.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a7e7eb5de3c9b03f95301c8e4214d0b127a45647a3957c4dc9739ca20d630938
-example=the line with the key 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:94ee0bc28f1a27d8d067f2ab0cfe1a8f40610fde553a461c4f4c7ca835c4da01 and the value 250000 says that 250000 millionths of the cpu (1 part of 4) was in use when the node computed the price; a value of 1000001, or a key that is not in resources, gives no load for that line
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6339524a4573b0e8769475a912e32b73df025d48ed8d7ac0741c1e6db253be29
+example=the line with the key 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b796eadeca25fedac893960fc771318794a3a0ec200fc8ccae9b7bbe2dc200d7 and the value 250000 says that 250000 millionths of the cpu (1 part of 4) was in use when the node computed the price; a value of 1000001, or a key that is not in resources, gives no load for that line
 load=for each resource in resources: the part of the capacity of the node that is in use, in millionths, rounded to the closest whole number of millionths: for the cpu, the part of the time of all the cores that was in use since the last measure; for the memory, 1 minus the bytes that are available divided by all the bytes; for the disk, 1 minus the free bytes divided by all the bytes of the file system of the directory /
 name=launch-load
-resources=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:94ee0bc28f1a27d8d067f2ab0cfe1a8f40610fde553a461c4f4c7ca835c4da01,0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:cfe317e6285e2de01cf8f2e9129829b097e8cb39a4b0f8762bcc226ee613d9e5,0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:cb7d482fddf1a1c77814816aa3506aa521faef92832df695ed252e55f5d7aeb0
+resources=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b796eadeca25fedac893960fc771318794a3a0ec200fc8ccae9b7bbe2dc200d7,0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:85ca308eb58e820d9fce8efe6bef72eb3546916958444d4058655436dc1b263b,0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:134dca784dcd934ee85507ddaf303ea180193719f27bf6fdc4adfe24fef13c29
 value=key=value lines sorted by key; the key is the id of a resource in resources; the value is its load in millionths, 0 to 1000000, base 10
