@@ -312,10 +312,13 @@ A challenge also expires. It carries `expires_at` (unix seconds) under the same 
 the node refuses it after that, by its own clock. Without this, a caller could ask for
 many challenges while the difficulty is low, keep them, and solve them when the
 difficulty is higher. The time is `communication.POW_CHALLENGE_VALID_SECONDS` (600 by
-default). The `PoWRequired` has the same time in `expires_at`. A node that acts as a
-client stops the work when its clock passes it, then asks once for a new challenge with
-the same seed; if that one is late too, the request fails. The caller uses its own clock for
-this, so the clocks of the two nodes should be close.
+default). The `PoWRequired` has the same time in `expires_at`, and the time when the
+node made the challenge in `issued_at`, both by the clock of the node. A node that acts
+as a client counts `expires_at - issued_at` from the moment it gets the message, with its
+own clock, so the two clocks do not need to agree. It stops the work at that time, then
+asks once for a new challenge with the same seed; if that one is late too, the request
+fails. A node that sends no `issued_at` (zero) is compared by `expires_at` with the
+local clock.
 
 ### The `client_id` carries a tag
 

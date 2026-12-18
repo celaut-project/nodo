@@ -561,6 +561,22 @@ class GenerateClientTests(unittest.TestCase):
         self.assertEqual(self.created, [make_client_id(client_id)])
 
 
+@unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
+class LocalDeadlineTests(unittest.TestCase):
+    def test_the_time_to_live_is_counted_from_the_moment_the_message_came(self):
+        self.assertEqual(client_pow.local_deadline(1_060, 1_000, received_at=5_000.0), 5_060.0)
+
+    def test_an_expiry_before_the_issue_time_is_already_dead(self):
+        self.assertEqual(client_pow.local_deadline(900, 1_000, received_at=5_000.0), 5_000.0)
+
+    def test_no_issued_at_leaves_the_absolute_time(self):
+        self.assertEqual(client_pow.local_deadline(1_060, 0, received_at=5_000.0), 1_060.0)
+
+    def test_no_expiry_is_no_deadline(self):
+        self.assertIsNone(client_pow.local_deadline(0, 1_000, received_at=5_000.0))
+        self.assertIsNone(client_pow.local_deadline(0, 0, received_at=5_000.0))
+
+
 @unittest.skipIf(MANAGER_IMPORT_ERROR is not None,
                  f"Missing runtime dependencies: {MANAGER_IMPORT_ERROR}")
 class ChallengeExpiryTests(unittest.TestCase):
@@ -592,8 +608,9 @@ class ChallengeExpiryTests(unittest.TestCase):
         self.addCleanup(p.stop)
         p = patch.object(
             manager, "required_message",
-            side_effect=lambda challenge, difficulty, expires_at=0: celaut_pb2.PoWRequired(
-                challenge=challenge, difficulty=difficulty, expires_at=expires_at),
+            side_effect=lambda challenge, difficulty, expires_at=0, issued_at=0:
+                celaut_pb2.PoWRequired(challenge=challenge, difficulty=difficulty,
+                                       expires_at=expires_at, issued_at=issued_at),
         )
         p.start()
         self.addCleanup(p.stop)
@@ -605,6 +622,7 @@ class ChallengeExpiryTests(unittest.TestCase):
              patch("time.time", return_value=1_000_000.0):
             response = manager.generate_client_or_pow_required(client_seed=_client_id())
         self.assertEqual(response.expires_at, 1_000_090)
+        self.assertEqual(response.issued_at, 1_000_000)
         self.assertEqual(response.challenge.split(":")[3], "1000090")
 
     def test_the_time_comes_from_config_and_a_bad_value_falls_back_to_the_default(self):
@@ -637,8 +655,9 @@ class ChallengeExpiryTests(unittest.TestCase):
 
     # -- the node as a client ------------------------------------------------------
 
-    def _required(self, expires_at, challenge="c"):
-        return celaut_pb2.PoWRequired(challenge=challenge, difficulty=0, expires_at=expires_at)
+    def _required(self, expires_at, challenge="c", issued_at=0):
+        return celaut_pb2.PoWRequired(
+            challenge=challenge, difficulty=0, expires_at=expires_at, issued_at=issued_at)
 
     def _mint(self, answers):
         calls = []
@@ -656,6 +675,31 @@ class ChallengeExpiryTests(unittest.TestCase):
         self.assertEqual(result, "the id")
         self.assertEqual(len(calls), 2)
         self.assertEqual(calls[1]["challenge"], "c")
+
+    def test_the_validity_does_not_depend_on_the_clock_of_the_peer(self):
+        # The clock of the peer is one year behind. Both times are from that clock, so the
+        # challenge lives 60 seconds and is solved. Compared with the local clock it would
+        # look expired.
+        client = celaut_pb2.Client(client_id="the id")
+        behind = int(time.time()) - 365 * 24 * 3600
+        result, calls = self._mint([self._required(behind + 60, issued_at=behind), client])
+        self.assertEqual(result, "the id")
+        self.assertEqual(len(calls), 2)
+
+    def test_a_peer_clock_far_ahead_does_not_make_a_dead_challenge_live(self):
+        # expires_at == issued_at: no time to live, whatever the clocks say.
+        client = celaut_pb2.Client(client_id="the id")
+        ahead = int(time.time()) + 365 * 24 * 3600
+        result, calls = self._mint([
+            self._required(ahead, "old", issued_at=ahead),
+            self._required(ahead + 60, "new", issued_at=ahead), client])
+        self.assertEqual(result, "the id")
+        self.assertEqual(calls[2]["challenge"], "new")
+
+    def test_a_peer_that_sends_no_issued_at_is_compared_with_the_local_clock(self):
+        late = lambda: self._required(int(time.time()) - 5)
+        result, calls = self._mint([late(), late()])
+        self.assertIsNone(result)
 
     def test_a_peer_that_sends_no_time_is_not_checked(self):
         client = celaut_pb2.Client(client_id="the id")

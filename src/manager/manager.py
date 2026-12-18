@@ -29,6 +29,7 @@ from src.identity.grpc_transport import node_channel, peer_channel
 from src.gateway.client_pow import (
     DEFAULT_MAX_WORK_FREE_CLIENTS_PER_DIFFICULTY,
     DEFAULT_POW_CHALLENGE_VALID_SECONDS,
+    local_deadline,
     PoWError,
     current_difficulty,
     is_uuid4_hex,
@@ -962,7 +963,8 @@ def generate_client_or_pow_required(client_seed: str = "", challenge: str = "",
     # Not free. The seed is what the challenge binds to and what stops a solution being
     # spent twice.
     log.LOGGER(f'Proof of work required for a new client, difficulty {difficulty}.')
-    expires_at = int(time.time()) + pow_challenge_valid_seconds()
+    issued_at = int(time.time())
+    expires_at = issued_at + pow_challenge_valid_seconds()
     return required_message(
         challenge=make_challenge(
             client_seed=client_seed, difficulty=difficulty, secret=secret,
@@ -970,6 +972,7 @@ def generate_client_or_pow_required(client_seed: str = "", challenge: str = "",
         ),
         difficulty=difficulty,
         expires_at=expires_at,
+        issued_at=issued_at,
     )
 
 
@@ -1060,7 +1063,8 @@ def _mint_client_over_channel(
         channel, client_seed=client_seed, timeout=timeout, binding=binding
     )
 
-    # The challenge has an expiry (``expires_at``, by the clock of the peer). If the time
+    # The challenge has an expiry (``expires_at``, by the clock of the peer; the time that it
+    # lives is ``expires_at - issued_at``, counted here from the moment that it came). If the time
     # passes before the answer is ready, the node asks once more for a new challenge, with
     # the same seed. A second expiry is a failure: the work does not fit the time of the peer.
     for attempt in range(MAX_POW_ATTEMPTS):
@@ -1073,8 +1077,9 @@ def _mint_client_over_channel(
             f'Peer requires a proof of work of difficulty '
             f'{client_msg.difficulty} for a new client.'
         )
-        # 0 is a peer that sends no time: there is nothing to check here.
-        deadline = float(client_msg.expires_at) or None
+        # None is a peer that sends no time: there is nothing to check here.
+        deadline = local_deadline(
+            client_msg.expires_at, client_msg.issued_at, received_at=time.time())
         try:
             if deadline is not None and time.time() > deadline:
                 raise PoWError("The challenge arrived already expired.")

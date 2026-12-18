@@ -29,8 +29,11 @@ valid challenge expire by nothing but other people's traffic.
 MAC), and the node refuses it after that. Without it a caller could ask for many
 challenges while the difficulty is low, keep them, and solve them after the difficulty
 rose. The time is in ``communication.POW_CHALLENGE_VALID_SECONDS``. The node judges the
-challenge with its own clock. The ``PoWRequired`` also carries ``expires_at``, so a node
-that acts as a client can stop work on a challenge that is too late, and ask for a new one.
+challenge with its own clock. The ``PoWRequired`` also carries ``expires_at`` and
+``issued_at``, so a node that acts as a client can stop work on a challenge that is too
+late, and ask for a new one. It counts ``expires_at - issued_at`` (both from the clock of
+the peer) from the moment that it gets the message, so it does not need the two clocks to
+agree (``local_deadline``).
 
 **The id the node returns is not the seed the caller sent** (issue #727). The caller
 sends a UUID4 as ``client_seed`` (required) and the challenge binds to it. The node creates the client under
@@ -82,7 +85,25 @@ def _required_prototype() -> bytes:
 DEFAULT_POW_CHALLENGE_VALID_SECONDS: Final[int] = 600
 
 
-def required_message(challenge: str, difficulty: int, expires_at: int = 0):
+def local_deadline(expires_at: int, issued_at: int, received_at: float) -> Optional[float]:
+    """The time, by the local clock, when a challenge stops being valid. None if unknown.
+
+    ``expires_at`` and ``issued_at`` are the fields of the ``PoWRequired``, both by the
+    clock of the peer. Their difference is how long the challenge lives, and it does not
+    depend on the two clocks. It is counted from ``received_at``, the local time when the
+    message came. A peer that sends no ``issued_at`` (zero) leaves only ``expires_at``,
+    which is then compared with the local clock as it is. Zero ``expires_at`` is a peer
+    that sends no time.
+    """
+    if not expires_at:
+        return None
+    if not issued_at:
+        return float(expires_at)
+    return received_at + max(0, expires_at - issued_at)
+
+
+def required_message(challenge: str, difficulty: int, expires_at: int = 0,
+                     issued_at: int = 0):
     """The ``PoWRequired`` for ``challenge``: the descriptor of the rule, with the bibliography
     that its references point to (REASON 3.16)."""
     from protos import celaut_pb2
@@ -90,6 +111,7 @@ def required_message(challenge: str, difficulty: int, expires_at: int = 0):
     required.challenge = challenge
     required.difficulty = difficulty
     required.expires_at = expires_at
+    required.issued_at = issued_at
     return required
 
 # How many clients this node hands out per difficulty level, when nothing is configured.
