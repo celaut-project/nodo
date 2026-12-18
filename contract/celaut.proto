@@ -843,7 +843,7 @@ message Signed {
 // signed by the identity key of that peer.
 message Client {
     // The identifier of the client: 64 lowercase hexadecimal characters. The node
-    // creates it in GenerateClient, as the 32 characters of a UUID4 and a 32-character
+    // makes it in GenerateClient, as the 32 characters of a UUID4 and a 32-character
     // tag that only the node can compute. The caller does not choose it: it uses the
     // one that the node returns. A node that gets a client_id of another node does not
     // read its parts. Every request but GenerateClient has this field. GenerateClient
@@ -890,7 +890,7 @@ message PoWRequired {
     // The time when the node made the challenge, as unix time in seconds, by the clock of
     // the node. With expires_at it gives how long the challenge is valid, and that number
     // does not depend on the clocks: both times are from the same clock. A caller counts
-    // that time from the moment it gets the message, with its own clock. The caller does
+    // that time from the time when it gets the message, with its own clock. The caller does
     // not compare expires_at with its own clock when issued_at is not zero. Zero means that the
     // node does not send it, and then the caller compares expires_at with its own clock.
     uint64 issued_at = 6;

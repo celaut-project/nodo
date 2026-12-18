@@ -13,9 +13,9 @@ node reserves the value and charges for it. The processes cannot write more than
 device holds.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6a9e577da2deafe5cf79e9cea5def1a5bd38f008ff64d283c4cb90cea0f32b18
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:baf8718ce559221e02e3a0bad791df3e1435b6d94798a25f47221be3d4c65a1a
 measure=the size of the block device (the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f6742a13024ee6165ac1f17343bdbdcb98742e47d02b0502bea7ed1cdbc3ae6e) that holds the root filesystem of the instance (the file system, definition 3.153 (File System) of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:406361dd5c88e7a71d86ffdb95219defd3cea8323dca0893d303129296669401 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2b063f7c1c023a66633f95b24e14170543b4ac6ecaaf7d9efe940a9e012096b4), of its root directory, definition 3.316 (Root Directory) of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:406361dd5c88e7a71d86ffdb95219defd3cea8323dca0893d303129296669401 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2b063f7c1c023a66633f95b24e14170543b4ac6ecaaf7d9efe940a9e012096b4)): the files of the service and the free space for writes, as a total; the processes cannot write more than the device holds
 name=disk
-read_only=with the setting 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:4a376adec65557ee6259bd014b3bfb9845a618eac25ce393c8206c1a95d4adba at the value ro, the device holds only the files of the service, and the value is the most that they can use
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8af75486815713debd7bf9926e1efd30afda2c1a3a054ecf7bd7ea5709e0a902
+read_only=with the setting 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:9e178c154ffc8f9ba9c832978b13fa88f8d13b359c87cc12c0c1f15d1f089c99 at the value ro, the device holds only the files of the service, and the value is the most that they can use
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1c308239ac773a334b7626205aa2cbf7ea9414d4bf1baa4d9ed908d1a5a18ebd
 unit=byte

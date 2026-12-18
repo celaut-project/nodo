@@ -4,7 +4,7 @@ The extract of the file contract/celaut.proto for the schema of celaut.Client: t
 
 The script contract/scripts/schemas.py writes this file from the source. Do not edit it. After a change to the source, run the script again.
 
-The formal is the exact bytes of the extract: 1646 bytes.
+The formal is the exact bytes of the extract: 1644 bytes.
 
 License notice: the source of nodo gives no license for this file.
 
@@ -18,7 +18,7 @@ package celaut;
 // signed by the identity key of that peer.
 message Client {
     // The identifier of the client: 64 lowercase hexadecimal characters. The node
-    // creates it in GenerateClient, as the 32 characters of a UUID4 and a 32-character
+    // makes it in GenerateClient, as the 32 characters of a UUID4 and a 32-character
     // tag that only the node can compute. The caller does not choose it: it uses the
     // one that the node returns. A node that gets a client_id of another node does not
     // read its parts. Every request but GenerateClient has this field. GenerateClient
