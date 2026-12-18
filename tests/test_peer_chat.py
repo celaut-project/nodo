@@ -20,6 +20,7 @@ try:
     from tests.config_bootstrap import load_example_config
     load_example_config()
 
+    from src.gateway.client_pow import make_client_id
     from protos import celaut_pb2
     from protos import chat_pb2
     from protos import registry_pb2
@@ -68,15 +69,16 @@ class ClientPeerBindingTests(unittest.TestCase):
         result = manager.generate_client_or_pow_required(
             client_id=client_id, **self._binding(client_id)
         )
-        self.assertEqual(result.client_id, client_id)
-        self.assertTrue(self.sc.client_exists(client_id=client_id))
-        self.assertEqual(self.sc.get_peer_local_client_id(peer_id=self.peer_id), client_id)
+        # The node returns the tagged id (issue #727); the caller signed over its UUID4.
+        self.assertEqual(result.client_id, make_client_id(client_id))
+        self.assertTrue(self.sc.client_exists(client_id=result.client_id))
+        self.assertEqual(self.sc.get_peer_local_client_id(peer_id=self.peer_id), result.client_id)
 
     def test_no_binding_data_creates_an_unassociated_client(self):
         client_id = uuid4().hex
         result = manager.generate_client_or_pow_required(client_id=client_id)
-        self.assertEqual(result.client_id, client_id)
-        self.assertTrue(self.sc.client_exists(client_id=client_id))
+        self.assertEqual(result.client_id, make_client_id(client_id))
+        self.assertTrue(self.sc.client_exists(client_id=result.client_id))
         self.assertIsNone(self.sc.get_peer_local_client_id(peer_id=self.peer_id))
 
     def test_a_bad_signature_still_creates_the_client_but_does_not_associate_it(self):

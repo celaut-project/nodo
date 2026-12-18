@@ -31,6 +31,8 @@ from src.gateway.client_pow import (
     current_difficulty,
     is_uuid4_hex,
     make_challenge,
+    make_client_id,
+    verify_client_id,
     parse_and_verify_challenge,
     required_message,
     server_secret,
@@ -103,7 +105,12 @@ def reserve_instance_name(requested_name: Optional[str] = None) -> str:
 def _get_dev_clients_by_prefix(prefix: str) -> List[str]:
     # A `dev-external-<uuid>` row left over from the removed `execute --remote` pool
     # still starts with `dev-`, so it is simply reused as an ordinary dev client.
-    return [client_id for client_id in sc.get_dev_clients() if str(client_id).startswith(prefix)]
+    # A row from before the tag (issue #727) cannot pass the gate, so it is not a usable
+    # dev client: the pool creates a new one in its place.
+    return [
+        client_id for client_id in sc.get_dev_clients()
+        if str(client_id).startswith(prefix) and verify_client_id(str(client_id))
+    ]
 
 
 def _get_client_balance(client_id: str) -> Optional[int]:
@@ -176,7 +183,7 @@ DEV_CLIENT_CREDIT = "dev_client"
 
 
 def _create_dev_client(prefix: str, amount_mu: Optional[int] = None) -> str:
-    client_id = f"{prefix}{uuid4()}"
+    client_id = make_client_id(uuid4().hex, prefix=prefix)
     sc.add_client(
         client_id=client_id,
         balance_mu=_target_dev_client_balance(amount_mu or 0),
@@ -827,13 +834,15 @@ def generate_client(client_id: Optional[str] = None) -> celaut_pb2.Client:
 
     ``client_id`` is the UUID4 the caller proposed and proved work for (issue #361);
     without one the node mints its own, which is the difficulty-0 path and what every
-    caller predating the proof of work does. Either way the id is new: a duplicate
+    caller predating the proof of work does. The client is created under the tagged id
+    (``make_client_id``, issue #727), and that is the id returned: the caller must use it
+    from then on. Either way the id is new: a duplicate
     violates the ``clients`` primary key and raises here rather than overwriting a
     balance, which is what makes the check-then-create of
     ``generate_client_or_pow_required`` safe against two requests racing for the same id.
     """
     # No collisions expected.
-    client_id = client_id or uuid4().hex
+    client_id = make_client_id(client_id or uuid4().hex)
     sc.add_client(client_id=client_id, balance_mu=free_tier().credit_mu_per_new_client, last_usage=None)
     log.LOGGER('New client created ' + client_id)
     return celaut_pb2.Client(
@@ -869,7 +878,10 @@ def _created_client(client_id: str, binding=None) -> celaut_pb2.Client:
     """
     created = generate_client(client_id=client_id)
     if binding is not None and binding.body:
-        bound, reason = associate_client_with_peer(client_id, binding)
+        # The caller signed over the UUID4 that it proposed, not over the tagged id that
+        # it did not know yet.
+        bound, reason = associate_client_with_peer(
+            created.client_id, binding, signed_client_id=client_id)
         if bound:
             from src.identity import signed
             log.LOGGER(f'Bound new client {client_id} to peer {signed.signer_hex(binding)}.')
@@ -907,7 +919,7 @@ def generate_client_or_pow_required(client_id: str = "", challenge: str = "",
         authenticated_id, _, authenticated_difficulty = parse_and_verify_challenge(
             challenge=challenge, secret=secret
         )
-        if sc.client_exists(client_id=authenticated_id):
+        if sc.client_exists(client_id=make_client_id(authenticated_id)):
             raise PoWError("Client already exists.")
         if not verify_solution(
             challenge=challenge, solution=solution, difficulty=authenticated_difficulty
@@ -928,7 +940,7 @@ def generate_client_or_pow_required(client_id: str = "", challenge: str = "",
             return generate_client()
         if not is_uuid4_hex(client_id):
             raise PoWError("client_id must be the 32 hex characters of a UUID4.")
-        if sc.client_exists(client_id=client_id):
+        if sc.client_exists(client_id=make_client_id(client_id)):
             raise PoWError("Client already exists.")
         return _created_client(client_id, binding=binding)
 
@@ -939,7 +951,7 @@ def generate_client_or_pow_required(client_id: str = "", challenge: str = "",
             "This node requires a proof of work to create a client, so the request must "
             "propose a client_id: a UUID4 in hex."
         )
-    if sc.client_exists(client_id=client_id):
+    if sc.client_exists(client_id=make_client_id(client_id)):
         raise PoWError("Client already exists.")
 
     log.LOGGER(f'Proof of work required for a new client, difficulty {difficulty}.')
@@ -963,7 +975,8 @@ def _peer_identity_binding(client_id: str):
     return signed.wrap(celaut_pb2.Client(client_id=client_id))
 
 
-def associate_client_with_peer(client_id: str, binding) -> Tuple[bool, str]:
+def associate_client_with_peer(client_id: str, binding,
+                               signed_client_id: Optional[str] = None) -> Tuple[bool, str]:
     """Bind ``client_id`` (already minted) to the peer that signed ``binding``.
 
     ``binding`` is a ``Signed`` ``Client``: the signer is the peer, and the content names
@@ -993,7 +1006,7 @@ def associate_client_with_peer(client_id: str, binding) -> Tuple[bool, str]:
     opened = signed.open_signed(binding, celaut_pb2.Client)
     if opened is None:
         return False, "the binding is not a Signed Client that verifies"
-    if opened.content.client_id != client_id:
+    if opened.content.client_id != (signed_client_id or client_id):
         return False, "the binding names another client_id"
     if not sc.set_peer_local_client(peer_id=normalized, client_id=client_id):
         return False, "failed to store the association"

@@ -19,7 +19,7 @@ try:
     from bee_rpc import client as bee
     from protos import celaut_pb2
     from protos.gateway_bee import rpc_input, rpc_output
-    from src.gateway import client_gate
+    from src.gateway import client_gate, client_pow
     from src.gateway.client_gate import (
         ClientRequired,
         _ClientCallWindow,
@@ -66,7 +66,7 @@ class RequireCallerTests(unittest.TestCase):
         self.addCleanup(self.local_patcher.stop)
 
     def _new_client(self) -> str:
-        client_id = uuid4().hex
+        client_id = client_pow.make_client_id(uuid4().hex)
         self.known_clients.add(client_id)
         return client_id
 
@@ -95,6 +95,65 @@ class RequireCallerTests(unittest.TestCase):
             with self.subTest(bad=bad):
                 with self.assertRaises(ClientRequired):
                     require_caller(_Context(), bad)
+
+    def test_a_valid_tag_without_a_row_is_refused_by_the_db_step(self):
+        # A deleted client keeps a valid tag: only the DB read says it is gone.
+        gone = client_pow.make_client_id(uuid4().hex)
+        with self.assertRaises(ClientRequired):
+            require_caller(_Context(), gone)
+        self.assertEqual(client_gate.sc.client_exists.call_count, 1)
+
+    def test_a_random_id_does_no_db_read_and_takes_no_slot_in_the_window(self):
+        for bad in (uuid4().hex, uuid4().hex + uuid4().hex, "dev-" + uuid4().hex):
+            with self.assertRaises(ClientRequired):
+                require_caller(_Context(), bad)
+        client_gate.sc.client_exists.assert_not_called()
+        self.assertEqual(len(client_gate._window._calls), 0)
+        self.assertEqual(len(client_gate._window._quarantined_until), 0)
+
+    def test_a_changed_uuid_a_changed_tag_and_a_truncated_id_are_refused(self):
+        client_id = self._new_client()
+        flipped = ("0" if client_id[0] != "0" else "1")
+        for bad in (flipped + client_id[1:], client_id[:-1] + ("0" if client_id[-1] != "0" else "1"),
+                    client_id[:-1], client_id[:32]):
+            with self.subTest(bad=bad):
+                with self.assertRaises(ClientRequired):
+                    require_caller(_Context(), bad)
+        client_gate.sc.client_exists.assert_not_called()
+        self.assertEqual(len(client_gate._window._calls), 0)
+
+    def test_an_id_of_another_node_is_refused(self):
+        with patch.object(client_pow, "get_identity_mnemonic", return_value="other node"):
+            foreign = client_pow.make_client_id(uuid4().hex)
+        with patch.object(client_pow, "get_identity_mnemonic", return_value="this node"):
+            with self.assertRaises(ClientRequired):
+                require_caller(_Context(), foreign)
+        client_gate.sc.client_exists.assert_not_called()
+
+    def test_a_quarantined_client_does_no_db_read(self):
+        client_id = self._new_client()
+        with patch.object(client_gate, "_max_calls_per_window", return_value=1):
+            require_caller(_Context(), client_id)
+            client_gate.sc.client_exists.reset_mock()
+            with self.assertRaises(ClientRequired):
+                require_caller(_Context(), client_id)
+        client_gate.sc.client_exists.assert_not_called()
+
+    def test_the_window_runs_before_the_db(self):
+        client_id = self._new_client()
+        order = []
+        with patch.object(client_gate._window, "allow",
+                          side_effect=lambda c: order.append("window") or True), \
+             patch.object(client_gate.sc, "client_exists",
+                          side_effect=lambda client_id: order.append("db") or True):
+            require_caller(_Context(), client_id)
+        self.assertEqual(order, ["window", "db"])
+
+    def test_a_dev_client_id_with_a_prefix_verifies_and_the_prefix_is_under_the_tag(self):
+        dev = client_pow.make_client_id(uuid4().hex, prefix="dev-")
+        self.assertTrue(client_pow.verify_client_id(dev))
+        self.assertFalse(client_pow.verify_client_id(dev[len("dev-"):]))
+        self.assertFalse(client_pow.verify_client_id("x-" + dev[len("dev-"):]))
 
     def test_a_known_client_id_is_accepted(self):
         client_id = self._new_client()
@@ -294,7 +353,7 @@ class IntroducePeerGateTests(unittest.TestCase):
 
     def test_a_known_client_id_lets_the_announcement_through(self):
         peer = celaut_pb2.Signed(body=b"a Signed Peer", signature=b"sig")
-        client_id = uuid4().hex
+        client_id = client_pow.make_client_id(uuid4().hex)
         self.known_clients.add(client_id)
 
         list(Gateway().IntroducePeer(
@@ -356,7 +415,7 @@ class AssociateClientGateTests(unittest.TestCase):
         self.assertEqual(self.associate_calls, [])
 
     def test_a_known_client_id_is_associated_and_the_answer_is_returned(self):
-        client_id = uuid4().hex
+        client_id = client_pow.make_client_id(uuid4().hex)
         self.known_clients.add(client_id)
 
         responses = list(Gateway().AssociateClient(self._request(client_id), _Context()))
