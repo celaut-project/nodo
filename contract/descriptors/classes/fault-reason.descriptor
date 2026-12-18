@@ -6,7 +6,9 @@ public key of the accused only.
 
 === formal
 line.about=must: the fault that the reason names
+line.chain=can: the check of one page of a balance statement, with no earlier page: rules in order, and the seq that the first rule that fails gives; the key check of this formal and of other formals of the class can use it
 line.check=must: how a reader decides, only from the messages of FaultEvidence.evidence, that they show the fault, with no clock, no database and no trust in the publisher
+line.common=can: the rules that all the messages of the evidence follow, and how a reader reads the integers of a page; the key check of this formal and of other formals of the class can use it
 line.example=can: messages with real numbers, the fault that they show and a case of the same form with no fault, so that a reader can test a program
 line.messages=must: which messages that the accused signed FaultEvidence.evidence holds, and the most of each
 line.name=must: a short name of the descriptor, that no other descriptor of the class has, so that two formals with the same other lines are not one formal; it has no other meaning
