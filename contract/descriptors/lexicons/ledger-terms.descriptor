@@ -1,0 +1,19 @@
+tags: lexicon, ledger
+
+The words and the names of a ledger that the formals use for any ledger, and not for one only: the header of a block, the tip of a chain, the proof of work, the script of an output, the boxes and the outputs that nobody spent, the assets and the transactions that the nodes have not recorded yet. It names technical-english-core and celaut-core, which teaches ledger, block, chain and transaction. Each entry has a text of its own, with only the words of the stone, the words of technical-english-core and celaut-core, and the entries before it, in the order below.
+
+Order of the entries: , header, tip, max_tip_age_s, pow, script, asset, mempool, box, unspent.
+
+=== formal
+asset=an asset of a ledger: a kind of value that the accounts of the ledger hold and pay. the native asset: the asset that the ledger itself makes. a token is an asset too.
+box=a box of a ledger: an output of a transaction, with its value, its script and its registers. a transaction spends boxes and makes new boxes.
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8bb3ee4550ba0fe55e5f3e32e1ba3501e438120a84dcc70e3bad2de703918b3f
+header=the header of a block: its first part, with the hash of the block before it, the time and the proof of work. the headers of a chain: the header of each block.
+max_tip_age_s=the most seconds since the tip of a chain.
+mempool=the mempool of a node of a ledger: the transactions that the node received and that are not in a block yet.
+name=ledger-terms
+pow=pow: proof of work: a number that a party finds by computing many hashes, that proves the work. the pow of a block: the proof of work of the block.
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:616c0173c2a43dc37ef814cbb0dc61dddb73fe1e3d036a58cb4bf3ff66ef26c0; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:fe2bd42223c8b43d4968dfe8d956e846d54ee3cb2214008bda4936da35137232
+script=the script of an output of a ledger: the program that says which transaction can spend the output. the key script: a script that a signature of one key unlocks.
+tip=the tip of a chain: its last block. the age of the tip: the time since that block.
+unspent=an output is unspent: no transaction spent it. an unspent box: a box that the ledger still holds.

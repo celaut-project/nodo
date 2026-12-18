@@ -15,15 +15,15 @@ pays none. The members of a share with role=network pay equal parts.
 With no promise, the caller assumes nothing about the bytes of a share. The node is bound.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:c7fc1c03179d8528fc77d56f20807342701e235e7d29083060bdc655e11a869e
-disk=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:c17d683470453866cfdec199a1760828c60ee74b72bba66a0caf9fed0fd2f42a
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f3604f886e9b74426563bbc6cd99beae2d4dc4aced927d6df551f4be4c3f86e5
+disk=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:84770c35f3b22da6ded81343f0e033dcf1bc4fd0dbdaa1f41127a392639ae6a8
 guest=an instance with role=guest pays no bytes of the share
 measure=at each charge, the node measures the bytes of a share as the sum of the sizes of the files in the directory of the share
 members=each member of a share with role=network pays the bytes of the share divided by the number of members, rounded down to a whole byte; the node counts the members at each charge, and a hibernated member is a member
 name=share-cost
-rate.hibernated=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f452eccfe7e00700126cb190e726a0b6a4c7ab33e1e286bf3f50cefbae9a0dda
-rate.running=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5830d7083ad7cb10414a5c020e601a5ca22c0405b3cf135ceb67d06f2994b0d7
+rate.hibernated=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e6ff9d9395ff8c41ed813c2e272ee56002db14766f425b45e4f5739cb5e1682b
+rate.running=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:88ea50e7e60ea23df6887a8cc29918ea2056539122b738ea1e4e8ff14a6d9a6b
 rule=the node adds the bytes that this promise gives to an instance to the value of the resource disk of that instance, and charges them with the rate in rate.running while the instance runs and with the rate in rate.hibernated while it is hibernated; the node charges no other part of a share
-share=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:d1b5db72400d49f7ff214e8e61a79ec5fb15b538c028ebc7dcddf2344164975d
+share=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:06bc89491caed0c927611bb9fd54f835f1a6ae8886ce142f134512157629c0de
 shared=an instance with role=shared pays all the bytes of the share, also while it is hibernated, and also the bytes that a guest writes
 value=empty

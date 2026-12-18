@@ -18,11 +18,11 @@ one for each line.
 
 === formal
 access.default=rw
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8f5950f6e94487f0bd3987cae29bc3b98492026a60379d0221ad98fdcb3ce428
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:59bf59242251a8d610f8c202a4419c893c7275113b9e7ab83472ad64893e9d4e
 keys=access,env,network,role,tag
 name=share
 network=the position of the network in Service.network, as a base 10 integer with no sign and no leading zero; only with role=network; the network must exist
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a973214a98f671c30c5da20d274cb88689978f0e4b7756e3ce6756c7ceaaa618; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8f8c22f606cdc285ad8970ded70bc8aaac4ef51ab5db3ea9573f26f26f2ea3d7; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:9be097c42fcdd1b6d422297cc19bd432cf84d1c11ac461f19a1220ac8c6f41e0; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8f8c22f606cdc285ad8970ded70bc8aaac4ef51ab5db3ea9573f26f26f2ea3d7; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf
 role.values=guest,network,shared
 share_id.network=with role=network, ShareLocationRequest.share_id is <type>:<digest> in lowercase base 16 text, where type is e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 and digest is the digest of that algorithm over these fields in order, each as its length in 4 bytes big-endian and then its bytes: the UTF-8 text network; the bytes of the formal of Service.Network.domain; the value of Service.Network.domain, after each ${VAR} is replaced by the value that the member gives (the value as it is if it has none); the UTF-8 bytes of the tag of the share, or of the path of the directory if it has no tag; the UTF-8 bytes of the key env, or no bytes; the bytes of the value of that environment variable, or no bytes
 share_id.network.position=the position of the network is not a field of the id

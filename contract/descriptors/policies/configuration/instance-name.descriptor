@@ -11,8 +11,8 @@ With no setting, the node selects a name. The node is bound: it refuses a value 
 does not have this form.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8f5950f6e94487f0bd3987cae29bc3b98492026a60379d0221ad98fdcb3ce428
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:59bf59242251a8d610f8c202a4419c893c7275113b9e7ab83472ad64893e9d4e
 default=absent: the node selects a name
 name=instance-name
 rule=the node refuses a value of another form; the name is not an id: two instances can have the same name
-value=1 to 63 characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:4975dd9d99cb24fa8ff3da0396432c7c98ae794c7626dcb0b3b0444b53508bba: one or more groups of the letters a to z and the digits 0 to 9, with one '-' between two groups; no '-' at the start or at the end, and no two '-' together
+value=1 to 63 characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:efcd758625ba7ae818287f7d1a6f95a1069e22e865ea22d24b9c5e612a6532f2: one or more groups of the letters a to z and the digits 0 to 9, with one '-' between two groups; no '-' at the start or at the end, and no two '-' together

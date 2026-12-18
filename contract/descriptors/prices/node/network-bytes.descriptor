@@ -11,7 +11,7 @@ The rate has no scope. A reader that does not know the rate ignores it.
 
 === formal
 base=1073741824 bytes
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f6d0d4a8fc590028922dcbd1e1a7859d24578da66ba47a9e29bbfc131ca2294d
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:bb2dc237963e555310b05674eab60650dbdbc356f636edf7db3273d0bbca9930
 name=network-bytes
 of=the bytes that the node relays through ServiceTunnel for an instance, the two directions added
 refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf

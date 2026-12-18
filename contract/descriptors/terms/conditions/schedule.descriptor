@@ -12,7 +12,7 @@ With no condition, the node is always open. The caller is bound: it accepts that
 node can close.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f6d2a8a2e2187e17477db39d8bb1913a19ab4ca653819ec7ce4503c829850ede
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6ec4dadcc4649d7c7dcf3ec6536e7e0952dbda444c9942232a85815e364978aa
 name=schedule
 rule=the node takes new work only inside a span
-value=the spans <start>-<end>, each a number of minutes (of 60 seconds) after 00:00:00 of the day in the time of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:df6d176f3d684047016ccc4c285f4263d764f30a00ba4c529619ff56678bd08a, 0 to 1439, base 10, sorted, separated by commas; a start after its end goes past 00:00:00; not empty
+value=the spans <start>-<end>, each a number of minutes (of 60 seconds) after 00:00:00 of the day in the time of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:76a52db5f58b92e7888d3bb57aabfc42e7f05cca4e64f11386e44e19cd82435b, 0 to 1439, base 10, sorted, separated by commas; a start after its end goes past 00:00:00; not empty
