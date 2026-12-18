@@ -6,10 +6,12 @@ tree.
 
 === formal
 line.above=can: what selects the layer above this layer, when more than one layer can be above it
+line.alpn=can: the names of the protocol that the client sends and the server selects when the connection of the layer starts, and what a party does with another name
 line.auth=can: what the node checks for one kind of authentication. The key auth.<kind> gives the checks of the kind that a line rpc.<method> names
 line.block=can: the rules for a block of the layer. The key block.<name> gives one rule or one value of the block.
 line.call=can: what one call of the layer is: what each side sends, and in which order
 line.canonical_encoding=can: the rules for the bytes of a message that has an id, so that each party gets the same bytes and the same id
+line.certificate=can: the certificate that the server of the layer sends: its form, its names, its key and its signature
 line.client_auth=can: how the server of the layer checks the client: none means that it does not check
 line.content_type=can: the value of the header content-type of each request
 line.empty_object=can: how the layer sends an object that has no bytes
@@ -51,6 +53,7 @@ line.signal_only_buffer=can: what a buffer that is only a signal carries
 line.skip=can: the rules for a request of a receiver that does not want the bytes of a block. The key skip.<name> gives one rule of it
 line.spec=can: the document that defines the protocol of the layer, and the part of it that applies
 line.transport=can: the id of the layer below this layer
+line.verification=can: the steps that a client does to check the server of the layer before it sends data, and when it closes the connection
 name=layer
 place=Layer.protocol (in Uri.protocol, Layer.above, Service.Network.protocol, Service.Container.node_protocol and Service.Api.Slot.protocol), and each item of Rate.target: the full Descriptor
 refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:9552e90bfbb171059c063549b0e6f41ba0af009869861d0666619decf78e8067; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:141e3da08716d24f5ac18e68d8b06f6a6b7ff824eb81f60c1583c8fdcf05c0e0; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:bffad9958531a566e84f2adaf6f7af21e9bdad64a7dd6f7bdb80c985a114aa0e; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:637611226d475e961ff41595ead82e211d96cd685fa7d3ff6684340e10a7c3ff; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b8083cbe44675f02980493a87fd6e303a930b289b71eb89a7a3911bab05451a2
