@@ -869,7 +869,8 @@ message PoWRequired {
     // The proof of work. Its formal is the rule of the work, as a text that a program
     // can read.
     Descriptor descriptor = 1;
-    // The challenge. Send it back without a change, with the solution.
+    // The challenge. Send it back without a change, with the solution. The node refuses it
+    // after expires_at.
     string challenge = 2;
     // The difficulty of the work, as a number in the unit that the formal defines. It is
     // a copy for the caller: the node uses the difficulty in the challenge.
@@ -880,6 +881,12 @@ message PoWRequired {
     // caller does not read a reference as an index of its own files. The caller validates
     // the bibliography (each reference in range, no cycle, normal form).
     repeated Descriptor bibliography = 4;
+    // The time when the challenge stops being valid, as unix time in seconds, by the clock
+    // of the node. After it, the node refuses the solution and the caller asks for a new
+    // challenge with the same client_seed. It is a copy for the caller: the node uses the
+    // time that is in the challenge. A caller stops the work when its own clock passes
+    // this time. A node that uses a shorter or longer time than the default says it here.
+    uint64 expires_at = 5;
 }
 
 // What a node announces about itself: its addresses, its prices and its resources. The
