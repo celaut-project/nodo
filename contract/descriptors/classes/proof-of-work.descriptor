@@ -5,6 +5,7 @@ it gives a new client, or the work of a signed message.
 
 === formal
 line.difficulty=can: the form of the difficulty (PoWRequired.difficulty)
+line.example=can: an input with its digest and its work, or a challenge with a solution and its difficulty, that a reader can use to test a program
 line.hash.type=must: the type of the hash of the work, as Hash.type gives it (the digest of the empty input, in the digits 0 to 9 and the letters a to f, base 16)
 line.input=must: the bytes that the hash takes
 line.name=must: a short name of the descriptor, that no other descriptor of the class has, so that two formals with the same other lines are not one formal; it has no other meaning
