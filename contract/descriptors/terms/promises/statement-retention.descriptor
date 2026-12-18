@@ -11,7 +11,7 @@ With no promise, the caller assumes nothing. The node is bound.
 
 === formal
 alive=the node never deletes the movements of an account that lives, or of a dead account with an account alive below it
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a7e7eb5de3c9b03f95301c8e4214d0b127a45647a3957c4dc9739ca20d630938
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6339524a4573b0e8769475a912e32b73df025d48ed8d7ac0741c1e6db253be29
 example=with the value 30, a dead account whose last movement is at the time 1700000000 keeps its movements at least until the time 1702592000; with the value 0, the node never deletes them
 name=statement-retention
 rule=the node keeps the movements of a dead account for at least value days after its last movement

@@ -12,11 +12,11 @@ number of characters, from 0 to 64. Each character is 4 bits of work.
 The node asks for it in PoWRequired. The caller does the work.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8af664439182b2162c1c36dcc964e4e69ae8f182e570517c992bf208e39c4147
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:58de076a9c648d4fb71a2eea0a5ee53186ec313094d27ec66c4309681189b76a
 difficulty=d, a number of characters of the digest in base 16, from 0 to 64. With d 0, each solution is good, also no solution
 example=the challenge of the 3 bytes 97, 98 and 99 with no solution gives the digest ba80a53f981c4d0d6a2797b69f12f6e94c212f14685ac4b74b12bb6fdbffa2d17d87c5392aab792dc252d5de4533cc9518d38aa8dbf1925ab92386edd4009923 (the example at the end of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:acfe167e7c9db8ffb7adee869ac8e0fde9e4e51d68c7451c81115bf330b696e6). With the solution of the 2 bytes 51 and 51 the digest ends with 1 character 0, so it is a solution for d 1. The solution of the 2 bytes 54 and 49 is a solution for d 2, and the solution of the 4 bytes 51, 53, 54 and 55 for d 3
 hash.type=786a02f742015903c6c6fd852552d272912f4740e15847618a86e217f71f5419d25e1031afee585313896444934eb04b903a685b1448b755d56f701afe9be2ce
-input=the bytes of PoWRequired.challenge in UTF-8 of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:95510c58aa241e63ec06f09ce623ef2057d3b5020ee075e5246b2adfb765f9f4, with no change, then the bytes of the solution in UTF-8, with nothing between. The solution is any text that the caller selects
+input=the bytes of PoWRequired.challenge in UTF-8 of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b9c86436d0f38bb4d5ea06acd2ee656362bf13b17724206671b8486cca638078, with no change, then the bytes of the solution in UTF-8, with nothing between. The solution is any text that the caller selects
 name=blake2b-trailing-zeros
 refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf; BLAKE2b is 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:acfe167e7c9db8ffb7adee869ac8e0fde9e4e51d68c7451c81115bf330b696e6
 rule=the digest is BLAKE2b of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:acfe167e7c9db8ffb7adee869ac8e0fde9e4e51d68c7451c81115bf330b696e6, with a digest of 64 bytes and no key, of the input. The 128 characters of the digest in base 16, with the digits 0 to 9 and the letters a to f, the most significant digit of each byte first, end with d characters 0

@@ -11,7 +11,7 @@ An absent fact: the node gives no estimate. The node is not bound: the address c
 become incorrect before the time, or stay correct after it.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1d00c479e189690f9bbb5fc5d514d02253d56749f1dddb459f6bd43054ae886b
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ca5c41fe84d61a43bfa25fc1fb48950faf334c12932b42483a66edb58b558927
 default=absent: the node gives no estimate
 name=address-expiry
-value=<time> in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:95510c58aa241e63ec06f09ce623ef2057d3b5020ee075e5246b2adfb765f9f4 with the values 48 to 57, base 10, with no zero at the start unless the value is 0, at most 20 characters; <time> is the number of seconds since 00:00:00 of 1 January 1970 in the time of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2b2fea371454f1f3f625e7710bc65a8477c89565efaf9bb9717953b6f926cad9, with no leap seconds; after this time the address can become incorrect; before it the address can also become incorrect
+value=<time> in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b9c86436d0f38bb4d5ea06acd2ee656362bf13b17724206671b8486cca638078 with the values 48 to 57, base 10, with no zero at the start unless the value is 0, at most 20 characters; <time> is the number of seconds since 00:00:00 of 1 January 1970 in the time of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6d6f91ca3f5fd58c734e412b01b6f5da234397fd4c6b316ad748bb3907d3ae0a, with no leap seconds; after this time the address can become incorrect; before it the address can also become incorrect

@@ -15,11 +15,11 @@ instance.
 === formal
 base=1073741824 bytes of the resource disk of a hibernated instance for 3600 seconds
 charge=the node charges floor(V*U*T*X/(3600*10000)) MU for a time of T seconds, where V is Rate.value, U is the quantity in units of the line base (the bytes divided by 1073741824), and X is the multiplier of the load of the resource in units of 1/10000 of the rate (10000 when the load does not change the price)
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:633b899981e0513374788f5c06f0a0b7c15a76104a45c3bfbb258b0921100413
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2e0180a8efcba0b55dc1101ef482537350efa3e1530174b7fd270e423bff57df
 example=with Rate.value 50, a hibernated instance with 1073741824 bytes of disk for 7200 seconds pays floor(50*1*7200*10000/36000000) = 100 MU
 name=kept-state
-of=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:cfe317e6285e2de01cf8f2e9129829b097e8cb39a4b0f8762bcc226ee613d9e5
+of=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:85ca308eb58e820d9fce8efe6bef72eb3546916958444d4058655436dc1b263b
 refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf
 rounding=the node computes each charge in proportion and rounds it down to a whole MU
-scope=the id <type>:<digest> of the formal of an architecture, in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:95510c58aa241e63ec06f09ce623ef2057d3b5020ee075e5246b2adfb765f9f4; the rate applies to the instances of that architecture; empty: the general rate
+scope=the id <type>:<digest> of the formal of an architecture, in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b9c86436d0f38bb4d5ea06acd2ee656362bf13b17724206671b8486cca638078; the rate applies to the instances of that architecture; empty: the general rate
 state=the disk of the hibernated instance, at its value in the resources of the instance

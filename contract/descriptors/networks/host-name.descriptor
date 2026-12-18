@@ -17,7 +17,7 @@ with fewer lines grants more networks; a descendant cannot ask for more than its
 ancestor.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a9b5b250fe8d2ed908f1447ef01c14a8e2b04c7e4f14f22c06debf50380a8477
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:666f659ac9f13b4d2355057a73dfccc9479cc731c15ab89d46012b18fc9146f6
 example=a value with the line port=8443 gives the port 8443; a value with no line port gives the ports 80 and 443; a value with the line port=0, port=65536, or a port with a character that is not a digit, gives no port, and the node grants nothing
 grant=an ancestor grants the network of a descendant only if the two have this formal and the value of the descendant has each line of the value of the ancestor, with the same bytes; so a value with fewer lines grants more networks, and the network of a descendant cannot have fewer lines than the network of its ancestor; a value that is not key=value lines is granted only by a value with the same bytes
 members=the addresses of 32 bits (section 2.3 and the field Destination Address of section 3.1 of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6d535d150c3b24a5146d2021c7c2c82fa6fd88379ff638f2cd24d6a67d87c1d9) of the A records (section 3.4.1 of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:91c95e33dbcda38993c553f125465b5fa4050229bc1a07aae87abf0aa6625255) of host, which the node resolves at each start, on the port of the line port of the value; if the value has no line port, on the ports 80 and 443. A line port that is not a number from 1 to 65535, in the digits 0 to 9, gives no member
