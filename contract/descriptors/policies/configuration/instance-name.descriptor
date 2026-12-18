@@ -11,7 +11,7 @@ With no setting, the node selects a name. The node is bound: it refuses a value 
 does not have this form.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e30582d2e9e4eacf4cd16e0791fff42290b554ff1c5266890cc9af45c74486e6
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:d13494bb6a63f6c8ec7f9442ea837d424226c9142a0cde7504c719daba1e1cb3
 default=absent: the node selects a name
 name=instance-name
 refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5704e9da906b57b022822d7d129877fbd9e30d7d38f521a3a4349d16b5931b5b
