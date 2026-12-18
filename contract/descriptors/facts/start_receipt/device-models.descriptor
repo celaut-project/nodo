@@ -5,16 +5,16 @@ this start.
 
 The value is key=value lines, sorted by the bytes of the key, separated by a newline.
 The key is the position of the entry of Container.devices, in base 10. The value is the
-model: "pci:" and the value of the fact pci-model (0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:9e082e228fe66a3e6bdbd2b3f9d0a6ced51bd708b3d1e4b3ff036e0aa549f6f6), or "usb:"
-and the value of the fact usb-model (0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:23ca672cfdb1e5b41aff72571c251b2d033472d7d69fc834fa3ef6d6d577d267). Example:
+model: "pci:" and the value of the fact pci-model (0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:eae3e18a3bcc92b6626e5935b1f2d83db1897876049a16353f79ddb6f04f9105), or "usb:"
+and the value of the fact usb-model (0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:d72a48bbfc8ba07d1684f2d40d3884101c784bfd2d285be0547fbcbdd383d395). Example:
 0=pci:10de:2330. An entry with no device at the start has no line.
 
 An absent fact: the node attests no model. The node is bound: it signs the receipt.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b0a30bcf781ce54da3779093f2da24d01a9e3079f8e647b733ce42ccfddf4619
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ee33acd8fdced2e22a1ec289015eb4570c6954bcd1d48326b73fa041bc6aff9c
 name=device-models
-pci=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:9e082e228fe66a3e6bdbd2b3f9d0a6ced51bd708b3d1e4b3ff036e0aa549f6f6
+pci=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:eae3e18a3bcc92b6626e5935b1f2d83db1897876049a16353f79ddb6f04f9105
 refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf
-usb=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:23ca672cfdb1e5b41aff72571c251b2d033472d7d69fc834fa3ef6d6d577d267
+usb=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:d72a48bbfc8ba07d1684f2d40d3884101c784bfd2d285be0547fbcbdd383d395
 value=key=value lines sorted by key; the key is the position of the entry of Container.devices in base 10; the value is pci:<value of the fact pci-model> or usb:<value of the fact usb-model>; an entry of Container.devices with no device at the start has no line

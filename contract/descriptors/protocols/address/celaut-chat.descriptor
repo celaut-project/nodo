@@ -1,0 +1,70 @@
+tags: celaut-chat
+
+This layer is the service celaut.chat.Chat of the file extensions/chat.proto: a client of a node and the operator of the node send text messages to each other. The grpc layer carries it, with no bee-rpc: each gRPC message is one protobuf message of the type that the method gives. The formal gives the schema of each message of the file, what each message, field and method means, and, for each method, the messages and the kind of authentication.
+
+An optional protocol of a node: a text chat between a client and the operator of the
+node. It is a normal gRPC service, with no bee-rpc. A node that serves it announces it
+as one more branch of the gRPC layer of its address (see celaut.Layer), with its own
+formal: the layer celaut-chat. A node that does not serve it does not announce that
+branch.
+
+HOW TO READ THIS FILE. Each message here is read with the definitions of celaut.proto: a name that is not defined here (for example Signed, Client or Hash) is the message of the package celaut.
+
+Chat. A conversation is always opened by a client against a node, and it lives on
+that node. It has the name client_id#conversation_id, where client_id is the client_id
+that the node gave to the client and conversation_id is a number that the node gives:
+1 for the first conversation of that client, then 2, 3, and so on. The number is never
+reused. The name is unique in the node, so both sides use it. The operator of a node
+that wants to talk to the operator of another node is a client of that node (the
+client_id that it holds there), the same as any other client. If the client is bound
+to a peer, the node groups its conversations with that peer; the conversations do not
+change when the binding is made.
+
+Each message of a client has a sequence in the node: 1, 2, 3, ..., over all the
+conversations of that client. It never changes and it grows by 1. A reader that has
+the messages up to one sequence asks for the ones after it with GetThread.
+
+=== formal
+auth.client=the field client of the ChatThreadRequest is a celaut.Client. The node does the call only if its method GenerateClient of the layer celaut-gateway gave the client_id of that Client, and that client_id is in the limit 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6ca73352a6226ec646018fc051296b0b0d4c2b92f0c11a89877698f20653cc90. A caller at the address of an instance that runs on the node has no thread: the node refuses its call. A refused call ends with the status 7
+auth.client_id=the field client_id of the ChatMessage is a client_id that the method GenerateClient of the layer celaut-gateway of the node gave. Else the node stores nothing, and answers a ChatAck with stored false and a reason. The node does not count the call in the limit 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6ca73352a6226ec646018fc051296b0b0d4c2b92f0c11a89877698f20653cc90
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:01be02fca993420a00f8ee5c5db6e5eeec1b18f27c8332c9dbc63f851c2b6b62
+example=the method GetThread has the header :path of the 27 bytes 2f63656c6175742e636861742e436861742f476574546872656164 (ASCII). A ChatThreadRequest with after_sequence 5 and no client is the 2 bytes 0805, and the grpc layer sends it as the 7 bytes 00000000020805. A ChatThread with no entries and latest 5 is the 2 bytes 1005. A ChatAck with stored false and a reason of the 1 byte 78 is the 3 bytes 120178
+name=celaut-chat
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:96a45ed5e6c006c1d60684f7200a25d722f6ca0a7040a98bc2a974dc1fb8fe75; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:da078429b6ff945300faf36be56deb155e9958963a5d628311bb3c637908eecd; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:637611226d475e961ff41595ead82e211d96cd685fa7d3ff6684340e10a7c3ff
+rpc.GetThread=the client sends 1 message celaut.chat.ChatThreadRequest; the server sends 1 message celaut.chat.ChatThread; the authentication is auth.client
+rpc.GetThread.doc=Returns the ChatThread of the client of the request: the messages that it sent and the answers of the operator, in all its conversations. It is free.
+rpc.Send=the client sends 1 message celaut.chat.ChatMessage; the server sends 1 message celaut.chat.ChatAck; the authentication is auth.client_id
+rpc.Send.doc=Sends a ChatMessage to the operator of the node, in a conversation of the client (conversation_id 0 opens one). The node returns a ChatAck. The client_id is enough; a binding to a peer is optional.
+schema.celaut.chat.ChatAck=1:singular:bool,2:singular:string,3:optional:celaut.Signed
+schema.celaut.chat.ChatAck.1.doc=True if the node stored the message.
+schema.celaut.chat.ChatAck.2.doc=Why the node did not store the message. Empty if stored is true.
+schema.celaut.chat.ChatAck.3.doc=The message as the node stored it, as a Signed ChatEntry of the node: its conversation (the number that the node gave if the message opened one), its sequence and its time. The client keeps it as the receipt of the node. Not set if stored is false.
+schema.celaut.chat.ChatAck.doc=The answer of Send.
+schema.celaut.chat.ChatEntry=1:singular:uint64,2:singular:uint64,3:singular:uint64,4:singular:bool,5:singular:string,6:repeated:celaut.Hash,7:optional:celaut.Hash,8:optional:celaut.Hash
+schema.celaut.chat.ChatEntry.1.doc=The position of the message in the messages of the client. The first message has sequence 1. The node gives the sequence; it never changes and it grows by 1.
+schema.celaut.chat.ChatEntry.2.doc=The conversation of the message.
+schema.celaut.chat.ChatEntry.3.doc=The time that the node stored the message, in unix seconds.
+schema.celaut.chat.ChatEntry.4.doc=True if the operator of the node wrote the message, false if the client did.
+schema.celaut.chat.ChatEntry.5.doc=The text of the message.
+schema.celaut.chat.ChatEntry.6.doc=The content hashes of a service that the writer shares, one for each hash type. Optional.
+schema.celaut.chat.ChatEntry.7.doc=The hash of the entry before this one in the same conversation, with the algorithm of its type. The first entry of a conversation has the hash that the celaut-chat layer gives for the start of a conversation. The layer also gives how to calculate the hash of an entry. Its type is the type of client_ref.
+schema.celaut.chat.ChatEntry.8.doc=The client of the conversation, as a hash: the hash, with the algorithm of its type, of "celaut-chat-client:" followed by the client_id. Never the client_id itself.
+schema.celaut.chat.ChatEntry.doc=One message of a conversation, as the node keeps it. The node that keeps the conversation signs each entry that it stores (Signed): the entries of the client too, so the entry is a receipt that the node got the message, and the entries of the operator. An entry that is not in a Signed with a valid signature is not valid. The signature binds the node and nobody else: it does not prove that the client wrote the text.
+schema.celaut.chat.ChatMessage=1:singular:string,2:singular:uint64,3:optional:string,4:singular:string,5:repeated:celaut.Hash
+schema.celaut.chat.ChatMessage.1.doc=The client_id of the sender on the node that receives the message.
+schema.celaut.chat.ChatMessage.2.doc=The conversation of the message. 0 opens a new conversation: the node gives it the next number and returns it in ChatAck. Any other value is a conversation of this client that the node already has.
+schema.celaut.chat.ChatMessage.3.doc=A label of the conversation, for a reader of the list of conversations. Optional. The node keeps it only if conversation_id is 0.
+schema.celaut.chat.ChatMessage.4.doc=The text of the message.
+schema.celaut.chat.ChatMessage.5.doc=The content hashes of a service that the sender shares, one for each hash type. Optional. The body also names the service.
+schema.celaut.chat.ChatMessage.doc=A text message of a client to the operator of a node (Send).
+schema.celaut.chat.ChatThread=1:repeated:celaut.Signed,2:singular:uint64
+schema.celaut.chat.ChatThread.1.doc=The messages of all the conversations of the client, in order of sequence. Each one is a Signed ChatEntry of the node.
+schema.celaut.chat.ChatThread.2.doc=The sequence of the last message of the client, also if entries is empty or the node cut it. 0 if the client has no message. A reader compares it with the last sequence that it has to know whether there is something new.
+schema.celaut.chat.ChatThread.doc=The answer of GetThread.
+schema.celaut.chat.ChatThreadRequest=1:singular:uint64,2:optional:celaut.Client
+schema.celaut.chat.ChatThreadRequest.1.doc=Send only the messages with a sequence more than this. 0 sends the messages from the first one (up to the limit of the node).
+schema.celaut.chat.ChatThreadRequest.2.doc=The client whose thread the caller asks for. The node gives only the thread of this client.
+schema.celaut.chat.ChatThreadRequest.doc=The request of GetThread.
+selected_by=the header :path of the request starts with the 18 bytes 2f63656c6175742e636861742e436861742f (ASCII). The node serves the layer at each address where it serves the layer celaut-gateway
+service=celaut.chat.Chat
+service.doc=The chat of a node. The client_id in the ChatMessage, or the Client in the ChatThreadRequest, identifies the client. The node refuses a request with a status code.

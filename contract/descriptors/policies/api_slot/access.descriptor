@@ -8,10 +8,10 @@ node, so for it the value tunnel is a declaration for the callers. A node refuse
 service that has wake=on_tunnel or tunnel_auth=address on a slot with access=direct.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:d13494bb6a63f6c8ec7f9442ea837d424226c9142a0cde7504c719daba1e1cb3
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b47f598b48b4490e6140a3c285bcf3f3a3f23e40dd05751ac408da8e68011b2c
 default=any
 example=a slot with the value direct: the node refuses each tunnel to the slot, by token and by address, and a caller connects to the address of the instance with no tunnel. A slot with the value tunnel or any: the node opens a tunnel to it
 name=access
-refuse=the node refuses a service with a slot that has the value direct and also the setting 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2e6075ea153553ec1307883573c4888ac5e24b4c1a5ad43dda2e9cabdf8bec59 with the value on_tunnel, or the setting 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5b5b56e94f3d4d78fc8db1f9b232da05e9aad12f4dbb4a284d2b9b3d6c277c77 with the value address
+refuse=the node refuses a service with a slot that has the value direct and also the setting 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6e1bc813aeec0f50a7fbd69d7d4be8824f86c058f6d5eca51893ec13bef7c97f with the value on_tunnel, or the setting 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2c48250aaa336da30589209bdd4520ee724b882cb491ddfbaf724ba45bbd583c with the value address
 rule=with the value direct, the node refuses each tunnel to the slot. With the value tunnel or the value any, the node opens a tunnel to the slot. The node does not stop a connection that does not go through it: for such a connection, the value tunnel only tells the callers that the service wants a tunnel, and the value any tells them that both ways are good
 values=any,direct,tunnel

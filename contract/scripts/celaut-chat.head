@@ -1,0 +1,11 @@
+tags: celaut-chat
+
+This layer is the service celaut.chat.Chat of the file extensions/chat.proto: a client of a node and the operator of the node send text messages to each other. The grpc layer carries it, with no bee-rpc: each gRPC message is one protobuf message of the type that the method gives. The formal gives the schema of each message of the file, what each message, field and method means, and, for each method, the messages and the kind of authentication.
+
+=== formal
+auth.client=the field client of the ChatThreadRequest is a celaut.Client. The node does the call only if its method GenerateClient of the layer celaut-gateway gave the client_id of that Client, and that client_id is in the limit {file:limits/calls.descriptor}. A caller at the address of an instance that runs on the node has no thread: the node refuses its call. A refused call ends with the status 7
+auth.client_id=the field client_id of the ChatMessage is a client_id that the method GenerateClient of the layer celaut-gateway of the node gave. Else the node stores nothing, and answers a ChatAck with stored false and a reason. The node does not count the call in the limit {file:limits/calls.descriptor}
+example=the method GetThread has the header :path of the 27 bytes 2f63656c6175742e636861742e436861742f476574546872656164 (ASCII). A ChatThreadRequest with after_sequence 5 and no client is the 2 bytes 0805, and the grpc layer sends it as the 7 bytes 00000000020805. A ChatThread with no entries and latest 5 is the 2 bytes 1005. A ChatAck with stored false and a reason of the 1 byte 78 is the 3 bytes 120178
+name=celaut-chat
+refs={file:lexicons/rpc-serialization.descriptor}; {file:lexicons/web-formats.descriptor}; {file:lexicons/text-notation.descriptor}
+selected_by=the header :path of the request starts with the 18 bytes 2f63656c6175742e636861742e436861742f (ASCII). The node serves the layer at each address where it serves the layer celaut-gateway

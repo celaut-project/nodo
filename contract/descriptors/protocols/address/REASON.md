@@ -20,6 +20,13 @@ formal, announced with the old one while the old one has users.
 ## Notes
 
 The gateway layer of a node (`celaut-gateway`) is a wire schema (REASON 2.5). A script
-writes its file from `celaut.proto` (rule 6.4 of `../../REASON.md`): its formal holds the
-schema of each message and the comment of each element, the bee-rpc indices and the
-authentication of each RPC.
+(`contract/scripts/gateway.py`) writes its file from `celaut.proto` (rule 6.4 of
+`../../REASON.md`): its formal holds the schema of each message and the comment of each
+element, the bee-rpc indices and the authentication of each RPC, and what the node checks
+for each kind of authentication.
+
+The same script writes `celaut-chat` and `celaut-observe` from `extensions/chat.proto` and
+`extensions/observe.proto`. Each one is a layer above grpc, with no bee-rpc: the services
+`celaut.chat.Chat` and `celaut.observe.Observe` send typed messages. A node announces them
+in the tree of each address, next to bee-rpc, and the header `:path` of a call selects one
+of them.
