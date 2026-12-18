@@ -839,15 +839,28 @@ message Signed {
 
 // A client of the node: the identity of a caller. The node gives balance and limits
 // calls for each client. To bind a client to a peer, the caller also sends a Signed
-// Client that has only the client_id, signed by the identity key of that peer.
+// Client that has only the client_id (or, in GenerateClient, only the client_seed),
+// signed by the identity key of that peer.
 message Client {
-    // The identifier of the client: 32 lowercase hexadecimal characters.
+    // The identifier of the client: 64 lowercase hexadecimal characters. The node
+    // creates it in GenerateClient, as the 32 characters of a UUID4 and a 32-character
+    // tag that only the node can compute. The caller does not choose it: it uses the
+    // one that the node returns. A node that gets a client_id of another node does not
+    // read its parts. Every request but GenerateClient has this field. GenerateClient
+    // does not read it.
     string client_id = 1;
     // The challenge of a PoWRequired, without a change. Only in the GenerateClient
     // request that answers a PoWRequired.
     optional string challenge = 2;
     // The solution of the proof of work. Only with challenge.
     optional string pow_solution = 3;
+    // The seed of a new client: a UUID4, as 32 lowercase hexadecimal characters, that the
+    // caller chooses. Only in the GenerateClient request, and it is required there. The
+    // node makes the client_id from it. A seed that a client already uses is refused,
+    // so a caller sends a new seed for each client. The proof of work binds to the
+    // seed, and so does a Signed Client that binds the new client to a peer. A seed
+    // gives no identity: only the client_id that the node returns does.
+    optional string client_seed = 4;
 }
 
 // The answer of GenerateClient when the node needs a proof of work before it gives a
@@ -1659,11 +1672,12 @@ service Gateway {
     // Sends the Signed Peer of the caller, with a Client. The node returns an Ack:
     // accepted is true if the node knows the caller now.
     rpc IntroducePeer(stream buffer.Buffer) returns (stream buffer.Buffer) {}
-    // Returns a new Client. The caller can send a Client with a proposed client_id, and
-    // a Signed Client to bind the client to a peer. The node binds it only if it already
-    // knows that peer: if not, use AssociateClient later. If the node needs a proof of
-    // work, it returns a PoWRequired. Then the caller sends the Client again, with the
-    // same client_id, the challenge and a solution.
+    // Returns a new Client. The caller sends a Client with a client_seed (required), and
+    // optionally a Signed Client with the same client_seed to bind the client to a peer.
+    // The node binds it only if it already knows that peer: if not, use AssociateClient
+    // later. If the node needs a proof of work, it returns a PoWRequired. Then the caller
+    // sends the Client again, with the same client_seed, the challenge and a solution.
+    // The Client that the node returns has the client_id to use from then on.
     rpc GenerateClient(stream buffer.Buffer) returns (stream buffer.Buffer) {}
     // Binds a client_id to the identity of the caller, after IntroducePeer stored the
     // caller as a peer. The caller sends a Signed Client. The node returns an Ack.

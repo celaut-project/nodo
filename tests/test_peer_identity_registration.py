@@ -342,9 +342,7 @@ class AssociateClientTests(_PeerFixture, unittest.TestCase):
     """
 
     def _client_id(self) -> str:
-        client_id = uuid4().hex
-        manager.generate_client(client_id=client_id)
-        return client_id
+        return manager.generate_client(client_seed=uuid4().hex).client_id
 
     def _binding(self, client_id: str, key=None):
         """The Signed Client of the peer over ``client_id``."""
@@ -421,19 +419,20 @@ class AssociateClientTests(_PeerFixture, unittest.TestCase):
         self.assertEqual(second, (True, ""))
 
     def test_generate_client_still_binds_opportunistically_when_the_peer_is_already_known(self):
+        from src.identity import signed
         # _created_client's own pre-existing behaviour, now delegated to
         # associate_client_with_peer -- must keep working unchanged for every caller
         # that already had a registered peer at mint time (chat, metrics, the
         # balancer, delegate execution).
         manager.add_peer_instance(self._peer([("1.2.3.4", 9999)]))
-        client_id = uuid4().hex
+        seed = uuid4().hex
 
-        manager.generate_client_or_pow_required(
-            client_id=client_id,
-            binding=self._binding(client_id),
+        created = manager.generate_client_or_pow_required(
+            client_seed=seed,
+            binding=signed.wrap_with(celaut_pb2.Client(client_seed=seed), self._private_key),
         )
 
-        self.assertEqual(manager.sc.get_peer_local_client_id(peer_id=self.pubkey), client_id)
+        self.assertEqual(manager.sc.get_peer_local_client_id(peer_id=self.pubkey), created.client_id)
 
 
 if __name__ == "__main__":

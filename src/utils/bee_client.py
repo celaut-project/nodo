@@ -319,21 +319,22 @@ class BeeClient:
     @staticmethod
     def generate_client(
             channel,
-            client_id: str = "",
+            client_seed: str,
             challenge: str = "",
             pow_solution: str = "",
             binding: Optional[celaut_pb2.Signed] = None,
             timeout: Optional[float] = None,
     ) -> Optional[Union[celaut_pb2.Client, celaut_pb2.PoWRequired]]:
-        """``client_id`` is the caller's proposed UUID4 (or "" for "mint me one");
+        """``client_seed`` is the UUID4 that the caller chose, required; the answer holds the
+        ``client_id`` to use from then on;
         ``challenge``/``pow_solution`` are only set on the retry that answers a
         ``PoWRequired`` (issue #361); ``binding``, a ``Signed`` ``Client`` of the caller
-        over that same ``client_id``, optionally proves that the caller is also a known
+        over that same ``client_seed``, optionally proves that the caller is also a known
         peer, so this node can bind the two the moment it creates it (or, once known,
         via ``associate_client``). ``timeout`` (seconds) bounds the wait for the answer;
         None waits as long as the peer does.
         """
-        message = celaut_pb2.Client(client_id=client_id)
+        message = celaut_pb2.Client(client_seed=client_seed)
         if challenge:
             message.challenge = challenge
         if pow_solution:
@@ -349,7 +350,7 @@ class BeeClient:
         # this node reads the answer in memory and does not save the blocks that it gets.
         # Those blocks are the contract documents. The node writes them at start
         # (descriptor_blocks.restore_contract_blocks).
-        with_client = bool(client_id)
+        with_client = True
         return BeeClient.call_one(
             method=celaut_pb2_grpc.GatewayStub(channel).GenerateClient,
             input=[binding, message] if binding is not None else message,

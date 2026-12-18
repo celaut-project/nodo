@@ -92,7 +92,7 @@ class ChallengeHmacTests(unittest.TestCase):
     def setUp(self):
         self.client_id = _client_id()
         self.challenge = make_challenge(
-            client_id=self.client_id, difficulty=2, secret=SECRET, nonce="00" * 16
+            client_seed=self.client_id, difficulty=2, secret=SECRET, nonce="00" * 16
         )
 
     def test_a_challenge_this_node_issued_is_accepted_and_gives_its_fields_back(self):
@@ -137,13 +137,13 @@ class ChallengeHmacTests(unittest.TestCase):
 
     def test_two_challenges_for_the_same_client_differ(self):
         # The nonce is what makes them differ; a fixed one would make the work reusable.
-        a = make_challenge(client_id=self.client_id, difficulty=1, secret=SECRET)
-        b = make_challenge(client_id=self.client_id, difficulty=1, secret=SECRET)
+        a = make_challenge(client_seed=self.client_id, difficulty=1, secret=SECRET)
+        b = make_challenge(client_seed=self.client_id, difficulty=1, secret=SECRET)
         self.assertNotEqual(a, b)
 
     def test_a_challenge_cannot_be_issued_for_a_client_id_that_is_not_a_uuid4(self):
         with self.assertRaises(PoWError):
-            make_challenge(client_id="not-a-uuid", difficulty=1, secret=SECRET)
+            make_challenge(client_seed="not-a-uuid", difficulty=1, secret=SECRET)
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
@@ -152,7 +152,7 @@ class SolutionTests(unittest.TestCase):
 
     def setUp(self):
         self.challenge = make_challenge(
-            client_id=_client_id(), difficulty=2, secret=SECRET
+            client_seed=_client_id(), difficulty=2, secret=SECRET
         )
 
     def test_a_valid_solution_is_accepted(self):
@@ -172,7 +172,7 @@ class SolutionTests(unittest.TestCase):
             self.assertFalse(verify_solution(self.challenge, easy, 2))
 
     def test_a_solution_to_another_challenge_is_rejected(self):
-        other = make_challenge(client_id=_client_id(), difficulty=2, secret=SECRET)
+        other = make_challenge(client_seed=_client_id(), difficulty=2, secret=SECRET)
         self.assertFalse(verify_solution(self.challenge, solve_pow(other, 2), 2))
 
     def test_difficulty_zero_needs_no_solution(self):
@@ -273,27 +273,38 @@ class GenerateClientTests(unittest.TestCase):
         self.client_count = 499
         client_id = _client_id()
 
-        response = manager.generate_client_or_pow_required(client_id=client_id)
+        response = manager.generate_client_or_pow_required(client_seed=client_id)
 
         self.assertIsInstance(response, celaut_pb2.Client)
         self.assertEqual(response.client_id, make_client_id(client_id))
         self.assertEqual(self.created, [make_client_id(client_id)])
 
-    def test_a_caller_that_sends_no_client_id_still_works_while_it_is_free(self):
-        # Protocol compatibility: every caller written before this existed sends
-        # nothing at all, and must keep getting a client.
+    def test_a_request_without_a_client_seed_is_refused_even_while_it_is_free(self):
+        # The seed is required (issue #727): there is no support for a caller that sends none.
         self.client_count = 0
 
-        response = manager.generate_client_or_pow_required()
+        with self.assertRaises(PoWError):
+            manager.generate_client_or_pow_required()
+        self.assertEqual(self.created, [])
 
-        self.assertIsInstance(response, celaut_pb2.Client)
+    def test_the_returned_id_has_a_tag_that_the_node_verifies(self):
+        self.client_count = 0
+        response = manager.generate_client_or_pow_required(client_seed=_client_id())
         self.assertTrue(verify_client_id(response.client_id))
         self.assertEqual(self.created, [response.client_id])
 
-    def test_a_client_id_that_is_not_a_uuid4_is_refused_even_while_it_is_free(self):
+    def test_a_seed_that_a_client_already_uses_is_refused_while_it_is_free(self):
+        self.client_count = 0
+        seed = _client_id()
+        manager.generate_client_or_pow_required(client_seed=seed)
+        with self.assertRaises(PoWError):
+            manager.generate_client_or_pow_required(client_seed=seed)
+        self.assertEqual(self.created, [make_client_id(seed)])
+
+    def test_a_client_seed_that_is_not_a_uuid4_is_refused_even_while_it_is_free(self):
         self.client_count = 0
         with self.assertRaises(PoWError):
-            manager.generate_client_or_pow_required(client_id="../../etc/passwd")
+            manager.generate_client_or_pow_required(client_seed="../../etc/passwd")
         self.assertEqual(self.created, [])
 
     # -- at and above the limit ----------------------------------------------------
@@ -302,7 +313,7 @@ class GenerateClientTests(unittest.TestCase):
         self.client_count = 500
         client_id = _client_id()
 
-        response = manager.generate_client_or_pow_required(client_id=client_id)
+        response = manager.generate_client_or_pow_required(client_seed=client_id)
 
         self.assertIsInstance(response, celaut_pb2.PoWRequired)
         self.assertEqual(response.difficulty, 1)
@@ -320,7 +331,7 @@ class GenerateClientTests(unittest.TestCase):
         self.client_count = 500
         client_id = _client_id()
 
-        response = manager.generate_client_or_pow_required(client_id=client_id)
+        response = manager.generate_client_or_pow_required(client_seed=client_id)
 
         self.assertEqual(parse_and_verify_challenge(response.challenge, SECRET)[0], client_id)
 
@@ -328,14 +339,14 @@ class GenerateClientTests(unittest.TestCase):
         for count, expected in ((500, 1), (1000, 2), (1500, 3)):
             with self.subTest(clients=count):
                 self.client_count = count
-                response = manager.generate_client_or_pow_required(client_id=_client_id())
+                response = manager.generate_client_or_pow_required(client_seed=_client_id())
                 self.assertEqual(response.difficulty, expected)
                 # And the same number is what the challenge will be checked against.
                 self.assertEqual(
                     parse_and_verify_challenge(response.challenge, SECRET)[2], expected
                 )
 
-    def test_a_request_without_a_client_id_is_refused_once_work_is_required(self):
+    def test_a_request_without_a_client_seed_is_refused_once_work_is_required(self):
         # There is nothing to bind a challenge to, and the node will not mint an id it
         # would then have to remember.
         self.client_count = 500
@@ -345,7 +356,7 @@ class GenerateClientTests(unittest.TestCase):
     # -- the retry -----------------------------------------------------------------
 
     def _challenge_for(self, client_id, difficulty=1):
-        return make_challenge(client_id=client_id, difficulty=difficulty, secret=SECRET)
+        return make_challenge(client_seed=client_id, difficulty=difficulty, secret=SECRET)
 
     def test_a_solved_challenge_creates_the_client_from_the_challenge(self):
         self.client_count = 500
@@ -353,7 +364,7 @@ class GenerateClientTests(unittest.TestCase):
         challenge = self._challenge_for(client_id)
 
         response = manager.generate_client_or_pow_required(
-            client_id=client_id,
+            client_seed=client_id,
             challenge=challenge,
             solution=solve_pow(challenge, 1),
         )
@@ -370,7 +381,7 @@ class GenerateClientTests(unittest.TestCase):
         challenge = self._challenge_for(authenticated_id)
 
         response = manager.generate_client_or_pow_required(
-            client_id=decoy, challenge=challenge, solution=solve_pow(challenge, 1)
+            client_seed=decoy, challenge=challenge, solution=solve_pow(challenge, 1)
         )
 
         self.assertEqual(response.client_id, make_client_id(authenticated_id))
@@ -389,7 +400,7 @@ class GenerateClientTests(unittest.TestCase):
 
         with self.assertRaises(PoWError):
             manager.generate_client_or_pow_required(
-                client_id=client_id, challenge=challenge, solution=wrong
+                client_seed=client_id, challenge=challenge, solution=wrong
             )
         self.assertEqual(self.created, [])
 
@@ -404,7 +415,7 @@ class GenerateClientTests(unittest.TestCase):
         with patch.object(manager, "verify_solution") as verify:
             with self.assertRaises(PoWError):
                 manager.generate_client_or_pow_required(
-                    client_id=client_id, challenge=forged, solution=solve_pow(forged, 1)
+                    client_seed=client_id, challenge=forged, solution=solve_pow(forged, 1)
                 )
         verify.assert_not_called()
         self.assertEqual(self.created, [])
@@ -421,7 +432,7 @@ class GenerateClientTests(unittest.TestCase):
         with patch.object(manager, "verify_solution") as verify:
             with self.assertRaises(PoWError):
                 manager.generate_client_or_pow_required(
-                    client_id=client_id, challenge=challenge, solution=solution
+                    client_seed=client_id, challenge=challenge, solution=solution
                 )
 
         verify.assert_not_called()
@@ -436,11 +447,11 @@ class GenerateClientTests(unittest.TestCase):
         solution = solve_pow(challenge, 1)
 
         manager.generate_client_or_pow_required(
-            client_id=client_id, challenge=challenge, solution=solution
+            client_seed=client_id, challenge=challenge, solution=solution
         )
         with self.assertRaises(PoWError):
             manager.generate_client_or_pow_required(
-                client_id=client_id, challenge=challenge, solution=solution
+                client_seed=client_id, challenge=challenge, solution=solution
             )
         self.assertEqual(self.created, [make_client_id(client_id)])
 
@@ -450,13 +461,13 @@ class GenerateClientTests(unittest.TestCase):
         self.client_count = 500
         client_id = _client_id()
 
-        challenge = manager.generate_client_or_pow_required(client_id=client_id).challenge
+        challenge = manager.generate_client_or_pow_required(client_seed=client_id).challenge
         self.assertEqual(self.created, [])
         self.assertEqual(self.existing, set())
 
         difficulty = parse_and_verify_challenge(challenge, SECRET)[2]
         manager.generate_client_or_pow_required(
-            client_id=client_id,
+            client_seed=client_id,
             challenge=challenge,
             solution=solve_pow(challenge, difficulty),
         )
@@ -475,7 +486,7 @@ class GenerateClientTests(unittest.TestCase):
         self.client_count = 1000  # global difficulty is now 2
 
         response = manager.generate_client_or_pow_required(
-            client_id=client_id, challenge=challenge, solution=solution
+            client_seed=client_id, challenge=challenge, solution=solution
         )
 
         self.assertIsInstance(response, celaut_pb2.Client)
@@ -495,7 +506,7 @@ class GenerateClientTests(unittest.TestCase):
         if not pow_digest(challenge, too_easy).endswith("00"):
             with self.assertRaises(PoWError):
                 manager.generate_client_or_pow_required(
-                    client_id=client_id, challenge=challenge, solution=too_easy
+                    client_seed=client_id, challenge=challenge, solution=too_easy
                 )
             self.assertEqual(self.created, [])
 
@@ -505,12 +516,12 @@ class GenerateClientTests(unittest.TestCase):
         self.client_count = 1000
         client_id = uuid4().hex
 
-        first = manager.generate_client_or_pow_required(client_id=client_id)
+        first = manager.generate_client_or_pow_required(client_seed=client_id)
         self.assertIsInstance(first, celaut_pb2.PoWRequired)
         self.assertEqual(first.difficulty, 2)
 
         second = manager.generate_client_or_pow_required(
-            client_id=client_id,
+            client_seed=client_id,
             challenge=first.challenge,
             solution=solve_pow(first.challenge, first.difficulty),
         )

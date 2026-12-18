@@ -291,30 +291,34 @@ A peer is named by its identity public key — see [Node identity](#node-identit
 
 `GenerateClient` is how a caller gets its first identity on a node, so it cannot ask
 for one: it takes no authentication, and anybody who can reach the gateway can call it.
-What limits it is price rather than permission. The caller proposes its own `client_id`
-(a UUID4), and the node hands out `free_tier.MAX_WORK_FREE_CLIENTS_PER_DIFFICULTY`
+What limits it is price rather than permission. The caller sends a `client_seed` (a UUID4
+in hex) and it is required. The node hands out `free_tier.MAX_WORK_FREE_CLIENTS_PER_DIFFICULTY`
 clients for nothing; past that it answers with a `PoWRequired` instead — a challenge to
 hash until `Blake2b(challenge + solution)` ends in as many zeros as the difficulty,
-which rises by one per block of that many clients.
+which rises by one per block of that many clients. While clients are free, any new seed
+works. A request with no seed, or with a seed that is not a UUID4, is refused.
 
-The node stores nothing while the caller works. The challenge carries the `client_id`,
+The node stores nothing while the caller works. The challenge carries the `client_seed`,
 a nonce and the difficulty under an HMAC the node computes with a secret derived from
 its identity mnemonic, so it can re-derive on the retry what it issued without having
 kept it — and the caller cannot lower its own difficulty. On the retry the node checks
-the MAC, then that the `client_id` is still free, and only then hashes: a `client_id`
-that already exists is refused before any work is done, which is also what stops one
+the MAC, then that the seed is still free, and only then hashes: a seed whose client
+already exists is refused before any work is done, which is also what stops one
 solution creating the same client twice. The difficulty enforced is the one inside the
 challenge, never the node's current one, so work already under way is not invalidated
 by other callers arriving meanwhile.
 
 ### The `client_id` carries a tag
 
-The id that the caller proposes is not the id that the node returns. The node creates
-the client under `uuid4_hex + tag`, 64 hex characters, where
-`tag = HMAC-SHA256(key, "client-id" || uuid4_hex)[:16]`. The key is a personalised
+The seed is not the identity of the client. The node creates the client under
+`client_id = seed + tag`, 64 hex characters, where
+`tag = HMAC-SHA256(key, "client-id" || seed)[:16]`. The key is a personalised
 Blake2b of `identity.MNEMONIC` (personalisation `celaut-client-id`), so it is
 independent of the PoW key and it survives a restart. The caller must use the returned
-id from then on. A peer treats an id of another node as opaque.
+`client_id` from then on, in every other RPC. A seed that is used twice gives the same
+`client_id`, so the second request is refused. A peer treats a `client_id` of another
+node as opaque. The `Client` message has both fields: `client_seed` only in
+`GenerateClient`, `client_id` in everything else.
 
 Every gated RPC (`require_caller`) checks in this order: the tag (CPU only), the
 rate-limit window, then the database. An id that this node did not issue does no
@@ -323,11 +327,12 @@ ids cannot evict the state of real clients. The tag does not say that the client
 exists: `client_exists` stays as the last step. A change of the mnemonic invalidates
 every id.
 
-**Migration.** A node does not accept a legacy id (32 hex characters, no tag). The owner
-of an old client cannot compute a tag. The old client must call `GenerateClient` again;
-its old balance is not carried over. The old `dev-` clients are not reused: the node
-creates new tagged ones. The lookup of local instances in `require_caller` still runs
-first for every caller and is not covered by the tag. It is a follow-up.
+**Migration.** A node does not accept a legacy id (32 hex characters, no tag), and
+`GenerateClient` without a `client_seed` is refused. The owner of an old client cannot
+compute a tag. The old client must call `GenerateClient` again; its old balance is not
+carried over. The old `dev-` clients are not reused: the node creates new tagged ones.
+The lookup of local instances in `require_caller` still runs first for every caller and
+is not covered by the tag. It is a follow-up.
 
 ## Transport security
 

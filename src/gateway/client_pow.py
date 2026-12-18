@@ -10,12 +10,12 @@ every block of that many raises the difficulty by one.
 Three properties shape everything here:
 
 **Stateless.** The node stores nothing about a challenge it issued -- no pending nonce,
-no reserved ``client_id``, no expiry. Everything a validation needs travels in the
+no reserved ``client_seed``, no expiry. Everything a validation needs travels in the
 challenge, and an HMAC over it is what makes that safe: the caller holds the challenge
 and cannot change a field of it. That matters precisely because this is the DoS defence:
 a defence that allocated a row per unauthenticated request would be the attack.
 
-**The ``client_id`` comes from the caller**, as a UUID4, and is authenticated inside the
+**The ``client_seed`` comes from the caller**, as a UUID4, and is authenticated inside the
 challenge. So the node can answer "you already have that one" from a single indexed
 lookup *before* hashing anything, and a solved challenge cannot be replayed to create
 the same client twice -- the second attempt is refused at that lookup.
@@ -25,8 +25,8 @@ rises as clients are created, so a caller that started work at 2 and finished af
 node moved to 3 did the work it was asked for; charging it the new price would make a
 valid challenge expire by nothing but other people's traffic.
 
-**The id the node returns is not the id the caller proposed** (issue #727). The caller
-proposes a UUID4 and the challenge binds to it. The node creates the client under
+**The id the node returns is not the seed the caller sent** (issue #727). The caller
+sends a UUID4 as ``client_seed`` (required) and the challenge binds to it. The node creates the client under
 ``make_client_id(uuid4)``: the UUID4 plus a tag that only this node can compute. A random
 ``client_id`` fails ``verify_client_id`` with CPU only, before any rate limiter or DB read.
 The caller must use the returned id from then on.
@@ -158,7 +158,7 @@ def make_client_id(uuid4_hex: str, prefix: str = "") -> str:
     make a second valid id out of one by changing it.
     """
     if not is_uuid4_hex(uuid4_hex):
-        raise PoWError("client_id must be the 32 hex characters of a UUID4.")
+        raise PoWError("The seed must be the 32 hex characters of a UUID4.")
     return f"{prefix}{uuid4_hex}{_client_id_tag(prefix, uuid4_hex)}"
 
 
@@ -220,35 +220,35 @@ def server_secret() -> bytes:
     ).digest()
 
 
-def _mac(client_id: str, nonce: str, difficulty: int, secret: bytes) -> str:
+def _mac(client_seed: str, nonce: str, difficulty: int, secret: bytes) -> str:
     """HMAC-SHA256 over the three authenticated fields, in a fixed order."""
-    material = f"{client_id}{_FIELD_SEPARATOR}{nonce}{_FIELD_SEPARATOR}{difficulty}"
+    material = f"{client_seed}{_FIELD_SEPARATOR}{nonce}{_FIELD_SEPARATOR}{difficulty}"
     return hmac.new(secret, material.encode("utf-8"), hashlib.sha256).hexdigest()
 
 
-def make_challenge(client_id: str, difficulty: int, secret: bytes,
+def make_challenge(client_seed: str, difficulty: int, secret: bytes,
                    nonce: Optional[str] = None) -> str:
-    """``client_id:nonce:difficulty:mac``.
+    """``client_seed:nonce:difficulty:mac``.
 
     Deterministic given the nonce, so the node re-derives the MAC on the retry instead
     of remembering it. ``nonce`` is only ever passed in by a test; a caller of this on
     the serving path gets a fresh random one, which is what keeps two challenges for the
     same id and difficulty from being the same string.
     """
-    if not is_uuid4_hex(client_id):
-        raise PoWError("client_id must be the 32 hex characters of a UUID4.")
+    if not is_uuid4_hex(client_seed):
+        raise PoWError("client_seed must be the 32 hex characters of a UUID4.")
     if difficulty < 0 or difficulty > MAX_DIFFICULTY:
         raise PoWError(f"difficulty out of range: {difficulty}")
     nonce = nonce if nonce is not None else os.urandom(_NONCE_BYTES).hex()
     return _FIELD_SEPARATOR.join(
-        (client_id, nonce, str(difficulty), _mac(client_id, nonce, difficulty, secret))
+        (client_seed, nonce, str(difficulty), _mac(client_seed, nonce, difficulty, secret))
     )
 
 
 def parse_and_verify_challenge(challenge: str, secret: bytes) -> Tuple[str, str, int]:
     """Unpack a challenge this node issued, or raise.
 
-    Returns ``(client_id, nonce, difficulty)``, and nothing in the challenge may be
+    Returns ``(client_seed, nonce, difficulty)``, and nothing in the challenge may be
     trusted until it has come back through here: the MAC is what says the node itself
     wrote those three values. Raises `PoWError` on anything else -- a wrong shape, a
     difficulty that is not a number, a MAC that does not match.
@@ -256,7 +256,7 @@ def parse_and_verify_challenge(challenge: str, secret: bytes) -> Tuple[str, str,
     parts = str(challenge or "").split(_FIELD_SEPARATOR)
     if len(parts) != 4:
         raise PoWError("Malformed challenge.")
-    client_id, nonce, raw_difficulty, mac = parts
+    client_seed, nonce, raw_difficulty, mac = parts
 
     try:
         difficulty = int(raw_difficulty)
@@ -266,16 +266,16 @@ def parse_and_verify_challenge(challenge: str, secret: bytes) -> Tuple[str, str,
     # Recomputing the MAC over the *received* fields is the whole check: it fails for a
     # changed id, a changed nonce and a changed difficulty alike, because all three are
     # in the material. compare_digest because this runs for anonymous callers.
-    expected = _mac(client_id, nonce, difficulty, secret)
+    expected = _mac(client_seed, nonce, difficulty, secret)
     if not hmac.compare_digest(expected, mac):
         raise PoWError("Invalid challenge MAC.")
 
     # After the MAC, so a caller cannot tell a rejected-for-shape challenge from a
     # forged one by which complaint it gets. These hold for anything this node issued.
-    if not is_uuid4_hex(client_id) or difficulty < 0 or difficulty > MAX_DIFFICULTY:
+    if not is_uuid4_hex(client_seed) or difficulty < 0 or difficulty > MAX_DIFFICULTY:
         raise PoWError("Invalid challenge contents.")
 
-    return client_id, nonce, difficulty
+    return client_seed, nonce, difficulty
 
 
 def pow_digest(challenge: str, solution: str) -> str:

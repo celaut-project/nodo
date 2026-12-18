@@ -4,7 +4,7 @@ The extract of the file contract/celaut.proto for the schema of celaut.Client: t
 
 The script contract/scripts/schemas.py writes this file from the source. Do not edit it. After a change to the source, run the script again.
 
-The formal is the exact bytes of the extract: 668 bytes.
+The formal is the exact bytes of the extract: 1646 bytes.
 
 License notice: the source of nodo gives no license for this file.
 
@@ -14,15 +14,28 @@ package celaut;
 
 // A client of the node: the identity of a caller. The node gives balance and limits
 // calls for each client. To bind a client to a peer, the caller also sends a Signed
-// Client that has only the client_id, signed by the identity key of that peer.
+// Client that has only the client_id (or, in GenerateClient, only the client_seed),
+// signed by the identity key of that peer.
 message Client {
-    // The identifier of the client: 32 lowercase hexadecimal characters.
+    // The identifier of the client: 64 lowercase hexadecimal characters. The node
+    // creates it in GenerateClient, as the 32 characters of a UUID4 and a 32-character
+    // tag that only the node can compute. The caller does not choose it: it uses the
+    // one that the node returns. A node that gets a client_id of another node does not
+    // read its parts. Every request but GenerateClient has this field. GenerateClient
+    // does not read it.
     string client_id = 1;
     // The challenge of a PoWRequired, without a change. Only in the GenerateClient
     // request that answers a PoWRequired.
     optional string challenge = 2;
     // The solution of the proof of work. Only with challenge.
     optional string pow_solution = 3;
+    // The seed of a new client: a UUID4, as 32 lowercase hexadecimal characters, that the
+    // caller chooses. Only in the GenerateClient request, and it is required there. The
+    // node makes the client_id from it. A seed that a client already uses is refused,
+    // so a caller sends a new seed for each client. The proof of work binds to the
+    // seed, and so does a Signed Client that binds the new client to a peer. A seed
+    // gives no identity: only the client_id that the node returns does.
+    optional string client_seed = 4;
 }
 
 refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf

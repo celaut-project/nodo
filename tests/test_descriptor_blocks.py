@@ -527,9 +527,9 @@ def _call_generate_client(channel, requests, timeout=20, block_skip=False):
     )
 
 
-def _binding(client_id):
+def _binding(client_seed):
     """A Signed Client of the caller, as the manager sends it: no documents inside."""
-    return pb.Signed(body=pb.Client(client_id=client_id).SerializeToString())
+    return pb.Signed(body=pb.Client(client_seed=client_seed).SerializeToString())
 
 
 def _wait_for(remote, key, timeout=5):
@@ -547,7 +547,7 @@ def test_generate_client_sends_a_small_pow_required_to_a_caller_that_holds_the_b
     channel, counter = slow_channel
     descriptor_blocks.restore_contract_blocks()
     expected = client_pow.required_message("c" * 32, 3)
-    assert BeeClient.generate_client(channel, client_id="a" * 32, timeout=60) == expected
+    assert BeeClient.generate_client(channel, client_seed="a" * 32, timeout=60) == expected
     print("GENERATE_CLIENT_BYTES", counter.received)
     # Without the skip, the answer is 2.3 MB (the next test).
     assert counter.received < 300_000
@@ -557,7 +557,7 @@ def test_generate_client_from_a_caller_that_holds_no_block_receives_them_in_full
     from src.gateway import client_pow
     channel, counter = channel
     expected = client_pow.required_message("c" * 32, 3)
-    assert BeeClient.generate_client(channel, client_id="a" * 32, timeout=20) == expected
+    assert BeeClient.generate_client(channel, client_seed="a" * 32, timeout=20) == expected
     assert counter.received > 2_000_000
     assert counter.received < expected.ByteSize() + 100_000
 
@@ -567,7 +567,7 @@ def test_generate_client_without_block_skip_gets_the_same_answer_and_the_binding
     channel, counter = channel
     expected = client_pow.required_message("c" * 32, 3)
     binding = _binding("a" * 32)
-    client = pb.Client(client_id="a" * 32)
+    client = pb.Client(client_seed="a" * 32)
     # The old form: no block_skip, so the request ends with a half-close.
     assert _call_generate_client(channel, [client]) == expected
     assert _wait_for(remote, "GenerateClient") == "a" * 32 + " -"
@@ -584,7 +584,7 @@ def test_generate_client_without_block_skip_gets_the_same_answer_and_the_binding
 def test_generate_client_reads_the_binding_before_and_after_the_client_with_block_skip(remote, channel):
     channel, counter = channel
     binding = _binding("b" * 32)
-    client = pb.Client(client_id="b" * 32)
+    client = pb.Client(client_seed="b" * 32)
     digest = hashlib.sha256(binding.SerializeToString()).hexdigest()
     for requests in ([binding, client], [client, binding]):
         remote.digests.clear()
@@ -593,12 +593,10 @@ def test_generate_client_reads_the_binding_before_and_after_the_client_with_bloc
         assert remote.digests["GenerateClient"] == "b" * 32 + " " + digest
 
 
-def test_generate_client_without_a_client_gives_the_first_free_client_answer(remote, channel):
+def test_generate_client_without_a_client_reaches_the_manager_with_no_seed(remote, channel):
+    # The manager refuses it (client_seed is required, issue #727). Here the manager is a stub.
     channel, counter = channel
     assert _call_generate_client(channel, iter(())) is not None
-    assert _wait_for(remote, "GenerateClient") == "- -"
-    remote.digests.clear()
-    assert BeeClient.generate_client(channel, timeout=20) is not None
     assert _wait_for(remote, "GenerateClient") == "- -"
 
 
@@ -606,7 +604,7 @@ def test_generate_client_ends_when_the_caller_keeps_the_request_open(remote, cha
     import time
     channel, counter = channel
     started = time.monotonic()
-    answer = _call_generate_client(channel, pb.Client(client_id="c" * 32), block_skip=True)
+    answer = _call_generate_client(channel, pb.Client(client_seed="c" * 32), block_skip=True)
     assert answer is not None
     assert time.monotonic() - started < 10
 
