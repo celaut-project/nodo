@@ -5,7 +5,7 @@ writes a full block by its number. The guest sees it as a block special file, an
 hold a file system on it.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:22f4537da68901c215b16f6c498c1451f7c9f3185d019f744b08df02775fb008
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:993b978e8a93411019e40512959df346924146337c2ad587e4c09d17c7f4c8d3
 device=a device that holds a fixed number of units, each with the same number of bytes; it reads and writes a full unit by its number, and keeps the bytes when the machine stops
 name=block-device
 size=the size is the number of units times the bytes of a unit

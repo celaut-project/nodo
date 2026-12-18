@@ -14,10 +14,10 @@ instance.
 
 === formal
 base=1073741824 bytes of the resource disk of a hibernated instance for 3600 seconds
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:3cf9feac72d67a3727ce91e1b5d677c7cbac5a257cd8f548ca3ad19d0cfe890c
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:63c622482522992a5c62d45cfe1b472f4ff0913e2e6c2fc8cafd97f619ecaf96
 name=kept-state
-of=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:9eecbf89b4ef88338ff5d527460a1d610af61a6a9875defd93960b685eba4030
+of=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e1f528eb85b38ad1bcdcad48eda941c3076c839689f7d43bfb5da06b578f6d12
 refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf
 rounding=the node computes each charge in proportion and rounds it down to a whole MU
-scope=the id <type>:<digest> of the formal of an architecture, in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:81bae3a3874734a11056204e515756a9785361381de809357f3b02a8ad69944b; the rate applies to the instances of that architecture; empty: the general rate
+scope=the id <type>:<digest> of the formal of an architecture, in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a53e741cc7b58b76040619bb8e855274b7f26e102fcfe912252ceb1ccc21ed55; the rate applies to the instances of that architecture; empty: the general rate
 state=the disk of the hibernated instance, at its value in the resources of the instance

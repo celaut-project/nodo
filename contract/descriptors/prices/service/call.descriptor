@@ -15,8 +15,8 @@ An empty target is each call of the slot.
 === formal
 base=one call
 charged_by=the service charges it to the caller, not the node; the node does not read this rate
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:3cf9feac72d67a3727ce91e1b5d677c7cbac5a257cd8f548ca3ad19d0cfe890c
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:63c622482522992a5c62d45cfe1b472f4ff0913e2e6c2fc8cafd97f619ecaf96
 name=call
 of=one call: one request of the protocol of the layer that the target gives
-scope=the name of the method, as text of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:81bae3a3874734a11056204e515756a9785361381de809357f3b02a8ad69944b, as the layer that the target gives names it; empty: every call of the layer and of the layers above it
+scope=the name of the method, as text of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a53e741cc7b58b76040619bb8e855274b7f26e102fcfe912252ceb1ccc21ed55, as the layer that the target gives names it; empty: every call of the layer and of the layers above it
 target=the layers from a root to the layer where the rate applies, in Rate.target; empty: every call of the slot

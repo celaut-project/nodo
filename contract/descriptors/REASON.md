@@ -1,7 +1,8 @@
 # How to write a descriptor
 
 This file has the rules to write the descriptors that `celaut.proto` uses. It is for a
-person or an agent that must add a descriptor for nodo. Read `contract/REASON.md` first:
+person or an agent that must add a descriptor for nodo. Read `WRITING.md` for the method
+that makes a formal that a reader can build. Read `contract/REASON.md` first:
 it has the rules of the contract. This file applies them to the files of this folder.
 
 ## 1. What a descriptor is
@@ -127,6 +128,12 @@ class descriptor, `classes/REASON.md`, which has no `class=` line).
   (REASON 2.4): the memory as a resource and the price of the memory are two things.
 - `name=`: a short name, unique in its class. Without it, two descriptors with the same
   keys (for example two settings with `values=off,on`) are one formal.
+
+A formal has only the lines that its class descriptor gives (`line.<key>`), and the lines
+`class`, `name` and `refs`. A line that no class line defines has no meaning that a reader
+can find, so `probe-check` gives the alert `undefined-key`. The class descriptor can give
+the line `other_lines=can: <why>` when each formal of the class has lines of its own
+(`classes/REASON.md`).
 
 **Rule 3.4. The formal is complete.** A second implementer that reads only the formal
 must get the same behavior as nodo. Remove the tags, the name and the prose: the formal

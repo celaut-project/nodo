@@ -12,5 +12,6 @@ line.rounding=can: how the node rounds each charge to an integer
 line.scope=must: the form of Rate.scope and what it names, or the word none: then the rate has no scope, and Rate.scope is empty
 line.target=can: in Service.Api.Slot.rates, what Rate.target selects, and what an empty target means
 name=rate
+other_lines=can: for now. The formals of this class have lines that no `line.<key>` here defines. Define each one, then remove this line.
 place=Rate.descriptor of the entries of Peer.rates and Service.Api.Slot.rates
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a1635c6ebc07256953242f8b2efaa0c8c31406d07a39ffe8a1378d14a7ac0dbb; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:58ede35f2f354e3464ace7d3843f0ce11e1db86b849ff7f4762329a1a496e968; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a1635c6ebc07256953242f8b2efaa0c8c31406d07a39ffe8a1378d14a7ac0dbb; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:56a7807cd17acbbcfe4ad8cee9a586ccf4f4c8b769678ab96464f5844e61f4a3; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf

@@ -3,7 +3,7 @@ tags: field-25519, numbers modulo 2^255-19
 A small world of numbers. It has a big number q. The numbers are the whole numbers from 0 up to one less than q. When a result is too big, you divide it by q and keep the remainder. So the numbers go around, like the hours on a clock.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:22f4537da68901c215b16f6c498c1451f7c9f3185d019f744b08df02775fb008
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:993b978e8a93411019e40512959df346924146337c2ad587e4c09d17c7f4c8d3
 inverse=A number a of the field that is not 0 has one inverse in the field. a / b is a * (the inverse of b), for b that is not 0.
 name=field-25519
 numbers=The numbers of the field are the whole numbers from 0 to q - 1.

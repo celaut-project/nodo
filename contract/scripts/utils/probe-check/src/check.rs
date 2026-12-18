@@ -159,9 +159,20 @@ impl<'a> Checker<'a> {
             .unwrap_or_default();
         let is_class_descriptor = f.class.is_none()
             && !f.keys.is_empty()
-            && f.keys
-                .iter()
-                .all(|k| matches!(k.as_str(), "name" | "place" | "refs") || k.starts_with("line."));
+            && f.keys.iter().all(|k| {
+                matches!(k.as_str(), "name" | "place" | "refs" | "other_lines")
+                    || k.starts_with("line.")
+            });
+        // A formal of a class can have only the lines that its class descriptor defines, unless
+        // the class descriptor has the line `other_lines` (rule 3.3). A lexicon is free: each
+        // key is an entry.
+        let closed_class = f
+            .class
+            .as_ref()
+            .and_then(|c| self.store.get(c))
+            .is_some_and(|c| !class_has_other_lines(&c.formal))
+            && !f.class.as_ref().is_some_and(|c| self.lexicons.contains(c));
+        let mut keys_alerted: HashSet<String> = HashSet::new();
         let (lexicon_words, lexicon_names) = self.lexicon_vocabulary(e);
         // The keys that `e` defines when it is a lexicon: they are not alerts in `e`.
         let own_keys: HashSet<String> =
@@ -197,7 +208,7 @@ impl<'a> Checker<'a> {
                 && (t.key == "class"
                     || class_lines.contains(&t.key)
                     || (is_class_descriptor
-                        && (matches!(t.key.as_str(), "name" | "place" | "refs")
+                        && (matches!(t.key.as_str(), "name" | "place" | "refs" | "other_lines")
                             || t.key.starts_with("line."))))
             {
                 continue;
@@ -205,6 +216,22 @@ impl<'a> Checker<'a> {
             // A key that a lexicon defines as a name is not read as words or names in it.
             if t.in_key && own_keys.contains(&t.key) {
                 continue;
+            }
+            // A line that the class descriptor does not define says nothing that a reader can
+            // find: the class must define it (`line.<key>`), or allow other lines.
+            if t.in_key
+                && closed_class
+                && !matches!(t.key.as_str(), "class" | "name" | "refs")
+                && !class_lines.contains(&t.key)
+                && keys_alerted.insert(t.key.clone())
+            {
+                add(
+                    "undefined-key",
+                    &t.key,
+                    t.line,
+                    &t.key,
+                    "the class descriptor has no line `line.<key>` for this key (rule 3.3)".into(),
+                );
             }
             match &t.kind {
                 Kind::Number | Kind::Id => {}
@@ -396,6 +423,12 @@ impl<'a> Checker<'a> {
             .map(|i| i + 1)
             .unwrap_or(0)
     }
+}
+
+/// True when a class descriptor has the line `other_lines`: its formals can have lines that it
+/// does not define.
+fn class_has_other_lines(formal: &[u8]) -> bool {
+    formal.split(|&b| b == b'\n').any(|l| l.starts_with(b"other_lines="))
 }
 
 /// The `X` of each line `line.X=...` of a class descriptor.

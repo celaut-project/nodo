@@ -34,8 +34,16 @@ None.
   `REASON.md` of each folder of the class. Give also the lines that many formals of the
   class have (for example a line whose value is only an id).
 
-A formal can have a line that its class descriptor does not give: the value of that
-line says the fact (the comment of `Descriptor`). A formal of the class `schema` has no
+The comment of `Descriptor` in `celaut.proto` lets a formal have a line that its class
+descriptor does not give. The descriptors of this folder are stricter (rule 3.3 of
+`../REASON.md`): a formal has only the lines that its class descriptor gives with
+`line.<key>`, and `probe-check` gives the alert `undefined-key` for any other. A class
+descriptor can have the line `other_lines=can: <why>` when each formal of the class has
+lines of its own (for example each layer of an address, or each concept). Use it for a
+reason, never to skip the work. A class that is not finished says so in its line
+(`can: for now. ...`), so the debt is easy to find.
+
+A formal of the class `schema` has no
 line `name` (rule 3.3 of `../REASON.md`), so its class descriptor has no `line.name`.
 Its class descriptor names `protobuf-encoding`, because a schema formal has no line `refs`.
 It gives the lines `fields.<full name>` as `line.fields`, one line for each message.

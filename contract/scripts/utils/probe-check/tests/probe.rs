@@ -257,6 +257,38 @@ fn a_refs_line_that_is_only_an_id() {
 }
 
 #[test]
+fn a_line_that_the_class_does_not_define() {
+    let (d, s) = setup("undefinedkey");
+    let class = d.put(
+        "classes/c.descriptor",
+        b"line.first=can: a number\nname=c\nrefs=".iter().chain(s.as_bytes()).copied().collect::<Vec<u8>>().as_slice(),
+    );
+    let root = d.put(
+        "a/x.descriptor",
+        format!("class={}\nfirst=sum\nname=x\nrule=first sum", class).as_bytes(),
+    );
+    let r = check(&d, &root, &s);
+    let a = find(&r, "undefined-key");
+    assert_eq!((a.term.as_str(), a.line), ("rule", 4));
+    assert_eq!(kinds(&r).iter().filter(|k| **k == "undefined-key").count(), 1);
+}
+
+#[test]
+fn a_class_that_allows_other_lines() {
+    let (d, s) = setup("otherlines");
+    let class = d.put(
+        "classes/c.descriptor",
+        b"line.first=can: a number\nname=c\nother_lines=can: each one has its own\nrefs=".iter().chain(s.as_bytes()).copied().collect::<Vec<u8>>().as_slice(),
+    );
+    let root = d.put(
+        "a/x.descriptor",
+        format!("class={}\nfirst=sum\nname=x\nrule=first sum", class).as_bytes(),
+    );
+    let r = check(&d, &root, &s);
+    assert!(!kinds(&r).contains(&"undefined-key"), "{:?}", r.alerts);
+}
+
+#[test]
 fn a_reference_to_a_missing_descriptor() {
     let (d, s) = setup("missing");
     let ghost = blake2b::id(b"no file has this formal");
@@ -674,7 +706,12 @@ fn a_key_that_the_class_descriptor_does_not_define_stays_an_alert() {
         .as_bytes(),
     );
     let r = check(&d, &root, &s);
-    let mut terms: Vec<&str> = r.alerts.iter().map(|a| a.term.as_str()).collect();
+    let mut terms: Vec<&str> = r
+        .alerts
+        .iter()
+        .filter(|a| a.kind != "undefined-key")
+        .map(|a| a.term.as_str())
+        .collect();
     terms.sort();
     assert_eq!(
         terms,
@@ -682,6 +719,15 @@ fn a_key_that_the_class_descriptor_does_not_define_stays_an_alert() {
         "{:?}",
         r.alerts
     );
+    // The three keys that no `line.<key>` of the class defines.
+    let mut keys: Vec<&str> = r
+        .alerts
+        .iter()
+        .filter(|a| a.kind == "undefined-key")
+        .map(|a| a.term.as_str())
+        .collect();
+    keys.sort();
+    assert_eq!(keys, vec!["banana.cherry", "cherry", "line.unit"], "{:?}", r.alerts);
     // No class line: nothing defines the key.
     let bare = d.put("a/y.descriptor", format!("banana=sum {}", s).as_bytes());
     let r = check(&d, &bare, &s);
@@ -796,7 +842,7 @@ fn a_name_in_a_lexicon_of_the_class_is_defined() {
     // The class of the formal names the lexicon.
     let class = d.put(
         "classes/thing.descriptor",
-        format!("name=thing\nplace=sum\nrefs={} {}", s, lex).as_bytes(),
+        format!("line.first=sum\nname=thing\nplace=sum\nrefs={} {}", s, lex).as_bytes(),
     );
     d.put(
         "a/x.descriptor",

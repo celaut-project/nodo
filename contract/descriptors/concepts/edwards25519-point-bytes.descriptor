@@ -4,8 +4,8 @@ A point has two numbers. We want to send it as 32 bytes. We send y. We add one m
 
 === formal
 bytes_of_point=The bytes of the point (x, y) are 32 bytes. They are the number y + 2^255 * (the parity of x), least first.
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:22f4537da68901c215b16f6c498c1451f7c9f3185d019f744b08df02775fb008
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:993b978e8a93411019e40512959df346924146337c2ad587e4c09d17c7f4c8d3
 name=edwards25519-point-bytes
 point_of_bytes=A sequence of bytes is the bytes of a point if and only if all of this is true. It has 32 bytes. Let n be its number, least first. Let s be the integer part of n divided by 2^255. Let y be n modulo 2^255. y is less than q. There is a number x of the field such that (x, y) is a point and the parity of x is s. If x is 0, s is 0. The point is (x, y). A sequence of bytes that is not the bytes of a point is not valid.
-points=The points are those of 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:522d7e3f002b5b77265838999e7c2ef978fc85c7bfb46711393051aaec4c67ca. A number is written in bytes as 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:cc24372cc5156fd539cb9641ec0fceee6abcd54f2b8b6a1de0d42ab2a841b729 says.
+points=The points are those of 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:aee41a2b55843bab5713e8439ecf103e7ec46311a06ac02fd63558c59109c068. A number is written in bytes as 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5b4508aa0d3fff933bc1645d99527949e9aeb65f5059b22eebd79c70c4a951b5 says.
 refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1d13f4e8a8526833f9f651070b2ca32dcaefa3628a802232662fbb74e20de666
