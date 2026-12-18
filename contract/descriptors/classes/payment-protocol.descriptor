@@ -11,6 +11,7 @@ line.payment.example=can: values of a payment that a reader can use to test a pr
 line.payment.kind=must: the kind of output that a payment makes on the ledger
 line.payment.output=must: the output that a payment makes, and its amount
 line.payment.rate.unit=must: the unit of ContractRate.mu_per_unit
+line.payment.xattr=can: one line payment.xattr.<key> for each key of Contract.xattrs: what its value is and how the payee uses it
 line.payment.xattr.required=must: the keys of Contract.xattrs that each contract of the kind has, sorted, separated by commas; for each key of Contract.xattrs, a line payment.xattr.<key> gives its meaning and the form of its value
 line.refs=can: the names that the other lines of the formal use for documents and descriptors, and the id of each one
 name=payment-protocol
