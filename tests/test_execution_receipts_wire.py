@@ -725,7 +725,8 @@ class DeclarationTests(unittest.TestCase):
         # A receipt is a Signed message: the Signed holds the signature, and the layer
         # holds no text of the digest of the fields.
         self.assertNotIn("receipt.digest", pairs)
-        self.assertIn("out:0=bytes,2=celaut.Signed", pairs["rpc.ServiceTunnel"])
+        self.assertIn("the server sends objects with these types: index 0 is bytes, index 2 is celaut.Signed",
+                      pairs["rpc.ServiceTunnel"])
         self.assertIn("schema.celaut.StartReceipt.doc", pairs)
 
 
