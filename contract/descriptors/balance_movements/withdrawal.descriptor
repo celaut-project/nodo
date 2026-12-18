@@ -5,8 +5,8 @@ A kind of movement of a balance: the father of an instance takes MU from it.
 The movement is negative on the account of the child and positive on the account of the father. The value is lines key=value. A key that the movement has no use for is absent.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:c0101facaa1c085d5688989da74c45db1636de8a27f163e30e254faf4e11bd65
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:0032e0b009c4a05cc9ca1f5b5d4b304a7b7d4990a121e076ace81798a05e0da2
 means=the father of an instance takes MU from it; the amount is negative on the account of the child and positive on the account of the father
 name=withdrawal
 refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf
-value=lines key=value in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ad913442997742a88bcbc46d7e228f67a5b1f0810ce01e33a33b836cadd9b880, sorted by key, each line ends with the byte 10, a number in base 10 with no zero at the start unless it is 0; actor (optional) is client or instance, the kind of the father of the instance; with no actor line the node wrote the movement by its own rule
+value=lines key=value in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:4d695e14465ec0f19779572ba535368b9c3c53842c920a0d3bf993a9161de227, sorted by key, each line ends with the byte 10, a number in base 10 with no zero at the start unless it is 0; actor (optional) is client or instance, the kind of the father of the instance; with no actor line the node wrote the movement by its own rule

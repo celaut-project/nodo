@@ -10,6 +10,6 @@ name=protobuf-encoding
 oneof=a oneof: a group of fields of a protobuf message of which at most one is set.
 proto=proto: the form of a file of the language of protobuf that gives the messages and the calls of a program that others can call.
 protobuf=protobuf: the format of messages: fields by number, written as bytes. a protobuf message: a message in that format.
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:616c0173c2a43dc37ef814cbb0dc61dddb73fe1e3d036a58cb4bf3ff66ef26c0
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a1635c6ebc07256953242f8b2efaa0c8c31406d07a39ffe8a1378d14a7ac0dbb
 uint32=uint32: a field of protobuf that holds an integer without sign, of 32 bits, that is 0 or more and less than 2^32.
 uint64=uint64: a field of protobuf that holds an integer without sign, of 64 bits, that is 0 or more and less than 2^64.

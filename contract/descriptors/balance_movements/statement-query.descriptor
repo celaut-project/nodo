@@ -5,7 +5,7 @@ A kind of movement of a balance: a read of a balance statement that the account 
 Its instance_ref is the account that the account read. The value is empty.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:c0101facaa1c085d5688989da74c45db1636de8a27f163e30e254faf4e11bd65
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:0032e0b009c4a05cc9ca1f5b5d4b304a7b7d4990a121e076ace81798a05e0da2
 means=a read of a balance statement that the account asked for; instance_ref is the account that was read
 name=statement-query
 refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf

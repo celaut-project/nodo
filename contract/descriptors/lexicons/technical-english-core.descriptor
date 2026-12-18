@@ -11,69 +11,71 @@ Order of the entries: is, a, an, are, the, of, has, have, that, in, it, with, th
 from, to, for, do, can, cannot, be, must, as, give, form, by, at, when, file, other,
 start, what, read, this, optional, page, type, on, hold, time, use, network, request,
 names, resource, rate, than, so, address, mean, reason, object, process, example, own,
-whose, absent, keep, before, after, now, did, they, them, their, only, but, change, share,
-content, amount, pay, payment, how, limit, which, period, kind, also, say, new, never,
-know, where, reference, set, setting, these, ask, charge, another, end, take, above,
-below, define, definition, unit, quantity, answer, call, full, rule, require, requirement,
-work, out, cost, send, parent, child, short, back, return, separate, later, apply, see,
-valid, party, statement, need, select, algorithm, unless, promise, function, hundredth,
-such, target, else, negative, again, common, place, link, show, evidence, check, proof,
-wake, there, write, wrote, written, accept, refuse, whole, disk, into, while, virtual,
-software, without, receive, ancestor, scope, follow, make, price, source, local,
-directory, point, get, got, tree, root, height, role, image, general, build, gave,
-measure, fact, notice, over, body, error, table, column, mode, close, clock, about, data,
-still, declare, head, challenge, itself, attach, group, capacity, depend, between,
-because, operator, space, range, refund, condition, grant, variable, main, account,
-balance, spend, tell, significant, tag, sign, signature, ignore, singular, repeat, client,
-until, find, found, section, stream, score, quote, opinion, accuse, actor, session, host,
-path, configuration, window, core, dependency, serialize, deposit, register, row, version,
-method, father, since, traffic, cumulative, leap, prose, pass, fail, early, status, reach,
-default, subset, decide, decision, understand, identity, ever, structure, clause, speak,
-cover, report, compress, unknown, model, little, big, endian, left, here, carry, stay,
-detach, member, up, down, round, children, depth, volume, environment, those, sent, go,
-year, month, january, open, scale, solution, access, many, collection, yet, lock,
-describe, together, way, delete, verify, announce, announcement, claim, old, proportion,
-free, payload, event, reputation, partial, against, schedule, normal, tool, idle, static,
-archive, millionth, lost, initial, device, interface, mark, move, why, kept, except,
-vendor, parameter, known, raw, fit, spent, launch, gap, native, format, term, anything,
-implement, wire, skip, presence, bind, already, response, behavior, given, match, let,
-allow, exist, had, leftover, tick, among, fix, special, system, replace, public, much,
-weight, relative, through, person, prove, figure, word, agree, connect, derive,
-derivation, refer, resolve, come, inside, always, detail, direction, transport, stable,
-long, choose, chosen, cycle, attest, forward, context, description, physical, compatible,
-property, specification, paid, nobody, was, available, direct, become, incorrect, factor,
-within, complete, top, record, reserve, cause, lookup, destination, effect, console,
-relay, expand, buffer, signal, payable, alive, publish, explicit, good, better, off,
-variant, authority, operation, enough, guard, registry, symbolic, code, certificate,
-elapse, level, fill, layout, segment, took, shape, could, adjust, adjustment, commit,
-timestamp, hit, informative, map, inline, compiler, package, component, descendant,
-difficulty, domain, judge, deep, raise, failure, delegate, authenticate, authentication,
-result, minor, major, verb, prefer, preference, put, built, chunk, unused, origin,
-refusal, previous, necessary, correct, side, parse, support, retention, activity, include,
-look, past, explain, author, comparison, teach, matter, thing, scarce, scarcity, offer,
-graph, continue, under, action, trust, consume, wrong, branch, nonce, try, want, comment,
+whose, absent, keep, before, after, now, did, they, them, their, only, but, change,
+share, content, amount, pay, payment, how, limit, which, period, kind, also, say, new,
+never, know, where, reference, set, setting, these, ask, charge, another, end, take,
+above, below, define, definition, unit, quantity, answer, call, full, rule, require,
+requirement, work, out, cost, send, parent, child, short, back, return, separate, later,
+apply, see, valid, party, statement, need, select, algorithm, unless, promise, function,
+hundredth, such, target, else, negative, again, common, place, link, show, evidence,
+check, proof, wake, there, write, wrote, written, accept, refuse, whole, disk, into,
+while, virtual, software, without, receive, ancestor, scope, follow, make, price,
+source, local, directory, point, get, got, tree, root, height, role, image, general,
+build, gave, measure, fact, notice, over, body, error, table, column, mode, close,
+clock, about, data, still, declare, head, challenge, itself, attach, group, capacity,
+depend, between, because, operator, space, range, refund, condition, grant, variable,
+main, account, balance, spend, tell, significant, tag, sign, signature, ignore,
+singular, repeat, client, until, find, found, section, stream, score, quote, opinion,
+accuse, actor, session, host, path, configuration, window, core, dependency, serialize,
+deposit, register, row, version, method, father, since, traffic, cumulative, leap,
+prose, pass, fail, early, status, reach, default, subset, decide, decision, understand,
+identity, ever, structure, clause, speak, cover, report, compress, unknown, model,
+little, big, endian, left, here, carry, stay, detach, member, up, down, round, children,
+depth, volume, environment, those, sent, go, year, month, january, open, scale,
+solution, access, many, collection, yet, lock, describe, together, way, delete, verify,
+announce, announcement, claim, old, proportion, free, payload, event, reputation,
+partial, against, schedule, normal, tool, idle, static, archive, millionth, lost,
+initial, device, interface, mark, move, why, kept, except, vendor, parameter, known,
+raw, fit, spent, launch, gap, native, format, term, anything, implement, wire, skip,
+presence, bind, already, response, behavior, given, match, let, allow, exist, had,
+leftover, tick, among, fix, special, system, replace, public, much, weight, relative,
+through, person, prove, figure, word, agree, connect, derive, derivation, refer,
+resolve, come, inside, always, detail, direction, transport, stable, long, choose,
+chosen, cycle, attest, forward, context, description, physical, compatible, property,
+specification, paid, nobody, was, available, direct, become, incorrect, factor, within,
+complete, top, record, reserve, cause, lookup, destination, effect, console, relay,
+expand, buffer, signal, payable, alive, publish, explicit, good, better, off, variant,
+authority, operation, enough, guard, registry, symbolic, code, certificate, elapse,
+level, fill, layout, segment, took, shape, could, adjust, adjustment, commit, timestamp,
+hit, informative, map, inline, compiler, package, component, descendant, difficulty,
+domain, judge, deep, raise, failure, delegate, authenticate, authentication, result,
+minor, major, verb, prefer, preference, put, built, chunk, unused, origin, refusal,
+previous, necessary, correct, side, parse, support, retention, activity, include, look,
+past, explain, author, comparison, teach, matter, thing, scarce, scarcity, offer, graph,
+continue, under, action, trust, consume, wrong, branch, nonce, try, want, comment,
 language, knowledge, too, admission, self, grow, growth, credential, random, executor,
 live, hop, checksum, magic, info, option, extension, verification, readable, loop, dead,
 flag, feature, outside, isolation, processor, auxiliary, imply, floating, advanced,
 coordination, blob, chapter, inclusive, exclusive, taken, occur, credit, death, reverse,
-annex, epoch, made, enhanced, mechanism, confirm, confirmation, witness, reader, compile,
-constant, apart, segregated, unlock, polarity, case, unique, restart, estimate, disagree,
-broken, exception, conflict, went, cut, bound, finite, attempt, zone, slow, contain, age,
-unproved, locator, late, reachable, life, channel, whether, ready, miss, template, query,
-during, frame, nest, present, concatenate, overlap, forbidden, forbid, enclose, naming,
-partition, sender, receiver, headless, separator, toggle, pause, resume, may, once, extra,
-scalar, pack, float, double, width, join, trailer, propose, indices, identify, anyone,
-fee, examine, believe, sure, connection, allowance, debt, monetary, issue, convert,
-assume, concern, were, hang, nor, neither, afterwards, usual, reject, replaceable, handle,
-repository, granularity, family, drive, either, control, release, reduce, test, worse,
-merge, implementation, lose, sibling, risk, supply, whoever, around, availability,
-configure, real, copy, ratio, inform, enforce, quota, sense, bandwidth, statistic,
-latency, objective, coverage, weigh, otherwise, unlike, subscription, sufficient, embed,
-subdirectory, absolute, executable, argument, meet, placement, database, logical,
-satisfiable, location, observe, came, serialization, cryptography, manifest, idempotent,
-learn, succeed, begin, cancel, bill, meter, exempt, travel, critical, server, pin,
-bidirectional, application, human, metadata, negotiation, private, pure, span, been,
-threshold, cap, remove, series, wait.
+annex, epoch, made, enhanced, mechanism, confirm, confirmation, witness, reader,
+compile, constant, apart, segregated, unlock, polarity, case, unique, restart, estimate,
+disagree, broken, exception, conflict, went, cut, bound, finite, attempt, zone, slow,
+contain, age, unproved, locator, late, reachable, life, channel, whether, ready, miss,
+template, query, during, frame, nest, present, concatenate, overlap, forbidden, forbid,
+enclose, naming, partition, sender, receiver, headless, separator, toggle, pause,
+resume, may, once, extra, scalar, pack, float, double, width, join, trailer, propose,
+indices, identify, anyone, fee, examine, believe, sure, connection, allowance, debt,
+monetary, issue, convert, assume, concern, were, hang, nor, neither, afterwards, usual,
+reject, replaceable, handle, repository, granularity, family, drive, either, control,
+release, reduce, test, worse, merge, implementation, lose, sibling, risk, supply,
+whoever, around, availability, configure, real, copy, ratio, inform, enforce, quota,
+sense, bandwidth, statistic, latency, objective, coverage, weigh, otherwise, unlike,
+subscription, sufficient, embed, subdirectory, absolute, executable, argument, meet,
+placement, database, logical, satisfiable, location, observe, came, serialization,
+cryptography, manifest, idempotent, learn, succeed, begin, cancel, bill, meter, exempt,
+travel, critical, server, pin, bidirectional, application, human, metadata, negotiation,
+private, pure, span, been, threshold, cap, remove, series, wait, min, fully, pathname,
+percentile, null, volatility, bool, ok, ns.
 
 === formal
 a=a list: one list, any list. a byte is eight bits: each byte is eight bits. a list and a list: two lists, or one list. a number is not a list.
@@ -158,6 +160,7 @@ bill=bill a party: charge it.
 bind=bind a value to a key: make the key give the value.
 blob=a blob: bytes with no structure that the reader knows.
 body=the body of a message: the part of it that holds its content.
+bool=a bool: a boolean: true or false.
 bound=a bound: a limit. an upper bound: a maximum. a lower bound: a minimum.
 branch=a branch of a tree: an item of it and the items below it. two branches: two such parts.
 broken=broken: that does not work.
@@ -346,6 +349,7 @@ frame=a frame: a part of a stream, with a header and a payload.
 free=a free part of memory: a part that no program uses. free: with no cost.
 from=subtract two from five: five minus two, three. load a byte from the stack: load a byte that the stack has. from the list, the first item: the first item of the list.
 full=the stack is full: it has the maximum number of items. a full list: a list with all its items.
+fully=fully: in full. fully resolved: resolved in full, with no link left.
 function=a function: a part of a program that gives an output for each input. the function of a key: what the key is for.
 gap=a gap: a part with nothing in it, between two parts.
 gave=it gave the value: before now, it gives the value.
@@ -466,6 +470,7 @@ metadata=metadata: data about data, for example the size of a file.
 meter=a meter: a tool that measures.
 method=a method of a program: a function that a client can call on the program.
 millionth=a millionth: one divided by 1000000. two millionths: two divided by 1000000.
+min=min: the minimum. the min height: the minimum height.
 minor=minor: small, of less weight. a minor version: a new version with a small change.
 miss=a missing key: a key that is not there, but must be.
 mode=a mode of a program: a state of it that changes what it does. two modes: two such states.
@@ -494,6 +499,8 @@ nor=not one, nor two: not one, and not two.
 normal=normal: as it is most of the time; with no error.
 notice=a notice: a message that says what is true now, for a reader to know. give notice: send a notice.
 now=now: at this time. the value is two now: at this time, the value is two. before now: at a time less than this time.
+ns=ns: a unit of time: 1000000000 ns are one second.
+null=a value is null: the value is absent, and the format of the text says so with the word null. null when the line is false: absent when the line is false.
 object=an object: one item that has fields; each field has a key and a value. the object has two fields: it has two pairs of a key and a value.
 objective=an objective: what one wants to reach.
 observe=observe: see, measure.
@@ -501,6 +508,7 @@ occur=an event occurs: it takes place, it is there at a time.
 of=the sum of two and three is five: two plus three is five. the first item of a list: a list, and the first item. a list of bytes: a list, and each item is a byte. the length of the list is three: the list, three items.
 off=off: not on, stopped.
 offer=offer a price: give a price that the other party can accept. an offer: a price or a value that one offers.
+ok=ok: not an error. status-not-ok: a status that says an error.
 old=an old value: the value before a change. the oldest item: the item that is first in time.
 on=the byte on the stack: the byte that is an item of the stack. push a byte on the stack: push a byte to the stack. the line on page two: the line in page two. a program on a machine: a program that the machine has and can run.
 once=once: one time. once it starts: after it starts.
@@ -532,11 +540,13 @@ party=a party: one that has a part in a payment or a request, for example the on
 pass=pass a check: the check is true for it. it passes the value to the program: it gives the value to the program.
 past=the past: the times before now. a past value: a value from before now.
 path=the path of a file: the directories from the root to the file, then the file, as one string.
+pathname=a pathname: a string that gives a file by the directories from the root to it, separated by /. a relative pathname: a pathname from a directory that is not the root.
 pause=pause a process: stop it for a time, so that it can continue later.
 pay=pay an amount to a program: give the amount to it, for what it does. it pays ten: it gives ten.
 payable=payable: that one must pay.
 payload=the payload of a message: the part of the message that holds the data.
 payment=a payment: an amount that one pays. a payment of ten: ten, that one pays.
+percentile=the 95 percentile of the measures: the value that 95 hundredths of the measures are less than or equal to. the 50 percentile: the value that 50 hundredths of the measures are less than or equal to.
 period=a period of ten seconds: a time with a length of ten seconds. the period of a rate: the time of one step.
 person=a person: one that can read this text and that is not a program or a machine.
 physical=a physical machine: a machine that is not virtual.
@@ -763,6 +773,7 @@ verification=verification: the steps that verify a value.
 verify=verify a signature: check that the signature is valid for the message and the key.
 version=a version of a file: the file at one time. a new version: the file after a change.
 virtual=a virtual machine: a machine that is a program on an other machine.
+volatility=the volatility of a price: how much the price can change in one period. a price with no volatility: a price that does not change.
 volume=a volume: a disk, or a part of a disk, that holds files and directories.
 wait=wait: stop for a time, until a thing is ready.
 wake=wake a machine: start it again after a stop. it wakes: it starts again.

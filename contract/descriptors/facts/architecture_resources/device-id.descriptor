@@ -11,6 +11,6 @@ An absent fact: the node gives no stable id, and a caller cannot select the devi
 The node is bound: it attests the fact.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1ccbc624f2c63d93116cd08014670c1936201e586cdd8761425ee84794192d6c
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:daf7f1063bd669047dd372b668bf0f761db5038d1c6c7070506dc864b4270aa8
 name=device-id
 value=1 to 64 bytes, each with a value from 33 to 126, and none with the value 44 (',') or 61 ('='); unique among the devices of the node; the same after a restart of the node

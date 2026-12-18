@@ -7,12 +7,12 @@ software that needs a later level (for example AVX2) needs another concept. The 
 of the maker defines each instruction: the formal names the parts that apply.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:19a4b3a1b86d450be9fa96c701f147c9a27ac67cc03abbd3d92378e534352dee
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:22f4537da68901c215b16f6c498c1451f7c9f3185d019f744b08df02775fb008
 input_0x80000001=CPUID with the input 0x80000001 gives EDX with bits 11 and 29 set to 1: the rows EDX[11] and EDX[29] of table 21-90 of volume 1 of the file 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:68d06f57426e4b094e5e9e396336535cb8176e3027f3795e4f6b3e84963f015c (a file in the form 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:17ed0cd11710478836ba97de87dc2e5a2a37e40c5e1bab734254483ade43ea35); the column Description of each row gives what the bit gives
 input_1=CPUID with the input 1 gives EDX with bits 0, 8, 15, 23, 24, 25 and 26 set to 1: the rows EDX[0], EDX[8], EDX[15], EDX[23], EDX[24], EDX[25] and EDX[26] of table 21-10 of volume 1 of the file 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:68d06f57426e4b094e5e9e396336535cb8176e3027f3795e4f6b3e84963f015c (a file in the form 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:17ed0cd11710478836ba97de87dc2e5a2a37e40c5e1bab734254483ade43ea35); the column Description of each row gives what the bit gives
 name=x86-64-v1
 reference=the file 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:68d06f57426e4b094e5e9e396336535cb8176e3027f3795e4f6b3e84963f015c (a file in the form 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:17ed0cd11710478836ba97de87dc2e5a2a37e40c5e1bab734254483ade43ea35): volume 1, chapters 3 to 11 (the execution environment, and the groups of instructions of this list); volume 2, chapters 3 to 6 (each instruction, with the instruction CPUID); volume 3, section 2.5 (the register CR4)
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b2d91b54e930e83e4f4804093fd3d0398b6c172a7e3bc9c5d4c4278dbcced800
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:31ada6d620ab2e9ab12a830a75b980380a76c3eb19ebf45612f5ef7341f0f85f
 register=bit 9 of CR4 is 1: the flag at bit 9 of the register CR4, as section 2.5 of volume 3 of the file 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:68d06f57426e4b094e5e9e396336535cb8176e3027f3795e4f6b3e84963f015c (a file in the form 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:17ed0cd11710478836ba97de87dc2e5a2a37e40c5e1bab734254483ade43ea35) gives
 rule=the software uses no instruction that a feature outside this list gives
 variant=the first level: only the features of the bits of EDX and CR4 that this formal gives, and no other
