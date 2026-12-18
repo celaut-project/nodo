@@ -8,9 +8,9 @@ The value is lines key=value. A key that the movement has no use for is absent.
 
 === formal
 amount=zero: the movement moves nothing
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2377fcc6f085b1952e667c844af9083e0782f29955ad340cdc6a83c8821e3e9f
-completes=the kind child-start of the id 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f018e70df5652f76b758e5ce8a2fea37984516baced623c645b2b38289ed3bf6
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:012afee0b2445097ac603d001a29cf5d8047595b681e3dffd9faebc3c11f19b7
+completes=the kind child-start of the id 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:dbe3fab08c4cd9112fd5e3d854c7db021c9596d91ff47a6c5a91def57845dd57
 means=the child of a movement of the kind child-start exists; instance_ref is the child
 name=child-bound
 refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf
-value=lines key=value in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ae9934160f464b8afb74146d4f9be53f523fc7c991012400cec1e7abfc0b1b59, sorted by key, each line ends with the byte 10, a number in base 10 with no zero at the start unless it is 0; starts_seq is the seq of the movement of the kind child-start that this movement completes; service_id is the lowercase hexadecimal of the value of the content hash of the service of the child, and service_id_type is the lowercase hexadecimal of the type of that hash; both are absent when the node does not know them
+value=lines key=value in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:10d35d5e9b3cafbcb93122ff05178abf542fdf0f4f54443191672aefc98eefff, sorted by key, each line ends with the byte 10, a number in base 10 with no zero at the start unless it is 0; starts_seq is the seq of the movement of the kind child-start that this movement completes; service_id is the lowercase hexadecimal of the value of the content hash of the service of the child, and service_id_type is the lowercase hexadecimal of the type of that hash; both are absent when the node does not know them

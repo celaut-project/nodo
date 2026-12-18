@@ -9,7 +9,7 @@ The rate has no scope. A reader that does not know the rate ignores it.
 
 === formal
 base=one
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:3893c772afe08a8811ea89ba419e66d84393b4f250db51c721d9436d6474a57a
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ed473e65f5eaea87638f15025ad275916412cd0acd16e3ac6925a36586a3725e
 name=build
 of=the build of the container of a service that the node did not build before; 0 for a service that it has built
 scope=none

@@ -13,8 +13,8 @@ node reserves the value and charges for it. The processes cannot write more than
 device holds.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:4117c24c5e543346c0e153c13fb2cef12ae860c2ab32f58e3fe508524074cbb2
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6b019fefc978c820c04da1a1f3f83590859c724f2e91b3aa44b1c6f5d1c218c3
 measure=the size of the block device (the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2fa490cee2fbaa4ef416c071f0b8ae246b550b60248b993ea9434f9192f74477) that holds the root filesystem of the instance (the file system, definition 3.153 (File System) of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:406361dd5c88e7a71d86ffdb95219defd3cea8323dca0893d303129296669401 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2b063f7c1c023a66633f95b24e14170543b4ac6ecaaf7d9efe940a9e012096b4), of its root directory, definition 3.316 (Root Directory) of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:406361dd5c88e7a71d86ffdb95219defd3cea8323dca0893d303129296669401 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2b063f7c1c023a66633f95b24e14170543b4ac6ecaaf7d9efe940a9e012096b4)): the files of the service and the free space for writes, as a total; the processes cannot write more than the device holds
 name=disk
-read_only=with the setting 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:55c7bb9730cf5d9f1abf500a081c803eb24b0ca8570ce12eae2427005a91912a at the value ro, the device holds only the files of the service, and the value is the most that they can use
+read_only=with the setting 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1103d89e728d34fd25e6b3cea9c50167a73514829c3a47bad90c8fea3dca1910 at the value ro, the device holds only the files of the service, and the value is the most that they can use
 unit=byte

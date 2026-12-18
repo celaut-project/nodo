@@ -17,5 +17,5 @@ edwards25519=the curve of the points that are modulo the prime 2^255 - 19. A met
 modulo=modulo a prime: the remainder after the division by that prime. 7 modulo 5 is 2.
 name=cryptography
 prime=a prime: an integer that is more than 1 and that no integer other than 1 and itself divides with no remainder.
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:616c0173c2a43dc37ef814cbb0dc61dddb73fe1e3d036a58cb4bf3ff66ef26c0; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2edb119028c8cbbd11d7781037f61c69b982072d6f134b9e64a5147b82e25ada
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:616c0173c2a43dc37ef814cbb0dc61dddb73fe1e3d036a58cb4bf3ff66ef26c0; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:73416fcc5a1ffb37878e4bb00b3803c9331c72a996fbaa36d75f0322e287ec78
 secp256k1=the curve of the points that are modulo the prime 2^256 - 2^32 - 977, where the second number times itself is the third power of the first number plus 7. Its points are used as public keys.

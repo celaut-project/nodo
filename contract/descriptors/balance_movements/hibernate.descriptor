@@ -5,7 +5,7 @@ A kind of movement of a balance: an instance hibernates.
 The value is lines key=value. A key that the movement has no use for is absent.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2377fcc6f085b1952e667c844af9083e0782f29955ad340cdc6a83c8821e3e9f
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:012afee0b2445097ac603d001a29cf5d8047595b681e3dffd9faebc3c11f19b7
 means=an instance hibernates: it has no process
 name=hibernate
-value=lines key=value in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ae9934160f464b8afb74146d4f9be53f523fc7c991012400cec1e7abfc0b1b59, sorted by key, each line ends with the byte 10, a number in base 10 with no zero at the start unless it is 0; actor (optional) is operator, client or instance, the party that asked for the movement; with no actor line the node wrote the movement by its own rule
+value=lines key=value in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:10d35d5e9b3cafbcb93122ff05178abf542fdf0f4f54443191672aefc98eefff, sorted by key, each line ends with the byte 10, a number in base 10 with no zero at the start unless it is 0; actor (optional) is operator, client or instance, the party that asked for the movement; with no actor line the node wrote the movement by its own rule

@@ -2,7 +2,7 @@ tags: lexicon, ergo, sigma
 
 The words and the names of the program of Ergo 6.0.8 and of the language of sigma 6.0.7 that the formals use for the work of the sequence of records of Ergo: the units, the structures of the boxes, the registers, the functions and the settings of the proof of work. It names technical-english-core, cryptography and celaut-core. Each entry has a text of its own, with only the words of the stone, the words of technical-english-core, celaut-core and cryptography, and the entries before it, in the order below. The source of each name is the code of the program of Ergo and of sigma: the files that the formals name give the exact bytes.
 
-Order of the entries: proposition, sigma, autolykos, EIP, nanoERG, ERG, CoinsInOneErgo, ErgoBox, R0, R4, R5, R6, R7, R8, R9, ErgoTree, propositionBytes, 0008cd, decodePoint, proveDlog, powScheme, chainSettings, blockInterval, epochLength, useLastEpochs, initialDifficultyHex, version2ActivationHeight, version2ActivationDifficultyHex, genesisId, genesisBlockId, magicBytes, fullHeight, fullBlocksScore, lastHeaders, HeaderSerializer, AutolykosSolutionSerializer, serializeWithoutPow, serializedId, decodeCompactBits, requiredDifficulty, requiredDifficultyAfter, eip37Calculate, previousHeightsRequiredForRecalculation, checkPoWForVersion1, checkPoWForVersion2, hitForVersion2, calcN, toInsert, 6f98d5000000.
+Order of the entries: proposition, sigma, autolykos, EIP, nanoERG, ERG, CoinsInOneErgo, ErgoBox, R0, R4, R5, R6, R7, R8, R9, ErgoTree, propositionBytes, 0008cd, decodePoint, proveDlog, powScheme, chainSettings, blockInterval, epochLength, useLastEpochs, initialDifficultyHex, version2ActivationHeight, version2ActivationDifficultyHex, genesisId, genesisBlockId, magicBytes, fullHeight, fullBlocksScore, lastHeaders, HeaderSerializer, AutolykosSolutionSerializer, serializeWithoutPow, serializedId, decodeCompactBits, requiredDifficulty, requiredDifficultyAfter, eip37Calculate, previousHeightsRequiredForRecalculation, checkPoWForVersion1, checkPoWForVersion2, hitForVersion2, calcN, toInsert, 6f98d5000000, ergo, ergo_tree, coll, trait, fleet, sdk.
 
 === formal
 0008cd=the three bytes at the start of the ErgoTree of an ErgoBox that one public key controls: they are followed by the 33 bytes of the key in its short form.
@@ -28,10 +28,14 @@ chainSettings=the section of the settings of the program of Ergo that holds the 
 checkPoWForVersion1=the function of the program of Ergo that checks the proof of work of a record of version 1.
 checkPoWForVersion2=the function of the program of Ergo that checks the proof of work of a record of version 2 or more.
 class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8bb3ee4550ba0fe55e5f3e32e1ba3501e438120a84dcc70e3bad2de703918b3f
+coll=a Coll of bytes: a collection of bytes in the language of the scripts of Ergo: a list of bytes.
 decodeCompactBits=the function of the program of Ergo that reads the short form of the difficulty in a header and gives the difficulty as an integer.
 decodePoint=the function of the language of sigma that reads a point of the curve secp256k1 from its 33 bytes in the short form.
 eip37Calculate=the function of the program of Ergo that calculates the difficulty by the rules of EIP-37, from the header of each of the records before.
 epochLength=the setting in chainSettings that holds the number of records in one epoch of the adjustment of the difficulty.
+ergo=Ergo: a public ledger and the network of machines that keep it. a box of Ergo: an output of a transaction of that ledger.
+ergo_tree=the script of a box of Ergo, as bytes.
+fleet=fleet-sdk: one sdk of Ergo: a package of software to build the transactions of Ergo and to compile their scripts.
 fullBlocksScore=the field of the answer of the program of Ergo that holds the cumulative difficulty of the last record that the program has with all its parts.
 fullHeight=the field of the answer of the program of Ergo that holds the height of the last record that the program has with all its parts.
 genesisBlockId=the field of the answer of the program of Ergo that holds the id of the first record of the sequence.
@@ -47,13 +51,15 @@ previousHeightsRequiredForRecalculation=the function of the program of Ergo that
 proposition=a proposition: a statement that is true or false. A spender shows that it is true, and for a key it shows it with a signature.
 propositionBytes=the field of an ErgoBox that holds the bytes of its ErgoTree.
 proveDlog=the function of the language of sigma that makes a proposition which is true for a party that knows the private number of a public key, and that the party shows with a signature.
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8a84f12bb0fea14f69cf2b5f1a2a23ed1d041adb23086ce0548c4845f2fe2d96; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:616c0173c2a43dc37ef814cbb0dc61dddb73fe1e3d036a58cb4bf3ff66ef26c0; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2edb119028c8cbbd11d7781037f61c69b982072d6f134b9e64a5147b82e25ada
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8299303d6e6b53bdf162843499a1963d9a819d50bd5cefa666b8b4daa9ef23b4; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:616c0173c2a43dc37ef814cbb0dc61dddb73fe1e3d036a58cb4bf3ff66ef26c0; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:73416fcc5a1ffb37878e4bb00b3803c9331c72a996fbaa36d75f0322e287ec78
 requiredDifficulty=the field of a header in the program of Ergo that holds the difficulty that the record must have.
 requiredDifficultyAfter=the function of the program of Ergo that gives the difficulty that the record after a parent must have.
+sdk=an sdk: a package of software for the authors of programs of one system.
 serializeWithoutPow=the function of the program of Ergo that writes the fields of a header as bytes, with no solution of the proof of work.
 serializedId=the function of the program of Ergo that gives the bytes whose hash is the id of a header: the fields with the solution.
 sigma=sigma: the language with which a unit of value of a system of records says which party may spend it: a proposition is built from a proof of the knowledge of a private number, with the words and, or and a count of proofs.
 toInsert=the function of the program of Ergo that gives the cumulative difficulty of a header from the one of its parent, so that it can be put in the index of the records.
+trait=a trait of a language of programs: a set of functions that a type implements. the trait Coll: the functions of a collection.
 useLastEpochs=the setting in chainSettings that holds the number of epochs before the last record that the adjustment of the difficulty uses.
 version2ActivationDifficultyHex=the setting in chainSettings that holds, as text in base 16, the difficulty at the height of version2ActivationHeight.
 version2ActivationHeight=the setting in chainSettings that holds the height of the first record that has the version 2 of the proof of work.
