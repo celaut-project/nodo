@@ -1,0 +1,34 @@
+tags: sigma-6.0.7-sigma-prop-codes
+
+The file core/shared/src/main/scala/sigma/data/SigmaPropCodes.scala of sigmastate-interpreter at the tag v6.0.7 of the repository ScorexFoundation/sigmastate-interpreter: the object SigmaPropCodes: the code of each sigma proposition; ProveDlogCode.
+
+The formal is the exact bytes of the file: 768 bytes.
+
+License notice: the file has no notice of its own. The license of the repository ScorexFoundation/sigmastate-interpreter is the MIT License. Copyright (c) 2017 ScorexFoundation.
+
+=== formal
+package sigma.data
+
+import sigma.ast.TypeCodes.LastConstantCode
+import supertagged.TaggedType
+
+/** Opcodes of sigma proposition nodes.
+  *
+  * @see SigmaBoolean.opCode
+  */
+object SigmaPropCodes {
+  object SPCode extends TaggedType[Byte]
+  type SPCode = SPCode.Type
+  private def newOpCode(shift: Short): SPCode = SPCode @@ (LastConstantCode + shift).toByte
+
+  val AndCode                    : SPCode = newOpCode(38)
+  val OrCode                     : SPCode = newOpCode(39)
+  val AtLeastCode                : SPCode = newOpCode(40)
+  val ProveDlogCode              : SPCode = newOpCode(93)
+  val ProveDiffieHellmanTupleCode: SPCode = newOpCode(94)
+  val TrivialPropFalseCode       : SPCode = newOpCode(98)
+  val TrivialPropTrueCode        : SPCode = newOpCode(99)
+}
+
+
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf

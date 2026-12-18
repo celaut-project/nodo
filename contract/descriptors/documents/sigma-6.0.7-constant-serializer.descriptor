@@ -1,0 +1,36 @@
+tags: sigma-6.0.7-constant-serializer
+
+The file data/shared/src/main/scala/sigma/serialization/ConstantSerializer.scala of sigmastate-interpreter at the tag v6.0.7 of the repository ScorexFoundation/sigmastate-interpreter: the serializer of a constant: the type, then the data.
+
+The formal is the exact bytes of the file: 713 bytes.
+
+License notice: the file has no notice of its own. The license of the repository ScorexFoundation/sigmastate-interpreter is the MIT License. Copyright (c) 2017 ScorexFoundation.
+
+=== formal
+package sigma.serialization
+
+import sigma.ast.{SType, SigmaBuilder}
+import sigma.ast._
+
+/** This works in tandem with DataSerializer, if you change one make sure to check the other.*/
+case class ConstantSerializer(builder: SigmaBuilder)
+  extends ValueSerializer[Constant[SType]] {
+  override def opDesc = Constant
+
+  override def parse(r: SigmaByteReader): Value[SType] = deserialize(r)
+
+  override def serialize(c: Constant[SType], w: SigmaByteWriter): Unit = {
+    w.putType(c.tpe)
+    DataSerializer.serialize(c.value, c.tpe, w)
+  }
+
+  def deserialize(r: SigmaByteReader): Constant[SType] = {
+    val tpe = r.getType()
+    val obj = DataSerializer.deserialize(tpe, r)
+    builder.mkConstant(obj, tpe)
+  }
+
+}
+
+
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf
