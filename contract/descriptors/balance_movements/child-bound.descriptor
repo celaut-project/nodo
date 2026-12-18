@@ -8,8 +8,9 @@ The value is lines key=value. A key that the movement has no use for is absent.
 
 === formal
 amount=zero: the movement moves nothing
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:0bdef59980048b5a144dda0953a811f2eade491af43b6e6014ebba7dfd394226
-completes=the kind child-start of the id 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8feddd8ba0ee0b8f7022f0d2219ed0b6f95e4106a1327605585d1b455309866c
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f2dbf7504bad06ee2e3aad9f12c3ef7791d1fff89ffcba1b1845c15cd5f6d5d4
+completes=the kind child-start of the id 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:030d35708c1e3469d1aec0aee14c0f6ed7f813334e51e1a71256fa2cbf717c83
+example=the child of the movement of the kind child-start at seq 7 exists, and the value of the content hash of its service is 32 bytes of 163: the amount is 0, instance_ref is the child, and the value is the 89 bytes 736572766963655f69643d613361336133613361336133613361336133613361336133613361336133613361336133613361336133613361336133613361336133613361336133613361330a7374617274735f7365713d370a
 means=the child of a movement of the kind child-start exists; instance_ref is the child
 name=child-bound
 refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf
