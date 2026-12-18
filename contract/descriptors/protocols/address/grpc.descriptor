@@ -2,22 +2,23 @@ tags: grpc
 
 This layer is gRPC over HTTP/2, as the gRPC document "PROTOCOL-HTTP2" specifies.
 
-Each call uses the path "/<package>.<service>/<method>". The celaut-gateway layer gives the service and its methods. The content type is "application/grpc". The messages are not compressed. The calls send no custom metadata.
+Each call is one HTTP/2 stream. The layer above gives the service and its methods, and
+the meaning of the messages. All calls send a stream of messages in each direction. The
+messages are not compressed. The calls send no custom metadata.
 
-All methods use a bidirectional stream. Each gRPC message in the two streams is one buffer.Buffer. The bee-rpc layer gives the meaning of these messages.
-
-A status that is not OK tells that the server refused the call or that the call failed. The status details are text for a person. A program must not parse them.
+A status that is not OK tells that the server refused the call or that the call failed.
+The status message is text for a person. A program must not parse it.
 
 === formal
-call=bidirectional-stream
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:781fa674449baacd07f70a2889af39f18e9d49146858c85c6dd800c15ded8ccc
-content_type=application/grpc
-error=status-not-ok
-error_details=human-readable
-message=buffer.Buffer
-message_encoding=identity
-metadata=none
+call=each call is one stream of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:0b78686337b3dae51aa878931f295d60c03bbbc4466d8cbdce0cdf56cdb73ded. The client sends the header fields of the request, then 0 or more messages, then it closes its side of the stream. The server sends the header fields of the response, then 0 or more messages, then the trailers, and they close the stream. The two sides send messages at the same time, and the number of messages is not limited: in the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f0ec6b67d872ce5f1b3f7b7d7b43ea320c46e4d40d43a5299106858d3926dfbd, each method has a stream of requests and a stream of responses. The request has only the header fields that the section Requests of that document requires, and the response has only the header fields and the trailers that the section Responses requires. A server does not read other header fields
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:68b6ffc46548a56279ac103d6110cdc319d7b4d1a8e6bc358de39b9699a6f899
+content_type=the header content-type of the request and of the response has the 16 bytes 6170706c69636174696f6e2f67727063 (ASCII): no part follows them
+error=the trailers of the response have the trailer grpc-status: the code of the status, as a number in base 10, in ASCII. The code 0 tells that the call ended with no error. Another code tells that the server refused the call or that the call failed; the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b17c95f8f4e6b23aa070eecc4519f9410877bdd96b9169edbb007d80404a8230 gives each code
+error_details=the trailer grpc-message, if the response has it, is text for a person, as the section Responses of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f0ec6b67d872ce5f1b3f7b7d7b43ea320c46e4d40d43a5299106858d3926dfbd gives it. A program does not use it to decide a step
+example=the message with the 4 bytes 10, 2, 1 and 2 is sent as the 9 bytes 00000000040a020102. The path of the method StartService of the service Gateway of the package celaut is the 28 bytes 2f63656c6175742e476174657761792f537461727453657276696365 (ASCII). A call that ends with no error has the trailer grpc-status with the 1 byte 30 (ASCII)
+message=each message is 5 bytes and then the bytes of one message of the layer above, serialized as the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:bcf49ee8f2b2ef864f737a992b1c6095f60714c8bbce381bcee75bbe423fc137 gives it. The first byte is a flag: 1 if the message is compressed, 0 if it is not. The next 4 bytes are the number of bytes of the message that follows, the most significant byte first. The messages follow one another in the frames of the type 0 of the stream, with no byte between them. A message can start in one frame and end in another frame
+message_encoding=the first byte of each message is 0: the message is not compressed. The request and the response do not have the header grpc-encoding
 name=grpc
-path=/<package>.<service>/<method>
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:247890a187da1905abb97f7947a3508281bf87827c8956f5c5b289714266e6a6; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:0b49d2b73d5d8f1a79014b2e134312fe9d33543720095ebfd6cc28d66c4209c7
-spec=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f0ec6b67d872ce5f1b3f7b7d7b43ea320c46e4d40d43a5299106858d3926dfbd
+path=the header :path of the request is the character /, the name of the package and the name of the service with a point between them, the character /, and the name of the method. The layer above gives these names
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:247890a187da1905abb97f7947a3508281bf87827c8956f5c5b289714266e6a6; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:0b49d2b73d5d8f1a79014b2e134312fe9d33543720095ebfd6cc28d66c4209c7; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:3f3738439501764e417c8dfd89cfe297697f8e7018f29cf8c8e46323b6531f5e
+spec=the sections Requests and Responses, and the section that maps gRPC to the frames, of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f0ec6b67d872ce5f1b3f7b7d7b43ea320c46e4d40d43a5299106858d3926dfbd
