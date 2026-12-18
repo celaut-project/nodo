@@ -22,7 +22,7 @@ guest=an instance with role=guest pays no bytes of the share
 measure=at each charge, the node measures the bytes of a share as the sum of the sizes of the files in the directory of the share
 members=each member of a share with role=network pays the bytes of the share divided by the number of members, rounded down to a whole byte; the node counts the members at each charge, and a hibernated member is a member
 name=share-cost
-rate.hibernated=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:104e0cbda2e867f8fcd1bf65da35df774d6809e35c25538c151db9f99fd2f283
+rate.hibernated=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:554d56521e7cfa3ff40a46a1ad8624c27c21d7cddf6b7945987d00adf075c019
 rate.running=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:0e4844bc94d6531c1157af8dadea741d2e321fab883c64dbdee994b5b92aa17f
 rule=the node adds the bytes that this promise gives to an instance to the value of the resource disk of that instance, and charges them with the rate in rate.running while the instance runs and with the rate in rate.hibernated while it is hibernated; the node charges no other part of a share
 share=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:07117ba7554b410fca42aafc611d7336997e50311cef4a692a64d5f7fe231f08
