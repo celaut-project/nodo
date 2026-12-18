@@ -129,11 +129,10 @@ class descriptor, `classes/REASON.md`, which has no `class=` line).
 - `name=`: a short name, unique in its class. Without it, two descriptors with the same
   keys (for example two settings with `values=off,on`) are one formal.
 
-A formal has only the lines that its class descriptor gives (`line.<key>`), and the lines
-`class`, `name` and `refs`. A line that no class line defines has no meaning that a reader
-can find, so `probe-check` gives the alert `undefined-key`. The class descriptor can give
-the line `other_lines=can: <why>` when each formal of the class has lines of its own
-(`classes/REASON.md`).
+The key of each line of a formal must be defined: by a line `line.<key>` of its class
+descriptor (or `line.<first>` for a key with points), or by an entry of a lexicon of the
+bibliography. A key that nothing defines has no meaning that a reader can find, so
+`probe-check` gives the alert `undefined-key` (`classes/REASON.md`).
 
 **Rule 3.4. The formal is complete.** A second implementer that reads only the formal
 must get the same behavior as nodo. Remove the tags, the name and the prose: the formal

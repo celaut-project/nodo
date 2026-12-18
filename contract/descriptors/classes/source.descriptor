@@ -8,6 +8,5 @@ line.name=must: a short name of the descriptor, that no other descriptor of the 
 line.refs=can: the names that the other lines of the formal use for documents and descriptors, and the id of each one
 line.value=must: the form of Policy.value: where a party gets the full service
 name=source
-other_lines=can: for now. The formals of this class have lines that no `line.<key>` here defines. Define each one, then remove this line.
 place=Policy.descriptor of the entries of Service.Workload.Dependency.sources
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a1635c6ebc07256953242f8b2efaa0c8c31406d07a39ffe8a1378d14a7ac0dbb; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:56a7807cd17acbbcfe4ad8cee9a586ccf4f4c8b769678ab96464f5844e61f4a3; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a1635c6ebc07256953242f8b2efaa0c8c31406d07a39ffe8a1378d14a7ac0dbb; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ea17cc2936ddfae7f94a708178e7768bfb40535a9611bbe71ab3233aed158821; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf

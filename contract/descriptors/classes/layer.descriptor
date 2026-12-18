@@ -5,16 +5,38 @@ carries. What an address speaks is a tree of layers, and a requirement is a path
 tree.
 
 === formal
+line.block=can: the rules for a block of the layer. The key block.<name> gives one rule or one value of the block.
+line.client_auth=can: how the server of the layer checks the client: none means that it does not check
+line.content_type=can: the value of the header content-type of each request
+line.empty_object=can: how the layer sends an object that has no bytes
+line.error=can: the form of an error that the layer gives, for example the error for a formal that a node does not know
+line.error_details=can: the form of the details that an error carries
+line.event_chain=can: the rule for the head of an event chain after one more event
 line.hash.type=can: the type of a hash, as Hash.type gives it (the digest of the empty input, in the digits 0 to 9 and the letters a to f, base 16): the hash that the other lines of the formal use
+line.head=can: the rules for the head of a stream of the layer. The key head.<name> gives one rule of it.
+line.headless_object=can: the index of an object that a stream sends with no head
+line.host_key_critical=can: true if a reader that does not know the extension of the host key must refuse the certificate, false if it must ignore the extension
+line.host_key_extension=can: the form of the value of the extension that holds the key of the host
+line.host_key_oid=can: the identifier of the extension that holds the key of the host
+line.host_key_signature_scheme=can: the signature scheme of the key of the host
+line.host_key_signed=can: the bytes that the key of the host signs
 line.kind=can: the kind of the transport: a stream of bytes, or datagrams
 line.message=can: the form of one message of the layer
+line.message_encoding=can: the encoding that the layer applies to each message
+line.min_version=can: the first version of the protocol that a party accepts
 line.name=must: a short name of the descriptor, that no other descriptor of the class has, so that two formals with the same other lines are not one formal; it has no other meaning
+line.objects_per_stream=can: how many objects one stream can carry
 line.port=can: where the port of the layer comes from, for example from each address
 line.refs=can: the names that the other lines of the formal use for documents and descriptors, and the id of each one
+line.reputation_proof=can: the rules for a reputation proof, for example the proof of work of a reputation proof
+line.response=can: what a node gets back for each request of the layer, with the form of the value
+line.schema=can: the messages of the gateway. The key schema.<message> gives the fields of one message. After it, a key for the comment says what the message is, or what the field with a number is.
 line.selected_by=can: what selects this layer in the layer below it, for example the port of the address
+line.server_name=can: the name of the server that the client gives at the start of the connection
+line.service_id=can: the rules for the id of a service, for example the types of hash that a node can use
+line.signal_only_buffer=can: what a buffer that is only a signal carries
 line.spec=can: the document that defines the protocol of the layer, and the part of it that applies
 line.transport=can: the id of the layer below this layer
 name=layer
-other_lines=can: each layer has the lines of its own protocol
 place=Layer.protocol (in Uri.protocol, Layer.above, Service.Network.protocol, Service.Container.node_protocol and Service.Api.Slot.protocol), and each item of Rate.target: the full Descriptor
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a1635c6ebc07256953242f8b2efaa0c8c31406d07a39ffe8a1378d14a7ac0dbb; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:56a7807cd17acbbcfe4ad8cee9a586ccf4f4c8b769678ab96464f5844e61f4a3; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:cc562adb3afb6841cf17c361b137589977c806dc0a75b35358f94826fecc728f; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5704e9da906b57b022822d7d129877fbd9e30d7d38f521a3a4349d16b5931b5b
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a1635c6ebc07256953242f8b2efaa0c8c31406d07a39ffe8a1378d14a7ac0dbb; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ea17cc2936ddfae7f94a708178e7768bfb40535a9611bbe71ab3233aed158821; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:073b52dbd07141e5dcaf7180de01ad93a1dabbff5522ac6160399162fa01e4a6; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5704e9da906b57b022822d7d129877fbd9e30d7d38f521a3a4349d16b5931b5b

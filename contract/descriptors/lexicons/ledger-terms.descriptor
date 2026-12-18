@@ -8,12 +8,14 @@ Order of the entries: , header, tip, max_tip_age_s, pow, script, asset, mempool,
 asset=an asset of a ledger: a kind of value that the accounts of the ledger hold and pay. the native asset: the asset that the ledger itself makes. a token is an asset too.
 box=a box of a ledger: an output of a transaction, with its value, its script and its registers. a transaction spends boxes and makes new boxes.
 class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8bb3ee4550ba0fe55e5f3e32e1ba3501e438120a84dcc70e3bad2de703918b3f
+cumulative_difficulty=the sum of the difficulty of a block and of the difficulty of each block before it in its chain.
 header=the header of a block: its first part, with the hash of the block before it, the time and the proof of work. the headers of a chain: the header of each block.
+main_sequence=the chain that a node selects as the true chain: the chain with the most cumulative difficulty.
 max_tip_age_s=the most seconds since the tip of a chain.
 mempool=the mempool of a node of a ledger: the transactions that the node received and that are not in a block yet.
 name=ledger-terms
 pow=pow: proof of work: a number that a party finds by computing many hashes, that proves the work. the pow of a block: the proof of work of the block.
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a1635c6ebc07256953242f8b2efaa0c8c31406d07a39ffe8a1378d14a7ac0dbb; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:56a7807cd17acbbcfe4ad8cee9a586ccf4f4c8b769678ab96464f5844e61f4a3
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a1635c6ebc07256953242f8b2efaa0c8c31406d07a39ffe8a1378d14a7ac0dbb; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ea17cc2936ddfae7f94a708178e7768bfb40535a9611bbe71ab3233aed158821
 script=the script of an output of a ledger: the program that says which transaction can spend the output. the key script: a script that a signature of one key unlocks.
 tip=the tip of a chain: its last block. the age of the tip: the time since that block.
 unspent=an output is unspent: no transaction spent it. an unspent box: a box that the ledger still holds.

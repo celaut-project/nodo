@@ -3,7 +3,7 @@ tags: movement
 A movement: one row of the statement of the balance of an account.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:993b978e8a93411019e40512959df346924146337c2ad587e4c09d17c7f4c8d3
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:22f4537da68901c215b16f6c498c1451f7c9f3185d019f744b08df02775fb008
 means=one row of the statement of the balance of an account: its number in the order of the rows, the time, the amount (positive for a credit, negative for a charge), the balance after it, and its kind, for example a deposit, a charge or a refund
 name=movement
 order=the balance after a row is the balance after the row before it plus the amount of the row

@@ -36,12 +36,11 @@ None.
 
 The comment of `Descriptor` in `celaut.proto` lets a formal have a line that its class
 descriptor does not give. The descriptors of this folder are stricter (rule 3.3 of
-`../REASON.md`): a formal has only the lines that its class descriptor gives with
-`line.<key>`, and `probe-check` gives the alert `undefined-key` for any other. A class
-descriptor can have the line `other_lines=can: <why>` when each formal of the class has
-lines of its own (for example each layer of an address, or each concept). Use it for a
-reason, never to skip the work. A class that is not finished says so in its line
-(`can: for now. ...`), so the debt is easy to find.
+`../REASON.md`): the key of each line of a formal must be defined. The class descriptor
+defines it with `line.<key>`, or with `line.<first>` for a key with points, where
+`<first>` is the first part (the line `line.schema` defines `schema.<message>.doc`). A
+lexicon of the bibliography can define it as an entry. `probe-check` gives the alert
+`undefined-key` for any other key.
 
 A formal of the class `schema` has no
 line `name` (rule 3.3 of `../REASON.md`), so its class descriptor has no `line.name`.

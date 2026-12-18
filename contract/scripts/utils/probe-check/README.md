@@ -146,7 +146,7 @@ it. A term that is many times in a formal makes one alert, with its number of ti
 | `unknown-word` | The word is not in the stone, and no lexicon of the bibliography defines it. This is the expected result for a word that the stone cannot teach (`contract/TODO.md`) until a lexicon defines it: it shows the work that is left. |
 | `unknown-name` | No lexicon of the bibliography defines the name, and it is not a public name of the `refs` line of the formal. |
 | `bad-line` | A line of the formal is not `key=value`. |
-| `undefined-key` | The formal has a class, and the class descriptor has no line `line.<key>` for this key (rule 3.3). A line that no class line defines has no meaning that a reader can find. Define the key in the class descriptor, or give the class descriptor the line `other_lines=can: <why>` when each formal of the class has its own lines. A lexicon is not checked: each of its keys is an entry. |
+| `undefined-key` | The formal has a class, and its key is not defined (rule 3.3). A key is defined if the class descriptor has a line `line.<key>`, or a line `line.<first>` for the first part of a key with points, or if a lexicon of the bibliography has the key as an entry. A key with points is also defined if each part is a word or a name that a lexicon defines. A lexicon is not checked: each of its keys is an entry. |
 | `missing-descriptor` | The formal names an id that no file of the folder has. |
 | `unknown-hash-type` | The type of the id is not the hash of nodo (BLAKE2b-256). |
 | `cycle` | A descriptor is on its own path. The message gives the path. |

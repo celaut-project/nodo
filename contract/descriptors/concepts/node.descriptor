@@ -5,7 +5,7 @@ for other programs of the same kind on the network, and takes a payment for the 
 the resources that they use.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:993b978e8a93411019e40512959df346924146337c2ad587e4c09d17c7f4c8d3
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:22f4537da68901c215b16f6c498c1451f7c9f3185d019f744b08df02775fb008
 means=a program that runs on a host machine; it receives a request from a client, or from another program of the same kind on the network, starts a process for that request in a virtual machine, and takes a payment for the time and the resources that the process uses
 name=node
 network=the programs of this kind connect over the network: each one has an address, a public key and a signature, and each one can send a request to another

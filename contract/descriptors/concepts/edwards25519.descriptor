@@ -6,13 +6,13 @@ This curve has a special point, the base point. The multiples of the base point 
 
 === formal
 base_point=The base point is the point (x, y) where x is 15112221349535400772501151409588531511454012693041857206046113283949847762202 and y is 46316835694926478169428394003475163141307993866256225615783033603165251855960. In the field, y is 4 / 5, and x has the parity 0.
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:993b978e8a93411019e40512959df346924146337c2ad587e4c09d17c7f4c8d3
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:22f4537da68901c215b16f6c498c1451f7c9f3185d019f744b08df02775fb008
 d=d is -121665 / 121666 in the field. In decimal, d is 37095705934669439343138083508754565189542113879843219016388785533085940283555.
 multiple=The multiple of a point h by a whole number n, with n of 0 or more, is a point. The multiple by 0 is the zero point. The multiple by n is the sum of the multiple by n - 1 and h.
 name=edwards25519
-numbers=The numbers and the operations (+, -, *, /) are those of 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:cb86798c14dbd228e1f200e46ae611c290c8bef01fb49100ae5d6d4cd292f85e.
+numbers=The numbers and the operations (+, -, *, /) are those of 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:26849c7bca284ad9e30fd5a93f9841f4bb7292497e0ec19a16ad3bb35d265283.
 order=The number l is 2^252 + 27742317777372353535851937790883648493. l is a prime. The multiple of the base point by l is the zero point.
 point=A point is a pair (x, y) of numbers of the field such that -x * x + y * y is 1 + d * x * x * y * y in the field.
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1d13f4e8a8526833f9f651070b2ca32dcaefa3628a802232662fbb74e20de666
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8cbfec38a9b8aaeeadcd8a90c9472dd72c6b44eaa911e029674edb61af365005; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:20294a46aa343879e8b509eb6b633452400f8dc83dcd2640312290cc5ebdfc06
 sum=Take the point (x, y) and the point (u, v). Let t be d * x * u * y * v. Their sum is the point whose first number is (x * v + u * y) / (1 + t) and whose second number is (y * v + x * u) / (1 - t). The two numbers that divide are never 0. The sum of a point and the zero point is that point.
 zero_point=The pair (0, 1) is a point. It is the zero point.

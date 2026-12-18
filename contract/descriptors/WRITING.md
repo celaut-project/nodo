@@ -66,8 +66,9 @@ These faults were in `ed25519` before it was rewritten. Look for them.
   word to the right lexicon. Do not use a word of another meaning to make the alert go.
 - You cannot define a new name inside a formal. A name such as `big0` is unknown. Use
   words and numbers: "function 3 of x". Use a letter only if `text-notation` defines it.
-- `undefined-key`: the class does not define the line. Give the class a `line.<key>`
-  with a text that says what the value means.
+- `undefined-key`: nothing defines the key of the line. Give the class a `line.<key>` that
+  says what the value means. Or, if many descriptors of other classes use the idea, add the
+  key to a lexicon.
 - `probe-check` does not check that the text is true, that the steps are enough, or that
   the examples are right. Step 7 does.
 

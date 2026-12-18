@@ -116,11 +116,7 @@ class FormalRulesTests(unittest.TestCase):
                 self.assertTrue(pairs.get("place"), "a class descriptor gives its places")
                 lines = {k: v for k, v in pairs.items() if k.startswith("line.")}
                 self.assertTrue(lines)
-                self.assertLessEqual({"name", "place", "refs"}, set(pairs) - set(lines))
-                # The line other_lines is the only other line (classes/REASON.md).
-                self.assertLessEqual(set(pairs) - set(lines), {"name", "place", "refs", "other_lines"})
-                if "other_lines" in pairs:
-                    self.assertRegex(pairs["other_lines"], r"^can: \S")
+                self.assertEqual(set(pairs) - set(lines), {"name", "place", "refs"})
                 # The stone, and the lexicons that the words need (classes/REASON.md). The
                 # class lexicon names only the stone: a lexicon names it in its line class.
                 named_ids = pairs["refs"].split("; ")

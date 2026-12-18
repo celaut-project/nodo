@@ -265,27 +265,39 @@ fn a_line_that_the_class_does_not_define() {
     );
     let root = d.put(
         "a/x.descriptor",
-        format!("class={}\nfirst=sum\nname=x\nrule=first sum", class).as_bytes(),
+        format!("class={}\nfirst=sum\nname=x\nbanana=first sum", class).as_bytes(),
     );
     let r = check(&d, &root, &s);
     let a = find(&r, "undefined-key");
-    assert_eq!((a.term.as_str(), a.line), ("rule", 4));
+    assert_eq!((a.term.as_str(), a.line), ("banana", 4));
     assert_eq!(kinds(&r).iter().filter(|k| **k == "undefined-key").count(), 1);
 }
 
 #[test]
-fn a_class_that_allows_other_lines() {
-    let (d, s) = setup("otherlines");
+fn a_key_that_a_lexicon_or_a_line_prefix_defines() {
+    let (d, s) = setup("keydefined");
     let class = d.put(
         "classes/c.descriptor",
-        b"line.first=can: a number\nname=c\nother_lines=can: each one has its own\nrefs=".iter().chain(s.as_bytes()).copied().collect::<Vec<u8>>().as_slice(),
+        format!("line.first=can: a number\nline.group=can: many\nname=c\nrefs={}", s).as_bytes(),
     );
+    // `group.anything.else` has the line `group` as its first part. `first.sum` is a key with
+    // points whose parts are words of the stone. `banana` has no line and is no word.
     let root = d.put(
         "a/x.descriptor",
-        format!("class={}\nfirst=sum\nname=x\nrule=first sum", class).as_bytes(),
+        format!(
+            "class={}\nfirst=sum\nfirst.sum=sum\ngroup.Anything.else=sum\nbanana=sum",
+            class
+        )
+        .as_bytes(),
     );
     let r = check(&d, &root, &s);
-    assert!(!kinds(&r).contains(&"undefined-key"), "{:?}", r.alerts);
+    let keys: Vec<&str> = r
+        .alerts
+        .iter()
+        .filter(|a| a.kind == "undefined-key")
+        .map(|a| a.term.as_str())
+        .collect();
+    assert_eq!(keys, vec!["banana"], "{:?}", r.alerts);
 }
 
 #[test]
@@ -719,7 +731,7 @@ fn a_key_that_the_class_descriptor_does_not_define_stays_an_alert() {
         "{:?}",
         r.alerts
     );
-    // The three keys that no `line.<key>` of the class defines.
+    // The keys that no `line.<key>` of the class defines.
     let mut keys: Vec<&str> = r
         .alerts
         .iter()
@@ -727,7 +739,8 @@ fn a_key_that_the_class_descriptor_does_not_define_stays_an_alert() {
         .map(|a| a.term.as_str())
         .collect();
     keys.sort();
-    assert_eq!(keys, vec!["banana.cherry", "cherry", "line.unit"], "{:?}", r.alerts);
+    // `banana.cherry` has the line `banana` as its first part, so it is defined.
+    assert_eq!(keys, vec!["cherry", "line.unit"], "{:?}", r.alerts);
     // No class line: nothing defines the key.
     let bare = d.put("a/y.descriptor", format!("banana=sum {}", s).as_bytes());
     let r = check(&d, &bare, &s);

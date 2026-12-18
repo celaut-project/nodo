@@ -3,12 +3,12 @@ tags: field-25519, numbers modulo 2^255-19
 A small world of numbers. It has a big number q. The numbers are the whole numbers from 0 up to one less than q. When a result is too big, you divide it by q and keep the remainder. So the numbers go around, like the hours on a clock.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:993b978e8a93411019e40512959df346924146337c2ad587e4c09d17c7f4c8d3
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:22f4537da68901c215b16f6c498c1451f7c9f3185d019f744b08df02775fb008
 inverse=A number a of the field that is not 0 has one inverse in the field. a / b is a * (the inverse of b), for b that is not 0.
 name=field-25519
 numbers=The numbers of the field are the whole numbers from 0 to q - 1.
 operations=For two numbers a and b of the field: a + b, a - b and a * b are the sum, the difference and the product, modulo q. So each result is a number of the field.
 parity=The parity of a number of the field is the parity of the number as a whole number. A number y that is not 0 and the number q - y have two parities: one is 0 and one is 1.
 prime=q is 2^255 - 19. In decimal, q is 57896044618658097711785492504343953926634992332820282019728792003956564819949. q is a prime.
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1d13f4e8a8526833f9f651070b2ca32dcaefa3628a802232662fbb74e20de666
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8cbfec38a9b8aaeeadcd8a90c9472dd72c6b44eaa911e029674edb61af365005
 square_root=A square root of a number a of the field is a number y of the field whose square, modulo q, is a. A number a that is not 0 has 0 or 2 square roots. If y is one, q - y is the other.
