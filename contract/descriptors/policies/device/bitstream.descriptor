@@ -10,7 +10,7 @@ With no setting, the node loads nothing. The node is bound: it refuses the start
 cannot load the file.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:0619c766d69d53707bf8dca2603cd68c7ac3ce3aaf6f56ca27df129158926a8d
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:846d06e90c7fe567924b2955c62cd6db505e0b2fff9530ad4044fd79b4de1295
 default=absent: the node loads nothing
 name=bitstream
 rule=the node loads the bytes of the file into the device before it gives the device to the instance; it refuses the start if it cannot load the file

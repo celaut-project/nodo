@@ -9,7 +9,7 @@ The rate has no scope. A reader that does not know the rate ignores it.
 
 === formal
 base=one
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:189de8aac04dc3e50b4f848c8267c1f5ae52f711bafd7dea7a3c186dd80f54f2
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:63dcea94a3b0275c992a7e7ddb94538af38d0e957b65f1b5481a777ada37339b
 name=modify-resources
 of=one ModifyServiceSystemResources request that the node accepts, charged to the instance that changes
 refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf
