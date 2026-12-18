@@ -1276,7 +1276,10 @@ class SignedStatementTests(_Database):
         statement = statement_signature.content_of(signed)
 
         wire = signed.SerializeToString()
-        self.assertNotIn(b"secret", wire)
+        # The descriptors in the bibliography can have the English word "secret" (RFC 7693
+        # does), so look for the credentials themselves.
+        self.assertNotIn(b"a-client-id-that-is-a-secret", wire)
+        self.assertNotIn(b"a-token-that-is-a-secret", wire)
         self.assertEqual(ledger.hex_of(statement.account_ref), ledger.account_ref("a-client-id-that-is-a-secret"))
 
     def test_a_caller_reads_its_child_by_token(self):
