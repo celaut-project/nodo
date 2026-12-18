@@ -3,7 +3,7 @@ tags: tor-onion-v3
 The transport is a stream of bytes over a Tor v3 onion service. The address gives a host name and a virtual port. The formal gives the rule of the host name, and two hosts with their keys, so that a reader can test a program.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:781fa674449baacd07f70a2889af39f18e9d49146858c85c6dd800c15ded8ccc
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:68b6ffc46548a56279ac103d6110cdc319d7b4d1a8e6bc358de39b9699a6f899
 example=the first host that the section Encoding onion addresses of the document gives has the key 79bcc625184b05194975c28b66b66b0469f7f6556fb1ac3189a79b40dda32f1f and the check 2147, in base 16; the second host has the key 93f6ad7b54b6391d2b78147a0b2e808e143780de07f1bda6ee7f052d2e9da67b and the check 2912
 host=the host is 56 characters and then the text .onion. The 56 characters are the base 32 text of 35 bytes, in small letters, as the document RFC 4648 gives it in its section 6 (the characters are those of its Table 3), and the text does not end with the character =. The 35 bytes are, in this order: the 32 bytes of the public key of the service (a public key of the scheme ed25519), the 2 bytes of check, and the byte 3. The 2 bytes of check are the first 2 bytes of the digest of the function SHA3, with 256 bits, as the document SHA3 gives it, of the bytes of the text .onion checksum, then the 32 bytes of the key, then the byte 3. A host with a wrong length, a wrong check or a byte other than 3 at the end is not a host of this layer
 kind=a stream of bytes, as the document RFC 9293 gives it, that the Tor network carries between the client and the onion service
