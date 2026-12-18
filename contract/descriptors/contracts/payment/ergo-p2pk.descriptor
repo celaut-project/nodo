@@ -14,7 +14,7 @@ R4, as Coll[Byte] of its UTF-8 bytes. The payee accepts the payment when this bo
 exists and is not spent. The box can be in a block or in the mempool.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:bf7721e8237ef1e794925dc5f3e6d91348ffc714cb1d82ceb276915cdd1b3120
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:00d56223541e549d4f8e62e5b426345ade0c0259cfdb83ef44374e129a3c4b3c
 name=ergo-p2pk
 payment.accepted=the payee adds the amounts of the boxes that have all of these: the address of the box is the address of the script; the box is not spent, in a block or in the mempool; R4 has the deposit token. A box that the payee reads two times counts one time. The payment is accepted when the sum is at least the wanted amount. The wanted amount is the integer part of Payment.amount, in MU, divided by ContractRate.mu_per_unit. A sum that is more than the wanted amount does not stop the payment. The payee does not send back any part of the sum
 payment.deposit_token=the register R4 of the box, of the object ErgoBox of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f564ee84d8ce681f4cb1fd3472f2334f5178c29ed5e68fcb610e7f9a07b9594a, holds the bytes of the deposit token in UTF-8. The bytes of the register R4 are: the byte 14, then the number of bytes of the token in base 128 (7 bits in each byte, the smallest part first, the biggest bit of each byte is 1 if another byte of the number follows), then the bytes of the token. A box with another form in R4 is not a deposit
