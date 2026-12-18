@@ -4,6 +4,7 @@ The class of a limit: a supply that a node limits and that is not its capacity. 
 example is the number of calls of one client in a window.
 
 === formal
+line.example=can: a value of the limit with real numbers and what the node does with it, so that a reader can test a program
 line.name=must: a short name of the descriptor, that no other descriptor of the class has, so that two formals with the same other lines are not one formal; it has no other meaning
 line.per=must: what the limit counts for: for example one client, or all the clients of the node together
 line.refs=can: the names that the other lines of the formal use for documents and descriptors, and the id of each one
