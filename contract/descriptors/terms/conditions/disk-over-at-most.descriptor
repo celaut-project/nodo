@@ -12,12 +12,13 @@ and for a member of a share with role=network, it is the instance itself.
 With no condition, the node does not stop an instance for this reason. The caller is bound.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e482eb4aea57e984db3f5a9951b9677bd5e9d717985b7c8d8147bff77e88e84b
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:bc49e1593d24dbfaef4ad6ff8880f6b4ff9dff1b78e813c58125090e6c311041
 disk=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a82accf4f4086ef9adfdfadc3a784806efe82c72014bc4d538093c66cae5a793
+example=an instance with role=network has a disk of 900000000 bytes and is 1 of 2 members of a share of 300000000 bytes, so share-cost gives it 150000000 bytes; 1050000000 is more than the value 1000000000 of disk in Resources.at_most, so the node charges the disk at 1000000000 bytes and then stops the instance for ever
 name=disk-over-at-most
 order=the node charges the instance before it stops anything
 refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf
 rule=when the bytes of the disk of an instance, with the bytes that the promise share-cost gives to it, are more than the value of the resource disk in Resources.at_most of its service, the node charges the disk at that value and stops for ever the instances that write the disk, as the line stops says
-share-cost=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2b5a0242b810a530179f881146e0bdf9bced555a52e968e23934b24c5cfd5136
+share-cost=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ae44600ec34d954109a574c23e3c1c30affc764dab9705d64dc6076e3a5634aa
 stops=for an instance with role=shared that has guests, the node stops its guests; for any other instance, the node stops the instance itself
 value=empty
