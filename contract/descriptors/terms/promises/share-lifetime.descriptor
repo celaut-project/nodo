@@ -19,7 +19,7 @@ With no promise, the caller assumes that the node can end a share when an instan
 hibernates. The node is bound.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:716ae3b4827627ecb809a14c0cc25b5ce84c384a69f8544a085768d5d7c7ef88
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:0ca80eecbf8b9bd6969e496dae04429d14b0199b2888369f2f6c4aba32974a70
 ended=a guest keeps running when its share ends, and the node does not stop or hibernate it for this reason; a guest that is hibernated when its share ends stays hibernated; the node refuses each wake of it with the reason that its share ended, and does not make the share again
 ends.network=a share with role=network ends when its last member stops for ever
 ends.shared=a share with role=shared ends when its exporter stops for ever

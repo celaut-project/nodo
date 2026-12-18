@@ -5,9 +5,13 @@ is a bound on the growth of the price. A caller that does not know a promise ign
 and with no promise the caller assumes none.
 
 === formal
+line.cap=can: the id of the promise that gives the most that a price can be
+line.example=can: a value with real numbers and what the node does with it, so that a reader can test a program
+line.load=can: how the node measures the load of each resource of the line resources
 line.name=must: a short name of the descriptor, that no other descriptor of the class has, so that two formals with the same other lines are not one formal; it has no other meaning
 line.period_index=can: the number of the period, as a rule on the time since the launch
 line.refs=can: the names that the other lines of the formal use for documents and descriptors, and the id of each one
+line.resources=can: the ids of the resources that the promise applies to, separated by commas
 line.rule=can: what the node does so that the promise is true, with the value of the entry
 line.stops_for_ever=can: what the node does when an instance stops and never starts again
 line.value=must: the form of Policy.value, and what an empty value means
