@@ -11,7 +11,7 @@ on it.
 
 === formal
 above=the port of the address selects the layer above; nothing in a datagram selects it
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:9c3c62ce2e00b514236fa416a04aafcd616120c0c59c18b98e8356bb9a99b2e2
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:d2bd079258b3c047b4fa0383a2f5c9bd82619c1cd42a7ab81ddce3ef5666902a
 kind=datagram: each message is one datagram of the line spec
 name=udp
 port=per-address

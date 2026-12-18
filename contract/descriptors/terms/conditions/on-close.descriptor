@@ -1,7 +1,7 @@
 tags: on-close, on_close
 
 A condition of the node: what it does with a running instance when its schedule
-(0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ab693f5497f21bdebd07e6be3914c71ffcf8eb278f455f4161e80d9f91171009) closes.
+(0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8cfd16a9a52c331052c993f0605f1fbeac8f90e950a1aeb868873511ec89e055) closes.
 
 The value is refuse, stop or hibernate. With refuse, the instance runs, and the node
 refuses new work. With stop, the node stops the instance and refunds its balance. With
@@ -11,11 +11,11 @@ instance that cannot hibernate is stopped.
 With no condition, the value is refuse. The caller is bound.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b918c32b0b6a1437292d1f335495707f0ece3fb3e72e93600bc2b58ceef6eaa9
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2be5793faecaf93855a8ed5b4dfef96091c8c9feccd116db0c48340198d0af03
 default=refuse
 hibernate=the node hibernates the instance and wakes it after the schedule opens; an instance that cannot hibernate is stopped
 name=on-close
 refuse=the instance keeps running and the node keeps charging it; the node refuses new work while it is closed
-schedule=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ab693f5497f21bdebd07e6be3914c71ffcf8eb278f455f4161e80d9f91171009
+schedule=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8cfd16a9a52c331052c993f0605f1fbeac8f90e950a1aeb868873511ec89e055
 stop=the node stops the instance and refunds its balance
 values=hibernate,refuse,stop

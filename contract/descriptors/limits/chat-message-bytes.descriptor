@@ -9,7 +9,7 @@ The limit has no scope.
 An absent limit is not a promise of no limit. The node is bound.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2dd52d4854958939a7caf3f170cb11d80c310932de312f0655f33948fd8a5697
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:95f0546a73fc6dc23f41197a2029aa142eb0dcd9159f564ba8e5c9ef046fcc3b
 name=chat-message-bytes
 per=one client
 rule=The node refuses a message with more bytes.
