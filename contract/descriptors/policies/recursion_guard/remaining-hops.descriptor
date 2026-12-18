@@ -12,7 +12,7 @@ that maximum becomes the maximum. The node is bound: it sends the value less 1, 
 refuses a request with an incorrect value.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e30582d2e9e4eacf4cd16e0791fff42290b554ff1c5266890cc9af45c74486e6
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:d13494bb6a63f6c8ec7f9442ea837d424226c9142a0cde7504c719daba1e1cb3
 default=absent: the receiver uses its own maximum
 forward=a node that sends the request to another node sends the value less 1; a node that sends it to more than one node shares the value less 1 between them, in equal parts
 last=a receiver that gets 1 does the work and sends the request to no other node

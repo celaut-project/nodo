@@ -6,6 +6,7 @@ does not understand its value, refuses.
 
 === formal
 line.default=can: what an absent entry of the setting means: a value, or what the node does
+line.example=can: entries of the setting with their values, and what the node does with each one
 line.keys=can: the keys of a value of lines key=value, sorted, separated by commas; other lines give the form of the value of each key
 line.name=must: a short name of the descriptor, that no other descriptor of the class has, so that two formals with the same other lines are not one formal; it has no other meaning
 line.refs=can: the names that the other lines of the formal use for documents and descriptors, and the id of each one
