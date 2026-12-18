@@ -15,7 +15,7 @@ pays none. The members of a share with role=network pay equal parts.
 With no promise, the caller assumes nothing about the bytes of a share. The node is bound.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:716ae3b4827627ecb809a14c0cc25b5ce84c384a69f8544a085768d5d7c7ef88
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:0ca80eecbf8b9bd6969e496dae04429d14b0199b2888369f2f6c4aba32974a70
 disk=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a82accf4f4086ef9adfdfadc3a784806efe82c72014bc4d538093c66cae5a793
 guest=an instance with role=guest pays no bytes of the share
 measure=at each charge, the node measures the bytes of a share as the sum of the sizes of the files in the directory of the share
