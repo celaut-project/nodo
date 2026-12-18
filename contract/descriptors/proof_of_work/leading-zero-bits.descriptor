@@ -20,7 +20,7 @@ digest with no bit 1 has the work of its length in bits (256).
 The celaut-gateway layer names it for the work of a ReputationProof.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8af664439182b2162c1c36dcc964e4e69ae8f182e570517c992bf208e39c4147
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:58de076a9c648d4fb71a2eea0a5ee53186ec313094d27ec66c4309681189b76a
 example=the body of 0 bytes has the digest 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8: its first byte is 14, so the work is 4 bits. The body of the 1 byte 0 has the digest 03170a2e7597b7b7e3d84c05391d139a62b157e78786d8c082f29dcf4c111314: its first byte is 3, so the work is 6 bits. The body of the 3 bytes 1, 2 and 3 has the work 3 bits (the first byte of its digest is 17)
 hash.type=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8
 input=the bytes of the field body of the celaut.Signed message that holds the proof, exactly as they are, with nothing before or after them

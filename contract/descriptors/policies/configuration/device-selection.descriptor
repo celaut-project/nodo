@@ -5,17 +5,17 @@ Container.devices.
 
 The value is key=value lines, sorted by the bytes of the key, separated by a newline.
 The key is the position of the entry in base 10. The value is the stable id of a device
-of the node (the fact device-id, 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1d1671d1ca96eec143e81523b4bc63323bff2ad53c8360a7cc15a312710d18c7). Example: 0=gpu-1.
+of the node (the fact device-id, 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2fd802d9c85b367dadd2d77dd6eeecfb628597fecc59120dc49d64d5f33908ee). Example: 0=gpu-1.
 
 With no setting, the node selects the devices. The node is bound: it gives that device,
 or it refuses the start. When the instance wakes, the node gives the same device, or
 the instance stays hibernated.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:83f5d97617e95551df7922414b019dbbd41df4cc3a8e1a7e043ee77537b4ae68
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e48dcd0a56811ecc75744d4e20ccd30f924bb6b1217e208f3400dca4b70bc67f
 default=absent: the node selects the devices
 example=the value is the line 1=10: for the entry at the position 1 of Container.devices, the node gives the device whose fact device-id has the value 10, or refuses the start; at a wake it gives the device 10 again, or the instance stays hibernated
 name=device-selection
 rule=the node gives that device, or it refuses the start
-value=key=value lines sorted by key; the key is the position of an entry of Container.devices in base 10; the value is the value of the fact 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1d1671d1ca96eec143e81523b4bc63323bff2ad53c8360a7cc15a312710d18c7 of a device of the node
+value=key=value lines sorted by key; the key is the position of an entry of Container.devices in base 10; the value is the value of the fact 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2fd802d9c85b367dadd2d77dd6eeecfb628597fecc59120dc49d64d5f33908ee of a device of the node
 wake=when the instance wakes, the node gives the same device, or the instance stays hibernated
