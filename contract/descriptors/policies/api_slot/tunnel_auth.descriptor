@@ -5,7 +5,7 @@ or address. The default is token. With address, the caller gives the address of 
 instance that it knows, with no token.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:c876625e6087581b2de8e7bf795be8707846ef53ac9c2f8889bc49f0644bf058
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:83f5d97617e95551df7922414b019dbbd41df4cc3a8e1a7e043ee77537b4ae68
 default=token
 example=the call ServiceTunnel with a TunnelRequest that has the token of the instance opens a tunnel to a slot with either value. The call with only a Uri at the index 3, with the address of the instance and the port of the slot, opens a tunnel only to a slot with the value address
 name=tunnel_auth
