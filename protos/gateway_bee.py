@@ -45,9 +45,9 @@ PackOutput_indices = {
 # so what a method actually takes and returns is not in celaut.proto at all: it is
 # which message type bee-rpc carries at which head index, in each direction. Both ends
 # have to agree on it byte for byte, which makes it protocol -- and it is declared as
-# such in what every address announces: the celaut-gateway layer, whose rpc.* lines are
-# in contract/scripts/celaut-gateway.head. The server (src/gateway) and the client
-# (src/utils/bee_client.py) read the table below, and
+# such in what every address announces: the celaut-gateway layer, whose rpc.* lines
+# contract/scripts/gateway.py writes from this table (rpc_line). The server
+# (src/gateway) and the client (src/utils/bee_client.py) read the table below, and
 # tests/test_gateway_rpcs_match_descriptor.py checks that it gives the lines of the layer.
 #
 # ``auth`` is how the method identifies its caller:
@@ -191,6 +191,30 @@ GATEWAY_RPCS: Final[Dict[str, GatewayRpc]] = {
         auth="token",
     ),
 }
+
+
+def _type_name(message_type) -> str:
+    return "bytes" if message_type is bytes else message_type.DESCRIPTOR.full_name
+
+
+def _objects(table: Dict[int, type]) -> str:
+    return ", ".join(f"index {i} is {_type_name(t)}" for i, t in sorted(table.items()))
+
+
+def rpc_line(method: str) -> str:
+    """The value of the line ``rpc.<method>`` of the layer celaut-gateway.
+
+    The line says, as facts, what the table above says: the type of the object at each
+    bee-rpc index, in each direction, and the kind of authentication, which the line
+    ``auth.<kind>`` of the layer defines. ``contract/scripts/gateway.py`` writes it, and
+    ``src.identity.transport_stack.gateway_rpc_pairs`` gives it to the tests.
+    """
+    rpc = GATEWAY_RPCS[method]
+    return (
+        f"the client sends objects with these types: {_objects(rpc.input)}; "
+        f"the server sends objects with these types: {_objects(rpc.output)}; "
+        f"the authentication is auth.{rpc.auth}"
+    )
 
 
 def rpc_input(method: str) -> Dict[int, type]:
