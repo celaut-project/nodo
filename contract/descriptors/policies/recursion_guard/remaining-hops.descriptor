@@ -12,11 +12,11 @@ that maximum becomes the maximum. The node is bound: it sends the value less 1, 
 refuses a request with an incorrect value.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:056a82bd9789959da7e9e675c38d72f2a1f54661bc0a5e3b8fb86779383ef50b
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:fb1047352fba34801b422e706be45ac26344721f23a5aac501eb816c3f6aea28
 default=absent: the receiver uses its own maximum
 forward=a node that sends the request to another node sends the value less 1; a node that sends it to more than one node shares the value less 1 between them, in equal parts
 last=a receiver that gets 1 does the work and sends the request to no other node
-limit=the maximum of the receiver is the value of the limit 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:4fcf22674b923eed02ff1a5c8fa7c003151c18b1b2ace110168f07af0faa8134; a value above the maximum becomes the maximum
+limit=the maximum of the receiver is the value of the limit 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:495cc6db38e2b4876f8e23a735c922f3b14358d26040c7291734ecbcee0d8b94; a value above the maximum becomes the maximum
 name=remaining-hops
 refuse=a receiver that gets 0 refuses; a receiver that does not understand the value refuses
-value=<hops> in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:4d695e14465ec0f19779572ba535368b9c3c53842c920a0d3bf993a9161de227 with the values 48 to 57, base 10, with no zero at the start unless the value is 0, at most 10 characters; <hops> is a number of nodes
+value=<hops> in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:c56e4942ea159f09149ff8af30c0707c843cf289989eaf1e086f517a6697b436 with the values 48 to 57, base 10, with no zero at the start unless the value is 0, at most 10 characters; <hops> is a number of nodes

@@ -14,9 +14,9 @@ instance.
 
 === formal
 base=1073741824 bytes of the resource for 3600 seconds
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:39ed3e539b804f55170f823c70fa81292f35748d20e99033adfc9ca4e19dc07d
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:c32b40f8dabbf131088c22a1ffe93685508c2676560cd089b37f0c7c50af9ffe
 name=memory-time
-of=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1996b01946265db8a4f69a6cf136675d39051ee864312146922b6e7e4a9e26f9
+of=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:91976a649cbd80dd2480d626a7a87895f2011b3188f348b7e7ed8d76a3fcaaa1
 refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf
 rounding=the node computes each charge in proportion and rounds it down to a whole MU
-scope=the id <type>:<digest> of the formal of an architecture, in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:4d695e14465ec0f19779572ba535368b9c3c53842c920a0d3bf993a9161de227; the rate applies to the instances of that architecture; empty: the general rate
+scope=the id <type>:<digest> of the formal of an architecture, in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:c56e4942ea159f09149ff8af30c0707c843cf289989eaf1e086f517a6697b436; the rate applies to the instances of that architecture; empty: the general rate

@@ -9,7 +9,7 @@ The limit has no scope.
 An absent limit is not a promise of no limit. The node is bound.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:7d4a37ea5e7776d8afb2f3780aad2671d8f1d4ff603219471b709c432b346dec
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e15bd2b4641cc93baa91c6947408796eea5a0fff27bd4fea345f7fde37ed9c17
 name=descendant-depth
 per=one lookup of a descendant by its instance_ref (GetBalanceStatement, ServiceTunnel)
 refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf

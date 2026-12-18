@@ -3,13 +3,13 @@ tags: guest-kernel, kernel
 A fact of a start: the guest kernel that the instance boots.
 
 The value has the form of the value of the setting guest-kernel
-(0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b2896288fa969b56f6188d6c31dd6168026475b532639fac6fef1ef9821fd4b3): the ids <type>:<digest> of the bytes
+(0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:fa67fe515ef607430b021907a52925a9c56150df0ab0c7fb4b7144200d69ad12): the ids <type>:<digest> of the bytes
 of the kernel image, one for each hash type, sorted, separated by commas.
 
 An absent fact: the node attests no kernel. The node is bound: it signs the receipt.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:daf7f1063bd669047dd372b668bf0f761db5038d1c6c7070506dc864b4270aa8
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b0ecdb5280e9732daa2b2333eb5ab220b050fe34a10d3a9fdbb5e05d4c164578
 name=guest-kernel
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b4c70bcaa862010876cb00381518b6bb300f8b2f6ade17622911f705561b4a25
-value=the ids of the kernel image that the instance boots, in the form of the value of the setting 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b2896288fa969b56f6188d6c31dd6168026475b532639fac6fef1ef9821fd4b3
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:cbb4cb51085bf3500c377a449e48a0b9e419f102e1b088120ee672a04e5e891c
+value=the ids of the kernel image that the instance boots, in the form of the value of the setting 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:fa67fe515ef607430b021907a52925a9c56150df0ab0c7fb4b7144200d69ad12

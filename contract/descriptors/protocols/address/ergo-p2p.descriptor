@@ -11,12 +11,12 @@ The port of the address selects the layer: nothing in TCP selects it. A layer ha
 value.
 === formal
 checksum=the first 4 bytes of the hash of the data
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:bc84f5e8666f1e946cefa2f9af9750082a6291792ef8f4b440cab7ec0268c539
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:515080d808612bb763c9ad443ad61686b7dd9979bd8d428ff4f223934b1a651a
 hash.type=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8
 magic=the 4 bytes 1, 0, 2, 4: the line magicBytes of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:fe118240c77fc31b6c46c5dfab640d32bf4ca096fe22268ba2fb45e30de2ac85
 message=the 4 bytes of magic, then 1 byte of code, then the length of the data as a 4-byte signed integer, big-endian, 0 or more; if the length is more than 0: 4 bytes of checksum, then the data
 name=ergo-p2p
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:4aa5c0ca1551355a45a562f64331dc387b711e9c7b77319f7e2e1f1c62bead16
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:08a0f7079d0b22a81848dbe06bf3d7d8160e8813c5c518b033c3044e24ed3dcb
 selected_by=the port of the address
-transport=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f9680efc4ff7c9c73a2a00f9cb0e4a375f33bc8e19468333bf41ca2cb8a72b3e
+transport=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5bebdfd490bbd3021505f0fdcbac518ea97e2910e6b7223355bc1e3f95a0afe8
 use=a node does not read the codes or the data: it only lets an instance connect to the address

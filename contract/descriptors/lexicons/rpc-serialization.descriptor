@@ -2,7 +2,7 @@ tags: lexicon, rpc, protobuf
 
 The words and the names of RPC and of the format protobuf that the formals use: the calls of a method (rpc, grpc and bee-rpc), the status of a call of gRPC and its codes, and the messages of google. It names technical-english-core, web-formats, celaut-core and protobuf-encoding, which teaches the types of the numbers of a field. Each entry has a text of its own, with only the words of the stone, the words of technical-english-core, celaut-core and web-formats, and the entries before it, in the order below. The source of each name is the documents of gRPC and of protobuf, in the files that the formals name.
 
-Order of the entries: RPC, RPCs, API, google, gRPC, any, Any, googleapis, com, Status, ABORTED, INVALID_ARGUMENT, NOT_FOUND, PERMISSION_DENIED, RESOURCE_EXHAUSTED, FAILED_PRECONDITION, UNIMPLEMENTED, UNAVAILABLE, grpc, rpc, doc, type_url, bee.
+Order of the entries: RPC, RPCs, API, google, gRPC, any, Any, googleapis, com, Status, ABORTED, INVALID_ARGUMENT, NOT_FOUND, PERMISSION_DENIED, RESOURCE_EXHAUSTED, FAILED_PRECONDITION, UNIMPLEMENTED, UNAVAILABLE, grpc, rpc, doc, type_url, bee, bin.
 
 === formal
 ABORTED=the code 10 of the status of gRPC: the call stopped because of a conflict with another call, for example a check that failed. The caller can try again.
@@ -20,6 +20,7 @@ UNAVAILABLE=the code 14 of the status of gRPC: the server cannot answer now. The
 UNIMPLEMENTED=the code 12 of the status of gRPC: the server does not give the call.
 any=any: a message of protobuf that holds the bytes of another message and, in a field, the text of its type.
 bee=bee-rpc: the protocol of the calls of a node: rpc over grpc, with blocks of bytes that the receiver can skip when it holds them.
+bin=bin: bytes that are not text. a trailer whose key ends with -bin: a trailer whose value is bytes.
 class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8bb3ee4550ba0fe55e5f3e32e1ba3501e438120a84dcc70e3bad2de703918b3f
 com=com: the last part of the text type.googleapis.com.
 doc=the doc of an rpc: the text that says what the rpc does.
@@ -28,6 +29,6 @@ google=google: a party that made formats that are open, for example protobuf.
 googleapis=googleapis: the part of the text that Any holds for the type of a message, after the word type and a point. After the character /, the text has the full text of the type of the message.
 grpc=grpc: a protocol of calls between a client and a server over the network: the client calls a method, and the server returns messages and a status. the grpc status: the status of such a call.
 name=rpc-serialization
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2842cfaec0d96cb9716edb4bc6df21423fd2c49fa0114c65dc6b7429e7a8a713; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a1635c6ebc07256953242f8b2efaa0c8c31406d07a39ffe8a1378d14a7ac0dbb; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f2240cfdcf0a2d3bf1f03705e3216c603ca6ba76d831b829d6ecdadbec8ace48; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:247890a187da1905abb97f7947a3508281bf87827c8956f5c5b289714266e6a6
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:08393c0e8d7c5922a53cb291a4e4dbee98ccc11fe38fded555ae75810c2f06c1; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a1635c6ebc07256953242f8b2efaa0c8c31406d07a39ffe8a1378d14a7ac0dbb; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a797b55273084bdb4a669e5c90e8668d511d197509d1daf46fc6773ddf630061; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:247890a187da1905abb97f7947a3508281bf87827c8956f5c5b289714266e6a6
 rpc=an rpc: a call that a client makes to a method of a server over the network, with a request and a response. the rpc of a node: the methods that the node offers.
 type_url=the url of the type of a message in a field that can hold a message of any type.

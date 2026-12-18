@@ -27,7 +27,7 @@ p=P: a value that a formal calls P, for example P is the largest amount. p-256: 
 prehash=prehash: a hash of the message before the signature. prehash=none: the signature is of the message itself.
 prime=a prime: an integer that is more than 1 and that no integer other than 1 and itself divides with no remainder.
 r=R: the first part of a signature of eddsa, a point on the curve. R||S: the bytes of R, then the bytes of S.
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a1635c6ebc07256953242f8b2efaa0c8c31406d07a39ffe8a1378d14a7ac0dbb; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f2240cfdcf0a2d3bf1f03705e3216c603ca6ba76d831b829d6ecdadbec8ace48; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:3aa0840b3dd161c71139d595d43f95dffd066c9ce7fdba71a14ce09e613b1205
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a1635c6ebc07256953242f8b2efaa0c8c31406d07a39ffe8a1378d14a7ac0dbb; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a797b55273084bdb4a669e5c90e8668d511d197509d1daf46fc6773ddf630061; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:3aa0840b3dd161c71139d595d43f95dffd066c9ce7fdba71a14ce09e613b1205
 salt=a salt: random bytes that a party adds before a hash, so that the hash of the same data is different each time.
 secp256k1=the curve of the points that are modulo the prime 2^256 - 2^32 - 977, where the second number times itself is the third power of the first number plus 7. Its points are used as public keys.
 subject_public_key_info_der_hex=the public key of the subject of a certificate, with its algorithm, in der, in lowercase hexadecimal.
