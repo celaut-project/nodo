@@ -7,6 +7,7 @@ mean, and how to pay.
 line.name=must: a short name of the descriptor, that no other descriptor of the class has, so that two formals with the same other lines are not one formal; it has no other meaning
 line.payment.accepted=must: when the payee accepts a payment
 line.payment.deposit_token=must: where a payment holds Payment.deposit_token
+line.payment.example=can: values of a payment that a reader can use to test a program, with the result for each
 line.payment.kind=must: the kind of output that a payment makes on the ledger
 line.payment.output=must: the output that a payment makes, and its amount
 line.payment.rate.unit=must: the unit of ContractRate.mu_per_unit
