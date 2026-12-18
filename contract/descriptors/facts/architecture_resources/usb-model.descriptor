@@ -8,6 +8,6 @@ Example: 046d:0825. A rate of a device can use this fact as its scope.
 An absent fact: the node gives no USB model. The node is bound: it attests the fact.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f619dc3c381b8c28c5a2fafb0a64a2a918385c4c11db55132a03b7d74a1a49cf
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:96403897dfd083f101252f25108b345511893526fd7e4f4cc8ce0dd5cd2b2323
 name=usb-model
-value=the text of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ab7746bbe42e32724dbc07a195162dff395741bb0245fb8d7f16efb4169cc266 of the device
+value=the text of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1fbac2ae036b8ed67f7b57cd36ddc4ef819a2063e45659d26d89b8367f46868f of the device

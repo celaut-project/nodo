@@ -5,7 +5,7 @@ A kind of movement of a balance: a hibernated instance wakes and a new process s
 The value is lines key=value. A key that the movement has no use for is absent.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:012afee0b2445097ac603d001a29cf5d8047595b681e3dffd9faebc3c11f19b7
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:133d98959a4a21577341cba2bc15497cb9896507c286f900ececb021944df0c5
 means=a hibernated instance wakes: a new process starts
 name=wake
-value=lines key=value in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:10d35d5e9b3cafbcb93122ff05178abf542fdf0f4f54443191672aefc98eefff, sorted by key, each line ends with the byte 10, a number in base 10 with no zero at the start unless it is 0; actor (optional) is operator, client or instance, the party that asked for the movement; with no actor line the node wrote the movement by its own rule; receipt is the id of the start receipt of the new process: the hash of the bytes of its Signed, as <type>:<value>, both in lowercase hexadecimal
+value=lines key=value in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:4975dd9d99cb24fa8ff3da0396432c7c98ae794c7626dcb0b3b0444b53508bba, sorted by key, each line ends with the byte 10, a number in base 10 with no zero at the start unless it is 0; actor (optional) is operator, client or instance, the party that asked for the movement; with no actor line the node wrote the movement by its own rule; receipt is the id of the start receipt of the new process: the hash of the bytes of its Signed, as <type>:<value>, both in lowercase hexadecimal

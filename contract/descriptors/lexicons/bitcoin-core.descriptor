@@ -2,7 +2,7 @@ tags: lexicon, bitcoin
 
 The words and the names of Bitcoin Core 28.1 that the formals use for the work of the sequence of records of bitcoin: the structures, the fields, the functions and the parameters of consensus. It names technical-english-core, cryptography and celaut-core. Each entry has a text of its own, with only the words of the stone, the words of technical-english-core, celaut-core and cryptography, and the entries before it, in the order below. The source of each name is the code of Bitcoin Core: the files that the formals name give the exact bytes.
 
-Order of the entries: bitcoin, miner, signet, regtest, testnet4, BIP94, COutPoint, CTxIn, CTxOut, CTransaction, CBlockHeader, CBlock, nVersion, hashPrevBlock, hashMerkleRoot, nTime, SetCompact, nBits, nNonce, nChainWork, GetHash, GetHex, GetBlockProof, consensus, powLimit, nPowTargetTimespan, nPowTargetSpacing, hashGenesisBlock, fPowAllowMinDifficultyBlocks, fPowNoRetargeting, enforce_BIP94, CheckProofOfWork, GetNextWorkRequired, CalculateNextWorkRequired, DifficultyAdjustmentInterval, pchMessageStart, signet_challenge, CMainParams, CRegTestParams, CTestNet4Params, SigNetParams, CheckSignetBlockSolution, HashWriter, BTC, OP_RETURN, scriptPubKey.
+Order of the entries: bitcoin, miner, signet, regtest, testnet4, BIP94, COutPoint, CTxIn, CTxOut, CTransaction, CBlockHeader, CBlock, nVersion, hashPrevBlock, hashMerkleRoot, nTime, SetCompact, nBits, nNonce, nChainWork, GetHash, GetHex, GetBlockProof, consensus, powLimit, nPowTargetTimespan, nPowTargetSpacing, hashGenesisBlock, fPowAllowMinDifficultyBlocks, fPowNoRetargeting, enforce_BIP94, CheckProofOfWork, GetNextWorkRequired, CalculateNextWorkRequired, DifficultyAdjustmentInterval, pchMessageStart, signet_challenge, CMainParams, CRegTestParams, CTestNet4Params, SigNetParams, CheckSignetBlockSolution, HashWriter, satoshi, BTC, OP_RETURN, scriptPubKey.
 
 === formal
 BIP94=BIP94: a set of rules that fixes the adjustment of the difficulty in testnet4, so that a party cannot make the time of a record wrong to lower the difficulty.
@@ -48,8 +48,9 @@ nVersion=the field of a CBlockHeader that holds the version of the record.
 name=bitcoin-core
 pchMessageStart=the field of the parameters of a sequence that holds the four bytes that start each message that the machines of that sequence send to each other.
 powLimit=the parameter of consensus that holds the largest target that a record can have: the least difficulty.
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8299303d6e6b53bdf162843499a1963d9a819d50bd5cefa666b8b4daa9ef23b4; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:616c0173c2a43dc37ef814cbb0dc61dddb73fe1e3d036a58cb4bf3ff66ef26c0; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:73416fcc5a1ffb37878e4bb00b3803c9331c72a996fbaa36d75f0322e287ec78
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a440510ce3fe51708a2609a69be714862d9e6d0112255c9071dbc27e35ec1b98; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:616c0173c2a43dc37ef814cbb0dc61dddb73fe1e3d036a58cb4bf3ff66ef26c0; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5facdcf56c99d8d1b5cf0aadc3752fe0099421a403c53069fb531e119367a4bd
 regtest=regtest: a sequence of records for tests on one machine, where a miner can make a new record at once.
+satoshi=one satoshi: the base unit of bitcoin, the smallest amount that the ledger of bitcoin records. an amount in satoshi: an integer count of that unit.
 scriptPubKey=the field of an output of a transaction of bitcoin that holds the script that a spender must meet.
 signet=a signet: a sequence of records for tests, where each new record must have a signature that meets a script that is fixed for the signet.
 signet_challenge=the field of consensus of a signet that holds the script that the signature of each record must meet.
