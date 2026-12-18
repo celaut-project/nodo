@@ -10,7 +10,8 @@ is bound.
 
 === formal
 class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a9b5b250fe8d2ed908f1447ef01c14a8e2b04c7e4f14f22c06debf50380a8477
-grant=an ancestor grants the network of a descendant only if the two have this formal and the value of the descendant has each line of the value of the ancestor, with the same bytes; so a value with fewer lines grants more networks, and the network of a descendant cannot have fewer lines than the network of its ancestor
+example=the value has 0 bytes; an ancestor that declares this network grants it to a descendant that declares it with the value of 0 bytes; the node gives the guest of the descendant a connection to each address and each port
+grant=an ancestor grants the network of a descendant only if the two have this formal and the value of the descendant has each line of the value of the ancestor, with the same bytes; so a value with fewer lines grants more networks, and the network of a descendant cannot have fewer lines than the network of its ancestor; a value that is not key=value lines is granted only by a value with the same bytes
 members=none listed; the instance can connect to any network address (definition 3.222 (Network Address) of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:406361dd5c88e7a71d86ffdb95219defd3cea8323dca0893d303129296669401 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2b063f7c1c023a66633f95b24e14170543b4ac6ecaaf7d9efe940a9e012096b4)) that the node can reach, on any port (the field Destination Port of the header of section 3.1 of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e7394ed1fc2a40524b76118935c0cd14d5e48c90ae7a6dde0e2ef5fd1332927b, or of the section Format of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:9c3dac3053f37294c9101baca87365c4bf3c8a6283876c3879e6c30b63c605bf)
 name=all-addresses
-value=empty; any other value is not valid
+value=empty; the packer of the node refuses any other value; a node that reads a Service finds this kind by the formal, and does not read the value
