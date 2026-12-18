@@ -1,5 +1,5 @@
 {
-  "celaut_proto": "488ac0f00a4de1cff1334dcd5cf7f65f1b490841ff1a3021287bb262af6be663",
+  "celaut_proto": "ecb246c170c15c18ecd45b3359afb7108650d1838a249c842c07e9e41a0bc029",
   "config_keys": [
     "activity_window.ENABLED",
     "activity_window.FORCE_ACTUAL_ON_CLOSE_POLICY",
@@ -54,6 +54,7 @@
     "communication.MAX_PEERS_PER_GOSSIP_PUSH",
     "communication.MAX_PEERS_PER_GOSSIP_RESPONSE",
     "communication.MAX_SIGNATURE_SCHEME_COMPONENTS",
+    "communication.POW_CHALLENGE_VALID_SECONDS",
     "communication.SELF_ANNOUNCE_TO_CONNECTING_PEERS",
     "communication.SEND_ONLY_HASHES_ASKING_COST",
     "communication.SHARE_KNOWN_PEERS",
