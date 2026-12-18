@@ -13,7 +13,7 @@ scope.
 === formal
 base=3600 seconds of clock time
 charged_by=the service charges it to the caller, not the node; the node does not read this rate
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:bb2dc237963e555310b05674eab60650dbdbc356f636edf7db3273d0bbca9930
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f2437a43adfc2083ab2d031f982b6e550079be8c3d673499b8b60838769cc6b0
 covers=during the hour, the calls of the target are not charged with a rate of the formal call
 name=unlimited-hour
 of=the use of the target, with no charge for each call

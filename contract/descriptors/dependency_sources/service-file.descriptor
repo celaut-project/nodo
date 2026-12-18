@@ -13,7 +13,7 @@ name.
 
 === formal
 check=a party that reads the file checks that its hash, with the algorithm of the type of the hash of the dependency, is the hash of the dependency, before it uses it
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:30cb1b03b54889aefcd8e28dd7a6104fbcdeb2cfbb17e1be2400d0d9be70c734
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8a00a8a945de3fe7f3cfcd8ca04ea14fb8edc150dce59925c36eb6e407184172
 content=the serialized Service of the dependency; its hash is the hash of the dependency
 name=service-file
-value=a relative pathname (definition 3.311 (Relative Pathname) of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:406361dd5c88e7a71d86ffdb95219defd3cea8323dca0893d303129296669401 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2b063f7c1c023a66633f95b24e14170543b4ac6ecaaf7d9efe940a9e012096b4)) in the filesystem of the service that declares the dependency: its components are separated by '/' (the byte 47), with no '/' at the start, in the encoding of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:efcd758625ba7ae818287f7d1a6f95a1069e22e865ea22d24b9c5e612a6532f2
+value=a relative pathname (definition 3.311 (Relative Pathname) of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:406361dd5c88e7a71d86ffdb95219defd3cea8323dca0893d303129296669401 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2b063f7c1c023a66633f95b24e14170543b4ac6ecaaf7d9efe940a9e012096b4)) in the filesystem of the service that declares the dependency: its components are separated by '/' (the byte 47), with no '/' at the start, in the encoding of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:efb648521593b834eb671993f2f30073b080c77ef220d845a296621c224eb54f

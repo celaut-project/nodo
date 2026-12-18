@@ -9,7 +9,7 @@ The limit has no scope.
 An absent limit is not a promise of no limit. The node is bound.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:868b612f80832fff39edcc7510f48e869aa76df0b7267992fd50dec703871f54
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2dd52d4854958939a7caf3f170cb11d80c310932de312f0655f33948fd8a5697
 name=recursion-hops
 per=one request that a node can send to other nodes
 rule=A larger number of hops in a request becomes the value. An absent number of hops is the value.

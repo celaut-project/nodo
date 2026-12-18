@@ -25,10 +25,10 @@ ancestor.
 
 === formal
 check=what each node reports about its own chain; the proof of work is not verified
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:d351229dcdfc0610d8d21a4444518b08b18d19cb77aa17052dd0c22da8597113
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:0de158d974b9503edef3efc7c13fa2ca7e0d6c719a74c4091d67ee2b7c3a1a85
 grant=an ancestor grants the network of a descendant only if the two have this formal and the value of the descendant has each line of the value of the ancestor, with the same bytes; so a value with fewer lines grants more networks, and the network of a descendant cannot have fewer lines than the network of its ancestor
 members=the nodes of the chain that has the first block pow.first_block and the rules pow.rules, whose main chain contains the block pow.block_id, with a cumulative difficulty of at least pow.min_cumulative_difficulty, a height of at least pow.min_height and a last block not older than pow.max_tip_age_s seconds
 name=proof-of-work
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:7b25a612898837b2bf3983703149fb46dbf5667ee503909084a982f2df215451
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:665e035e03948f52c61e923700c59bc3c0a840ee73d3948166b08ceecf6e2b4b
 terms=block, id of a block, height, difficulty, cumulative difficulty, main chain, time and work are those that the concept pow.rules gives; a chain is the sequence of blocks that starts at the block that has the id pow.first_block; the last block is the last block of the main chain, and its age is the time since the time of that block, in seconds
 value=key=value lines sorted by key: pow.block_id (required: the id of a block, as the concept pow.rules writes it), pow.first_block (required: the id of the first block of the chain, as the concept pow.rules writes it), pow.max_tip_age_s (optional, seconds, base 10), pow.min_cumulative_difficulty (required, base 10), pow.min_height (optional, base 10), pow.rules (required: the id of a descriptor of the class concept that gives the terms of terms); no other key

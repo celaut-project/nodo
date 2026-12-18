@@ -1,8 +1,8 @@
 tags: lexicon, linux, busybox
 
-The words and the names of the interface of the kernel of linux 6.12 and of its tools that the formals use: the entries of the auxiliary vector, the macros of PCI, the structure boot_params and the tools of BusyBox. It names technical-english-core, cpu-architecture and celaut-core. Each entry has a text of its own, with only the words of the stone, the words of technical-english-core, celaut-core and cpu-architecture, and the entries before it, in the order below. The source of each name is the code of linux and of BusyBox: the files that the formals name give the exact bytes.
+The words and the names of the interface of the kernel of linux 6.12 and of its tools that the formals use: the entries of the auxiliary vector, the macros of PCI, the structure boot_params, the tools of BusyBox, the directories /proc and /dev, the numbers of the user and of the group of a file, and the boot of the kernel. It names technical-english-core, cpu-architecture and celaut-core. Each entry has a text of its own, with only the words of the stone, the words of technical-english-core, celaut-core and cpu-architecture, and the entries before it, in the order below. The source of each name is the code of linux and of BusyBox: the files that the formals name give the exact bytes.
 
-Order of the entries: PCI, ECAM, arm64, 0x, AT_HWCAP, AT_HWCAP2, HWCAP_FP, HWCAP_ASIMD, PCI_VENDOR_ID, PCI_DEVICE_ID, PCIE_ECAM_BUS_SHIFT, PCIE_ECAM_BUS, PCIE_ECAM_DEVFN, PCIE_ECAM_REG, PCIE_ECAM_OFFSET, boot_params, bzImage, hvc0, x32, sha256sum, BusyBox, bzip2.
+Order of the entries: PCI, ECAM, arm64, 0x, AT_HWCAP, AT_HWCAP2, HWCAP_FP, HWCAP_ASIMD, PCI_VENDOR_ID, PCI_DEVICE_ID, PCIE_ECAM_BUS_SHIFT, PCIE_ECAM_BUS, PCIE_ECAM_DEVFN, PCIE_ECAM_REG, PCIE_ECAM_OFFSET, boot_params, bzImage, hvc0, x32, sha256sum, BusyBox, bzip2, applet, ash, awk, dd, bs, tar, proc, dev, uid, gid, linux, kernel, boot, bus, pci, usb, is_block, mem, ro, rw, uptime.
 
 === formal
 0x=0x: the two characters at the start of a number that is written in base 16. 0x10 is 16.
@@ -20,13 +20,34 @@ PCIE_ECAM_OFFSET=the term in the source code of linux that gives the offset in t
 PCIE_ECAM_REG=the term in the source code of linux that puts the offset in the configuration space of the function in an offset of ECAM, in the bits 0 to 11.
 PCI_DEVICE_ID=the offset 2 in the configuration space of a function of PCI, with a size of 16 bits: the number of the type of device that the vendor gives to the function.
 PCI_VENDOR_ID=the offset 0 in the configuration space of a function of PCI, with a size of 16 bits: the number of the vendor of the function.
+applet=an applet: one program of a package that holds many programs in one file. the applets of the tool: its programs, each with its own file.
 arm64=arm64: the term that linux uses for the 64-bit instruction set of ARM.
+ash=the applet ash: a program that reads a text of instructions, one line at a time, and runs them. a loop of the ash: a loop in such a text.
+awk=the applet awk: a program that reads the lines of a text, selects the lines and the fields that match its own program, and writes them.
+boot=a machine boots a kernel: the machine loads the kernel image into its memory and runs it first, after its start. the boot of a machine: that start.
 boot_params=the structure of the kernel of linux on x86-64 that the program that loads the kernel fills before it starts the kernel: the fields hold the options of the kernel as text, the place of the initial disk and the map of the memory.
+bs=bs=1048576, an argument of the applet dd: the size of one block is 1048576 bytes.
+bus=a bus: a path that carries data between the processors of a machine and its devices. a device on a bus: a device that the bus connects.
 bzImage=the form of the file of a kernel of linux on x86: a header, then a small program that makes the kernel long again, and then the kernel in a short form.
 bzip2=bzip2: a program that makes a file shorter, and the form of file that it makes.
 class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8bb3ee4550ba0fe55e5f3e32e1ba3501e438120a84dcc70e3bad2de703918b3f
+dd=the applet dd: a program that copies bytes from one file to another, in blocks of a size that its arguments give.
+dev=the directory /dev: the files of the devices of a machine, for example /dev/null, a file that reads as empty and accepts any bytes, and /dev/zero, a file of zero bytes.
+gid=the gid of a file: the number of the group of the file. the gid of a process: the number of its group.
 hvc0=the first console device of a virtual machine: its file in the directory of devices has the major number 229 and the minor number 0.
+is_block=true for a device of blocks, false for a char device.
+kernel=the kernel of a machine: the program that controls its processors, its memory and its devices, and that starts and stops its other processes. the kernel image: the file of the kernel that a machine loads and runs.
+linux=Linux: the kernel that the guest of an instance runs. the source of Linux 6.12: the files of version 6.12 of that kernel.
+mem=mem: memory. mem limit: the limit of the memory.
 name=linux-abi
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b2d91b54e930e83e4f4804093fd3d0398b6c172a7e3bc9c5d4c4278dbcced800; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:616c0173c2a43dc37ef814cbb0dc61dddb73fe1e3d036a58cb4bf3ff66ef26c0; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:fe2bd42223c8b43d4968dfe8d956e846d54ee3cb2214008bda4936da35137232
+pci=pci: a bus of devices of a machine where each device has an id of its vendor and an id of its model.
+proc=the directory /proc of Linux: the files that the kernel makes to show its state. a file of /proc: such a file.
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b2d91b54e930e83e4f4804093fd3d0398b6c172a7e3bc9c5d4c4278dbcced800; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:616c0173c2a43dc37ef814cbb0dc61dddb73fe1e3d036a58cb4bf3ff66ef26c0; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:67dafb1f2c6f663d01d2e9576b7c2cf34cc5b5f30e79c6c96793604a58c62a7c
+ro=ro: read only: a process can read the files, but it cannot write them.
+rw=rw: read and write: a process can read the files and write them.
 sha256sum=the tool that reads files and writes, for each one, its hash of 256 bits as 64 characters in base 16.
+tar=the applet tar: a program that writes many files into one archive, and reads them back from it.
+uid=the uid of a file: the number of the user of the file. the uid of a process: the number of the user that runs it.
+uptime=the file /proc/uptime: its first number is the time in seconds since the boot of the kernel. the uptime: that time.
+usb=usb: a bus of devices that connect to a machine from outside, each with an id of its vendor and an id of its product.
 x32=x32: an interface of the kernel of linux for programs of x86-64 that use addresses of 32 bits. The kernel that the formals use has it off.

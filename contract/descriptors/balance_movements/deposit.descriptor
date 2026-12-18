@@ -5,7 +5,7 @@ A kind of movement of a balance: a payment on a ledger, credited to the account 
 The value is lines key=value. A key that the movement has no use for is absent.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:917bd21dfdcdf6035c6180b2056f67b5d4d0d18f01903a5c51302b17bd087a6c
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:cc701f05b5027a64d5b0f31be2f2a547f4bb9aeea6f970fdb893aa0f584a86a6
 means=a payment on a ledger, credited to the account of the deposit token: a client, or an instance that pays for its own balance
 name=deposit
-value=lines key=value in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:efcd758625ba7ae818287f7d1a6f95a1069e22e865ea22d24b9c5e612a6532f2, sorted by key, each line ends with the byte 10, a number in base 10 with no zero at the start unless it is 0; actor (optional) is operator, client or instance, the party that asked for the movement; with no actor line the node wrote the movement by its own rule; reason (optional) is instance_stopped when the instance stopped before the node proved the payment, and the movement is on the account of its father
+value=lines key=value in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:efb648521593b834eb671993f2f30073b080c77ef220d845a296621c224eb54f, sorted by key, each line ends with the byte 10, a number in base 10 with no zero at the start unless it is 0; actor (optional) is operator, client or instance, the party that asked for the movement; with no actor line the node wrote the movement by its own rule; reason (optional) is instance_stopped when the instance stopped before the node proved the payment, and the movement is on the account of its father
