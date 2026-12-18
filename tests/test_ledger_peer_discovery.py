@@ -394,7 +394,7 @@ def test_b4_the_introduction_bounds_generate_client():
     from src.utils.bee_client import BeeClient
 
     with patch.object(BeeClient, "call_one", return_value=None) as call_one:
-        BeeClient.generate_client(MagicMock(), client_id="c", timeout=7)
+        BeeClient.generate_client(MagicMock(), client_seed="c", timeout=7)
     assert call_one.call_args.kwargs["timeout"] == 7
 
     with patch("src.gateway.utils.generate_full_node_peer_info", MagicMock()), \

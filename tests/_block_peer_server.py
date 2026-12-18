@@ -3,10 +3,10 @@
 Usage: ``python -m tests._block_peer_server BLOCK_DIR [PACE_SECONDS]``
 
 The process serves a Gateway with a Signed Peer for GetPeerInfo and ListPeers, a PoWRequired
-for GenerateClient (the real handler; it prints the client_id and a digest of the binding),
+for GenerateClient (the real handler; it prints the client_seed and a digest of the binding),
 and a digest of what it receives in Payable and IntroducePeer. It prints
 ``PORT <n>`` when it is ready. It prints ``RECEIVED <rpc> <sha256 of the expanded bytes>``
-for each Payable and IntroducePeer request, and ``RECEIVED GenerateClient <client_id> <digest>``
+for each Payable and IntroducePeer request, and ``RECEIVED GenerateClient <client_seed> <digest>``
 for each GenerateClient request. Both ask the sender to skip the
 blocks that the peer holds (the contract documents). It stops when its input closes.
 
@@ -48,10 +48,10 @@ def main(block_dir: str, pace: float = 0.0) -> None:
     gateway_module.require_caller = lambda context, client: None
     list_peers_iterable.require_caller = lambda context, client: None
     list_peers_iterable.ListPeersIterable._peers = lambda self: iter(peers)
-    def generate_client_or_pow_required(client_id="", binding=None, **kwargs):
+    def generate_client_or_pow_required(client_seed="", binding=None, **kwargs):
         # The real GenerateClient handler calls this. Print what it received.
         mark = hashlib.sha256(binding.SerializeToString()).hexdigest() if binding else "-"
-        print("RECEIVED GenerateClient", client_id or "-", mark, flush=True)
+        print("RECEIVED GenerateClient", client_seed or "-", mark, flush=True)
         return client_pow.required_message("c" * 32, 3)
 
     gateway_module.generate_client_or_pow_required = generate_client_or_pow_required

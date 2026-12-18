@@ -652,9 +652,9 @@ def fetch_peer_info(channel, peer_id: str) -> Optional[celaut_pb2.Signed]:
     """
     client_id = sc.get_peer_client(peer_id=peer_id)
     if not client_id:
-        proposed_id = uuid4().hex
+        client_seed = uuid4().hex
         client_id = _mint_client_over_channel(
-            channel, proposed_id=proposed_id, binding=_peer_identity_binding(proposed_id)
+            channel, client_seed=client_seed, binding=_peer_identity_binding(client_seed=client_seed)
         )
         if client_id:
             sc.add_external_client(peer_id=peer_id, client_id=client_id)
@@ -829,20 +829,18 @@ def bind_child_token(movement: List[Tuple[str, int]], token: str,
             log.LOGGER(f"Could not bind the child to row {seq} of {account_id}: {e}")
 
 
-def generate_client(client_id: Optional[str] = None) -> celaut_pb2.Client:
-    """Create a client, under an id this node or the caller chose.
+def generate_client(client_seed: str) -> celaut_pb2.Client:
+    """Create a client from the seed that the caller chose.
 
-    ``client_id`` is the UUID4 the caller proposed and proved work for (issue #361);
-    without one the node mints its own, which is the difficulty-0 path and what every
-    caller predating the proof of work does. The client is created under the tagged id
-    (``make_client_id``, issue #727), and that is the id returned: the caller must use it
-    from then on. Either way the id is new: a duplicate
+    ``client_seed`` is the UUID4 the caller sent and proved work for (issue #361). It is
+    required (issue #727). The client is created under the tagged id
+    (``make_client_id``), and that is the id returned: the caller must use it from then
+    on. A seed that a client already uses gives the same id, so it is refused: a duplicate
     violates the ``clients`` primary key and raises here rather than overwriting a
     balance, which is what makes the check-then-create of
     ``generate_client_or_pow_required`` safe against two requests racing for the same id.
     """
-    # No collisions expected.
-    client_id = make_client_id(client_id or uuid4().hex)
+    client_id = make_client_id(client_seed)
     sc.add_client(client_id=client_id, balance_mu=free_tier().credit_mu_per_new_client, last_usage=None)
     log.LOGGER('New client created ' + client_id)
     return celaut_pb2.Client(
@@ -863,9 +861,9 @@ def max_work_free_clients_per_difficulty() -> int:
     return value if value > 0 else DEFAULT_MAX_WORK_FREE_CLIENTS_PER_DIFFICULTY
 
 
-def _created_client(client_id: str, binding=None) -> celaut_pb2.Client:
-    """Create ``client_id`` and, when the request proved it, opportunistically bind it
-    to a peer.
+def _created_client(client_seed: str, binding=None) -> celaut_pb2.Client:
+    """Create the client of ``client_seed`` and, when the request proved it,
+    opportunistically bind it to a peer.
 
     An attempt, not the only chance: a ``peer_id``/``signature`` that does not verify,
     or that names a peer this node does not know *yet*, is not an error -- the client
@@ -876,107 +874,105 @@ def _created_client(client_id: str, binding=None) -> celaut_pb2.Client:
     celaut.proto for the other reason binding can be legitimately absent: a client is
     the common case, a peer is the exception).
     """
-    created = generate_client(client_id=client_id)
+    created = generate_client(client_seed=client_seed)
     if binding is not None and binding.body:
-        # The caller signed over the UUID4 that it proposed, not over the tagged id that
-        # it did not know yet.
+        # The caller signed over the seed that it sent, not over the tagged id that it
+        # did not know yet.
         bound, reason = associate_client_with_peer(
-            created.client_id, binding, signed_client_id=client_id)
+            created.client_id, binding, signed_client_seed=client_seed)
         if bound:
             from src.identity import signed
-            log.LOGGER(f'Bound new client {client_id} to peer {signed.signer_hex(binding)}.')
+            log.LOGGER(f'Bound new client {created.client_id} to peer {signed.signer_hex(binding)}.')
         else:
-            log.LOGGER(f'GenerateClient: peer binding for {client_id} did not bind: {reason}')
+            log.LOGGER(f'GenerateClient: peer binding for {created.client_id} did not bind: {reason}')
     return created
 
 
-def generate_client_or_pow_required(client_id: str = "", challenge: str = "",
+def generate_client_or_pow_required(client_seed: str = "", challenge: str = "",
                                     solution: str = "", binding=None):
     """Answer a ``GenerateClient`` with either the new client or the work it costs.
+
+    ``client_seed`` is required (issue #727): the UUID4 in hex that the caller chose. The
+    client is created under ``make_client_id(client_seed)``, so a seed that another
+    client already used is refused. When the node gives clients for free, any new seed
+    works.
 
     The order of the checks is the point (issue #361 §8), and it is deliberately the
     cheap-first one: the MAC says the node wrote this challenge, the existence lookup
     says the id is still free, and only then is a hash computed. Validating the proof of
-    work first would mean an attacker could make this node hash for a ``client_id`` that
-    was never going to be created.
+    work first would mean an attacker could make this node hash for a seed that
+    was never going to be used.
 
-    ``peer_id``/``signature`` are the caller proving it is also a known peer, over
-    whichever ``client_id`` this call actually creates (see ``_created_client``). Both
-    are optional and ignored (not merely unverified -- never even read) on the
-    ``PoWRequired`` branch: nothing is created there yet to bind.
+    ``binding`` is the caller proving it is also a known peer, as a ``Signed`` ``Client``
+    over the ``client_seed``. It is optional and ignored (not merely unverified -- never
+    even read) on the ``PoWRequired`` branch: nothing is created there yet to bind.
 
     Returns a ``celaut_pb2.Client`` when a client was created, or a
     ``celaut_pb2.PoWRequired`` carrying the challenge to solve. Raises on a request that
-    is not merely unsolved but wrong -- a forged challenge, a bad id, an id already
-    taken -- because there is no answer to give those that is not an oracle.
+    is not merely unsolved but wrong -- a forged challenge, a missing or bad seed, a seed
+    already used -- because there is no answer to give those that is not an oracle.
     """
+    if not is_uuid4_hex(client_seed):
+        raise PoWError(
+            "GenerateClient requires a client_seed: the 32 hex characters of a UUID4."
+        )
+
     secret = server_secret()
 
     if challenge:
         # A retry. Everything trusted from here comes out of the authenticated challenge:
-        # the client_id the caller re-sent alongside it is not consulted at all, so
+        # the seed the caller re-sent alongside it is not consulted any more, so
         # changing it changes nothing.
-        authenticated_id, _, authenticated_difficulty = parse_and_verify_challenge(
+        authenticated_seed, _, authenticated_difficulty = parse_and_verify_challenge(
             challenge=challenge, secret=secret
         )
-        if sc.client_exists(client_id=make_client_id(authenticated_id)):
+        if sc.client_exists(client_id=make_client_id(authenticated_seed)):
             raise PoWError("Client already exists.")
         if not verify_solution(
             challenge=challenge, solution=solution, difficulty=authenticated_difficulty
         ):
             raise PoWError("Invalid proof of work solution.")
-        return _created_client(authenticated_id, binding=binding)
+        return _created_client(authenticated_seed, binding=binding)
 
     difficulty = current_difficulty(
         existing_clients=sc.count_clients(),
         per_difficulty=max_work_free_clients_per_difficulty(),
     )
 
-    if difficulty == 0:
-        # Free, and a caller that sent no id at all still gets one -- which is every
-        # caller written before this existed. There is nothing to bind a peer_id to in
-        # that case: the id did not exist yet for the caller to have signed over it.
-        if not client_id:
-            return generate_client()
-        if not is_uuid4_hex(client_id):
-            raise PoWError("client_id must be the 32 hex characters of a UUID4.")
-        if sc.client_exists(client_id=make_client_id(client_id)):
-            raise PoWError("Client already exists.")
-        return _created_client(client_id, binding=binding)
-
-    # Not free. The id has to be the caller's, because it is what the challenge binds to
-    # and what stops a solution being spent twice.
-    if not is_uuid4_hex(client_id):
-        raise PoWError(
-            "This node requires a proof of work to create a client, so the request must "
-            "propose a client_id: a UUID4 in hex."
-        )
-    if sc.client_exists(client_id=make_client_id(client_id)):
+    if sc.client_exists(client_id=make_client_id(client_seed)):
         raise PoWError("Client already exists.")
 
+    if difficulty == 0:
+        return _created_client(client_seed, binding=binding)
+
+    # Not free. The seed is what the challenge binds to and what stops a solution being
+    # spent twice.
     log.LOGGER(f'Proof of work required for a new client, difficulty {difficulty}.')
     return required_message(
         challenge=make_challenge(
-            client_id=client_id, difficulty=difficulty, secret=secret
+            client_seed=client_seed, difficulty=difficulty, secret=secret
         ),
         difficulty=difficulty,
     )
 
 
-def _peer_identity_binding(client_id: str):
-    """The binding of ``client_id`` to this node: a ``Signed`` ``Client`` with only the
-    ``client_id``, signed with the identity key of the node (the key of its ``Signed``
+def _peer_identity_binding(client_id: str = "", client_seed: str = ""):
+    """The binding of a client to this node: a ``Signed`` ``Client`` with only the
+    ``client_seed`` (for ``GenerateClient``) or only the ``client_id`` (for
+    ``AssociateClient``), signed with the identity key of the node (the key of its ``Signed``
     Peer). The receiver binds the client to the signer (``associate_client_with_peer``).
     None when this node has no identity key yet: the client is then not bound.
     """
     from src.identity import node_identity, signed
     if not node_identity.get_node_public_key_hex():
         return None
+    if client_seed:
+        return signed.wrap(celaut_pb2.Client(client_seed=client_seed))
     return signed.wrap(celaut_pb2.Client(client_id=client_id))
 
 
 def associate_client_with_peer(client_id: str, binding,
-                               signed_client_id: Optional[str] = None) -> Tuple[bool, str]:
+                               signed_client_seed: Optional[str] = None) -> Tuple[bool, str]:
     """Bind ``client_id`` (already minted) to the peer that signed ``binding``.
 
     ``binding`` is a ``Signed`` ``Client``: the signer is the peer, and the content names
@@ -1006,7 +1002,11 @@ def associate_client_with_peer(client_id: str, binding,
     opened = signed.open_signed(binding, celaut_pb2.Client)
     if opened is None:
         return False, "the binding is not a Signed Client that verifies"
-    if opened.content.client_id != (signed_client_id or client_id):
+    # At GenerateClient the binding names the seed. Later (AssociateClient) it names the id.
+    if signed_client_seed:
+        if opened.content.client_seed != signed_client_seed:
+            return False, "the binding names another client_seed"
+    elif opened.content.client_id != client_id:
         return False, "the binding names another client_id"
     if not sc.set_peer_local_client(peer_id=normalized, client_id=client_id):
         return False, "failed to store the association"
@@ -1014,12 +1014,12 @@ def associate_client_with_peer(client_id: str, binding,
 
 
 def _mint_client_over_channel(
-        channel, proposed_id: str, binding: Optional[dict] = None,
+        channel, client_seed: str, binding: Optional[dict] = None,
         timeout: Optional[float] = None,
 ) -> Optional[str]:
     """Mint a client_id at whatever peer ``channel`` reaches, solving PoW if asked.
 
-    ``proposed_id`` is the caller's to choose (a UUID4) precisely because a caller
+    ``client_seed`` is the caller's to choose (a UUID4) precisely because a caller
     that also wants to sign a peer-identity binding over it (`get_client_id_on_other_peer`)
     has to know it before asking -- the signature covers this exact id, so it cannot be
     computed after the fact. It is reused across the PoW retry -- a second UUID4 on the
@@ -1035,7 +1035,7 @@ def _mint_client_over_channel(
     # ``timeout`` bounds each GenerateClient call, the PoW retry too. None waits as long
     # as the peer does.
     client_msg = BeeClient.generate_client(
-        channel, client_id=proposed_id, timeout=timeout, binding=binding
+        channel, client_seed=client_seed, timeout=timeout, binding=binding
     )
 
     if isinstance(client_msg, celaut_pb2.PoWRequired):
@@ -1048,7 +1048,7 @@ def _mint_client_over_channel(
         )
         client_msg = BeeClient.generate_client(
             channel,
-            client_id=proposed_id,
+            client_seed=client_seed,
             challenge=client_msg.challenge,
             pow_solution=solve_pow(
                 challenge=client_msg.challenge, difficulty=client_msg.difficulty
@@ -1075,7 +1075,7 @@ def mint_client_id_on_channel(channel) -> Optional[str]:
     with no peer_id binding attempted -- nothing is confirmed about who is on the other
     end until `GetPeerInfo`'s answer is verified, a step later.
     """
-    return _mint_client_over_channel(channel, proposed_id=uuid4().hex)
+    return _mint_client_over_channel(channel, client_seed=uuid4().hex)
 
 
 def associate_client_id_on_channel(channel, client_id: str) -> bool:
@@ -1120,12 +1120,12 @@ def get_client_id_on_other_peer(peer_id: str, timeout: Optional[float] = None) -
 
     log.LOGGER('Generate new client for peer ' + peer_id)
 
-    proposed_id = uuid4().hex
+    client_seed = uuid4().hex
 
     new_client_id = _mint_client_over_channel(
         peer_channel(peer_id=peer_id),
-        proposed_id=proposed_id,
-        binding=_peer_identity_binding(proposed_id),
+        client_seed=client_seed,
+        binding=_peer_identity_binding(client_seed=client_seed),
         timeout=timeout,
     )
     if not new_client_id:

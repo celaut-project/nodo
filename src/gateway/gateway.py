@@ -280,13 +280,13 @@ class Gateway(celaut_pb2_grpc.Gateway):
 
     def GenerateClient(self, request_iterator, context, **kwargs):
         # The DoS protection this used to only have a TODO for (issue #361): the first
-        # clients are free, after which the caller proposes its own UUID4 and pays for
-        # it in Blake2b. The request is optional -- absent, or a bare Client with no
-        # challenge, is the first attempt, and on a node still below the free limit that
-        # is the whole exchange, exactly as before.
+        # clients are free, after which the caller pays in Blake2b. The caller sends a
+        # client_seed, a UUID4 that it chooses (issue #727). A Client with no challenge
+        # is the first attempt, and on a node still below the free limit that is the
+        # whole exchange. A request with no client_seed is refused.
         # A Client, and with it a Signed Client of the caller to bind the client to the
         # caller as a peer. Both are optional.
-        # The caller can send them in any order. The Client holds the proposed client_id,
+        # The caller can send them in any order. The Client holds the client_seed,
         # and the PoWRequired answer holds blocks that the caller may hold already. The
         # control carries the skip requests for them (issue #371). A caller that asks for
         # them keeps the request open until the answer ends, so the handler does not read
@@ -317,7 +317,7 @@ class Gateway(celaut_pb2_grpc.Gateway):
         control.watch()
         yield from BeeClient.respond(
                 message_iterator=generate_client_or_pow_required(
-                    client_id=request.client_id if request else "",
+                    client_seed=request.client_seed if request else "",
                     challenge=request.challenge if request else "",
                     solution=request.pow_solution if request else "",
                     binding=binding,

@@ -269,11 +269,12 @@ class GatewayServicer(object):
         raise NotImplementedError('Method not implemented!')
 
     def GenerateClient(self, request_iterator, context):
-        """Returns a new Client. The caller can send a Client with a proposed client_id, and
-        a Signed Client to bind the client to a peer. The node binds it only if it already
-        knows that peer: if not, use AssociateClient later. If the node needs a proof of
-        work, it returns a PoWRequired. Then the caller sends the Client again, with the
-        same client_id, the challenge and a solution.
+        """Returns a new Client. The caller sends a Client with a client_seed (required), and
+        optionally a Signed Client with the same client_seed to bind the client to a peer.
+        The node binds it only if it already knows that peer: if not, use AssociateClient
+        later. If the node needs a proof of work, it returns a PoWRequired. Then the caller
+        sends the Client again, with the same client_seed, the challenge and a solution.
+        The Client that the node returns has the client_id to use from then on.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
