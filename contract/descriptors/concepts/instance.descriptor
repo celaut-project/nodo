@@ -4,7 +4,7 @@ An instance: one process that a host starts in a virtual machine from a program 
 files, for a client, until it stops or the host stops it.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:22f4537da68901c215b16f6c498c1451f7c9f3185d019f744b08df02775fb008
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:cf7cb7931d4c9f6ac39adea5598f68ff46b63c7ae37c69e44545f24a0b8afd2d
 means=one process that a host starts in a virtual machine from the image of a program and its files, for one client; it has its own memory, disk and network, and it runs until it stops, the client asks to stop it, or the account of the client cannot pay for it
 name=instance
 same=two processes that the host starts from the same image are two, each with its own memory and state

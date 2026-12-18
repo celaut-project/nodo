@@ -25,6 +25,9 @@ except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
 
 LAYERS = ["tcp", "tls", "http2", "grpc", "bee-rpc", "celaut-gateway"]
+# The layers of the extensions, above grpc and after bee-rpc (answer 4 of #736).
+EXTENSIONS = ["celaut-chat", "celaut-observe"]
+GRPC = LAYERS.index("grpc")
 
 
 def _uri(prose=True, tag="tcp"):
@@ -34,8 +37,9 @@ def _uri(prose=True, tag="tcp"):
 
 
 def _path(uri):
+    """The path to celaut-gateway: the first of the paths of the tree."""
     paths = transport_stack.layer_paths(uri.protocol)
-    assert len(paths) == 1
+    assert len(paths) == 1 + len(EXTENSIONS)
     return paths[0]
 
 
@@ -89,6 +93,24 @@ class DeclarationTests(unittest.TestCase):
         self.assertEqual(len(uri.protocol), 1)
         self.assertEqual([list(d.tags) for d in _path(uri)], [[t] for t in LAYERS])
 
+    def test_grpc_carries_the_gateway_and_each_extension(self):
+        # The services celaut.chat.Chat and celaut.observe.Observe each have a layer of
+        # their own, above grpc, with no bee-rpc.
+        paths = transport_stack.layer_paths(_uri().protocol)
+        self.assertEqual(
+            [[d.tags[0] for d in path] for path in paths[1:]],
+            [LAYERS[:GRPC + 1] + [tag] for tag in EXTENSIONS],
+        )
+        for path, tag in zip(paths[1:], EXTENSIONS):
+            with self.subTest(tag):
+                self.assertEqual(_text(path[-1]), bytes(_file(tag).formal))
+                self.assertEqual(path[-1].prose, _file(tag).prose)
+                pairs = parse_component_formal(_text(path[-1]))
+                service = pairs["service"]
+                self.assertIn(f"/{service}/".encode().hex(), pairs["selected_by"])
+                self.assertTrue(any(k.startswith("rpc.") for k in pairs))
+        self.assertEqual([d.tags[0] for d in transport_stack.node_transport_stack()], LAYERS)
+
     def test_an_onion_address_has_the_onion_root(self):
         path = _path(_uri(tag=transport_stack.ONION_V3_TAG))
         self.assertEqual(list(path[0].tags), [transport_stack.ONION_V3_TAG])
@@ -101,7 +123,7 @@ class DeclarationTests(unittest.TestCase):
     def test_each_layer_is_the_file_of_the_contract(self):
         # The code holds no copy: what it announces is the file. Its text is the formal of
         # the file, with each reference as the id that the file has.
-        for declared in _path(_uri()):
+        for declared in transport_stack.layer_protocols(_uri().protocol):
             tag = declared.tags[0]
             expected = _file(tag)
             self.assertEqual(_text(declared), bytes(expected.formal), tag)
@@ -123,14 +145,15 @@ class DeclarationTests(unittest.TestCase):
             self.assertEqual(pairs.get("class"), descriptor_file.class_id("layer"), declared.tags[0])
             self.assertEqual(pairs.get("name"), declared.tags[0])
 
-    def test_only_the_gateway_layer_holds_schema_lines(self):
+    def test_only_the_layers_of_a_service_hold_schema_lines(self):
         # A schema names the .proto files as documents (REASON 1.8). Of the layers, only
-        # celaut-gateway holds schema.* lines: contract/scripts/gateway.py writes them
-        # from celaut.proto. The other layers do not copy the structure of messages.
-        for declared in _path(_uri()):
+        # celaut-gateway, celaut-chat and celaut-observe hold schema.* lines:
+        # contract/scripts/gateway.py writes them from the .proto of each service. The
+        # other layers do not copy the structure of messages.
+        for declared in transport_stack.layer_protocols(_uri().protocol):
             keys = parse_component_formal(_text(declared))
             schema = [k for k in keys if k.startswith("schema.")]
-            if declared.tags[0] == "celaut-gateway":
+            if declared.tags[0] in ["celaut-gateway", *EXTENSIONS]:
                 self.assertTrue(schema)
             else:
                 self.assertFalse(schema, declared.tags[0])
@@ -179,11 +202,16 @@ class ComparisonTests(unittest.TestCase):
             for part in entry.formal:
                 if part.WhichOneof("part") == "ref":
                     part.ref = where[part.ref]
-        paths = transport_stack.layer_paths(read.uri[0].protocol)
-        for protocol in paths[0]:
-            for part in protocol.formal:
-                if part.WhichOneof("part") == "ref":
-                    part.ref = where[part.ref]
+        # Each layer once: the paths of the tree share the layers below grpc.
+        seen = set()
+        for path in transport_stack.layer_paths(read.uri[0].protocol):
+            for protocol in path:
+                if id(protocol) in seen:
+                    continue
+                seen.add(id(protocol))
+                for part in protocol.formal:
+                    if part.WhichOneof("part") == "ref":
+                        part.ref = where[part.ref]
         self.assertTrue(transport_stack.speaks_our_transport_stack(read.uri[0], shuffled))
 
     def test_rewording_the_prose_is_not_a_different_protocol(self):
@@ -238,7 +266,7 @@ class ComparisonTests(unittest.TestCase):
         _set_text(other.above[0].protocol, b"class=layer\nname=tls\nversion=other")
         uri.protocol.insert(0, other)
         self.assertTrue(_speaks(uri))
-        self.assertEqual(len(transport_stack.layer_paths(uri.protocol)), 2)
+        self.assertEqual(len(transport_stack.layer_paths(uri.protocol)), 2 * (1 + len(EXTENSIONS)))
 
     def test_the_walk_of_a_tree_has_a_limit(self):
         deep = celaut_pb2.Layer(protocol=_descriptor(b"x"))
@@ -318,6 +346,8 @@ class ProsePolicyTests(unittest.TestCase):
         self.assertTrue(transport_stack.carries_prose(peer))
         for position in range(len(LAYERS) - 1):
             _layer_at(peer.uri[0], position).protocol.ClearField("prose")
+        for extension in _layer_at(peer.uri[0], GRPC).above[1:]:
+            extension.protocol.ClearField("prose")
         self.assertTrue(transport_stack.carries_prose(peer), "the top still has prose")
         _layer_at(peer.uri[0], len(LAYERS) - 1).protocol.ClearField("prose")
         self.assertFalse(transport_stack.carries_prose(peer))

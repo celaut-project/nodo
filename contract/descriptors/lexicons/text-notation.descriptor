@@ -2,14 +2,17 @@ tags: lexicon, notation
 
 The signs and the names of notation that the formals use in their text and that are not the words of a language: the character low line, the form 2c, the ordinal 5th, the words AND and OR of a list of conditions, the places NAME and VAR of a text with a form, the letters that a formal uses as the name of a value, and the parts num and den of a ratio. It names technical-english-core. Each entry has a text of its own, with only the words of the stone, the words of technical-english-core and the entries before it, in the order below.
 
-Order of the entries: ordinal, placeholder, _, 2c, 5th, AND, OR, NAME, VAR, b, c, d, f, k, l, n, q, s, t, v, x, z, num, den, h, i, u, y.
+Order of the entries: ordinal, placeholder, _, 2c, 5th, AND, OR, NAME, VAR, b, c, d, f, k, l, n, q, s, t, v, x, z, num, den, h, i, u, y, HH, MM, SS.
 
 === formal
 2c=2c: two times the value that is written after the 2.
 5th=5th: the ordinal of the number 5: the place in a list of the one that has 4 before it.
 AND=AND: in a list of conditions, the result is true only if all the conditions are true.
+HH=HH: in a time, the hour, as two digits, from 00 to 23.
+MM=MM: in a time, the minute, as two digits, from 00 to 59.
 NAME=NAME: a placeholder in a text with a form, for the term of a variable. The text says how a term of the variable is made.
 OR=OR: in a list of conditions, the result is true if at least one condition is true.
+SS=SS: in a time, the second, as two digits, from 00 to 59.
 VAR=VAR: a placeholder in the form ${VAR}, for the term of a variable. The form is replaced by the value of that variable.
 _=_: the character low line, the byte 95. A term can have it inside, to join two parts of the term.
 b=in base 16 the digit b is 11. part B of a text: the part of the text with the letter b. b is 7: the value that the formal calls b is 7.
@@ -28,7 +31,7 @@ num=num: the top number of a ratio. in 3/4 the num is 3.
 ordinal=an ordinal: a number that gives the place of one thing in a list, written with the number and two letters.
 placeholder=a placeholder: a part of a text with a form that is replaced by a value when the text is used.
 q=q: a value that a formal calls q.
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a1635c6ebc07256953242f8b2efaa0c8c31406d07a39ffe8a1378d14a7ac0dbb
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:9552e90bfbb171059c063549b0e6f41ba0af009869861d0666619decf78e8067
 s=s: a value that a formal calls s, for example s is 3. S: another value of the same formal, that it calls S: s and S are two values.
 t=t: a value that a formal calls t, for example t is 5. T: another value of the same formal, that it calls T: t and T are two values.
 u=u: a value that a formal calls u.
