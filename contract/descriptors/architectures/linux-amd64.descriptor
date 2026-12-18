@@ -8,7 +8,7 @@ The node guarantees only the instructions of the baseline level of x86-64
 fail. Another level is another architecture, with another formal. The node can run the
 guest natively or with an emulator: the benchmarks of the node show the difference.
 
-The setting guest-kernel of Container.Init selects the kernel (0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6aa69a47c9cd78984ba3f700c30669c360afe4ad28df46a24fffe0c610c443dd).
+The setting guest-kernel of Container.Init selects the kernel (0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:32e0456e02502e18a6a659dd15083557e906b6074bd7c61e7a24d78154f3083a).
 With no such setting, the node selects the kernel.
 
 The kernel uses pages of 4096 bytes, and the software can depend on it. Another page
@@ -17,11 +17,11 @@ size is another architecture.
 Who is bound: the node that runs the service. An architecture has no value.
 
 === formal
-abi=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b4589e7ae335765b7a94dbc1c18cda71c59ea0f07f62bd7fb4ddbddbb1eddcc1
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f918be5d62d8a5e8c7d9812f37ddb33e65423fee6eaa3c6a88516588f58ce354
+abi=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:45860321921dc981e0ad5e46c8149fdbf18b1b52de4fbb2c184a6fdc1e98b347
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a90fd3e2bb629a256f154ac11ea7656fe888c13e4d78f7acf3778ce080cb4e13
 isa=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:42e0b00bb492e823bc76de86a0cf47f857074b559153fc08cfcf3373f013beba
-kernel=the node starts a virtual machine (the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8e23c6bcdbef05da90e2266becc89b514d05dfb819409c8a35f90a5c8485e962) for each instance, and boots in it a kernel image of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:39a8f115a8d19385794f76155c81f617a495218fbcd26c3d79707adf9a614ed4; the processes of the instance do not share the kernel of the host
-kernel.setting=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6aa69a47c9cd78984ba3f700c30669c360afe4ad28df46a24fffe0c610c443dd
+kernel=the node starts a virtual machine (the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8e23c6bcdbef05da90e2266becc89b514d05dfb819409c8a35f90a5c8485e962) for each instance, and boots in it a kernel image of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2024f041932c1c4a79848b40d24cfbfbf43ef54b9bc120af78e9a359a138da59; the processes of the instance do not share the kernel of the host
+kernel.setting=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:32e0456e02502e18a6a659dd15083557e906b6074bd7c61e7a24d78154f3083a
 name=linux-amd64
 page=4096 bytes: the kernel uses pages (definition 3.248 (Page) of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:406361dd5c88e7a71d86ffdb95219defd3cea8323dca0893d303129296669401 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2b063f7c1c023a66633f95b24e14170543b4ac6ecaaf7d9efe940a9e012096b4)) of 4096 bytes, and the software can depend on it
 process=a process is as definition 3.279 (Process) of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:406361dd5c88e7a71d86ffdb95219defd3cea8323dca0893d303129296669401 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2b063f7c1c023a66633f95b24e14170543b4ac6ecaaf7d9efe940a9e012096b4) gives; 64-bit: the addresses and the general registers of a process have 64 bits; little-endian: in a number of more than one byte, the byte at the lowest address holds the 8 bits of lowest value

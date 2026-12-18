@@ -46,7 +46,7 @@ bibliography, and a word that no entry teaches is an alert).
 - `technical-english-core`: the general words of English that the formals use.
 - `celaut-core`: the words and the names of the domain of Celaut (`node`, `instance`,
   `document`, the names of `celaut.proto` and of the contract, ...). It names
-  `technical-english-core` in its line `refs`. Each entry gives the word in use, and the
+  `technical-english-core` and `protobuf-encoding` in its line `refs`. Each entry gives the word in use, and the
   id of its concept (`../concepts/`) when there is one. A name has a text only. A text
   uses only the words of the stone, of `technical-english-core`, and of the entries
   before it.
@@ -58,7 +58,8 @@ bibliography, and a word that no entry teaches is an alert).
   lexicon defines the names. Each entry is a name with a text only, with no id of a
   concept. Each lexicon names `technical-english-core` in its line `refs`, and the
   other lexicons that its texts need. `protobuf-encoding` has the names of the encoding
-  of protobuf (the types of the numbers of a field). `rpc-serialization` has RPC and the
+  of protobuf (`protobuf`, `proto`, `oneof` and the types of the numbers of a field). It
+  names only `technical-english-core`, so it does not depend on the domain of Celaut. `rpc-serialization` has RPC and the
   codes of the status, and it names `protobuf-encoding`. The class descriptor `schema` and
   `protocols/address/grpc` name `protobuf-encoding` too.
 - A concept cannot use a word of `celaut-core`: the lexicon names the concept, so a concept

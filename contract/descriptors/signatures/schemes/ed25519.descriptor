@@ -4,7 +4,7 @@ EdDSA over edwards25519, as specified in RFC 8032 (PureEdDSA, no context, no pre
 
 === formal
 algorithm=eddsa
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:60892b68f10431388c9f07716fa0031bdb36279c4bd2237b670e53bba89013b6
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b6403a781e9b4d3e7911d1d8b2e96a5de3de9f71797fa411f52787717aaab7ff
 context=none
 curve=edwards25519
 message=as-given
@@ -13,7 +13,7 @@ prehash=none
 private_key_bytes=32
 public_key_bytes=32
 public_key_encoding=hex-lowercase
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:626761881ad0f6662f4ffe215330610d89ecfd4a3c53567bf2b125bd744096a7
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8a84f12bb0fea14f69cf2b5f1a2a23ed1d041adb23086ce0548c4845f2fe2d96
 signature_bytes=64
 signature_encoding=hex-lowercase
 signature_layout=R||S

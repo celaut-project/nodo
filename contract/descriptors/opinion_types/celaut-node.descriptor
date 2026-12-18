@@ -19,7 +19,7 @@ do that.
 
 === formal
 about=how the node does what its Peer announces
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:58ee810a59240ffbf0eeb7e6572310b31d14aa4efc191bac8376e3b9d276aeb9
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:032579d46c74837a007a1d3bccbbd326cdf4657c0009627770d5d5ef23942a2e
 content=empty, or the bytes of a serialized Signed whose Signed.Body.content is the serialized Peer that the opinion judges, and whose Signed.Body.signer is the object; with this Peer, a positive opinion says that the node did what this Peer announces, and a negative opinion says that it did not; this Peer is not a source of the latest Peer of the node
 name=celaut-node
 object=the bytes of Signed.Body.signer of the Peer of the node
