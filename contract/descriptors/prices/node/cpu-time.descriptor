@@ -14,7 +14,9 @@ instance.
 
 === formal
 base=1000 units of the resource (one core: the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:06b166d083707d5e22e876e06752b397b961b57898d0172e8575bb8391a3ad02) for 3600 seconds
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:eeeb385b68191f6b626273ac237bc779303e512f275078d1763cab904563dfed
+charge=the node charges floor(V*U*T*X/(3600*10000)) MU for a time of T seconds, where V is Rate.value, U is the quantity in units of the line base (the value of the resource cpu divided by 1000), and X is the multiplier of the load of the resource in units of 1/10000 of the rate (10000 when the load does not change the price)
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:633b899981e0513374788f5c06f0a0b7c15a76104a45c3bfbb258b0921100413
+example=with Rate.value 2000, an instance with the value 500 of the resource cpu for 60 seconds pays floor(2000*0.5*60*10000/36000000) = 16 MU, and 17 MU with the multiplier 10400
 name=cpu-time
 of=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:94ee0bc28f1a27d8d067f2ab0cfe1a8f40610fde553a461c4f4c7ca835c4da01
 refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf
