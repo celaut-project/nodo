@@ -4,10 +4,10 @@ A setting of a slot of the API: does a tunnel connection wake a hibernated insta
 The value is never or on_tunnel. The default is never.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b47f598b48b4490e6140a3c285bcf3f3a3f23e40dd05751ac408da8e68011b2c
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:c876625e6087581b2de8e7bf795be8707846ef53ac9c2f8889bc49f0644bf058
 default=never
-example=a hibernated instance with a slot that has this setting with the value on_tunnel and the setting 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2c48250aaa336da30589209bdd4520ee724b882cb491ddfbaf724ba45bbd583c with the value address: a tunnel to the slot by its Uri wakes the instance, and then the bytes go through. With the value never, the same tunnel fails, and the instance stays hibernated. A tunnel by the token of the instance does not wake it with either value
+example=a hibernated instance with a slot that has this setting with the value on_tunnel and the setting 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:949bb3cec0f5f718c3e33dfb3e2d5942f0b1b439eb593ea18a805d439564f40d with the value address: a tunnel to the slot by its Uri wakes the instance, and then the bytes go through. With the value never, the same tunnel fails, and the instance stays hibernated. A tunnel by the token of the instance does not wake it with either value
 name=wake
 refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf
-rule=with the value never, a tunnel does not wake a hibernated instance. With the value on_tunnel, a tunnel to the slot by the Uri of the instance (the value address of the setting 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2c48250aaa336da30589209bdd4520ee724b882cb491ddfbaf724ba45bbd583c) wakes the hibernated instance with the resources that it had, waits until the slot accepts a connection, and then opens the tunnel. If the instance does not wake in the time that the node selects, the tunnel fails. A tunnel by the token of the instance does not wake it
+rule=with the value never, a tunnel does not wake a hibernated instance. With the value on_tunnel, a tunnel to the slot by the Uri of the instance (the value address of the setting 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:949bb3cec0f5f718c3e33dfb3e2d5942f0b1b439eb593ea18a805d439564f40d) wakes the hibernated instance with the resources that it had, waits until the slot accepts a connection, and then opens the tunnel. If the instance does not wake in the time that the node selects, the tunnel fails. A tunnel by the token of the instance does not wake it
 values=never,on_tunnel
