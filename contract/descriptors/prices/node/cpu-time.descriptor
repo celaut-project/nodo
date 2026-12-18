@@ -19,4 +19,4 @@ name=cpu-time
 of=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:857a765e5eb9ad6a2f19ca6e1f9267a5292256f406e523cad6bad692bff51930
 refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf
 rounding=the node computes each charge in proportion and rounds it down to a whole MU
-scope=the id <type>:<digest> of the formal of an architecture, in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:d47ad6a597b601673ea2eda2e07889254c1c0ddb889f6db33150f9f5787b7e6f; the rate applies to the instances of that architecture; empty: the general rate
+scope=the id <type>:<digest> of the formal of an architecture, in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b239b3dfec1492c437d969597dbedb5bd2d7b68d5d59bd0e95e055ccfb328dcf; the rate applies to the instances of that architecture; empty: the general rate

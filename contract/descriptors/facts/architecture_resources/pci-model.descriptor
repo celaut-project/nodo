@@ -10,4 +10,4 @@ An absent fact: the node gives no PCI model. The node is bound: it attests the f
 === formal
 class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b771fd32d531be197088b09379676f18d55a38ce37e0dea9f733d52c9558006a
 name=pci-model
-value=the text of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8882633d036d959301ef0057c565b4c62f91732febc12b3a286a086baac29cd9 of the device
+value=the text of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:69c391a68c2d4b2b813ade812d3723b8b1dbed6d577c1f6f65d0272660601974 of the device

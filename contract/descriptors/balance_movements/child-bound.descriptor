@@ -9,8 +9,8 @@ The value is lines key=value. A key that the movement has no use for is absent.
 === formal
 amount=zero: the movement moves nothing
 class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e704d1dca7c810e0cc78932cc3b03753cdd011093ff58c4ea91b842dd06dd22f
-completes=the kind child-start of the id 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:3de9499f57f4c1fcd502cdcb12ca671aa4df3d379b3c6e40a3b0873a33e27e6a
+completes=the kind child-start of the id 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:94b6c5fd28fd56daf9f779b92cdc11241a0f41eba9ec5d34ae879ff8e8f4ae8e
 means=the child of a movement of the kind child-start exists; instance_ref is the child
 name=child-bound
 refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf
-value=lines key=value in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:d47ad6a597b601673ea2eda2e07889254c1c0ddb889f6db33150f9f5787b7e6f, sorted by key, each line ends with the byte 10, a number in base 10 with no zero at the start unless it is 0; starts_seq is the seq of the movement of the kind child-start that this movement completes; service_id is the lowercase hexadecimal of the value of the content hash of the service of the child, and service_id_type is the lowercase hexadecimal of the type of that hash; both are absent when the node does not know them
+value=lines key=value in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b239b3dfec1492c437d969597dbedb5bd2d7b68d5d59bd0e95e055ccfb328dcf, sorted by key, each line ends with the byte 10, a number in base 10 with no zero at the start unless it is 0; starts_seq is the seq of the movement of the kind child-start that this movement completes; service_id is the lowercase hexadecimal of the value of the content hash of the service of the child, and service_id_type is the lowercase hexadecimal of the type of that hash; both are absent when the node does not know them
