@@ -7,9 +7,9 @@ Character Database gives the meaning of each character.
 
 === formal
 characters=the characters 0 to 127 are the characters of the table of section 2 of the file 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b96c9ff55691b1300e9342844a49e4e4999a070b87eca5a6e748d3f40a1eb1e6 (the row and the column of a character give its number); for example the digits 0 to 9 are the bytes 48 to 57, the 26 small letters are the bytes 97 to 122, the space is the byte 32, the newline is the byte 10
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:22f4537da68901c215b16f6c498c1451f7c9f3185d019f744b08df02775fb008
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:cf7cb7931d4c9f6ac39adea5598f68ff46b63c7ae37c69e44545f24a0b8afd2d
 encoding=each character is 1 to 4 bytes, as section 3 of the file 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:d64aba479d722fcfc33c3fafd0b02988e901ddbfbcc567b793a83e7fd7a1e5d8 gives; the bytes 192, 193 and 245 to 255 never occur
 meaning=the meaning of each character is the line of the file 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:888420a8c91946c0a81f0fabc2071617a15b1d3d5317c96849c68a6d94d1fda2 whose first field (the fields are separated by ';') is the number of the character in base 16: the second field is its identifier; a line whose second field ends with ', First>' and the next line, which ends with ', Last>', give a range of characters
 name=utf-8
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:3f3738439501764e417c8dfd89cfe297697f8e7018f29cf8c8e46323b6531f5e; ISO/IEC 10646 is 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:888420a8c91946c0a81f0fabc2071617a15b1d3d5317c96849c68a6d94d1fda2; [UNICODE] is 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:888420a8c91946c0a81f0fabc2071617a15b1d3d5317c96849c68a6d94d1fda2
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:da078429b6ff945300faf36be56deb155e9958963a5d628311bb3c637908eecd; ISO/IEC 10646 is 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:888420a8c91946c0a81f0fabc2071617a15b1d3d5317c96849c68a6d94d1fda2; [UNICODE] is 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:888420a8c91946c0a81f0fabc2071617a15b1d3d5317c96849c68a6d94d1fda2
 variant=UTF-8 with no byte order mark

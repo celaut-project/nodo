@@ -4,7 +4,7 @@ A service: a program in one package with its files, its configuration and the fo
 its messages, whose id is the hash of its bytes.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:22f4537da68901c215b16f6c498c1451f7c9f3185d019f744b08df02775fb008
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:cf7cb7931d4c9f6ac39adea5598f68ff46b63c7ae37c69e44545f24a0b8afd2d
 means=a program in one package: the image of its files, its configuration, the resources that it needs and the format of the messages that it sends and receives; its id is the hash of its bytes, so two packages with one different byte are two
 name=service
 start=a host can start a process from it, on request, as many times as a client asks

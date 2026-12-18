@@ -88,7 +88,15 @@ class LayerSpec(NamedTuple):
 
 
 GATEWAY = LayerSpec("celaut-gateway", PROTO, SERVICE)
-LAYERS = (GATEWAY,)
+LAYERS = (
+    GATEWAY,
+    # The server checks these kinds in src/gateway/extension_services.py and
+    # src/manager/chat.py (Chat), and src/commands/observe.py (Observe).
+    LayerSpec("celaut-chat", "extensions/chat.proto", "Chat",
+              {"Send": "client_id", "GetThread": "client"}),
+    LayerSpec("celaut-observe", "extensions/observe.proto", "Observe",
+              {"Watch": "token"}),
+)
 
 
 def compile_proto(proto: str = PROTO) -> descriptor_pb2.FileDescriptorSet:
@@ -225,10 +233,11 @@ def _count(streaming: bool) -> str:
     return "0 or more messages" if streaming else "1 message"
 
 
-def _typed_rpc_pairs(spec: LayerSpec, service) -> Dict[str, Tuple[str, str]]:
+def _typed_rpc_pairs(spec: LayerSpec, service: descriptor_pb2.ServiceDescriptorProto
+                     ) -> Dict[str, Tuple[str, str]]:
     """``rpc.<method>`` -> (the line, the kind of authentication), for a service with
     typed messages: the gRPC message is the protobuf message, with no bee-rpc."""
-    served = {method.name for method in service.methods}
+    served = {method.name for method in service.method}
     if set(spec.auth) != served:
         raise GatewayDescriptorError(
             f"{spec.tag}: LAYERS and {spec.proto} do not give the same RPCs: only in LAYERS "
@@ -237,12 +246,12 @@ def _typed_rpc_pairs(spec: LayerSpec, service) -> Dict[str, Tuple[str, str]]:
     return {
         f"rpc.{method.name}": (
             f"the client sends {_count(method.client_streaming)} "
-            f"{method.input_type.full_name}; the server sends "
-            f"{_count(method.server_streaming)} {method.output_type.full_name}; "
+            f"{method.input_type.lstrip('.')}; the server sends "
+            f"{_count(method.server_streaming)} {method.output_type.lstrip('.')}; "
             f"the authentication is auth.{spec.auth[method.name]}",
             spec.auth[method.name],
         )
-        for method in service.methods
+        for method in service.method
     }
 
 
@@ -263,7 +272,7 @@ def build(spec: LayerSpec = GATEWAY) -> bytes:
     if spec.auth is None:
         rpcs = _gateway_rpc_pairs(service, known)
     else:
-        rpcs = _typed_rpc_pairs(spec, service)
+        rpcs = _typed_rpc_pairs(spec, next(s for s in source.service if s.name == spec.service))
     used = {kind for _, kind in rpcs.values()}
     declared = {k[len("auth."):] for k in head_pairs if k.startswith("auth.")}
     if used != declared:

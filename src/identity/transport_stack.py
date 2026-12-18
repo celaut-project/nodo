@@ -1,9 +1,18 @@
 """What an address speaks: its tree of layers (REASON 2.7, issue #257).
 
 Each address of a node gives, in ``Uri.protocol``, the roots of a tree of layers. Each
-layer is a ``Descriptor`` of a protocol. This node announces one path for each address:
+layer is a ``Descriptor`` of a protocol. This node announces one tree for each address:
 
     tcp (or tor-onion-v3) -> tls -> http2 -> grpc -> bee-rpc -> celaut-gateway
+                                                -> celaut-chat
+                                                -> celaut-observe
+
+The grpc layer carries three layers: the Gateway through bee-rpc, and the services of the
+extensions ``celaut.chat.Chat`` and ``celaut.observe.Observe`` with typed messages
+(``src/gateway/extension_services.py``). The node serves the three on the same servers.
+The header ``:path`` of a call selects one of them (the line ``selected_by`` of the two
+layers of the extensions). The path to celaut-gateway is the first: it is the stack of
+the node (:func:`node_transport_stack`), and a peer compares it with its own.
 
 The layers are the files of ``contract/descriptors/protocols/address/``. This module
 reads them and holds no copy of their bytes (``contract/PENDING.md`` section 1).
@@ -47,6 +56,10 @@ GATEWAY_SERVICE_NAME = "Gateway"
 # The tag of the layer on top of the stack: the RPCs of the gateway.
 GATEWAY_LAYER_TAG: Final[str] = "celaut-gateway"
 
+# The tags of the layers of the services of the extensions, above grpc and next to bee-rpc.
+CHAT_LAYER_TAG: Final[str] = "celaut-chat"
+OBSERVE_LAYER_TAG: Final[str] = "celaut-observe"
+
 # Where the prose travels, decided per destination because the two destinations charge
 # for it differently: gRPC bytes are transient, a ledger register's are rented forever.
 SHARE_PROSE_ON_GET_PEER_INFO_KEY: Final[str] = (
@@ -86,6 +99,8 @@ def _layer_rel(tag: str) -> str:
         "grpc": "protocols/address/grpc.descriptor",
         "bee-rpc": "protocols/address/bee-rpc.descriptor",
         GATEWAY_LAYER_TAG: "protocols/address/celaut-gateway.descriptor",
+        CHAT_LAYER_TAG: "protocols/address/celaut-chat.descriptor",
+        OBSERVE_LAYER_TAG: "protocols/address/celaut-observe.descriptor",
     }[tag]
 
 
@@ -166,6 +181,17 @@ def gateway_component() -> Layer:
 
 
 # ---------------------------------------------------------------------------------
+# The layers of the extensions, above grpc
+# ---------------------------------------------------------------------------------
+
+def extension_components() -> Tuple[Layer, ...]:
+    """The layers of ``celaut.chat.Chat`` and ``celaut.observe.Observe``: each one is
+    above grpc, with no bee-rpc."""
+    return (_layer_from_file(_layer_rel(CHAT_LAYER_TAG)),
+            _layer_from_file(_layer_rel(OBSERVE_LAYER_TAG)))
+
+
+# ---------------------------------------------------------------------------------
 # The stack
 # ---------------------------------------------------------------------------------
 
@@ -214,13 +240,20 @@ def _descriptor(tags, description, parts, *, prose: bool):
 
 
 def _layer_tree(tag: str = "tcp", *, prose: bool = True):
-    """One transport root: the transport carries tls, http2, grpc, bee-rpc, celaut-gateway."""
+    """One transport root: the transport carries tls, http2, grpc, bee-rpc, celaut-gateway.
+
+    The grpc layer also carries the layers of the extensions, after bee-rpc: the first
+    layer of each ``above`` is on the path to celaut-gateway."""
     chain = [transport_component(tag), *_layers()]
     current = None
     for tags, description, parts in reversed(chain):
         layer = celaut_pb2.Layer(protocol=_descriptor(tags, description, parts, prose=prose))
         if current is not None:
             layer.above.append(current)
+        if tags == grpc_component()[0]:
+            for ext_tags, ext_description, ext_parts in extension_components():
+                layer.above.add(protocol=_descriptor(ext_tags, ext_description, ext_parts,
+                                                     prose=prose))
         current = layer
     return current
 
@@ -237,7 +270,8 @@ def declare_transport_stack(uri, *, prose: bool = True, tag: str = "tcp") -> Non
 
 
 def node_transport_stack(*, prose: bool = True):
-    """This node's stack as a detached list of layer protocol descriptors, bottom to top."""
+    """This node's stack as a detached list of layer protocol descriptors, bottom to top:
+    the path to celaut-gateway (the first layer of each ``above``)."""
     uri = celaut_pb2.Uri()
     declare_transport_stack(uri, prose=prose)
     out = []

@@ -7,9 +7,9 @@ Least first: the first byte is the small part of the number. Most first: the fir
 Example: the two bytes 1 and 2. Least first, they are the number 513. Most first, they are the number 258.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:22f4537da68901c215b16f6c498c1451f7c9f3185d019f744b08df02775fb008
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:cf7cb7931d4c9f6ac39adea5598f68ff46b63c7ae37c69e44545f24a0b8afd2d
 example=The sequence of the two bytes 1 and 2: least first it is the number 513, most first it is the number 258.
 least_first=A sequence of bytes is a number, read least first. The byte at position 0 counts 1. The byte at position 1 counts 256. Each next byte counts 256 times more than the byte before it. The number is the sum of each byte times its count. A number n in k bytes, least first: the byte at position i is the integer part of n divided by 256 to the power i, modulo 256. The number n is less than 256 to the power k.
 most_first=A sequence of bytes is a number, read most first. The byte at the last position counts 1. Each byte counts 256 times more than the byte after it. The number is the sum of each byte times its count. A number n in k bytes, most first: the byte at position i is the integer part of n divided by 256 to the power (k - 1 - i), modulo 256. The number n is less than 256 to the power k.
 name=number-in-bytes
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8cbfec38a9b8aaeeadcd8a90c9472dd72c6b44eaa911e029674edb61af365005
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1a5435032d13ccd1b144c08e49ab7c10b9595ee2116a0c74a79c493fb4aa5d50
