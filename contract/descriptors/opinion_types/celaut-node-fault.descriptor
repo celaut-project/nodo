@@ -23,12 +23,12 @@ the publisher cannot change the fault after it publishes it.
 === formal
 about=a fault of the accused node: its own signed messages show it, or the publisher states it with no proof
 amount=1; it is not a weight, and a reader does not use it
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b137ccd91e46a0bd444699da6436dd3c439e1396cfb384cd6463e77cd310bca4
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1f18a9d0a801dffa894f6698840813fde3c4630579f2b11712370e9f479317d4
 content=the bytes of a serialized FaultEvidence: its reason is the full descriptor of the reason of the fault, and its evidence is the signed messages of the accused that show the fault, or none
 ledger=on a ledger whose protocol can lock a box, the box is locked
 name=celaut-node-fault
 object=the bytes of Signed.Body.signer of the Peer of the accused node
 positive=false
 reader=a reader refuses an opinion whose content is not a serialized FaultEvidence, or whose evidence holds a Signed that the object did not sign: its Signed.Body.signer is not the object, or its signature does not verify
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8aff5653da68f161f0712a17ae20e26d5705343a89d5afdfed3fc656746cc192
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:24f90acd355acc7093b090025e21d375be18e328a7c7048e0d4cfbe5c0ab1d04
 unproved=a fault with no evidence has only the word of the publisher

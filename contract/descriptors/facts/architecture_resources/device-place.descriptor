@@ -9,6 +9,6 @@ program does not read a meaning from it.
 An absent fact: the node gives no place. The node is bound: it attests the fact.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:62dfef462e2dd4f5f8ba6ac9fa2393688e2849feedc0e02a9ffd112147d3714a
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:7b8a497dda615ca877d6688d78109799f070c72d8d5a4c843357446b0575a50e
 name=device-place
-value=text of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:cac8b567631733eaf8ac9a8194ea6422fc7a98eb4bd4fe738f87501c76eb913f for a person, one line (no byte 10), at most 256 bytes; no meaning for a program
+value=text of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:9c79fcebaa1109e0ef67d5e78b8afee8af126bf79c2fa2becda32f99c1670ce6 for a person, one line (no byte 10), at most 256 bytes; no meaning for a program

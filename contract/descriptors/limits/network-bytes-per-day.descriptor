@@ -9,10 +9,10 @@ The limit has no scope.
 An absent limit is not a promise of no limit. The node is bound.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:9b1ed8e1b219c8a6eef6596ef3b89f85f459b952b783a37e1f76a6fee6b0a866
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ed6e1653e618b1ea50ba8efaef05b5e00aa6326d305c773de4a686075235f872
 name=network-bytes-per-day
 per=all the clients of the node together
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:dd6cc3b3d220e425a4b11789d39ecbeeaa743bd74d80e4dc2740685138a9ddbb; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf
-rule=The day starts at 00:00:00 of the local time of the node: the time of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:4e087fe18e2a156247aec428be9d29a127265f2dd8945b8ebe92631746dbfa07 plus the offset of the time zone that the host of the node uses. When the node has no bytes left, it refuses the traffic with the status RESOURCE_EXHAUSTED (the row with the number 8 of the table of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b17c95f8f4e6b23aa070eecc4519f9410877bdd96b9169edbb007d80404a8230 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:24c84c6be3159ec881d9ee0ff6f0df22423dc40ebff5b7b8e6a1ee00e8de18d1)).
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5d274608dfbb90a6a3fdf30ff55314d0485384ed46a554934ab14af459d8206c; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf
+rule=The day starts at 00:00:00 of the local time of the node: the time of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:109cc1e4d02d97dcc7d3d42638e8fef4e84966ce8c6b3618a0a6df1fa0639e32 plus the offset of the time zone that the host of the node uses. When the node has no bytes left, it refuses the traffic with the status RESOURCE_EXHAUSTED (the row with the number 8 of the table of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b17c95f8f4e6b23aa070eecc4519f9410877bdd96b9169edbb007d80404a8230 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:24c84c6be3159ec881d9ee0ff6f0df22423dc40ebff5b7b8e6a1ee00e8de18d1)).
 scope=none
 unit=bytes

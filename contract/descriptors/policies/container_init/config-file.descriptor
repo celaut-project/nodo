@@ -21,12 +21,12 @@ A node refuses the service if the path is already an entry of the filesystem of 
 service.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:846d06e90c7fe567924b2955c62cd6db505e0b2fff9530ad4044fd79b4de1295
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:aa653103ea1baed38f50e650878c9f22e7f26670c3e6d0d6073589ddfd63baa0
 content=the bytes of the message ConfigurationFile of the instance (the message ConfigurationFile of celaut.proto), in the wire encoding of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:bcf49ee8f2b2ef864f737a992b1c6095f60714c8bbce381bcee75bbe423fc137
 default=absent: the node does not give a ConfigurationFile to the instance
 gateway=the node keeps the gateway of the file reachable by the instance for the life of the instance
 name=config-file
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1ba0ecbabf11b380e3a0d3a56aed34f5ca187785e8044c6c14e42a76b897b55c; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6b25d9ca604550ff2ccfd4ff0f1fe5e85e6696900e249d948fda64ca41361e6a; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf
 refuse=the node refuses the service if the path is an entry of the filesystem of the service
 value=a path, as UTF-8 text: the character / and then one or more names separated by the character /; a name is one or more bytes that are not / and not the byte 0, and is not . or ..
 when=the node writes the file one time, before the first process of the instance starts; it does not write it again at a wake; a change that the instance makes to the file has no effect on the node

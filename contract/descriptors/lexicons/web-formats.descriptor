@@ -1,8 +1,8 @@
 tags: lexicon, web
 
-The names of the formats and of the rules of the network that the formals use: IP, HTTP and its method GET, the term h2, JSON, the forms UTF and the time UTC. It names technical-english-core and cryptography. Each entry has a text of its own, with only the words of the stone, the words of technical-english-core and cryptography, and the entries before it, in the order below. The source of each name is the documents of the formats, in the files that the formals name.
+The names of the formats and of the rules of the network that the formals use: IP, TCP and UDP, HTTP and its method GET, the term h2, the url, the point of meeting of Tor, JSON, the forms UTF and the time UTC and unix. It names technical-english-core and cryptography. Each entry has a text of its own, with only the words of the stone, the words of technical-english-core and cryptography, and the entries before it, in the order below. The source of each name is the documents of the formats, in the files that the formals name.
 
-Order of the entries: IP, HTTP, GET, h2, JSON, UTF, UTC, NUL, v3.
+Order of the entries: IP, HTTP, GET, h2, JSON, UTF, UTC, NUL, v3, tcp, udp, datagram, http, ip, url, unix, rend.
 
 === formal
 GET=GET: the method of HTTP that asks for the thing that a path gives, with no change to the server.
@@ -13,7 +13,15 @@ NUL=NUL: the byte with the value 0.
 UTC=UTC: the time of one clock for all places, as a count of seconds from 00:00:00 UTC of 1 January 1970, with no leap seconds in the count.
 UTF=UTF: a family of forms that write the characters of text as bytes. UTF-8 writes each character as one to four bytes.
 class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8bb3ee4550ba0fe55e5f3e32e1ba3501e438120a84dcc70e3bad2de703918b3f
+datagram=a datagram: one message that the network carries as one item, with no connection and with no order. datagrams: such messages.
 h2=h2: the term of ALPN that means version 2 of HTTP over TLS.
+http=http: a protocol of requests and responses between a client and a server, over tcp.
+ip=the ip of a machine: its address on the network, for example 10.0.0.1.
 name=web-formats
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e2c27a55e166c442a4e84dcf9fec28d66ac1d2f4fe572001e95a351b54d8cc44; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:616c0173c2a43dc37ef814cbb0dc61dddb73fe1e3d036a58cb4bf3ff66ef26c0
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:78b5ce04cd2dc1228084d86fae9114f30565ee8b551da7cee7a8722288f0b4fa; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:616c0173c2a43dc37ef814cbb0dc61dddb73fe1e3d036a58cb4bf3ff66ef26c0
+rend=rend: the meeting point of two parties in a network, where each one connects and the network joins the two connections. the spec of the version 3 of the protocol of that point.
+tcp=tcp: the transport of a stream of bytes over the network, with a connection and the bytes in order.
+udp=udp: the transport of datagrams over the network, with no connection and with no order.
+unix=unix seconds: the count of seconds since the start of the year 1970, with no leap second. the unix time: that count.
+url=a url: a uri that gives where a resource is, for example the address of a server and a path on it.
 v3=v3: the third version of a set of rules, at the end of the term of that set.
