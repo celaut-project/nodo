@@ -5,7 +5,8 @@ A kind of movement of a balance: a movement of a ServiceTunnel: a charge for its
 The value is lines key=value. A key that the movement has no use for is absent.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:0bdef59980048b5a144dda0953a811f2eade491af43b6e6014ebba7dfd394226
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f2dbf7504bad06ee2e3aad9f12c3ef7791d1fff89ffcba1b1845c15cd5f6d5d4
+example=the opening of a tunnel whose caller asked for receipts, with a charge of 10 MU: the amount is -10, and the value is the 128 bytes 657865637574696f6e5f6e616d653d323938343165376437613933616361666462383933623338373430633538356135656563653735356662616133643966376161396138643738633565353161390a6f70656e3d310a73657373696f6e3d30303031303230333034303530363037303830393061306230633064306530660a (execution_name, open 1 and session)
 means=a movement of a ServiceTunnel: a charge for its opening or for its traffic, the close of a session, or the return of the charge of the opening
 name=tunnel
 refs=BLAKE2b is 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:acfe167e7c9db8ffb7adee869ac8e0fde9e4e51d68c7451c81115bf330b696e6; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf

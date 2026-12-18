@@ -5,7 +5,8 @@ A kind of movement of a balance: the operator of the node took MU from an accoun
 The value is lines key=value. A key that the movement has no use for is absent.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:0bdef59980048b5a144dda0953a811f2eade491af43b6e6014ebba7dfd394226
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f2dbf7504bad06ee2e3aad9f12c3ef7791d1fff89ffcba1b1845c15cd5f6d5d4
+example=the operator takes 50 MU from a client: the amount is -50, and the value is the 31 bytes 6163746f723d6f70657261746f720a726561736f6e3d6f70657261746f720a (actor operator, reason operator)
 means=the operator of the node took MU from an account
 name=debit
 refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf
