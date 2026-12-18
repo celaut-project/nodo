@@ -4,6 +4,7 @@ The class of a resource: a thing that an instance consumes, for example memory, 
 CPU. A node adds the values of its instances and keeps the sum within its capacity.
 
 === formal
+line.example=can: a value with real numbers and what the node gives for it, so that a reader can test a program
 line.measure=must: how the node counts the resource and keeps an instance within the value: for example a total for the instance or for each core
 line.name=must: a short name of the descriptor, that no other descriptor of the class has, so that two formals with the same other lines are not one formal; it has no other meaning
 line.read_only=can: what the resource is when a setting makes it read only, and what the value means then
