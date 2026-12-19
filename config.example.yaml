@@ -879,6 +879,9 @@ pricing:
   RAM_MU_PER_GIB_HOUR: 1000000
   CPU_MU_PER_VCPU_HOUR: 4000000
   DISK_MU_PER_GIB_HOUR: 100000
+  # The disk of a hibernated instance, per GiB-hour (the rate kept-state). Absent: the
+  # price of the disk above.
+  # KEPT_STATE_MU_PER_GIB_HOUR: 100000
   # Per-architecture memory price, overriding RAM_MU_PER_GIB_HOUR for guests of that
   # architecture. Absent, every arch pays the scalar price above, so a config that
   # never mentions it needs no migration.

@@ -778,6 +778,7 @@ set by `ui.DISPLAY_UNIT`. Full model and worked examples: [`PRICING.md`](PRICING
 | `pricing.RAM_MU_PER_GIB_HOUR` | `1000000` | Memory held, per GiB-hour. |
 | `pricing.CPU_MU_PER_VCPU_HOUR` | `4000000` | Compute held, per vCPU-hour. |
 | `pricing.DISK_MU_PER_GIB_HOUR` | `100000` | Disk held, per GiB-hour. |
+| `pricing.KEPT_STATE_MU_PER_GIB_HOUR` | the disk price | The disk of a hibernated instance, per GiB-hour (the rate `kept-state`). |
 | `pricing.NET_MU_PER_GIB` | `2000000` | Tunnelled traffic, both directions (see [`TUNNELING.md`](TUNNELING.md)). |
 | `pricing.BUILD_MU` | `10000000` | Building a service container, charged once. |
 | `pricing.TUNNEL_OPEN_MU` | `10000` | Opening a tunnel, charged once. |

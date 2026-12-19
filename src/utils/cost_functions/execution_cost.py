@@ -16,6 +16,7 @@ Amounts are MU (see src/utils/monetary.py). Nothing here deals in ERG or in floa
 scarcity is the only fractional quantity and it travels as integer basis points.
 """
 from __future__ import annotations
+import dataclasses
 import math
 import time
 from decimal import Decimal
@@ -251,8 +252,11 @@ def maintenance_charge_mu(
     launch_bp: Optional[Mapping[str, int]] = None,
     bound: Optional[PriceBound] = None,
     elapsed_seconds: Optional[float] = None,
+    kept_state: bool = False,
 ) -> int:
     """MU owed for holding the requested resources for `seconds`.
+
+    ``kept_state`` prices the disk at the rate kept-state, for a hibernated instance (#745).
 
     This is the recurring charge: the manager calls it once per iteration with that
     iteration's length, so the price of an hour is the same however often the node ticks.
@@ -280,6 +284,8 @@ def maintenance_charge_mu(
         return 0
 
     p = prices()
+    if kept_state:
+        p = dataclasses.replace(p, disk_mu_per_gib_hour=p.kept_state())
     k = bound.period_index(elapsed_seconds) if bound is not None else 1
     bps = {
         resource: _bounded_bp(
