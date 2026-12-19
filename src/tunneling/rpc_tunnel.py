@@ -145,7 +145,7 @@ MAX_DATAGRAM_SIZE = 65535
 # How long to wait for a TCP service to accept the connection.
 CONNECT_TIMEOUT_S = 10.0
 
-# How long a tunnel by `Uri` waits for a hibernated instance: the wake and then the first
+# How long a tunnel waits for a hibernated instance: the wake and then the first
 # connection (#669). Fallback when network.TUNNEL_WAKE_TIMEOUT_S is unset.
 DEFAULT_WAKE_TIMEOUT_S = 60.0
 # The pause between two tries to connect while the instance starts.
@@ -762,7 +762,7 @@ def _connect_waiting(
 
 
 def _wake_timeout() -> float:
-    """How long a tunnel by ``Uri`` waits for a hibernated instance, read at use time."""
+    """How long a tunnel waits for a hibernated instance, read at use time."""
     try:
         configured = env_manager.get("network.TUNNEL_WAKE_TIMEOUT_S", DEFAULT_WAKE_TIMEOUT_S)
         timeout = float(configured)
@@ -874,19 +874,45 @@ def _open_by_uri_or_fail(
             or settings.access == policies.ACCESS_DIRECT):
         raise TunnelUnavailable(_NOT_REACHABLE)
 
-    wait_s = 0.0
-    if sc.is_local_instance_hibernated(id=token):
-        if settings.wake != policies.WAKE_ON_TUNNEL:
-            raise TunnelUnavailable(_NOT_REACHABLE)
-        wait_s = _wake_timeout()
-        started = time.monotonic()
-        logger(f"{LOG_PREFIX} Waking {_ref_label(token)} for a tunnel by address.")
-        if not _wake_and_wait(token, wait_s):
-            raise TunnelUnavailable(_NOT_REACHABLE)
-        wait_s = max(0.0, wait_s - (time.monotonic() - started))
-
+    wait_s = _wake_for_tunnel(token, settings)
     return _open_local(iterator, token, str(internal_port), False, is_active, caller,
                        wait_s=wait_s)
+
+
+def _wake_for_tunnel(token: str, settings: Optional[policies.SlotAccess]) -> float:
+    """Wake the instance ``token`` if it is hibernated and the slot has ``wake=on_tunnel``.
+
+    The time that is left to connect (0 for an instance that is awake). A tunnel by
+    address and a tunnel by token wake the instance in the same way (#739). The instance
+    pays, as for any tunnel to it. Every failure is ``TunnelUnavailable`` with one text.
+    """
+    if not sc.is_local_instance_hibernated(id=token):
+        return 0.0
+    if settings is None or settings.wake != policies.WAKE_ON_TUNNEL:
+        raise TunnelUnavailable(_NOT_REACHABLE)
+    wait_s = _wake_timeout()
+    started = time.monotonic()
+    logger(f"{LOG_PREFIX} Waking {_ref_label(token)} for a tunnel.")
+    if not _wake_and_wait(token, wait_s):
+        raise TunnelUnavailable(_NOT_REACHABLE)
+    return max(0.0, wait_s - (time.monotonic() - started))
+
+
+def _wake_by_token(token: str, slot: str) -> float:
+    """``_wake_for_tunnel`` for a tunnel by token to a slot with ``wake=on_tunnel``.
+
+    0 for any other slot: the tunnel goes on as before, and ``_resolve_target`` gives the
+    reason of a refusal.
+    """
+    instance = celaut_pb2.Instance()
+    try:
+        instance.ParseFromString(sc.get_internal_instance(id=token) or b"")
+        settings = _slot_settings(instance, int(slot))
+    except Exception:
+        return 0.0
+    if settings is None or settings.wake != policies.WAKE_ON_TUNNEL:
+        return 0.0
+    return _wake_for_tunnel(token, settings)
 
 
 def _pump_to_service(
@@ -1144,8 +1170,9 @@ def service_tunnel(
                f"slot={handshake.slot}")
         return _descendant_tunnel(iterator, handshake, is_active, caller)
     logger(f"{LOG_PREFIX} Handshake for {_ref_label(handshake.token)} slot={handshake.slot}")
+    wait_s = _wake_by_token(handshake.token, handshake.slot)
     return _open_local(iterator, handshake.token, handshake.slot, handshake.receipts,
-                       is_active, caller)
+                       is_active, caller, wait_s=wait_s)
 
 
 def _open_local(
