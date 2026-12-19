@@ -277,6 +277,55 @@ class WakeTests(unittest.TestCase):
         self.assertEqual(_open(world, wake=somebody_else_woke_it), b"ping")
 
 
+def _open_by_token(world: _World, patchers: list):
+    """A tunnel by token to the slot of ``world``: what it relays and the charges."""
+    for p in patchers:
+        p.__enter__()
+    try:
+        with _charges_granted() as spend:
+            request = celaut.TunnelRequest(token="inst", port=world.port)
+            _conn, relay = rpc_tunnel.service_tunnel(iter([request, b"ping"]),
+                                                     is_active=_deadline())
+            return b"".join(relay), spend
+    finally:
+        for p in reversed(patchers):
+            p.__exit__(None, None, None)
+
+
+@unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
+class TokenWakeTests(unittest.TestCase):
+    """A tunnel by token wakes the instance as a tunnel by address does (#739)."""
+
+    def test_a_sleeping_instance_with_wake_on_tunnel_is_woken_and_pays(self):
+        port, _ = _start_server(_echo)
+        world = _World(port, hibernated=True, wake="on_tunnel")
+        relayed, spend = _open_by_token(world, world.patches())
+        self.assertEqual(relayed, b"ping")
+        self.assertEqual(world.wakes, ["inst"])
+        # The instance pays: every charge is on its account, none on the caller's.
+        self.assertTrue(spend.call_args_list)
+        self.assertEqual({c.kwargs["id"] for c in spend.call_args_list}, {"inst"})
+
+    def test_a_sleeping_instance_with_wake_never_is_unavailable_and_not_woken(self):
+        world = _World(1, hibernated=True)
+        with self.assertRaises(rpc_tunnel.TunnelUnavailable):
+            _open_by_token(world, world.patches())
+        self.assertEqual(world.wakes, [])
+
+    def test_a_sleeping_instance_with_no_balance_does_not_wake(self):
+        # Hibernated for no balance: the row keeps no resources to wake it with.
+        from src.manager import hibernation
+        world = _World(1, hibernated=True, wake="on_tunnel")
+        patchers = [p for p in world.patches() if getattr(p, "attribute", "") != "_wake_saved"]
+        patchers.append(patch.object(hibernation.sc, "get_saved_resources", return_value=None))
+        with patch.object(hibernation, "wake_instance") as wake:
+            with self.assertRaises(rpc_tunnel.TunnelUnavailable) as caught:
+                _open_by_token(world, patchers)
+        self.assertEqual(str(caught.exception), rpc_tunnel._NOT_REACHABLE)
+        wake.assert_not_called()
+        self.assertTrue(world.hibernated[0])
+
+
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class AccessDirectTests(unittest.TestCase):
     def test_a_slot_with_access_direct_is_not_reachable_by_token(self):
