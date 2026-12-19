@@ -1,0 +1,18 @@
+tags: ml-dsa-87, ml-dsa, fips-204, dilithium
+
+This is a way to sign a message, as Ed25519 is. It uses two keys. The private key is a secret. Only you know it. The public key is not a secret. Everyone can know it.
+
+You sign a message with your private key. You get a signature. Anyone can check the signature with your public key. If someone changes the message, the check fails. If someone does not know your private key, they can not make a good signature. A computer that can break Ed25519 can not break this way to sign, as far as people know.
+
+The name is ML-DSA, with the set of parameters that FIPS 204 calls ML-DSA-87 (the level 5 of security). FIPS 204 gives each step. The public key has 2592 bytes, and a signature has 4627 bytes. They are much larger than the keys and the signatures of Ed25519, and the peer id is the whole public key.
+
+=== formal
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:9503a92b85df24ea9e561c05d0157479393f96a91f7cfb3f89f77c63c22122f0
+name=ml-dsa-87
+private_key=A private key is a sequence of 32 bytes: the seed that 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b60dc7c97bca7c48e4e9992436223f27b07c96bc77f4f0b67634b253c4c4dbbe gives to its algorithm 6, the algorithm that makes a key pair from a seed, for the set of parameters of its table 1 whose public key has 2592 bytes. A person selects it at random, from all the sequences of 32 bytes.
+public_key=The public key is the first byte string that the algorithm 6 of 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b60dc7c97bca7c48e4e9992436223f27b07c96bc77f4f0b67634b253c4c4dbbe gives for the private key, for the set of parameters of its table 1 whose public key has 2592 bytes, as that document encodes it. It has 2592 bytes.
+public_key_bytes=2592
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b60dc7c97bca7c48e4e9992436223f27b07c96bc77f4f0b67634b253c4c4dbbe; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f9b872985b6d311f47add3f94b41caf9e5034ba1723b69244ab456d904b4b397
+sign=The signature is the byte string that the algorithm 2 of 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b60dc7c97bca7c48e4e9992436223f27b07c96bc77f4f0b67634b253c4c4dbbe, the algorithm that signs a message, gives for the second byte string of the algorithm 6 for the private key, the message and a context string of 0 bytes, for that set of parameters. The message is any sequence of bytes, and nothing changes it before the signature. The random bytes that the function can take do not change what a signature checks as. It has 4627 bytes.
+signature_bytes=4627
+verify=A signature is valid for a public key and a message if and only if all of this is true. The signature has 4627 bytes. The public key has 2592 bytes. The algorithm 3 of 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b60dc7c97bca7c48e4e9992436223f27b07c96bc77f4f0b67634b253c4c4dbbe, the algorithm that checks a signature, gives true for the public key, the message, the signature and a context string of 0 bytes, for that set of parameters.

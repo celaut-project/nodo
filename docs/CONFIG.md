@@ -1093,7 +1093,24 @@ mouse as well as the keyboard.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `identity.MNEMONIC` | `""` | The one mnemonic behind this node's `peer_id`. The Ed25519 key derived from it signs `GetPeerInfo` and backs the TLS certificate. Empty or `"auto"` generates a fresh one on first load — a node always needs a name. **Secret.** |
+| `identity.MNEMONIC` | `""` | The one mnemonic behind this node's `peer_id`. The key derived from it (in the scheme of `identity.SCHEME`) signs `GetPeerInfo` and backs the TLS certificate. Empty or `"auto"` generates a fresh one on first load — a node always needs a name. **Secret.** |
+| `identity.SCHEME` | `ed25519` | The signature scheme of the identity: `ed25519` or `ml-dsa-87` (FIPS 204, level 5). One identity, one scheme, no hybrid. The `peer_id` is the public key of that scheme: 32 bytes (64 hex characters) for `ed25519`, 2592 bytes (5184 hex characters) for `ml-dsa-87`. The same mnemonic gives an unrelated key in each scheme, so **changing it makes a new node**. |
+| `identity.ACCEPT_SCHEMES` | `[ed25519, ml-dsa-87]` | The schemes that this node verifies. A message in another scheme reads as not signed. The scheme of the node is always accepted. |
+| `identity.MIN_SCHEME` | `""` | Optional floor. A peer that signs with a scheme weaker than this one (`ed25519` < `ml-dsa-87`) is refused. It must not be stronger than `identity.SCHEME`. |
+
+### Schemes and sizes
+
+- An `ml-dsa-87` node announces its scheme in `Signed.Body.scheme`, like any node. A peer
+  that knows only Ed25519 (an older node, or one with `ACCEPT_SCHEMES: [ed25519]`) sees it
+  as an **unknown scheme**: it reads its messages as not signed and does not verify the peer.
+  This is the expected result. Use `nodo protocol` to compare the scheme of a peer with
+  yours.
+- The signed bibliography of an `ml-dsa-87` message holds FIPS 204 and FIPS 202 (about 5 MB).
+  The messages go through bee-rpc in blocks, so the gRPC limit stays at its default of 4 MiB.
+- A key of `ml-dsa-87` does not fit in a QR invitation. Connect with `nodo connect <ip:port>`.
+- On Ergo, the object of an opinion goes in R5 as its blake2b-256 digest when it is larger
+  than 1024 bytes, so an `ml-dsa-87` peer is addressed by the digest of its key.
+- The key of the Tor service is Ed25519 because Tor needs it. It does not depend on `identity.SCHEME`.
 
 On no ledger, and deliberately separate from the wallets below: each wallet signs this
 identity on each reputation proof it publishes, and that pair travels with it, so a wallet can

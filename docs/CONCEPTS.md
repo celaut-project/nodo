@@ -434,6 +434,20 @@ register it under. The key is derived from a seed its operator holds, so an iden
 cannot change underneath the peers that recorded it, and a node with no identity
 keypair can neither serve nor dial.
 
+### The signature scheme of the identity
+
+The identity is in **one** signature scheme, `ed25519` or `ml-dsa-87` (FIPS 204, level 5,
+safe against a quantum computer). There is no hybrid: a second key is a second identity
+(REASON 6.8). The operator selects the scheme with `identity.SCHEME`, and the schemes that
+the node verifies with `identity.ACCEPT_SCHEMES` and `identity.MIN_SCHEME`
+([CONFIG](CONFIG.md#identity--the-nodes-name)). The `peer_id` is the full public key in each
+scheme, so a reader needs no lookup to verify a signature: the size of the key says the
+scheme (32 bytes for `ed25519`, 2592 for `ml-dsa-87`), and `Signed.Body.scheme` names it in
+the message. A node that does not know or does not accept the scheme of a message reads it as
+not signed. The table of the schemes is `src/identity/schemes.py`. To show a peer, a node
+uses the short form of the key: its first 12 hexadecimal characters. It is not an
+identifier.
+
 ### The identity is on no ledger
 
 The obvious shortcut is to let a ledger key *be* the identity — sign with the node's

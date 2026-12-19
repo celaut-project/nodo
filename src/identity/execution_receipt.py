@@ -32,7 +32,6 @@ import threading
 import time
 from typing import Callable, Dict, Iterable, List, Mapping, NamedTuple, Optional, Sequence, Tuple
 
-from cryptography.hazmat.primitives.asymmetric import ed25519
 
 from protos import celaut_pb2
 from protos import observe_pb2
@@ -232,11 +231,11 @@ def receipt_digest(receipt: celaut_pb2.Signed) -> str:
 
 Signer = Callable[[object], Optional[celaut_pb2.Signed]]
 
-_node_key: Optional[Tuple[str, ed25519.Ed25519PrivateKey]] = None
+_node_key: Optional[Tuple[str, object]] = None
 _node_key_lock = threading.Lock()
 
 
-def _node_identity_key() -> Optional[Tuple[str, ed25519.Ed25519PrivateKey]]:
+def _node_identity_key() -> Optional[Tuple[str, object]]:
     """This node's key, or None. Never raises: every start and every tunnel asks for it
     (the execution name in the ledger), and a receipt is not a reason to fail them."""
     global _node_key
@@ -253,7 +252,7 @@ def _node_identity_key() -> Optional[Tuple[str, ed25519.Ed25519PrivateKey]]:
         return _node_key
 
 
-def key_signer(private_key: ed25519.Ed25519PrivateKey) -> Signer:
+def key_signer(private_key) -> Signer:
     """A signer that wraps a receipt in a ``Signed`` with ``private_key``."""
     return lambda content: signed_mod.wrap_with(content, private_key)
 

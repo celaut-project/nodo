@@ -1756,6 +1756,28 @@ identity:
   # node, orphaning the deposits and the reputation recorded against the old one.
   MNEMONIC: ""
 
+  # The signature scheme of the identity of this node (issue #729): `ed25519` or
+  # `ml-dsa-87` (FIPS 204, level 5, safe against a quantum computer). A node has ONE
+  # identity, in ONE scheme: there is no hybrid. The scheme gives the key, and the key is
+  # the peer_id, so changing it makes a new node (the same mnemonic gives another key in
+  # each scheme). The migration of an identity is not done by this key.
+  #
+  # An ml-dsa-87 key has 2592 bytes (5184 hex characters in the peer_id) and a signature
+  # has 4627 bytes. Each signed message also carries the documents that define the scheme
+  # (about 5 MB, once per message). A QR invitation (`nodo invite`) does not fit a key of
+  # this size: use `nodo connect`.
+  # A peer that knows only ed25519 reads a message of an ml-dsa-87 node as not signed.
+  SCHEME: "ed25519"
+
+  # The schemes that this node verifies. A message in another scheme reads as not signed.
+  # Default: both. The scheme of this node is always accepted.
+  ACCEPT_SCHEMES: [ ed25519, ml-dsa-87 ]
+
+  # Optional. The weakest scheme that this node accepts from a peer (order: ed25519 <
+  # ml-dsa-87). A peer that signs with a weaker scheme is refused, as if it were not
+  # signed. Leave empty for no floor. It must not be stronger than SCHEME.
+  MIN_SCHEME: ""
+
 ledgers:
   ergo:
     tags: [ ergo ]

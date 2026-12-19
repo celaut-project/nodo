@@ -24,6 +24,8 @@ from src.identity.node_identity import ComponentFormalError, parse_component_for
 from src.identity.transport_stack import ONION_V3_TAG
 from src.utils import integer_text
 
+# An invitation holds a key of ed25519. A key of ml-dsa-87 has 2592 bytes and does not fit in
+# a QR code (issue #729): a node of that scheme is reached with `nodo connect <ip:port>`.
 PUBLIC_KEY_LENGTH = 32
 # A QR code holds 2953 bytes at level L and 2331 at level M. This keeps it scannable.
 MAX_QR_BYTES = 1000
@@ -206,6 +208,11 @@ def build_invite(signed) -> bytes:
         raise InviteError("The announcement of the node does not parse.")
     public_key = bytes(body.signer)
     if len(public_key) != PUBLIC_KEY_LENGTH:
+        if len(public_key) > MAX_QR_BYTES:
+            raise InviteError(
+                f"The identity key of the peer has {len(public_key)} bytes: it does not fit in a "
+                f"QR code (at most {MAX_QR_BYTES} bytes). Invite a node of this scheme with its "
+                "address: `nodo connect <ip:port>`.")
         raise InviteError("The peer has no identity key to invite with.")
 
     invite = invite_pb2.PeerInvite(public_key=public_key)

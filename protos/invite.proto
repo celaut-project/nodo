@@ -9,7 +9,8 @@ package invite;
 // It lives in its own file, apart from celaut.proto, so that it is not part of the
 // protocol schema the whole network has to agree on.
 message PeerInvite {
-  // The identity of the peer: its 32 raw ed25519 public key bytes.
+  // The identity of the peer: its 32 raw ed25519 public key bytes. A key of another scheme
+  // (ml-dsa-87 has 2592 bytes) does not fit in a QR code, so there is no invitation of it.
   bytes public_key = 1;
   // Where to reach it, in order of preference.
   repeated Addr addr = 2;

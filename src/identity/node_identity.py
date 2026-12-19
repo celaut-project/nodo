@@ -1,5 +1,6 @@
 """
-Node identity keypair (issue #236): a node's own Ed25519 keypair, derived from a BIP-39
+Node identity keypair (issue #236): a node's own keypair, in one signature scheme
+(``ed25519`` or ``ml-dsa-87``, ``identity.SCHEME``, issue #729), derived from a BIP-39
 mnemonic of its own. Used as the ``peer_id`` a node presents to others and to sign its
 ``GetPeerInfo`` response (``Peer.public_key`` / ``Peer.signature``).
 
@@ -25,29 +26,29 @@ import string
 from functools import lru_cache
 from typing import Dict, Final, NamedTuple, Optional, Tuple
 
-from cryptography.exceptions import InvalidSignature
-from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import ed25519
+from cryptography.hazmat.primitives import hashes
 from mnemonic import Mnemonic
 
+from src.identity import schemes
 from src.utils import uri_facts
 from protos import celaut_pb2
 from src.utils.config import ConfigManager
 
-# A raw Ed25519 public key is 32 bytes -> 64 hex characters.
-_PUBLIC_KEY_HEX_LENGTH = 64
+# A public key is the ``peer_id``, in the form of hexadecimal characters. Its size says its
+# scheme (``schemes.PUBLIC_KEY_HEX_LENGTHS``): 64 characters for ed25519, 5184 for ml-dsa-87.
 _HEX_DIGITS = frozenset(string.hexdigits.lower())
 
 # Where the identity mnemonic lives. Deliberately not under `ledgers`: an identity that
 # reads its key out of one ledger's section is an identity that ledger owns.
 IDENTITY_MNEMONIC_KEY: Final[str] = "identity.MNEMONIC"
 
-# Ed25519 takes a 32-byte seed, and BIP-39 yields 64. Rather than truncate -- which
+# Each scheme takes a 32-byte seed, and BIP-39 yields 64. Rather than truncate -- which
 # would make the identity key a prefix of anything else derived from that seed -- the
 # seed is hashed with a personalisation string, so the same mnemonic could back another
 # key for another purpose without either being derivable from the other. Blake2b for
 # the same reason the peer digest uses it: one hash family across the identity path.
-_SEED_PERSONALISATION: Final[bytes] = b"celaut-id"
+# The string is of each scheme (``schemes.Scheme.personalisation``), so the keys of two
+# schemes from one mnemonic are not related. For ed25519 it is ``celaut-id``, as always.
 
 # Domain separation for binding a client_id to the peer requesting it
 # (GenerateClient, see gateway.GenerateClient / manager.generate_client_or_pow_required),
@@ -223,9 +224,36 @@ def normalize_public_key_hex(public_key_hex: str) -> Optional[str]:
     row for one node.
     """
     candidate = str(public_key_hex or "").strip().lower()
-    if len(candidate) != _PUBLIC_KEY_HEX_LENGTH or not set(candidate) <= _HEX_DIGITS:
+    if len(candidate) not in schemes.PUBLIC_KEY_HEX_LENGTHS or not set(candidate) <= _HEX_DIGITS:
         return None
     return candidate
+
+
+# How many hexadecimal characters of a key a person sees (logs, TUI, CLI). The keys of every
+# scheme start with uniform bytes (the first 32 bytes of an ML-DSA-87 public key are the
+# seed ``rho`` of FIPS 204), so a short key of one scheme looks like one of another.
+SHORT_KEY_LENGTH: Final[int] = 12
+
+
+def short_key(peer_id: str, length: int = SHORT_KEY_LENGTH) -> str:
+    """The first ``length`` hexadecimal characters of a public key, to show a peer.
+
+    It is not an identifier: two keys can share it. Use the full key to name a peer.
+    """
+    return str(peer_id or "")[:length]
+
+
+def scheme_of_public_key_hex(public_key_hex: str) -> Optional["schemes.Scheme"]:
+    """The scheme of a public key in the canonical form, by its size. None if it is not a key."""
+    normalized = normalize_public_key_hex(public_key_hex)
+    if normalized is None or normalized != public_key_hex:
+        return None
+    return schemes.of_public_key(bytes.fromhex(normalized))
+
+
+def get_node_scheme() -> "schemes.Scheme":
+    """The scheme that this node signs with (``identity.SCHEME``)."""
+    return schemes.own()
 
 
 def get_identity_mnemonic() -> Optional[str]:
@@ -242,9 +270,10 @@ def get_identity_mnemonic() -> Optional[str]:
     return mnemonic if mnemonic and mnemonic != "auto" else None
 
 
-@lru_cache(maxsize=4)
-def _cached_keypair(mnemonic: str):
-    """Memoized derivation for one mnemonic: ``(public key hex, Ed25519PrivateKey)``.
+@lru_cache(maxsize=8)
+def _keypair(mnemonic: str, scheme_id: str):
+    """Memoized derivation for one mnemonic and one scheme:
+    ``(public key hex, private key of the library)``.
 
     Deriving costs a PBKDF2-HMAC-SHA512 (2048 rounds), and signing a ``Peer`` would pay
     it on every ``GetPeerInfo`` -- an unauthenticated RPC anyone can call. The identity
@@ -252,24 +281,28 @@ def _cached_keypair(mnemonic: str):
     rather than on nothing: a process only ever sees one, but a test (or the installer,
     minting the first one) may drive this with several.
 
-    The BIP-39 seed is 64 bytes and Ed25519 wants 32, so it is hashed down rather than
+    The BIP-39 seed is 64 bytes and a scheme wants 32, so it is hashed down rather than
     truncated: a truncation would make this key a prefix of whatever else that seed
-    derives, while a personalised Blake2b leaves the two unrelated.
+    derives, while a personalised Blake2b leaves the two unrelated. The personalisation is
+    of the scheme, so the keys of two schemes from one mnemonic are unrelated too.
     """
+    scheme = schemes.get(scheme_id)
     mnemo = Mnemonic("english")
     if not mnemo.check(mnemonic):
         raise ValueError("Invalid mnemonic phrase.")
     digest = hashes.Hash(hashes.BLAKE2b(64))
-    digest.update(_SEED_PERSONALISATION + mnemo.to_seed(mnemonic, passphrase=""))
-    private_key = ed25519.Ed25519PrivateKey.from_private_bytes(digest.finalize()[:32])
-    public_key_hex = private_key.public_key().public_bytes(
-        serialization.Encoding.Raw, serialization.PublicFormat.Raw
-    ).hex()
-    return public_key_hex, private_key
+    digest.update(scheme.personalisation + mnemo.to_seed(mnemonic, passphrase=""))
+    private_key = scheme.private_from_seed(digest.finalize()[:32])
+    return scheme.public_bytes(private_key).hex(), private_key
+
+
+def _cached_keypair(mnemonic: str):
+    """``(public key hex, private key)`` of ``mnemonic`` in the scheme of this node."""
+    return _keypair(mnemonic, schemes.own().id)
 
 
 def get_node_public_key_hex() -> Optional[str]:
-    """This node's identity public key, as the 32-byte raw Ed25519 key in hex."""
+    """This node's identity public key, as the raw key of its scheme in hex."""
     mnemonic = get_identity_mnemonic()
     if not mnemonic:
         return None
@@ -291,25 +324,27 @@ def sign_peer_payload(payload: str) -> Optional[str]:
     mnemonic = get_identity_mnemonic()
     if not mnemonic:
         return None
-    return _cached_keypair(mnemonic)[1].sign(payload.encode("utf-8")).hex()
+    return schemes.own().sign(_cached_keypair(mnemonic)[1], payload.encode("utf-8")).hex()
 
 
 def verify_peer_payload(public_key_hex: str, payload: str, signature_hex: str) -> bool:
     """Verify ``signature_hex`` over ``payload`` was produced by ``public_key_hex``.
 
     Rejects any public key that is not already in canonical form, so a caller cannot
-    end up storing a non-canonical spelling as a ``peer_id``.
+    end up storing a non-canonical spelling as a ``peer_id``. The scheme is the one that
+    the size of the key says. A scheme that is not in ``identity.ACCEPT_SCHEMES`` does
+    not verify.
     """
     if normalize_public_key_hex(public_key_hex) != public_key_hex or not signature_hex:
         return False
-    try:
-        public_key = ed25519.Ed25519PublicKey.from_public_bytes(
-            bytes.fromhex(public_key_hex)
-        )
-        public_key.verify(bytes.fromhex(signature_hex), payload.encode("utf-8"))
-    except (InvalidSignature, ValueError, TypeError):
+    scheme = schemes.of_public_key(bytes.fromhex(public_key_hex))
+    if not schemes.is_accepted(scheme):
         return False
-    return True
+    try:
+        signature = bytes.fromhex(signature_hex)
+    except ValueError:
+        return False
+    return scheme.verify(bytes.fromhex(public_key_hex), signature, payload.encode("utf-8"))
 
 
 def statement_payload(peer_id: str, statement_digest: str) -> str:

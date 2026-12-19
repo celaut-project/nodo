@@ -7,21 +7,29 @@ from __future__ import annotations
 
 from typing import List, NamedTuple, Optional
 
-from cryptography.exceptions import InvalidSignature
-from cryptography.hazmat.primitives.asymmetric import ed25519
 from google.protobuf.descriptor import FieldDescriptor
 
 from protos import celaut_pb2 as celaut
-from src.identity import node_identity
+from src.identity import node_identity, schemes
 from src.identity.node_identity import normalize_public_key_hex
 from src.utils import descriptor_file, formal_parts
 
-ED25519_REL = "signatures/schemes/ed25519.descriptor"
+# The file of the scheme ed25519, which keeps the same bytes and the same ids.
+ED25519_REL = schemes.get(schemes.ED25519).descriptor_rel
 
 
-def signature_scheme() -> celaut.Descriptor:
-    """This node's signature scheme, read from ``contract/descriptors/``."""
-    return descriptor_file.load_message(ED25519_REL)
+def signature_scheme(signer: Optional[bytes] = None) -> celaut.Descriptor:
+    """The signature scheme of the key ``signer`` (raw bytes), read from ``contract/descriptors/``.
+
+    The size of a key says its scheme. Without ``signer``, it is the scheme of this node
+    (``identity.SCHEME``). A key of a size that no scheme has reads as the default scheme,
+    which then does not verify it.
+    """
+    if signer is None:
+        scheme = schemes.own()
+    else:
+        scheme = schemes.of_public_key(bytes(signer)) or schemes.get(schemes.DEFAULT_SCHEME)
+    return schemes.descriptor_of(scheme)
 
 
 def descriptors_in(msg) -> List[celaut.Descriptor]:
@@ -81,7 +89,7 @@ def body_for(content, signer: bytes,
         extras = schemas.documents(content.DESCRIPTOR.full_name)
     except KeyError:
         extras = []
-    body = celaut.Signed.Body(context=context, signer=bytes(signer), scheme=signature_scheme())
+    body = celaut.Signed.Body(context=context, signer=bytes(signer), scheme=signature_scheme(signer))
     content = _copy(content)
     body.bibliography.extend(signed_bibliography([body, content], extras))
     body.content = content.SerializeToString()
@@ -98,19 +106,24 @@ def body_of(content, context: Optional[celaut.Descriptor] = None) -> Optional[ce
     return body_for(content, bytes.fromhex(hex_key), context)
 
 
-def public_bytes(private_key: ed25519.Ed25519PrivateKey) -> bytes:
-    """The 32 raw bytes of the public key of ``private_key``: the signer of a body."""
+def public_bytes(private_key) -> bytes:
+    """The raw bytes of the public key of ``private_key``: the signer of a body."""
     from cryptography.hazmat.primitives import serialization
     return private_key.public_key().public_bytes(
         serialization.Encoding.Raw, serialization.PublicFormat.Raw)
 
 
-def wrap_with(content, private_key: ed25519.Ed25519PrivateKey,
+def wrap_with(content, private_key,
               context: Optional[celaut.Descriptor] = None) -> celaut.Signed:
     """Sign ``content`` with ``private_key`` as a ``Signed``: for a key that is not read
-    from the configuration of the node (a test, or a cached key)."""
-    body = body_for(content, public_bytes(private_key), context).SerializeToString()
-    return celaut.Signed(body=body, signature=private_key.sign(body))
+    from the configuration of the node (a test, or a cached key). The scheme is the one
+    of the key."""
+    signer = public_bytes(private_key)
+    scheme = schemes.of_public_key(signer)
+    if scheme is None:
+        raise ValueError("The key has the size of no signature scheme that this node knows.")
+    body = body_for(content, signer, context).SerializeToString()
+    return celaut.Signed(body=body, signature=scheme.sign(private_key, body))
 
 
 def sign_body(body_bytes: bytes) -> Optional[celaut.Signed]:
@@ -118,7 +131,7 @@ def sign_body(body_bytes: bytes) -> Optional[celaut.Signed]:
     mnemonic = node_identity.get_identity_mnemonic()
     if not mnemonic:
         return None
-    signature = node_identity._cached_keypair(mnemonic)[1].sign(bytes(body_bytes))
+    signature = schemes.own().sign(node_identity._cached_keypair(mnemonic)[1], bytes(body_bytes))
     return celaut.Signed(body=bytes(body_bytes), signature=signature)
 
 
@@ -130,27 +143,31 @@ def wrap(content, context: Optional[celaut.Descriptor] = None) -> Optional[celau
     return sign_body(body.SerializeToString())
 
 
-def knows_scheme(scheme: celaut.Descriptor, bibliography=()) -> bool:
-    """True if this node can verify ``scheme``: it is equal to ed25519, by structure.
+def scheme_of(scheme: celaut.Descriptor, bibliography=()) -> Optional[schemes.Scheme]:
+    """The scheme that ``scheme`` is, if this node accepts it (``identity.ACCEPT_SCHEMES`` and
+    ``identity.MIN_SCHEME``), else None.
 
     ``bibliography`` is the bibliography of the artifact that holds ``scheme``
     (``Signed.Body.bibliography``). The default is empty: a scheme that has a reference is
     then unknown, as no entry stands in its place. ``None`` says that ``scheme`` is in
     catalog form, as :func:`signature_scheme` gives it.
     """
-    if not len(scheme.formal):
-        return False
-    try:
-        return descriptor_file.equal(scheme, bibliography, signature_scheme(), None)
-    except descriptor_file.FormalPartsError:
-        return False
+    found = schemes.of_descriptor(scheme, bibliography)
+    return found if schemes.is_accepted(found) else None
+
+
+def knows_scheme(scheme: celaut.Descriptor, bibliography=()) -> bool:
+    """True if this node can verify ``scheme``: it is equal to a scheme of the table of
+    :mod:`schemes` by structure, and the node accepts it (:func:`scheme_of`)."""
+    return scheme_of(scheme, bibliography) is not None
 
 
 def verify(signed: celaut.Signed) -> bool:
     """True if ``signed.signature`` verifies over ``signed.body`` with the body signer.
 
-    A scheme that this node does not know, or an empty formal of the scheme, reads as
-    not signed (``Signed.signature``).
+    A scheme that this node does not know or does not accept, or an empty formal of the
+    scheme, reads as not signed (``Signed.Signature``). The signer must have the size of a
+    key of that scheme.
     """
     if not signed.body or not signed.signature:
         return False
@@ -158,17 +175,15 @@ def verify(signed: celaut.Signed) -> bool:
         body = celaut.Signed.Body.FromString(signed.body)
     except Exception:
         return False
-    if not body.signer or not knows_scheme(body.scheme, body.bibliography):
+    if not body.signer:
+        return False
+    scheme = scheme_of(body.scheme, body.bibliography)
+    if scheme is None:
         return False
     public_key_hex = body.signer.hex()
     if normalize_public_key_hex(public_key_hex) != public_key_hex:
         return False
-    try:
-        public_key = ed25519.Ed25519PublicKey.from_public_bytes(body.signer)
-        public_key.verify(bytes(signed.signature), signed.body)
-    except (InvalidSignature, ValueError, TypeError):
-        return False
-    return True
+    return scheme.verify(bytes(body.signer), bytes(signed.signature), bytes(signed.body))
 
 
 def content(signed: celaut.Signed, cls):

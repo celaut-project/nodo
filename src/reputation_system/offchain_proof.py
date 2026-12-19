@@ -327,7 +327,7 @@ def _wire_body(proof: celaut_pb2.ReputationProof):
             continue
     body = celaut_pb2.Signed.Body(
         context=schemas.of_message(wire), signer=bytes.fromhex(hex_key),
-        scheme=signed_mod.signature_scheme())
+        scheme=signed_mod.signature_scheme(bytes.fromhex(hex_key)))
     try:
         extras = schemas.documents(wire.DESCRIPTOR.full_name)
     except KeyError:
