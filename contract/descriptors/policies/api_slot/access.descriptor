@@ -12,6 +12,6 @@ class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e48dcd0a5
 default=any
 example=a slot with the value direct: the node refuses each tunnel to the slot, by token and by address, and a caller connects to the address of the instance with no tunnel. A slot with the value tunnel or any: the node opens a tunnel to it
 name=access
-refuse=the node refuses a service with a slot that has the value direct and also the setting 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:fced541da7016b6938510bfaad53ced23d1cf67037db0c99c632818be2f04f8f with the value on_tunnel, or the setting 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b467e2528516c029271e32291241b1808ce32032ea968b01e5144581a7c5918f with the value address
+refuse=the node refuses a service with a slot that has the value direct and also the setting 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:eaf7bde2892606ec550b7b081df065ea60ec707894e707d032720d92d07dfd1c with the value on_tunnel, or the setting 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b467e2528516c029271e32291241b1808ce32032ea968b01e5144581a7c5918f with the value address
 rule=with the value direct, the node refuses each tunnel to the slot. With the value tunnel or the value any, the node opens a tunnel to the slot. The node does not stop a connection that does not go through it: for such a connection, the value tunnel only tells the callers that the service wants a tunnel, and the value any tells them that both ways are good
 values=any,direct,tunnel
