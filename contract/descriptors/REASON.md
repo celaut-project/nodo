@@ -240,15 +240,17 @@ stone (rule 3.12).
 
 On the wire, the formal of a document is two parts:
 `[text(the exact bytes of the document), ref(the stone)]`. In the file (authoring
-form), the reference is the trailer `\nrefs=<id of the stone>`: a line `refs`. The
-trailer exists only in the file. The converter of rule 3.15 changes it to the `ref`
-part and removes the line.
+form), the formal is the bytes of the document, then the id of the stone
+(`<type>:<digest>`), with no new line before it and no line `refs`: a reference is
+written in the same way in each formal. The converter of rule 3.15 reads the reference
+at the end of a document by its fixed length (129 bytes) and changes it to the `ref`
+part.
 
 The formal is not `key=value` lines. It has no `class=` and no `name=` line. The
 reader knows that it is a document from the formal that names it ("the rows of the
 document <id>"). The bytes of the text are not read as a formal. Nodo does not follow
 an id in the text of a document when it builds a bibliography.
-The trailer is written by hand, and `tests/test_descriptor_files.py` checks it.
+The id of the stone is written by hand, and `tests/test_descriptor_files.py` checks it.
 
 A document is written in a natural language, except the stone (REASON 2.10). The alien
 knows only the words that the stone teaches: the words of ASD-STE100 (rule 3.11). A
@@ -427,7 +429,7 @@ What the formal of each class must give:
 | `proof-of-work` | `Descriptor` | `PoWRequired.descriptor` | the rule of the work, and the unit of the difficulty |
 | `concept` | (none) | no place: only in another formal | what the term is, in terms of the base (rule 3.11), and its variant |
 | `lexicon` | (none) | no place: only in another formal | one line `key=text` for each word or name that it teaches (`lexicons/REASON.md`) |
-| `document` | (none) | no place: only in another formal | the exact bytes of the document, then the line `refs` with the stone (rule 3.13) |
+| `document` | (none) | no place: only in another formal | the exact bytes of the document, then the id of the stone (rule 3.13) |
 | `class` | (none) | no place: only in the line `class` of another formal | the places of a descriptor of the class (`place`), and what each line of a formal of the class means (`line.<key>`), as `classes/REASON.md` gives |
 
 To add a class, add a row here first, then write its class descriptor in `classes/`. A

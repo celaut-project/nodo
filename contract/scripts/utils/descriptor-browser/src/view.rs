@@ -472,14 +472,14 @@ fn document_lines(file: &DescriptorFile, out: &mut Vec<Line<'static>>) {
     out.push(Line::raw(""));
     match trailer(&file.formal) {
         Some(line) => {
-            out.push(heading("trailer".into()));
+            out.push(heading("stone".into()));
             out.push(Line::styled(
                 String::from_utf8_lossy(line).into_owned(),
                 Style::default().fg(TEXT),
             ));
         }
         None => out.push(Line::styled(
-            "no trailer line 'refs=<id>'",
+            "no id of a stone at the end",
             Style::default().fg(MUTED),
         )),
     }

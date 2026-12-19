@@ -229,8 +229,8 @@ class _Catalog:
     def children(self, i: int) -> Tuple[List[int], List[str]]:
         """The indexes of the files that file ``i`` names, and the ids that no file has.
 
-        For a document it reads only the end of the file: the stone is in the trailer, and
-        a document can be many megabytes.
+        For a document it reads only the end of the file: the stone is the id at its end,
+        and a document can be many megabytes.
         """
         rel = self.rels[i]
         if i in self._cache or not is_document(rel):
@@ -241,11 +241,13 @@ class _Catalog:
             f.seek(0, os.SEEK_END)
             f.seek(max(0, f.tell() - 256))
             tail = f.read()
-        m = formal_parts.TRAILER.search(tail[:-1] if tail.endswith(b"\n") else tail)
-        if m is None:
+        # The file ends with the formal and one newline (``parse``).
+        tail = tail[:-1] if tail.endswith(b"\n") else tail
+        fid = tail[-formal_parts.REF_LENGTH:]
+        if not formal_parts.STONE_REF.fullmatch(fid):
             return [], []
-        stone = self.find(m.group(1).decode())
-        return ([stone], []) if stone is not None else ([], [m.group(1).decode()])
+        stone = self.find(fid.decode())
+        return ([stone], []) if stone is not None else ([], [fid.decode()])
 
     def load(self, i: int) -> Tuple[DescriptorFile, list, List[str]]:
         """The file, its parts in catalog form, and the ids that no file has."""
@@ -367,7 +369,7 @@ def as_message(d: DescriptorFile, root: str = ROOT, *, document: bool = False):
     """The file as a ``celaut.Descriptor``, in catalog form (see the top of this module).
 
     An id that names no file of ``root`` stays text. ``document`` says that the file is a
-    document: its formal is the exact bytes and the trailer ``refs=``.
+    document: its formal is the exact bytes and the id of the stone (rule 3.13).
     """
     parts, _ = _Catalog(root).convert(d.formal, document)
     return _message(d, parts)
@@ -631,23 +633,13 @@ def formal_text(descriptor, bibliography: Optional[Sequence] = None) -> bytes:
     reference replaced by the id of the entry. For a report to a person, never for a
     decision. ``bibliography`` is as in ``equal``: ``None`` is catalog form.
 
-    The wire does not say which entry is a document, so for a bibliography that is a list,
-    the id of a document is the id of a formal with no trailer. For a ``CatalogView`` the
-    files that are documents are known, and so are the extras of the form of a document
-    (a text and a reference), so their ids are right. A top descriptor of that form is a
-    document too, unless its text ends with ``=`` (a class descriptor).
+    A document ends with the id of its stone, as any other reference is written (rule
+    3.13), so the id of each entry is the id of its file, in a list too.
     """
     if bibliography is None:
         bibliography = catalog_view()
     if isinstance(bibliography, CatalogView):
-        documents = bibliography.documents()
-        shape = [part.WhichOneof("part") for part in descriptor.formal]
-        # A class descriptor has the same shape (text, then a reference to the stone), but its
-        # text ends with ``=``: the reference is the value of a key.
-        is_document = (shape == ["text", "ref"] and descriptor.formal[1].ref in documents
-                       and not descriptor.formal[0].text.endswith(b"="))
-        return formal_parts.from_parts(
-            descriptor, bibliography, document=is_document, documents=documents, check=False)
+        return formal_parts.from_parts(descriptor, bibliography, check=False)
     return formal_parts.from_parts(descriptor, bibliography)
 
 

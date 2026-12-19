@@ -33,16 +33,19 @@ class ToPartsTests(unittest.TestCase):
 
     def test_a_document_is_the_exact_bytes_and_the_stone(self):
         body = b"line 1\n\nline with " + A.encode() + b"\n"
-        parts, ids = fp.to_parts(body + b"\nrefs=" + B.encode(), is_document=True)
+        parts, ids = fp.to_parts(body + B.encode(), is_document=True)
         self.assertEqual(parts, [t(body), r(0)])
         self.assertEqual(ids, [B])
 
     def test_the_text_of_a_document_is_not_read_for_ids(self):
-        parts, ids = fp.to_parts(A.encode() + b"\nrefs=" + B.encode(), is_document=True)
+        parts, ids = fp.to_parts(A.encode() + B.encode(), is_document=True)
         self.assertEqual((parts, ids), ([t(A.encode()), r(0)], [B]))
 
-    def test_a_document_with_no_trailer_is_one_text_part(self):
+    def test_a_document_with_no_id_at_its_end_is_one_text_part(self):
         self.assertEqual(fp.to_parts(b"abc", is_document=True), ([t(b"abc")], []))
+        # The old form, with a line refs, ends with an id too: it is read by its length.
+        old = b"abc\nrefs=" + B.encode()
+        self.assertEqual(fp.to_parts(old, is_document=True), ([t(b"abc\nrefs="), r(0)], [B]))
 
     def test_the_result_is_in_normal_form(self):
         parts, _ = fp.to_parts(f"{A}".encode())
@@ -134,15 +137,15 @@ class FromPartsTests(unittest.TestCase):
         self.assertEqual(ids, [inner_id])
         self.assertEqual(fp.from_parts(parts, [[t(inner)]]), outer)
 
-    def test_a_document_gets_its_trailer_back(self):
+    def test_a_document_gets_the_id_of_its_stone_back_at_its_end(self):
+        # Rule 3.13 (#747): the wire does not say what a document is, and it need not.
         stone = b"the stone"
         stone_id = fp.authoring_id(stone)
         parts = [t(b"abc\n"), r(0)]
-        self.assertEqual(fp.from_parts(parts, [[t(stone)]], document=True),
-                         b"abc\n\nrefs=" + stone_id.encode())
+        self.assertEqual(fp.from_parts(parts, [[t(stone)]]), b"abc\n" + stone_id.encode())
         outer = [t(b"uses="), r(1)]
-        self.assertEqual(fp.from_parts(outer, [[t(stone)], parts], documents=frozenset({1})),
-                         b"uses=" + fp.authoring_id(b"abc\n\nrefs=" + stone_id.encode()).encode())
+        self.assertEqual(fp.from_parts(outer, [[t(stone)], parts]),
+                         b"uses=" + fp.authoring_id(b"abc\n" + stone_id.encode()).encode())
 
     def test_a_ref_out_of_range_is_refused(self):
         with self.assertRaises(FormalPartsError):

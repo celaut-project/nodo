@@ -12,8 +12,8 @@ component by its id. This module writes:
   exact bytes of the extract. The extract is the header of the file and the text of the
   messages of the component, with the comments. It holds nothing else. A message that has nested messages of
   other components keeps its text with those definitions removed. A message that is nested
-  in a message of another component has its own text, at its own indentation. Then comes the trailer
-  ``\nrefs=<id of the stone>`` (``documents/REASON.md``). The file name is ``<file>-proto-<first message>``.
+  in a message of another component has its own text, at its own indentation. Then comes the id
+  of the stone, with no line of its own (``documents/REASON.md``). The file name is ``<file>-proto-<first message>``.
 - A file ``contract/descriptors/schemas/<first message>.descriptor`` for each component
   that a type of ``TYPES`` reaches, at all depths. The first message is the first full
   name of the component in sorted order.
@@ -383,8 +383,8 @@ def document_name(rel: str, type_name: str) -> str:
 
 
 def document_formal(text: bytes) -> bytes:
-    """The formal of a document of an extract: the bytes and the trailer."""
-    return text + b"\nrefs=" + base().encode()
+    """The formal of a document of an extract: the bytes and the id of the stone."""
+    return text + base().encode()
 
 
 def extract(component: Component) -> bytes:

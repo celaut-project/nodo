@@ -23,10 +23,6 @@ def _filesystem(entries: int) -> celaut.Service.Container.Filesystem:
     return fs
 
 
-def _rels_and_documents(entries, rels):
-    return frozenset(i for i, rel in enumerate(rels) if df.is_document(rel))
-
-
 class KeepFormalOfRepeatedTests(unittest.TestCase):
 
     def test_a_repeated_descriptor_keeps_only_its_formal_and_one_full_copy(self):
@@ -93,19 +89,30 @@ class MessageBibliographyTests(unittest.TestCase):
                 original = df.read(os.path.join(df.ROOT, rel)).formal
                 policy = _policy(rel)
                 entries = df.message_bibliography([policy])
-                rels = [r for _f, r in df.bibliography([original])]
-                documents = _rels_and_documents(entries, rels)
-                back = fp.from_parts(policy.descriptor.formal, entries, documents=documents,
-                                     document=df.is_document(rel))
+                back = fp.from_parts(policy.descriptor.formal, entries)
                 self.assertEqual(back, original)
+
+    def test_a_list_bibliography_gives_each_entry_the_id_of_its_file(self):
+        # #747: the wire does not say which entry is a document, and it need not. A layer
+        # that names a descriptor that reaches a document has the text of its file.
+        for rel in (MEMORY, "protocols/address/celaut-gateway.descriptor"):
+            with self.subTest(rel):
+                policy = _policy(rel)
+                entries = df.message_bibliography([policy])
+                rels = [r for _f, r in df.bibliography([df.read(os.path.join(df.ROOT, rel)).formal])]
+                self.assertTrue(any(df.is_document(r) for r in rels))
+                self.assertEqual(df.formal_text(policy.descriptor, entries),
+                                 df.read(os.path.join(df.ROOT, rel)).formal)
+                for entry, entry_rel in zip(entries, rels):
+                    self.assertEqual(df.formal_text(entry, entries),
+                                     df.read(os.path.join(df.ROOT, entry_rel)).formal)
 
     def test_a_loaded_document_is_the_exact_bytes_and_the_stone(self):
         rel = next(r for r in df.files() if df.is_document(r) and not r.endswith("stone.descriptor"))
         d = df.read(os.path.join(df.ROOT, rel))
         message = df.load_message(rel)
         self.assertEqual(len(message.formal), 2)
-        trailer = d.formal.rindex(b"\nrefs=")
-        self.assertEqual(message.formal[0].text, d.formal[:trailer])
+        self.assertEqual(message.formal[0].text, d.formal[:-129])
         self.assertEqual(message.formal[1].WhichOneof("part"), "ref")
 
     def test_the_same_service_gives_the_same_bibliography(self):

@@ -443,7 +443,7 @@ impl Descriptors {
     /// `formals` (REASON 2.9). It is `bibliography` of `descriptor_file.py`.
     ///
     /// It is the closure: each file whose id is in one of `formals`, or in the formal of
-    /// a file of the closure. The formal of a document names the stone only (its trailer).
+    /// a file of the closure. The formal of a document names the stone only (the id at its end).
     /// The result has one entry for each file, with the first id that names it. A reference
     /// must name an entry, so the result always holds the documents.
     ///
@@ -547,13 +547,24 @@ impl Descriptors {
     }
 }
 
-/// The last line of a document, if it is `refs=<id>` after a line break. It is the
-/// trailer that names the stone.
+/// The id at the end of a document: the reference to its stone, with no line of its own
+/// (rule 3.13). It is read by its fixed length.
 fn document_trailer(formal: &[u8]) -> Option<&[u8]> {
     let body = formal.strip_suffix(b"\n").unwrap_or(formal);
-    let start = body.iter().rposition(|b| *b == b'\n')? + 1;
-    let line = &body[start..];
-    (line.len() == 5 + 129 && line.starts_with(b"refs=")).then_some(line)
+    let id = &body[body.len().checked_sub(129)?..];
+    is_id(id).then_some(id)
+}
+
+/// Whether `bytes` is an id: 64 hexadecimal characters, `:`, 64 hexadecimal characters.
+fn is_id(bytes: &[u8]) -> bool {
+    bytes.len() == 129
+        && bytes.iter().enumerate().all(|(i, b)| {
+            if i == 64 {
+                *b == b':'
+            } else {
+                b.is_ascii_digit() || (b'a'..=b'f').contains(b)
+            }
+        })
 }
 
 // ---------------------------------------------------------------------------

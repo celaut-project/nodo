@@ -23,18 +23,18 @@ None.
 
 ## The formal must give
 
-The exact bytes of the document, then the trailer `\nrefs=<id of the stone>`
-(rule 3.13 of `../REASON.md`). The trailer makes each branch of the graph end at the
-stone. The formal has no `class=` and no `name=` line. The id of the document is the
-digest of the bytes and the trailer, so it is not the digest of the original file: the
-public name and version of the original go in the tags and the prose. The file name is
-the first tag. A person writes the trailer by hand, and `tests/test_descriptor_files.py`
-checks it.
+The exact bytes of the document, then the id of the stone (`<type>:<digest>`), with no
+new line before it (rule 3.13 of `../REASON.md`). The id makes each branch of the graph
+end at the stone. The formal has no `class=` and no `name=` line. The id of the document
+is the digest of the bytes and the id of the stone, so it is not the digest of the
+original file: the public name and version of the original go in the tags and the prose.
+The file name is the first tag. A person writes the id of the stone by hand, and
+`tests/test_descriptor_files.py` checks it.
 The exception is an extract of a `.proto` file that a schema names (`celaut-proto-*`
 and the other `*-proto-*` files). It holds the text of the messages of one schema, with
 the comments. The comments of the messages are only in these documents. The script
 `contract/scripts/schemas.py` writes these
-documents with their trailer, and `tests/test_schema_files.py` checks them. A person does
+documents with the id of the stone, and `tests/test_schema_files.py` checks them. A person does
 not edit them (`../schemas/REASON.md`).
 
 The public name of the document (for example "RFC 768"), its version and where it
@@ -45,8 +45,8 @@ on the wire, in the bibliography of a message: each node and each operator decid
 the notice if it can keep or send it. A node that cannot send the document does not
 send the message: it cannot remove the entry (REASON 2.9). If the document changes (a
 new version, a correction), it is a new file. Copy the bytes of the original with no
-change, then add the trailer: a document that ends with a newline keeps it, and the
-trailer starts with another newline.
+change, then add the id of the stone: a document that ends with a newline keeps it, and
+the id comes after it.
 
 A document gives the exact source of a thing. It defines no name: a name is defined
 only by a key of a lexicon (`../lexicons/REASON.md`). The public name in a line `refs`

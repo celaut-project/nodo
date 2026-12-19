@@ -23,12 +23,15 @@ def _lines(formal: bytes):
 class FileFormatTests(unittest.TestCase):
 
     def test_each_document_but_the_stone_ends_with_the_reference_to_the_stone(self):
-        # Rule 3.13: each branch of the graph ends at the stone.
-        tail = f"\nrefs={STONE_ID()}".encode()
+        # Rule 3.13: each branch of the graph ends at the stone. The id of the stone ends
+        # the document, with no line refs and no new line before it (#747).
+        tail = STONE_ID().encode()
         for rel in df.files():
             if df.is_document(rel) and os.path.basename(rel) != "stone" + df.SUFFIX:
                 with self.subTest(rel):
-                    self.assertTrue(df.read(os.path.join(ROOT, rel)).formal.endswith(tail))
+                    formal = df.read(os.path.join(ROOT, rel)).formal
+                    self.assertTrue(formal.endswith(tail))
+                    self.assertFalse(formal[:-len(tail)].endswith(b"refs="))
 
     def test_each_file_has_the_format_of_a_descriptor_file(self):
         self.assertTrue(df.files(), "no descriptor file found")
