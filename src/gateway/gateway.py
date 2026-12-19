@@ -43,6 +43,7 @@ from src.utils.bee_client import BeeClient, StreamControl
 from src.utils.utils import from_amount, get_only_the_ip_from_context, to_amount
 from src.utils.config import ConfigManager
 from src.utils.network_policy import NetworkPolicyRejection
+from src.gateway import unknown_formal
 from src.utils.monetary import prices
 
 env_manager = ConfigManager()
@@ -215,6 +216,9 @@ class Gateway(celaut_pb2_grpc.Gateway):
                 caller_ip=get_only_the_ip_from_context(context_peer=context.peer()),
             )
         except NetworkPolicyRejection as e:
+            if e.unknown_formals:
+                unknown_formal.refuse(context, f"This node does not reach that network. {e}",
+                                      e.unknown_formals)
             raise Exception(f"This node does not reach that network. {e}")
         except NetworkRequestRejected as e:
             # Raised as an Exception like every other refusal in this file, so the
