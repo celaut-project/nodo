@@ -81,7 +81,7 @@ def _table() -> Dict[str, Scheme]:
         descriptor_rel="signatures/schemes/ed25519.descriptor",
         public_key_bytes=32,
         signature_bytes=64,
-        # The value that this derivation always used: the same mnemonic, the same key.
+        # One string for each scheme, so the keys of one mnemonic are not related.
         personalisation=b"celaut-id-ed25519",
         private_from_seed=ed25519.Ed25519PrivateKey.from_private_bytes,
         verify_raw=_checked(ed25519.Ed25519PublicKey.from_public_bytes),

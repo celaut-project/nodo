@@ -128,9 +128,9 @@ class Fips204VectorTests(unittest.TestCase):
 @unittest.skipIf(IMPORT_ERROR is not None, f"environment: {IMPORT_ERROR}")
 @unittest.skipIf(mldsa is None, "this cryptography has no ML-DSA")
 class TheKeyDerivationTests(unittest.TestCase):
-    def test_the_ed25519_key_is_the_one_that_it_always_was(self):
+    def test_the_ed25519_key_is_derived_with_its_own_personalisation(self):
         digest = hashes.Hash(hashes.BLAKE2b(64))
-        digest.update(b"celaut-id" + Mnemonic("english").to_seed(MNEMONIC, passphrase=""))
+        digest.update(b"celaut-id-ed25519" + Mnemonic("english").to_seed(MNEMONIC, passphrase=""))
         expected = ed25519.Ed25519PrivateKey.from_private_bytes(digest.finalize()[:32])
         expected_hex = schemes.get("ed25519").public_bytes(expected).hex()
         self.assertEqual(expected_hex, ni._keypair(MNEMONIC, "ed25519")[0])

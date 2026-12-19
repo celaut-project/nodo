@@ -48,7 +48,7 @@ IDENTITY_MNEMONIC_KEY: Final[str] = "identity.MNEMONIC"
 # key for another purpose without either being derivable from the other. Blake2b for
 # the same reason the peer digest uses it: one hash family across the identity path.
 # The string is of each scheme (``schemes.Scheme.personalisation``), so the keys of two
-# schemes from one mnemonic are not related. For ed25519 it is ``celaut-id``, as always.
+# schemes from one mnemonic are not related. For ed25519 it is ``celaut-id-ed25519``.
 
 # Domain separation for binding a client_id to the peer requesting it
 # (GenerateClient, see gateway.GenerateClient / manager.generate_client_or_pow_required),
