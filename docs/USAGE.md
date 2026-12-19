@@ -838,9 +838,10 @@ These are intended for development or advanced maintenance environments:
   against a proof kept off its advertisement (issue #353).  
   `nodo reputation lock <ERG>` keeps `<ERG>` locked in this node's own proof
   (`ledgers.ergo.reputation.LOCKED_ERG`) and publishes it. Other nodes will use this ERG to
-  decide if they take this node from the ledger (`ledgers.ergo.reputation.DISCOVERY_MIN_LOCKED_ERG`),
-  but no node finds a peer on the Ergo chain until it reads the type `celaut-node-locator`
-  (`contract/PENDING.md`). The ERG cannot be taken back out.  
+  decide if they take this node from the ledger (`ledgers.ergo.reputation.DISCOVERY_MIN_LOCKED_ERG`):
+  they find the node through its locators (`celaut-node-locator`, `docs/ERGO.md`), which the
+  proof publishes when `general_flags.SUBMIT_NETWORK_ADDRESS_TO_REPUTATION_PROOF` is true.
+  The ERG cannot be taken back out.  
   **Example:**  
   `nodo reputation`, `nodo reputation lock 0.1`
 

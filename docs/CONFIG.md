@@ -1113,7 +1113,7 @@ swept to a cold wallet once thresholds are met. Payments/reputation require Java
 | `ledgers.ergo.NODE_URL` | `https://node.sigmaspace.io` | Ergo node used for chain access. |
 | `ledgers.ergo.payments.MU_PER_NANOERG` | `1` | What one nanoERG buys in MU — the one place the node's unit of account meets real money, and what peers are told as `ContractRate.mu_per_unit` (MU per base unit). A whole number. ERG↔nanoERG is fixed in code, not here. |
 | `ledgers.ergo.reputation.REPUTATION_PROOF_ID` | `""` | This node's reputation proof id (reconciled by `nodo sync_reputation_proof`). |
-| `ledgers.ergo.reputation.DISCOVERY_MIN_LOCKED_ERG` | `"0.1"` | ERG (decimal string) that a proof must have locked behind its opinions for the ledger peer search (`communication.DISCOVER_PEERS_ON_LEDGERS`) to take the node that announced itself with it: the ERG of the proof's boxes at the contract, times the share of its tokens that is not in a self-opinion. A value that is not a number gives the default. No effect now: the node finds no peer on the Ergo chain until it reads the type `celaut-node-locator` (`contract/PENDING.md`). |
+| `ledgers.ergo.reputation.DISCOVERY_MIN_LOCKED_ERG` | `"0.1"` | ERG (decimal string) that a proof must have locked behind its opinions for the ledger peer search (`communication.DISCOVER_PEERS_ON_LEDGERS`) to take the node that a locator of the proof gives: the ERG of the proof's boxes at the contract, times the share of its tokens that is not in a self-opinion. A value that is not a number gives the default. |
 | `ledgers.ergo.reputation.LOCKED_ERG` | `"0"` | ERG (decimal string) that this node keeps locked in its own proof, in the box that declares it. `nodo reputation lock <ERG>` sets it and publishes the proof. The ERG cannot be taken out of the proof, so a lower value takes nothing back. |
 | `ledgers.ergo.payments.HOT_WALLET_LIMITS` | `100` | Max ERG kept in the operational wallet before sweeping. |
 | `ledgers.ergo.payments.COLD_WALLET` | `""` | Public address to sweep excess to. Empty disables sweeping. Never a mnemonic. |
@@ -1205,6 +1205,11 @@ revives it.
 ## `general_flags`, `misc`, `logs`, `low_demand`, `publisher`
 
 - `general_flags.SIMULATE_PAYMENTS` — dry-run payments (dev).
+- `general_flags.SUBMIT_NETWORK_ADDRESS_TO_REPUTATION_PROOF` (`true`) — if the node publishes one
+  locator (opinion type `celaut-node-locator`) on its reputation proof for each global address of
+  its gateway, so that a node with no peer can find it on the Ergo chain (`docs/ERGO.md`). A
+  locator that did not change is not spent again, and a changed address replaces its box. With
+  `false` the node writes no locator and spends none; the boxes that it wrote stay.
 - `misc.VALIDATE_ON_IMPORT` (`true`), `misc.CONFIGURATION_REQUIRED`.
 - `misc.CANONICAL_SERVICE` (`refuse`) — what the node does with a service whose bytes are not the canonical encoding ([`CANONICAL_ENCODING.md`](CANONICAL_ENCODING.md)). `refuse`: the packer does not pack it, `StartService`, `GetService` and `nodo import` do not store it. `warn`: log it and go on, for a node that holds services packed before the rules. `off`: do not check. A value that is not one of the three is `refuse`. The packer checks the specification and the filesystem that it made. A node that gets a service checks the specification as stored. `StartService` also checks that the content hashes to the id that came with the request, whatever this setting says.
 - `misc.OMIT_FS` (`false`) — keep services without their filesystem. See [Partial services](#partial-services-miscomit_fs).
