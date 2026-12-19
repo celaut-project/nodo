@@ -1096,7 +1096,6 @@ mouse as well as the keyboard.
 | `identity.MNEMONIC` | `""` | The one mnemonic behind this node's `peer_id`. The key derived from it (in the scheme of `identity.SCHEME`) signs `GetPeerInfo` and backs the TLS certificate. Empty or `"auto"` generates a fresh one on first load — a node always needs a name. **Secret.** |
 | `identity.SCHEME` | `ed25519` | The signature scheme of the identity: `ed25519` or `ml-dsa-87` (FIPS 204, level 5). One identity, one scheme, no hybrid. The `peer_id` is the public key of that scheme: 32 bytes (64 hex characters) for `ed25519`, 2592 bytes (5184 hex characters) for `ml-dsa-87`. The same mnemonic gives an unrelated key in each scheme, so **changing it makes a new node**. |
 | `identity.ACCEPT_SCHEMES` | `[ed25519, ml-dsa-87]` | The schemes that this node verifies. A message in another scheme reads as not signed. The scheme of the node is always accepted. |
-| `identity.MIN_SCHEME` | `""` | Optional floor. A peer that signs with a scheme weaker than this one (`ed25519` < `ml-dsa-87`) is refused. It must not be stronger than `identity.SCHEME`. |
 
 ### Schemes and sizes
 

@@ -1,7 +1,7 @@
 """The signature schemes of the identity of a node: ed25519 and ml-dsa-87 (issue #729).
 
 One table of schemes (``src/identity/schemes.py``), one ``Signed`` for both, and the
-configuration ``identity.SCHEME``, ``identity.ACCEPT_SCHEMES`` and ``identity.MIN_SCHEME``.
+configuration ``identity.SCHEME`` and ``identity.ACCEPT_SCHEMES``.
 """
 import contextlib
 import hashlib
@@ -283,23 +283,6 @@ class TheSignedTests(unittest.TestCase):
             other.scheme.formal.clear()
             self.assertFalse(signed.verify(celaut.Signed(
                 body=other.SerializeToString(), signature=message.signature)))
-
-    def test_the_minimum_scheme_refuses_a_weaker_scheme(self):
-        keys = _keys()
-        with configured():
-            ml = signed.wrap_with(_peer(), keys["ml-dsa-87"])
-            ed = signed.wrap_with(_peer(), keys["ed25519"])
-        with configured(SCHEME="ml-dsa-87", MIN_SCHEME="ml-dsa-87"):
-            self.assertTrue(signed.verify(ml))
-            self.assertFalse(signed.verify(ed))
-        with configured(SCHEME="ml-dsa-87", MIN_SCHEME="ed25519"):
-            self.assertTrue(signed.verify(ml))
-            self.assertTrue(signed.verify(ed))
-
-    def test_a_minimum_that_is_stronger_than_the_scheme_of_the_node_raises(self):
-        with configured(SCHEME="ed25519", MIN_SCHEME="ml-dsa-87"):
-            with self.assertRaises(schemes.UnknownScheme):
-                schemes.accepted()
 
     def test_a_peer_of_each_scheme_has_its_peer_id_as_signer(self):
         for scheme_id, private in _keys().items():

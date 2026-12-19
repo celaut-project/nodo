@@ -144,8 +144,7 @@ def wrap(content, context: Optional[celaut.Descriptor] = None) -> Optional[celau
 
 
 def scheme_of(scheme: celaut.Descriptor, bibliography=()) -> Optional[schemes.Scheme]:
-    """The scheme that ``scheme`` is, if this node accepts it (``identity.ACCEPT_SCHEMES`` and
-    ``identity.MIN_SCHEME``), else None.
+    """The scheme that ``scheme`` is, if this node accepts it (``identity.ACCEPT_SCHEMES``), else None.
 
     ``bibliography`` is the bibliography of the artifact that holds ``scheme``
     (``Signed.Body.bibliography``). The default is empty: a scheme that has a reference is

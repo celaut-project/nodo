@@ -1773,10 +1773,6 @@ identity:
   # Default: both. The scheme of this node is always accepted.
   ACCEPT_SCHEMES: [ ed25519, ml-dsa-87 ]
 
-  # Optional. The weakest scheme that this node accepts from a peer (order: ed25519 <
-  # ml-dsa-87). A peer that signs with a weaker scheme is refused, as if it were not
-  # signed. Leave empty for no floor. It must not be stronger than SCHEME.
-  MIN_SCHEME: ""
 
 ledgers:
   ergo:

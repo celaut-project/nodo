@@ -439,7 +439,7 @@ keypair can neither serve nor dial.
 The identity is in **one** signature scheme, `ed25519` or `ml-dsa-87` (FIPS 204, level 5,
 safe against a quantum computer). There is no hybrid: a second key is a second identity
 (REASON 6.8). The operator selects the scheme with `identity.SCHEME`, and the schemes that
-the node verifies with `identity.ACCEPT_SCHEMES` and `identity.MIN_SCHEME`
+the node verifies with `identity.ACCEPT_SCHEMES`
 ([CONFIG](CONFIG.md#identity--the-nodes-name)). The `peer_id` is the full public key in each
 scheme, so a reader needs no lookup to verify a signature: the size of the key says the
 scheme (32 bytes for `ed25519`, 2592 for `ml-dsa-87`), and `Signed.Body.scheme` names it in
