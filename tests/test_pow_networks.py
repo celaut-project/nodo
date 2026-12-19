@@ -443,6 +443,22 @@ class ErgoPeerVerificationTests(unittest.TestCase):
         self.assertFalse(verdict)
         self.assertIn(f"http://peer.test:9053/blocks/at/{HEIGHT}", calls)
 
+    def test_the_block_as_the_first_id_at_its_height_qualifies(self):
+        """The Ergo node lists the best chain first (#740)."""
+        self.assertTrue(self._ask(answers=_answers(**{f"/blocks/at/{HEIGHT}": [BLOCK, "ab" * 32]}))[0])
+
+    def test_the_block_as_the_second_id_at_its_height_is_a_fork_and_is_refused(self):
+        verdict, calls = self._ask(answers=_answers(**{f"/blocks/at/{HEIGHT}": ["ab" * 32, BLOCK]}))
+
+        self.assertFalse(verdict)
+        self.assertIn(f"http://peer.test:9053/blocks/at/{HEIGHT}", calls)
+
+    def test_an_empty_list_at_the_height_is_refused(self):
+        self.assertFalse(self._ask(answers=_answers(**{f"/blocks/at/{HEIGHT}": []}))[0])
+
+    def test_no_list_at_the_height_is_refused(self):
+        self.assertFalse(self._ask(answers=_answers(**{f"/blocks/at/{HEIGHT}": {"id": BLOCK}}))[0])
+
     def test_a_stalled_peer_is_refused_against_our_clock_not_its_own(self):
         requirement = pow_networks.parse_pow_formal(_formal(max_tip_age_s=600), tag="pow:ergo")
         far_later = 1683634664810 + 3600 * 1000
