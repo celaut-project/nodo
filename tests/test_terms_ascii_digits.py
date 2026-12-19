@@ -97,7 +97,7 @@ class PriceBoundDigits(unittest.TestCase):
 
     def test_large_integers_with_a_finite_volatility_are_read(self):
         self.assertEqual(terms.read_price_bound(
-            _price_bound("1" + "0" * 308, den="1").promises), (1e308, 3600))
+            _price_bound("1" + "0" * 308, den="1").promises), (10 ** 308, 3600))
         self.assertEqual(terms.read_price_bound(
             _price_bound("1" + "0" * 400, den="1" + "0" * 399).promises), (10.0, 3600))
 

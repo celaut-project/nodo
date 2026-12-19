@@ -126,11 +126,19 @@ def _integer(text: str) -> Optional[int]:
 
 # --- price-bound ----------------------------------------------------------------
 
+def volatility_fraction(volatility) -> Fraction:
+    """``v`` as the ``num / den`` that the promise ``price-bound`` writes for it: ``den`` at
+    most :data:`VOLATILITY_DENOMINATOR`. A ``Fraction`` (a promise that was read) is kept."""
+    if isinstance(volatility, Fraction):
+        return max(volatility, Fraction(0))
+    return Fraction(max(0.0, float(volatility))).limit_denominator(VOLATILITY_DENOMINATOR)
+
+
 def price_bound(volatility: float, period_seconds: int) -> celaut.Policy:
     """The promise ``price-bound`` for a growth ``volatility`` (``v``) in each period of
     ``period_seconds`` (``T``). ``v`` is written as ``num / den`` with ``den`` at most
     :data:`VOLATILITY_DENOMINATOR`."""
-    fraction = Fraction(max(0.0, float(volatility))).limit_denominator(VOLATILITY_DENOMINATOR)
+    fraction = volatility_fraction(volatility)
     return make(PRICE_BOUND, component_formal({
         "den": str(fraction.denominator),
         "num": str(fraction.numerator),
@@ -138,11 +146,12 @@ def price_bound(volatility: float, period_seconds: int) -> celaut.Policy:
     }))
 
 
-def read_price_bound(promises: Iterable[celaut.Policy], bibliography=None) -> Optional[Tuple[float, int]]:
+def read_price_bound(promises: Iterable[celaut.Policy], bibliography=None) -> Optional[Tuple[Fraction, int]]:
     """``(volatility, period_seconds)`` of the promise ``price-bound``, or None with no
-    promise. A value that is not valid, or a ``num / den`` over the largest float, is a
-    bound of 0 (a fixed price) in one period: the caller holds the node to the strictest
-    reading."""
+    promise. The volatility is the exact ``Fraction(num, den)``: the rule of the promise
+    uses only integers (#744). A value that is not valid, or a ``num / den`` over the
+    largest float, is a bound of 0 (a fixed price) in one period: the caller holds the
+    node to the strictest reading."""
     policy = find(promises, PRICE_BOUND, bibliography)
     if policy is None:
         return None
@@ -151,11 +160,11 @@ def read_price_bound(promises: Iterable[celaut.Policy], bibliography=None) -> Op
     if num is None or den is None or period is None or den < 1:
         return 0.0, 0
     try:
-        volatility = num / den
+        num / den
     except OverflowError:
         # A quotient over the largest float (num of 309 or more digits) is not valid.
         return 0.0, 0
-    return volatility, period
+    return Fraction(num, den), period
 
 
 # --- launch-load ----------------------------------------------------------------

@@ -16,8 +16,10 @@ Amounts are MU (see src/utils/monetary.py). Nothing here deals in ERG or in floa
 scarcity is the only fractional quantity and it travels as integer basis points.
 """
 from __future__ import annotations
+import math
 import time
 from decimal import Decimal
+from fractions import Fraction
 from typing import Dict, Mapping, Optional
 
 import psutil
@@ -131,12 +133,44 @@ def scarcity_bp(lack_of_supply: float, price_vector: Optional[Prices] = None) ->
     supply gone costs 1.09x, not 3.85x. Reciprocating it made the surcharge arrive
     *earlier* as the curve rose, the opposite of what every description of the setting
     says, and only the linear case (1.0, where the two agree) had a test.
+
+    The integer rule of the condition ``scarcity-curve`` (#744): the load ``L`` in
+    millionths (the closest whole one), the curve as ``num / den``, the shape ``S`` the
+    largest integer ``s`` with ``s^den * 1000000^num <= L^num * 1000000^den``, and the
+    multiplier ``floor(10000 + (M - 1) * 10000 * S / 1000000)``.
     """
     p = price_vector or prices()
     lack = max(0.0, min(float(lack_of_supply), 1.0))
-    shaped = lack ** p.scarcity_curve
-    multiplier = 1.0 + (p.scarcity_max_multiplier - 1) * shaped
-    return int(round(multiplier * SCARCITY_SCALE))
+    load = math.floor(lack * _MILLION + 0.5)
+    curve = curve_fraction(p.scarcity_curve)
+    num, den = curve.numerator, curve.denominator
+    shape = _integer_root(load ** num * _MILLION ** den // _MILLION ** num, den)
+    return SCARCITY_SCALE + (int(p.scarcity_max_multiplier) - 1) * SCARCITY_SCALE * shape // _MILLION
+
+
+_MILLION = 1_000_000
+# The largest den of the curve as num / den. A curve is a short decimal (1.0, 1.5, 2.0).
+CURVE_DENOMINATOR = 1000
+
+
+def curve_fraction(curve) -> Fraction:
+    """``pricing.SCARCITY_CURVE`` as the ``num / den`` of the condition ``scarcity-curve``:
+    the decimal of the setting, with ``den`` at most :data:`CURVE_DENOMINATOR`."""
+    return Fraction(repr(float(curve))).limit_denominator(CURVE_DENOMINATOR)
+
+
+def _integer_root(n: int, k: int) -> int:
+    """The largest integer ``s`` with ``s^k <= n`` (``n`` at least 0, ``k`` at least 1)."""
+    low, high = 0, 1
+    while high ** k <= n:
+        high *= 2
+    while high - low > 1:
+        middle = (low + high) // 2
+        if middle ** k <= n:
+            low = middle
+        else:
+            high = middle
+    return low
 
 
 def is_free(scarcity: Optional[Dict[str, float]] = None) -> bool:

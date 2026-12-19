@@ -20,8 +20,7 @@ A value that a peer sends is read strictly (``strict``): a volatility that is Na
 infinite or negative is 0 (a fixed price), and a negative period is 0 (one period).
 """
 import math
-from dataclasses import dataclass
-from decimal import Decimal
+from dataclasses import dataclass, field
 from fractions import Fraction
 from typing import Optional
 
@@ -43,6 +42,14 @@ class PriceBound:
     0; 0 is one period for the whole life)."""
     volatility: float
     period_seconds: int
+    # ``v`` exactly, the ``num / den`` of a promise that was read (#744). None: the
+    # fraction that the promise of this node writes for ``volatility``.
+    exact: Optional[Fraction] = field(default=None, compare=False)
+
+    def fraction(self) -> Fraction:
+        """``v`` as ``num / den``: the integers of the rule of the promise ``price-bound``."""
+        from src.utils import terms
+        return self.exact if self.exact is not None else terms.volatility_fraction(self.volatility)
 
     def period_index(self, elapsed_seconds: Optional[float]) -> int:
         """``k``, the period that an instance launched ``elapsed_seconds`` ago is in.
@@ -66,16 +73,17 @@ class PriceBound:
             return Fraction(1)
         if self._log_factor(k) > _LARGEST_FACTOR_LOG:
             return None
-        return (1 + Fraction(Decimal(repr(self.volatility)))) ** int(k)
+        return (1 + self.fraction()) ** int(k)
 
     def ceiling_bp(self, launch_bp: int, k: int, cap_bp: int) -> int:
-        """The highest multiplier, in basis points, in the period ``k``: ``launch_bp``
-        times ``(1 + v)^k``, and never more than ``cap_bp``
-        (``SCARCITY_MAX_MULTIPLIER``)."""
+        """The highest multiplier, in basis points, in the period ``k``:
+        ``floor(launch_bp * (num + den)^k / den^k)``, and never more than ``cap_bp``
+        (``SCARCITY_MAX_MULTIPLIER``). Integers only (#744)."""
         launch_bp, cap_bp = int(launch_bp), int(cap_bp)
         if launch_bp >= cap_bp:
             return cap_bp
-        if launch_bp > 0 and self._log_factor(k) >= math.log(cap_bp / launch_bp):
+        # Far over the cap, by more than any error of the logarithms: no need to compute.
+        if launch_bp > 0 and self._log_factor(k) >= math.log(cap_bp / launch_bp) + 1e-9:
             return cap_bp
         factor = self.factor(k)
         if factor is None:
@@ -95,8 +103,9 @@ def strict(volatility, period_seconds, *, source: str = "") -> PriceBound:
     A volatility that is not a number, not finite or negative is 0: the strictest
     reading, a price that does not rise. A negative or unreadable period is 0: one
     period for the whole life, so the price never rises above ``P * (1 + v)``. Each
-    correction is logged.
+    correction is logged. A ``Fraction`` (``terms.read_price_bound``) is kept exact.
     """
+    exact = volatility if isinstance(volatility, Fraction) and volatility >= 0 else None
     try:
         v = float(volatility)
     except (TypeError, ValueError):
@@ -113,7 +122,7 @@ def strict(volatility, period_seconds, *, source: str = "") -> PriceBound:
     if t < 0:
         logger(f"[PRICING] Invalid volatility_period_seconds {period_seconds!r}{source}; read as 0.")
         t = 0
-    return PriceBound(v, t)
+    return PriceBound(v, t, exact)
 
 
 def of_quote(estimated_cost, *, source: str = "") -> Optional[PriceBound]:
