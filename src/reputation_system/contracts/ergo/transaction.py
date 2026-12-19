@@ -1,7 +1,8 @@
 import json
 from typing import List, Optional, Tuple, TypedDict
 
-from src.reputation_system.contracts.ergo.proof_box import object_key
+from src.reputation_system.contracts.ergo import locator
+from src.reputation_system.contracts.ergo.proof_box import object_key, parse_proof_box
 from src.reputation_system.contracts.ergo import opinion_types
 from src.reputation_system.envs import REPUTATION_PROOF_ADDRESS
 from src.utils.config import ConfigManager
@@ -195,10 +196,26 @@ def __create_reputation_proof_tx(node_url: str, wallet_mnemonic: str, proof_id: 
     sender_address = get_public_key(wallet_mnemonic)
     LOGGER(f"Sender address -> {sender_address.toString()}")
 
+    # The locators of this node (issue #732): one box for each global address of its
+    # gateway, if the setting says so. They are boxes of the proof, but they are not part
+    # of the split of the tokens among the opinions: a locator that did not change stays
+    # where it is, and the transaction does not spend it (``locator.plan``).
+    from src.identity.node_identity import get_node_public_key_hex
+
+    node_public_key = get_node_public_key_hex()
+    if not node_public_key:
+        raise Exception(
+            "No node identity public key available (identity.MNEMONIC); "
+            "cannot address a reputation opinion."
+        )
+    publish_locators = bool(env_manager.get(locator.PUBLISH_KEY, True))
+    wanted_locators = locator.own_contents() if publish_locators else []
+
     # The most the wallet can have to put in: a new proof (nothing comes in from the
     # proof's boxes), plus one change box and the minimum left to the change of AppKit.
     most_needed = wallet_need(
-        proof_box_values(len(objects), self_index, 0, target), 0, fee
+        proof_box_values(len(objects), self_index, 0, target)
+        + [SAFE_MIN_BOX_VALUE] * len(wanted_locators), 0, fee
     ) + 2 * SAFE_MIN_BOX_VALUE
     wallet_input_boxes = ergo.getInputBoxCovering(amount_list=[most_needed], sender_address=sender_address)
     selected_input_box = min(
@@ -230,6 +247,8 @@ def __create_reputation_proof_tx(node_url: str, wallet_mnemonic: str, proof_id: 
         f"The sum of the values to be spent must equal the total reputation token amount ({expected_total_reputation}) and not {total_token_value}")
 
     input_boxes = [selected_input_box]
+    # The boxes of the proof that the transaction does not spend: the locators that stay.
+    proof_input_boxes = []
 
     if proof_id and not validate_reputation_proof_ownership(proof_id=proof_id):
         LOGGER(f"The reputation proof ID {proof_id} is not associated with the current Ergo wallet mnemonic and will be removed.")
@@ -247,7 +266,7 @@ def __create_reputation_proof_tx(node_url: str, wallet_mnemonic: str, proof_id: 
                 tokenList=[[proof_id]],
                 amount_tokens=[[total_token_value]],
             )
-            input_boxes.extend([
+            proof_input_boxes = [
                 box for box in input_list
                 if (
                     isinstance(__input_box_to_dict(box), dict)
@@ -256,22 +275,52 @@ def __create_reputation_proof_tx(node_url: str, wallet_mnemonic: str, proof_id: 
                     and len(__input_box_to_dict(box)['assets']) > 0
                     and __input_box_to_dict(box)['assets'][0].get('tokenId') == proof_id
                 )
-            ])
+            ]
         except Exception as e:
             LOGGER(f"Exception submitting with the last proof_id: {str(e)}. A new one will be generated.")
             proof_id = None
+
+    # Which locator boxes stay, which are spent, and which are written. A box of the proof
+    # that is not a locator is spent, and its tokens are split again as before.
+    locator_plan = locator.plan(
+        [parsed for parsed in (parse_proof_box(__input_box_to_dict(box)) for box in proof_input_boxes)
+         if parsed is not None],
+        wanted_locators,
+        _owner_proposition_bytes(sender_address),
+        object_key(bytes.fromhex(node_public_key)),
+        publish_locators,
+    )
+    LOGGER(f"Locators: {len(locator_plan.keep)} stay, {len(locator_plan.spend)} are replaced, "
+           f"{len(locator_plan.new)} are written.")
+    input_boxes.extend(
+        box for box in proof_input_boxes
+        if __input_box_to_dict(box).get("boxId") not in locator_plan.keep
+    )
+    # The tokens of the locators are not in the opinions. The split of the opinions is the
+    # supply less the tokens of the locators that stay and of the ones that are written.
+    available = expected_total_reputation - locator_plan.kept_tokens \
+        - locator.LOCATOR_TOKENS * len(locator_plan.new)
+    if available != total_token_value:
+        objects = locator.fit_amounts(objects, available)
+        total_token_value = int(sum([abs(obj[1]) for obj in objects]))
+        assert available == total_token_value, (
+            f"The opinions must hold {available} tokens, not {total_token_value}")
+        self_index = next((i for i, obj in enumerate(objects) if not obj[0]), 0)
 
     java_input_boxes = jpype.java.util.ArrayList(input_boxes)
     proof_id = proof_id or str(java_input_boxes.get(0).getId().toString())
 
     # The ERG in the proof's boxes that are spent. It stays in the proof (see
-    # `proof_box_values`).
+    # `proof_box_values`). Each box of a locator that is written holds one
+    # SAFE_MIN_BOX_VALUE of it.
     proof_in = sum(int(__input_box_to_dict(box)["value"]) for box in input_boxes[1:])
-    box_values = proof_box_values(len(objects), self_index, proof_in, target)
+    locator_values = [SAFE_MIN_BOX_VALUE] * len(locator_plan.new)
+    box_values = proof_box_values(
+        len(objects), self_index, max(0, proof_in - sum(locator_values)), target)
     # One SAFE_MIN_BOX_VALUE is left over, for the change that AppKit adds, as before.
     value_in_nanoergs = (
         __input_box_to_dict(selected_input_box)["value"]
-        - wallet_need(box_values, proof_in, fee)
+        - wallet_need(box_values + locator_values, proof_in, fee)
         - SAFE_MIN_BOX_VALUE
     )
     assert value_in_nanoergs >= SAFE_MIN_BOX_VALUE, (
@@ -294,15 +343,6 @@ def __create_reputation_proof_tx(node_url: str, wallet_mnemonic: str, proof_id: 
     # R5 of an opinion holds the bytes of the key, as the type ``celaut-node`` gives them.
     #
     # The content of an opinion of the type ``celaut-node`` is empty: R9 has no Peer.
-    from src.identity.node_identity import get_node_public_key_hex
-
-    node_public_key = get_node_public_key_hex()
-    if not node_public_key:
-        raise Exception(
-            "No node identity public key available (identity.MNEMONIC); "
-            "cannot address a reputation opinion."
-        )
-
     for index, obj in enumerate(objects):
         self_info = not obj[0]
         proof_box = __build_proof_box(
@@ -320,6 +360,18 @@ def __create_reputation_proof_tx(node_url: str, wallet_mnemonic: str, proof_id: 
             value=box_values[index],
         )
         outputs.append(proof_box)
+
+    # The locators: the object is the key of this node, and the content is one address.
+    for content in locator_plan.new:
+        outputs.append(__build_proof_box(
+            ergo=ergo,
+            proof_id=proof_id,
+            sender_address=sender_address,
+            assigned_object=ProofObject(type=opinion_types.CELAUT_NODE_LOCATOR, value=node_public_key),
+            token_amount=locator.LOCATOR_TOKENS,
+            content=content,
+            value=SAFE_MIN_BOX_VALUE,
+        ))
 
     output_boxes = ergo.buildOutBox(receiver_wallet_addresses=[sender_address.toString()], amount_list=[value_in_ergs])
     outputs.extend(output_boxes)
@@ -349,6 +401,12 @@ def submit_reputation_proof(objects: List[Tuple[Optional[str], int, Optional[byt
     Each item is ``(peer_id, amount, content)``; ``peer_id`` None is this node, and the
     content is empty (the type ``celaut-node``). A box with a content that does not fit in
     mode inline is not written (:class:`ContentNeedsModeId`): the call returns False.
+
+    The transaction also keeps the locators of this node (``celaut-node-locator``, issue
+    #732), one box for each global address of its gateway, if
+    ``general_flags.SUBMIT_NETWORK_ADDRESS_TO_REPUTATION_PROOF`` is true. A box that holds an
+    address that did not change is not spent. The tokens of the locators (one for each) are
+    taken from the opinions about the peers.
     """
     try:
         from src.payment_system.contracts.ergo.interface import get_amount_by_addr

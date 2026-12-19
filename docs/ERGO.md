@@ -209,32 +209,65 @@ address it was fetched from. Every peer id in the database is therefore a public
 A node needs at least one peer to start. The reputation ledgers can give it a first set of
 peers, so it does not need a peer that the operator knows (issue #494).
 
-**Status: the node finds no peer on the Ergo chain now.** The old contract
-gave each node a box that declared it: R9 held its signed `Peer` as JSON. The new type
-`celaut-node` has no such content, and a `Peer` in an opinion is not a way to find a node.
-The replacement is the type `celaut-node-locator`. Its content is one address: the ip, the
-path of layers, and the port. A reader connects to the address, asks `GetPeerInfo`, and
-accepts the `Peer` only if its signer is the object of the locator. The path of layers
-needs the new `Uri` of `contract/celaut.proto`, and `protos/celaut_pb2.py` does not have it
-yet (see `contract/PENDING.md`). So `well_reputed_peers`
-(`src/reputation_system/contracts/ergo/peers.py`) returns no peers and logs the reason one
-time. It makes no request. The other sources of peers do not change. The text below is the
-rule that the reader will follow when it reads locators.
+**Locators.** A node does not write its `Peer` on the chain. It writes a *locator*: one box
+of the opinion type `celaut-node-locator` for each global address of its gateway
+(`contract/descriptors/opinion_types/celaut-node-locator.descriptor`).
+
+- The object (R5) is the bytes of `Signed.Body.signer` of the `Peer`. A key of up to
+  `MAX_OBJECT_BYTES` (1024) bytes goes in mode raw. A bigger key, for example an ML-DSA-87
+  key of 2592 bytes, goes in mode digest: R5 is its blake2b-256 digest. A reader compares the
+  *object key*, which is the digest of the object in the two modes, and not the bytes of R5.
+- The content (R9) is three lines `key=value`, sorted by the bytes of the key, separated by
+  one byte 10, with no byte 10 at the end: `ip`, `path` and `port`. `path` is the ids of the
+  layers of the address (`<type>:<digest>`, separated by commas), from the transport to the
+  layer of the gateway. For a node it is `tcp` (or `tor-onion-v3` for an `.onion` name),
+  `tls`, `http2`, `grpc`, `bee-rpc` and `celaut-gateway`: about 800 bytes, and the limit of
+  R9 is `MAX_INLINE_CONTENT_BYTES` (2048). A locator that does not fit is not published.
+- One box holds one address. The box has one token of the proof, the least that the
+  contract allows.
+- A locator is not a proof of anything. A reader connects to the address, asks
+  `GetPeerInfo`, and accepts the `Peer` only if its signer is the object and its signature
+  verifies. A positive locator says that the publisher got the `Peer` at this address. A
+  negative locator says that it did not. A reader does not use a negative one.
+
+**What a node publishes.** `general_flags.SUBMIT_NETWORK_ADDRESS_TO_REPUTATION_PROOF`
+selects if the node publishes locators. The code is in
+`src/reputation_system/contracts/ergo/transaction.py` and `locator.py`.
+
+- The boxes are part of the submission of the reputation proof (`nodo reputation`, and the
+  start of the node with `SUBMIT_REPUTATION_AT_INIT`). An address that is not global is not
+  published: private, loopback, link-local, CGNAT, NAT64, IPv4-compatible, 6to4, a short
+  IPv4 form, a local name. `.onion` names and public DNS names are published.
+- The tokens of the locators are not part of the split among the opinions. The opinions
+  share the supply less one token for each locator. A locator that did not change is **not
+  spent** by the next submission: the contract needs the same total of tokens only among the
+  boxes that a transaction spends and writes.
+- **When an address changes** the node makes the box again. `locator_refresh_tick` (manager
+  loop, each 60 s) compares the addresses of now with the ones that the last submission
+  recorded (`published_locators_digest` in the cache folder). If they differ, it submits the
+  proof: the boxes of the addresses that changed are spent and written again, and the others
+  stay. It does nothing until a submission has recorded a digest, and after a failure it
+  waits 10 minutes.
+- **When the node stops**, the old boxes stay. A reader tries one and fails, at the cost of
+  one try. When a node publishes again, it spends the boxes of its own that no longer match
+  an address. With the setting off, the node writes no box and spends none.
 
 **What the node does.** `src/manager/ledger_discovery.py`, on a daemon thread after the
 gateway is up:
 
 1. The explorer search for boxes of the type `celaut-node-locator`, at the reputation
    contract (the box must have its `ergoTree`). A box that cannot be read is skipped; it
-   does not stop the others. A proof gives only a limited number of locators, so one proof
+   does not stop the others. A box that is negative, has its content in mode id, or has a
+   content that is not exactly a locator is skipped too. A proof gives at most
+   `MAX_LOCATORS_PER_PROOF` (3) locators, the ones with the most weight, so one proof
    cannot fill every slot of a new node. The nodes found are put in a random order, so
    that new nodes do not all choose the same peers.
-2. A claim that is expired, this node's own, or that has an address that is not global is
-   refused before any request about it. The signature covers every address, so an
-   address cannot be removed from a claim. Not global: private, loopback, link-local,
-   shared CGNAT space, an IPv4 address inside an IPv6 one that is not global (NAT64,
-   IPv4-compatible, 6to4), a short IPv4 form such as `127.1`, or a local name. `.onion`
-   names and public DNS names pass.
+2. An address that is not global, or whose path of layers is not the stack that this node
+   speaks, is refused before any request about it, and so is a node that this node already
+   has (its own key too). Not global: private, loopback, link-local, shared CGNAT space, an
+   IPv4 address inside an IPv6 one that is not global (NAT64, IPv4-compatible, 6to4), a
+   short IPv4 form such as `127.1`, or a local name. `.onion` names and public DNS names
+   pass.
 3. A proof must have at least `ledgers.ergo.reputation.DISCOVERY_MIN_LOCKED_ERG` locked
    behind its opinions:
 
@@ -250,12 +283,19 @@ gateway is up:
    same node (anyone can copy a signed `Peer`), the node is taken when one of them
    passes. At most `communication.MAX_PEERS_FROM_LEDGERS` new peers are taken. A peer
    that the node already has costs no request.
-4. `manager.register_peer_instance(..., learned_via_gossip=True)` registers it. It checks the
+4. The node connects to the address, checks the certificate of the channel, and asks
+   `GetPeerInfo`. It takes the `Peer` only if its signer is the object of the locator (the
+   same key as the certificate) and its signature verifies. A `Peer` with no key is
+   refused. A false or an old locator costs one try, and stops no other: the next locator
+   is tried. A `Peer` with an expired address, or with an address that is not global, is
+   refused too. The signature covers every address, so an address cannot be removed from a
+   claim.
+5. `manager.register_peer_instance(..., learned_via_gossip=True)` registers it. It checks the
    signature and that the id is the key, as for every peer. The peer is **a claim, not a
    proof**: it starts with the same local score as any new peer, `ô` applies from the next
    index refresh, and the automatic refill does not fund it until the operator chooses it
    (`nodo connect`, or a payment).
-5. If `communication.SELF_ANNOUNCE_TO_CONNECTING_PEERS` is true, the node sends its own
+6. If `communication.SELF_ANNOUNCE_TO_CONNECTING_PEERS` is true, the node sends its own
    announcement to the peer with `IntroducePeer`. This is also the test that the peer
    answers. If nobody answers (no channel, no `client_id`, no reply, a timeout), the peer
    that this run registered is **removed**, as `nodo disconnect` does: an address on a
@@ -269,8 +309,8 @@ gateway is up:
    `SELF_ANNOUNCE_TO_CONNECTING_PEERS` false there is no test, and every peer that passes
    the checks stays.
 
-**Being found.** nodo writes 0.001 ERG in each box of its proof, which is below the
-default minimum. `nodo reputation lock 0.1` sets `ledgers.ergo.reputation.LOCKED_ERG`
+**Being found.** nodo writes 0.001 ERG in each box of its proof (locators too), which is
+below the default minimum. `nodo reputation lock 0.1` sets `ledgers.ergo.reputation.LOCKED_ERG`
 and publishes the proof with that ERG in the box about the node itself. The ERG stays
 in the proof for ever: the contract does not let the owner take it out, and every later
 publication keeps at least what the proof held. The box about the node itself is the reserve

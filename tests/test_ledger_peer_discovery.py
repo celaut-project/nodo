@@ -1,5 +1,5 @@
-"""Peer discovery from the reputation ledgers (#494): the reader of the Ergo boxes and the
-run that registers what it finds."""
+"""Peer discovery from the reputation ledgers (#494): the reader of the Ergo boxes (its locators
+are in ``test_ledger_locator_reader.py``) and the run that registers what it finds."""
 import time
 from unittest.mock import MagicMock, patch
 
@@ -50,25 +50,6 @@ def _serialized(payload: bytes) -> str:
         if not length:
             break
     return "0e" + out.hex() + payload.hex()
-
-
-def test_the_chain_gives_no_peer_until_the_locator_type_is_read():
-    """On-chain discovery waits for the type celaut-node-locator (contract/PENDING.md): the
-    boxes of the old contract held a Peer in R9, and the new type has no such content."""
-    with patch.object(ergo_peers, "_waiting_logged", False), \
-            patch.object(ergo_peers, "logger") as log:
-        assert ergo_peers.well_reputed_peers(10, FAR) == []
-        assert ergo_peers.well_reputed_peers(10, FAR, frozenset({"aa" * 32})) == []
-    assert log.call_count == 1
-    assert "celaut-node-locator" in log.call_args.args[0]
-
-
-def test_the_reader_of_the_chain_makes_no_request_while_it_waits():
-    with patch.object(ergo_peers, "_waiting_logged", True), \
-            patch("src.routing.ledger_http.get") as get, \
-            patch("src.routing.ledger_http.post") as post:
-        assert ergo_peers.well_reputed_peers(10, FAR) == []
-    assert get.call_count == 0 and post.call_count == 0
 
 
 def test_the_reader_of_the_chain_is_still_the_reader_of_the_ledger():

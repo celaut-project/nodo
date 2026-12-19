@@ -117,7 +117,13 @@ def submit_reputation(force_submit: bool = False) -> bool:
     from src.reputation_system.contracts.ergo.transaction import submit_reputation_proof
 
     _note_faults_stay_off_the_ledger()
-    return sc.submit_to_ledger(submit=submit_reputation_proof, force_submit=force_submit)
+    submitted = sc.submit_to_ledger(submit=submit_reputation_proof, force_submit=force_submit)
+    if submitted and force_submit:
+        # The transaction kept the locators of the addresses of now (issue #732).
+        from src.reputation_system.locator_refresh import record_published
+
+        record_published()
+    return submitted
 
 
 def get_node_reputation(node_id: Optional[str] = None) -> NodeReputation:
