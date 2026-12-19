@@ -176,10 +176,9 @@ def _benchmark_shortfalls(resources: registry_pb2.Resources, arch: Optional[str]
     config.yaml (`benchmark.BY_ARCH`) and nothing else: admission never measures, never
     boots anything and imports no virtualizer. ``arch`` None is the host's own.
 
-    A primitive this node has not measured (``-1``), or has no name for, is logged and
-    not enforced: as with ``cpu_total`` above, an unknown capacity is not evidence of an
-    insufficient one, and refusing on it would make a node that never ran the benchmark
-    strictly less useful than one that ignored the field.
+    A primitive this node has not measured (``-1``), or has no name for, is refused too
+    (#743). A service with no ``at_init.benchmark`` is not affected, so a node that has not
+    measured yet still admits it.
     """
     if resources.HasField("at_most") and len(resources.at_most.benchmark):
         log.LOGGER(
@@ -197,14 +196,10 @@ def _benchmark_shortfalls(resources: registry_pb2.Resources, arch: Optional[str]
     found, unenforced = benchmark.shortfalls(
         required, benchmark.node_scores(arch), where=f"on this node for {arch}"
     )
-    if unenforced:
-        unknown = benchmark.unrecognised_keys(unenforced)
-        log.LOGGER(
-            "resources.at_init.benchmark "
-            f"({benchmark.describe(unenforced)}) is not enforced: this node has no "
-            f"measured score for it on {arch} (-1 in config.yaml benchmark.BY_ARCH), so "
-            "admission does not consider it."
-            + (f" Unrecognised primitive(s): {', '.join(unknown)}." if unknown else "")
+    for key in sorted(unenforced):
+        found.append(
+            f"No measured score for resources.at_init.benchmark.{key} on this node for "
+            f"{arch}. Requested: {unenforced[key]} per core per second."
         )
     return found
 

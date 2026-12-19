@@ -85,9 +85,8 @@ REMOVED_KEYS: Final[Mapping[str, str]] = {
     ),
 }
 
-# "Not measured" in config.yaml. Never compared against anything: a requirement on an
-# unmeasured primitive is logged, not enforced, because an unknown capacity is not
-# evidence of an insufficient one.
+# "Not measured" in config.yaml. Never compared against anything: a node refuses a
+# requirement on a primitive that it did not measure (#743).
 UNMEASURED: Final[int] = -1
 
 # Where the scores live: `benchmark.BY_ARCH.<canonical arch>.<key>`, like
@@ -232,8 +231,9 @@ def shortfalls(
     * a **shortfall**, one message each, when the score is measured and below what is
       required;
     * **unenforced**, when there is no score to hold it against (unmeasured here, or a
-      primitive this node has no name for). An unknown capacity is not evidence of an
-      insufficient one.
+      primitive this node has no name for). A node refuses such a requirement of its own
+      admission (#743, ``resource_availability``). Against the scores that a peer
+      announced, it is no reason to skip the peer: the peer decides.
 
     A memory bandwidth is only comparable over the same amount of memory, and a larger
     working set can only lower a bandwidth. So a requirement over a working set is held
@@ -241,8 +241,7 @@ def shortfalls(
     score over the **smallest larger working set** the node measured: that score is a
     safe floor for it. With no measured working set that large (or none at all) there is
     nothing to hold it against, and it is unenforced like any unmeasured primitive: a
-    smaller set would flatter it, and an unknown capacity is not evidence of an
-    insufficient one.
+    smaller set would flatter it.
     """
     found: List[str] = []
     unenforced: Dict[str, int] = {}

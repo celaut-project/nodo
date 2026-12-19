@@ -1559,7 +1559,7 @@ core_services:
 # per working set it is measured over (64mib, 256mib, 1gib), because a bandwidth is only
 # comparable over the same amount of memory.
 #
-# -1 means "not measured": a requirement on it is logged, never enforced. At startup,
+# -1 means "not measured": a requirement on it is refused. At startup,
 # while any score of an architecture this node serves is -1, the `benchmark` core service
 # (core_services above) is run to measure it and the result is written here -- only into
 # the -1s, so a value written by hand is never overwritten.

@@ -416,8 +416,8 @@ benchmark:
   (`amd64` for `linux/amd64`) stops the node at load.
 - **Admission enforces** a measured score: a service requiring more of a primitive than
   this node scored for the service's architecture is refused, with the reason. A
-  requirement on a `-1` score is only logged — an unknown capacity is not evidence of an
-  insufficient one.
+  requirement on a `-1` score is refused too (#743). A service with no requirement is
+  admitted before the first measure.
 - **Memory bandwidth has one key per working set** it is measured over
   (`mem_bandwidth_64mib_…`, `…_256mib_…`, `…_1gib_bytes_per_sec`), because a bandwidth is
   only comparable over the same amount of memory. A requirement is held against the score
