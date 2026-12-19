@@ -1,6 +1,6 @@
 # Settings of a start, from the caller
 
-What the caller of `StartService` sets for one instance: for example the name that it gives to the instance, or the device that the node gives for an entry of `Container.devices`.
+What the caller of `StartService` sets for one instance: for example the device that the node gives for an entry of `Container.devices`.
 
 Class: `setting`.
 
