@@ -22,7 +22,8 @@ class LedgerFaultBoxesWaitTests(unittest.TestCase):
         self.assertFalse(hasattr(offchain_proof, "ledger_fault_reports"))
 
     def test_the_submission_takes_only_the_opinions(self):
-        with patch.object(interface.sc, "submit_to_ledger", return_value=True) as submit:
+        with patch.object(interface.sc, "submit_to_ledger", return_value=True) as submit, \
+                patch("src.reputation_system.locator_refresh.record_published"):
             self.assertTrue(interface.submit_reputation(force_submit=True))
         submit.assert_called_once_with(
             submit=transaction.submit_reputation_proof, force_submit=True)

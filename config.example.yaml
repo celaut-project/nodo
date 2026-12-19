@@ -1726,10 +1726,11 @@ publisher:
 general_flags:
   SIMULATE_PAYMENTS: false
   SUBMIT_REPUTATION_AT_INIT: false
-  # Publish how to reach this node on its own reputation proof. It has no effect now: the
-  # node writes no address on the ledger, because the opinion type celaut-node has an
-  # empty content. The address will go in a box of the type celaut-node-locator
-  # (contract/PENDING.md). Until then this setting only keeps its place.
+  # Publish how to reach this node on its own reputation proof: one box of the opinion type
+  # celaut-node-locator for each global address of the gateway (docs/ERGO.md). A node with
+  # no peer finds this node from these boxes. An address that did not change is not spent
+  # again, and a changed address replaces its box. With false the node writes no locator and
+  # spends none.
   SUBMIT_NETWORK_ADDRESS_TO_REPUTATION_PROOF: true
 
 # Reputation and payments are configured per-ledger, under ledgers.<ledger>.
@@ -1780,8 +1781,7 @@ ledgers:
       # `communication.DISCOVER_PEERS_ON_LEDGERS` to take the node that announced itself with
       # it: the ERG of its boxes at the contract, times the share of its tokens that is not
       # in a self-opinion. The ERG cannot be taken out of the proof, and minting a proof is
-      # free: this is the cost of a fake peer. It has no effect until the node reads the
-      # type celaut-node-locator: the node finds no peer on the Ergo chain now.
+      # free: this is the cost of a fake peer.
       DISCOVERY_MIN_LOCKED_ERG: "0.1"
       # ERG (decimal string) that this node keeps locked in its own proof, so that other
       # nodes find it on the ledger. `nodo reputation lock <ERG>` sets it and publishes.

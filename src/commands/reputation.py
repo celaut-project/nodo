@@ -240,8 +240,8 @@ def lock(args: List[str]) -> bool:
 
     A peer will find this node on the ledger (``communication.DISCOVER_PEERS_ON_LEDGERS``)
     when the ERG locked behind its opinions is at least
-    ``ledgers.ergo.reputation.DISCOVERY_MIN_LOCKED_ERG``. No node finds a peer on the Ergo
-    chain until it reads the type ``celaut-node-locator`` (``contract/PENDING.md``).
+    ``ledgers.ergo.reputation.DISCOVERY_MIN_LOCKED_ERG``. It finds this node through the
+    locators (``celaut-node-locator``) that the proof publishes (``docs/ERGO.md``).
     """
     from decimal import Decimal, InvalidOperation
 

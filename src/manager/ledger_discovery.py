@@ -4,8 +4,9 @@ Until now a node learned a peer only from ``nodo connect``, from ``IntroducePeer
 ``Gateway.ResolveNetwork`` or from gossip, and all of them need one peer that the operator
 knows. The reputation ledgers can give a first set of peers. :func:`discover_peers_from_ledgers`
 reads them, registers the peers that pass, and introduces this node to them. The reader of
-Ergo returns no peer now: it waits for the opinion type ``celaut-node-locator``
-(``contract/PENDING.md``). The rest of this module is ready for it.
+Ergo finds the addresses in the boxes of the opinion type ``celaut-node-locator`` (issue
+#732, ``src/reputation_system/contracts/ergo/peers.py``): it connects to each one and gives
+this module the ``Peer`` that the address gives, if its signer is the object of the box.
 
 One function does the work, so that the start of the node, a CLI command and a button of
 the TUI can all call it. Only the start of the node calls it today
@@ -34,8 +35,6 @@ the TUI can all call it. Only the start of the node calls it today
   not stop the others, and a peer that does not answer the introduction does not stop the
   next one. Every read has a deadline.
 """
-import ipaddress
-import socket
 import time
 from dataclasses import dataclass, field
 from enum import Enum
@@ -44,18 +43,12 @@ from typing import Dict, Optional
 from protos import celaut_pb2
 from src.utils.config import ConfigManager
 from src.utils.logger import LOGGER
+from src.utils.peer_address import acceptable_address  # noqa: F401 (also read from here)
 from src.utils.peer_gossip import signer_of, gossip_limit, relayable_peer
 
 DEFAULT_MAX_PEERS = 10
 DEFAULT_TIMEOUT_SECONDS = 60
 RPC_TIMEOUT_SECONDS = 10
-
-# Names that only mean something inside a network of their own.
-_LOCAL_NAME_SUFFIXES = (
-    ".local", ".localhost", ".localdomain", ".internal", ".lan", ".home", ".corp",
-    ".private", ".home.arpa",
-)
-
 
 @dataclass
 class DiscoveryResult:
@@ -69,39 +62,6 @@ class DiscoveryResult:
     introduction_errors: int = 0
     removed: int = 0
     errors: Dict[str, str] = field(default_factory=dict)
-
-
-def acceptable_address(host: str) -> bool:
-    """Whether ``host`` may be an address of a peer that comes from a ledger.
-
-    An IP literal must be public, also an IPv4 address inside an IPv6 one (NAT64,
-    IPv4-compatible, 6to4: ``source_download.is_public_address``). A ``.onion`` name is
-    accepted. A DNS name is accepted unless it is plainly local (one label, or a suffix of
-    a local network), or unless the resolver reads it as an IPv4 address in a short or
-    numeric form (``127.1``, ``0x7f.1``, ``10.1``): ``ipaddress`` does not, but
-    ``getaddrinfo`` does.
-    """
-    from src.core_services.source_download import is_public_address
-    from src.routing import registry as routing
-
-    name = str(host or "").strip().lower().rstrip(".")
-    if not name:
-        return False
-    try:
-        ipaddress.ip_address(name.split("%")[0])
-    except ValueError:
-        pass
-    else:
-        return is_public_address(name)
-    if routing.routed_host(name):
-        return True
-    try:
-        socket.inet_aton(name)
-    except OSError:
-        pass
-    else:
-        return False
-    return "." in name and not name.endswith(_LOCAL_NAME_SUFFIXES)
 
 
 def acceptable_claim(peer, own_key: str) -> bool:

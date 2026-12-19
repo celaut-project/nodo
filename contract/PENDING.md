@@ -31,7 +31,7 @@ full; then it becomes one line with its number:
 - "Fault reports on a ledger" and "A setting of the node to publish faults on a ledger".
 - "Known limits of the fault evidence (#704)".
 - "The content of a box in mode `id`".
-- "The box about the node itself, and the discovery of peers on a ledger".
+- "The box about the node itself, and the discovery of peers on a ledger" (done in #732; the check against a live explorer is not).
 - "The explorer search of boxes of the contract".
 - "Rules of the layer `celaut-gateway` that the code does not follow yet".
 - "The celaut-chat layer has no descriptor".
@@ -183,18 +183,17 @@ full; then it becomes one line with its number:
   the source application of reputation-systems; (b) a reader must get the content by the id
   in R9, from any source that gives a file by its hash, and use it only if its digest is the
   id. Nodo has no file source reader yet.
-- **The box about the node itself, and the discovery of peers on a ledger.** Done: the box
-  about the node itself has an empty content, and nodo writes no `Peer` in R9
-  (`_self_network_data` is removed). The setting
-  `general_flags.SUBMIT_NETWORK_ADDRESS_TO_REPUTATION_PROOF` stays in the configuration, and
-  it has no effect now (the node will use it for its locators). `well_reputed_peers` returns no peer
-  from the chain, and logs that one time, so the other sources of peers do not change. Not
-  done: the node must publish a locator (`opinion_types/celaut-node-locator`) for each
-  address of its gateway, and find peers from the locators of any publisher: it connects,
-  asks `GetPeerInfo`, and accepts the `Peer` only if its signer is the object of the
-  locator. The content of a locator holds the path of layers of the new `Uri`, and
-  `protos/celaut_pb2.py` does not have it. The filter of ERG
-  (`ledgers.ergo.reputation.DISCOVERY_MIN_LOCKED_ERG`) stays for that reader.
+- **The box about the node itself, and the discovery of peers on a ledger.** Done (#732):
+  the box about the node itself has an empty content, and nodo writes no `Peer` in R9. The
+  node publishes one locator (`opinion_types/celaut-node-locator`) for each global address
+  of its gateway, if `general_flags.SUBMIT_NETWORK_ADDRESS_TO_REPUTATION_PROOF` is true, and
+  `well_reputed_peers` finds peers from the locators of any publisher: it connects, asks
+  `GetPeerInfo`, and accepts the `Peer` only if its signer is the object of the locator. A
+  locator that did not change is not spent again, a changed address replaces its box
+  (`locator_refresh_tick`), and the filter of ERG
+  (`ledgers.ergo.reputation.DISCOVERY_MIN_LOCKED_ERG`) stays for that reader. Not done: a
+  locator is checked only against boxes written by hand in the tests. Nobody has run the
+  transaction that writes the boxes, or the reader, on a live chain (see the next item).
 - **The explorer search of boxes of the contract.** The template hash of the ErgoTree
   (`e94a322a...`, in `tests/test_node_reputation.py`) comes from the bytes of the tree. The
   contract is not on the chain, so nobody has checked it, or the filter of R4 and R5 by

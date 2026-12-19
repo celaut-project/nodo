@@ -54,6 +54,7 @@ from src.virtualizers.interface import (
 )
 from src.core_services.low_demand import scheduler_tick
 from src.manager.announcement_change import announcement_change_tick
+from src.reputation_system.locator_refresh import locator_refresh_tick
 from src.manager.gossip import gossip_pull_tick, gossip_push_tick
 
 env_manager = ConfigManager()
@@ -2545,6 +2546,10 @@ def _manager_pass(short_interval_count: int) -> int:
     # or proofs -- rather than waiting for one of them to re-fetch it on their own.
     # Self-gates to its own interval, never raises.
     announcement_change_tick()
+
+    # Make the locators of this node on Ergo again when its addresses change (issue #732).
+    # Self-gates to its own interval, never raises.
+    locator_refresh_tick()
 
     sleep(MANAGER_ITERATION_TIME)
     if DEBUG_MODE():
