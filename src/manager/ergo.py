@@ -2,6 +2,7 @@ from typing import Optional, Dict
 import os, json, requests
 from urllib.parse import urlsplit
 
+from src.utils import network_domain
 from src.utils.config import ConfigManager
 from src.utils.logger import LOGGER as logger
 from concurrent.futures import ThreadPoolExecutor
@@ -91,7 +92,8 @@ def __available_ergo_node(url: Optional[str], crawl: bool = False) -> Optional[D
             response.raise_for_status()
             data = response.json()
 
-        if data.get("genesisBlockId") == env_manager.get("ledgers.ergo.GENESIS_BLOCK_ID"):
+        expected = network_domain.first_block_of(network_domain.POW_NAME_PREFIX + "ergo")
+        if str(data.get("genesisBlockId") or "").lower() == expected:
             return {
                 "isMining": data.get("isMining", False),
                 "parameters": data.get("parameters", {}),
@@ -99,7 +101,7 @@ def __available_ergo_node(url: Optional[str], crawl: bool = False) -> Optional[D
                 "appVersion": data.get("appVersion", "unknown")
             }
         else:
-            logger(f"Ergo node {ergo_node_url} is not on the mainnet or has an incorrect genesis block ID. The genesisBlockId is {data.get('genesisBlockId')}, expected {env_manager.get('ledgers.ergo.GENESIS_BLOCK_ID')}.")
+            logger(f"Ergo node {ergo_node_url} is not on the mainnet or has an incorrect genesis block ID. The genesisBlockId is {data.get('genesisBlockId')}, expected {expected}.")
             return None
     except requests.exceptions.RequestException as e:
         logger(f"Error connecting to Ergo node: {e}")

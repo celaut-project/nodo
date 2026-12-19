@@ -777,9 +777,10 @@ def ergo_peer_satisfies(
     Five questions, in increasing cost, so a peer that fails a cheap one is never
     asked an expensive one:
 
-    1. Is it even on our chain? ``/info.genesisBlockId`` against
-       ``ledgers.ergo.GENESIS_BLOCK_ID`` -- the check ``src/manager/ergo.py``
-       already makes, because a testnet node is not a peer on this network.
+    1. Is it on the chain of the requirement? ``/info.genesisBlockId`` against
+       ``pow.first_block`` (#741), because a testnet node is not a peer on this
+       network. ``resolve_pow_network`` checks once that ``pow.first_block`` is the
+       first block of the chain of this node.
     2. Has enough work gone into the chain it follows? ``fullBlocksScore``, exact
        integer comparison. ``headersScore`` is deliberately NOT accepted: a
        header-only chain is not one this peer can serve blocks from.
@@ -801,11 +802,10 @@ def ergo_peer_satisfies(
     if not isinstance(info, dict):
         return False
 
-    expected_genesis = str(env_manager.get("ledgers.ergo.GENESIS_BLOCK_ID", "") or "").strip()
-    if expected_genesis and str(info.get("genesisBlockId") or "") != expected_genesis:
+    if str(info.get("genesisBlockId") or "").lower() != requirement.first_block:
         logger(
-            f"[POW] {url} is not on the configured chain "
-            f"(genesis {info.get('genesisBlockId')!r}, expected {expected_genesis!r})"
+            f"[POW] {url} is not on the chain of the network "
+            f"(genesis {info.get('genesisBlockId')!r}, expected {requirement.first_block!r})"
         )
         return False
 
@@ -936,6 +936,16 @@ def resolve_pow_network(
         raise NotImplementedError(
             f"pow:{requirement.chain} networks parse but do not resolve yet. Only "
             "'ergo' is implemented; see docs/proposals/78-network-guarantees-and-pow.md."
+        )
+
+    # The network must be on the chain of this node (#741): the setting, or the first
+    # block of the main chain if the setting is empty. Checked once, before any peer.
+    from src.utils.network_domain import POW_NAME_PREFIX, first_block_of
+    own_first_block = first_block_of(POW_NAME_PREFIX + requirement.chain)
+    if requirement.first_block != own_first_block:
+        raise PowFormalError(
+            f"pow.first_block {requirement.first_block} is not the first block of the "
+            f"chain of this node ({own_first_block}): this node does not serve the network."
         )
 
     timeout = _timeout()

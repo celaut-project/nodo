@@ -5,6 +5,7 @@ import re
 import requests
 from src.routing import ledger_http
 
+from src.utils import network_domain
 from src.utils.config import ConfigManager
 from src.utils.java_dependency import ensure_ergpy_jvm, require_java_module
 from src.utils.logger import LOGGER
@@ -36,7 +37,7 @@ def explorer_api_url() -> str:
     They are separate services; one being unreachable must not take the other with it,
     and reputation is read entirely off the explorer.
     """
-    genesis = str(ConfigManager().get("ledgers.ergo.GENESIS_BLOCK_ID") or "").strip().lower()
+    genesis = network_domain.first_block_of(network_domain.POW_NAME_PREFIX + "ergo")
     if genesis == MAINNET_GENESIS_BLOCK_ID:
         return MAINNET_EXPLORER
     # Anything else is not mainnet, and the testnet explorer is the only other one
