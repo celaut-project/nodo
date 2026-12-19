@@ -6,6 +6,7 @@ and bytes. A reader that has only the bibliography can build the scheme.
 
 === formal
 line.algorithm=can: only for a scheme that is made of other schemes: the ids of the schemes that it joins
+line.example=can: keys, a message and a signature with real bytes, so that a reader can test a program
 line.name=must: a short name of the descriptor, that no other descriptor of the class has, so that two formals with the same other lines are not one formal; it has no other meaning
 line.private_key=must: what a private key is, and how a person selects one (a scheme that is not made of other schemes)
 line.public_key=must: how to make the public key from the private key (a scheme that is not made of other schemes)
