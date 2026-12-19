@@ -358,8 +358,9 @@ class DelegatedMaintenanceTickTests(unittest.TestCase):
         self.assertEqual(kwargs["charge_mu"], self.OWN_MU)
         self.assertEqual(self._mark(sc), self.MARK)
         # The row says what a local one says, and nothing of the peer.
+        from src.manager import statement_check
         self.assertEqual(set(kwargs["detail"]),
-                         {"seconds", "mem_limit", "disk_space", "cpu_period", "cpu_quota"})
+                         {"seconds", *statement_check.resource_keys().values()})
         stop.assert_not_called()
 
     def test_an_instance_that_cannot_pay_its_price_is_stopped(self):
