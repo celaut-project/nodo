@@ -14,10 +14,10 @@ percentile. A score that must be stable is another benchmark.
 
 In an announcement, an absent score is not measured, never 0. In a requirement
 (Resources.benchmarks), the node compares its score with "greater than or equal" at
-each placement. A node that did not measure the score does not refuse for it.
+each placement. A node that did not measure the score refuses.
 
 === formal
-absent=in an announcement an absent score is not measured, and is never 0; a node that has no measured score for a requirement of it does not compare: it does not refuse the service for this score; for a requirement of this score, a node with no measured score of its own uses its measured score of the smallest working set larger than 67108864 bytes, if it has one
+absent=in an announcement an absent score is not measured, and is never 0; a node that did not measure the score refuses a requirement of it
 class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1d92259df4a04ecbc98eda8cec8dde03b3344f7af2c93174aa3e40db526e0b3e
 clock=the first number of the file /proc/uptime of the guest (the page proc_uptime(5) of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:9e84e6e92ef4a2467f2ce5f29764a68a2eac8d95293cb646496ec7b72fbcd7f5 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:17ed0cd11710478836ba97de87dc2e5a2a37e40c5e1bab734254483ade43ea35)), in hundredths of a second
 example=with c=256, the run with count=256 takes 130 hundredths of a second and the run with count=512 takes 230; the second run copies 17179869184 bytes more (256 blocks of 67108864 bytes) in 100 hundredths of a second more, and the score is floor(17179869184*100/100) = 17179869184

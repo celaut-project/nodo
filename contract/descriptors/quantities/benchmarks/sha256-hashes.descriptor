@@ -14,10 +14,10 @@ percentile. A score that must be stable is another benchmark.
 
 In an announcement, an absent score is not measured, never 0. In a requirement
 (Resources.benchmarks), the node compares its score with "greater than or equal" at
-each placement. A node that did not measure the score does not refuse for it.
+each placement. A node that did not measure the score refuses.
 
 === formal
-absent=in an announcement an absent score is not measured, and is never 0; a node that has no measured score for a requirement of it does not compare: it does not refuse the service for this score
+absent=in an announcement an absent score is not measured, and is never 0; a node that did not measure the score refuses a requirement of it
 class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1d92259df4a04ecbc98eda8cec8dde03b3344f7af2c93174aa3e40db526e0b3e
 clock=the first number of the file /proc/uptime of the guest (the page proc_uptime(5) of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:9e84e6e92ef4a2467f2ce5f29764a68a2eac8d95293cb646496ec7b72fbcd7f5 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:17ed0cd11710478836ba97de87dc2e5a2a37e40c5e1bab734254483ade43ea35)), in hundredths of a second
 example=the input file is 64 bytes, each the byte 48, and its digest is 60e05bd1b195af2f94112fa7197a5c88289058840ce7c6df9693756bc6250f55; the clock is 1234567 at the start; after 1195 calls (305920 digests) the first read at or after 1234767 is 1234767, and the score is floor(305920*100/200) = 152960
