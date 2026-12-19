@@ -181,7 +181,8 @@ def name_of(network, bibliography=None) -> Optional[str]:
     """The local name of the domain of ``network``, or None if the node cannot name it."""
     kind = kind_of(network, bibliography)
     if kind == ALL_ADDRESSES:
-        return ALL_ADDRESSES_NAME
+        # The value of all-addresses is empty: any other value is not valid (#742).
+        return None if network.domain.value else ALL_ADDRESSES_NAME
     pairs = values(network)
     if kind == HOST_NAME:
         return pairs.get("host") or None
@@ -217,7 +218,8 @@ def names_of(network, bibliography=None) -> List[str]:
 
 
 def is_all_addresses(network, bibliography=None) -> bool:
-    return kind_of(network, bibliography) == ALL_ADDRESSES
+    """True for a domain of all the addresses, with its empty value (#742)."""
+    return kind_of(network, bibliography) == ALL_ADDRESSES and not network.domain.value
 
 
 def is_pow(network, bibliography=None) -> bool:
