@@ -3,11 +3,13 @@ from typing import Generator, Optional
 
 import grpc
 
+from src.gateway import unknown_formal
 from src.gateway.client_gate import require_caller
 from src.gateway.iterables.abstract_input_service_iterable import AbstractInputServiceIterable
 from src.gateway.launcher.launch_service import launch_service
 from src.manager.manager import stop_instance
 from src.utils import dead_instances, logger as log
+from src.utils.network_policy import NetworkPolicyRejection
 from protos.gateway_bee import rpc_output
 from src.utils.bee_client import BeeClient, Buffer
 from src.database.sql_connection import SQLConnection
@@ -98,6 +100,8 @@ class StartServiceIterable(AbstractInputServiceIterable):
         except Exception as e:
             if reference:
                 SQLConnection().fail_start_ref(caller, reference, str(e))
+            if isinstance(e, NetworkPolicyRejection) and e.unknown_formals:
+                unknown_formal.refuse(self.context, str(e), e.unknown_formals)
             raise
         if reference:
             SQLConnection().finish_start_ref(

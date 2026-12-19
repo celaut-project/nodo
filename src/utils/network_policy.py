@@ -127,8 +127,11 @@ class NetworkPolicyRejection(Exception):
     it, so a caller can log one and forward the other.
     """
 
-    def __init__(self, rejection: "Rejection"):
+    def __init__(self, rejection: "Rejection", unknown_formals: Sequence = ()):
         self.rejection = rejection
+        # The descriptors of the domains whose kind this node does not know: the details
+        # of the refusal (#738).
+        self.unknown_formals = list(unknown_formals)
         super().__init__(rejection.report())
 
 
@@ -346,6 +349,13 @@ def unknown_kind_rejection(
     return None
 
 
+def unknown_formals(networks: Sequence[celaut.Service.Network], bibliography=None) -> list:
+    """The descriptors of the domains of ``networks`` whose kind this node does not know."""
+    from src.utils.network_domain import kind_of
+    return [network.domain.descriptor for network in networks
+            if network.HasField("domain") and kind_of(network, bibliography) is None]
+
+
 def enforce_network_policy(
         networks: Sequence[celaut.Service.Network],
         subject: str = "",
@@ -361,7 +371,7 @@ def enforce_network_policy(
     """
     unknown = unknown_kind_rejection(networks, subject=subject, bibliography=bibliography)
     if unknown is not None:
-        raise NetworkPolicyRejection(unknown)
+        raise NetworkPolicyRejection(unknown, unknown_formals(networks, bibliography))
     resolved = policy if policy is not None else NetworkPolicy.from_config()
     rejection = resolved.check(networks=networks, subject=subject, bibliography=bibliography)
     if rejection is not None:

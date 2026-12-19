@@ -14,8 +14,10 @@ from src.utils.cost_functions import offer_honor, signed_offer
 from src.utils.cost_functions.generate_estimated_cost import generate_estimated_cost
 from src.utils.cost_functions.resource_availability import get_resource_availability
 from src.utils import activity_window
+from src.gateway import unknown_formal
 from src.utils.network_policy import (
     HiddenModeRejection,
+    NetworkPolicyRejection,
     enforce_hidden_mode,
     enforce_network_policy,
     tor_egress_unready_reason,
@@ -98,7 +100,12 @@ class GetServiceEstimatedCostIterable(AbstractInputServiceIterable):
             # The lists of the operator refuse the domain itself, on this node and on
             # any peer it would delegate to (#280). So they are not a reason to ask
             # the peers: they end the quote. Hidden mode is different (see below).
-            enforce_network_policy(networks=service.network, bibliography=descriptor_file.bibliography_of(service), subject=f"service {self.service_hash}")
+            try:
+                enforce_network_policy(networks=service.network, bibliography=descriptor_file.bibliography_of(service), subject=f"service {self.service_hash}")
+            except NetworkPolicyRejection as e:
+                if e.unknown_formals:
+                    unknown_formal.refuse(self.context, str(e), e.unknown_formals)
+                raise
 
             local_price, local_refusal = self._local_offer()
             price = self._best_offer(service, local_price)

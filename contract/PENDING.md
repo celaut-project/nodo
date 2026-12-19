@@ -206,9 +206,6 @@ full; then it becomes one line with its number:
     in place of a hex text.
   - `event_chain`: `chain_link` (`src/identity/execution_receipt.py`) writes a hex text
     and always uses BLAKE2b-256. The head is a `Hash` and the algorithm is its type.
-  - `error.unknown_formal`: a node that refuses a service or a network for an unknown
-    formal sends the status details `grpc-status-details-bin` with one `Any` of
-    `celaut.Descriptor` for each formal. The code sends none.
 - **The celaut-chat layer has no descriptor.** The node hashes an entry as blake2b-256 of
   `celaut-chat-entry:` and the canonical encoding of the `ChatEntry` (with `client_ref`),
   and the start of a conversation as blake2b-256 of
