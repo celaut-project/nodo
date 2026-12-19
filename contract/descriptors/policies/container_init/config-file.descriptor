@@ -22,7 +22,7 @@ service.
 
 === formal
 class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e48dcd0a56811ecc75744d4e20ccd30f924bb6b1217e208f3400dca4b70bc67f
-content=the bytes of the message ConfigurationFile of the instance (the message ConfigurationFile of celaut.proto), in the wire encoding of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:bcf49ee8f2b2ef864f737a992b1c6095f60714c8bbce381bcee75bbe423fc137
+content=the bytes of the message ConfigurationFile of the instance (the message ConfigurationFile of celaut.proto), in the wire encoding of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ce3a9401059d67073b22c28dbe0c4da2d83da43aab730dc9afc5a9ecb97a0914
 default=absent: the node does not give a ConfigurationFile to the instance
 example=with the value /data/file, the node writes the bytes of ConfigurationFile of the instance in that file one time, before the first process starts; the value /data/../file is not valid, and the value /data, when /data is an entry of the filesystem of the service, makes the node refuse the service
 gateway=the node keeps the gateway of the file reachable by the instance for the life of the instance

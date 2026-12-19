@@ -10,4 +10,4 @@ example=the account pays 1000 MU for the start of a child, with no StartReferenc
 means=the account paid the MU of the start of a child; a later movement names the child when it exists
 name=child-start
 refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf
-value=lines key=value in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b9c86436d0f38bb4d5ea06acd2ee656362bf13b17724206671b8486cca638078, sorted by key, each line ends with the byte 10, a number in base 10 with no zero at the start unless it is 0; start_ref (optional) is the lowercase hexadecimal of the StartReference of the request, when the request had one
+value=lines key=value in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f5eb536102e1bae9f753e2e2205d3e2aac7e71d4985ceed937e9d619de745963, sorted by key, each line ends with the byte 10, a number in base 10 with no zero at the start unless it is 0; start_ref (optional) is the lowercase hexadecimal of the StartReference of the request, when the request had one

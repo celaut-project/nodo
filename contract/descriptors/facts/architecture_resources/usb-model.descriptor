@@ -11,4 +11,4 @@ An absent fact: the node gives no USB model. The node is bound: it attests the f
 class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:d5aeb00743a0331b44590f43790180f635890466b476d53bb483b1f6a0be2f32
 example=a device whose structure has the bytes 107 29 at bytes 8 and 9 and the bytes 2 0 at bytes 10 and 11 has vendor 7531 and product 2, and the value is the 9 bytes 316436623a30303032 in base 16
 name=usb-model
-value=the text of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f5f8b6b00f2825987bc359539f304a48d353d00417b1f1286f87776b1cc1e631 of the device
+value=the text of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a092e6cffb6af16068d5f465d417f0f518ee0eeccb844839603d1441d3a32ff9 of the device
