@@ -785,9 +785,11 @@ def ergo_peer_satisfies(
        header-only chain is not one this peer can serve blocks from.
     3. Is it high enough? ``fullHeight`` against ``min_height``.
     4. Does it have the block at all? ``/blocks/{id}/header`` -- 200 or 404.
-    5. Is the block on its **main** chain? ``/blocks/at/{height}`` must list it.
-       Without this a peer that merely stored an orphan passes, which is exactly
-       the case "contains a given block" is meant to exclude.
+    5. Is the block on its **main** chain? It must be the first id of
+       ``/blocks/at/{height}``: the Ergo node lists every header at a height and puts
+       the best chain first. Without this a peer that merely stored an orphan or a
+       fork passes, which is exactly the case "contains a given block" is meant to
+       exclude.
 
     ``max_tip_age_s`` is judged against the block header's own timestamp and *our*
     clock, never the peer's ``currentTime``: a stalled node reporting a fresh clock
@@ -832,9 +834,9 @@ def ergo_peer_satisfies(
         return False
 
     at_height = _get_json(url, f"/blocks/at/{height}", timeout)
-    if not isinstance(at_height, list):
+    if not isinstance(at_height, list) or not at_height:
         return False
-    if requirement.block_id not in {str(entry).lower() for entry in at_height}:
+    if str(at_height[0]).lower() != requirement.block_id:
         logger(
             f"[POW] {url} knows block {requirement.block_id} but it is not on its main "
             f"chain at height {height}"
