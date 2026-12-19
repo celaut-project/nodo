@@ -7,15 +7,16 @@ The value is MU for one device for one hour. Example: 5000000. The node charges 
 proportion to the time, and rounds each charge down to a whole MU.
 
 The scope selects the devices: the id of the formal of a model fact (for example
-pci-model, 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:9e082e228fe66a3e6bdbd2b3f9d0a6ced51bd708b3d1e4b3ff036e0aa549f6f6), then "=", then the value of that fact, as UTF-8.
+pci-model, 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e0c2eae9cec686d4538bedf856e6f6527518f22f4c055bc472128b063656a000), then "=", then the value of that fact, as UTF-8.
 Example: <id of pci-model>=10de:2330. An empty scope is the general rate. A reader that
 does not know the rate ignores it.
 
 === formal
 base=one device for 3600 seconds
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:238e13010d22d0472a84c0e69796950c7d49c9893645d1e100afd1b303b32191
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2e0180a8efcba0b55dc1101ef482537350efa3e1530174b7fd270e423bff57df
+example=with Rate.value 500, an instance with one device for 7200 seconds pays 1000 MU, and for 5401 seconds pays 750 MU (750.13 rounded down)
 name=device-time
 of=one device attached to an instance
 refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf
 rounding=the node computes each charge in proportion and rounds it down to a whole MU
-scope=<id of the formal of a fact of the device>=<value of that fact>, as text of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f2a6a0156784af79f3dfbefdec221f3ebd9ae79704a70759bba47ab06b02811a; empty: the general rate
+scope=<id of the formal of a fact of the device>=<value of that fact>, as text of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b9c86436d0f38bb4d5ea06acd2ee656362bf13b17724206671b8486cca638078; empty: the general rate

@@ -131,7 +131,7 @@ class DescriptorTests(unittest.TestCase):
         formal = _formal(ledger_descriptors.bitcoin_payment_protocol())
         self.assertEqual(_formal(ledger_descriptors.bitcoin_payment_ledger())["name"], "bitcoin-mainnet")
         self.assertIn("OP_RETURN", formal["payment.deposit_token"])
-        self.assertTrue(formal["payment.kind"].startswith("pay-to-witness"))
+        self.assertIn("a witness program of version 0 and of 20 bytes", formal["payment.kind"])
 
     def test_the_rate_unit_is_the_base_unit(self):
         # ContractRate.mu_per_unit is MU per nanoERG / satoshi / token base unit; the

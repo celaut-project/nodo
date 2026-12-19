@@ -4,7 +4,7 @@ A ledger: a public record of the balance of each account and of each payment, th
 machines of one network keep the same.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:22f4537da68901c215b16f6c498c1451f7c9f3185d019f744b08df02775fb008
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:cf7cb7931d4c9f6ac39adea5598f68ff46b63c7ae37c69e44545f24a0b8afd2d
 means=a public record of the balance of each account and of each payment, that the machines of one network keep the same; each new part of the record has the hash of the part before it, so a change to an old part changes the hash of each part after it
 name=ledger
 spend=a payment in the record is valid when the signature of the owner of the key of the account proves it; the record keeps each payment

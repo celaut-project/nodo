@@ -12,11 +12,12 @@ that maximum becomes the maximum. The node is bound: it sends the value less 1, 
 refuses a request with an incorrect value.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e30582d2e9e4eacf4cd16e0791fff42290b554ff1c5266890cc9af45c74486e6
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e48dcd0a56811ecc75744d4e20ccd30f924bb6b1217e208f3400dca4b70bc67f
 default=absent: the receiver uses its own maximum
+example=the value is the byte 53 (the character 5); the receiver does the work and sends the request on with the value 52 (4); the value 49 (1): the receiver does the work and sends the request to no other node; the value 48 (0) and the value 48 53 (05) are refused; with the limit 16, the value 52 48 (40) becomes 16
 forward=a node that sends the request to another node sends the value less 1; a node that sends it to more than one node shares the value less 1 between them, in equal parts
 last=a receiver that gets 1 does the work and sends the request to no other node
-limit=the maximum of the receiver is the value of the limit 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b50842f423d9766653449b1a5670787379bd72dbd2abafd4772e0e5c8a4402d1; a value above the maximum becomes the maximum
+limit=the maximum of the receiver is the value of the limit 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:979428f36e84a5918f81282432db96ff7ae5091018139ee68c0114613e0272eb; a value above the maximum becomes the maximum
 name=remaining-hops
 refuse=a receiver that gets 0 refuses; a receiver that does not understand the value refuses
-value=<hops> in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f2a6a0156784af79f3dfbefdec221f3ebd9ae79704a70759bba47ab06b02811a with the values 48 to 57, base 10, with no zero at the start unless the value is 0, at most 10 characters; <hops> is a number of nodes
+value=<hops> in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b9c86436d0f38bb4d5ea06acd2ee656362bf13b17724206671b8486cca638078 with the values 48 to 57, base 10, with no zero at the start unless the value is 0, at most 10 characters; <hops> is a number of nodes

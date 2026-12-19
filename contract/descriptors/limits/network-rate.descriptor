@@ -9,7 +9,8 @@ The limit has no scope.
 An absent limit is not a promise of no limit. The node is bound.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:de9fa8e3e054a2d4f0eab18967fcc73cefbaf1cf5a04d6f1089b016b2bb82b2c
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:4fbe218b32357671cdf9fb85b16c49671c2158b7ba36696812659193f6788202
+example=with the value 1048576, the node relays at most 10485760 bytes in 10 seconds for all the clients together
 name=network-rate
 per=all the clients of the node together
 rule=The node slows the traffic to stay at or below the value.

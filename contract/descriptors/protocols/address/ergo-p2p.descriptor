@@ -3,20 +3,18 @@ tags: ergo-p2p
 A layer: the peer-to-peer protocol of the main network of Ergo, on TCP. A member of a
 proof-of-work network of Ergo gives it on one address. Each message starts with the 4
 magic bytes of the network, a code and a length; a message with data also has a
-checksum of the data. The formal gives this frame. A node does not read the codes or
+checksum of the data. The formal gives this frame, and an example. A node does not read the codes or
 the data: it only lets an instance connect to the address. Another network of Ergo (for
 example its test network) has other magic bytes, so it is another layer.
 
 The port of the address selects the layer: nothing in TCP selects it. A layer has no
 value.
 === formal
-checksum=the first 4 bytes of the hash of the data
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:781fa674449baacd07f70a2889af39f18e9d49146858c85c6dd800c15ded8ccc
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5525a393d2d24c6ba2dbe3dbb4f366bf7ff17a7e2265f9dce440841890ffb313
+example=the message with the code 1 and no data is the 9 bytes 010002040100000000. The message with the code 2 and the 3 bytes of data 1, 2 and 3 is the 16 bytes 01000204020000000311c0e79b010203: the digest of the data starts with 11c0e79b71c3976c
 hash.type=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8
-magic=the 4 bytes 1, 0, 2, 4: the line magicBytes of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:fe118240c77fc31b6c46c5dfab640d32bf4ca096fe22268ba2fb45e30de2ac85
-message=the 4 bytes of magic, then 1 byte of code, then the length of the data as a 4-byte signed integer, big-endian, 0 or more; if the length is more than 0: 4 bytes of checksum, then the data
+message=each message is: the 4 bytes 1, 0, 2 and 4, the line magicBytes of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:fe118240c77fc31b6c46c5dfab640d32bf4ca096fe22268ba2fb45e30de2ac85 (another network of Ergo has other bytes, so it is another layer); 1 byte, the code of the message; the number of bytes of the data, as 4 bytes of an integer with a sign, the most significant byte first, 0 or more; and, if that number is more than 0, the first 4 bytes of the digest of the data with the hash of the line hash.type, then the data. The next message starts at the next byte
 name=ergo-p2p
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e06224fd5a8de4e110d7cfb28cc690351994247e99b4ab4b1a0e3b691dd67960
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f9937b7a4b760852d0ea0146f38c939610560cbe9727d1f041f2f1bdaa1a0291
 selected_by=the port of the address
-transport=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a7a71495c30dee1d9a8bada6244042a54fa50840a46d028b5e6160f636a945b0
-use=a node does not read the codes or the data: it only lets an instance connect to the address
+transport=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6da1868f0177c2ee07be4ec941a246d6b69f6e7bf58b142881d5798c3090768c

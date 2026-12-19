@@ -2,14 +2,15 @@ tags: lexicon, protobuf
 
 The words and the names of the encoding of protobuf that the formals use: the format itself, the groups of fields and the types of the numbers of a field. It names technical-english-core. Each entry has a text of its own, with only the words of the stone, the words of technical-english-core, and the entries before it, in the order below. The source of each name is the documents of protobuf, in the files that the formals name.
 
-Order of the entries: protobuf, proto, oneof, uint32, uint64.
+Order of the entries: protobuf, proto, oneof, uint32, uint64, int32.
 
 === formal
 class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8bb3ee4550ba0fe55e5f3e32e1ba3501e438120a84dcc70e3bad2de703918b3f
+int32=int32: a field of protobuf that holds an integer with a sign, of 32 bits, that is not less than -2^31 and is less than 2^31.
 name=protobuf-encoding
 oneof=a oneof: a group of fields of a protobuf message of which at most one is set.
 proto=proto: the form of a file of the language of protobuf that gives the messages and the calls of a program that others can call.
 protobuf=protobuf: the format of messages: fields by number, written as bytes. a protobuf message: a message in that format.
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a1635c6ebc07256953242f8b2efaa0c8c31406d07a39ffe8a1378d14a7ac0dbb
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:9552e90bfbb171059c063549b0e6f41ba0af009869861d0666619decf78e8067
 uint32=uint32: a field of protobuf that holds an integer without sign, of 32 bits, that is 0 or more and less than 2^32.
 uint64=uint64: a field of protobuf that holds an integer without sign, of 64 bits, that is 0 or more and less than 2^64.

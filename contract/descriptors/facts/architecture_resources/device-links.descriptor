@@ -3,13 +3,13 @@ tags: device-links, nvlink
 A fact of a device: the devices of the node that have a direct link to this device,
 which does not go through the host (for example NVLink between two GPUs).
 
-The value is the stable ids (the fact device-id, 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:c308c58f32b0fbfe9fe1423c0d74e79ff3828e0559ae81d7af65b029c6b54a0b) of the
+The value is the stable ids (the fact device-id, 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1414fb16aecd905dee170c22cfb96ddcf4dca0728b0c5ab2c31bc24c8060776d) of the
 linked devices, sorted by their bytes and separated by commas. Example: gpu-1,gpu-2.
 
 An absent fact: the node attests no link. The node is bound: it attests the fact.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b0a30bcf781ce54da3779093f2da24d01a9e3079f8e647b733ce42ccfddf4619
-link=a direct link between the two devices that does not go through the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:fb7c3a8b6df06aced0c3448a7c053c1c5ea41e439d8d0af83af4b468fd48f757 of the host
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:d5aeb00743a0331b44590f43790180f635890466b476d53bb483b1f6a0be2f32
+example=a device with direct links to the devices whose ids are the 5 bytes 103 112 117 45 49 and the 5 bytes 103 112 117 45 50 has the value of 11 bytes 103 112 117 45 49 44 103 112 117 45 50
 name=device-links
-value=the values of the fact 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:c308c58f32b0fbfe9fe1423c0d74e79ff3828e0559ae81d7af65b029c6b54a0b of the devices with a direct link to this device, sorted, separated by commas
+value=the values of the fact 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1414fb16aecd905dee170c22cfb96ddcf4dca0728b0c5ab2c31bc24c8060776d of the devices with a direct link to this device, sorted by their bytes, separated by commas (the byte 44); a link is direct when it does not go through the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1b29846e39374682b58f40a7b0bb88313ae6d521de935d2c6314b86731baee8f of the host

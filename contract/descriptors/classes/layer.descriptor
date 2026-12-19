@@ -5,10 +5,17 @@ carries. What an address speaks is a tree of layers, and a requirement is a path
 tree.
 
 === formal
+line.above=can: what selects the layer above this layer, when more than one layer can be above it
+line.alpn=can: the names of the protocol that the client sends and the server selects when the connection of the layer starts, and what a party does with another name
+line.auth=can: what the node checks for one kind of authentication. The key auth.<kind> gives the checks of the kind that a line rpc.<method> names
 line.block=can: the rules for a block of the layer. The key block.<name> gives one rule or one value of the block.
+line.call=can: what one call of the layer is: what each side sends, and in which order
+line.canonical_encoding=can: the rules for the bytes of a message that has an id, so that each party gets the same bytes and the same id
+line.certificate=can: the certificate that the server of the layer sends: its form, its names, its key and its signature
 line.client_auth=can: how the server of the layer checks the client: none means that it does not check
 line.content_type=can: the value of the header content-type of each request
 line.empty_object=can: how the layer sends an object that has no bytes
+line.envs_digest=can: the rule for the digest of the environment variables of an instance
 line.error=can: the form of an error that the layer gives, for example the error for a formal that a node does not know
 line.error_details=can: the form of the details that an error carries
 line.event_chain=can: the rule for the head of an event chain after one more event
@@ -26,19 +33,27 @@ line.kind=can: the kind of the transport: a stream of bytes, or datagrams
 line.message=can: the form of one message of the layer
 line.message_encoding=can: the encoding that the layer applies to each message
 line.min_version=can: the first version of the protocol that a party accepts
+line.movement=can: the rules for a movement of a balance. The key movement.<name> gives one rule of it, for example movement.hash for the hash of a movement
 line.name=must: a short name of the descriptor, that no other descriptor of the class has, so that two formals with the same other lines are not one formal; it has no other meaning
+line.object=can: how the receiver finds the bytes of one object in the messages of the stream
 line.objects_per_stream=can: how many objects one stream can carry
+line.path=can: the value of a request that tells which method of the server the request calls, and its form
 line.port=can: where the port of the layer comes from, for example from each address
 line.refs=can: the names that the other lines of the formal use for documents and descriptors, and the id of each one
 line.reputation_proof=can: the rules for a reputation proof, for example the proof of work of a reputation proof
 line.response=can: what a node gets back for each request of the layer, with the form of the value
+line.rpc=can: one method of the service of the layer. The key rpc.<method> gives what each side sends and the kind of authentication. After it, a key for the comment says what the method does
 line.schema=can: the messages of the gateway. The key schema.<message> gives the fields of one message. After it, a key for the comment says what the message is, or what the field with a number is.
 line.selected_by=can: what selects this layer in the layer below it, for example the port of the address
 line.server_name=can: the name of the server that the client gives at the start of the connection
+line.service=can: the full name of the gRPC service of the layer: the name of the package and the name of the service, with a point between them. The header :path of each call of the service starts with the character /, this name and the character /. After it, a key for the comment says what the service is
 line.service_id=can: the rules for the id of a service, for example the types of hash that a node can use
+line.signal=can: what a message that is a signal does to the sender of the other direction
 line.signal_only_buffer=can: what a buffer that is only a signal carries
+line.skip=can: the rules for a request of a receiver that does not want the bytes of a block. The key skip.<name> gives one rule of it
 line.spec=can: the document that defines the protocol of the layer, and the part of it that applies
 line.transport=can: the id of the layer below this layer
+line.verification=can: the steps that a client does to check the server of the layer before it sends data, and when it closes the connection
 name=layer
 place=Layer.protocol (in Uri.protocol, Layer.above, Service.Network.protocol, Service.Container.node_protocol and Service.Api.Slot.protocol), and each item of Rate.target: the full Descriptor
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a1635c6ebc07256953242f8b2efaa0c8c31406d07a39ffe8a1378d14a7ac0dbb; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ea17cc2936ddfae7f94a708178e7768bfb40535a9611bbe71ab3233aed158821; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:3f3738439501764e417c8dfd89cfe297697f8e7018f29cf8c8e46323b6531f5e; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5704e9da906b57b022822d7d129877fbd9e30d7d38f521a3a4349d16b5931b5b
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:9552e90bfbb171059c063549b0e6f41ba0af009869861d0666619decf78e8067; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:141e3da08716d24f5ac18e68d8b06f6a6b7ff824eb81f60c1583c8fdcf05c0e0; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:bffad9958531a566e84f2adaf6f7af21e9bdad64a7dd6f7bdb80c985a114aa0e; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:637611226d475e961ff41595ead82e211d96cd685fa7d3ff6684340e10a7c3ff; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b8083cbe44675f02980493a87fd6e303a930b289b71eb89a7a3911bab05451a2

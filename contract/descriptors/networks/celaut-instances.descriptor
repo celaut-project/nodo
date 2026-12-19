@@ -4,7 +4,7 @@ A kind of network: the instances of celaut services that declare the same networ
 service author selects the keys of the value, to name the domain.
 
 The value is key=value lines, sorted by key, separated by a newline, with no repeated
-key. The node does not read the keys. Example: app=chat-room and room=main.
+key. The packer of the node adds the key name with the tag of the network. Example: name=chat and mode=main.
 
 Two instances are in the same network only if their networks have equal domains (the
 formal and the value, after the settings of the network). The node finds the members
@@ -18,9 +18,10 @@ with fewer lines grants more networks; a descendant cannot ask for more than its
 ancestor.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ae9b7fa6a71c36cfeb00b0a5424db1ca8b75c154f7393f874ee4ccde704a8a24
-grant=an ancestor grants the network of a descendant only if the two have this formal and the value of the descendant has each line of the value of the ancestor, with the same bytes; so a value with fewer lines grants more networks, and the network of a descendant cannot have fewer lines than the network of its ancestor
-members=the instances, of this node and of the peers that it knows, whose service declares a network with an equal domain after its settings; on the ports of their Service.Api whose layers match the protocol stack of the network
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:666f659ac9f13b4d2355057a73dfccc9479cc731c15ab89d46012b18fc9146f6
+example=a network of a service with the tag chat gets the value 6e616d653d63686174 (9 bytes, the line name=chat); the tag chat with the line mode=main gets 6e616d653d636861740a6d6f64653d6d61696e (19 bytes); an ancestor with the first value grants the second, and an ancestor with the second does not grant the first; the value 6d6f64653d6d61696e0a6e616d653d63686174 has the same lines in the other order, and it is not the domain of the second value
+grant=an ancestor grants the network of a descendant only if the two have this formal and the value of the descendant has each line of the value of the ancestor, with the same bytes; so a value with fewer lines grants more networks, and the network of a descendant cannot have fewer lines than the network of its ancestor; a value that is not key=value lines is granted only by a value with the same bytes
+members=the instances, of this node and of the peers that it knows, whose service declares a network with an equal domain after its settings, and the addresses that the configuration of the node gives for the value of the key name; on the ports of their Service.Api whose layers match the protocol stack of the network
 name=celaut-instances
 refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf
-value=key=value lines sorted by key, with no repeated key; the node compares the bytes and does not read the keys
+value=key=value lines sorted by key, with no repeated key; the packer of the node writes the key name with the tag of the network; to find the members the node compares the bytes, and it reads only the value of the key name, as the name of the network in its configuration

@@ -13,30 +13,31 @@ SKIP. A receiver that already has a block can tell this to the sender. It sends 
 The sender selects the size of each chunk. The sender also selects if it uses blocks, signal or skip. These are not part of the protocol. Senders do not set the partitions field of the head, and receivers ignore it.
 
 === formal
-block.content=the block's bytes as chunks; a block inside it is framed the same way, nested
-block.end=Buffer.block with the same hashes; always sent
-block.hash.required_type=a7ffc6f8bf1ed76651c14756a061d662f580ff4de43b49fa82d80a4b80f8434a
-block.hash.type=the algorithm's digest of the empty input
-block.hash.type_on_wire=always present on every hash
-block.id=hash of the block's expanded bytes
-block.nesting.max=32
-block.object=chunks and block contents concatenated in order are the serialized object
-block.overlap=forbidden
-block.previous_lengths_position=offsets, in the expanded content of the enclosing block or object, of the length varints that enclose the block
-block.start=Buffer.block naming the block
-block.verify=the receiver stores a block only if its expanded bytes hash to its id
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:781fa674449baacd07f70a2889af39f18e9d49146858c85c6dd800c15ded8ccc
-empty_object=absent, except buffer.Empty
-head.index=selects the type of the object it starts; per method in celaut-gateway
-head.index.0=raw bytes, never a message
-head.partitions=unused: senders do not set it, receivers ignore it
-headless_object=index 1, or index 0 when the method has no index 1
+block.content=after the Buffer that starts a block, the bytes of the block follow in the field chunk of the next Buffers. A block inside the block starts and stops in the same way, between them
+block.end=a Buffer with the field block, with the same hashes as the Buffer that started the block, stops the block. The sender always sends it, also when the receiver asked to skip the block
+block.hash.required_type=a7ffc6f8bf1ed76651c14756a061d662f580ff4de43b49fa82d80a4b80f8434a: the digest of the empty input with SHA3-256 of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f9b872985b6d311f47add3f94b41caf9e5034ba1723b69244ab456d904b4b397. Each Buffer.Block that a party sends has one Hash with this type
+block.hash.type=the field type of a Hash is the 32 bytes of the digest of the empty input with the algorithm of the hash
+block.hash.type_on_wire=each Hash in a Buffer has the field type: a party does not send a Hash with no type
+block.id=the field value of the Hash is the digest of the expanded bytes of the block: its bytes, with each block inside it replaced by the expanded bytes of that block
+block.nesting.max=32: a receiver refuses a Buffer that starts a block when 32 blocks are open
+block.object=the bytes of an object are its chunks and the expanded bytes of each of its blocks, in the order of the stream
+block.overlap=the Buffer that stops a block names the last block that started and did not stop. A receiver refuses a stream with another order
+block.previous_lengths_position=the field with the number 2 of the message Block, in the Buffer that starts a block gives the positions, in bytes from the start of the block or object that holds the Buffer, of the varints of length (of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:bcf49ee8f2b2ef864f737a992b1c6095f60714c8bbce381bcee75bbe423fc137) of the fields that hold the block
+block.start=a Buffer with the field block and no chunk starts a block. The field hashes gives the id of the block
+block.verify=a receiver keeps a block only if the digest of its expanded bytes is its id. If not, the parse fails
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5525a393d2d24c6ba2dbe3dbb4f366bf7ff17a7e2265f9dce440841890ffb313
+empty_object=a receiver does not give the layer above an object with 0 bytes, except when the type of the index 1 of the method is the message Empty of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:98f5d5f47254fed1d2e2341b5254b4bc73d7a8f8a387ed546566c23202ec5da6: then it gives one Empty
+example=the object of the 4 bytes 10, 2, 97 and 98 with the index 1 is the one Buffer 0a040a026162100122020801: the field chunk with the 4 bytes, separator true, and head with the index 1. The 2 bytes 1 and 2 with the index 0 are the Buffer 0a02010210012200. An object of 0 bytes with the index 1 is the Buffer 0a00100122020801. A Buffer with only a signal is the 2 bytes 24 and 1
+head.index=the first Buffer of an object can have the field head. head.index selects the type of the object: the layer above gives the type of each index, for each method
+head.index.0=the object is bytes, and not a message
+head.partitions=the sender does not set the field partitions of head, and the receiver does not read it
+headless_object=an object whose first Buffer has no head has the type of the index 1 of the method, or of the index 0 when the method has no index 1
+message=each message of the layer below is one message Buffer of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:98f5d5f47254fed1d2e2341b5254b4bc73d7a8f8a387ed546566c23202ec5da6, serialized as the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:bcf49ee8f2b2ef864f737a992b1c6095f60714c8bbce381bcee75bbe423fc137 gives it
 name=bee-rpc
-object=concat(chunk) from first buffer to separator=true
-objects_per_stream=many
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf
-signal=each signal=true toggles: first pauses the peer's sending, next resumes it
-signal_only_buffer=carries no object
-skip=receiver to sender: Buffer.skip names a block the receiver holds
-skip.carrier=Buffer{skip, chunk=empty}
-skip.sender=may stop the block's content; still sends block.end
+object=an object is the bytes of the field chunk of each Buffer, in the order of the stream, from the first Buffer of the object to the first Buffer with separator true, and that Buffer too. When the index is not 0, these bytes are one message of the type of the index, serialized as the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:bcf49ee8f2b2ef864f737a992b1c6095f60714c8bbce381bcee75bbe423fc137 gives it. A receiver accepts a chunk of any size
+objects_per_stream=a stream carries 0 or more objects, one after another, in each direction
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:9aa873602416b317105210cb3a63a85ca05d9f9f440d07b48a3d1b33613840f7; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b8083cbe44675f02980493a87fd6e303a930b289b71eb89a7a3911bab05451a2; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:4750f05ed6080d1932481e9aece5bc9adc2402fabe5afcb76616a43802f57aa8; SHA3 is 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f9b872985b6d311f47add3f94b41caf9e5034ba1723b69244ab456d904b4b397
+signal=a Buffer with signal true changes the state of the sender of the other direction: the first one stops it, the next one starts it again, and so on. A stopped sender sends no Buffer until the next signal
+signal_only_buffer=a Buffer with signal true and with no chunk, no head and no block is not a part of an object
+skip=a receiver that holds a block can send, in the other direction, a Buffer with the field skip, that has the hashes of the block, and the field chunk with 0 bytes
+skip.sender=a sender that gets the field skip can stop to send the bytes of that block. It still sends the Buffer that stops the block

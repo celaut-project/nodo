@@ -1,0 +1,91 @@
+tags: celaut-observe
+
+This layer is the service celaut.observe.Observe of the file extensions/observe.proto: the holder of the token of an instance gets a live stream of the events of that instance. The grpc layer carries it, with no bee-rpc: each gRPC message is one protobuf message of the type that the method gives. The formal gives the schema of each message of the file, what each message, field and method means, and, for each method, the messages and the kind of authentication.
+
+An optional protocol of a node: a live stream of what an instance does, for the owner
+of the instance. It is a normal gRPC service, with no bee-rpc. A node that serves it
+announces it as one more branch of the gRPC layer of its address (see celaut.Layer),
+with its own formal: the layer celaut-observe. A node that does not serve it does not
+announce that branch.
+
+=== formal
+auth.token=the field instance_id of the ObserveRequest is the token of an instance that runs on the node: the node gave it in the ServiceInstance of the instance. The token is the only credential that the node checks. If no instance that runs on the node has that token, the node sends one ObserveEvent with the kind notice and degraded true, and ends the call with the status 0. The node does not observe an instance that it started on a peer. An empty instance_id ends the call with a status that is not 0
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5525a393d2d24c6ba2dbe3dbb4f366bf7ff17a7e2265f9dce440841890ffb313
+example=the method Watch has the header :path of the 29 bytes 2f63656c6175742e6f6273657276652e4f6273657276652f5761746368 (ASCII). An ObserveRequest with an instance_id of the 2 bytes 6162 and include_packets true is the 6 bytes 10, 2, 97, 98, 16 and 1, and the grpc layer sends it as the 11 bytes 00000000060a0261621001. An ObserveEvent with the kind of the 6 bytes 110, 111, 116, 105, 99 and 101 (ASCII) and a Notice with a message of the 1 byte 78 and degraded true is the 15 bytes 12066e6f7469636532050a01781001
+name=celaut-observe
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b8083cbe44675f02980493a87fd6e303a930b289b71eb89a7a3911bab05451a2; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:bffad9958531a566e84f2adaf6f7af21e9bdad64a7dd6f7bdb80c985a114aa0e; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:637611226d475e961ff41595ead82e211d96cd685fa7d3ff6684340e10a7c3ff; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1839e79f587d7348a06ea283b7c112a19adcd609f424368614d9885d362e00ad
+rpc.Watch=the client sends 1 message celaut.observe.ObserveRequest; the server sends 0 or more messages celaut.observe.ObserveEvent; the authentication is auth.token
+rpc.Watch.doc=Takes an ObserveRequest and returns a stream of ObserveEvent. If the observation starts, the first event is a session event. If not, the stream has only one notice that tells why. The stream stops when the instance stops.
+schema.celaut.observe.ObserveCheckpoint=1:singular:uint64,2:optional:celaut.Hash,3:singular:bytes,4:singular:uint64,5:singular:bool,6:optional:celaut.EventChain,7:optional:celaut.EventChain,8:singular:string,9:singular:string,10:singular:string
+schema.celaut.observe.ObserveCheckpoint.1.doc=When the node signed, in unix seconds, on the clock of the node.
+schema.celaut.observe.ObserveCheckpoint.10.doc=Why the capture is not full, as in Session.degraded_reason. Empty when it is full.
+schema.celaut.observe.ObserveCheckpoint.2.doc=The name of the execution, as in the receipts of celaut.proto.
+schema.celaut.observe.ObserveCheckpoint.3.doc=A random identifier of the stream, that the node selects when the stream starts.
+schema.celaut.observe.ObserveCheckpoint.4.doc=The number of the checkpoint in the stream: 1 for the first, and one more for each next checkpoint.
+schema.celaut.observe.ObserveCheckpoint.5.doc=True for the last checkpoint of the stream. The node sends it when the stream stops normally.
+schema.celaut.observe.ObserveCheckpoint.6.doc=The packets with direction "IN".
+schema.celaut.observe.ObserveCheckpoint.7.doc=The packets with direction "OUT".
+schema.celaut.observe.ObserveCheckpoint.8.doc=What the node can see of the traffic of the instance: "instance-tap" (the packets that the capture got, with the bytes that it holds: the capture cuts a long frame and can drop packets under load) or "counters-only" (only counts and lengths).
+schema.celaut.observe.ObserveCheckpoint.9.doc=The capture mode of the session, as in Session.capture_mode.
+schema.celaut.observe.ObserveCheckpoint.doc=What a node attests about an Observe stream, up to a point: an execution receipt, as celaut.TunnelCheckpoint is for a tunnel. The node signs it (Signed) and sends it from time to time when the request has include_receipts. The fields that have the same name as in TunnelCheckpoint have the same meaning.
+schema.celaut.observe.ObserveEvent=1:singular:string,2:singular:string,3:oneof.3:celaut.observe.ObserveEvent.Session,4:oneof.3:celaut.observe.ObserveEvent.Metrics,5:oneof.3:celaut.observe.ObserveEvent.Packet,6:oneof.3:celaut.observe.ObserveEvent.Notice,7:oneof.3:celaut.Signed
+schema.celaut.observe.ObserveEvent.1.doc=The time of the event, as HH:MM:SS in the local time of the node. Empty in the notice that tells why the observation did not start.
+schema.celaut.observe.ObserveEvent.2.doc=The kind of the event: "session", "metrics", "packet", "notice" or "receipt". It names the field of the oneof that the event sets.
+schema.celaut.observe.ObserveEvent.3.doc=The session. Only when kind is "session".
+schema.celaut.observe.ObserveEvent.4.doc=A metrics sample. Only when kind is "metrics".
+schema.celaut.observe.ObserveEvent.5.doc=A packet. Only when kind is "packet".
+schema.celaut.observe.ObserveEvent.6.doc=A notice. Only when kind is "notice".
+schema.celaut.observe.ObserveEvent.7.doc=A checkpoint of the stream, as a Signed ObserveCheckpoint. Only when kind is "receipt", and only if the request has include_receipts.
+schema.celaut.observe.ObserveEvent.Metrics=1:singular:bool,2:optional:double,3:optional:double,4:optional:uint64,5:optional:uint64,6:optional:uint64,7:optional:uint64,8:optional:uint64,9:optional:uint64,10:optional:uint64,11:optional:uint64,12:singular:string
+schema.celaut.observe.ObserveEvent.Metrics.1.doc=True if the instance runs.
+schema.celaut.observe.ObserveEvent.Metrics.10.doc=All the packets that the instance sent.
+schema.celaut.observe.ObserveEvent.Metrics.11.doc=All the packets that the instance received.
+schema.celaut.observe.ObserveEvent.Metrics.12.doc=The balance of the instance now, as Amount.n. Empty if unknown.
+schema.celaut.observe.ObserveEvent.Metrics.2.doc=The CPU use, in percent.
+schema.celaut.observe.ObserveEvent.Metrics.3.doc=The highest CPU use since the start of this observation, in percent.
+schema.celaut.observe.ObserveEvent.Metrics.4.doc=The memory use, in bytes.
+schema.celaut.observe.ObserveEvent.Metrics.5.doc=The highest memory use since the start of this observation, in bytes.
+schema.celaut.observe.ObserveEvent.Metrics.6.doc=All the bytes that the instance read from its disks.
+schema.celaut.observe.ObserveEvent.Metrics.7.doc=All the bytes that the instance wrote to its disks.
+schema.celaut.observe.ObserveEvent.Metrics.8.doc=All the bytes that the instance sent. The name uses the view of the host interface: rx is what the host receives from the instance.
+schema.celaut.observe.ObserveEvent.Metrics.9.doc=All the bytes that the instance received.
+schema.celaut.observe.ObserveEvent.Metrics.doc=One sample of the resources that the instance uses.
+schema.celaut.observe.ObserveEvent.Notice=1:singular:string,2:singular:bool
+schema.celaut.observe.ObserveEvent.Notice.1.doc=The text of the notice.
+schema.celaut.observe.ObserveEvent.Notice.2.doc=True if the observation is not full.
+schema.celaut.observe.ObserveEvent.Notice.doc=A message about the observation, for example why the observation is not full, or that the instance stopped.
+schema.celaut.observe.ObserveEvent.Packet=1:singular:string,2:singular:string,3:singular:string,4:singular:string,5:singular:string,6:singular:string,7:optional:uint32,8:singular:string,9:singular:string,10:singular:string,11:singular:string,12:singular:string,13:singular:string,14:singular:bytes,15:optional:double
+schema.celaut.observe.ObserveEvent.Packet.1.doc="OUT" if the instance is the source, "IN" if it is the destination. With "conntrack", this is the source and the destination of the first packet of the connection.
+schema.celaut.observe.ObserveEvent.Packet.10.doc=The first tag of the service of the other side and the first three characters of its service id, for display. Empty if the other side is external.
+schema.celaut.observe.ObserveEvent.Packet.11.doc=How the other side relates to this instance: "parent", "child" or "peer".
+schema.celaut.observe.ObserveEvent.Packet.12.doc=The host of the other side, if it is external.
+schema.celaut.observe.ObserveEvent.Packet.13.doc=How the node got the event: "pcap" or "conntrack".
+schema.celaut.observe.ObserveEvent.Packet.14.doc=The captured frame, without a change. Only with "pcap" and include_packets.
+schema.celaut.observe.ObserveEvent.Packet.15.doc=The receive time of the frame, in unix seconds. Only with raw_frame.
+schema.celaut.observe.ObserveEvent.Packet.2.doc=The transport, for example "tcp", "udp" or "icmp".
+schema.celaut.observe.ObserveEvent.Packet.3.doc=The transport in capital letters, for display.
+schema.celaut.observe.ObserveEvent.Packet.4.doc=The TCP flags. Only with "pcap" and TCP.
+schema.celaut.observe.ObserveEvent.Packet.5.doc=The source, as ip:port. The port is "None" if the transport has no port.
+schema.celaut.observe.ObserveEvent.Packet.6.doc=The destination, as ip:port. The port is "None" if the transport has no port.
+schema.celaut.observe.ObserveEvent.Packet.7.doc=The length of the captured frame, in bytes. Only with "pcap".
+schema.celaut.observe.ObserveEvent.Packet.8.doc=What the other side is: "instance" or "external".
+schema.celaut.observe.ObserveEvent.Packet.9.doc=The instance token of the other side, if it is an instance.
+schema.celaut.observe.ObserveEvent.Packet.doc=One connection event or packet of the instance.
+schema.celaut.observe.ObserveEvent.Session=1:singular:string,2:singular:string,3:singular:string,4:singular:string,5:singular:int32,6:singular:uint32,7:singular:string
+schema.celaut.observe.ObserveEvent.Session.1.doc=The instance token.
+schema.celaut.observe.ObserveEvent.Session.2.doc=The name of the service of the instance.
+schema.celaut.observe.ObserveEvent.Session.3.doc=How the node captures the traffic: "pcap" (all packets) or "conntrack" (only connections).
+schema.celaut.observe.ObserveEvent.Session.4.doc=Why the capture is not full. Empty when the capture is "pcap".
+schema.celaut.observe.ObserveEvent.Session.5.doc=The libpcap LINKTYPE of the packets: 1 for Ethernet, 101 for raw IP. Only for "pcap".
+schema.celaut.observe.ObserveEvent.Session.6.doc=The capture snap length, in bytes.
+schema.celaut.observe.ObserveEvent.Session.7.doc=The balance of the instance at the start, as Amount.n. Empty if unknown.
+schema.celaut.observe.ObserveEvent.Session.doc=How the node observes the instance. It is the first event and it occurs one time, if the observation starts.
+schema.celaut.observe.ObserveEvent.doc=One live event of an observed instance.
+schema.celaut.observe.ObserveRequest=1:singular:string,2:singular:bool,3:singular:bool
+schema.celaut.observe.ObserveRequest.1.doc=The instance token of a local instance of the node.
+schema.celaut.observe.ObserveRequest.2.doc=True to also get one event for each packet. Without it, the stream has only the session, the metrics and the notices.
+schema.celaut.observe.ObserveRequest.3.doc=True to also get the checkpoints of the stream, as events of kind "receipt". The hash chains cover the packet events of this stream.
+schema.celaut.observe.ObserveRequest.doc=The request of Observe.
+selected_by=the header :path of the request starts with the 24 bytes 2f63656c6175742e6f6273657276652e4f6273657276652f (ASCII). The node serves the layer at each address where it serves the layer celaut-gateway
+service=celaut.observe.Observe
+service.doc=The observation of an instance. The instance token in the ObserveRequest is the credential. The node refuses a request with a status code.

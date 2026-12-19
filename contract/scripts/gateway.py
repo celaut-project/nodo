@@ -1,26 +1,32 @@
-"""Write the descriptor of the layer celaut-gateway from celaut.proto.
+"""Write the descriptors of the layers of the gRPC services of the node from their .proto.
 
-The file is ``contract/descriptors/protocols/address/celaut-gateway.descriptor``. This
-module is only for the generation of that file: the node reads the file and does not use
-this module. Run it from the root of the repository after each change to
-``contract/celaut.proto`` or to ``celaut-gateway.head``, also after a change to a
-comment only: ``python -m contract.scripts.gateway``. ``bash/generate_protos.sh`` runs
-it. ``tests/test_gateway_descriptor.py`` checks that the file holds what this module
-writes.
+The layers are in ``LAYERS``: ``celaut-gateway`` (the service ``Gateway`` of
+``celaut.proto``, carried by bee-rpc), ``celaut-chat`` and ``celaut-observe`` (the services
+of ``extensions/chat.proto`` and ``extensions/observe.proto``, with typed messages and no
+bee-rpc). The files are in ``contract/descriptors/protocols/address/``. This module is
+only for the generation of those files: the node reads the files and does not use this
+module. Run it from the root of the repository after each change to a .proto file or to
+a head, also after a change to a comment only: ``python -m contract.scripts.gateway``.
+``bash/generate_protos.sh`` runs it. ``tests/test_gateway_descriptor.py`` checks that the
+file of celaut-gateway holds what this module writes.
 
-The descriptor has two sources:
+Each descriptor has these sources:
 
-- ``celaut-gateway.head``, written by hand, in the format of a descriptor file: the tags,
-  the start of the prose, and the lines of the formal that celaut.proto does not give
-  (the bee-rpc indices and the authentication of each RPC, the hash types of the id of a
-  service). The head holds no id: it names a descriptor file by its path, as
+- The head (``<tag>.head``), written by hand, in the format of a descriptor file: the
+  tags, the start of the prose, and the lines of the formal that the .proto does not
+  give (the meaning of each kind of authentication, the hash types of the id of a
+  service, an example). The head holds no id: it names a descriptor file by its path, as
   ``{file:<path>}``, and this module writes the id of the file.
+- The line ``rpc.<method>`` of each method. For celaut-gateway, ``protos.gateway_bee``
+  gives it (``rpc_line``): the server and the client read the same table. For a service
+  with typed messages, this module writes it from the method of the .proto and the kind
+  of authentication in ``LAYERS``.
 - The files of the contract: the line ``class`` (the class descriptor of the folder). The
   descriptor has no line ``refs`` from the script for the lexicons of the class descriptor
   (``technical-english-core`` and ``celaut-core``): the class descriptor names them
   (``classes/REASON.md``). The head gives the line ``refs`` with the lexicons of the
   domains that the class descriptor does not name (the codes of gRPC, TLS, and so on).
-- ``celaut.proto``, compiled with its comments (``--include_source_info``):
+- The .proto, compiled with its comments (``--include_source_info``):
   - ``schema.<message>``: the fields of each message (``src/identity/protocol_schema.py``).
   - ``schema.<message>.doc``, ``schema.<message>.<number>.doc``, ``service.doc`` and
     ``rpc.<method>.doc``: the leading comment of each message, field, service and RPC
@@ -36,7 +42,7 @@ import re
 import subprocess
 import sys
 import tempfile
-from typing import Dict, List, Tuple
+from typing import Dict, List, NamedTuple, Optional, Tuple
 
 from google.protobuf import descriptor_pb2, descriptor_pool
 
@@ -60,17 +66,47 @@ _SERVICE_METHOD = 2
 
 
 class GatewayDescriptorError(ValueError):
-    """celaut.proto and celaut-gateway.head do not agree."""
+    """A .proto and its head do not agree."""
 
 
-def compile_proto() -> descriptor_pb2.FileDescriptorSet:
-    """celaut.proto and its imports, with the comments of the source."""
+class LayerSpec(NamedTuple):
+    """One layer that this module writes."""
+    tag: str
+    proto: str  # the path of the .proto, from contract/
+    service: str  # the name of the service in the .proto
+    # None: the rpc lines come from protos.gateway_bee. Else the kind of authentication of
+    # each method of a service with typed messages.
+    auth: Optional[Dict[str, str]] = None
+
+    @property
+    def head(self) -> str:
+        return os.path.join(HERE, self.tag + ".head")
+
+    @property
+    def path(self) -> str:
+        return os.path.join(df.ROOT, "protocols", "address", self.tag + df.SUFFIX)
+
+
+GATEWAY = LayerSpec("celaut-gateway", PROTO, SERVICE)
+LAYERS = (
+    GATEWAY,
+    # The server checks these kinds in src/gateway/extension_services.py and
+    # src/manager/chat.py (Chat), and src/commands/observe.py (Observe).
+    LayerSpec("celaut-chat", "extensions/chat.proto", "Chat",
+              {"Send": "client_id", "GetThread": "client"}),
+    LayerSpec("celaut-observe", "extensions/observe.proto", "Observe",
+              {"Watch": "token"}),
+)
+
+
+def compile_proto(proto: str = PROTO) -> descriptor_pb2.FileDescriptorSet:
+    """The .proto and its imports, with the comments of the source."""
     with tempfile.TemporaryDirectory() as tmp:
-        out = os.path.join(tmp, "celaut.binpb")
+        out = os.path.join(tmp, "proto.binpb")
         subprocess.run(
             [sys.executable, "-m", "grpc_tools.protoc", f"-I{CONTRACT}",
              "--include_imports", "--include_source_info",
-             f"--descriptor_set_out={out}", os.path.join(CONTRACT, PROTO),
+             f"--descriptor_set_out={out}", os.path.join(CONTRACT, proto),
              "--experimental_allow_proto3_optional"],
             check=True,
         )
@@ -128,7 +164,7 @@ def general_prose(file: descriptor_pb2.FileDescriptorProto) -> str:
     return "\n\n".join(blocks)
 
 
-def doc_pairs(file: descriptor_pb2.FileDescriptorProto) -> Dict[str, str]:
+def doc_pairs(file: descriptor_pb2.FileDescriptorProto, service_name: str = SERVICE) -> Dict[str, str]:
     """The ``.doc`` keys: the leading comment of each message, field, service and RPC."""
     comments = {
         tuple(loc.path): _one_line(loc.leading_comments)
@@ -151,7 +187,7 @@ def doc_pairs(file: descriptor_pb2.FileDescriptorProto) -> Dict[str, str]:
 
     walk(file.message_type, file.package, (), _FILE_MESSAGE_TYPE)
     for s, service in enumerate(file.service):
-        if service.name != SERVICE:
+        if service.name != service_name:
             continue
         if (_FILE_SERVICE, s) in comments:
             pairs["service.doc"] = comments[(_FILE_SERVICE, s)]
@@ -162,69 +198,106 @@ def doc_pairs(file: descriptor_pb2.FileDescriptorProto) -> Dict[str, str]:
     return pairs
 
 
-def _head_pairs(formal: bytes) -> Dict[str, str]:
+def _head_pairs(formal: bytes, head: str = HEAD) -> Dict[str, str]:
     pairs: Dict[str, str] = {}
     for line in formal.decode("utf-8").split("\n"):
         key, sep, value = line.partition("=")
         if not sep or key in pairs:
-            raise GatewayDescriptorError(f"{HEAD}: not one key=value line: {line!r}")
+            raise GatewayDescriptorError(f"{head}: not one key=value line: {line!r}")
         pairs[key] = value
     return pairs
 
 
-def _check_rpcs(head: Dict[str, str], service, known_types: set) -> None:
-    """Each RPC of the service has one rpc.<method> line, and each type is known."""
-    declared = {k[len("rpc."):] for k in head if k.startswith("rpc.")}
+def _gateway_rpc_pairs(service, known_types: set) -> Dict[str, Tuple[str, str]]:
+    """``rpc.<method>`` -> (the line, the kind of authentication), from GATEWAY_RPCS.
+
+    Each RPC of the service is in the table, and each type of the table is known."""
+    from protos.gateway_bee import GATEWAY_RPCS, rpc_line
     served = {method.name for method in service.methods}
-    if declared != served:
+    if set(GATEWAY_RPCS) != served:
         raise GatewayDescriptorError(
-            f"{HEAD} and {PROTO} do not give the same RPCs: only in the head "
-            f"{sorted(declared - served)}, only in the proto {sorted(served - declared)}."
+            f"protos.gateway_bee.GATEWAY_RPCS and {PROTO} do not give the same RPCs: only "
+            f"in the table {sorted(set(GATEWAY_RPCS) - served)}, only in the proto "
+            f"{sorted(served - set(GATEWAY_RPCS))}."
         )
-    for method in sorted(served):
-        value = head[f"rpc.{method}"]
-        parts = dict(part.partition(":")[::2] for part in value.split(";"))
-        if set(parts) != {"in", "out", "auth"}:
-            raise GatewayDescriptorError(f"rpc.{method}: not in:...;out:...;auth:...")
-        for direction in ("in", "out"):
-            for item in parts[direction].split(","):
-                index, _, type_name = item.partition("=")
-                if not index.isdigit() or (type_name != "bytes" and type_name not in known_types):
-                    raise GatewayDescriptorError(f"rpc.{method}: {item!r} is not index=type")
+    for method, rpc in sorted(GATEWAY_RPCS.items()):
+        for table in (rpc.input, rpc.output):
+            for index, message_type in table.items():
+                name = "bytes" if message_type is bytes else message_type.DESCRIPTOR.full_name
+                if (index == 0) != (name == "bytes") or (name != "bytes" and name not in known_types):
+                    raise GatewayDescriptorError(f"rpc.{method}: index {index} is {name}")
+    return {f"rpc.{m}": (rpc_line(m), rpc.auth) for m, rpc in GATEWAY_RPCS.items()}
 
 
-def build() -> bytes:
-    """The bytes of the descriptor file."""
-    files = compile_proto()
+def _count(streaming: bool) -> str:
+    return "0 or more messages" if streaming else "1 message"
+
+
+def _typed_rpc_pairs(spec: LayerSpec, service: descriptor_pb2.ServiceDescriptorProto
+                     ) -> Dict[str, Tuple[str, str]]:
+    """``rpc.<method>`` -> (the line, the kind of authentication), for a service with
+    typed messages: the gRPC message is the protobuf message, with no bee-rpc."""
+    served = {method.name for method in service.method}
+    if set(spec.auth) != served:
+        raise GatewayDescriptorError(
+            f"{spec.tag}: LAYERS and {spec.proto} do not give the same RPCs: only in LAYERS "
+            f"{sorted(set(spec.auth) - served)}, only in the proto {sorted(served - set(spec.auth))}."
+        )
+    return {
+        f"rpc.{method.name}": (
+            f"the client sends {_count(method.client_streaming)} "
+            f"{method.input_type.lstrip('.')}; the server sends "
+            f"{_count(method.server_streaming)} {method.output_type.lstrip('.')}; "
+            f"the authentication is auth.{spec.auth[method.name]}",
+            spec.auth[method.name],
+        )
+        for method in service.method
+    }
+
+
+def build(spec: LayerSpec = GATEWAY) -> bytes:
+    """The bytes of the descriptor file of ``spec``."""
+    files = compile_proto(spec.proto)
     pool = descriptor_pool.DescriptorPool()
     for file in files.file:
         pool.Add(file)
-    source = next(f for f in files.file if f.name == PROTO)
-    proto = pool.FindFileByName(PROTO)
-    service = proto.services_by_name[SERVICE]
+    source = next(f for f in files.file if f.name == spec.proto)
+    proto = pool.FindFileByName(spec.proto)
+    service = proto.services_by_name[spec.service]
 
-    head = df.read(HEAD)
-    head_pairs = _head_pairs(head.formal)
+    head = df.read(spec.head)
+    head_pairs = _head_pairs(head.formal, spec.head)
     known = {m.full_name for f in files.file
              for m in _messages(pool.FindFileByName(f.name).message_types_by_name.values())}
-    _check_rpcs(head_pairs, service, known)
+    if spec.auth is None:
+        rpcs = _gateway_rpc_pairs(service, known)
+    else:
+        rpcs = _typed_rpc_pairs(spec, next(s for s in source.service if s.name == spec.service))
+    used = {kind for _, kind in rpcs.values()}
+    declared = {k[len("auth."):] for k in head_pairs if k.startswith("auth.")}
+    if used != declared:
+        raise GatewayDescriptorError(
+            f"{spec.head}: the lines auth.<kind> must be the kinds that the RPCs use: "
+            f"used {sorted(used)}, declared {sorted(declared)}."
+        )
 
     def file_id(match) -> str:
         try:
             return df.file_id(match.group(1))
         except OSError as e:
-            raise GatewayDescriptorError(f"{HEAD}: {{file:{match.group(1)}}} is not read: {e}")
+            raise GatewayDescriptorError(f"{spec.head}: {{file:{match.group(1)}}} is not read: {e}")
 
     head_pairs = {key: _FILE_REF.sub(file_id, value) for key, value in head_pairs.items()}
-    class_id = df.folder_class_id(os.path.dirname(os.path.relpath(PATH, df.ROOT)))
+    class_id = df.folder_class_id(os.path.dirname(os.path.relpath(spec.path, df.ROOT)))
     if class_id is None:
-        raise GatewayDescriptorError(f"{PATH} is in a folder with no class")
+        raise GatewayDescriptorError(f"{spec.path} is in a folder with no class")
     generated = {"service": service.full_name, "class": class_id}
+    generated.update({key: line for key, (line, _) in rpcs.items()})
     generated.update(schema_pairs(proto))
-    generated.update(doc_pairs(source))
+    generated.update(doc_pairs(source, spec.service))
     for key in generated:
         if key in head_pairs:
-            raise GatewayDescriptorError(f"{HEAD} gives {key}, which {PROTO} gives")
+            raise GatewayDescriptorError(f"{spec.head} gives {key}, which {spec.proto} gives")
     pairs = {**head_pairs, **generated}
     for key, value in pairs.items():
         if "\n" in value or "=" in key:
@@ -240,11 +313,12 @@ def build() -> bytes:
 
 
 def main() -> None:
-    data = build()
-    with open(PATH, "wb") as f:
-        f.write(data)
-    d = df.read(PATH)
-    print(f"{os.path.relpath(PATH)}: {len(d.formal)} bytes, id {df.formal_id(d.formal)}")
+    for spec in LAYERS:
+        data = build(spec)
+        with open(spec.path, "wb") as f:
+            f.write(data)
+        d = df.read(spec.path)
+        print(f"{os.path.relpath(spec.path)}: {len(d.formal)} bytes, id {df.formal_id(d.formal)}")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,46 @@
+tags: buffer-proto
+
+The file contract/buffer.proto of nodo. It gives the messages Buffer and Empty of the
+package buffer, that bee-rpc sends. The file src/bee_rpc/buffer.proto of the repository
+bee-rpc-protocol/bee-rpc-over-grpc-py, at the tag v0.0.5, has the same bytes.
+
+The formal is the exact bytes of the file: 914 bytes.
+
+License notice: the file gives no notice.
+
+=== formal
+syntax = "proto3";
+
+package buffer;
+
+message Empty {}
+
+message Buffer  {
+    message Head {
+        message Partition {
+            map<int32, Partition> index = 1;
+        }
+        int32 index = 1;
+        repeated Partition partitions = 2;
+    }
+    message Block {
+        message Hash {
+            bytes type = 1;
+            bytes value = 2;
+        }
+        repeated Hash hashes = 1;
+        repeated uint64 previous_lengths_position = 2;
+    }
+    optional bytes chunk = 1;
+    optional bool separator = 2;
+    optional bool signal = 3;
+    optional Head head = 4;
+    optional Block block = 5;
+
+    // Reverse-direction control: "I already hold this block, stop sending it."
+    // Emitted by the *receiver* of a block, read by the *sender*, and therefore
+    // it travels on the opposite direction to `block`. Senders pad the carrier
+    // Buffer with an empty `chunk`.
+    optional Block skip = 6;
+}
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf

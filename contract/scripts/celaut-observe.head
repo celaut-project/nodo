@@ -1,0 +1,10 @@
+tags: celaut-observe
+
+This layer is the service celaut.observe.Observe of the file extensions/observe.proto: the holder of the token of an instance gets a live stream of the events of that instance. The grpc layer carries it, with no bee-rpc: each gRPC message is one protobuf message of the type that the method gives. The formal gives the schema of each message of the file, what each message, field and method means, and, for each method, the messages and the kind of authentication.
+
+=== formal
+auth.token=the field instance_id of the ObserveRequest is the token of an instance that runs on the node: the node gave it in the ServiceInstance of the instance. The token is the only credential that the node checks. If no instance that runs on the node has that token, the node sends one ObserveEvent with the kind notice and degraded true, and ends the call with the status 0. The node does not observe an instance that it started on a peer. An empty instance_id ends the call with a status that is not 0
+example=the method Watch has the header :path of the 29 bytes 2f63656c6175742e6f6273657276652e4f6273657276652f5761746368 (ASCII). An ObserveRequest with an instance_id of the 2 bytes 6162 and include_packets true is the 6 bytes 10, 2, 97, 98, 16 and 1, and the grpc layer sends it as the 11 bytes 00000000060a0261621001. An ObserveEvent with the kind of the 6 bytes 110, 111, 116, 105, 99 and 101 (ASCII) and a Notice with a message of the 1 byte 78 and degraded true is the 15 bytes 12066e6f7469636532050a01781001
+name=celaut-observe
+refs={file:lexicons/rpc-serialization.descriptor}; {file:lexicons/web-formats.descriptor}; {file:lexicons/text-notation.descriptor}; {file:lexicons/linux-abi.descriptor}
+selected_by=the header :path of the request starts with the 24 bytes 2f63656c6175742e6f6273657276652e4f6273657276652f (ASCII). The node serves the layer at each address where it serves the layer celaut-gateway

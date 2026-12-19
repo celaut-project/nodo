@@ -10,8 +10,9 @@ With no setting, the node loads nothing. The node is bound: it refuses the start
 cannot load the file.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e30582d2e9e4eacf4cd16e0791fff42290b554ff1c5266890cc9af45c74486e6
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e48dcd0a56811ecc75744d4e20ccd30f924bb6b1217e208f3400dca4b70bc67f
 default=absent: the node loads nothing
+example=with the value data/file, the node loads the bytes of the file data/file of the filesystem of the service into the device before it gives the device; if the load fails, the node refuses the start
 name=bitstream
 rule=the node loads the bytes of the file into the device before it gives the device to the instance; it refuses the start if it cannot load the file
 value=a relative pathname (definition 3.311 (Relative Pathname) of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:406361dd5c88e7a71d86ffdb95219defd3cea8323dca0893d303129296669401 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2b063f7c1c023a66633f95b24e14170543b4ac6ecaaf7d9efe940a9e012096b4)) of a file in the filesystem of the service: its components are separated by '/' (the byte 47), with no '/' at the start

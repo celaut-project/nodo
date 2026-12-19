@@ -14,9 +14,11 @@ instance.
 
 === formal
 base=1073741824 bytes of the resource for 3600 seconds
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:238e13010d22d0472a84c0e69796950c7d49c9893645d1e100afd1b303b32191
+charge=the node charges floor(V*U*T*X/(3600*10000)) MU for a time of T seconds, where V is Rate.value, U is the quantity in units of the line base (the bytes divided by 1073741824), and X is the multiplier of the load of the resource in units of 1/10000 of the rate (10000 when the load does not change the price)
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2e0180a8efcba0b55dc1101ef482537350efa3e1530174b7fd270e423bff57df
+example=with Rate.value 100, an instance with 2147483648 bytes of disk for 3600 seconds pays floor(100*2*3600*10000/36000000) = 200 MU
 name=disk-time
-of=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:81ec03f49bfa846dc9260e648ad3e3e259b675e9f90ed45dcbb50aa1f3ee7136
+of=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:c4a3951b758f8a977e0d320ef37e20cb00b0b8497f87a6e874a7b0ce1de54a1b
 refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf
 rounding=the node computes each charge in proportion and rounds it down to a whole MU
-scope=the id <type>:<digest> of the formal of an architecture, in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f2a6a0156784af79f3dfbefdec221f3ebd9ae79704a70759bba47ab06b02811a; the rate applies to the instances of that architecture; empty: the general rate
+scope=the id <type>:<digest> of the formal of an architecture, in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b9c86436d0f38bb4d5ea06acd2ee656362bf13b17724206671b8486cca638078; the rate applies to the instances of that architecture; empty: the general rate

@@ -16,7 +16,8 @@ ergo-proof-of-work and bitcoin-proof-of-work. The optional keys are pow.min_heig
 A member reports that its main chain contains pow.block_id, that its cumulative
 difficulty is at least pow.min_cumulative_difficulty, that its height is at least
 pow.min_height, and that its last block is not older than pow.max_tip_age_s. A node
-that cannot resolve the chain refuses. The node is bound.
+that cannot resolve the chain refuses. The node also refuses when pow.first_block is not
+the first block of the chain that the node itself follows. The node is bound.
 
 An ancestor grants a network to its descendant only if the domain of the descendant has
 each line of the value of the ancestor (the same key and the same value). The parent
@@ -24,11 +25,10 @@ with fewer lines grants more networks; a descendant cannot ask for more than its
 ancestor.
 
 === formal
-check=what each node reports about its own chain; the proof of work is not verified
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ae9b7fa6a71c36cfeb00b0a5424db1ca8b75c154f7393f874ee4ccde704a8a24
-grant=an ancestor grants the network of a descendant only if the two have this formal and the value of the descendant has each line of the value of the ancestor, with the same bytes; so a value with fewer lines grants more networks, and the network of a descendant cannot have fewer lines than the network of its ancestor
-members=the nodes of the chain that has the first block pow.first_block and the rules pow.rules, whose main chain contains the block pow.block_id, with a cumulative difficulty of at least pow.min_cumulative_difficulty, a height of at least pow.min_height and a last block not older than pow.max_tip_age_s seconds
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:666f659ac9f13b4d2355057a73dfccc9479cc731c15ab89d46012b18fc9146f6
+example=a value with pow.first_block and pow.block_id b0244dfc267baca974a4caee06120321562784303a8a688976ae56170e4d175b, pow.min_cumulative_difficulty 18446744073709551616 (2^64), pow.min_height 1000, and pow.rules the id 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f66440ab492c6c51afe094977d85e3133570c7d4be3edfd119faa7225ef910f9: an Ergo node whose answers are those of the line example of the layer 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2c37b2c3a4b18a0e3c5998aa9ac51c39d57239c41600147a49cd6daf74eaf948 is a member; with pow.min_height 1001 it is not; a node that itself follows a chain with another first block refuses this value
+grant=an ancestor grants the network of a descendant only if the two have this formal and the value of the descendant has each line of the value of the ancestor, with the same bytes; so a value with fewer lines grants more networks, and the network of a descendant cannot have fewer lines than the network of its ancestor; a value that is not key=value lines is granted only by a value with the same bytes
+members=the nodes of the chain that has the first block pow.first_block and the rules pow.rules, whose main chain contains the block pow.block_id, with a cumulative difficulty of at least pow.min_cumulative_difficulty, a height of at least pow.min_height and a last block not older than pow.max_tip_age_s seconds. Each node reports these values about its own chain, and a node does not verify the proof of work. Block, id of a block, height, difficulty, cumulative difficulty, main chain, time and work are those that the concept pow.rules gives; a chain is the sequence of blocks that starts at the block that has the id pow.first_block; the last block is the last block of the main chain, and its age is the time since the time of that block, in seconds; a node makes two checks of the first block: the first block of the chain of the member is pow.first_block, and pow.first_block is the first block of the chain that the node itself follows; if one of the two is not true, the node refuses
 name=proof-of-work
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5283164d5e14ee21a720e41fa082207743359b7835d0ee1141642f81be8e8253
-terms=block, id of a block, height, difficulty, cumulative difficulty, main chain, time and work are those that the concept pow.rules gives; a chain is the sequence of blocks that starts at the block that has the id pow.first_block; the last block is the last block of the main chain, and its age is the time since the time of that block, in seconds
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:53a999ac4151a9d212a8f3cb4de54c7ede783241fc10dbcaf8edae9b763f5fea
 value=key=value lines sorted by key: pow.block_id (required: the id of a block, as the concept pow.rules writes it), pow.first_block (required: the id of the first block of the chain, as the concept pow.rules writes it), pow.max_tip_age_s (optional, seconds, base 10), pow.min_cumulative_difficulty (required, base 10), pow.min_height (optional, base 10), pow.rules (required: the id of a descriptor of the class concept that gives the terms of terms); no other key

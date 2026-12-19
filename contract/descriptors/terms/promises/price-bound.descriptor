@@ -13,11 +13,12 @@ never more than the promise scarcity-max allows. A fall of the price is not limi
 With no promise, the price can grow with no bound. The node is bound.
 
 === formal
-cap=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:61ae559a89f288cb28fe1957a1f5844c428bd80d760bb3c4802143b64a1655f9
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:74a56de3fd246625a84333e78c4ef4dbdbd9ca5e6a7b1e8fdae032d11b4cf54c
+cap=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5c320b7a051245141e26d9bc863b6d6e20b72cf64894c5d2452eda05add31351
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6339524a4573b0e8769475a912e32b73df025d48ed8d7ac0741c1e6db253be29
+example=the value with the lines den=10, num=1 and period=3600 (the bytes 64656e3d31300a6e756d3d310a706572696f643d33363030); an instance 0 or 3599 seconds after its launch is in the period 1, at 3600 seconds in the period 2, at 7300 seconds in the period 3; with the price 12000 at the launch, the price is at most 13200 in the period 1, 14520 in the period 2 and 15972 in the period 3; in the period 20 the rule gives 80730, and the price is at most the cap
 name=price-bound
 period_index=k = floor(seconds since the launch / period) + 1; k = 1 when period is 0
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:20294a46aa343879e8b509eb6b633452400f8dc83dcd2640312290cc5ebdfc06; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5704e9da906b57b022822d7d129877fbd9e30d7d38f521a3a4349d16b5931b5b
-resources=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:70b5b421f8480cc82f9472713efc2e4660f89ed10015b9398b743cbdbf97547d,0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:81ec03f49bfa846dc9260e648ad3e3e259b675e9f90ed45dcbb50aa1f3ee7136,0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:9a79f6618b7aab3cfb26909a7ac83fd13c972300f98de9852728dd7054195e19
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:4750f05ed6080d1932481e9aece5bc9adc2402fabe5afcb76616a43802f57aa8; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:637611226d475e961ff41595ead82e211d96cd685fa7d3ff6684340e10a7c3ff
+resources=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6f09e6d9ccfff5fd15420b8b9c8e7ef963408102769bcf733c1e3cff6c24df9e,0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:c4a3951b758f8a977e0d320ef37e20cb00b0b8497f87a6e874a7b0ce1de54a1b,0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a923d2a7bf2f3c29456213ce1fa380d405a2ee3c13147fcab94adce9547b3246
 rule=in the period k, the price of each resource in resources is at most floor(P*(num+den)^k/den^k), where P is its price at the launch of the instance
 value=key=value lines sorted by key: den (1 or more), num (0 or more), period (seconds, 0 or more), base 10

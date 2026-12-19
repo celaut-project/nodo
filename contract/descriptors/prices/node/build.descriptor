@@ -8,8 +8,10 @@ pays for the action.
 The rate has no scope. A reader that does not know the rate ignores it.
 
 === formal
-base=one
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:238e13010d22d0472a84c0e69796950c7d49c9893645d1e100afd1b303b32191
+base=one build of the container of one service
+charge=the node charges Rate.value MU, one time for each build of the container of one service; the load of the node does not change it
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2e0180a8efcba0b55dc1101ef482537350efa3e1530174b7fd270e423bff57df
+example=with Rate.value 500000, the first start of a service whose container the node did not build charges 500000 MU; a later start of the same service charges 0
 name=build
 of=the build of the container of a service that the node did not build before; 0 for a service that it has built
 scope=none

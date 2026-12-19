@@ -2,15 +2,18 @@ tags: lexicon, web
 
 The names of the formats and of the rules of the network that the formals use: IP, TCP and UDP, HTTP and its method GET, the term h2, the url, the point of meeting of Tor, JSON, the forms UTF and the time UTC and unix. It names technical-english-core and cryptography. Each entry has a text of its own, with only the words of the stone, the words of technical-english-core and cryptography, and the entries before it, in the order below. The source of each name is the documents of the formats, in the files that the formals name.
 
-Order of the entries: IP, HTTP, GET, h2, JSON, UTF, UTC, NUL, v3, tcp, udp, datagram, http, ip, url, unix, rend.
+Order of the entries: IP, HTTP, GET, h2, JSON, UTF, UTC, NUL, v3, tcp, udp, datagram, http, ip, url, unix, rend, TCP, packet, Ethernet, icmp, pcap, libpcap, LINKTYPE, snap, rx.
 
 === formal
 ASCII=the text encoding of the characters 0 to 127: each character is one byte, with the value of the character.
+Ethernet=Ethernet: a format of the frames of a local network. Each frame has the 6 bytes of the address of the destination, the 6 bytes of the address of the source, 2 bytes of type, and the data.
 GET=GET: the method of HTTP that asks for the thing that a path gives, with no change to the server.
 HTTP=HTTP: the rules of a request and a response over a stream of bytes. The request has a method, a path and a list of fields, and then the response has a status and a list of fields.
 IP=IP: the rules of the network that give each machine an address, and move data from one address to another.
 JSON=JSON: a text format of data: an object between { and }, with pairs of a string and a value; an array between [ and ]; a string between double quotes; a number; true or false.
+LINKTYPE=a LINKTYPE: a number of the format pcap that gives the format of each packet: 1 is Ethernet, 101 is a packet of IP with no other header.
 NUL=NUL: the byte with the value 0.
+TCP=TCP: tcp, in capital letters.
 Tor=a network of relays that carries a stream of bytes between a client and a service, so that each side does not know the address of the other.
 UTC=UTC: the time of one clock for all places. A leap second is one second that is added to a day or taken from it, so a day can have one second more or one second less.
 UTF=UTF: a family of forms that write the characters of text as bytes. UTF-8 writes each character as one to four bytes.
@@ -18,11 +21,17 @@ class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8bb3ee455
 datagram=a datagram: one message that the network carries as one item, with no connection and with no order. datagrams: such messages.
 h2=h2: the term of ALPN that means version 2 of HTTP over TLS.
 http=http: a protocol of requests and responses between a client and a server, over tcp.
+icmp=icmp: the protocol of IP for messages of control and of errors, with the number 1 in the header of IP.
 ip=the ip of a machine: its address on the network, for example 10.0.0.1.
+libpcap=libpcap: the program code that captures packets and writes them in the format pcap.
 name=web-formats
 onion=an onion service: a service that the Tor network reaches with a host name that ends in .onion. The host name holds the public key of the service.
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:20294a46aa343879e8b509eb6b633452400f8dc83dcd2640312290cc5ebdfc06; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a1635c6ebc07256953242f8b2efaa0c8c31406d07a39ffe8a1378d14a7ac0dbb
+packet=a packet: one unit of bytes that the network carries from a source to a destination, with a header and data.
+pcap=pcap: the format of a file of captured packets: a header, and then, for each packet, a header with its time and its length, and its bytes.
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:4750f05ed6080d1932481e9aece5bc9adc2402fabe5afcb76616a43802f57aa8; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:9552e90bfbb171059c063549b0e6f41ba0af009869861d0666619decf78e8067
 rend=rend: the meeting point of two parties in a network, where each one connects and the network joins the two connections. the spec of the version 3 of the protocol of that point.
+rx=rx: what a host receives, in bytes or in packets.
+snap=the snap length: the largest number of bytes of a packet that a capture keeps. The capture cuts a longer packet to this length.
 tcp=tcp: the transport of a stream of bytes over the network, with a connection and the bytes in order.
 udp=udp: the transport of datagrams over the network, with no connection and with no order.
 unix=unix seconds: the count of seconds since the start of the year 1970, with no leap second. the unix time: that count.

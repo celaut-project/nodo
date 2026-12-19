@@ -443,11 +443,11 @@ class LedgerChainTests(_Database):
             genesis, "4d754ff1bc79afaa5f564f5f8afc57addbf565e6ea85946592a622db18df05c2")
         self.assertEqual(
             ledger.movement_hash(genesis, 1, 1700000000, 500, 500, "credit", None, None),
-            "ddaf31006a42b2d576257c4a101deea35cc03d44b9ce12bd0587eb90e68f50f1")
+            "c07decf6c1626cdbf79f4dae9775f8a7294f063b8c2268bf14106533bf7a9990")
         self.assertEqual(
             ledger.movement_hash("ab" * 32, 2, 1700000001, -10, 490, "child_start",
                                  ledger.instance_ref("tok"), '{"rows":"3"}'),
-            "0f754fc7c029f3560116337abbf411e333be7466ad7ff68d248189c4babc5d1e")
+            "e4e28b6f7c44dd1e8b0a39c2bfd91088d7ce415a4ff04a5701ae769c4a462562")
 
     def test_a_key_cannot_pass_for_a_separator(self):
         """The value of a kind is lines key=value: a key with "=" or a line end, or a value
@@ -1276,7 +1276,10 @@ class SignedStatementTests(_Database):
         statement = statement_signature.content_of(signed)
 
         wire = signed.SerializeToString()
-        self.assertNotIn(b"secret", wire)
+        # The descriptors in the bibliography can have the English word "secret" (RFC 7693
+        # does), so look for the credentials themselves.
+        self.assertNotIn(b"a-client-id-that-is-a-secret", wire)
+        self.assertNotIn(b"a-token-that-is-a-secret", wire)
         self.assertEqual(ledger.hex_of(statement.account_ref), ledger.account_ref("a-client-id-that-is-a-secret"))
 
     def test_a_caller_reads_its_child_by_token(self):

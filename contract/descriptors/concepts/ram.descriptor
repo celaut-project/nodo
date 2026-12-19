@@ -4,7 +4,7 @@ RAM: the memory that the processors read and write by address, with their instru
 with no file and no device between. Its bytes are lost when the machine stops.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:22f4537da68901c215b16f6c498c1451f7c9f3185d019f744b08df02775fb008
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:cf7cb7931d4c9f6ac39adea5598f68ff46b63c7ae37c69e44545f24a0b8afd2d
 lost=the bytes are lost when the machine stops
-means=the memory that the cores (0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:dd4feb8c4d86787977b71f01aa0aa83af1cb0929dea63ff82a3315b671342bf3) of a machine read and write by address with their instructions of load and store, with no file and no device between them
+means=the memory that the cores (0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:06b166d083707d5e22e876e06752b397b961b57898d0172e8575bb8391a3ad02) of a machine read and write by address with their instructions of load and store, with no file and no device between them
 name=ram

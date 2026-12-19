@@ -10,9 +10,10 @@ price.
 With no promise, the caller assumes that the node always charges. The node is bound.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:74a56de3fd246625a84333e78c4ef4dbdbd9ca5e6a7b1e8fdae032d11b4cf54c
-load=for each resource in resources: the part of the capacity of the node that is in use, in millionths, as the node measures it
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6339524a4573b0e8769475a912e32b73df025d48ed8d7ac0741c1e6db253be29
+example=with the value 200000 and the loads 150000 (cpu), 100000 (memory) and 199999 (disk), each load is below the value, so the node charges 0 for the time; with the load 200000 for the disk, the node charges the time
+load=for each resource in resources: the part of the capacity of the node that is in use, in millionths, rounded to the closest whole number of millionths: for the cpu, the part of the time of all the cores that was in use since the last measure; for the memory, 1 minus the bytes that are available divided by all the bytes; for the disk, 1 minus the free bytes divided by all the bytes of the file system of the directory /
 name=free-below-load
-resources=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:70b5b421f8480cc82f9472713efc2e4660f89ed10015b9398b743cbdbf97547d,0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:81ec03f49bfa846dc9260e648ad3e3e259b675e9f90ed45dcbb50aa1f3ee7136,0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:9a79f6618b7aab3cfb26909a7ac83fd13c972300f98de9852728dd7054195e19
+resources=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6f09e6d9ccfff5fd15420b8b9c8e7ef963408102769bcf733c1e3cff6c24df9e,0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:c4a3951b758f8a977e0d320ef37e20cb00b0b8497f87a6e874a7b0ce1de54a1b,0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a923d2a7bf2f3c29456213ce1fa380d405a2ee3c13147fcab94adce9547b3246
 rule=while the load of every resource in resources is below the value, the node charges 0 for the time of the instance
 value=the threshold in millionths, 1 to 1000000, base 10

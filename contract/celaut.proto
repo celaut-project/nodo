@@ -843,7 +843,7 @@ message Signed {
 // signed by the identity key of that peer.
 message Client {
     // The identifier of the client: 64 lowercase hexadecimal characters. The node
-    // creates it in GenerateClient, as the 32 characters of a UUID4 and a 32-character
+    // makes it in GenerateClient, as the 32 characters of a UUID4 and a 32-character
     // tag that only the node can compute. The caller does not choose it: it uses the
     // one that the node returns. A node that gets a client_id of another node does not
     // read its parts. Every request but GenerateClient has this field. GenerateClient
@@ -890,7 +890,7 @@ message PoWRequired {
     // The time when the node made the challenge, as unix time in seconds, by the clock of
     // the node. With expires_at it gives how long the challenge is valid, and that number
     // does not depend on the clocks: both times are from the same clock. A caller counts
-    // that time from the moment it gets the message, with its own clock. The caller does
+    // that time from the time when it gets the message, with its own clock. The caller does
     // not compare expires_at with its own clock when issued_at is not zero. Zero means that the
     // node does not send it, and then the caller compares expires_at with its own clock.
     uint64 issued_at = 6;
@@ -1620,21 +1620,10 @@ message ReputationProof {
 // -----------------------
 
 // The Gateway of a node. Each RPC is a stream of buffer.Buffer in each direction. The
-// celaut-gateway layer of each address gives the message type at each bee-rpc index and
-// the kind of authentication of each RPC:
-//   * client: a Client in the request, at the index that the layer gives, in any
-//     sequence. A local instance of the node is exempt. All these RPCs share one rate
-//     limit for each client_id.
-//   * token: a token in the payload (an instance token).
-//   * token+client: an instance token in the payload, and a Client at the index that
-//     the layer gives. The Client is necessary when the parent of the instance is a
-//     client. Then the Client must be that parent. If the parent is another instance or
-//     a node, the token is the only credential and the Client is not read. The Client
-//     shares the rate limit of the client RPCs.
-//   * local-address: ModifyServiceSystemResources, only for a local instance.
-//   * none: GenerateClient, which can answer with a PoWRequired.
-// A node refuses a request with a status code. A message that a node signs travels as a
-// Signed.
+// celaut-gateway layer of each address gives, for each RPC, the message type at each
+// bee-rpc index and the kind of authentication (its line rpc.<method>), and what the
+// node checks for each kind (its lines auth.<kind>). A node refuses a request with a
+// status code. A message that a node signs travels as a Signed.
 service Gateway {
     // Starts a service. The caller sends a Client and the service as content hashes or
     // as the full Service. It can also send a Configuration, a RecursionGuard and a

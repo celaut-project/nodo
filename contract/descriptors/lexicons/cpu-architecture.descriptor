@@ -25,6 +25,6 @@ input_0x80000001=the result of the instruction that asks the CPU what it has, wi
 input_1=the result of the instruction that asks the CPU what it has, with the input 1, in the register EDX.
 instruction=an instruction: one step that a processor does. A program is a list of instructions, each one written as bytes.
 name=cpu-architecture
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a1635c6ebc07256953242f8b2efaa0c8c31406d07a39ffe8a1378d14a7ac0dbb
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:9552e90bfbb171059c063549b0e6f41ba0af009869861d0666619decf78e8067
 vcpu=a vcpu: a virtual cpu: one core of a virtual machine. 4 vcpus: four such cores.
 x86=x86: the family of processors that follow the instructions of the 8086.

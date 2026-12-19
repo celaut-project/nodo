@@ -2,7 +2,7 @@ tags: lexicon, linux, busybox
 
 The words and the names of the interface of the kernel of linux 6.12 and of its tools that the formals use: the entries of the auxiliary vector, the macros of PCI, the structure boot_params, the tools of BusyBox, the directories /proc and /dev, the numbers of the user and of the group of a file, and the boot of the kernel. It names technical-english-core, cpu-architecture and celaut-core. Each entry has a text of its own, with only the words of the stone, the words of technical-english-core, celaut-core and cpu-architecture, and the entries before it, in the order below. The source of each name is the code of linux and of BusyBox: the files that the formals name give the exact bytes.
 
-Order of the entries: PCI, ECAM, arm64, 0x, AT_HWCAP, AT_HWCAP2, HWCAP_FP, HWCAP_ASIMD, PCI_VENDOR_ID, PCI_DEVICE_ID, PCIE_ECAM_BUS_SHIFT, PCIE_ECAM_BUS, PCIE_ECAM_DEVFN, PCIE_ECAM_REG, PCIE_ECAM_OFFSET, boot_params, bzImage, hvc0, x32, sha256sum, BusyBox, bzip2, applet, ash, awk, dd, bs, tar, proc, dev, uid, gid, linux, kernel, boot, bus, pci, usb, is_block, mem, ro, rw, uptime, char, mtime, mtime_ns, nondevice.
+Order of the entries: PCI, ECAM, arm64, 0x, AT_HWCAP, AT_HWCAP2, HWCAP_FP, HWCAP_ASIMD, PCI_VENDOR_ID, PCI_DEVICE_ID, PCIE_ECAM_BUS_SHIFT, PCIE_ECAM_BUS, PCIE_ECAM_DEVFN, PCIE_ECAM_REG, PCIE_ECAM_OFFSET, boot_params, bzImage, hvc0, x32, sha256sum, BusyBox, bzip2, applet, ash, awk, dd, bs, tar, proc, dev, uid, gid, linux, kernel, boot, bus, pci, usb, is_block, mem, ro, rw, uptime, char, mtime, mtime_ns, nondevice, conntrack, tap.
 
 === formal
 0x=0x: the two characters at the start of a number that is written in base 16. 0x10 is 16.
@@ -32,6 +32,7 @@ bzImage=the form of the file of a kernel of linux on x86: a header, then a small
 bzip2=bzip2: a program that makes a file shorter, and the form of file that it makes.
 char=char: character. a char device: a device that reads and writes one character, one byte, at a time.
 class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8bb3ee4550ba0fe55e5f3e32e1ba3501e438120a84dcc70e3bad2de703918b3f
+conntrack=conntrack: the table of the kernel of linux that holds the state of each connection that passes the host, with its source and its destination.
 dd=the applet dd: a program that copies bytes from one file to another, in blocks of a size that its arguments give.
 dev=the directory /dev: the files of the devices of a machine, for example /dev/null, a file that reads as empty and accepts any bytes, and /dev/zero, a file of zero bytes.
 device_tree=the description of the devices of a machine, in a file that the kernel reads when it starts.
@@ -48,10 +49,11 @@ name=linux-abi
 nondevice=a nondevice entry: an entry that is not a device: a file, a directory or a link.
 pci=pci: a bus of devices of a machine where each device has an id of its vendor and an id of its model.
 proc=the directory /proc of Linux: the files that the kernel makes to show its state. a file of /proc: such a file.
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:719f8862fef29d8e8ca297420732edb7a368877ec31c38d4bc71e9c5be5111ad; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a1635c6ebc07256953242f8b2efaa0c8c31406d07a39ffe8a1378d14a7ac0dbb; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ea17cc2936ddfae7f94a708178e7768bfb40535a9611bbe71ab3233aed158821
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e033dc908d7d5f4fd265d647ec8b297c825d26338826b3ff33185cf3a6064675; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:9552e90bfbb171059c063549b0e6f41ba0af009869861d0666619decf78e8067; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:141e3da08716d24f5ac18e68d8b06f6a6b7ff824eb81f60c1583c8fdcf05c0e0
 ro=ro: read only: a process can read the files, but it cannot write them.
 rw=rw: read and write: a process can read the files and write them.
 sha256sum=the tool that reads files and writes, for each one, its hash of 256 bits as 64 characters in base 16.
+tap=a tap: a network interface of the kernel of linux that a program reads and writes as a file: each read gives one frame, and each write sends one frame.
 tar=the applet tar: a program that writes many files into one archive, and reads them back from it.
 uid=the uid of a file: the number of the user of the file. the uid of a process: the number of the user that runs it.
 uptime=the file /proc/uptime: its first number is the time in seconds since the boot of the kernel. the uptime: that time.

@@ -35,7 +35,13 @@ class GatewayDescriptorTests(unittest.TestCase):
         self.assertTrue(rpcs)
         for key in rpcs:
             with self.subTest(key):
-                self.assertRegex(self.pairs[key], r"^in:[^;]*;out:[^;]*;auth:[a-z+,-]+$")
+                self.assertRegex(
+                    self.pairs[key],
+                    r"^the client sends objects with these types: [^;]*; "
+                    r"the server sends objects with these types: [^;]*; "
+                    r"the authentication is auth\.[a-z+-]+$")
+                kind = self.pairs[key].rsplit("auth.", 1)[1]
+                self.assertTrue(self.pairs.get(f"auth.{kind}"), kind)
                 self.assertTrue(self.pairs.get(f"{key}.doc"))
 
     def test_each_message_has_its_schema_and_its_comment(self):
