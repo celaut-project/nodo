@@ -100,6 +100,7 @@ COMMAND_FLAGS = {
     "tunnels": ["--json", "--inbound", "--instance"],
     "tunnel_close": ["--json", "--all"],
     "peer_reputation": ["--json"],
+    "claims": ["--json", "--kind", "--note"],
     "instances": ["--grouped", "--json", "--dead", "--all"],
     "packs": ["--json", "--active"],
     "pack_cancel": ["--json"],
@@ -122,6 +123,7 @@ def _flag_cases() -> str:
 
 
 DAEMON_SUBCOMMANDS = ["start", "status", "stop", "restart"]
+CLAIMS_SUBCOMMANDS = ["list", "accept", "remove"]
 
 # Every top-level command nodo understands.
 COMMANDS = sorted(
@@ -173,6 +175,7 @@ COMMANDS = sorted(
         "disconnect",
         "reputation",
         "donations",
+        "claims",
         "resources",
         "submit_reputation",
         "sync_reputation_proof",
@@ -458,6 +461,10 @@ _nodo_completion() {{
                 COMPREPLY=( $(compgen -W "{_quote_words(DAEMON_SUBCOMMANDS)}" -- "$cur") )
                 return 0
                 ;;
+            claims)
+                COMPREPLY=( $(compgen -W "{_quote_words(CLAIMS_SUBCOMMANDS)}" -- "$cur") )
+                return 0
+                ;;
         esac
         if [ -n "$kind" ]; then
             # Candidates come newline-separated; split on newlines only so tags
@@ -528,6 +535,11 @@ _nodo() {{
             daemon)
                 items=({_quote_words(DAEMON_SUBCOMMANDS)})
                 _describe -t subcommands 'daemon subcommand' items
+                return
+                ;;
+            claims)
+                items=({_quote_words(CLAIMS_SUBCOMMANDS)})
+                _describe -t subcommands 'claims subcommand' items
                 return
                 ;;
         esac
