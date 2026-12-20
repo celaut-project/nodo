@@ -90,6 +90,11 @@ TRACEABILITY_TABLES = (
     "fault_tombstones",
     "offchain_proofs",
     "offchain_opinions",
+    # Claims of synonym and of subset between descriptors (#758). Without them the
+    # node compares formals by structure only.
+    "descriptor_claim",
+    "descriptor_claim_basis",
+    "descriptor_claim_source",
 )
 
 # Columns on an existing table that a database created before them will not have.
