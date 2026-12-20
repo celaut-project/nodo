@@ -1088,6 +1088,9 @@ INDEXES = (
     "ON balance_movements (account_id, ts)",
     # The retention sweep deletes by age, across every account.
     "CREATE INDEX IF NOT EXISTS idx_balance_movements_ts ON balance_movements (ts)",
+    # The comparison of formals reads the claims by remote id (#758).
+    "CREATE INDEX IF NOT EXISTS idx_descriptor_claim_remote "
+    "ON descriptor_claim (remote_id)",
 )
 
 
