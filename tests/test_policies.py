@@ -231,6 +231,21 @@ class ShareSettingTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "only valid with role=network"):
             self._declaration(b"network=lan\nrole=shared")
 
+    def test_the_network_is_a_position(self):
+        for good in (b"0", b"7", b"12", b"999999999"):
+            with self.subTest(value=good):
+                pairs = policies.parse_share_value(b"network=" + good + b"\nrole=network")
+                self.assertEqual(pairs["network"], good.decode())
+        for bad in (b"hdfs", b"01", b"+1", b"-1", b"1.5", b"", b"1234567890",
+                    b"\xd9\xa1", b" 1", b"1 ", b"0x1", b"1_0"):
+            with self.subTest(value=bad):
+                with self.assertRaises(ValueError):
+                    policies.parse_share_value(b"network=" + bad + b"\nrole=network")
+
+    def test_the_network_role_requires_a_position(self):
+        with self.assertRaisesRegex(ValueError, "requires 'network'"):
+            policies.parse_share_value(b"role=network")
+
     def test_the_value_must_be_canonical(self):
         for bad in (b"tag=x\nrole=shared", b"role=shared\n", b"role=shared\nrole=guest",
                     b"", b"role=shared\n\ntag=x", b"role=shared\nrole"):

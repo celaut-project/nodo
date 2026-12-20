@@ -56,9 +56,10 @@ def peer_holds_share(peer_id: str, share_id: str) -> Optional[bool]:
     from src.utils.bee_client import BeeClient
 
     try:
+        from src.utils.shared_filesystems import share_wire_id
         answer = BeeClient.locate_share(
             peer_channel(peer_id=peer_id),
-            share_id,
+            share_wire_id(share_id),
             client_id=get_client_id_on_other_peer(peer_id=peer_id),
             timeout=_timeout(),
         )

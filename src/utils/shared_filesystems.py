@@ -23,7 +23,8 @@ never a ``Service.Network``. The value of the policy holds these keys (see
 
 * ``role=shared`` — exported to the child instances this instance launches.
 * ``role=guest``  — inherited from the parent instance that launched this one.
-* ``role=network`` — shared with the members of a network (``network=<tag>``).
+* ``role=network`` — shared with the members of a network (``network=<position>``, the
+  position of the network in ``Service.network``).
 * ``access=ro|rw`` — requested access mode for the mount (defaults to ``rw``).
 * ``tag=<tag>`` — logical name of the share, used instead of the path.
 * ``env=<ENV_VAR>`` — names an environment variable whose *value*
@@ -67,20 +68,27 @@ common parent -- for example six services that a script launches one by one. Her
 the scope that replaces the instance tree is a ``Service.Network``, so a share
 stays a channel inside a communication domain the Networks model already allows:
 
-* ``role=network`` and ``network=<tag>`` — this directory is shared with every instance that
-  declares the same network (the network entry of ``Service.network`` that
-  carries ``<tag>``) and the same name, variable and value.
+* ``role=network`` and ``network=<position>`` — this directory is shared with every instance
+  that declares the same network and the same name, variable and value. The network is the
+  entry of ``Service.network`` at that position, and the position is not part of the id:
+  two services can put the same network at two positions and share the directory.
 
 A network share is **symmetric**: it has no owner and no ``shared``/``guest``
 sides. The first member that materializes it seeds it with its own packaged
 subtree, and it is removed when its last member stops. Its id::
 
-    share_id = H("network", tag, formal, name, share_env, discriminator)
+    share_id = H("network", domain_formal, domain_value, name, share_env, discriminator)
 
-``formal`` is the network's ``formal`` after ``${VAR}`` substitution, or empty
-when it declares none. It is not compared with ``match_networks``: that relation
-is not transitive (one common tag is enough), so it cannot give one id. A side
-that declares a ``formal`` and a side that declares none are two shares.
+``domain_formal`` is the bytes of the formal of ``Service.Network.domain`` and
+``domain_value`` its value after ``${VAR}`` substitution (the formal
+``policies/filesystem_entry/share``, line ``share_id.network``). Two domains with
+the same formal and the same value are one network, so they give one id, whatever
+their tags or their positions are. A side that declares a value and a side that
+declares none are two shares.
+
+The id of this module is the digest. On the wire (``ShareLocationRequest``) it is
+``<type>:<digest>`` (:func:`share_wire_id`); the digest alone names the directory and
+the virtio-fs tag of the share on the host.
 
 VirtioFS is one runtime implementation of the materialization (see
 ``src/virtualizers/microvm/shares.py``); the service specification stays
@@ -96,12 +104,12 @@ from __future__ import annotations
 import hashlib
 import posixpath
 import re
-from dataclasses import dataclass
-from typing import Dict, List, Mapping, Optional
+from dataclasses import dataclass, field
+from typing import Callable, Dict, List, Mapping, Optional
 
 from protos import celaut_pb2 as celaut
 from src.manager.network_templates import Missing, substitute
-from src.utils import config_file, descriptor_file
+from src.utils import config_file, descriptor_file, network_domain
 from src.utils.container_filesystem import FilesystemNotStored, load_container_filesystem
 from src.utils import policies
 
@@ -124,7 +132,7 @@ class SharedDir:
     access: str      # "ro" | "rw"
     tag: str = ""    # share_tag: logical name of the share, "" => use the path
     env: str = ""    # share_env: env var discriminating the concrete share
-    network: str = ""  # share_network: tag of the network that scopes the share
+    network: Optional[int] = None  # position in Service.network of the network that scopes the share
 
     @property
     def readonly(self) -> bool:
@@ -155,11 +163,14 @@ class ShareRef:
     discriminator: str   # value of that variable, "" if none or unset
     path: str            # where this side mounts it
     readonly: bool       # how this side mounts it
-    network: str = ""    # tag of the scoping network, "" for a parent share
+    network: Optional[int] = None  # position of the scoping network, None for a parent share
+    # The digest of a network share under each algorithm that this node knows, by type
+    # (``network_share_ids``). ``share_id`` is the one of SHA-256. Empty for a parent share.
+    ids: Mapping[str, str] = field(default_factory=dict, compare=False, hash=False)
 
     def describe(self) -> str:
         env_part = f", {self.env}={self.discriminator or '<unset>'}" if self.env else ""
-        network_part = f" in network '{self.network}'" if self.network else ""
+        network_part = f" in network {self.network}" if self.network is not None else ""
         return f"'{self.name}'{env_part}{network_part}"
 
 
@@ -197,7 +208,7 @@ def declaration_from_policies(
         access=value.get("access", ACCESS_RW),
         tag=value.get("tag", ""),
         env=value.get("env", ""),
-        network=value.get("network", ""),
+        network=int(value["network"]) if "network" in value else None,
     )
 
 
@@ -253,12 +264,12 @@ def _reject_duplicate_names(declarations: List[SharedDir]) -> None:
     to one share id, hence one virtio-fs tag emitted as two devices and two mount
     points onto one host directory. Network shares are one side per network.
     """
-    networks = sorted({d.network for d in declarations if d.network})
+    networks = sorted({d.network for d in declarations if d.network is not None})
     for side, group in (
         ("shared", [d for d in declarations if d.shared]),
         ("guest", [d for d in declarations if d.guest]),
         *(
-            (f"shared in network '{n}'", [d for d in declarations if d.network == n])
+            (f"shared in network {n}", [d for d in declarations if d.network == n])
             for n in networks
         ),
     ):
@@ -300,7 +311,7 @@ def declarations_for_service(service: celaut.Service) -> List[SharedDir]:
 
     Raises ``ValueError`` on anything a spec alone can be judged on: a policy that this node
     does not accept, a share on a non-directory, a nested declaration, two of them resolving to one
-    share, or a ``share_network`` naming a network the service does not declare.
+    share, or a ``network`` that is not a position of ``Service.network``.
     """
     # Before the tree is read: a service that this node does not understand is
     # refused whether or not it holds the tree.
@@ -314,6 +325,7 @@ def declarations_for_service(service: celaut.Service) -> List[SharedDir]:
         return []
     declarations = declarations_for_filesystem(filesystem)
     _reject_undeclared_networks(service, declarations)
+    _reject_one_network_twice(service, declarations)
     config_file.reject_entry(config_file.path_of(service), filesystem)
     return declarations
 
@@ -330,8 +342,8 @@ def guest_dirs(service: celaut.Service) -> List[SharedDir]:
 
 def network_dirs(service: celaut.Service) -> List[SharedDir]:
     """Directories this service shares with the members of a network
-    (share_network=<tag>)."""
-    return [d for d in declarations_for_service(service) if d.network]
+    (``network=<position>``)."""
+    return [d for d in declarations_for_service(service) if d.network is not None]
 
 
 def service_requires_parent_colocation(service: celaut.Service) -> bool:
@@ -341,25 +353,23 @@ def service_requires_parent_colocation(service: celaut.Service) -> bool:
 
 
 def declared_network(
-    service: celaut.Service, tag: str
+    service: celaut.Service, position: int
 ) -> Optional[celaut.Service.Network]:
-    """The first entry of ``Service.network`` that carries ``tag``, if any.
+    """The entry of ``Service.network`` at ``position``, or None if there is none.
 
-    The tags of one entry are synonyms for one destination (see
-    ``docs/NETWORKS.md``), so the entry that carries the tag is the network the
-    share is scoped to, with its ``formal``.
+    A share names its network by that position (``policies/filesystem_entry/share``).
     """
-    from src.utils.network_domain import names_of
-    for network in service.network:
-        if tag in names_of(network, descriptor_file.bibliography_of(service)):
-            return network
+    if isinstance(position, bool) or not isinstance(position, int):
+        return None
+    if 0 <= position < len(service.network):
+        return service.network[position]
     return None
 
 
 def _reject_undeclared_networks(
     service: celaut.Service, declarations: List[SharedDir]
 ) -> None:
-    """Refuse a ``share_network`` that names a network the service does not declare.
+    """Refuse a ``network`` that is not the position of a network of the service.
 
     A network share is a channel inside a communication domain. A service that
     does not declare the domain asks for no peers there, so the share would be the
@@ -367,11 +377,38 @@ def _reject_undeclared_networks(
     over disk. Decidable from the spec alone, so the packer refuses it too.
     """
     for d in declarations:
-        if d.network and declared_network(service, d.network) is None:
+        if d.network is not None and declared_network(service, d.network) is None:
             raise ValueError(
-                f"directory '{d.path}' is shared in network '{d.network}', but the "
-                f"service declares no network with that tag in Service.network"
+                f"directory '{d.path}' is shared in network {d.network}, but "
+                f"Service.network has {len(service.network)} network(s) and no "
+                f"network at that position"
             )
+
+
+def _reject_one_network_twice(
+    service: celaut.Service, declarations: List[SharedDir]
+) -> None:
+    """Refuse two directories that name one domain and one share name.
+
+    The position is not part of the id of a share, so two positions that hold the
+    same domain are one network, and the same name in both is one share twice (the
+    check of ``_reject_duplicate_names``, across positions).
+    """
+    bibliography = descriptor_file.bibliography_of(service)
+    seen: List[tuple] = []
+    for d in declarations:
+        if d.network is None:
+            continue
+        network = declared_network(service, d.network)
+        for other, other_network, other_path in seen:
+            if (other == d.share_name
+                    and network_domain.same_domain(network, other_network, bibliography, bibliography)):
+                raise ValueError(
+                    f"'{other_path}' and '{d.path}' are both shared under the name "
+                    f"'{d.share_name}' in networks with the same domain; give them "
+                    f"different tags"
+                )
+        seen.append((d.share_name, network, d.path))
 
 
 def share_discriminator(
@@ -397,7 +434,7 @@ def share_discriminator(
     return bytes(raw).decode("utf-8", "replace")
 
 
-def _hash_fields(*fields: bytes) -> str:
+def _hash_fields(*fields: bytes, algorithm: Callable = hashlib.sha256) -> str:
     """sha256 of the fields, each prefixed by its length.
 
     Length-prefixing rather than a separator: several fields carry text the spec
@@ -406,8 +443,8 @@ def _hash_fields(*fields: bytes) -> str:
     never granted by putting the separator in its own tag. Length-prefixing makes
     the encoding injective, so no validation has to stand in for it.
     """
-    material = b"".join(len(field).to_bytes(4, "big") + field for field in fields)
-    return hashlib.sha256(material).hexdigest()
+    material = b"".join(len(part).to_bytes(4, "big") + part for part in fields)
+    return algorithm(material).hexdigest()
 
 
 def share_id(
@@ -433,31 +470,109 @@ def share_id(
     )
 
 
+# The hash algorithms that this node knows, by type: the digest of the empty input (rule 3.9
+# of the contract). They are the ones that the node uses for ids: blake2b-256 (descriptors,
+# ledger, receipts), SHA-256 (the id of a network share) and SHA3-256 (the id of a service).
+HASHES: Dict[str, Callable] = {
+    algorithm(b"").hexdigest(): algorithm
+    for algorithm in (
+        lambda data: hashlib.blake2b(data, digest_size=32),
+        hashlib.sha256,
+        hashlib.sha3_256,
+    )
+}
+# The type of the id that the node writes (``share_id.network`` of the formal of ``share``):
+# SHA-256, the digest of the empty input with the hash of the concept of the algorithm.
+SHARE_ID_TYPE = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+assert SHARE_ID_TYPE in HASHES
+# An id on the wire, whatever its algorithm: lowercase base 16 for the type and the digest. A
+# node that does not know the type cannot hold the share, but it can read that the id is one.
+_WIRE_ID = re.compile(r"([0-9a-f]{1,256}):([0-9a-f]{1,256})")
+
+
+def share_wire_id(digest: str) -> str:
+    """``<type>:<digest>``, the id of a network share in ``ShareLocationRequest``. The
+    digest is the one of SHA-256, which the formal of ``share`` gives."""
+    return f"{SHARE_ID_TYPE}:{digest}"
+
+
+def digest_of_wire_id(share_id: str) -> Optional[str]:
+    """The digest of an id ``<type>:<digest>`` of SHA-256 in lowercase base 16, or None if the
+    text is not one."""
+    parsed = split_wire_id(share_id)
+    return parsed[1] if parsed and parsed[0] == SHARE_ID_TYPE else None
+
+
+def split_wire_id(share_id: str) -> Optional[tuple]:
+    """``(type, digest)`` of an id of an algorithm that this node knows, with the digest of
+    the length of that algorithm, or None."""
+    found = _WIRE_ID.fullmatch(share_id or "")
+    if not found:
+        return None
+    kind, digest = found.groups()
+    algorithm = HASHES.get(kind)
+    if algorithm is None or len(digest) != len(algorithm(b"").hexdigest()):
+        return None
+    return kind, digest
+
+
+def held_by_wire_id(share_id: str, holds: Callable[[str, str], bool]) -> bool:
+    """Whether this node holds the network share that ``share_id`` (``<type>:<digest>``) names.
+
+    ``holds`` takes a type and a digest of an algorithm that the node knows (``HASHES``), and
+    says whether the node holds that share. An id of an algorithm that this node does not
+    know is a share that it cannot hold: the answer is False. Raises ``ValueError`` for a
+    text that is not ``<type>:<digest>`` in lowercase base 16.
+    """
+    if not _WIRE_ID.fullmatch(share_id or ""):
+        raise ValueError("the id of a network share is <type>:<digest> in lowercase base 16")
+    parsed = split_wire_id(share_id)
+    return False if parsed is None else bool(holds(*parsed))
+
+
 def network_share_id(
-    network_tag: str,
-    formal: bytes,
+    domain_formal: bytes,
+    domain_value: bytes,
     name: str,
     env: str = "",
-    discriminator: str = "",
+    discriminator: bytes = b"",
+    algorithm: Callable = hashlib.sha256,
 ) -> str:
-    """Stable content id of a network shared directory (#268).
+    """Digest of a network shared directory (#268, #713): the ``share_id.network`` line
+    of the formal of ``share``.
 
-    The network takes the place of the parent instance: ``network_tag`` is the
-    tag the declaration names and ``formal`` the network's ``formal`` with every
-    ``${VAR}`` already substituted (empty when it declares none). Every member
-    that declares the same network, name, variable and value derives this id,
-    whichever node and whichever parent it runs under.
+    SHA-256 (``algorithm``) over these fields in order, each as its length in 4 bytes big-endian and then
+    its bytes: the text ``network``; the bytes of the formal of ``Service.Network.domain``;
+    the value of the domain, after ``${VAR}`` is replaced; the name of the share (its tag,
+    or its path); the name of its ``env`` variable, or no bytes; the bytes of the value of
+    that variable, or no bytes. The position of the network is not a field. Every member that
+    declares the same domain, name, variable and value derives this id, whichever node
+    and whichever parent it runs under.
     """
-    if not network_tag:
-        raise ValueError("network_tag is required to identify a network share")
     return _hash_fields(
         _NETWORK_DOMAIN.encode("utf-8"),
-        network_tag.encode("utf-8"),
-        bytes(formal),
+        bytes(domain_formal),
+        bytes(domain_value),
         name.encode("utf-8"),
         env.encode("utf-8"),
-        discriminator.encode("utf-8"),
+        bytes(discriminator),
+        algorithm=algorithm,
     )
+
+
+def network_share_ids(
+    domain_formal: bytes,
+    domain_value: bytes,
+    name: str,
+    env: str = "",
+    discriminator: bytes = b"",
+) -> Dict[str, str]:
+    """The digest of a network share under each algorithm of ``HASHES``, by type. The fields
+    are the ones of :func:`network_share_id`; only the hash changes."""
+    return {
+        kind: network_share_id(domain_formal, domain_value, name, env, discriminator, algorithm)
+        for kind, algorithm in HASHES.items()
+    }
 
 
 def share_ref(
@@ -488,45 +603,55 @@ class UnresolvedNetworkShare(ValueError):
     """
 
 
+def _discriminator_bytes(
+    declaration: SharedDir, env_values: Optional[Mapping[str, bytes]]
+) -> bytes:
+    """The bytes of the value of the ``env`` variable of the share, or no bytes."""
+    if not declaration.env:
+        return b""
+    raw = (env_values or {}).get(declaration.env)
+    if raw is None:
+        return b""
+    return raw.encode("utf-8") if isinstance(raw, str) else bytes(raw)
+
+
 def network_share_ref(
     service: celaut.Service,
     declaration: SharedDir,
     env_values: Optional[Mapping[str, bytes]] = None,
 ) -> ShareRef:
-    """Resolve one ``share_network`` declaration into a :class:`ShareRef`.
+    """Resolve one ``network`` declaration into a :class:`ShareRef`.
 
-    Raises ``ValueError`` when the service does not declare the network, and
-    :class:`UnresolvedNetworkShare` when its ``formal`` cannot be completed from
-    ``env_values``.
+    Raises ``ValueError`` when the service has no network at the position, and
+    :class:`UnresolvedNetworkShare` when the value of its domain cannot be completed
+    from ``env_values``.
     """
     network = declared_network(service, declaration.network)
     if network is None:
         raise ValueError(
             f"directory '{declaration.path}' is shared in network "
-            f"'{declaration.network}', but the service declares no network with that tag"
+            f"{declaration.network}, but Service.network has no network at that position"
         )
-    formal = substitute(bytes(network.domain.value), dict(env_values or {}))
-    if isinstance(formal, Missing):
-        problems = [f"unset: {', '.join(formal.variables)}"] if formal.variables else []
-        problems.extend(formal.malformed)
+    value = substitute(bytes(network.domain.value), dict(env_values or {}))
+    if isinstance(value, Missing):
+        problems = [f"unset: {', '.join(value.variables)}"] if value.variables else []
+        problems.extend(value.malformed)
         raise UnresolvedNetworkShare(
             f"directory '{declaration.path}' is shared in network "
-            f"'{declaration.network}', whose formal is not complete "
+            f"{declaration.network}, whose domain value is not complete "
             f"({'; '.join(problems)}). The share's identity includes the "
-            f"network, so the instance cannot be placed in it."
+            f"domain, so the instance cannot be placed in it."
         )
-    discriminator = share_discriminator(declaration, env_values)
+    domain_formal = descriptor_file.formal_text(
+        network.domain.descriptor, descriptor_file.bibliography_of(service))
+    fields = (domain_formal, value, declaration.share_name, declaration.env,
+              _discriminator_bytes(declaration, env_values))
     return ShareRef(
-        share_id=network_share_id(
-            declaration.network,
-            formal,
-            declaration.share_name,
-            declaration.env,
-            discriminator,
-        ),
+        share_id=network_share_id(*fields),
+        ids=network_share_ids(*fields),
         name=declaration.share_name,
         env=declaration.env,
-        discriminator=discriminator,
+        discriminator=share_discriminator(declaration, env_values),
         path=declaration.path,
         readonly=declaration.readonly,
         network=declaration.network,

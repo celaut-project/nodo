@@ -123,34 +123,54 @@ class SharedFilesystemsPropertyTests(unittest.TestCase):
     def test_network_role_writes_the_network_role(self):
         tree = _tree(_dir("data"))
         service_json = _declare(
-            {"path": "/data", "role": "network", "network": "hdfs", "tag": "hdfs-data"}
+            {"path": "/data", "role": "network", "network": 1, "tag": "hdfs-data"}
         )
-        service_json["network"] = [{"tags": ["hdfs"], "prose": ""}]
+        # One entry with two tags is two networks: the position counts the networks.
+        service_json["network"] = [{"tags": ["a", "hdfs"], "prose": ""}]
 
         _packer(service_json)._apply_shared_filesystems(tree)
 
         self.assertEqual(
             _share(tree.branch[0]),
-            {"role": "network", "network": "hdfs", "tag": "hdfs-data"},
+            {"role": "network", "network": "1", "tag": "hdfs-data"},
         )
 
-    def test_network_role_requires_a_declared_network(self):
-        for service_json, message in (
-            (_declare({"path": "/data", "role": "network"}), "requires a 'network'"),
-            (
-                {**_declare({"path": "/data", "role": "network", "network": "hdfs"}),
-                 "network": [{"tags": ["other"], "prose": ""}]},
-                "not a tag of any entry",
-            ),
+    def test_the_position_is_a_json_integer_or_its_text(self):
+        for value in (0, "0"):
+            with self.subTest(value=value):
+                tree = _tree(_dir("data"))
+                service_json = _declare({"path": "/data", "role": "network", "network": value})
+                service_json["network"] = [{"tags": ["hdfs"], "prose": ""}]
+                _packer(service_json)._apply_shared_filesystems(tree)
+                self.assertEqual(_share(tree.branch[0]), {"role": "network", "network": "0"})
+
+    def test_network_role_requires_a_position_of_a_declared_network(self):
+        declared = [{"tags": ["hdfs"], "prose": ""}]
+        for entry, message in (
+            ({"path": "/data", "role": "network"}, "requires a 'network'"),
+            ({"path": "/data", "role": "network", "network": 1}, "not the position of a network"),
+            ({"path": "/data", "role": "network", "network": "hdfs"}, "must be the position"),
+            ({"path": "/data", "role": "network", "network": "01"}, "must be the position"),
+            ({"path": "/data", "role": "network", "network": "+1"}, "must be the position"),
+            ({"path": "/data", "role": "network", "network": -1}, "must be the position"),
+            ({"path": "/data", "role": "network", "network": 1.0}, "must be the position"),
+            ({"path": "/data", "role": "network", "network": True}, "must be the position"),
+            ({"path": "/data", "role": "network", "network": None}, "must be the position"),
         ):
-            with self.subTest(message=message):
+            with self.subTest(entry=entry):
+                service_json = {**_declare(entry), "network": declared}
                 with self.assertRaisesRegex(ValueError, message):
                     _packer(service_json)._apply_shared_filesystems(_tree(_dir("data")))
+
+    def test_a_service_with_no_network_refuses_any_position(self):
+        with self.assertRaisesRegex(ValueError, "packs 0 network"):
+            _packer(_declare({"path": "/data", "role": "network", "network": 0})
+                    )._apply_shared_filesystems(_tree(_dir("data")))
 
     def test_network_field_is_refused_on_a_parent_share(self):
         with self.assertRaisesRegex(ValueError, "only valid with role 'network'"):
             _packer(_declare(
-                {"path": "/data", "role": "shared", "network": "hdfs"}
+                {"path": "/data", "role": "shared", "network": 0}
             ))._apply_shared_filesystems(_tree(_dir("data")))
 
     def test_optional_fields_are_omitted_when_not_declared(self):

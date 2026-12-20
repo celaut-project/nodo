@@ -408,8 +408,10 @@ class ZipContainerPacker:
         Absent or empty is an empty list. Each entry is an object with a string
         ``path`` (absolute, not ``/``) and a ``role`` of ``shared``, ``guest`` or
         ``network``; ``tag``, ``env`` and ``access`` are optional strings. A
-        ``network`` role requires a ``network`` string, the tag of an entry of the
-        service's ``network``, and no other role takes one. Nothing is coerced
+        ``network`` role requires a ``network``, the position of the network in the
+        ``Service.network`` that this service packs (a JSON integer, or its base 10 text),
+        and no other role takes one. One entry of ``network`` with several tags gives one
+        network for each tag, so the position counts the networks, not the entries. Nothing is coerced
         and unknown fields are refused: a misspelt ``acces`` silently dropped
         would pack a share with the wrong mode.
         """
@@ -434,7 +436,7 @@ class ZipContainerPacker:
                     f"{at} has unknown field(s) {unknown}; "
                     f"allowed: {sorted(_SHARED_ENTRY_FIELDS)}."
                 )
-            for field in ("tag", "env", "access", "path", "role", "network"):
+            for field in ("tag", "env", "access", "path", "role"):
                 if field in entry and not isinstance(entry[field], str):
                     raise ValueError(
                         f"{at}.{field} must be a string, got "
@@ -447,19 +449,12 @@ class ZipContainerPacker:
                     f"{at}.role must be 'shared', 'guest' or 'network', got {entry['role']!r}."
                 )
             if entry["role"] == _NETWORK_ROLE:
-                if not entry.get("network"):
+                if "network" not in entry:
                     raise ValueError(
-                        f"{at} has role 'network' and requires a 'network': the tag of "
-                        f"the service network that scopes the share."
+                        f"{at} has role 'network' and requires a 'network': the position "
+                        f"of the service network that scopes the share."
                     )
-                declared_tags = {t for n in self._parsed_networks()
-                                 for t in network_domain.names_of(n)}
-                if entry["network"].strip() not in declared_tags:
-                    raise ValueError(
-                        f"{at}.network {entry['network']!r} is not a tag of any entry "
-                        f"of the service's 'network'. A network share is a channel "
-                        f"inside that network, so the service must declare it."
-                    )
+                entry = {**entry, "network": self._share_network_position(at, entry["network"])}
             elif "network" in entry:
                 raise ValueError(
                     f"{at}.network is only valid with role 'network', got role "
@@ -476,6 +471,36 @@ class ZipContainerPacker:
             seen_paths.add(path)
             entries.append({**entry, "path": path})
         return entries
+
+    def _share_network_position(self, at: str, value) -> int:
+        """The ``network`` of a shared filesystem as a position in ``Service.network``.
+
+        A JSON integer, or its base 10 text with no sign and no leading zero. The service
+        must have a network at that position: a network share is a channel inside that
+        network, so the service must declare it.
+        """
+        if isinstance(value, bool) or not (
+                isinstance(value, int)
+                or (isinstance(value, str) and policies.POSITION_PATTERN.fullmatch(value))):
+            raise ValueError(
+                f"{at}.network must be the position of a network of the service: a base 10 "
+                f"integer with no sign and no leading zero, got {value!r}."
+            )
+        position = int(value)
+        if position < 0 or not policies.POSITION_PATTERN.fullmatch(str(position)):
+            raise ValueError(
+                f"{at}.network must be the position of a network of the service: a base 10 "
+                f"integer with no sign and no leading zero, got {value!r}."
+            )
+        count = len(self._parsed_networks())
+        if position >= count:
+            raise ValueError(
+                f"{at}.network {position} is not the position of a network of the service: "
+                f"it packs {count} network(s), numbered from 0 (one entry of 'network' gives one "
+                f"network for each of its tags). A network share is a channel inside that "
+                f"network, so the service must declare it."
+            )
+        return position
 
     def _apply_shared_filesystems(
         self,
@@ -512,7 +537,7 @@ class ZipContainerPacker:
                 access=entry["access"].strip().lower() if "access" in entry else None,
                 tag=entry["tag"].strip() if "tag" in entry else None,
                 env=entry["env"].strip() if "env" in entry else None,
-                network=entry["network"].strip() if "network" in entry else None,
+                network=entry["network"] if "network" in entry else None,
             )
             policies.set_policy(branch.policies, policies.make(policies.SHARE, value))
 

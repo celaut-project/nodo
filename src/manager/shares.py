@@ -323,7 +323,7 @@ def authorize_network_shares(
                 ) from e
             if not allowed:
                 raise ShareAuthorizationError(
-                    f"cannot share '{ref.path}' in network '{ref.network}': an "
+                    f"cannot share '{ref.path}' in network {ref.network}: an "
                     f"ancestor of this instance does not declare that network, so "
                     f"the instance is not in it."
                 )

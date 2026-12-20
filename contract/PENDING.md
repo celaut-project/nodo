@@ -44,7 +44,7 @@ full; then it becomes one line with its number:
 
 - **Formal bytes.** The resources, the terms, the rates of the slots, the facts of an
   address and the domains of the networks are formals now. The match of the
-  architectures (#714) and the network of a share (#713) still use tags.
+  architectures (#714) still use tags.
 - **`node_protocol`** and its subset check: #716.
 - **The folder of a descriptor is its place.** The formals have no `place=` line any more
   (`descriptors/REASON.md`, rule 2.1), and `facts/` has one folder for each place. The code
@@ -198,7 +198,6 @@ full; then it becomes one line with its number:
   (`e94a322a...`, in `tests/test_node_reputation.py`) comes from the bytes of the tree. The
   contract is not on the chain, so nobody has checked it, or the filter of R4 and R5 by
   rendered value, against the explorer. Check both when the first box exists.
-- **A network share** (the network by its position, the id a SHA-256 of the domain): #713.
 - **Rules of the layer `celaut-gateway` that the code does not follow yet** (keys of the
   formal of `celaut-gateway.descriptor`):
   - `envs_digest`: the digest has the algorithm of the type of the `Hash`, and the text

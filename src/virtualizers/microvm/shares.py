@@ -1,7 +1,7 @@
 """Materializing a guest's shared filesystems, for whichever hypervisor boots it.
 
 Both backends do the same thing with a service's ``shared``/``guest``/
-``share_network`` declarations -- resolve which shares this instance takes part in, reserve and
+``role=network`` declarations -- resolve which shares this instance takes part in, reserve and
 start their backends, seed a new export from the image, and inject the guest's
 mount plan -- and differ only in how the resulting devices reach the guest:
 cloud-hypervisor takes the ``--fs`` arguments built here, QEMU builds its own
@@ -43,6 +43,7 @@ from src.virtualizers.microvm.virtiofs import (
     build_guest_mount_plan,
     load_share_state,
     holds_network_share,
+    holds_network_share_by_id,
     hibernate_virtiofs_for_vm,
     mount_for,
     share_bytes,
@@ -307,6 +308,14 @@ def guests_of(vmachine_id: str) -> List[str]:
 def holds_network_share_locally(share_id_hex: str) -> bool:
     """Whether this node holds the network share now (see ``LocateShare``)."""
     return holds_network_share(str(shared_fs_base_dir(paths.cache_root())), share_id_hex)
+
+
+def holds_network_share_by_type(kind: str, digest: str) -> bool:
+    """Whether this node holds the network share with this digest under the algorithm ``kind``
+    (see ``LocateShare``)."""
+    from src.utils.shared_filesystems import SHARE_ID_TYPE
+    return holds_network_share_by_id(
+        str(shared_fs_base_dir(paths.cache_root())), kind, digest, SHARE_ID_TYPE)
 
 
 def network_share_ids(mounts_state: List[Dict[str, object]]) -> List[str]:

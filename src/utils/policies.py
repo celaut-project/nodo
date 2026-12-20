@@ -122,6 +122,10 @@ READ_MODES = (READ_MODE_RW, READ_MODE_RO)
 # (no whitespace, no control characters, no separators). An env var name is a POSIX one.
 TAG_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._@:+-]*$")
 ENV_NAME_PATTERN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+# The key ``network`` of a ``share`` is a position in ``Service.network``: base 10, no sign,
+# no leading zero (``policies/filesystem_entry/share``). Nine digits at most: a service has
+# no such number of networks, and a longer text is refused here, not read as a number.
+POSITION_PATTERN = re.compile(r"(?:0|[1-9][0-9]{0,8})")
 
 
 class PolicyError(ValueError):
@@ -168,12 +172,18 @@ def parse_share_value(value: bytes) -> Dict[str, str]:
     if "network" in pairs and role != ROLE_NETWORK:
         raise ValueError(f"'network' is only valid with role={ROLE_NETWORK}, got role={role}")
     if role == ROLE_NETWORK and not pairs.get("network"):
-        raise ValueError(f"role={ROLE_NETWORK} requires 'network': the tag of the network")
+        raise ValueError(
+            f"role={ROLE_NETWORK} requires 'network': the position of the network in "
+            f"Service.network")
     if "access" in pairs and pairs["access"] not in ACCESS_VALUES:
         raise ValueError(f"'access' must be one of {list(ACCESS_VALUES)}, got {pairs['access']!r}")
-    for key, pattern in (("tag", TAG_PATTERN), ("env", ENV_NAME_PATTERN), ("network", TAG_PATTERN)):
+    for key, pattern in (("tag", TAG_PATTERN), ("env", ENV_NAME_PATTERN)):
         if key in pairs and not pattern.match(pairs[key]):
             raise ValueError(f"'{key}' is {pairs[key]!r}, which does not match {pattern.pattern}")
+    if "network" in pairs and not POSITION_PATTERN.fullmatch(pairs["network"]):
+        raise ValueError(
+            f"'network' is {pairs['network']!r}, which is not a position: a base 10 integer "
+            f"with no sign and no leading zero")
     return pairs
 
 
@@ -397,9 +407,13 @@ def share_value(
     access: Optional[str] = None,
     tag: Optional[str] = None,
     env: Optional[str] = None,
-    network: Optional[str] = None,
+    network: Optional[int] = None,
 ) -> bytes:
-    """The canonical value of a ``share`` policy. Keys that are ``None`` are not written."""
+    """The canonical value of a ``share`` policy. Keys that are ``None`` are not written.
+
+    ``network`` is the position of the network in ``Service.network``."""
+    if network is not None and not isinstance(network, str):
+        network = str(int(network))
     pairs = {"role": role, "access": access, "tag": tag, "env": env, "network": network}
     return component_formal({k: v for k, v in pairs.items() if v is not None})
 

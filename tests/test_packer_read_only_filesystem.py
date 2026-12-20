@@ -222,7 +222,7 @@ class ReadOnlyFilesystemPropertyTests(unittest.TestCase):
         self.assertEqual(_policies_of(tree), {"read_mode": "ro"})
 
     def test_true_plus_a_network_share_is_allowed(self):
-        tree = _tree(_branch("mnt", directory=True, xattrs={"share_network": b"net"}))
+        tree = _tree(_branch("mnt", directory=True, xattrs={"share_network": b"0"}))
 
         _packer({READ_ONLY_FILESYSTEM_KEY: True})._apply_read_only_filesystem(tree)
 

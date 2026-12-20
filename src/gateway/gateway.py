@@ -241,17 +241,23 @@ class Gateway(celaut_pb2_grpc.Gateway):
         one under the same id.
 
         The answer reveals only that a share id is in use here. Computing the id
-        takes the network tag, its ``formal`` and the share's name and value, which
-        is what joining the share takes anyway. A parent share is never reported.
+        takes the formal and the value of the network domain and the share's name and
+        value, which is what joining the share takes anyway. A parent share is never
+        reported. The id is ``<type>:<digest>`` in lowercase base 16 (#713). A node that does
+        not know the type (the algorithm of the digest) cannot hold the share and answers
+        that it does not; only a text that is not an id is an error. The node knows
+        blake2b-256, SHA-256 and SHA3-256 (``shared_filesystems.HASHES``) and holds the
+        digest of its shares under each of them.
         """
         request, client_id = parse_with_client(request_iterator, method="LocateShare")
         require_caller(context, client_id)
+        from src.utils.shared_filesystems import held_by_wire_id
+        from src.virtualizers.microvm.shares import holds_network_share_by_type
         share_id = (request.share_id if request else "").strip().lower()
-        if len(share_id) != 64 or any(c not in "0123456789abcdef" for c in share_id):
-            raise Exception("LocateShare needs the hex id of a network share.")
-
-        from src.virtualizers.microvm.shares import holds_network_share_locally
-        held = holds_network_share_locally(share_id)
+        try:
+            held = held_by_wire_id(share_id, holds_network_share_by_type)
+        except ValueError as e:
+            raise Exception(f"LocateShare needs the id <type>:<digest> of a network share. {e}")
         log.LOGGER(f"Locate share request by {context.peer()}: share={share_id} held={held}")
         yield from BeeClient.respond(celaut_pb2.ShareLocation(held=held))
 
