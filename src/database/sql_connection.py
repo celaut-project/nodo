@@ -97,6 +97,10 @@ TRACEABILITY_TABLES = (
     "descriptor_claim_source",
 )
 
+# The ledger tag of the rows of `onchain_opinions` that are about a pair of descriptor ids
+# (#758): `<ledger>:claims`. A peer's standing never reads them.
+ONCHAIN_CLAIMS_SUFFIX = ":claims"
+
 # Columns on an existing table that a database created before them will not have.
 # `ensure_tables` cannot add these -- `CREATE TABLE IF NOT EXISTS` never alters a table
 # that is already there -- and a donation payout writes `payments.purpose`, so without
@@ -5796,15 +5800,59 @@ class SQLConnection(metaclass=Singleton):
         to complete (issues #352, #353).
         """
         query = ("SELECT ledger, subject_id, proof_id, verdict, burned_nanoerg, "
-                 "credibility FROM onchain_opinions")
-        params: tuple = ()
+                 "credibility FROM onchain_opinions WHERE ledger NOT LIKE ?")
+        params: tuple = ("%" + ONCHAIN_CLAIMS_SUFFIX,)
         if subject_id is not None:
-            query += " WHERE subject_id = ?"
-            params = (subject_id,)
+            query += " AND subject_id = ?"
+            params += (subject_id,)
         try:
             rows = self._execute(query, params).fetchall()
         except Exception as e:
             logger.LOGGER(f'Failed to read the on-chain opinions: {e}')
+            return []
+        return [dict(row) for row in rows]
+
+    def replace_onchain_claim_opinions(self, ledger: str,
+                                       rows: List[Tuple[str, str, float, int, float]]) -> bool:
+        """Set what ``ledger`` says about pairs of descriptor ids (#758) to exactly ``rows``.
+
+        ``rows`` are ``(claim key, proof id, verdict, burned nanoERG, credibility)``. The
+        claim key is ``<type>|<first id>,<second id>``. The rows go in ``onchain_opinions``
+        under the tag ``<ledger>:claims``, so the standing of a peer never reads them. The
+        write replaces all the rows of the tag, because a withdrawn claim leaves no row to
+        update. One transaction. Returns whether it succeeded. A failure leaves the previous
+        rows in place.
+        """
+        tag = ledger + ONCHAIN_CLAIMS_SUFFIX
+        statements: List[Tuple[str, tuple]] = [(
+            "DELETE FROM onchain_opinions WHERE ledger = ?", (tag,),
+        )]
+        for key, proof_id, verdict, burned_nanoerg, credibility in rows:
+            statements.append((
+                "INSERT INTO onchain_opinions "
+                "(ledger, subject_id, proof_id, verdict, burned_nanoerg, credibility) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (tag, str(key), str(proof_id), float(verdict), int(burned_nanoerg),
+                 float(credibility)),
+            ))
+        try:
+            self._execute2(statements)
+            return True
+        except Exception as e:
+            logger.LOGGER(f'Failed to store the on-chain claim opinions: {e}')
+            return False
+
+    def get_onchain_claim_opinions(self) -> List[dict]:
+        """The on-chain opinions about pairs of descriptor ids. ``subject_id`` is the claim
+        key. An empty list on a read failure, never an exception."""
+        try:
+            rows = self._execute(
+                "SELECT ledger, subject_id, proof_id, verdict, burned_nanoerg, credibility "
+                "FROM onchain_opinions WHERE ledger LIKE ?",
+                ("%" + ONCHAIN_CLAIMS_SUFFIX,),
+            ).fetchall()
+        except Exception as e:
+            logger.LOGGER(f'Failed to read the on-chain claim opinions: {e}')
             return []
         return [dict(row) for row in rows]
 
