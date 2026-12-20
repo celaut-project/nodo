@@ -264,8 +264,16 @@ def refresh() -> int:
         half = float(ConfigManager().get("balancers.REPUTATION_HALF_CREDIT", 50) or 50)
     except (TypeError, ValueError):
         half = 50.0
-    rows = opinion_rows(proofs, local_scores(), half)
+    scores = local_scores()
+    rows = opinion_rows(proofs, scores, half)
     sql.replace_offchain_opinions(rows)
+    try:
+        # The claims about descriptors (#758). A failure here keeps the table as it is
+        # and does not stop the scores of the peers.
+        from src.reputation_system import claim_weighing
+        claim_weighing.weigh(proofs, scores, half, sql)
+    except Exception as e:
+        LOGGER(f"[REPUTATION] cannot weigh the descriptor claims: {e}")
     return len(rows)
 
 
