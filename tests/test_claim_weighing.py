@@ -1,5 +1,9 @@
 """The weight of the claims about descriptors (#758): the keys, the rows and the score."""
+import os
+import sqlite3
+import tempfile
 import unittest
+from unittest import mock
 
 from tests.reputation_system.test_offchain_reputation import (
     IMPORT_ERROR, _Signer, _proof, _score,
@@ -7,7 +11,10 @@ from tests.reputation_system.test_offchain_reputation import (
 
 if IMPORT_ERROR is None:
     from protos import celaut_pb2
+    from src.database.migrate import INDEXES, TABLES
+    from src.database.sql_connection import SQLConnection
     from src.reputation_system import claim_weighing as cw
+    from src.utils import descriptor_claims as dc
     from src.reputation_system.contracts.ergo import opinion_types
 
 HASH = "0" * 64
@@ -131,6 +138,100 @@ class ScoreTests(unittest.TestCase):
         self.assertEqual([r["subject_id"] for r in rows],
                          [cw.target_key((REMOTE, LOCAL, "local_subset"))])
         self.assertEqual(rows[0]["proof_id"], "p1")
+
+
+@unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
+class ApplyTests(unittest.TestCase):
+    KEY = cw.target_key((REMOTE, LOCAL, "equal"))
+
+    def setUp(self):
+        handle, self.path = tempfile.mkstemp(prefix="nodo-weighing-", suffix=".db")
+        os.close(handle)
+        self.connection = sqlite3.connect(self.path, check_same_thread=False)
+        self.connection.row_factory = sqlite3.Row
+        cursor = self.connection.cursor()
+        for name in ("descriptor_claim", "descriptor_claim_basis", "descriptor_claim_source"):
+            cursor.execute(TABLES[name])
+        for index in INDEXES:
+            if "descriptor_claim" in index:
+                cursor.execute(index)
+        self.connection.commit()
+        self.sql = SQLConnection()
+        patch = mock.patch.object(type(self.sql), "_connection", self.connection)
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.addCleanup(os.unlink, self.path)
+        self.addCleanup(self.connection.close)
+        dc._WAITING.clear()
+        dc._BUILT.clear()
+        self.addCleanup(dc._WAITING.clear)
+        self.addCleanup(dc._BUILT.clear)
+
+    def apply(self, score, key=None):
+        return cw.apply({} if score is None else {key or self.KEY: score}, 0.5, 0.25, self.sql)
+
+    def claim(self, kind="equal"):
+        return self.sql.get_descriptor_claim(REMOTE, LOCAL, kind)
+
+    def test_a_claim_below_the_threshold_is_not_added(self):
+        self.assertEqual(self.apply(0.49), {"added": 0, "removed": 0})
+        self.assertIsNone(self.claim())
+
+    def test_a_claim_that_reaches_the_threshold_enters_with_its_score(self):
+        self.assertEqual(self.apply(0.5), {"added": 1, "removed": 0})
+        claim = self.claim()
+        self.assertEqual((claim["trust"], claim["reputation"]), ("reputation", 0.5))
+        sources = self.sql.get_descriptor_claim_sources(REMOTE, LOCAL, "equal")
+        self.assertEqual([s["source"] for s in sources], ["opinion"])
+
+    def test_a_score_in_the_band_keeps_a_claim_and_does_not_add_one(self):
+        self.apply(0.6)
+        self.assertEqual(self.apply(0.3), {"added": 0, "removed": 0})
+        self.assertEqual(self.claim()["reputation"], 0.3)
+        other = cw.target_key((REMOTE, LOCAL, "local_subset"))
+        self.assertEqual(self.apply(0.3, other), {"added": 0, "removed": 1})
+        self.assertIsNone(self.claim("local_subset"))
+        self.assertIsNone(self.claim())
+
+    def test_a_claim_leaves_below_the_lower_threshold(self):
+        self.apply(0.6)
+        self.assertEqual(self.apply(0.24), {"added": 0, "removed": 1})
+        self.assertIsNone(self.claim())
+
+    def test_negative_opinions_remove_the_source_and_a_missing_score_too(self):
+        self.apply(0.6)
+        self.apply(-0.4)
+        self.assertIsNone(self.claim())
+        self.apply(0.6)
+        self.apply(None)
+        self.assertIsNone(self.claim())
+
+    def test_a_root_source_stays_after_negative_opinions(self):
+        dc.add_claim(REMOTE, LOCAL, "equal", dc.OPERATOR, note="studied", sql=self.sql)
+        self.apply(0.6)
+        self.assertEqual(self.claim()["trust"], "root")
+        self.apply(-0.9)
+        claim = self.claim()
+        self.assertEqual(claim["trust"], "root")
+        sources = self.sql.get_descriptor_claim_sources(REMOTE, LOCAL, "equal")
+        self.assertEqual([s["source"] for s in sources], ["operator"])
+
+    def test_a_removal_starts_the_cascade(self):
+        self.apply(0.6)
+        derived = (OTHER, LOCAL, "equal")
+        self.assertTrue(self.sql.insert_descriptor_claim(*derived, dc.DERIVED))
+        self.assertTrue(self.sql.put_descriptor_claim_source(*derived, dc.DERIVATION))
+        self.assertTrue(self.sql.put_descriptor_claim_basis(derived, (REMOTE, LOCAL, "equal")))
+        self.apply(0.0)
+        self.assertEqual(self.sql.list_descriptor_claims(), [])
+        self.assertEqual(self.sql.list_descriptor_claim_basis(), [])
+
+    def test_a_claim_that_would_merge_two_local_formals_is_refused(self):
+        dc.add_claim(REMOTE, OTHER, "equal", dc.OPERATOR, sql=self.sql)
+        with mock.patch("src.reputation_system.claim_weighing.LOGGER") as log:
+            self.assertEqual(self.apply(0.9), {"added": 0, "removed": 0})
+        log.assert_called_once()
+        self.assertIsNone(self.claim())
 
 
 if __name__ == "__main__":
