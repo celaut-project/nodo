@@ -20,7 +20,9 @@ reads them and holds no copy of their bytes (``contract/PENDING.md`` section 1).
 A node compares two layers by the structure of their formals (REASON 2.5): the same
 parts, and equal descriptors behind the references (``descriptor_file.equal``). It does
 not read inside a formal to find a subset or a synonym here: that is a decision of a
-party, with the claims of the types ``descriptor-subset`` and ``descriptor-synonym``.
+party, with the claims of the types ``descriptor-subset`` and ``descriptor-synonym``. The
+table of claims (``src/utils/descriptor_claims.py``) holds the claims that the node accepts.
+Only ``same_layer_protocol`` and ``layer_subset`` read it.
 Two layers with other parts are two protocols. A layer with an empty formal names no
 protocol, and a node refuses it.
 
