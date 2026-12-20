@@ -202,6 +202,13 @@ class WakeTests(HibernationTestCase):
         self.assertEqual(self.sc.get_sys_req(id="a")["mem_limit"], 0)
 
 
+class RunningTickPriceTests(HibernationTestCase):
+    def test_the_price_of_the_next_tick_of_a_running_instance_is_not_kept_state(self):
+        with mock.patch.object(maintain, "compute_maintenance_cost", return_value=7) as price:
+            maintain.tick_price_mu("a")
+        self.assertIs(price.call_args.kwargs.get("kept_state", False), False)
+
+
 class TickTests(HibernationTestCase):
     def setUp(self):
         super().setUp()
@@ -249,6 +256,13 @@ class TickTests(HibernationTestCase):
         with mock.patch.object(maintain, "compute_maintenance_cost", return_value=7) as price, \
                 mock.patch.object(maintain, "spend_mu", return_value=True):
             maintain._charge_hibernated(rows, scarcity={})
+        self.assertIs(price.call_args.kwargs["kept_state"], True)
+
+    def test_the_price_of_the_next_tick_is_the_one_that_is_charged(self):
+        # `tick_price_mu` says what a hibernated instance must hold to pay its next tick
+        # (`_can_pay_a_tick`, the `stop` row). It must use the rate kept-state, as the charge does.
+        with mock.patch.object(maintain, "compute_maintenance_cost", return_value=7) as price:
+            maintain.tick_price_mu("a")
         self.assertIs(price.call_args.kwargs["kept_state"], True)
 
     def _charge(self, pays: bool, grace: int = 7 * 24 * 3600):

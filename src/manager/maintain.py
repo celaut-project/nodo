@@ -550,6 +550,14 @@ def _can_pay_a_tick(token: str, balance_mu: int, scarcity=None) -> bool:
     return int(balance_mu) >= int(charge_mu)
 
 
+def _is_hibernated(row) -> bool:
+    """Whether ``row`` is a hibernated instance: the ones that ``_charge_hibernated`` charges."""
+    try:
+        return row["suspended_reason"] in dead_instances.HIBERNATED_REASONS
+    except (KeyError, IndexError, TypeError):
+        return False
+
+
 def tick_price_mu(token: str, scarcity=None) -> Optional[int]:
     """The price of the next maintenance tick of ``token``, at ``scarcity`` (None: the
     scarcity now). None when the node cannot price it.
@@ -573,6 +581,9 @@ def tick_price_mu(token: str, scarcity=None) -> Optional[int]:
             launch_bp=_row_launch_bp(sys_req),
             bound=_row_launch_bound(sys_req),
             elapsed_seconds=_row_elapsed(sys_req),
+            # A hibernated instance pays its disk at the rate kept-state (#745), so the
+            # tick that it must be able to pay is priced in the same way.
+            kept_state=_is_hibernated(sys_req),
         ))
     except Exception as e:
         log.LOGGER(f"Could not price a tick for {token}: {e}")
