@@ -1133,6 +1133,16 @@ balancers:
   # every voice is scaled down by the same factor, so one operator with many identities,
   # each with a little good work, does not get many voices (#659). 0 is no cap.
   OFFCHAIN_SUBJECT_VOICE_CAP: 5.0
+  # The score at which a claim of synonym or of subset about a descriptor enters the
+  # table of claims (#758). The score is the one of a subject above: the voices of the
+  # publishers, on the scale of 0 to 1. A claim that does not reach it stays out. Keep
+  # it high: a claim that enters lets this node treat two formals as one.
+  DESCRIPTOR_CLAIM_ENTER_SCORE: 0.5
+  # The score below which a claim that is in the table leaves it. It is lower than
+  # DESCRIPTOR_CLAIM_ENTER_SCORE (hysteresis), so a score that moves a little near the
+  # threshold does not add and remove the same claim on each tick. It must not be above
+  # the score to enter.
+  DESCRIPTOR_CLAIM_LEAVE_SCORE: 0.25
   COST_AVERAGE_VARIATION: 1
   # Weight of a peer's donation credit. Bonus only, never a penalty: penalising
   # non-donors is exactly what would make patching this out rational.
