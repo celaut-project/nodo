@@ -27,6 +27,8 @@ CELAUT_NODE = "celaut-node"
 CELAUT_NODE_FAULT = "celaut-node-fault"
 CELAUT_NODE_LOCATOR = "celaut-node-locator"
 PLAIN_TEXT = "plain-text"
+DESCRIPTOR_SYNONYM = "descriptor-synonym"
+DESCRIPTOR_SUBSET = "descriptor-subset"
 
 TYPES_FOLDER = os.path.join(descriptor_file.ROOT, "opinion_types")
 
@@ -45,17 +47,24 @@ CELAUT_NODE_R4 = _r4_of_descriptor(CELAUT_NODE)
 CELAUT_NODE_FAULT_R4 = _r4_of_descriptor(CELAUT_NODE_FAULT)
 CELAUT_NODE_LOCATOR_R4 = _r4_of_descriptor(CELAUT_NODE_LOCATOR)
 PLAIN_TEXT_R4 = _r4_of_descriptor(PLAIN_TEXT)
+DESCRIPTOR_SYNONYM_R4 = _r4_of_descriptor(DESCRIPTOR_SYNONYM)
+DESCRIPTOR_SUBSET_R4 = _r4_of_descriptor(DESCRIPTOR_SUBSET)
 
 R4_OF_TYPE: Dict[str, bytes] = {
     CELAUT_NODE: CELAUT_NODE_R4,
     CELAUT_NODE_FAULT: CELAUT_NODE_FAULT_R4,
     CELAUT_NODE_LOCATOR: CELAUT_NODE_LOCATOR_R4,
     PLAIN_TEXT: PLAIN_TEXT_R4,
+    DESCRIPTOR_SYNONYM: DESCRIPTOR_SYNONYM_R4,
+    DESCRIPTOR_SUBSET: DESCRIPTOR_SUBSET_R4,
 }
 TYPE_OF_R4: Dict[bytes, str] = {r4: name for name, r4 in R4_OF_TYPE.items()}
 
 # The types whose object is the public key of a node.
 NODE_OBJECT_TYPES = frozenset({CELAUT_NODE, CELAUT_NODE_FAULT, CELAUT_NODE_LOCATOR})
+
+# The types whose object is a pair of ids ``<type>:<digest>``, as text with one comma.
+PAIR_OBJECT_TYPES = frozenset({DESCRIPTOR_SYNONYM, DESCRIPTOR_SUBSET})
 
 
 def descriptor_of(type_name: str):
