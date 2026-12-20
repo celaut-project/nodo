@@ -14,7 +14,10 @@ Rules:
 * a synonym with a derivation needs no trust. The verifier (``verify_derivation``) makes
   the other formal from the first one, and each pair of ids of the derivation must be a
   pair that the node accepts. A pair that the node does not accept yet makes the claim
-  wait in memory. The node verifies it again after each new claim.
+  wait in memory. The node verifies it again after each new claim;
+* the basis of a derived claim is a list of claims. If the node removes one of them, it
+  removes the derived claims that need it (``cascade``). Then it verifies again the
+  derivations that it built, because another claim can give the same basis.
 """
 from __future__ import annotations
 
@@ -145,25 +148,72 @@ def _drop_if_empty(remote_id: str, local_id: str, kind: str, sql: SQLConnection)
 def remove_source(remote_id: str, local_id: str, kind: str, source: str,
                   sql: Optional[SQLConnection] = None) -> Optional[dict]:
     """Remove one source of a claim. Give the claim that stays, or ``None`` if it had no
-    other source and the node removed it too, or if there was nothing to remove. This
-    does not remove the claims that need this one (a later step does)."""
-    _check_ids(remote_id, local_id, kind, source)
+    other source and the node removed it too, or if there was nothing to remove. If the
+    node removed the claim, it removes the claims that need it too (``cascade``)."""
     sql = sql or SQLConnection()
     with _LOCK:
-        if not sql.delete_descriptor_claim_source(remote_id, local_id, kind, source):
-            return sql.get_descriptor_claim(remote_id, local_id, kind)
-        return _refresh(remote_id, local_id, kind, None, sql)
+        removed, claim = _remove_source(remote_id, local_id, kind, source, sql)
+        if removed:
+            cascade([(remote_id, local_id, kind)], sql)
+        return claim
+
+
+def _remove_source(remote_id: str, local_id: str, kind: str, source: str,
+                   sql: SQLConnection) -> Tuple[bool, Optional[dict]]:
+    """Remove one source with no cascade. Give ``(claim removed, claim that stays)``."""
+    _check_ids(remote_id, local_id, kind, source)
+    if not sql.delete_descriptor_claim_source(remote_id, local_id, kind, source):
+        return False, sql.get_descriptor_claim(remote_id, local_id, kind)
+    claim = _refresh(remote_id, local_id, kind, None, sql)
+    return claim is None, claim
 
 
 def remove_claim(remote_id: str, local_id: str, kind: str,
                  sql: Optional[SQLConnection] = None) -> bool:
-    """Remove a claim with all its sources. ``True`` if the claim existed."""
+    """Remove a claim with all its sources, and the claims that need it (``cascade``).
+    ``True`` if the claim existed."""
     _check_ids(remote_id, local_id, kind)
     sql = sql or SQLConnection()
     with _LOCK:
         existed = sql.get_descriptor_claim(remote_id, local_id, kind) is not None
         sql.delete_descriptor_claim(remote_id, local_id, kind)
+        if existed:
+            cascade([(remote_id, local_id, kind)], sql)
         return existed
+
+
+def cascade(removed: Sequence[Tuple[str, str, str]],
+            sql: Optional[SQLConnection] = None) -> List[Tuple[str, str, str]]:
+    """Remove the derived claims that need a removed claim. ``removed`` are keys
+    ``(remote_id, local_id, kind)`` of claims that are not in the table any more.
+
+    A claim that needs a removed claim loses its basis rows and its source
+    ``derivation``. It stays if it has another source. Else the node removes it, and then
+    the claims that need it, and so on. After that, the node verifies again the
+    derivations that it built for these claims. A derivation that has another basis
+    passes. The others wait. Give the keys of the claims that the cascade removed."""
+    sql = sql or SQLConnection()
+    gone: List[Tuple[str, str, str]] = []
+    with _LOCK:
+        queue = list(removed)
+        touched = set()
+        while queue:
+            remote, local, kind = queue.pop()
+            for row in sql.get_descriptor_claims_needing(remote, local, kind):
+                key = (row["remote_id"], row["local_id"], row["kind"])
+                touched.add((key[0], key[1]))
+                sql.delete_descriptor_claim_basis(*key)
+                if _remove_source(*key, DERIVATION, sql)[0]:
+                    gone.append(key)
+                    queue.append(key)
+        for key, value in list(_BUILT.items()):
+            first, second, _, _, local_ids = value
+            local_id, remote_id = (first, second) if first in local_ids else (second, first)
+            if (remote_id, local_id) in touched:
+                _BUILT.pop(key, None)
+                _WAITING[key] = value
+        retry_waiting(sql)
+    return gone
 
 
 def claims_of_remote(remote_id: str, sql: Optional[SQLConnection] = None) -> List[dict]:
@@ -196,6 +246,9 @@ _ID_IN_BYTES = re.compile(rb"[0-9a-f]{64}:[0-9a-f]{64}")
 # A claim that waits for a pair stays in memory. The oldest one leaves if the list is full.
 MAX_WAITING = 256
 _WAITING: "OrderedDict[tuple, tuple]" = OrderedDict()
+# The derivations that passed stay in memory too, so that the cascade can build them
+# again. They are the same tuples as the ones of ``_WAITING``.
+_BUILT: "OrderedDict[tuple, tuple]" = OrderedDict()
 
 
 def parse_derivation(content: bytes) -> Optional[Tuple[str, List[Tuple[str, str]]]]:
@@ -300,6 +353,8 @@ def verify_derivation(first: str, second: str, content: bytes, bibliography: Seq
     key = (first, second, bytes(content))
     status = _verify(first, second, bytes(content), bibliography, local, sql)
     with _LOCK:
+        if status == VERIFIED:
+            _keep_built(key, (first, second, bytes(content), bibliography, set(local)))
         if status == WAITING:
             _WAITING[key] = (first, second, bytes(content), bibliography, set(local))
             _WAITING.move_to_end(key)
@@ -310,6 +365,13 @@ def verify_derivation(first: str, second: str, content: bytes, bibliography: Seq
         if status == VERIFIED and retry:
             retry_waiting(sql)
     return status
+
+
+def _keep_built(key: tuple, value: tuple) -> None:
+    _BUILT[key] = value
+    _BUILT.move_to_end(key)
+    while len(_BUILT) > MAX_WAITING:
+        _BUILT.popitem(last=False)
 
 
 def _verify(first: str, second: str, content: bytes, bibliography: Sequence,
@@ -354,7 +416,7 @@ def _verify(first: str, second: str, content: bytes, bibliography: Sequence,
         except ClaimRefused:
             # Do not keep a derived claim without its full basis.
             for kind in (EQUAL, REMOTE_SUBSET, LOCAL_SUBSET):
-                remove_source(remote_id, local_id, kind, DERIVATION, sql)
+                _remove_source(remote_id, local_id, kind, DERIVATION, sql)
             return REFUSED
     return VERIFIED
 
@@ -372,8 +434,9 @@ def retry_waiting(sql: Optional[SQLConnection] = None) -> int:
                 status = _verify(first, second, content, bibliography, local, sql)
                 if status == WAITING:
                     continue
-                _WAITING.pop(key, None)
+                value = _WAITING.pop(key, None)
                 if status == VERIFIED:
+                    _keep_built(key, value)
                     passed += 1
                     progress = True
     return passed
