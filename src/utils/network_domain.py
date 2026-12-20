@@ -280,7 +280,8 @@ def grants(parent, child, parent_bibliography=None, child_bibliography=None) -> 
 
 
 _FIRST_BLOCKS = {
-    # The first block of each main chain, when the configuration names no other.
+    # The first block of each main chain, when the configuration names no other. The one
+    # copy of these ids in the code (#741): read them with ``first_block_of``.
     "ergo": "b0244dfc267baca974a4caee06120321562784303a8a688976ae56170e4d175b",
     "bitcoin": "000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f",
 }
@@ -290,7 +291,8 @@ def first_block_of(tag: str) -> str:
     """The first block that this node knows for the chain of a ``pow:<chain>`` tag.
 
     It is ``ledgers.<chain>.GENESIS_BLOCK_ID`` of the configuration, or the first block
-    of the main chain. Empty for another tag.
+    of the main chain if the setting is empty. Empty for another tag. Every reader of the
+    setting uses this function (#741), so an empty setting turns off no check.
     """
     if not tag.startswith(POW_NAME_PREFIX):
         return ""

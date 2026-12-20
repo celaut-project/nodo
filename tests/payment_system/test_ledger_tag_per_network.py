@@ -11,6 +11,7 @@ a reader asks only for the rows of the ledger it means.
 
 Only SQLite in memory and a mocked config here. Nothing is signed or sent.
 """
+import contextlib
 import sqlite3
 import unittest
 from unittest import mock
@@ -41,7 +42,11 @@ def _configured(**values):
                 return values[key]
             return real().get(key, default)
 
-    return mock.patch.object(ledger_descriptors, "ConfigManager", _Config)
+    stack = contextlib.ExitStack()
+    stack.enter_context(mock.patch.object(ledger_descriptors, "ConfigManager", _Config))
+    # ``network_domain.first_block_of`` reads the genesis block of the chain (#741).
+    stack.enter_context(mock.patch("src.utils.config.ConfigManager", _Config))
+    return stack
 
 
 def _on(network):
@@ -68,7 +73,8 @@ class TagTests(unittest.TestCase):
         with _configured(**{"ledgers.ergo.GENESIS_BLOCK_ID": OTHER_GENESIS}):
             self.assertEqual(ledger_descriptors.ergo_tag(), "ergo-0123456789abcdef")
         with _configured(**{"ledgers.ergo.GENESIS_BLOCK_ID": ""}):
-            self.assertEqual(ledger_descriptors.ergo_tag(), "ergo-unset")
+            # An empty setting is the main chain (#741).
+            self.assertEqual(ledger_descriptors.ergo_tag(), "ergo-mainnet")
 
     def test_the_chain_of_a_tag_is_the_config_block(self):
         self.assertEqual(ledger_descriptors.chain_of("bitcoin-regtest"), "bitcoin")

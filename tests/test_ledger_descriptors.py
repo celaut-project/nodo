@@ -7,6 +7,7 @@ laid out and how its owner attests a peer. These pin that all of it is in ``form
 that a payment contract and a reputation proof carry the very same descriptor, and that
 a peer declaring something else is refused rather than paid.
 """
+import contextlib
 import unittest
 from unittest import mock
 
@@ -245,7 +246,11 @@ def _configured(**overrides):
                 return overrides[key]
             return real().get(key, default)
 
-    return mock.patch.object(ledger_descriptors, "ConfigManager", _Config)
+    stack = contextlib.ExitStack()
+    stack.enter_context(mock.patch.object(ledger_descriptors, "ConfigManager", _Config))
+    # ``network_domain.first_block_of`` reads the genesis block of the chain (#741).
+    stack.enter_context(mock.patch("src.utils.config.ConfigManager", _Config))
+    return stack
 
 
 @unittest.skipIf(

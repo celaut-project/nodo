@@ -468,6 +468,17 @@ class ErgoPeerVerificationTests(unittest.TestCase):
             self._ask(requirement=requirement, now_ms=1683634664810 + 60 * 1000)[0]
         )
 
+    def test_a_peer_of_another_chain_is_refused_with_an_empty_setting_too(self):
+        """The peer is compared with pow.first_block, not with the setting (#741)."""
+        with patch.object(pow_networks, "env_manager") as env, patch.object(
+            pow_networks.requests, "get",
+            return_value=_response({"genesisBlockId": "00" * 32, "fullBlocksScore": str(SCORE)}),
+        ):
+            env.get.side_effect = lambda key, default=None: (
+                "" if key == "ledgers.ergo.GENESIS_BLOCK_ID" else default)
+            requirement = pow_networks.parse_pow_formal(_formal(), tag="pow:ergo")
+            self.assertFalse(pow_networks.ergo_peer_satisfies("http://x:9053", requirement, timeout=1))
+
     def test_an_unreachable_peer_is_a_no_rather_than_an_exception(self):
         with patch.object(pow_networks, "env_manager") as env, patch.object(
             pow_networks.requests,
@@ -530,6 +541,23 @@ class ResolvePowNetworkTests(unittest.TestCase):
             [(u.ip, u.port) for peer in peers for u in peer.uri_slot[0].uri],
             [("203.0.113.11", 9030)],
         )
+
+    def test_a_network_that_is_not_on_the_chain_of_this_node_is_refused(self):
+        """pow.first_block must be the first block of the chain of this node (#741)."""
+        with self.assertRaises(pow_networks.PowFormalError):
+            self._resolve(network=_network(_formal(first_block="ab" * 32)))
+
+    def test_packing_and_checking_give_the_same_first_block_with_an_empty_setting(self):
+        from src.utils.config import ConfigManager
+        real = ConfigManager().get
+        empty = lambda key, default=None: (  # noqa: E731
+            "" if key == "ledgers.ergo.GENESIS_BLOCK_ID" else real(key, default))
+        with patch.object(ConfigManager, "get", side_effect=empty):
+            packed = network_fixtures.network("pow:ergo", _formal(first_block=None))
+            first_block = network_domain.first_block_of("pow:ergo")
+            self.assertEqual(first_block, GENESIS)
+            self.assertIn(f"pow.first_block={first_block}".encode(), packed.domain.value)
+            self.assertEqual(len(self._resolve(network=packed)), 2)
 
     def test_no_qualifying_peer_resolves_to_nothing_rather_than_aborting(self):
         """"Nobody meets D right now" is a statement about the world, and transient.

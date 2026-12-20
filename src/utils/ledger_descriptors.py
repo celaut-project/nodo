@@ -23,7 +23,7 @@ from typing import Optional
 
 from protos import celaut_pb2
 from src.utils.config import ConfigManager
-from src.utils import descriptor_file, integer_text
+from src.utils import descriptor_file, integer_text, network_domain
 from src.utils.config_validation import (
     BITCOIN_MIN_CONFIRMATIONS_KEY,
     MAX_PAYEE_MIN_CONFIRMATIONS,
@@ -37,11 +37,8 @@ from src.utils.payment_protocol import protocol_id, same_payment_protocol
 ERGO = "ergo"
 BITCOIN = "bitcoin"
 
-# The genesis block of Ergo mainnet. Also in `reputation_system.contracts.ergo.utils`,
-# which needs a JVM to import; this module must not.
-ERGO_MAINNET_GENESIS_BLOCK_ID = (
-    "b0244dfc267baca974a4caee06120321562784303a8a688976ae56170e4d175b"
-)
+# The genesis block of Ergo mainnet: the one constant of `network_domain` (#741).
+ERGO_MAINNET_GENESIS_BLOCK_ID = network_domain._FIRST_BLOCKS[ERGO]
 
 
 
@@ -65,14 +62,14 @@ def _ergo_network_name() -> str:
 
 
 def _ergo_genesis() -> str:
-    return str(ConfigManager().get("ledgers.ergo.GENESIS_BLOCK_ID") or "").strip().lower()
+    return network_domain.first_block_of(network_domain.POW_NAME_PREFIX + ERGO)
 
 
 def ergo_tag() -> str:
     """``ergo-mainnet``, or ``ergo-`` and the first 16 hex characters of the genesis block.
 
     16 hex characters (64 bits) are enough to tell two Ergo chains apart, and keep the
-    tag short. A node with no genesis block set gives ``ergo-unset``.
+    tag short. A node with no genesis block set is on mainnet (``first_block_of``).
     """
     genesis = _ergo_genesis()
     if genesis == ERGO_MAINNET_GENESIS_BLOCK_ID:

@@ -14,6 +14,7 @@ from tests.config_bootstrap import load_example_config
 load_example_config()
 
 from src.manager import ergo as manager_ergo  # noqa: E402
+from src.utils import network_domain  # noqa: E402
 from src.payment_system.contracts.ergo import interface  # noqa: E402
 from src.utils.ergo_node_url import (  # noqa: E402
     ErgoNodeUrlNotConfigured,
@@ -174,7 +175,9 @@ def test_a_hidden_crawl_makes_no_direct_request(config, monkeypatch, tmp_path):
     monkeypatch.setattr(manager_ergo.requests, "get", _unreachable(direct))
     asked = _tor(monkeypatch, {
         f"{STRANGER}/peers/connected": [{"restApiUrl": "https://other.example:9053"}],
-        "https://other.example:9053/info": {"genesisBlockId": "genesis"},
+        # The first block of the chain of this node (#741).
+        "https://other.example:9053/info": {
+            "genesisBlockId": network_domain.first_block_of("pow:ergo")},
         "https://other.example:9053/peers/connected": [],
     })
 
