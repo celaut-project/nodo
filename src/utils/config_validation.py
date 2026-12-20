@@ -917,6 +917,8 @@ BALANCER_NONNEG = (
     "SOCIALIZATION_FACTOR", "DONATION_WEIGHT", "LOCAL_BIAS", "COST_AVERAGE_VARIATION",
     "ONCHAIN_REPUTATION_WEIGHT", "OFFCHAIN_REPUTATION_WEIGHT", "OFFCHAIN_SUBJECT_VOICE_CAP",
 )
+# Scores of a descriptor claim (#758). A score is below 1, so 1 or more never passes.
+BALANCER_CLAIM_SCORES = ("DESCRIPTOR_CLAIM_ENTER_SCORE", "DESCRIPTOR_CLAIM_LEAVE_SCORE")
 BALANCER_POSITIVE = (
     "REPUTATION_HALF_CREDIT", "DONATION_HALF_CREDIT", "DONATION_AGE_SCALE",
     "ONCHAIN_REPUTATION_HALF_CREDIT", "ONCHAIN_PUBLISHER_CAP", "OFFCHAIN_REPUTATION_PRIOR",
@@ -1015,7 +1017,38 @@ def validate_balancers_config(config: Dict[str, Any], *, warn=None) -> None:
                 "which half the weight is earned, and the formula divides by it."
             )
 
+    _validate_claim_scores(balancers)
+
     _warn_if_burning_is_the_better_buy(balancers, warn)
+
+
+def _validate_claim_scores(balancers: Dict[str, Any]) -> None:
+    """The two scores of a descriptor claim are in [0, 1). The leave score is not above
+    the enter score: if it is, a claim could enter and leave on the same tick."""
+    values = {}
+    for key in BALANCER_CLAIM_SCORES:
+        if key not in balancers:
+            continue
+        raw = balancers[key]
+        try:
+            value = float(raw)
+        except (TypeError, ValueError) as exc:
+            raise ConfigValidationError(
+                f"balancers.{key} must be a number, got {raw!r}"
+            ) from exc
+        if not 0 <= value < 1:
+            raise ConfigValidationError(
+                f"balancers.{key} must be at least 0 and below 1, got {raw!r}: it is a "
+                "score, and a score is below 1."
+            )
+        values[key] = value
+    enter = values.get("DESCRIPTOR_CLAIM_ENTER_SCORE")
+    leave = values.get("DESCRIPTOR_CLAIM_LEAVE_SCORE")
+    if enter is not None and leave is not None and leave > enter:
+        raise ConfigValidationError(
+            "balancers.DESCRIPTOR_CLAIM_LEAVE_SCORE must not be above "
+            f"balancers.DESCRIPTOR_CLAIM_ENTER_SCORE, got {leave} and {enter}."
+        )
 
 
 # What one nanoERG is worth in MU at the shipped rate, which is what puts
