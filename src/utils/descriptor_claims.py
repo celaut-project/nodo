@@ -348,8 +348,13 @@ def _verify(first: str, second: str, content: bytes, bibliography: Sequence,
                 add_claim(remote_id, local_id, kind, DERIVATION, sql=sql, retry=False)
                 for _, _, keys in basis:
                     for pair in keys:
-                        sql.put_descriptor_claim_basis((remote_id, local_id, kind), pair)
+                        if not sql.put_descriptor_claim_basis(
+                                (remote_id, local_id, kind), pair):
+                            raise ClaimRefused("the node could not store a basis row")
         except ClaimRefused:
+            # Do not keep a derived claim without its full basis.
+            for kind in (EQUAL, REMOTE_SUBSET, LOCAL_SUBSET):
+                remove_source(remote_id, local_id, kind, DERIVATION, sql)
             return REFUSED
     return VERIFIED
 
