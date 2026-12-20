@@ -77,6 +77,7 @@ def compute_maintenance_cost(
     launch_bp: Optional[Mapping[str, int]] = None,
     bound: Optional[PriceBound] = None,
     elapsed_seconds: Optional[float] = None,
+    kept_state: bool = False,
 ) -> int:
     """MU owed for holding `system_resources` for `seconds`.
 
@@ -88,11 +89,12 @@ def compute_maintenance_cost(
 
     `launch_bp` is the price the instance was launched at, `bound` the price bound that
     it was launched with and `elapsed_seconds` the time since its launch; see
-    `maintenance_charge_mu`.
+    `maintenance_charge_mu`. ``kept_state`` prices the disk at the rate kept-state (#745).
     """
     return maintenance_charge_mu(
         system_resources=system_resources, seconds=seconds, scarcity=scarcity, arch=arch,
         launch_bp=launch_bp, bound=bound, elapsed_seconds=elapsed_seconds,
+        kept_state=kept_state,
     )
 
 

@@ -950,6 +950,8 @@ def _charge_hibernated(hibernated: List[dict], scarcity, debug_mode: bool = Fals
             launch_bp=_row_launch_bp(row),
             bound=_row_launch_bound(row),
             elapsed_seconds=_row_elapsed(row),
+            # The rate kept-state (#745).
+            kept_state=True,
         )
         if debug_mode:
             log.LOGGER(f"Charging hibernated {token}: {format_mu(charge_mu)} for {seconds}s")

@@ -305,6 +305,16 @@ class Prices:
     volatility_window_seconds: int = int(
         DEFAULT_VOLATILITY_WINDOW_PERIODS * DEFAULT_PRICE_VOLATILITY_PERIOD_HOURS * HOUR_SECONDS)
     volatility_min: float = DEFAULT_PRICE_VOLATILITY_MIN
+    # The rate kept-state (#745): the disk of a hibernated instance, per GiB-hour,
+    # `pricing.KEPT_STATE_MU_PER_GIB_HOUR`. None (the setting is not set): the price of
+    # the disk, so a node that does not set it charges as before.
+    kept_state_mu_per_gib_hour: Optional[int] = None
+
+    def kept_state(self) -> int:
+        """The price of the disk of a hibernated instance, per GiB-hour."""
+        if self.kept_state_mu_per_gib_hour is None:
+            return self.disk_mu_per_gib_hour
+        return self.kept_state_mu_per_gib_hour
 
     def ram_for_arch(self, arch: Optional[str]) -> int:
         """The memory price a guest of ``arch`` pays, per GiB-hour.
@@ -430,6 +440,9 @@ def prices() -> Prices:
         statement_row_mu=_price_mu("STATEMENT_ROW_MU"),
         scarcity_max_multiplier=max_multiplier,
         scarcity_curve=curve,
+        kept_state_mu_per_gib_hour=(
+            None if _config().get("pricing.KEPT_STATE_MU_PER_GIB_HOUR") in (None, "")
+            else _price_mu("KEPT_STATE_MU_PER_GIB_HOUR")),
         **bound,
     )
 

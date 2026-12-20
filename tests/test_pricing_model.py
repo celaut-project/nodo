@@ -97,6 +97,34 @@ def _sysresources(mem_gib=0.0, vcpus=0, disk_gib=0.0) -> "registry_pb2.Sysresour
 IDLE = {"cpu": 0.0, "mem": 0.0, "disk": 0.0}
 
 
+class KeptStateTests(unittest.TestCase):
+    """The disk of a hibernated instance, at the rate kept-state (#745)."""
+
+    def _charge(self, kept_state=True, disk_gib=1, seconds=7200, **config):
+        with _config(**config):
+            return execution_cost.maintenance_charge_mu(
+                system_resources=_sysresources(disk_gib=disk_gib), seconds=seconds,
+                scarcity=IDLE, kept_state=kept_state)
+
+    def test_the_example_of_the_descriptor(self):
+        # Rate.value 50, 1073741824 bytes of disk for 7200 seconds: 100 MU.
+        self.assertEqual(self._charge(**{"pricing.KEPT_STATE_MU_PER_GIB_HOUR": 50}), 100)
+
+    def test_with_the_setting_the_disk_is_charged_at_its_price(self):
+        config = {"pricing.DISK_MU_PER_GIB_HOUR": 100000, "pricing.KEPT_STATE_MU_PER_GIB_HOUR": 50}
+        self.assertEqual(self._charge(**config), 100)
+        # A running instance still pays the price of the disk.
+        self.assertEqual(self._charge(kept_state=False, **config), 200000)
+
+    def test_without_the_setting_the_charge_is_the_one_of_the_disk(self):
+        for unset in (None, ""):
+            with self.subTest(unset=unset):
+                config = {"pricing.DISK_MU_PER_GIB_HOUR": 100000,
+                          "pricing.KEPT_STATE_MU_PER_GIB_HOUR": unset}
+                self.assertEqual(self._charge(**config), 200000)
+                self.assertEqual(self._charge(**config), self._charge(kept_state=False, **config))
+
+
 class TheThreeUnitsTests(unittest.TestCase):
     """MU, what it is worth, and what the operator reads are three separate things."""
 

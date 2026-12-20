@@ -244,6 +244,13 @@ class TickTests(HibernationTestCase):
         self.assertEqual((resources.mem_limit, resources.cpu_quota, resources.disk_space), (0, 0, 500))
         self.assertEqual(spend.call_args.kwargs["amount_mu"], 7)
 
+    def test_its_disk_is_priced_at_the_rate_kept_state(self):
+        rows = self.sc.get_hibernated_local_instances()
+        with mock.patch.object(maintain, "compute_maintenance_cost", return_value=7) as price, \
+                mock.patch.object(maintain, "spend_mu", return_value=True):
+            maintain._charge_hibernated(rows, scarcity={})
+        self.assertIs(price.call_args.kwargs["kept_state"], True)
+
     def _charge(self, pays: bool, grace: int = 7 * 24 * 3600):
         rows = self.sc.get_hibernated_local_instances()
         with mock.patch.object(maintain, "compute_maintenance_cost", return_value=7), \
