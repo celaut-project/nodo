@@ -36,7 +36,7 @@ def _cores(entry) -> Optional[float]:
 
 def _print_report(entries) -> None:
     from src.commands.services import format_bytes
-    from src.utils.arch_guard import arch_from_tags
+    from src.utils.architecture_match import canonical_of
 
     if not entries:
         from src.utils.cost_functions.architecture_resources import executes_locally
@@ -49,7 +49,7 @@ def _print_report(entries) -> None:
     print("What this node announces to its peers (ceilings, not free capacity):")
     for entry in entries:
         at_most = quantities.announcement_of(entry)
-        arch = arch_from_tags(entry.architecture.tags) or ", ".join(entry.architecture.tags)
+        arch = canonical_of(entry.architecture) or ", ".join(entry.architecture.tags)
         cores = _cores(entry)
         print(f"  {arch}")
         print(f"    cores   {cores:g}" if cores is not None else "    cores   not stated")

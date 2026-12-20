@@ -20,7 +20,8 @@ from protos import registry_pb2
 from src.manager.resources import IOBigData, could_ve_this_sysreq
 from src.utils import host_limits, keyvalue, logger as log, benchmark
 from src.utils.privileges import sudo_nodo
-from src.utils.arch_guard import arch_from_tags, host_arch_tag
+from src.utils.arch_guard import host_arch_tag
+from src.utils.architecture_match import canonical_of
 
 
 def _get_service_memory_snapshot() -> tuple[int, int]:
@@ -333,15 +334,16 @@ def get_architecture_availability(
     node does not run is a no with the reason -- never an answer about the capacity it
     has for some other architecture.
     """
-    tags = list(request.architecture.tags)
-    arch = arch_from_tags(tags)
-    if tags:
+    declared = len(request.architecture.formal) > 0 or len(request.architecture.tags) > 0
+    arch = canonical_of(request.architecture)
+    if declared:
         served = _served_architectures() if served is None else served
         if arch not in served:
             return {
                 "can_execute": False,
                 "reason": (
-                    f"This node does not run architecture {', '.join(tags)} "
+                    f"This node does not run this architecture "
+                    f"({', '.join(request.architecture.tags) or 'no tags'}) "
                     f"(it runs: {', '.join(served) or 'none'})."
                 ),
             }

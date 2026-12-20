@@ -17,7 +17,9 @@ from tests.config_bootstrap import load_example_config
 load_example_config()
 
 from protos import celaut_pb2 as celaut  # noqa: E402
-from src.utils import quantities
+from src.utils import architecture_match, quantities
+from src.utils.arch_guard import normalize_arch_tag
+from tests import architecture_helper
 from protos import registry_pb2
 from src.utils import benchmark, host_limits, keyvalue  # noqa: E402
 from src.utils.cost_functions import architecture_resources as ar  # noqa: E402
@@ -121,7 +123,7 @@ class AnnouncedResourcesTests(unittest.TestCase):
 
 def _announced(arch_tags=AMD64, **at_most):
     entry = celaut.ArchitectureResources()
-    entry.architecture.tags.extend(arch_tags)
+    architecture_helper.set_architecture(entry, normalize_arch_tag(arch_tags[0]))
     scores = at_most.pop("benchmark", {})
     local = registry_pb2.Sysresources()
     for field, value in at_most.items():
@@ -163,8 +165,23 @@ class RequestMisfitTests(unittest.TestCase):
         self.assertIn("does not run linux/amd64", reason)
         self.assertIn("linux/arm64", reason)
 
-    def test_an_alias_in_the_announcement_still_matches(self):
-        self.assertIsNone(ar.request_misfit([_announced(["x86_64"])], "linux/amd64", _request()))
+    def test_the_tags_of_the_announcement_are_not_the_match(self):
+        # An entry with the tags of amd64 and the formal of arm64 is an entry of arm64.
+        entry = _announced(ARM64)
+        entry.architecture.ClearField("tags")
+        entry.architecture.tags.extend(AMD64)
+        self.assertIn("does not run linux/amd64", ar.request_misfit([entry], "linux/amd64", _request()))
+
+    def test_an_entry_with_no_formal_is_not_an_architecture_that_it_runs(self):
+        entry = _announced(AMD64)
+        entry.architecture.ClearField("formal")
+        self.assertIn("does not run linux/amd64", ar.request_misfit([entry], "linux/amd64", _request()))
+
+    def test_any_formal_that_a_node_of_the_architecture_announces_matches_it(self):
+        for exact in (True, False):
+            entry = celaut.ArchitectureResources()
+            architecture_helper.set_architecture(entry, "linux/arm64", exact=exact)
+            self.assertIsNone(ar.request_misfit([entry], "linux/arm64", _request()))
 
     def test_a_limit_above_the_announced_ceiling_is_skipped(self):
         announced = [_announced(mem_limit=GIB, disk_space=10 * GIB, cpu_quota=200000, cpu_period=100000)]
@@ -239,7 +256,11 @@ class StoredAnnouncementTests(unittest.TestCase):
         body = celaut.Signed.Body(bibliography=descriptor_file.message_bibliography([peer]))
         body.content = peer.SerializeToString()
         blob = celaut.Signed(body=body.SerializeToString()).SerializeToString()
-        self.assertEqual(self._stored(blob), [_announced(mem_limit=GIB)])
+        (stored,) = self._stored(blob)
+        # Read in catalog form: its formal still is the one of its architecture.
+        self.assertEqual(architecture_match.canonical_of(stored.architecture), "linux/amd64")
+        self.assertEqual(quantities.announcement_of(stored),
+                         quantities.announcement_of(_announced(mem_limit=GIB)))
 
     def test_nothing_stored_or_unreadable_is_nothing_announced(self):
         self.assertEqual(self._stored(None), [])
@@ -278,7 +299,7 @@ class BalancerPreFilterTests(unittest.TestCase):
             "fits": [_announced(AMD64, mem_limit=64 * GIB)],
         }
         service = celaut.Service()
-        service.container.architecture.tags.append("linux/amd64")
+        architecture_helper.set_architecture(service.container, "linux/amd64")
         quantities.set_container(service.container.resources,
                                  at_most=registry_pb2.Sysresources(mem_limit=2 * GIB))
         asked = []
@@ -307,7 +328,7 @@ class WorkloadPreFilterTests(unittest.TestCase):
 
         announcements = {"arm-only": [_announced(ARM64)], "fits": [_announced(AMD64)]}
         request = celaut.ArchitectureResources()
-        request.architecture.tags.append("linux/amd64")
+        architecture_helper.set_architecture(request, "linux/amd64")
         asked = []
 
         with patch.object(wa, "_local_resource_availability", return_value={"can_execute": False}), \

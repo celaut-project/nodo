@@ -486,7 +486,6 @@ builder:
   WAIT_FOR_CONTAINER: 60
   WAIT_FOR_UNLOCK_MEMORY: 60
   BUILD_CONTAINER_MEMORY_SIZE_FACTOR: 3.1
-  TRUST_METADATA_ARCHITECTURE: false
 
 packer:
   # local: choose the packer backend (default false).

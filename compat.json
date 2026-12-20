@@ -33,7 +33,6 @@
     "benchmark.BY_ARCH.linux/arm64.mem_bandwidth_64mib_bytes_per_sec",
     "benchmark.BY_ARCH.linux/arm64.sha256_hashes_per_sec",
     "builder.BUILD_CONTAINER_MEMORY_SIZE_FACTOR",
-    "builder.TRUST_METADATA_ARCHITECTURE",
     "builder.WAIT_FOR_CONTAINER",
     "builder.WAIT_FOR_UNLOCK_MEMORY",
     "chat.MAX_MESSAGE_BYTES",

@@ -121,7 +121,6 @@ full; then it becomes one line with its number:
   refuse only the repeats.
 - **Claims of synonym and of subset** (store, classes, and their use where formals are
   compared): #716.
-- **Architectures** (match by formal, remove `TRUST_METADATA_ARCHITECTURE`): #714.
 - **Benchmarks** (no fallback to the next larger working set): #715.
 - **The bibliography as a source of descriptors.** The packer writes
   `Service.bibliography` and each writer of a signed message writes

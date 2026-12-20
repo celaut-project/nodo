@@ -47,7 +47,7 @@ def select_virtualizer(
     # service declares does not run it (#645).
     notice.enforce_supported(service)
 
-    service_arch = get_arch_tag(service=service, metadata=metadata)
+    service_arch = get_arch_tag(service=service)
     host_arch = host_arch_tag()
 
     # Unknown service arch or undetectable host arch: fall back to CH, whose own

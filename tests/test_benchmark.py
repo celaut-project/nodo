@@ -16,7 +16,9 @@ from unittest.mock import patch
 
 from google.protobuf import descriptor_pb2, descriptor_pool, json_format, message_factory
 
+from tests import architecture_helper
 from tests.config_bootstrap import load_example_config
+from src.utils.arch_guard import normalize_arch_tag
 
 # Before anything that builds a ConfigManager at import: the shipped example points
 # STORAGE at /nodo, which only exists on an installed node.
@@ -510,7 +512,8 @@ class ArchitectureAvailabilityTests(unittest.TestCase):
 
     def _ask(self, tags, served=("linux/amd64",)):
         request = celaut.ArchitectureResources()
-        request.architecture.tags.extend(tags)
+        if tags:
+            architecture_helper.set_architecture(request, normalize_arch_tag(tags[0]))
         with patch.object(ra, "get_resource_availability", return_value={"can_execute": True}) as gra:
             answer = ra.get_architecture_availability(request, served=list(served))
         return answer, gra
@@ -523,7 +526,8 @@ class ArchitectureAvailabilityTests(unittest.TestCase):
     def test_an_unserved_architecture_is_a_no_with_the_reason(self):
         answer, gra = self._ask(["linux/arm64"])
         self.assertFalse(answer["can_execute"])
-        self.assertIn("does not run architecture linux/arm64", answer["reason"])
+        self.assertIn("does not run this architecture", answer["reason"])
+        self.assertIn("(it runs: linux/amd64)", answer["reason"])
         gra.assert_not_called()
 
     def test_no_architecture_is_the_native_one(self):

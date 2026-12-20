@@ -20,6 +20,9 @@ import unittest
 from contextlib import redirect_stdout
 from unittest import mock
 
+from src.utils.arch_guard import normalize_arch_tag
+from tests import architecture_helper
+
 IMPORT_ERROR = None
 try:
     from tests.config_bootstrap import load_example_config
@@ -33,6 +36,7 @@ except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
 
 AMD64 = ["linux/amd64", "amd64", "x86_64"]
+ARM64 = ["linux/arm64", "arm64"]
 
 
 def _offer_document():
@@ -60,7 +64,7 @@ def _service(*, slot_policies=(), init_policies=(), bibliography=None, architect
     descriptors of the places are in catalog form, and the references of the places change."""
     service = celaut_pb2.Service()
     if architecture:
-        service.container.architecture.tags.extend(architecture)
+        architecture_helper.set_architecture(service.container, normalize_arch_tag(architecture[0]))
     slot = service.api.slot.add(port=8332)
     for policy in slot_policies:
         slot.policies.add().CopyFrom(policy)
@@ -295,7 +299,7 @@ class VerdictTests(unittest.TestCase):
         self.assertIn("not valid in this place", reason["message"])
 
     def test_an_architecture_that_the_node_does_not_run_is_a_reason(self):
-        document = _message(_service(architecture=["linux/arm64", "arm64"]), verdict=True)
+        document = _message(_service(architecture=ARM64), verdict=True)
         (reason,) = document["verdict"]["reasons"]
         self.assertEqual(reason["path"], "container.architecture")
         self.assertIn("does not run linux/arm64", reason["message"])

@@ -66,14 +66,14 @@ def _detect_local_preflight_failure(
             resources=quantities.local_resources(service.container.resources, descriptor_file.bibliography_of(service)),
             metadata=metadata,
             config=configuration,
-            arch=get_arch_tag(service=service, metadata=metadata),
+            arch=get_arch_tag(service=service),
             service=service,
         )
         if estimated_cost:
             return None
 
         availability = get_resource_availability(
-            quantities.local_resources(service.container.resources, descriptor_file.bibliography_of(service)), arch=get_arch_tag(service=service, metadata=metadata)
+            quantities.local_resources(service.container.resources, descriptor_file.bibliography_of(service)), arch=get_arch_tag(service=service)
         )
         return availability.get("reason") or "Local execution was rejected due to insufficient resources."
     except UnsupportedArchitectureException as exc:
@@ -131,7 +131,7 @@ def _own_price(service: celaut.Service, metadata: registry_pb2.Metadata,
         return own_price(
             metadata=metadata, configuration=configuration,
             resources=quantities.local_resources(service.container.resources, descriptor_file.bibliography_of(service)),
-            arch=get_arch_tag(service=service, metadata=metadata), service=service,
+            arch=get_arch_tag(service=service), service=service,
             children_mu=children_mu,
         )
     except Exception as e:
@@ -331,7 +331,7 @@ def _force_delegate(
     funding_failure = _funding_failure(
         peer=forced_peer, estimated_cost=estimated_cost, configuration=configuration,
         initial_mu=initial_mu, service=service, metadata=metadata, service_id=service_id,
-        arch=get_arch_tag(service=service, metadata=metadata), own=own,
+        arch=get_arch_tag(service=service), own=own,
         own_children_mu=own_children_mu,
     )
     if funding_failure:
@@ -459,7 +459,7 @@ def launch_service(
                 default_balance_mu(
                     system_resources=quantities.local_resources(service.container.resources, descriptor_file.bibliography_of(service)).at_init,
                     service_hash=service_id,
-                    arch=get_arch_tag(service=service, metadata=metadata),
+                    arch=get_arch_tag(service=service),
                     service=service,
                 )
             ))
@@ -500,7 +500,7 @@ def launch_service(
         # includes them, plus the default balance.
         if initial_mu_requested:
             try:
-                funding_arch = get_arch_tag(service=service, metadata=metadata)
+                funding_arch = get_arch_tag(service=service)
             except Exception:
                 funding_arch = None
             underfunded = evaluate_start_funding(
@@ -667,7 +667,7 @@ def launch_service(
                 ignore_network=utils.get_network_name(direction=father_ip),
                 configuration=configuration,
                 recursion_guard_token=recursion_guard_token,
-                arch=get_arch_tag(service=service, metadata=metadata),
+                arch=get_arch_tag(service=service),
                 service=service,
                 own=own,
         ):
@@ -713,7 +713,7 @@ def launch_service(
                     service=service,
                     metadata=metadata,
                     service_id=service_id,
-                    arch=get_arch_tag(service=service, metadata=metadata),
+                    arch=get_arch_tag(service=service),
                     own=own,
                     own_children_mu=own_children_mu,
                 )

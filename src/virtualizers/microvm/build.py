@@ -1425,7 +1425,7 @@ def build(
     if not service_id:
         service_id = get_service_hex_main_hash(metadata=metadata)
 
-    arch = get_arch_tag(service=service, metadata=metadata)
+    arch = get_arch_tag(service=service)
     if not arch:
         raise UnsupportedArchitectureException(arch=str(metadata))
 

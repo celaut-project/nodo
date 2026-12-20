@@ -149,7 +149,7 @@ def build(
     with emulation switched off. What decides the format here is the family, and
     there is one.
     """
-    if not check_supported_architecture(service=service, metadata=metadata):
+    if not check_supported_architecture(service=service):
         log(f'Build process of {service_id}: unsupported architecture.')
         raise UnsupportedArchitectureException(arch=str(metadata))
 

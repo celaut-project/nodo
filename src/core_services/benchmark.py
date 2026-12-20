@@ -41,7 +41,8 @@ from typing import Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from src.core_services import BENCHMARK, UNSET_PLACEHOLDER
 from src.utils import benchmark, logger as log
-from src.utils.arch_guard import arch_from_tags
+from src.utils.arch_guard import normalize_arch_tag
+from src.utils.architecture_match import canonical_of_service
 from src.utils.config import ConfigManager
 
 _env_manager = ConfigManager()
@@ -139,7 +140,7 @@ def parse_answer(body: bytes) -> Tuple[Optional[str], Dict[str, int]]:
     answer = json.loads(body.decode("utf-8"))
     if not isinstance(answer, dict):
         raise ValueError("the benchmark service did not answer with a JSON object")
-    arch = arch_from_tags([answer.get("architecture", "")])
+    arch = normalize_arch_tag(answer.get("architecture", ""))
     def _count(value) -> bool:
         return isinstance(value, int) and not isinstance(value, bool) and value >= 0
 
@@ -191,7 +192,7 @@ def declared_architecture(service_id: str) -> Optional[str]:
         return None
     if service is None:
         return None
-    return arch_from_tags(service.container.architecture.tags)
+    return canonical_of_service(service)
 
 
 # --- The three side effects, each replaceable in a test ------------------------------

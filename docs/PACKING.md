@@ -481,6 +481,11 @@ The `service.json` file defines **runtime metadata** for the service: its archit
 { "architecture": "linux/amd64" }
 ```
 
+The packer writes the formal of the most general architecture that the binaries meet:
+`linux-amd64` for `linux/amd64`, and `linux-arm64-any-page` for `linux/arm64` (the software
+reads the page size when it runs). A node announces this one and the more exact ones, so every
+node of the architecture runs the service.
+
 > ⚠️ **The architecture must match the host machine running the packer**, unless cross-compilation is explicitly supported and configured. If the architecture is not supported or does not match, the packer will raise an error and abort.
 
 ---
@@ -825,7 +830,9 @@ neither.
 - A workload fits if there is a place, right now, that could run one instance of its shape —
   the limits of `at_most` (of `at_init` when the service gives no `at_most`), the minimum of
   `at_init.benchmark`, and the architecture of `service.container.architecture` (the native one
-  of the node asked when it is empty). `at_most.benchmark` has no meaning and is ignored. The
+  of the node asked when it is empty). A node matches the architecture by its formal: it is
+  the one of a file of `contract/descriptors/architectures/`, and the tags do not name it (#714).
+  A nested service that gives tags and no formal asks for an architecture that no node runs. `at_most.benchmark` has no meaning and is ignored. The
   node uses the same admission gate a service's own `resources.at_most` goes through: first
   locally, then, if `network.DELEGATE_EXECUTION` is on, by asking known peers
   (`GetResourceAvailability`). Every limit is checked, not just memory. The two ends of a
@@ -906,7 +913,6 @@ The examples below are single workloads; put them in `{"any_of": [{"workloads": 
         "hash": ["0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"],
         "service": {
             "container": {
-                "architecture": { "tags": ["linux/amd64"] },
                 "resources": {
                     "at_init": { "mem_limit": 536870912 },
                     "at_most": { "mem_limit": 1073741824 }
@@ -946,7 +952,6 @@ The examples below are single workloads; put them in `{"any_of": [{"workloads": 
         "service": {
             "prose": "Complete dependency specification",
             "container": {
-                "architecture": { "tags": ["linux/amd64"] },
                 "filesystem": "<base64 protobuf bytes>",
                 "init": { "entry_path": ["service", "start"] },
                 "resources": {

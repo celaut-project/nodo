@@ -34,7 +34,7 @@ from src.utils.arch_guard import ensure_native_arch
 # builder and come from the buildkit_env helper (no container library import), so
 # importing this worker never drags a builder into the CH-only runtime.
 from src.utils.architectures import PACKER_SUPPORTED_ARCHITECTURES
-from src.utils import descriptor_file
+from src.utils import architecture_match, descriptor_file
 from src.utils.buildkit_env import BUILDCTL_COMMAND, BUILDKIT_ENV
 from src.utils.filesystem_xattrs import (
     READ_MODE_RO,
@@ -252,6 +252,7 @@ class ZipContainerPacker:
         # 1. Architecture detection
         host_arch = platform.machine().lower()
         target_arch = arch
+        self.target_arch = arch
         ensure_native_arch(target_arch, context="packer build")
 
         # 2. Prepare output path
@@ -635,6 +636,13 @@ class ZipContainerPacker:
             policies.make(policies.READ_MODE, READ_MODE_RO.encode("utf-8")),
         )
 
+    def _write_architecture(self) -> None:
+        """Write the formal of the most general architecture that the binaries meet (REASON.md
+        of ``contract/descriptors/architectures``). A node matches it with the formals that it
+        announces. For AArch64 it is the one that reads the page size when it runs."""
+        self.service.container.architecture.CopyFrom(
+            architecture_match.most_general_descriptor(self.target_arch))
+
     @staticmethod
     def _refuse_init_xattrs(init: dict) -> None:
         """``init.xattrs`` was removed (#670): the node never read it, and a setting of
@@ -954,7 +962,7 @@ class ZipContainerPacker:
         
         # Arch
         
-        self.service.container.architecture.tags.extend([self.json.get('architecture')])
+        self._write_architecture()
         self.parseConfigFile()
         self.parseNotice()
         self.parseNodeProtocolStack()
