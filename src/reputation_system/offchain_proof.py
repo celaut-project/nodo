@@ -32,7 +32,8 @@ import hashlib
 import threading
 import time
 import functools
-from typing import Dict, Iterable, List, Optional, Sequence
+import re
+from typing import Dict, Iterable, List, NamedTuple, Optional, Sequence, Tuple
 
 from protos import celaut_pb2
 from src.identity import signed as signed_mod
@@ -66,6 +67,9 @@ MAX_OPINIONS = 4096
 
 # The ledger tag of an opinion that comes from an off-chain proof, in reports.
 OFFCHAIN_LEDGER = "offchain"
+
+# One id of a descriptor: ``<type>:<digest>``, both 64 characters of lowercase base 16.
+_ID = re.compile(r"[0-9a-f]{64}:[0-9a-f]{64}")
 
 # How long the proof of this node is kept before it is built again.
 OWN_PROOF_SECONDS = 300
@@ -869,6 +873,87 @@ def scores(kept: Kept) -> Dict[str, tuple]:
         signed = int(opinion.amount) if opinion.positive else -int(opinion.amount)
         out[subject.hex()] = out.get(subject.hex(), 0) + signed
     return {subject: (abs(total), total >= 0) for subject, total in out.items() if total}
+
+
+class ClaimOpinion(NamedTuple):
+    """An opinion about a pair of descriptor ids (#758), as a reader gets it.
+
+    ``first`` and ``second`` are the two ids of the object, in the order of the object.
+    For ``SUBSET_TYPE``, ``first`` is the id of the subset. ``content`` is the derivation
+    (empty for a claim with no derivation).
+    """
+    type_name: str
+    first: str
+    second: str
+    positive: bool
+    amount: int
+    content: bytes
+
+
+def claim_object(data: bytes, type_name: str) -> Optional[Tuple[str, str]]:
+    """The two ids of the object ``data`` of a claim, or None if it breaks the rule.
+
+    The object is two ids ``<type>:<digest>``, with one comma and no other byte (REASON
+    6.3). Both ids have the same hash type. The ids of a synonym are sorted by their
+    bytes, and they are not equal. The ids of a subset are two different ids.
+    """
+    try:
+        text = bytes(data).decode("ascii")
+    except UnicodeDecodeError:
+        return None
+    parts = text.split(",")
+    if len(parts) != 2:
+        return None
+    first, second = parts
+    for fid in parts:
+        if not _ID.fullmatch(fid):
+            return None
+    if first == second or first.split(":")[0] != second.split(":")[0]:
+        return None
+    if type_name == SYNONYM_TYPE and first > second:
+        return None
+    return first, second
+
+
+def claim_opinions(kept: Kept) -> List[ClaimOpinion]:
+    """The opinions of a proof about a pair of ids, with the object read.
+
+    An opinion with an object that breaks the rule is left out. It does not check that
+    an id is a local formal (see :func:`local_claim_opinions`).
+    """
+    out: List[ClaimOpinion] = []
+    for opinion in kept.opinions:
+        name = kept.type_name(opinion)
+        if name not in (SYNONYM_TYPE, SUBSET_TYPE) or not opinion.amount:
+            continue
+        pair = claim_object(opinion.object, name)
+        if pair is None:
+            continue
+        out.append(ClaimOpinion(name, pair[0], pair[1], bool(opinion.positive),
+                                int(opinion.amount), bytes(opinion.content)))
+    return out
+
+
+def local_formal_ids() -> set:
+    """The ids of the formals of the local catalogue (``descriptor_file.formal_id``)."""
+    return {fid for _, _, fid in descriptor_file.index_rows()}
+
+
+def local_claim_opinions(kept: Kept, local: Optional[set] = None) -> List[ClaimOpinion]:
+    """The claim opinions of a proof that name at least one local formal. An opinion with
+    no local formal has nothing to say to this node, so it is dropped. ``local`` is the
+    set of local ids; ``None`` reads the catalogue, and only if the proof has an opinion."""
+    found = claim_opinions(kept)
+    if not found:
+        return []
+    if local is None:
+        local = local_formal_ids()
+    return [c for c in found if c.first in local or c.second in local]
+
+
+def note_claims(kept: Kept, claims: List[ClaimOpinion]) -> None:
+    """The hook for the claims that a received proof holds. The weight of the claims is
+    a later step: it reads them here, whether the proof is kept or not."""
 
 
 def opinions_about(node_id: str) -> list:
