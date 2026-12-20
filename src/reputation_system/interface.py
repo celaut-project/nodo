@@ -216,6 +216,19 @@ def _opinion_readers() -> dict:
     return {LEDGER: opinions_about}
 
 
+def _claim_readers() -> dict:
+    """Ledger tag -> the function that reads the opinions about pairs of descriptor ids (#758).
+
+    The same shape as :func:`_opinion_readers`, but not mixed with it: that one reads by
+    node, and a claim has no node. A reader is called with no argument and gives
+    ``ClaimBox`` values. It raises when the ledger cannot be read.
+    """
+    from src.reputation_system.contracts.ergo.opinions import claims_opinions
+    from src.reputation_system.envs import LEDGER
+
+    return {LEDGER: claims_opinions}
+
+
 def _peer_readers() -> dict:
     """Ledger tag -> the function that lists the well-reputed peers that it holds (#494).
 
