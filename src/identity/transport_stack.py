@@ -671,23 +671,72 @@ def compare_layer_stacks(ours: Iterable, theirs: Iterable,
     return layers
 
 
+def _formal_id(descriptor, bibliography) -> Optional[str]:
+    """The id of the formal of a descriptor, or ``None`` if the formal is empty or the
+    bibliography has no entry for a reference."""
+    if not len(descriptor.formal):
+        return None
+    try:
+        return descriptor_file.formal_id(descriptor_file.formal_text(descriptor, bibliography))
+    except (FormalPartsError, KeyError, IndexError):
+        return None
+
+
+def _claim_accepts(a, a_bibliography, b, b_bibliography, subset: bool) -> bool:
+    """True if the table of claims (#758) links the formals of ``a`` and ``b``.
+
+    A claim ``equal`` links them in both directions. With ``subset``, a claim also
+    links ``a`` as a subset of ``b``: ``local_subset`` when ``a`` is the local formal and
+    ``b`` the remote one, ``remote_subset`` when it is the other way. The claim of the
+    other direction does not link them. Any trust grade counts.
+    """
+    from src.utils import descriptor_claims
+
+    claims = descriptor_claims.cached_claims()
+    if not claims:
+        return False
+    a_id, b_id = _formal_id(a, a_bibliography), _formal_id(b, b_bibliography)
+    if a_id is None or b_id is None:
+        return False
+    # (remote id, local id, the kind of subset that puts ``a`` in ``b``)
+    for remote, local, subset_kind in (
+        (b_id, a_id, descriptor_claims.LOCAL_SUBSET),
+        (a_id, b_id, descriptor_claims.REMOTE_SUBSET),
+    ):
+        accepted = {descriptor_claims.EQUAL}
+        if subset:
+            accepted.add(subset_kind)
+        if any(claim["local_id"] == local and claim["kind"] in accepted
+               for claim in claims.get(remote, ())):
+            return True
+    return False
+
+
 def same_layer_protocol(a, b, a_bibliography: Optional[Sequence] = None,
-                        b_bibliography: Optional[Sequence] = None) -> bool:
+                        b_bibliography: Optional[Sequence] = None,
+                        subset: bool = False) -> bool:
     """True if the protocols ``a`` and ``b`` of two layers are the same.
 
     The formals decide, by structure. A protocol with no formal names no
     protocol that a reader can compare: it is the same as no other protocol, and its
     tags are not compared (as an unknown transport, :func:`transport_descriptor`).
+
+    The table of claims (#758) can also say that the two protocols are the same: a claim
+    ``equal``. With ``subset``, a claim that ``a`` is a subset of ``b`` is enough too. The
+    direction matters: the claim of ``b`` as a subset of ``a`` is not enough.
     """
-    return _equal(a, a_bibliography, b, b_bibliography)
+    if _equal(a, a_bibliography, b, b_bibliography):
+        return True
+    return _claim_accepts(a, a_bibliography, b, b_bibliography, subset)
 
 
 def layer_subset(a_layers, b_layers, depth: int = 0, a_bibliography: Optional[Sequence] = None,
                  b_bibliography: Optional[Sequence] = None) -> bool:
     """True if the tree ``a_layers`` is a subset of the tree ``b_layers``.
 
-    Each layer of A has a layer of B with the same protocol (``same_layer_protocol``), at
-    the same depth, under the layer of B that matches the parent of that layer of A, from
+    Each layer of A has a layer of B with the same protocol (``same_layer_protocol``, with
+    ``subset``: a claim that the protocol of A is a subset of the protocol of B is enough),
+    at the same depth, under the layer of B that matches the parent of that layer of A, from
     the roots (``Service.Network.protocol``). B can speak more than A. A tree deeper than
     ``MAX_PATH_LAYERS`` is not a subset.
 
@@ -700,7 +749,8 @@ def layer_subset(a_layers, b_layers, depth: int = 0, a_bibliography: Optional[Se
     for a in a_layers:
         if not a.protocol.formal:
             continue
-        if not any(same_layer_protocol(a.protocol, b.protocol, a_bibliography, b_bibliography)
+        if not any(same_layer_protocol(a.protocol, b.protocol, a_bibliography, b_bibliography,
+                                       subset=True)
                    and layer_subset(a.above, b.above, depth + 1, a_bibliography, b_bibliography)
                    for b in b_layers):
             return False
