@@ -32,6 +32,15 @@ class LaunchSpecSharesTests(unittest.TestCase):
             self.assertTrue(launch_spec.read(Path(d)).revivable)
             self.assertEqual(len(launch_spec.spec_shares(Path(d))), 1)
 
+    def test_a_network_member_keeps_the_digests_of_its_share(self):
+        # A revived guest writes them again in the state of the share (LocateShare).
+        mount = _mount(network=True)._replace(ids={"blake": "b" * 64, "sha3": "c" * 64})
+        setup = ShareSetup([], [{"share_id_hex": "a" * 64}], [], [mount])
+        with tempfile.TemporaryDirectory() as d:
+            launch_spec.record_launch(Path(d), {}, True, [], setup)
+            spec = launch_spec.read(Path(d))
+        self.assertEqual([SharedMount(**m) for m in spec.shares], [mount])
+
     def test_an_instance_with_no_shares_has_none(self):
         with tempfile.TemporaryDirectory() as d:
             launch_spec.record_launch(Path(d), {}, True, [], NO_SHARES)

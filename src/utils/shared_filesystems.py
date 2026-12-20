@@ -104,8 +104,8 @@ from __future__ import annotations
 import hashlib
 import posixpath
 import re
-from dataclasses import dataclass
-from typing import Dict, List, Mapping, Optional
+from dataclasses import dataclass, field
+from typing import Callable, Dict, List, Mapping, Optional
 
 from protos import celaut_pb2 as celaut
 from src.manager.network_templates import Missing, substitute
@@ -164,6 +164,9 @@ class ShareRef:
     path: str            # where this side mounts it
     readonly: bool       # how this side mounts it
     network: Optional[int] = None  # position of the scoping network, None for a parent share
+    # The digest of a network share under each algorithm that this node knows, by type
+    # (``network_share_ids``). ``share_id`` is the one of SHA-256. Empty for a parent share.
+    ids: Mapping[str, str] = field(default_factory=dict, compare=False, hash=False)
 
     def describe(self) -> str:
         env_part = f", {self.env}={self.discriminator or '<unset>'}" if self.env else ""
@@ -431,7 +434,7 @@ def share_discriminator(
     return bytes(raw).decode("utf-8", "replace")
 
 
-def _hash_fields(*fields: bytes) -> str:
+def _hash_fields(*fields: bytes, algorithm: Callable = hashlib.sha256) -> str:
     """sha256 of the fields, each prefixed by its length.
 
     Length-prefixing rather than a separator: several fields carry text the spec
@@ -440,8 +443,8 @@ def _hash_fields(*fields: bytes) -> str:
     never granted by putting the separator in its own tag. Length-prefixing makes
     the encoding injective, so no validation has to stand in for it.
     """
-    material = b"".join(len(field).to_bytes(4, "big") + field for field in fields)
-    return hashlib.sha256(material).hexdigest()
+    material = b"".join(len(part).to_bytes(4, "big") + part for part in fields)
+    return algorithm(material).hexdigest()
 
 
 def share_id(
@@ -467,41 +470,64 @@ def share_id(
     )
 
 
-# The type of the id of a network share on the wire: the digest of the empty input with the
-# hash of the concept of the algorithm (``share_id.network`` of the formal of ``share``).
+# The hash algorithms that this node knows, by type: the digest of the empty input (rule 3.9
+# of the contract). They are the ones that the node uses for ids: blake2b-256 (descriptors,
+# ledger, receipts), SHA-256 (the id of a network share) and SHA3-256 (the id of a service).
+HASHES: Dict[str, Callable] = {
+    algorithm(b"").hexdigest(): algorithm
+    for algorithm in (
+        lambda data: hashlib.blake2b(data, digest_size=32),
+        hashlib.sha256,
+        hashlib.sha3_256,
+    )
+}
+# The type of the id that the node writes (``share_id.network`` of the formal of ``share``):
+# SHA-256, the digest of the empty input with the hash of the concept of the algorithm.
 SHARE_ID_TYPE = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-_DIGEST = re.compile(r"[0-9a-f]{64}")
+assert SHARE_ID_TYPE in HASHES
 # An id on the wire, whatever its algorithm: lowercase base 16 for the type and the digest. A
 # node that does not know the type cannot hold the share, but it can read that the id is one.
 _WIRE_ID = re.compile(r"([0-9a-f]{1,256}):([0-9a-f]{1,256})")
 
 
 def share_wire_id(digest: str) -> str:
-    """``<type>:<digest>``, the id of a network share in ``ShareLocationRequest``."""
+    """``<type>:<digest>``, the id of a network share in ``ShareLocationRequest``. The
+    digest is the one of SHA-256, which the formal of ``share`` gives."""
     return f"{SHARE_ID_TYPE}:{digest}"
 
 
 def digest_of_wire_id(share_id: str) -> Optional[str]:
-    """The digest of an id ``<type>:<digest>`` in lowercase base 16, or None if the text is
-    not one of this algorithm."""
-    kind, separator, digest = (share_id or "").partition(":")
-    if separator and kind == SHARE_ID_TYPE and _DIGEST.fullmatch(digest):
-        return digest
-    return None
+    """The digest of an id ``<type>:<digest>`` of SHA-256 in lowercase base 16, or None if the
+    text is not one."""
+    parsed = split_wire_id(share_id)
+    return parsed[1] if parsed and parsed[0] == SHARE_ID_TYPE else None
 
 
-def held_by_wire_id(share_id: str, holds_digest) -> bool:
+def split_wire_id(share_id: str) -> Optional[tuple]:
+    """``(type, digest)`` of an id of an algorithm that this node knows, with the digest of
+    the length of that algorithm, or None."""
+    found = _WIRE_ID.fullmatch(share_id or "")
+    if not found:
+        return None
+    kind, digest = found.groups()
+    algorithm = HASHES.get(kind)
+    if algorithm is None or len(digest) != len(algorithm(b"").hexdigest()):
+        return None
+    return kind, digest
+
+
+def held_by_wire_id(share_id: str, holds: Callable[[str, str], bool]) -> bool:
     """Whether this node holds the network share that ``share_id`` (``<type>:<digest>``) names.
 
-    ``holds_digest`` takes a digest and says whether the node holds that share. An id of an
-    algorithm that this node does not know is a share that it cannot hold: the answer is
-    False. Raises ``ValueError`` for a text that is not ``<type>:<digest>`` in lowercase
-    base 16.
+    ``holds`` takes a type and a digest of an algorithm that the node knows (``HASHES``), and
+    says whether the node holds that share. An id of an algorithm that this node does not
+    know is a share that it cannot hold: the answer is False. Raises ``ValueError`` for a
+    text that is not ``<type>:<digest>`` in lowercase base 16.
     """
     if not _WIRE_ID.fullmatch(share_id or ""):
         raise ValueError("the id of a network share is <type>:<digest> in lowercase base 16")
-    digest = digest_of_wire_id(share_id)
-    return False if digest is None else bool(holds_digest(digest))
+    parsed = split_wire_id(share_id)
+    return False if parsed is None else bool(holds(*parsed))
 
 
 def network_share_id(
@@ -510,11 +536,12 @@ def network_share_id(
     name: str,
     env: str = "",
     discriminator: bytes = b"",
+    algorithm: Callable = hashlib.sha256,
 ) -> str:
     """Digest of a network shared directory (#268, #713): the ``share_id.network`` line
     of the formal of ``share``.
 
-    SHA-256 over these fields in order, each as its length in 4 bytes big-endian and then
+    SHA-256 (``algorithm``) over these fields in order, each as its length in 4 bytes big-endian and then
     its bytes: the text ``network``; the bytes of the formal of ``Service.Network.domain``;
     the value of the domain, after ``${VAR}`` is replaced; the name of the share (its tag,
     or its path); the name of its ``env`` variable, or no bytes; the bytes of the value of
@@ -529,7 +556,23 @@ def network_share_id(
         name.encode("utf-8"),
         env.encode("utf-8"),
         bytes(discriminator),
+        algorithm=algorithm,
     )
+
+
+def network_share_ids(
+    domain_formal: bytes,
+    domain_value: bytes,
+    name: str,
+    env: str = "",
+    discriminator: bytes = b"",
+) -> Dict[str, str]:
+    """The digest of a network share under each algorithm of ``HASHES``, by type. The fields
+    are the ones of :func:`network_share_id`; only the hash changes."""
+    return {
+        kind: network_share_id(domain_formal, domain_value, name, env, discriminator, algorithm)
+        for kind, algorithm in HASHES.items()
+    }
 
 
 def share_ref(
@@ -601,14 +644,11 @@ def network_share_ref(
         )
     domain_formal = descriptor_file.formal_text(
         network.domain.descriptor, descriptor_file.bibliography_of(service))
+    fields = (domain_formal, value, declaration.share_name, declaration.env,
+              _discriminator_bytes(declaration, env_values))
     return ShareRef(
-        share_id=network_share_id(
-            domain_formal,
-            value,
-            declaration.share_name,
-            declaration.env,
-            _discriminator_bytes(declaration, env_values),
-        ),
+        share_id=network_share_id(*fields),
+        ids=network_share_ids(*fields),
         name=declaration.share_name,
         env=declaration.env,
         discriminator=share_discriminator(declaration, env_values),
