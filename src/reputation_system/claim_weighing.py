@@ -14,10 +14,16 @@ The key of a score is one claim of the table: ``<remote id>|<local id>|<kind>``.
 opinion about a pair of ids gives a score to each claim that it supports. A synonym
 supports the three kinds. A subset supports one kind. The two weights are scores in
 ``(-1, 1)`` and the node adds them. It bounds the sum to ``[-1, 1]``.
+
+:func:`apply` adds the claims that reach the score to enter, and removes the claims that
+fall below the score to leave. Only the source ``opinion`` changes. A source ``operator``
+(``root``) stays.
 """
 from __future__ import annotations
 
-from typing import Dict, Iterable, List, Mapping, Tuple
+from typing import Dict, Iterable, List, Mapping, Optional, Tuple
+
+from src.utils.logger import LOGGER
 
 Target = Tuple[str, str, str]
 
@@ -107,3 +113,42 @@ def scores(offchain: Iterable[Mapping], onchain: Iterable[Mapping],
     on = {key: onchain_credit.reputation_factor(total, half) for key, total in raw.items()}
     return {key: max(-1.0, min(1.0, off.get(key, 0.0) + on.get(key, 0.0)))
             for key in set(off) | set(on)}
+
+
+def apply(claim_scores: Mapping[str, float], enter: float, leave: float,
+          sql=None) -> Dict[str, int]:
+    """Change the source ``opinion`` of the claims after their scores.
+
+    * A claim with a score of ``enter`` or more gets the source ``opinion``.
+    * A claim that has the source and a score of ``leave`` or more keeps it, with the new
+      score in ``reputation``. Between ``leave`` and ``enter`` nothing else changes.
+    * A claim that has the source and a score below ``leave`` loses it. A claim with no
+      score loses it too. Another source stays. If it was the last source, the claim
+      goes, and so do the derived claims that need it (the cascade).
+
+    Give the number of claims ``added`` and ``removed``."""
+    from src.database.sql_connection import SQLConnection
+    from src.utils import descriptor_claims as dc
+
+    sql = sql or SQLConnection()
+    held = {target_key((r["remote_id"], r["local_id"], r["kind"]))
+            for r in sql.list_descriptor_claim_sources() if r["source"] == dc.OPINION}
+    removed = added = 0
+    for key in sorted(held):
+        score: Optional[float] = claim_scores.get(key)
+        if score is None or score < leave:
+            dc.remove_source(*key_target(key), dc.OPINION, sql)
+            removed += 1
+    for key in sorted(claim_scores):
+        score = claim_scores[key]
+        if not (score >= enter or (key in held and score >= leave)):
+            continue
+        try:
+            dc.add_claim(*key_target(key), dc.OPINION, reputation=score, sql=sql,
+                         retry=False)
+        except dc.ClaimRefused as e:
+            LOGGER(f"[REPUTATION] the node does not take a claim: {e}")
+            continue
+        added += key not in held
+    dc.retry_waiting(sql)
+    return {"added": added, "removed": removed}
