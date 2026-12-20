@@ -471,6 +471,9 @@ def share_id(
 # hash of the concept of the algorithm (``share_id.network`` of the formal of ``share``).
 SHARE_ID_TYPE = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 _DIGEST = re.compile(r"[0-9a-f]{64}")
+# An id on the wire, whatever its algorithm: lowercase base 16 for the type and the digest. A
+# node that does not know the type cannot hold the share, but it can read that the id is one.
+_WIRE_ID = re.compile(r"([0-9a-f]{1,256}):([0-9a-f]{1,256})")
 
 
 def share_wire_id(digest: str) -> str:
@@ -485,6 +488,20 @@ def digest_of_wire_id(share_id: str) -> Optional[str]:
     if separator and kind == SHARE_ID_TYPE and _DIGEST.fullmatch(digest):
         return digest
     return None
+
+
+def held_by_wire_id(share_id: str, holds_digest) -> bool:
+    """Whether this node holds the network share that ``share_id`` (``<type>:<digest>``) names.
+
+    ``holds_digest`` takes a digest and says whether the node holds that share. An id of an
+    algorithm that this node does not know is a share that it cannot hold: the answer is
+    False. Raises ``ValueError`` for a text that is not ``<type>:<digest>`` in lowercase
+    base 16.
+    """
+    if not _WIRE_ID.fullmatch(share_id or ""):
+        raise ValueError("the id of a network share is <type>:<digest> in lowercase base 16")
+    digest = digest_of_wire_id(share_id)
+    return False if digest is None else bool(holds_digest(digest))
 
 
 def network_share_id(

@@ -288,6 +288,30 @@ class IdentityTests(unittest.TestCase):
         # The type is the digest of the empty input with this algorithm.
         self.assertEqual(sf.SHARE_ID_TYPE, hashlib.sha256(b"").hexdigest())
 
+    def test_an_id_of_another_algorithm_is_a_share_that_this_node_cannot_hold(self):
+        digest = "ab" * 32
+        asked = []
+
+        def holds(value):
+            asked.append(value)
+            return True
+
+        self.assertTrue(sf.held_by_wire_id(sf.share_wire_id(digest), holds))
+        self.assertEqual(asked, [digest])
+        for other in (f"{'0' * 64}:{digest}", f"abcd:{digest}", f"{'1' * 128}:{'2' * 128}"):
+            with self.subTest(other=other):
+                self.assertFalse(sf.held_by_wire_id(other, holds))
+        # The node did not look for any of them.
+        self.assertEqual(asked, [digest])
+
+    def test_an_id_that_is_not_an_id_is_an_error(self):
+        for text in ("", ":", "ab" * 32, f"{sf.SHARE_ID_TYPE}:", f":{'ab' * 32}",
+                     f"{sf.SHARE_ID_TYPE}:{'AB' * 32}", f"{sf.SHARE_ID_TYPE}:xyz",
+                     f"{sf.SHARE_ID_TYPE}:{'a' * 300}", f"{sf.SHARE_ID_TYPE}:a:b"):
+            with self.subTest(text=text):
+                with self.assertRaises(ValueError):
+                    sf.held_by_wire_id(text, lambda digest: True)
+
     def test_an_id_that_is_not_of_this_algorithm_is_refused(self):
         digest = "ab" * 32
         for text in (digest, f"{'0' * 64}:{digest}", f"{sf.SHARE_ID_TYPE}:{digest.upper()}",
