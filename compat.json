@@ -6,6 +6,8 @@
     "activity_window.ON_CLOSE",
     "activity_window.WINDOWS",
     "balancers.COST_AVERAGE_VARIATION",
+    "balancers.DESCRIPTOR_CLAIM_ENTER_SCORE",
+    "balancers.DESCRIPTOR_CLAIM_LEAVE_SCORE",
     "balancers.DONATION_AGE_SCALE",
     "balancers.DONATION_HALF_CREDIT",
     "balancers.DONATION_WEIGHT",
@@ -387,6 +389,6 @@
     "workload_admission.ON_UNSATISFIABLE",
     "workload_admission.POLICY"
   ],
-  "database": "5740e8726ec645822790b024eebea4182b900dd1ad22268f15d1afa8083ec75d",
+  "database": "2d7e9e8514af3b828a3e54706093b1b39c312e4843ada774dd36940ddf38d09a",
   "storage_format": 1
 }
