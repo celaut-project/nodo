@@ -188,6 +188,58 @@ def refresh() -> int:
     return written
 
 
+def claim_key(type_name: str, first: str, second: str) -> str:
+    """The key of a claim in ``onchain_opinions``: ``<type>|<first id>,<second id>``."""
+    return f"{type_name}|{first},{second}"
+
+
+def refresh_claims() -> int:
+    """Re-read the on-chain opinions about pairs of descriptor ids (#758). Returns how
+    many rows were written.
+
+    The rows are the same as the ones of a peer: the verdict of each proof on the claim
+    (``opinions.by_proof``), the burn of the proof and its credibility. The credibility
+    is read from the rows that :func:`refresh` stored for the peers. It is not computed
+    again. A proof that is not there has no credibility, and its weight is zero. The
+    proofs of this node are kept in the rows. :func:`onchain_credit.claim_weights` drops
+    them, as :func:`onchain_credit.standing` does.
+
+    A ledger that cannot be read leaves all the stored rows as they are. The write
+    happens only when every reader answered, because it replaces all the rows.
+    """
+    from src.reputation_system.envs import LEDGER
+    from src.reputation_system.interface import _claim_readers
+    from src.reputation_system.opinions import burned_by_proof, by_proof
+
+    sql = SQLConnection()
+    grouped: Dict[str, list] = {}
+    for ledger, reader in _claim_readers().items():
+        try:
+            found = reader()
+        except Exception as e:
+            LOGGER(f"Could not read the on-chain claims of {ledger}; leaving them as they are: {e}")
+            return 0
+        for claim in found:
+            key = claim_key(claim.type_name, claim.first, claim.second)
+            grouped.setdefault(key, []).append(claim.opinion)
+
+    credibility: Dict[str, float] = {}
+    for row in sql.get_onchain_opinions():
+        credibility[row["proof_id"]] = max(
+            credibility.get(row["proof_id"], 0.0), float(row["credibility"] or 0.0)
+        )
+
+    rows = []
+    for key, opinions in grouped.items():
+        burned = burned_by_proof(opinions)
+        for proof_id, verdict in by_proof(opinions).items():
+            rows.append((key, proof_id, verdict, burned.get(proof_id, 0),
+                         credibility.get(proof_id, 0.0)))
+    if not sql.replace_onchain_claim_opinions(LEDGER, rows):
+        return 0
+    return len(rows)
+
+
 # How often the on-chain standings are re-read. A constant rather than a setting, for the
 # reasons the donation index gives: opinions move on the timescale of a transaction at
 # best, the term they feed only ever breaks a tie between candidates, and every extra
@@ -216,6 +268,14 @@ def tick() -> None:
         return
     if written:
         LOGGER(f"Read {written} on-chain opinion(s).")
+    try:
+        claims = refresh_claims()
+    except Exception as e:
+        # The claims already stored stand, as the rows of the peers do.
+        LOGGER(f"On-chain claim refresh failed: {e}")
+        claims = 0
+    if claims:
+        LOGGER(f"Read {claims} on-chain claim opinion(s).")
     # Unconditionally, not only when something was written: a refresh that removed every
     # row changed the answer just as much as one that added some, and the standings are
     # cached off the routing path.
