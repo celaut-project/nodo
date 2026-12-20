@@ -5,6 +5,11 @@ network and the same share. The network replaces the parent instance in the id,
 the share has no owner, and a member runs on the node that already holds it.
 """
 from tests import network_fixtures
+from tests.config_bootstrap import load_example_config
+
+load_example_config()
+
+import hashlib
 import importlib.util
 import tempfile
 import unittest
@@ -17,7 +22,7 @@ IMPORT_ERROR = None
 try:
     from protos import celaut_pb2 as celaut
     from protos import registry_pb2
-    from src.utils import keyvalue
+    from src.utils import descriptor_file, keyvalue, network_domain
     from tests.share_policies import add_share
     from src.utils import shared_filesystems as sf
     from src.manager import shares as ms
@@ -52,8 +57,8 @@ def _service(branches, networks=()):
     return s
 
 
-def _member(path="data", tag=None, env=None, network="hdfs", networks=None, access=None):
-    xattrs = {"share_network": network.encode()}
+def _member(path="data", tag=None, env=None, network=0, networks=None, access=None):
+    xattrs = {"share_network": str(network).encode()}
     if tag:
         xattrs["share_tag"] = tag.encode()
     if env:
@@ -80,16 +85,22 @@ def _config(**values):
 class DeclarationTests(unittest.TestCase):
     def test_share_network_is_a_declaration_of_its_own(self):
         [d] = sf.declarations_for_service(_member(tag="hdfs-data", env="HDFS_CLUSTER"))
-        self.assertEqual(d.network, "hdfs")
+        self.assertEqual(d.network, 0)
         self.assertFalse(d.shared)
         self.assertFalse(d.guest)
         self.assertEqual(d.share_name, "hdfs-data")
+
+    def test_the_position_zero_is_a_network(self):
+        # 0 is false in Python: a test of the truth of the position would lose it.
+        service = _member(networks=[(["hdfs"], b"")])
+        self.assertEqual([d.path for d in sf.network_dirs(service)], ["/data"])
+        self.assertEqual(len(sf.network_refs(service, {})), 1)
 
     def test_it_cannot_be_combined_with_a_parent_share(self):
         for side in ("shared", "guest"):
             with self.subTest(side=side):
                 service = _service(
-                    [_dir("data", {"share_network": b"hdfs", side: b"true"})],
+                    [_dir("data", {"share_network": b"0", side: b"true"})],
                     [(["hdfs"], b"")],
                 )
                 # One share has one role: a share of a network is not also a share
@@ -98,10 +109,21 @@ class DeclarationTests(unittest.TestCase):
                         ValueError, f"only valid with role=network, got role={side}"):
                     sf.declarations_for_service(service)
 
-    def test_the_network_must_be_declared_by_the_service(self):
-        service = _member(networks=[(["other"], b"")])
-        with self.assertRaisesRegex(ValueError, "declares no network"):
-            sf.declarations_for_service(service)
+    def test_the_network_must_be_a_position_of_the_service(self):
+        for position in (1, 5):
+            with self.subTest(position=position):
+                service = _member(network=position, networks=[(["other"], b"")])
+                with self.assertRaisesRegex(ValueError, "no network at that position"):
+                    sf.declarations_for_service(service)
+
+    def test_a_network_is_named_by_its_position_and_not_by_a_tag(self):
+        for text in (b"hdfs", b"01", b"+1", b"-1", b" 1", b"1 ", b"1.0", b"", b"0x1",
+                     b"\xd9\xa1", b"1" * 10):
+            with self.subTest(text=text):
+                service = _service(
+                    [_dir("data", {"share_network": text})], [(["hdfs"], b""), (["b"], b"")])
+                with self.assertRaises(ValueError):
+                    sf.declarations_for_service(service)
 
     def test_tag_alone_names_a_share_when_it_carries_share_network(self):
         # share_tag without shared/guest is a typo, but not with share_network.
@@ -110,23 +132,36 @@ class DeclarationTests(unittest.TestCase):
     def test_two_directories_cannot_share_one_name_in_one_network(self):
         service = _service(
             [
-                _dir("a", {"share_network": b"hdfs", "share_tag": b"x"}),
-                _dir("b", {"share_network": b"hdfs", "share_tag": b"x"}),
+                _dir("a", {"share_network": b"0", "share_tag": b"x"}),
+                _dir("b", {"share_network": b"0", "share_tag": b"x"}),
             ],
             [(["hdfs"], b"")],
         )
-        with self.assertRaisesRegex(ValueError, "both shared in network 'hdfs'"):
+        with self.assertRaisesRegex(ValueError, "both shared in network 0"):
             sf.declarations_for_service(service)
 
     def test_the_same_name_in_two_networks_is_two_shares(self):
         service = _service(
             [
-                _dir("a", {"share_network": b"hdfs", "share_tag": b"x"}),
-                _dir("b", {"share_network": b"other", "share_tag": b"x"}),
+                _dir("a", {"share_network": b"0", "share_tag": b"x"}),
+                _dir("b", {"share_network": b"1", "share_tag": b"x"}),
             ],
             [(["hdfs"], b""), (["other"], b"")],
         )
         self.assertEqual(len(sf.declarations_for_service(service)), 2)
+
+    def test_one_domain_at_two_positions_is_one_network_for_the_name(self):
+        # The position is not in the id: the same domain twice and the same name twice
+        # would be one share under two directories.
+        service = _service(
+            [
+                _dir("a", {"share_network": b"0", "share_tag": b"x"}),
+                _dir("b", {"share_network": b"1", "share_tag": b"x"}),
+            ],
+            [(["hdfs"], b""), (["hdfs"], b"")],
+        )
+        with self.assertRaisesRegex(ValueError, "networks with the same domain"):
+            sf.declarations_for_service(service)
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
@@ -143,26 +178,68 @@ class IdentityTests(unittest.TestCase):
             self._id(a, HDFS_CLUSTER="prod"), self._id(b, HDFS_CLUSTER="prod")
         )
 
-    def test_the_substituted_formal_is_part_of_the_id(self):
+    def test_the_position_is_not_a_field_of_the_id(self):
+        # Two services put the same network at two positions: the same share.
+        hdfs = (["hdfs"], b"cluster=prod")
+        first = _member(tag="x", network=0, networks=[hdfs, (["other"], b"")])
+        second = _member(tag="x", network=2,
+                         networks=[(["a"], b""), (["b"], b""), hdfs])
+        self.assertEqual(self._id(first), self._id(second))
+
+    def test_the_substituted_value_is_part_of_the_id(self):
         a = _member(tag="hdfs-data")
         self.assertNotEqual(
             self._id(a, HDFS_CLUSTER="prod"), self._id(a, HDFS_CLUSTER="test")
         )
 
-    def test_a_formal_and_no_formal_are_two_shares(self):
-        with_formal = _member(tag="hdfs-data", networks=[(["hdfs"], b"cluster=prod")])
+    def test_a_value_and_no_value_are_two_shares(self):
+        with_value = _member(tag="hdfs-data", networks=[(["hdfs"], b"cluster=prod")])
         without = _member(tag="hdfs-data", networks=[(["hdfs"], b"")])
-        self.assertNotEqual(self._id(with_formal), self._id(without))
+        self.assertNotEqual(self._id(with_value), self._id(without))
 
-    def test_the_named_tag_is_part_of_the_id(self):
-        a = _member(tag="x", network="hdfs", networks=[(["hdfs", "alias"], b"")])
-        b = _member(tag="x", network="alias", networks=[(["hdfs", "alias"], b"")])
-        self.assertNotEqual(self._id(a), self._id(b))
+    def test_the_formal_of_the_domain_is_part_of_the_id(self):
+        # The same value under two kinds of domain is two networks.
+        service = _member(tag="x", networks=[(["hdfs"], b"")])
+        was = network_domain.kind_of(service.network[0])
+        other = next(kind for kind in network_domain.KINDS if kind != was)
+        before = self._id(service)
+        service.network[0].domain.descriptor.CopyFrom(network_domain.kind_descriptor(other))
+        self.assertNotEqual(before, self._id(service))
+
+    def test_the_name_the_variable_and_its_value_are_part_of_the_id(self):
+        base = _member(tag="x", env="HDFS_CLUSTER")
+        self.assertNotEqual(self._id(base, HDFS_CLUSTER="p"),
+                            self._id(_member(tag="y", env="HDFS_CLUSTER"), HDFS_CLUSTER="p"))
+        self.assertNotEqual(self._id(base, HDFS_CLUSTER="p"),
+                            self._id(_member(tag="x"), HDFS_CLUSTER="p"))
+
+    def test_the_id_is_the_digest_that_the_formal_says(self):
+        # `share_id.network` of the formal of `share`, calculated here with no code of the node:
+        # SHA-256 over the fields, each as its length in 4 bytes big-endian and its bytes.
+        service = _member(tag="hdfs-data", env="DATASET",
+                          networks=[(["hdfs"], b"cluster=${HDFS_CLUSTER}")])
+        network = service.network[0]
+        domain_formal = descriptor_file.formal_text(
+            network.domain.descriptor, descriptor_file.bibliography_of(service))
+        value = bytes(network.domain.value).replace(b"${HDFS_CLUSTER}", b"prod")
+        fields = [b"network", domain_formal, value, b"hdfs-data", b"DATASET", b"photos"]
+        material = b"".join(len(field).to_bytes(4, "big") + field for field in fields)
+        expected = hashlib.sha256(material).hexdigest()
+        self.assertEqual(self._id(service, HDFS_CLUSTER="prod", DATASET="photos"), expected)
+
+    def test_the_value_of_the_variable_is_read_as_bytes(self):
+        service = _member(tag="x", env="DATASET", networks=[(["hdfs"], b"")])
+        [ref] = sf.network_refs(service, {"DATASET": b"\xff\xfe"})
+        fields = [b"network", descriptor_file.formal_text(
+            service.network[0].domain.descriptor, descriptor_file.bibliography_of(service)),
+            bytes(service.network[0].domain.value), b"x", b"DATASET", b"\xff\xfe"]
+        material = b"".join(len(f).to_bytes(4, "big") + f for f in fields)
+        self.assertEqual(ref.share_id, hashlib.sha256(material).hexdigest())
 
     def test_a_network_id_never_equals_a_parent_id(self):
-        # Domain-separated: whatever a parent id and a tag are called.
+        # Domain-separated: whatever a parent id and a name are called.
         self.assertNotEqual(
-            sf.share_id("hdfs", "x"), sf.network_share_id("hdfs", b"", "x")
+            sf.share_id("hdfs", "x"), sf.network_share_id(b"", b"", "x")
         )
 
     def test_an_unanswered_template_refuses_the_share(self):
@@ -171,8 +248,24 @@ class IdentityTests(unittest.TestCase):
 
     def test_the_ref_names_its_network(self):
         [ref] = sf.network_refs(_member(tag="x"), _env(HDFS_CLUSTER="prod"))
-        self.assertEqual(ref.network, "hdfs")
-        self.assertIn("network 'hdfs'", ref.describe())
+        self.assertEqual(ref.network, 0)
+        self.assertIn("network 0", ref.describe())
+
+    def test_the_wire_id_is_the_type_and_the_digest(self):
+        digest = "ab" * 32
+        wire = sf.share_wire_id(digest)
+        self.assertEqual(wire, f"{sf.SHARE_ID_TYPE}:{digest}")
+        self.assertEqual(sf.digest_of_wire_id(wire), digest)
+        # The type is the digest of the empty input with this algorithm.
+        self.assertEqual(sf.SHARE_ID_TYPE, hashlib.sha256(b"").hexdigest())
+
+    def test_an_id_that_is_not_of_this_algorithm_is_refused(self):
+        digest = "ab" * 32
+        for text in (digest, f"{'0' * 64}:{digest}", f"{sf.SHARE_ID_TYPE}:{digest.upper()}",
+                     f"{sf.SHARE_ID_TYPE}:{digest[:-1]}", f"{sf.SHARE_ID_TYPE}:{digest}0",
+                     f"{sf.SHARE_ID_TYPE.upper()}:{digest}", "", ":"):
+            with self.subTest(text=text):
+                self.assertIsNone(sf.digest_of_wire_id(text))
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
@@ -215,7 +308,7 @@ class AuthorizationTests(unittest.TestCase):
 
 def _ref(share_id, path="/data", readonly=False):
     return sf.ShareRef(share_id=share_id, name="data", env="", discriminator="",
-                       path=path, readonly=readonly, network="hdfs")
+                       path=path, readonly=readonly, network=0)
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")

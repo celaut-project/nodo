@@ -42,7 +42,7 @@ The value of the policy is `key=value` lines, sorted by key, joined by a newline
 | `access=ro\|rw` | requested mount mode (default `rw`) |
 | `tag=<tag>` | logical **name** of the share, used instead of the mount path |
 | `env=<ENV_VAR>` | environment variable whose **value** picks the concrete share |
-| `network=<tag>` | the tag of the network; only with `role=network` |
+| `network=<position>` | the position of the network in `Service.network`, a base 10 integer with no sign and no leading zero; only with `role=network` |
 
 `role` is required. Another key makes the value not valid, and a node that
 does not accept a policy does not run the service. The `xattrs` of an entry hold
@@ -219,7 +219,7 @@ script launches one by one — have no such instance. For them, the scope is a
 `Service.Network` and the same share.
 
 The network is the correct scope because a share is a communication channel.
-Instances that declare the same network, with the same `formal` values, can
+Instances that declare the same network, with the same domain value, can
 already reach each other over TCP (`local_network_instances` gives them as peers).
 A network share gives them no channel that the network does not give them. An
 instance that does not declare the network cannot join the share.
@@ -227,36 +227,56 @@ instance that does not declare the network cannot join the share.
 #### Declaring a network share
 
 ```
-/data   role=network, network=hdfs, tag=hdfs-data, env=HDFS_CLUSTER
+/data   role=network, network=0, tag=hdfs-data, env=HDFS_CLUSTER
 ```
 
-- `network=<tag>` names the entry of `Service.network` that carries that
-  tag. The service must declare that network; a spec that does not is refused
-  when the node reads it, and at pack time.
+- `network=<position>` is the position of the network in `Service.network`, from 0.
+  The service must have a network at that position; a spec that does not is refused
+  when the node reads it, and at pack time. A text that is not a position (a tag, a
+  sign, a leading zero) is refused.
 - `tag`, `env` and `access` work as for a parent share.
 - A network share is **symmetric**: there is no `shared` or `guest` role, and it
   cannot be combined with either.
-- In `service.json`: `{"path": "/data", "role": "network", "network": "hdfs",
+- In `service.json`: `{"path": "/data", "role": "network", "network": 0,
   "tag": "hdfs-data"}`. See [PACKING.md](PACKING.md#shared_filesystems).
 
 #### Identity of a network share
 
 ```
-formal    = the network's formal, with every ${VAR} substituted ("" if none)
-share_id  = H("network", tag, formal, name, env, discriminator)
+share_id  = SHA-256 of: "network", formal of the domain, value of the domain
+            (after ${VAR}), name, env, value of env
 ```
 
+Each field is its length in 4 bytes big-endian and then its bytes, in this order
+(the line `share_id.network` of the formal `policies/filesystem_entry/share`):
+
+1. the text `network`;
+2. the bytes of the formal of `Service.Network.domain`;
+3. the value of the domain, after each `${VAR}` is replaced by the value that the
+   member gives;
+4. the name of the share: its tag, or its path;
+5. the name of the `env` variable, or no bytes;
+6. the value of that variable (bytes, as the launcher gave it), or no bytes.
+
 - The network takes the place of the parent instance id. Every member that
-  declares the same tag, `formal`, name, variable and value derives the same id,
+  declares the same domain, name, variable and value derives the same id,
   whichever node and whichever parent it runs under.
-- A tag is enough. When the network has a `formal`, it is part of the id after
-  substitution, so `cluster=${HDFS_CLUSTER}` gives one share per cluster.
+- **The position is not a field.** Two services can put the same network at two
+  positions, and their members share the directory. A service cannot give the same
+  name to two directories in two networks that have the same domain: that is one share
+  twice, and the node refuses the service.
+- When the value of the domain has a `${VAR}`, the value after substitution is part
+  of the id, so `cluster=${HDFS_CLUSTER}` gives one share per cluster.
 - An unanswered `${VAR}` refuses the launch. The id is not complete without it,
   and a guess would put the instance in the share of another domain.
-- The id does **not** use `match_networks`. That relation is not transitive (one
-  common tag is enough), so it cannot give one id. A member whose network has a
-  `formal` and a member whose network has none are in **two different shares**,
-  also when `match_networks` says that the networks are the same.
+- The id does **not** use `match_networks`. That relation is not transitive, so it
+  cannot give one id. A member whose domain has a value and a member whose domain has
+  none are in **two different shares**.
+- On the wire (`ShareLocationRequest.share_id`, `Gateway.LocateShare`) the id is
+  `<type>:<digest>` in lowercase base 16, where `type` is the digest of the empty
+  input with the same algorithm. The node uses the digest alone for the directory
+  and the virtio-fs tag of the share. The ids of the network shares that older
+  versions made are not the same: there is no migration.
 
 #### Authorizing a network share
 
@@ -335,7 +355,7 @@ leave, and the maintenance tick calculates it again.
 ```
 # coordinator, namenode and four datanodes, each launched by a script
 network:  tags=[hdfs], formal="cluster=${HDFS_CLUSTER}"
-/data     role=network, network=hdfs, tag=hdfs-data
+/data     role=network, network=0, tag=hdfs-data
 ```
 
 Launched with `HDFS_CLUSTER=prod`, the first instance creates the share on the

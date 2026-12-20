@@ -241,14 +241,16 @@ class Gateway(celaut_pb2_grpc.Gateway):
         one under the same id.
 
         The answer reveals only that a share id is in use here. Computing the id
-        takes the network tag, its ``formal`` and the share's name and value, which
-        is what joining the share takes anyway. A parent share is never reported.
+        takes the formal and the value of the network domain and the share's name and
+        value, which is what joining the share takes anyway. A parent share is never
+        reported. The id is ``<type>:<digest>`` in lowercase base 16 (#713).
         """
         request, client_id = parse_with_client(request_iterator, method="LocateShare")
         require_caller(context, client_id)
-        share_id = (request.share_id if request else "").strip().lower()
-        if len(share_id) != 64 or any(c not in "0123456789abcdef" for c in share_id):
-            raise Exception("LocateShare needs the hex id of a network share.")
+        from src.utils.shared_filesystems import digest_of_wire_id
+        share_id = digest_of_wire_id(request.share_id if request else "")
+        if share_id is None:
+            raise Exception("LocateShare needs the id <type>:<digest> of a network share.")
 
         from src.virtualizers.microvm.shares import holds_network_share_locally
         held = holds_network_share_locally(share_id)

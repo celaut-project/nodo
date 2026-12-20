@@ -1,7 +1,7 @@
 """Materializing a guest's shared filesystems, for whichever hypervisor boots it.
 
 Both backends do the same thing with a service's ``shared``/``guest``/
-``share_network`` declarations -- resolve which shares this instance takes part in, reserve and
+``role=network`` declarations -- resolve which shares this instance takes part in, reserve and
 start their backends, seed a new export from the image, and inject the guest's
 mount plan -- and differ only in how the resulting devices reach the guest:
 cloud-hypervisor takes the ``--fs`` arguments built here, QEMU builds its own

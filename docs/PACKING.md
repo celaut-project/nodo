@@ -756,7 +756,7 @@ services packed before this change must be packed again.
   { "tags": ["hdfs"], "prose": "HDFS cluster", "formal": { "cluster": "${HDFS_CLUSTER}" } }
 ],
 "shared_filesystems": [
-  { "path": "/data", "role": "network", "network": "hdfs", "tag": "hdfs-data" }
+  { "path": "/data", "role": "network", "network": 0, "tag": "hdfs-data" }
 ]
 ```
 
@@ -764,7 +764,7 @@ services packed before this change must be packed again.
 |---|---|---|---|
 | `path` | yes | (selects the branch) | Absolute path of the directory, not `/`. |
 | `role` | yes | `role=shared`, `role=guest` or `role=network` | `shared` exports, `guest` inherits, `network` shares with the members of a network. |
-| `network` | with `role: "network"` only | `network` | Tag of an entry of the service's `network`. The packer refuses a tag that no entry carries. |
+| `network` | with `role: "network"` only | `network` | Position of the network in the `Service.network` that the service packs, from 0: a JSON integer, or its base 10 text with no sign and no leading zero. An entry of `network` with several tags gives one network for each tag, so the position counts networks, not entries. The packer refuses a position that no network has, and a tag. |
 | `tag` | no | `tag` | Logical name of the share, used instead of the path. |
 | `env` | no | `env` | Environment variable whose value picks the concrete share. |
 | `access` | no | `access` | `ro` or `rw` (default `rw`). |
