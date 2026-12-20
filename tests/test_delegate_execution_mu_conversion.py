@@ -103,6 +103,36 @@ class DelegateExecutionMuConversionTests(unittest.TestCase):
                 )
         start.assert_not_called()
 
+    def test_an_unknown_balance_is_not_reported_as_zero(self):
+        # #683: a failed read must say so, not "Current: 0", and nothing is started.
+        config = celaut.Configuration()
+        config.initial_mu.n = "1000000"
+        payment_system = SimpleNamespace(
+            local_mu_per_unit=1_000_000_000, peer_mu_per_unit=2_000_000_000
+        )
+        with patch.object(
+            delegate_mod, "matching_payment_system", return_value=payment_system
+        ), patch.object(
+            delegate_mod, "configuration_for_peer", return_value=celaut.Configuration()
+        ), patch.object(
+            delegate_mod, "balance_on_other_peer", return_value=None
+        ), patch.object(delegate_mod.BeeClient, "start_service") as start, patch.object(
+            delegate_mod, "SQLConnection"
+        ), patch.object(delegate_mod.log, "LOGGER"):
+            with self.assertRaises(Exception) as caught:
+                delegate_mod.delegate_execution(
+                    service_id="service-a",
+                    peer="peer-a",
+                    father_id="client-a",
+                    metadata=registry_pb2.Metadata(),
+                    config=config,
+                    recursion_guard_token="token-a",
+                    refund_container=[],
+                )
+        self.assertIn("could not read the balance", str(caught.exception))
+        self.assertNotIn("Current", str(caught.exception))
+        start.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()

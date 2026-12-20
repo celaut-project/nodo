@@ -1,5 +1,6 @@
 from __future__ import annotations
 import datetime
+from typing import Optional, Tuple
 
 from protos import celaut_pb2
 
@@ -80,21 +81,21 @@ def __get_metrics_external(peer_id: str, token: str) -> celaut_pb2.InstanceState
                                  timeout=peer_call_timeout())
 
 
-def _in_local_mu(peer_id: str, peer_balance_mu: int) -> int:
+def _in_local_mu(peer_id: str, peer_balance_mu: int) -> Optional[int]:
     """The peer's MU figure, expressed in ours.
 
     Rounds down. This is an asset, not a debt: understating what we hold on a peer
     only ever makes us delegate or spend less than we could, while overstating it
-    hands the peer a job it will refuse for lack of balance. Zero when no common
-    payment system says what the peer's MU is worth -- "nothing usable there" is the
-    safe answer for every caller of `balance_on_other_peer`.
+    hands the peer a job it will refuse for lack of balance. ``None`` when no common
+    payment system says what the peer's MU is worth: that is "unknown", not zero --
+    a caller that reads it as zero may pay a deposit it does not need (#683).
     """
     from src.payment_system.mu_conversion import peer_mu_in_local
 
     local = peer_mu_in_local(peer_id, peer_balance_mu)
     if local is None:
         logger(f'Cannot express the balance on {peer_id} in our own MU.')
-        return 0
+        return None
     return local
 
 
@@ -117,7 +118,7 @@ def instance_balance_on_peer(peer_id: str, token: str) -> int:
     return from_amount(__get_metrics_external(peer_id=peer_id, token=token).balance)
 
 
-def balance_on_other_peer(peer_id: str) -> int:
+def balance_on_other_peer(peer_id: str) -> Optional[int]:
     """Our balance held on another peer, in **our** MU.
 
     The peer reports it in *its* MU: MU is an internal unit and two nodes do not
@@ -132,10 +133,12 @@ def balance_on_other_peer(peer_id: str) -> int:
 
     :param peer_id: The identifier of the peer from which to retrieve the balance.
     :type peer_id: str
-    :return: The balance in our MU. Zero if the peer is unreachable, or if no
-        common payment system says what its MU is worth -- both mean "nothing
-        usable there", which is the safe answer for every caller.
-    :rtype: int
+    :return: The balance in our MU, where 0 is a real zero: the peer answered and holds
+        nothing of ours. ``None`` when the balance is unknown: the read failed (or we
+        have no client on the peer), or no common payment system says what its MU is
+        worth. Callers must handle ``None`` -- comparing it raises ``TypeError`` -- and
+        must not start a payment because of it (#683).
+    :rtype: Optional[int]
     """
 
     peer = sc.get_peer_by_id(peer_id=peer_id)
@@ -144,7 +147,23 @@ def balance_on_other_peer(peer_id: str) -> int:
         if (datetime.datetime.now() - last_update_time).total_seconds() <= min(10.0, float(MANAGER_ITERATION_TIME)):
             return _in_local_mu(peer_id, peer['balance_mu'])
 
-    return _in_local_mu(peer_id, _fetch_balance_on_peer(peer_id))
+    fetched = _fetch_balance_on_peer(peer_id)
+    return None if fetched is None else _in_local_mu(peer_id, fetched)
+
+
+def last_known_balance_on_peer(peer_id: str) -> Optional[Tuple[int, float]]:
+    """The last balance read from the peer, in our MU, with its age in seconds.
+
+    For a caller that got ``None`` from `balance_on_other_peer` and wants to say what it
+    last knew. ``None`` when no read ever succeeded, or the figure cannot be converted.
+    """
+    peer = sc.get_peer_by_id(peer_id=peer_id)
+    if not peer or peer.get('balance_mu') is None or not peer.get('balance_last_update'):
+        return None
+    age = (datetime.datetime.now()
+           - datetime.datetime.fromisoformat(peer['balance_last_update'])).total_seconds()
+    local = _in_local_mu(peer_id, peer['balance_mu'])
+    return None if local is None else (local, age)
 
 
 def refresh_balance_on_peer(peer_id: str) -> int:
@@ -176,14 +195,18 @@ def _fathers_live_delegated(peer_id: str) -> bool:
     return any(row['peer_id'] == peer_id for row in sc.get_delegated_instances())
 
 
-def _fetch_balance_on_peer(peer_id: str, raise_on_error: bool = False) -> int:
-    """Read our balance from the peer's ``GetClientMetrics`` and store it, in the peer's MU."""
+def _fetch_balance_on_peer(peer_id: str, raise_on_error: bool = False) -> Optional[int]:
+    """Read our balance from the peer's ``GetClientMetrics`` and store it, in the peer's MU.
+
+    ``None`` when it cannot be read (no client on the peer, or the call failed), unless
+    ``raise_on_error``: a failed read is not a balance of zero.
+    """
     client_id = get_client_id_on_other_peer(peer_id=peer_id)
     if not client_id:
         logger(f'No client_id for peer {peer_id}; cannot get balance.')
         if raise_on_error:
             raise ConnectionError(f'No client_id for peer {peer_id}.')
-        return 0
+        return None
 
     try:
         # With a limit, as for the instances: this is read on the maintenance tick.
@@ -193,7 +216,10 @@ def _fetch_balance_on_peer(peer_id: str, raise_on_error: bool = False) -> int:
                         timeout=peer_call_timeout(),
                     )
     except Exception as e:
-        logger('Error getting our balance from ' + peer_id + '.')
+        from src.manager.statement_check import _code_of
+        code = _code_of(e)
+        logger(f'Error getting our balance from {peer_id}: {type(e).__name__}'
+               + (f' ({code.name})' if code is not None else '') + f': {e}')
         # Only the peer saying it does not know this client forgets it (#602). A timeout
         # (#570), an UNIMPLEMENTED from a peer that predates GetClientMetrics, the peer's
         # rate-limit quarantine or a server fault say nothing about the client, and the id
@@ -204,7 +230,7 @@ def _fetch_balance_on_peer(peer_id: str, raise_on_error: bool = False) -> int:
             sc.delete_external_client(peer_id=peer_id)
         if raise_on_error:
             raise
-        return 0
+        return None
 
     balance = from_amount(metrics)
 

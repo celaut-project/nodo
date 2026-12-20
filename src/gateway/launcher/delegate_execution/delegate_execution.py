@@ -348,10 +348,18 @@ def delegate_execution(
             peer_config.offer.CopyFrom(peer_quote)
             offer_kept = True
 
-        if balance_on_other_peer(peer_id=peer) <= sent_mu:
+        peer_balance = balance_on_other_peer(peer_id=peer)
+        if peer_balance is None:
+            # Not "Current: 0": the read failed, and the user must not take a network
+            # error for an empty account (#683).
+            raise Exception(
+                'Launch service error: could not read the balance on ' + peer + '. '
+                'Required: ' + format_mu(sent_mu) + '.'
+            )
+        if peer_balance <= sent_mu:
             raise Exception(
                 'Launch service error: not enough balance on ' + peer + '. '
-                'Current: ' + format_mu(balance_on_other_peer(peer_id=peer)) + ', required: ' + format_mu(sent_mu) + '.'
+                'Current: ' + format_mu(peer_balance) + ', required: ' + format_mu(sent_mu) + '.'
             )
 
         log.LOGGER('Go to launch the service on ' + str(peer))
