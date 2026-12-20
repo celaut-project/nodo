@@ -37,6 +37,7 @@ except Exception as import_exc:  # pragma: no cover - environment-dependent
     PRICING_BY_ARCH_KEY = None  # type: ignore[assignment]
     limits = None  # type: ignore[assignment]
 
+CLAIMS_RS = Path(__file__).resolve().parent.parent / "src" / "commands" / "tui" / "src" / "claims.rs"
 APP_RS = Path(__file__).resolve().parent.parent / "src" / "commands" / "tui" / "src" / "app.rs"
 
 
@@ -211,6 +212,35 @@ class TheReserveRatioStaysNearThePhysicsTests(unittest.TestCase):
                 reserved = limits.guest_kernel_reserve_bytes(usable, arch=arch)
                 self.assertGreater(reserved, measured, f"{arch} under-reserves")
                 self.assertLess(reserved, 1.5 * measured, f"{arch} over-reserves")
+
+
+class TuiClaimsPageMirrorsTheNode(unittest.TestCase):
+    """The CLAIMS page types the kinds of a claim and names its `operator` source.
+
+    It reads `nodo claims list --json` and runs `nodo claims accept` and
+    `nodo claims remove`, so a kind or a source that disagrees with the node makes the
+    page refuse a line that the node takes, or offer a removal that the node refuses.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        if IMPORT_ERROR is not None:
+            raise unittest.SkipTest(f"node modules not importable: {IMPORT_ERROR}")
+        from tests.config_bootstrap import load_example_config
+        load_example_config()
+        from src.utils import descriptor_claims
+        cls.claims = descriptor_claims
+        cls.source = CLAIMS_RS.read_text(encoding="utf-8")
+
+    def test_the_kinds_are_the_ones_of_the_node(self):
+        self.assertEqual(_rust_str_array(self.source, "KINDS"), tuple(self.claims.KINDS))
+
+    def test_the_operator_source_is_the_one_of_the_node(self):
+        self.assertEqual(_rust_str_const(self.source, "OPERATOR"), self.claims.OPERATOR)
+
+    def test_the_page_lists_a_page_entry_after_the_receipts(self):
+        app = _rust_source()
+        self.assertRegex(app, r"Page::Receipts,\s*(//[^\n]*\n\s*)*Page::Claims,")
 
 
 if __name__ == "__main__":
