@@ -26,6 +26,8 @@ from src.utils.logger import LOGGER
 DEFAULT_OFFCHAIN_WEIGHT = 1.0
 DEFAULT_OFFCHAIN_PRIOR = 1.0
 DEFAULT_SUBJECT_VOICE_CAP = 5.0
+DEFAULT_CLAIM_ENTER_SCORE = 0.5
+DEFAULT_CLAIM_LEAVE_SCORE = 0.25
 CACHE_SECONDS = 60
 
 
@@ -50,6 +52,29 @@ def prior() -> float:
 def subject_voice_cap() -> float:
     """The most voice that all publishers together may have on one subject. 0 is no cap."""
     return max(0.0, _parameter("OFFCHAIN_SUBJECT_VOICE_CAP", DEFAULT_SUBJECT_VOICE_CAP))
+
+
+def claim_enter_score() -> float:
+    """The score at which a descriptor claim enters the table of claims (#758)."""
+    value = _parameter("DESCRIPTOR_CLAIM_ENTER_SCORE", DEFAULT_CLAIM_ENTER_SCORE)
+    if 0 <= value < 1:
+        return value
+    LOGGER(f"[BALANCERS] balancers.DESCRIPTOR_CLAIM_ENTER_SCORE is not in [0, 1) "
+           f"({value!r}); using {DEFAULT_CLAIM_ENTER_SCORE}.")
+    return DEFAULT_CLAIM_ENTER_SCORE
+
+
+def claim_leave_score() -> float:
+    """The score below which a descriptor claim leaves the table. Never above the
+    score to enter, so the two make a band and not a loop."""
+    enter = claim_enter_score()
+    value = _parameter("DESCRIPTOR_CLAIM_LEAVE_SCORE", DEFAULT_CLAIM_LEAVE_SCORE)
+    if 0 <= value <= enter:
+        return value
+    fallback = min(DEFAULT_CLAIM_LEAVE_SCORE, enter)
+    LOGGER(f"[BALANCERS] balancers.DESCRIPTOR_CLAIM_LEAVE_SCORE is not in [0, "
+           f"DESCRIPTOR_CLAIM_ENTER_SCORE] ({value!r}); using {fallback}.")
+    return fallback
 
 
 def verdict(amount: int, positive: bool, half: float) -> float:
