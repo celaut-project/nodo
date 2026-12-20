@@ -155,8 +155,8 @@
   Recognised keys are `BENCHMARK_KEYS` in `src/utils/benchmark.py` (`int_ops_per_sec`,
   `flt_ops_per_sec`, `sha256_hashes_per_sec`, and one memory-bandwidth key per working
   set: `mem_bandwidth_64mib_bytes_per_sec`, `…_256mib_…`, `…_1gib_…`; any other size
-  as `mem_bandwidth_<n><kib|mib|gib>_bytes_per_sec` is read against the node's next larger
-  measured one). An
+  as `mem_bandwidth_<n><kib|mib|gib>_bytes_per_sec` is refused by a node that did not measure
+  that size). An
   omitted key is no requirement; values must be non-negative JSON integers, anything else
   is a packer error raised before the image is built. An unrecognised key is kept and
   logged, not refused. `resources.at_most.benchmark` has no meaning and is refused, as are

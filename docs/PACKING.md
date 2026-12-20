@@ -542,9 +542,8 @@ competing with it — "2 cores, each at least 500k integer ops/s" is
   against the node's score under the same key, i.e. over the same amount of memory. The
   keys above are the sizes a node measures, but a service may require **any** size as
   `mem_bandwidth_<n><kib|mib|gib>_bytes_per_sec` (say `mem_bandwidth_300mib_bytes_per_sec`):
-  a larger working set can only lower a bandwidth, so it is held against the node's score
-  over the **smallest larger working set it measured**. With none that large it is only
-  logged, not enforced.
+  the score of another working set is never read. A node that did not measure that size
+  refuses the service, like any requirement on a primitive that it did not measure.
 
 **Enforced per architecture.** A node holds the requirement against its own measured
 scores for the service's architecture (`benchmark.BY_ARCH` in its `config.yaml`, see

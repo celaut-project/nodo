@@ -233,23 +233,19 @@ class ShortfallsTests(unittest.TestCase):
         self.assertIn(BW_256, found[0])
         self.assertIn("Requested: 1000000000", found[0])
 
-    def test_an_unmeasured_working_set_is_read_against_the_next_larger_measured_one(self):
-        # A larger working set can only lower a bandwidth, so its score is a safe floor.
-        scores = _scores(**{BW_1GIB: 5 * 10 ** 9})
-        self.assertEqual(self._check({BW_256: 10 ** 9}, scores), ([], {}))
-        found, unenforced = self._check({BW_256: 10 ** 10}, scores)
-        self.assertEqual(unenforced, {})
-        self.assertEqual(len(found), 1)
-        self.assertIn(BW_256, found[0])
-        self.assertIn(f"measured {self.WHERE}: 5000000000 (over {BW_1GIB})", found[0])
+    def test_the_score_of_another_working_set_is_never_read(self):
+        # A node that did not measure a working set has no score for it (#715): a
+        # requirement over it is unenforced, whatever the score over a larger one is.
+        for other in (5 * 10 ** 9, 1):
+            scores = _scores(**{BW_1GIB: other})
+            for required in ({BW_256: 10 ** 9}, {BW_256: 10 ** 10}):
+                with self.subTest(other=other, required=required):
+                    self.assertEqual(self._check(required, scores), ([], required))
 
-    def test_the_smallest_larger_working_set_is_the_one_used(self):
+    def test_an_unmeasured_key_between_two_measured_ones_is_unenforced(self):
         scores = _scores(**{BW_256: 3 * 10 ** 9, BW_1GIB: 10 ** 9})
-        # 100 MiB has no key and no score; the next larger measured is 256 MiB, not 1 GiB.
-        found, _ = self._check({"mem_bandwidth_100mib_bytes_per_sec": 2 * 10 ** 9}, scores)
-        self.assertEqual(found, [])
-        found, _ = self._check({"mem_bandwidth_100mib_bytes_per_sec": 4 * 10 ** 9}, scores)
-        self.assertIn(f"(over {BW_256})", found[0])
+        required = {"mem_bandwidth_100mib_bytes_per_sec": 4 * 10 ** 9}
+        self.assertEqual(self._check(required, scores), ([], required))
 
     def test_its_own_score_wins_over_a_larger_one(self):
         scores = _scores(**{BW_256: 10 ** 8, BW_1GIB: 10 ** 12})

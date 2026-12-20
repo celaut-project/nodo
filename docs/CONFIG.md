@@ -421,8 +421,8 @@ benchmark:
 - **Memory bandwidth has one key per working set** it is measured over
   (`mem_bandwidth_64mib_…`, `…_256mib_…`, `…_1gib_bytes_per_sec`), because a bandwidth is
   only comparable over the same amount of memory. A requirement is held against the score
-  under the same key, or, for a size the node did not measure, under the smallest larger
-  one it did (a larger working set can only lower a bandwidth). The former `mem_bandwidth_bytes_per_sec` and
+  under the same key only. For a size the node did not measure, the node has no score, and
+  it refuses the service like any requirement on a `-1` score (#715). The former `mem_bandwidth_bytes_per_sec` and
   `mem_bandwidth_working_set_bytes` are refused at load, naming the new keys.
 - The measured scores are **announced to peers** (`Peer.resources`), so a peer whose
   service needs more does not even ask this node.

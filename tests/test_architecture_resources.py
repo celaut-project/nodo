@@ -199,17 +199,17 @@ class RequestMisfitTests(unittest.TestCase):
             announced, "linux/amd64", _request(benchmark_required={"flt_ops_per_sec": 10 ** 12})
         ))
 
-    def test_bandwidth_is_judged_over_the_working_set_it_names_or_the_next_larger(self):
+    def test_bandwidth_is_judged_over_the_working_set_it_names_only(self):
         slow_256 = [_announced(benchmark={"mem_bandwidth_256mib_bytes_per_sec": 10 ** 8})]
         asked = _request(benchmark_required={"mem_bandwidth_256mib_bytes_per_sec": 10 ** 9})
         self.assertIn("mem_bandwidth_256mib_bytes_per_sec", ar.request_misfit(slow_256, "linux/amd64", asked))
-        # Announced over a larger working set only: that score is a safe floor, so a
-        # fast one fits and a slow one rules the peer out.
+        # Announced over another working set only (#715): the score of another working set
+        # is never read, so it says nothing about this one and the peer is asked.
         fast_1gib = [_announced(benchmark={"mem_bandwidth_1gib_bytes_per_sec": 10 ** 12})]
         slow_1gib = [_announced(benchmark={"mem_bandwidth_1gib_bytes_per_sec": 10 ** 8})]
         self.assertIsNone(ar.request_misfit(fast_1gib, "linux/amd64", asked))
-        self.assertIn("mem_bandwidth_1gib_bytes_per_sec", ar.request_misfit(slow_1gib, "linux/amd64", asked))
-        # Announced over a smaller one only: says nothing about this, so the peer is asked.
+        self.assertIsNone(ar.request_misfit(slow_1gib, "linux/amd64", asked))
+        # Announced over a smaller one only: the same.
         small = [_announced(benchmark={"mem_bandwidth_64mib_bytes_per_sec": 1})]
         self.assertIsNone(ar.request_misfit(small, "linux/amd64", asked))
 
