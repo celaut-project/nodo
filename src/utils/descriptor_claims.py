@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import re
 import threading
+import time
 from collections import OrderedDict
 from typing import Dict, List, Optional, Sequence, Tuple
 
@@ -54,6 +55,11 @@ GRADE_OF_SOURCE: Dict[str, str] = {
     SERVICE: REPUTATION,
     DERIVATION: DERIVED,
 }
+
+# The comparison of formals reads the table often. It reads this copy, for CACHE_SECONDS.
+# Each write and each tick of the indexer clear it (``forget_cached_claims``).
+CACHE_SECONDS = 60
+_CACHE: Dict[str, object] = {"at": 0.0, "value": None}
 
 # One writer at a time: the check of a merge and the write must not be split.
 _LOCK = threading.RLock()
@@ -126,10 +132,36 @@ def add_claim(remote_id: str, local_id: str, kind: str, source: str,
         return claim
 
 
+def cached_claims() -> Dict[str, List[dict]]:
+    """``{remote_id: [claim, ...]}`` of the table, cached for ``CACHE_SECONDS``. Give an
+    empty dictionary if the table cannot be read, and do not cache it."""
+    with _LOCK:
+        cached = _CACHE["value"]
+        if cached is not None and time.monotonic() - float(_CACHE["at"]) < CACHE_SECONDS:
+            return cached  # type: ignore[return-value]
+    try:
+        rows = SQLConnection().list_descriptor_claims()
+    except Exception:
+        return {}
+    value: Dict[str, List[dict]] = {}
+    for row in rows:
+        value.setdefault(row["remote_id"], []).append(row)
+    with _LOCK:
+        _CACHE.update(at=time.monotonic(), value=value)
+    return value
+
+
+def forget_cached_claims() -> None:
+    """Clear the copy of the table. The next read of ``cached_claims`` reads it again."""
+    with _LOCK:
+        _CACHE.update(at=0.0, value=None)
+
+
 def _refresh(remote_id: str, local_id: str, kind: str, reputation: Optional[float],
              sql: SQLConnection) -> Optional[dict]:
     """Compute ``trust`` and ``updated_at`` again from the sources. Remove the claim if
     it has no source. Give the claim, or ``None`` if it is removed."""
+    forget_cached_claims()
     names = [row["source"] for row in sql.get_descriptor_claim_sources(
         remote_id, local_id, kind)]
     grade = highest_grade(names)
@@ -177,6 +209,7 @@ def remove_claim(remote_id: str, local_id: str, kind: str,
     with _LOCK:
         existed = sql.get_descriptor_claim(remote_id, local_id, kind) is not None
         sql.delete_descriptor_claim(remote_id, local_id, kind)
+        forget_cached_claims()
         if existed:
             cascade([(remote_id, local_id, kind)], sql)
         return existed
@@ -212,6 +245,7 @@ def cascade(removed: Sequence[Tuple[str, str, str]],
             if (remote_id, local_id) in touched:
                 _BUILT.pop(key, None)
                 _WAITING[key] = value
+        forget_cached_claims()
         retry_waiting(sql)
     return gone
 
