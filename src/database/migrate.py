@@ -909,6 +909,54 @@ TABLES = {
             PRIMARY KEY (subject_id, publisher)
         )
     ''',
+    # The claims of synonym and of subset between a remote descriptor and a local
+    # one (#758). Both ids are full ids `<type>:<digest>`. The local side is the id
+    # of the formal, not its path: a path can hold another formal after an upgrade.
+    # `kind` is `equal`, `remote_subset` or `local_subset`. `trust` is the grade of
+    # the claim: `root` (the operator accepted it), `reputation` (a declared claim
+    # above the threshold) or `derived` (the node checked the derivation). SQLite has
+    # no enum type, so a CHECK constraint allows only these values.
+    "descriptor_claim": '''
+        CREATE TABLE IF NOT EXISTS descriptor_claim (
+            remote_id TEXT NOT NULL,
+            local_id TEXT NOT NULL,
+            kind TEXT NOT NULL CHECK( kind IN ('equal', 'remote_subset', 'local_subset') ),
+            trust TEXT NOT NULL CHECK( trust IN ('root', 'reputation', 'derived') ),
+            reputation REAL DEFAULT NULL,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (remote_id, local_id, kind)
+        )
+    ''',
+    # The claims that a derived claim needs: one row for each pair of its derivation.
+    # If a pair is removed, the node removes the claims that need it. The key of a
+    # claim is its three columns, so each side has three columns here.
+    "descriptor_claim_basis": '''
+        CREATE TABLE IF NOT EXISTS descriptor_claim_basis (
+            claim_remote_id TEXT NOT NULL,
+            claim_local_id TEXT NOT NULL,
+            claim_kind TEXT NOT NULL CHECK( claim_kind IN ('equal', 'remote_subset', 'local_subset') ),
+            pair_remote_id TEXT NOT NULL,
+            pair_local_id TEXT NOT NULL,
+            pair_kind TEXT NOT NULL CHECK( pair_kind IN ('equal', 'remote_subset', 'local_subset') ),
+            PRIMARY KEY (claim_remote_id, claim_local_id, claim_kind,
+                         pair_remote_id, pair_local_id, pair_kind)
+        )
+    ''',
+    # The sources of a claim. One claim can have many sources, one row for each.
+    # `operator`: marked in the CLI or the TUI. `opinion`: a declared claim that passed
+    # the threshold. `derivation`: the verifier built it. `service`: a service gave it.
+    # `note` is optional free text, for example the reason of the operator.
+    "descriptor_claim_source": '''
+        CREATE TABLE IF NOT EXISTS descriptor_claim_source (
+            remote_id TEXT NOT NULL,
+            local_id TEXT NOT NULL,
+            kind TEXT NOT NULL CHECK( kind IN ('equal', 'remote_subset', 'local_subset') ),
+            source TEXT NOT NULL CHECK( source IN ('operator', 'opinion', 'derivation', 'service') ),
+            note TEXT DEFAULT NULL,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (remote_id, local_id, kind, source)
+        )
+    ''',
     "descendant_peers": '''
         CREATE TABLE IF NOT EXISTS descendant_peers (
             peer_id TEXT NOT NULL,
