@@ -5540,6 +5540,150 @@ class SQLConnection(metaclass=Singleton):
             return []
         return [dict(row) for row in rows]
 
+    # Descriptor claims (#758). These methods only read and write rows. The rules
+    # (trust, refusal of a merge, removal of a claim without source) are in
+    # ``src/utils/descriptor_claims.py``.
+
+    _CLAIM_COLUMNS = "remote_id, local_id, kind, trust, reputation, updated_at"
+
+    def insert_descriptor_claim(self, remote_id: str, local_id: str, kind: str,
+                                trust: str, reputation: Optional[float] = None) -> bool:
+        """Add one claim. Keep the row if it exists. ``False`` if the write fails, for
+        example because ``kind`` or ``trust`` is not allowed."""
+        try:
+            self._execute(
+                "INSERT OR IGNORE INTO descriptor_claim "
+                "(remote_id, local_id, kind, trust, reputation) VALUES (?, ?, ?, ?, ?)",
+                (remote_id, local_id, kind, trust,
+                 None if reputation is None else float(reputation)))
+            return True
+        except Exception as e:
+            logger.LOGGER(f'Failed to store a descriptor claim: {e}')
+            return False
+
+    def update_descriptor_claim(self, remote_id: str, local_id: str, kind: str,
+                                trust: str, reputation: Optional[float] = None) -> bool:
+        """Set ``trust`` of a claim and set ``updated_at`` to now. ``reputation`` changes
+        only if it is not ``None``."""
+        try:
+            self._execute(
+                "UPDATE descriptor_claim SET trust = ?, reputation = COALESCE(?, reputation), "
+                "updated_at = CURRENT_TIMESTAMP "
+                "WHERE remote_id = ? AND local_id = ? AND kind = ?",
+                (trust, None if reputation is None else float(reputation),
+                 remote_id, local_id, kind))
+            return True
+        except Exception as e:
+            logger.LOGGER(f'Failed to update a descriptor claim: {e}')
+            return False
+
+    def put_descriptor_claim_source(self, remote_id: str, local_id: str, kind: str,
+                                    source: str, note: Optional[str] = None) -> bool:
+        """Add one source of a claim, or replace the source with the same name."""
+        try:
+            self._execute(
+                "INSERT OR REPLACE INTO descriptor_claim_source "
+                "(remote_id, local_id, kind, source, note) VALUES (?, ?, ?, ?, ?)",
+                (remote_id, local_id, kind, source, note))
+            return True
+        except Exception as e:
+            logger.LOGGER(f'Failed to store a source of a descriptor claim: {e}')
+            return False
+
+    def delete_descriptor_claim_source(self, remote_id: str, local_id: str, kind: str,
+                                       source: str) -> int:
+        """Remove one source. Give the number of rows removed (``0`` on a failure)."""
+        try:
+            return self._execute(
+                "DELETE FROM descriptor_claim_source "
+                "WHERE remote_id = ? AND local_id = ? AND kind = ? AND source = ?",
+                (remote_id, local_id, kind, source)).rowcount
+        except Exception as e:
+            logger.LOGGER(f'Failed to remove a source of a descriptor claim: {e}')
+            return 0
+
+    def delete_descriptor_claim(self, remote_id: str, local_id: str, kind: str) -> bool:
+        """Remove a claim with its sources and its own basis rows, in one transaction.
+        The claims that need it are not removed here."""
+        key = (remote_id, local_id, kind)
+        try:
+            self._execute2([
+                ("DELETE FROM descriptor_claim_source "
+                 "WHERE remote_id = ? AND local_id = ? AND kind = ?", key),
+                ("DELETE FROM descriptor_claim_basis "
+                 "WHERE claim_remote_id = ? AND claim_local_id = ? AND claim_kind = ?", key),
+                ("DELETE FROM descriptor_claim "
+                 "WHERE remote_id = ? AND local_id = ? AND kind = ?", key),
+            ])
+            return True
+        except Exception as e:
+            logger.LOGGER(f'Failed to remove a descriptor claim: {e}')
+            return False
+
+    def get_descriptor_claim(self, remote_id: str, local_id: str, kind: str) -> Optional[dict]:
+        """One claim, or ``None`` if it does not exist or the table cannot be read."""
+        try:
+            row = self._execute(
+                f"SELECT {self._CLAIM_COLUMNS} FROM descriptor_claim "
+                "WHERE remote_id = ? AND local_id = ? AND kind = ?",
+                (remote_id, local_id, kind)).fetchone()
+        except Exception as e:
+            logger.LOGGER(f'Failed to read a descriptor claim: {e}')
+            return None
+        return None if row is None else dict(row)
+
+    def get_descriptor_claims_by_remote(self, remote_id: str) -> List[dict]:
+        """The claims of one remote id. ``[]`` when the table cannot be read."""
+        try:
+            rows = self._execute(
+                f"SELECT {self._CLAIM_COLUMNS} FROM descriptor_claim WHERE remote_id = ? "
+                "ORDER BY local_id, kind", (remote_id,)).fetchall()
+        except Exception as e:
+            logger.LOGGER(f'Failed to read the claims of a remote descriptor: {e}')
+            return []
+        return [dict(row) for row in rows]
+
+    def get_descriptor_claim_sources(self, remote_id: str, local_id: str,
+                                     kind: str) -> List[dict]:
+        """The sources of one claim. ``[]`` when the table cannot be read."""
+        try:
+            rows = self._execute(
+                "SELECT remote_id, local_id, kind, source, note, created_at "
+                "FROM descriptor_claim_source "
+                "WHERE remote_id = ? AND local_id = ? AND kind = ? ORDER BY source",
+                (remote_id, local_id, kind)).fetchall()
+        except Exception as e:
+            logger.LOGGER(f'Failed to read the sources of a descriptor claim: {e}')
+            return []
+        return [dict(row) for row in rows]
+
+    def list_descriptor_claims(self) -> List[dict]:
+        """Every claim. ``[]`` when the table cannot be read."""
+        return self._list_descriptor_table(
+            f"SELECT {self._CLAIM_COLUMNS} FROM descriptor_claim "
+            "ORDER BY remote_id, local_id, kind")
+
+    def list_descriptor_claim_basis(self) -> List[dict]:
+        """Every basis row. ``[]`` when the table cannot be read."""
+        return self._list_descriptor_table(
+            "SELECT claim_remote_id, claim_local_id, claim_kind, "
+            "pair_remote_id, pair_local_id, pair_kind FROM descriptor_claim_basis "
+            "ORDER BY claim_remote_id, claim_local_id, claim_kind, "
+            "pair_remote_id, pair_local_id, pair_kind")
+
+    def list_descriptor_claim_sources(self) -> List[dict]:
+        """Every source of every claim. ``[]`` when the table cannot be read."""
+        return self._list_descriptor_table(
+            "SELECT remote_id, local_id, kind, source, note, created_at "
+            "FROM descriptor_claim_source ORDER BY remote_id, local_id, kind, source")
+
+    def _list_descriptor_table(self, query: str) -> List[dict]:
+        try:
+            return [dict(row) for row in self._execute(query).fetchall()]
+        except Exception as e:
+            logger.LOGGER(f'Failed to read the descriptor claims: {e}')
+            return []
+
     def set_delegated_signed_start(self, token: str, quote_columns: Mapping,
                                    start_statement: bytes) -> None:
         """Keep the quote that the peer signed in the ``start`` movement of the child, and
