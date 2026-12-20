@@ -808,6 +808,7 @@ def receive(raw: bytes, known: Optional[set] = None) -> Optional[str]:
     the publisher is a peer of this node: only a peer can have a weight. The node keeps
     the bytes as they came. It reads the fault reports of the proof in every case
     (:func:`apply_fault_report`): a report that it cannot read does not refuse the proof.
+    It reads the claim opinions in every case too (:func:`local_claim_opinions`).
     """
     from src.database.sql_connection import SQLConnection
 
@@ -848,6 +849,14 @@ def receive(raw: bytes, known: Optional[set] = None) -> Optional[str]:
             apply_fault_report(opinion, me, known, kept.bibliography)
         except Exception as e:
             log.LOGGER(f"Cannot check the evidence in the proof of {kept.publisher}: {e}")
+    # The claims are read in every case, as the fault reports are. The proof of a node that
+    # is not a peer is not kept, and its claims must not be lost.
+    try:
+        claims = local_claim_opinions(kept)
+        if claims:
+            note_claims(kept, claims)
+    except Exception as e:
+        log.LOGGER(f"Cannot read the claims in the proof of {kept.publisher}: {e}")
     if kept.publisher not in known:
         return None
     sql.store_offchain_proof(kept.publisher, kept.ts, bytes(raw))
