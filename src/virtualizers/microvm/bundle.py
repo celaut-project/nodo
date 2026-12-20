@@ -36,7 +36,7 @@ def resolve_service_arch(service_id: str, service: celaut.Service) -> str:
     because booting the wrong architecture is a guest that panics with nothing
     useful on its console.
     """
-    arch = get_arch_tag(service=service, metadata=None)
+    arch = get_arch_tag(service=service)
     if arch:
         return arch
 

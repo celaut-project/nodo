@@ -1000,25 +1000,6 @@ static LEVERS: &[Lever] = &[
         warning: Some("\"any service\" opens the allowlist to anyone"),
         secret: false,
     },
-    Lever {
-        id: "manifest-arch",
-        organelle: Organelle::Immune,
-        label: "manifest arch",
-        question: "Do I believe a service manifest about which architecture it is for?",
-        consequence: "Verify inspects the binary instead of trusting the declaration. Trusting a wrong one wastes a build and boots a guest that cannot run.",
-        kind: LeverKind::Cycle(&[
-            LeverState {
-                label: "verify",
-                writes: &[("builder.TRUST_METADATA_ARCHITECTURE", "false")],
-            },
-            LeverState {
-                label: "trust",
-                writes: &[("builder.TRUST_METADATA_ARCHITECTURE", "true")],
-            },
-        ]),
-        warning: None,
-        secret: false,
-    },
     // --- RESOURCES · footprint & hours ------------------------------------------
     //
     // Nothing else on this page can say "not with my whole machine". Scarcity pricing
@@ -1575,7 +1556,6 @@ static PROFILES: &[Profile] = &[
             ("misc.VALIDATE_ON_IMPORT", "true"),
             ("hashing.CHECK_INTEGRITY_ON_SERVE", "true"),
             ("virtualizers.ch.SECURITY.DEVICE_NODES_POLICY", "deny"),
-            ("builder.TRUST_METADATA_ARCHITECTURE", "false"),
             ("virtualizers.qemu.ENABLE", "true"),
             ("workload_admission.POLICY", "fail_fast"),
             ("workload_admission.ON_UNSATISFIABLE", "reject"),
@@ -1618,7 +1598,6 @@ static PROFILES: &[Profile] = &[
             ("misc.VALIDATE_ON_IMPORT", "true"),
             ("hashing.CHECK_INTEGRITY_ON_SERVE", "false"),
             ("virtualizers.ch.SECURITY.DEVICE_NODES_POLICY", "deny"),
-            ("builder.TRUST_METADATA_ARCHITECTURE", "false"),
             ("virtualizers.qemu.ENABLE", "true"),
             ("workload_admission.POLICY", "fail_fast"),
             ("workload_admission.ON_UNSATISFIABLE", "reject"),

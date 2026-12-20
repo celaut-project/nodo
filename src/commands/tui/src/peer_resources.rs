@@ -105,8 +105,9 @@ const ARCH_ALIASES: [(&str, &str); 7] = [
     ("aarch64", "linux/arm64"),
 ];
 
-/// The canonical tag the first recognised entry of `tags` names -- the same rule as
-/// `arch_guard.arch_from_tags`. An architecture nodo has no table for keeps its own
+/// The canonical tag the first recognised entry of `tags` names. It is a label to group what
+/// a peer announced in a card, not a match of an architecture: the node matches by formal
+/// (`architecture_match.canonical_of`). An architecture nodo has no table for keeps its own
 /// first tag (lower-cased), so it is still shown and still summed only with itself;
 /// no tags at all reads as `unspecified`.
 pub fn canonical_arch(tags: &[String]) -> String {

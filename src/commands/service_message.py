@@ -306,7 +306,8 @@ def verdict(service) -> Dict[str, Any]:
     """Would this node run the service? Each check, and the reasons of the ones that fail."""
     from src.commands.offer import code_of
     from src.utils import policies, quantities, shared_filesystems
-    from src.utils.arch_guard import arch_from_tags
+    from src.utils.arch_guard import normalize_arch_tag
+    from src.utils.architecture_match import canonical_of_service
     from src.utils.container_filesystem import load_container_filesystem
     from src.utils.cost_functions import architecture_resources as resources
 
@@ -315,8 +316,8 @@ def verdict(service) -> Dict[str, Any]:
     # Architecture and resources: the same function that a node uses on the announcement
     # of a peer, applied to the announcement of this node.
     tags = list(service.container.architecture.tags)
-    arch = arch_from_tags(tags)
-    served = {arch_from_tags(aliases) for aliases in resources.served_architectures()}
+    arch = canonical_of_service(service)
+    served = {normalize_arch_tag(aliases[0]) for aliases in resources.served_architectures()}
     code = code_of(resources.request_misfit)
     if not resources.executes_locally():
         checks.append(_check(
@@ -326,7 +327,7 @@ def verdict(service) -> Dict[str, Any]:
     elif arch is None:
         checks.append(_check(
             "architecture", "container.architecture", False,
-            f"no tag of the architecture names one that this node knows ({', '.join(tags) or 'no tags'})",
+            f"the formal of the architecture is not one that this node knows ({', '.join(tags) or 'no tags'})",
             code=code,
         ))
     elif arch not in served:

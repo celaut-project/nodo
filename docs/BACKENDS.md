@@ -24,7 +24,7 @@ src/virtualizers/
   interface.py        the node's only door. Routes; implements nothing.
   registry.py         the backends this node has, and their families.
   selection.py        which backend runs a given service (by architecture).
-  architecture.py     arch tags; backend-agnostic.
+  architecture.py     matches the formal of the architecture; backend-agnostic.
   firewall.py         transport vocabulary + the per-VM rule entry points.
 
   microvm/            ONE FAMILY: a Linux microVM booted on this host.

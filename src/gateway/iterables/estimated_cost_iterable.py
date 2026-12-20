@@ -23,7 +23,7 @@ from src.utils.network_policy import (
     tor_egress_unready_reason,
 )
 from src.balancers.execution_balancer.execution_balancer import quotes_from_peers
-from src.utils.arch_guard import arch_from_tags
+from src.utils.architecture_match import canonical_of_service
 from src.utils.config import ConfigManager
 from src.utils.cost_functions.delegated_quote import (
     delegation_time_budget,
@@ -226,7 +226,7 @@ class GetServiceEstimatedCostIterable(AbstractInputServiceIterable):
         configuration = celaut_pb2.Configuration()
         configuration.CopyFrom(self.configuration)
 
-        peer_arch = arch_from_tags(service.container.architecture.tags)
+        peer_arch = canonical_of_service(service)
         quotes = peer_round(
             self.service_hash, configuration,
             ask=lambda: quotes_from_peers(
@@ -243,7 +243,7 @@ class GetServiceEstimatedCostIterable(AbstractInputServiceIterable):
             own = own_price(
                 metadata=self.metadata, configuration=configuration,
                 resources=quantities.local_resources(service.container.resources, descriptor_file.bibliography_of(service)),
-                arch=get_arch_tag(service=service, metadata=self.metadata), service=service,
+                arch=get_arch_tag(service=service), service=service,
             )
         except Exception as e:
             logger(f"Could not price {self.service_hash} for a peer, so no peer is offered: {e}")
@@ -284,7 +284,7 @@ class GetServiceEstimatedCostIterable(AbstractInputServiceIterable):
         # operator has set one per arch. Read before the service is dropped:
         # the quote and the charge have to come from the same rate, or this
         # node offers one price and bills another.
-        service_arch = get_arch_tag(service=service, metadata=self.metadata)
+        service_arch = get_arch_tag(service=service)
 
         resources = quantities.local_resources(service.container.resources, descriptor_file.bibliography_of(service))
         # Kept for the same reason `service_arch` is read here: disk is

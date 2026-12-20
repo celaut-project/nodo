@@ -40,7 +40,6 @@ from src.utils.cost_functions.execution_cost import (
     prices,
 )
 from src.utils.cost_functions.price_bound import CURRENT, current_bound, funding_sum_mu
-from src.utils.arch_guard import arch_from_tags
 from src.utils.config import ConfigManager
 from src.utils.verify import get_service_hex_main_hash, get_service_list_of_hashes
 from src.virtualizers.interface import is_built, resolve_billable_resources

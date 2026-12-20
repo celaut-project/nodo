@@ -130,7 +130,7 @@ def local_execution(
     # ticks that spend that balance will charge: funding an instance at the scalar
     # rate and then charging it a per-arch one buys a different number of periods than
     # `deposits.DEFAULT_INITIAL_PERIODS` promises.
-    service_arch = get_arch_tag(service=service, metadata=metadata)
+    service_arch = get_arch_tag(service=service)
 
     # One reading of the load prices the whole launch. The balance below is funded at
     # the ceilings of this price (the funding sum), and the instance row records this price, which is

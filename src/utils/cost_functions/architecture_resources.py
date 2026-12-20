@@ -33,7 +33,7 @@ from protos import celaut_pb2 as celaut
 from protos import registry_pb2
 from src.routing.policy import hidden_mode
 from src.utils import benchmark, host_limits, keyvalue, logger as log
-from src.utils.arch_guard import arch_from_tags
+from src.utils import architecture_match
 from src.utils.config import ConfigManager
 
 CPU_PERIOD_US = host_limits.DEFAULT_CPU_PERIOD_US
@@ -74,32 +74,14 @@ def served_architectures() -> List[List[str]]:
     return [list(aliases) for aliases in SUPPORTED_ARCHITECTURES if aliases]
 
 
-# The files of ``contract/descriptors/architectures/`` that a node of each canonical
-# architecture announces, the most exact first (REASON.md of that folder: a node announces
-# each architecture that it can run, also the more general ones).
-ANNOUNCED_FORMALS = {
-    "linux/amd64": ("linux-amd64",),
-    "linux/arm64": ("linux-arm64", "linux-arm64-any-page"),
-}
-
-_FORMALS: dict = {}
-
-
 def architecture_descriptors(aliases: Sequence[str]) -> list:
-    """The ``Descriptor`` of each architecture of the contract that a node of ``aliases`` runs.
+    """The ``Descriptor`` of each architecture of the contract that a node of ``aliases`` runs
+    (``architecture_match.ANNOUNCED_FORMALS``).
 
     Read once, as REASON 2.5 asks. Empty for an architecture that the contract does not
     describe: the entry then has only its tags, as before.
     """
-    from src.utils import descriptor_file
-
-    names = ANNOUNCED_FORMALS.get(arch_from_tags(aliases) or "", ())
-    out = []
-    for name in names:
-        if name not in _FORMALS:
-            _FORMALS[name] = descriptor_file.load_message(f"architectures/{name}.descriptor")
-        out.append(_FORMALS[name])
-    return out
+    return architecture_match.descriptors_of(aliases[0] if aliases else None)
 
 
 def _two_significant_digits(value: int) -> int:
@@ -224,10 +206,10 @@ def request_misfit(
     if not announced or not arch:
         return None
     entry = next(
-        (e for e in announced if arch_from_tags(e.architecture.tags) == arch), None
+        (e for e in announced if architecture_match.canonical_of(e.architecture) == arch), None
     )
     if entry is None:
-        tags = sorted({arch_from_tags(e.architecture.tags) or "?" for e in announced})
+        tags = sorted({architecture_match.canonical_of(e.architecture) or "?" for e in announced})
         return f"it does not run {arch} (it announced {', '.join(tags)})"
 
     cap = quantities.announcement_of(entry)

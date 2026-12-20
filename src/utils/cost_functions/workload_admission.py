@@ -238,6 +238,7 @@ def group_request(workload: celaut.Service.Workload, bibliography=None) -> celau
         return request
     container = workload.dependency.service.container
     request.architecture.CopyFrom(container.architecture)
+    quantities.localize_architecture(request.architecture, bibliography)
     resources = quantities.local_resources(container.resources, bibliography)
     ask = registry_pb2.Sysresources()
     ask.CopyFrom(resources.at_most if resources.HasField("at_most") else resources.at_init)
@@ -275,10 +276,10 @@ def _workload_group_is_satisfiable(
 
     from src.utils.utils import peers_id_iterator  # see check_resource_availability_on_peer
 
-    from src.utils.arch_guard import arch_from_tags
+    from src.utils.architecture_match import canonical_of
     from src.utils.cost_functions.architecture_resources import should_skip_peer
 
-    arch = arch_from_tags(request.architecture.tags)
+    arch = canonical_of(request.architecture)
     for peer_id in peers_id_iterator(ignore_network=ignore_network):
         # Skipped when the peer's own announcement already rules it out (#454, #459).
         if should_skip_peer(peer_id, arch, quantities.announcement_of(request), "GetResourceAvailability"):

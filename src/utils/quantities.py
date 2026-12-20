@@ -309,7 +309,7 @@ def announcement_of(entry, bibliography=None) -> registry_pb2.Sysresources:
 
 
 def localize_announcement(entry, bibliography):
-    """A copy of an ``ArchitectureResources`` whose quantities are in catalog form.
+    """A copy of an ``ArchitectureResources`` whose quantities and architecture are in catalog form.
 
     ``bibliography`` is the one of the artifact that held it. A quantity with a formal that
     this node does not know keeps no readable formal, so :func:`announcement_of` refuses it
@@ -322,7 +322,24 @@ def localize_announcement(entry, bibliography):
     out.CopyFrom(entry)
     for q in list(out.resources) + list(out.benchmarks):
         descriptor_file.localize(q.descriptor, bibliography, known)
+    localize_architecture(out.architecture, bibliography)
     return out
+
+
+def localize_architecture(architecture, bibliography) -> None:
+    """Write ``architecture`` (a ``Descriptor``) in catalog form, in place.
+
+    The node matches an architecture by its formal (``architecture_match``), and the formals
+    that it knows are in catalog form. One that it does not know keeps no readable formal, so
+    no architecture matches it. An architecture with no formal does not change."""
+    if not len(architecture.formal):
+        return
+    from src.utils import architecture_match
+
+    known = {descriptor_file.local_hash(d): d
+             for names in architecture_match.ANNOUNCED_FORMALS.values()
+             for d in map(architecture_match.formal_descriptor, names)}
+    descriptor_file.localize(architecture, bibliography, known)
 
 
 def set_announcement(entry, sysres: registry_pb2.Sysresources) -> None:

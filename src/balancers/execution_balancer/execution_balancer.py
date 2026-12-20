@@ -12,7 +12,7 @@ from src.utils.bee_client import BeeClient
 from src.virtualizers.architecture import UnsupportedArchitectureException
 from src.manager.manager import get_client_id_on_other_peer
 from src.utils import logger as log
-from src.utils.arch_guard import arch_from_tags
+from src.utils.architecture_match import canonical_of_service
 from src.utils.cost_functions.architecture_resources import ask_of, should_skip_peer
 from src.utils.cost_functions import peer_quotes
 from src.utils.cost_functions.delegated_price import covers, delegating_price, own_price
@@ -348,7 +348,7 @@ def execution_balancer(
             # The architecture the service needs, read off the service itself rather than
             # `arch` (which is None for one this node cannot run, and that is exactly the
             # service a peer may be asked about).
-            peer_arch = arch_from_tags(service.container.architecture.tags) if service else arch
+            peer_arch = canonical_of_service(service) if service else arch
             peers.update(quotes_from_peers(
                 resources=resources, metadata=metadata, configuration=configuration,
                 peer_arch=peer_arch, ignore_network=ignore_network,

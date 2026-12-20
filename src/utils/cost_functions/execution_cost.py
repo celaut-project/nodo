@@ -380,9 +380,8 @@ def build_charge_mu(metadata: registry_pb2.Metadata) -> int:
 
         if not check_supported_architecture(
             service=read_service_from_disk(service_hash=service_hash),
-            metadata=metadata,
         ):
-            raise UnsupportedArchitectureException(arch=str(metadata))
+            raise UnsupportedArchitectureException(arch=f"service {service_hash}")
 
         return prices().build_mu
     except UnsupportedArchitectureException:

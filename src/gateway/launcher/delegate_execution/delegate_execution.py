@@ -434,7 +434,7 @@ def delegate_execution(
         # quote: no one reads an alias account (``balance_statement.answer`` never serves
         # it), and the correction rows of ``settle_child`` are not bounded by a quote (#662).
         shape = priced_shape(service, metadata, service_id,
-                             get_arch_tag(service=service, metadata=metadata)
+                             get_arch_tag(service=service)
                              if service is not None else None)
         SQLConnection().add_delegated_instance(
             father_id=father_id,
