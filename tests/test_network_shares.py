@@ -9,6 +9,7 @@ from tests.config_bootstrap import load_example_config
 
 load_example_config()
 
+import copy
 import hashlib
 import importlib.util
 import tempfile
@@ -23,6 +24,7 @@ try:
     from protos import celaut_pb2 as celaut
     from protos import registry_pb2
     from src.utils import descriptor_file, keyvalue, network_domain
+    from tests.bibliography_helper import with_bibliography
     from tests.share_policies import add_share
     from src.utils import shared_filesystems as sf
     from src.manager import shares as ms
@@ -226,6 +228,33 @@ class IdentityTests(unittest.TestCase):
         material = b"".join(len(field).to_bytes(4, "big") + field for field in fields)
         expected = hashlib.sha256(material).hexdigest()
         self.assertEqual(self._id(service, HDFS_CLUSTER="prod", DATASET="photos"), expected)
+
+    def _ref_of(self, service, position, **env):
+        declaration = sf.SharedDir(path="/data", shared=False, guest=False, access="rw",
+                                   tag="x", network=position)
+        return sf.network_share_ref(service, declaration, _env(**env)).share_id
+
+    def test_the_id_is_the_same_in_catalog_form_and_with_a_bibliography(self):
+        # Another node receives the service with its own bibliography: the references of the
+        # formal of the domain are indexes of that list, and the id of the share must not
+        # depend on them (the nodes compare ids over LocateShare).
+        networks = [(["hdfs"], b"cluster=${HDFS_CLUSTER}")]
+        catalog = _member(tag="x", networks=networks)
+        wire = copy.deepcopy(catalog)
+        with_bibliography(wire)
+        self.assertTrue(len(wire.bibliography))
+        self.assertEqual(self._ref_of(catalog, 0, HDFS_CLUSTER="prod"),
+                         self._ref_of(wire, 0, HDFS_CLUSTER="prod"))
+
+    def test_the_id_does_not_depend_on_the_order_of_the_bibliography(self):
+        # The same two networks in two orders, each with its bibliography: the position
+        # changes, the domain does not.
+        host = (["example.com"], b"")
+        name = (["hdfs"], b"cluster=prod")
+        first = with_bibliography(_member(tag="x", network=1, networks=[host, name]))
+        second = with_bibliography(_member(tag="x", network=0, networks=[name, host]))
+        self.assertEqual(self._ref_of(first, 1), self._ref_of(second, 0))
+        self.assertEqual(self._ref_of(first, 1), self._ref_of(_member(tag="x", networks=[name]), 0))
 
     def test_the_value_of_the_variable_is_read_as_bytes(self):
         service = _member(tag="x", env="DATASET", networks=[(["hdfs"], b"")])
