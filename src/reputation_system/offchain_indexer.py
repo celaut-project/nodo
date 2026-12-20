@@ -196,28 +196,41 @@ def push_tick() -> int:
         return 0
 
 
+def peer_verdicts(proof, half: float) -> Dict[str, float]:
+    """The verdict of a proof on each peer that it scores (``offchain_proof.scores``)."""
+    from src.reputation_system import offchain_credit, offchain_proof
+
+    return {
+        subject: offchain_credit.verdict(amount, positive, half)
+        for subject, (amount, positive) in offchain_proof.scores(proof).items()
+    }
+
+
+def publisher_voice(proof, verdicts: Dict[str, float], local: Dict[str, float]) -> float:
+    """The voice of the publisher of ``proof``: ``cred * max(0, local[publisher])`` and the
+    factor of its work (#677). ``verdicts`` are its verdicts on peers (``peer_verdicts``).
+    Its credibility is how far they agree with ``local``. Linear in the work, so splitting
+    the work between identities gives no more voice."""
+    from src.reputation_system import offchain_proof
+    from src.reputation_system.onchain_credit import agreement
+
+    credibility = agreement(verdicts, local)
+    return (credibility * max(0.0, float(local.get(proof.publisher, 0.0)))
+            * offchain_proof.pow_factor(offchain_proof.pow_bits(proof)))
+
+
 def opinion_rows(proofs: list, local: Dict[str, float],
                  half: float) -> List[Tuple[str, str, float, float]]:
     """``(subject, publisher, verdict, weight)`` of each score in ``proofs``.
 
     ``local`` is our own bounded score of each peer (``onchain_indexer.local_scores``).
     The weight of a publisher is ``cred * max(0, local[publisher])``."""
-    from src.reputation_system import offchain_credit, offchain_proof
-    from src.reputation_system.onchain_credit import agreement
-
     rows = []
     for proof in proofs:
-        verdicts = {
-            subject: offchain_credit.verdict(amount, positive, half)
-            for subject, (amount, positive) in offchain_proof.scores(proof).items()
-        }
+        verdicts = peer_verdicts(proof, half)
         if not verdicts:
             continue
-        credibility = agreement(verdicts, local)
-        # cred * r_local, and the factor of its work (#677): linear in the work, so
-        # splitting the work between identities gives no more voice.
-        voice = (credibility * max(0.0, float(local.get(proof.publisher, 0.0)))
-                 * offchain_proof.pow_factor(offchain_proof.pow_bits(proof)))
+        voice = publisher_voice(proof, verdicts, local)
         for subject, value in verdicts.items():
             rows.append((subject, proof.publisher, value, voice))
     return rows
