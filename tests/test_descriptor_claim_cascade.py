@@ -11,7 +11,9 @@ try:
     load_example_config()
     from src.database.migrate import TABLES, INDEXES
     from src.database.sql_connection import SQLConnection
+    from protos import celaut_pb2
     from src.utils import descriptor_claims as dc
+    from src.utils import descriptor_file
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
 
@@ -19,6 +21,22 @@ REMOTE = "sha256:" + "a" * 64
 LOCAL = "sha256:" + "b" * 64
 OTHER = "sha256:" + "c" * 64
 THIRD = "sha256:" + "d" * 64
+
+
+def _descriptor(*parts):
+    d = celaut_pb2.Descriptor()
+    for part in parts:
+        if isinstance(part, int):
+            d.formal.add().ref = part
+        else:
+            d.formal.add().text = part
+    return d
+
+
+def _id(descriptor, bibliography):
+    return descriptor_file.formal_id(descriptor_file.formal_text(descriptor, bibliography))
+
+
 NAMES = ("descriptor_claim", "descriptor_claim_basis", "descriptor_claim_source")
 
 
@@ -42,6 +60,10 @@ class CascadeTests(unittest.TestCase):
         self.addCleanup(patch.stop)
         self.addCleanup(os.unlink, self.path)
         self.addCleanup(self.connection.close)
+        dc._WAITING.clear()
+        dc._BUILT.clear()
+        self.addCleanup(dc._WAITING.clear)
+        self.addCleanup(dc._BUILT.clear)
 
     def basis(self, claim, pair):
         self.assertTrue(self.sql.put_descriptor_claim_basis(claim, pair))
@@ -66,6 +88,93 @@ class BasisSqlTests(CascadeTests):
         self.assertTrue(self.sql.delete_descriptor_claim_basis(OTHER, LOCAL, "equal"))
         left = self.sql.list_descriptor_claim_basis()
         self.assertEqual([r["claim_remote_id"] for r in left], [THIRD])
+
+
+@unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
+class CascadeOfDerivationTests(CascadeTests):
+    def setUp(self):
+        super().setUp()
+        # B is A with the leaf one replaced by the leaf two.
+        leaf_one, leaf_two = _descriptor(b"leaf one"), _descriptor(b"leaf two")
+        self.bibliography = [leaf_one, leaf_two,
+                             _descriptor(b"name=", 0), _descriptor(b"name=", 1)]
+        self.l1 = _id(leaf_one, self.bibliography)
+        self.l2 = _id(leaf_two, self.bibliography)
+        self.a = _id(self.bibliography[2], self.bibliography)
+        self.b = _id(self.bibliography[3], self.bibliography)
+
+    def derive(self):
+        content = f"from={self.a}\n{self.l1}={self.l2}".encode()
+        return dc.verify_derivation(self.a, self.b, content, self.bibliography,
+                                    {self.b}, sql=self.sql)
+
+    def derived(self):
+        return [r for r in self.sql.list_descriptor_claims() if r["remote_id"] == self.a]
+
+    def test_removing_a_base_removes_the_derived_claims(self):
+        dc.add_claim(self.l1, self.l2, dc.EQUAL, dc.OPERATOR, sql=self.sql)
+        self.assertEqual(self.derive(), dc.VERIFIED)
+        self.assertEqual(len(self.derived()), 3)
+        self.assertTrue(dc.remove_claim(self.l1, self.l2, dc.EQUAL, self.sql))
+        self.assertEqual(self.sql.list_descriptor_claims(), [])
+        self.assertEqual(self.sql.list_descriptor_claim_basis(), [])
+        self.assertEqual(self.sql.list_descriptor_claim_sources(), [])
+        # The derivation waits for a new base.
+        self.assertEqual(dc.waiting_claims(), [(self.a, self.b)])
+
+    def test_removing_the_last_source_of_a_base_starts_the_cascade(self):
+        dc.add_claim(self.l1, self.l2, dc.EQUAL, dc.OPERATOR, sql=self.sql)
+        self.derive()
+        self.assertIsNone(dc.remove_source(self.l1, self.l2, dc.EQUAL, dc.OPERATOR, self.sql))
+        self.assertEqual(self.derived(), [])
+
+    def test_a_base_that_keeps_a_source_does_not_start_the_cascade(self):
+        dc.add_claim(self.l1, self.l2, dc.EQUAL, dc.OPERATOR, sql=self.sql)
+        dc.add_claim(self.l1, self.l2, dc.EQUAL, dc.OPINION, sql=self.sql)
+        self.derive()
+        dc.remove_source(self.l1, self.l2, dc.EQUAL, dc.OPERATOR, self.sql)
+        self.assertEqual(len(self.derived()), 3)
+
+    def test_the_node_builds_again_what_still_has_a_basis(self):
+        dc.add_claim(self.l1, self.l2, dc.EQUAL, dc.OPERATOR, sql=self.sql)
+        dc.add_claim(self.l2, self.l1, dc.EQUAL, dc.OPERATOR, sql=self.sql)
+        self.assertEqual(self.derive(), dc.VERIFIED)
+        dc.remove_claim(self.l1, self.l2, dc.EQUAL, self.sql)
+        self.assertEqual(len(self.derived()), 3)
+        self.assertEqual({(r["pair_remote_id"], r["pair_local_id"])
+                          for r in self.sql.list_descriptor_claim_basis()},
+                         {(self.l2, self.l1)})
+        self.assertEqual(dc.waiting_claims(), [])
+
+    def test_a_derived_claim_with_another_source_stays_without_its_basis(self):
+        dc.add_claim(self.l1, self.l2, dc.EQUAL, dc.OPERATOR, sql=self.sql)
+        self.derive()
+        dc.add_claim(self.a, self.b, dc.EQUAL, dc.OPINION, reputation=0.8, sql=self.sql)
+        dc.remove_claim(self.l1, self.l2, dc.EQUAL, self.sql)
+        claim = self.sql.get_descriptor_claim(self.a, self.b, dc.EQUAL)
+        self.assertEqual(claim["trust"], dc.REPUTATION)
+        sources = self.sql.get_descriptor_claim_sources(self.a, self.b, dc.EQUAL)
+        self.assertEqual([s["source"] for s in sources], [dc.OPINION])
+        self.assertEqual(self.sql.list_descriptor_claim_basis(), [])
+
+    def test_a_cascade_reaches_the_claims_of_two_levels(self):
+        top = (self.a, self.b, dc.EQUAL)
+        self.assertTrue(self.sql.insert_descriptor_claim(*top, dc.DERIVED))
+        self.assertTrue(self.sql.put_descriptor_claim_source(*top, dc.DERIVATION))
+        self.assertTrue(self.sql.insert_descriptor_claim(self.l1, self.l2, dc.EQUAL, dc.ROOT))
+        self.assertTrue(self.sql.put_descriptor_claim_source(
+            self.l1, self.l2, dc.EQUAL, dc.OPERATOR))
+        low = (self.l1, self.l2, dc.EQUAL)
+        self.assertTrue(self.sql.insert_descriptor_claim(
+            self.l2, self.l1, dc.EQUAL, dc.DERIVED))
+        self.assertTrue(self.sql.put_descriptor_claim_source(
+            self.l2, self.l1, dc.EQUAL, dc.DERIVATION))
+        middle = (self.l2, self.l1, dc.EQUAL)
+        self.basis(middle, low)
+        self.basis(top, middle)
+        dc.remove_claim(*low, self.sql)
+        self.assertEqual(self.sql.list_descriptor_claims(), [])
+        self.assertEqual(self.sql.list_descriptor_claim_basis(), [])
 
 
 if __name__ == "__main__":
