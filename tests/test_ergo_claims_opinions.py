@@ -142,5 +142,14 @@ class ClaimsOpinionsTests(unittest.TestCase):
         self.assertEqual(self.fake.registers, [])
 
 
+class ClaimReaderEntryTests(unittest.TestCase):
+    def test_the_claim_reader_is_apart_from_the_reader_by_node(self):
+        from src.reputation_system.envs import LEDGER
+        from src.reputation_system.interface import _claim_readers, _opinion_readers
+
+        self.assertIs(_claim_readers()[LEDGER], ergo_opinions.claims_opinions)
+        self.assertIsNot(_opinion_readers()[LEDGER], ergo_opinions.claims_opinions)
+
+
 if __name__ == "__main__":
     unittest.main()
