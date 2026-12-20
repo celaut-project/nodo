@@ -256,6 +256,37 @@ def standing(
     }
 
 
+def claim_weights(
+    opinions: Iterable[Mapping[str, object]],
+    *,
+    excluded_proof_ids: Iterable[str] = (),
+    cap: float = DEFAULT_PUBLISHER_CAP,
+) -> Dict[str, float]:
+    """The on-chain weight of each claim about a pair of descriptor ids (#758). Pure.
+
+    ``opinions`` are rows as :meth:`SQLConnection.get_onchain_claim_opinions` returns
+    them. ``subject_id`` is the claim key. The weight of a claim is the sum of the
+    :func:`contribution` of its publishing proofs: the same share, burned ERG and
+    credibility as a peer opinion. It is the raw sum. The caller joins it with the
+    off-chain weight and bounds it.
+    """
+    excluded = {proof_id for proof_id in excluded_proof_ids if proof_id}
+    sums: Dict[str, float] = {}
+    for row in opinions:
+        key = str(row.get("subject_id") or "")
+        proof_id = str(row.get("proof_id") or "")
+        if not key or not proof_id or proof_id in excluded:
+            continue
+        try:
+            verdict = float(row.get("verdict") or 0.0)
+            burned = int(row.get("burned_nanoerg") or 0)
+            credibility = float(row.get("credibility") or 0.0)
+        except (TypeError, ValueError):
+            continue
+        sums[key] = sums.get(key, 0.0) + contribution(verdict, burned, credibility, cap)
+    return sums
+
+
 def standing_by_peer() -> Dict[str, float]:
     """``o`` per peer, read from SQLite. Never raises, never touches the network.
 
