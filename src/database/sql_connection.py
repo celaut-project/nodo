@@ -1509,7 +1509,8 @@ class SQLConnection(metaclass=Singleton):
         result = self._execute('''
             SELECT mem_limit, disk_space, cpu_period, cpu_quota, arch, launch_cpu_bp, launch_mem_bp, launch_disk_bp,
                    launch_volatility, launch_period_seconds, max_disk_space,
-                   CAST(strftime('%s', launched_at) AS INTEGER) AS launched_ts
+                   CAST(strftime('%s', launched_at) AS INTEGER) AS launched_ts,
+                   suspended_reason
             FROM local_instances WHERE id = ? AND killed_at IS NULL
         ''', (id,))
         row = result.fetchone()
