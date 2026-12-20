@@ -1209,6 +1209,11 @@ if __name__ == '__main__':
                 ok = donations(argv=sys.argv[2:])
                 _exit(0 if ok else 1)
 
+            case "claims":
+                from src.commands.claims import claims
+                ok = claims(argv=sys.argv[2:])
+                _exit(0 if ok else 1)
+
             case "resources":
                 from src.commands.resources import resources
                 ok = resources(argv=sys.argv[2:])
