@@ -282,6 +282,7 @@ def tick() -> None:
     are older than the interval (our own scores move too). Never raises."""
     global _last_refresh
     from src.reputation_system.offchain_credit import forget_cached_standings
+    from src.utils.descriptor_claims import forget_cached_claims
 
     pulled = pull_tick()
     push_tick()
@@ -311,3 +312,4 @@ def tick() -> None:
     except Exception as e:
         LOGGER(f"[REPUTATION] cannot prune the fault tombstones: {e}")
     forget_cached_standings()
+    forget_cached_claims()
