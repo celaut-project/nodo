@@ -549,8 +549,8 @@ competing with it — "2 cores, each at least 500k integer ops/s" is
 **Enforced per architecture.** A node holds the requirement against its own measured
 scores for the service's architecture (`benchmark.BY_ARCH` in its `config.yaml`, see
 [CONFIG.md](CONFIG.md#benchmark--this-nodes-per-core-scores)) and refuses the service, with
-the reason, when a measured score is lower. A primitive the node has not measured (`-1`) is
-logged and not enforced. A node also announces its scores to its peers (`Peer.resources`),
+the reason, when a measured score is lower. A requirement on a primitive the node has not
+measured (`-1`) is refused too. A node also announces its scores to its peers (`Peer.resources`),
 so a peer never asks it to run a service it could not admit. The requirement is carried
 intact to every peer the service is delegated to.
 

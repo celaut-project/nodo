@@ -364,7 +364,7 @@ def _scores(**measured):
 
 
 class AdmissionTests(unittest.TestCase):
-    """Enforced per architecture against this node's measured scores; -1 stays log-only."""
+    """Enforced per architecture against this node's measured scores; -1 is refused (#743)."""
 
     def _availability(self, resources, arch="linux/amd64", **scores):
         asked = []
@@ -405,29 +405,36 @@ class AdmissionTests(unittest.TestCase):
             self._availability(_resources(int_ops_per_sec=1), arch=None)
         self.assertEqual(self.asked_arch, ["linux/arm64"])
 
-    def test_an_unmeasured_score_is_logged_not_enforced(self):
-        availability, lines = self._availability(
+    def test_an_unmeasured_score_is_refused(self):
+        availability, _ = self._availability(
             _resources(sha256_hashes_per_sec=9, int_ops_per_sec=2 ** 64 - 1)
         )
-        self.assertTrue(availability["can_execute"])
-        self.assertEqual(availability["reason"], "")
-        self.assertEqual(len(lines), 1)
-        self.assertIn("int_ops_per_sec=18446744073709551615, sha256_hashes_per_sec=9", lines[0])
-        self.assertIn("not enforced", lines[0])
+        self.assertFalse(availability["can_execute"])
+        self.assertIn("No measured score for resources.at_init.benchmark.int_ops_per_sec",
+                      availability["reason"])
+        self.assertIn("No measured score for resources.at_init.benchmark.sha256_hashes_per_sec",
+                      availability["reason"])
 
-    def test_enforced_and_unenforced_primitives_split_cleanly(self):
-        availability, lines = self._availability(
+    def test_a_measured_and_an_unmeasured_primitive_are_both_refused(self):
+        availability, _ = self._availability(
             _resources(int_ops_per_sec=10, flt_ops_per_sec=10), int_ops_per_sec=1
         )
         self.assertFalse(availability["can_execute"])
-        self.assertIn("int_ops_per_sec", availability["reason"])
-        self.assertNotIn("flt_ops_per_sec", availability["reason"])
-        self.assertIn("flt_ops_per_sec=10", lines[0])
+        self.assertIn("Insufficient per-core resources.at_init.benchmark.int_ops_per_sec",
+                      availability["reason"])
+        self.assertIn("No measured score for resources.at_init.benchmark.flt_ops_per_sec",
+                      availability["reason"])
 
-    def test_an_unrecognised_primitive_is_named_and_is_not_an_error(self):
-        availability, lines = self._availability(_resources(quantum_ops_per_sec=3))
+    def test_an_unrecognised_primitive_is_named_and_refused(self):
+        availability, _ = self._availability(_resources(quantum_ops_per_sec=3))
+        self.assertFalse(availability["can_execute"])
+        self.assertIn("No measured score for resources.at_init.benchmark.quantum_ops_per_sec",
+                      availability["reason"])
+
+    def test_no_requirement_is_admitted_before_the_first_measure(self):
+        # Every score is -1 here: only a service that requires a benchmark is refused.
+        availability, _ = self._availability(_resources())
         self.assertTrue(availability["can_execute"])
-        self.assertIn("Unrecognised primitive(s): quantum_ops_per_sec.", lines[0])
 
     def test_at_most_benchmark_carries_no_meaning_and_is_ignored(self):
         resources = _resources()
@@ -444,8 +451,8 @@ class AdmissionTests(unittest.TestCase):
         # With no score over its own working set it is read against the next larger one.
         larger_ok, _ = self._availability(resources, **{key_1gib: 10 ** 10})
         larger_slow, _ = self._availability(resources, **{key_1gib: 10 ** 8})
-        # A requirement over a working set larger than any measured is only logged.
-        beyond, lines = self._availability(
+        # A requirement over a working set larger than any measured is refused.
+        beyond, _ = self._availability(
             _resources(mem_bandwidth_4gib_bytes_per_sec=10 ** 12), **{key_1gib: 1}
         )
         self.assertTrue(ok["can_execute"])
@@ -454,8 +461,8 @@ class AdmissionTests(unittest.TestCase):
         self.assertTrue(larger_ok["can_execute"])
         self.assertFalse(larger_slow["can_execute"])
         self.assertIn(f"(over {key_1gib})", larger_slow["reason"])
-        self.assertTrue(beyond["can_execute"])
-        self.assertTrue(any("is not enforced" in line for line in lines))
+        self.assertFalse(beyond["can_execute"])
+        self.assertIn("No measured score", beyond["reason"])
 
     def test_no_requirement_no_log_line(self):
         _, lines = self._availability(_resources())
