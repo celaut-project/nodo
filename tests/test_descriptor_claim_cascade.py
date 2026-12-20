@@ -177,5 +177,31 @@ class CascadeOfDerivationTests(CascadeTests):
         self.assertEqual(self.sql.list_descriptor_claim_basis(), [])
 
 
+@unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
+class CacheTests(CascadeTests):
+    def setUp(self):
+        super().setUp()
+        dc.forget_cached_claims()
+        self.addCleanup(dc.forget_cached_claims)
+
+    def test_the_cache_is_read_once_and_cleared_by_a_write(self):
+        dc.add_claim(REMOTE, LOCAL, dc.EQUAL, dc.OPERATOR, sql=self.sql)
+        self.assertEqual(list(dc.cached_claims()), [REMOTE])
+        self.connection.execute("DELETE FROM descriptor_claim")
+        self.connection.commit()
+        self.assertEqual(list(dc.cached_claims()), [REMOTE])  # the copy
+        dc.forget_cached_claims()
+        self.assertEqual(dc.cached_claims(), {})
+
+    def test_each_kind_of_write_clears_the_cache(self):
+        dc.add_claim(REMOTE, LOCAL, dc.EQUAL, dc.OPERATOR, sql=self.sql)
+        dc.add_claim(REMOTE, LOCAL, dc.EQUAL, dc.OPINION, sql=self.sql)
+        dc.cached_claims()
+        dc.remove_source(REMOTE, LOCAL, dc.EQUAL, dc.OPERATOR, self.sql)
+        self.assertEqual(dc.cached_claims()[REMOTE][0]["trust"], dc.REPUTATION)
+        dc.remove_claim(REMOTE, LOCAL, dc.EQUAL, self.sql)
+        self.assertEqual(dc.cached_claims(), {})
+
+
 if __name__ == "__main__":
     unittest.main()
