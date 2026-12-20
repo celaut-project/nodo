@@ -5594,6 +5594,20 @@ class SQLConnection(metaclass=Singleton):
             logger.LOGGER(f'Failed to store a source of a descriptor claim: {e}')
             return False
 
+    def put_descriptor_claim_basis(self, claim: tuple, pair: tuple) -> bool:
+        """Add one basis row: the claim ``claim`` needs the claim ``pair``. Each side is
+        ``(remote_id, local_id, kind)``. Keep the row if it exists."""
+        try:
+            self._execute(
+                "INSERT OR IGNORE INTO descriptor_claim_basis "
+                "(claim_remote_id, claim_local_id, claim_kind, "
+                "pair_remote_id, pair_local_id, pair_kind) VALUES (?, ?, ?, ?, ?, ?)",
+                tuple(claim) + tuple(pair))
+            return True
+        except Exception as e:
+            logger.LOGGER(f'Failed to store a basis of a descriptor claim: {e}')
+            return False
+
     def delete_descriptor_claim_source(self, remote_id: str, local_id: str, kind: str,
                                        source: str) -> int:
         """Remove one source. Give the number of rows removed (``0`` on a failure)."""
