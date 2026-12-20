@@ -68,12 +68,57 @@ class BalanceOnOtherPeerTests(unittest.TestCase):
         with _rates():
             self.assertEqual(metrics_mod._in_local_mu("peer-a", 1), 0)
 
-    def test_no_common_payment_system_reads_as_nothing_usable_there(self):
+    def test_no_common_payment_system_reads_as_unknown_not_zero(self):
         with patch(
             "src.payment_system.mu_conversion.matching_payment_system",
             side_effect=ValueError("no common payment system"),
         ), patch.object(metrics_mod, "logger"):
-            self.assertEqual(metrics_mod._in_local_mu("peer-a", 2_000_000), 0)
+            self.assertIsNone(metrics_mod._in_local_mu("peer-a", 2_000_000))
+
+    def test_a_failed_read_is_unknown_not_zero(self):
+        with _rates(), patch.object(
+            metrics_mod.sc, "get_peer_by_id", return_value=None
+        ), patch.object(
+            metrics_mod, "get_client_id_on_other_peer", return_value="client-on-peer"
+        ), patch.object(metrics_mod, "peer_channel"), patch.object(
+            metrics_mod.BeeClient, "get_client_metrics", side_effect=TimeoutError("slow")
+        ), patch.object(metrics_mod, "logger") as log:
+            self.assertIsNone(metrics_mod.balance_on_other_peer(peer_id="peer-a"))
+        # The cause is logged: the type of the error, not only that there was one.
+        self.assertIn("TimeoutError", log.call_args_list[0].args[0])
+
+    def test_no_client_on_the_peer_is_unknown_not_zero(self):
+        with patch.object(metrics_mod.sc, "get_peer_by_id", return_value=None), \
+                patch.object(metrics_mod, "get_client_id_on_other_peer", return_value=None), \
+                patch.object(metrics_mod, "logger"):
+            self.assertIsNone(metrics_mod.balance_on_other_peer(peer_id="peer-a"))
+
+    def test_a_fresh_cached_row_that_cannot_be_converted_is_unknown_not_zero(self):
+        # The cache branch: the row is younger than the limit, so no read is made, and
+        # the answer is None when no common payment system can convert its figure.
+        import datetime
+        row = {
+            "balance_mu": 2_000_000,
+            "balance_last_update": datetime.datetime.now().isoformat(),
+        }
+        with patch.object(metrics_mod.sc, "get_peer_by_id", return_value=row), patch(
+            "src.payment_system.mu_conversion.matching_payment_system",
+            side_effect=ValueError("no common payment system"),
+        ), patch.object(metrics_mod, "_fetch_balance_on_peer") as fetch, patch.object(
+            metrics_mod, "logger"
+        ):
+            self.assertIsNone(metrics_mod.balance_on_other_peer(peer_id="peer-a"))
+        fetch.assert_not_called()
+
+    def test_a_real_zero_stays_zero(self):
+        with _rates(), patch.object(
+            metrics_mod.sc, "get_peer_by_id", return_value=None
+        ), patch.object(
+            metrics_mod, "get_client_id_on_other_peer", return_value="c"
+        ), patch.object(metrics_mod, "peer_channel"), patch.object(
+            metrics_mod.BeeClient, "get_client_metrics", return_value=celaut.Amount(n="0")
+        ), patch.object(metrics_mod.sc, "refresh_balance_for_peer", return_value=True):
+            self.assertEqual(metrics_mod.balance_on_other_peer(peer_id="peer-a"), 0)
 
 
 if __name__ == "__main__":

@@ -25,7 +25,7 @@ except Exception as import_exc:  # pragma: no cover - environment-dependent
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class AutomaticRefillFlagTests(unittest.TestCase):
 
-    def _run(self, automatic_refill: bool):
+    def _run(self, automatic_refill: bool, balance_value=0):
         """Drive the real `peer_deposits` with one reachable, under-funded peer."""
         settings = {
             "network.DELEGATE_EXECUTION": True,
@@ -44,7 +44,7 @@ class AutomaticRefillFlagTests(unittest.TestCase):
                 mock.patch.object(maintain_module, "SQLConnection", return_value=connection), \
                 mock.patch.object(maintain_module, "is_peer_available", return_value=True), \
                 mock.patch.object(maintain_module, "balance_on_other_peer",
-                                  return_value=0) as balance, \
+                                  return_value=balance_value) as balance, \
                 mock.patch.object(maintain_module, "refill_threshold_mu", return_value=200), \
                 mock.patch.object(maintain_module, "full_deposit_mu", return_value=1000), \
                 mock.patch.object(maintain_module, "matching_payment_system",
@@ -60,6 +60,21 @@ class AutomaticRefillFlagTests(unittest.TestCase):
         increase, balance = self._run(automatic_refill=True)
         increase.assert_called_once_with(peer_id="peer-1", amount=1000, floor=True)
         balance.assert_called_once()
+
+    def test_an_unknown_balance_is_not_topped_up(self):
+        # #683: a failed read is None, not 0. The same peer is paid when the balance is
+        # a real 0 (the test above) and left alone when it is unknown.
+        with mock.patch.object(maintain_module, "last_known_balance_on_peer",
+                               return_value=(10 ** 16, 120.0)):
+            increase, balance = self._run(automatic_refill=True, balance_value=None)
+        balance.assert_called_once()
+        increase.assert_not_called()
+
+    def test_an_unknown_balance_with_no_history_is_not_topped_up_either(self):
+        with mock.patch.object(maintain_module, "last_known_balance_on_peer",
+                               return_value=None):
+            increase, _ = self._run(automatic_refill=True, balance_value=None)
+        increase.assert_not_called()
 
     def test_nothing_is_paid_or_even_queried_while_the_flag_is_off(self):
         increase, balance = self._run(automatic_refill=False)
