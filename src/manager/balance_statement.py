@@ -757,7 +757,8 @@ def _judge_receipt(peer_id: str, statement: celaut_pb2.BalanceStatement,
 
 def _no_memory(row) -> bool:
     """Whether a ``maintenance`` row charges no memory: a hibernated instance."""
-    return str(row.detail.get("mem_limit", "")) == "0"
+    from src.manager import statement_check
+    return statement_check.charges_no_memory(row.detail)
 
 
 # The seq of the fault record of ``maintenance_while_unreachable``. It is the same for

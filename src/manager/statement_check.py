@@ -99,15 +99,60 @@ class Mark:
 NO_MARK = Mark(None, "", 0)
 
 
+def resource_keys() -> Dict[str, str]:
+    """The key of each resource in the value of a ``maintenance`` movement: the id
+    ``<type>:<digest>`` of the formal of the resource (``balance_movements/maintenance``)."""
+    from src.utils import descriptor_file, quantities
+    return {name: descriptor_file.file_id(quantities._RESOURCE_FILES[name])
+            for name in ("cpu", "memory", "disk")}
+
+
 def tick_detail(sys_req, seconds: int) -> dict:
-    """The cause of a maintenance period: what it was priced for, and for how long."""
+    """The cause of a maintenance period: what it was priced for, and for how long.
+
+    One key for each resource, the id of its formal (#746): the memory and the disk in
+    bytes, the cpu in thousandths of a core (``quantities.cpu_millis``).
+    """
+    from protos import registry_pb2
+    from src.utils import quantities
+    keys = resource_keys()
+    cpu = quantities.cpu_millis(registry_pb2.Sysresources(
+        cpu_period=int(sys_req["cpu_period"] or 0), cpu_quota=int(sys_req["cpu_quota"] or 0)))
     return {
         "seconds": int(seconds),
-        "mem_limit": int(sys_req["mem_limit"] or 0),
-        "disk_space": int(sys_req["disk_space"] or 0),
-        "cpu_period": int(sys_req["cpu_period"] or 0),
-        "cpu_quota": int(sys_req["cpu_quota"] or 0),
+        keys["cpu"]: cpu or 0,
+        keys["memory"]: int(sys_req["mem_limit"] or 0),
+        keys["disk"]: int(sys_req["disk_space"] or 0),
     }
+
+
+def maintenance_shape(detail: Mapping) -> Dict[str, Optional[int]]:
+    """The resources of the value of a ``maintenance`` movement, as the four keys of the
+    local shape (``mem_limit``, ``disk_space``, ``cpu_period``, ``cpu_quota``). A key
+    that is absent or is not an integer is None.
+
+    The value has the ids of the resources (``tick_detail``, #746). A value that a node
+    signed before has the four keys of the shape: it is read as it is.
+    """
+    keys = resource_keys()
+    if not any(key in detail for key in keys.values()):
+        return {key: integer_of(detail.get(key)) for key in _SHAPE_KEYS}
+    from src.utils.quantities import CPU_PERIOD_US
+    cpu = integer_of(detail.get(keys["cpu"]))
+    return {
+        "mem_limit": integer_of(detail.get(keys["memory"])),
+        "disk_space": integer_of(detail.get(keys["disk"])),
+        "cpu_period": None if cpu is None else CPU_PERIOD_US,
+        "cpu_quota": None if cpu is None else cpu * (CPU_PERIOD_US // 1000),
+    }
+
+
+def charges_no_memory(detail: Mapping) -> bool:
+    """Whether the value of a ``maintenance`` movement charges no memory: its memory is
+    the text 0 (a hibernated instance). Both forms of ``maintenance_shape``."""
+    keys = resource_keys()
+    memory = keys["memory"] if any(key in detail for key in keys.values()) else "mem_limit"
+    return str(detail.get(memory, "")) == "0"
 
 
 def _detail(text: str) -> Mapping:
@@ -391,10 +436,10 @@ _SHAPE_KEYS = ("mem_limit", "disk_space", "cpu_period", "cpu_quota")
 
 
 def movement_shape(detail: Mapping) -> Dict[str, int]:
-    """The four resource keys of the value of a movement as integers. A key that is
-    absent or is not an integer (``integer_text``, no sign) is 0, as the formal of
-    ``maintenance-overcharged`` says."""
-    return {key: integer_of(detail.get(key)) or 0 for key in _SHAPE_KEYS}
+    """The four resource keys of the value of a movement as integers
+    (``maintenance_shape``). A key that is absent or is not an integer (``integer_text``,
+    no sign) is 0, as the formal of ``maintenance-overcharged`` says."""
+    return {key: value or 0 for key, value in maintenance_shape(detail).items()}
 
 
 def _vcpus(shape: Mapping) -> Fraction:

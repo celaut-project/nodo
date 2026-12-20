@@ -59,7 +59,7 @@ def _period_start(row) -> int:
 
 
 def _no_memory(row) -> bool:
-    return str(row.detail.get("mem_limit", "")) == "0"
+    return statement_check.charges_no_memory(row.detail)
 
 
 def hibernations(rows: Iterable, previous_mem: Optional[int]) -> List:

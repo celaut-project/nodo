@@ -1468,7 +1468,7 @@ def _period_of(movement) -> Optional[tuple]:
     (``statement_check.tick_detail``), or None if it does not say them."""
     if movement.kind != ledger.MAINTENANCE or movement.detail.get("adjustment"):
         return None
-    shape = {key: integer_of(movement.detail.get(key)) for key in SHAPE_KEYS}
+    shape = statement_check.maintenance_shape(movement.detail)
     seconds = integer_of(movement.detail.get("seconds"))
     if seconds is None or any(value is None for value in shape.values()):
         return None
