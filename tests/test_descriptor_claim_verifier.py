@@ -181,14 +181,25 @@ class VerifierTests(unittest.TestCase):
         self.assertEqual(dc.apply_pairs(f"{self.l1} {self.l2}".encode(), pairs),
                          f"{self.l2} {self.l1}".encode())
 
+    def test_a_failed_basis_write_removes_the_derived_claims(self):
+        self.accept_pair()
+        with mock.patch.object(type(self.sql), "put_descriptor_claim_basis",
+                               return_value=False):
+            self.assertEqual(self.verify(), dc.REFUSED)
+        for kind in dc.KINDS:
+            self.assertIsNone(self.sql.get_descriptor_claim(self.a, self.b, kind))
+        self.assertEqual([r for r in self.sql.list_descriptor_claim_sources()
+                          if r["source"] == dc.DERIVATION], [])
+        self.assertEqual(self.sql.list_descriptor_claim_basis(), [])
+
     def test_waiting_list_is_bounded(self):
+        # The pair of each claim is not accepted, so both claims wait.
         with mock.patch.object(dc, "MAX_WAITING", 1):
-            self.assertEqual(self.verify(), dc.WAITING)
-            other = self.content((self.l1, self.l2), origin=self.a) + b""
-            dc._WAITING[("x", "y", b"z")] = ("x", "y", b"z", [], set())
-            dc.verify_derivation(self.a, self.b, other, self.bibliography, self.local,
-                                 sql=self.sql)
-            self.assertLessEqual(len(dc._WAITING), 1)
+            first = self.content((self.l1, self.l2))
+            second = self.content((self.l2, self.l1), origin=self.b)
+            self.assertEqual(self.verify(first), dc.WAITING)
+            self.assertEqual(self.verify(second), dc.WAITING)
+            self.assertEqual(list(dc._WAITING), [(self.a, self.b, second)])
 
 
 if __name__ == "__main__":
