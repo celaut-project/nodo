@@ -76,6 +76,21 @@ def _decimal(value, *, what: str) -> Decimal:
         raise ValueError(f"{what} is not a number: {value!r}") from exc
 
 
+# The curve of the condition ``scarcity-curve`` is read as ``num / den`` with ``den`` at
+# most 1000 (#744). Below the minimum that fraction is 0/1, which would charge the largest
+# surcharge at no load; above the maximum ``load ** num`` is a number of millions of digits.
+SCARCITY_CURVE_MIN = 0.001
+SCARCITY_CURVE_MAX = 100.0
+
+
+def scarcity_curve_problem(curve: float) -> Optional[str]:
+    """Why ``curve`` is not a valid ``pricing.SCARCITY_CURVE``, or None if it is."""
+    if not math.isfinite(curve) or not SCARCITY_CURVE_MIN <= curve <= SCARCITY_CURVE_MAX:
+        return (f"pricing.SCARCITY_CURVE must be a number from {SCARCITY_CURVE_MIN} to "
+                f"{SCARCITY_CURVE_MAX}, got {curve}")
+    return None
+
+
 def _number(key: str, default: float) -> float:
     raw = _config().get(key, default)
     return float(_decimal(raw, what=key))
@@ -423,8 +438,9 @@ def prices() -> Prices:
             f"pricing.SCARCITY_MAX_MULTIPLIER must be at least 1 (1 = no surcharge), got {max_multiplier}."
         )
     curve = _number("pricing.SCARCITY_CURVE", 1.0)
-    if curve <= 0:
-        raise ValueError(f"pricing.SCARCITY_CURVE must be positive, got {curve}.")
+    problem = scarcity_curve_problem(curve)
+    if problem:
+        raise ValueError(problem + ".")
     bound = _price_bound_settings()
 
     return Prices(

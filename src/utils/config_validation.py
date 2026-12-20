@@ -455,8 +455,10 @@ def validate_pricing_config(config: Dict[str, Any], *, warn=None) -> None:
             raise ConfigValidationError(
                 f"pricing.SCARCITY_CURVE must be a number, got {pricing['SCARCITY_CURVE']!r}"
             ) from exc
-        if curve <= 0:
-            raise ConfigValidationError(f"pricing.SCARCITY_CURVE must be positive, got {curve}")
+        from src.utils.monetary import scarcity_curve_problem
+        problem = scarcity_curve_problem(curve)
+        if problem:
+            raise ConfigValidationError(problem)
 
     _validate_price_bound(pricing)
 

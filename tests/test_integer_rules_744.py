@@ -14,7 +14,8 @@ from tests.config_bootstrap import load_example_config
 
 load_example_config()
 
-from src.utils import terms  # noqa: E402
+from src.utils import monetary, terms  # noqa: E402
+from src.utils.config_validation import ConfigValidationError, validate_pricing_config  # noqa: E402
 from src.utils.cost_functions import execution_cost, price_bound  # noqa: E402
 
 CAP = 10 ** 300
@@ -102,6 +103,32 @@ class ScarcityCurveTests(unittest.TestCase):
                     self.assertEqual(
                         execution_cost.scarcity_bp(load / 10 ** 6, _prices(num, den, maximum)),
                         _multiplier(num, den, load, maximum))
+
+
+class ScarcityCurveSettingTests(unittest.TestCase):
+    """A curve that the rule cannot read is refused when the node loads (#744)."""
+
+    def test_the_limits_are_accepted(self):
+        for curve in (monetary.SCARCITY_CURVE_MIN, 0.5, 1.0, 2.0, monetary.SCARCITY_CURVE_MAX):
+            with self.subTest(curve=curve):
+                validate_pricing_config({"pricing": {"SCARCITY_CURVE": curve}})
+
+    def test_a_curve_out_of_range_or_not_finite_is_refused(self):
+        for curve in (0, -1, 1e-4, 100.5, 1e5, float("nan"), float("inf"), "abc"):
+            with self.subTest(curve=curve):
+                with self.assertRaises(ConfigValidationError):
+                    validate_pricing_config({"pricing": {"SCARCITY_CURVE": curve}})
+
+    def test_a_small_curve_does_not_charge_the_largest_surcharge_at_no_load(self):
+        # The smallest curve is 1/1000, not 0/1, so no load is no surcharge.
+        curve = execution_cost.curve_fraction(monetary.SCARCITY_CURVE_MIN)
+        self.assertEqual((curve.numerator, curve.denominator), (1, 1000))
+        self.assertEqual(execution_cost.scarcity_bp(0.0, _prices(1, 1000, 5)), 10000)
+
+    def test_the_prices_refuse_the_same_curves(self):
+        for curve in (1e-4, 1e5):
+            with self.subTest(curve=curve):
+                self.assertIsNotNone(monetary.scarcity_curve_problem(curve))
 
 
 if __name__ == "__main__":
