@@ -113,6 +113,10 @@ pub enum Page {
     /// The execution receipts of instances delegated to peers, and the faults found
     /// when a peer's statement contradicts them; see `receipts.rs`.
     Receipts,
+    /// The claims of synonym and of subset between descriptors, and where each one
+    /// comes from; the operator marks and removes `root` claims here (`nodo claims`);
+    /// see `claims.rs`.
+    Claims,
     /// The policy panel: what this node lets in, sells, trusts and says, as a set
     /// of named decisions rather than as a YAML tree.
     Cell,
@@ -252,7 +256,7 @@ impl Page {
     /// before SERVICES because a node's peers are what it has, and its services are
     /// what it can offer them. ENERGY sits among the editors with the other pages
     /// that own one config block.
-    pub const ALL: [Page; 20] = [
+    pub const ALL: [Page; 21] = [
         Page::Overview,
         // What is running here and who it runs for. Instances first because it is
         // what is happening now; peers before services because the peers are the
@@ -279,6 +283,9 @@ impl Page {
         // against.
         Page::Ledger,
         Page::Receipts,
+        // After the signed records: the claims are what the node trusts about the
+        // descriptors of its peers, with the reputation that weighed them.
+        Page::Claims,
         // The last page that only reads, and the boundary of the read-only half.
         Page::Logs,
         // The editors sit together and run from the most general to the most
@@ -311,6 +318,7 @@ impl Page {
             Page::Earnings => "EARNINGS",
             Page::Ledger => "LEDGER",
             Page::Receipts => "RECEIPTS",
+            Page::Claims => "CLAIMS",
             Page::Cell => "POLICIES",
             Page::Pricing => "PRICING",
             Page::Schedule => "SCHEDULE",
@@ -338,6 +346,7 @@ impl Page {
             Page::Earnings => "EARN",
             Page::Ledger => "LEDGR",
             Page::Receipts => "RCPT",
+            Page::Claims => "CLAIM",
             Page::Cell => "POLICY",
             Page::Pricing => "PRICE",
             Page::Schedule => "SCHED",
@@ -360,7 +369,7 @@ impl Page {
             | Page::Dead => PageGroup::Activity,
             Page::Services | Page::Packs => PageGroup::Catalog,
             Page::Peers | Page::Clients | Page::Chat => PageGroup::Network,
-            Page::Earnings | Page::Ledger | Page::Receipts => PageGroup::Money,
+            Page::Earnings | Page::Ledger | Page::Receipts | Page::Claims => PageGroup::Money,
             Page::Logs => PageGroup::Record,
             Page::Cell | Page::Pricing | Page::Schedule | Page::Energy | Page::Config => {
                 PageGroup::Settings
@@ -589,6 +598,8 @@ pub enum InputMode {
     /// PACKS page (`n`) or SERVICES (`p`): a folder or an https git URL to pack. Tab
     /// completes folder names.
     NewPack,
+    /// The CLAIMS page's `a`: the ids and the kind of a claim to mark as `root`.
+    NewClaim,
     /// CHAT page, a step of `ComposeChatMessage`: which of this node's services to
     /// attach to the message as a card (issue #438). Esc goes back to the message
     /// rather than dropping it.
@@ -736,6 +747,9 @@ pub enum PendingAction {
     /// connection through it spends `pricing.TUNNEL_OPEN_MU` of the instance's balance;
     /// the question says how much.
     OpenTunnel { label: String, args: Vec<String> },
+    /// Remove the `operator` source of a claim: `nodo claims remove`. Confirmed because
+    /// the node removes the claims that need it, in cascade.
+    RemoveClaim { claim: Box<crate::claims::Claim>, label: String },
     /// Stop a running pack. Confirmed because the build so far is thrown away.
     CancelPack { id: String, label: String },
     /// Remove one element from a list in config.yaml. Confirmed like the others
@@ -795,6 +809,10 @@ pub(crate) fn pending_command(action: PendingAction) -> Option<(String, Vec<Stri
         PendingAction::CloseTunnel { id, label } => Some((
             format!("Close tunnel {label}"),
             vec!["tunnel_close".to_string(), id, "--json".to_string()],
+        )),
+        PendingAction::RemoveClaim { claim, label } => Some((
+            format!("Remove claim {label}"),
+            crate::claims::remove_args(&claim),
         )),
         PendingAction::DeleteConfigItem { .. } => None,
         PendingAction::ApplyWrites { .. } => None,
@@ -1243,6 +1261,9 @@ pub(crate) enum CommandKind {
     /// `nodo service_envs <id> --json` for a confirmed execution: opens the env var
     /// form, or runs `nodo execute` when the service asks for none.
     ServiceEnvs { id: String, label: String },
+    /// `nodo claims accept` / `nodo claims remove --json`, read the same way
+    /// (`claims::outcome_status`).
+    Claims,
     /// `nodo invite`: its stdout is the QR code, shown in the Details overlay.
     Invite,
 }
@@ -3427,6 +3448,8 @@ pub struct App {
     pub ledger: crate::ledger::LedgerState,
     /// The RECEIPTS page: hops and faults (`receipts.rs`).
     pub receipts: crate::receipts::ReceiptsState,
+    /// The CLAIMS page: the three tables of claims and the read in flight (`claims.rs`).
+    pub claims: crate::claims::ClaimsState,
     /// What this node donates and what it counts, from `nodo donations --json`.
     pub donations: NodeDonations,
     /// What this node itself announces it can run, from `nodo resources --json`
@@ -3679,6 +3702,7 @@ impl Default for App {
             reputation: NodeReputation::default(),
             ledger: Default::default(),
             receipts: Default::default(),
+            claims: Default::default(),
             donations: NodeDonations::default(),
             own_resources: Default::default(),
             payment_report: serde_json::Value::Null,
@@ -4056,6 +4080,7 @@ impl App {
             Page::Earnings => self.opinions.previous(),
             Page::Ledger => self.ledger_move(-1),
             Page::Receipts => self.receipts_move(-1),
+            Page::Claims => self.claims_move(-1),
             Page::Pricing => self.prices.previous(),
             Page::Energy => self.move_energy_selection(-1),
             Page::Cell => {
@@ -4102,6 +4127,7 @@ impl App {
             Page::Earnings => self.opinions.next(),
             Page::Ledger => self.ledger_move(1),
             Page::Receipts => self.receipts_move(1),
+            Page::Claims => self.claims_move(1),
             Page::Pricing => self.prices.next(),
             Page::Energy => self.move_energy_selection(1),
             Page::Cell => {
@@ -4966,6 +4992,7 @@ impl App {
             InputMode::GetService => self.submit_get_service(),
             InputMode::NewTunnel => self.submit_new_tunnel(),
             InputMode::NewPack => self.submit_new_pack(),
+            InputMode::NewClaim => self.submit_accept_claim(),
             InputMode::PickChatService => self.submit_chat_service_pick(),
             InputMode::SearchDocs => self.submit_docs_search(),
             // The writes confirmation answers y/n, never Enter: Enter on a
@@ -6541,6 +6568,11 @@ impl App {
             PendingAction::OpenTunnel { label, args } => {
                 self.spawn_command(CommandKind::Tunnel, label, args);
             }
+            PendingAction::RemoveClaim { claim, label } => {
+                if let Some((label, args)) = pending_command(PendingAction::RemoveClaim { claim, label }) {
+                    self.spawn_command(CommandKind::Claims, label, args);
+                }
+            }
             PendingAction::CancelPack { id, label } => {
                 if let Some((label, args)) = pending_command(PendingAction::CancelPack { id, label }) {
                     self.spawn_command(CommandKind::Pack, label, args);
@@ -6730,6 +6762,15 @@ impl App {
                 };
                 self.on_service_envs(id, label, envs);
             }
+            CommandKind::Claims => {
+                self.status = crate::claims::outcome_status(
+                    &outcome.label,
+                    outcome.success,
+                    &outcome.stdout,
+                    &outcome.stderr,
+                );
+                self.claims.last_refresh = None;
+            }
             CommandKind::Invite => {
                 self.on_invite_outcome(outcome.success, &outcome.stdout, &outcome.stderr);
             }
@@ -6791,6 +6832,7 @@ impl App {
         }
         self.refresh_ledger(force).await;
         self.refresh_receipts(force).await;
+        self.refresh_claims(force).await;
         self.poll_reputation_task().await;
         if self.reputation_task.is_none()
             && (force || self.last_reputation_refresh.elapsed() >= REPUTATION_REFRESH_INTERVAL)
@@ -9412,6 +9454,7 @@ mod tests {
                     Page::Earnings,
                     Page::Ledger,
                     Page::Receipts,
+                    Page::Claims,
                     Page::Logs,
                     Page::Cell,
                     Page::Pricing,

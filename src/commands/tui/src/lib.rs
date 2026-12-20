@@ -23,6 +23,8 @@ pub mod ledger;
 /// The RECEIPTS page: execution receipts of delegated instances and the faults of
 /// statements (`nodo receipt hops`, `nodo statement faults`).
 pub mod receipts;
+/// The CLAIMS page: the claims of synonym and of subset between descriptors.
+pub mod claims;
 
 /// The PEERS page: other nodes this one has introduced itself to or heard from.
 pub mod peers;
