@@ -31,7 +31,7 @@ from src.payment_system.deposits import full_deposit_mu, refill_threshold_mu
 from src.payment_system.mu_conversion import matching_payment_system
 from src.reputation_system.reasons import Reason
 from src.tunneling import delegated_endpoints
-from src.utils import activity_window, dead_instances, demand_history
+from src.utils import activity_window, dead_instances, demand_history, quantities
 from src.utils import logger as log
 from src.identity.grpc_transport import peer_channel
 from src.utils.integer_text import integer_of
@@ -1442,7 +1442,9 @@ def _changed_by(start: dict, peer_start: dict, peer_now: dict) -> dict:
     for key in ("mem_limit", "disk_space"):
         shape[key] = max(0, start[key] + peer_now[key] - peer_start[key])
     vcpus = max(Fraction(0), _vcpus(start) + _vcpus(peer_now) - _vcpus(peer_start))
-    shape["cpu_quota"] = int(vcpus * (start["cpu_period"] or _DEFAULT_CPU_PERIOD_US))
+    quota = int(vcpus * (start["cpu_period"] or _DEFAULT_CPU_PERIOD_US))
+    # A whole number of thousandths of a core, as a movement can say it (#746).
+    shape["cpu_period"], shape["cpu_quota"] = quantities.whole_cpu(quota, start["cpu_period"])
     return shape
 
 

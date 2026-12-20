@@ -123,6 +123,29 @@ def cpu_millis(sysres: registry_pb2.Sysresources) -> Optional[int]:
     return math.ceil(sysres.cpu_quota * 1000 / period)
 
 
+def cpu_millis_exact(quota: int, period: int = 0) -> Optional[int]:
+    """The CPU of a CFS pair in thousandths of one core, or None if it is not a whole
+    number of them. ``quota`` 0 is no CPU; ``period`` 0 is the default period."""
+    quota, period = int(quota or 0), int(period or 0) or CPU_PERIOD_US
+    if quota <= 0:
+        return 0
+    millis, rest = divmod(quota * 1000, period)
+    return millis if rest == 0 else None
+
+
+def whole_cpu(quota: int, period: int = 0) -> Tuple[int, int]:
+    """``(period, quota)`` of a CFS pair held to a whole number of thousandths of a core.
+
+    A pair that already is one is returned as it is. Any other is rounded up to the next
+    thousandth, in the period of the CPU formal: that is the only precision that a value of
+    ``resources/cpu`` has, and so what a ``maintenance`` movement can say.
+    """
+    quota, period = int(quota or 0), int(period or 0)
+    if cpu_millis_exact(quota, period) is not None:
+        return period, quota
+    return CPU_PERIOD_US, math.ceil(quota * 1000 / (period or CPU_PERIOD_US)) * (CPU_PERIOD_US // 1000)
+
+
 def _check_formal(q: celaut.Quantity, where: str, seen: set, bibliography=None) -> str:
     """The local hash of the formal of ``q``. ``bibliography`` is the one of the artifact
     that holds the quantity, or None for catalog form."""

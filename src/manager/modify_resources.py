@@ -3,7 +3,7 @@ from protos import celaut_pb2
 from protos import registry_pb2
 from src.manager.resources import IOBigData, could_ve_this_extra_memory
 from src.database.sql_connection import SQLConnection
-from src.utils import host_limits
+from src.utils import host_limits, quantities
 from src.utils import logger as log
 
 def _growth(new, current):
@@ -72,6 +72,10 @@ def modify_sysreq(id: str, sys_req: registry_pb2.Sysresources) -> bool:
     # persisted (#249).
     new_cpu_period = sys_req.cpu_period if sys_req.HasField('cpu_period') else current_cpu_period
     new_cpu_quota = sys_req.cpu_quota if sys_req.HasField('cpu_quota') else current_cpu_quota
+    # A whole number of thousandths of a core, the precision of the cpu formal (#746): the
+    # maintenance movements say the cpu in them.
+    if new_cpu_quota and (sys_req.HasField('cpu_quota') or sys_req.HasField('cpu_period')):
+        new_cpu_period, new_cpu_quota = quantities.whole_cpu(new_cpu_quota or 0, new_cpu_period or 0)
 
     # The operator's own ceiling (`host_limits`), against the *growth* only, and only
     # for the resources that actually grow. What the instance already holds is part of

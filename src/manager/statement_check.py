@@ -111,16 +111,19 @@ def tick_detail(sys_req, seconds: int) -> dict:
     """The cause of a maintenance period: what it was priced for, and for how long.
 
     One key for each resource, the id of its formal (#746): the memory and the disk in
-    bytes, the cpu in thousandths of a core (``quantities.cpu_millis``).
+    bytes, the cpu in thousandths of a core. A cpu that is not a whole number of them
+    raises ``ValueError``: the writers of the resources keep it whole (``quantities.whole_cpu``).
     """
-    from protos import registry_pb2
     from src.utils import quantities
     keys = resource_keys()
-    cpu = quantities.cpu_millis(registry_pb2.Sysresources(
-        cpu_period=int(sys_req["cpu_period"] or 0), cpu_quota=int(sys_req["cpu_quota"] or 0)))
+    cpu = quantities.cpu_millis_exact(sys_req["cpu_quota"] or 0, sys_req["cpu_period"] or 0)
+    if cpu is None:
+        raise ValueError(
+            f"cpu_quota {sys_req['cpu_quota']} over cpu_period {sys_req['cpu_period']} is not a "
+            "whole number of thousandths of a core: a maintenance movement cannot say it.")
     return {
         "seconds": int(seconds),
-        keys["cpu"]: cpu or 0,
+        keys["cpu"]: cpu,
         keys["memory"]: int(sys_req["mem_limit"] or 0),
         keys["disk"]: int(sys_req["disk_space"] or 0),
     }
