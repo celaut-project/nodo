@@ -178,6 +178,38 @@ class OnChainOpinionStorageTests(unittest.TestCase):
         ):
             self.assertEqual(self.sql.get_onchain_opinions(), [])
 
+    def test_claim_rows_are_stored_apart_from_the_peers(self):
+        # A peer's standing reads get_onchain_opinions. A claim key is no peer.
+        self.sql.replace_onchain_opinions("ergo", "peer-a", [("proof-1", 0.25, 10 ** 15, 1.0)])
+        self.assertTrue(self.sql.replace_onchain_claim_opinions(
+            "ergo", [("descriptor-subset|a,b", "proof-2", 0.5, 10 ** 12, 0.5)]))
+        self.assertEqual([r["subject_id"] for r in self.sql.get_onchain_opinions()], ["peer-a"])
+        rows = self.sql.get_onchain_claim_opinions()
+        self.assertEqual(
+            [(r["subject_id"], r["proof_id"], r["verdict"], r["burned_nanoerg"], r["credibility"])
+             for r in rows],
+            [("descriptor-subset|a,b", "proof-2", 0.5, 10 ** 12, 0.5)],
+        )
+
+    def test_a_refresh_of_claims_replaces_all_of_them_and_keeps_the_peers(self):
+        self.sql.replace_onchain_opinions("ergo", "peer-a", [("proof-1", 0.25, 10 ** 15, 1.0)])
+        self.sql.replace_onchain_claim_opinions(
+            "ergo", [("k1", "proof-2", 0.5, 1, 0.5), ("k2", "proof-2", 0.5, 1, 0.5)])
+        self.sql.replace_onchain_claim_opinions("ergo", [("k2", "proof-3", 0.5, 1, 0.5)])
+        self.assertEqual([(r["subject_id"], r["proof_id"])
+                          for r in self.sql.get_onchain_claim_opinions()], [("k2", "proof-3")])
+        self.assertEqual(self._rows(), [("proof-1", 0.25, 10 ** 15, 1.0)])
+
+    def test_a_failed_claim_write_keeps_the_previous_rows(self):
+        self.sql.replace_onchain_claim_opinions("ergo", [("k1", "proof-2", 0.5, 1, 0.5)])
+        self.assertFalse(self.sql.replace_onchain_claim_opinions(
+            "ergo", [("k2", "p", 0.5, 1, 0.5), ("k2", "p", 0.5, 1, 0.5)]))
+        self.assertEqual([r["subject_id"] for r in self.sql.get_onchain_claim_opinions()], ["k1"])
+
+    def test_an_unreadable_table_gives_no_claim_rows(self):
+        with mock.patch.object(self.sql, "_execute", side_effect=sqlite3.Error("locked")):
+            self.assertEqual(self.sql.get_onchain_claim_opinions(), [])
+
 
 if __name__ == "__main__":
     unittest.main()
