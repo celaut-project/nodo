@@ -14,14 +14,15 @@ id ``<type>:<digest>``. ``to_parts`` and ``from_parts`` convert between the two 
 """
 import hashlib
 import re
-from typing import Callable, Dict, FrozenSet, Iterable, List, Optional, Sequence, Set, Tuple
+from typing import Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 TEXT = "text"
 REF = "ref"
 ID = re.compile(rb"\b([0-9a-f]{64}):([0-9a-f]{64})\b")
-# The line that ends a document in a descriptor file. It names the stone of the document.
-TRAILER = re.compile(rb"\nrefs=([0-9a-f]{64}:[0-9a-f]{64})\Z")
-TRAILER_PREFIX = b"\nrefs="
+# The end of a document in a descriptor file: the id of its stone, with no line of its
+# own (rule 3.13). A reference has this fixed length.
+STONE_REF = re.compile(rb"[0-9a-f]{64}:[0-9a-f]{64}")
+REF_LENGTH = 129
 
 
 class FormalPartsError(ValueError):
@@ -66,19 +67,19 @@ def to_parts(formal: bytes, is_document: bool = False) -> Tuple[List[Tuple[str, 
     the order of the first use. The caller maps these ids to the indexes of its own
     bibliography.
 
-    For a document, the parts are ``[text(the bytes before the trailer), ref(the stone)]``.
-    The trailer is the last line ``refs=<id>``. A document with no trailer is one text part.
+    For a document, the parts are ``[text(the bytes before the stone), ref(the stone)]``.
+    The stone is the id at the end, read by its fixed length (rule 3.13). A document that
+    does not end with an id is one text part.
     For other formals, each id in the text is a reference. The text around it stays text.
     The result is in normal form.
     """
     formal = bytes(formal)
     if is_document:
         # Look at the end only: a document can be many megabytes.
-        start = max(0, len(formal) - 256)
-        m = TRAILER.search(formal, start)
-        if m is None:
+        stone = formal[-REF_LENGTH:]
+        if len(formal) < REF_LENGTH or not STONE_REF.fullmatch(stone):
             return normalize([(TEXT, formal)]), []
-        return normalize([(TEXT, formal[:m.start()]), (REF, 0)]), [m.group(1).decode()]
+        return normalize([(TEXT, formal[:-REF_LENGTH]), (REF, 0)]), [stone.decode()]
     ids: List[str] = []
     parts: List[Tuple[str, object]] = []
     last = 0
@@ -206,16 +207,13 @@ def from_parts(
     parts: Iterable,
     bibliography: Sequence,
     *,
-    document: bool = False,
-    documents: FrozenSet[int] = frozenset(),
     check: bool = True,
 ) -> bytes:
     """The authoring formal of ``parts``: each reference becomes the id of the entry.
 
     The id of an entry is the id of its own authoring formal, so this works down the
-    graph. ``document`` says that ``parts`` is a document: the reference then becomes the
-    trailer ``refs=<id>``. ``documents`` has the indexes of the entries that are documents.
-    The wire does not say what a document is, so the caller does. Raises
+    graph. A document is written in the same way: its bytes, then the id of its stone
+    (rule 3.13), so the wire does not need to say what a document is. Raises
     ``FormalPartsError`` for a graph with a cycle or a ref out of range. ``check`` false
     skips the test of the whole graph: use it for a bibliography that is large or lazy (the
     files of the contract). A cycle then gives a ``KeyError``, so the caller must know it has none.
@@ -224,16 +222,11 @@ def from_parts(
         check_acyclic(bibliography)
     ids: Dict[int, str] = {}
 
-    def render(sequence, as_document: bool) -> bytes:
+    def render(sequence) -> bytes:
         out = []
         for part in sequence:
             kind, value = unpack(part)
-            if kind == TEXT:
-                out.append(bytes(value))
-            elif as_document:
-                out.append(TRAILER_PREFIX + ids[value].encode())
-            else:
-                out.append(ids[value].encode())
+            out.append(bytes(value) if kind == TEXT else ids[value].encode())
         return b"".join(out)
 
     top = list(parts_of(parts))
@@ -260,8 +253,8 @@ def from_parts(
                 order.append(node)
                 path.pop()
     for node in order:
-        ids[node] = authoring_id(render(parts_of(bibliography[node]), node in documents))
-    return render(parts_of(parts), document)
+        ids[node] = authoring_id(render(parts_of(bibliography[node])))
+    return render(parts_of(parts))
 
 
 def _ref_children(descriptor) -> List[int]:

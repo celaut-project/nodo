@@ -134,22 +134,21 @@ class AuthoringFormTests(unittest.TestCase):
     def test_a_document_is_the_exact_bytes_and_a_ref_to_the_stone(self):
         rel = next(r for r in df.files() if df.is_document(r) and not r.endswith("stone" + df.SUFFIX))
         formal = df.read(os.path.join(df.ROOT, rel)).formal
-        match = fp.TRAILER.search(formal)
-        self.assertIsNotNone(match, rel)
+        stone = formal[-fp.REF_LENGTH:]
+        self.assertTrue(fp.STONE_REF.fullmatch(stone), rel)
         parts, ids = fp.to_parts(formal, is_document=True)
-        self.assertEqual(parts, [(T, formal[:match.start()]), (R, 0)])
-        self.assertEqual(ids, [match.group(1).decode()])
-        self.assertFalse(parts[0][1].endswith(b"\n" + b"refs="))
+        self.assertEqual(parts, [(T, formal[:-fp.REF_LENGTH]), (R, 0)])
+        self.assertEqual(ids, [stone.decode()])
         # The same through the message of the catalog.
         message = df.load_message(rel)
         self.assertEqual(len(message.formal), 2)
-        self.assertEqual(message.formal[0].text, formal[:match.start()])
+        self.assertEqual(message.formal[0].text, formal[:-fp.REF_LENGTH])
         self.assertEqual(message.formal[1].WhichOneof("part"), "ref")
 
-    def test_the_text_of_a_document_has_no_trailer(self):
+    def test_the_text_of_a_document_has_no_id_of_the_stone(self):
         body = b"line one\nline two\n"
         stone = df.formal_id(b"stone")
-        parts, ids = fp.to_parts(body + b"\nrefs=" + stone.encode(), is_document=True)
+        parts, ids = fp.to_parts(body + stone.encode(), is_document=True)
         self.assertEqual(parts, [(T, body), (R, 0)])
         self.assertEqual(ids, [stone])
 
@@ -192,10 +191,9 @@ class AuthoringFormTests(unittest.TestCase):
             parts, ids = fp.to_parts(formal)
             where = {fid: i for i, (fid, _rel) in enumerate(entries)}
             top = [(k, where[ids[v]] if k == R else v) for k, v in parts]
-            documents = frozenset(i for i, (_fid, r) in enumerate(entries) if df.is_document(r))
             with self.subTest(rel):
                 fp.validate([top], bib)
-                self.assertEqual(fp.from_parts(top, bib, documents=documents), formal)
+                self.assertEqual(fp.from_parts(top, bib), formal)
             checked += 1
         self.assertTrue(checked)
 

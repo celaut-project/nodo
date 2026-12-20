@@ -34,7 +34,7 @@ The detail pane shows, for a descriptor: the path, the id, the class, the tags, 
 the references (the ids named in the formal, each with the file that has it) and the formal
 with line numbers. The heading of the formal also counts its parts: on the wire the formal is a
 list of text parts and references (`FormalPart`), and the program rebuilds the text from them. For a document it shows the size, the first 2048 bytes as text (or a
-hex dump if the bytes are not text) and the trailer line `refs=<id>`. For a folder it shows
+hex dump if the bytes are not text) and the id of the stone at its end. For a folder it shows
 the `REASON.md` of the folder.
 
 ### Keys
@@ -67,7 +67,7 @@ When the detail pane has the keys, it takes 90% of the width (the tree takes 10%
 formal is easier to read. When the list has the keys, the tree takes 40% and the detail 60%.
 
 A document has no formal of descriptors. Its references and its bibliography come from the
-trailer line `refs=<id>` only.
+id of the stone at its end only (rule 3.13).
 
 ## Copied from the TUI, and not
 

@@ -121,12 +121,11 @@ def _extracts(type_name: str) -> Tuple[Tuple[str, bytes], ...]:
 def _extracts_of(path: str) -> Tuple[Tuple[str, bytes], ...]:
     """The documents that the formal of the schema names: ``(file, text)`` for each.
 
-    ``text`` is the formal of the document without its trailer: a newline, ``refs=`` and the
-    id of the stone.
+    ``text`` is the formal of the document without the id of the stone at its end.
     The order is the order of the ids in the line ``documents``.
     """
     view = descriptor_file.catalog_view()
-    trailer = b"\nrefs=" + base().encode()
+    trailer = base().encode()
     out = []
     for fid in _document_ids(path):
         index = view.index_of(fid)

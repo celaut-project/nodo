@@ -83,7 +83,7 @@ class SchemaFilesTests(unittest.TestCase):
         for rel in sorted(_committed(_is_extract)):
             with self.subTest(file=rel):
                 formal = df.read(os.path.join(ROOT, rel)).formal
-                self.assertTrue(formal.endswith(b"\nrefs=" + stone.encode()))
+                self.assertTrue(formal.endswith(stone.encode()))
 
 
 # ---- The tests below read the files and the compiled .proto with code of their own. ----
@@ -253,8 +253,7 @@ class SchemaStructureTests(unittest.TestCase):
             with self.subTest(file=rel):
                 self.assertEqual(lines["base"], stone)
                 document = os.path.join(ROOT, df.resolve(lines["documents"].split(",")[0]))
-                self.assertTrue(df.read(document).formal.endswith(
-                    b"\nrefs=" + stone.encode()))
+                self.assertTrue(df.read(document).formal.endswith(stone.encode()))
 
     def test_each_reached_message_is_in_exactly_one_schema(self):
         reached = self.proto.reach(script.TYPES)

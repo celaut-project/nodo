@@ -87,8 +87,8 @@ pub struct Browser {
     pub link_rows: Vec<usize>,
 }
 
-/// The bytes of a file that name other files. For a document it is the trailer line
-/// `refs=<id>`: the rest of a document is not a formal.
+/// The bytes of a file that name other files. For a document it is the id of the stone at
+/// its end: the rest of a document is not a formal.
 pub fn own_formal(file: &DescriptorFile) -> &[u8] {
     if file.is_document() {
         trailer(&file.formal).unwrap_or(&[])
@@ -97,15 +97,12 @@ pub fn own_formal(file: &DescriptorFile) -> &[u8] {
     }
 }
 
-/// The last line of a document, if it starts with `refs=`.
+/// The id at the end of a document: the reference to its stone (rule 3.13), read by its
+/// fixed length.
 pub fn trailer(formal: &[u8]) -> Option<&[u8]> {
-    let start = formal
-        .iter()
-        .rposition(|b| *b == b'\n')
-        .map_or(0, |at| at + 1);
-    let line = &formal[start..];
-    let line = line.strip_suffix(b"\r").unwrap_or(line);
-    line.starts_with(b"refs=").then_some(line)
+    let id = &formal[formal.len().checked_sub(129)?..];
+    let hex = |b: &u8| b.is_ascii_digit() || (b'a'..=b'f').contains(b);
+    (id[64] == b':' && id[..64].iter().all(hex) && id[65..].iter().all(hex)).then_some(id)
 }
 
 fn haystack(file: &DescriptorFile) -> String {

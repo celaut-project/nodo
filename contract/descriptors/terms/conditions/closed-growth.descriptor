@@ -21,5 +21,5 @@ example=with the schedule 540-1020, at the minute 1100 of the day the node can r
 name=closed-growth
 refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf
 rule=while the schedule is closed, the node can refuse a request to ModifyServiceSystemResources that sets a resource of an instance above the value that the resources of the instance hold, or that wakes a hibernated instance, and the refusal gives the reason that the schedule is closed
-schedule=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1fc7cf1dc79ec41ba633d55e4123e8a42dccc1d4b6e64dbca00c68b211989595
+schedule=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:356d0334e216d3d4ea87bacdf40bd9034543a70f60321210dd9b4c1dc6c76d2c
 value=empty

@@ -74,14 +74,14 @@ fn tiny() -> Tiny {
         "terms/sub/b.descriptor",
         &file("beta, shared", "Beta prose.", b_formal.as_bytes()),
     );
-    let doc = format!("Hello document\nsecond line\nrefs={a_id}");
+    let doc = format!("Hello document\nsecond line\n{a_id}");
     write(
         &dir,
         "documents/note.descriptor",
         &file("note", "A text document.", doc.as_bytes()),
     );
     let mut bin = vec![0u8, 1, 2, 255, 254, 65, 66];
-    bin.extend_from_slice(format!("\nrefs={class_id}").as_bytes());
+    bin.extend_from_slice(class_id.as_bytes());
     write(
         &dir,
         "documents/blob.descriptor",
@@ -454,8 +454,8 @@ fn render_text_document() {
     );
     assert!(text.contains("as text"), "{text}");
     assert!(text.contains("1 │ Hello document"), "{text}");
-    assert!(text.contains("trailer"));
-    assert!(text.contains(&format!("refs={}", &t.a_id[..20])), "{text}");
+    assert!(text.contains("stone"));
+    assert!(text.contains(&t.a_id[..20]), "{text}");
 }
 
 #[test]
