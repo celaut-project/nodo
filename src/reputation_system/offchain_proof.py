@@ -52,6 +52,10 @@ NODE_TYPE = opinion_types.CELAUT_NODE
 # The type of a fault report: the descriptor ``opinion_types/celaut-node-fault``.
 FAULT_TYPE = opinion_types.CELAUT_NODE_FAULT
 
+# The types of an opinion about a pair of descriptor ids (#758).
+SYNONYM_TYPE = opinion_types.DESCRIPTOR_SYNONYM
+SUBSET_TYPE = opinion_types.DESCRIPTOR_SUBSET
+
 # The most fault reports of one received proof that this node checks. It does not check
 # the others: a check costs work, and a proof can hold up to ``MAX_OPINIONS``.
 MAX_EVIDENCES_CHECKED = 64
@@ -160,8 +164,8 @@ class Kept:
         return self.proof.opinions
 
     def type_name(self, opinion) -> Optional[str]:
-        """``NODE_TYPE`` or ``FAULT_TYPE`` when the type of ``opinion`` is equal to it, else
-        None. Each distinct formal is compared one time."""
+        """The name of the known type that the type of ``opinion`` is equal to, else None
+        (see :func:`type_name_of`). Each distinct formal is compared one time."""
         key = descriptor_file.formal_key(opinion.type)
         if key not in self._types:
             self._types[key] = type_name_of(opinion.type, self.bibliography)
@@ -175,13 +179,13 @@ def _known_type(type_name: str) -> celaut_pb2.Descriptor:
 
 
 def type_name_of(descriptor: celaut_pb2.Descriptor, bibliography=None) -> Optional[str]:
-    """``NODE_TYPE`` or ``FAULT_TYPE`` when ``descriptor`` is equal to that type by
-    structure, else None. ``bibliography`` is the one of the artifact that holds the
+    """``NODE_TYPE``, ``FAULT_TYPE``, ``SYNONYM_TYPE`` or ``SUBSET_TYPE`` when ``descriptor``
+    is equal to that type by structure, else None. ``bibliography`` is the one of the artifact that holds the
     descriptor, and ``None`` says that the descriptor is in catalog form. A descriptor
     with no formal, or with a bibliography that breaks a rule, is of no type."""
     if not len(descriptor.formal):
         return None
-    for name in (NODE_TYPE, FAULT_TYPE):
+    for name in (NODE_TYPE, FAULT_TYPE, SYNONYM_TYPE, SUBSET_TYPE):
         try:
             if descriptor_file.equal(_known_type(name), None, descriptor, bibliography):
                 return name
