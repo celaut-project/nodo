@@ -555,6 +555,14 @@ pub async fn handle_key_events(key: KeyEvent, app: &mut App) -> AppResult<()> {
         (_, KeyCode::Backspace) if app.page() == Page::Ledger => {
             app.ledger_close();
         }
+        // CLAIMS: `a` marks a claim as `root`, `d` removes the operator source of the
+        // selected one. `r` re-reads via the generic arm below.
+        (KeyModifiers::NONE, KeyCode::Char('a')) if app.page() == Page::Claims => {
+            app.open_accept_claim()
+        }
+        (KeyModifiers::NONE, KeyCode::Char('d')) if app.page() == Page::Claims => {
+            app.open_remove_claim_confirm()
+        }
         // OFFER: `r` runs `nodo offer --json` again, in the background.
         (KeyModifiers::NONE, KeyCode::Char('r')) if app.page() == Page::Offer => {
             app.reload_offer()
