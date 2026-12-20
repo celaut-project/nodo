@@ -5638,6 +5638,34 @@ class SQLConnection(metaclass=Singleton):
             logger.LOGGER(f'Failed to remove a descriptor claim: {e}')
             return False
 
+    def delete_descriptor_claim_basis(self, remote_id: str, local_id: str, kind: str) -> bool:
+        """Remove the basis rows of one claim. The claim and its sources stay."""
+        try:
+            self._execute(
+                "DELETE FROM descriptor_claim_basis "
+                "WHERE claim_remote_id = ? AND claim_local_id = ? AND claim_kind = ?",
+                (remote_id, local_id, kind))
+            return True
+        except Exception as e:
+            logger.LOGGER(f'Failed to remove the basis of a descriptor claim: {e}')
+            return False
+
+    def get_descriptor_claims_needing(self, remote_id: str, local_id: str,
+                                      kind: str) -> List[dict]:
+        """The claims that have the claim in their basis. ``[]`` when the table cannot be
+        read."""
+        try:
+            rows = self._execute(
+                "SELECT DISTINCT claim_remote_id AS remote_id, claim_local_id AS local_id, "
+                "claim_kind AS kind FROM descriptor_claim_basis "
+                "WHERE pair_remote_id = ? AND pair_local_id = ? AND pair_kind = ? "
+                "ORDER BY claim_remote_id, claim_local_id, claim_kind",
+                (remote_id, local_id, kind)).fetchall()
+        except Exception as e:
+            logger.LOGGER(f'Failed to read the claims that need a claim: {e}')
+            return []
+        return [dict(row) for row in rows]
+
     def get_descriptor_claim(self, remote_id: str, local_id: str, kind: str) -> Optional[dict]:
         """One claim, or ``None`` if it does not exist or the table cannot be read."""
         try:
