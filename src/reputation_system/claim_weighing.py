@@ -152,3 +152,26 @@ def apply(claim_scores: Mapping[str, float], enter: float, leave: float,
         added += key not in held
     dc.retry_waiting(sql)
     return {"added": added, "removed": removed}
+
+
+def weigh(proofs: Iterable, local_scores: Mapping[str, float], half: float,
+          sql=None) -> Dict[str, int]:
+    """Weigh the claims with the kept ``proofs`` and with the stored on-chain rows, and
+    change the table (:func:`apply`). ``half`` is the half credit of the off-chain
+    verdicts. The on-chain rows are the last ones that ``onchain_indexer`` stored, so
+    an explorer that is down changes no claim. Give the result of :func:`apply`."""
+    from src.database.sql_connection import SQLConnection
+    from src.reputation_system import offchain_credit, offchain_proof, onchain_credit
+
+    sql = sql or SQLConnection()
+    local = offchain_proof.local_formal_ids()
+    claim_scores = scores(
+        offchain_rows(proofs, local_scores, half, local),
+        onchain_rows(sql.get_onchain_claim_opinions(), local),
+        prior=offchain_credit.prior(),
+        voice_cap=offchain_credit.subject_voice_cap(),
+        half=onchain_credit.half_credit(),
+        publisher_cap=onchain_credit.publisher_cap(),
+        excluded_proof_ids=onchain_credit._own_proof_ids())
+    return apply(claim_scores, offchain_credit.claim_enter_score(),
+                 offchain_credit.claim_leave_score(), sql)
