@@ -34,6 +34,19 @@ class CommandFlagTests(unittest.TestCase):
             self.assertIn("--no-input", script)
 
 
+class ClaimsCompletionTests(unittest.TestCase):
+    def test_claims_is_a_command_with_its_flags(self):
+        self.assertIn("claims", completion.COMMANDS)
+        for flag in ("--json", "--kind", "--note"):
+            self.assertIn(flag, completion.COMMAND_FLAGS["claims"])
+
+    def test_both_scripts_offer_the_claims_subcommands(self):
+        for script in (completion.bash_script("/n", "python"), completion.zsh_script("/n", "python")):
+            for name in completion.CLAIMS_SUBCOMMANDS:
+                self.assertIn(name, script)
+            self.assertIn("claims)", script)
+
+
 class CommandCatalogueTests(unittest.TestCase):
     def test_every_id_command_is_a_known_command(self):
         for command in (
