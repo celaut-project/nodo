@@ -443,13 +443,14 @@ class AdmissionTests(unittest.TestCase):
         self.assertTrue(availability["can_execute"])
         self.assertIn("ignored", lines[0])
 
-    def test_bandwidth_is_held_against_the_score_over_the_same_or_next_larger_working_set(self):
+    def test_bandwidth_is_held_against_the_score_over_the_same_working_set_only(self):
         key_256, key_1gib = "mem_bandwidth_256mib_bytes_per_sec", "mem_bandwidth_1gib_bytes_per_sec"
         resources = _resources(**{key_256: 10 ** 9})
         ok, _ = self._availability(resources, **{key_256: 10 ** 10})
         slow, _ = self._availability(resources, **{key_256: 10 ** 8})
-        # With no score over its own working set it is read against the next larger one.
-        larger_ok, _ = self._availability(resources, **{key_1gib: 10 ** 10})
+        # With no score over its own working set it is refused, whatever the score over
+        # a larger one is (#715).
+        larger_fast, _ = self._availability(resources, **{key_1gib: 10 ** 12})
         larger_slow, _ = self._availability(resources, **{key_1gib: 10 ** 8})
         # A requirement over a working set larger than any measured is refused.
         beyond, _ = self._availability(
@@ -458,9 +459,11 @@ class AdmissionTests(unittest.TestCase):
         self.assertTrue(ok["can_execute"])
         self.assertFalse(slow["can_execute"])
         self.assertIn(key_256, slow["reason"])
-        self.assertTrue(larger_ok["can_execute"])
-        self.assertFalse(larger_slow["can_execute"])
-        self.assertIn(f"(over {key_1gib})", larger_slow["reason"])
+        for refused in (larger_fast, larger_slow):
+            self.assertFalse(refused["can_execute"])
+            self.assertIn(f"No measured score for resources.at_init.benchmark.{key_256}",
+                          refused["reason"])
+            self.assertNotIn("over", refused["reason"])
         self.assertFalse(beyond["can_execute"])
         self.assertIn("No measured score", beyond["reason"])
 

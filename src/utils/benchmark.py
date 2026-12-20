@@ -196,24 +196,6 @@ def unmeasured_keys(scores: Mapping[str, int]) -> Tuple[str, ...]:
     return tuple(key for key in SCORE_KEYS if scores.get(key, UNMEASURED) < 0)
 
 
-def _score_for(key: str, scores: Mapping[str, int]) -> Tuple[str, Optional[int]]:
-    """``(key, score)`` ``key`` is held against: its own, or for a bandwidth the next larger.
-
-    A bandwidth whose own score is unmeasured falls back to the measured one over the
-    smallest working set that is at least as large; ``(key, None)`` when there is none.
-    """
-    own = scores.get(key, UNMEASURED)
-    wanted = mem_bandwidth_working_set(key)
-    if wanted is None or (own is not None and own >= 0):
-        return key, own
-    larger = sorted(
-        (size, other) for other, value in scores.items()
-        if value is not None and value >= 0
-        and (size := mem_bandwidth_working_set(other)) is not None and size >= wanted
-    )
-    return (larger[0][1], scores[larger[0][1]]) if larger else (key, None)
-
-
 def shortfalls(
         required: Mapping[str, int],
         scores: Mapping[str, int],
@@ -235,13 +217,11 @@ def shortfalls(
       admission (#743, ``resource_availability``). Against the scores that a peer
       announced, it is no reason to skip the peer: the peer decides.
 
-    A memory bandwidth is only comparable over the same amount of memory, and a larger
-    working set can only lower a bandwidth. So a requirement over a working set is held
-    against the score under its own key when the node has one, and otherwise against the
-    score over the **smallest larger working set** the node measured: that score is a
-    safe floor for it. With no measured working set that large (or none at all) there is
-    nothing to hold it against, and it is unenforced like any unmeasured primitive: a
-    smaller set would flatter it.
+    A memory bandwidth is only comparable over the same amount of memory. So a requirement
+    over a working set is held against the score under its own key only. The score of
+    another working set is never read (#715): a node that did not measure that working
+    set has nothing to hold the requirement against, and it is unenforced like any
+    unmeasured primitive.
     """
     found: List[str] = []
     unenforced: Dict[str, int] = {}
@@ -250,14 +230,13 @@ def shortfalls(
         if not is_recognised(key):
             unenforced[key] = minimum
             continue
-        score_key, score = _score_for(key, scores)
+        score = scores.get(key, UNMEASURED)
         if score is None or score < 0:
             unenforced[key] = minimum
             continue
         if score < minimum:
-            over = f" (over {score_key})" if score_key != key else ""
             found.append(
                 f"Insufficient per-core resources.at_init.benchmark.{key}. "
-                f"Requested: {minimum} per core per second, measured {where}: {score}{over}."
+                f"Requested: {minimum} per core per second, measured {where}: {score}."
             )
     return found, unenforced
