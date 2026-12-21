@@ -979,7 +979,27 @@ seconds, by the clock of this node. The scheme is the one of the **old** key, th
 longer safe (for example `ed25519: 1893456000`). A succession of that scheme that this node first
 saw at or after the time is kept and given to others, but a reader does not apply it. A scheme
 that is not in the map has no cut-off, so a succession from ML-DSA-87 is not cut by a cut-off of
-Ed25519. `seen_at` is the time of the first sight and an update with a
+Ed25519.
+
+**When a succession counts.** A succession counts for this node from `max(seen_at, not_before)`:
+the later of the time of the first sight and the `not_before` that the signers wrote. The signers
+can only delay it. A `not_before` in the past changes nothing, so a holder of a broken key cannot
+write a past date to make this node ignore what came before. A `not_before` in the future says
+that the old key is valid until then, and the reader applies the succession only after it.
+
+**Evidence that comes late.** The evidence of a fault of a key (`FaultEvidence`) is checked with
+the public key of the accused alone. After the scheme of the key is no longer safe, anybody can
+sign as it, so the evidence proves nothing. This node ignores, as if it did not exist, the
+evidence of a fault of a key that **arrives** after either of these:
+
+- the cut-off of the scheme of the key (`reputation.SUCCESSION_CUTOFF`);
+- the succession of the key, from `max(seen_at, not_before)`. This holds with no cut-off for the
+  scheme: a key that has a successor has no new evidence.
+
+The only time is the clock of this node. The evidence has no signed date, and the time of the
+fault is not known. Ignored evidence is not kept, not scored and not given to other nodes. The
+evidence that arrived before is not looked at again: it stays, and this node still gives it. This
+is for the evidence that other nodes send. A fault that this node sees itself is not changed. `seen_at` is the time of the first sight and an update with a
 higher `sequence` does not change it, so a later update cannot move a succession from after the
 cut-off to before it. The fault evidence does not move.
 

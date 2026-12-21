@@ -742,6 +742,11 @@ def apply_evidence(evidence: celaut_pb2.FaultEvidence, me: str, known: set,
     accused = proven.accused
     if not accused or accused == me or accused not in known:
         return False
+    # Evidence that comes after the cut-off of the scheme of the accused, or after its
+    # succession, does not exist for this node (#730).
+    from src.reputation_system import successions
+    if successions.evidence_is_void(accused):
+        return False
     sql = SQLConnection()
     # A fault that this node scored itself (``statement_faults``, with no evidence then)
     # is not scored again when the same fault comes with its evidence.
