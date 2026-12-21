@@ -25,6 +25,6 @@ name=share-cost
 rate.hibernated=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6c4d31f0fc5c65dbcf312bc995f2c760251df11fb59ad323a1a93a37dac5dcfd
 rate.running=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:dc317e32792f530801cadfc1737c5c36538cfff2616f6e3f89dd18e42f8aa9bc
 rule=the node adds the bytes that this promise gives to an instance to the value of the resource disk of that instance, and charges them with the rate in rate.running while the instance runs and with the rate in rate.hibernated while it is hibernated; the node charges no other part of a share
-share=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:07117ba7554b410fca42aafc611d7336997e50311cef4a692a64d5f7fe231f08
+share=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e0bae674fdbb772d28eac25856e6407688226175cb78842aa4f51b6875ba725b
 shared=an instance with role=shared pays all the bytes of the share, also while it is hibernated, and also the bytes that a guest writes
 value=empty
