@@ -69,7 +69,7 @@ class SuccessionCommandTests(unittest.TestCase):
         ok, doc = self._json("list")
         self.assertTrue(ok)
         self.assertEqual(doc["successions"], [])
-        self.assertEqual(self._run()[1].strip(), "successions (0)")
+        self.assertEqual(self._run()[1].strip(), "successions (0)\nconflicts (0)")
 
     def test_publish_keeps_a_succession_that_verifies_and_gives_it_to_the_peers(self):
         peers = [{"peer_id": "p1", "accepted": True, "reason": ""},

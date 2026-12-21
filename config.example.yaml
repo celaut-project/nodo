@@ -510,6 +510,11 @@ reputation:
   # [0, 1]. An opinion of or about an old key is read under its last key, with this much of its
   # weight. The verdict is not changed, and neither is r_local.
   SUCCESSION_WEIGHT_FACTOR: 0.5
+  # Unix seconds, 0 for none. A succession that this node saw for the first time at or after
+  # this time is kept and given to other nodes, but it is not applied to reputation (#730). Use
+  # it when a signature scheme is no longer safe: after that time, anybody can sign as an old
+  # key of that scheme, so a succession that came late proves nothing.
+  SUCCESSION_CUTOFF: 0
 
 builder:
   WAIT_FOR_CONTAINER: 60

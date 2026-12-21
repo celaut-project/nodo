@@ -85,6 +85,16 @@ def weight_factor() -> float:
     return value if 0.0 <= value <= 1.0 else DEFAULT_WEIGHT_FACTOR
 
 
+def cutoff() -> int:
+    """``reputation.SUCCESSION_CUTOFF``: unix seconds, 0 for none. A reader does not apply a
+    succession that it first saw at or after this time (by its own clock)."""
+    value = env_manager.get("reputation.SUCCESSION_CUTOFF", 0)
+    try:
+        return max(0, int(value or 0))
+    except (TypeError, ValueError, OverflowError):
+        return 0
+
+
 def max_bytes() -> int:
     return setting("MAX_SUCCESSION_BYTES")
 
@@ -180,6 +190,12 @@ def receive(succession: succession_pb2.Succession,
             opened.old_id, opened.new_id, opened.sequence, opened.not_before,
             succession.by_old.SerializeToString(), succession.by_new.SerializeToString())
         if outcome == "conflict":
+            # The first stays (first sight). The second is a fault of the old key, and it is
+            # recorded unless this node already keeps as many records as it keeps successions.
+            if sql.count_succession_conflicts() < setting("MAX_STORED_SUCCESSIONS"):
+                if sql.record_succession_conflict(opened.old_id, opened.new_id, opened.sequence):
+                    LOGGER(f"[SUCCESSION] {opened.old_id[:12]} signed a second successor "
+                           f"({opened.new_id[:12]}). The first one stays.")
             return "this node holds another succession of that identity"
         return None
     except Exception as e:
@@ -290,11 +306,14 @@ def pull_tick() -> bool:
 # -- Read: which identity an id stands for ---------------------------------------------------
 
 def successors() -> Dict[str, str]:
-    """``{old_id: new_id}`` of the successions that this node holds. ``{}`` if it cannot
-    read them."""
+    """``{old_id: new_id}`` of the successions that a reader applies: those that this node
+    holds, and first saw before ``reputation.SUCCESSION_CUTOFF`` if there is one. The time is
+    ``seen_at``, by the clock of this node: ``Signed`` has no date and ``not_before`` is chosen
+    by the signers. ``{}`` if it cannot read them."""
     from src.database.sql_connection import SQLConnection
     try:
-        return dict(SQLConnection().get_succession_pairs())
+        limit = cutoff()
+        return dict(SQLConnection().get_succession_pairs(limit if limit > 0 else None))
     except Exception as e:
         LOGGER(f"Cannot read the successions: {e}")
         return {}

@@ -1191,7 +1191,9 @@ nodo tunnel_close <tunnel id> --json       # and close one
 - **succession `list` | `publish --from <scheme> --to <scheme> [--old-mnemonic WORDS]
   [--sequence N] [--not-before T]`** `[--json]`
   See the entry above. JSON of `list`: `{"successions": [{"old_id", "new_id", "old_short",
-  "new_short", "sequence", "not_before", "seen_at", "superseded_by"}]}`. JSON of `publish`:
+  "new_short", "sequence", "not_before", "seen_at", "superseded_by"}], "conflicts": [{"old_id",
+  "new_id", "held_new_id", "sequence", "seen_at"}]}`. A conflict is a second successor of an old
+  key: this node kept the first one and recorded the second. JSON of `publish`:
   `{"old_id", "new_id", "sequence", "not_before", "bytes", "kept", "peers": [{"peer_id",
   "accepted", "reason"}]}`, where `kept` is `new`, `updated` or `same`. A succession is big (up
   to about 10 MB with ML-DSA-87: the documents of the scheme are in it), so a push can take

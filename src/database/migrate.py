@@ -917,6 +917,21 @@ TABLES = {
             superseded_by TEXT DEFAULT NULL
         )
     ''',
+    # A second successor of an `old_id` that this node already holds a succession of (#730).
+    # The old key signed two statements with two different `new_id`: it was copied, or its
+    # owner changed their mind. This node keeps the first one (`held_new_id`) and records the
+    # second as a fault of the old key. Not the signed bytes: they can be 10 MB, and the record
+    # only has to say that it happened, when this node saw it, and between which keys.
+    "succession_conflicts": '''
+        CREATE TABLE IF NOT EXISTS succession_conflicts (
+            old_id TEXT NOT NULL,
+            new_id TEXT NOT NULL,
+            held_new_id TEXT NOT NULL,
+            sequence INTEGER NOT NULL,
+            seen_at INTEGER NOT NULL,
+            PRIMARY KEY (old_id, new_id)
+        )
+    ''',
     # The scores of the off-chain proofs, read on the periodic tick (#652): what the
     # proof of `publisher` says of `subject_id` (`verdict`, in -1..1), and the voice of
     # the publisher for this node (`weight`: cred times our score of the publisher).

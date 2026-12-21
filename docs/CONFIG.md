@@ -292,6 +292,7 @@ prove it alone. See [`REPUTATION.md`](REPUTATION.md#off-chain-reputation).
 | `reputation.MAX_STORED_SUCCESSIONS` | `10000` | The most successions that this node keeps. Over it, a new one is refused. |
 | `reputation.SUCCESSION_PULL_BYTES_PER_CLIENT_PER_HOUR` | `268435456` | The bytes of successions that one client may take in an hour. |
 | `reputation.SUCCESSION_WEIGHT_FACTOR` | `0.5` | A number in `[0, 1]`. The off-chain opinions of and about an old key (a succession that this node holds) are read under its last key, and their weight is multiplied by this. The verdict and `r_local` are not changed. `0` ignores the opinions that a succession moved, `1` counts them in full. See [`REPUTATION.md`](REPUTATION.md#succession-of-an-identity). |
+| `reputation.SUCCESSION_CUTOFF` | `0` | Unix seconds, `0` for none. A succession that this node first saw at or after this time is kept and served, but it is not applied to reputation. The time is `seen_at`, the clock of this node, never a time that the signers wrote. Set it when a signature scheme is no longer safe: after that time anybody can sign as an old key of it, so a succession that came late proves nothing. |
 | `reputation.SUCCESSION_PUSH_BYTES_PER_CLIENT_PER_DAY` | `134217728` | The bytes that one client may push in a day, refused successions included. |
 
 The calls of `Get` and `Push` are counted with the limits `reputation.PULL_CALLS_PER_CLIENT_PER_HOUR`,
