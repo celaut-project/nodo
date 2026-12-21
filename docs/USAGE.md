@@ -670,6 +670,21 @@ These commands offer extended management and exploration features:
   **Example:**  
   `nodo peer_reputation <peer id> -1`
 
+- **succession `list` | `publish --from <scheme> --to <scheme>`** `[--json]`  
+  The succession of an identity (#730): two keys state that one identity of this node is
+  replaced by another. A node that changes its signature scheme (`identity.SCHEME`) gets a
+  new key, so a new `peer_id`, and no reputation. `publish` signs one statement with the old
+  key and the new key (`--from` and `--to` are schemes: `ed25519` or `ml-dsa-87`; a scheme
+  gives a key of its own from the words of `identity.MNEMONIC`, or from `--old-mnemonic` for
+  the old key), keeps it in this node, and gives it to every peer. `--sequence` (default 1)
+  replaces an older statement of the same two keys, and `--not-before` is a time in unix
+  seconds before which a reader does not apply it. `list` shows the successions that this
+  node holds. A succession moves no reputation by itself: each node that takes it decides
+  what to do. See [`REPUTATION.md`](REPUTATION.md#succession-of-an-identity).  
+  **Example:**  
+  `nodo succession publish --from ed25519 --to ml-dsa-87`  
+  `nodo succession list --json`
+
 - **credit_client `<client id> <amount>`**  
   Adds to a client's balance. The amount is in `ui.DISPLAY_UNIT` (MU by default).  
   **Example:**  
@@ -1172,6 +1187,15 @@ nodo tunnel_close <tunnel id> --json       # and close one
   The TUI's `+`/`-` on PEERS: moves this node's local score of a peer by N and
   records an `operator_adjustment` reputation event in the same transaction.
   JSON: `{"peer_id", "delta", "reputation_score", "reputation_index"}`.
+
+- **succession `list` | `publish --from <scheme> --to <scheme> [--old-mnemonic WORDS]
+  [--sequence N] [--not-before T]`** `[--json]`
+  See the entry above. JSON of `list`: `{"successions": [{"old_id", "new_id", "old_short",
+  "new_short", "sequence", "not_before", "seen_at", "superseded_by"}]}`. JSON of `publish`:
+  `{"old_id", "new_id", "sequence", "not_before", "bytes", "kept", "peers": [{"peer_id",
+  "accepted", "reason"}]}`, where `kept` is `new`, `updated` or `same`. A succession is big (up
+  to about 10 MB with ML-DSA-87: the documents of the scheme are in it), so a push can take
+  some time.
 
 - **clients `unlimited <client_id> on|off`**
   Have the node keep a client funded (issue #594). On, the maintenance thread tops the

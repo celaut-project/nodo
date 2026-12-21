@@ -1,0 +1,41 @@
+tags: celaut-succession
+
+This layer is the service celaut.succession.Successions of the file extensions/succession.proto: a node tells other nodes that one of its identities is replaced by another, and asks them which successions they hold. The bee-rpc layer carries it, as it carries the celaut-gateway layer: each RPC is a stream of buffer.Buffer, and the head index of each object gives its type. The formal gives the schema of each message of the file, what each message, field and method means, and, for each method, the type of the object at each index and the kind of authentication.
+
+An optional protocol of a node: the statements that one identity of a node is replaced
+by another. A node that serves it announces it as one more branch of the bee-rpc layer
+of its address (see celaut.Layer), with its own formal: the layer celaut-succession. A
+node that does not serve it does not announce that branch. Two nodes work together with
+no succession, so this protocol is not in celaut.proto.
+
+HOW TO READ THIS FILE. Each message here is read with the definitions of celaut.proto: a name that is not defined here (for example Signed or Client) is the message of the package celaut.
+
+A succession. The identity old_id is replaced by the identity new_id. The two keys sign
+the same statement, each one in a Signed, and each signature names its own scheme
+(Signed.Body.scheme). A succession moves nothing by itself. It is a fact that two keys
+state, and each reader decides what it does with it. A reader that does not know a
+succession sees new_id as a new identity, with no error.
+
+=== formal
+auth.client=a Client at the index that the line rpc.<method> gives, in any sequence. The node does the call only if its method GenerateClient of the layer celaut-gateway gave the client_id of that Client, and the client did not pass its limit of calls (Peer.limits). A caller at the address of an instance that runs on the node has no client: the node refuses its call. A refused call ends with the status 7. A client has no need to be a peer of the node
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5525a393d2d24c6ba2dbe3dbb4f366bf7ff17a7e2265f9dce440841890ffb313
+example=the method Get has the header :path of the 34 bytes 2f63656c6175742e73756363657373696f6e2e53756363657373696f6e732f476574 (ASCII). A node that serves a succession sends it as an object with the head index 1 in a stream of buffer.Buffer
+name=celaut-succession
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b8083cbe44675f02980493a87fd6e303a930b289b71eb89a7a3911bab05451a2; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:bffad9958531a566e84f2adaf6f7af21e9bdad64a7dd6f7bdb80c985a114aa0e; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:637611226d475e961ff41595ead82e211d96cd685fa7d3ff6684340e10a7c3ff
+rpc.Get=the client sends objects with these types: index 1 is celaut.Client; the server sends objects with these types: index 1 is celaut.succession.Succession; the authentication is auth.client
+rpc.Get.doc=Returns a stream of Succession: the successions that the node holds, each as its signers signed it. The number of successions and their size have a limit. If the node does not share successions, the stream is empty.
+rpc.Push=the client sends objects with these types: index 1 is celaut.succession.Succession, index 2 is celaut.Client; the server sends objects with these types: index 1 is celaut.Ack; the authentication is auth.client
+rpc.Push.doc=Gives the node one Succession. The node checks it as one that it takes with Get, and can refuse the call before it reads the succession. The answer is an Ack. A node that does not accept pushed successions refuses every call.
+schema.celaut.succession.Succession=1:optional:celaut.Signed,2:optional:celaut.Signed
+schema.celaut.succession.Succession.1.doc=A Signed with a SuccessionStatement. Its signer is old_id.
+schema.celaut.succession.Succession.2.doc=A Signed with the same SuccessionStatement. Its signer is new_id.
+schema.celaut.succession.Succession.doc=A succession with its two signatures: the Signed of the old key and the Signed of the new key. The bytes of each Signed are as its signer signed them. A node that passes a succession on sends these bytes with no change.
+schema.celaut.succession.SuccessionStatement=1:singular:bytes,2:singular:bytes,3:singular:uint64,4:singular:uint64
+schema.celaut.succession.SuccessionStatement.1.doc=The public key of the identity that is replaced, as the bytes that its scheme defines. The lowercase hexadecimal of these bytes is its peer_id. It is the signer of Succession.by_old.
+schema.celaut.succession.SuccessionStatement.2.doc=The public key of the identity that replaces it. It is the signer of Succession.by_new. It is not old_id.
+schema.celaut.succession.SuccessionStatement.3.doc=The number of this statement among the statements of the same old_id and new_id. A reader that holds a statement keeps the one with the higher number. The signers choose it. A statement with the same old_id and another new_id is not a newer statement: it is a different succession of the same old_id, and a reader that holds one refuses it.
+schema.celaut.succession.SuccessionStatement.4.doc=The time before which a reader does not apply the succession, in unix seconds. The signers choose it. A reader does not read it as the time of signing: Signed has no time, and a holder of the old key can write any value here. A reader uses the time at which it saw the statement, by its own clock, for each decision that needs a time.
+schema.celaut.succession.SuccessionStatement.doc=What the two keys sign. The two Signed of a Succession hold this message, with the same bytes.
+selected_by=the header :path of the request starts with the 31 bytes 2f63656c6175742e73756363657373696f6e2e53756363657373696f6e732f (ASCII). The node serves the layer at each address where it serves the layer celaut-gateway
+service=celaut.succession.Successions
+service.doc=The service of this protocol. Each RPC is a stream of buffer.Buffer in each direction, as in the Gateway. The layer celaut-succession gives, for each RPC, the message type at each bee-rpc index and the kind of authentication.

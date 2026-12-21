@@ -481,6 +481,31 @@ reputation:
   # same fault from being scored again after its evidence is deleted. Keep it above
   # FAULT_EVIDENCE_RETENTION_DAYS. 0 keeps it for ever.
   FAULT_TOMBSTONE_RETENTION_DAYS: 365
+  # The successions of an identity (#730): two keys state that one identity of a node is
+  # replaced by another. Answer Get of celaut.succession.Successions with the successions
+  # that this node holds. When false, the answer is empty.
+  SHARE_SUCCESSIONS: true
+  # Ask one random peer for its successions, every interval.
+  PULL_SUCCESSIONS: true
+  SUCCESSION_PULL_INTERVAL_SECONDS: 300
+  # Take the successions that other nodes give with Push. Any client may push: a node that
+  # has just changed its key is not a peer of the nodes that it tells. The limits of the
+  # calls are PULL_*_CALLS_* and PUSH_*_CALLS_* above, counted apart from the proofs.
+  ACCEPT_SUCCESSION_PUSH: true
+  # Keep only a succession of which one identity is a peer of this node. A succession costs
+  # two keys, so a node that kept all of them would be a store for anybody.
+  SUCCESSION_ONLY_KNOWN: true
+  # A succession above this size is refused before any signature is checked. The bibliography
+  # of a Signed has no bound in the contract: a succession between two ML-DSA-87 keys holds
+  # FIPS 204 and FIPS 202 twice, about 10 MB.
+  MAX_SUCCESSION_BYTES: 16777216
+  # The most successions in one answer, and in one pull. A refused one counts too.
+  MAX_SUCCESSIONS_PER_RESPONSE: 25
+  # The most successions that this node keeps.
+  MAX_STORED_SUCCESSIONS: 10000
+  # What one client may take in an hour and push in a day, in bytes.
+  SUCCESSION_PULL_BYTES_PER_CLIENT_PER_HOUR: 268435456
+  SUCCESSION_PUSH_BYTES_PER_CLIENT_PER_DAY: 134217728
 
 builder:
   WAIT_FOR_CONTAINER: 60

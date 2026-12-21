@@ -6,7 +6,7 @@ depend on nodo. Another implementation needs only this folder.
 | File | What it is |
 | --- | --- |
 | `celaut.proto` | The contract: the messages and the services that two nodes need to work together. |
-| `extensions/` | Optional protocols of a node (`chat.proto`, `observe.proto`), each a branch of the address of the node with its own formal. |
+| `extensions/` | Optional protocols of a node (`chat.proto`, `observe.proto`, `succession.proto`), each a branch of the address of the node with its own formal. |
 | `buffer.proto` | The `Buffer` of bee-rpc, which `celaut.proto` imports. It is a copy of the file of `bee-rpc-over-grpc-py`: keep the two equal. |
 | `descriptors/` | The second level: the descriptor files that the contract uses, one folder for each use, with the rules to write them. A name is defined only by a key of a lexicon (`descriptors/lexicons/`), not by a document. A formal does not name a lexicon that its class descriptor names. |
 | `REASON.md` | The rules to reason about the contract. Read it before a change. |

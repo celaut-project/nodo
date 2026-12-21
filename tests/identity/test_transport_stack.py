@@ -25,9 +25,12 @@ except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
 
 LAYERS = ["tcp", "tls", "http2", "grpc", "bee-rpc", "celaut-gateway"]
-# The layers of the extensions, above grpc and after bee-rpc (answer 4 of #736).
+# The layers of the extensions of grpc, after bee-rpc (answer 4 of #736), and the layer of
+# the extension that bee-rpc carries next to celaut-gateway (#730).
 EXTENSIONS = ["celaut-chat", "celaut-observe"]
+BEE_EXTENSIONS = ["celaut-succession"]
 GRPC = LAYERS.index("grpc")
+BEE = LAYERS.index("bee-rpc")
 
 
 def _uri(prose=True, tag="tcp"):
@@ -39,7 +42,7 @@ def _uri(prose=True, tag="tcp"):
 def _path(uri):
     """The path to celaut-gateway: the first of the paths of the tree."""
     paths = transport_stack.layer_paths(uri.protocol)
-    assert len(paths) == 1 + len(EXTENSIONS)
+    assert len(paths) == 1 + len(BEE_EXTENSIONS) + len(EXTENSIONS)
     return paths[0]
 
 
@@ -95,13 +98,15 @@ class DeclarationTests(unittest.TestCase):
 
     def test_grpc_carries_the_gateway_and_each_extension(self):
         # The services celaut.chat.Chat and celaut.observe.Observe each have a layer of
-        # their own, above grpc, with no bee-rpc.
+        # their own, above grpc, with no bee-rpc. The service celaut.succession.Successions
+        # has one above bee-rpc, after celaut-gateway.
         paths = transport_stack.layer_paths(_uri().protocol)
         self.assertEqual(
             [[d.tags[0] for d in path] for path in paths[1:]],
-            [LAYERS[:GRPC + 1] + [tag] for tag in EXTENSIONS],
+            [LAYERS[:BEE + 1] + [tag] for tag in BEE_EXTENSIONS]
+            + [LAYERS[:GRPC + 1] + [tag] for tag in EXTENSIONS],
         )
-        for path, tag in zip(paths[1:], EXTENSIONS):
+        for path, tag in zip(paths[1:], BEE_EXTENSIONS + EXTENSIONS):
             with self.subTest(tag):
                 self.assertEqual(_text(path[-1]), bytes(_file(tag).formal))
                 self.assertEqual(path[-1].prose, _file(tag).prose)
@@ -147,13 +152,13 @@ class DeclarationTests(unittest.TestCase):
 
     def test_only_the_layers_of_a_service_hold_schema_lines(self):
         # A schema names the .proto files as documents (REASON 1.8). Of the layers, only
-        # celaut-gateway, celaut-chat and celaut-observe hold schema.* lines:
+        # celaut-gateway, celaut-succession, celaut-chat and celaut-observe hold schema.* lines:
         # contract/scripts/gateway.py writes them from the .proto of each service. The
         # other layers do not copy the structure of messages.
         for declared in transport_stack.layer_protocols(_uri().protocol):
             keys = parse_component_formal(_text(declared))
             schema = [k for k in keys if k.startswith("schema.")]
-            if declared.tags[0] in ["celaut-gateway", *EXTENSIONS]:
+            if declared.tags[0] in ["celaut-gateway", *BEE_EXTENSIONS, *EXTENSIONS]:
                 self.assertTrue(schema)
             else:
                 self.assertFalse(schema, declared.tags[0])
@@ -266,7 +271,8 @@ class ComparisonTests(unittest.TestCase):
         _set_text(other.above[0].protocol, b"class=layer\nname=tls\nversion=other")
         uri.protocol.insert(0, other)
         self.assertTrue(_speaks(uri))
-        self.assertEqual(len(transport_stack.layer_paths(uri.protocol)), 2 * (1 + len(EXTENSIONS)))
+        self.assertEqual(len(transport_stack.layer_paths(uri.protocol)),
+                         2 * (1 + len(BEE_EXTENSIONS) + len(EXTENSIONS)))
 
     def test_the_walk_of_a_tree_has_a_limit(self):
         deep = celaut_pb2.Layer(protocol=_descriptor(b"x"))
@@ -346,6 +352,8 @@ class ProsePolicyTests(unittest.TestCase):
         self.assertTrue(transport_stack.carries_prose(peer))
         for position in range(len(LAYERS) - 1):
             _layer_at(peer.uri[0], position).protocol.ClearField("prose")
+        for extension in _layer_at(peer.uri[0], BEE).above[1:]:
+            extension.protocol.ClearField("prose")
         for extension in _layer_at(peer.uri[0], GRPC).above[1:]:
             extension.protocol.ClearField("prose")
         self.assertTrue(transport_stack.carries_prose(peer), "the top still has prose")

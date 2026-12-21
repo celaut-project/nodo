@@ -1,0 +1,10 @@
+tags: celaut-succession
+
+This layer is the service celaut.succession.Successions of the file extensions/succession.proto: a node tells other nodes that one of its identities is replaced by another, and asks them which successions they hold. The bee-rpc layer carries it, as it carries the celaut-gateway layer: each RPC is a stream of buffer.Buffer, and the head index of each object gives its type. The formal gives the schema of each message of the file, what each message, field and method means, and, for each method, the type of the object at each index and the kind of authentication.
+
+=== formal
+auth.client=a Client at the index that the line rpc.<method> gives, in any sequence. The node does the call only if its method GenerateClient of the layer celaut-gateway gave the client_id of that Client, and the client did not pass its limit of calls (Peer.limits). A caller at the address of an instance that runs on the node has no client: the node refuses its call. A refused call ends with the status 7. A client has no need to be a peer of the node
+example=the method Get has the header :path of the 34 bytes 2f63656c6175742e73756363657373696f6e2e53756363657373696f6e732f476574 (ASCII). A node that serves a succession sends it as an object with the head index 1 in a stream of buffer.Buffer
+refs={file:lexicons/rpc-serialization.descriptor}; {file:lexicons/web-formats.descriptor}; {file:lexicons/text-notation.descriptor}
+selected_by=the header :path of the request starts with the 31 bytes 2f63656c6175742e73756363657373696f6e2e53756363657373696f6e732f (ASCII). The node serves the layer at each address where it serves the layer celaut-gateway
+name=celaut-succession

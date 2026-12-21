@@ -282,6 +282,20 @@ prove it alone. See [`REPUTATION.md`](REPUTATION.md#off-chain-reputation).
 | `reputation.TARGET_OFFCHAIN_POW_BITS` | `0` | The bits that give a proof its whole voice. The voice is multiplied by `min(1, 2^(bits − TARGET))`: linear in the work, so a publisher that splits its work between identities has no more voice. Above `0`, this node also looks for the nonce of its own proof (at least `MIN_OFFCHAIN_POW_BITS` bits), in a thread. `0` switches the weight by work off. At most `32` (#677). |
 | `reputation.FAULT_EVIDENCE_RETENTION_DAYS` | `90` | The days that the evidence of a fault is kept. `0` keeps it for ever. |
 | `reputation.FAULT_TOMBSTONE_RETENTION_DAYS` | `365` | The days that the key of a fault scored from evidence is kept. It stops the same fault from being scored again after its evidence is deleted. Keep it above `FAULT_EVIDENCE_RETENTION_DAYS`. `0` keeps it for ever. |
+| `reputation.SHARE_SUCCESSIONS` | `true` | Answer `Get` of `celaut.succession.Successions` with the successions of an identity that this node holds (#730). When false, the answer is empty. |
+| `reputation.PULL_SUCCESSIONS` | `true` | Ask one random peer for its successions at each interval. |
+| `reputation.SUCCESSION_PULL_INTERVAL_SECONDS` | `300` | The time between two pulls of successions. |
+| `reputation.ACCEPT_SUCCESSION_PUSH` | `true` | Take the successions that other nodes give with `Push`. Any client may push, not only a peer: a node that has just changed its key is not a peer of the nodes that it tells, and a succession verifies by itself. When false, every call is refused. |
+| `reputation.SUCCESSION_ONLY_KNOWN` | `true` | Keep only a succession of which one identity (the old one or the new one) is a peer of this node. A succession costs two keys, so a node that kept all of them would be a free store for anybody. |
+| `reputation.MAX_SUCCESSION_BYTES` | `16777216` | A succession above this size is refused before any signature is checked. The bibliography of a `Signed` has no bound in the contract (REASON 2.9): the documents of a scheme are in it, and a succession between two ML-DSA-87 keys holds FIPS 204 and FIPS 202 twice, about 10 MB. |
+| `reputation.MAX_SUCCESSIONS_PER_RESPONSE` | `25` | The most successions in one answer, and in one pull. A succession that is refused counts too. |
+| `reputation.MAX_STORED_SUCCESSIONS` | `10000` | The most successions that this node keeps. Over it, a new one is refused. |
+| `reputation.SUCCESSION_PULL_BYTES_PER_CLIENT_PER_HOUR` | `268435456` | The bytes of successions that one client may take in an hour. |
+| `reputation.SUCCESSION_PUSH_BYTES_PER_CLIENT_PER_DAY` | `134217728` | The bytes that one client may push in a day, refused successions included. |
+
+The calls of `Get` and `Push` are counted with the limits `reputation.PULL_CALLS_PER_CLIENT_PER_HOUR`,
+`reputation.PULL_GLOBAL_CALLS_PER_MINUTE`, `reputation.PUSH_CALLS_PER_CLIENT_PER_HOUR` and
+`reputation.PUSH_GLOBAL_CALLS_PER_MINUTE` above, in counters apart from those of the proofs.
 
 ## `builder` — build tuning
 

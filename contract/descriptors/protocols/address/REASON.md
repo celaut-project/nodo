@@ -25,6 +25,10 @@ The gateway layer of a node (`celaut-gateway`) is a wire schema (REASON 2.5). A 
 element, the bee-rpc indices and the authentication of each RPC, and what the node checks
 for each kind of authentication.
 
+The same script writes `celaut-succession` from `extensions/succession.proto`: the service
+`celaut.succession.Successions`, a layer above bee-rpc next to `celaut-gateway`, with its own
+table of RPCs (`protos/succession_bee.py`).
+
 The same script writes `celaut-chat` and `celaut-observe` from `extensions/chat.proto` and
 `extensions/observe.proto`. Each one is a layer above grpc, with no bee-rpc: the services
 `celaut.chat.Chat` and `celaut.observe.Observe` send typed messages. A node announces them

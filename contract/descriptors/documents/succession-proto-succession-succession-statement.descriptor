@@ -1,0 +1,37 @@
+tags: succession-proto-succession-succession-statement, celaut.succession.SuccessionStatement
+
+The extract of the file contract/extensions/succession.proto for the schema of celaut.succession.SuccessionStatement: the header of the file and the definition of this message, as the file has them, with the comments, in the order of the file.
+
+The script contract/scripts/schemas.py writes this file from the source. Do not edit it. After a change to the source, run the script again.
+
+The formal is the exact bytes of the extract: 1339 bytes.
+
+License notice: the source of nodo gives no license for this file.
+
+=== formal
+syntax = "proto3";
+package celaut.succession;
+
+// What the two keys sign. The two Signed of a Succession hold this message, with the same
+// bytes.
+message SuccessionStatement {
+    // The public key of the identity that is replaced, as the bytes that its scheme
+    // defines. The lowercase hexadecimal of these bytes is its peer_id. It is the signer
+    // of Succession.by_old.
+    bytes old_id = 1;
+    // The public key of the identity that replaces it. It is the signer of
+    // Succession.by_new. It is not old_id.
+    bytes new_id = 2;
+    // The number of this statement among the statements of the same old_id and new_id. A
+    // reader that holds a statement keeps the one with the higher number. The signers
+    // choose it. A statement with the same old_id and another new_id is not a newer
+    // statement: it is a different succession of the same old_id, and a reader that holds
+    // one refuses it.
+    uint64 sequence = 3;
+    // The time before which a reader does not apply the succession, in unix seconds. The
+    // signers choose it. A reader does not read it as the time of signing: Signed has no
+    // time, and a holder of the old key can write any value here. A reader uses the time
+    // at which it saw the statement, by its own clock, for each decision that needs a time.
+    uint64 not_before = 4;
+}
+0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf

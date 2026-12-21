@@ -1,0 +1,13 @@
+tags: celaut.succession.SuccessionStatement
+
+The schema of the message celaut.succession.SuccessionStatement: the type, with the fields of the message and the documents that define it. A field of a message of another schema cites that schema by its id.
+
+The script contract/scripts/schemas.py writes this file from contract/extensions/succession.proto. Do not edit it.
+
+=== formal
+base=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:7b9b819876e4e93219b823e7a02bd46ae4786d6ed933c3c591e508dc168ea7c3
+documents=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:0162dac1a1b7261ce89b907637cc66f53c450ce604be80c1cc0d5fceff3f2684
+fields.celaut.succession.SuccessionStatement=1:singular:bytes,2:singular:bytes,3:singular:uint64,4:singular:uint64
+language=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ce3a9401059d67073b22c28dbe0c4da2d83da43aab730dc9afc5a9ecb97a0914,0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:d541035bb404364eeac229c912aa49070d6d2a6dd835cdc8614589d746a66327
+type=celaut.succession.SuccessionStatement
