@@ -4,14 +4,17 @@ Each address of a node gives, in ``Uri.protocol``, the roots of a tree of layers
 layer is a ``Descriptor`` of a protocol. This node announces one tree for each address:
 
     tcp (or tor-onion-v3) -> tls -> http2 -> grpc -> bee-rpc -> celaut-gateway
+                                                                -> celaut-succession
                                                 -> celaut-chat
                                                 -> celaut-observe
 
-The grpc layer carries three layers: the Gateway through bee-rpc, and the services of the
-extensions ``celaut.chat.Chat`` and ``celaut.observe.Observe`` with typed messages
-(``src/gateway/extension_services.py``). The node serves the three on the same servers.
-The header ``:path`` of a call selects one of them (the line ``selected_by`` of the two
-layers of the extensions). The path to celaut-gateway is the first: it is the stack of
+The grpc layer carries three branches: bee-rpc, and the services of the extensions
+``celaut.chat.Chat`` and ``celaut.observe.Observe`` with typed messages
+(``src/gateway/extension_services.py``). The bee-rpc layer carries two layers: the Gateway,
+and the service ``celaut.succession.Successions`` of the extension of the successions of
+an identity (#730), which also sends buffer.Buffer. The node serves all of them on the same
+servers. The header ``:path`` of a call selects one of them (the line ``selected_by`` of
+the layers of the extensions). The path to celaut-gateway is the first: it is the stack of
 the node (:func:`node_transport_stack`), and a peer compares it with its own.
 
 The layers are the files of ``contract/descriptors/protocols/address/``. This module
@@ -62,6 +65,10 @@ GATEWAY_LAYER_TAG: Final[str] = "celaut-gateway"
 CHAT_LAYER_TAG: Final[str] = "celaut-chat"
 OBSERVE_LAYER_TAG: Final[str] = "celaut-observe"
 
+# The tag of the layer of the successions of an identity (#730). It is above bee-rpc, next
+# to celaut-gateway.
+SUCCESSION_LAYER_TAG: Final[str] = "celaut-succession"
+
 # Where the prose travels, decided per destination because the two destinations charge
 # for it differently: gRPC bytes are transient, a ledger register's are rented forever.
 SHARE_PROSE_ON_GET_PEER_INFO_KEY: Final[str] = (
@@ -103,6 +110,7 @@ def _layer_rel(tag: str) -> str:
         GATEWAY_LAYER_TAG: "protocols/address/celaut-gateway.descriptor",
         CHAT_LAYER_TAG: "protocols/address/celaut-chat.descriptor",
         OBSERVE_LAYER_TAG: "protocols/address/celaut-observe.descriptor",
+        SUCCESSION_LAYER_TAG: "protocols/address/celaut-succession.descriptor",
     }[tag]
 
 
@@ -186,6 +194,12 @@ def gateway_component() -> Layer:
 # The layers of the extensions, above grpc
 # ---------------------------------------------------------------------------------
 
+def succession_component() -> Layer:
+    """The layer of ``celaut.succession.Successions``: it is above bee-rpc, as
+    celaut-gateway is, and it is selected by the header ``:path``."""
+    return _layer_from_file(_layer_rel(SUCCESSION_LAYER_TAG))
+
+
 def extension_components() -> Tuple[Layer, ...]:
     """The layers of ``celaut.chat.Chat`` and ``celaut.observe.Observe``: each one is
     above grpc, with no bee-rpc."""
@@ -244,14 +258,18 @@ def _descriptor(tags, description, parts, *, prose: bool):
 def _layer_tree(tag: str = "tcp", *, prose: bool = True):
     """One transport root: the transport carries tls, http2, grpc, bee-rpc, celaut-gateway.
 
-    The grpc layer also carries the layers of the extensions, after bee-rpc: the first
-    layer of each ``above`` is on the path to celaut-gateway."""
+    The grpc layer also carries the layers of the extensions, after bee-rpc, and bee-rpc
+    carries celaut-succession after celaut-gateway: the first layer of each ``above`` is on
+    the path to celaut-gateway."""
     chain = [transport_component(tag), *_layers()]
     current = None
     for tags, description, parts in reversed(chain):
         layer = celaut_pb2.Layer(protocol=_descriptor(tags, description, parts, prose=prose))
         if current is not None:
             layer.above.append(current)
+        if tags == bee_rpc_component()[0]:
+            succession = succession_component()
+            layer.above.add(protocol=_descriptor(*succession, prose=prose))
         if tags == grpc_component()[0]:
             for ext_tags, ext_description, ext_parts in extension_components():
                 layer.above.add(protocol=_descriptor(ext_tags, ext_description, ext_parts,

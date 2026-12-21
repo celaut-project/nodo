@@ -108,6 +108,7 @@ GROUPS: List[Group] = [
             ("clients [<client>]", "list clients, or one with its history (--json)"),
             ("reputation [<peer>]", "what the network stakes on us (--json)"),
             ("claims list|accept|remove", "descriptor synonym and subset claims (--json)"),
+            ("succession list|publish", "an identity of this node is replaced by another (--json)"),
             ("receipt verify|hops", "check receipts (--statement <acct>), or list those of peers"),
             ("submit_reputation", "publish this node's reputation proof on-chain"),
             ("sync_reputation_proof", "reconcile the proof id with what the chain holds"),

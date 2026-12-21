@@ -286,6 +286,9 @@ def tick() -> None:
 
     pulled = pull_tick()
     push_tick()
+    # The successions of an identity (#730) have their own pull, and their own interval.
+    from src.reputation_system import successions
+    successions.pull_tick()
     now = time.monotonic()
     if not pulled and _last_refresh is not None \
             and now - _last_refresh < _interval(ConfigManager()):

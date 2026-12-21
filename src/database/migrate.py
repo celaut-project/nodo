@@ -898,6 +898,25 @@ TABLES = {
             received_at INTEGER NOT NULL
         )
     ''',
+    # The successions of an identity (#730): one row for each `old_id`. `by_old` and
+    # `by_new` are the two `Signed` as their signers signed them, kept to send the
+    # succession again with no change. `sequence` and `not_before` are the ones of the
+    # statement. `seen_at` is the time at which this node first saw the succession, by its
+    # own clock, in unix seconds: it is the only time that a decision of this node uses
+    # (`Signed` has no time, and `not_before` is chosen by the signers). `superseded_by` is
+    # empty until this node marks `old_id` as replaced.
+    "successions": '''
+        CREATE TABLE IF NOT EXISTS successions (
+            old_id TEXT PRIMARY KEY,
+            new_id TEXT NOT NULL,
+            sequence INTEGER NOT NULL,
+            not_before INTEGER NOT NULL DEFAULT 0,
+            seen_at INTEGER NOT NULL,
+            by_old BLOB NOT NULL,
+            by_new BLOB NOT NULL,
+            superseded_by TEXT DEFAULT NULL
+        )
+    ''',
     # The scores of the off-chain proofs, read on the periodic tick (#652): what the
     # proof of `publisher` says of `subject_id` (`verdict`, in -1..1), and the voice of
     # the publisher for this node (`weight`: cred times our score of the publisher).
@@ -1060,6 +1079,7 @@ INDEXES = (
     "ON local_instances (killed_at)",
     "CREATE INDEX IF NOT EXISTS idx_delegated_instances_killed "
     "ON delegated_instances (killed_at)",
+    "CREATE INDEX IF NOT EXISTS idx_successions_new ON successions (new_id)",
     "CREATE INDEX IF NOT EXISTS idx_payments_peer ON payments (peer_id, created_at)",
     "CREATE INDEX IF NOT EXISTS idx_payments_client ON payments (account_id, created_at)",
     "CREATE INDEX IF NOT EXISTS idx_payments_tx ON payments (tx_id)",

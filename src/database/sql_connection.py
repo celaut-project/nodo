@@ -90,6 +90,9 @@ TRACEABILITY_TABLES = (
     "fault_tombstones",
     "offchain_proofs",
     "offchain_opinions",
+    # The successions of an identity (#730). Without it a node holds none, and reads every
+    # new identity as a new node.
+    "successions",
     # Claims of synonym and of subset between descriptors (#758). Without them the
     # node compares formals by structure only.
     "descriptor_claim",
@@ -5577,6 +5580,79 @@ class SQLConnection(metaclass=Singleton):
             logger.LOGGER(f'Failed to read the off-chain opinions: {e}')
             return []
         return [dict(row) for row in rows]
+
+    # Successions of an identity (#730). These methods only read and write rows. What a
+    # succession means for a reader is decided in `reputation_system.successions`.
+
+    def put_succession(self, old_id: str, new_id: str, sequence: int, not_before: int,
+                       by_old: bytes, by_new: bytes, seen_at: Optional[int] = None) -> str:
+        """Keep a succession that has already been checked. Returns what happened:
+
+        * ``"new"``: there was no succession of ``old_id``. It is kept, with ``seen_at``
+          (now, by the clock of this node, if it is not given).
+        * ``"updated"``: the same ``old_id`` and ``new_id`` with a higher ``sequence``. The
+          statement and the bytes are replaced, and ``seen_at`` is kept: it is the time of the
+          first sight.
+        * ``"same"``: the same ``old_id`` and ``new_id`` and a ``sequence`` that is not higher.
+        * ``"conflict"``: ``old_id`` has another ``new_id``. Nothing is changed.
+
+        One statement for each ``old_id``: the check and the write are one step.
+        """
+        seen_at = int(time.time()) if seen_at is None else int(seen_at)
+        cursor = self._execute(
+            'INSERT OR IGNORE INTO successions '
+            '(old_id, new_id, sequence, not_before, seen_at, by_old, by_new) '
+            'VALUES (?, ?, ?, ?, ?, ?, ?)',
+            (old_id, new_id, int(sequence), int(not_before), seen_at, bytes(by_old), bytes(by_new)))
+        if cursor.rowcount > 0:
+            return "new"
+        cursor = self._execute(
+            'UPDATE successions SET sequence = ?, not_before = ?, by_old = ?, by_new = ? '
+            'WHERE old_id = ? AND new_id = ? AND sequence < ?',
+            (int(sequence), int(not_before), bytes(by_old), bytes(by_new),
+             old_id, new_id, int(sequence)))
+        if cursor.rowcount > 0:
+            return "updated"
+        row = self._execute('SELECT new_id FROM successions WHERE old_id = ?', (old_id,)).fetchone()
+        return "same" if row is not None and row['new_id'] == new_id else "conflict"
+
+    def get_succession(self, old_id: str) -> Optional[dict]:
+        """The succession of ``old_id``, or ``None``."""
+        try:
+            row = self._execute('SELECT * FROM successions WHERE old_id = ?', (old_id,)).fetchone()
+        except Exception as e:
+            logger.LOGGER(f'Failed to read the succession of {old_id[:12]}: {e}')
+            return None
+        return dict(row) if row else None
+
+    def get_successions(self, limit: Optional[int] = None) -> List[dict]:
+        """The successions this node holds, oldest sight first. ``[]`` when the table
+        cannot be read."""
+        try:
+            query = 'SELECT * FROM successions ORDER BY seen_at, old_id'
+            params: tuple = ()
+            if limit is not None:
+                query += ' LIMIT ?'
+                params = (int(limit),)
+            rows = self._execute(query, params).fetchall()
+        except Exception as e:
+            logger.LOGGER(f'Failed to read the successions: {e}')
+            return []
+        return [dict(row) for row in rows]
+
+    def count_successions(self) -> int:
+        try:
+            return int(self._execute('SELECT COUNT(*) AS n FROM successions').fetchone()['n'])
+        except Exception as e:
+            logger.LOGGER(f'Failed to count the successions: {e}')
+            return 0
+
+    def delete_succession(self, old_id: str) -> bool:
+        try:
+            return self._execute('DELETE FROM successions WHERE old_id = ?', (old_id,)).rowcount > 0
+        except Exception as e:
+            logger.LOGGER(f'Failed to delete the succession of {old_id[:12]}: {e}')
+            return False
 
     # Descriptor claims (#758). These methods only read and write rows. The rules
     # (trust, refusal of a merge, removal of a claim without source) are in

@@ -938,6 +938,55 @@ goes on.
 - A proof is only as new as the last pull.
 - `cred` can be copied, as for `ô`. Here a copy also needs `r̂(p) > 0`.
 
+## Succession of an identity
+
+The identity of a node is its key (`peer_id`). A node that changes its signature scheme, for
+example from Ed25519 to ML-DSA-87 (`identity.SCHEME`), gets a new key and so a new `peer_id`.
+A new identity has no reputation, and the node cannot copy it: the reputation of a node is
+held by the other nodes, not by the node (REASON 6.8).
+
+The old key and the new key can state, together, that one replaces the other. This is a
+*succession* (`celaut.succession.SuccessionStatement`, signed by each key in its own `Signed`,
+each with its own scheme). The node makes and publishes it with
+[`nodo succession publish`](USAGE.md). It travels in its own optional protocol,
+`celaut.succession.Successions` (the layer `celaut-succession`, above bee-rpc), with two
+calls: `Get` and `Push`. It is not a part of a `ReputationProof`: it is not an opinion of
+the publisher, and it must live longer than a proof.
+
+**What this version does.** A node keeps the successions that verify, gives them to other nodes
+and takes them from other nodes. It checks both signatures, that the two keys signed the same
+statement, and that the first signer is `old_id` and the second is `new_id`. **It moves no
+reputation.** A node that holds a succession reads `new_id` as it did before: as a new node.
+
+**What it keeps and refuses.**
+
+- One succession for each `old_id`. A statement of the same two keys with a higher `sequence`
+  replaces the older one. A statement with another `new_id` is refused: the first stays.
+- Only a succession of which one identity is a peer of this node
+  (`reputation.SUCCESSION_ONLY_KNOWN`). A succession costs two keys, so a node that kept all of
+  them would be a free store for anybody.
+- A succession over `reputation.MAX_SUCCESSION_BYTES` is refused before any signature is
+  checked. The size has no bound in the contract: the bibliography of a `Signed` holds the
+  documents of its scheme, and ML-DSA-87 names FIPS 204 and FIPS 202 (about 5 MB). A succession
+  from Ed25519 to ML-DSA-87 is about 5.3 MB, and between two ML-DSA-87 keys about 10 MB.
+- A client that is not a peer may push: a node that has just changed its key is not a peer
+  of the nodes that it tells. The limits of calls and bytes bound the work.
+
+**Time.** `Signed` has no date. `not_before` is chosen by the signers, and a holder of the old
+key can write any value in it. The node records `seen_at`, the time at which it first saw the
+succession, by its own clock. This is the only time that a decision of this node should use.
+
+**Limits.**
+
+- Two signatures prove that the two keys agree. They do not prove that the old key is in the
+  hands of its owner. After a scheme is broken, anybody can sign as the old key. A node that
+  changes its key after that is not protected by this.
+- A succession does not choose what it moves, when a reader applies it: the good and the bad
+  opinions of `old_id` go together. It is not a defence against a bad reputation, because a
+  node with a bad reputation can already take a new key and start from zero.
+- The blocks of the documents of a scheme are not yet sent by hash, so a peer that already
+  holds them receives them again. This costs bandwidth, not correctness.
+
 ## Known limits of this version
 
 These are decisions for the alpha. Each one is a known limit, not a defect that is hidden.
