@@ -1,9 +1,10 @@
 """Write the descriptors of the layers of the gRPC services of the node from their .proto.
 
 The layers are in ``LAYERS``: ``celaut-gateway`` (the service ``Gateway`` of
-``celaut.proto``, carried by bee-rpc), ``celaut-chat`` and ``celaut-observe`` (the services
-of ``extensions/chat.proto`` and ``extensions/observe.proto``, with typed messages and no
-bee-rpc). The files are in ``contract/descriptors/protocols/address/``. This module is
+``celaut.proto``, carried by bee-rpc), ``celaut-succession`` (the service ``Successions``
+of ``extensions/succession.proto``, also carried by bee-rpc), ``celaut-chat`` and
+``celaut-observe`` (the services of ``extensions/chat.proto`` and
+``extensions/observe.proto``, with typed messages and no bee-rpc). The files are in ``contract/descriptors/protocols/address/``. This module is
 only for the generation of those files: the node reads the files and does not use this
 module. Run it from the root of the repository after each change to a .proto file or to
 a head, also after a change to a comment only: ``python -m contract.scripts.gateway``.
@@ -18,7 +19,8 @@ Each descriptor has these sources:
   service, an example). The head holds no id: it names a descriptor file by its path, as
   ``{file:<path>}``, and this module writes the id of the file.
 - The line ``rpc.<method>`` of each method. For celaut-gateway, ``protos.gateway_bee``
-  gives it (``rpc_line``): the server and the client read the same table. For a service
+  gives it (``rpc_line``), and for celaut-succession ``protos.succession_bee``: the server
+  and the client read the same table. For a service
   with typed messages, this module writes it from the method of the .proto and the kind
   of authentication in ``LAYERS``.
 - The files of the contract: the line ``class`` (the class descriptor of the folder). The
@@ -77,6 +79,10 @@ class LayerSpec(NamedTuple):
     # None: the rpc lines come from protos.gateway_bee. Else the kind of authentication of
     # each method of a service with typed messages.
     auth: Optional[Dict[str, str]] = None
+    # For a service carried by bee-rpc: the module that holds its table of RPCs
+    # (``<NAME>_RPCS`` and ``rpc_line``), as ``protos.gateway_bee`` does for the Gateway.
+    bee_module: str = "protos.gateway_bee"
+    bee_table: str = "GATEWAY_RPCS"
 
     @property
     def head(self) -> str:
@@ -90,6 +96,8 @@ class LayerSpec(NamedTuple):
 GATEWAY = LayerSpec("celaut-gateway", PROTO, SERVICE)
 LAYERS = (
     GATEWAY,
+    LayerSpec("celaut-succession", "extensions/succession.proto", "Successions",
+              bee_module="protos.succession_bee", bee_table="SUCCESSION_RPCS"),
     # The server checks these kinds in src/gateway/extension_services.py and
     # src/manager/chat.py (Chat), and src/commands/observe.py (Observe).
     LayerSpec("celaut-chat", "extensions/chat.proto", "Chat",
@@ -208,16 +216,22 @@ def _head_pairs(formal: bytes, head: str = HEAD) -> Dict[str, str]:
     return pairs
 
 
-def _gateway_rpc_pairs(service, known_types: set) -> Dict[str, Tuple[str, str]]:
-    """``rpc.<method>`` -> (the line, the kind of authentication), from GATEWAY_RPCS.
+def _gateway_rpc_pairs(service, known_types: set, spec: Optional["LayerSpec"] = None
+                       ) -> Dict[str, Tuple[str, str]]:
+    """``rpc.<method>`` -> (the line, the kind of authentication), from the table of RPCs
+    of ``spec`` (``GATEWAY_RPCS`` of ``protos.gateway_bee`` by default).
 
     Each RPC of the service is in the table, and each type of the table is known."""
-    from protos.gateway_bee import GATEWAY_RPCS, rpc_line
+    import importlib
+    spec = spec or GATEWAY
+    module = importlib.import_module(spec.bee_module)
+    GATEWAY_RPCS = getattr(module, spec.bee_table)
+    rpc_line = module.rpc_line
     served = {method.name for method in service.methods}
     if set(GATEWAY_RPCS) != served:
         raise GatewayDescriptorError(
-            f"protos.gateway_bee.GATEWAY_RPCS and {PROTO} do not give the same RPCs: only "
-            f"in the table {sorted(set(GATEWAY_RPCS) - served)}, only in the proto "
+            f"{spec.bee_module}.{spec.bee_table} and {spec.proto} do not give the same RPCs: "
+            f"only in the table {sorted(set(GATEWAY_RPCS) - served)}, only in the proto "
             f"{sorted(served - set(GATEWAY_RPCS))}."
         )
     for method, rpc in sorted(GATEWAY_RPCS.items()):
@@ -270,7 +284,7 @@ def build(spec: LayerSpec = GATEWAY) -> bytes:
     known = {m.full_name for f in files.file
              for m in _messages(pool.FindFileByName(f.name).message_types_by_name.values())}
     if spec.auth is None:
-        rpcs = _gateway_rpc_pairs(service, known)
+        rpcs = _gateway_rpc_pairs(service, known, spec)
     else:
         rpcs = _typed_rpc_pairs(spec, next(s for s in source.service if s.name == spec.service))
     used = {kind for _, kind in rpcs.values()}

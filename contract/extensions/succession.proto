@@ -1,0 +1,74 @@
+syntax = "proto3";
+package celaut.succession;
+
+import "celaut.proto";
+import "buffer.proto";
+
+// An optional protocol of a node: the statements that one identity of a node is replaced
+// by another. A node that serves it announces it as one more branch of the bee-rpc layer
+// of its address (see celaut.Layer), with its own formal: the layer celaut-succession. A
+// node that does not serve it does not announce that branch. Two nodes work together with
+// no succession, so this protocol is not in celaut.proto.
+
+// -----------------------
+// HOW TO READ THIS FILE
+// Each message here is read with the definitions of celaut.proto: a name that is not
+// defined here (for example Signed or Client) is the message of the package celaut.
+// -----------------------
+
+// A succession. The identity old_id is replaced by the identity new_id. The two keys sign
+// the same statement, each one in a Signed, and each signature names its own scheme
+// (Signed.Body.scheme). A succession moves nothing by itself. It is a fact that two keys
+// state, and each reader decides what it does with it. A reader that does not know a
+// succession sees new_id as a new identity, with no error.
+
+// What the two keys sign. The two Signed of a Succession hold this message, with the same
+// bytes.
+message SuccessionStatement {
+    // The public key of the identity that is replaced, as the bytes that its scheme
+    // defines. The lowercase hexadecimal of these bytes is its peer_id. It is the signer
+    // of Succession.by_old.
+    bytes old_id = 1;
+    // The public key of the identity that replaces it. It is the signer of
+    // Succession.by_new. It is not old_id.
+    bytes new_id = 2;
+    // The number of this statement among the statements of the same old_id and new_id. A
+    // reader that holds a statement keeps the one with the higher number. The signers
+    // choose it. A statement with the same old_id and another new_id is not a newer
+    // statement: it is a different succession of the same old_id, and a reader that holds
+    // one refuses it.
+    uint64 sequence = 3;
+    // The time before which a reader does not apply the succession, in unix seconds. The
+    // signers choose it. A reader does not read it as the time of signing: Signed has no
+    // time, and a holder of the old key can write any value here. A reader uses the time
+    // at which it saw the statement, by its own clock, for each decision that needs a time.
+    uint64 not_before = 4;
+}
+
+// A succession with its two signatures: the Signed of the old key and the Signed of the
+// new key. The bytes of each Signed are as its signer signed them. A node that passes a
+// succession on sends these bytes with no change.
+message Succession {
+    // A Signed with a SuccessionStatement. Its signer is old_id.
+    Signed by_old = 1;
+    // A Signed with the same SuccessionStatement. Its signer is new_id.
+    Signed by_new = 2;
+}
+
+// -----------------------
+// SERVICE DEFINITION
+// -----------------------
+
+// The service of this protocol. Each RPC is a stream of buffer.Buffer in each direction,
+// as in the Gateway. The layer celaut-succession gives, for each RPC, the message type at
+// each bee-rpc index and the kind of authentication.
+service Successions {
+    // Returns a stream of Succession: the successions that the node holds, each as its
+    // signers signed it. The number of successions and their size have a limit. If the node
+    // does not share successions, the stream is empty.
+    rpc Get(stream buffer.Buffer) returns (stream buffer.Buffer) {}
+    // Gives the node one Succession. The node checks it as one that it takes with Get,
+    // and can refuse the call before it reads the succession. The answer is an Ack. A node
+    // that does not accept pushed successions refuses every call.
+    rpc Push(stream buffer.Buffer) returns (stream buffer.Buffer) {}
+}

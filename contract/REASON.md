@@ -238,9 +238,9 @@ holds only what two nodes need to work together (rule 1.3). A protocol that a no
 leave out goes in its own `.proto` file (`contract/extensions/`), with its own service,
 as one more branch of the tree of the same address, with its own formal. A conflict in
 it then does not touch the other branches. A protocol that a celaut service implements
-(and not the node) goes through `ServiceTunnel`. `chat.proto` and `observe.proto` are
-such protocols: two nodes work together without them, so they are not in
-`celaut.proto`.
+(and not the node) goes through `ServiceTunnel`. `chat.proto`, `observe.proto` and
+`succession.proto` are such protocols: two nodes work together without them, so they are
+not in `celaut.proto`.
 
 **Rule 2.9. A message can hold what its formals name.** On the wire, a formal names
 other formals by references: a `ref` part is an index into the bibliography of the
@@ -679,6 +679,33 @@ remove a wallet with no change to its name.
   works, so a reader never reads a value to know what the opinion is.
 - The signature of a `ReputationProof` covers `pow_nonce`, so a node that passes the
   proof on cannot change it.
+
+**Rule 6.9. A change of identity is a statement of the two keys, in an optional
+protocol.** A node that changes its key has a new `peer_id` and no reputation, because
+the reputation of a node is held by the other nodes and not by the node itself (rule
+6.8). The old key and the new key can state that one replaces the other:
+`SuccessionStatement` (`extensions/succession.proto`), signed by each key in its own
+`Signed` (rule 6.2), each one with its own scheme.
+
+- **It is an extension (rule 2.8).** Two nodes work together with no succession, so it
+  has its own file and its own branch, `celaut-succession`. It travels as bee-rpc, as the
+  gateway does, because a `Signed` holds the documents of its scheme in its bibliography
+  and the contract gives that no bound (rule 2.9): a succession between two ML-DSA-87 keys
+  holds FIPS 204 and FIPS 202 twice. A reader sets its own bound on the size.
+- **It moves nothing.** A succession is a fact that two keys state. The reputation of the
+  old identity is held by each reader, so only each reader can decide to follow the
+  succession, and what it moves. A reader that does not know a succession reads the new
+  identity as a new node, with no error.
+- **It has no time of signing.** `Signed` has no time, and a holder of the old key can
+  write any value in a field of the statement. `not_before` is chosen by the signers. A
+  reader uses the time at which it saw the succession, by its own clock, for each decision
+  that needs a time.
+- **One successor for each identity.** The statement has a `sequence`: a reader keeps the
+  statement of the same two keys with the higher number. A statement with another new key
+  is not a newer statement of the same succession, and a reader that holds one refuses it.
+- **Its limit.** Two signatures prove that the two keys agree. They do not prove that the
+  old key is in the hands of its owner: after a scheme is broken, anybody can sign as the
+  old key. A node that changes its key after that is not protected by this rule.
 
 ## 7. Extension points
 

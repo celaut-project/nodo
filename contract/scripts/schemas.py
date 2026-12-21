@@ -60,8 +60,9 @@ also after a change to a comment only. Then run
   ``src/reputation_system/fault_proofs.py``), ``celaut.ReputationProof``
   (``src/reputation_system/offchain_proof.py``), ``celaut.StartReceipt``,
   ``celaut.TunnelCheckpoint`` and ``celaut.observe.ObserveCheckpoint``
-  (``src/identity/execution_receipt.py``), and ``celaut.chat.ChatEntry``
-  (``src/identity/chat_signature.py``).
+  (``src/identity/execution_receipt.py``), ``celaut.chat.ChatEntry``
+  (``src/identity/chat_signature.py``), and ``celaut.succession.SuccessionStatement``
+  (``src/identity/succession.py``).
 - ``celaut.Amount``: a place of the tests, not of ``src/``. Three tests use an ``Amount`` as
   a throwaway signed content (``tests/identity/test_signature_scheme_components.py`` and
   ``tests/identity/test_execution_receipt.py``).
@@ -109,11 +110,13 @@ TYPES = (
     "celaut.Service",
     "celaut.Signed",
     "celaut.StartReceipt",
+    "celaut.succession.SuccessionStatement",
     "celaut.TunnelCheckpoint",
 )
 
 # The files that define the messages, as protoc names them (the path under ``contract/``).
-SOURCES = ("celaut.proto", "extensions/chat.proto", "extensions/observe.proto")
+SOURCES = ("celaut.proto", "extensions/chat.proto", "extensions/observe.proto",
+           "extensions/succession.proto")
 
 # The documents of the language of the files and of the encoding of the messages on the
 # wire (``schemas/REASON.md``, line ``language``), and the stone (line ``base``).
@@ -124,7 +127,7 @@ LANGUAGE_DOCUMENTS = (
 STONE_DOCUMENT = "documents/stone.descriptor"
 
 # The names of the extract documents of this module (``<file>-proto-<message>``).
-_EXTRACT_NAME = re.compile(r"^(?:celaut|chat|observe)-proto-")
+_EXTRACT_NAME = re.compile(r"^(?:celaut|chat|observe|succession)-proto-")
 
 _HEADER = re.compile(r'^(syntax\s*=.*;|package\s+[\w.]+\s*;)\s*$', re.MULTILINE)
 _DEFINITION = re.compile(r'(?:message|enum|service)\s+(\w+)\s*\{')

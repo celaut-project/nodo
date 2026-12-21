@@ -28,7 +28,7 @@ if python3 -c "import grpc_tools.protoc" >/dev/null 2>&1; then
     "${CONTRACT_DIR}/celaut.proto" \
     --experimental_allow_proto3_optional
 
-  # The extensions (Chat, Observe) are services of their own, each with its own formal.
+  # The extensions (Chat, Observe, Succession) are services of their own, each with its own formal.
   # The first -I makes the file name chat.proto, so the output is protos/chat_pb2.py.
   # They import celaut.proto from CONTRACT_DIR.
   python3 -m grpc_tools.protoc \
@@ -38,6 +38,7 @@ if python3 -c "import grpc_tools.protoc" >/dev/null 2>&1; then
     --grpc_python_out="${PROTO_DIR}" \
     "${CONTRACT_DIR}/extensions/chat.proto" \
     "${CONTRACT_DIR}/extensions/observe.proto" \
+    "${CONTRACT_DIR}/extensions/succession.proto" \
     --experimental_allow_proto3_optional
 
   python3 -m grpc_tools.protoc \
@@ -65,6 +66,7 @@ else
     --python_out="${PROTO_DIR}" \
     "${CONTRACT_DIR}/extensions/chat.proto" \
     "${CONTRACT_DIR}/extensions/observe.proto" \
+    "${CONTRACT_DIR}/extensions/succession.proto" \
     --experimental_allow_proto3_optional
 
   protoc \
@@ -83,7 +85,8 @@ fi
 
 # Import the buffer_pb2 of bee-rpc, not a local one (see the comment at the top).
 sed -i 's/^import buffer_pb2 as buffer__pb2$/from bee_rpc import buffer_pb2 as buffer__pb2/' \
-  "${PROTO_DIR}/celaut_pb2.py" "${PROTO_DIR}/celaut_pb2_grpc.py"
+  "${PROTO_DIR}/celaut_pb2.py" "${PROTO_DIR}/celaut_pb2_grpc.py" \
+  "${PROTO_DIR}/succession_pb2.py" "${PROTO_DIR}/succession_pb2_grpc.py"
 
 # The descriptor of the layer celaut-gateway. It compiles celaut.proto with
 # grpc_tools.protoc, so it needs grpcio-tools.
