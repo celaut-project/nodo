@@ -89,6 +89,8 @@ TABLES = {
             local_client_id TEXT,
             balance_mu TEXT,
             balance_last_update DATETIME DEFAULT NULL,
+            balance_last_error TEXT DEFAULT NULL,
+            balance_error_since DATETIME DEFAULT NULL,
             reputation_score INTEGER,
             reputation_index INTEGER,
             last_index_on_ledger INTEGER,
@@ -1240,6 +1242,9 @@ def create_tables(cursor):
         # it (see maintain.peer_deposits). 0 on every row written before the column
         # existed: those peers all arrived directly.
         "learned_via_gossip": "INTEGER NOT NULL DEFAULT 0",
+        # Issue #769: why our balance on the peer is unknown, and since when.
+        "balance_last_error": "TEXT DEFAULT NULL",
+        "balance_error_since": "DATETIME DEFAULT NULL",
     })
     # A message of a conversation holds the signature of the node and its place in the chain.
     ensure_columns(cursor, "chat_messages", {

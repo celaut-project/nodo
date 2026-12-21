@@ -40,7 +40,8 @@ def _peer_records(connection, peer_id=None):
     query = (
         "SELECT id, advertisement, remote_client_id, local_client_id, "
         "balance_mu, balance_last_update, reputation_score, "
-        "reputation_index, last_index_on_ledger FROM peer"
+        "reputation_index, last_index_on_ledger, "
+        "balance_last_error, balance_error_since FROM peer"
     )
     params = ()
     if peer_id is not None:
@@ -52,6 +53,7 @@ def _peer_records(connection, peer_id=None):
         peer_id_, advertisement, remote_client_id, local_client_id,
         balance_str, balance_last_update, reputation_score,
         reputation_index, last_index_on_ledger,
+        balance_last_error, balance_error_since,
     ) in connection.execute(query, params).fetchall():
         advertised_rates = {}
         proof_ids = []
@@ -106,6 +108,8 @@ def _peer_records(connection, peer_id=None):
             "balance_mu": balance,
             "balance_display": format_mu(balance) if balance is not None else None,
             "balance_last_update": balance_last_update,
+            "balance_last_error": balance_last_error,
+            "balance_error_since": balance_error_since,
             "payment_methods": sq.get_peer_payment_contracts(peer_id_),
             "advertised_rates": advertised_rates,
             "reputation_proofs": proof_ids,
@@ -172,6 +176,9 @@ def _print_peer(record) -> None:
              "common payment system to convert it)"
     )
     print(f"  Balance last update: {record['balance_last_update'] or 'None'}")
+    if record["balance_last_error"]:
+        print(f"  Balance unknown since {record['balance_error_since'] or '?'}: "
+              f"{record['balance_last_error']}")
     print()
 
     # Section: Payment methods

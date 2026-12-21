@@ -137,6 +137,9 @@ TRACEABILITY_COLUMNS = {
         # Read by every automatic-refill tick (issue #427), so it cannot wait for
         # `nodo migrate` either.
         "learned_via_gossip": "INTEGER NOT NULL DEFAULT 0",
+        # Written by every failed balance read (issue #769), on the maintenance tick.
+        "balance_last_error": "TEXT DEFAULT NULL",
+        "balance_error_since": "DATETIME DEFAULT NULL",
     },
 }
 
@@ -2633,13 +2636,43 @@ class SQLConnection(metaclass=Singleton):
             current_time = datetime.datetime.now().isoformat()
 
             # Update the peer's balance_mu and balance_last_update directly in the database.
+            # A successful read ends the series of failures (issue #769).
             self._execute('''
-                UPDATE peer SET balance_mu = ?, balance_last_update = ? WHERE id = ?
+                UPDATE peer SET balance_mu = ?, balance_last_update = ?,
+                                balance_last_error = NULL, balance_error_since = NULL
+                WHERE id = ?
             ''', (balance_mu, current_time, peer_id))
 
             return True
         except Exception as e:
             logger.LOGGER(f'Error refreshing balance_mu for peer {peer_id}: {e}')
+            return False
+
+    def record_balance_error(self, peer_id: str, reason: str) -> bool:
+        """
+        Records that our balance on a peer could not be read, and why (issue #769).
+
+        ``balance_last_error`` always takes the latest reason. ``balance_error_since``
+        is set only when it is empty: it marks the start of the series of failures, so a
+        second failure in a row does not move it. ``refresh_balance_for_peer`` clears
+        both. The balance and ``balance_last_update`` are not touched: they stay the last
+        good read.
+
+        Does nothing if the peer does not exist. Never raises: it runs in the
+        maintenance tick, in the handler of the failure itself.
+
+        Returns True if a row was updated.
+        """
+        try:
+            current_time = datetime.datetime.now().isoformat()
+            cursor = self._execute('''
+                UPDATE peer SET balance_last_error = ?,
+                                balance_error_since = COALESCE(balance_error_since, ?)
+                WHERE id = ?
+            ''', (reason, current_time, peer_id))
+            return cursor.rowcount > 0
+        except Exception as e:
+            logger.LOGGER(f'Error recording the balance error for peer {peer_id}: {e}')
             return False
 
     def add_peer(self, peer_id: str, advertisement: bytes,
