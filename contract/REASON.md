@@ -535,6 +535,18 @@ can define its public key as a digest of the full key.
 a meaning in only one of them. A refusal is a status code or an explicit field, never
 a special value of a field with another meaning (for example a token "REFUSED").
 
+**Rule 4.8. A question about a thing sends the thing, not an id of it.** `LocateShare`
+asks a node if it holds a network share. `ShareLocationRequest` holds the share: the
+descriptor and the value of its domain, its name, and its variable with the value. The
+node compares it by structure with its own shares. An id is a digest of those fields, so
+two nodes must first agree on the fields, their order and encoding, the text of a formal
+with references, and the hash algorithm. The contract does not need any of this: it
+already says when two formals are equal (`FormalPart`). The request is larger, but the
+documents of the domain are in its bibliography, so they can go as bee-rpc blocks that a
+node that holds them does not receive again. The request does not hold all of
+`Service.Network`: the protocol and the settings are not part of the identity of a share.
+The privacy is the same, because a caller must know all these fields to calculate an id.
+
 ## 5. Text in the contract
 
 **Rule 5.1. The contract does not name a member of an open set.** A comment and a

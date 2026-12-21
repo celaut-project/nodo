@@ -253,8 +253,9 @@ class GatewayServicer(object):
 
     def LocateShare(self, request_iterator, context):
         """Takes a ShareLocationRequest. Returns a ShareLocation that tells if the node holds
-        that network share now. The node does not ask other nodes. It never reports a share
-        from a parent to its children.
+        that network share now. A node that does not know the formal of the domain holds
+        no such share, and this is not an error. The node does not ask other nodes. It
+        never reports a share from a parent to its children.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
