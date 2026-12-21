@@ -65,14 +65,22 @@ class AutomaticRefillFlagTests(unittest.TestCase):
         # #683: a failed read is None, not 0. The same peer is paid when the balance is
         # a real 0 (the test above) and left alone when it is unknown.
         with mock.patch.object(maintain_module, "last_known_balance_on_peer",
-                               return_value=(10 ** 16, 120.0)):
+                               return_value=(10 ** 16, 120.0)), \
+                mock.patch.object(maintain_module, "balance_error_on_peer",
+                                  return_value=("2026-12-21T10:00:00", "TimeoutError: slow")), \
+                mock.patch.object(maintain_module.log, "LOGGER") as logger:
             increase, balance = self._run(automatic_refill=True, balance_value=None)
         balance.assert_called_once()
         increase.assert_not_called()
+        # The warning says why, and since when (#769).
+        warning = " ".join(str(c.args[0]) for c in logger.call_args_list)
+        self.assertIn("Unknown since 2026-12-21T10:00:00: TimeoutError: slow", warning)
 
     def test_an_unknown_balance_with_no_history_is_not_topped_up_either(self):
         with mock.patch.object(maintain_module, "last_known_balance_on_peer",
-                               return_value=None):
+                               return_value=None), \
+                mock.patch.object(maintain_module, "balance_error_on_peer",
+                                  return_value=None):
             increase, _ = self._run(automatic_refill=True, balance_value=None)
         increase.assert_not_called()
 

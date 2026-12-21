@@ -20,7 +20,7 @@ from src.manager import balance_statement, closing_check, hibernation, orphan_st
 from src.manager.energy import energy_tick
 from src.manager.ergo import check_ergo_node_availability
 from src.manager.manager import ALLOW_DEBT, top_up_unlimited_clients, handle_internal_failure, revive_instance, suspend_instance, accept_peer_refresh, delegation_lock, descends_from_dev_client, ensure_dev_client_pools, forget_delegation_locks, stop_instance, spend_mu, get_client_id_on_other_peer, fetch_peer_info
-from src.manager.metrics import balance_on_other_peer, instance_metrics_on_peer, last_known_balance_on_peer
+from src.manager.metrics import balance_on_other_peer, instance_metrics_on_peer, last_known_balance_on_peer, balance_error_on_peer
 from src.utils.bee_client import BeeClient, Dir
 from src.payment_system.donations.indexer import tick as donations_tick
 from src.reputation_system.onchain_indexer import tick as onchain_reputation_tick
@@ -2128,9 +2128,11 @@ def peer_deposits(debug_mode: bool = False):
             last = last_known_balance_on_peer(peer_id)
             known = (f"last known balance {format_mu(last[0])}, {int(last[1])} s ago"
                      if last else "no balance ever read")
+            error = balance_error_on_peer(peer_id)
+            why = f" Unknown since {error[0]}: {error[1]}." if error else ""
             log.LOGGER(
-                f"[WARNING] Could not read our balance on peer {peer_id} ({known}); "
-                "not topping up this tick."
+                f"[WARNING] Could not read our balance on peer {peer_id} ({known});"
+                f"{why} Not topping up this tick."
             )
             continue
         if debug_mode:
