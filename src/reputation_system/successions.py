@@ -332,17 +332,19 @@ def pull_tick() -> bool:
 
 # -- Read: which identity an id stands for ---------------------------------------------------
 
-def successors() -> Dict[str, str]:
-    """``{old_id: new_id}`` of the successions that a reader applies: those that this node
-    holds, except a succession of a scheme that has a cut-off (``reputation.SUCCESSION_CUTOFF``)
-    that this node first saw at or after it. The scheme is the one of the old key, by the size of
-    the key. The time is ``seen_at``, by the clock of this node: ``Signed`` has no date and
-    ``not_before`` is chosen by the signers. ``{}`` if it cannot read them."""
+def successors(now: Optional[float] = None) -> Dict[str, str]:
+    """``{old_id: new_id}`` of the successions that a reader applies now: those that this node
+    holds, once :func:`applies_from` has passed, and except a succession of a scheme that has a
+    cut-off (``reputation.SUCCESSION_CUTOFF``) that this node first saw at or after it. The
+    scheme is the one of the old key, by the size of the key. ``{}`` if it cannot read them."""
     from src.database.sql_connection import SQLConnection
     try:
+        now = time.time() if now is None else now
         limits = cutoffs()
         mapping = {}
-        for old_id, new_id, seen_at in SQLConnection().get_succession_pairs():
+        for old_id, new_id, seen_at, not_before in SQLConnection().get_succession_pairs():
+            if now < applies_from(seen_at, not_before):
+                continue
             limit = limits.get(_old_scheme(old_id)) if limits else None
             if limit is not None and seen_at >= limit:
                 continue
@@ -351,6 +353,40 @@ def successors() -> Dict[str, str]:
     except Exception as e:
         LOGGER(f"Cannot read the successions: {e}")
         return {}
+
+
+def applies_from(seen_at: int, not_before: int) -> int:
+    """The time (unix seconds) from which a succession counts for this node: the later of the
+    time that this node first saw it and the ``not_before`` that its signers wrote.
+
+    The signers can only delay it. A ``not_before`` before ``seen_at`` changes nothing, so a
+    holder of a broken key cannot write a past date to make the node ignore what came before.
+    A ``not_before`` in the future says that the old key is valid until then."""
+    return max(int(seen_at), int(not_before))
+
+
+def evidence_is_void(accused: str, now: Optional[float] = None) -> bool:
+    """Whether the evidence of a fault of ``accused`` that arrives now is void: this node
+    ignores it, as if it did not exist (#730).
+
+    It is void when ``accused`` is a key of a scheme that has a cut-off
+    (``reputation.SUCCESSION_CUTOFF``) that has passed, or when this node holds a succession of
+    ``accused`` and :func:`applies_from` has passed. The second counts with no cut-off for the
+    scheme: a key that has a successor has no new evidence. The only time is the clock of this
+    node. The evidence has no signed date, and it proves less after the key is no longer safe:
+    anybody could sign as it. Evidence that arrived before is not looked at again. Never raises:
+    on an error the evidence counts."""
+    from src.database.sql_connection import SQLConnection
+    try:
+        now = time.time() if now is None else now
+        limit = cutoffs().get(_old_scheme(accused))
+        if limit is not None and now >= limit:
+            return True
+        times = SQLConnection().get_succession_times(accused)
+        return times is not None and now >= applies_from(*times)
+    except Exception as e:
+        LOGGER(f"Cannot tell if the evidence of a fault of {accused[:12]} is void: {e}")
+        return False
 
 
 def canonical(identity: str, mapping: Mapping[str, str]) -> str:

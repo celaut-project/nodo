@@ -514,7 +514,8 @@ reputation:
   # scheme, and that this node saw for the first time at or after that time, is kept and given
   # to other nodes, but it is not applied to reputation. Use it when a scheme is no longer
   # safe: after that time anybody can sign as an old key of it, so a succession that came late
-  # proves nothing. A scheme that is not in the map has no cut-off. Empty: none. Example:
+  # proves nothing. The evidence of a fault of a key of that scheme that arrives after the time is
+  # ignored too. A scheme that is not in the map has no cut-off. Empty: none. Example:
   #   SUCCESSION_CUTOFF:
   #     ed25519: 1893456000
   SUCCESSION_CUTOFF: {}

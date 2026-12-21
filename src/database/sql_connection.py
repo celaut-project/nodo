@@ -5641,16 +5641,29 @@ class SQLConnection(metaclass=Singleton):
             return []
         return [dict(row) for row in rows]
 
-    def get_succession_pairs(self) -> List[Tuple[str, str, int]]:
-        """``(old_id, new_id, seen_at)`` of every succession. Not the signed bytes: they are
-        big, and a reader of reputation needs only these. ``[]`` when the table cannot be
-        read."""
+    def get_succession_pairs(self) -> List[Tuple[str, str, int, int]]:
+        """``(old_id, new_id, seen_at, not_before)`` of every succession. Not the signed bytes:
+        they are big, and a reader of reputation needs only these. ``[]`` when the table cannot
+        be read."""
         try:
-            rows = self._execute('SELECT old_id, new_id, seen_at FROM successions').fetchall()
+            rows = self._execute(
+                'SELECT old_id, new_id, seen_at, not_before FROM successions').fetchall()
         except Exception as e:
             logger.LOGGER(f'Failed to read the successions: {e}')
             return []
-        return [(row['old_id'], row['new_id'], int(row['seen_at'])) for row in rows]
+        return [(row['old_id'], row['new_id'], int(row['seen_at']), int(row['not_before']))
+                for row in rows]
+
+    def get_succession_times(self, old_id: str) -> Optional[Tuple[int, int]]:
+        """``(seen_at, not_before)`` of the succession of ``old_id``, or ``None`` if this node
+        holds none. Not the signed bytes."""
+        try:
+            row = self._execute('SELECT seen_at, not_before FROM successions WHERE old_id = ?',
+                                (old_id,)).fetchone()
+        except Exception as e:
+            logger.LOGGER(f'Failed to read the succession of {old_id[:12]}: {e}')
+            return None
+        return (int(row['seen_at']), int(row['not_before'])) if row else None
 
     def count_successions(self) -> int:
         try:

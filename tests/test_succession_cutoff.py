@@ -127,9 +127,13 @@ class CutoffTests(_Database):
         self.assertIn(self.ED_LATE, self.applied({"ed25519": 501}))
         self.assertNotIn(self.ED_LATE, self.applied({"ed25519": 500}))
 
-    def test_not_before_is_not_a_time_that_this_node_decides_by(self):
+    def test_a_not_before_in_the_future_delays_it_and_one_in_the_past_changes_nothing(self):
         self.sc.put_succession("66" * 32, "o2", 1, 4_000_000_000, b"o", b"n", 100)
-        self.assertIn("66" * 32, self.applied({"ed25519": 200}))
+        self.sc.put_succession("77" * 32, "o3", 1, 1, b"o", b"n", 100)
+        self.assertNotIn("66" * 32, successions.successors(now=3_999_999_999))
+        self.assertIn("66" * 32, successions.successors(now=4_000_000_000))
+        self.assertIn("77" * 32, successions.successors(now=100))
+        self.assertNotIn("77" * 32, successions.successors(now=99))
 
     def test_a_bad_entry_is_ignored_and_the_good_ones_stay(self):
         for bad in ("x", 5, ["ed25519"]):
@@ -139,6 +143,92 @@ class CutoffTests(_Database):
             self.assertEqual(successions.cutoffs(), {})
         with _config(SUCCESSION_CUTOFF={"rsa": 1, "ed25519": "600"}):
             self.assertEqual(successions.cutoffs(), {"ed25519": 600})
+
+
+@skip_if_missing
+class AppliesFromTests(unittest.TestCase):
+    def test_it_is_the_later_of_the_first_sight_and_the_not_before(self):
+        self.assertEqual(successions.applies_from(100, 0), 100)
+        self.assertEqual(successions.applies_from(100, 50), 100)
+        self.assertEqual(successions.applies_from(100, 400), 400)
+
+
+@skip_if_missing
+class VoidEvidenceTests(_Database):
+    """Evidence of a fault of a key that arrives after its cut-off or its succession."""
+
+    ED, ML = "11" * 32, "33" * 2592
+
+    def void(self, key, now, cutoff=None):
+        with _config(SUCCESSION_CUTOFF=cutoff):
+            return successions.evidence_is_void(key, now=now)
+
+    def test_a_key_with_no_succession_and_no_cutoff_has_no_void_evidence(self):
+        self.assertFalse(self.void(self.ED, 10**10))
+
+    def test_after_the_cutoff_of_its_scheme_the_evidence_is_void(self):
+        self.assertFalse(self.void(self.ED, 999, {"ed25519": 1000}))
+        self.assertTrue(self.void(self.ED, 1000, {"ed25519": 1000}))
+        self.assertTrue(self.void(self.ED, 5000, {"ed25519": 1000}))
+
+    def test_the_cutoff_of_another_scheme_does_not_void_it(self):
+        self.assertFalse(self.void(self.ML, 5000, {"ed25519": 1000}))
+        self.assertTrue(self.void(self.ML, 5000, {"ml-dsa-87": 1000}))
+
+    def test_after_the_succession_of_the_key_the_evidence_is_void_with_no_cutoff(self):
+        self.sc.put_succession(self.ED, "n", 1, 0, b"o", b"n", 100)
+        self.assertFalse(self.void(self.ED, 99))
+        self.assertTrue(self.void(self.ED, 100))
+        self.assertTrue(self.void(self.ED, 10**10))
+
+    def test_the_not_before_of_the_succession_delays_it_and_cannot_bring_it_forward(self):
+        self.sc.put_succession(self.ED, "n", 1, 500, b"o", b"n", 100)
+        self.assertFalse(self.void(self.ED, 499))
+        self.assertTrue(self.void(self.ED, 500))
+        self.sc.put_succession(self.ML, "n", 1, 0, b"o", b"n", 700)
+        self.assertFalse(self.void(self.ML, 699))
+
+    def test_a_succession_that_is_cut_off_still_voids_the_new_evidence(self):
+        self.sc.put_succession(self.ED, "n", 1, 0, b"o", b"n", 2000)
+        self.assertNotIn(self.ED, self.applied_now({"ed25519": 1000}))
+        self.assertTrue(self.void(self.ED, 3000, {"ed25519": 1000}))
+
+    def applied_now(self, cutoff):
+        with _config(SUCCESSION_CUTOFF=cutoff):
+            return set(successions.successors())
+
+    def test_it_never_raises(self):
+        with patch.object(self.sc, "get_succession_times", side_effect=RuntimeError("x")):
+            self.assertFalse(successions.evidence_is_void(self.ED, now=1))
+
+
+@skip_if_missing
+class ReceivedEvidenceTests(_Database):
+    """``apply_evidence`` does not look at, store or score evidence that is void."""
+
+    def run_apply(self, void):
+        from types import SimpleNamespace
+        from protos import celaut_pb2 as celaut
+        from src.reputation_system import offchain_proof
+        proven = SimpleNamespace(accused="aa" * 32, reason="statement_inconsistent",
+                                 account_ref="r", seq=1, key_seq=1, penalty=5, problem="p")
+        with patch.object(offchain_proof.fault_proofs, "check", return_value=proven), \
+                patch.object(offchain_proof.fault_proofs, "reason_descriptor",
+                             return_value=celaut.Descriptor()), \
+                patch.object(offchain_proof.fault_proofs, "digest", return_value="d"), \
+                patch.object(successions, "evidence_is_void", return_value=void), \
+                patch.object(self.sc, "record_fault_evidence", return_value=True) as record, \
+                patch("src.reputation_system.interface.update_peer_reputation",
+                      return_value=True) as score:
+            done = offchain_proof.apply_evidence(
+                celaut.FaultEvidence(), me="bb" * 32, known={"aa" * 32})
+        return done, record.called, score.called
+
+    def test_void_evidence_is_not_kept_and_not_scored(self):
+        self.assertEqual(self.run_apply(True), (False, False, False))
+
+    def test_evidence_that_is_not_void_is_scored_as_before(self):
+        self.assertEqual(self.run_apply(False), (True, True, True))
 
 
 if __name__ == "__main__":
