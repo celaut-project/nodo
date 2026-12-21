@@ -644,7 +644,9 @@ These commands offer extended management and exploration features:
 
 - **peers `[<peer id>] [--json] [--limit N]`**  
   Displays the list of connected peer nodes. With a peer id, adds every payment
-  made to it and the reputation events behind its score.  
+  made to it and the reputation events behind its score. Under `Balance last update`,
+  a line `Balance unknown since <time>: <reason>` shows when the last read of our
+  balance on the peer failed (see [`TROUBLESHOOTING.md`](TROUBLESHOOTING.md)).  
   **Example:**  
   `nodo peers`  
   `nodo peers <peer id> --json`
@@ -798,7 +800,8 @@ These are intended for development or advanced maintenance environments:
   `local` or any other peer, and no fallback if it fails. It still goes through the
   normal cost accounting for the delegated instance (the peer's own cost
   estimate, `spend_mu`, `balance_on_other_peer`) — only peer *selection* is
-  skipped. Fails immediately if `peer_id` isn't currently connected (see `nodo peers`).
+  skipped. Fails immediately if `peer_id` isn't currently connected (see `nodo peers`),
+  and fails with `could not read the balance` if the balance on the peer cannot be read.
   Useful for exercising peer-to-peer delegation and tunneling deterministically
   without disconnecting every other peer first.  
   **Example:**  
@@ -1157,7 +1160,8 @@ nodo tunnel_close <tunnel id> --json       # and close one
   events behind its score. JSON: `{"peers": [peer, …]}` or `{"peer": peer}` where
   `peer` is `{"id", "endpoints", "protocol_stack", "remote_client_id",
   "local_client_id", "balance_peer_mu", "balance_mu", "balance_display",
-  "balance_last_update", "payment_methods": [{"ledger_tag", "contract_hash",
+  "balance_last_update", "balance_last_error", "balance_error_since",
+  "payment_methods": [{"ledger_tag", "contract_hash",
   "address", "token_id", "mu_per_unit"}], "advertised_rates", "reputation_proofs",
   "reputation_score", "reputation_index", "last_index_on_ledger"}` plus, for one
   peer, `"payments": [{"created_at", "direction", "amount_mu", "status", "ledger",

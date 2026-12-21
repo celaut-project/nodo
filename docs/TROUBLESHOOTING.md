@@ -385,6 +385,44 @@ port instead (`network.GATEWAY_PLAINTEXT_PORT`); if the log says that port could
 bound, every service launched afterwards was handed an address that answers nothing —
 free the port or point the setting at another one.
 
+## Our balance on a peer is unknown
+
+**Symptom:** the log shows `Error getting our balance from <peer>: ...` or
+`[WARNING] Could not read our balance on peer <peer> ...; Not topping up this tick.`
+A launch on a peer fails with `could not read the balance on <peer>`. `nodo peers`
+shows a line `Balance unknown since <time>: <reason>`.
+
+**Why:** the node could not read what it holds on the peer. This is not a balance
+of zero. A balance of zero is a real answer of the peer. The node does not treat the
+two cases in the same way:
+
+* It does **not** top up the deposit of the peer, because a failed read says nothing
+  about the real balance. It tries again at the next tick.
+* It does **not** start a service on the peer. The error names the read, not an empty
+  account.
+
+The reason is the type of the error, its gRPC status code and its message. The time is
+when the failures began. It does not change while the failures continue. A good read
+removes both. The balance and `Balance last update` that `nodo peers` shows are the last
+good read.
+
+| Reason | Meaning |
+|---|---|
+| `TimeoutError`, `DEADLINE_EXCEEDED` | The peer did not answer in time. It may be busy or slow (for example, while it receives a large block). Wait. |
+| `UNIMPLEMENTED` | The peer runs a version that has no `GetClientMetrics`. Update the peer. |
+| `UNAVAILABLE` | The peer is not reachable. See the section above. |
+| `no client_id on the peer` | This node has no client on the peer. `nodo connect` the peer again, or pay it. |
+| `... requires a client_id minted by GenerateClient` | The peer does not know this client. The node forgets it. `nodo connect` the peer again, or pay it. |
+
+If the balance of a peer shows as the peer's own MU, with a note that there is no
+common payment system, this is a different case: the balance was read, but the node
+cannot say what the peer's MU is worth. It is not recorded as an error. Check the
+payment methods of the peer in `nodo peers <peer id>`.
+
+**Fix:** if the state does not end after some ticks, read the reason, and fix the
+connection to the peer. `nodo refresh_peers <peer id>` reads the balance again at once
+and shows the error.
+
 ## Uninstalling
 
 There is a full uninstall path — automatic (`uninstall.sh`) and manual. See
