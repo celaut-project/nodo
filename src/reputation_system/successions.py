@@ -3,8 +3,9 @@
 A succession (``src/identity/succession.py``) says that an identity ``old_id`` is replaced by
 ``new_id``. This module keeps the ones that verify, serves them to other nodes
 (``celaut.succession.Successions``, ``contract/extensions/succession.proto``) and takes them
-from other nodes. It applies none: this version moves no reputation. What a reader does with
-a succession that it holds is its own decision, and it is not made here.
+from other nodes. It moves no row: the reputation of an old identity stays where it is. A
+reader asks :func:`canonical` which identity an id stands for (``merge_rows`` does this for the
+off-chain opinions), and decides for itself.
 
 * Take (:func:`receive`): check the succession, keep it if it matters to this node, and say
   why if not. A succession is kept at most once for each ``old_id``: a second one with another
@@ -27,7 +28,7 @@ import math
 import random
 import time
 from itertools import islice
-from typing import Iterable, Optional, Tuple
+from typing import Dict, Iterable, List, Mapping, Optional, Tuple
 
 from protos import succession_pb2
 from src.identity import succession as succession_mod
@@ -67,6 +68,21 @@ def setting(key: str):
         return max(0, int(value))
     except (TypeError, ValueError, OverflowError):
         return default
+
+
+DEFAULT_WEIGHT_FACTOR = 0.5
+
+
+def weight_factor() -> float:
+    """The factor in [0, 1] on the weight of an opinion that a succession gave to a new
+    identity (``reputation.SUCCESSION_WEIGHT_FACTOR``). It is on the weight, never on the
+    verdict: a moved opinion counts less, it does not say something else (#730)."""
+    value = env_manager.get("reputation.SUCCESSION_WEIGHT_FACTOR", DEFAULT_WEIGHT_FACTOR)
+    try:
+        value = float(DEFAULT_WEIGHT_FACTOR if value is None else value)
+    except (TypeError, ValueError):
+        return DEFAULT_WEIGHT_FACTOR
+    return value if 0.0 <= value <= 1.0 else DEFAULT_WEIGHT_FACTOR
 
 
 def max_bytes() -> int:
@@ -269,3 +285,62 @@ def pull_tick() -> bool:
         # Includes peers that do not serve the protocol, which answer UNIMPLEMENTED.
         LOGGER(f"[SUCCESSION] pull of successions failed: {e}")
         return True
+
+
+# -- Read: which identity an id stands for ---------------------------------------------------
+
+def successors() -> Dict[str, str]:
+    """``{old_id: new_id}`` of the successions that this node holds. ``{}`` if it cannot
+    read them."""
+    from src.database.sql_connection import SQLConnection
+    try:
+        return dict(SQLConnection().get_succession_pairs())
+    except Exception as e:
+        LOGGER(f"Cannot read the successions: {e}")
+        return {}
+
+
+def canonical(identity: str, mapping: Mapping[str, str]) -> str:
+    """The identity that ``identity`` stands for: follow ``old -> new`` until an id with no
+    successor. Nothing is moved or written.
+
+    A chain that comes back to an id it has seen is a cycle: no key is the last one, so
+    ``identity`` stands for itself. The answer then does not depend on where the walk
+    started, and a cycle cannot join the reputation of its members.
+    """
+    seen = {identity}
+    current = identity
+    while True:
+        following = mapping.get(current)
+        if following is None:
+            return current
+        if following in seen:
+            return identity
+        seen.add(following)
+        current = following
+
+
+def merge_rows(rows: Iterable[Mapping], mapping: Optional[Mapping[str, str]] = None,
+               factor: Optional[float] = None) -> List[dict]:
+    """The opinions (``subject_id``, ``publisher``, ``verdict``, ``weight``) as if each old
+    identity were its last one.
+
+    A row that this changes, in the subject or in the publisher, has its ``weight`` times
+    ``factor``: this node did not see that the new key did the work, a statement of two keys
+    says it. The verdict is not changed. A row with no old identity is returned as it is.
+    ``r_local`` is not here: it is our own score of a peer, and it is not scaled.
+    """
+    mapping = successors() if mapping is None else mapping
+    factor = weight_factor() if factor is None else factor
+    if not mapping:
+        return [dict(row) for row in rows]
+    merged = []
+    for row in rows:
+        row = dict(row)
+        subject = canonical(row["subject_id"], mapping)
+        publisher = canonical(row["publisher"], mapping)
+        if subject != row["subject_id"] or publisher != row["publisher"]:
+            row["weight"] = float(row["weight"]) * factor
+            row["subject_id"], row["publisher"] = subject, publisher
+        merged.append(row)
+    return merged

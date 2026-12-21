@@ -13,6 +13,10 @@ voice ``w(p)``, and its score of a subject ``s`` is read on the scale of our own
 a node that did no work for us, or that failed us, has no voice, so new identities cost
 nothing and give nothing. The prior keeps one weak voice from moving a peer far.
 
+A node that changed its key (a succession that this node holds, #730) is one subject and one
+publisher: the opinions of and about its old keys are read under its last key, with their
+weight times ``reputation.SUCCESSION_WEIGHT_FACTOR`` (0.5). ``r_local`` is not scaled.
+
 ``w`` and ``v`` are computed on the periodic tick (``offchain_indexer``) and stored, so a
 routing decision reads one table and does no network I/O.
 """
@@ -128,8 +132,16 @@ def standing_by_peer() -> Dict[str, float]:
             return cached
     try:
         from src.database.sql_connection import SQLConnection
-        value = standing(SQLConnection().get_offchain_opinions(), prior(),
-                         subject_voice_cap())
+        from src.reputation_system import successions
+        # An old identity stands for its last one (#730), at a lower weight.
+        mapping = successions.successors()
+        opinions = successions.merge_rows(SQLConnection().get_offchain_opinions(), mapping)
+        value = standing(opinions, prior(), subject_voice_cap())
+        # A candidate may still be on an old key: it gets the standing of its last one.
+        for identity in mapping:
+            last = successions.canonical(identity, mapping)
+            if last != identity and last in value:
+                value[identity] = value[last]
     except Exception as e:
         LOGGER(f"Cannot read the off-chain reputation: {e}")
         return {}
