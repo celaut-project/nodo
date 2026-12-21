@@ -968,8 +968,20 @@ new key has none, and the work that the old key did for this node does not count
 new key. An opinion of the old key about the new key is not a voice (a node does not vouch for
 itself), and a candidate that is still on an old key gets the standing of its last key.
 
-Not yet in this version: the cut-off by time (`seen_at`), the first-sight rule and the record of a
-conflict as a fault. The fault evidence does not move.
+**First sight.** The first succession of an `old_id` stays. A second statement of the same old key
+with another `new_id` is refused, and this node records it in `succession_conflicts` (the old key,
+the two successors, the sequence, and `seen_at`; not the signed bytes). It is a fault of the old
+key: the key was copied, or its owner signed two successors. The reader still applies the first
+one. It does not choose between the two: it has no way to know which is the owner.
+
+**Cut-off.** `reputation.SUCCESSION_CUTOFF` is a map of signature scheme to a time in unix
+seconds, by the clock of this node. The scheme is the one of the **old** key, the key that is no
+longer safe (for example `ed25519: 1893456000`). A succession of that scheme that this node first
+saw at or after the time is kept and given to others, but a reader does not apply it. A scheme
+that is not in the map has no cut-off, so a succession from ML-DSA-87 is not cut by a cut-off of
+Ed25519. `seen_at` is the time of the first sight and an update with a
+higher `sequence` does not change it, so a later update cannot move a succession from after the
+cut-off to before it. The fault evidence does not move.
 
 **What it keeps and refuses.**
 

@@ -312,6 +312,7 @@
     "reputation.PUSH_ONLY_FROM_PEERS",
     "reputation.SHARE_OFFCHAIN_PROOFS",
     "reputation.SHARE_SUCCESSIONS",
+    "reputation.SUCCESSION_CUTOFF",
     "reputation.SUCCESSION_ONLY_KNOWN",
     "reputation.SUCCESSION_PULL_BYTES_PER_CLIENT_PER_HOUR",
     "reputation.SUCCESSION_PULL_INTERVAL_SECONDS",
@@ -399,6 +400,6 @@
     "workload_admission.ON_UNSATISFIABLE",
     "workload_admission.POLICY"
   ],
-  "database": "93820d9656849b907d7664cee5869ac619b93c92d517c0af78b52efea201c60b",
+  "database": "c401a3dd94e7286d4fd595bddb4fe24db3eff6abc905b42f06e934931d87fbf6",
   "storage_format": 1
 }

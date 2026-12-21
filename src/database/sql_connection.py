@@ -93,6 +93,7 @@ TRACEABILITY_TABLES = (
     # The successions of an identity (#730). Without it a node holds none, and reads every
     # new identity as a new node.
     "successions",
+    "succession_conflicts",
     # Claims of synonym and of subset between descriptors (#758). Without them the
     # node compares formals by structure only.
     "descriptor_claim",
@@ -5640,21 +5641,63 @@ class SQLConnection(metaclass=Singleton):
             return []
         return [dict(row) for row in rows]
 
-    def get_succession_pairs(self) -> List[Tuple[str, str]]:
-        """``(old_id, new_id)`` of every succession. Not the signed bytes: they are big, and a
-        reader of reputation needs only the pairs. ``[]`` when the table cannot be read."""
+    def get_succession_pairs(self) -> List[Tuple[str, str, int]]:
+        """``(old_id, new_id, seen_at)`` of every succession. Not the signed bytes: they are
+        big, and a reader of reputation needs only these. ``[]`` when the table cannot be
+        read."""
         try:
-            rows = self._execute('SELECT old_id, new_id FROM successions').fetchall()
+            rows = self._execute('SELECT old_id, new_id, seen_at FROM successions').fetchall()
         except Exception as e:
             logger.LOGGER(f'Failed to read the successions: {e}')
             return []
-        return [(row['old_id'], row['new_id']) for row in rows]
+        return [(row['old_id'], row['new_id'], int(row['seen_at'])) for row in rows]
 
     def count_successions(self) -> int:
         try:
             return int(self._execute('SELECT COUNT(*) AS n FROM successions').fetchone()['n'])
         except Exception as e:
             logger.LOGGER(f'Failed to count the successions: {e}')
+            return 0
+
+    def record_succession_conflict(self, old_id: str, new_id: str, sequence: int,
+                                   seen_at: Optional[int] = None) -> bool:
+        """Record that ``old_id`` also signed a succession to ``new_id``, when this node holds
+        another one. ``True`` if the record is new. The first sight is kept."""
+        try:
+            held = self._execute('SELECT new_id FROM successions WHERE old_id = ?',
+                                 (old_id,)).fetchone()
+            if held is None or held['new_id'] == new_id:
+                return False
+            cursor = self._execute(
+                'INSERT OR IGNORE INTO succession_conflicts '
+                '(old_id, new_id, held_new_id, sequence, seen_at) VALUES (?, ?, ?, ?, ?)',
+                (old_id, new_id, held['new_id'], int(sequence),
+                 int(time.time()) if seen_at is None else int(seen_at)))
+            return cursor.rowcount > 0
+        except Exception as e:
+            logger.LOGGER(f'Failed to record the succession conflict of {old_id[:12]}: {e}')
+            return False
+
+    def get_succession_conflicts(self, old_id: Optional[str] = None) -> List[dict]:
+        """The conflicts that this node recorded, oldest first; of one ``old_id`` if given."""
+        try:
+            query = 'SELECT * FROM succession_conflicts'
+            params: tuple = ()
+            if old_id is not None:
+                query += ' WHERE old_id = ?'
+                params = (old_id,)
+            rows = self._execute(query + ' ORDER BY seen_at, old_id, new_id', params).fetchall()
+        except Exception as e:
+            logger.LOGGER(f'Failed to read the succession conflicts: {e}')
+            return []
+        return [dict(row) for row in rows]
+
+    def count_succession_conflicts(self) -> int:
+        try:
+            return int(self._execute(
+                'SELECT COUNT(*) AS n FROM succession_conflicts').fetchone()['n'])
+        except Exception as e:
+            logger.LOGGER(f'Failed to read the succession conflicts: {e}')
             return 0
 
     def delete_succession(self, old_id: str) -> bool:

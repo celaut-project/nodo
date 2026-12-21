@@ -72,23 +72,32 @@ def _list(as_json: bool) -> bool:
     try:
         connection = catalogue.connect(ConfigManager().get("DATABASE_FILE"))
         try:
-            rows = []
+            rows, conflicts = [], []
             if catalogue.table_exists(connection, "successions"):
                 rows = [dict(r) for r in connection.execute(
                     "SELECT * FROM successions ORDER BY seen_at, old_id").fetchall()]
+            if catalogue.table_exists(connection, "succession_conflicts"):
+                conflicts = [dict(r) for r in connection.execute(
+                    "SELECT * FROM succession_conflicts ORDER BY seen_at, old_id").fetchall()]
         finally:
             connection.close()
     except Exception as e:
         return catalogue.emit_error(as_json, f"Could not read the successions: {e}")
+    from src.identity import node_identity
     records = [_record(row) for row in rows]
     if as_json:
-        catalogue.emit_json({"successions": records})
+        catalogue.emit_json({"successions": records, "conflicts": conflicts})
         return True
     print(f"successions ({len(records)})")
     for r in records:
         print(f"  {r['old_short']} -> {r['new_short']}  sequence={r['sequence']}  "
               f"not_before={r['not_before']}  seen_at={r['seen_at']}"
               + (f"  superseded_by={r['superseded_by'][:12]}" if r["superseded_by"] else ""))
+    print(f"conflicts ({len(conflicts)})")
+    for c in conflicts:
+        print(f"  {node_identity.short_key(c['old_id'])} also -> "
+              f"{node_identity.short_key(c['new_id'])}  (kept: "
+              f"{node_identity.short_key(c['held_new_id'])})  seen_at={c['seen_at']}")
     return True
 
 

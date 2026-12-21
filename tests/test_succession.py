@@ -3,7 +3,10 @@
 Covers the check of the two signatures, the table, what a node takes and gives, the two RPCs of
 ``celaut.succession.Successions`` on a real gRPC server, and the layer that announces them.
 """
+import os
+import shutil
 import sqlite3
+import tempfile
 import unittest
 from concurrent import futures
 from unittest.mock import patch
@@ -327,6 +330,15 @@ class RpcTests(_Database):
         super().setUp()
         from src.gateway import extension_services
         from src.gateway.iterables import succession_iterables
+        # bee-rpc writes its blocks in these folders. Another test module may have set them to a
+        # folder that it removed afterwards, so this class makes its own.
+        from bee_rpc.utils import modify_env
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root, ignore_errors=True)
+        for name in ("cache", "blocks"):
+            os.makedirs(os.path.join(root, name))
+        modify_env(cache_dir=os.path.join(root, "cache") + "/",
+                   block_dir=os.path.join(root, "blocks") + "/", block_depth=10)
         patcher = patch.object(succession_iterables, "require_caller",
                                side_effect=lambda context, client_id: client_id or "anonymous")
         patcher.start()

@@ -85,6 +85,43 @@ def weight_factor() -> float:
     return value if 0.0 <= value <= 1.0 else DEFAULT_WEIGHT_FACTOR
 
 
+def cutoffs() -> Dict[str, int]:
+    """``reputation.SUCCESSION_CUTOFF``: ``{scheme id: unix seconds}``. The scheme is the one of
+    the **old** key of a succession, the key that is no longer safe. A reader does not apply a
+    succession of that scheme that it first saw at or after the time. A scheme that is not in the
+    map has no cut-off. An entry with an unknown scheme or a bad time is ignored, and logged."""
+    value = env_manager.get("reputation.SUCCESSION_CUTOFF", None)
+    if not value:
+        return {}
+    if not isinstance(value, Mapping):
+        LOGGER("[SUCCESSION] reputation.SUCCESSION_CUTOFF is a map of scheme to unix seconds; "
+               "it is ignored.")
+        return {}
+    from src.identity import schemes
+    out: Dict[str, int] = {}
+    for scheme_id, when in value.items():
+        try:
+            schemes.get(str(scheme_id))
+            seconds = int(when)
+            if seconds < 0:
+                raise ValueError("negative")
+        except Exception:
+            LOGGER(f"[SUCCESSION] reputation.SUCCESSION_CUTOFF[{scheme_id!r}] = {when!r} is "
+                   f"not a known scheme with a time in unix seconds; it is ignored.")
+            continue
+        out[str(scheme_id)] = seconds
+    return out
+
+
+def _old_scheme(old_id: str) -> str:
+    from src.identity import schemes
+    try:
+        scheme = schemes.of_public_key(bytes.fromhex(old_id))
+    except ValueError:
+        return ""
+    return scheme.id if scheme else ""
+
+
 def max_bytes() -> int:
     return setting("MAX_SUCCESSION_BYTES")
 
@@ -180,6 +217,12 @@ def receive(succession: succession_pb2.Succession,
             opened.old_id, opened.new_id, opened.sequence, opened.not_before,
             succession.by_old.SerializeToString(), succession.by_new.SerializeToString())
         if outcome == "conflict":
+            # The first stays (first sight). The second is a fault of the old key, and it is
+            # recorded unless this node already keeps as many records as it keeps successions.
+            if sql.count_succession_conflicts() < setting("MAX_STORED_SUCCESSIONS"):
+                if sql.record_succession_conflict(opened.old_id, opened.new_id, opened.sequence):
+                    LOGGER(f"[SUCCESSION] {opened.old_id[:12]} signed a second successor "
+                           f"({opened.new_id[:12]}). The first one stays.")
             return "this node holds another succession of that identity"
         return None
     except Exception as e:
@@ -290,11 +333,21 @@ def pull_tick() -> bool:
 # -- Read: which identity an id stands for ---------------------------------------------------
 
 def successors() -> Dict[str, str]:
-    """``{old_id: new_id}`` of the successions that this node holds. ``{}`` if it cannot
-    read them."""
+    """``{old_id: new_id}`` of the successions that a reader applies: those that this node
+    holds, except a succession of a scheme that has a cut-off (``reputation.SUCCESSION_CUTOFF``)
+    that this node first saw at or after it. The scheme is the one of the old key, by the size of
+    the key. The time is ``seen_at``, by the clock of this node: ``Signed`` has no date and
+    ``not_before`` is chosen by the signers. ``{}`` if it cannot read them."""
     from src.database.sql_connection import SQLConnection
     try:
-        return dict(SQLConnection().get_succession_pairs())
+        limits = cutoffs()
+        mapping = {}
+        for old_id, new_id, seen_at in SQLConnection().get_succession_pairs():
+            limit = limits.get(_old_scheme(old_id)) if limits else None
+            if limit is not None and seen_at >= limit:
+                continue
+            mapping[old_id] = new_id
+        return mapping
     except Exception as e:
         LOGGER(f"Cannot read the successions: {e}")
         return {}
