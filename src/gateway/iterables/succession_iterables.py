@@ -5,11 +5,15 @@ succession from the database or checks a signature, and the bytes of a pushed su
 against the client also when it is refused, so a client cannot push invalid ones for free."""
 from __future__ import annotations
 
+from bee_rpc.control import StreamControl
+
 from protos import celaut_pb2, succession_pb2
-from protos.succession_bee import rpc_input, rpc_output
-from src.gateway.client_gate import ClientRequired, require_caller, simple_rpc_timeout_seconds
+from protos.succession_bee import Push_input_message_mode, rpc_input, rpc_output
+from src.gateway.client_gate import (
+    ClientRequired, read_request_skipping, require_caller, simple_rpc_timeout_seconds)
 from src.reputation_system import offchain_limits, successions
 from src.utils import logger as log
+from src.utils import descriptor_blocks, succession_wire
 from src.utils.bee_client import BeeClient
 
 
@@ -30,17 +34,22 @@ class GetSuccessionsIterable:
             successions.charge_pull(caller, self.sent_bytes)
 
     def __iter__(self):
+        # The documents of the schemes go as blocks. The control carries the blocks that the
+        # caller holds, so this node does not send them again.
+        control = StreamControl()
         client = BeeClient.parse_one(
             self.request_iterator, indices=rpc_input("Get"),
-            timeout=simple_rpc_timeout_seconds(),
+            timeout=simple_rpc_timeout_seconds(), control=control,
         )
         caller = require_caller(self.context, client.client_id if client else "")
         try:
             max_bytes = successions.admit_pull(caller)
         except offchain_limits.Refused as e:
             raise ClientRequired(str(e))
-        yield from BeeClient.respond(self._successions(caller, max_bytes),
-                                     indices=rpc_output("Get"))
+        control.watch()
+        yield from BeeClient.respond(
+            succession_wire.wire(self._successions(caller, max_bytes)),
+            indices=rpc_output("Get"), control=control)
 
 
 def _ack(reason: str = "") -> celaut_pb2.Ack:
@@ -52,16 +61,26 @@ class PushSuccessionIterable:
         self.request_iterator = request_iterator
         self.context = context
 
-    def _parse(self):
-        payload, client_id = None, ""
-        for message in BeeClient.parse(
-                self.request_iterator, indices=rpc_input("Push"),
-                timeout=simple_rpc_timeout_seconds()):
+    def _read(self):
+        """Read the request. Use it with ``yield from``: it asks the sender to skip the blocks
+        that this node holds. The value is ``(succession or None, client_id)``."""
+        state = {"succession": None, "client_id": "", "has_client": False}
+
+        def handle(message):
+            # A succession comes as a Dir: its bodies are blocks (``succession_wire``).
+            message = descriptor_blocks.read_message(message)
             if isinstance(message, celaut_pb2.Client):
-                client_id = message.client_id
-            elif isinstance(message, succession_pb2.Succession):
-                payload = message
-        return payload, client_id
+                state["client_id"], state["has_client"] = message.client_id, True
+            elif isinstance(message, succession_pb2.Succession) and state["succession"] is None:
+                state["succession"] = message
+            # It stops when it holds the succession and the Client.
+            return 0.0 if state["succession"] is not None and state["has_client"] else None
+
+        yield from read_request_skipping(
+            self.request_iterator, rpc_input("Push"), StreamControl(), handle,
+            timeout=simple_rpc_timeout_seconds(),
+            partitions_message_mode=dict(Push_input_message_mode))
+        return state["succession"], state["client_id"]
 
     def _answer(self, succession, caller: str) -> celaut_pb2.Ack:
         try:
@@ -80,7 +99,7 @@ class PushSuccessionIterable:
         return _ack(why or "")
 
     def __iter__(self):
-        succession, client_id = self._parse()
+        succession, client_id = yield from self._read()
         caller = require_caller(self.context, client_id)
         yield from BeeClient.respond(self._answer(succession, caller),
                                      indices=rpc_output("Push"))

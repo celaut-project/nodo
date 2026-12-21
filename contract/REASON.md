@@ -691,7 +691,9 @@ the reputation of a node is held by the other nodes and not by the node itself (
   has its own file and its own branch, `celaut-succession`. It travels as bee-rpc, as the
   gateway does, because a `Signed` holds the documents of its scheme in its bibliography
   and the contract gives that no bound (rule 2.9): a succession between two ML-DSA-87 keys
-  holds FIPS 204 and FIPS 202 twice. A reader sets its own bound on the size.
+  holds FIPS 204 and FIPS 202 twice. A reader sets its own bound on the size. A succession is
+  one object, with the body of each `Signed` as a bee-rpc block and the documents of its
+  scheme as blocks inside it, so that a node that holds them does not receive them again.
 - **It moves nothing.** A succession is a fact that two keys state. The reputation of the
   old identity is held by each reader, so only each reader can decide to follow the
   succession, and what it moves. A reader that does not know a succession reads the new
