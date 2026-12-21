@@ -47,7 +47,8 @@ message SuccessionStatement {
 
 // A succession with its two signatures: the Signed of the old key and the Signed of the
 // new key. The bytes of each Signed are as its signer signed them. A node that passes a
-// succession on sends these bytes with no change.
+// succession on sends these bytes with no change. This message is not an object of the
+// stream: the stream carries the two Signed one after the other (see the service below).
 message Succession {
     // A Signed with a SuccessionStatement. Its signer is old_id.
     Signed by_old = 1;
@@ -63,12 +64,16 @@ message Succession {
 // as in the Gateway. The layer celaut-succession gives, for each RPC, the message type at
 // each bee-rpc index and the kind of authentication.
 service Successions {
-    // Returns a stream of Succession: the successions that the node holds, each as its
-    // signers signed it. The number of successions and their size have a limit. If the node
-    // does not share successions, the stream is empty.
+    // Returns a stream of Signed, two for each succession: the Signed of the old key and then
+    // the Signed of the new key (Succession.by_old and Succession.by_new), each as its signer
+    // signed it. The successions follow one another, so the stream is by_old, by_new, by_old,
+    // by_new, and so on. Each Signed goes as blocks, so a reader that holds the documents of
+    // its scheme does not receive them again. The number of successions and their size have a
+    // limit. If the node does not share successions, the stream is empty.
     rpc Get(stream buffer.Buffer) returns (stream buffer.Buffer) {}
-    // Gives the node one Succession. The node checks it as one that it takes with Get,
-    // and can refuse the call before it reads the succession. The answer is an Ack. A node
+    // Gives the node one Succession: the two Signed, the one of the old key first, and a
+    // Client. The node checks it as one that it takes with Get, and can refuse the call
+    // before it reads the succession. The answer is an Ack. A node
     // that does not accept pushed successions refuses every call.
     rpc Push(stream buffer.Buffer) returns (stream buffer.Buffer) {}
 }

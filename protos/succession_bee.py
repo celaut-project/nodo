@@ -2,22 +2,28 @@
 
 As for the Gateway (``gateway_bee``), the two RPCs have the same gRPC signature (a stream of
 ``buffer.Buffer`` each way), so which message bee-rpc carries at which head index is protocol.
+
+A ``Succession`` does not go as one object. Its two ``Signed`` go one after the other at the
+same index, the one of the old key first, so that each ``Signed`` can go as blocks by hash
+(``src/utils/descriptor_blocks.py``): the documents of a signature scheme are most of the bytes
+and a node that holds them does not receive them again. bee-rpc gives the index by the type of
+the object, so the two objects of one type are told apart by their order.
 The layer ``celaut-succession`` announces it: ``contract/scripts/gateway.py`` writes its
 ``rpc.*`` lines from this table, and the server and the client read the same table.
 """
 from typing import Dict, Final
 
-from protos import celaut_pb2, succession_pb2
+from protos import celaut_pb2
 from protos.gateway_bee import GatewayRpc, _objects
 
 SUCCESSION_RPCS: Final[Dict[str, GatewayRpc]] = {
     "Get": GatewayRpc(
         input={1: celaut_pb2.Client},
-        output={1: succession_pb2.Succession},
+        output={1: celaut_pb2.Signed},
         auth="client",
     ),
     "Push": GatewayRpc(
-        input={1: succession_pb2.Succession, 2: celaut_pb2.Client},
+        input={1: celaut_pb2.Signed, 2: celaut_pb2.Client},
         output={1: celaut_pb2.Ack},
         auth="client",
     ),

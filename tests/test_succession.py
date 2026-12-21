@@ -332,9 +332,15 @@ class RpcTests(_Database):
         from src.gateway.iterables import succession_iterables
         # bee-rpc writes its blocks in these folders. Another test module may have set them to a
         # folder that it removed afterwards, so this class makes its own.
-        from bee_rpc.utils import modify_env
+        from bee_rpc.utils import Enviroment, modify_env
+        saved = (Enviroment.cache_dir, Enviroment.block_dir, Enviroment.block_depth)
         root = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, root, ignore_errors=True)
+        # The cleanups run last to first: the folders go back before they are removed, so no
+        # later test is left with a folder that does not exist.
+        self.addCleanup(lambda: (setattr(Enviroment, "cache_dir", saved[0]),
+                                 setattr(Enviroment, "block_dir", saved[1]),
+                                 setattr(Enviroment, "block_depth", saved[2])))
         for name in ("cache", "blocks"):
             os.makedirs(os.path.join(root, name))
         modify_env(cache_dir=os.path.join(root, "cache") + "/",
@@ -361,6 +367,51 @@ class RpcTests(_Database):
         self.assertEqual(len(got), 1)
         self.assertEqual(got[0].by_old.SerializeToString(), self.good.by_old.SerializeToString())
         self.assertEqual(got[0].by_new.SerializeToString(), self.good.by_new.SerializeToString())
+
+    def _counting_channel(self):
+        """A channel that adds up the bytes that cross it in each direction."""
+        counts = {"sent": 0, "received": 0}
+
+        class Count(grpc.StreamStreamClientInterceptor):
+            def intercept_stream_stream(self, continuation, details, request_iterator):
+                def counted():
+                    for message in request_iterator:
+                        counts["sent"] += message.ByteSize()
+                        yield message
+
+                def received(responses):
+                    for message in responses:
+                        counts["received"] += message.ByteSize()
+                        yield message
+                return received(continuation(details, counted()))
+
+        return grpc.intercept_channel(self.channel, Count()), counts
+
+    def test_the_documents_of_a_scheme_are_not_pushed_again(self):
+        # Each Signed holds the documents of its scheme, most of its bytes. They go as blocks,
+        # and the node says which blocks it holds. Here the client and the node are in one
+        # process and share one folder of blocks, so the node holds them from the start:
+        # what crosses is a small part of the succession. As one object, all of it crossed.
+        self.add_peer(_hex(self.old))
+        whole = self.good.ByteSize()
+        channel, counts = self._counting_channel()
+        ack = BeeClient.push_succession(channel, self.good, client_id="c1", timeout=60)
+        self.assertTrue(ack.accepted, ack.reason)
+        self.assertGreater(whole, 300_000)
+        self.assertLess(counts["sent"], whole / 4,
+                        f"{counts['sent']} bytes crossed for a succession of {whole} bytes")
+
+    def test_the_documents_of_a_scheme_are_not_pulled_again(self):
+        opened = succession_mod.check(self.good)[0]
+        self.sc.put_succession(opened.old_id, opened.new_id, opened.sequence, opened.not_before,
+                               self.good.by_old.SerializeToString(),
+                               self.good.by_new.SerializeToString())
+        channel, counts = self._counting_channel()
+        got = list(BeeClient.get_successions(channel, client_id="c1", timeout=60))
+        self.assertEqual(len(got), 1)
+        whole = self.good.ByteSize()
+        self.assertLess(counts["received"], whole / 4,
+                        f"{counts['received']} bytes crossed for a succession of {whole} bytes")
 
     def test_a_forged_succession_is_answered_with_the_reason(self):
         self.add_peer(_hex(self.old))

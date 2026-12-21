@@ -287,29 +287,55 @@ class BeeClient:
     @staticmethod
     def get_successions(channel, client_id: str = "", timeout: float = 10):
         """Stream the successions of an identity that a peer holds (#730, the extension
-        ``celaut.succession``). The caller bounds their count."""
-        return BeeClient.call(
+        ``celaut.succession``). The caller bounds their count.
+
+        The peer sends two ``Signed`` for each succession, the old key first, as blocks. This
+        tells it which blocks this node holds, keeps the blocks that it gets, and gives the
+        successions, two ``Signed`` each. A ``Signed`` that has no partner at the end of the
+        stream is dropped."""
+        replies = BeeClient.call(
             method=succession_pb2_grpc.SuccessionsStub(channel).Get,
             input=celaut_pb2.Client(client_id=client_id) if client_id else None,
             indices_serializer=succession_bee.rpc_input("Get"),
             indices_parser=succession_bee.rpc_output("Get"),
             timeout=timeout,
+            block_skip=True,
+            keep_blocks=True,
         )
+        try:
+            held = None
+            for signed in replies:
+                if not isinstance(signed, celaut_pb2.Signed):
+                    continue
+                if held is None:
+                    held = signed
+                    continue
+                yield succession_pb2.Succession(by_old=held, by_new=signed)
+                held = None
+        finally:
+            close = getattr(replies, "close", None)
+            if close:
+                close()
 
     @staticmethod
     def push_succession(
             channel, succession: succession_pb2.Succession, client_id: str = "",
             timeout: Optional[float] = None,
     ) -> Optional[celaut_pb2.Ack]:
-        """Give a peer one succession (#730). Its answer says if it took it and, if not, why."""
-        input_messages = [succession, celaut_pb2.Client(client_id=client_id)] \
-            if client_id else succession
+        """Give a peer one succession (#730). Its answer says if it took it and, if not, why.
+        The two ``Signed`` go one after the other, the old key first, as blocks."""
+        input_messages = [succession.by_old, succession.by_new]
+        if client_id:
+            input_messages.append(celaut_pb2.Client(client_id=client_id))
         return BeeClient.call_one(
             method=succession_pb2_grpc.SuccessionsStub(channel).Push,
             input=input_messages,
             indices_serializer=succession_bee.rpc_input("Push"),
             indices_parser=succession_bee.rpc_output("Push"),
             timeout=timeout,
+            # The peer asks this node to skip the blocks that it holds. It stops reading at the
+            # Client, so it needs one: with block_skip the request stays open.
+            block_skip=bool(client_id),
         )
 
     @staticmethod
