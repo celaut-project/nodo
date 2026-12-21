@@ -29,6 +29,10 @@ except ImportError:  # an old library: the node still runs with Ed25519 only
 ED25519: Final[str] = "ed25519"
 ML_DSA_87: Final[str] = "ml-dsa-87"
 
+# The names that this node knows. A name can be known and not runnable: ml-dsa-87 needs a
+# ``cryptography`` that has ML-DSA. ``SCHEMES`` has only the schemes that run here.
+KNOWN_NAMES: Final[Tuple[str, ...]] = (ED25519, ML_DSA_87)
+
 SCHEME_KEY: Final[str] = "identity.SCHEME"
 ACCEPT_KEY: Final[str] = "identity.ACCEPT_SCHEMES"
 
@@ -164,6 +168,24 @@ def _names(value) -> List[str]:
     return [str(item).strip().lower() for item in value]
 
 
+def names_of(value) -> List[str]:
+    """The names in a value of ``identity.ACCEPT_SCHEMES``: a list, or a string that has
+    names split by commas or spaces. Lowercase. Empty for no value."""
+    return _names(value)
+
+
+_WARNED: set = set()
+
+
+def _warn_once(name: str, error: Exception) -> None:
+    if name in _WARNED:
+        return
+    _WARNED.add(name)
+    from src.utils.logger import LOGGER
+    LOGGER(f"[identity] identity.ACCEPT_SCHEMES names {name!r}, and this node cannot run it "
+           f"({error}). The node does not verify this scheme.")
+
+
 def own() -> Scheme:
     """The scheme that this node signs with: ``identity.SCHEME``."""
     return get(_config(SCHEME_KEY, DEFAULT_SCHEME) or DEFAULT_SCHEME)
@@ -174,9 +196,25 @@ def accepted() -> List[Scheme]:
 
     ``identity.ACCEPT_SCHEMES`` (default: each scheme that the node knows). The scheme of
     the node itself is always in the list: a node must verify what it signed.
+
+    A name that this node cannot run (for example ``ml-dsa-87`` with a ``cryptography``
+    that has no ML-DSA) is left out, and the node writes a warning one time. The load of
+    the configuration refuses a name that the node does not know (see
+    ``config_validation.validate_identity_config``).
     """
     names = _names(_config(ACCEPT_KEY, None))
-    chosen = [get(name) for name in names] if names else list(SCHEMES.values())
+    chosen: List[Scheme] = []
+    if names:
+        for name in names:
+            try:
+                scheme = get(name)
+            except UnknownScheme as error:
+                _warn_once(name, error)
+                continue
+            if scheme not in chosen:
+                chosen.append(scheme)
+    else:
+        chosen = list(SCHEMES.values())
     mine = own()
     if mine not in chosen:
         chosen.append(mine)

@@ -1821,6 +1821,10 @@ identity:
 
   # The schemes that this node verifies. A message in another scheme reads as not signed.
   # Default: both. The scheme of this node is always accepted.
+  # The node checks both keys when it loads this file. A name that the node does not know
+  # stops the node. SCHEME: ml-dsa-87 also stops the node if the installed `cryptography`
+  # has no ML-DSA. In ACCEPT_SCHEMES, a known name that this node cannot run is left out,
+  # and the node writes a warning.
   ACCEPT_SCHEMES: [ ed25519, ml-dsa-87 ]
 
 

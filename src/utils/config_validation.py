@@ -269,6 +269,47 @@ HOST_LIMIT_NET_KEYS = ("MAX_NET_GIB_PER_DAY", "MAX_NET_MIB_PER_SECOND")
 ON_CLOSE_VALUES = ("refuse", "stop", "hibernate")
 
 
+def validate_identity_config(config: Dict[str, Any]) -> None:
+    """Validate `identity.SCHEME` and `identity.ACCEPT_SCHEMES`.
+
+    A name with an error does not stop the node at start: each later call to verify a
+    message then raises. So the two keys are checked at load.
+
+    - `identity.SCHEME` is the scheme that this node signs with. It must be a scheme that
+      this node can run: a name that it does not know stops the node, and so does
+      `ml-dsa-87` when the installed `cryptography` has no ML-DSA.
+    - `identity.ACCEPT_SCHEMES` is a list of names that this node verifies. Each name must
+      be a name that the node knows. A known name that this node cannot run is allowed:
+      the node leaves it out and writes a warning.
+    """
+    from src.identity import schemes
+
+    identity = config.get("identity")
+    if not isinstance(identity, dict):
+        return
+
+    scheme = identity.get("SCHEME")
+    if scheme not in (None, ""):
+        if not isinstance(scheme, str):
+            raise ConfigValidationError("identity.SCHEME must be the name of a scheme.")
+        try:
+            schemes.get(scheme)
+        except schemes.UnknownScheme as error:
+            raise ConfigValidationError(f"identity.SCHEME: {error}") from None
+
+    accept = identity.get("ACCEPT_SCHEMES")
+    if accept not in (None, "", []):
+        if not isinstance(accept, (str, list)) or (
+                isinstance(accept, list) and not all(isinstance(item, str) for item in accept)):
+            raise ConfigValidationError(
+                "identity.ACCEPT_SCHEMES must be a list of names of schemes.")
+        for name in schemes.names_of(accept):
+            if name not in schemes.KNOWN_NAMES:
+                raise ConfigValidationError(
+                    f"identity.ACCEPT_SCHEMES: unknown signature scheme {name!r}. "
+                    f"This node knows: {', '.join(schemes.KNOWN_NAMES)}.")
+
+
 def validate_host_policy_config(config: Dict[str, Any]) -> None:
     """Validate `host_limits` and `activity_window`: how much of the host, and when.
 

@@ -1113,8 +1113,8 @@ mouse as well as the keyboard.
 | Key | Default | Meaning |
 |---|---|---|
 | `identity.MNEMONIC` | `""` | The one mnemonic behind this node's `peer_id`. The key derived from it (in the scheme of `identity.SCHEME`) signs `GetPeerInfo` and backs the TLS certificate. Empty or `"auto"` generates a fresh one on first load — a node always needs a name. **Secret.** |
-| `identity.SCHEME` | `ed25519` | The signature scheme of the identity: `ed25519` or `ml-dsa-87` (FIPS 204, level 5). One identity, one scheme, no hybrid. The `peer_id` is the public key of that scheme: 32 bytes (64 hex characters) for `ed25519`, 2592 bytes (5184 hex characters) for `ml-dsa-87`. The same mnemonic gives an unrelated key in each scheme, so **changing it makes a new node**. |
-| `identity.ACCEPT_SCHEMES` | `[ed25519, ml-dsa-87]` | The schemes that this node verifies. A message in another scheme reads as not signed. The scheme of the node is always accepted. |
+| `identity.SCHEME` | `ed25519` | The signature scheme of the identity: `ed25519` or `ml-dsa-87` (FIPS 204, level 5). One identity, one scheme, no hybrid. The `peer_id` is the public key of that scheme: 32 bytes (64 hex characters) for `ed25519`, 2592 bytes (5184 hex characters) for `ml-dsa-87`. The same mnemonic gives an unrelated key in each scheme, so **changing it makes a new node**. The node checks the name at load: an unknown name stops the node, and so does `ml-dsa-87` when the installed `cryptography` has no ML-DSA. |
+| `identity.ACCEPT_SCHEMES` | `[ed25519, ml-dsa-87]` | The schemes that this node verifies. A message in another scheme reads as not signed. The scheme of the node is always accepted. An unknown name stops the node at load. A known name that this node cannot run (`ml-dsa-87` without ML-DSA in `cryptography`) is left out, with one warning in the log. |
 
 ### Schemes and sizes
 
