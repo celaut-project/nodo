@@ -1029,8 +1029,11 @@ succession, by its own clock. This is the only time that a decision of this node
 - A succession does not choose what it moves, when a reader applies it: the good and the bad
   opinions of `old_id` go together. It is not a defence against a bad reputation, because a
   node with a bad reputation can already take a new key and start from zero.
-- The blocks of the documents of a scheme are not yet sent by hash, so a peer that already
-  holds them receives them again. This costs bandwidth, not correctness.
+- A succession is one object. The body of each of its two `Signed` goes as a bee-rpc block, with
+  the documents of its scheme as blocks inside it (`src/utils/succession_wire.py`): the documents
+  are most of the bytes, and a node that holds a block says so, so it does not cross again. The first time that a node meets a scheme,
+  the documents cross once. In a test with both ends in one process, a push of 5.3 MB
+  (Ed25519 to ML-DSA-87) took about 7 s and a pull about 3 s: the blocks are hashed in Python.
 
 ## Known limits of this version
 

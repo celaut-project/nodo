@@ -34,7 +34,7 @@ import concurrent.futures
 import threading
 import time
 from collections import OrderedDict, deque
-from typing import Deque, Optional
+from typing import Deque, Dict, Optional, Union
 
 from bee_rpc.control import StreamControl
 from google.protobuf.message import Message
@@ -360,6 +360,7 @@ def read_request_skipping(
         control: StreamControl,
         handle,
         timeout: Optional[float] = None,
+        partitions_message_mode: Union[bool, Dict[int, bool]] = True,
 ):
     """Read a request on a worker thread. Use it with ``yield from`` in a handler.
 
@@ -369,13 +370,18 @@ def read_request_skipping(
     ``handle(message)`` gets each message. It returns ``None`` to keep reading. It returns a
     number of seconds when the handler holds what it needs: the reader then waits at most
     that long for one more message and calls ``handle`` again if one comes. ``0.0`` stops at
-    once. If the request ends, the reader stops. ``timeout`` (default
+    once. If the request ends, the reader stops. ``partitions_message_mode`` is the one of
+    ``BeeClient.parse``: one value for every index, or a dict with one for each index (as
+    ``StartService_input_message_mode``). An index in mode ``False`` comes as a ``Dir`` when its
+    message holds blocks (``descriptor_blocks.read_message`` reads it): bee-rpc does not rebuild
+    a block that sits inside a field of a message in the other mode. ``timeout`` (default
     ``simple_rpc_timeout_seconds()``) bounds the wait for each next message. A reader that
     waits longer raises ``TimeoutError``.
     """
     if timeout is None:
         timeout = simple_rpc_timeout_seconds()
-    parser = BeeClient.parse(request_iterator, indices=indices, control=control)
+    parser = BeeClient.parse(request_iterator, indices=indices, control=control,
+                             partitions_message_mode=partitions_message_mode)
     executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
     wait = timeout
     try:

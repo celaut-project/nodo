@@ -37,6 +37,7 @@ from bee_rpc.control import StreamControl
 from protos import celaut_pb2
 from protos import chat_pb2, celaut_pb2_grpc, succession_pb2, succession_pb2_grpc
 from protos import succession_bee
+from src.utils import succession_wire
 from src.utils import descriptor_blocks
 from protos.gateway_bee import (
     GetService_output_message_mode,
@@ -287,13 +288,18 @@ class BeeClient:
     @staticmethod
     def get_successions(channel, client_id: str = "", timeout: float = 10):
         """Stream the successions of an identity that a peer holds (#730, the extension
-        ``celaut.succession``). The caller bounds their count."""
+        ``celaut.succession``). The caller bounds their count.
+
+        The documents of the schemes go as blocks. This tells the peer which blocks this node
+        holds, and keeps the blocks that it gets."""
         return BeeClient.call(
             method=succession_pb2_grpc.SuccessionsStub(channel).Get,
             input=celaut_pb2.Client(client_id=client_id) if client_id else None,
             indices_serializer=succession_bee.rpc_input("Get"),
             indices_parser=succession_bee.rpc_output("Get"),
             timeout=timeout,
+            block_skip=True,
+            keep_blocks=True,
         )
 
     @staticmethod
@@ -301,15 +307,20 @@ class BeeClient:
             channel, succession: succession_pb2.Succession, client_id: str = "",
             timeout: Optional[float] = None,
     ) -> Optional[celaut_pb2.Ack]:
-        """Give a peer one succession (#730). Its answer says if it took it and, if not, why."""
-        input_messages = [succession, celaut_pb2.Client(client_id=client_id)] \
-            if client_id else succession
+        """Give a peer one succession (#730). Its answer says if it took it and, if not, why.
+        The documents of the schemes go as blocks."""
+        items = [succession]
+        if client_id:
+            items.append(celaut_pb2.Client(client_id=client_id))
         return BeeClient.call_one(
             method=succession_pb2_grpc.SuccessionsStub(channel).Push,
-            input=input_messages,
+            input=succession_wire.wire(items),
             indices_serializer=succession_bee.rpc_input("Push"),
             indices_parser=succession_bee.rpc_output("Push"),
             timeout=timeout,
+            # The peer asks this node to skip the blocks that it holds. It stops reading at the
+            # Client, so it needs one: with block_skip the request stays open.
+            block_skip=bool(client_id),
         )
 
     @staticmethod

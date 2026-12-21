@@ -2,8 +2,10 @@
 
 As for the Gateway (``gateway_bee``), the two RPCs have the same gRPC signature (a stream of
 ``buffer.Buffer`` each way), so which message bee-rpc carries at which head index is protocol.
-The layer ``celaut-succession`` announces it: ``contract/scripts/gateway.py`` writes its
-``rpc.*`` lines from this table, and the server and the client read the same table.
+
+A ``Succession`` goes as one object. The body of each of its two ``Signed`` goes as a block, with
+the documents of its scheme as blocks inside it, so that a node that holds them does not receive
+them again (``src/utils/succession_wire.py``).
 """
 from typing import Dict, Final
 
@@ -22,6 +24,13 @@ SUCCESSION_RPCS: Final[Dict[str, GatewayRpc]] = {
         auth="client",
     ),
 }
+
+
+# The mode in which the node reads each index of the request of ``Push`` (as
+# ``gateway_bee.StartService_input_message_mode`` does for StartService). The ``Succession`` is
+# read as a ``Dir`` (``False``): its bodies are blocks, and bee-rpc does not rebuild a block that
+# sits inside a field of a message in message mode. The ``Client`` is a small message (``True``).
+Push_input_message_mode: Final[Dict[int, bool]] = {1: False, 2: True}
 
 
 def rpc_line(method: str) -> str:
