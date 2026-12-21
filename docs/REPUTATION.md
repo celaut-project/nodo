@@ -955,8 +955,21 @@ the publisher, and it must live longer than a proof.
 
 **What this version does.** A node keeps the successions that verify, gives them to other nodes
 and takes them from other nodes. It checks both signatures, that the two keys signed the same
-statement, and that the first signer is `old_id` and the second is `new_id`. **It moves no
-reputation.** A node that holds a succession reads `new_id` as it did before: as a new node.
+statement, and that the first signer is `old_id` and the second is `new_id`.
+
+**What a reader does with it.** `canonical(id)` follows `old -> new` until a key with no
+successor. It writes nothing and moves no row. A chain that comes back to a key it has seen is a
+cycle: each member then stands for itself, so a cycle cannot join the reputation of its members.
+The off-chain standing (`s`) reads each opinion under `canonical` of its subject and of its
+publisher. A row that this changes has its **weight** times
+`reputation.SUCCESSION_WEIGHT_FACTOR` (0.5). The verdict is not changed, so a good and a bad
+opinion lose the same part of their weight. `r_local` (our own score of a peer) is not scaled: a
+new key has none, and the work that the old key did for this node does not count as work of the
+new key. An opinion of the old key about the new key is not a voice (a node does not vouch for
+itself), and a candidate that is still on an old key gets the standing of its last key.
+
+Not yet in this version: the cut-off by time (`seen_at`), the first-sight rule and the record of a
+conflict as a fault. The fault evidence does not move.
 
 **What it keeps and refuses.**
 

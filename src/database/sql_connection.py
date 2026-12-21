@@ -5640,6 +5640,16 @@ class SQLConnection(metaclass=Singleton):
             return []
         return [dict(row) for row in rows]
 
+    def get_succession_pairs(self) -> List[Tuple[str, str]]:
+        """``(old_id, new_id)`` of every succession. Not the signed bytes: they are big, and a
+        reader of reputation needs only the pairs. ``[]`` when the table cannot be read."""
+        try:
+            rows = self._execute('SELECT old_id, new_id FROM successions').fetchall()
+        except Exception as e:
+            logger.LOGGER(f'Failed to read the successions: {e}')
+            return []
+        return [(row['old_id'], row['new_id']) for row in rows]
+
     def count_successions(self) -> int:
         try:
             return int(self._execute('SELECT COUNT(*) AS n FROM successions').fetchone()['n'])

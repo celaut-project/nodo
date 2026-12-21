@@ -506,6 +506,10 @@ reputation:
   # What one client may take in an hour and push in a day, in bytes.
   SUCCESSION_PULL_BYTES_PER_CLIENT_PER_HOUR: 268435456
   SUCCESSION_PUSH_BYTES_PER_CLIENT_PER_DAY: 134217728
+  # The factor on the weight of an opinion that a succession gave to a new identity (#730), in
+  # [0, 1]. An opinion of or about an old key is read under its last key, with this much of its
+  # weight. The verdict is not changed, and neither is r_local.
+  SUCCESSION_WEIGHT_FACTOR: 0.5
 
 builder:
   WAIT_FOR_CONTAINER: 60
