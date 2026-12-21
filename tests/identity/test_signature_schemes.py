@@ -322,5 +322,89 @@ class TheTlsCertificateTests(unittest.TestCase):
                 tls_identity.peer_id_from_certificate(der)
 
 
+@unittest.skipIf(IMPORT_ERROR is not None, f"environment: {IMPORT_ERROR}")
+class TheConfigurationTests(unittest.TestCase):
+    """``identity.SCHEME`` and ``identity.ACCEPT_SCHEMES`` are checked at load, and a name
+    that this node cannot run does not make ``verify`` raise (issue #729, review finding 5)."""
+
+    @staticmethod
+    def _validate(**identity):
+        from src.utils.config_validation import validate_identity_config
+        validate_identity_config({"identity": identity})
+
+    @contextlib.contextmanager
+    def _without_ml_dsa(self):
+        """This node with a ``cryptography`` that has no ML-DSA."""
+        with unittest.mock.patch.dict(schemes.SCHEMES):
+            schemes.SCHEMES.pop("ml-dsa-87", None)
+            schemes._WARNED.clear()
+            yield
+        schemes._WARNED.clear()
+
+    def test_the_values_that_the_example_gives_are_valid(self):
+        self._validate(SCHEME="ed25519", ACCEPT_SCHEMES=["ed25519", "ml-dsa-87"])
+
+    def test_no_value_is_valid(self):
+        from src.utils.config_validation import validate_identity_config
+        validate_identity_config({})
+        validate_identity_config({"identity": {}})
+        self._validate(SCHEME="", ACCEPT_SCHEMES=[])
+        self._validate(SCHEME=None, ACCEPT_SCHEMES=None)
+
+    def test_the_accepted_names_can_be_a_string(self):
+        self._validate(ACCEPT_SCHEMES="ed25519, ml-dsa-87")
+
+    def test_a_name_with_an_error_in_scheme_stops_the_load(self):
+        from src.utils.config_validation import ConfigValidationError
+        for value in ("mldsa87", "ed-25519", "rsa", 7, ["ed25519"]):
+            with self.subTest(value=value):
+                with self.assertRaises(ConfigValidationError):
+                    self._validate(SCHEME=value)
+
+    def test_a_name_with_an_error_in_accept_schemes_stops_the_load(self):
+        from src.utils.config_validation import ConfigValidationError
+        for value in (["ed25519", "mldsa87"], "ed25519 rsa", 7, [7], {"ed25519": True}):
+            with self.subTest(value=value):
+                with self.assertRaises(ConfigValidationError):
+                    self._validate(ACCEPT_SCHEMES=value)
+
+    def test_scheme_ml_dsa_87_stops_the_load_when_the_library_has_no_ml_dsa(self):
+        from src.utils.config_validation import ConfigValidationError
+        with self._without_ml_dsa():
+            with self.assertRaises(ConfigValidationError) as caught:
+                self._validate(SCHEME="ml-dsa-87")
+        self.assertIn("cryptography 47", str(caught.exception))
+
+    def test_accept_schemes_can_name_a_scheme_that_this_library_cannot_run(self):
+        with self._without_ml_dsa():
+            self._validate(SCHEME="ed25519", ACCEPT_SCHEMES=["ed25519", "ml-dsa-87"])
+
+    def test_the_names_are_read_without_case(self):
+        self._validate(SCHEME="ED25519", ACCEPT_SCHEMES=["Ed25519"])
+
+    def test_a_scheme_that_this_library_cannot_run_is_left_out_and_verify_does_not_raise(self):
+        key = ni._keypair(MNEMONIC, "ed25519")[1]
+        message = signed.wrap_with(_peer(), key)
+        with self._without_ml_dsa(), \
+                unittest.mock.patch("src.utils.logger.LOGGER") as logged, \
+                configured(SCHEME="ed25519", ACCEPT_SCHEMES=["ed25519", "ml-dsa-87"]):
+            self.assertEqual(["ed25519"], [s.id for s in schemes.accepted()])
+            self.assertTrue(signed.verify(message))
+            self.assertTrue(signed.verify(message))
+            self.assertEqual(1, logged.call_count)
+            self.assertIn("ml-dsa-87", logged.call_args.args[0])
+
+    def test_a_name_that_is_not_known_is_left_out_when_it_gets_past_the_load(self):
+        key = ni._keypair(MNEMONIC, "ed25519")[1]
+        message = signed.wrap_with(_peer(), key)
+        with unittest.mock.patch("src.utils.logger.LOGGER"), \
+                configured(SCHEME="ed25519", ACCEPT_SCHEMES=["mldsa87"]):
+            schemes._WARNED.clear()
+            # Only the scheme of the node is accepted: the typo does not open the node to all.
+            self.assertEqual(["ed25519"], [s.id for s in schemes.accepted()])
+            self.assertTrue(signed.verify(message))
+            schemes._WARNED.clear()
+
+
 if __name__ == "__main__":
     unittest.main()
