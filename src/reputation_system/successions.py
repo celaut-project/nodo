@@ -85,14 +85,41 @@ def weight_factor() -> float:
     return value if 0.0 <= value <= 1.0 else DEFAULT_WEIGHT_FACTOR
 
 
-def cutoff() -> int:
-    """``reputation.SUCCESSION_CUTOFF``: unix seconds, 0 for none. A reader does not apply a
-    succession that it first saw at or after this time (by its own clock)."""
-    value = env_manager.get("reputation.SUCCESSION_CUTOFF", 0)
+def cutoffs() -> Dict[str, int]:
+    """``reputation.SUCCESSION_CUTOFF``: ``{scheme id: unix seconds}``. The scheme is the one of
+    the **old** key of a succession, the key that is no longer safe. A reader does not apply a
+    succession of that scheme that it first saw at or after the time. A scheme that is not in the
+    map has no cut-off. An entry with an unknown scheme or a bad time is ignored, and logged."""
+    value = env_manager.get("reputation.SUCCESSION_CUTOFF", None)
+    if not value:
+        return {}
+    if not isinstance(value, Mapping):
+        LOGGER("[SUCCESSION] reputation.SUCCESSION_CUTOFF is a map of scheme to unix seconds; "
+               "it is ignored.")
+        return {}
+    from src.identity import schemes
+    out: Dict[str, int] = {}
+    for scheme_id, when in value.items():
+        try:
+            schemes.get(str(scheme_id))
+            seconds = int(when)
+            if seconds < 0:
+                raise ValueError("negative")
+        except Exception:
+            LOGGER(f"[SUCCESSION] reputation.SUCCESSION_CUTOFF[{scheme_id!r}] = {when!r} is "
+                   f"not a known scheme with a time in unix seconds; it is ignored.")
+            continue
+        out[str(scheme_id)] = seconds
+    return out
+
+
+def _old_scheme(old_id: str) -> str:
+    from src.identity import schemes
     try:
-        return max(0, int(value or 0))
-    except (TypeError, ValueError, OverflowError):
-        return 0
+        scheme = schemes.of_public_key(bytes.fromhex(old_id))
+    except ValueError:
+        return ""
+    return scheme.id if scheme else ""
 
 
 def max_bytes() -> int:
@@ -307,13 +334,20 @@ def pull_tick() -> bool:
 
 def successors() -> Dict[str, str]:
     """``{old_id: new_id}`` of the successions that a reader applies: those that this node
-    holds, and first saw before ``reputation.SUCCESSION_CUTOFF`` if there is one. The time is
-    ``seen_at``, by the clock of this node: ``Signed`` has no date and ``not_before`` is chosen
-    by the signers. ``{}`` if it cannot read them."""
+    holds, except a succession of a scheme that has a cut-off (``reputation.SUCCESSION_CUTOFF``)
+    that this node first saw at or after it. The scheme is the one of the old key, by the size of
+    the key. The time is ``seen_at``, by the clock of this node: ``Signed`` has no date and
+    ``not_before`` is chosen by the signers. ``{}`` if it cannot read them."""
     from src.database.sql_connection import SQLConnection
     try:
-        limit = cutoff()
-        return dict(SQLConnection().get_succession_pairs(limit if limit > 0 else None))
+        limits = cutoffs()
+        mapping = {}
+        for old_id, new_id, seen_at in SQLConnection().get_succession_pairs():
+            limit = limits.get(_old_scheme(old_id)) if limits else None
+            if limit is not None and seen_at >= limit:
+                continue
+            mapping[old_id] = new_id
+        return mapping
     except Exception as e:
         LOGGER(f"Cannot read the successions: {e}")
         return {}

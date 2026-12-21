@@ -5641,21 +5641,16 @@ class SQLConnection(metaclass=Singleton):
             return []
         return [dict(row) for row in rows]
 
-    def get_succession_pairs(self, seen_before: Optional[int] = None) -> List[Tuple[str, str]]:
-        """``(old_id, new_id)`` of every succession, or only of those that this node first saw
-        before ``seen_before`` (unix seconds, by its own clock). Not the signed bytes: they are
-        big, and a reader of reputation needs only the pairs. ``[]`` when the table cannot be
+    def get_succession_pairs(self) -> List[Tuple[str, str, int]]:
+        """``(old_id, new_id, seen_at)`` of every succession. Not the signed bytes: they are
+        big, and a reader of reputation needs only these. ``[]`` when the table cannot be
         read."""
         try:
-            if seen_before is None:
-                rows = self._execute('SELECT old_id, new_id FROM successions').fetchall()
-            else:
-                rows = self._execute('SELECT old_id, new_id FROM successions WHERE seen_at < ?',
-                                     (int(seen_before),)).fetchall()
+            rows = self._execute('SELECT old_id, new_id, seen_at FROM successions').fetchall()
         except Exception as e:
             logger.LOGGER(f'Failed to read the successions: {e}')
             return []
-        return [(row['old_id'], row['new_id']) for row in rows]
+        return [(row['old_id'], row['new_id'], int(row['seen_at'])) for row in rows]
 
     def count_successions(self) -> int:
         try:

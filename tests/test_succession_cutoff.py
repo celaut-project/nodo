@@ -85,41 +85,60 @@ class ConflictTests(_Database):
 
 @skip_if_missing
 class CutoffTests(_Database):
+    """The keys have the size of their scheme: 32 bytes is Ed25519, 2592 is ML-DSA-87."""
+
+    ED_EARLY, ED_LATE = "11" * 32, "22" * 32
+    ML_LATE = "33" * 2592
+
     def setUp(self):
         super().setUp()
-        self.sc.put_succession("early", "e2", 1, 0, b"o", b"n", 100)
-        self.sc.put_succession("late", "l2", 1, 0, b"o", b"n", 500)
+        self.sc.put_succession(self.ED_EARLY, "e2", 1, 0, b"o", b"n", 100)
+        self.sc.put_succession(self.ED_LATE, "l2", 1, 0, b"o", b"n", 500)
+        self.sc.put_succession(self.ML_LATE, "m2", 1, 0, b"o", b"n", 500)
+
+    def applied(self, cutoff=None):
+        with _config(SUCCESSION_CUTOFF=cutoff):
+            return set(successions.successors())
 
     def test_with_no_cutoff_every_succession_is_applied(self):
-        self.assertEqual(successions.successors(), {"early": "e2", "late": "l2"})
+        self.assertEqual(self.applied(), {self.ED_EARLY, self.ED_LATE, self.ML_LATE})
+        self.assertEqual(self.applied({}), {self.ED_EARLY, self.ED_LATE, self.ML_LATE})
 
-    def test_a_succession_first_seen_at_or_after_the_cutoff_is_not_applied(self):
-        with _config(SUCCESSION_CUTOFF=500):
-            self.assertEqual(successions.successors(), {"early": "e2"})
-        with _config(SUCCESSION_CUTOFF=501):
-            self.assertEqual(successions.successors(), {"early": "e2", "late": "l2"})
+    def test_a_succession_first_seen_at_or_after_the_cutoff_of_its_scheme_is_not_applied(self):
+        self.assertEqual(self.applied({"ed25519": 500}), {self.ED_EARLY, self.ML_LATE})
+        self.assertEqual(self.applied({"ed25519": 501}),
+                         {self.ED_EARLY, self.ED_LATE, self.ML_LATE})
+
+    def test_the_cutoff_of_one_scheme_does_not_cut_another(self):
+        self.assertEqual(self.applied({"ml-dsa-87": 100}), {self.ED_EARLY, self.ED_LATE})
+        self.assertEqual(self.applied({"ed25519": 1, "ml-dsa-87": 100}), set())
+
+    def test_the_scheme_is_the_one_of_the_old_key_not_of_the_new_one(self):
+        self.sc.put_succession("44" * 32, "55" * 2592, 1, 0, b"o", b"n", 900)
+        self.assertNotIn("44" * 32, self.applied({"ed25519": 800}))
+        self.assertIn("44" * 32, self.applied({"ml-dsa-87": 800}))
 
     def test_it_is_still_kept_and_served(self):
-        with _config(SUCCESSION_CUTOFF=100):
-            self.assertEqual(successions.successors(), {})
-        self.assertEqual(self.sc.count_successions(), 2)
+        self.applied({"ed25519": 1, "ml-dsa-87": 1})
+        self.assertEqual(self.sc.count_successions(), 3)
 
     def test_a_later_update_does_not_move_it_across_the_cutoff(self):
-        self.sc.put_succession("late", "l2", 5, 0, b"o", b"n", 9999)
-        with _config(SUCCESSION_CUTOFF=501):
-            self.assertIn("late", successions.successors())
-        with _config(SUCCESSION_CUTOFF=500):
-            self.assertNotIn("late", successions.successors())
+        self.sc.put_succession(self.ED_LATE, "l2", 5, 0, b"o", b"n", 9999)
+        self.assertIn(self.ED_LATE, self.applied({"ed25519": 501}))
+        self.assertNotIn(self.ED_LATE, self.applied({"ed25519": 500}))
 
     def test_not_before_is_not_a_time_that_this_node_decides_by(self):
-        self.sc.put_succession("odd", "o2", 1, 4_000_000_000, b"o", b"n", 100)
-        with _config(SUCCESSION_CUTOFF=200):
-            self.assertIn("odd", successions.successors())
+        self.sc.put_succession("66" * 32, "o2", 1, 4_000_000_000, b"o", b"n", 100)
+        self.assertIn("66" * 32, self.applied({"ed25519": 200}))
 
-    def test_a_bad_value_is_no_cutoff(self):
-        for value in ("x", None, -5, ""):
-            with self.subTest(value), _config(SUCCESSION_CUTOFF=value):
-                self.assertEqual(successions.cutoff(), 0)
+    def test_a_bad_entry_is_ignored_and_the_good_ones_stay(self):
+        for bad in ("x", 5, ["ed25519"]):
+            with self.subTest(bad):
+                self.assertEqual(self.applied(bad), {self.ED_EARLY, self.ED_LATE, self.ML_LATE})
+        with _config(SUCCESSION_CUTOFF={"rsa": 1, "ed25519": "x", "ml-dsa-87": -3}):
+            self.assertEqual(successions.cutoffs(), {})
+        with _config(SUCCESSION_CUTOFF={"rsa": 1, "ed25519": "600"}):
+            self.assertEqual(successions.cutoffs(), {"ed25519": 600})
 
 
 if __name__ == "__main__":
