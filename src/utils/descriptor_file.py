@@ -722,8 +722,8 @@ def digest_form(message):
     The descriptors are found by their type, so a new field of a message needs no change
     here. Each one is read with the bibliography of its nearest message that has one, as in
     ``validate``. An empty bibliography, or none, is catalog form (``bibliography_of``), so
-    validate a message of another party before. A ``Signed`` is left out: its body is signed bytes that
-    hold descriptors, and they cannot change.
+    validate a message of another party before. A ``Signed`` is left out: its body is signed
+    bytes that hold descriptors, and they cannot change.
 
     ``message`` does not change, and the copy never holds its bibliographies. Raises
     ``FormalPartsError`` for a reference out of range or a cycle.

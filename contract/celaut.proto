@@ -625,7 +625,8 @@ message ConfigurationFile {
     }
     // The gateway of the node, as the instance can reach it.
     Instance gateway = 1;
-    // The Configuration of the start, without its offer.
+    // The Configuration of the start. The setting that gives the file says if its offer
+    // is there.
     Configuration config = 2;
     // The peers of each network that the node resolved at the start. A network that
     // the node did not resolve is not here.
