@@ -29,6 +29,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from src.database import ledger
 from src.commands import _catalogue as catalogue
+from src.utils.short_key import short_key
 
 USAGE = (
     "Usage: nodo statement [--json] [--limit N]\n"
@@ -450,7 +451,7 @@ def _faults(limit: int, as_json: bool) -> bool:
         return True
     print(f"{'WHEN':19} {'PEER':14} {'REASON':32} {'SEQ':>5}  ACCOUNT", flush=True)
     for f in rows:
-        print(f"{_when(f['ts']):19} {f['peer_id'][:12]:14} {f['reason']:32} {f['seq']:>5}  "
+        print(f"{_when(f['ts']):19} {short_key(f['peer_id']):14} {f['reason']:32} {f['seq']:>5}  "
               f"{f['account_ref'][:12]}", flush=True)
     return True
 
@@ -472,7 +473,7 @@ def _hops(limit: int, as_json: bool) -> bool:
         shown = ("no receipt" if receipt is None else
                  f"{receipt['kind']} {receipt['session'][:8]} {receipt['mu_charged'] or '-'} MU "
                  f"{'valid' if receipt['valid'] else 'NOT VALID'}")
-        print(f"{h['peer_id'][:12]} {h['instance_ref'][:12]} linked {_when(h['linked_ts'])} "
+        print(f"{short_key(h['peer_id'])} {h['instance_ref'][:12]} linked {_when(h['linked_ts'])} "
               f"head {h['head_seq'] if h['head_seq'] is not None else '-'}  {shown}", flush=True)
     return True
 

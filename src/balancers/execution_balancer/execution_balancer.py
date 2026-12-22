@@ -27,6 +27,7 @@ from src.payment_system.mu_conversion import (
     estimated_cost_for_local,
     matching_payment_system,
 )
+from src.utils.short_key import short_key
 
 env_manager = ConfigManager()
 
@@ -58,12 +59,12 @@ def _log_cost_request_exception(peer_id: str, exc: Exception) -> None:
     if isinstance(exc, grpc.RpcError):
         code = exc.code()
         if code == grpc.StatusCode.DEADLINE_EXCEEDED:
-            log.LOGGER(f"Timeout taking the cost for {peer_id}: {exc}")
+            log.LOGGER(f"Timeout taking the cost for {short_key(peer_id)}: {exc}")
             return
         if code == grpc.StatusCode.UNAVAILABLE:
-            log.LOGGER(f"Peer {peer_id} is unavailable while taking the cost: {exc}")
+            log.LOGGER(f"Peer {short_key(peer_id)} is unavailable while taking the cost: {exc}")
             return
-    log.LOGGER(f"Exception taking the cost for {peer_id}: {exc} (maybe it doesn't have the service)")
+    log.LOGGER(f"Exception taking the cost for {short_key(peer_id)}: {exc} (maybe it doesn't have the service)")
 
 def __pretty_format_peers(peers: dict[str, celaut_pb2.EstimatedCost]) -> str:
     
@@ -161,7 +162,7 @@ def estimate_cost_on_peer(
         from src.utils.cost_functions import signed_offer
         opened = signed_offer.verify(peer_cost, peer_id)
         if opened is None:
-            log.LOGGER(f"The offer of {peer_id} is not a Signed EstimatedCost of that peer.")
+            log.LOGGER(f"The offer of {short_key(peer_id)} is not a Signed EstimatedCost of that peer.")
             return None
         cost = estimated_cost_for_local(opened, payment_system=payment_system)  # MUpeer -> MUlocal
         if cost is not None:
@@ -255,7 +256,7 @@ def _sorted_at_a_profit(
         if peer == 'local' or (own is not None and covers(own, cost)):
             kept[peer] = cost
         else:
-            log.LOGGER(f"Peer {peer} costs this node more than it charges; not a candidate.")
+            log.LOGGER(f"Peer {short_key(peer)} costs this node more than it charges; not a candidate.")
     return list(estimated_cost_sorter(estimated_costs=kept, initial_mu=initial_mu))
 
 

@@ -40,6 +40,7 @@ from src.manager.shares import ShareAuthorizationError, authorize_network_shares
 from src.manager.share_location import LOCAL, ShareLocationConflict, locate_network_shares
 from src.utils.shared_filesystems import declarations_for_service, service_requires_parent_colocation
 from src.virtualizers.microvm import virtiofsd
+from src.utils.short_key import short_key
 
 sc = SQLConnection()
 
@@ -305,7 +306,7 @@ def _force_delegate(
             f"held on {', '.join(share_nodes)}; it cannot be forced onto peer '{forced_peer}'."
         )
 
-    log.LOGGER(f"force_execution: bypassing the balancer, delegating straight to peer {forced_peer}.")
+    log.LOGGER(f"force_execution: bypassing the balancer, delegating straight to peer {short_key(forced_peer)}.")
 
     estimated_cost = estimate_cost_on_peer(
         peer_id=forced_peer,
@@ -674,15 +675,15 @@ def launch_service(
             try:
                 if require_parent_colocation and peer != 'local':
                     log.LOGGER(
-                        f"Skipping peer {peer}: service must be co-located with its parent."
+                        f"Skipping peer {short_key(peer)}: service must be co-located with its parent."
                     )
                     continue
                 if pin_local and peer != 'local':
-                    log.LOGGER(f"Skipping peer {peer}: this launch is pinned to the local node.")
+                    log.LOGGER(f"Skipping peer {short_key(peer)}: this launch is pinned to the local node.")
                     continue
                 if share_nodes and peer not in share_nodes:
                     log.LOGGER(
-                        f"Skipping peer {peer}: the network share is held on {', '.join(share_nodes)}."
+                        f"Skipping peer {short_key(peer)}: the network share is held on {', '.join(share_nodes)}."
                     )
                     continue
                 if peer == 'local' and (
@@ -721,7 +722,7 @@ def launch_service(
                     launch_failures.append(f"{peer}: {funding_failure}")
                     continue
 
-                log.LOGGER(f'Service balancer select peer {peer}')
+                log.LOGGER(f'Service balancer select peer {short_key(peer)}')
 
                 refund_container = []
                 # The `child_start` of the father. The child does not exist yet, so
@@ -804,7 +805,7 @@ def launch_service(
                 return instance
 
             except Exception as e:
-               log.LOGGER(f"Exception launching service on peer {peer}: {str(e)}")
+               log.LOGGER(f"Exception launching service on peer {short_key(peer)}: {str(e)}")
                log.LOGGER(traceback.format_exc())
                launch_failures.append(f"{peer}: {type(e).__name__}: {e}")
                continue

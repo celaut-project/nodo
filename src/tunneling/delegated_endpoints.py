@@ -54,6 +54,7 @@ from src.tunneling.tunnel_client import serve_tcp, serve_udp
 from src.utils import utils
 from src.utils.config import ConfigManager
 from src.virtualizers.firewall import TransportProtocol, resolve_slot_transport_protocols
+from src.utils.short_key import short_key
 
 sc = SQLConnection()
 env_manager = ConfigManager()
@@ -554,7 +555,7 @@ def restore() -> int:
         try:
             peer_gateway = next(utils.generate_uris_by_peer_id(peer_id))
         except StopIteration:
-            logger(f"{LOG_PREFIX} No reachable address for peer {peer_id}; skipping {token}.")
+            logger(f"{LOG_PREFIX} No reachable address for peer {short_key(peer_id)}; skipping {token}.")
             continue
 
         bind_ip, port_by_slot = local_addresses

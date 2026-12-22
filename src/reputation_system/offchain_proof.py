@@ -44,6 +44,7 @@ from src.utils import logger as log
 from src.utils import descriptor_file
 from src.utils.config import ConfigManager
 from src.utils.formal_parts import FormalPartsError
+from src.utils.short_key import short_key
 
 env_manager = ConfigManager()
 
@@ -779,7 +780,7 @@ def apply_evidence(evidence: celaut_pb2.FaultEvidence, me: str, known: set,
         sql.forget_received_fault(
             proven.accused, proven.reason, proven.account_ref, proven.key_seq)
         return False
-    log.LOGGER(f"[REPUTATION] A received proof shows that {accused} did {proven.reason} "
+    log.LOGGER(f"[REPUTATION] A received proof shows that {short_key(accused)} did {proven.reason} "
                f"at movement {proven.seq}: {proven.problem}")
     return True
 
@@ -853,7 +854,7 @@ def receive(raw: bytes, known: Optional[set] = None) -> Optional[str]:
         try:
             apply_fault_report(opinion, me, known, kept.bibliography)
         except Exception as e:
-            log.LOGGER(f"Cannot check the evidence in the proof of {kept.publisher}: {e}")
+            log.LOGGER(f"Cannot check the evidence in the proof of {short_key(kept.publisher)}: {e}")
     # The claims are read in every case, as the fault reports are. The proof of a node that
     # is not a peer is not kept, and its claims must not be lost.
     try:
@@ -861,7 +862,7 @@ def receive(raw: bytes, known: Optional[set] = None) -> Optional[str]:
         if claims:
             note_claims(kept, claims)
     except Exception as e:
-        log.LOGGER(f"Cannot read the claims in the proof of {kept.publisher}: {e}")
+        log.LOGGER(f"Cannot read the claims in the proof of {short_key(kept.publisher)}: {e}")
     if kept.publisher not in known:
         return None
     sql.store_offchain_proof(kept.publisher, kept.ts, bytes(raw))

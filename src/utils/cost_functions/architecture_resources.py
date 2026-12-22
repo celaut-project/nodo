@@ -35,6 +35,7 @@ from src.routing.policy import hidden_mode
 from src.utils import benchmark, host_limits, keyvalue, logger as log
 from src.utils import architecture_match
 from src.utils.config import ConfigManager
+from src.utils.short_key import short_key
 
 CPU_PERIOD_US = host_limits.DEFAULT_CPU_PERIOD_US
 
@@ -309,6 +310,6 @@ def should_skip_peer(
     reason = request_misfit(stored_announcement(peer_id), arch, ask) \
         or schedule_closed_reason(stored_schedule(peer_id))
     if reason:
-        log.LOGGER(f"Skipping {rpc} on peer {peer_id}: by its own announcement, {reason}.")
+        log.LOGGER(f"Skipping {rpc} on peer {short_key(peer_id)}: by its own announcement, {reason}.")
         return True
     return False

@@ -67,6 +67,7 @@ from protos import registry_pb2
 from src.utils import logger as log
 from src.utils.cost_functions.resource_availability import get_architecture_availability
 from src.utils.config import ConfigManager
+from src.utils.short_key import short_key
 
 env_manager = ConfigManager()
 
@@ -209,7 +210,7 @@ def check_resource_availability_on_peer(
             QueryCache().remember(key, response.can_execute, ttl)
         return response.can_execute
     except Exception as e:
-        log.LOGGER(f"Could not check resource availability on peer {peer_id}: {e}")
+        log.LOGGER(f"Could not check resource availability on peer {short_key(peer_id)}: {e}")
         return None
 
 

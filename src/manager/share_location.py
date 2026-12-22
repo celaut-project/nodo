@@ -25,6 +25,7 @@ from typing import Dict, List, Optional, Set
 from src.utils import logger as log
 from src.utils.config import ConfigManager
 from src.utils.shared_filesystems import ShareRef
+from src.utils.short_key import short_key
 
 LOCAL = "local"
 
@@ -64,7 +65,7 @@ def peer_holds_share(peer_id: str, share_id: str) -> Optional[bool]:
             timeout=_timeout(),
         )
     except Exception as e:  # noqa: BLE001 - a peer that cannot answer is skipped
-        log.LOGGER(f"[SHARES] could not ask peer {peer_id} for share {share_id}: {e}")
+        log.LOGGER(f"[SHARES] could not ask peer {short_key(peer_id)} for share {share_id}: {e}")
         return None
     return bool(answer and answer.held)
 

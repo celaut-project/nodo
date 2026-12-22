@@ -35,6 +35,7 @@ from src.identity import succession as succession_mod
 from src.reputation_system import offchain_limits
 from src.utils.config import ConfigManager
 from src.utils.logger import LOGGER
+from src.utils.short_key import short_key
 
 env_manager = ConfigManager()
 
@@ -221,8 +222,8 @@ def receive(succession: succession_pb2.Succession,
             # recorded unless this node already keeps as many records as it keeps successions.
             if sql.count_succession_conflicts() < setting("MAX_STORED_SUCCESSIONS"):
                 if sql.record_succession_conflict(opened.old_id, opened.new_id, opened.sequence):
-                    LOGGER(f"[SUCCESSION] {opened.old_id[:12]} signed a second successor "
-                           f"({opened.new_id[:12]}). The first one stays.")
+                    LOGGER(f"[SUCCESSION] {short_key(opened.old_id)} signed a second successor "
+                           f"({short_key(opened.new_id)}). The first one stays.")
             return "this node holds another succession of that identity"
         return None
     except Exception as e:
@@ -385,7 +386,7 @@ def evidence_is_void(accused: str, now: Optional[float] = None) -> bool:
         times = SQLConnection().get_succession_times(accused)
         return times is not None and now >= applies_from(*times)
     except Exception as e:
-        LOGGER(f"Cannot tell if the evidence of a fault of {accused[:12]} is void: {e}")
+        LOGGER(f"Cannot tell if the evidence of a fault of {short_key(accused)} is void: {e}")
         return False
 
 

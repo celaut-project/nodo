@@ -24,6 +24,7 @@ from src.utils.dead_instances import HIBERNATED, HIBERNATED_BY_WINDOW, HIBERNATE
 from src.utils.singleton import Singleton
 from src.utils.utils import from_amount, generate_uris_by_peer_id
 from src.utils.monetary import format_mu
+from src.utils.short_key import short_key
 
 env_manager = ConfigManager()
 
@@ -2143,7 +2144,7 @@ class SQLConnection(metaclass=Singleton):
             else:
                 raise Exception(f'Peer not found: {peer_id}')
         except Exception as e:
-            logger.LOGGER(f'Error updating reputation for peer {peer_id}: {e}')
+            logger.LOGGER(f'Error updating reputation for peer {short_key(peer_id)}: {e}')
             return False
 
     def update_reputation_service(self, service_id: str, amount: int, reason: str) -> bool:
@@ -2245,7 +2246,7 @@ class SQLConnection(metaclass=Singleton):
             else:
                 raise Exception(f'Peer not found: {peer_id}')
         except Exception as e:
-            logger.LOGGER(f'Error fetching reputation for peer {peer_id}: {e}')
+            logger.LOGGER(f'Error fetching reputation for peer {short_key(peer_id)}: {e}')
             return None
         
     def total_peer_reputation(self) -> float:
@@ -2322,14 +2323,14 @@ class SQLConnection(metaclass=Singleton):
 
                     # Calculate the percentage of the total reputation token amount
                     if reputation_index - last_index_on_ledger >= env_manager.get("ledgers.ergo.reputation.LEDGER_REPUTATION_SUBMISSION_THRESHOLD"):
-                        logger.LOGGER(f'Peer {peer_id} meets the submission threshold.')
+                        logger.LOGGER(f'Peer {short_key(peer_id)} meets the submission threshold.')
                         needs_submit = True
                         percentage_amount = ((reputation_score / total_amount) * token_amount) if total_amount else 0
                         to_submit.append((peer_id, percentage_amount, None))
 
                     # Proof percentage doesn't need to be changed itself, but needs to be updated if others do.
                     elif last_index_on_ledger > 0:
-                        logger.LOGGER(f'Peer {peer_id} does not meet the submission threshold, but is included in the proof.')
+                        logger.LOGGER(f'Peer {short_key(peer_id)} does not meet the submission threshold, but is included in the proof.')
                         percentage_amount = ((reputation_score / total_amount) * token_amount) if total_amount else 0
                         to_submit.append((peer_id, percentage_amount, None))
 
@@ -2461,7 +2462,7 @@ class SQLConnection(metaclass=Singleton):
             else:
                 return {}  # Return empty dict if peer not found
         except Exception as e:
-            logger.LOGGER(f'Error fetching peer details for ID {peer_id}: {e}')
+            logger.LOGGER(f'Error fetching peer details for ID {short_key(peer_id)}: {e}')
             return {}
         
     def get_peer_contract_rate(self, peer_id: str, contract_hash: str, ledger: str) -> Optional[int]:
@@ -2499,7 +2500,7 @@ class SQLConnection(metaclass=Singleton):
             except (ValueError, TypeError) as ve:
                 logger.LOGGER(
                     f'Error converting stored mu_per_unit "{rate_str}" to int for '
-                    f'instance: peer={peer_id}, contract={contract_hash}, '
+                    f'instance: peer={short_key(peer_id)}, contract={contract_hash}, '
                     f'ledger={ledger}. Error: {ve}'
                 )
                 return None
@@ -2508,7 +2509,7 @@ class SQLConnection(metaclass=Singleton):
             # Catch potential database errors during execution
             logger.LOGGER(
                 f'Database error fetching the mu_per_unit rate for instance: '
-                f'peer={peer_id}, contract={contract_hash}, ledger={ledger}. Error: {e}'
+                f'peer={short_key(peer_id)}, contract={contract_hash}, ledger={ledger}. Error: {e}'
             )
             return None
 
@@ -2610,7 +2611,7 @@ class SQLConnection(metaclass=Singleton):
             else:
                 raise Exception(f'Peer not found: {peer_id}')
         except Exception as e:
-            logger.LOGGER(f'Error adding balance_mu to peer {peer_id}: {e}')
+            logger.LOGGER(f'Error adding balance_mu to peer {short_key(peer_id)}: {e}')
             return False
 
     def refresh_balance_for_peer(self, peer_id: str, balance_mu: int) -> bool:
@@ -2649,7 +2650,7 @@ class SQLConnection(metaclass=Singleton):
 
             return True
         except Exception as e:
-            logger.LOGGER(f'Error refreshing balance_mu for peer {peer_id}: {e}')
+            logger.LOGGER(f'Error refreshing balance_mu for peer {short_key(peer_id)}: {e}')
             return False
 
     def record_balance_error(self, peer_id: str, reason: str) -> bool:
@@ -2676,7 +2677,7 @@ class SQLConnection(metaclass=Singleton):
             ''', (reason, current_time, peer_id))
             return cursor.rowcount > 0
         except Exception as e:
-            logger.LOGGER(f'Error recording the balance error for peer {peer_id}: {e}')
+            logger.LOGGER(f'Error recording the balance error for peer {short_key(peer_id)}: {e}')
             return False
 
     def add_peer(self, peer_id: str, advertisement: bytes,
@@ -2696,7 +2697,7 @@ class SQLConnection(metaclass=Singleton):
         Returns:
             bool: True if the peer was successfully added, False otherwise.
         """
-        logger.LOGGER(f'Attempting to add peer {peer_id}')
+        logger.LOGGER(f'Attempting to add peer {short_key(peer_id)}')
 
         if not self.peer_exists(peer_id=peer_id):
             try:
@@ -2704,13 +2705,13 @@ class SQLConnection(metaclass=Singleton):
                     INSERT INTO peer (id, advertisement, remote_client_id, balance_mu, learned_via_gossip)
                     VALUES (?, ?, '', '0', ?)  -- Initialize with empty remote_client_id and 0 balance_mu
                 ''', (peer_id, advertisement, int(bool(learned_via_gossip))))
-                logger.LOGGER(f'Peer {peer_id} added')
+                logger.LOGGER(f'Peer {short_key(peer_id)} added')
                 return True
             except sqlite3.Error as e:
-                logger.LOGGER(f'Failed to add peer {peer_id}: {e}')
+                logger.LOGGER(f'Failed to add peer {short_key(peer_id)}: {e}')
                 return False
         else:
-            logger.LOGGER(f'Peer {peer_id} already exists')
+            logger.LOGGER(f'Peer {short_key(peer_id)} already exists')
             return False
 
     def set_peer_advertisement(self, peer_id: str, advertisement: bytes) -> None:
@@ -2795,7 +2796,7 @@ class SQLConnection(metaclass=Singleton):
         type_bytes: bytes = contract_protocol_id(contract, bibliography)
         if not type_bytes:
             logger.LOGGER(
-                f"Not registering a contract from {peer_id}: it has no payment protocol, "
+                f"Not registering a contract from {short_key(peer_id)}: it has no payment protocol, "
                 "so this node cannot pay to it."
             )
             return
@@ -2818,7 +2819,7 @@ class SQLConnection(metaclass=Singleton):
         ledger_tag: str = contract.ledger.tags[0] if contract.ledger.tags else ""
         if not ledger_tag:
             logger.LOGGER(
-                f"Not registering a contract from {peer_id}: its ledger carries no tag, "
+                f"Not registering a contract from {short_key(peer_id)}: its ledger carries no tag, "
                 "so there is nothing to match it by."
             )
             return
@@ -2983,11 +2984,11 @@ class SQLConnection(metaclass=Singleton):
             # Execute all deletions in a single transaction
             self._execute2(deletion_queries)
             
-            logger.LOGGER(f'Peer {peer_id} and all related records removed from the database')
+            logger.LOGGER(f'Peer {short_key(peer_id)} and all related records removed from the database')
             return True
             
         except sqlite3.Error as e:
-            logger.LOGGER(f'Failed to remove peer {peer_id}: {e}')
+            logger.LOGGER(f'Failed to remove peer {short_key(peer_id)}: {e}')
             return False
 
     def prune_peer_uris(self, peer_id: str, keep: Iterable[Tuple[str, int]]) -> int:
@@ -3014,7 +3015,7 @@ class SQLConnection(metaclass=Singleton):
         self._execute2([
             (f"DELETE FROM uri WHERE id IN ({','.join('?' * len(stale))})", tuple(stale)),
         ])
-        logger.LOGGER(f'Pruned {len(stale)} superseded URI(s) from peer {peer_id}.')
+        logger.LOGGER(f'Pruned {len(stale)} superseded URI(s) from peer {short_key(peer_id)}.')
         return len(stale)
 
     def peer_learned_via_gossip(self, peer_id: str) -> bool:
@@ -3138,7 +3139,7 @@ class SQLConnection(metaclass=Singleton):
             (ip, port, peer_id),
         )
         logger.LOGGER(
-            f"Address {ip}:{port} now belongs to peer {peer_id}; removed it from "
+            f"Address {ip}:{port} now belongs to peer {short_key(peer_id)}; removed it from "
             f"{', '.join(previous)}."
         )
         return previous
@@ -3154,10 +3155,10 @@ class SQLConnection(metaclass=Singleton):
         Returns:
             bool: True if the association was successful, False otherwise.
         """
-        logger.LOGGER(f'Attempting to add external client {client_id} for peer {peer_id}')
+        logger.LOGGER(f'Attempting to add external client {client_id} for peer {short_key(peer_id)}')
 
         if not self.peer_exists(peer_id=peer_id):
-            logger.LOGGER(f'Peer {peer_id} does not exist in the database')
+            logger.LOGGER(f'Peer {short_key(peer_id)} does not exist in the database')
             return False
 
         try:
@@ -3175,10 +3176,10 @@ class SQLConnection(metaclass=Singleton):
                     cursor, peer_id, ledger.genesis_hash(client_id), int(time.time()))
 
             self._transaction(work)
-            logger.LOGGER(f'Associated external client {client_id} with peer {peer_id}')
+            logger.LOGGER(f'Associated external client {client_id} with peer {short_key(peer_id)}')
             return True
         except sqlite3.Error as e:
-            logger.LOGGER(f'Failed to associate external client {client_id} with peer {peer_id}: {e}')
+            logger.LOGGER(f'Failed to associate external client {client_id} with peer {short_key(peer_id)}: {e}')
             return False
 
     @staticmethod
@@ -3578,7 +3579,7 @@ class SQLConnection(metaclass=Singleton):
                 return True
             return False
         except sqlite3.Error as e:
-            logger.LOGGER(f'Failed to check client for peer {peer_id}: {e}')
+            logger.LOGGER(f'Failed to check client for peer {short_key(peer_id)}: {e}')
             return False
 
     def get_peer_client(self, peer_id: str) -> Optional[str]:
@@ -3600,7 +3601,7 @@ class SQLConnection(metaclass=Singleton):
                 return row['remote_client_id']
             return None
         except sqlite3.Error as e:
-            logger.LOGGER(f'Failed to retrieve client for peer {peer_id}: {e}')
+            logger.LOGGER(f'Failed to retrieve client for peer {short_key(peer_id)}: {e}')
             return None
 
     def delete_external_client(self, peer_id: str):
@@ -3616,9 +3617,9 @@ class SQLConnection(metaclass=Singleton):
                 self._reset_statement_state(cursor, peer_id, None, None)
 
             self._transaction(work)
-            logger.LOGGER(f'Successfully deleted external client associated with peer {peer_id}')
+            logger.LOGGER(f'Successfully deleted external client associated with peer {short_key(peer_id)}')
         except sqlite3.Error as e:
-            logger.LOGGER(f'Failed to delete external client associated with peer {peer_id}: {e}')
+            logger.LOGGER(f'Failed to delete external client associated with peer {short_key(peer_id)}: {e}')
             pass
 
     def set_peer_local_client(self, peer_id: str, client_id: str) -> bool:
@@ -3631,19 +3632,19 @@ class SQLConnection(metaclass=Singleton):
         ``GenerateClient`` already created, never invents one.
         """
         if not self.peer_exists(peer_id=peer_id):
-            logger.LOGGER(f'Cannot associate local client {client_id}: peer {peer_id} does not exist')
+            logger.LOGGER(f'Cannot associate local client {client_id}: peer {short_key(peer_id)} does not exist')
             return False
         if not self.client_exists(client_id=client_id):
-            logger.LOGGER(f'Cannot associate local client {client_id} with peer {peer_id}: no such client')
+            logger.LOGGER(f'Cannot associate local client {client_id} with peer {short_key(peer_id)}: no such client')
             return False
         try:
             self._execute('''
                 UPDATE peer SET local_client_id = ? WHERE id = ?
             ''', (client_id, peer_id))
-            logger.LOGGER(f'Associated local client {client_id} with peer {peer_id}')
+            logger.LOGGER(f'Associated local client {client_id} with peer {short_key(peer_id)}')
             return True
         except sqlite3.Error as e:
-            logger.LOGGER(f'Failed to associate local client {client_id} with peer {peer_id}: {e}')
+            logger.LOGGER(f'Failed to associate local client {client_id} with peer {short_key(peer_id)}: {e}')
             return False
 
     def get_peer_local_client_id(self, peer_id: str) -> Optional[str]:
@@ -5622,7 +5623,7 @@ class SQLConnection(metaclass=Singleton):
         try:
             row = self._execute('SELECT * FROM successions WHERE old_id = ?', (old_id,)).fetchone()
         except Exception as e:
-            logger.LOGGER(f'Failed to read the succession of {old_id[:12]}: {e}')
+            logger.LOGGER(f'Failed to read the succession of {short_key(old_id)}: {e}')
             return None
         return dict(row) if row else None
 
@@ -5661,7 +5662,7 @@ class SQLConnection(metaclass=Singleton):
             row = self._execute('SELECT seen_at, not_before FROM successions WHERE old_id = ?',
                                 (old_id,)).fetchone()
         except Exception as e:
-            logger.LOGGER(f'Failed to read the succession of {old_id[:12]}: {e}')
+            logger.LOGGER(f'Failed to read the succession of {short_key(old_id)}: {e}')
             return None
         return (int(row['seen_at']), int(row['not_before'])) if row else None
 
@@ -5688,7 +5689,7 @@ class SQLConnection(metaclass=Singleton):
                  int(time.time()) if seen_at is None else int(seen_at)))
             return cursor.rowcount > 0
         except Exception as e:
-            logger.LOGGER(f'Failed to record the succession conflict of {old_id[:12]}: {e}')
+            logger.LOGGER(f'Failed to record the succession conflict of {short_key(old_id)}: {e}')
             return False
 
     def get_succession_conflicts(self, old_id: Optional[str] = None) -> List[dict]:
@@ -5717,7 +5718,7 @@ class SQLConnection(metaclass=Singleton):
         try:
             return self._execute('DELETE FROM successions WHERE old_id = ?', (old_id,)).rowcount > 0
         except Exception as e:
-            logger.LOGGER(f'Failed to delete the succession of {old_id[:12]}: {e}')
+            logger.LOGGER(f'Failed to delete the succession of {short_key(old_id)}: {e}')
             return False
 
     # Descriptor claims (#758). These methods only read and write rows. The rules

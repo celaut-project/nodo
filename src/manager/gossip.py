@@ -14,6 +14,7 @@ from src.utils.bee_client import BeeClient
 from src.utils.config import ConfigManager
 from src.utils.logger import LOGGER
 from src.utils.peer_gossip import signer_of, gossip_limit, iter_gossip_peers, relayable_peer
+from src.utils.short_key import short_key
 
 DEFAULT_INTERVAL_SECONDS = 300
 RPC_TIMEOUT_SECONDS = 10
@@ -73,7 +74,7 @@ def gossip_pull_tick():
                         if signer_of(peer).lower() == own_key:
                             continue
                         accepted = add_peer_instance(peer=peer, learned_via_gossip=True)
-                        LOGGER(f"[gossip] source={source} subject={signer_of(peer)} "
+                        LOGGER(f"[gossip] source={source} subject={short_key(signer_of(peer))} "
                                f"registration={'accepted' if accepted else 'refused'}")
                     except Exception as exc:
                         LOGGER(f"[gossip] rejected claim from source={source}: {exc}")
@@ -127,10 +128,10 @@ def gossip_push_tick():
                         channel, peer, client_id=client_id, timeout=remaining,
                     )
                     if result is None or result.token == "REFUSED":
-                        LOGGER(f"[gossip] target={target} refused subject={signer_of(peer)}")
+                        LOGGER(f"[gossip] target={target} refused subject={short_key(signer_of(peer))}")
                 except Exception as exc:
                     LOGGER(f"[gossip] push to target={target} "
-                           f"subject={signer_of(peer)} failed: {exc}")
+                           f"subject={short_key(signer_of(peer))} failed: {exc}")
         finally:
             channel.close()
     except Exception as exc:

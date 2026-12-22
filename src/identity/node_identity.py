@@ -31,6 +31,7 @@ from mnemonic import Mnemonic
 
 from src.identity import schemes
 from src.utils import uri_facts
+from src.utils.short_key import SHORT_KEY_LENGTH, short_key  # noqa: F401 (re-export)
 from protos import celaut_pb2
 from src.utils.config import ConfigManager
 
@@ -232,17 +233,6 @@ def normalize_public_key_hex(public_key_hex: str) -> Optional[str]:
 # How many hexadecimal characters of a key a person sees (logs, TUI, CLI). The keys of every
 # scheme start with uniform bytes (the first 32 bytes of an ML-DSA-87 public key are the
 # seed ``rho`` of FIPS 204), so a short key of one scheme looks like one of another.
-SHORT_KEY_LENGTH: Final[int] = 12
-
-
-def short_key(peer_id: str, length: int = SHORT_KEY_LENGTH) -> str:
-    """The first ``length`` hexadecimal characters of a public key, to show a peer.
-
-    It is not an identifier: two keys can share it. Use the full key to name a peer.
-    """
-    return str(peer_id or "")[:length]
-
-
 def scheme_of_public_key_hex(public_key_hex: str) -> Optional["schemes.Scheme"]:
     """The scheme of a public key in the canonical form, by its size. None if it is not a key."""
     normalized = normalize_public_key_hex(public_key_hex)

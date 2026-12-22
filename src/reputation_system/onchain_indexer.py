@@ -49,6 +49,7 @@ from typing import Dict, List, Optional, Tuple
 
 from src.database.sql_connection import SQLConnection
 from src.utils.logger import LOGGER
+from src.utils.short_key import short_key
 
 
 def local_scores() -> Dict[str, float]:
@@ -163,7 +164,7 @@ def refresh() -> int:
             # Includes the explorer being unreachable. The rows already stored stand:
             # replacing them with nothing would read as "the network withdrew its
             # opinion", which is a verdict this failure cannot support.
-            LOGGER(f"Could not read the on-chain reputation of peer {peer_id}: {e}")
+            LOGGER(f"Could not read the on-chain reputation of peer {short_key(peer_id)}: {e}")
             continue
 
     if not collected:

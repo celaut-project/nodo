@@ -12,6 +12,7 @@ import time
 from src.utils import descriptor_blocks, uri_facts
 from protos import celaut_pb2
 from src.utils.logger import LOGGER
+from src.utils.short_key import short_key
 
 
 def gossip_limit(config, key: str, default: int) -> int:
@@ -115,7 +116,7 @@ def iter_gossip_peers(sc, limit: int, exclude_peer_id=None):
             if not relayable_peer(peer, peer_id, now):
                 continue
         except Exception as exc:
-            LOGGER(f"[gossip] could not read advertisement for {peer_id}: {exc}")
+            LOGGER(f"[gossip] could not read advertisement for {short_key(peer_id)}: {exc}")
             continue
         yield peer
         emitted += 1

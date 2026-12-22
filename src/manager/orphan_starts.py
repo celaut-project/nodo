@@ -15,6 +15,7 @@ from src.database.sql_connection import SQLConnection
 from src.identity.grpc_transport import peer_channel
 from src.utils import logger as log, start_ref
 from src.utils.bee_client import BeeClient
+from src.utils.short_key import short_key
 
 
 def ask_again(peer_id: str, client_id: str, reference: str, timeout: float):
@@ -39,13 +40,13 @@ def stop_orphan(peer_id: str, client_id: str, reference: str, timeout: float,
             return False
         BeeClient.stop_service(peer_channel(peer_id), token=instance.token, client_id=client_id)
     except Exception as e:
-        log.LOGGER(f"The child of the start {reference[:16]} on {peer_id} is not stopped: {e}")
+        log.LOGGER(f"The child of the start {reference[:16]} on {short_key(peer_id)} is not stopped: {e}")
         return False
     try:
         (books or SQLConnection()).settle_orphan_start(peer_id, reference, instance.token)
     except Exception as e:
-        log.LOGGER(f"Could not close the start {reference[:16]} on {peer_id}: {e}")
-    log.LOGGER(f"Stopped the child of the start {reference[:16]} on {peer_id}: it timed out here.")
+        log.LOGGER(f"Could not close the start {reference[:16]} on {short_key(peer_id)}: {e}")
+    log.LOGGER(f"Stopped the child of the start {reference[:16]} on {short_key(peer_id)}: it timed out here.")
     return True
 
 

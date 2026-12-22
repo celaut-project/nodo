@@ -27,6 +27,7 @@ from src.utils.cost_functions.peer_quotes import maintenance_terms
 from src.utils.cost_functions.start_funding import StartAmountTooSmall
 from src.utils.instance_names import extract_instance_name
 from src.virtualizers.architecture import get_arch_tag
+from src.utils.short_key import short_key
 
 
 env_manager = ConfigManager()
@@ -55,7 +56,7 @@ def _publish_locally_if_needed(
     try:
         peer_gateway = next(utils.generate_uris_by_peer_id(peer))
     except StopIteration:
-        log.LOGGER(f'No reachable gateway address for peer {peer}; cannot tunnel.')
+        log.LOGGER(f'No reachable gateway address for peer {short_key(peer)}; cannot tunnel.')
         return instance
 
     return delegated_endpoints.publish(
@@ -89,7 +90,7 @@ def _stop_on_peer(peer: str, external_token: str, client_id: str) -> None:
     try:
         BeeClient.stop_service(peer_channel(peer), token=external_token, client_id=client_id)
     except Exception as e:
-        log.LOGGER(f"Could not stop the child {external_token[:8]} that {peer} started: {e}")
+        log.LOGGER(f"Could not stop the child {external_token[:8]} that {short_key(peer)} started: {e}")
 
 
 def _child_balance_on_peer(peer: str, external_token: str) -> Optional[int]:
@@ -97,7 +98,7 @@ def _child_balance_on_peer(peer: str, external_token: str) -> Optional[int]:
     try:
         return int(instance_balance_on_peer(peer_id=peer, token=external_token))
     except Exception as e:
-        log.LOGGER(f'Cannot read the balance of the child {external_token[:8]} on {peer}: {e}')
+        log.LOGGER(f'Cannot read the balance of the child {external_token[:8]} on {short_key(peer)}: {e}')
         return None
 
 
@@ -133,7 +134,7 @@ def _check_start(peer: str, client_id: str, external_token: str,
             max(refresh_balance_on_peer(peer), statement_check.floor_on(peer, SQLConnection())),
             statement_check.stored_rates(peer))
     except Exception as e:
-        log.LOGGER(f'Cannot read our balance on {peer} to read the statement of the child: {e}')
+        log.LOGGER(f'Cannot read our balance on {short_key(peer)} to read the statement of the child: {e}')
         rows_asked = 0
     if rows_asked <= 0:
         return _child_balance_on_peer(peer, external_token), None, None
@@ -248,10 +249,10 @@ def _keep_signed_start(peer: str, external_token: str,
     try:
         held, notes = stricter_quote(maintenance_terms(peer_quote), columns, kept=kept)
         for note in notes:
-            log.LOGGER(f"{peer}, child {external_token[:8]}: {note}.")
+            log.LOGGER(f"{short_key(peer)}, child {external_token[:8]}: {note}.")
         SQLConnection().set_delegated_signed_start(external_token, held, page)
     except Exception as e:
-        log.LOGGER(f"Cannot keep the signed quote of the child {external_token[:8]} on {peer}: {e}")
+        log.LOGGER(f"Cannot keep the signed quote of the child {external_token[:8]} on {short_key(peer)}: {e}")
 
 
 def delegate_execution(
@@ -495,7 +496,7 @@ def delegate_execution(
             try:
                 SQLConnection().refuse_start_attempt(peer, reference_hex)
             except Exception as refuse_error:
-                log.LOGGER(f'Could not close the start attempt on {peer}: {refuse_error}')
+                log.LOGGER(f'Could not close the start attempt on {short_key(peer)}: {refuse_error}')
         try:
             refund_container.pop()()
         except IndexError:

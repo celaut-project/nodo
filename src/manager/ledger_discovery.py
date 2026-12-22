@@ -45,6 +45,7 @@ from src.utils.config import ConfigManager
 from src.utils.logger import LOGGER
 from src.utils.peer_address import acceptable_address  # noqa: F401 (also read from here)
 from src.utils.peer_gossip import signer_of, gossip_limit, relayable_peer
+from src.utils.short_key import short_key
 
 DEFAULT_MAX_PEERS = 10
 DEFAULT_TIMEOUT_SECONDS = 60
@@ -110,7 +111,7 @@ def _introduce_self(peer_id: str, timeout: float = RPC_TIMEOUT_SECONDS) -> Intro
     try:
         client_id = get_client_id_on_other_peer(peer_id=peer_id, timeout=timeout)
         if not client_id:
-            LOGGER(f"[ledger-discovery] no client_id at {peer_id}: it did not answer.")
+            LOGGER(f"[ledger-discovery] no client_id at {short_key(peer_id)}: it did not answer.")
             return Introduction.UNREACHABLE
         channel = peer_channel(peer_id=peer_id)
         try:
@@ -118,17 +119,17 @@ def _introduce_self(peer_id: str, timeout: float = RPC_TIMEOUT_SECONDS) -> Intro
                 channel, announcement, client_id=client_id, timeout=timeout,
             )
             if result is None:
-                LOGGER(f"[ledger-discovery] {peer_id} sent no answer to the introduction.")
+                LOGGER(f"[ledger-discovery] {short_key(peer_id)} sent no answer to the introduction.")
                 return Introduction.UNREACHABLE
             if result.token == "REFUSED":
-                LOGGER(f"[ledger-discovery] {peer_id} refused the introduction.")
+                LOGGER(f"[ledger-discovery] {short_key(peer_id)} refused the introduction.")
                 return Introduction.REFUSED
             associate_client_id_on_channel(channel, client_id)
             return Introduction.ACCEPTED
         finally:
             channel.close()
     except Exception as e:
-        LOGGER(f"[ledger-discovery] introduction to {peer_id} failed: {e}")
+        LOGGER(f"[ledger-discovery] introduction to {short_key(peer_id)} failed: {e}")
         return Introduction.UNREACHABLE
 
 
@@ -194,7 +195,7 @@ def discover_peers_from_ledgers(
                 try:
                     if not acceptable_claim(peer, own_key):
                         result.refused += 1
-                        LOGGER(f"[ledger-discovery] refused {signer_of(peer)} from {ledger}: "
+                        LOGGER(f"[ledger-discovery] refused {short_key(signer_of(peer))} from {ledger}: "
                                "not intact, expired, this node, or an address that is not global.")
                         continue
                     peer_id, inserted = register_peer_instance(
@@ -202,12 +203,12 @@ def discover_peers_from_ledgers(
                     )
                 except Exception as e:
                     peer_id, inserted = None, False
-                    LOGGER(f"[ledger-discovery] could not register {signer_of(peer)}: {e}")
+                    LOGGER(f"[ledger-discovery] could not register {short_key(signer_of(peer))}: {e}")
                 if not peer_id:
                     result.refused += 1
                     continue
                 result.added += 1
-                LOGGER(f"[ledger-discovery] added {peer_id} from {ledger}.")
+                LOGGER(f"[ledger-discovery] added {short_key(peer_id)} from {ledger}.")
                 if not introduce:
                     continue
                 remaining_time = deadline - time.monotonic()
@@ -215,7 +216,7 @@ def discover_peers_from_ledgers(
                     # Out of time: the peer stays registered, not introduced. The
                     # maintenance loop tests it as any other peer.
                     result.introduction_errors += 1
-                    LOGGER(f"[ledger-discovery] out of time before the introduction to {peer_id}.")
+                    LOGGER(f"[ledger-discovery] out of time before the introduction to {short_key(peer_id)}.")
                     continue
                 outcome = _introduce_self(
                     peer_id, timeout=min(RPC_TIMEOUT_SECONDS, remaining_time)
@@ -235,7 +236,7 @@ def discover_peers_from_ledgers(
                     if sc.remove_peer(peer_id):
                         result.added -= 1
                         result.removed += 1
-                        LOGGER(f"[ledger-discovery] removed {peer_id}: it did not answer.")
+                        LOGGER(f"[ledger-discovery] removed {short_key(peer_id)}: it did not answer.")
     except Exception as e:
         LOGGER(f"[ledger-discovery] failed: {e}")
     return result
