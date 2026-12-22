@@ -32,7 +32,7 @@ def block_dir(monkeypatch):
 
 def _prune(storage, monkeypatch, block_dir, tmp_path):
     registry = tmp_path / "registry"
-    registry.mkdir()
+    registry.mkdir(exist_ok=True)
     for module in (storage, partial_service):
         monkeypatch.setattr(module, "BLOCKDIR", block_dir)
         monkeypatch.setattr(module, "REGISTRY", str(registry))
@@ -46,6 +46,79 @@ def test_prune_deletes_a_block_that_no_service_names(block_dir, monkeypatch, tmp
     stray = descriptor_blocks.ensure_block(b"nothing points here " * 50)
     _prune(storage, monkeypatch, block_dir, tmp_path)
     assert stray not in os.listdir(block_dir)
+
+
+@pytest.fixture
+def catalogue(monkeypatch, tmp_path):
+    """A small catalogue with two documents, a lexicon and a class. Each document ends with
+    the id of its stone. ``texts`` has the texts that are blocks."""
+    from src.utils import descriptor_file
+
+    root = tmp_path / "descriptors"
+    stone = b"a stone " * 100
+    stone_id = descriptor_file.formal_id(stone).encode()
+    texts = [b"the first document " * 50, b"the second document " * 50, b"word=a word " * 50]
+    for rel, formal in (
+            ("classes/stone", stone),
+            ("documents/first", texts[0] + stone_id),
+            ("documents/second", texts[1] + stone_id),
+            ("documents/short", b"a short document" + stone_id),
+            ("lexicons/words", texts[2] + stone_id)):
+        path = root / (rel + descriptor_file.SUFFIX)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"tags: test\n\nProse.\n" + descriptor_file.MARKER + formal + b"\n")
+    monkeypatch.setattr(descriptor_file, "ROOT", str(root))
+    return root, texts
+
+
+def _id(text):
+    return Enviroment.hash_factory(text).hexdigest()
+
+
+def test_prune_keeps_the_blocks_of_the_catalogue(block_dir, catalogue, monkeypatch, tmp_path):
+    from src.commands import storage
+
+    _, texts = catalogue
+    assert descriptor_blocks.restore_contract_blocks() == len(texts)
+    kept = {_id(text) for text in texts}
+    assert set(os.listdir(block_dir)) == kept == descriptor_blocks.contract_block_ids()
+    descriptor_blocks.ensure_block(b"nothing points here " * 50)
+    _prune(storage, monkeypatch, block_dir, tmp_path)
+    assert set(os.listdir(block_dir)) == kept
+
+
+def test_prune_writes_no_block_of_the_catalogue(block_dir, catalogue, monkeypatch, tmp_path):
+    from src.commands import storage
+
+    _, texts = catalogue
+    held = descriptor_blocks.ensure_block(texts[0])
+    _prune(storage, monkeypatch, block_dir, tmp_path)
+    assert os.listdir(block_dir) == [held]
+
+
+@pytest.mark.parametrize("bad", ["documents/first", "classes/stone"])
+def test_prune_keeps_the_other_blocks_if_a_file_cannot_be_read(
+        block_dir, catalogue, monkeypatch, tmp_path, bad):
+    from src.commands import storage
+
+    root, texts = catalogue
+    descriptor_blocks.restore_contract_blocks()
+    (root / (bad + ".descriptor")).write_bytes(b"not a descriptor file")
+    _prune(storage, monkeypatch, block_dir, tmp_path)
+    expected = texts[1:] if bad == "documents/first" else texts
+    assert set(os.listdir(block_dir)) == {_id(text) for text in expected}
+
+
+def test_prune_keeps_the_blocks_of_a_service(block_dir, catalogue, monkeypatch, tmp_path):
+    from src.commands import storage
+
+    registry = tmp_path / "registry"
+    registry.mkdir()
+    needed = _stored_service(str(registry), document())
+    stray = descriptor_blocks.ensure_block(b"nothing points here " * 50)
+    _prune(storage, monkeypatch, block_dir, tmp_path)
+    left = os.listdir(block_dir)
+    assert set(needed) <= set(left) and stray not in left
 
 
 def _stored_service(registry, bibliography):

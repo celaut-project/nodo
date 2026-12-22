@@ -14,8 +14,8 @@ It also reads the form (the reader).
 - The artifact in memory keeps the documents inline. Its bytes are the expanded bytes.
 - A service in the registry has a block pointer in place of each document in ``wbp.bin``
   (``expand_bibliography``). ``storage:prune_blocks`` keeps each block that a stored
-  service points to. The database does not use this form: it names each descriptor
-  (src/utils/descriptor_store.py).
+  service points to, and the blocks of the contract (``contract_block_ids``). The
+  database does not use this form: it names each descriptor (src/utils/descriptor_store.py).
 - A message that a node gets in memory, or in Dir mode with ``read_message``, has the
   expanded bytes. bee-rpc expands the blocks.
 - The signature of a Signed covers the bytes of Signed.body. The id of a Service is the hash
@@ -75,7 +75,7 @@ import shutil
 import threading
 import uuid
 import warnings
-from typing import Dict, Iterable, Iterator, List, Optional
+from typing import Dict, Iterable, Iterator, List, Optional, Set
 
 from bee_rpc import block_builder
 from bee_rpc.client import Dir, generate_random_dir
@@ -708,6 +708,38 @@ def service_blocks(service_path: str) -> List[str]:
 # The documents of this node
 # ---------------------------------------------------------------------------
 
+def _contract_texts() -> Iterator[bytes]:
+    """Each text of the contract that is a block: the texts of each document of
+    ``contract/descriptors/documents`` and of each lexicon of ``contract/descriptors/lexicons``.
+
+    It reads one file at a time, because the documents are big. It does not resolve the
+    references of a file, because that reads all the files. Thus a file that it cannot read
+    does not stop the other ones.
+    """
+    from src.utils import descriptor_file, formal_parts
+
+    root = descriptor_file.ROOT
+    for rel in descriptor_file.files(root):
+        document = descriptor_file.is_document(rel)
+        if not (document or descriptor_file.is_lexicon(rel)):
+            continue
+        try:
+            formal = descriptor_file.read(os.path.join(root, rel)).formal
+        except Exception as e:
+            LOGGER(f"The document {rel} was not read: {e}")
+            continue
+        for kind, value in formal_parts.to_parts(formal, document)[0]:
+            # The same texts that _block_bibliography sends as blocks.
+            if kind == formal_parts.TEXT and len(value) >= MIN_DOCUMENT_TEXT:
+                yield value
+
+
+def contract_block_ids() -> Set[str]:
+    """The ids of the blocks that ``restore_contract_blocks`` writes. It writes nothing, and
+    a block can be absent from the block directory."""
+    return {Enviroment.hash_factory(text).hexdigest() for text in _contract_texts()}
+
+
 def restore_contract_blocks() -> int:
     """Write the block of each document of ``contract/descriptors/documents``, and of each
     lexicon of ``contract/descriptors/lexicons``, that is not in the block directory. Return
@@ -717,26 +749,9 @@ def restore_contract_blocks() -> int:
     text is in most messages. With their blocks in the block directory, the node asks a
     sender to skip them. Then a peer sends a Peer, or a service, with none of their bytes.
     The node runs this function in the background when it starts to serve.
+    ``storage:prune_blocks`` keeps these blocks (``contract_block_ids``).
     """
-    from src.utils import descriptor_file
-
-    written = 0
-    for rel in descriptor_file.files():
-        lexicon = descriptor_file.is_lexicon(rel)
-        if not (descriptor_file.is_document(rel) or lexicon):
-            continue
-        try:
-            descriptor = descriptor_file.load_message(rel)
-        except Exception as e:
-            LOGGER(f"The document {rel} was not read: {e}")
-            continue
-        for part in descriptor.formal:
-            if not _is_text(part):
-                continue
-            # The same texts that _block_bibliography sends as blocks.
-            if len(part.text) >= MIN_DOCUMENT_TEXT:
-                written += _ensure_block(part.text)[1]
-    return written
+    return sum(_ensure_block(text)[1] for text in _contract_texts())
 
 
 def read_message(item):
