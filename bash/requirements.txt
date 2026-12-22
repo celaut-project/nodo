@@ -15,5 +15,11 @@ segno==1.6.6
 mnemonic==0.21
 bip32==4.0
 PyYAML==6.0.1
+# bee-rpc asks for protobuf>=4.23.3 with no upper limit, so pip installs 7.x without this pin.
+# Not lower: in 4.23.3 and 4.24.4 the node ends with a segmentation fault when it sends a
+# message with blocks (a garbage collection breaks a message that upb still uses).
+# Not 7.x: it removed FieldDescriptor.label, and the node cannot sign a message. The
+# generated code in protos/ is for 4.x also (see bash/generate_protos.sh).
+protobuf==4.25.8
 git+https://github.com/bee-rpc-protocol/bee-rpc-over-grpc-py@v0.0.5
 git+https://github.com/reputation-systems/ergpy

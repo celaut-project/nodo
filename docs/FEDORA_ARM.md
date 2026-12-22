@@ -31,8 +31,8 @@ Fedora package names worth knowing if you install by hand: `gcc make` for
 ## aarch64 specifics
 
 - **Nothing in `bash/requirements.txt` compiles here today.** The whole tree resolves
-  to `cp311`/aarch64 wheels: the nine PyPI pins, plus `bee-rpc` and `ergpy` (both pure
-  Python) and their transitive `grpcio==1.56.0`, `protobuf`, `JPype1` and `stubgenj`.
+  to `cp311`/aarch64 wheels: the PyPI pins (`protobuf` is one of them), plus `bee-rpc` and
+  `ergpy` (both pure Python) and their transitive `grpcio==1.56.0`, `JPype1` and `stubgenj`.
   `psutil` joined them at `6.1.1`; below `6.0.0` there is no aarch64 wheel and it built
   from source.
 
