@@ -120,6 +120,11 @@ def share_state_path(base_dir: str, share_id_hex: str) -> Path:
     return share_state_dir(base_dir, share_id_hex) / "share.json"
 
 
+def share_domain_path(base_dir: str, share_id_hex: str) -> Path:
+    """What a network share is (a serialized ``ShareLocationRequest``), beside its state."""
+    return share_state_dir(base_dir, share_id_hex) / "domain.pb"
+
+
 def virtiofs_socket_path(socket_dir: str, share_id_hex: str, vmachine_id: str) -> Path:
     """The socket of the virtiofsd that serves ``vmachine_id`` for this share.
 
@@ -246,6 +251,24 @@ def _save_share_state(path: Path, payload: dict) -> None:
     tmp.replace(path)
 
 
+def load_share_domain(base_dir: str, share_id_hex: str) -> Optional[bytes]:
+    """The bytes that describe the network share, or None if the node did not keep them."""
+    try:
+        return share_domain_path(base_dir, share_id_hex).read_bytes()
+    except FileNotFoundError:
+        return None
+
+
+def _keep_share_domain(path: Path, record: Callable[[], bytes]) -> None:
+    """Write ``record()`` to ``path`` if the file is not there."""
+    if path.is_file():
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_bytes(record())
+    tmp.replace(path)
+
+
 def reserve_share(
     base_dir: str, mount: SharedMount, vmachine_id: str
 ) -> dict:
@@ -263,9 +286,15 @@ def reserve_share(
 
 
 def _reserve_locked(
-    path: Path, base_dir: str, mount: SharedMount, vmachine_id: str
+    path: Path, base_dir: str, mount: SharedMount, vmachine_id: str,
+    record: Optional[Callable[[], bytes]] = None,
 ) -> dict:
-    """:func:`reserve_share` for a caller that already holds the share's lock."""
+    """:func:`reserve_share` for a caller that already holds the share's lock.
+
+    ``record`` gives the description of a network share. It is kept when the first member
+    joins, or when a member joins a share that has none."""
+    if mount.network and record:
+        _keep_share_domain(share_domain_path(base_dir, mount.share_id_hex), record)
     state = load_share_state(base_dir, mount.share_id_hex) or {
         "share_id_hex": mount.share_id_hex,
         "users": [],
@@ -353,6 +382,7 @@ def release_share(base_dir: str, share_id_hex: str, vmachine_id: str) -> dict:
         if state["spent"]:
             try:
                 path.unlink(missing_ok=True)
+                share_domain_path(base_dir, share_id_hex).unlink(missing_ok=True)
             except OSError:
                 pass
         else:
@@ -399,6 +429,7 @@ def ensure_share_backend(
     seed_fn: Optional[Callable[[SharedMount, Path], None]] = None,
     logger_fn: Callable[[str], None] = lambda _m: None,
     keep: bool = False,
+    record: Optional[Callable[[], bytes]] = None,
 ) -> Dict[str, object]:
     """Reserve ``mount``'s share for this VM, start the daemon that serves it, and
     return the state needed to attach the guest and, later, release it.
@@ -417,6 +448,7 @@ def ensure_share_backend(
     reservation run under the share's lock. Two members that start together would
     otherwise both see no directory and both seed it, and a member that starts
     while the last one stops could reserve a directory that is then removed.
+    ``record`` gives the description of a network share (``_reserve_locked``).
     """
     sid = mount.share_id_hex
     export_dir = Path(mount.host_dir)
@@ -459,7 +491,7 @@ def ensure_share_backend(
                     # member. Remove it so the next one seeds it again.
                     shutil.rmtree(share_state_dir(base_dir, sid), ignore_errors=True)
                     raise
-            state = _reserve_locked(path, base_dir, mount, vmachine_id)
+            state = _reserve_locked(path, base_dir, mount, vmachine_id, record)
     else:
         first_materialization = materialize()
         if first_materialization and mount.exported and not mount.external and seed_fn:
@@ -528,11 +560,13 @@ def attach_virtiofs_backends(
     logger_fn: Callable[[str], None] = lambda _m: None,
     kill_fn: Callable[[int], None] = lambda pid: os.kill(pid, signal.SIGTERM),
     keep: bool = False,
+    records: Optional[Dict[str, Callable[[], bytes]]] = None,
 ):
     """Ensure every shared filesystem in ``mounts`` has a running backend.
 
     ``keep`` is for a revive: if a share fails, the ones already up only stop their
-    daemons, and no share or reservation is removed (issue #690).
+    daemons, and no share or reservation is removed (issue #690). ``records`` gives the
+    description of each network share by its id (``ensure_share_backend``).
 
     Returns ``(fs_device_args, mounts_state)``:
       * ``fs_device_args``: flat argv to splice into the cloud-hypervisor command
@@ -566,6 +600,7 @@ def attach_virtiofs_backends(
                 seed_fn=seed_fn,
                 logger_fn=logger_fn,
                 keep=keep,
+                record=(records or {}).get(mount.share_id_hex),
             )
             fs_device_values.append(build_fs_device_arg(mount.tag, backend["socket"]))
             mounts_state.append(backend)

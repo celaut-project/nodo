@@ -47,8 +47,9 @@ def _timeout() -> Optional[int]:
     return timeout if timeout > 0 else None
 
 
-def peer_holds_share(peer_id: str, share_id: str) -> Optional[bool]:
-    """Ask one peer if it holds ``share_id``. ``None`` when it could not be asked."""
+def peer_holds_share(peer_id: str, ref: ShareRef) -> Optional[bool]:
+    """Ask one peer if it holds the network share of ``ref``. ``None`` when it could not be
+    asked."""
     # Imported here: they pull in gRPC and the database, which the pure placement
     # rule below does not need.
     from src.identity.grpc_transport import peer_channel
@@ -56,15 +57,15 @@ def peer_holds_share(peer_id: str, share_id: str) -> Optional[bool]:
     from src.utils.bee_client import BeeClient
 
     try:
-        from src.utils.shared_filesystems import share_wire_id
         answer = BeeClient.locate_share(
             peer_channel(peer_id=peer_id),
-            share_wire_id(share_id),
+            ref.network_share,
             client_id=get_client_id_on_other_peer(peer_id=peer_id),
             timeout=_timeout(),
         )
     except Exception as e:  # noqa: BLE001 - a peer that cannot answer is skipped
-        log.LOGGER(f"[SHARES] could not ask peer {peer_id} for share {share_id}: {e}")
+        log.LOGGER(f"[SHARES] could not ask peer {peer_id} for share {ref.describe()} "
+                   f"({ref.share_id[:12]}): {e}")
         return None
     return bool(answer and answer.held)
 
@@ -90,7 +91,7 @@ def share_holders(
         if holds_locally(ref.share_id):
             found.add(LOCAL)
         for peer_id in peer_ids:
-            if ask_peer(peer_id, ref.share_id):
+            if ask_peer(peer_id, ref):
                 found.add(peer_id)
         holders[ref.share_id] = found
     return holders

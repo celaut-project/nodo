@@ -33,7 +33,7 @@ from src.utils import logger as log
 from src.utils import keyvalue
 from src.utils.config import ConfigManager
 from src.virtualizers.microvm.errors import MicroVMError
-from src.utils.shared_filesystems import exported_refs
+from src.utils.shared_filesystems import NetworkShare, exported_refs, same_share
 from src.virtualizers.microvm import launch_spec, paths, rootfs
 from src.virtualizers.microvm.runtime_state import load_runtime_state
 from src.virtualizers.microvm.virtiofs import (
@@ -45,6 +45,7 @@ from src.virtualizers.microvm.virtiofs import (
     holds_network_share,
     holds_network_share_by_id,
     hibernate_virtiofs_for_vm,
+    load_share_domain,
     mount_for,
     share_bytes,
     share_users,
@@ -172,6 +173,12 @@ def materialize_shares(
             rootfs_path, mount.guest_path, dest
         ),
         logger_fn=log.LOGGER,
+        # Called only if the share has no description yet.
+        records={
+            ref.share_id: lambda share=ref.network_share:
+                share.to_request().SerializeToString()
+            for ref in in_network if ref.network_share is not None
+        },
     )
 
     plan_host_path = runtime_dir / GUEST_MOUNT_PLAN_PATH.lstrip("/")
@@ -308,6 +315,27 @@ def guests_of(vmachine_id: str) -> List[str]:
 def holds_network_share_locally(share_id_hex: str) -> bool:
     """Whether this node holds the network share now (see ``LocateShare``)."""
     return holds_network_share(str(shared_fs_base_dir(paths.cache_root())), share_id_hex)
+
+
+def holds_same_network_share(share: NetworkShare) -> bool:
+    """Whether this node holds ``share``, a share that a peer asks for (``LocateShare``).
+
+    The local key finds the candidate. The description that the node kept decides. A share
+    with no description (made before the node kept one) is found by its key alone.
+    """
+    base_dir = str(shared_fs_base_dir(paths.cache_root()))
+    key = share.local_key()
+    if not holds_network_share(base_dir, key):
+        return False
+    try:
+        record = load_share_domain(base_dir, key)
+        if record is None:
+            return True
+        held = NetworkShare.from_request(celaut.ShareLocationRequest.FromString(record))
+    except Exception as e:  # noqa: BLE001 - a damaged file is as no file
+        log.LOGGER(f"[SHARES] the description of share {key[:12]} was not read: {e}")
+        return True
+    return same_share(held, share)
 
 
 def holds_network_share_by_type(kind: str, digest: str) -> bool:
