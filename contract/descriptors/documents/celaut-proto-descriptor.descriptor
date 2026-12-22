@@ -4,7 +4,7 @@ The extract of the file contract/celaut.proto for the schema of celaut.Descripto
 
 The script contract/scripts/schemas.py writes this file from the source. Do not edit it. After a change to the source, run the script again.
 
-The formal is the exact bytes of the extract: 2911 bytes.
+The formal is the exact bytes of the extract: 3619 bytes.
 
 License notice: the source of nodo gives no license for this file.
 
@@ -24,10 +24,21 @@ package celaut;
 // compare by tag, the place says so.
 //
 // A formal is a list of parts (FormalPart). A part is text or a reference. A reference
-// names another descriptor: it is an index into the bibliography of the Service, of the
-// Signed.Body or of the Payment that holds the Descriptor.
+// names another descriptor: it is an index into a bibliography. A bibliography is a field
+// of a message, with the name bibliography, that lists descriptors.
 // A reference holds no digest. The formal of a document is the bytes of the document as
 // one text part, then a reference to the stone.
+//
+// These three rules are for each bibliography of this contract:
+// 1. A message has the field bibliography if it travels, is stored or is hashed on its
+//    own, and it holds a Descriptor at any depth.
+// 2. A reader reads a reference in the nearest message that contains the reference and
+//    that has the field bibliography.
+// 3. The field bibliography has the highest field number of its message.
+// Thus a message with a bibliography is self-contained, alone or in another message. A
+// party can copy it into another message with no change to its references. When two
+// messages are one in the other, each one keeps its own bibliography, and the two can
+// hold the same descriptor.
 //
 // The id of a descriptor is not a part of the wire. A .descriptor file has an id as a
 // handle for the author: it is a "type:digest" text that the author computes on the text

@@ -19,10 +19,21 @@ import "buffer.proto";
 // compare by tag, the place says so.
 //
 // A formal is a list of parts (FormalPart). A part is text or a reference. A reference
-// names another descriptor: it is an index into the bibliography of the Service, of the
-// Signed.Body or of the Payment that holds the Descriptor.
+// names another descriptor: it is an index into a bibliography. A bibliography is a field
+// of a message, with the name bibliography, that lists descriptors.
 // A reference holds no digest. The formal of a document is the bytes of the document as
 // one text part, then a reference to the stone.
+//
+// These three rules are for each bibliography of this contract:
+// 1. A message has the field bibliography if it travels, is stored or is hashed on its
+//    own, and it holds a Descriptor at any depth.
+// 2. A reader reads a reference in the nearest message that contains the reference and
+//    that has the field bibliography.
+// 3. The field bibliography has the highest field number of its message.
+// Thus a message with a bibliography is self-contained, alone or in another message. A
+// party can copy it into another message with no change to its references. When two
+// messages are one in the other, each one keeps its own bibliography, and the two can
+// hold the same descriptor.
 //
 // The id of a descriptor is not a part of the wire. A .descriptor file has an id as a
 // handle for the author: it is a "type:digest" text that the author computes on the text
@@ -52,8 +63,8 @@ message Descriptor {
 }
 
 // One part of a formal. A text part holds bytes of the formal. A reference part holds an
-// index into the bibliography of the artifact that holds the Descriptor (the Service, the
-// Signed.Body or the Payment). A reference holds no digest of any hash algorithm. The writer of the
+// index into a bibliography. The rules of Descriptor say which one. The artifact is the
+// message that has this bibliography. A reference holds no digest of any hash algorithm. The writer of the
 // artifact chooses the order of the bibliography. The order has no meaning.
 //
 // A formal is in normal form: it has no empty text part, and it has no two text parts in
@@ -76,7 +87,7 @@ message FormalPart {
     oneof part {
         // Bytes of the formal.
         bytes text = 1;
-        // An index into the bibliography of the artifact that holds the Descriptor.
+        // An index into the bibliography of the artifact (see Descriptor).
         uint32 ref = 2;
     }
 }
@@ -485,6 +496,8 @@ message Service {
     //
     // A service is self-contained: each reference of each formal points to an entry, so a
     // reader with no other knowledge can read it.
+    //
+    // The rules of each bibliography are in the comment of Descriptor.
     repeated Descriptor bibliography = 8;
 }
 
@@ -584,6 +597,9 @@ message Configuration {
     // resources. In all other cases the node ignores the offer and prices the start at
     // its price of now. An absent offer has the same effect.
     optional Signed offer = 4;
+    // The bibliography of the configuration: the descriptors that the reference parts of
+    // its formals point to, at any depth. It has the rules of Descriptor.
+    repeated Descriptor bibliography = 5;
 }
 
 // What the node gives to an instance when it starts it. A setting of
@@ -598,6 +614,9 @@ message ConfigurationFile {
         // ports that match the network. The node lets the instance connect to these
         // peers, and to the other addresses that the formal of the domain allows.
         repeated Instance peer_instances = 2;
+        // The bibliography of the resolution: the descriptors that the reference parts of
+        // its formals point to, at any depth. It has the rules of Descriptor.
+        repeated Descriptor bibliography = 3;
     }
     // The gateway of the node, as the instance can reach it.
     Instance gateway = 1;
@@ -614,6 +633,10 @@ message ConfigurationFile {
     // that the node attaches after the start is not here: the answer of
     // ModifyServiceSystemResources gives it.
     repeated AttachedDevice devices = 5;
+    // The bibliography of the file: the descriptors that the reference parts of its
+    // formals point to, at any depth. It has the rules of Descriptor: config and each
+    // entry of network_resolution keep their own bibliographies.
+    repeated Descriptor bibliography = 6;
 }
 
 // -----------------------
@@ -824,7 +847,7 @@ message Signed {
         // formals of context, of scheme and of each Descriptor in content point to
         // , at any depth. It has the rules of Service.bibliography: the
         // writer selects the entries and their order, the order has no meaning, the
-        // signature covers the list, and a reader validates it.
+        // signature covers the list, and a reader validates it. See Descriptor.
         repeated Descriptor bibliography = 5;
     }
     // A serialized Body: the exact bytes that the signer signed. A reader verifies the
@@ -879,7 +902,7 @@ message PoWRequired {
     // in the formal of descriptor point to, at any depth. It has the rules
     // of Service.bibliography: the node chooses the order, and the order has no meaning. A
     // caller does not read a reference as an index of its own files. The caller validates
-    // the bibliography (each reference in range, no cycle, normal form).
+    // the bibliography (each reference in range, no cycle, normal form). See Descriptor.
     repeated Descriptor bibliography = 4;
     // The time when the challenge stops being valid, as unix time in seconds, by the clock
     // of the node. After it, the node refuses the solution and the caller asks for a new
@@ -1049,6 +1072,9 @@ message RecursionGuard {
     // know a setting, or does not understand its value, refuses the request. For
     // example: how many nodes the tree can still go into.
     repeated Policy policies = 2;
+    // The bibliography of the guard: the descriptors that the reference parts of its
+    // formals point to, at any depth. It has the rules of Descriptor.
+    repeated Descriptor bibliography = 3;
 }
 
 // The answer of StartService.
@@ -1066,6 +1092,9 @@ message ServiceInstance {
     // answers. When the node gave the start to a peer, it signs the receipt as the
     // executor, with the token that the caller got.
     Signed receipt = 4;
+    // The bibliography of the answer: the descriptors that the reference parts of its
+    // formals point to, at any depth. It has the rules of Descriptor.
+    repeated Descriptor bibliography = 5;
 }
 
 // What a node attests about a new process of an instance. The node signs one (Signed)
@@ -1171,6 +1200,9 @@ message ModifyServiceSystemResourcesInput {
     // A node that cannot hibernate the instance refuses, and gives the reason. See
     // InstanceState.
     optional bool hibernated = 4;
+    // The bibliography of the request: the descriptors that the reference parts of its
+    // formals point to, at any depth. It has the rules of Descriptor.
+    repeated Descriptor bibliography = 5;
 }
 
 // A change of the devices of an instance. The node never changes a device that the
@@ -1288,6 +1320,9 @@ message InstanceState {
     // The addresses of the instance now. They can change when the node places the
     // instance again.
     Instance instance = 5;
+    // The bibliography of the state: the descriptors that the reference parts of its
+    // formals point to, at any depth. It has the rules of Descriptor.
+    repeated Descriptor bibliography = 6;
 }
 
 // The answer of GetResourceAvailability.
@@ -1303,6 +1338,27 @@ message ResourceAvailability {
     // The descriptors of the request whose formals the node does not know, as the
     // request gave them. Empty if the node knows all of them.
     repeated Descriptor unknown_formals = 4;
+    // The bibliography of the answer: the descriptors that the reference parts of its
+    // formals point to, at any depth. It has the rules of Descriptor.
+    repeated Descriptor bibliography = 5;
+}
+
+// The request of GetResourceAvailability: the container that the caller asks about.
+message ResourceAvailabilityRequest {
+    // The container. The node reads its architecture, its resources and its devices.
+    Service.Container container = 1;
+    // The bibliography of the request: the descriptors that the reference parts of its
+    // formals point to, at any depth. It has the rules of Descriptor.
+    repeated Descriptor bibliography = 2;
+}
+
+// The request of ResolveNetwork: the network that the caller asks about.
+message NetworkResolutionRequest {
+    // The network, as in Service.network.
+    Service.Network network = 1;
+    // The bibliography of the request: the descriptors that the reference parts of its
+    // formals point to, at any depth. It has the rules of Descriptor.
+    repeated Descriptor bibliography = 2;
 }
 
 // The request of LocateShare: a network share. Two network shares are the same only if
@@ -1326,7 +1382,7 @@ message ShareLocationRequest {
     // The descriptors that the reference parts of the formals of domain point to, at
     // any depth. It has the rules of Service.bibliography: the caller chooses the
     // order, and the order has no meaning. The node validates it and refuses a request
-    // whose bibliography is not valid.
+    // whose bibliography is not valid. See Descriptor.
     repeated Descriptor bibliography = 5;
 }
 
@@ -1362,7 +1418,7 @@ message Payment {
     // own bibliography. It has the rules of Service.bibliography: the payer chooses the
     // order, and the order has no meaning. A payee does not read a reference as an index of
     // its own files. The payee validates the bibliography (each reference in range, no
-    // cycle, normal form) and refuses the payment if it is not valid.
+    // cycle, normal form) and refuses the payment if it is not valid. See Descriptor.
     repeated Descriptor bibliography = 5;
 }
 
@@ -1393,6 +1449,9 @@ message BalanceStatementRequest {
     // that does not know a setting, or does not understand its value, refuses the
     // request. For example: how many nodes the read can still go into.
     repeated Policy policies = 5;
+    // The bibliography of the request: the descriptors that the reference parts of its
+    // formals point to, at any depth. It has the rules of Descriptor.
+    repeated Descriptor bibliography = 6;
 }
 
 // One movement of a balance.
@@ -1517,6 +1576,18 @@ message TunnelRequest {
     // request. For example: the checkpoints of the stream, or how many nodes the tunnel
     // can still go into.
     repeated Policy policies = 4;
+    // The bibliography of the request: the descriptors that the reference parts of its
+    // formals point to, at any depth. It has the rules of Descriptor.
+    repeated Descriptor bibliography = 5;
+}
+
+// The address of a slot, as the first message of a ServiceTunnel with no token. It holds
+// no Descriptor, so it has no bibliography.
+message TunnelAddress {
+    // The IP address or the host name that the node published for the slot.
+    string ip = 1;
+    // The port that the node published for the slot.
+    uint32 port = 2;
 }
 
 // The events of one direction of a stream, up to a checkpoint.

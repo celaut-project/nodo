@@ -244,9 +244,9 @@ not in `celaut.proto`.
 
 **Rule 2.9. A message can hold what its formals name.** On the wire, a formal names
 other formals by references: a `ref` part is an index into the bibliography of the
-artifact that holds the `Descriptor`. A `ref` holds no digest. The bibliography is
-`Service.bibliography`, and `Signed.Body.bibliography` for a signed message. The writer
-selects the entries and their order.
+artifact that holds the `Descriptor`. A `ref` holds no digest. The artifact is the nearest
+message that has the field `bibliography`. The comment of `Descriptor` in `celaut.proto`
+gives the three rules of this field. The writer selects the entries and their order.
 
 - A descriptor has no id on the wire (rule 2.2). The bibliography is a part of the
   bytes of a `Service`, so the id of the service covers it, as it covers each other
@@ -273,16 +273,19 @@ selects the entries and their order.
   reputation of its publishers judge. A node compares formals by structural equality
   (rule 2.5): if it knows them, it runs the service; if not, rule 1.6 applies.
 - A `Service` that a `Dependency` holds, and a `Signed` in the content of a signed
-  message, hold their own bibliographies.
+  message, hold their own bibliographies. The rule is the same for each message with the
+  field `bibliography` that is in another one.
 - A place can hold a descriptor with only its formal: empty tags and prose. A reader
   that needs the tags or the prose finds the entry of the bibliography with the same
   formal. A formal is never left out of the place, because nodes compare it there
   (rule 2.2). This is a choice of the writer, not a rule of the contract: it saves bytes
   only where one descriptor repeats at many places, for example the policies of the
   entries of a filesystem. It does not change the equality of descriptors.
-- A descriptor in another message (a request or an answer between two parties) has
-  no bibliography. The reader finds the descriptors that its formal names in what it
-  already knows.
+- A request or an answer between two parties that holds a descriptor has a bibliography
+  too. If a reader used its own list of descriptors, a reference would name different
+  descriptors in two versions of an implementation.
+- The bibliography has the highest field number of its message. The large texts are then
+  at the end of the bytes, and a transport can send them as blocks.
 - Many formals can name one descriptor. One entry is enough (rule 7.5).
 
 **A self-contained service.** A service whose bibliography holds each descriptor that
