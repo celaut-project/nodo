@@ -401,8 +401,8 @@ def build_network_resolution(
 
     resolutions: List[celaut.ConfigurationFile.NetworkResolution] = []
     for declared in networks:
-        # The references of the declaration index the service. From here to the bibliography
-        # of the resolution, the network and its peers are in catalog form.
+        # The references of the declaration index the service. From here, the network and its
+        # peers are in catalog form. ``extras`` holds what is not a file of the contract.
         extras: list = []
         network = network_domain.local_form(
             declared, descriptor_file.bibliography_of(service), extras)
@@ -459,8 +459,12 @@ def build_network_resolution(
         )
         resolution = celaut.ConfigurationFile.NetworkResolution(
             network=network, peer_instances=instances)
-        resolution.bibliography.extend(
-            descriptor_file.message_bibliography([resolution], extras=extras))
+        # This resolution does not travel: only this node reads it, and the file of the guest
+        # has no bibliography. It stays in catalog form, which loads no document, unless it
+        # can name an extra.
+        if extras:
+            resolution.bibliography.extend(
+                descriptor_file.message_bibliography([resolution], extras=extras))
         resolutions.append(resolution)
 
     return resolutions
@@ -489,6 +493,7 @@ def build_configuration_file(
     network_resolution: List[celaut.ConfigurationFile.NetworkResolution],
     uses_gateway: bool = True,
 ) -> celaut.ConfigurationFile:
+    """The file for the guest, in digest form (the setting ``config-file``)."""
     cfg = celaut.ConfigurationFile()
     # A service with an empty node_protocol does not use the gateway (#648):
     # it is not told where the gateway is.
@@ -505,7 +510,7 @@ def build_configuration_file(
     if resources:
         cfg.initial_resources.extend(quantities.resource_quantities(resources))
 
-    return cfg
+    return descriptor_file.digest_form(cfg)
 
 
 def build_guest_envs_file(config: Optional[celaut.Configuration]) -> Optional[bytes]:

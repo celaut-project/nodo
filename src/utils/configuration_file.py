@@ -11,7 +11,7 @@ from typing import List, Optional
 
 from protos import celaut_pb2 as celaut
 from protos import registry_pb2
-from src.utils import quantities
+from src.utils import descriptor_file, quantities
 from src.gateway.utils import generate_node_peer_info, peer_gateway_instance
 from src.utils import logger as log
 from src.utils.config import ConfigManager
@@ -31,23 +31,21 @@ def get_config(
     __config__ = celaut.ConfigurationFile()
 
     local_peer = generate_node_peer_info(network=GATEWAY_NETWORK)
-    log.LOGGER(f"Local peer generated: \n {local_peer}")
     __config__.gateway.CopyFrom(peer_gateway_instance(local_peer))
 
     if config:
         __config__.config.CopyFrom(config)
-        log.LOGGER(f"Configuration loaded: \n {__config__.config}")
 
     if network_resolution:
         __config__.network_resolution.extend(network_resolution)
-        log.LOGGER(f"Network resolution loaded: \n {__config__.network_resolution}")
 
     if resources:
         # The resources at the start, as Quantity with only formals of resources.
         __config__.initial_resources.extend(quantities.resource_quantities(resources))
-        log.LOGGER(f"Initial resources loaded: \n {list(__config__.initial_resources)}")
 
-    log.LOGGER("Configuration file generated")
+    # The digest form of the setting ``config-file``, as in a launch.
+    __config__ = descriptor_file.digest_form(__config__)
+    log.LOGGER(f"Configuration file generated: \n {__config__}")
     return __config__
 
 

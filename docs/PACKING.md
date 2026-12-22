@@ -1046,6 +1046,8 @@ The older `entrypoint` top-level field is still supported and will be automatica
 
 There is no default. `true` writes the setting, with the value `/__config__`: the author does not choose the path. No key, or `false`, writes no setting, and the node gives the instance no configuration file. The packer refuses any other value. The key `config_declaration` was removed: the packer ignores it, so use `config_file: true`. The formal of the setting gives the format of the file: the message `ConfigurationFile` of `celaut.proto`, in the wire encoding of protobuf. `Service.schema` does not give it: it is the schema of the message `Service`.
 
+The file has no descriptor. Each `Descriptor` in it is only its id, `<type>:<digest>`, as one text part, and each `bibliography` is empty. The id of a file of the contract is the one of [`INDEX.md`](../contract/descriptors/INDEX.md). Include in the image each descriptor that the service needs: a service cannot understand an id whose descriptor it does not have.
+
 ```json
 {
     "config_file": true

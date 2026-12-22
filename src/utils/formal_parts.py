@@ -96,8 +96,21 @@ def to_parts(formal: bytes, is_document: bool = False) -> Tuple[List[Tuple[str, 
 
 def authoring_id(formal: bytes) -> str:
     """The id of an authoring formal: ``<type>:<digest>``, with blake2b-256."""
+    return parts_id([(TEXT, formal)], {})
+
+
+def parts_id(descriptor, ids: Dict[int, str]) -> str:
+    """The id of the authoring formal of a descriptor (``authoring_id``).
+
+    ``ids`` has the id of each entry that its references name (``entry_ids``). It hashes
+    part by part, and does not make a copy of the text: a document can be many megabytes.
+    """
     empty = hashlib.blake2b(b"", digest_size=32).hexdigest()
-    return f"{empty}:{hashlib.blake2b(formal, digest_size=32).hexdigest()}"
+    h = hashlib.blake2b(digest_size=32)
+    for part in parts_of(descriptor):
+        kind, value = unpack(part)
+        h.update(bytes(value) if kind == TEXT else ids[value].encode())
+    return f"{empty}:{h.hexdigest()}"
 
 
 def check_acyclic(bibliography: Sequence) -> None:
@@ -221,23 +234,29 @@ def from_parts(
     if check:
         check_acyclic(bibliography)
     ids: Dict[int, str] = {}
-
-    def render(sequence) -> bytes:
-        out = []
-        for part in sequence:
-            kind, value = unpack(part)
-            out.append(bytes(value) if kind == TEXT else ids[value].encode())
-        return b"".join(out)
-
-    top = list(parts_of(parts))
-    for part in top:
+    entry_ids(parts, bibliography, ids)
+    out = []
+    for part in parts_of(parts):
         kind, value = unpack(part)
-        if kind == REF and value >= len(bibliography):
-            raise FormalPartsError(f"a ref is {value}, and the bibliography has {len(bibliography)} entries")
+        out.append(bytes(value) if kind == TEXT else ids[value].encode())
+    return b"".join(out)
+
+
+def entry_ids(descriptor, bibliography: Sequence, ids: Dict[int, str]) -> None:
+    """Add to ``ids`` the authoring id of each entry that ``descriptor`` reaches.
+
+    An entry that is in ``ids`` is not read, so the caller can use one ``ids`` for all the
+    descriptors of one bibliography. The bibliography must have no cycle
+    (``check_acyclic``). Raises ``FormalPartsError`` for a ref out of range.
+    """
+    roots = _ref_children(descriptor)
+    for root in roots:
+        if root >= len(bibliography):
+            raise FormalPartsError(f"a ref is {root}, and the bibliography has {len(bibliography)} entries")
     # Post-order over the entries that the parts name, with an explicit stack.
     order: List[int] = []
-    visited: Set[int] = set()
-    for root in _ref_children(top):
+    visited: Set[int] = set(ids)
+    for root in roots:
         if root in visited:
             continue
         visited.add(root)
@@ -253,8 +272,7 @@ def from_parts(
                 order.append(node)
                 path.pop()
     for node in order:
-        ids[node] = authoring_id(render(parts_of(bibliography[node])))
-    return render(parts_of(parts))
+        ids[node] = parts_id(bibliography[node], ids)
 
 
 def _ref_children(descriptor) -> List[int]:

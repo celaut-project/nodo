@@ -333,10 +333,11 @@ the reader. The table gives that bibliography for each message.
 | `Service` and its parts | `Service.bibliography` |
 | The content of a `Signed` (`Peer`, `EstimatedCost`, `StartReceipt`, `BalanceStatement`, `ReputationProof`, and the others) | `Signed.Body.bibliography` |
 | `Payment` (sent to `Payable`) | `Payment.bibliography`. The payer chooses the order. The payee validates it and refuses the payment if it is not valid. |
-| `BalanceStatementRequest`, `TunnelRequest`, `RecursionGuard`, `Configuration`, `ModifyServiceSystemResourcesInput`, `InstanceState`, `ServiceInstance`, `ResourceAvailability` | The field `bibliography` of the message. Known gap: the code does not write it and does not read it yet. It uses the catalog form of its own files. |
+| `BalanceStatementRequest`, `TunnelRequest`, `RecursionGuard`, `Configuration`, `ModifyServiceSystemResourcesInput`, `InstanceState`, `ServiceInstance`, `ResourceAvailability` | The field `bibliography` of the message. |
 | The `Service.Network` that `ResolveNetwork` takes, and the `Service.Container` that `GetResourceAvailability` takes | `NetworkResolutionRequest.bibliography` and `ResourceAvailabilityRequest.bibliography`. Known gap: the code does not send these two messages yet. |
 | `PoWRequired` | `PoWRequired.bibliography`. The node chooses the order. |
-| `ConfigurationFile` | `ConfigurationFile.bibliography`. The `Configuration` and each `NetworkResolution` in it keep their own. The same known gap. |
+| `NetworkResolution`, the answer of `ResolveNetwork` | `NetworkResolution.bibliography` |
+| `ConfigurationFile` | `ConfigurationFile.bibliography`. The `Configuration` and each `NetworkResolution` in it have their own. The setting that gives the file says if they are there. With `policies/container_init/config-file`, each one is empty: each `Descriptor` in the file is only its id (rule 6.1), and it has no reference. |
 
 A reader never guesses a bibliography. A message with no bibliography has references that
 no reader can resolve against the files of another node.
@@ -479,7 +480,9 @@ names the member changes.
 file: `<type>:<digest>`, with the type as the digest of the empty input (REASON 6.3).
 It is the digest of the text of the file formal. Nodo uses blake2b-256. Another
 algorithm gives another id for the same bytes, and both are valid. The contract defines
-no id of a descriptor on the wire (rule 3.15). A node can compute a local hash to index
+no id of a descriptor on the wire (rule 3.15). One setting uses the id outside the wire:
+in the file of `policies/container_init/config-file`, each `Descriptor` is only its id,
+and the formal of the setting gives its algorithm. A node can compute a local hash to index
 descriptors (rule 3.15). That hash is not part of the contract.
 
 **Rule 6.2. The index.** `INDEX.md` has two parts. The first part lists each file with
