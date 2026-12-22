@@ -30,3 +30,10 @@ contract keeps the fields that they need (`ConfigurationFile.bibliography`,
 `NetworkResolution.bibliography` and `Configuration.bibliography`). Each one is a new
 descriptor in this folder, with its own name. It is not an option of `config-file`. No such
 policy exists now, because no service needs one.
+
+A second example is a policy whose file gives the offer of the start
+(`Configuration.offer`). The file of `config-file` does not have it: the offer is signed
+bytes that hold complete descriptors, and to change them to ids breaks the signature.
+
+A node can support more than one of these policies at the same time. Each service names the
+one that it needs.
