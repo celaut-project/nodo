@@ -1,6 +1,6 @@
 """bash/requirements.txt must pin protobuf to one exact version, from 4.25 and below 5.
 
-bee-rpc sets only a lower limit, 4.23.3. Below 4.25, the node ends with a segmentation
+bee-rpc sets only a lower limit, 4.25.8. Below 4.25, the node ends with a segmentation
 fault when it sends a message with blocks. Without the pin, pip installs protobuf 7, which
 removed ``FieldDescriptor.label``, and the node cannot sign a message.
 """

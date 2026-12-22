@@ -85,7 +85,6 @@ from bee_rpc.utils import (
     METADATA_FILE_NAME, WITHOUT_BLOCK_POINTERS_FILE_NAME, Enviroment, block_id_from_pointer,
     block_pointer, encode_bytes,
 )
-from google.protobuf import descriptor_pb2, descriptor_pool, message_factory
 from google.protobuf.descriptor import FieldDescriptor
 from google.protobuf.message import Message
 
@@ -368,7 +367,8 @@ def _block_of(message, raw: bytes) -> Optional[bytes]:
     document_blocks: List[bytes] = []
     if not _block_bibliography(clone.bibliography, document_blocks):
         return None
-    block_id, directory = _build_block(clone, document_blocks)
+    block_id, directory = block_builder.build_multiblock(
+        pf_object_with_block_pointers=clone, blocks=document_blocks)
     try:
         _install_directory(block_id, directory)
     except Exception:
@@ -472,60 +472,6 @@ def _tail_to_wire(message) -> Optional[Dir]:
                             message_type=type(message))
 
 
-_bytes_pool: Optional[descriptor_pool.DescriptorPool] = None
-
-
-def _bytes_class(message_type):
-    """The class of ``message_type`` with each ``string`` field as a ``bytes`` field.
-
-    The wire form is the same for both types. ``block_builder.search_on_message`` counts the
-    characters of a ``str`` field, not its bytes. A character that is not ASCII (in the prose
-    of a descriptor) then moves each position after it. The block builder writes a wrong
-    length. A ``bytes`` field has the correct length.
-    """
-    global _bytes_pool
-    with _lock:
-        if _bytes_pool is None:
-            _bytes_pool = descriptor_pool.DescriptorPool()
-        pool = _bytes_pool
-
-        def convert(message_proto):
-            for field in message_proto.field:
-                if field.type == FieldDescriptor.TYPE_STRING:
-                    field.type = FieldDescriptor.TYPE_BYTES
-            for nested in message_proto.nested_type:
-                convert(nested)
-
-        def add(file_descriptor):
-            try:
-                pool.FindFileByName(file_descriptor.name)
-                return
-            except KeyError:
-                pass
-            for dependency in file_descriptor.dependencies:
-                add(dependency)
-            proto = descriptor_pb2.FileDescriptorProto()
-            file_descriptor.CopyToProto(proto)
-            if not file_descriptor.name.startswith("google/"):
-                for message_proto in proto.message_type:
-                    convert(message_proto)
-            pool.Add(proto)
-
-        add(message_type.file)
-        return message_factory.GetMessageClass(pool.FindMessageTypeByName(message_type.full_name))
-
-
-def _build_block(message, blocks: List[bytes]):
-    """``(id, directory)`` of the multiblock of ``message``, as ``build_multiblock`` gives it."""
-    clone = _bytes_class(message.DESCRIPTOR).FromString(message.SerializeToString())
-    return block_builder.build_multiblock(pf_object_with_block_pointers=clone, blocks=blocks)
-
-
-def _build(message, blocks: List[bytes]) -> Dir:
-    _, directory = _build_block(message, blocks)
-    return Dir(dir=directory, _type=type(message))
-
-
 def _dir_to_wire(item: Dir) -> Optional[Dir]:
     """The transport form of a message that is stored in a multiblock directory (a service
     of the registry). The stored ``wbp.bin`` has the message with its own block pointers."""
@@ -546,7 +492,9 @@ def _dir_to_wire(item: Dir) -> Optional[Dir]:
     blocks = [bytes.fromhex(name) for name in block_tree.manifest_block_ids(directory)]
     if not _block_bibliography(message.bibliography, blocks):
         return None
-    return _build(message, blocks)
+    _, made = block_builder.build_multiblock(
+        pf_object_with_block_pointers=message, blocks=blocks)
+    return Dir(dir=made, _type=type(message))
 
 
 def to_wire(item) -> Optional[Dir]:
