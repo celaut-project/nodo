@@ -11,21 +11,10 @@ class GatewayStub(object):
     -----------------------
 
     The Gateway of a node. Each RPC is a stream of buffer.Buffer in each direction. The
-    celaut-gateway layer of each address gives the message type at each bee-rpc index and
-    the kind of authentication of each RPC:
-    * client: a Client in the request, at the index that the layer gives, in any
-    sequence. A local instance of the node is exempt. All these RPCs share one rate
-    limit for each client_id.
-    * token: a token in the payload (an instance token).
-    * token+client: an instance token in the payload, and a Client at the index that
-    the layer gives. The Client is necessary when the parent of the instance is a
-    client. Then the Client must be that parent. If the parent is another instance or
-    a node, the token is the only credential and the Client is not read. The Client
-    shares the rate limit of the client RPCs.
-    * local-address: ModifyServiceSystemResources, only for a local instance.
-    * none: GenerateClient, which can answer with a PoWRequired.
-    A node refuses a request with a status code. A message that a node signs travels as a
-    Signed.
+    celaut-gateway layer of each address gives, for each RPC, the message type at each
+    bee-rpc index and the kind of authentication (its line rpc.<method>), and what the
+    node checks for each kind (its lines auth.<kind>). A node refuses a request with a
+    status code. A message that a node signs travels as a Signed.
     """
 
     def __init__(self, channel):
@@ -152,21 +141,10 @@ class GatewayServicer(object):
     -----------------------
 
     The Gateway of a node. Each RPC is a stream of buffer.Buffer in each direction. The
-    celaut-gateway layer of each address gives the message type at each bee-rpc index and
-    the kind of authentication of each RPC:
-    * client: a Client in the request, at the index that the layer gives, in any
-    sequence. A local instance of the node is exempt. All these RPCs share one rate
-    limit for each client_id.
-    * token: a token in the payload (an instance token).
-    * token+client: an instance token in the payload, and a Client at the index that
-    the layer gives. The Client is necessary when the parent of the instance is a
-    client. Then the Client must be that parent. If the parent is another instance or
-    a node, the token is the only credential and the Client is not read. The Client
-    shares the rate limit of the client RPCs.
-    * local-address: ModifyServiceSystemResources, only for a local instance.
-    * none: GenerateClient, which can answer with a PoWRequired.
-    A node refuses a request with a status code. A message that a node signs travels as a
-    Signed.
+    celaut-gateway layer of each address gives, for each RPC, the message type at each
+    bee-rpc index and the kind of authentication (its line rpc.<method>), and what the
+    node checks for each kind (its lines auth.<kind>). A node refuses a request with a
+    status code. A message that a node signs travels as a Signed.
     """
 
     def StartService(self, request_iterator, context):
@@ -525,21 +503,10 @@ class Gateway(object):
     -----------------------
 
     The Gateway of a node. Each RPC is a stream of buffer.Buffer in each direction. The
-    celaut-gateway layer of each address gives the message type at each bee-rpc index and
-    the kind of authentication of each RPC:
-    * client: a Client in the request, at the index that the layer gives, in any
-    sequence. A local instance of the node is exempt. All these RPCs share one rate
-    limit for each client_id.
-    * token: a token in the payload (an instance token).
-    * token+client: an instance token in the payload, and a Client at the index that
-    the layer gives. The Client is necessary when the parent of the instance is a
-    client. Then the Client must be that parent. If the parent is another instance or
-    a node, the token is the only credential and the Client is not read. The Client
-    shares the rate limit of the client RPCs.
-    * local-address: ModifyServiceSystemResources, only for a local instance.
-    * none: GenerateClient, which can answer with a PoWRequired.
-    A node refuses a request with a status code. A message that a node signs travels as a
-    Signed.
+    celaut-gateway layer of each address gives, for each RPC, the message type at each
+    bee-rpc index and the kind of authentication (its line rpc.<method>), and what the
+    node checks for each kind (its lines auth.<kind>). A node refuses a request with a
+    status code. A message that a node signs travels as a Signed.
     """
 
     @staticmethod

@@ -6,7 +6,11 @@ from bee_rpc import buffer_pb2 as buffer__pb2
 
 
 class SuccessionsStub(object):
-    """The service of this protocol. Each RPC is a stream of buffer.Buffer in each direction,
+    """-----------------------
+    SERVICE DEFINITION
+    -----------------------
+
+    The service of this protocol. Each RPC is a stream of buffer.Buffer in each direction,
     as in the Gateway. The layer celaut-succession gives, for each RPC, the message type at
     each bee-rpc index and the kind of authentication.
     """
@@ -30,23 +34,29 @@ class SuccessionsStub(object):
 
 
 class SuccessionsServicer(object):
-    """The service of this protocol. Each RPC is a stream of buffer.Buffer in each direction,
+    """-----------------------
+    SERVICE DEFINITION
+    -----------------------
+
+    The service of this protocol. Each RPC is a stream of buffer.Buffer in each direction,
     as in the Gateway. The layer celaut-succession gives, for each RPC, the message type at
     each bee-rpc index and the kind of authentication.
     """
 
     def Get(self, request_iterator, context):
-        """Returns a stream of Succession: the successions that the node holds, each as its
-        signers signed it. The number of successions and their size have a limit. If the node
-        does not share successions, the stream is empty.
+        """Returns a stream of Succession: the successions that the node holds, each as its signers
+        signed it. The body of each Signed goes as a block, with the documents of its scheme as
+        blocks inside it, so a reader that holds them does not receive them again. The number of
+        successions and their size have a limit. If the node does not share successions, the
+        stream is empty.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
     def Push(self, request_iterator, context):
-        """Gives the node one Succession. The node checks it as one that it takes with Get,
-        and can refuse the call before it reads the succession. The answer is an Ack. A node
+        """Gives the node one Succession, as Get gives it, and a Client. The node checks it as one
+        that it takes with Get, and can refuse the call before it reads the succession. The answer is an Ack. A node
         that does not accept pushed successions refuses every call.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
@@ -74,7 +84,11 @@ def add_SuccessionsServicer_to_server(servicer, server):
 
  # This class is part of an EXPERIMENTAL API.
 class Successions(object):
-    """The service of this protocol. Each RPC is a stream of buffer.Buffer in each direction,
+    """-----------------------
+    SERVICE DEFINITION
+    -----------------------
+
+    The service of this protocol. Each RPC is a stream of buffer.Buffer in each direction,
     as in the Gateway. The layer celaut-succession gives, for each RPC, the message type at
     each bee-rpc index and the kind of authentication.
     """
