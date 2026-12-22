@@ -2,7 +2,7 @@ import os
 import shutil
 from typing import List, Set
 
-from src.utils import partial_service
+from src.utils import descriptor_store, partial_service
 from src.utils.block_tree import block_tree
 from src.utils.config import ConfigManager
 
@@ -65,26 +65,6 @@ def drop_filesystems() -> List[str]:
     return dropping
 
 
-def _advertised_blocks() -> Set[str]:
-    """The blocks that the stored advertisements of the peers point to.
-
-    The node stores a Signed Peer with a block pointer in place of each document
-    (``descriptor_blocks.compact_signed``). Without these blocks the node cannot expand the
-    advertisement, so it cannot verify it again or send it to a peer. The node cannot make
-    them again from its contract files, because a peer can hold documents that the contract
-    does not have. Raises if the database cannot be read: the caller then removes nothing.
-    """
-    from src.database.sql_connection import SQLConnection
-    from src.utils import descriptor_blocks
-
-    connection = SQLConnection()
-    used: Set[str] = set()
-    for peer_id in connection.get_peers_id():
-        used.update(descriptor_blocks.stored_signed_blocks(
-            connection.get_peer_advertisement(peer_id) or b""))
-    return used
-
-
 # It will delete all unused cache and blocks.
 def prune_blocks():
     """Delete the blocks that no service in the registry needs.
@@ -95,11 +75,8 @@ def prune_blocks():
     A service that the node keeps without its filesystem (``.nofs``) needs no block of
     its filesystem, but it needs the documents that its specification points to.
 
-    It keeps too each block that the stored advertisement of a peer points to. The node
-    does not remove a block that it cannot make again. The documents of the contract
-    (``contract/descriptors/documents``) are made again when the node serves
-    (``descriptor_blocks.restore_contract_blocks``), but an advertisement can point to
-    other documents.
+    The database holds no block pointer: it names descriptors, and this function deletes
+    each file of the descriptor store that no row names (``src/utils/descriptor_store.py``).
 
     With ``misc.OMIT_FS`` on, it also drops the filesystem of each complete service first
     (see ``drop_filesystems``). With it off, it does not change a service.
@@ -111,11 +88,6 @@ def prune_blocks():
 
     # Take used blocks, at every depth.
     blocks_used: Set[str] = partial_service.blocks_in_use(registry=REGISTRY, blockdir=BLOCKDIR)
-    try:
-        blocks_used |= _advertised_blocks()
-    except Exception as e:
-        print(f"Could not read the stored advertisements of the peers ({e}). No block is removed.")
-        return
 
     # Delete unused blocks.
     for block in os.listdir(BLOCKDIR):
@@ -126,3 +98,20 @@ def prune_blocks():
             else:
                 os.remove(block_path)
             print(f"Block {block[:6]} deleted")
+
+    prune_descriptors()
+
+
+def prune_descriptors():
+    """Delete each file of ``${main.STORAGE}/descriptors/`` that no row of the database
+    names. If the database cannot be read, it removes nothing."""
+    from src.database.sql_connection import SQLConnection
+
+    try:
+        used = SQLConnection().descriptor_references()
+    except Exception as e:
+        print(f"Could not read the descriptors that the database names ({e}). None is removed.")
+        return
+    removed = descriptor_store.collect_garbage(used)
+    if removed:
+        print(f"{removed} descriptor(s) deleted")

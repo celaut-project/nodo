@@ -11,7 +11,7 @@ from hashlib import sha3_256
 from threading import Lock
 from typing import Callable, Dict, Generator, Iterable, List, Mapping, Sequence, Tuple, Optional
 
-from src.utils import uri_facts
+from src.utils import descriptor_store, uri_facts
 from protos import celaut_pb2
 from protos import registry_pb2
 from src.database import ledger
@@ -168,6 +168,89 @@ def _chat_service(row) -> Optional[dict]:
 def _mu_text(value) -> Optional[str]:
     """A MU figure as the TEXT that a MU column holds, or None for None."""
     return None if value is None else str(int(value))
+
+
+# The columns that hold a serialized message with a ``Signed``. No row of them holds the
+# bytes of a bibliography: see src/utils/descriptor_store.py (#777).
+# ``chat_messages.signature`` holds the hexadecimal of its bytes.
+SIGNED_COLUMNS = (
+    ("peer", "advertisement"),
+    ("chat_messages", "signature"),
+    ("delegated_instances", "start_statement"),
+    ("delegated_instances", "peer_statement_raw"),
+    ("descendant_peers", "head_statement"),
+    ("descendant_peers", "receipt"),
+    ("start_refs", "instance"),
+    ("offchain_proofs", "proof"),
+    ("fault_evidence", "evidence"),
+    ("successions", "by_old"),
+    ("successions", "by_new"),
+)
+
+
+def _compact(data, cls=celaut_pb2.Signed) -> Optional[bytes]:
+    return None if data is None else descriptor_store.compact(data, cls)
+
+
+def _expand(data, cls=celaut_pb2.Signed) -> Optional[bytes]:
+    """The stored message, or None if this node lacks one of its descriptors. The row
+    stays: the node cannot say that the message is valid, and it does not delete it."""
+    if data is None:
+        return None
+    try:
+        return descriptor_store.expand(data, cls)
+    except descriptor_store.DescriptorStoreError as e:
+        logger.LOGGER(f'A stored {cls.__name__} cannot be read: {e}')
+        return None
+
+
+def _page_class(data):
+    """A kept page is a ``Signed``, or a ``BalanceStatement`` when the node has no
+    ``Signed`` of it (``statement_signature.page_bytes``)."""
+    try:
+        if celaut_pb2.Signed.FromString(bytes(data)).body:
+            return celaut_pb2.Signed
+    except Exception:
+        pass
+    return celaut_pb2.BalanceStatement
+
+
+def _compact_page(data) -> Optional[bytes]:
+    return None if data is None else _compact(data, _page_class(data))
+
+
+def _expand_page(data) -> Optional[bytes]:
+    return None if data is None else _expand(data, _page_class(data))
+
+
+def _compact_hex(signature: str) -> str:
+    """``signature`` (the hexadecimal of a ``Signed``) by reference. A mirror stores what
+    its peer sent: a text that is no hexadecimal stays as it is."""
+    try:
+        data = bytes.fromhex(signature)
+    except ValueError:
+        return signature
+    return _compact(data).hex()
+
+
+def _chat_signature(signature: str) -> str:
+    """The hexadecimal of a stored ``Signed`` of a chat entry. A text that is no hex, or a
+    ``Signed`` that cannot be read, stays as a text that no reader takes as signed."""
+    if not signature:
+        return signature
+    try:
+        stored = bytes.fromhex(signature)
+    except ValueError:
+        return signature
+    expanded = _expand(stored)
+    return "unreadable" if expanded is None else expanded.hex()
+
+
+def _with_fields(row, **convert) -> dict:
+    out = dict(row)
+    for name, function in convert.items():
+        out[name] = function(out[name])
+    return out
 
 
 def _as_int(value) -> int:
@@ -2704,7 +2787,7 @@ class SQLConnection(metaclass=Singleton):
                 self._execute('''
                     INSERT INTO peer (id, advertisement, remote_client_id, balance_mu, learned_via_gossip)
                     VALUES (?, ?, '', '0', ?)  -- Initialize with empty remote_client_id and 0 balance_mu
-                ''', (peer_id, advertisement, int(bool(learned_via_gossip))))
+                ''', (peer_id, _compact(advertisement), int(bool(learned_via_gossip))))
                 logger.LOGGER(f'Peer {short_key(peer_id)} added')
                 return True
             except sqlite3.Error as e:
@@ -2717,7 +2800,7 @@ class SQLConnection(metaclass=Singleton):
     def set_peer_advertisement(self, peer_id: str, advertisement: bytes) -> None:
         """Refresh what a known peer declares node-wide (payment contracts, rates)."""
         self._execute(
-            "UPDATE peer SET advertisement = ? WHERE id = ?", (advertisement, peer_id)
+            "UPDATE peer SET advertisement = ? WHERE id = ?", (_compact(advertisement), peer_id)
         )
 
     def get_peer_advertisement(self, peer_id: str) -> Optional[bytes]:
@@ -2725,7 +2808,7 @@ class SQLConnection(metaclass=Singleton):
         row = self._execute(
             "SELECT advertisement FROM peer WHERE id = ?", (peer_id,)
         ).fetchone()
-        return bytes(row[0]) if row and row[0] else None
+        return _expand(row[0]) if row and row[0] else None
 
     def add_peer_uri(self, uri: celaut_pb2.Uri, peer_id: str, transport: str, bibliography=()):
         """
@@ -3752,6 +3835,7 @@ class SQLConnection(metaclass=Singleton):
                 values = seal(chosen, int(ts), row[0] if row else None)
             else:
                 values = sealed or ('', '', '')
+            values = (values[0], values[1], _compact_hex(values[2]))
             cursor.execute(
                 '''INSERT OR IGNORE INTO chat_messages
                        (client_id, sequence, conversation, from_operator, body, ts,
@@ -3823,7 +3907,7 @@ class SQLConnection(metaclass=Singleton):
                 'service_metadata': row['service_metadata'],
                 'hash': row['hash'],
                 'prev_hash': row['prev_hash'],
-                'signature': row['signature'],
+                'signature': _chat_signature(row['signature']),
             }
             for row in result.fetchall()
         ]
@@ -3850,7 +3934,7 @@ class SQLConnection(metaclass=Singleton):
                 'service_metadata': row['service_metadata'],
                 'hash': row['hash'],
                 'prev_hash': row['prev_hash'],
-                'signature': row['signature'],
+                'signature': _chat_signature(row['signature']),
             }
             for row in reversed(result.fetchall())
         ]
@@ -4327,14 +4411,16 @@ class SQLConnection(metaclass=Singleton):
         row = self._execute(
             'SELECT state, instance, error FROM start_refs WHERE caller_id = ? AND start_ref = ?',
             (caller_id, start_ref)).fetchone()
-        return None if row is None else (row['state'], row['instance'], row['error'])
+        return None if row is None else (
+            row['state'], _expand(row['instance'], celaut_pb2.ServiceInstance), row['error'])
 
     def finish_start_ref(self, caller_id: str, start_ref: str, instance: bytes, token: str) -> None:
         """The start of ``start_ref`` gave ``instance``, a serialized ServiceInstance."""
         self._execute(
             'UPDATE start_refs SET state = ?, instance = ?, token = ?, ts = ? '
             'WHERE caller_id = ? AND start_ref = ?',
-            ('started', instance, token, int(time.time()), caller_id, start_ref))
+            ('started', _compact(instance, celaut_pb2.ServiceInstance), token, int(time.time()),
+             caller_id, start_ref))
 
     def fail_start_ref(self, caller_id: str, start_ref: str, error: str) -> None:
         """The start of ``start_ref`` failed with ``error``."""
@@ -4689,7 +4775,7 @@ class SQLConnection(metaclass=Singleton):
         of this node to the descendant (#631). A receipt names the execution by a hash:
         it holds no token."""
         self._upsert_descendant(peer_id, instance_ref, {
-            'receipt': bytes(receipt), 'receipt_ts': int(time.time()) if ts is None else int(ts),
+            'receipt': _compact(receipt), 'receipt_ts': int(time.time()) if ts is None else int(ts),
         })
 
     def descendant_receipt(self, peer_id: str, instance_ref: str) -> Optional[bytes]:
@@ -4698,7 +4784,7 @@ class SQLConnection(metaclass=Singleton):
             'SELECT receipt FROM descendant_peers WHERE peer_id = ? AND instance_ref = ?',
             (peer_id, instance_ref),
         ).fetchone()
-        return None if row is None or row['receipt'] is None else bytes(row['receipt'])
+        return None if row is None else _expand(row['receipt'])
 
     def record_descendant_links(self, peer_id: str, instance_refs: Iterable[str],
                                 ts: Optional[int] = None) -> None:
@@ -5425,7 +5511,8 @@ class SQLConnection(metaclass=Singleton):
                 'INSERT OR REPLACE INTO fault_evidence '
                 '(accused, reason, account_ref, seq, digest, evidence, source, ts) '
                 'VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-                (accused, reason, account_ref, int(seq), digest, bytes(evidence), source, now))
+                (accused, reason, account_ref, int(seq), digest,
+                 _compact(evidence, celaut_pb2.FaultEvidence), source, now))
             return True
 
         return self._transaction(work)
@@ -5478,7 +5565,9 @@ class SQLConnection(metaclass=Singleton):
         rows = self._execute(
             'SELECT accused, reason, account_ref, seq, evidence, source, ts FROM fault_evidence '
             'ORDER BY ts DESC LIMIT ?', (int(limit),)).fetchall()
-        return [dict(row) for row in rows]
+        read = (_with_fields(row, evidence=lambda e: _expand(e, celaut_pb2.FaultEvidence))
+                for row in rows)
+        return [row for row in read if row['evidence'] is not None]
 
     def get_statement_faults(self, limit: int) -> List[dict]:
         """The newest ``limit`` faults that this node scored in statements of its peers:
@@ -5498,11 +5587,12 @@ class SQLConnection(metaclass=Singleton):
         was kept. The check and the write are one statement, so two pulls at the same time
         cannot put an older proof back."""
         cursor = self._execute(
-            'INSERT INTO offchain_proofs (publisher, ts, proof, received_at) '
-            'VALUES (?, ?, ?, ?) '
+            'INSERT INTO offchain_proofs (publisher, ts, proof, received_at, size) '
+            'VALUES (?, ?, ?, ?, ?) '
             'ON CONFLICT(publisher) DO UPDATE SET ts = excluded.ts, proof = excluded.proof, '
-            'received_at = excluded.received_at WHERE excluded.ts > offchain_proofs.ts',
-            (publisher, int(ts), bytes(proof), int(time.time())))
+            'received_at = excluded.received_at, size = excluded.size '
+            'WHERE excluded.ts > offchain_proofs.ts',
+            (publisher, int(ts), _compact(proof), int(time.time()), len(proof)))
         return cursor.rowcount > 0
 
     def offchain_proof_ts(self, publisher: str) -> Optional[int]:
@@ -5518,20 +5608,21 @@ class SQLConnection(metaclass=Singleton):
         if limit is not None:
             query += ' LIMIT ?'
             params = (int(limit),)
-        return [dict(row) for row in self._execute(query, params).fetchall()]
+        read = (_with_fields(row, proof=_expand) for row in self._execute(query, params).fetchall())
+        return [row for row in read if row['proof'] is not None]
 
     def get_offchain_proof_samples(self, limit: int) -> List[dict]:
-        """``publisher`` and ``size`` (bytes) of up to ``limit`` kept proofs, in a random
+        """``publisher`` and ``size`` (bytes of the proof) of up to ``limit`` kept proofs, in a random
         order, without reading any proof: a caller with a byte budget picks from these and
         then reads only the proofs that it sends (``get_offchain_proof``)."""
         return [dict(row) for row in self._execute(
-            'SELECT publisher, LENGTH(proof) AS size FROM offchain_proofs '
+            'SELECT publisher, size FROM offchain_proofs '
             'ORDER BY RANDOM() LIMIT ?', (int(limit),)).fetchall()]
 
     def get_offchain_proof(self, publisher: str) -> Optional[bytes]:
         row = self._execute('SELECT proof FROM offchain_proofs WHERE publisher = ?',
                             (publisher,)).fetchone()
-        return None if row is None else bytes(row['proof'])
+        return None if row is None else _expand(row['proof'])
 
     def delete_offchain_proofs_except(self, publishers: Iterable[str]) -> int:
         """Delete the proofs of publishers that are not in ``publishers`` (not peers any
@@ -5601,17 +5692,18 @@ class SQLConnection(metaclass=Singleton):
         One statement for each ``old_id``: the check and the write are one step.
         """
         seen_at = int(time.time()) if seen_at is None else int(seen_at)
+        by_old, by_new = _compact(by_old), _compact(by_new)
         cursor = self._execute(
             'INSERT OR IGNORE INTO successions '
             '(old_id, new_id, sequence, not_before, seen_at, by_old, by_new) '
             'VALUES (?, ?, ?, ?, ?, ?, ?)',
-            (old_id, new_id, int(sequence), int(not_before), seen_at, bytes(by_old), bytes(by_new)))
+            (old_id, new_id, int(sequence), int(not_before), seen_at, by_old, by_new))
         if cursor.rowcount > 0:
             return "new"
         cursor = self._execute(
             'UPDATE successions SET sequence = ?, not_before = ?, by_old = ?, by_new = ? '
             'WHERE old_id = ? AND new_id = ? AND sequence < ?',
-            (int(sequence), int(not_before), bytes(by_old), bytes(by_new),
+            (int(sequence), int(not_before), by_old, by_new,
              old_id, new_id, int(sequence)))
         if cursor.rowcount > 0:
             return "updated"
@@ -5625,7 +5717,7 @@ class SQLConnection(metaclass=Singleton):
         except Exception as e:
             logger.LOGGER(f'Failed to read the succession of {short_key(old_id)}: {e}')
             return None
-        return dict(row) if row else None
+        return _with_fields(row, by_old=_expand, by_new=_expand) if row else None
 
     def get_successions(self, limit: Optional[int] = None) -> List[dict]:
         """The successions this node holds, oldest sight first. ``[]`` when the table
@@ -5640,7 +5732,7 @@ class SQLConnection(metaclass=Singleton):
         except Exception as e:
             logger.LOGGER(f'Failed to read the successions: {e}')
             return []
-        return [dict(row) for row in rows]
+        return [_with_fields(row, by_old=_expand, by_new=_expand) for row in rows]
 
     def get_succession_pairs(self) -> List[Tuple[str, str, int, int]]:
         """``(old_id, new_id, seen_at, not_before)`` of every succession. Not the signed bytes:
@@ -5931,12 +6023,29 @@ class SQLConnection(metaclass=Singleton):
         self._execute(
             f'UPDATE delegated_instances SET {assignments}, start_statement = ? '
             'WHERE token_delegation = ?',
-            tuple(columns.values()) + (bytes(start_statement), token))
+            tuple(columns.values()) + (_compact_page(start_statement), token))
+
+    def descriptor_references(self) -> set:
+        """Each descriptor of the store that a row names (#777). Raises if a table cannot
+        be read: the caller then removes nothing."""
+        used = set()
+        for table, column in SIGNED_COLUMNS:
+            rows = self._execute(
+                f'SELECT {column} FROM {table} WHERE {column} IS NOT NULL').fetchall()
+            for row in rows:
+                value = row[0]
+                if isinstance(value, str):  # The hexadecimal of a chat signature.
+                    try:
+                        value = bytes.fromhex(value)
+                    except ValueError:
+                        continue
+                used |= descriptor_store.references_in(value)
+        return used
 
     def set_delegated_statement_raw(self, token: str, statement: bytes) -> None:
         """Keep the last page that set the mark of the child (#652)."""
         self._execute('UPDATE delegated_instances SET peer_statement_raw = ? '
-                      'WHERE token_delegation = ?', (bytes(statement), token))
+                      'WHERE token_delegation = ?', (_compact_page(statement), token))
 
     def delegated_signed_pages(self, token: str) -> Tuple[Optional[bytes], Optional[bytes]]:
         """``(start_statement, peer_statement_raw)`` of the child, None where none."""
@@ -5945,20 +6054,20 @@ class SQLConnection(metaclass=Singleton):
             'WHERE token_delegation = ?', (token,)).fetchone()
         if row is None:
             return None, None
-        return row['start_statement'], row['peer_statement_raw']
+        return _expand_page(row['start_statement']), _expand_page(row['peer_statement_raw'])
 
     def set_descendant_head_statement(self, peer_id: str, instance_ref: str,
                                       statement: bytes) -> None:
         """Keep the last page of a descendant that gave its kept head (#652)."""
         self._execute('UPDATE descendant_peers SET head_statement = ? '
                       'WHERE peer_id = ? AND instance_ref = ?',
-                      (bytes(statement), peer_id, instance_ref))
+                      (_compact_page(statement), peer_id, instance_ref))
 
     def descendant_head_statement(self, peer_id: str, instance_ref: str) -> Optional[bytes]:
         row = self._execute('SELECT head_statement FROM descendant_peers '
                             'WHERE peer_id = ? AND instance_ref = ?',
                             (peer_id, instance_ref)).fetchone()
-        return None if row is None else row['head_statement']
+        return None if row is None else _expand_page(row['head_statement'])
 
     def replace_onchain_opinions(self, ledger: str, subject_id: str,
                                  rows: List[Tuple[str, float, int, float]]) -> bool:

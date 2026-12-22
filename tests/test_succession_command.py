@@ -2,6 +2,7 @@
 import io
 import json
 import os
+import shutil
 import sqlite3
 import tempfile
 import unittest
@@ -32,6 +33,8 @@ class SuccessionCommandTests(unittest.TestCase):
         handle, self.path = tempfile.mkstemp(prefix="nodo-succession-", suffix=".db")
         os.close(handle)
         self.addCleanup(os.remove, self.path)
+        self.storage = tempfile.mkdtemp(prefix="nodo-succession-")
+        self.addCleanup(shutil.rmtree, self.storage, True)
         self.connection = sqlite3.connect(self.path, check_same_thread=False)
         self.connection.row_factory = sqlite3.Row
         create_tables(self.connection.cursor())
@@ -47,7 +50,7 @@ class SuccessionCommandTests(unittest.TestCase):
         self._real_get = ConfigManager.get
 
     def _config(self, key, default=None):
-        return self.path if key == "DATABASE_FILE" else default
+        return {"DATABASE_FILE": self.path, "STORAGE": self.storage}.get(key, default)
 
     def _run(self, *argv):
         out = io.StringIO()

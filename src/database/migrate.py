@@ -895,7 +895,8 @@ TABLES = {
             publisher TEXT PRIMARY KEY,
             ts INTEGER NOT NULL,
             proof BLOB NOT NULL,
-            received_at INTEGER NOT NULL
+            received_at INTEGER NOT NULL,
+            size INTEGER DEFAULT NULL
         )
     ''',
     # The successions of an identity (#730): one row for each `old_id`. `by_old` and
@@ -1292,6 +1293,8 @@ def create_tables(cursor):
     # so: it describes the lifecycle (communicated / accepted / rejected), which a
     # donation has just as much as any other payment. NULL is an ordinary payment,
     # which is every row written before this column existed.
+    # The bytes of the whole proof: `proof` holds its descriptors by reference (#777).
+    ensure_columns(cursor, "offchain_proofs", {"size": "INTEGER DEFAULT NULL"})
     ensure_columns(cursor, "payments", {
         "purpose": "TEXT DEFAULT NULL",
         "token_id": "TEXT DEFAULT NULL",
