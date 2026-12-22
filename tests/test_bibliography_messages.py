@@ -367,5 +367,23 @@ class ServiceInstanceTests(MessageCase):
             self.assertEqual(descriptor_store.expand(stored, celaut.ServiceInstance), data)
 
 
+class ResourceAvailabilityTests(MessageCase):
+
+    def test_the_round_trip_in_two_orders(self):
+        from src.gateway.iterables import resource_availability_iterable as iterable
+        unknown = policies.hops_policy(1).descriptor
+        answer = over_the_wire(iterable._answer(
+            {"can_execute": False, "reason": "no", "unknown_formals": [unknown]}, 9))
+        self.assert_written(answer)
+        self.assertEqual((answer.can_execute, answer.reason, answer.opens_at), (False, "no", 9))
+        for message in (answer, reversed_bibliography(answer)):
+            self.assertTrue(descriptor_file.equal(
+                message.unknown_formals[0], message.bibliography, unknown, None))
+
+    def test_an_answer_with_no_descriptor_has_no_bibliography(self):
+        from src.gateway.iterables import resource_availability_iterable as iterable
+        self.assertFalse(len(iterable._answer({"can_execute": True}, 0).bibliography))
+
+
 if __name__ == "__main__":
     unittest.main()
