@@ -208,6 +208,7 @@ def _walk(message, compacting: bool) -> bool:
             nested = message.evidence
         elif isinstance(message, celaut.ServiceInstance):
             nested = [message.receipt] if message.HasField("receipt") else []
+            changed = _replace(message.bibliography, _stub if compacting else _restore)
         else:
             nested = []
         for signed in nested:

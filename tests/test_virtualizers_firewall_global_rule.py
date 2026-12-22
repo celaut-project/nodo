@@ -61,7 +61,7 @@ class VirtualizerFirewallGlobalRuleTests(unittest.TestCase):
             self.assertFalse(vm_firewall.block_all(vmachine_id="vm-1"))
             self.assertFalse(
                 vm_firewall.allow_connection_to_instance(
-                    vmachine_id="vm-1", instance=celaut.Instance()
+                    vmachine_id="vm-1", instance=celaut.Instance(), bibliography=[]
                 )
             )
 

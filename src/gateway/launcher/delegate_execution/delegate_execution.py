@@ -13,7 +13,7 @@ from src.manager.manager import get_client_id_on_other_peer
 from src.manager.metrics import balance_on_other_peer, instance_balance_on_peer, refresh_balance_on_peer
 from src.database.sql_connection import SQLConnection
 from src.tunneling import delegated_endpoints
-from src.utils import start_ref, utils, logger as log
+from src.utils import descriptor_file, start_ref, utils, logger as log
 from src.identity.grpc_transport import peer_channel
 from src.utils.monetary import format_mu
 from src.payment_system.mu_conversion import (
@@ -389,6 +389,12 @@ def delegate_execution(
             raise RuntimeError(f'{peer} closed the start with no answer.')
         external_token = service_instance.token
         SQLConnection().bind_start_attempt(peer, reference_hex, external_token)
+        # The references of the instance index the bibliography of the peer. This node reads
+        # and stores the instance in catalog form, and builds a bibliography for its answer.
+        descriptor_file.validate(service_instance)
+        extras: list = []
+        descriptor_file.into_catalog_form(service_instance, service_instance.bibliography, extras)
+        service_instance.ClearField("bibliography")
         # The alias is a bearer credential on this node, so it is a random value of its
         # own: derived from the peer's token, a leak of one would be a leak of both (#576).
         alias: str = secrets.token_hex(32)
@@ -424,6 +430,11 @@ def delegate_execution(
             father_ip=father_ip,
         )
 
+        # The column holds no bibliography, so the stored instance has no extras.
+        stored_instance = celaut_pb2.Instance()
+        stored_instance.CopyFrom(published_instance)
+        descriptor_file.into_catalog_form(stored_instance, descriptor_file.catalog_view(extras=extras))
+
         # Imported here: local_execution pulls in the virtualizer stack.
         from src.gateway.launcher.local_execution.local_execution import (
             _start_receipt, attach_receipt, execution_cause,
@@ -452,7 +463,7 @@ def delegate_execution(
             external_token=external_token,
             # Store what the client is told, so tunnels can be restored after a
             # restart and firewall cleanup targets the address actually handed out.
-            serialized_instance=published_instance.SerializeToString(),
+            serialized_instance=stored_instance.SerializeToString(),
             service_id=service_id,
             # What the father can get back, in our MU: what he paid, less the build of
             # this node. The maintenance tick spends it down by our price, and what the
@@ -481,6 +492,8 @@ def delegate_execution(
         service_instance.token = alias
         service_instance.instance.CopyFrom(published_instance)
         attach_receipt(service_instance, receipt)
+        service_instance.bibliography.extend(
+            descriptor_file.message_bibliography([service_instance], extras=extras))
         return service_instance
     except Exception as e:
         log.LOGGER('Failed starting a service on peer, occurs the error: ' + str(e))

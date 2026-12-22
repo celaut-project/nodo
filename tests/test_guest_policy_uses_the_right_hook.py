@@ -79,7 +79,7 @@ class PolicyHookTests(unittest.TestCase):
             calls["block_all"].append(source_ip)
             return True
 
-        def _to_instance(vmachine_id, instance, source_ip=None):
+        def _to_instance(vmachine_id, instance, source_ip=None, *, bibliography):
             calls["instance"].append(source_ip)
             if to_instance is not None:
                 return to_instance(instance)

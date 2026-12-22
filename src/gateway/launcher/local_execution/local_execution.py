@@ -606,6 +606,13 @@ def local_execution(
             api=service.api,
             uri_slot=uri_slots
         )
+    # The API has the references of the service. The answer gets its own bibliography.
+    extras: List[celaut.Descriptor] = []
+    descriptor_file.into_catalog_form(instance, descriptor_file.bibliography_of(service), extras)
+    # The column holds no bibliography, so the stored instance is in catalog form.
+    stored_instance = celaut.Instance()
+    stored_instance.CopyFrom(instance)
+    descriptor_file.into_catalog_form(stored_instance, descriptor_file.catalog_view(extras=extras))
 
     # The row itself was written while the guest was booting (`_register_instance`);
     # what is left is the definition, which needed the address the guest got.
@@ -618,7 +625,7 @@ def local_execution(
         )
         _register_instance(vmachine_id, vmachine_ip, resolved_resources)
     sc.set_local_instance_definition(
-        id=vmachine_id, serialized_instance=instance.SerializeToString()
+        id=vmachine_id, serialized_instance=stored_instance.SerializeToString()
     )
     log.LOGGER(
         f"Instance provisioned in DB: vmachine_id={vmachine_id}, virtualizer={configured_virtualizer}, "
@@ -630,6 +637,8 @@ def local_execution(
         instance=instance
     )
     attach_receipt(service_instance, start_receipts.get(vmachine_id))
+    service_instance.bibliography.extend(
+        descriptor_file.message_bibliography([service_instance], extras=extras))
     return service_instance
 
 

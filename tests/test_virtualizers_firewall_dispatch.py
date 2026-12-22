@@ -57,6 +57,7 @@ class VirtualizerFirewallFrontendTests(unittest.TestCase):
                 vmachine_id="vm-123",
                 instance=celaut.Instance(),
                 source_ip="192.168.200.5",
+                bibliography=[],
             )
 
         self.assertTrue(result)
@@ -64,6 +65,7 @@ class VirtualizerFirewallFrontendTests(unittest.TestCase):
             vmachine_id="vm-123",
             instance=unittest.mock.ANY,
             source_ip="192.168.200.5",
+            bibliography=[],
         )
 
     def test_a_forward_side_allow_is_refused_without_the_return_accept(self):
@@ -78,6 +80,7 @@ class VirtualizerFirewallFrontendTests(unittest.TestCase):
                 vmachine_id="vm-123",
                 instance=celaut.Instance(),
                 source_ip="192.168.200.5",
+                bibliography=[],
             )
 
         self.assertFalse(result)

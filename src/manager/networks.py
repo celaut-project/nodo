@@ -798,7 +798,8 @@ def grant_resolved_network(
 
     applied = 0
     for instance in resolution.peer_instances:
-        if allow_connection_to_instance(vmachine_id=vmachine_id, instance=instance):
+        if allow_connection_to_instance(vmachine_id=vmachine_id, instance=instance,
+                                        bibliography=None):
             applied += 1
 
     if applied:
