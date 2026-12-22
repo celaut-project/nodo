@@ -18,7 +18,7 @@ with fewer lines grants more networks; a descendant cannot ask for more than its
 ancestor.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:666f659ac9f13b4d2355057a73dfccc9479cc731c15ab89d46012b18fc9146f6
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:7f176ae1b5c914a8bda71a3d6c39a11b5bf8e62d46710f835af8ab44c99f791d
 example=a network of a service with the tag chat gets the value 6e616d653d63686174 (9 bytes, the line name=chat); the tag chat with the line mode=main gets 6e616d653d636861740a6d6f64653d6d61696e (19 bytes); an ancestor with the first value grants the second, and an ancestor with the second does not grant the first; the value 6d6f64653d6d61696e0a6e616d653d63686174 has the same lines in the other order, and it is not the domain of the second value
 grant=an ancestor grants the network of a descendant only if the two have this formal and the value of the descendant has each line of the value of the ancestor, with the same bytes; so a value with fewer lines grants more networks, and the network of a descendant cannot have fewer lines than the network of its ancestor; a value that is not key=value lines is granted only by a value with the same bytes
 members=the instances, of this node and of the peers that it knows, whose service declares a network with an equal domain after its settings, and the addresses that the configuration of the node gives for the value of the key name; on the ports of their Service.Api whose layers match the protocol stack of the network

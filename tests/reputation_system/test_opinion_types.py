@@ -70,17 +70,17 @@ def test_an_r4_that_nodo_does_not_know_is_of_no_type():
 # the published boxes of that type, so change a value only as a decision.
 PUBLISHED_R4 = {
     "celaut-node":
-        "f1be4d86e0ea08ca2b7eea156832ad040e80c47f830d07281e4598ad7450eb3d",
+        "da136fc854562241086a6101f63d8e5b8d6cfecdfa17325472f2afbb62b447b4",
     "celaut-node-fault":
-        "17de0472a5ba1f25b19c6c94b4010dc65c5dfa96c778e5e9d33ee708c4db0706",
+        "a74c906c25bb818b149834c4dcd25eb2d2fc495404e98651003fd034b27780f8",
     "celaut-node-locator":
-        "5d37e9f1405561aaac4a36b2d7e7883124d4d0cb536f1f27039608946874d9a6",
+        "aeadfdeec6caf0030c5d7ccccb48b741f34545416a764483e87b463f9d22f194",
     "descriptor-subset":
-        "75a5da9874989623fce255d6719076a0ab73e7f2e97e2e0cb1f107fa5b5890eb",
+        "184a1ebf68416074882ea3a038f40f1e1b8cc81d751d85d0e1cfefa813c11462",
     "descriptor-synonym":
-        "9476a5620a399004dae5d4a4984ab24d5b4e87578560b4f15053720ab68f6185",
+        "8667fe083aa537cb5b9b79bc067856dc620642dfb688d66b8d03c219f5e1ed0b",
     "plain-text":
-        "5df22cbd24de2b70baaf9b34d0bd8583a361ef152bae261cf9535066a177d169",
+        "80ad6a3e9586f23666e81698db5b96343db8187d2037efe1f662fc35648534dc",
 }
 
 

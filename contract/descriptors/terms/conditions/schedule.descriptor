@@ -12,8 +12,8 @@ With no condition, the node is always open. The caller is bound: it accepts that
 node can close.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:06ffa6854808a4681f0650ac51724dfdbad3b200564f713477f843e7c1287c1b
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:d7fdf9d231c61922cd5540ca966d295eafe9980eb1fc54d7eb420160c2b0c924
 example=the value 540-1020,1320-120: at the unix time 1700000000 (the minute 1333 of the day) the node is open, and it closes at 1700013600 (the minute 120 of the next day); the value 600-600 has no minute; the value 540-1440 is not valid, and a reader reads it as no condition, so the node is open at each minute
 name=schedule
 rule=the node takes new work only inside a span; a span has its start minute and not its end minute, so a span with start equal to end has no minute; a reader that gets a value that is not valid reads it as no condition
-value=the spans <start>-<end>, each a number of minutes (of 60 seconds) after 00:00:00 of the day in the time of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ffa2dd6cdb277758190882b72b55cfb466d01036a81db675253db89bfd32022c, 0 to 1439, base 10, sorted, separated by commas; a start after its end goes past 00:00:00; not empty
+value=the spans <start>-<end>, each a number of minutes (of 60 seconds) after 00:00:00 of the day in the time of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:155d9edd5e0ea12000835aac5cf66d5ff98f8a844b7aba52d14297c478e75f7a, 0 to 1439, base 10, sorted, separated by commas; a start after its end goes past 00:00:00; not empty

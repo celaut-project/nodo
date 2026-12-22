@@ -5,11 +5,11 @@ setting, the root filesystem is writable. The value ro needs the setting entry_m
 and all its keys on every entry.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e48dcd0a56811ecc75744d4e20ccd30f924bb6b1217e208f3400dca4b70bc67f
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:fa9cad238d9262e78c205dc14fd71022271e088799c920e8f149013169a2268e
 default=rw
-example=a root filesystem with the value ro, the setting 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1006d55faa55a0593437a246e758ed4a5e58c0790e3fb315d78948f048713631, and the keys of that setting on each entry: the instance can read each file and write none. With the value ro and an entry with no mode, the node refuses the service before it builds it
+example=a root filesystem with the value ro, the setting 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:35d896cb4f625a1bc6f4a4bfe4e96d1294458c69511014c205f94a9a213c5d6a, and the keys of that setting on each entry: the instance can read each file and write none. With the value ro and an entry with no mode, the node refuses the service before it builds it
 name=read_mode
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1839e79f587d7348a06ea283b7c112a19adcd609f424368614d9885d362e00ad
-refuse=with the value ro, the node refuses a root filesystem that does not have the setting 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1006d55faa55a0593437a246e758ed4a5e58c0790e3fb315d78948f048713631, or an entry, at any depth, that does not have all the keys of that setting
-rule=with the value rw, the instance can write to its root filesystem. With the value ro, the node builds the root filesystem as an image that the instance can read and cannot write: the user, the group, the mode and the device of each entry are the ones that the keys of the setting 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1006d55faa55a0593437a246e758ed4a5e58c0790e3fb315d78948f048713631 give, and the node adds no free space to the image
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:94e2300d7336af42793c923c6185b33b57e44c0c9fd780b5f1235734e86681fd
+refuse=with the value ro, the node refuses a root filesystem that does not have the setting 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:35d896cb4f625a1bc6f4a4bfe4e96d1294458c69511014c205f94a9a213c5d6a, or an entry, at any depth, that does not have all the keys of that setting
+rule=with the value rw, the instance can write to its root filesystem. With the value ro, the node builds the root filesystem as an image that the instance can read and cannot write: the user, the group, the mode and the device of each entry are the ones that the keys of the setting 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:35d896cb4f625a1bc6f4a4bfe4e96d1294458c69511014c205f94a9a213c5d6a give, and the node adds no free space to the image
 values=ro,rw
