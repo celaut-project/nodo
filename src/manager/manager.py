@@ -1193,11 +1193,13 @@ def get_sysresources(id: str) -> celaut_pb2.InstanceState:
         cpu_period=sys_req["cpu_period"] or 0,
         cpu_quota=sys_req["cpu_quota"] or 0,
     )
-    return celaut_pb2.InstanceState(
+    state = celaut_pb2.InstanceState(
         resources=quantities.resource_quantities(held),
         balance=to_amount(sc.get_instance_balance(id=id)),
         hibernated=bool(sc.is_local_instance_hibernated(id=id)),
     )
+    state.bibliography.extend(descriptor_file.message_bibliography([state]))
+    return state
 
 
 def credit_father(father_id: str, amount_mu: int, kind: str = ledger.REFUND,

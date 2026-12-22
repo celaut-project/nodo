@@ -366,7 +366,9 @@ class GatewayTests(HibernationTestCase):
                     mock.patch.object(gateway, "spend_mu", return_value=True):
                 for reply in gateway.Gateway.ModifyServiceSystemResources(mock.Mock(), iter(()), context):
                     order.append("answered")
-        self.assertEqual(order, ["answered", "stopped"])
+        # The answer goes in many chunks: its bibliography holds documents.
+        self.assertEqual(order[0], "answered")
+        self.assertEqual(order.index("stopped"), len(order) - 1)
 
     def test_a_refused_hibernation_refunds_the_call_and_stops_nothing(self):
         request = celaut_pb2.ModifyServiceSystemResourcesInput(

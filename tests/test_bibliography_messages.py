@@ -14,7 +14,7 @@ import grpc  # noqa: E402
 
 from protos import celaut_pb2 as celaut  # noqa: E402
 from src.tunneling import rpc_tunnel  # noqa: E402
-from src.utils import descriptor_file, policies  # noqa: E402
+from src.utils import descriptor_file, policies, quantities  # noqa: E402
 from tests.bibliography_helper import broken, reversed_bibliography, with_bibliography  # noqa: E402
 
 
@@ -166,6 +166,25 @@ class BalanceStatementRequestTests(MessageCase):
     def test_a_reader_of_the_hops_must_give_the_bibliography(self):
         with self.assertRaises(TypeError):
             policies.received_hops([], policies.PLACE_RECURSION_GUARD, "the guard")
+
+
+class InstanceStateTests(MessageCase):
+
+    def state(self):
+        from src.manager import manager
+        held = {"mem_limit": 1024, "disk_space": 2048, "cpu_period": 100_000, "cpu_quota": 50_000}
+        with patch.object(manager, "sc") as sc:
+            sc.get_sys_req.return_value = held
+            sc.get_instance_balance.return_value = 7
+            sc.is_local_instance_hibernated.return_value = False
+            return manager.get_sysresources("instance")
+
+    def test_the_round_trip_in_two_orders(self):
+        state = over_the_wire(self.state())
+        self.assert_written(state)
+        for message in (state, reversed_bibliography(state)):
+            held = quantities.read_resources(message.resources, bibliography=message.bibliography)
+            self.assertEqual((held.mem_limit, held.disk_space, held.cpu_quota), (1024, 2048, 50_000))
 
 
 if __name__ == "__main__":
