@@ -12,6 +12,7 @@ from src.utils.bee_client import BeeClient
 from src.utils.utils import from_amount, get_network_name, to_amount
 from src.utils.logger import LOGGER as logger
 from src.utils.config import ConfigManager
+from src.utils.short_key import short_key
 
 env_manager = ConfigManager()
 
@@ -94,7 +95,7 @@ def _in_local_mu(peer_id: str, peer_balance_mu: int) -> Optional[int]:
 
     local = peer_mu_in_local(peer_id, peer_balance_mu)
     if local is None:
-        logger(f'Cannot express the balance on {peer_id} in our own MU.')
+        logger(f'Cannot express the balance on {short_key(peer_id)} in our own MU.')
         return None
     return local
 
@@ -212,7 +213,7 @@ def _fetch_balance_on_peer(peer_id: str, raise_on_error: bool = False) -> Option
     """
     client_id = get_client_id_on_other_peer(peer_id=peer_id)
     if not client_id:
-        logger(f'No client_id for peer {peer_id}; cannot get balance.')
+        logger(f'No client_id for peer {short_key(peer_id)}; cannot get balance.')
         sc.record_balance_error(peer_id=peer_id, reason='no client_id on the peer')
         if raise_on_error:
             raise ConnectionError(f'No client_id for peer {peer_id}.')
@@ -230,7 +231,7 @@ def _fetch_balance_on_peer(peer_id: str, raise_on_error: bool = False) -> Option
         code = _code_of(e)
         reason = (f'{type(e).__name__}' + (f' ({code.name})' if code is not None else '')
                   + f': {e}')
-        logger(f'Error getting our balance from {peer_id}: {reason}')
+        logger(f'Error getting our balance from {short_key(peer_id)}: {reason}')
         # Kept on the peer row too, so `nodo peers` can say why it is unknown (#769).
         sc.record_balance_error(peer_id=peer_id, reason=reason)
         # Only the peer saying it does not know this client forgets it (#602). A timeout
@@ -239,7 +240,7 @@ def _fetch_balance_on_peer(peer_id: str, raise_on_error: bool = False) -> Option
         # is the only credential for the deposit and the children delegated there.
         if _is_unknown_client_answer(e) and is_peer_available(peer_id=peer_id) \
                 and not _fathers_live_delegated(peer_id):
-            logger('The client is unknown on peer ' + peer_id)
+            logger('The client is unknown on peer ' + short_key(peer_id))
             sc.delete_external_client(peer_id=peer_id)
         if raise_on_error:
             raise

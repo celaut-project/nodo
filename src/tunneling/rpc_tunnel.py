@@ -129,6 +129,7 @@ from src.utils.config import ConfigManager
 from src.utils.cost_functions.execution_cost import traffic_charge_mu
 from src.utils.monetary import format_mu, prices
 from src.virtualizers.firewall import TransportProtocol, resolve_slot_transport_protocols
+from src.utils.short_key import short_key
 
 sc = SQLConnection()
 env_manager = ConfigManager()
@@ -1402,7 +1403,7 @@ def _open_peer(
         channel = _peer_channel(peer_id)
     except Exception as e:
         # The text of the error names the peer: it stays in the log of the node.
-        logger(f"{LOG_PREFIX} {target}: no channel to {peer_id}: {e}")
+        logger(f"{LOG_PREFIX} {target}: no channel to {short_key(peer_id)}: {e}")
         _record_hop(peer_id, ask_ref, ok=False)
         raise TunnelUnavailable(_BELOW_FAILED)
 
@@ -1412,7 +1413,7 @@ def _open_peer(
     if not meter.charge_open():
         channel.close()
         raise TunnelExhausted(_NO_BALANCE)
-    logger(f"{LOG_PREFIX} {target}: relaying to {peer_id}.")
+    logger(f"{LOG_PREFIX} {target}: relaying to {short_key(peer_id)}.")
 
     first = tunnel_request(
         row["token_delegation"], handshake.slot, instance_ref=ask_ref,
@@ -1440,7 +1441,7 @@ def _record_hop(peer_id: str, ask_ref: str, ok: bool) -> None:
     try:
         sc.record_descendant_tunnel(peer_id, ask_ref, ok=ok)
     except Exception as e:
-        logger(f"{LOG_PREFIX} Cannot write the hop to {peer_id}: {e}")
+        logger(f"{LOG_PREFIX} Cannot write the hop to {short_key(peer_id)}: {e}")
 
 
 def _valid_receipt(message, peer_id: str, ask_ref: str) -> Optional[bytes]:
@@ -1453,7 +1454,7 @@ def _valid_receipt(message, peer_id: str, ask_ref: str) -> Optional[bytes]:
             return None
         return message.SerializeToString()
     except Exception as e:
-        logger(f"{LOG_PREFIX} A receipt of {peer_id} does not verify: {e}")
+        logger(f"{LOG_PREFIX} A receipt of {short_key(peer_id)} does not verify: {e}")
         return None
 
 
@@ -1462,7 +1463,7 @@ def _keep_receipt(peer_id: str, ask_ref: str, receipt: bytes) -> None:
     try:
         sc.record_descendant_receipt(peer_id, ask_ref, receipt)
     except Exception as e:
-        logger(f"{LOG_PREFIX} Cannot keep the receipt of {peer_id}: {e}")
+        logger(f"{LOG_PREFIX} Cannot keep the receipt of {short_key(peer_id)}: {e}")
 
 
 # A hop that works reads the head of the statement of the descendant again only when
@@ -1500,7 +1501,7 @@ def _refresh_head(row: dict, ask_ref: str, budget: int, payer: Optional[str]) ->
         conflict = balance_statement.head_conflict(peer_id, ask_ref, statement)
         if conflict is not None:
             # The kept head stays: the two heads are the proof.
-            logger(f"{LOG_PREFIX} {peer_id} signed another head for descendant "
+            logger(f"{LOG_PREFIX} {short_key(peer_id)} signed another head for descendant "
                    f"{ask_ref[:12]}: {conflict}")
             from src.reputation_system.reasons import Reason
             statement_check.penalise_once(
@@ -1511,7 +1512,7 @@ def _refresh_head(row: dict, ask_ref: str, budget: int, payer: Optional[str]) ->
         sc.record_descendant_head(peer_id, ask_ref, statement.head_seq, statement.head_hash,
                                   ts=statement.ts or None)
     except Exception as e:
-        logger(f"{LOG_PREFIX} No head of descendant {ask_ref[:12]} from {peer_id}: {e}")
+        logger(f"{LOG_PREFIX} No head of descendant {ask_ref[:12]} from {short_key(peer_id)}: {e}")
 
 
 def _status_of(error: Exception):
@@ -1656,7 +1657,7 @@ def _relay_peer(
                     yield checkpoint
     except Exception as e:
         # The text can name the peer or its address: it stays in the log of this node.
-        logger(f"{LOG_PREFIX} {target}: {peer_id} stopped the stream: {e}")
+        logger(f"{LOG_PREFIX} {target}: {short_key(peer_id)} stopped the stream: {e}")
         # A leg that the watcher cancelled is no failure of the peer: the caller went.
         if not worked and not cancelled.is_set():
             if _is_unavailable(e):

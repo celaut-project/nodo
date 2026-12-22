@@ -24,6 +24,7 @@ from typing import Dict, List, Tuple
 from protos import celaut_pb2
 from src.utils.config import ConfigManager
 from src.utils.logger import LOGGER
+from src.utils.short_key import short_key
 
 DEFAULT_INTERVAL_SECONDS = 300
 DEFAULT_EVIDENCE_RETENTION_DAYS = 90
@@ -76,7 +77,7 @@ def pull_once(source: str) -> Tuple[int, int]:
                 else:
                     refused += 1
                     from src.utils.peer_gossip import signer_of
-                    LOGGER(f"[REPUTATION] refused a proof of {signer_of(proof)[:12]} "
+                    LOGGER(f"[REPUTATION] refused a proof of {short_key(signer_of(proof))} "
                            f"from {source[:12]}: {why}")
         finally:
             close = getattr(replies, "close", None)

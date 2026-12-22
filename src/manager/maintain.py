@@ -56,6 +56,7 @@ from src.core_services.low_demand import scheduler_tick
 from src.manager.announcement_change import announcement_change_tick
 from src.reputation_system.locator_refresh import locator_refresh_tick
 from src.manager.gossip import gossip_pull_tick, gossip_push_tick
+from src.utils.short_key import short_key
 
 env_manager = ConfigManager()
 
@@ -372,7 +373,7 @@ def fetch_service_from_peers(wanted: str) -> bool:
                 'Get service error increasing deposit on ' + peer + 'when it didn\'t have enough '
                                                                         'balance.')
         """
-        log.LOGGER(f"Taking the service {wanted} using peer {peer}")
+        log.LOGGER(f"Taking the service {wanted} using peer {short_key(peer)}")
         watchdog = None
         try:
             client_id = get_client_id_on_other_peer(peer_id=peer)
@@ -400,7 +401,7 @@ def fetch_service_from_peers(wanted: str) -> bool:
                         service_dir = b.dir
 
             if not service_dir:
-                log.LOGGER(f"Peer {peer} sent no service for {wanted}.")
+                log.LOGGER(f"Peer {short_key(peer)} sent no service for {wanted}.")
                 continue
             if session is not None and not verify_fs:
                 log.LOGGER(
@@ -413,7 +414,7 @@ def fetch_service_from_peers(wanted: str) -> bool:
             else:
                 sent_wanted = _peer_sent_wanted(service_dir, wanted)
             if not sent_wanted:
-                log.LOGGER(f"Peer {peer} sent a service that does not hash to {wanted}; dropped.")
+                log.LOGGER(f"Peer {short_key(peer)} sent a service that does not hash to {wanted}; dropped.")
                 _penalise_get_service_once(
                     peer, wanted, GET_SERVICE_WRONG_HASH_PENALTY, Reason.GET_SERVICE_WRONG_HASH
                 )
@@ -456,12 +457,12 @@ def fetch_service_from_peers(wanted: str) -> bool:
 
         except Exception as e:
             if _is_timeout(e, watchdog):
-                log.LOGGER(f"Peer {peer} timed out sending the service {wanted}.")
+                log.LOGGER(f"Peer {short_key(peer)} timed out sending the service {wanted}.")
                 _penalise_get_service_once(
                     peer, wanted, GET_SERVICE_TIMEOUT_PENALTY, Reason.GET_SERVICE_TIMED_OUT
                 )
                 continue
-            log.LOGGER(f"Exception on peer {peer} getting the service {wanted}. {str(e)}.")
+            log.LOGGER(f"Exception on peer {short_key(peer)} getting the service {wanted}. {str(e)}.")
             continue
     log.LOGGER(f"Any peer was able to get the service {wanted}. (maybe there are not peers available)")
     return False
@@ -999,7 +1000,7 @@ def _peer_rates(peer_id: str, refresh: bool = False) -> dict:
             if peer:
                 accept_peer_refresh(peer=peer, peer_id=peer_id)
         except Exception as e:
-            log.LOGGER(f"Could not refresh the rates of {peer_id}: {e}")
+            log.LOGGER(f"Could not refresh the rates of {short_key(peer_id)}: {e}")
     return statement_check.stored_rates(peer_id)
 
 
@@ -1057,7 +1058,7 @@ def _check_our_account(peer_id: str, debug_mode: bool = False) -> None:
         balance = _balance_held_on(peer_id)
     except Exception as e:
         if debug_mode:
-            log.LOGGER(f"Cannot read our balance on {peer_id} to read our statement: {e}")
+            log.LOGGER(f"Cannot read our balance on {short_key(peer_id)} to read our statement: {e}")
         return
     rates = statement_check.stored_rates(peer_id)
     mark = _our_mark(sc.get_peer_statement_mark(peer_id))
@@ -1084,7 +1085,7 @@ def _check_our_account(peer_id: str, debug_mode: bool = False) -> None:
         else:
             _head_read_with.pop(peer_id, None)
         if rows_asked <= 0:
-            log.LOGGER(f"Our balance on {peer_id}, {balance} MU, does not pay for a statement.")
+            log.LOGGER(f"Our balance on {short_key(peer_id)}, {balance} MU, does not pay for a statement.")
             return
         from_seq = 1 if mark.seq is None else mark.seq + 1
         read_at = time.time()
@@ -1100,7 +1101,7 @@ def _check_our_account(peer_id: str, debug_mode: bool = False) -> None:
                     peer_id, rows_asked, statement_check.floor_on(peer_id, sc)),
                 answered=True, mark_ts=mark.ts)
             if debug_mode:
-                log.LOGGER(f"No statement of our account on {peer_id}: {e}")
+                log.LOGGER(f"No statement of our account on {short_key(peer_id)}: {e}")
             return
 
         chain = statement_check.verify_chain(statement, mark, now=read_at, from_seq=from_seq)
@@ -1178,7 +1179,7 @@ def _signed_balance(peer_id: str, client_id: str, mark: statement_check.Mark, ba
             pays=lambda: statement_check.floor_on(peer_id, sc) >= head_price,
             answered=True, mark_ts=mark.ts)
         if debug_mode:
-            log.LOGGER(f"No head of our account on {peer_id}: {e}")
+            log.LOGGER(f"No head of our account on {short_key(peer_id)}: {e}")
         return None
     chain = statement_check.verify_chain(statement, mark, now=read_at, from_seq=0)
     if chain.rows is None:
@@ -1384,7 +1385,7 @@ def _read_child(row: dict, debug_mode: bool = False, force_statement: bool = Fal
                 answered=True, mark_ts=mark.ts)
         new = mark
         if debug_mode:
-            log.LOGGER(f"Charging {row.get('id')} from the balance on {peer_id}, not from its statement.")
+            log.LOGGER(f"Charging {row.get('id')} from the balance on {short_key(peer_id)}, not from its statement.")
 
     if suspended is None:
         # A tick that read the statement reads the flag too: a child whose statement is
@@ -1393,7 +1394,7 @@ def _read_child(row: dict, debug_mode: bool = False, force_statement: bool = Fal
             suspended = bool(instance_metrics_on_peer(peer_id=peer_id, token=token).hibernated)
         except Exception as e:
             if debug_mode:
-                log.LOGGER(f"Could not read whether {row.get('id')} is suspended on {peer_id}: {e}")
+                log.LOGGER(f"Could not read whether {row.get('id')} is suspended on {short_key(peer_id)}: {e}")
 
     owed = verified + (new.balance - balance_now) + (sent - verified_sent)
     charge = owed - charged
@@ -1593,7 +1594,7 @@ def settle_child(row: dict, charge_peer_mu: int, state: dict, *, stop_if_short: 
     balance_mu = int(row.get('balance_mu') or 0)
     if stop_if_short and balance_mu < total_mu and not ALLOW_DEBT:
         log.LOGGER(
-            f"Stopping delegated instance {vmachine_id} on peer {peer_id}: "
+            f"Stopping delegated instance {vmachine_id} on peer {short_key(peer_id)}: "
             f"{format_mu(balance_mu)} left will not cover the "
             f"{format_mu(total_mu)} it just consumed."
         )
@@ -1698,7 +1699,7 @@ def maintain_delegated_instances(debug_mode: bool = False):
             if sc.statement_tick_due(peer_id, every):
                 _check_our_account(peer_id, debug_mode=debug_mode)
         except Exception as e:
-            log.LOGGER(f"Error checking our account on {peer_id}: {e}")
+            log.LOGGER(f"Error checking our account on {short_key(peer_id)}: {e}")
     # Our account is also read where there is no child, now and then: a mark that grows
     # old would excuse movements that the peer hides (``statement_check.verify_chain``).
     # While the mark is old, a read is due every ``every`` ticks, as with a child: a read
@@ -1709,7 +1710,7 @@ def maintain_delegated_instances(debug_mode: bool = False):
                                           time.time()) and sc.statement_tick_due(peer_id, every):
                 _check_our_account(peer_id, debug_mode=debug_mode)
         except Exception as e:
-            log.LOGGER(f"Error checking our account on {peer_id}: {e}")
+            log.LOGGER(f"Error checking our account on {short_key(peer_id)}: {e}")
 
     for listed in delegated:
         # Under the lock of the deposit, with the row read again: what ``modify_deposit``
@@ -1738,7 +1739,7 @@ def maintain_delegated_instances(debug_mode: bool = False):
                     # instance it does not have with a refund of zero, which is exactly
                     # what it owes.
                     log.LOGGER(
-                        f"Peer {peer_id} no longer holds the delegated instance "
+                        f"Peer {short_key(peer_id)} no longer holds the delegated instance "
                         f"{vmachine_id} ({e}); stopping it here too."
                     )
                     try:
@@ -1750,7 +1751,7 @@ def maintain_delegated_instances(debug_mode: bool = False):
                     # What the peer charged waits for the next reading. One that the peer
                     # had suspended at the last reading is still taken for suspended.
                     if debug_mode:
-                        log.LOGGER(f"Peer {peer_id} is unreachable; charging the delegated "
+                        log.LOGGER(f"Peer {short_key(peer_id)} is unreachable; charging the delegated "
                                    f"instance {vmachine_id} for its time only.")
                     settle_child(row, 0, _unmoved_state(row), debug_mode=debug_mode,
                                  charge_time=not row.get('suspended_at'))
@@ -1792,12 +1793,12 @@ def _follow_peer_suspension(row: dict, said: Optional[bool]) -> bool:
     suspended_for = int(row.get('suspended_for_s') or 0)
     if said is not None and bool(said) != suspended:
         if sc.set_delegated_suspended(token, bool(said)):
-            log.LOGGER(f"Peer {peer_id} has {'suspended' if said else 'resumed'} the delegated "
+            log.LOGGER(f"Peer {short_key(peer_id)} has {'suspended' if said else 'resumed'} the delegated "
                        f"instance {vmachine_id}; {'not charging it' if said else 'charging it again'}.")
         suspended, suspended_for = bool(said), 0
     if not suspended or suspended_for < dead_instances.suspended_grace_seconds():
         return False
-    log.LOGGER(f"The delegated instance {vmachine_id} has been suspended on {peer_id} for the "
+    log.LOGGER(f"The delegated instance {vmachine_id} has been suspended on {short_key(peer_id)} for the "
                f"whole grace period; stopping it.")
     try:
         stop_instance(token=vmachine_id, reason=dead_instances.OUT_OF_BALANCE)
@@ -2038,7 +2039,7 @@ def peer_deposits(debug_mode: bool = False):
     _peers_penalised_for_refresh.intersection_update(peer_ids)
 
     for peer_id in peer_ids:
-        if debug_mode: log.LOGGER(f"Starting check for peer {peer_id}.")
+        if debug_mode: log.LOGGER(f"Starting check for peer {short_key(peer_id)}.")
 
         # A peer that told us when its address expires is re-fetched once that moment
         # passes, without waiting for it to become unreachable first -- which is the
@@ -2047,21 +2048,21 @@ def peer_deposits(debug_mode: bool = False):
         expiry = SQLConnection().get_peer_expiry_unix_timestamp(peer_id=peer_id)
         address_expired = bool(expiry) and expiry <= int(time.time())
         if address_expired and debug_mode:
-            log.LOGGER(f"Peer {peer_id} announced its address expires at {expiry}; refreshing.")
+            log.LOGGER(f"Peer {short_key(peer_id)} announced its address expires at {expiry}; refreshing.")
 
         if address_expired or not is_peer_available(peer_id=peer_id, min_slots_open=MIN_SLOTS_OPEN_PER_PEER):
-            if debug_mode: log.LOGGER(f"Peer {peer_id} needs a refresh. Attempting to fetch info.")
+            if debug_mode: log.LOGGER(f"Peer {short_key(peer_id)} needs a refresh. Attempting to fetch info.")
 
             try:
                 peer = fetch_peer_info(peer_channel(peer_id=peer_id), peer_id)
                 _peer_is_reachable_again(peer_id)
-                if debug_mode: log.LOGGER(f"Successfully fetched info for peer {peer_id}.")
+                if debug_mode: log.LOGGER(f"Successfully fetched info for peer {short_key(peer_id)}.")
             except Exception as fetch_exception:
                 _penalise_unreachable_peer_once(peer_id)
                 continue
 
             if not peer:
-                if debug_mode: log.LOGGER(f"No peer info found for {peer_id}. Skipping.")
+                if debug_mode: log.LOGGER(f"No peer info found for {short_key(peer_id)}. Skipping.")
                 continue
 
             try:
@@ -2070,15 +2071,15 @@ def peer_deposits(debug_mode: bool = False):
                 # address may have been reassigned), and this refresh feeds the
                 # payment contracts used further down this very loop.
                 if not accept_peer_refresh(peer=peer, peer_id=peer_id):
-                    if debug_mode: log.LOGGER(f"Refresh for peer {peer_id} was rejected.")
+                    if debug_mode: log.LOGGER(f"Refresh for peer {short_key(peer_id)} was rejected.")
                     continue
-                if debug_mode: log.LOGGER(f"Peer {peer_id} instance updated successfully.")
+                if debug_mode: log.LOGGER(f"Peer {short_key(peer_id)} instance updated successfully.")
             except Exception as update_exception:
-                log.LOGGER(f"[ERROR] Exception updating peer {peer_id}: {str(update_exception)}")
+                log.LOGGER(f"[ERROR] Exception updating peer {short_key(peer_id)}: {str(update_exception)}")
                 continue
         else:
             _peer_is_reachable_again(peer_id)
-            if debug_mode: log.LOGGER(f"Peer {peer_id} is available. Skipping info fetch.")
+            if debug_mode: log.LOGGER(f"Peer {short_key(peer_id)} is available. Skipping info fetch.")
 
         # A deposit on a peer buys execution there and nothing else, so a node that
         # will not delegate must not keep topping one up: that is real ERG leaving the
@@ -2088,7 +2089,7 @@ def peer_deposits(debug_mode: bool = False):
         # on demand, since an operator typing the command overrides the default policy.
         if not env_manager.get("network.DELEGATE_EXECUTION", True):
             if debug_mode:
-                log.LOGGER(f"network.DELEGATE_EXECUTION is off; not funding peer {peer_id}.")
+                log.LOGGER(f"network.DELEGATE_EXECUTION is off; not funding peer {short_key(peer_id)}.")
             continue
 
         # The switch for the node signing a payment on its own. Distinct from the one
@@ -2100,7 +2101,7 @@ def peer_deposits(debug_mode: bool = False):
         if not _automatic_refill_enabled():
             if debug_mode:
                 log.LOGGER(
-                    f"deposits.AUTOMATIC_REFILL is off; leaving peer {peer_id} to be "
+                    f"deposits.AUTOMATIC_REFILL is off; leaving peer {short_key(peer_id)} to be "
                     "funded by hand."
                 )
             continue
@@ -2114,7 +2115,7 @@ def peer_deposits(debug_mode: bool = False):
                 and SQLConnection().peer_learned_via_gossip(peer_id=peer_id):
             if debug_mode:
                 log.LOGGER(
-                    f"Peer {peer_id} was learned via gossip; not funding it until it "
+                    f"Peer {short_key(peer_id)} was learned via gossip; not funding it until it "
                     "is connected or paid by hand (deposits.AUTOMATIC_REFILL_GOSSIP_PEERS "
                     "is off)."
                 )
@@ -2131,12 +2132,12 @@ def peer_deposits(debug_mode: bool = False):
             error = balance_error_on_peer(peer_id)
             why = f" Unknown since {error[0]}: {error[1]}." if error else ""
             log.LOGGER(
-                f"[WARNING] Could not read our balance on peer {peer_id} ({known});"
+                f"[WARNING] Could not read our balance on peer {short_key(peer_id)} ({known});"
                 f"{why} Not topping up this tick."
             )
             continue
         if debug_mode:
-            log.LOGGER(f"Peer {peer_id} balance: {format_mu(peer_balance)}")
+            log.LOGGER(f"Peer {short_key(peer_id)} balance: {format_mu(peer_balance)}")
 
         # Sizing a deposit asks the payment contracts what they can settle, so it fails
         # when none is reachable -- inside the guarded block, because this loop is the
@@ -2152,10 +2153,10 @@ def peer_deposits(debug_mode: bool = False):
             refill_below = refill_threshold_mu(payment_system)
             if peer_balance >= refill_below:
                 if debug_mode:
-                    log.LOGGER(f"Peer {peer_id} has sufficient deposit: {format_mu(peer_balance)}.")
+                    log.LOGGER(f"Peer {short_key(peer_id)} has sufficient deposit: {format_mu(peer_balance)}.")
                 continue
 
-            log.LOGGER(f"[WARNING] The peer {peer_id} has not enough deposit.")
+            log.LOGGER(f"[WARNING] The peer {short_key(peer_id)} has not enough deposit.")
             # `floor=True` raises this to a full deposit if it is smaller, so log what
             # will actually be sent rather than the shortfall -- the two differ whenever
             # the peer still holds something.
@@ -2163,7 +2164,7 @@ def peer_deposits(debug_mode: bool = False):
             to_increase = max(full_deposit - peer_balance, full_deposit)
             if debug_mode:
                 log.LOGGER(
-                    f"Insufficient balance for {peer_id}:\n"
+                    f"Insufficient balance for {short_key(peer_id)}:\n"
                     f"    - Current: {format_mu(peer_balance)}\n"
                     f"    - Refill below: {format_mu(refill_below)}\n"
                     f"    - Topping up by: {format_mu(to_increase)}"
@@ -2177,7 +2178,7 @@ def peer_deposits(debug_mode: bool = False):
             # Skipped rather than raised: this loop is the manager thread and nothing
             # above it catches anything, so one unpayable peer must not stop every
             # instance from being charged.
-            log.LOGGER(f"Cannot size a deposit for peer {peer_id}: {e}")
+            log.LOGGER(f"Cannot size a deposit for peer {short_key(peer_id)}: {e}")
             continue
         except JavaDependencyMissing:
             log_java_dependency_warning(log.LOGGER, feature="Ergo payments or reputation")
@@ -2199,13 +2200,13 @@ def peer_deposits(debug_mode: bool = False):
             # (`_manager_loop`), so an escaping exception no longer ends billing for the
             # life of the process -- but it would still cost every *other* peer this
             # pass, and put the whole tick on a backoff, for one unreachable node.
-            log.LOGGER(f"Could not top up peer {peer_id}: {type(e).__name__}: {e}")
+            log.LOGGER(f"Could not top up peer {short_key(peer_id)}: {type(e).__name__}: {e}")
             continue
 
         if not increased:
-            log.LOGGER(f"[ERROR] Manager error: the peer {peer_id} could not be increased.")
+            log.LOGGER(f"[ERROR] Manager error: the peer {short_key(peer_id)} could not be increased.")
         elif debug_mode:
-            log.LOGGER(f"Successfully increased deposit for {peer_id}.")
+            log.LOGGER(f"Successfully increased deposit for {short_key(peer_id)}.")
 
 
 def check_dev_clients():

@@ -44,6 +44,7 @@ from src.reputation_system.envs import (
 )
 from src.reputation_system.opinions import Opinion
 from src.utils.logger import LOGGER as logger
+from src.utils.short_key import short_key
 
 # The reputation contract holds every proof anyone has ever published, and we want the
 # handful of boxes that name one node. Deliberately larger than the 2000 the ownership
@@ -282,7 +283,7 @@ def opinions_about(node_id: str) -> List[Opinion]:
             opinion = _opinion(box, chain)
             if opinion:
                 opinions.append(opinion)
-    logger(f"Found {len(opinions)} on-chain opinions about {node_id}.")
+    logger(f"Found {len(opinions)} on-chain opinions about {short_key(node_id)}.")
     return opinions
 
 

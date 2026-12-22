@@ -18,6 +18,7 @@ from src.utils.utils import from_amount
 from src.utils.logger import LOGGER as logger
 from src.utils.monetary import HOUR_SECONDS, format_mu, prices
 from src.database.sql_connection import LOCAL_PEER_ID
+from src.utils.short_key import short_key
 
 env_manager = ConfigManager()
 
@@ -98,7 +99,7 @@ def estimated_cost_sorter(
             not hasattr(estimated_cost.max_maintenance_cost, 'n') or \
             not hasattr(estimated_cost, 'maintenance_seconds_loop') or \
             not hasattr(estimated_cost, "promises"):
-            logger(f"Estimated cost for peer {peer_id} is missing required fields, skipping. Estimated cost: {estimated_cost}")
+            logger(f"Estimated cost for peer {short_key(peer_id)} is missing required fields, skipping. Estimated cost: {estimated_cost}")
             return float('inf')  # Assign a very high cost to skip this peer
 
         # Every node quotes in MU, and MU is pegged, so two peers' estimates are
@@ -175,7 +176,7 @@ def estimated_cost_sorter(
                 f", off-chain {offchain:+.4f} -> {offchain_weight * offchain:+.4f}"
             )
         logger(
-            f"Estimated cost score for peer {peer_id}: cost {format_mu(cost_mu)}/h, "
+            f"Estimated cost score for peer {short_key(peer_id)}: cost {format_mu(cost_mu)}/h, "
             f"{standing}, donation {donation_bonus:.4f} -> "
             f"{donation_weight * donation_bonus:+.4f} => score {candidate_score}\n"
         )
@@ -195,7 +196,7 @@ def estimated_cost_sorter(
         try:
             return interruption_class(estimated_cost, initial_mu, now)
         except Exception as e:
-            logger(f"Could not classify the interruption of the quote of {peer_id}: {e}")
+            logger(f"Could not classify the interruption of the quote of {short_key(peer_id)}: {e}")
             return 0
 
     # The candidates that promise a price bound go first; then the ones with the better

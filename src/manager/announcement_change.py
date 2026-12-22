@@ -47,6 +47,7 @@ from src.manager.manager import get_client_id_on_other_peer
 from src.utils import logger as log
 from src.utils.bee_client import BeeClient
 from src.utils.config import ConfigManager
+from src.utils.short_key import short_key
 
 LOG_PREFIX = "[announcement]"
 
@@ -124,25 +125,25 @@ def _announce_to_known_peers() -> None:
         try:
             client_id = get_client_id_on_other_peer(peer_id=peer_id)
         except Exception as exc:
-            log.LOGGER(f"{LOG_PREFIX} could not obtain a client_id at peer {peer_id}: {exc}")
+            log.LOGGER(f"{LOG_PREFIX} could not obtain a client_id at peer {short_key(peer_id)}: {exc}")
             continue
 
         try:
             channel = peer_channel(peer_id)
         except Exception as exc:
-            log.LOGGER(f"{LOG_PREFIX} peer {peer_id} unreachable at its known address, skipping: {exc}")
+            log.LOGGER(f"{LOG_PREFIX} peer {short_key(peer_id)} unreachable at its known address, skipping: {exc}")
             continue
 
         try:
             result = BeeClient.introduce_peer(channel, gateway_instance, client_id=client_id or "")
             if result is None:
-                log.LOGGER(f"{LOG_PREFIX} peer {peer_id} sent no answer to IntroducePeer.")
+                log.LOGGER(f"{LOG_PREFIX} peer {short_key(peer_id)} sent no answer to IntroducePeer.")
             elif not result.accepted:
-                log.LOGGER(f"{LOG_PREFIX} peer {peer_id} refused this node's announcement.")
+                log.LOGGER(f"{LOG_PREFIX} peer {short_key(peer_id)} refused this node's announcement.")
             else:
                 announced += 1
         except Exception as exc:
-            log.LOGGER(f"{LOG_PREFIX} failed to send the new announcement to peer {peer_id}: {exc}")
+            log.LOGGER(f"{LOG_PREFIX} failed to send the new announcement to peer {short_key(peer_id)}: {exc}")
         finally:
             channel.close()
 

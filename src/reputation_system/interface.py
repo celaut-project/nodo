@@ -4,6 +4,7 @@ from src.utils.config import ConfigManager
 from src.database.sql_connection import SQLConnection
 from src.reputation_system.opinions import NodeReputation, split_own
 from src.utils.logger import LOGGER
+from src.utils.short_key import short_key
 
 sc = SQLConnection()
 env_manager = ConfigManager()
@@ -165,7 +166,7 @@ def get_node_reputation(node_id: Optional[str] = None) -> NodeReputation:
         try:
             collected.extend(reader(node_id))
         except Exception as e:
-            LOGGER(f"Could not read {ledger} reputation for {node_id}: {e}")
+            LOGGER(f"Could not read {ledger} reputation for {short_key(node_id)}: {e}")
             errors[ledger] = str(e)
 
     # The signed off-chain proofs that this node holds (#652). Not in
@@ -174,7 +175,7 @@ def get_node_reputation(node_id: Optional[str] = None) -> NodeReputation:
         from src.reputation_system.offchain_proof import opinions_about
         collected.extend(opinions_about(node_id))
     except Exception as e:
-        LOGGER(f"Could not read the off-chain reputation for {node_id}: {e}")
+        LOGGER(f"Could not read the off-chain reputation for {short_key(node_id)}: {e}")
         errors["offchain"] = str(e)
 
     own_proof_ids = _own_proof_ids(node_id)

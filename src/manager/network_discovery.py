@@ -36,6 +36,7 @@ from src.identity.grpc_transport import peer_channel
 from src.utils.bee_client import BeeClient
 from src.utils.config import ConfigManager
 from src.utils.logger import LOGGER as logger
+from src.utils.short_key import short_key
 
 env_manager = ConfigManager()
 sc = SQLConnection()
@@ -108,7 +109,7 @@ def ask_peer(peer_id: str, network: celaut_pb2.Service.Network) -> List[Suggeste
             client_id=get_client_id_on_other_peer(peer_id=peer_id),
         )
     except Exception as e:
-        logger(f"[NETWORK-DISCOVERY] {peer_id} did not answer for {_names(network)}: "
+        logger(f"[NETWORK-DISCOVERY] {short_key(peer_id)} did not answer for {_names(network)}: "
                f"{type(e).__name__}: {e}")
         return []
 
@@ -128,7 +129,7 @@ def ask_peer(peer_id: str, network: celaut_pb2.Service.Network) -> List[Suggeste
             for uri in uri_slot.uri:
                 if len(addresses) >= MAX_ADDRESSES_PER_PEER:
                     logger(
-                        f"[NETWORK-DISCOVERY] {peer_id} offered more than "
+                        f"[NETWORK-DISCOVERY] {short_key(peer_id)} offered more than "
                         f"{MAX_ADDRESSES_PER_PEER} addresses for {_names(network)}; "
                         "the rest are ignored."
                     )

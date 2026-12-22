@@ -59,6 +59,7 @@ from src.virtualizers.firewall import (
     TransportProtocol,
     resolve_slot_transport_protocols,
 )
+from src.utils.short_key import short_key
 
 env_manager = ConfigManager()
 
@@ -365,11 +366,11 @@ def _store_peer_uris(peer: celaut_pb2.Peer, peer_id: str,
                 bibliography=bibliography,
             )
         except ValueError as e:
-            log.LOGGER(f"[PEER][{peer_id}] Ignoring {uri.ip}:{uri.port}: {e}")
+            log.LOGGER(f"[PEER][{short_key(peer_id)}] Ignoring {uri.ip}:{uri.port}: {e}")
             continue
         if not protocol:
             log.LOGGER(
-                f"[PEER][{peer_id}] Address {uri.ip}:{uri.port} declares no "
+                f"[PEER][{short_key(peer_id)}] Address {uri.ip}:{uri.port} declares no "
                 "host-supported transport. Skipping."
             )
             continue
@@ -396,7 +397,7 @@ def _store_peer_uris(peer: celaut_pb2.Peer, peer_id: str,
                 if layer["status"] != "match"
             ]
             log.LOGGER(
-                f"[PEER][{peer_id}] Address {uri.ip}:{uri.port} speaks another protocol "
+                f"[PEER][{short_key(peer_id)}] Address {uri.ip}:{uri.port} speaks another protocol "
                 f"({', '.join(differing) or 'nothing declared'}). Skipping; "
                 f"'nodo protocol {peer_id}' shows the differences."
             )
@@ -443,7 +444,7 @@ def open_peer(signed: celaut_pb2.Signed) -> Optional[Tuple[str, celaut_pb2.Peer]
         log.LOGGER("Refusing a peer announcement: it is not a Signed Peer that verifies.")
         return None
     if normalize_public_key_hex(opened.signer_hex) != opened.signer_hex:
-        log.LOGGER(f"Peer announced a non-canonical signer {opened.signer_hex!r}; ignoring it.")
+        log.LOGGER(f"Peer announced a non-canonical signer {short_key(opened.signer_hex)!r}; ignoring it.")
         return None
     return opened.signer_hex, opened.content
 
@@ -529,7 +530,7 @@ def register_peer_instance(peer: celaut_pb2.Signed,
 
     if sc.peer_exists(peer_id=peer_id):
         if not _passes_anti_replay(peer_id, peer.ts):
-            log.LOGGER(f"Peer {peer_id} sent a stale ts; ignoring the update.")
+            log.LOGGER(f"Peer {short_key(peer_id)} sent a stale ts; ignoring the update.")
             return peer_id, False
         stored = update_peer_instance(peer=peer, peer_id=peer_id, signed=signed)
         # Only a strictly-newer announcement may drop addresses, so a replayed message
@@ -551,12 +552,12 @@ def register_peer_instance(peer: celaut_pb2.Signed,
     for rate in peer.payment_contracts:
         if not _accept_contract(rate.contract, peer_id, bibliography):
             continue
-        log.LOGGER(f"Adding contract {rate.contract.ledger.tags} for peer {peer_id}")
+        log.LOGGER(f"Adding contract {rate.contract.ledger.tags} for peer {short_key(peer_id)}")
         try:
             sc.add_contract(contract=rate.contract, peer_id=peer_id,
                             mu_per_unit=from_amount(rate.mu_per_unit), bibliography=bibliography)
         except Exception as e:
-            log.LOGGER(f"Error adding contract {rate.contract} for peer {peer_id}: {e}")
+            log.LOGGER(f"Error adding contract {rate.contract} for peer {short_key(peer_id)}: {e}")
 
     return peer_id, True
 
@@ -590,7 +591,7 @@ def _accept_contract(contract: celaut_pb2.Contract, peer_id: str, bibliography=N
     ours = payment_ledger(tags[0]) if tags else None
     if ours is None or not same_payment_ledger(contract.ledger, ours, bibliography):
         log.LOGGER(
-            f"[PEER][{peer_id}] Skipping a payment contract on ledger {tags or '(none)'}: "
+            f"[PEER][{short_key(peer_id)}] Skipping a payment contract on ledger {tags or '(none)'}: "
             "it does not declare a ledger this node settles on."
         )
         return False
@@ -598,14 +599,14 @@ def _accept_contract(contract: celaut_pb2.Contract, peer_id: str, bibliography=N
     if our_protocol is None or not same_payment_protocol(
             contract.protocol, our_protocol, bibliography):
         log.LOGGER(
-            f"[PEER][{peer_id}] Skipping a payment contract on ledger {tags}: "
+            f"[PEER][{short_key(peer_id)}] Skipping a payment contract on ledger {tags}: "
             "its payment protocol is not one this node knows."
         )
         return False
     reason = payee_parameters_reason(contract)
     if reason is not None:
         log.LOGGER(
-            f"[PEER][{peer_id}] Skipping a payment contract on ledger {tags}: {reason}."
+            f"[PEER][{short_key(peer_id)}] Skipping a payment contract on ledger {tags}: {reason}."
         )
         return False
     return True
@@ -615,7 +616,7 @@ def update_peer_instance(peer: celaut_pb2.Peer, peer_id: str,
                          signed: celaut_pb2.Signed) -> List[Tuple[str, int]]:
     """Refresh a known peer; returns the addresses actually stored (see
     :func:`_store_peer_uris`), which is what a caller may then prune down to."""
-    log.LOGGER(f"Updating peer {peer_id}")
+    log.LOGGER(f"Updating peer {short_key(peer_id)}")
     bibliography = bibliography_of(signed)
 
     sc.set_peer_advertisement(peer_id=peer_id, advertisement=_peer_advertisement(signed))
@@ -627,19 +628,19 @@ def update_peer_instance(peer: celaut_pb2.Peer, peer_id: str,
 
     # Contracts
     if not peer.payment_contracts:
-        log.LOGGER(f"Peer {peer_id} advertises no payment contract; it cannot be paid.")
+        log.LOGGER(f"Peer {short_key(peer_id)} advertises no payment contract; it cannot be paid.")
     for rate in peer.payment_contracts:
         if not _accept_contract(rate.contract, peer_id, bibliography):
             continue
-        log.LOGGER(f"Adding contract {rate.contract.ledger.tags} for peer {peer_id}")
+        log.LOGGER(f"Adding contract {rate.contract.ledger.tags} for peer {short_key(peer_id)}")
         try:
             sc.add_contract(contract=rate.contract, peer_id=peer_id,
                             mu_per_unit=from_amount(rate.mu_per_unit), bibliography=bibliography)
         except Exception as e:
             # One malformed contract must not abort the rest of the refresh.
-            log.LOGGER(f"Error adding contract {rate.contract} for peer {peer_id}: {e}")
+            log.LOGGER(f"Error adding contract {rate.contract} for peer {short_key(peer_id)}: {e}")
 
-    log.LOGGER(f"Peer {peer_id} updated.")
+    log.LOGGER(f"Peer {short_key(peer_id)} updated.")
     return stored
 
 
@@ -673,16 +674,16 @@ def refresh_peer_instance(peer_id: str) -> bool:
     """
     uri = next(generate_uris_by_peer_id(peer_id=peer_id), "")
     if not uri:
-        log.LOGGER(f"No known URI for peer {peer_id}; cannot refresh.")
+        log.LOGGER(f"No known URI for peer {short_key(peer_id)}; cannot refresh.")
         return False
     try:
         peer = fetch_peer_info(node_channel(uri, expected_peer_id=peer_id), peer_id)
     except Exception as e:
-        log.LOGGER(f"Could not fetch info for peer {peer_id}: {e}")
+        log.LOGGER(f"Could not fetch info for peer {short_key(peer_id)}: {e}")
         return False
 
     if not peer:
-        log.LOGGER(f"No peer info returned by {peer_id}.")
+        log.LOGGER(f"No peer info returned by {short_key(peer_id)}.")
         return False
 
     return accept_peer_refresh(peer=peer, peer_id=peer_id)
@@ -706,12 +707,12 @@ def accept_peer_refresh(peer: celaut_pb2.Signed, peer_id: str) -> bool:
     opened = open_peer(signed)
     if not opened or opened[0] != peer_id:
         log.LOGGER(
-            f"Refusing refresh for peer {peer_id}: response was not signed by that identity."
+            f"Refusing refresh for peer {short_key(peer_id)}: response was not signed by that identity."
         )
         return False
     peer = opened[1]
     if not _passes_anti_replay(peer_id, peer.ts):
-        log.LOGGER(f"Refusing refresh for peer {peer_id}: stale ts.")
+        log.LOGGER(f"Refusing refresh for peer {short_key(peer_id)}: stale ts.")
         return False
 
     stored = update_peer_instance(peer=peer, peer_id=peer_id, signed=signed)
@@ -897,7 +898,7 @@ def _created_client(client_seed: str, binding=None) -> celaut_pb2.Client:
             created.client_id, binding, signed_client_seed=client_seed)
         if bound:
             from src.identity import signed
-            log.LOGGER(f'Bound new client {created.client_id} to peer {signed.signer_hex(binding)}.')
+            log.LOGGER(f'Bound new client {created.client_id} to peer {short_key(signed.signer_hex(binding))}.')
         else:
             log.LOGGER(f'GenerateClient: peer binding for {created.client_id} did not bind: {reason}')
     return created
@@ -1169,7 +1170,7 @@ def get_client_id_on_other_peer(peer_id: str, timeout: Optional[float] = None) -
     if not is_peer_available(peer_id=peer_id, min_slots_open=MIN_SLOTS_OPEN_PER_PEER):
         raise Exception('Peer not available.')
 
-    log.LOGGER('Generate new client for peer ' + peer_id)
+    log.LOGGER('Generate new client for peer ' + short_key(peer_id))
 
     client_seed = uuid4().hex
 
@@ -1543,7 +1544,7 @@ def _stop_instance(token: str, credit: bool, reason: str) -> Optional[int]:
             
             peer_uri = next(utils.generate_uris_by_peer_id(peer_id))
             if not external_token:
-                log.LOGGER(f"No peer uri for the peer {peer_id}")
+                log.LOGGER(f"No peer uri for the peer {short_key(peer_id)}")
                 return None
 
             # The account of the child on the peer ends with this stop. Its statement is
@@ -1567,7 +1568,7 @@ def _stop_instance(token: str, credit: bool, reason: str) -> Optional[int]:
             # the maintenance tick has been spending down at the rate the peer
             # quoted. Logged rather than dropped so an operator can see both sides.
             log.LOGGER(
-                f"Peer {peer_id} refunded {peer_refund} of its own MU to this node's "
+                f"Peer {short_key(peer_id)} refunded {peer_refund} of its own MU to this node's "
                 f"deposit there when {external_token} stopped."
             )
 

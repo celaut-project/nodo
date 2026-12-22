@@ -35,6 +35,7 @@ from src.database.access_functions.ledgers import get_peer_contract_instances
 from src.reputation_system.reasons import Reason
 from src.utils.config import ConfigManager
 from src.utils.java_dependency import JavaDependencyMissing, log_java_dependency_warning
+from src.utils.short_key import short_key
 
 env_manager = ConfigManager()
 
@@ -244,7 +245,7 @@ def __get_channel(peer_id):
         # Same contract as before -- callers treat None as "cannot reach this peer" --
         # but a certificate that does not prove `peer_id` now lands here too: this
         # channel is what `pay` sends money over, so an unverified answer is not a peer.
-        _l.LOGGER(f"No verified channel to peer {peer_id}: {e}")
+        _l.LOGGER(f"No verified channel to peer {short_key(peer_id)}: {e}")
         return None
 
 
@@ -254,7 +255,7 @@ def __obtain_deposit_token(peer_id) -> Optional[str]:
         _l.LOGGER("No client available.")
         return
 
-    _l.LOGGER(f"Generate deposit token on the peer {peer_id} with client {client_id}")
+    _l.LOGGER(f"Generate deposit token on the peer {short_key(peer_id)} with client {client_id}")
 
     channel = __get_channel(peer_id)
     if not channel:
@@ -664,7 +665,7 @@ def _resume_outgoing_payment(row: dict) -> None:
             contract_ledger, row.get('contract_hash') or "", set_status,
             penalize=age() <= ttl,
         ):
-            _l.LOGGER(f"Resumed payment of tx {tx_id} communicated to {row['peer_id']}.")
+            _l.LOGGER(f"Resumed payment of tx {tx_id} communicated to {short_key(row['peer_id'])}.")
     except Exception as e:
         _l.LOGGER(f"Failed to resume the outgoing payment of tx {tx_id}: {e}")
     finally:
@@ -682,21 +683,21 @@ def __attempt_payment_communication(peer_id: str, peer_amount: int, deposit_toke
         try:
             channel = __get_channel(peer_id)
             if not channel:
-                _l.LOGGER(f"Failed to get gRPC stub for peer {peer_id}")
+                _l.LOGGER(f"Failed to get gRPC stub for peer {short_key(peer_id)}")
                 return False
 
             # The same client the deposit token was issued to (__obtain_deposit_token):
             # stored by then, so this reads it back rather than minting another.
             client_id = _manager_module().get_client_id_on_other_peer(peer_id=peer_id)
             if not client_id:
-                _l.LOGGER(f"No client_id at peer {peer_id} to communicate the payment with.")
+                _l.LOGGER(f"No client_id at peer {short_key(peer_id)} to communicate the payment with.")
                 return False
 
             BeeClient.payable(
                 channel, payment_message(deposit_token, peer_amount, contract_ledger),
                 client_id=client_id)
 
-            _l.LOGGER(f"Payment of {peer_amount} (peer MU) to {peer_id} communicated successfully.")
+            _l.LOGGER(f"Payment of {peer_amount} (peer MU) to {short_key(peer_id)} communicated successfully.")
             return True
         except Exception as e:
             if NOT_CONFIRMED_YET in str(e) and not_confirmed < NOT_CONFIRMED_RETRIES:
@@ -705,7 +706,7 @@ def __attempt_payment_communication(peer_id: str, peer_amount: int, deposit_toke
                 # be a block behind ours.
                 not_confirmed += 1
                 _l.LOGGER(
-                    f"{peer_id} says the payment is {NOT_CONFIRMED_YET} "
+                    f"{short_key(peer_id)} says the payment is {NOT_CONFIRMED_YET} "
                     f"({not_confirmed}/{NOT_CONFIRMED_RETRIES}); asking again in "
                     f"{NOT_CONFIRMED_RETRY_DELAY}s."
                 )
@@ -722,7 +723,7 @@ def __attempt_payment_communication(peer_id: str, peer_amount: int, deposit_toke
             attempt += 1
             _l.LOGGER(f"Communication attempt {attempt} failed: {str(e)}")
             if attempt >= COMMUNICATION_ATTEMPTS:
-                _l.LOGGER(f"Max communication attempts reached for {peer_id}.")
+                _l.LOGGER(f"Max communication attempts reached for {short_key(peer_id)}.")
                 return False
             sleep(COMMUNICATION_ATTEMPTS_DELAY)
     return False
@@ -822,7 +823,7 @@ def __settlement_plans(peer_id: str, amount: int, *, floor: bool,
                 )
                 continue
             _l.LOGGER(
-                f"Raising the automatic deposit for {peer_id} on {where} from "
+                f"Raising the automatic deposit for {short_key(peer_id)} on {where} from "
                 f"{format_mu(system_amount)} to {format_mu(minimum_output_mu)}: below "
                 "that the ledger refuses to create the output at all."
             )
@@ -918,16 +919,16 @@ def increase_deposit_on_peer(peer_id: str, amount: int, on_transaction_url=None,
             peer_id=peer_id, amount=int(amount), floor=floor, method=method
         )
     except ValueError as exc:
-        _l.LOGGER(f"Cannot deposit on peer {peer_id}: {exc}.")
+        _l.LOGGER(f"Cannot deposit on peer {short_key(peer_id)}: {exc}.")
         return False
     if not plans:
         for refusal in refusals:
-            _l.LOGGER(f"Cannot deposit on peer {peer_id}: {refusal}.")
+            _l.LOGGER(f"Cannot deposit on peer {short_key(peer_id)}: {refusal}.")
         return False
     for refusal in refusals:
         # Not fatal: another system can carry it. Still worth reading -- it is the
         # difference between "this peer is expensive to pay" and "this peer is unpayable".
-        _l.LOGGER(f"Skipping a payment system for peer {peer_id}: {refusal}.")
+        _l.LOGGER(f"Skipping a payment system for peer {short_key(peer_id)}: {refusal}.")
 
     _l.LOGGER(
         "Increase deposit on peer {} by {} (credited there as {} of its own MU), "
@@ -959,13 +960,13 @@ def increase_deposit_on_peer(peer_id: str, amount: int, on_transaction_url=None,
             if sc.add_balance_to_peer(peer_id=peer_id, balance_mu=settled.peer_amount):
                 return True
             else:
-                _l.LOGGER(f'Failed to update the balance for peer {peer_id} on DB')
+                _l.LOGGER(f'Failed to update the balance for peer {short_key(peer_id)} on DB')
                 return False
         else:
-            _l.LOGGER(f'Failed to add balance to peer {peer_id}')
+            _l.LOGGER(f'Failed to add balance to peer {short_key(peer_id)}')
             return False
     except Exception as e:
-        _l.LOGGER(f'Error increasing deposit on peer {peer_id}: {e}')
+        _l.LOGGER(f'Error increasing deposit on peer {short_key(peer_id)}: {e}')
         return False
 
 

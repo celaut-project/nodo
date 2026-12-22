@@ -64,6 +64,7 @@ from src.manager.manager import get_client_id_on_other_peer
 from src.utils import integer_text, logger as log
 from src.utils.config import ConfigManager
 from src.utils.verify import registry_service_id
+from src.utils.short_key import short_key
 
 env_manager = ConfigManager()
 sc = SQLConnection()
@@ -450,7 +451,7 @@ def open_conversation(peer_id: str, topic: str, body: str, service: Optional[str
         client_id=client_id, topic=topic, remote_peer_id=peer_id, number=receipt.conversation_id,
     )
     _sync_after_send(client_id, peer_id)
-    log.LOGGER(f"Opened {format_ref(client_id, receipt.conversation_id)} with peer {peer_id}.")
+    log.LOGGER(f"Opened {format_ref(client_id, receipt.conversation_id)} with peer {short_key(peer_id)}.")
     return format_ref(client_id, receipt.conversation_id)
 
 
@@ -467,7 +468,7 @@ def _sync_after_send(client_id: str, peer_id: str) -> None:
     try:
         _sync_client(client_id, peer_id)
     except Exception as e:
-        log.LOGGER(f"Chat sync with peer {peer_id} failed after a send: {e}")
+        log.LOGGER(f"Chat sync with peer {short_key(peer_id)} failed after a send: {e}")
 
 
 def _copy_entry(client_id: str, peer_id: str, signed: celaut_pb2.Signed) -> bool:
@@ -483,24 +484,24 @@ def _copy_entry(client_id: str, peer_id: str, signed: celaut_pb2.Signed) -> bool
     if entry is None:
         shown = chat_signature.content(signed)
         log.LOGGER(f"Chat entry {shown.sequence if shown is not None else '?'} of peer "
-                   f"{peer_id} refused: bad signature.")
+                   f"{short_key(peer_id)} refused: bad signature.")
         return False
     if not entry.conversation_id or not entry.sequence:
         return False
     if len(entry.body.encode("utf-8")) > MAX_MESSAGE_BYTES:
-        log.LOGGER(f"Chat entry {entry.sequence} of peer {peer_id} refused: too long.")
+        log.LOGGER(f"Chat entry {entry.sequence} of peer {short_key(peer_id)} refused: too long.")
         return False
     service = None
     if entry.service:
         try:
             service = _validated_service(_metadata_of(entry.service))
         except ChatError:
-            log.LOGGER(f"Chat entry {entry.sequence} of peer {peer_id} refused: bad service.")
+            log.LOGGER(f"Chat entry {entry.sequence} of peer {short_key(peer_id)} refused: bad service.")
             return False
     last_hash = sc.get_chat_last_hash(client_id=client_id, conversation=entry.conversation_id)
     if last_hash and chat_signature.hex_of(entry.prev_hash) != last_hash:
         log.LOGGER(
-            f"Chat entry {entry.sequence} of peer {peer_id} refused: it does not follow "
+            f"Chat entry {entry.sequence} of peer {short_key(peer_id)} refused: it does not follow "
             "the message before it."
         )
         return False
@@ -549,7 +550,7 @@ def sync_all(peer_id: Optional[str] = None) -> int:
         try:
             copied += _sync_client(mirrored["client_id"], mirrored["peer_id"])
         except Exception as e:
-            log.LOGGER(f"Chat sync with peer {mirrored['peer_id']} failed: {e}")
+            log.LOGGER(f"Chat sync with peer {short_key(mirrored['peer_id'])} failed: {e}")
     return copied
 
 

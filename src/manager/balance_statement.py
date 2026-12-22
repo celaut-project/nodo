@@ -32,6 +32,7 @@ from src.utils import logger as log
 from src.utils.integer_text import integer_of
 from src.utils.monetary import prices
 from src.utils.utils import to_amount
+from src.utils.short_key import short_key
 
 sc = SQLConnection()
 
@@ -306,7 +307,7 @@ def _answer_descendant(caller: str, root: str, instance_ref: str, from_seq: int,
         # before it is shown, so the peer that linked it first is the one that holds it.
         first = first_linked([(row, ask_ref) for row, ask_ref, _ in answers])
         if first is None:
-            log.LOGGER(f"Peers {', '.join(row['peer_id'] for row, _, _ in answers)} all gave "
+            log.LOGGER(f"Peers {', '.join(short_key(row['peer_id']) for row, _, _ in answers)} all gave "
                        f"a statement of descendant {instance_ref[:12]}. No statement is given.")
             raise StatementUnavailable(_MANY_BELOW)
         answers = [answers[first]]
@@ -444,7 +445,7 @@ def _keep_head(peer_id: str, ask_ref: str, statement: celaut_pb2.BalanceStatemen
         from src.identity.statement_signature import page_bytes
         sc.set_descendant_head_statement(peer_id, ask_ref, page_bytes(statement))
     except Exception as e:
-        log.LOGGER(f"Cannot keep the head of descendant {ask_ref[:12]} on {peer_id}: {e}")
+        log.LOGGER(f"Cannot keep the head of descendant {ask_ref[:12]} on {short_key(peer_id)}: {e}")
 
 
 def _client_on(peer_id: str) -> str:
@@ -454,7 +455,7 @@ def _client_on(peer_id: str) -> str:
         client_id = get_client_id_on_other_peer(peer_id)
     except Exception as e:
         client_id = None
-        log.LOGGER(f"No client on {peer_id} for a descendant read: {e}")
+        log.LOGGER(f"No client on {short_key(peer_id)} for a descendant read: {e}")
     if not client_id:
         raise StatementUnavailable(_BELOW_FAILED)
     return client_id
@@ -520,7 +521,7 @@ def _ask_peer(row: dict, client_id: str, ask_ref: str, from_seq: int, to_seq: in
             rows=rows, instance_ref=ask_ref, remaining_hops=hops)
     except Exception as e:
         # The detail stays in the log of the node: the caller must not learn it.
-        log.LOGGER(f"{peer_id} gave no statement for a descendant read: {e}")
+        log.LOGGER(f"{short_key(peer_id)} gave no statement for a descendant read: {e}")
         if must_answer:
             _judge_no_statement(peer_id, ask_ref, e, rows or 0)
         if _is_not_found(e):
@@ -530,7 +531,7 @@ def _ask_peer(row: dict, client_id: str, ask_ref: str, from_seq: int, to_seq: in
     if conflict is not None:
         # Two signed chains of one descendant: a proof that the peer lied in one of them.
         # The kept head stays, and the caller gets no statement of this peer.
-        log.LOGGER(f"{peer_id} signed another chain for descendant {ask_ref[:12]}: {conflict}")
+        log.LOGGER(f"{short_key(peer_id)} signed another chain for descendant {ask_ref[:12]}: {conflict}")
         try:
             statement_check.penalise_once(
                 peer_id, ask_ref, Reason.STATEMENT_INCONSISTENT,
@@ -539,7 +540,7 @@ def _ask_peer(row: dict, client_id: str, ask_ref: str, from_seq: int, to_seq: in
                 evidence=statement_check.inconsistency_evidence(
                     peer_id, statement, sc.descendant_head_statement(peer_id, ask_ref)))
         except Exception as e:
-            log.LOGGER(f"Cannot score {peer_id} for descendant {ask_ref[:12]}: {e}")
+            log.LOGGER(f"Cannot score {short_key(peer_id)} for descendant {ask_ref[:12]}: {e}")
         raise StatementUnavailable(_BELOW_FAILED)
     try:
         if must_answer:
@@ -552,7 +553,7 @@ def _ask_peer(row: dict, client_id: str, ask_ref: str, from_seq: int, to_seq: in
         _judge_receipt(peer_id, statement, ask_ref)
     except Exception as e:
         # A judgement that fails does not stop the read: the statement is valid.
-        log.LOGGER(f"Cannot judge the statement of descendant {ask_ref[:12]} on {peer_id}: {e}")
+        log.LOGGER(f"Cannot judge the statement of descendant {ask_ref[:12]} on {short_key(peer_id)}: {e}")
     return statement
 
 
@@ -606,7 +607,7 @@ def _judge_no_statement(peer_id: str, instance_ref: str, error: Exception,
                 f"no statement of a descendant that it must show since {since}: {error}",
                 window=statement_check.FAULT_WINDOW_SECONDS, refusal=True)
     except Exception as e:
-        log.LOGGER(f"Cannot judge the refusal of {peer_id} for descendant "
+        log.LOGGER(f"Cannot judge the refusal of {short_key(peer_id)} for descendant "
                    f"{instance_ref[:12]}: {e}")
 
 

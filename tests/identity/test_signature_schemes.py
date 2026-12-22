@@ -158,7 +158,15 @@ class TheKeyDerivationTests(unittest.TestCase):
 
     def test_the_short_form_of_a_key_has_the_same_length_in_each_scheme(self):
         shorts = {len(ni.short_key(ni._keypair(MNEMONIC, s.id)[0])) for s in schemes.SCHEMES.values()}
-        self.assertEqual({ni.SHORT_KEY_LENGTH}, shorts)
+        self.assertEqual({ni.SHORT_KEY_LENGTH + len("...")}, shorts)
+
+    def test_the_short_form_shows_that_it_is_a_summary(self):
+        self.assertEqual("abcdef012345...", ni.short_key("abcdef0123456789"))
+
+    def test_a_text_that_is_not_cut_has_no_mark(self):
+        for text in ("local", "abcdef012345", ""):
+            self.assertEqual(text, ni.short_key(text))
+        self.assertEqual("None", ni.short_key(None))
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"environment: {IMPORT_ERROR}")

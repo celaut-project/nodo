@@ -45,6 +45,7 @@ from src.utils import logger as log, start_ref as start_refs
 from src.utils.cost_functions import price_bound
 from src.utils.config import ConfigManager
 from src.utils.integer_text import integer_of, shown
+from src.utils.short_key import short_key
 
 env_manager = ConfigManager()
 
@@ -989,7 +990,7 @@ def floor_on(peer_id: str, books) -> int:
         return max(0, signed_floor(int(stored.get("balance_mu") or 0), free_mu, reserved,
                                    books.get_statement_counters(peer_id), stored_rates(peer_id)))
     except Exception as e:
-        log.LOGGER(f"Cannot read the signed balance of our account on {peer_id}: {e}")
+        log.LOGGER(f"Cannot read the signed balance of our account on {short_key(peer_id)}: {e}")
         return 0
 
 
@@ -1334,7 +1335,7 @@ def penalise_once(peer_id: str, account: str, reason: str, problem: str, seq: in
 
     sql = SQLConnection()
     account_ref = ledger.account_ref(account)
-    log.LOGGER(f"Statement of {account_ref[:8]} on {peer_id}: {problem}")
+    log.LOGGER(f"Statement of {account_ref[:8]} on {short_key(peer_id)}: {problem}")
     if not sql.record_statement_fault(peer_id, account_ref, reason, seq, window,
                                       any_seq=per_account, refusal=refusal):
         return
@@ -1382,5 +1383,5 @@ def keep_evidence(evidence: celaut_pb2.FaultEvidence, source: str) -> bool:
             proven.accused, proven.reason, proven.account_ref, proven.key_seq,
             fault_proofs.digest(evidence), evidence.SerializeToString(), source)
     except Exception as e:
-        log.LOGGER(f"Cannot keep the evidence of a fault of {fault_proofs.accused_of(evidence)}: {e}")
+        log.LOGGER(f"Cannot keep the evidence of a fault of {short_key(fault_proofs.accused_of(evidence))}: {e}")
         return True
