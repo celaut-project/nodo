@@ -12,6 +12,7 @@ version the fix was tested against on a real node.
 """
 
 from tests import network_fixtures
+from tests.bibliography_helper import with_bibliography
 import subprocess
 import unittest
 from unittest import mock
@@ -431,6 +432,7 @@ class LaunchLogTests(unittest.TestCase):
     def _run(self, tags):
         resolution = self.celaut.ConfigurationFile.NetworkResolution()
         resolution.network.CopyFrom(network_fixtures.network(tags=tags))
+        with_bibliography(resolution)
         lines = []
         n = self.network
         with mock.patch.object(n, "vm_block_all", return_value=True), \

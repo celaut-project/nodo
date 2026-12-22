@@ -16,8 +16,9 @@ import grpc  # noqa: E402
 from protos import celaut_pb2 as celaut  # noqa: E402
 from protos import registry_pb2  # noqa: E402
 from src.tunneling import rpc_tunnel  # noqa: E402
-from src.utils import descriptor_file, policies, quantities  # noqa: E402
+from src.utils import descriptor_file, network_domain, policies, quantities  # noqa: E402
 from src.virtualizers import firewall  # noqa: E402
+from tests import network_fixtures  # noqa: E402
 from tests.bibliography_helper import broken, reversed_bibliography, with_bibliography  # noqa: E402
 
 
@@ -383,6 +384,122 @@ class ResourceAvailabilityTests(MessageCase):
     def test_an_answer_with_no_descriptor_has_no_bibliography(self):
         from src.gateway.iterables import resource_availability_iterable as iterable
         self.assertFalse(len(iterable._answer({"can_execute": True}, 0).bibliography))
+
+
+def network_in(service, tag="db"):
+    """Add to ``service`` the network ``tag``, whose peers speak the protocols of its slot."""
+    entries = list(service.bibliography)
+    network = network_fixtures.network(tag)
+    with_bibliography(holder := celaut.RecursionGuard(policies=[network.domain]))
+    first = len(entries)
+    for d in [*descriptor_file.descriptor_places(holder), *holder.bibliography]:
+        for part in d.formal:
+            if part.WhichOneof("part") == "ref":
+                part.ref += first
+    added = service.network.add(domain=holder.policies[0], protocol=service.api.slot[0].protocol)
+    service.bibliography.extend(holder.bibliography)
+    descriptor_file.validate(service)
+    return added
+
+
+class NetworkResolutionTests(MessageCase):
+    """A member runs here. Its service and the service of the guest have bibliographies in
+    different orders, with an entry that this node has not."""
+
+    def setUp(self):
+        self.member = service_with_api()
+        network_in(self.member)
+        self.guest = reversed_bibliography(service_with_api())
+        network_in(self.guest)
+        self.stored = celaut.Instance(uri_slot=[celaut.Instance.Uri_Slot(
+            internal_port=5000, uri=[celaut.Uri(ip="10.0.0.2", port=5000)])])
+        from src.manager import networks
+        for patcher in (
+            patch.object(networks, "sc", **{
+                "get_all_internal_containers_ids.return_value": ["member"],
+                "get_internal_instance.return_value": self.stored.SerializeToString(),
+                "get_local_instance_id_by_uri.return_value": "guest"}),
+            patch.object(networks, "load_service_from_disk", side_effect=lambda **k: self.member),
+            patch.object(networks, "_peer_members", return_value=[]),
+            patch.object(networks, "configured_endpoints", return_value=[]),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def opened(self, resolution):
+        """What the firewall opens for ``resolution`` at the start of the guest."""
+        from src.virtualizers.microvm import network
+        with patch.object(network, "vm_block_all", return_value=True), \
+                patch.object(network, "vm_allow_host_connection", return_value=True), \
+                patch("src.virtualizers.firewall.ensure_forward_related_established_rule",
+                      return_value=True), \
+                patch("src.virtualizers.microvm.firewall.allow_connection",
+                      return_value=True) as allow:
+            network.configure_guest_firewall_policy("", "guest", "10.0.0.9", [resolution])
+        return [(c.kwargs["ip"], c.kwargs["protocol"].value) for c in allow.call_args_list]
+
+    def assert_resolution(self, resolution, service):
+        """``resolution`` has the network of ``service`` and the slot of the member."""
+        self.assert_written(resolution)
+        for message in (resolution, reversed_bibliography(resolution)):
+            def same(ours, theirs, artifact):
+                ours, theirs = (list(descriptor_file.descriptor_places(m)) for m in (ours, theirs))
+                self.assertEqual(len(ours), len(theirs))
+                for a, b in zip(ours, theirs):
+                    self.assertTrue(descriptor_file.equal(
+                        a, message.bibliography, b, artifact.bibliography), a.tags)
+            same(message.network, service.network[0], service)
+            peer, = message.peer_instances
+            same(peer.api, self.member.api, self.member)
+            self.assertEqual(
+                network_domain.name_of(message.network, message.bibliography), "db")
+            self.assertEqual(self.opened(message), [("10.0.0.2", "tcp")])
+
+    def test_the_resolutions_of_a_launch(self):
+        from src.virtualizers.microvm import rootfs
+        before = self.guest.SerializeToString()
+        with patch.object(rootfs, "enforce_network_policy"), \
+                patch.object(rootfs, "enforce_hidden_mode"):
+            resolution, = rootfs.build_network_resolution(self.guest, "")
+        self.assert_resolution(over_the_wire(resolution), self.guest)
+        self.assertEqual(self.guest.SerializeToString(), before, "the service is shared")
+
+    def test_the_answer_of_the_rpc(self):
+        """The request is still in catalog form: it has no bibliography yet."""
+        from src.manager import networks
+        self.member = with_bibliography(celaut.Service(
+            api=celaut.Service.Api(slot=[network_fixtures.slot(5000)]),
+            network=[network_fixtures.network("db")]))
+        request = network_fixtures.network("db")
+        with patch.object(networks, "enforce_network_policy"), \
+                patch.object(networks, "enforce_hidden_resolution"), \
+                patch.object(networks, "declared_networks_of_caller", return_value=[request]), \
+                patch.object(networks, "allow_connection_to_instance", return_value=True) as allow:
+            networks.sc.get_local_instance_id_by_uri.return_value = "guest"
+            resolution = networks.resolve_network_for_peer(request, caller_ip="10.0.0.9")
+        self.assertEqual(allow.call_args.kwargs["bibliography"], resolution.bibliography)
+        self.assertFalse(any(True for d in descriptor_file.descriptor_places(request) if not d.formal))
+        declared = with_bibliography(celaut.Service(network=[request]))
+        self.assert_resolution(over_the_wire(resolution), declared)
+
+    def test_the_answer_of_a_peer(self):
+        from src.manager import network_discovery
+        network = network_fixtures.network("db")
+        answer = with_bibliography(celaut.ConfigurationFile.NetworkResolution(
+            network=network, peer_instances=[celaut.Instance(
+                api=celaut.Service.Api(slot=[network_fixtures.slot(5000)]),
+                uri_slot=self.stored.uri_slot)]))
+
+        def suggested(message):
+            with patch.object(network_discovery.BeeClient, "resolve_network", return_value=message), \
+                    patch.object(network_discovery, "peer_channel"), \
+                    patch("src.manager.manager.get_client_id_on_other_peer", return_value="c"):
+                return network_discovery.ask_peer("peer", network)
+        self.assertEqual(suggested(answer), [("10.0.0.2", 5000, ("tcp",))])
+        self.assertEqual(suggested(reversed_bibliography(answer)), suggested(answer))
+        for name, bad in broken(answer):
+            with self.subTest(name):
+                self.assertEqual(suggested(bad), [])
 
 
 if __name__ == "__main__":

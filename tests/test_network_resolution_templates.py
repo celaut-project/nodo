@@ -97,7 +97,7 @@ class EagerResolutionTests(unittest.TestCase):
                 service=service, father_id="", config=_config()
             )
 
-        self.assertEqual([network_fixtures.names(r.network) for r in resolution], [["pow:ergo"]])
+        self.assertEqual([network_fixtures.names(r.network, r.bibliography) for r in resolution], [["pow:ergo"]])
         # Byte-identical, and the *same* declaration object: nothing copied it and
         # nothing re-encoded it, which is what keeps a pre-#385 service's behaviour
         # bit for bit the same.
@@ -199,7 +199,7 @@ class TemplateCompletionTests(unittest.TestCase):
                 service=service, father_id="", config=config
             )
 
-        self.assertEqual([network_fixtures.names(r.network) for r in resolution], [["pow:ergo"]])
+        self.assertEqual([network_fixtures.names(r.network, r.bibliography) for r in resolution], [["pow:ergo"]])
         self.assertEqual(
             parse_component_formal(resolve.call_args.args[0].domain.value), _as_value(CONCRETE)
         )
@@ -240,10 +240,10 @@ class TemplateCompletionTests(unittest.TestCase):
             )
 
         # The resolution holds the network, with the domain that it completed.
-        self.assertEqual(network_fixtures.names(resolution[0].network), ["pow:ergo"])
+        self.assertEqual(network_fixtures.names(resolution[0].network, resolution[0].bibliography), ["pow:ergo"])
         from src.utils import descriptor_file
         self.assertTrue(descriptor_file.equal(
-            resolution[0].network.domain.descriptor, None,
+            resolution[0].network.domain.descriptor, resolution[0].bibliography,
             service.network[0].domain.descriptor, descriptor_file.bibliography_of(service)))
 
 
@@ -292,7 +292,7 @@ class DeferredResolutionTests(unittest.TestCase):
             )
 
         self.assertEqual(
-            [network_fixtures.names(r.network) for r in resolution], [["dns:local"], ["pow:bitcoin"]]
+            [network_fixtures.names(r.network, r.bibliography) for r in resolution], [["dns:local"], ["pow:bitcoin"]]
         )
         self.assertEqual(resolve.call_count, 2)
 

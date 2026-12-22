@@ -33,6 +33,7 @@ from typing import List, Optional, Set, Tuple
 from protos import celaut_pb2
 from src.database.sql_connection import SQLConnection
 from src.identity.grpc_transport import peer_channel
+from src.utils import descriptor_file
 from src.utils.bee_client import BeeClient
 from src.utils.config import ConfigManager
 from src.utils.logger import LOGGER as logger
@@ -114,6 +115,12 @@ def ask_peer(peer_id: str, network: celaut_pb2.Service.Network) -> List[Suggeste
         return []
 
     if resolution is None:
+        return []
+    try:
+        descriptor_file.validate(resolution)
+    except ValueError as e:
+        logger(f"[NETWORK-DISCOVERY] {short_key(peer_id)} answered for {_names(network)} with a "
+               f"bibliography that is not valid: {e}")
         return []
 
     addresses: List[SuggestedAddress] = []

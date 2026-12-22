@@ -50,6 +50,7 @@ def write(runtime_dir: Path, spec: LaunchSpec) -> None:
     from src.utils import logger as log
 
     try:
+        # Each resolution has its own bibliography, and the envelope holds no other descriptor.
         envelope = celaut.ConfigurationFile(network_resolution=spec.network_resolution)
         payload = {
             "assigment_ports": {str(internal): int(external)

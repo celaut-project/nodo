@@ -729,7 +729,8 @@ def configure_guest_firewall_policy(
     # The domain all-addresses (local name "*") => open-internet egress. Allow-all is
     # inserted at the head of FORWARD so it takes precedence over the default-deny
     # block_all rule. The node knows the domain by its formal, not by a tag.
-    if any(network_domain.is_all_addresses(net_res.network) for net_res in network_resolution):
+    if any(network_domain.is_all_addresses(net_res.network, net_res.bibliography)
+           for net_res in network_resolution):
         if not vm_allow_all_egress(vmachine_id=vmachine_id, source_ip=vm_ip):
             raise MicroVMError(
                 f"Failed to apply allow-all egress (network tag '*') for VM {vmachine_id} ({vm_ip})."
@@ -759,12 +760,12 @@ def configure_guest_firewall_policy(
     # endpoint (they are separate peers, reached separately, and worth separate rules), which
     # is what made the difference visible.
     for net_res in network_resolution:
-        tag = network_domain.name_of(net_res.network) or "<unnamed>"
+        tag = network_domain.name_of(net_res.network, net_res.bibliography) or "<unnamed>"
         if not net_res.peer_instances:
             # Nothing to allow, so nothing failed: '*' is handled above as a rule of
             # its own and resolves to no peer at all, which used to be logged as a
             # rule that "could not be applied" on every start (#639).
-            if not network_domain.is_all_addresses(net_res.network):
+            if not network_domain.is_all_addresses(net_res.network, net_res.bibliography):
                 log.LOGGER(
                     f"{log_prefix} firewall: network tag '{tag}' resolved to no peer "
                     "instance, so there is nothing to allow for it"
@@ -776,7 +777,7 @@ def configure_guest_firewall_policy(
                 vmachine_id=vmachine_id,
                 instance=instance,
                 source_ip=vm_ip,
-                bibliography=None,
+                bibliography=net_res.bibliography,
             ):
                 applied += 1
 

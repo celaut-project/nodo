@@ -22,6 +22,7 @@ RPC's older use) keeps the pre-#385 behaviour, and that is tested here too: the 
 must not turn peer-to-peer resolution into a blanket refusal.
 """
 from tests import network_fixtures
+from tests.bibliography_helper import with_bibliography
 import unittest
 from unittest.mock import patch
 
@@ -255,7 +256,7 @@ class ResolveNetworkForPeerTests(unittest.TestCase):
             nets.sc, "get_local_instance_id_by_uri", return_value=None
         ), patch.object(nets, "resolve_network", return_value=[]) as resolve:
             resolution = nets.resolve_network_for_peer(requested, caller_ip="1.2.3.4")
-        self.assertEqual(list(network_fixtures.names(resolution.network)), ["pow:ergo"])
+        self.assertEqual(list(network_fixtures.names(resolution.network, resolution.bibliography)), ["pow:ergo"])
         resolve.assert_called_once()
         # Nobody to exclude from the answer: the caller is not an instance here.
         self.assertIsNone(resolve.call_args.kwargs["requester_id"])
@@ -282,7 +283,8 @@ class ResolveNetworkForPeerTests(unittest.TestCase):
         # answered -- opened for the same VM the caller was identified as.
         grant.assert_called_once()
         self.assertEqual(grant.call_args.kwargs["vmachine_id"], "container-1")
-        self.assertEqual(network_fixtures.names(grant.call_args.kwargs["resolution"].network), ["pow:ergo"])
+        granted = grant.call_args.kwargs["resolution"]
+        self.assertEqual(network_fixtures.names(granted.network, granted.bibliography), ["pow:ergo"])
 
     def test_an_unidentified_caller_is_never_granted(self):
         """No VM here to open anything on for a peer-to-peer caller (#404)."""
@@ -419,7 +421,8 @@ class GrantResolvedNetworkTests(unittest.TestCase):
         return instance
 
     def test_a_wildcard_tag_allows_all_egress_instead_of_per_peer_rules(self):
-        resolution = celaut.ConfigurationFile.NetworkResolution(network=network_fixtures.network("*"))
+        resolution = with_bibliography(
+            celaut.ConfigurationFile.NetworkResolution(network=network_fixtures.network("*")))
         resolution.peer_instances.append(self._instance())
         with patch.object(
             nets, "allow_all_egress", return_value=True
@@ -431,7 +434,8 @@ class GrantResolvedNetworkTests(unittest.TestCase):
         allow_one.assert_not_called()
 
     def test_every_peer_instance_gets_its_own_rule(self):
-        resolution = celaut.ConfigurationFile.NetworkResolution(network=network_fixtures.network("pow:ergo"))
+        resolution = with_bibliography(
+            celaut.ConfigurationFile.NetworkResolution(network=network_fixtures.network("pow:ergo")))
         resolution.peer_instances.append(self._instance())
         resolution.peer_instances.append(self._instance())
         with patch.object(
@@ -443,7 +447,8 @@ class GrantResolvedNetworkTests(unittest.TestCase):
             self.assertEqual(call.kwargs["vmachine_id"], "vm-1")
 
     def test_a_failed_rule_is_logged_not_raised(self):
-        resolution = celaut.ConfigurationFile.NetworkResolution(network=network_fixtures.network("pow:ergo"))
+        resolution = with_bibliography(
+            celaut.ConfigurationFile.NetworkResolution(network=network_fixtures.network("pow:ergo")))
         resolution.peer_instances.append(self._instance())
         with patch.object(
             nets, "allow_connection_to_instance", return_value=False
