@@ -237,7 +237,7 @@ class IdentityTests(unittest.TestCase):
     def test_the_id_is_the_same_in_catalog_form_and_with_a_bibliography(self):
         # Another node receives the service with its own bibliography: the references of the
         # formal of the domain are indexes of that list, and the id of the share must not
-        # depend on them (the nodes compare ids over LocateShare).
+        # depend on them (the id names the directory of the share).
         networks = [(["hdfs"], b"cluster=${HDFS_CLUSTER}")]
         catalog = _member(tag="x", networks=networks)
         wire = copy.deepcopy(catalog)
@@ -524,7 +524,7 @@ class PlacementTests(unittest.TestCase):
         holders = sl.share_holders(
             refs, list(peers),
             holds_locally=lambda sid: sid in local,
-            ask_peer=lambda peer, sid: sid in peers[peer],
+            ask_peer=lambda peer, ref: ref.share_id in peers[peer],
         )
         return sl.placement(refs, holders)
 
@@ -566,7 +566,7 @@ class PlacementTests(unittest.TestCase):
     def test_a_peer_that_cannot_answer_is_taken_as_not_holding_it(self):
         holders = sl.share_holders(
             [self.A], ["p1"], holds_locally=lambda sid: False,
-            ask_peer=lambda peer, sid: None,
+            ask_peer=lambda peer, ref: None,
         )
         self.assertEqual(sl.placement([self.A], holders), [])
 

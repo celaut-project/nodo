@@ -28,7 +28,7 @@ blobs on disk -- from framing a gRPC call, and the files that do it keep importi
 from __future__ import annotations
 import concurrent.futures
 import itertools
-from typing import Any, Optional, Union
+from typing import Any, Optional, Union, TYPE_CHECKING
 
 from bee_rpc import client as bee
 from bee_rpc import buffer_pb2
@@ -57,6 +57,10 @@ def _with_client(message, client_id: str):
     if not client_id:
         return message
     return [message, celaut_pb2.Client(client_id=client_id)]
+
+
+if TYPE_CHECKING:
+    from src.utils.shared_filesystems import NetworkShare
 
 
 class BeeClient:
@@ -436,19 +440,24 @@ class BeeClient:
 
     @staticmethod
     def locate_share(
-            channel, share_id: str, client_id: str, timeout: Optional[float] = None,
+            channel, share: "NetworkShare", client_id: str, timeout: Optional[float] = None,
     ) -> Optional[celaut_pb2.ShareLocation]:
         """``Client & ShareLocationRequest -> ShareLocation``: does the peer hold this
-        network share now (#268)?"""
+        network share now (#268)?
+
+        The documents of the domain go as blocks. With ``block_skip`` the peer stops the
+        blocks that it holds. The request then stays open until the answer ends, and the
+        peer waits for a ``Client``: a call with no ``client_id`` has no ``block_skip``."""
         return BeeClient.call_one(
             method=celaut_pb2_grpc.GatewayStub(channel).LocateShare,
             input=[
-                celaut_pb2.ShareLocationRequest(share_id=share_id),
+                share.to_request(),
                 celaut_pb2.Client(client_id=client_id),
             ],
             indices_serializer=rpc_input("LocateShare"),
             indices_parser=rpc_output("LocateShare"),
             timeout=timeout,
+            block_skip=bool(client_id),
         )
 
     @staticmethod
