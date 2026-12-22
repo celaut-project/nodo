@@ -259,6 +259,11 @@ class RpcTests(_ShareTree):
         self.leave(state)
         self.assertFalse(self.ask(ref.network_share))
 
+    def test_a_variable_that_is_replaced_finds_a_member_with_the_same_value(self):
+        # The member got the value in its environment. The other service writes it.
+        self.join(_ref(_service(), HDFS_CLUSTER="prod"))
+        self.assertTrue(self.ask(_ref(_service(value=b"cluster=prod")).network_share))
+
     def test_a_domain_that_the_node_does_not_know_is_not_held(self):
         self.assertFalse(self.ask(_share()))
 

@@ -5,7 +5,7 @@ from pathlib import Path
 
 from src.virtualizers.microvm import launch_spec
 from src.virtualizers.microvm.shares import NO_SHARES, ShareSetup
-from src.virtualizers.microvm.virtiofs import SharedMount
+from src.virtualizers.microvm.virtiofs import SharedMount, mount_from_record
 
 
 def _mount(exported=False, network=False):
@@ -32,14 +32,13 @@ class LaunchSpecSharesTests(unittest.TestCase):
             self.assertTrue(launch_spec.read(Path(d)).revivable)
             self.assertEqual(len(launch_spec.spec_shares(Path(d))), 1)
 
-    def test_a_network_member_keeps_the_digests_of_its_share(self):
-        # A revived guest writes them again in the state of the share (LocateShare).
-        mount = _mount(network=True)._replace(ids={"blake": "b" * 64, "sha3": "c" * 64})
-        setup = ShareSetup([], [{"share_id_hex": "a" * 64}], [], [mount])
-        with tempfile.TemporaryDirectory() as d:
-            launch_spec.record_launch(Path(d), {}, True, [], setup)
-            spec = launch_spec.read(Path(d))
-        self.assertEqual([SharedMount(**m) for m in spec.shares], [mount])
+    def test_an_old_spec_with_the_digests_of_a_share_gives_its_mounts(self):
+        # An older version kept ``ids`` in each mount: the digests of a network share by
+        # algorithm, or null. A revive ignores the key.
+        for ids in ({"blake": "b" * 64}, None):
+            mount = _mount(network=True)
+            record = {**mount._asdict(), "ids": ids}
+            self.assertEqual(mount_from_record(record), mount)
 
     def test_an_instance_with_no_shares_has_none(self):
         with tempfile.TemporaryDirectory() as d:
