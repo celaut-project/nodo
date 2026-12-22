@@ -10,7 +10,7 @@ With no promise, the caller assumes that data of an earlier instance can stay on
 device. The node is bound.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6339524a4573b0e8769475a912e32b73df025d48ed8d7ac0741c1e6db253be29
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e66514d7854210f2ad821e5845ed8c9bd9b342102a46e45c71f074de4dab3d20
 example=an instance writes the bytes 1, 2 and 3 to the memory of a device and stops; the node gives the device to the next instance, and that instance cannot read the bytes 1, 2 and 3 of the first instance
 name=device-wipe
 rule=before the node gives a device to an instance, no data that an earlier instance wrote to the memory or the state of the device is readable

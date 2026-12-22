@@ -13,13 +13,13 @@ scarcity-max. With e = 1, the price grows in a straight line with the load.
 With no condition, the price does not change with the load. The caller is bound.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:06ffa6854808a4681f0650ac51724dfdbad3b200564f713477f843e7c1287c1b
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:d7fdf9d231c61922cd5540ca966d295eafe9980eb1fc54d7eb420160c2b0c924
 example=with the value den=1 and num=2, M=5 and a load L of 100000 millionths, S=10000 and the multiplier is floor(10000+4*10000*10000/1000000) = 10400; with den=1 and num=1 and L=666667, S=666667 and the multiplier is 36666; with den=2 and num=1 and L=250000, S=500000 and the multiplier is 30000; with L=1000000, S=1000000 and the multiplier is 50000 for each value
 load=for each resource in resources: the part of the capacity of the node that is in use, in millionths, rounded to the closest whole number of millionths: for the cpu, the part of the time of all the cores that was in use since the last measure; for the memory, 1 minus the bytes that are available divided by all the bytes; for the disk, 1 minus the free bytes divided by all the bytes of the file system of the directory /
-max=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:7a6bdfacb17cbd741ff8c0d85bee08f74ed1045522a6d60f6bd26e3f83bd025e
+max=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ba674b58dab2a3d6e32791fbb3bd4acc01356c0e2fa07a88c6228ea612ff01fa
 multiplier=floor(10000 + (M-1)*10000*S/1000000), in units of 1/10000, where M is the value of the promise of the line max
 name=scarcity-curve
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:4750f05ed6080d1932481e9aece5bc9adc2402fabe5afcb76616a43802f57aa8; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:637611226d475e961ff41595ead82e211d96cd685fa7d3ff6684340e10a7c3ff
-resources=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e3da91f08e8b168564c2d69c89987b462817b575247fd35b55dc0f3bf721b836,0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a6d068bfee829b07b681adca8ff5463512c36664947191e1990f14d969afc0dc,0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:66620d780a74d87640028d8569cfb3133a9bffe5308436b7e7c1eb0e53e30c4d
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8a87e88024a316a946f9c3d39b774604040fe8b6c68c6cbe1f0d6ead72a889b1; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:637611226d475e961ff41595ead82e211d96cd685fa7d3ff6684340e10a7c3ff
+resources=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:9e3eef1d1bb76d33faa8c4259039e37c8446668491535874c7a9794e6ff8bdb3,0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:59dd30f25408e7312accabacd8e711895c8ed8ccfa59942b5eaeaf177c01cd05,0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:96623aab9dee40d1d7e67dc331fcfc5ff68aa7057963a505ef4791add732d498
 shape=S is the largest integer s with s^den*1000000^num <= L^num*1000000^den; L is the load in millionths
 value=key=value lines sorted by key: den (1 or more), num (1 or more), base 10; the exponent is num/den

@@ -9,8 +9,8 @@ The limit has no scope.
 An absent limit is not a promise of no limit. The node is bound.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:4fbe218b32357671cdf9fb85b16c49671c2158b7ba36696812659193f6788202
-example=with the value 4096, the node accepts a message of 4096 bytes in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f5eb536102e1bae9f753e2e2205d3e2aac7e71d4985ceed937e9d619de745963, and refuses a message of 4097 bytes
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b50242fcf1a5b6619438e6e37a5392d9ddf1345f81112b919e87073cd0df36ea
+example=with the value 4096, the node accepts a message of 4096 bytes in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:7937597c838aca531c652d9a64185e0e06f076685da93effd1e4740b09c8788b, and refuses a message of 4097 bytes
 name=chat-message-bytes
 per=one client
 rule=The node refuses a message with more bytes.
