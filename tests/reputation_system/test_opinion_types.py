@@ -66,6 +66,28 @@ def test_an_r4_that_nodo_does_not_know_is_of_no_type():
         opinion_types.r4_of("celaut-service")
 
 
+# The R4 that the boxes on chain hold. A change of one of these values makes nodo skip
+# the published boxes of that type, so change a value only as a decision.
+PUBLISHED_R4 = {
+    "celaut-node":
+        "f1be4d86e0ea08ca2b7eea156832ad040e80c47f830d07281e4598ad7450eb3d",
+    "celaut-node-fault":
+        "17de0472a5ba1f25b19c6c94b4010dc65c5dfa96c778e5e9d33ee708c4db0706",
+    "celaut-node-locator":
+        "5d37e9f1405561aaac4a36b2d7e7883124d4d0cb536f1f27039608946874d9a6",
+    "descriptor-subset":
+        "75a5da9874989623fce255d6719076a0ab73e7f2e97e2e0cb1f107fa5b5890eb",
+    "descriptor-synonym":
+        "9476a5620a399004dae5d4a4984ab24d5b4e87578560b4f15053720ab68f6185",
+    "plain-text":
+        "5df22cbd24de2b70baaf9b34d0bd8583a361ef152bae261cf9535066a177d169",
+}
+
+
+def test_the_r4_of_each_type_is_the_published_one():
+    assert {name: r4.hex() for name, r4 in opinion_types.R4_OF_TYPE.items()} == PUBLISHED_R4
+
+
 KEY = bytes(range(32))
 
 
