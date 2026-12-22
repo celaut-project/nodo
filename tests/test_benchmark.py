@@ -296,7 +296,8 @@ class NestedServiceJsonTests(unittest.TestCase):
         )
         workload = service.possible_environment_workload[0].any_of[0].workloads[0]
         # The resources are quantities; read them back as the local range.
-        return quantities.local_resources(workload.dependency.service.container.resources).at_init
+        nested = workload.dependency.service
+        return quantities.local_resources(nested.container.resources, nested.bibliography).at_init
 
     def test_a_workload_group_carries_it(self):
         resources = self._workloads(

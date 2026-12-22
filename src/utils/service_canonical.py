@@ -93,7 +93,8 @@ def enforce_spec(data, what: str = "The specification of the service") -> None:
 
 
 def enforce_bibliography(data, what: str = "The specification of the service") -> None:
-    """Check the bibliography of the bytes of a ``Service`` (REASON 2.9).
+    """Check the bibliography of the bytes of a ``Service`` (REASON 2.9), and the one of
+    each ``Service`` in its workloads.
 
     Each reference in range, no cycle, each formal in normal form. A service that fails is
     refused, even when ``misc.CANONICAL_SERVICE`` is ``off``: a reference that a node reads
@@ -113,7 +114,7 @@ def enforce_bibliography(data, what: str = "The specification of the service") -
     except descriptor_blocks.MissingBlock as e:
         raise ServiceNotCanonical(f"{what} has a document that is not in this node: {e}") from e
     try:
-        formal_parts.validate(list(descriptor_file.descriptor_places(service)), service.bibliography)
+        descriptor_file.validate(service)
     except formal_parts.FormalPartsError as e:
         raise ServiceNotCanonical(f"{what} has a bibliography that breaks a rule: {e}.") from e
 

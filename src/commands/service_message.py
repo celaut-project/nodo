@@ -89,13 +89,19 @@ def to_dict(message) -> Dict[str, Any]:
     return out
 
 
-def walk(message, path: str = "") -> Iterator[Tuple[str, str, Any]]:
-    """Each ``Descriptor`` of ``message`` at any depth, as ``(path, kind, descriptor)``.
+def walk(message, path: str = "", artifact=None) -> Iterator[Tuple[str, str, Any, Any]]:
+    """Each ``Descriptor`` of ``message`` at any depth, as ``(path, kind, descriptor, artifact)``.
 
+    The artifact is the message whose bibliography the references of the descriptor index:
+    ``message``, or the nearest nested message that has its own (the service of a workload).
     The path is the one of the message: ``api.slot[0].policies[1]``. The descriptor of a
     ``Policy`` has the path of the policy, and its kind is ``Policy``. ``bibliography`` is not a place: it holds the
     entries, not the uses.
     """
+    from src.utils import descriptor_file
+
+    if artifact is None or descriptor_file.has_bibliography(message):
+        artifact = message
     for field, value in message.ListFields():
         if field.message_type is None or field.name == "bibliography":
             continue
@@ -113,9 +119,9 @@ def walk(message, path: str = "") -> Iterator[Tuple[str, str, Any]]:
             if kind == _DESCRIPTOR:
                 # A Policy holds its descriptor in ``descriptor``: the policy is the place.
                 in_policy = message.DESCRIPTOR.full_name == _POLICY
-                yield (path if in_policy else where), ("Policy" if in_policy else "Descriptor"), item
+                yield (path if in_policy else where), ("Policy" if in_policy else "Descriptor"), item, artifact
             else:
-                yield from walk(item, where)
+                yield from walk(item, where, artifact)
 
 
 def _safe_id(descriptor, bibliography, memo=None, checked: bool = False) -> str:
@@ -132,12 +138,13 @@ def _safe_id(descriptor, bibliography, memo=None, checked: bool = False) -> str:
 
 
 def _places(service) -> List[Dict[str, Any]]:
-    """Each descriptor and policy of the service: path, kind, id and descriptor."""
-    memo: Dict[int, bytes] = {}
+    """Each descriptor and policy of the service: path, kind, id and descriptor. ``nested``
+    is true for one in a service of a workload, which has its own bibliography."""
+    memos: Dict[int, Dict[int, bytes]] = {}
     return [
-        {"path": path, "kind": kind, "id": _safe_id(descriptor, service.bibliography, memo),
-         "descriptor": descriptor}
-        for path, kind, descriptor in walk(service)
+        {"path": path, "kind": kind, "descriptor": descriptor, "nested": artifact is not service,
+         "id": _safe_id(descriptor, artifact.bibliography, memos.setdefault(id(artifact), {}))}
+        for path, kind, descriptor, artifact in list(walk(service))
     ]
 
 
@@ -198,7 +205,7 @@ def _bibliography(service, places: List[Dict[str, Any]], files: Dict[str, str]) 
     bibliography = service.bibliography
     problem: Optional[str] = None
     try:
-        formal_parts.validate([p["descriptor"] for p in places], bibliography)
+        descriptor_file.validate(service)
     except formal_parts.FormalPartsError as error:
         problem = str(error)
 
@@ -237,6 +244,8 @@ def _bibliography(service, places: List[Dict[str, Any]], files: Dict[str, str]) 
                 missing.setdefault(("id", fid), []).append(owner_path)
 
     for place in places:
+        if place["nested"]:
+            continue
         name(place["path"], place["descriptor"],
              sum(len(p.text) for p in place["descriptor"].formal) > MAX_TEXT_BYTES)
         if place["id"] in by_id:
@@ -430,7 +439,7 @@ def build(service_id: str, service, offer_document: Optional[Dict[str, Any]] = N
     descriptors = []
     for place in places:
         entry: Dict[str, Any] = {"path": place["path"], "kind": place["kind"], "id": place["id"]}
-        if place["id"] in index_of:
+        if place["id"] in index_of and not place["nested"]:
             entry["in_bibliography"] = index_of[place["id"]]
         if offer_document is not None:
             entry["node"] = _node_state(place["id"], used, files)
