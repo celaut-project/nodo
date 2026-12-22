@@ -1,7 +1,7 @@
 """Where a network share is: the node a member of it has to run on (#268).
 
 A network share is a directory on one host. A member that starts on another node
-would derive the same share id there and get a new, empty directory under it: two
+would derive the same share key there and get a new, empty directory under it: two
 shares with one name, and data that each half cannot see. So before a member is
 placed, the node finds out which node already holds the share -- itself, from its
 own share state, or a peer, over ``Gateway.LocateShare`` -- and the balancer runs
@@ -76,7 +76,8 @@ def share_holders(
     holds_locally=None,
     ask_peer=peer_holds_share,
 ) -> Dict[str, Set[str]]:
-    """``share_id`` -> the nodes that hold it (``LOCAL`` for this one).
+    """``share_id`` (the local key, which does not leave this node) -> the nodes that hold it
+    (``LOCAL`` for this one).
 
     Every share is asked of every peer, also a share this node holds: that is the
     only way to see a split.

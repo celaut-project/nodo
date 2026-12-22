@@ -45,6 +45,9 @@ from protos.gateway_bee import (
     rpc_output,
 )
 
+if TYPE_CHECKING:
+    from src.utils.shared_filesystems import NetworkShare
+
 # Re-exported so a caller that only talks to BeeClient never needs a second import
 # for the couple of bee_rpc names that are types/utilities rather than calls.
 Buffer = buffer_pb2.Buffer
@@ -57,10 +60,6 @@ def _with_client(message, client_id: str):
     if not client_id:
         return message
     return [message, celaut_pb2.Client(client_id=client_id)]
-
-
-if TYPE_CHECKING:
-    from src.utils.shared_filesystems import NetworkShare
 
 
 class BeeClient:

@@ -80,9 +80,6 @@ class SharedMount(NamedTuple):
                             # seeded, never deleted
     network: bool = False   # a network share (#268): no owner, seeded by its
                             # first member, removed with its last
-    ids: Optional[Dict[str, str]] = None  # digest of a network share under each algorithm
-                            # that the node knows, by type; ``share_id_hex`` is one of them.
-                            # A dict, so that the launch spec (JSON) gives back an equal mount
 
 
 # --------------------------------------------------------------------------- #
@@ -168,8 +165,16 @@ def mount_for(
         exported=exported,
         external=bool(host_dir),
         network=network,
-        ids=dict(getattr(ref, "ids", None) or {}) or None if network else None,
     )
+
+
+def mount_from_record(record: dict) -> SharedMount:
+    """The mount that a launch spec kept (the fields of :class:`SharedMount`).
+
+    A spec of an older version also has ``ids``, the digests of a network share by
+    algorithm. The node does not use them: the key is ignored.
+    """
+    return SharedMount(**{key: value for key, value in record.items() if key != "ids"})
 
 
 def build_fs_device_arg(
@@ -308,8 +313,6 @@ def _reserve_locked(
         state["owner"] = vmachine_id
     if mount.network:
         state["network"] = True
-        if mount.ids:
-            state["ids"] = dict(mount.ids)
     _save_share_state(path, state)
     return state
 
@@ -323,30 +326,6 @@ def holds_network_share(base_dir: str, share_id_hex: str) -> bool:
     """
     state = load_share_state(base_dir, share_id_hex) or {}
     return bool(state.get("network")) and bool(state.get("users"))
-
-
-def holds_network_share_by_id(
-    base_dir: str, kind: str, digest: str, primary_type: str
-) -> bool:
-    """Whether this node holds the network share whose digest is ``digest`` under the
-    algorithm of ``kind``.
-
-    ``primary_type`` is the algorithm of ``share_id_hex``, which names the directory of the
-    share: for it the state is read directly. For another algorithm the state files of the
-    shares are read: each has the digests that its share has (``ids``), written when its first
-    member reserved it. A share whose state has no ``ids`` is held under its own digest only.
-    """
-    if kind == primary_type:
-        return holds_network_share(base_dir, digest)
-    root = Path(base_dir)
-    if not root.is_dir():
-        return False
-    for entry in root.iterdir():
-        state = load_share_state(base_dir, entry.name) if entry.is_dir() else None
-        if (state and state.get("network") and state.get("users")
-                and (state.get("ids") or {}).get(kind) == digest):
-            return True
-    return False
 
 
 def release_share(base_dir: str, share_id_hex: str, vmachine_id: str) -> dict:

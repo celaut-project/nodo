@@ -43,10 +43,10 @@ from src.virtualizers.microvm.virtiofs import (
     build_guest_mount_plan,
     load_share_state,
     holds_network_share,
-    holds_network_share_by_id,
     hibernate_virtiofs_for_vm,
     load_share_domain,
     mount_for,
+    mount_from_record,
     share_bytes,
     share_users,
     shared_fs_base_dir,
@@ -214,7 +214,7 @@ def restore_shares(*, shares: List[dict], vmachine_id: str, log_prefix: str) -> 
     """
     if not shares:
         return NO_SHARES
-    mounts = [SharedMount(**m) for m in shares]
+    mounts = [mount_from_record(m) for m in shares]
     base_dir = str(shared_fs_base_dir(paths.cache_root()))
     fs_device_args, mounts_state = attach_virtiofs_backends(
         mounts,
@@ -336,14 +336,6 @@ def holds_same_network_share(share: NetworkShare) -> bool:
         log.LOGGER(f"[SHARES] the description of share {key[:12]} was not read: {e}")
         return True
     return same_share(held, share)
-
-
-def holds_network_share_by_type(kind: str, digest: str) -> bool:
-    """Whether this node holds the network share with this digest under the algorithm ``kind``
-    (see ``LocateShare``)."""
-    from src.utils.shared_filesystems import SHARE_ID_TYPE
-    return holds_network_share_by_id(
-        str(shared_fs_base_dir(paths.cache_root())), kind, digest, SHARE_ID_TYPE)
 
 
 def network_share_ids(mounts_state: List[Dict[str, object]]) -> List[str]:

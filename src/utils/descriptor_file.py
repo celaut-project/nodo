@@ -630,8 +630,12 @@ def local_hash(descriptor, bibliography: Optional[Sequence] = None,
 
 def formal_text(descriptor, bibliography: Optional[Sequence] = None) -> bytes:
     """The authoring formal of a descriptor (``formal_parts.from_parts``): its text, with each
-    reference replaced by the id of the entry. For a report to a person, never for a
-    decision. ``bibliography`` is as in ``equal``: ``None`` is catalog form.
+    reference replaced by the id of the entry. ``bibliography`` is as in ``equal``:
+    ``None`` is catalog form.
+
+    For a report to a person, or for a local key that finds a candidate (the key of a
+    network share). Never decide from this text that two descriptors are equal: a text
+    part can spell the id of a reference. Use ``equal``.
 
     A document ends with the id of its stone, as any other reference is written (rule
     3.13), so the id of each entry is the id of its file, in a list too.

@@ -160,11 +160,14 @@ mechanism, packer-validated and enforced end to end.
 
 A network is also the scope of a **network share** (#268): a directory that
 instances with no common parent share when they declare the same network
-(`network=<position>`, the position of the network in `Service.network`). The share id
-includes the formal of the domain and its value after `${VAR}` substitution, and not
-the position or the tags, so a selection key such as `cluster=${PG_CLUSTER}`
-partitions shares the same way it partitions peers. The node runs a member on the
-node that already holds the share, which it finds with `Gateway.LocateShare`. See
+(`network=<position>`, the position of the network in `Service.network`). Two shares
+are the same only if the formals of the domains are equal by structure, and the values
+of the domains after `${VAR}` substitution, the names, and the `env` variables with
+their values have the same bytes. The position and the tags do not count, so a
+selection key such as `cluster=${PG_CLUSTER}` partitions shares the same way it
+partitions peers. The node runs a member on the node that already holds the share,
+which it finds with `Gateway.LocateShare`: the request holds the share, not an id of
+it. See
 [SHARED_FILESYSTEMS.md](SHARED_FILESYSTEMS.md#network-shares--no-common-parent).
 
 ---
