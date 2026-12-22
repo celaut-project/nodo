@@ -29,6 +29,7 @@ from src.manager.pow_networks import narrow_instances_for_local_grant
 from src.utils import guest_env
 from src.utils import keyvalue
 from src.utils import logger as log
+from src.utils import quantities
 from src.utils.network_policy import enforce_hidden_mode, enforce_network_policy
 from src.virtualizers.microvm.bundle_formats import (
     ROOTFS_FORMAT_EROFS,
@@ -504,7 +505,7 @@ def build_configuration_file(
         cfg.network_resolution.extend(network_resolution)
 
     if resources:
-        cfg.initial_sysresources.CopyFrom(resources)
+        cfg.initial_resources.extend(quantities.resource_quantities(resources))
 
     return cfg
 
