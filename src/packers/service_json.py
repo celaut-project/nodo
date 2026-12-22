@@ -6,7 +6,7 @@ from typing import Any, Mapping, Sequence
 from google.protobuf import json_format
 
 from protos import registry_pb2
-from src.utils import quantities
+from src.utils import descriptor_file, quantities
 from src.utils.verify import get_service_list_of_hashes
 from protos import celaut_pb2 as celaut
 from src.utils import keyvalue
@@ -171,6 +171,10 @@ def _populate_dependency(target, value: Any, path: str) -> None:
     nested_service = source.get("service")
     if nested_service is not None:
         target.service.CopyFrom(parse_service_spec(nested_service, _path(path, "service")))
+        # A nested service has its own bibliography (REASON 2.9). It is a part of the bytes
+        # of the service, so the hashes below cover it.
+        target.service.ClearField("bibliography")
+        target.service.bibliography.extend(descriptor_file.message_bibliography([target.service]))
 
     flags = {}
     for field in ("is_completed", "on_filesystem"):

@@ -92,7 +92,7 @@ class ServiceJsonWorkloadDependencyTests(unittest.TestCase):
 
         resources_only = workloads[0].dependency
         self.assertFalse(resources_only.hash)
-        self.assertEqual(quantities.at_most_of(resources_only.service.container.resources).mem_limit, 100)
+        self.assertEqual(quantities.at_most_of(resources_only.service.container.resources, resources_only.service.bibliography).mem_limit, 100)
 
         hash_only = workloads[1].dependency
         self.assertEqual(hash_only.hash[0].type, SHA3_256_ID)
@@ -103,10 +103,10 @@ class ServiceJsonWorkloadDependencyTests(unittest.TestCase):
         self.assertTrue(partial.HasField("service"))
         # No hash: the contract reads the service as partial.
         self.assertFalse(partial.hash)
-        self.assertEqual(quantities.at_init_of(partial.service.container.resources).mem_limit, 400)
+        self.assertEqual(quantities.at_init_of(partial.service.container.resources, partial.service.bibliography).mem_limit, 400)
         nested = partial.service.possible_environment_workload[0].any_of[0].workloads[0]
         self.assertEqual(nested.count, 4)
-        self.assertEqual(quantities.at_most_of(nested.dependency.service.container.resources).disk_space, 900)
+        self.assertEqual(quantities.at_most_of(nested.dependency.service.container.resources, nested.dependency.service.bibliography).disk_space, 900)
         nested_initial = partial.service.initial_environment_workload[0].any_of[0].workloads[0]
         self.assertEqual(nested_initial.count, 5)
         self.assertFalse(nested_initial.HasField("dependency"))
@@ -141,10 +141,9 @@ class ServiceJsonWorkloadDependencyTests(unittest.TestCase):
         self.assertEqual(len(clauses), 2)
         self.assertEqual([len(g.workloads) for g in clauses[0].any_of], [2, 1])
         self.assertEqual(clauses[0].any_of[1].workloads[0].count, 2)
+        last = clauses[1].any_of[0].workloads[0].dependency.service
         self.assertEqual(
-            quantities.at_most_of(
-                clauses[1].any_of[0].workloads[0].dependency.service.container.resources
-            ).cpu_quota, 200000,
+            quantities.at_most_of(last.container.resources, last.bibliography).cpu_quota, 200000,
         )
         self.assertFalse(service.possible_environment_workload)
 

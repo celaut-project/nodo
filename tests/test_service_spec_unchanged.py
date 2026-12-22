@@ -17,10 +17,10 @@ SERVICE = [("schema", 1), ("prose", 2), ("container", 3), ("api", 4), ("network"
            ("possible_environment_workload", 6), ("initial_environment_workload", 7),
            ("bibliography", 8)]
 # `offer` is the signed offer that a start carries (#657), and `policies` the settings
-# of the start (#699). Not the closing policy, and `Configuration` is not part of the
+# of the start (#699). `bibliography` holds what they name (#784). Not the closing policy, and `Configuration` is not part of the
 # hash of a service.
 CONFIGURATION = [("environment_variables", 1), ("initial_mu", 2), ("policies", 3),
-                 ("offer", 4)]
+                 ("offer", 4), ("bibliography", 5)]
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")

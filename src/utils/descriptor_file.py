@@ -405,27 +405,66 @@ def _entries(catalog: _Catalog, order: List[int]) -> list:
     return out
 
 
-def descriptor_places(message):
-    """Each ``celaut.Descriptor`` in ``message``, at any depth, as the message object.
-
-    A field named ``bibliography`` is not a place: it holds the entries, not the uses.
-    """
+def _submessages(message):
+    """Each message in a field of ``message``, also in a list or in a map. The field
+    ``bibliography`` is left out: it holds the entries, not the uses."""
     for field, value in message.ListFields():
         if field.message_type is None or field.name == "bibliography":
             continue
         if field.message_type.GetOptions().map_entry:
             if field.message_type.fields_by_name["value"].message_type is None:
                 continue
-            values = list(value.values())
-            kind = field.message_type.fields_by_name["value"].message_type.full_name
+            yield from value.values()
+        elif field.label == field.LABEL_REPEATED:
+            yield from value
         else:
-            values = list(value) if field.label == field.LABEL_REPEATED else [value]
-            kind = field.message_type.full_name
-        for item in values:
-            if kind == "celaut.Descriptor":
-                yield item
-            else:
-                yield from descriptor_places(item)
+            yield value
+
+
+def has_bibliography(message) -> bool:
+    """True if the type of ``message`` has the field ``bibliography``."""
+    return "bibliography" in message.DESCRIPTOR.fields_by_name
+
+
+def descriptor_places(message):
+    """Each ``celaut.Descriptor`` in ``message`` whose references index the bibliography of
+    ``message``, at any depth, as the message object.
+
+    A field named ``bibliography`` is not a place: it holds the entries, not the uses. A
+    nested message whose type has the field ``bibliography`` is not read: its references
+    index its own bibliography (``celaut.proto``, the comment of ``Descriptor``).
+    ``message`` itself is not nested. ``nested_artifacts`` gives the messages that this
+    function does not read.
+    """
+    for item in _submessages(message):
+        if item.DESCRIPTOR.full_name == "celaut.Descriptor":
+            yield item
+        elif not has_bibliography(item):
+            yield from descriptor_places(item)
+
+
+def nested_artifacts(message):
+    """Each message in ``message``, at any depth, whose type has the field ``bibliography``,
+    also one that is in another one. ``message`` itself is not in the result."""
+    for item in _submessages(message):
+        if has_bibliography(item):
+            yield item
+        yield from nested_artifacts(item)
+
+
+def validate(message) -> None:
+    """Validate the bibliography of ``message`` and of each nested message that has one
+    (REASON 2.9). Raises ``FormalPartsError``.
+
+    It refuses a reference out of range, a cycle, and a formal that is not in normal form.
+    It reads each descriptor with the bibliography of its nearest message that has one. If
+    the type of ``message`` has no bibliography, each reference that is not in a nested
+    message with one is out of range. This function does not open a ``Signed``: its body is
+    bytes, and ``signed.open_signed`` validates it.
+    """
+    for artifact in (message, *nested_artifacts(message)):
+        entries = artifact.bibliography if has_bibliography(artifact) else ()
+        formal_parts.validate(descriptor_places(artifact), entries)
 
 
 def formal_key(d) -> bytes:
@@ -463,8 +502,10 @@ def message_bibliography(messages, full: Optional[Dict[bytes, object]] = None,
     """The bibliography that nodo writes for ``messages`` (for example a Service and its
     filesystem): each descriptor of the contract that their descriptors name, at any
     depth, and each descriptor of ``full`` (see ``keep_formal_of_repeated``) with what it
-    names. The descriptors of ``messages`` and of ``full`` are in catalog form. An entry of
-    ``full`` that is equal to a file of the closure gives its place to the file.
+    names. A nested message that has its own bibliography is not read and does not change
+    (see ``descriptor_places``). The descriptors of ``messages`` and of ``full`` are in
+    catalog form. An entry of ``full`` that is equal to a file of the closure gives its
+    place to the file.
 
     This function changes the messages: it writes into each reference of their descriptors
     the index of the entry in the result. It does not change ``full``. The result is a

@@ -4,7 +4,7 @@ The extract of the file contract/celaut.proto for the schema of celaut.FormalPar
 
 The script contract/scripts/schemas.py writes this file from the source. Do not edit it. After a change to the source, run the script again.
 
-The formal is the exact bytes of the extract: 1636 bytes.
+The formal is the exact bytes of the extract: 1632 bytes.
 
 License notice: the source of nodo gives no license for this file.
 
@@ -13,8 +13,8 @@ syntax = "proto3";
 package celaut;
 
 // One part of a formal. A text part holds bytes of the formal. A reference part holds an
-// index into the bibliography of the artifact that holds the Descriptor (the Service, the
-// Signed.Body or the Payment). A reference holds no digest of any hash algorithm. The writer of the
+// index into a bibliography. The rules of Descriptor say which one. The artifact is the
+// message that has this bibliography. A reference holds no digest of any hash algorithm. The writer of the
 // artifact chooses the order of the bibliography. The order has no meaning.
 //
 // A formal is in normal form: it has no empty text part, and it has no two text parts in
@@ -37,7 +37,7 @@ message FormalPart {
     oneof part {
         // Bytes of the formal.
         bytes text = 1;
-        // An index into the bibliography of the artifact that holds the Descriptor.
+        // An index into the bibliography of the artifact (see Descriptor).
         uint32 ref = 2;
     }
 }

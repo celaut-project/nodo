@@ -267,9 +267,9 @@ class ServiceJsonObjectSyntaxTests(unittest.TestCase):
             "benchmark": {"sha256_hashes_per_sec": 1, "int_ops_per_sec": 2},
         }))
         workload = service.possible_environment_workload[0].any_of[0].workloads[0]
-        resources = workload.dependency.service.container.resources
+        nested = workload.dependency.service
         self.assertEqual(
-            [e.key for e in quantities.at_init_of(resources).benchmark],
+            [e.key for e in quantities.at_init_of(nested.container.resources, nested.bibliography).benchmark],
             ["int_ops_per_sec", "sha256_hashes_per_sec"],
         )
 

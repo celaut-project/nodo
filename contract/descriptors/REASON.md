@@ -333,10 +333,10 @@ the reader. The table gives that bibliography for each message.
 | `Service` and its parts | `Service.bibliography` |
 | The content of a `Signed` (`Peer`, `EstimatedCost`, `StartReceipt`, `BalanceStatement`, `ReputationProof`, and the others) | `Signed.Body.bibliography` |
 | `Payment` (sent to `Payable`) | `Payment.bibliography`. The payer chooses the order. The payee validates it and refuses the payment if it is not valid. |
-| `BalanceStatementRequest`, `TunnelRequest` and `RecursionGuard` (field `policies`), and `Configuration` (field `policies`) | None yet. A node writes and reads these `Policy` entries in the catalog form of its own files. This is a known gap. A message of this row that travels between two nodes must get its own `bibliography` before the rule holds for it. |
-| `ModifyServiceSystemResourcesInput`, `DeviceChange`, `InstanceState`, `ServiceInstance`, `Instance`, `ResourceAvailability` (field `unknown_formals`) and the `Service.Container` that `GetResourceAvailability` takes | None yet. The same known gap. |
+| `BalanceStatementRequest`, `TunnelRequest`, `RecursionGuard`, `Configuration`, `ModifyServiceSystemResourcesInput`, `InstanceState`, `ServiceInstance`, `ResourceAvailability` | The field `bibliography` of the message. Known gap: the code does not write it and does not read it yet. It uses the catalog form of its own files. |
+| The `Service.Network` that `ResolveNetwork` takes, and the `Service.Container` that `GetResourceAvailability` takes | `NetworkResolutionRequest.bibliography` and `ResourceAvailabilityRequest.bibliography`. Known gap: the code does not send these two messages yet. |
 | `PoWRequired` | `PoWRequired.bibliography`. The node chooses the order. |
-| A `ConfigurationFile` | A local object: the node writes it to the disk of an instance of the same node. It does not send it to another node. |
+| `ConfigurationFile` | `ConfigurationFile.bibliography`. The `Configuration` and each `NetworkResolution` in it keep their own. The same known gap. |
 
 A reader never guesses a bibliography. A message with no bibliography has references that
 no reader can resolve against the files of another node.
