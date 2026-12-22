@@ -239,10 +239,11 @@ def _receipt_view(blob, peer_id: str) -> Optional[Dict[str, Any]]:
         return None
     from protos import celaut_pb2
     from src.identity import execution_receipt
+    from src.utils import descriptor_store
 
     receipt = celaut_pb2.Signed()
     try:
-        receipt.ParseFromString(bytes(blob))
+        receipt.ParseFromString(descriptor_store.expand(blob))
     except Exception:
         receipt = None
     view = execution_receipt.read(receipt) if receipt is not None else None

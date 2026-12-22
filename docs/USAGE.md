@@ -823,7 +823,7 @@ These are intended for development or advanced maintenance environments:
   `nodo force_execution a1b2c3d4-... my-service`
 
 - **storage:prune_blocks**  
-  Cleans up storage by removing unnecessary blocks.  
+  Cleans up storage by removing unnecessary blocks, and the descriptors of the store that no row of the database names.  
   **Example:**  
   `nodo storage:prune_blocks`
 
@@ -1490,7 +1490,7 @@ Every command `nodo help` lists, in one place (details elsewhere on this page):
 | `ggconf <dir> [-e k v]` | gateway config for a local project |
 | `force_execution <peer> <service>` | delegate to one peer, no balancer (testing) |
 | `local_builder <buildctl args>` | talk to nodo's rootless BuildKit builder |
-| `storage:prune_blocks` | drop blocks nothing references |
+| `storage:prune_blocks` | drop blocks and stored descriptors nothing references |
 | `prune_containers` | sweep dead VMs now (root) |
 | `refresh_clients` | settle client and peer deposits now |
 | `refresh_ergo_nodes` | refresh the list of Ergo nodes |

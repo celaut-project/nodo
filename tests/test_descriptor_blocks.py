@@ -292,10 +292,6 @@ def test_a_node_with_the_block_of_a_lexicon_expands_it_to_the_same_bytes(block_d
         descriptor_blocks._pointer_id(t) for t in _lexicon_texts(body.bibliography))
     assert descriptor_blocks.expand_bibliography(body.bibliography, strict=True) > 0
     assert body.SerializeToString() == raw
-    # The node keeps the pointer form of the Peer and reads it back to the signed bytes.
-    stored = descriptor_blocks.compact_signed(signed)
-    assert len(stored) < len(signed.SerializeToString())
-    assert descriptor_blocks.expand_signed(stored) == signed
 
 
 def lexicon_like(class_text):
@@ -747,28 +743,6 @@ def test_the_id_of_a_service_is_the_same_with_inline_parts_and_with_blocks(block
     received = next(parse_from_buffer(iter(_stream(service)), indices={1: pb.Service},
                                        partitions_message_mode=True))
     assert sha3(received.SerializeToString()) == inline_id
-
-
-def test_a_block_that_the_receiver_holds_with_other_bytes_is_never_read_as_the_document(block_dir):
-    """A receiver that already has a block does not receive it again, so it trusts its own
-    file. If the file does not match its hash, the read must fail or use the right bytes.
-    The receiver must not return a Signed with other content."""
-    signed = signed_peer()
-    big = max(texts(signed), key=len)
-    wire = descriptor_blocks.to_wire(signed)
-    shutil.rmtree(wire.dir)
-    path = block_dir + sha3(big)
-    with open(path, "r+b") as f:
-        f.seek(100)
-        f.write(b"\x00\x01\x02\x03")
-    stored = descriptor_blocks.compact_signed(signed)
-    # Either the read fails, or the block was made again from the right bytes. A Signed with
-    # the damaged bytes must never come out.
-    try:
-        result = descriptor_blocks.expand_signed(stored)
-    except Exception:
-        return
-    assert result == signed and signed_mod.verify(result)
 
 
 def test_a_text_of_a_lexicon_under_the_minimum_stays_inline(block_dir):

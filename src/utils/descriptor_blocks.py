@@ -9,15 +9,13 @@ the block does not receive it again. A node that does not hold it receives it on
 hash of a block is only in bee-rpc. It is not in the contract.
 
 This module makes that form when a node sends. It never changes what a node signs or hashes.
-It also reads the form (the reader) and writes the stored form of a Signed Peer.
+It also reads the form (the reader).
 
 - The artifact in memory keeps the documents inline. Its bytes are the expanded bytes.
-- The stored form of a Signed Peer (the advertisement of a peer in the database) has a block
-  pointer in place of each document. The blocks are in the block directory, one time each.
-  A reader expands the pointers (``expand_signed``) before it verifies, compares or sends
-  the Signed. A service in the registry has the same form in ``wbp.bin``
+- A service in the registry has a block pointer in place of each document in ``wbp.bin``
   (``expand_bibliography``). ``storage:prune_blocks`` keeps each block that a stored
-  artifact points to.
+  service points to. The database does not use this form: it names each descriptor
+  (src/utils/descriptor_store.py).
 - A message that a node gets in memory, or in Dir mode with ``read_message``, has the
   expanded bytes. bee-rpc expands the blocks.
 - The signature of a Signed covers the bytes of Signed.body. The id of a Service is the hash
@@ -661,9 +659,7 @@ def expand_bibliography(bibliography, strict: bool = False) -> int:
     that the peer hashed.
 
     With ``strict``, a text part that is a pointer to a block that this node does not hold
-    raises ``MissingBlock``. A node writes a pointer form only if no short text of the
-    artifact looks like a pointer (:func:`compact_signed`), so in that form each such text
-    is a real pointer.
+    raises ``MissingBlock``.
     """
     changed = 0
     for entry in bibliography:
@@ -691,91 +687,6 @@ def pointed_blocks(bibliography) -> List[str]:
                 if block_id is not None and block_id not in found:
                     found.append(block_id)
     return found
-
-
-# ---------------------------------------------------------------------------
-# The stored form of a Signed
-# ---------------------------------------------------------------------------
-#
-# A node that stores a Signed Peer (the advertisement of a peer in the database) does not
-# keep 25 MB of documents for each peer. It keeps the Signed with a block pointer in place
-# of each document text. The blocks are in the block directory, one time each, whoever
-# sent them. A reader expands the pointers before it verifies, compares or sends the
-# Signed (:func:`expand_signed`). The expanded body is the exact body that the signer
-# signed.
-#
-# The node that stores the pointer form must keep the blocks. ``storage:prune_blocks`` asks
-# for them (:func:`stored_signed_blocks`).
-
-def _short_text_looks_like_pointer(bibliography) -> bool:
-    """True if a text part of ``bibliography`` that is not a candidate for a block looks like
-    a block pointer. The stored form would then be ambiguous."""
-    for entry in bibliography:
-        for part in entry.formal:
-            if _is_text(part) and len(part.text) < MIN_DOCUMENT_TEXT \
-                    and _pointer_id(part.text) is not None:
-                return True
-    return False
-
-
-def compact_signed(signed: celaut.Signed) -> bytes:
-    """The bytes to store for ``signed``: the ``Signed`` with a block pointer in place of
-    each document text of its body, and the blocks in the block directory.
-
-    If this form cannot be made (the body does not parse again to its bytes, no text goes as
-    a block, a text could be confused with a pointer, or the block directory fails), the
-    result is the bytes of ``signed`` as they are. Both forms are valid for
-    :func:`expand_signed`.
-    """
-    full = signed.SerializeToString()
-    try:
-        raw = bytes(signed.body)
-        body = celaut.Signed.Body.FromString(raw)
-        if (body.SerializeToString() != raw or not len(body.bibliography)
-                or _short_text_looks_like_pointer(body.bibliography)):
-            return full
-        if not _block_bibliography(body.bibliography, []):
-            return full
-        compact = celaut.Signed(signature=signed.signature, body=body.SerializeToString())
-        # The stored form must expand to the signed bytes.
-        if _expanded_body(compact.body) != raw:
-            return full
-        return compact.SerializeToString()
-    except Exception as e:
-        LOGGER(f"The stored form of a Signed was not made: {e}. It is stored with the "
-               f"documents inline.")
-        return full
-
-
-def _expanded_body(raw: bytes) -> bytes:
-    body = celaut.Signed.Body.FromString(raw)
-    if not expand_bibliography(body.bibliography, strict=True):
-        return raw
-    return body.SerializeToString()
-
-
-def expand_signed(stored) -> celaut.Signed:
-    """The ``Signed`` of ``stored`` (bytes, or a ``Signed``) with the exact body that the
-    signer signed. Raises ``MissingBlock`` if a block that the form needs is not in the
-    block directory, and a protobuf error if the bytes do not parse."""
-    signed = celaut.Signed.FromString(bytes(stored)) if isinstance(stored, (bytes, bytearray)) \
-        else stored
-    body_bytes = bytes(signed.body)
-    expanded = _expanded_body(body_bytes) if body_bytes else body_bytes
-    if expanded == body_bytes:
-        return signed
-    return celaut.Signed(signature=signed.signature, body=expanded)
-
-
-def stored_signed_blocks(stored) -> List[str]:
-    """The ids of the blocks that the stored ``Signed`` ``stored`` points to. Empty if the
-    bytes do not parse. The node must keep these blocks."""
-    try:
-        signed = celaut.Signed.FromString(bytes(stored))
-        body = celaut.Signed.Body.FromString(bytes(signed.body))
-    except Exception:
-        return []
-    return pointed_blocks(body.bibliography)
 
 
 def service_blocks(service_path: str) -> List[str]:

@@ -250,6 +250,8 @@ def serve(max_total_bytes: Optional[int] = None) -> Iterable[succession_pb2.Succ
     count = setting("MAX_SUCCESSIONS_PER_RESPONSE")
     sent = 0
     for row in SQLConnection().get_successions(limit=count):
+        if row["by_old"] is None or row["by_new"] is None:
+            continue  # A descriptor of it is not on this node: it cannot be given.
         succession = _from_row(row)
         size = succession.ByteSize()
         if max_total_bytes is not None and sent + size > max_total_bytes:

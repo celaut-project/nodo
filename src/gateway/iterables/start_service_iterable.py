@@ -62,6 +62,10 @@ class StartServiceIterable(AbstractInputServiceIterable):
         if state != 'started':
             self._refuse(grpc.StatusCode.FAILED_PRECONDITION,
                          f"The start {reference} failed: {error}")
+        if instance_bytes is None:
+            self._refuse(grpc.StatusCode.FAILED_PRECONDITION,
+                         f"The start {reference} was done, and this node cannot read its "
+                         f"instance.")
         instance = celaut_pb2.ServiceInstance()
         instance.ParseFromString(instance_bytes)
         log.LOGGER(f'The start {reference} was asked again: the same instance.')

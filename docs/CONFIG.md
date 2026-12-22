@@ -1237,6 +1237,28 @@ filesystem of each complete service and writes `.nofs`. A service with a live lo
 stays complete, because the node builds the instance again from the filesystem when it
 revives it.
 
+## Descriptor store
+
+The database never holds the bytes of a descriptor bibliography. Before the node writes a
+signed message (`Signed`), it replaces each entry of `Signed.Body.bibliography`, at any
+depth, with a reference `<type>:<digest>`. When it reads the message, it puts the entries
+back and gets the exact bytes that the signer signed.
+
+The reference is the blake2b-256 digest of the whole descriptor: tags, prose and formal.
+It is not the id of the formal, because the signature also covers the tags and the prose.
+The digest does not include the indexes of the references of the formal. The row holds them.
+
+The node reads a descriptor from `contract/descriptors/`, then from
+`${main.STORAGE}/descriptors/`. It writes there each descriptor that the contract does not
+have, and names the file by its reference. It refuses a file with another digest. There is
+no setting.
+
+- **A missing descriptor.** The node does not use the message as valid and does not give it
+  to a peer. It keeps the row. A later message from the source writes the file again. This
+  can occur after an upgrade changes a file of `contract/descriptors/`.
+- **Garbage.** `nodo storage:prune_blocks` deletes each file of the store that no row names
+  and that is older than one hour.
+
 ## `general_flags`, `misc`, `logs`, `low_demand`, `publisher`
 
 - `general_flags.SIMULATE_PAYMENTS` — dry-run payments (dev).

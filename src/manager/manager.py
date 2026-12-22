@@ -411,20 +411,6 @@ def _store_peer_uris(peer: celaut_pb2.Peer, peer_id: str,
     return stored
 
 
-def _peer_advertisement(signed: celaut_pb2.Signed) -> bytes:
-    """The bytes stored in ``peer.advertisement``: the ``Signed`` Peer as it arrived, with a
-    block pointer in place of each document of its bibliography.
-
-    The body keeps its meaning with no change, so the signature stays verifiable: a reader
-    expands the pointers (``descriptor_blocks.expand_signed``), and a node that passes the
-    message on sends the expanded body (``Signed.body``, ``ListPeers``). The documents are
-    blocks in the block directory, one time each, so a peer does not cost 25 MB of storage.
-    ``storage:prune_blocks`` keeps these blocks.
-    """
-    from src.utils import descriptor_blocks
-    return descriptor_blocks.compact_signed(signed)
-
-
 def open_peer(signed: celaut_pb2.Signed) -> Optional[Tuple[str, celaut_pb2.Peer]]:
     """``(peer_id, Peer)`` of a ``Signed`` Peer whose signature verifies, or None.
 
@@ -539,7 +525,7 @@ def register_peer_instance(peer: celaut_pb2.Signed,
         sc.set_peer_last_ts(peer_id=peer_id, ts=peer.ts)
         return peer_id, False
 
-    if not sc.add_peer(peer_id=peer_id, advertisement=_peer_advertisement(signed),
+    if not sc.add_peer(peer_id=peer_id, advertisement=signed.SerializeToString(),
                        learned_via_gossip=learned_via_gossip):
         return None, False
 
@@ -619,7 +605,7 @@ def update_peer_instance(peer: celaut_pb2.Peer, peer_id: str,
     log.LOGGER(f"Updating peer {short_key(peer_id)}")
     bibliography = bibliography_of(signed)
 
-    sc.set_peer_advertisement(peer_id=peer_id, advertisement=_peer_advertisement(signed))
+    sc.set_peer_advertisement(peer_id=peer_id, advertisement=signed.SerializeToString())
 
     # Addresses. add_peer_uri upserts on (peer_id, ip, port), so re-registering a known
     # peer accumulates its reachable addresses instead of wiping them down to whatever

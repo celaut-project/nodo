@@ -9,7 +9,7 @@ travel as the peer declared them.
 import random
 import time
 
-from src.utils import descriptor_blocks, uri_facts
+from src.utils import descriptor_store, uri_facts
 from protos import celaut_pb2
 from src.utils.logger import LOGGER
 from src.utils.short_key import short_key
@@ -37,12 +37,13 @@ def peer_of_advertisement(blob):
 
 def bibliography_of_advertisement(blob) -> list:
     """The bibliography of a stored advertisement (see :func:`peer_of_advertisement`), with
-    its documents, or an empty list if the bytes are absent or do not parse, or if a block
-    of the documents is not in the block directory."""
+    its documents, or an empty list if the bytes are absent or do not parse, or if a
+    descriptor is not on this node."""
     if not blob:
         return []
     try:
-        return bibliography_of(descriptor_blocks.expand_signed(blob))
+        # A caller can give the stored form (a reader of the table) or the message.
+        return bibliography_of(celaut_pb2.Signed.FromString(descriptor_store.expand(blob)))
     except Exception:
         return []
 
@@ -110,9 +111,7 @@ def iter_gossip_peers(sc, limit: int, exclude_peer_id=None):
             blob = sc.get_peer_advertisement(peer_id)
             if not blob:
                 continue
-            # The stored form has block pointers. The relay sends the body as the peer
-            # signed it, so it expands the pointers first.
-            peer = descriptor_blocks.expand_signed(blob)
+            peer = celaut_pb2.Signed.FromString(blob)
             if not relayable_peer(peer, peer_id, now):
                 continue
         except Exception as exc:
