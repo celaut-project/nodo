@@ -187,5 +187,37 @@ class InstanceStateTests(MessageCase):
             self.assertEqual((held.mem_limit, held.disk_space, held.cpu_quota), (1024, 2048, 50_000))
 
 
+class ModifyServiceSystemResourcesTests(MessageCase):
+    """No code of the node writes this message: a client does."""
+
+    def request(self):
+        return with_bibliography(celaut.ModifyServiceSystemResourcesInput(
+            resources=[quantities.resource("memory", 4096), quantities.resource("cpu", 250)]))
+
+    def asked(self, message):
+        """The resources that the handler reads from ``message``."""
+        from src.gateway import gateway
+
+        class Stop(Exception):
+            pass
+        with patch.object(gateway, "parse_with_client", return_value=(message, "")), \
+                patch.object(gateway, "get_internal_service_id_by_uri", return_value="token"), \
+                patch.object(gateway.activity_window, "is_open", return_value=True), \
+                patch.object(gateway, "sc"), patch.object(gateway, "spend_mu", return_value=True), \
+                patch.object(gateway.hibernation, "plan", side_effect=Stop) as plan:
+            with self.assertRaises(Stop):
+                list(gateway.Gateway().ModifyServiceSystemResources(iter(()), Context()))
+        return plan.call_args.args[1]
+
+    def test_the_handler_reads_the_two_orders(self):
+        request = over_the_wire(self.request())
+        for message in (request, reversed_bibliography(request)):
+            asked = self.asked(message)
+            self.assertEqual((asked.mem_limit, asked.cpu_quota), (4096, 25_000))
+
+    def test_the_rpc_refuses_a_bibliography_that_is_not_valid(self):
+        self.assert_refused(self.asked, self.request())
+
+
 if __name__ == "__main__":
     unittest.main()

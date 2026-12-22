@@ -367,6 +367,7 @@ class Gateway(celaut_pb2_grpc.Gateway):
         log.LOGGER('Request for modify service system resources.')
         request, client_id = parse_with_client(request_iterator, method="ModifyServiceSystemResources")
         request = request or celaut_pb2.ModifyServiceSystemResourcesInput()
+        require_valid_bibliography(context, request)
         if request.service_token:
             # The token names the instance, whoever sends it (issue #498). While the
             # father is a client, only that client may use it, as for StopService.
@@ -400,7 +401,8 @@ class Gateway(celaut_pb2_grpc.Gateway):
         # The resources as Quantity, only formals of resources (a formal that the node
         # does not know, or a benchmark, is refused); and the state that it asks for.
         sysreq = quantities.read_resources(
-            request.resources, "ModifyServiceSystemResourcesInput.resources")
+            request.resources, "ModifyServiceSystemResourcesInput.resources",
+            bibliography=request.bibliography)
         wanted_state = request.hibernated if request.HasField("hibernated") else None
         if not activity_window.is_open() and not descends_from_dev_client(token):
             action_now = hibernation.plan(token, sysreq, wanted_state)

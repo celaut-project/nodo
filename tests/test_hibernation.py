@@ -14,6 +14,7 @@ try:
     load_example_config()
     from protos import celaut_pb2
     from src.utils import quantities
+    from tests.bibliography_helper import with_bibliography
     from protos import registry_pb2
     from src.database.migrate import create_tables
     from src.database.sql_connection import SQLConnection
@@ -392,8 +393,8 @@ class GatewayTests(HibernationTestCase):
 
     def test_a_wake_that_fails_refunds_the_call(self):
         self.sc.hibernate_local_instance("a")
-        request = celaut_pb2.ModifyServiceSystemResourcesInput(
-            service_token="a", resources=quantities.resource_quantities(_sysreq(mem_limit=1000, cpu_period=100, cpu_quota=50)), hibernated=False)
+        request = with_bibliography(celaut_pb2.ModifyServiceSystemResourcesInput(
+            service_token="a", resources=quantities.resource_quantities(_sysreq(mem_limit=1000, cpu_period=100, cpu_quota=50)), hibernated=False))
         refunded = []
 
         def charge(**kwargs):
