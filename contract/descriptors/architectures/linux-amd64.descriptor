@@ -8,7 +8,7 @@ The node guarantees only the instructions of the baseline level of x86-64
 fail. Another level is another architecture, with another formal. The node can run the
 guest natively or with an emulator: the benchmarks of the node show the difference.
 
-The setting guest-kernel of Container.Init selects the kernel (0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:407560b8b50ecb3cdc1071d39d1d14b2193e3a34e8afcbb3f4379aecda82064b).
+The setting guest-kernel of Container.Init selects the kernel (0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6f3682887d273961d873f8c50989f31f63432b0ff306089c24b3b0c5dc10f1c7).
 With no such setting, the node selects the kernel.
 
 The kernel uses pages of 4096 bytes, and the software can depend on it. Another page
@@ -17,12 +17,12 @@ size is another architecture.
 Who is bound: the node that runs the service. An architecture has no value.
 
 === formal
-abi=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8e872b91f0ae9943d514e7efd8161a00bd26b5fac593edefc354ee6bac59d3d4
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ff40095b5310507e5bdd011ea45ffdb4333e99310ee4f56f9504830b3fc50cc4
-example=a process of the instance makes the call 1 of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8e872b91f0ae9943d514e7efd8161a00bd26b5fac593edefc354ee6bac59d3d4 (write) with the arguments 1, the address of the 3 bytes 111, 107 and 10, and 3: the process writes the 3 bytes to its output 1, and the call gives 3; the number 258 in 8 bytes of the memory of a process is the bytes 2, 1, 0, 0, 0, 0, 0 and 0, from the lowest address; the size of a page that the kernel gives to the process is 4096 bytes
+abi=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b0eefdbcbd4919143225af744bf4c04cb522c9caaef51e281e606fd75b95f610
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:870aef500395be936a780a874b8b9e088acf2424d90aa36bb09272977c08119b
+example=a process of the instance makes the call 1 of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b0eefdbcbd4919143225af744bf4c04cb522c9caaef51e281e606fd75b95f610 (write) with the arguments 1, the address of the 3 bytes 111, 107 and 10, and 3: the process writes the 3 bytes to its output 1, and the call gives 3; the number 258 in 8 bytes of the memory of a process is the bytes 2, 1, 0, 0, 0, 0, 0 and 0, from the lowest address; the size of a page that the kernel gives to the process is 4096 bytes
 isa=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:acaec86b562517413ce0857ec32ed7c446b0969c8d868c7b7fef62bd8fe46057
-kernel=the node starts a virtual machine (the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:571fc67fcca90e21767414c98a3a51a639909bf99f7487361adfd5e10b2b9efc) for each instance, and boots in it a kernel image of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1523cb864debb9fd7da861fc9424e5cf9608ceab28fadf27c044d20180098627; the processes of the instance do not share the kernel of the host
-kernel.setting=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:407560b8b50ecb3cdc1071d39d1d14b2193e3a34e8afcbb3f4379aecda82064b
+kernel=the node starts a virtual machine (the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:571fc67fcca90e21767414c98a3a51a639909bf99f7487361adfd5e10b2b9efc) for each instance, and boots in it a kernel image of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:18be4595c786f36e9898f4f79e1d5e81b711f68b92a9e68418ab78e02b0bb30e; the processes of the instance do not share the kernel of the host
+kernel.setting=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6f3682887d273961d873f8c50989f31f63432b0ff306089c24b3b0c5dc10f1c7
 name=linux-amd64
 page=4096 bytes: the kernel uses pages (definition 3.248 (Page) of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:cd5fde8ccd1b78ea7fd3c973a4460567cfd4ebe7e5527674e736b8ababe2ae84 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:0fd9e5db34624f43988be6ffa843903dddbf36b979df46e40879acd6dbc49ee8)) of 4096 bytes, and the software can depend on it
 process=a process is as definition 3.279 (Process) of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:cd5fde8ccd1b78ea7fd3c973a4460567cfd4ebe7e5527674e736b8ababe2ae84 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:0fd9e5db34624f43988be6ffa843903dddbf36b979df46e40879acd6dbc49ee8) gives; 64-bit: the addresses and the general registers of a process have 64 bits; little-endian: in a number of more than one byte, the byte at the lowest address holds the 8 bits of lowest value

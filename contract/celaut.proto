@@ -1305,11 +1305,29 @@ message ResourceAvailability {
     repeated Descriptor unknown_formals = 4;
 }
 
-// The request of LocateShare.
+// The request of LocateShare: a network share. Two network shares are the same only if
+// the formals of the descriptors of their domains are equal (see FormalPart), and the
+// values of their domains, their names, their env and their env_value have the same
+// bytes. The tags and the prose are for a reader: a node never compares two shares by
+// them.
 message ShareLocationRequest {
-    // The id of a network share, as the formal of the setting that declares the share
-    // defines it.
-    string share_id = 1;
+    // The domain of the share: the descriptor and the value of Service.Network.domain,
+    // after the node applies the settings of the network. Required, and the formal of
+    // the descriptor is not empty. The node refuses a value that still has a ${VAR}.
+    Policy domain = 1;
+    // The name of the share: its tag, or the path of its directory if it has no tag.
+    string name = 2;
+    // The name of the environment variable that divides the share. Empty if the share
+    // has none.
+    string env = 3;
+    // The value of that variable. Empty if the share has no variable, or if the
+    // variable has no value.
+    bytes env_value = 4;
+    // The descriptors that the reference parts of the formals of domain point to, at
+    // any depth. It has the rules of Service.bibliography: the caller chooses the
+    // order, and the order has no meaning. The node validates it and refuses a request
+    // whose bibliography is not valid.
+    repeated Descriptor bibliography = 5;
 }
 
 // The answer of LocateShare.
@@ -1669,8 +1687,9 @@ service Gateway {
     // addresses.
     rpc ResolveNetwork(stream buffer.Buffer) returns (stream buffer.Buffer) {}
     // Takes a ShareLocationRequest. Returns a ShareLocation that tells if the node holds
-    // that network share now. The node does not ask other nodes. It never reports a share
-    // from a parent to its children.
+    // that network share now. A node that does not know the formal of the domain holds
+    // no such share, and this is not an error. The node does not ask other nodes. It
+    // never reports a share from a parent to its children.
     rpc LocateShare(stream buffer.Buffer) returns (stream buffer.Buffer) {}
     // Sends the Signed Peer of the caller, with a Client. The node returns an Ack:
     // accepted is true if the node knows the caller now.

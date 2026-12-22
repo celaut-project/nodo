@@ -242,41 +242,53 @@ instance that does not declare the network cannot join the share.
 
 #### Identity of a network share
 
+Two network shares are the same if **all** of this is true:
+
+1. The descriptors of `Service.Network.domain` have a `formal` that is not empty, and
+   the two formals are equal by structure (`FormalPart` in `contract/celaut.proto`).
+   Tags and prose do not count.
+2. The values of the domains have the same bytes, after each `${VAR}` is replaced by
+   the value that the member gives.
+3. The names of the shares (the tag, or the path), the names of the `env` variables and
+   the values of those variables have the same bytes.
+
+The rules that follow from this:
+
+- The network takes the place of the parent instance id. Every member that declares
+  the same domain, name, variable and value is in the same share, whichever node and
+  whichever parent it runs under.
+- **The position of the network does not count.** Two services can put the same network
+  at two positions, and their members share the directory. A service cannot give the
+  same name to two directories in two networks that have the same domain: that is one
+  share twice, and the node refuses the service.
+- A `${VAR}` in the value of the domain counts with the value that replaces it, so
+  `cluster=${HDFS_CLUSTER}` gives one share per cluster.
+- An unanswered `${VAR}` refuses the launch. The share is not complete without it, and
+  a guess would put the instance in the share of another domain.
+- The identity does **not** use `match_networks`. That relation is not transitive. A
+  member whose domain has a value and a member whose domain has none are in **two
+  different shares**.
+
+#### Local key of a network share
+
+A node names a share on its own host with a key:
+
 ```
-share_id  = SHA-256 of: "network", formal of the domain, value of the domain
-            (after ${VAR}), name, env, value of env
+key = SHA-256 of: "network", formal of the domain, value of the domain
+      (after ${VAR}), name, env, value of env
 ```
 
-Each field is its length in 4 bytes big-endian and then its bytes, in this order
-(the line `share_id.network` of the formal `policies/filesystem_entry/share`):
-
-1. the text `network`;
-2. the bytes of the formal of `Service.Network.domain`;
-3. the value of the domain, after each `${VAR}` is replaced by the value that the
-   member gives;
-4. the name of the share: its tag, or its path;
-5. the name of the `env` variable, or no bytes;
-6. the value of that variable (bytes, as the launcher gave it), or no bytes.
-
-- The network takes the place of the parent instance id. Every member that
-  declares the same domain, name, variable and value derives the same id,
-  whichever node and whichever parent it runs under.
-- **The position is not a field.** Two services can put the same network at two
-  positions, and their members share the directory. A service cannot give the same
-  name to two directories in two networks that have the same domain: that is one share
-  twice, and the node refuses the service.
-- When the value of the domain has a `${VAR}`, the value after substitution is part
-  of the id, so `cluster=${HDFS_CLUSTER}` gives one share per cluster.
-- An unanswered `${VAR}` refuses the launch. The id is not complete without it,
-  and a guess would put the instance in the share of another domain.
-- The id does **not** use `match_networks`. That relation is not transitive, so it
-  cannot give one id. A member whose domain has a value and a member whose domain has
-  none are in **two different shares**.
-- On the wire (`ShareLocationRequest.share_id`, `Gateway.LocateShare`) the id is
-  `<type>:<digest>` in lowercase base 16, where `type` is the digest of the empty
-  input with the same algorithm. The node uses the digest alone for the directory
-  and the virtio-fs tag of the share. The ids of the network shares that older
-  versions made are not the same: there is no migration.
+Each field is its length in 4 bytes big-endian and then its bytes. The formal is the
+text that `descriptor_file.formal_text` gives. The key names the directory of the share
+and its virtio-fs tag. It is local: it never goes to another node, and nodes do not have
+to agree on it. It finds the candidate only. The comparison above decides, because a
+text part of a formal can spell the id of a reference. For that comparison, the node
+keeps a description of each network share that it holds (`domain.pb`, a serialized
+`ShareLocationRequest`, beside the state of the share). The first member writes it. A
+share that has no such file (made by an older version) is found by its key alone, and
+the next member that joins writes the file. The directories do not move, and there is
+no migration. An older version also wrote the digests of the share by algorithm in its
+state file and in the launch spec. The node ignores them.
 
 #### Authorizing a network share
 
@@ -300,20 +312,47 @@ is placed, the node finds which node holds the share
 (`src/manager/share_location.py`):
 
 1. It looks at its own share state.
-2. It asks each peer with `Gateway.LocateShare(share_id)`. A peer answers
-   `held=true` when it has the directory and at least one instance uses it. A
-   parent share is never reported.
+2. It asks each peer with `Gateway.LocateShare`. The request
+   (`ShareLocationRequest`) holds the share: the domain (the descriptor and its value,
+   after the settings of the network), the name, the variable and its value, and the
+   descriptors that the references of the domain name. It does not hold the rest of
+   `Service.Network`. A peer compares it by structure with its own shares, and answers
+   `held=true` when it has the directory and at least one instance uses it. A parent
+   share is never reported.
 3. If one node holds the share, the balancer runs the member **only on that
    node**. If no node holds it, placement is free, and the node that runs the
    member creates the share.
 
-With `network.DELEGATE_EXECUTION` off, no peer is asked. A peer that cannot answer
-(unreachable, timed out, or older than `LocateShare`) is taken as not holding the
-share.
+The descriptors of the request are bee-rpc blocks. A peer that has a block in its block
+folder asks the sender to skip it, so the block does not cross again. This is best
+effort: on a fast link the request to skip can arrive after the block is sent.
 
-`LocateShare` tells a caller only that a share id is in use. To calculate the id,
-the caller must know the tag, the `formal` and the share's name and value — which
-is what joining the share takes anyway.
+The peer returns an error, and not `held=false`, for a request that does not describe a
+complete share: a domain with no formal (only tags), a bibliography that is not valid,
+or a value that still has a `${VAR}`. A domain that the peer does not know is not an
+error: the peer cannot hold the share.
+
+With `network.DELEGATE_EXECUTION` off, no peer is asked. A peer that cannot answer
+(unreachable, timed out, an error, or older than `LocateShare`) is taken as not holding
+the share. So a share whose domain has only tags is not found on peers.
+
+`LocateShare` tells a caller only that a share is in use. To ask, the caller must know
+the domain and the name and value of the share, which is what joining the share takes
+anyway.
+
+##### Compatibility
+
+The request of `LocateShare` changed (#783): it held an id of the share, and now it
+holds the share. A node with the old request and a node with the new one do not
+understand each other in `LocateShare`. A node takes a peer that cannot answer as one
+that does not hold the share, so **the result is not an error: a member can start on
+another node with an empty directory** (a split). An old peer can also keep the call
+open until the timeout, which delays the launch. **Update all the nodes that hold
+members of one share together.**
+
+The formal of `share` also changed. A node with this version refuses a service that was
+packed with the old formal, for each role (`shared`, `guest` and `network`). Pack those
+services again.
 
 #### Known limit: two nodes can create one share
 

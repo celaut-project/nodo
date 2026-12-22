@@ -11,6 +11,7 @@ load_example_config()
 
 import copy
 import hashlib
+import json
 import importlib.util
 import tempfile
 import unittest
@@ -215,8 +216,9 @@ class IdentityTests(unittest.TestCase):
         self.assertNotEqual(self._id(base, HDFS_CLUSTER="p"),
                             self._id(_member(tag="x"), HDFS_CLUSTER="p"))
 
-    def test_the_id_is_the_digest_that_the_formal_says(self):
-        # `share_id.network` of the formal of `share`, calculated here with no code of the node:
+    def test_the_local_key_does_not_change(self):
+        # The key names the directory of a share on the disk. Calculated here with no code of
+        # the node:
         # SHA-256 over the fields, each as its length in 4 bytes big-endian and its bytes.
         service = _member(tag="hdfs-data", env="DATASET",
                           networks=[(["hdfs"], b"cluster=${HDFS_CLUSTER}")])
@@ -237,7 +239,7 @@ class IdentityTests(unittest.TestCase):
     def test_the_id_is_the_same_in_catalog_form_and_with_a_bibliography(self):
         # Another node receives the service with its own bibliography: the references of the
         # formal of the domain are indexes of that list, and the id of the share must not
-        # depend on them (the nodes compare ids over LocateShare).
+        # depend on them (the id names the directory of the share).
         networks = [(["hdfs"], b"cluster=${HDFS_CLUSTER}")]
         catalog = _member(tag="x", networks=networks)
         wire = copy.deepcopy(catalog)
@@ -279,88 +281,6 @@ class IdentityTests(unittest.TestCase):
         [ref] = sf.network_refs(_member(tag="x"), _env(HDFS_CLUSTER="prod"))
         self.assertEqual(ref.network, 0)
         self.assertIn("network 0", ref.describe())
-
-    def test_the_wire_id_is_the_type_and_the_digest(self):
-        digest = "ab" * 32
-        wire = sf.share_wire_id(digest)
-        self.assertEqual(wire, f"{sf.SHARE_ID_TYPE}:{digest}")
-        self.assertEqual(sf.digest_of_wire_id(wire), digest)
-        # The type is the digest of the empty input with this algorithm.
-        self.assertEqual(sf.SHARE_ID_TYPE, hashlib.sha256(b"").hexdigest())
-
-    def test_the_node_knows_the_algorithms_that_it_uses_for_ids(self):
-        # The type of each is the digest of the empty input (rule 3.9).
-        self.assertEqual(len(sf.HASHES), 3)
-        self.assertEqual(set(sf.HASHES), {
-            hashlib.blake2b(b"", digest_size=32).hexdigest(),
-            hashlib.sha256(b"").hexdigest(),
-            hashlib.sha3_256(b"").hexdigest(),
-        })
-        self.assertIn(sf.SHARE_ID_TYPE, sf.HASHES)
-
-    def test_one_share_has_a_digest_under_each_algorithm(self):
-        [ref] = sf.network_refs(_member(tag="x"), _env(HDFS_CLUSTER="prod"))
-        self.assertEqual(set(ref.ids), set(sf.HASHES))
-        self.assertEqual(ref.ids[sf.SHARE_ID_TYPE], ref.share_id)
-        self.assertEqual(len(set(ref.ids.values())), 3)
-        # The same fields with another hash, calculated here with no code of the node.
-        service = _member(tag="x")
-        network = service.network[0]
-        fields = [b"network", descriptor_file.formal_text(
-            network.domain.descriptor, descriptor_file.bibliography_of(service)),
-            bytes(network.domain.value).replace(b"${HDFS_CLUSTER}", b"prod"), b"x", b"", b""]
-        material = b"".join(len(f).to_bytes(4, "big") + f for f in fields)
-        self.assertEqual(ref.ids[hashlib.blake2b(b"", digest_size=32).hexdigest()],
-                         hashlib.blake2b(material, digest_size=32).hexdigest())
-        self.assertEqual(ref.ids[hashlib.sha3_256(b"").hexdigest()],
-                         hashlib.sha3_256(material).hexdigest())
-
-    def test_an_id_of_each_known_algorithm_is_asked_with_its_own_type(self):
-        asked = []
-
-        def holds(kind, digest):
-            asked.append((kind, digest))
-            return True
-
-        for kind, algorithm in sf.HASHES.items():
-            digest = algorithm(b"share").hexdigest()
-            self.assertTrue(sf.held_by_wire_id(f"{kind}:{digest}", holds))
-            self.assertEqual(asked[-1], (kind, digest))
-        self.assertEqual(len(asked), 3)
-
-    def test_an_id_of_another_algorithm_is_a_share_that_this_node_cannot_hold(self):
-        digest = "ab" * 32
-        asked = []
-
-        def holds(kind, value):
-            asked.append((kind, value))
-            return True
-
-        for other in (f"{'0' * 64}:{digest}", f"abcd:{digest}", f"{'1' * 128}:{'2' * 128}"):
-            with self.subTest(other=other):
-                self.assertFalse(sf.held_by_wire_id(other, holds))
-        # A known type with a digest of another length is not an id of that algorithm.
-        for short in (digest[:-2], digest + "00"):
-            with self.subTest(short=short):
-                self.assertFalse(sf.held_by_wire_id(f"{sf.SHARE_ID_TYPE}:{short}", holds))
-        # The node did not look for any of them.
-        self.assertEqual(asked, [])
-
-    def test_an_id_that_is_not_an_id_is_an_error(self):
-        for text in ("", ":", "ab" * 32, f"{sf.SHARE_ID_TYPE}:", f":{'ab' * 32}",
-                     f"{sf.SHARE_ID_TYPE}:{'AB' * 32}", f"{sf.SHARE_ID_TYPE}:xyz",
-                     f"{sf.SHARE_ID_TYPE}:{'a' * 300}", f"{sf.SHARE_ID_TYPE}:a:b"):
-            with self.subTest(text=text):
-                with self.assertRaises(ValueError):
-                    sf.held_by_wire_id(text, lambda kind, digest: True)
-
-    def test_an_id_that_is_not_of_this_algorithm_is_refused(self):
-        digest = "ab" * 32
-        for text in (digest, f"{'0' * 64}:{digest}", f"{sf.SHARE_ID_TYPE}:{digest.upper()}",
-                     f"{sf.SHARE_ID_TYPE}:{digest[:-1]}", f"{sf.SHARE_ID_TYPE}:{digest}0",
-                     f"{sf.SHARE_ID_TYPE.upper()}:{digest}", "", ":"):
-            with self.subTest(text=text):
-                self.assertIsNone(sf.digest_of_wire_id(text))
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
@@ -469,28 +389,21 @@ class BackendTests(unittest.TestCase):
                 )
             self.assertFalse(vf.share_state_dir(base, sid).exists())
 
-    def test_a_share_is_held_under_the_digest_of_each_algorithm(self):
+    def test_the_digests_of_an_older_version_in_a_state_file_are_ignored(self):
         with tempfile.TemporaryDirectory() as base, tempfile.TemporaryDirectory() as sock:
-            primary, blake, sha3 = "a" * 64, "b" * 64, "c" * 64
-            ref = sf.ShareRef(share_id=primary, name="data", env="", discriminator="",
-                              path="/data", readonly=False, network=0,
-                              ids={sf.SHARE_ID_TYPE: primary, "blake": blake, "sha3": sha3})
-            mount = vf.mount_for(ref, base, exported=False, network=True)
-            held = lambda kind, digest: vf.holds_network_share_by_id(
-                base, kind, digest, sf.SHARE_ID_TYPE)
-            self.assertFalse(held(sf.SHARE_ID_TYPE, primary))
-            vf.ensure_share_backend(mount, "vm-a", **self._kwargs(base, sock, []))
-            self.assertTrue(held(sf.SHARE_ID_TYPE, primary))
-            self.assertTrue(held("blake", blake))
-            self.assertTrue(held("sha3", sha3))
-            # A digest of another share, or of another algorithm, is not this share.
-            self.assertFalse(held("blake", sha3))
-            self.assertFalse(held("sha3", blake))
-            self.assertFalse(held("other", blake))
-            vf.teardown_virtiofs_for_vm("vm-a", [vf.ensure_share_backend(
-                mount, "vm-a", **self._kwargs(base, sock, []))],
-                base_dir=base, kill_fn=lambda pid: None)
-            self.assertFalse(held("blake", blake))
+            sid = "a" * 64
+            state_path = vf.share_state_path(base, sid)
+            state_path.parent.mkdir(parents=True)
+            state_path.write_text(json.dumps({
+                "share_id_hex": sid, "users": ["vm-old"], "network": True,
+                "ids": {"b" * 64: "c" * 64},
+            }))
+            self.assertTrue(vf.holds_network_share(base, sid))
+            mount = vf.mount_for(_ref(sid), base, exported=False, network=True)
+            state = vf.ensure_share_backend(mount, "vm-a", **self._kwargs(base, sock, []))
+            for vm in ("vm-old", "vm-a"):
+                vf.teardown_virtiofs_for_vm(vm, [state], base_dir=base, kill_fn=lambda pid: None)
+            self.assertFalse(vf.share_state_dir(base, sid).exists())
 
     def test_a_parent_share_is_never_reported_as_held(self):
         with tempfile.TemporaryDirectory() as base, tempfile.TemporaryDirectory() as sock:
@@ -524,7 +437,7 @@ class PlacementTests(unittest.TestCase):
         holders = sl.share_holders(
             refs, list(peers),
             holds_locally=lambda sid: sid in local,
-            ask_peer=lambda peer, sid: sid in peers[peer],
+            ask_peer=lambda peer, ref: ref.share_id in peers[peer],
         )
         return sl.placement(refs, holders)
 
@@ -566,7 +479,7 @@ class PlacementTests(unittest.TestCase):
     def test_a_peer_that_cannot_answer_is_taken_as_not_holding_it(self):
         holders = sl.share_holders(
             [self.A], ["p1"], holds_locally=lambda sid: False,
-            ask_peer=lambda peer, sid: None,
+            ask_peer=lambda peer, ref: None,
         )
         self.assertEqual(sl.placement([self.A], holders), [])
 

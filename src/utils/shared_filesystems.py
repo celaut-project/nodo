@@ -79,16 +79,16 @@ subtree, and it is removed when its last member stops. Its id::
 
     share_id = H("network", domain_formal, domain_value, name, share_env, discriminator)
 
-``domain_formal`` is the bytes of the formal of ``Service.Network.domain`` and
-``domain_value`` its value after ``${VAR}`` substitution (the formal
-``policies/filesystem_entry/share``, line ``share_id.network``). Two domains with
-the same formal and the same value are one network, so they give one id, whatever
-their tags or their positions are. A side that declares a value and a side that
-declares none are two shares.
+``domain_formal`` is the text of the formal of ``Service.Network.domain`` and
+``domain_value`` its value after ``${VAR}`` substitution. Two domains with the same
+formal and the same value are one network, so they give one id, whatever their tags
+or their positions are. A side that declares a value and a side that declares none
+are two shares.
 
-The id of this module is the digest. On the wire (``ShareLocationRequest``) it is
-``<type>:<digest>`` (:func:`share_wire_id`); the digest alone names the directory and
-the virtio-fs tag of the share on the host.
+This id is a local key of the node: it names the directory and the virtio-fs tag of
+the share on the host, and it never goes on the wire. To ask a peer for a share, the
+node sends the share itself (:class:`NetworkShare`, ``ShareLocationRequest``), and the
+peer compares it by structure (:func:`same_share`).
 
 VirtioFS is one runtime implementation of the materialization (see
 ``src/virtualizers/microvm/shares.py``); the service specification stays
@@ -105,11 +105,12 @@ import hashlib
 import posixpath
 import re
 from dataclasses import dataclass, field
-from typing import Callable, Dict, List, Mapping, Optional
+from typing import Dict, List, Mapping, Optional, Sequence
 
 from protos import celaut_pb2 as celaut
-from src.manager.network_templates import Missing, substitute
-from src.utils import config_file, descriptor_file, network_domain
+from src.identity.node_identity import same_declaration
+from src.manager.network_templates import Missing, has_placeholders, substitute
+from src.utils import config_file, descriptor_file, formal_parts, network_domain
 from src.utils.container_filesystem import FilesystemNotStored, load_container_filesystem
 from src.utils import policies
 
@@ -164,9 +165,8 @@ class ShareRef:
     path: str            # where this side mounts it
     readonly: bool       # how this side mounts it
     network: Optional[int] = None  # position of the scoping network, None for a parent share
-    # The digest of a network share under each algorithm that this node knows, by type
-    # (``network_share_ids``). ``share_id`` is the one of SHA-256. Empty for a parent share.
-    ids: Mapping[str, str] = field(default_factory=dict, compare=False, hash=False)
+    # What a network share is, as a peer is asked for it. None for a parent share.
+    network_share: Optional["NetworkShare"] = field(default=None, compare=False, hash=False)
 
     def describe(self) -> str:
         env_part = f", {self.env}={self.discriminator or '<unset>'}" if self.env else ""
@@ -434,7 +434,7 @@ def share_discriminator(
     return bytes(raw).decode("utf-8", "replace")
 
 
-def _hash_fields(*fields: bytes, algorithm: Callable = hashlib.sha256) -> str:
+def _hash_fields(*fields: bytes) -> str:
     """sha256 of the fields, each prefixed by its length.
 
     Length-prefixing rather than a separator: several fields carry text the spec
@@ -444,7 +444,7 @@ def _hash_fields(*fields: bytes, algorithm: Callable = hashlib.sha256) -> str:
     the encoding injective, so no validation has to stand in for it.
     """
     material = b"".join(len(part).to_bytes(4, "big") + part for part in fields)
-    return algorithm(material).hexdigest()
+    return hashlib.sha256(material).hexdigest()
 
 
 def share_id(
@@ -470,84 +470,22 @@ def share_id(
     )
 
 
-# The hash algorithms that this node knows, by type: the digest of the empty input (rule 3.9
-# of the contract). They are the ones that the node uses for ids: blake2b-256 (descriptors,
-# ledger, receipts), SHA-256 (the id of a network share) and SHA3-256 (the id of a service).
-HASHES: Dict[str, Callable] = {
-    algorithm(b"").hexdigest(): algorithm
-    for algorithm in (
-        lambda data: hashlib.blake2b(data, digest_size=32),
-        hashlib.sha256,
-        hashlib.sha3_256,
-    )
-}
-# The type of the id that the node writes (``share_id.network`` of the formal of ``share``):
-# SHA-256, the digest of the empty input with the hash of the concept of the algorithm.
-SHARE_ID_TYPE = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-assert SHARE_ID_TYPE in HASHES
-# An id on the wire, whatever its algorithm: lowercase base 16 for the type and the digest. A
-# node that does not know the type cannot hold the share, but it can read that the id is one.
-_WIRE_ID = re.compile(r"([0-9a-f]{1,256}):([0-9a-f]{1,256})")
-
-
-def share_wire_id(digest: str) -> str:
-    """``<type>:<digest>``, the id of a network share in ``ShareLocationRequest``. The
-    digest is the one of SHA-256, which the formal of ``share`` gives."""
-    return f"{SHARE_ID_TYPE}:{digest}"
-
-
-def digest_of_wire_id(share_id: str) -> Optional[str]:
-    """The digest of an id ``<type>:<digest>`` of SHA-256 in lowercase base 16, or None if the
-    text is not one."""
-    parsed = split_wire_id(share_id)
-    return parsed[1] if parsed and parsed[0] == SHARE_ID_TYPE else None
-
-
-def split_wire_id(share_id: str) -> Optional[tuple]:
-    """``(type, digest)`` of an id of an algorithm that this node knows, with the digest of
-    the length of that algorithm, or None."""
-    found = _WIRE_ID.fullmatch(share_id or "")
-    if not found:
-        return None
-    kind, digest = found.groups()
-    algorithm = HASHES.get(kind)
-    if algorithm is None or len(digest) != len(algorithm(b"").hexdigest()):
-        return None
-    return kind, digest
-
-
-def held_by_wire_id(share_id: str, holds: Callable[[str, str], bool]) -> bool:
-    """Whether this node holds the network share that ``share_id`` (``<type>:<digest>``) names.
-
-    ``holds`` takes a type and a digest of an algorithm that the node knows (``HASHES``), and
-    says whether the node holds that share. An id of an algorithm that this node does not
-    know is a share that it cannot hold: the answer is False. Raises ``ValueError`` for a
-    text that is not ``<type>:<digest>`` in lowercase base 16.
-    """
-    if not _WIRE_ID.fullmatch(share_id or ""):
-        raise ValueError("the id of a network share is <type>:<digest> in lowercase base 16")
-    parsed = split_wire_id(share_id)
-    return False if parsed is None else bool(holds(*parsed))
-
-
 def network_share_id(
     domain_formal: bytes,
     domain_value: bytes,
     name: str,
     env: str = "",
     discriminator: bytes = b"",
-    algorithm: Callable = hashlib.sha256,
 ) -> str:
-    """Digest of a network shared directory (#268, #713): the ``share_id.network`` line
-    of the formal of ``share``.
+    """The local key of a network shared directory (#268): see :class:`NetworkShare`.
 
-    SHA-256 (``algorithm``) over these fields in order, each as its length in 4 bytes big-endian and then
+    SHA-256 over these fields in order, each as its length in 4 bytes big-endian and then
     its bytes: the text ``network``; the bytes of the formal of ``Service.Network.domain``;
     the value of the domain, after ``${VAR}`` is replaced; the name of the share (its tag,
     or its path); the name of its ``env`` variable, or no bytes; the bytes of the value of
     that variable, or no bytes. The position of the network is not a field. Every member that
-    declares the same domain, name, variable and value derives this id, whichever node
-    and whichever parent it runs under.
+    declares the same domain, name, variable and value derives this key on this node,
+    whichever parent it runs under.
     """
     return _hash_fields(
         _NETWORK_DOMAIN.encode("utf-8"),
@@ -556,23 +494,85 @@ def network_share_id(
         name.encode("utf-8"),
         env.encode("utf-8"),
         bytes(discriminator),
-        algorithm=algorithm,
     )
 
 
-def network_share_ids(
-    domain_formal: bytes,
-    domain_value: bytes,
-    name: str,
-    env: str = "",
-    discriminator: bytes = b"",
-) -> Dict[str, str]:
-    """The digest of a network share under each algorithm of ``HASHES``, by type. The fields
-    are the ones of :func:`network_share_id`; only the hash changes."""
-    return {
-        kind: network_share_id(domain_formal, domain_value, name, env, discriminator, algorithm)
-        for kind, algorithm in HASHES.items()
-    }
+@dataclass(frozen=True, eq=False)
+class NetworkShare:
+    """A network share: the domain that scopes it, its name, and the variable that divides
+    it with the value of that variable. Compare two with :func:`same_share`.
+
+    ``domain`` has the value after the settings of the network. ``bibliography`` is the one
+    of the artifact that holds the domain (``None``: catalog form, as in
+    ``descriptor_file.equal``).
+    """
+    domain: celaut.Policy
+    bibliography: Optional[Sequence[celaut.Descriptor]]
+    name: str
+    env: str = ""
+    env_value: bytes = b""
+
+    def key_fields(self) -> tuple:
+        """The fields of :func:`network_share_id` for this share."""
+        return (descriptor_file.formal_text(self.domain.descriptor, self.bibliography),
+                self.domain.value, self.name, self.env, self.env_value)
+
+    def local_key(self) -> str:
+        """The key of this node for the share. Equal shares give equal keys. Different
+        shares can give one key (a text that spells the id of a reference), so a key finds a
+        candidate and :func:`same_share` decides."""
+        return network_share_id(*self.key_fields())
+
+    def to_request(self) -> celaut.ShareLocationRequest:
+        """The request of ``LocateShare``. Its bibliography has only the entries that the
+        domain names, and the references are the indexes of that list."""
+        request = celaut.ShareLocationRequest(
+            domain=self.domain, name=self.name, env=self.env, env_value=self.env_value)
+        extras: List[celaut.Descriptor] = []
+        if self.bibliography is not None:
+            # ``message_bibliography`` takes catalog form: the entries of this bibliography
+            # are extras, which are after the files of the contract.
+            first = len(descriptor_file.files())
+            extras = [_shifted(entry, first) for entry in self.bibliography]
+            request.domain.descriptor.CopyFrom(_shifted(request.domain.descriptor, first))
+        request.bibliography.extend(
+            descriptor_file.message_bibliography([request.domain], extras=extras))
+        return request
+
+    @classmethod
+    def from_request(cls, request: celaut.ShareLocationRequest) -> "NetworkShare":
+        """The share of a request that came from outside this process. Raises ``ValueError``
+        for a request that does not describe a complete share."""
+        if not request.HasField("domain") or not request.domain.descriptor.formal:
+            raise ValueError("the request has no domain with a formal")
+        bibliography = list(request.bibliography)
+        formal_parts.validate([request.domain.descriptor], bibliography)
+        if has_placeholders(request.domain.value):
+            raise ValueError("the value of the domain still has a ${VAR}: the share is not complete")
+        return cls(domain=request.domain, bibliography=bibliography, name=request.name,
+                   env=request.env, env_value=request.env_value)
+
+
+def _shifted(descriptor: celaut.Descriptor, offset: int) -> celaut.Descriptor:
+    """A copy of ``descriptor`` with ``offset`` added to each reference."""
+    out = celaut.Descriptor()
+    out.CopyFrom(descriptor)
+    for part in out.formal:
+        if part.WhichOneof("part") == "ref":
+            part.ref += offset
+    return out
+
+
+def same_share(a: NetworkShare, b: NetworkShare) -> bool:
+    """True if ``a`` and ``b`` are one network share: the formals of the domains are not
+    empty and equal by structure, and the value, the name, the variable and the value of
+    the variable have the same bytes. Tags and prose do not count."""
+    return (same_declaration(a.domain.descriptor, b.domain.descriptor,
+                             a.bibliography, b.bibliography)
+            and a.domain.value == b.domain.value
+            and a.name == b.name
+            and a.env == b.env
+            and a.env_value == b.env_value)
 
 
 def share_ref(
@@ -642,13 +642,16 @@ def network_share_ref(
             f"({'; '.join(problems)}). The share's identity includes the "
             f"domain, so the instance cannot be placed in it."
         )
-    domain_formal = descriptor_file.formal_text(
-        network.domain.descriptor, descriptor_file.bibliography_of(service))
-    fields = (domain_formal, value, declaration.share_name, declaration.env,
-              _discriminator_bytes(declaration, env_values))
+    share = NetworkShare(
+        domain=celaut.Policy(descriptor=network.domain.descriptor, value=value),
+        bibliography=descriptor_file.bibliography_of(service),
+        name=declaration.share_name,
+        env=declaration.env,
+        env_value=_discriminator_bytes(declaration, env_values),
+    )
     return ShareRef(
-        share_id=network_share_id(*fields),
-        ids=network_share_ids(*fields),
+        share_id=share.local_key(),
+        network_share=share,
         name=declaration.share_name,
         env=declaration.env,
         discriminator=share_discriminator(declaration, env_values),

@@ -5,16 +5,16 @@ a direct link to (for example NVLink between two GPUs).
 
 The value is the positions of the other entries in base 10, sorted as integers and
 separated by commas. Example: 1,2. The node gives devices whose fact device-links
-(0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:deb69fca3be838343d25e350cabcdc021bfaeee1a7852fb720fa10ea0e3df6d7) names each other.
+(0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:82f9bb4e380778334e63ec8a1ed05401cfb66d5c5599fc1224e74c27cd6a52a8) names each other.
 
 With no setting, the device needs no link. The node is bound: it refuses the start if
 it has no such devices.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e48dcd0a56811ecc75744d4e20ccd30f924bb6b1217e208f3400dca4b70bc67f
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:fa9cad238d9262e78c205dc14fd71022271e088799c920e8f149013169a2268e
 default=absent: no link
 example=on the entry at the position 0 of Container.devices, the value 1,2 makes the node give 3 devices whose facts of the line link name each other, or refuse the start
-link=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:deb69fca3be838343d25e350cabcdc021bfaeee1a7852fb720fa10ea0e3df6d7
+link=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:82f9bb4e380778334e63ec8a1ed05401cfb66d5c5599fc1224e74c27cd6a52a8
 name=link
 rule=the node gives devices whose facts of the line link name each other; it refuses the start if it has no such devices
 value=the positions of other entries of Container.devices, base 10, sorted as integers, separated by commas

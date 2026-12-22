@@ -6,15 +6,15 @@ this start.
 The value is key=value lines. Each line ends with the byte 10, the last line too. The
 lines are sorted by the key as text, by its bytes: the key 10 comes before the key 2.
 The key is the position of the entry of Container.devices, in base 10. The value is the
-model: "pci:" and the value of the fact pci-model (0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ca5df3b844bd9feb6ce830fd7e7ba15a99401349115534a3de02807e3a4d1b07), or "usb:"
-and the value of the fact usb-model (0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:c65fd14b6220498d9791aadcb115b8b87b04f9764140b4a8a85f9003ed15e6a6). Example:
+model: "pci:" and the value of the fact pci-model (0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5c0d4fa557f5ac8d81622ce7863206319defb8f0bc92029258a763e1d2d33f5d), or "usb:"
+and the value of the fact usb-model (0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8cbfb98f01d7a6fb1b83c4d625ab740a8bff3623e3da62ea713b0cced3a11bc2). Example:
 0=pci:10de:2330. An entry with no device at the start has no line.
 
 An absent fact: the node attests no model. The node is bound: it signs the receipt.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:d5aeb00743a0331b44590f43790180f635890466b476d53bb483b1f6a0be2f32
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5d70bf70acc6cb54e17a8a229c04a8402d96cba53c34e2d97f00d0bc12ca2df3
 example=the entry 0 of Container.devices has a PCI function with vendor 32902 and device 5427, the entry 1 has no device at the start, and the entry 2 has a device with the fact usb-model of vendor 7531 and product 2: the value has a line with the key 0 and the value pci: and then the 9 bytes 383038363a31353333 in base 16, and a line with the key 2 and the value usb: and then the 9 bytes 316436623a30303032 in base 16; so the value is the 32 bytes 303d7063693a383038363a313533330a323d7573623a316436623a303030320a, with the byte 10 at the end of each of the 2 lines; if the entry 10 also has a device, its line comes after the line of the key 0 and before the line of the key 2
 name=device-models
 refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf
-value=key=value lines; each line ends with the byte 10, the last line too; the lines are sorted by the key as text, by the bytes of the key, so that the key 10 comes before the key 2; the key is the position of the entry of Container.devices in base 10; the value is the 4 bytes pci: and then the value of the fact 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ca5df3b844bd9feb6ce830fd7e7ba15a99401349115534a3de02807e3a4d1b07 of the device, or the 4 bytes usb: and then the value of the fact 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:c65fd14b6220498d9791aadcb115b8b87b04f9764140b4a8a85f9003ed15e6a6 of the device; an entry of Container.devices with no device at the start has no line
+value=key=value lines; each line ends with the byte 10, the last line too; the lines are sorted by the key as text, by the bytes of the key, so that the key 10 comes before the key 2; the key is the position of the entry of Container.devices in base 10; the value is the 4 bytes pci: and then the value of the fact 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5c0d4fa557f5ac8d81622ce7863206319defb8f0bc92029258a763e1d2d33f5d of the device, or the 4 bytes usb: and then the value of the fact 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8cbfb98f01d7a6fb1b83c4d625ab740a8bff3623e3da62ea713b0cced3a11bc2 of the device; an entry of Container.devices with no device at the start has no line

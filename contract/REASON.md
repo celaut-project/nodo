@@ -535,6 +535,19 @@ can define its public key as a digest of the full key.
 a meaning in only one of them. A refusal is a status code or an explicit field, never
 a special value of a field with another meaning (for example a token "REFUSED").
 
+**Rule 4.8. A question about a thing sends the thing, if the two nodes would have to
+agree how to make an id of it.** `LocateShare`
+asks a node if it holds a network share. `ShareLocationRequest` holds the share: the
+descriptor and the value of its domain, its name, and its variable with the value. The
+node compares it by structure with its own shares. An id is a digest of those fields, so
+two nodes must first agree on the fields, their order and encoding, the text of a formal
+with references, and the hash algorithm. The contract does not need any of this: it
+already says when two formals are equal (`FormalPart`). The request is larger, but the
+documents of the domain are in its bibliography, so they can go as bee-rpc blocks that a
+node that holds them does not receive again. The request does not hold all of
+`Service.Network`: the protocol and the settings are not part of the identity of a share.
+The privacy is the same, because a caller must know all these fields to calculate an id.
+
 ## 5. Text in the contract
 
 **Rule 5.1. The contract does not name a member of an open set.** A comment and a
@@ -691,7 +704,9 @@ the reputation of a node is held by the other nodes and not by the node itself (
   has its own file and its own branch, `celaut-succession`. It travels as bee-rpc, as the
   gateway does, because a `Signed` holds the documents of its scheme in its bibliography
   and the contract gives that no bound (rule 2.9): a succession between two ML-DSA-87 keys
-  holds FIPS 204 and FIPS 202 twice. A reader sets its own bound on the size.
+  holds FIPS 204 and FIPS 202 twice. A reader sets its own bound on the size. A succession is
+  one object, with the body of each `Signed` as a bee-rpc block and the documents of its
+  scheme as blocks inside it, so that a node that holds them does not receive them again.
 - **It moves nothing.** A succession is a fact that two keys state. The reputation of the
   old identity is held by each reader, so only each reader can decide to follow the
   succession, and what it moves. A reader that does not know a succession reads the new

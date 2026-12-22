@@ -821,6 +821,7 @@ class ConfigManager(metaclass=Singleton):
                 validate_benchmark_config,
                 validate_bitcoin_config,
                 validate_host_policy_config,
+                validate_identity_config,
                 validate_instances_config,
                 validate_min_confirmations_config,
                 validate_pricing_config,
@@ -833,6 +834,10 @@ class ConfigManager(metaclass=Singleton):
                     "provided; update the config manually): "
                     + ", ".join(sorted(_removed))
                 )
+
+            # The signature schemes of the identity. A name with an error would not stop
+            # the node here, and each later verification of a message would raise.
+            validate_identity_config(self._config)
 
             # Prices are money: a malformed one stops the node rather than being coerced
             # into something plausible (docs/PRICING.md). Non-fatal findings -- notably
