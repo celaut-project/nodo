@@ -371,10 +371,12 @@ def hops_policy(hops: int) -> celaut.Policy:
     return make(REMAINING_HOPS, str(int(hops)).encode())
 
 
-def received_hops(policies, place: str, where: str) -> Optional[int]:
+def received_hops(policies, place: str, where: str, bibliography) -> Optional[int]:
     """The setting ``remaining-hops`` of a list of ``policies`` at ``place``, None if it is
-    absent. Raises :class:`PolicyError` for a setting that is not known or not valid."""
-    return check_list(policies, place, where).get(REMAINING_HOPS)
+    absent. ``bibliography`` is the one of the message that holds the list. It has no
+    default: a caller that forgets it would read the references as indexes of the files of
+    this node. Raises :class:`PolicyError` for a setting that is not known or not valid."""
+    return check_list(policies, place, where, bibliography).get(REMAINING_HOPS)
 
 
 def make(name: str, value: bytes) -> celaut.Policy:

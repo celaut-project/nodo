@@ -513,8 +513,9 @@ class BeeClient:
                 instance_ref = ledger.to_hash(instance_ref)
             request.instance_ref.CopyFrom(instance_ref)
         if remaining_hops is not None:
-            from src.utils import policies
+            from src.utils import descriptor_file, policies
             request.policies.append(policies.hops_policy(remaining_hops))
+            request.bibliography.extend(descriptor_file.message_bibliography([request]))
         return BeeClient.call_one(
             method=celaut_pb2_grpc.GatewayStub(channel).GetBalanceStatement,
             input=[
