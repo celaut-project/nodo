@@ -228,7 +228,7 @@ def group_request(workload: celaut.Service.Workload) -> celaut.ArchitectureResou
     minimum benchmark of ``at_init.benchmark`` (see Sysresources.benchmark).
     ``at_most.benchmark`` has no meaning and is dropped. A service that gives no
     ``at_most`` is limited by its ``at_init``. The architecture is the dependency
-    service's, or left empty -- "whatever you natively run" -- when it does not say.
+    service's, or absent -- "whatever you natively run" -- when it does not say.
 
     The descriptors of the dependency service point into its own bibliography. The request
     that this function returns is in catalog form.
@@ -238,8 +238,9 @@ def group_request(workload: celaut.Service.Workload) -> celaut.ArchitectureResou
         return request
     container = workload.dependency.service.container
     bibliography = descriptor_file.bibliography_of(workload.dependency.service)
-    request.architecture.CopyFrom(container.architecture)
-    quantities.localize_architecture(request.architecture, bibliography)
+    if container.HasField("architecture"):
+        request.architecture.CopyFrom(container.architecture)
+        quantities.localize_architecture(request.architecture, bibliography)
     resources = quantities.local_resources(container.resources, bibliography)
     ask = registry_pb2.Sysresources()
     ask.CopyFrom(resources.at_most if resources.HasField("at_most") else resources.at_init)

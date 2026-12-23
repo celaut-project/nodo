@@ -110,7 +110,7 @@ class PeerSaysSoTests(_Database):
     def test_metrics_of_a_suspended_instance_say_it_is(self):
         self.sc.add_local_instance(
             father_id="father", container_ip="192.168.200.7", container_id="a", name="web",
-            balance_mu=10, serialized_instance="x", service_id="svc", virtualizer="ch",
+            balance_mu=10, serialized_instance=b"", service_id="svc", virtualizer="ch",
             disk_space=0, envs="{}")
         with patch.object(metrics, "sc", self.sc):
             self.assertFalse(metrics.get_metrics("a").hibernated)
@@ -122,7 +122,7 @@ class PeerSaysSoTests(_Database):
     def _local(self, id):
         self.sc.add_local_instance(
             father_id="father", container_ip=f"192.168.200.{len(id) + ord(id[0])}",
-            container_id=id, name=f"web-{id}", balance_mu=10, serialized_instance="x",
+            container_id=id, name=f"web-{id}", balance_mu=10, serialized_instance=b"",
             service_id="svc", virtualizer="ch", disk_space=0, envs="{}")
 
     def test_a_delegated_child_that_the_peer_hibernated_is_charged_and_not_stopped(self):

@@ -215,8 +215,8 @@ class GatewayServicer(object):
         raise NotImplementedError('Method not implemented!')
 
     def ResolveNetwork(self, request_iterator, context):
-        """Takes a Service.Network and returns the addresses of the members of that network
-        that the node can find. The node does not ask other nodes. The answer is what the
+        """Takes a NetworkResolutionRequest and returns the addresses of the members of that
+        network that the node can find. The node does not ask other nodes. The answer is what the
         node believes, not a proof: the caller must make sure that each address is correct.
         The node refuses a network that it does not allow or cannot resolve, and a network
         with a setting that changes the value of its domain at a start. If the node does
@@ -310,10 +310,11 @@ class GatewayServicer(object):
         raise NotImplementedError('Method not implemented!')
 
     def GetResourceAvailability(self, request_iterator, context):
-        """Takes a Service.Container, complete or partial: the architecture, the resources,
-        the devices and the settings of one instance. Returns a ResourceAvailability that
-        tells if the node can run it now. The container does not need to be that of a
-        known service. The architecture is necessary, also in a partial container.
+        """Takes a ResourceAvailabilityRequest. Its container can be complete or partial: the
+        architecture, the resources, the devices and the settings of one instance. Returns
+        a ResourceAvailability that tells if the node can run it now. The container does not
+        need to be that of a known service. The architecture is necessary, also in a partial
+        container.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -369,8 +370,8 @@ class GatewayServicer(object):
         allowance left, UNAVAILABLE when the instance does not answer or is not alive, and
         INVALID_ARGUMENT for a request that is not correct. When a node below refuses after
         the stream started, the stream stops with no more bytes. A caller that has no token
-        can send a Uri in place of the TunnelRequest: the address that the node published
-        for a slot. The node opens the stream only if a policy of the slot allows it. In
+        can send a TunnelAddress in place of the TunnelRequest: the address that the node
+        published for a slot. The node opens the stream only if a policy of the slot allows it. In
         this mode there are no checkpoints, and every failure is UNAVAILABLE, with one text.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)

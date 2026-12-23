@@ -171,22 +171,32 @@ def container_of_question(question: celaut.ArchitectureResources) -> celaut.Serv
     ``at_most`` and ``benchmarks`` as the minimum scores. :func:`question_of_container`
     gives it back."""
     container = celaut.Service.Container()
-    container.architecture.CopyFrom(question.architecture)
+    if question.HasField("architecture"):
+        container.architecture.CopyFrom(question.architecture)
     if len(question.resources) or len(question.benchmarks):
         container.resources.CopyFrom(quantities.container_resources(
             container_resources_of(quantities.announcement_of(question))))
     return container
 
 
-def question_of_container(container: celaut.Service.Container) -> celaut.ArchitectureResources:
+def question_of_container(container: celaut.Service.Container,
+                          bibliography=None) -> celaut.ArchitectureResources:
     """The question that a ``Service.Container`` asks ``GetResourceAvailability``: its
     architecture and the shape of :func:`ask_of`. Raises ``quantities.QuantityError`` for
-    a formal that is not valid."""
+    a formal that is not valid.
+
+    ``bibliography`` is the one of the message that holds ``container`` (None: catalog
+    form). The question is in catalog form, so it does not depend on the order of the
+    bibliography."""
     question = celaut.ArchitectureResources()
-    question.architecture.CopyFrom(container.architecture)
+    # An absent architecture stays absent: it asks for the native one of the node.
+    if container.HasField("architecture"):
+        question.architecture.CopyFrom(container.architecture)
+        if bibliography is not None:
+            quantities.localize_architecture(question.architecture, bibliography)
     if container.HasField("resources"):
         quantities.set_announcement(
-            question, ask_of(quantities.local_resources(container.resources)))
+            question, ask_of(quantities.local_resources(container.resources, bibliography)))
     return question
 
 

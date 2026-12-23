@@ -148,7 +148,7 @@ typically needs only those that share a particular property.
 belonging to its own cluster. A selection key such as `cluster=${PG_CLUSTER}` in
 the network's `formal` (see "`${VAR}` templates in `formal`" above) partitions
 the same way: the instantiator fills `PG_CLUSTER` in, `request_fits_declaration`
-and `same_component`/`match_networks` require an exact match on it, and only
+and `same_domain`/`match_networks` require an exact match on it, and only
 peers declaring the same value are treated as the same domain. This replaced a
 dedicated `Network.environment_variable` filter, which never had a path from
 `service.json` and was bypassed for remote peers; `formal` + `${VAR}` is the one
@@ -186,12 +186,13 @@ A node indexes an instance as a member of a network only if **both** of the foll
   `Gateway.ResolveNetwork`
 
 The members found this way are offered as `peer_instances` in the
-`NetworkResolution` **alongside** whatever the operator's `default_instances` or a
-DNS lookup of the tag produced: a guest declaring `postgres` reaches both the
+`NetworkResolution` **alongside** whatever the operator's `default_instances` or the
+DNS lookup of a host name produced: a guest declaring `postgres` reaches both the
 `postgres` this node runs and the one written in `config.yaml`. Condition 1 is
-judged by `match_networks` (formal when both sides carry one, a shared tag
-otherwise); condition 2 by pairing the slot's `protocol_stack` with the network's
-the way any protocol stack on this node is compared. A network that states no
+judged by `network_domain.same_domain`: the formals of the two kinds are equal by
+structure, and the two values have the same bytes. Condition 2 is judged by
+`transport_stack.layer_subset`: the layers of the network are a subset of the layers of
+the slot, each one compared by its formal. A tag never decides. A network that states no
 `protocol_stack` is satisfied by any slot.
 
 A `${VAR}` in the instance's declared `formal` is filled from the environment the instance
@@ -256,8 +257,8 @@ rather than expecting the declaration to confine downstream use.
 
 Declaring a `Network` is a request, not a grant. An instance launched by another
 local instance may only use the networks that **every** generation above it also
-declares: the requested set is intersected, by tag match, with the direct
-father's spec, then with its father's, up to the topmost local ancestor.
+declares: the requested set is intersected with the direct
+father's spec (`match_networks`: equal formals, and each line of the value of the father), then with its father's, up to the topmost local ancestor.
 
 * **Implementation:** `filter_networks_with_ancestors()` in `src/manager/networks.py`
 * **Consumer:** the virtualizer, while building `ConfigurationFile.NetworkResolution`
@@ -303,7 +304,7 @@ Both lists empty — the shipped default — restricts nothing.
 |---|---|
 | Blacklist first | It is evaluated over every tag before the whitelist is, so a tag on both lists is rejected and reported as blacklisted. |
 | Glob, case-insensitive | `fnmatch` over the tag, lowercased on both sides. Glob over the *tag* and nothing else: `google.com` does not match `www.google.com` — write `*google.com`. |
-| Every tag must pass | A non-empty whitelist has to cover each tag of each declared network. A network is one destination under every name it answers to: the tags of an entry are synonyms, `resolve_network` takes the first of them that resolves, and the firewall reads them one by one. Which name answers is not the operator's to pick, so each of them has to be one the operator would have allowed. A tag nobody vetted is a destination nobody vetted. |
+| Every tag must pass | A non-empty whitelist has to cover each tag of each declared network. The packer writes one network for each tag of an entry of `service.json`, and each one is a destination of its own. A network that the whitelist does not cover refuses the service. |
 | No network, no question | A service that declares none is always accepted; it asked for no domain. Same for a network with no tags, and for an empty tag: they name nothing, the resolver ignores them and the firewall opens nothing for them. |
 | `blacklist: ["*"]` | Refuses every service that declares any tagged network — "nothing beyond this node". |
 
@@ -458,11 +459,11 @@ asking for different blocks or different work are not in the same domain.
 | Not in `formal` | Which protocols the peers speak. `protocol` and `peerDiscovery` are tags/prose/formal descriptors in their own right, which is what `Service.Network.protocol_stack` (`repeated Api.Protocol`) already models — flattening them into a key here would be a second place for the same thing to be stated, and to disagree. |
 | Difficulty | **cumulative work since genesis** (Ergo `fullBlocksScore`, Bitcoin `chainwork`), not the tip block's difficulty: it is what the chain's own fork choice maximises, it is monotone, and it gives a total order peers can be compared on. Carried as a decimal string — the value outgrew a double long ago. |
 | Containment | the block must be on the peer's **main** chain (`/blocks/{id}/header` then `/blocks/at/{height}`), not merely stored: an orphan a peer kept is not a block its chain contains. |
-| Ancestors | `match_networks` compares `formal` when both sides declare one (`node_identity.same_component`, the rule every tags/prose/formal descriptor is compared by), and falls back to a shared tag. So a parent granting a specific ask grants **that** ask; a parent meaning "any `pow:ergo`" leaves its own `formal` empty. |
-| Endpoints | A `pow:` domain has no name to look up, so its addresses are *found*, from four sources in trust order: `ledgers.ergo.NODE_URL`; `service_networks.default_instances["pow:ergo"]` (named by hand); other nodes over `Gateway.ResolveNetwork`; and the crawl at `ledgers.ergo.HTTP_PEERS_PATH`. Every one is verified identically, so the order decides only who is asked first. |
-| Checked over REST, handed over **both, tagged apart** | A candidate is *verified* at its `restApiUrl` — only the REST API can answer "does your main chain contain B". Each `Instance` then carries **two slots**, each its own `Api.Slot.protocol_stack` tag: the **P2P** one (`pow_networks.P2P_SLOT_TAG`) a chain guest actually wants, and the **REST** one (`pow_networks.REST_SLOT_TAG`) this node just verified it at — never the requester's own `protocol_stack` echoed onto either, which describes what the *asker* wants, identically for every candidate, not what a specific peer's port speaks. Building both lets this node's own peer discovery (`network_discovery.ask_peer`) read a suggestion's REST port back off another node's answer instead of guessing at one (see the row below). |
-| What a guest actually gets | **Narrowed to the slot it asked for.** A bare `pow:ergo` tag with no `protocol_stack` — the overwhelming majority of real declarations — keeps only the P2P slot in its own `NetworkResolution` and its firewall grant (`pow_networks.narrow_instances_for_local_grant`, called from both `resolve_network_for_peer` and `rootfs.build_network_resolution`): emitting the REST address to a guest that only asked for a chain peer would be granting egress that could not be used for what it was granted for — both useless and open, the one thing a firewall rule must not be. A guest whose own declared `protocol_stack` explicitly names the REST tag gets both. A remote node asking as a peer over `Gateway.ResolveNetwork` is unaffected either way: nothing it does opens a firewall on the strength of the answer, so it always sees the full picture. |
-| Where the P2P port comes from | **Observed, not assumed, wherever anything observed it.** The crawl keeps each peer's `/peers/connected` `address` (`p2pAddress`), so a peer on 9031 is reached on 9031 — of 58 peers on one live mainnet node, five were not on the conventional port. A candidate whose P2P endpoint nobody ever saw (`NODE_URL`, `default_instances`, a peer's `ResolveNetwork` answer, or a crawl entry written before this field existed) reuses the REST **host** with Ergo mainnet's conventional P2P port (`src/manager/ergo.py::MAINNET_P2P_PORT`, 9030 — not a setting, since nothing here can tell which peers run elsewhere to bias a guess towards), and every such assumption is logged. Reusing the host is not an assumption of the same kind — that is where the node that answered `/info` lives; only the port is a guess. Ergo's `/info` does not report the node's own P2P address, so there is no way to ask a candidate for it directly. The REST port, by contrast, is never guessed for a candidate this node itself resolved: it is exactly the `restApiUrl` just verified. A peer-*suggested* REST port (`network_discovery.ask_peer`) is read off that peer's own tagged slot when it has one, and Ergo mainnet's conventional REST port (`src/manager/ergo.py::MAINNET_REST_PORT`, 9053) only when it does not. |
+| Ancestors | `match_networks` compares the formals of the two kinds by structure, and each line of the value of the parent must be in the value of the child (`network_domain.grants`). A tag never decides. So a parent that gives a block grants **that** block; a parent that means "any `pow:ergo`" gives only the chain. |
+| Endpoints | A `pow:` domain has no name to look up, so its addresses are *found*, from four sources in trust order: `ledgers.ergo.NODE_URL`; `service_networks.default_instances`, kind `proof-of-work`, name `pow:ergo` (named by hand); other nodes over `Gateway.ResolveNetwork`; and the crawl at `ledgers.ergo.HTTP_PEERS_PATH`. Every one is verified identically, so the order decides only who is asked first. |
+| Checked over REST, handed over **both, each with its own protocol** | A candidate is *verified* at its `restApiUrl` — only the REST API can answer "does your main chain contain B". Each `Instance` then carries **two slots**, each with its own layer in `Api.Slot.protocol`: the **P2P** one (`pow_networks.P2P_SLOT_TAG`) a chain guest actually wants, and the **REST** one (`pow_networks.REST_SLOT_TAG`) this node just verified it at — never the requester's own `protocol` echoed onto either, which describes what the *asker* wants, identically for every candidate, not what a specific peer's port speaks. Each layer has the formal of its file (`protocols/address/ergo-p2p.descriptor` and `ergo-rest.descriptor`), so a guest finds each port in its configuration file by the id of `INDEX.md`. Building both lets this node's own peer discovery (`network_discovery.ask_peer`) find the REST port of another node's answer by its formal, read with the bibliography of that answer, instead of guessing at one (see the row below). |
+| What a guest actually gets | **Narrowed to the slot it asked for.** A bare `pow:ergo` network with no `protocol` — the overwhelming majority of real declarations — keeps only the P2P slot in its own `NetworkResolution` and its firewall grant (`pow_networks.narrow_instances_for_local_grant`, called from both `resolve_network_for_peer` and `rootfs.build_network_resolution`): emitting the REST address to a guest that only asked for a chain peer would be granting egress that could not be used for what it was granted for — both useless and open, the one thing a firewall rule must not be. A guest that asks with a `protocol` that has a layer with the formal of `ergo-rest` gets both. A layer with only that tag names nothing, so it gets only the P2P slot. A remote node asking as a peer over `Gateway.ResolveNetwork` is unaffected either way: nothing it does opens a firewall on the strength of the answer, so it always sees the full picture. |
+| Where the P2P port comes from | **Observed, not assumed, wherever anything observed it.** The crawl keeps each peer's `/peers/connected` `address` (`p2pAddress`), so a peer on 9031 is reached on 9031 — of 58 peers on one live mainnet node, five were not on the conventional port. A candidate whose P2P endpoint nobody ever saw (`NODE_URL`, `default_instances`, a peer's `ResolveNetwork` answer, or a crawl entry written before this field existed) reuses the REST **host** with Ergo mainnet's conventional P2P port (`src/manager/ergo.py::MAINNET_P2P_PORT`, 9030 — not a setting, since nothing here can tell which peers run elsewhere to bias a guess towards), and every such assumption is logged. Reusing the host is not an assumption of the same kind — that is where the node that answered `/info` lives; only the port is a guess. Ergo's `/info` does not report the node's own P2P address, so there is no way to ask a candidate for it directly. The REST port, by contrast, is never guessed for a candidate this node itself resolved: it is exactly the `restApiUrl` just verified. A peer-*suggested* REST port (`network_discovery.ask_peer`) is read off that peer's own slot with the formal of `ergo-rest` when it has one, and Ergo mainnet's conventional REST port (`src/manager/ergo.py::MAINNET_REST_PORT`, 9053) only when it does not. |
 | Shape | **one `Instance` per endpoint**, not one with N uris: they are separate operators, separately verified and separately reachable. One Instance with several uris means "one peer at several addresses", which is what a DNS name's A records are. |
 | No peer qualifies | resolves to `[]`, like any other unresolved tag — "nobody meets D right now" is transient and about the world, not about the request. |
 | Config | `pow_networks.TIMEOUT_SECONDS`, `.MAX_PEERS`, `.ASK_PEERS`; `service_networks.default_instances` |
@@ -509,7 +510,7 @@ which matters because this field is compared byte for byte.
                 "pow.max_tip_age_s": "3600"
             },
             "protocol_stack": [
-                {"tags": ["ergo-node-api"], "formal": {"api.version": "4"}}
+                ["ergo-p2p"]
             ]
         }
     ]
@@ -539,8 +540,9 @@ Syntax reference: [`PACKING.md` → `network`](PACKING.md#network).
 
 ### Asking another node — `Gateway.ResolveNetwork`
 
-`Gateway.ResolveNetwork` takes **any** `Service.Network` and answers with the peers
-this node knows in that domain. Generic, not `pow:`-shaped: a domain is declared the
+`Gateway.ResolveNetwork` takes **any** `Service.Network`, in a
+`NetworkResolutionRequest` with the bibliography of its descriptors, and answers with the
+peers this node knows in that domain. Generic, not `pow:`-shaped: a domain is declared the
 same way whatever resolves it, and a caller that had to know in advance which kind it
 held would be doing the resolving itself.
 
@@ -550,6 +552,10 @@ refuses to reach is reaching it by proxy — and a node **never relays** the que
 of length two, so relaying would turn one request into a flood over a graph nobody has
 a view of. Each node answers from what it knows locally; a caller that wants more
 breadth asks more nodes itself.
+
+The answer holds the documents that its formals name: many megabytes for `pow:ergo`. A
+node that asks with its `client_id` skips the blocks that it holds, so its answer is
+small. A caller that does not use the skip, such as a guest, gets the full answer.
 
 #### The subset rule
 
@@ -565,7 +571,7 @@ direction.
 
 | The request | Verdict | Why |
 |---|---|---|
-| Same tags (as a **set**, order irrelevant) | Required | A tag is what the operator's policy vetted and what dispatches the resolution. A request naming a different tag is asking about a different domain, not narrowing this one. Set equality, not intersection: `match_networks` may accept one shared tag between two *declarations*, but this is a caller proposing a completion of its own. |
+| Same kind of domain (the formals are equal by structure) | Required | The kind selects how the node resolves the network. A request of another kind asks about another domain. The tags are not compared. |
 | Every key the declaration **fixed**, present and identical | Required | These are the identity keys plus whatever selection the author already made. |
 | **Fills** a key the declaration left `${VAR}` | Allowed | That is what the template said it was for. It may also be left templated — a caller narrowing in two steps. |
 | **Adds** a key the declaration never mentioned | Allowed | Adding always narrows: every reader of a `formal` either enforces a key or carries it, so a key the author did not write can only cost the caller peers, never gain it any. |
@@ -654,17 +660,32 @@ Applicable to any kind of network:
 * **P2P:** Arbitrary peer-to-peer networks
 
 
-### Operator default instances (all network tags)
+### Operator default instances
 
-`service_networks.default_instances` maps any exact network tag to URI seeds.
-For example `"my-domain": ["tcp://192.168.1.60:1234"]`. Valid seeds take
-precedence over DNS for ordinary domains; invalid/unresolvable seeds fall back to
-the existing resolver. Each resolved address is a separate Instance. PoW domains
-consume the same map through their candidate pipeline and still verify every peer.
-Move existing `pow_networks.ENDPOINTS` entries here; the old setting is retired.
-Generic peer discovery and reputation readers remain reusable helpers, but their
-untrusted suggestions are only wired to the PoW verifier, not blindly granted as
-members of arbitrary domains. Operator defaults are explicit operator assertions.
+`service_networks.default_instances` gives the addresses that the operator selects for a
+network: first the kind of the network, then its name, then its URIs
+([`CONFIG.md`](CONFIG.md#service_networks)). For example
+`celaut-instances: {my-domain: ["tcp://192.168.1.60:1234"]}`. A network of another kind with
+the same name does not get these seeds.
+
+Each address is a separate Instance. The seeds of a `host-name` network replace its DNS
+lookup. If no seed is valid, the node does the lookup. The seeds of a `proof-of-work` network are
+candidates: the node verifies each one as it verifies all the others.
+
+### The kind of a network selects how it is resolved
+
+The node knows the kind of a domain by its formal (`network_domain.kind_of`). The name of a
+domain is only the text that a source looks up. The shape of the name selects nothing:
+
+| Kind | Sources |
+|---|---|
+| `proof-of-work` | The candidates of `pow_networks`, each one verified |
+| `host-name` | The local members, the seeds, and, with no seeds, DNS |
+| `celaut-instances` | The local members and the seeds. Never DNS, also if the name is `foo.bar` |
+| `all-addresses` | The local members and the seeds. The firewall opens all egress |
+
+If this node starts the resolution, it also asks its peers for the last three kinds, except
+for `all-addresses`.
 
 ## Hidden mode
 
@@ -677,7 +698,7 @@ show that address, so:
 | `*` | TCP and UDP DNS through Tor, the rest of UDP dropped | Not run here |
 | `pow:<chain>` | Through Tor, candidates checked through Tor | Not run here, no `ResolveNetwork` answer |
 | A host name (`api.example.com`) | Resolved through Tor, then through Tor | Not run here |
-| A tag with seeds in `service_networks.default_instances` | Through Tor (a private seed address directly) | Not run here |
+| A network with seeds in `service_networks.default_instances` | Through Tor (a private seed address directly) | Not run here |
 | A tag that only local instances answer | Directly, on the bridge | Directly, on the bridge |
 
 "Directly" means a local address: loopback, the private ranges, link-local, and the

@@ -78,8 +78,9 @@ break compatibility.
   repeated, so the number of entries of one architecture is the count. Only `at_most`
   has a value (the limits and the measured benchmark), and `attach` lists all the ways
   that the node can attach that device. It is covered by the `Peer` signature.
-- `GetResourceAvailability` takes `Client & ResourceAvailabilityRequest { main = 1;
-  devices = 2; }`, where `devices` is a list of `Device` (it took `Client & ArchitectureResources`).
+- `GetResourceAvailability` takes `Client & ResourceAvailabilityRequest { container = 1;
+  bibliography = 2; }` (it took `Client & ArchitectureResources`). `container` is a
+  `Service.Container`, with its devices.
 
 **Not wire compatible** with the request of #459, deliberately (alpha).
 

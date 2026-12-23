@@ -181,7 +181,7 @@ def generate_gateway_config_dev(path: str, envs: Dict[str, str]):
         container_id="rundev::" + path + "::" + str(os.getpid()),
         container_ip=get_local_ip(),  # localhost
         balance_mu=balance_mu,
-        serialized_instance="",
+        serialized_instance=None,
         service_id="rundev::" + path,
         virtualizer="ch",
         disk_space=0, # TODO

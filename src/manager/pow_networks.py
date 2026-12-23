@@ -44,7 +44,7 @@ import os
 import socket
 import time
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 from urllib.parse import urlparse, urlsplit
 
 import requests
@@ -56,18 +56,15 @@ from src.identity.node_identity import (
     parse_component_formal,
 )
 from src.manager.ergo import MAINNET_P2P_PORT, MAINNET_REST_PORT
-from src.manager.network_defaults import DEFAULT_INSTANCES_KEY, configured_endpoints
+from src.manager.network_defaults import configured_endpoints, seeds_by_kind
 from src.routing import tunneled_http as routing_http
 from src.routing.policy import hidden_mode, is_local_address, service_egress_via_tor
+from src.utils import descriptor_file
 from src.utils.config import ConfigManager
 from src.utils.logger import LOGGER as logger
+from src.utils.network_domain import POW_NAME_PREFIX, PROOF_OF_WORK
 
 env_manager = ConfigManager()
-
-#: Tag prefix that routes a network to this module. Deliberately contains no ``.``,
-#: so such a tag can never fall into ``resolve_network``'s DNS heuristic
-#: (``not tag.islower() or '.' not in tag``).
-POW_TAG_PREFIX = "pow:"
 
 #: Prefix of every key this module claims. Namespaced so a ``formal`` can carry a
 #: neighbouring vocabulary's keys without either side having to know about the
@@ -101,7 +98,9 @@ DEFAULT_MAX_PEERS = 8
 #: two are this node's own, peer-specific statement of which port speaks which half:
 #: the P2P port a chain guest actually wants, and the REST one this node itself just
 #: verified the candidate at. ``narrow_instances_for_local_grant`` reads them back to
-#: decide what a local guest's firewall grant may keep.
+#: decide what a local guest's firewall grant may keep. Each name is a file of
+#: ``protocols/address/``. The layer of a slot has the formal of that file, and a reader
+#: (a guest, or this node) finds the port by the formal, never by the tag.
 P2P_SLOT_TAG = "ergo-p2p"
 REST_SLOT_TAG = "ergo-rest"
 
@@ -160,16 +159,15 @@ class PowRequirement:
 
 
 
-def _tcp():
-    from src.identity.transport_stack import transport_descriptor
-    return transport_descriptor("tcp")
-
-
 def _slot_layer(tag: str) -> "celaut.Layer":
-    """The tree of one slot of a peer of the chain: tcp, with the protocol ``tag`` on it."""
+    """The tree of one slot of a peer of the chain: tcp, with the protocol ``tag`` on it.
+
+    Each protocol has the formal of its file, not only a tag: the configuration file of a
+    guest gives only the id of the formal."""
+    from src.identity.transport_stack import layer_descriptor
     return celaut.Layer(
-        protocol=_tcp(),
-        above=[celaut.Layer(protocol=celaut.Descriptor(tags=[tag]))],
+        protocol=layer_descriptor("tcp"),
+        above=[celaut.Layer(protocol=layer_descriptor(tag))],
     )
 
 def _is_placeholder(value: str) -> bool:
@@ -303,7 +301,7 @@ def parse_pow_formal(
         )
 
     if tag is not None:
-        declared = tag[len(POW_TAG_PREFIX):] if tag.startswith(POW_TAG_PREFIX) else tag
+        declared = tag.removeprefix(POW_NAME_PREFIX)
         if declared != chain:
             raise PowFormalError(
                 f"Network tag {tag!r} names chain {declared!r} but its formal says "
@@ -414,44 +412,42 @@ def _max_peers() -> int:
     return value if value > 0 else DEFAULT_MAX_PEERS
 
 
-def _configured_endpoints(tag: str) -> List[str]:
-    """Use the same operator defaults as every other communication domain."""
-    return configured_endpoints(tag, config=env_manager)
-
-
-def _peer_suggested_endpoints(network: celaut.Service.Network) -> List[str]:
+def _peer_suggested_endpoints(network: celaut.Service.Network,
+                              extras: Sequence[celaut.Descriptor] = ()) -> List[str]:
     """What other celaut nodes answer for this domain, as REST URLs to *try*.
 
     Imported where it is used: it pulls in the database and the gRPC transport, which a
     node resolving a DNS network has no reason to be loading here.
 
-    ``ask_peers`` gives ``(ip, port, tags)`` triples read off the ``Instance.Uri`` of a
-    peer's ``ResolveNetwork`` answer. A peer following this same module's convention
-    (:func:`resolve_pow_network`) tags its REST slot with :data:`REST_SLOT_TAG`, and
-    that port -- looked up first, per ip -- is used directly: it is exactly the
-    address that peer says answers REST, no better or worse trusted than any other
-    address here, and dropped by the same verification below if it is wrong. Only an
-    ip nobody tagged that way (an older nodo, or another celaut implementation that
-    never built a REST slot) falls back to :data:`src.manager.ergo.MAINNET_REST_PORT`
-    -- the same guess this module always made, now the last resort instead of the
-    only option. (The scheme is guessed too, and for the same reason:
+    ``ask_peers`` gives ``(ip, port, protocols)`` triples read off the ``Instance.Uri`` of
+    a peer's ``ResolveNetwork`` answer. ``protocols`` has the local hashes of the formals of
+    the slot. A peer following this same module's convention (:func:`resolve_pow_network`)
+    gives its REST slot the formal of the file :data:`REST_SLOT_TAG`, and that port --
+    looked up first, per ip -- is used directly: it is exactly the address that peer says
+    answers REST, no better or worse trusted than any other address here, and dropped by
+    the same verification below if it is wrong. Only an ip with no slot of that formal
+    (another celaut implementation can build no REST slot) falls back to
+    :data:`src.manager.ergo.MAINNET_REST_PORT` -- the same guess this module always made,
+    now the last resort instead of the only option. (The scheme is guessed too, and for the same reason:
     ``Instance.Uri`` carries no scheme, so an https-only peer is one more candidate
     this costs a single failed request, not a guest.)
     """
     try:
+        from src.identity.transport_stack import layer_descriptor
         from src.manager.network_discovery import ask_peers
     except Exception as e:  # pragma: no cover - environment-dependent
         logger(f"[POW] peer endpoint source unavailable: {type(e).__name__}: {e}")
         return []
 
-    suggested = ask_peers(network)
+    suggested = ask_peers(network, extras=extras)
+    rest = descriptor_file.local_hash(layer_descriptor(REST_SLOT_TAG))
     rest_port_by_ip = {
-        ip: port for ip, port, tags in suggested if REST_SLOT_TAG in tags
+        ip: port for ip, port, protocols in suggested if rest in protocols
     }
 
     urls: List[str] = []
     seen_ips = set()
-    for ip, _port, _tags in suggested:
+    for ip, _port, _protocols in suggested:
         if ip in seen_ips:
             continue
         seen_ips.add(ip)
@@ -463,6 +459,7 @@ def candidate_urls(
     network: celaut.Service.Network,
     tag: str,
     ask_peers: bool = True,
+    extras: Sequence[celaut.Descriptor] = (),
 ) -> List[str]:
     """Candidate chain endpoints for one ``pow:`` network, most trusted first.
 
@@ -472,7 +469,8 @@ def candidate_urls(
 
     1. ``ledgers.ergo.NODE_URL`` -- the node this operator already trusts with
        reputation reads and payment proofs.
-    2. ``service_networks.default_instances[<tag>]`` -- what the operator wrote down for this tag.
+    2. ``service_networks.default_instances``, kind ``proof-of-work``, name ``tag`` -- what
+       the operator wrote down for this chain.
     3. Other celaut nodes (:func:`_peer_suggested_endpoints`), over
        ``Gateway.ResolveNetwork``. Peers this node holds a relationship with, who have
        already done this finding for themselves, but who staked nothing on the answer.
@@ -498,9 +496,9 @@ def candidate_urls(
     if configured:
         urls.append(configured)
 
-    urls.extend(_configured_endpoints(tag))
+    urls.extend(configured_endpoints(PROOF_OF_WORK, tag, config=env_manager))
     if ask_peers:
-        urls.extend(_peer_suggested_endpoints(network))
+        urls.extend(_peer_suggested_endpoints(network, extras))
 
     peers_path = str(env_manager.get("ledgers.ergo.HTTP_PEERS_PATH", "") or "").strip()
     if peers_path and os.path.exists(peers_path):
@@ -613,10 +611,9 @@ def _operator_hosts() -> set:
     from the crawl is not in this set (see ``src/routing/tor_dns.py``).
     """
     urls = [str(env_manager.get("ledgers.ergo.NODE_URL", "") or "")]
-    mapping = env_manager.get(DEFAULT_INSTANCES_KEY, {}) or {}
-    if isinstance(mapping, dict):
-        for tag in mapping:
-            urls.extend(configured_endpoints(tag, config=env_manager))
+    for kind, names in seeds_by_kind(env_manager).items():
+        for name in names or {}:
+            urls.extend(configured_endpoints(kind, name, config=env_manager))
     hosts = set()
     for url in urls:
         url = url.strip()
@@ -865,6 +862,7 @@ def resolve_pow_network(
     network: celaut.Service.Network,
     tag: Optional[str] = None,
     ask_peers: bool = True,
+    extras: Sequence[celaut.Descriptor] = (),
 ) -> List[celaut.Instance]:
     """Peers that satisfy a ``pow:<chain>`` network, **one Instance per endpoint**.
 
@@ -875,7 +873,7 @@ def resolve_pow_network(
     records of a single name -- and it would leave the guest unable to tell the peers
     apart in its own ``__config__``.
 
-    **Each Instance carries two slots, tagged apart: its P2P endpoint and its REST
+    **Each Instance carries two slots, each with its own protocol: its P2P endpoint and its REST
     one.** A service declaring ``pow:ergo`` is asking for chain peers -- something to
     sync a chain against -- and the REST API is not that: it is the interface this node
     used to *check* the peer, on a port no chain protocol is spoken on. The two are not
@@ -940,7 +938,7 @@ def resolve_pow_network(
 
     # The network must be on the chain of this node (#741): the setting, or the first
     # block of the main chain if the setting is empty. Checked once, before any peer.
-    from src.utils.network_domain import POW_NAME_PREFIX, first_block_of
+    from src.utils.network_domain import first_block_of
     own_first_block = first_block_of(POW_NAME_PREFIX + requirement.chain)
     if requirement.first_block != own_first_block:
         raise PowFormalError(
@@ -954,7 +952,7 @@ def resolve_pow_network(
     seen_addresses = set()
     p2p_addresses = crawled_p2p_addresses()
 
-    for url in candidate_urls(network, pow_tag, ask_peers=ask_peers):
+    for url in candidate_urls(network, pow_tag, ask_peers=ask_peers, extras=extras):
         if len(peers) >= limit:
             break
         if not ergo_peer_satisfies(url, requirement, timeout=timeout):
@@ -1028,8 +1026,9 @@ def narrow_instances_for_local_grant(
     it: exactly the "useless and open" shape the original design rejected (#78).
 
     So here the REST slot is kept only when the guest's *own* declared
-    ``network.protocol`` explicitly names it. A bare ``pow:ergo`` domain with no
-    ``protocol`` -- the overwhelming majority of real declarations -- gets
+    ``network.protocol`` explicitly names it, with the formal of ``ergo-rest``. A layer with
+    only that tag does not name it. ``network`` and ``instances`` are in catalog form. A
+    bare ``pow:ergo`` domain with no ``protocol`` -- the overwhelming majority of real declarations -- gets
     exactly the P2P-only shape this returned before this feature existed. This is a
     narrower rule than ``networks._slot_exposes``'s (which treats an unstated
     ``protocol`` as satisfied by any slot): that rule fits asking "is this
@@ -1038,18 +1037,21 @@ def narrow_instances_for_local_grant(
     it always meant for this domain, not silently widen the moment a second slot
     exists to widen into.
     """
-    from src.identity.transport_stack import layer_protocols
-    wants_rest = any(REST_SLOT_TAG in protocol.tags
-                     for protocol in layer_protocols(network.protocol))
-    if wants_rest:
+    from src.identity.transport_stack import (
+        compatible_layers, layer_descriptor, layer_protocols)
+    rest = layer_descriptor(REST_SLOT_TAG)
+
+    def speaks_rest(layers) -> bool:
+        return any(compatible_layers(protocol, rest) for protocol in layer_protocols(layers))
+
+    if speaks_rest(network.protocol):
         return instances
 
     narrowed = []
     for instance in instances:
         kept_slots = [
             slot for slot in instance.api.slot
-            if not any(REST_SLOT_TAG in protocol.tags
-                       for protocol in layer_protocols(slot.protocol))
+            if not speaks_rest(slot.protocol)
         ]
         kept_ports = {slot.port for slot in kept_slots}
         narrowed.append(celaut.Instance(

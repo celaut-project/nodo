@@ -7,6 +7,7 @@ try:
     from tests.config_bootstrap import load_example_config
     load_example_config()
     from protos import celaut_pb2 as celaut
+    from tests.bibliography_helper import parsed
     from src.gateway.iterables import resource_availability_iterable as avail_mod
     from src.utils.tools.query_cache import QueryCache
 except Exception as import_exc:  # pragma: no cover - environment-dependent
@@ -18,8 +19,8 @@ class OpensAtTests(unittest.TestCase):
     def _ask(self, *, is_open, executes=True, opens_at=1_800_000_000):
         answers = []
         iterable = avail_mod.GetResourceAvailabilityIterable(iter([]), MagicMock())
-        with patch.object(avail_mod, "parse_with_client",
-                          return_value=(celaut.Service.Container(), "c")), \
+        with patch.object(avail_mod, "parse_with_client_skipping",
+                          side_effect=parsed(celaut.ResourceAvailabilityRequest(), "c")), \
                 patch.object(avail_mod, "require_caller"), \
                 patch.object(avail_mod, "executes_locally", return_value=executes), \
                 patch.object(avail_mod.QueryCache, "get_or_compute",

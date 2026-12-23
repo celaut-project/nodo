@@ -307,9 +307,9 @@ class PackerTests(unittest.TestCase):
         return packer
 
     def test_mu_per_call_is_packed_sorted_from_the_object(self):
-        one = self._packer('{"api": [{"port": 8, "protocol": {"tags": ["p"]}, '
+        one = self._packer('{"api": [{"port": 8, "protocol": ["grpc"], '
                            '"mu_per_call": {"b": 2, "a": 1, "c": 3}}]}')
-        two = self._packer('{"api": [{"port": 8, "protocol": {"tags": ["p"]}, '
+        two = self._packer('{"api": [{"port": 8, "protocol": ["grpc"], '
                            '"mu_per_call": {"c": 3, "a": 1, "b": 2}}]}')
         one.parseApi()
         two.parseApi()
@@ -322,7 +322,7 @@ class PackerTests(unittest.TestCase):
         self.assertEqual(one.service.SerializeToString(), two.service.SerializeToString())
 
     def test_mu_per_call_refuses_a_repeated_key(self):
-        packer = self._packer('{"api": [{"port": 8, "protocol": {"tags": ["p"]}, '
+        packer = self._packer('{"api": [{"port": 8, "protocol": ["grpc"], '
                               '"mu_per_call": {"a": 1, "a": 2}}]}')
         with self.assertRaisesRegex(ValueError, r"api\[8\]\.mu_per_call repeats key.*a"):
             packer.parseApi()

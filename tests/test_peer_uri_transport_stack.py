@@ -3,7 +3,7 @@
 Two independent declarations ride on a `Peer.Uri` and both have to match for the
 address to be dialable:
 
-* `transport.tags` -- the family the address is reached over (tcp, udp), resolved
+* the root of `protocol` -- the family the address is reached over (tcp, udp), resolved
   against what the host supports.
 * `protocol_stack` -- what is layered on top of it, spelled out in `formal`: the TLS
   extension OID, what the certificate signature covers, the set of gateway RPCs.
@@ -94,7 +94,7 @@ class StorePeerUrisTransportStackTests(unittest.TestCase):
         self.assertEqual(store_peer_uris(manager, self._peer(declare=False), PEER), [])
 
     def test_rewording_the_prose_does_not_refuse_an_address(self):
-        # Only `formal` and the tags decide. Prose is the same protocol written out,
+        # Only the `formal` decides. Prose is the same protocol written out,
         # and no two implementations would word it identically.
         peer = self._peer()
         layers = list(peer.uri[0].protocol)

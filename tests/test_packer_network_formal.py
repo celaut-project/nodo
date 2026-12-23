@@ -15,8 +15,8 @@ This pins the packer half of that contract:
   celaut descriptor uses, so two files declaring the same parameters in a different
   order pack to identical bytes. A JSON number is refused rather than stringified:
   cumulative work outgrew an IEEE double long ago.
-* `protocol_stack` entries are tags/prose/formal descriptors, parsed by the same
-  function that reads an api slot's `protocol` -- one message type, one parser.
+* `protocol_stack` entries are names of the catalogue or objects with a formal, parsed by
+  the same function that reads an api slot's `protocol` -- one message type, one parser.
 * A `pow:` tag with a `formal` is run through `pow_networks.parse_pow_formal` at
   pack time, so a malformed ask fails while the author is looking at it instead of
   at a node launching the published service. Keys *outside* the `pow.` vocabulary
@@ -327,15 +327,23 @@ class TestPowAsksAreParsedAtPackTime(unittest.TestCase):
 class TestProtocolStack(unittest.TestCase):
     """`network[].protocol_stack`, read by the api slot's own descriptor parser."""
 
-    def test_a_tag_list_entry_becomes_a_protocol(self):
+    def test_a_list_of_names_gives_the_layers_of_the_catalogue(self):
         network = _networks({"network": [{
             "tags": ["pow:ergo"], "prose": "p",
-            "protocol_stack": [["http"], ["ergo-node-api"]],
+            "protocol_stack": [["http2"], ["ergo-rest"]],
         }]})[0]
         self.assertEqual(
-            [list(p.tags) for p in _stack(network)],
-            [["http"], ["ergo-node-api"]],
+            [descriptor_file.local_hash(p) for p in _stack(network)],
+            [descriptor_file.file_hash(f"protocols/address/{name}.descriptor")
+             for name in ("http2", "ergo-rest")],
         )
+
+    def test_a_protocol_that_names_nothing_is_refused(self):
+        for entry, error in ((["http"], "catalogue has no protocol 'http'"),
+                             ({"tags": ["ergo-rest"]}, "no 'formal'")):
+            with self.assertRaisesRegex(ValueError, error):
+                _networks({"network": [{
+                    "tags": ["pow:ergo"], "prose": "p", "protocol_stack": [entry]}]})
 
     def test_an_object_entry_carries_tags_prose_and_formal(self):
         network = _networks({"network": [{
@@ -359,7 +367,7 @@ class TestProtocolStack(unittest.TestCase):
         with self.assertRaises(ValueError) as caught:
             _networks({"network": [{
                 "tags": ["ipv4"], "prose": "p",
-                "protocol_stack": [{"tags": ["http"]}, {"formal": {"v": 4}}],
+                "protocol_stack": [["grpc"], {"formal": {"v": 4}}],
             }]})
         message = str(caught.exception)
         self.assertIn("protocol_stack", message)
@@ -369,7 +377,7 @@ class TestProtocolStack(unittest.TestCase):
         with self.assertRaises(ValueError) as caught:
             _networks({"network": [{
                 "tags": ["ipv4"], "prose": "p",
-                "protocol_stack": [{"tags": [4]}],
+                "protocol_stack": [{"tags": [4], "formal": {"v": "4"}}],
             }]})
         self.assertIn("tags", str(caught.exception))
 
@@ -377,30 +385,9 @@ class TestProtocolStack(unittest.TestCase):
         with self.assertRaises(ValueError) as caught:
             _networks({"network": [{
                 "tags": ["ipv4"], "prose": "p",
-                "protocol_stack": [{"tags": ["http"], "prose": 4}],
+                "protocol_stack": [{"tags": ["http"], "prose": 4, "formal": {"v": "4"}}],
             }]})
         self.assertIn("prose", str(caught.exception))
-
-
-@unittest.skipIf(ZipContainerPacker is None, f"packer import failed: {IMPORT_ERROR}")
-class TestApiSlotProtocolIsUnchanged(unittest.TestCase):
-    """The shared parser must not move the bytes of an api slot packed today."""
-
-    def test_a_tag_list_is_passed_through_as_before(self):
-        packer = _packer({})
-        self.assertEqual(
-            packer._parse_protocol_descriptor(["http", "grpc"], "where")
-            .SerializeToString(),
-            celaut.Descriptor(tags=["http", "grpc"]).SerializeToString(),
-        )
-
-    def test_an_absent_protocol_is_passed_through_as_before(self):
-        """`item.get('protocol')` on a slot that declares none is `None`."""
-        packer = _packer({})
-        self.assertEqual(
-            packer._parse_protocol_descriptor(None, "where").SerializeToString(),
-            celaut.Descriptor(tags=None).SerializeToString(),
-        )
 
 
 @unittest.skipIf(ZipContainerPacker is None, f"packer import failed: {IMPORT_ERROR}")

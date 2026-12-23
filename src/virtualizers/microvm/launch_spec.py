@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 from protos import celaut_pb2 as celaut
+from src.utils import descriptor_file
 
 SPEC_NAME = "launch_spec.json"
 
@@ -29,6 +30,7 @@ SPEC_NAME = "launch_spec.json"
 class LaunchSpec:
     assigment_ports: Dict[int, int] = field(default_factory=dict)
     by_local: bool = True
+    # The bibliography of each one is as in ``rootfs.build_network_resolution``.
     network_resolution: List[celaut.ConfigurationFile.NetworkResolution] = field(default_factory=list)
     # False only in a spec written before the shares were kept here (issue #690): such an
     # instance has a share that a revive cannot rebuild, and it stays not revivable.
@@ -50,7 +52,9 @@ def write(runtime_dir: Path, spec: LaunchSpec) -> None:
     from src.utils import logger as log
 
     try:
-        envelope = celaut.ConfigurationFile(network_resolution=spec.network_resolution)
+        # The digest form, as in the file of the guest: a bibliography has many megabytes.
+        envelope = descriptor_file.digest_form(
+            celaut.ConfigurationFile(network_resolution=spec.network_resolution))
         payload = {
             "assigment_ports": {str(internal): int(external)
                                 for internal, external in spec.assigment_ports.items()},
@@ -75,6 +79,8 @@ def read(runtime_dir: Path) -> Optional[LaunchSpec]:
             payload = json.load(f)
         envelope = celaut.ConfigurationFile()
         envelope.ParseFromString(base64.b64decode(payload.get("network_resolution") or ""))
+        for resolution in envelope.network_resolution:
+            descriptor_file.known_from_digests(resolution)
         return LaunchSpec(
             assigment_ports={int(internal): int(external)
                              for internal, external in (payload.get("assigment_ports") or {}).items()},

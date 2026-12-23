@@ -20,6 +20,7 @@ stubbed -- importing it by name pulls in the whole gRPC stack, which these tests
 exercise. Same device as `test_networks_ancestors.py`.
 """
 from tests import network_fixtures
+from tests.bibliography_helper import with_bibliography
 import importlib.util
 import sys
 import types
@@ -34,6 +35,8 @@ try:
 
     from protos import celaut_pb2 as celaut
     from protos import celaut_pb2_grpc
+    from src.identity.transport_stack import layer_descriptor
+    from src.utils import descriptor_file
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
     celaut = None  # type: ignore[assignment]
@@ -86,15 +89,13 @@ def _load_discovery_module():
                 sys.modules[name] = previous
 
 
-def _instance(*addresses, tags=None):
-    """One peer instance, at however many addresses, all in one untagged slot.
+def _instance(*addresses, protocol=None):
+    """One peer instance, at however many addresses, all in one slot.
 
-    ``tags``, when given, is the ``Api.Slot.protocol_stack`` tags of that one slot --
-    what a caller reads back per address as the third element of the triple.
+    ``protocol``, when given, is the layer of that slot above tcp: a caller reads the
+    hashes of the formals back per address as the third element of the triple.
     """
-    slot = [network_fixtures.slot(port=1, protocol_stack=[
-        celaut.Descriptor(tags=list(tags))
-    ])] if tags else []
+    slot = [network_fixtures.slot(port=1, protocol_stack=[protocol])] if protocol else []
     return celaut.Instance(
         api=celaut.Service.Api(slot=slot),
         uri_slot=[celaut.Instance.Uri_Slot(
@@ -105,9 +106,9 @@ def _instance(*addresses, tags=None):
 
 
 def _resolution(*instances):
-    return celaut.ConfigurationFile.NetworkResolution(
+    return with_bibliography(celaut.ConfigurationFile.NetworkResolution(
         network=network_fixtures.network("pow:ergo"), peer_instances=list(instances)
-    )
+    ))
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
@@ -180,19 +181,27 @@ class AskPeerTests(unittest.TestCase):
 
         self.assertEqual(self._ask(answer), [("203.0.113.11", 9053, ())])
 
-    def test_the_tags_of_the_addresss_own_slot_are_read_back(self):
+    def test_the_formals_of_the_addresss_own_slot_are_read_back(self):
         """What lets a caller tell a peer's REST slot from its P2P one (issue #78):
-        the tag travels with the one address it actually describes, read off the
+        the protocol travels with the one address it actually describes, read off the
         `Api.Slot` whose `port` matches that address's own `Uri_Slot.internal_port` --
         never the whole instance's, and never guessed at by the caller."""
-        answer = _resolution(_instance(("203.0.113.10", 9053), tags=["ergo-rest"]))
+        answer = _resolution(_instance(("203.0.113.10", 9053), protocol=layer_descriptor("ergo-rest")))
 
         # The slot is a tree of layers: its root is the transport (tcp), then ergo-rest.
-        self.assertEqual(self._ask(answer), [("203.0.113.10", 9053, ("tcp", "ergo-rest"))])
+        hashes = tuple(descriptor_file.local_hash(layer_descriptor(n)) for n in ("tcp", "ergo-rest"))
+        self.assertEqual(self._ask(answer), [("203.0.113.10", 9053, hashes)])
 
-    def test_a_slot_with_no_matching_api_slot_contributes_no_tags(self):
-        """A peer that never built one (an older nodo) is not failed for it -- the
-        address is still offered, just as untagged as it always was."""
+    def test_a_protocol_with_no_formal_is_not_read(self):
+        answer = _resolution(_instance(
+            ("203.0.113.10", 9053), protocol=celaut.Descriptor(tags=["ergo-rest"])))
+
+        tcp = descriptor_file.local_hash(layer_descriptor("tcp"))
+        self.assertEqual(self._ask(answer), [("203.0.113.10", 9053, (tcp,))])
+
+    def test_a_slot_with_no_matching_api_slot_contributes_no_protocols(self):
+        """A peer that never built one is not failed for it -- the address is still
+        offered."""
         answer = _resolution(_instance(("203.0.113.10", 9053)))
 
         self.assertEqual(self._ask(answer), [("203.0.113.10", 9053, ())])
@@ -239,7 +248,7 @@ class AskPeersTests(unittest.TestCase):
 
     def _ask_peers(self, answers, peer_ids=("p1", "p2", "p3"), limit=None):
         with patch.object(self.nd.sc, "get_peers_id", return_value=list(peer_ids)), \
-             patch.object(self.nd, "ask_peer", side_effect=lambda pid, net: answers.get(pid, [])):
+             patch.object(self.nd, "ask_peer", side_effect=lambda pid, net, extras: answers.get(pid, [])):
             return self.nd.ask_peers(self.network, limit=limit)
 
     def test_answers_are_pooled_in_ask_order(self):
@@ -276,7 +285,7 @@ class AskPeersTests(unittest.TestCase):
         asked = []
 
         with patch.object(self.nd.sc, "get_peers_id", return_value=["p1", "p2", "p3", "p4"]), \
-             patch.object(self.nd, "ask_peer", side_effect=lambda pid, net: asked.append(pid) or []):
+             patch.object(self.nd, "ask_peer", side_effect=lambda pid, net, extras: asked.append(pid) or []):
             self.nd.ask_peers(self.network, limit=2)
 
         self.assertEqual(asked, ["p1", "p2"])

@@ -1,8 +1,10 @@
 from typing import Generator
 
 from protos import celaut_pb2
-from src.gateway.client_gate import parse_with_client, require_caller
-from src.utils import activity_window
+from src.gateway.client_gate import (
+    parse_with_client_skipping, require_caller, require_valid_bibliography,
+)
+from src.utils import activity_window, descriptor_file
 from src.utils.bee_client import BeeClient, Buffer
 from src.utils.cost_functions.architecture_resources import (
     NOT_EXECUTING_REASON, executes_locally, question_of_container,
@@ -13,10 +15,23 @@ from src.utils.quantities import QuantityError
 from src.utils.tools.query_cache import QueryCache, availability_ttl, canonical_key
 
 
+def _answer(availability: dict, opens_at: int) -> celaut_pb2.ResourceAvailability:
+    """The message for ``availability``. Its ``unknown_formals``, if any, are in catalog form."""
+    answer = celaut_pb2.ResourceAvailability(
+        can_execute=availability["can_execute"],
+        reason=availability.get("reason", ""),
+        opens_at=opens_at,
+        unknown_formals=availability.get("unknown_formals", ()),
+    )
+    if len(answer.unknown_formals):
+        answer.bibliography.extend(descriptor_file.message_bibliography([answer]))
+    return answer
+
+
 class GetResourceAvailabilityIterable:
     """Answers "could you run an instance of this architecture, shaped like this, right now?".
 
-    Unlike GetServiceEstimatedCost, the input is a Service.Container, complete or
+    Unlike GetServiceEstimatedCost, the input holds a Service.Container, complete or
     partial, that need not be the container of any packed service on either side -- there is no hash to look up and
     no registry round-trip. It is what a peer evaluating the Service.Workload entries
     of a service asks, since a descendant workload may declare only resources (a
@@ -44,22 +59,25 @@ class GetResourceAvailabilityIterable:
             # you run something with no declared limits?"), so it is answered rather
             # than refused -- the same shape get_resource_availability itself gives an
             # unset `at_most`.
-            request, client_id = parse_with_client(
+            #
+            # The documents of the descriptors are blocks. The reader asks the sender to
+            # skip the blocks that this node holds.
+            request, client_id = yield from parse_with_client_skipping(
                 self.request_iterator, method="GetResourceAvailability"
             )
             require_caller(self.context, client_id)
-            if request is None:
-                request = celaut_pb2.Service.Container()
+            request = request or celaut_pb2.ResourceAvailabilityRequest()
+            require_valid_bibliography(self.context, request)
             # Devices (#536) are not attached by this node yet: a request that asks for
             # one is a no with the reason, never an answer about the main resources only.
-            devices_asked = len(request.devices) > 0
+            devices_asked = len(request.container.devices) > 0
             # The container gives the question: its architecture and its resources. A
             # formal that is not valid is a no with the reason.
             try:
-                request = question_of_container(request)
+                question = question_of_container(request.container, request.bibliography)
                 not_valid = ""
             except QuantityError as e:
-                request, not_valid = celaut_pb2.ArchitectureResources(), str(e)
+                question, not_valid = celaut_pb2.ArchitectureResources(), str(e)
 
             # A node that runs nothing itself has no room to report. `get_architecture_
             # availability` answers for this machine, and saying "yes" would get a
@@ -78,9 +96,9 @@ class GetResourceAvailabilityIterable:
                 }
             else:
                 availability = QueryCache().get_or_compute(
-                    canonical_key("GetResourceAvailability", request),
+                    canonical_key("GetResourceAvailability", question),
                     availability_ttl(),
-                    lambda: get_architecture_availability(request),
+                    lambda: get_architecture_availability(question),
                 )
 
             # After the cache, so the hours always win over a remembered answer.
@@ -108,11 +126,7 @@ class GetResourceAvailabilityIterable:
             # StopService's Refund is serialized with. The caller pairs it with
             # `indices_parser=ResourceAvailability` + `partitions_message_mode_parser`.
             yield from BeeClient.respond(
-                message_iterator=celaut_pb2.ResourceAvailability(
-                    can_execute=availability["can_execute"],
-                    reason=availability.get("reason", ""),
-                    opens_at=opens_at,
-                )
+                message_iterator=_answer(availability, opens_at)
             )
         finally:
             logger('End request for resource availability.')

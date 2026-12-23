@@ -30,9 +30,8 @@ change did to the declaration before peers started refusing it.
         node's client there or mints one. Either way the client stays registered on
         the peer.
 
-The comparison is the one the node itself makes -- ``tags`` and ``formal``, never
-``prose`` (``node_identity.same_component``) -- so what this prints is what the node
-decides, explained.
+The comparison is the one that the node makes: the formals, equal by structure. The tags
+and the prose are only for the person who reads the report. A tag never makes a ``match``.
 """
 import textwrap
 from typing import Dict, List, Optional, Tuple
@@ -181,6 +180,7 @@ def compare_with(signed, certificate_peer_id: Optional[str]) -> Dict:
     from src.identity.transport_stack import (
         address_stack,
         compare_layer_stacks,
+        known_transports,
         node_transport_stack,
         speaks_our_transport_stack,
         transport_tags,
@@ -206,7 +206,7 @@ def compare_with(signed, certificate_peer_id: Optional[str]) -> Dict:
             "uri": f"{uri.ip}:{uri.port}",
             "transport": {
                 "tags": transport_tags(uri),
-                "match": bool(our_transports & set(transport_tags(uri))),
+                "match": bool(our_transports & set(known_transports(uri, bibliography))),
             },
             "speaks": speaks_our_transport_stack(uri, bibliography),
             "layers": compare_layer_stacks(

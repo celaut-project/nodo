@@ -61,9 +61,9 @@ def slot(port: int = 0, transport="tcp", protocol_stack: Iterable = (), **fields
     return result
 
 
-def names(network_) -> list:
+def names(network_, bibliography=None) -> list:
     """The local names of the domain of a network (the old tags)."""
-    return network_domain.names_of(network_)
+    return network_domain.names_of(network_, bibliography)
 
 
 def stack(protocols) -> list:

@@ -24,7 +24,7 @@ from src.tunneling.rpc_tunnel import (
     service_tunnel,
 )
 from src.gateway.utils import generate_full_node_peer_info
-from src.gateway.client_gate import ClientRequired, deposit_account, parse_with_client, parse_with_client_skipping, read_request_skipping, require_caller, require_father, simple_rpc_timeout_seconds
+from src.gateway.client_gate import ClientRequired, deposit_account, parse_with_client, parse_with_client_skipping, read_request_skipping, require_caller, require_father, require_valid_bibliography, simple_rpc_timeout_seconds
 from src.manager import balance_statement, hibernation, stopping
 from src.manager.manager import ALLOW_DEBT, actor_of, add_peer_instance, descends_from_dev_client, modify_deposit, stop_instance, generate_client_or_pow_required, get_internal_service_id_by_uri, spend_mu, \
     hotplug, get_sysresources, associate_client_with_peer
@@ -53,9 +53,9 @@ sc = SQLConnection()
 
 
 
-def _network_names(network):
+def _network_names(network, bibliography):
     from src.utils.network_domain import names_of
-    return names_of(network)
+    return names_of(network, bibliography)
 
 def _tunnel_status(error: TunnelError) -> grpc.StatusCode:
     """The status of a refused tunnel: each class of ``TunnelError`` has its own."""
@@ -178,7 +178,7 @@ class Gateway(celaut_pb2_grpc.Gateway):
         local instance is identified by its address the same way
         ``ModifyServiceSystemResources`` identifies one, its service spec is read, and
         the requested network has to fit inside a network that spec declares: same
-        tags, every key the declaration fixed present and unchanged, keys it left as
+        kind, every key the declaration fixed present and unchanged, keys it left as
         ``${VAR}`` free to fill, new keys free to add. Without that, deferred
         resolution would be a way around the declaration it exists to complete -- a
         guest that declared ``pow:ergo`` pinned to block B could ask here for
@@ -195,23 +195,32 @@ class Gateway(celaut_pb2_grpc.Gateway):
         gRPC plumbing around them, and a decision buried in a handler is a decision
         nobody can test.
         """
-        network, client_id = parse_with_client(request_iterator, method="ResolveNetwork")
+        # The documents of the request and of the answer are blocks. The reader asks the sender
+        # to skip the blocks that this node holds, and stops when it has the request and the
+        # Client. The control carries the blocks that the caller holds, so this node does not
+        # send them again (issue #371).
+        control = StreamControl()
+        request, client_id = yield from parse_with_client_skipping(
+            request_iterator, method="ResolveNetwork", control=control)
 
-        if network is None:
+        if request is None or not request.HasField("network"):
             raise Exception("ResolveNetwork needs a Service.Network to resolve.")
 
         # Gated the same way ModifyServiceSystemResources is: a local instance is
         # exempt (it is measured against its own declaration a few lines below
         # instead), anyone else needs a client_id.
         require_caller(context, client_id)
+        require_valid_bibliography(context, request)
 
         log.LOGGER(
-            f"Resolve network request by {context.peer()} for {_network_names(network)}"
+            f"Resolve network request by {context.peer()} for "
+            f"{_network_names(request.network, request.bibliography)}"
         )
 
         try:
             resolution = resolve_network_for_peer(
-                network,
+                request.network,
+                bibliography=request.bibliography,
                 subject=f"peer {context.peer()}",
                 caller_ip=get_only_the_ip_from_context(context_peer=context.peer()),
             )
@@ -230,7 +239,8 @@ class Gateway(celaut_pb2_grpc.Gateway):
                 f"That request does not fit what the asking instance declared. {e}"
             )
 
-        yield from BeeClient.respond(resolution)
+        control.watch()
+        yield from BeeClient.respond(resolution, control=control)
 
     def LocateShare(self, request_iterator, context, **kwargs):
         """Say whether this node holds a network share now (#268).
@@ -367,6 +377,7 @@ class Gateway(celaut_pb2_grpc.Gateway):
         log.LOGGER('Request for modify service system resources.')
         request, client_id = parse_with_client(request_iterator, method="ModifyServiceSystemResources")
         request = request or celaut_pb2.ModifyServiceSystemResourcesInput()
+        require_valid_bibliography(context, request)
         if request.service_token:
             # The token names the instance, whoever sends it (issue #498). While the
             # father is a client, only that client may use it, as for StopService.
@@ -400,7 +411,8 @@ class Gateway(celaut_pb2_grpc.Gateway):
         # The resources as Quantity, only formals of resources (a formal that the node
         # does not know, or a benchmark, is refused); and the state that it asks for.
         sysreq = quantities.read_resources(
-            request.resources, "ModifyServiceSystemResourcesInput.resources")
+            request.resources, "ModifyServiceSystemResourcesInput.resources",
+            bibliography=request.bibliography)
         wanted_state = request.hibernated if request.HasField("hibernated") else None
         if not activity_window.is_open() and not descends_from_dev_client(token):
             action_now = hibernation.plan(token, sysreq, wanted_state)
@@ -587,6 +599,7 @@ class Gateway(celaut_pb2_grpc.Gateway):
         request, client_id = parse_with_client(request_iterator, method="GetBalanceStatement")
         caller = require_caller(context, client_id)
         request = request or celaut_pb2.BalanceStatementRequest()
+        require_valid_bibliography(context, request)
         # A refusal carries a status code of its own: the caller tells "you cannot pay
         # for this" from "this is not yours" from a fault of this node, and only the
         # last says anything about the node.
@@ -600,7 +613,7 @@ class Gateway(celaut_pb2_grpc.Gateway):
                 instance_ref=request.instance_ref,
                 remaining_hops=policies.received_hops(
                     request.policies, policies.PLACE_STATEMENT_REQUEST,
-                    "the BalanceStatementRequest"),
+                    "the BalanceStatementRequest", bibliography=request.bibliography),
             )
         except policies.PolicyError as e:
             context.abort(grpc.StatusCode.INVALID_ARGUMENT, f"No balance statement. {e}")
@@ -632,7 +645,7 @@ class Gateway(celaut_pb2_grpc.Gateway):
     def ServiceTunnel(self, request_iterator, context, **kwargs):
         try:
             # The stream carries the leading handshake, a TunnelRequest (index 1) or a
-            # Uri (index 3, #669), and then the raw payload (index 0). All are parsed in
+            # TunnelAddress (index 3, #669), and then the raw payload (index 0). All are parsed in
             # memory — `partitions_message_mode=False` would spill every payload chunk
             # to a temporary file, which no byte pipe can afford. The modes have the
             # keys of the table and no other key: the parser refuses a mode for an

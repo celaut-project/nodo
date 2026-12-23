@@ -1,7 +1,7 @@
 from __future__ import annotations
 import json
 import socket
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 from protos import celaut_pb2 as celaut
 from src.database.sql_connection import SQLConnection
 from src.utils.config import ConfigManager
@@ -20,7 +20,6 @@ from src.routing.policy import hidden_mode
 from src.utils.network_policy import enforce_hidden_resolution, enforce_network_policy
 from src.manager.network_defaults import configured_endpoints, endpoint_addresses
 from src.manager.pow_networks import (
-    POW_TAG_PREFIX,
     narrow_instances_for_local_grant,
     resolve_pow_network,
 )
@@ -48,20 +47,20 @@ class NetworkRequestRejected(Exception):
     stop asking this node.
     """
 
-# What a hostname tag opens when its entry names no port: the pair `resolve_domain` has
+# What a host name opens when its entry names no port: the pair `resolve_domain` has
 # always opened, and as much as a name on its own can say (#389).
 DEFAULT_HOSTNAME_PORTS = (80, 443)
 
 
 def hostname_ports(network: celaut.Service.Network) -> List[int]:
-    """The ports a hostname tag is opened on, from the network entry's ``formal``.
+    """The ports a host name is opened on, from the value of its domain.
 
     **A declaration does not choose a peer's port.** Everything else this module
     resolves is an instance running on some node, and that node assigned the port when
     it published it -- whatever the instance would have preferred. That is why an
     ``Instance.Uri`` carries a port and a ``Service.Network`` does not: local members
     are offered on the ports their launcher recorded, the operator's seeds on the ports
-    the operator wrote down, and a ``pow:`` peer on the P2P port somebody observed it
+    the operator wrote down, and a proof-of-work peer on the P2P port somebody observed it
     on.
 
     A hostname is the one exception, because there is no instance and no node that
@@ -72,13 +71,13 @@ def hostname_ports(network: celaut.Service.Network) -> List[int]:
     selection included (#385) since it is substituted before this runs.
 
     An entry that states no port opens :data:`DEFAULT_HOSTNAME_PORTS`, which is what a
-    bare hostname tag has always meant.
+    host name with no port means.
 
     The ``port`` is ASCII digits only (``integer_text.integer_of``, rule 5.2 of
     ``contract/descriptors/REASON.md``): ``str.isdigit`` took ``"١٢"`` as 12.
 
     A ``port`` this node cannot honour -- not a port number, in a ``formal`` that is not
-    readable -- yields **nothing**, and the caller grants nothing for the tag. Falling
+    readable -- yields **nothing**, and the caller grants nothing for the host. Falling
     back to 80 and 443 there would open two ports nobody asked for on the strength of a
     declaration this node could not read: the hole ``docs/NETWORKS.md`` already refuses
     for a ``pow:`` peer's second uri, at once useless for the ask and open. The packer
@@ -117,12 +116,12 @@ def resolve_domain(domain: str, ports=DEFAULT_HOSTNAME_PORTS) -> List[celaut.Uri
     ``__config__`` and connects to them directly (#389).
 
     ``ports`` is what :func:`hostname_ports` read out of the network entry, defaulting
-    to what a bare hostname tag has always opened.
+    to what a host name with no port opens.
 
     In hidden mode the name is resolved at a Tor exit, never by the host's resolver:
     the service author selects the name, so the author also sees which resolver asks
     for it (``src/routing/tor_dns.py``). While Tor is not ready the name does not
-    resolve, and the tag gets no peers.
+    resolve, and the network gets no peers.
     """
     if hidden_mode():
         from src.routing import tor_dns
@@ -149,7 +148,7 @@ def resolve_domain(domain: str, ports=DEFAULT_HOSTNAME_PORTS) -> List[celaut.Uri
 
 
 def _slot_exposes(slot: celaut.Service.Api.Slot, network: celaut.Service.Network,
-                  bibliography=None) -> bool:
+                  bibliography=None, network_bibliography=None) -> bool:
     """Whether one API slot offers what peers of ``network`` are expected to speak.
 
     The tree of the network (``Service.Network.protocol``) must be a subset of the
@@ -163,7 +162,7 @@ def _slot_exposes(slot: celaut.Service.Api.Slot, network: celaut.Service.Network
     """
     if not len(network.protocol):
         return True
-    return layer_subset(network.protocol, slot.protocol, 0, None, bibliography)
+    return layer_subset(network.protocol, slot.protocol, 0, network_bibliography, bibliography)
 
 
 def _launch_envs(instance_id: str) -> Dict[str, bytes]:
@@ -223,6 +222,7 @@ def _declared_for_member(instance_id: str, spec: celaut.Service) -> List[celaut.
 def local_network_instances(
     network: celaut.Service.Network,
     requester_id: Optional[str] = None,
+    extras: Optional[list] = None,
 ) -> List[Tuple[str, celaut.Instance]]:
     """The instances this node runs that are members of ``network`` (#387).
 
@@ -257,10 +257,15 @@ def local_network_instances(
     seeds: nothing is granted by naming one, and the launch that is waiting for the
     answer is not made to fail because an unrelated instance was mid-teardown.
 
+    ``network`` and the result are in catalog form. ``extras`` holds the descriptors that
+    are not files of the contract (``descriptor_file.into_catalog_form``): the references of
+    ``network`` can name them, and the ones of the members are added.
+
     Pairs of ``(instance_id, Instance)`` rather than bare Instances, matching the
     other member sources this module builds.
     """
     members: List[Tuple[str, celaut.Instance]] = []
+    network_bibliography = descriptor_file.catalog_view(extras=tuple(extras or ()))
     for instance_id in sc.get_all_internal_containers_ids():
         if requester_id and instance_id == requester_id:
             continue
@@ -281,7 +286,8 @@ def local_network_instances(
             continue
 
         exposing = [slot for slot in spec.api.slot
-                    if _slot_exposes(slot, network, descriptor_file.bibliography_of(spec))]
+                    if _slot_exposes(slot, network, descriptor_file.bibliography_of(spec),
+                                     network_bibliography)]
         if not exposing:
             continue
 
@@ -290,7 +296,7 @@ def local_network_instances(
             # Registered but its definition not yet stored: the guest is still
             # booting and its published addresses are not known.
             continue
-        stored = celaut.Instance()
+        stored = celaut.ServiceInstance()
         try:
             stored.ParseFromString(serialized)
         except Exception as e:
@@ -302,19 +308,19 @@ def local_network_instances(
 
         ports = {slot.port for slot in exposing}
         uri_slots = [
-            uri_slot for uri_slot in stored.uri_slot
+            uri_slot for uri_slot in stored.instance.uri_slot
             if uri_slot.internal_port in ports and len(uri_slot.uri)
         ]
         if not uri_slots:
             continue
 
-        member = celaut.Instance(
-            api=celaut.Service.Api(
-                slot=exposing,
-                payment_contracts=stored.api.payment_contracts,
-            ),
-            uri_slot=uri_slots,
-        )
+        # The slots are of the spec, and the contracts are of the stored instance.
+        api = celaut.Service.Api(slot=exposing)
+        descriptor_file.into_catalog_form(api, descriptor_file.bibliography_of(spec), extras)
+        contracts = celaut.Service.Api(payment_contracts=stored.instance.api.payment_contracts)
+        descriptor_file.into_catalog_form(contracts, stored.bibliography, extras)
+        api.payment_contracts.extend(contracts.payment_contracts)
+        member = celaut.Instance(api=api, uri_slot=uri_slots)
         members.append((instance_id, member))
     return members
 
@@ -322,11 +328,12 @@ def local_network_instances(
 def _local_peers(
     network: celaut.Service.Network,
     requester_id: Optional[str],
+    extras: Optional[list] = None,
 ) -> List[celaut.Instance]:
     """Local members of ``network``, as bare Instances."""
     return [
         instance for _, instance in
-        local_network_instances(network, requester_id=requester_id)
+        local_network_instances(network, requester_id=requester_id, extras=extras)
     ]
 
 
@@ -386,14 +393,15 @@ def _reachable(ip: str, port: int) -> bool:
 def _peer_members(
     network: celaut.Service.Network,
     already: set,
+    extras: Sequence[celaut.Descriptor] = (),
 ) -> List[celaut.Instance]:
     """Members of ``network`` that known peers offer (#619), verified by a TCP connect.
 
     Nothing a peer says is trusted: an address is dropped unless it is an acceptable
     literal (:func:`_acceptable_peer_address`) and accepts a TCP connection, so a lying
     peer costs one failed connect and never a firewall rule. The peer has already
-    matched the domain byte for byte and checked the ``protocol``; the slot tags
-    it sent are not carried over, the stack is the one this caller declared.
+    matched the domain and checked the ``protocol``; what it says that each slot speaks is
+    not carried over, the stack is the one this caller declared.
 
     A hidden node asks nobody: connecting to a candidate from the host would show its
     address to whoever the peer named. ``already`` holds ``(ip, port)`` pairs the other
@@ -405,7 +413,7 @@ def _peer_members(
     try:
         from src.manager.network_discovery import ask_peers
 
-        suggested = ask_peers(network, limit=limit)
+        suggested = ask_peers(network, limit=limit, extras=extras)
     except Exception as e:
         LOGGER(f"[NETWORKS] peers could not be asked for {names_of(network)}: "
                f"{type(e).__name__}: {e}")
@@ -413,7 +421,7 @@ def _peer_members(
 
     allow_private = env_manager.get(PEER_ALLOW_PRIVATE_KEY, False) is True
     uris = []
-    for ip, port, _tags in suggested:
+    for ip, port, _protocols in suggested:
         if (ip, port) in already:
             continue
         if not _acceptable_peer_address(ip, allow_private):
@@ -445,17 +453,13 @@ def resolve_network(
     network: celaut.Service.Network,
     ask_peers: bool = True,
     requester_id: Optional[str] = None,
+    extras: Optional[list] = None,
 ) -> List[celaut.Instance]:
     """Peer instances for one declared communication domain.
 
-    **The tags of an entry are synonyms**, so the walk below stops at the first one
-    that resolves rather than accumulating what every tag yields. They are alternative
-    names for the single destination the entry declares -- the reading
-    ``docs/CONCEPTS.md`` gives a scheme component's tags, and the one that makes
-    :func:`match_networks` right to conclude identity from a single shared tag. A
-    service wanting two destinations declares two entries; an entry answered under one
-    of its names has been answered. Stopping early is the semantics, not an
-    optimization.
+    The kind of the domain (``network_domain.kind_of``: its formal) selects the sources.
+    The name of the domain is only the text that a source of that kind looks up: the shape
+    of the name selects nothing.
 
     ``ask_peers=False`` forbids the resolution from asking other celaut nodes, and is
     passed by ``Gateway.ResolveNetwork`` when answering one. It is what keeps a question
@@ -464,11 +468,15 @@ def resolve_network(
     ``requester_id`` is the local instance the answer is for, if it is one, so that it
     is not offered itself as a peer (:func:`local_network_instances`).
 
-    Sources, for a tag that is not a ``pow:`` domain: **the instances this node runs**
-    that are members of the network (#387), and **the operator's seeds** for the tag
-    (``service_networks.default_instances``), and failing the latter, a DNS lookup of
-    a tag shaped like a hostname. The local members are always included alongside
-    whichever of the other two answered: a guest that declares ``postgres`` should
+    ``network`` and the instances are in catalog form. ``extras`` is the list that
+    ``network_domain.local_form`` filled. Give it to ``message_bibliography`` with the
+    message that holds the instances.
+
+    Sources, for a domain that is not of the kind proof-of-work: **the instances this node
+    runs** that are members of the network (#387), and **the operator's seeds** for the kind
+    and the name (``service_networks.default_instances``), and, for a domain of the kind
+    host-name with no seeds, a DNS lookup of the host. The local members are always included
+    alongside whichever of the other two answered: a guest that declares ``postgres`` should
     reach both the ``postgres`` this node runs and the one the operator wrote down,
     and neither source knows about the other.
 
@@ -478,115 +486,82 @@ def resolve_network(
     ``ask_peers=False`` when another node is asking, so the question is never relayed;
     a local guest's own question (a deferred ``${VAR}``) is asked of the peers.
 
-    Local members are **not** offered for a ``pow:`` network. Membership there is
+    Local members are **not** offered for a proof-of-work network. Membership there is
     decided by verifying each candidate's chain state, not by what its spec declares,
     and ``resolve_pow_network`` owns that verification; a local instance that wants
     to be found for one enters through the same candidate list as everyone else.
     """
-    # Wildcard "*" (open-internet egress) and any unresolved tag resolve to no
-    # concrete peer instances; initialise uris so an unmatched loop cannot raise
-    # UnboundLocalError (it previously did for tag "*").
-    uris: List[celaut.Uri] = []
-    is_pow = network_domain.is_pow(network)
-    local = [] if is_pow else _local_peers(network, requester_id)
+    kind = network_domain.kind_of(network)
+    name = network_domain.name_of(network)
 
-    def pooled(found: List[celaut.Instance]) -> List[celaut.Instance]:
-        """``found`` plus what verified peers add, for a non-pow, non-wildcard domain."""
-        if is_pow or not ask_peers or network_domain.is_all_addresses(network):
-            return found
-        return found + _peer_members(network, _addresses_of(found))
+    if kind == network_domain.PROOF_OF_WORK:
+        # Which peers qualify is decided by verifying the chain state of each candidate
+        # (issue #78, docs/proposals/78-network-guarantees-and-pow.md). The seeds of the
+        # operator are candidates there, and the peers are asked there too.
+        return resolve_pow_network(network, ask_peers=ask_peers, extras=extras or ())
 
-    for tag in names_of(network):
-        # A `pow:<chain>` tag names a PoW communication domain, whose actual ask
-        # lives in the value of `Network.domain` (issue #78,
-        # docs/proposals/78-network-guarantees-and-pow.md). It is dispatched first
-        # and returns whole Instances rather than bare uris, because which peers
-        # qualify is decided by verifying each candidate's chain state -- not by a
-        # name lookup. The prefix carries no `.`, so such a tag could never have
-        # reached the DNS heuristic below anyway; the order is for clarity.
-        if tag.startswith(POW_TAG_PREFIX):
-            peers = resolve_pow_network(network, tag=tag, ask_peers=ask_peers)
-            if peers:
-                return peers
-            continue
+    local = _local_peers(network, requester_id, extras)
 
-        # Operator seeds apply to any tag; PoW above still verifies its candidates.
-        addresses = endpoint_addresses(configured_endpoints(tag, config=env_manager))
-        if addresses:
-            peers = [celaut.Instance(
-                api=celaut.Service.Api(slot=[celaut.Service.Api.Slot(
-                    port=1, protocol=network.protocol)]),
-                uri_slot=[celaut.Instance.Uri_Slot(internal_port=1,
-                    uri=[celaut.Uri(ip=ip, port=port)])],
-            ) for ip, port in addresses]
-            return pooled(local + peers)
+    def instance_of(uris: List[celaut.Uri]) -> celaut.Instance:
+        """One peer at ``uris``. Its port of the slot has no meaning here."""
+        return celaut.Instance(
+            api=celaut.Service.Api(slot=[celaut.Service.Api.Slot(
+                port=1, protocol=network.protocol)]),
+            uri_slot=[celaut.Instance.Uri_Slot(internal_port=1, uri=uris)],
+        )
 
-        if not tag.islower() or '.' not in tag:
-            continue
-
-        ports = hostname_ports(network)
-        if not ports:
-            # The entry names a host and a port this node cannot read (`hostname_ports`
-            # logged which). Granting the historical 80 and 443 instead would open what
-            # nobody declared, so the posture is the one taken just below for a name
-            # that does not resolve: the tag yields no peers and the guest boots
-            # with default-deny toward it.
-            LOGGER(
-                f"[NETWORKS] tag {tag!r} names a host, but its entry declares a port "
-                "this node cannot read; no peers granted for it. "
-                "The guest boots without an allow toward it."
-            )
-            continue
-
-        try:
-            uris = resolve_domain(tag, ports=ports)
-        except ValueError as e:
-            # A name that does not resolve is not a reason to fail the launch (#391).
-            # It used to be: the error escaped to the launcher's catch-all, which
-            # tore the VM down and reported `Cannot resolve domain: <tag>` -- for a
-            # typo, a host that is down right now, or a `*.cdn.example` glob the
-            # packer now refuses but older packs still carry. The posture taken is
-            # the one `build_network_resolution` already takes for a deferred
-            # template: the tag yields no peers, the guest boots with default-deny
-            # toward it, and the reason is on the log. Naming a glob as what it is,
-            # because "cannot resolve" is a true statement that points away from
-            # the cause.
-            shape = (
-                "is a wildcard hostname, which the resolver does not support"
-                if tag.startswith("*") else "did not resolve"
-            )
-            LOGGER(
-                f"[NETWORKS] tag {tag!r} {shape} ({e}); no peers granted for it. "
-                "The guest boots without an allow toward it."
-            )
-            uris = []
+    found = list(local)
+    seeds = endpoint_addresses(configured_endpoints(kind, name, config=env_manager)) if name else []
+    if seeds:
+        found += [instance_of([celaut.Uri(ip=ip, port=port)]) for ip, port in seeds]
+    elif kind == network_domain.HOST_NAME and name:
+        uris = _host_uris(network, name)
         if uris:
-            break
+            found.append(instance_of(uris))
 
-    if not uris:
-        # No concrete peer URIs (e.g. wildcard "*"): the tag is honoured at the
-        # firewall layer (allow-all egress); there is no external peer instance to
-        # advertise. Local members, if any, are still the answer.
-        return pooled(local)
+    # The domain all-addresses has no members: the firewall opens all egress for it.
+    if not ask_peers or kind == network_domain.ALL_ADDRESSES:
+        return found
+    return found + _peer_members(network, _addresses_of(found), extras or ())
 
-    client_protocol = network.protocol
-    i_slot = 1  # Default slot id (because internal port usage is irrelevant here)
 
-    instance = celaut.Instance(
-        api=celaut.Service.Api(
-            slot=[celaut.Service.Api.Slot(
-                port=i_slot,
-                protocol=client_protocol
-            )],
-            payment_contracts=[]
-        ),
-        uri_slot=[celaut.Instance.Uri_Slot(
-            internal_port = i_slot,
-            uri=uris
-        )]
-    )
+def _host_uris(network: celaut.Service.Network, host: str) -> List[celaut.Uri]:
+    """The addresses of ``host``, the host of a network of the kind host-name. Empty if the
+    node grants nothing for it: the guest then starts with default-deny toward the host, and
+    the reason is on the log. It is never a reason to refuse the launch (#391)."""
+    if not host.islower() or "." not in host:
+        LOGGER(
+            f"[NETWORKS] the host {host!r} is not valid: the kind host-name asks for a "
+            "domain name in lowercase letters with at least one '.'. No peers granted for it."
+        )
+        return []
 
-    return pooled(local + [instance])
+    ports = hostname_ports(network)
+    if not ports:
+        # `hostname_ports` logged the port. 80 and 443 in its place would open what nobody
+        # declared.
+        LOGGER(
+            f"[NETWORKS] the network of the host {host!r} declares a port that this node "
+            "cannot read; no peers granted for it. "
+            "The guest boots without an allow toward it."
+        )
+        return []
+
+    try:
+        return resolve_domain(host, ports=ports)
+    except ValueError as e:
+        # A typo, a host that is down now, or a glob of an older pack. "Cannot resolve" does
+        # not tell the author that a glob is the cause, so the log names it.
+        shape = (
+            "is a wildcard hostname, which the resolver does not support"
+            if host.startswith("*") else "did not resolve"
+        )
+        LOGGER(
+            f"[NETWORKS] host {host!r} {shape} ({e}); no peers granted for it. "
+            "The guest boots without an allow toward it."
+        )
+        return []
+
 
 def _formal_pairs(formal: bytes, whose: str) -> Dict[str, str]:
     """``formal`` as pairs for the subset check, or a rejection saying whose is bad.
@@ -612,12 +587,9 @@ def request_fits_declaration(
     The rule a ``Gateway.ResolveNetwork`` request is held to, stated once so it can be
     read and tested as a rule rather than inferred from a handler. A request fits when:
 
-    * **the tags are the same set.** A tag is what the operator's ``service_networks``
-      policy is written against and what dispatches the resolution, so a request that
-      renames the domain is asking about a different domain -- not a narrowing of this
-      one. Set equality, not intersection: ``match_networks`` may accept one shared
-      tag between two *declarations* (they are loose by design), but this is not two
-      declarations, it is a caller proposing a completion of its own.
+    * **the kind is the same**: the formals of the two domains are equal by structure. The
+      kind selects how the node resolves the network, so a request of another kind asks
+      about another domain. The tags are not compared.
     * **every key the declaration fixed is present in the request with exactly that
       value.** These are the identity keys plus whatever selection the author already
       made. A request that drops one broadens the ask -- ``pow.block_id`` removed
@@ -785,10 +757,10 @@ def grant_resolved_network(
     is logged, not raised, because this runs after the RPC has already committed to
     answering the guest, and there is no retry the guest could usefully perform.
     """
-    names = names_of(resolution.network)
+    names = names_of(resolution.network, resolution.bibliography)
     tag = names[0] if names else "<unnamed>"
 
-    if network_domain.is_all_addresses(resolution.network):
+    if network_domain.is_all_addresses(resolution.network, resolution.bibliography):
         if not allow_all_egress(vmachine_id=vmachine_id):
             LOGGER(
                 f"[NETWORKS] ResolveNetwork grant for {vmachine_id}: failed to allow "
@@ -798,7 +770,8 @@ def grant_resolved_network(
 
     applied = 0
     for instance in resolution.peer_instances:
-        if allow_connection_to_instance(vmachine_id=vmachine_id, instance=instance):
+        if allow_connection_to_instance(vmachine_id=vmachine_id, instance=instance,
+                                        bibliography=resolution.bibliography):
             applied += 1
 
     if applied:
@@ -818,6 +791,7 @@ def resolve_network_for_peer(
     network: celaut.Service.Network,
     subject: str = "",
     caller_ip: str = "",
+    bibliography: Optional[Sequence[celaut.Descriptor]] = None,
 ) -> celaut.ConfigurationFile.NetworkResolution:
     """Answer another node's ``Gateway.ResolveNetwork`` question about ``network``.
 
@@ -850,8 +824,14 @@ def resolve_network_for_peer(
     that do not fit; the operator policy above still decides whether this node reaches
     the domain at all, and it runs first, so a caller learns "not from this node"
     before it learns anything about its own declaration.
+
+    ``bibliography`` is the one of the request that holds ``network`` (None: catalog form).
     """
-    enforce_network_policy(networks=[network], subject=subject)
+    # The refusal gives the unknown formals as the request gave them, so the policy reads
+    # the network before the change to catalog form.
+    enforce_network_policy(networks=[network], subject=subject, bibliography=bibliography)
+    extras: list = []
+    network = network_domain.local_form(network, bibliography, extras)
     enforce_hidden_resolution(network, subject=subject)
 
     # An unfilled `${VAR}` is not a question this node can answer: there is no peer
@@ -889,11 +869,12 @@ def resolve_network_for_peer(
         network,
         ask_peers=local_guest,
         requester_id=requester_id,
+        extras=extras,
     )
 
     # A resolution answered to -- and about to be granted for -- a local guest is
     # narrowed to the slots its own declared network actually asked for (harmless,
-    # a no-op scan, for any domain whose slots never carry a tag this checks): a
+    # a no-op scan, for any domain whose slots never speak ergo-rest): a
     # pow:ergo peer's Instance carries both its P2P and its REST slot (see
     # resolve_pow_network) because a remote node asking as a peer opens nothing on
     # the strength of either, but a guest that only declared pow:ergo asked for a
@@ -905,6 +886,8 @@ def resolve_network_for_peer(
         network=network,
         peer_instances=peer_instances,
     )
+    resolution.bibliography.extend(
+        descriptor_file.message_bibliography([resolution], extras=extras))
 
     # #404: a request that reached here having been checked against a declaration
     # (``declared is not None``) is not just answered, it is granted -- the same

@@ -40,6 +40,7 @@ id of each formal that changed since ``HEAD`` with its new id, in all the files.
 ``--stats``, it prints the sizes of the descriptors and of their closures in a
 bibliography, and writes nothing.
 """
+import functools
 import hashlib
 import os
 import re
@@ -688,6 +689,94 @@ def formal_text(descriptor, bibliography: Optional[Sequence] = None) -> bytes:
     return formal_parts.from_parts(descriptor, bibliography)
 
 
+def _id_reader(bibliography: Optional[Sequence]) -> Callable[[object], str]:
+    """A function that gives the authoring id of a descriptor in ``bibliography`` (``None``:
+    catalog form). It calculates the id of each entry one time. For catalog form it reads
+    the digests of the files, and it loads no descriptor."""
+    ids: Dict[int, str] = {}
+    if bibliography is not None:
+        formal_parts.check_acyclic(bibliography)
+
+    def read_id(descriptor) -> str:
+        if bibliography is None:
+            rels = catalog_view().rels
+            for i in _refs(descriptor.formal):
+                if i >= len(rels):
+                    raise FormalPartsError(f"the ref {i} is not an index of files(root)")
+                ids[i] = f"{hash_type()}:{_digests(ROOT, rels[i])[hash_type()]}"
+        else:
+            formal_parts.entry_ids(descriptor, bibliography, ids)
+        return formal_parts.parts_id(descriptor, ids)
+
+    return read_id
+
+
+def digest_form(message):
+    """A copy of ``message`` in digest form: each descriptor, at any depth, is only its
+    authoring id, and each bibliography is empty (the setting ``config-file``).
+
+    A descriptor in digest form has a formal of one text part, the ASCII bytes of
+    ``<type>:<digest>``. It has no tags, no prose and no reference. The id of a file of the
+    contract is the one of ``INDEX.md``.
+
+    The descriptors are found by their type, so a new field of a message needs no change
+    here. Each one is read with the bibliography of its nearest message that has one, as in
+    ``validate``. An empty bibliography, or none, is catalog form (``bibliography_of``), so
+    validate a message of another party before. A ``Signed`` is left out: its body is signed
+    bytes that hold descriptors, and they cannot change.
+
+    ``message`` does not change, and the copy never holds its bibliographies. Raises
+    ``FormalPartsError`` for a reference out of range or a cycle.
+    """
+    return _digest_copy(message, _id_reader(None))
+
+
+def _digest_copy(message, read_id: Callable[[object], str]):
+    out = type(message)()
+    if message.DESCRIPTOR.full_name == "celaut.Descriptor":
+        out.formal.add().text = read_id(message).encode("ascii")
+        return out
+    if has_bibliography(message):
+        read_id = _id_reader(bibliography_of(message))
+    for field, value in message.ListFields():
+        if field.name == "bibliography":
+            continue
+        repeated = field.label == field.LABEL_REPEATED
+        if field.message_type is None:
+            if repeated:
+                getattr(out, field.name).extend(value)
+            else:
+                setattr(out, field.name, value)
+        elif field.message_type.full_name == "celaut.Signed":
+            continue
+        elif repeated:
+            getattr(out, field.name).extend(_digest_copy(item, read_id) for item in value)
+        else:
+            getattr(out, field.name).CopyFrom(_digest_copy(value, read_id))
+    return out
+
+
+def known_from_digests(message) -> None:
+    """Rewrite each descriptor of ``message`` from digest form to catalog form, in place.
+
+    The places are the ones of ``descriptor_places``. The node finds the file of the contract
+    that has the id. The id of the empty formal gives an empty formal again: it names
+    nothing, and two of them as text would be equal. A descriptor whose id is not one
+    of these keeps its digest form, so a reader finds it unknown.
+    """
+    view = catalog_view()
+    empty = formal_id(b"").encode("ascii")
+    for d in descriptor_places(message):
+        fid = d.formal[0].text if len(d.formal) == 1 else b""
+        if fid == empty:
+            del d.formal[:]
+            continue
+        i = view.index_of(fid.decode("ascii")) if ID.fullmatch(fid) else None
+        if i is not None:
+            del d.formal[:]
+            d.formal.extend(view[i].formal)
+
+
 def _parts_key(parts) -> tuple:
     return tuple((k, bytes(v) if k == formal_parts.TEXT else v) for k, v in parts)
 
@@ -705,7 +794,8 @@ def formal_value(formal: bytes, key: str) -> str:
 
 
 def bibliography_of(service) -> Optional[Sequence]:
-    """The bibliography to read the descriptors of ``service`` (a ``Service``).
+    """The bibliography to read the descriptors of ``service`` (a ``Service``, or a
+    ``NetworkResolution`` that this node builds for a launch).
 
     It is ``service.bibliography``. A service that has no entry there is in catalog form:
     it is a service that this node builds (the packer, a test), and its references index the
@@ -733,11 +823,103 @@ def localize(descriptor, bibliography, known: Dict[str, object]) -> None:
     except ValueError:
         key = "invalid"
     found = known.get(key)
-    del descriptor.formal[:]
     if found is not None:
+        del descriptor.formal[:]
         descriptor.formal.extend(found.formal)
     else:
-        descriptor.formal.add().text = b"unknown formal " + key.encode("ascii")
+        _hide_formal(descriptor, key)
+
+
+def _hide_formal(descriptor, key: str) -> None:
+    """Replace the formal of ``descriptor`` with one text part that no known descriptor has."""
+    del descriptor.formal[:]
+    descriptor.formal.add().text = b"unknown formal " + key.encode("ascii")
+
+
+@functools.lru_cache(maxsize=1)
+def _catalog_hashes() -> Tuple[Dict[int, bytes], Dict[str, int]]:
+    """The local hash of each file of the contract: ``{index: digest}`` and ``{hash: index}``."""
+    view = catalog_view()
+    digests: Dict[int, bytes] = {}
+    for i in range(len(view)):
+        formal_parts.local_hash([(formal_parts.REF, i)], view, memo=digests, check=False)
+    index: Dict[str, int] = {}
+    for i in range(len(view)):
+        index.setdefault(digests[i].hex(), i)
+    return digests, index
+
+
+def into_catalog_form(message, bibliography: Optional[Sequence],
+                      extras: Optional[list] = None) -> None:
+    """Rewrite each descriptor of ``message`` from ``bibliography`` to catalog form, in place.
+
+    The places are the ones of ``descriptor_places``. Do not give a message that another
+    part of the node shares: give a copy. ``None`` says that ``message`` is in catalog form
+    already, and nothing changes. A ``CatalogView`` is catalog form with the extras of the
+    view.
+
+    A writer uses this for a message that has parts of more than one artifact (a service, a
+    peer): each part goes to catalog form with its own bibliography, and then
+    ``message_bibliography`` builds the bibliography of the message.
+
+    An entry that is not a file of the contract goes in ``extras``, and the references to it
+    are ``len(files()) + k``, as in ``message_bibliography``. Give the same list to
+    ``message_bibliography``. With no ``extras``, there is no place for that entry: the
+    formal that names it, at any depth, becomes one text part that no known descriptor has,
+    as in ``localize``.
+
+    Raises ``FormalPartsError`` for a reference out of range or a cycle.
+    """
+    if bibliography is None:
+        return
+    places = list(descriptor_places(message))
+    digests, files_by_hash = _catalog_hashes()
+    first_extra = len(digests)
+    in_view = isinstance(bibliography, CatalogView)
+    # A view has no cycle, and a check reads each document of the contract.
+    if not in_view:
+        formal_parts.check_acyclic(bibliography)
+    memo: Dict[int, bytes] = dict(digests) if in_view else {}
+    roots = [ref for d in places for ref in _refs(d.formal)]
+    if any(ref >= len(bibliography) for ref in roots):
+        raise formal_parts.FormalPartsError("a ref is out of range of its bibliography")
+
+    extras_by_hash: Dict[str, int] = {}
+    if extras:
+        view, known = catalog_view(extras=extras), dict(digests)
+        for k, extra in enumerate(extras):
+            extras_by_hash[formal_parts.local_hash(extra, view, memo=known, check=False)] = first_extra + k
+
+    def children(i: int) -> List[int]:
+        if in_view and i < first_extra:
+            return []
+        return _refs(bibliography[i].formal)
+
+    where: Dict[int, Optional[int]] = {}  # The new index of each entry. None: it has no place.
+    for i in _post_order(roots, children):
+        if in_view and i < first_extra:
+            where[i] = i
+            continue
+        entry = bibliography[i]
+        key = formal_parts.local_hash(entry, bibliography, memo=memo, check=False)
+        found = files_by_hash.get(key, extras_by_hash.get(key))
+        if found is None and extras is not None:
+            copy = type(entry)()
+            copy.CopyFrom(entry)
+            for part in copy.formal:
+                if part.WhichOneof("part") == formal_parts.REF:
+                    part.ref = where[part.ref]
+            found = first_extra + len(extras)
+            extras.append(copy)
+            extras_by_hash[key] = found
+        where[i] = found
+    for d in places:
+        refs = [p for p in d.formal if p.WhichOneof("part") == formal_parts.REF]
+        if any(where[p.ref] is None for p in refs):
+            _hide_formal(d, formal_parts.local_hash(d, bibliography, memo=memo, check=False))
+            continue
+        for part in refs:
+            part.ref = where[part.ref]
 
 
 def file_id(rel: str, root: str = ROOT) -> str:

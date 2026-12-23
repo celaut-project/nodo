@@ -23,6 +23,7 @@ try:
     import grpc
     from mnemonic import Mnemonic
     from protos import celaut_pb2 as celaut
+    from tests.bibliography_helper import stored_instance
     from tests.layers_for_tests import transport_layers
     from src.database import ledger
     from src.database.migrate import create_tables
@@ -67,11 +68,11 @@ def _echo_server() -> int:
 
 
 def _instance(port: int) -> bytes:
-    return celaut.Instance(
+    return stored_instance(celaut.Instance(
         api=celaut.Service.Api(slot=[celaut.Service.Api.Slot(
             port=port, protocol=transport_layers("tcp"))]),
         uri_slot=[celaut.Instance.Uri_Slot(internal_port=port)],
-    ).SerializeToString()
+    ))
 
 
 class _RpcError(Exception):
@@ -140,7 +141,7 @@ class _Tree(unittest.TestCase):
     def add_instance(self, token, father, mu):
         self.sc.add_local_instance(
             father_id=father, container_ip="10.0.0.2", container_id=token, name=token,
-            balance_mu=mu, serialized_instance="", service_id="s", virtualizer="ch",
+            balance_mu=mu, serialized_instance=b"", service_id="s", virtualizer="ch",
             disk_space=0, envs="", movements=(ledger.Movement(ledger.START, mu),),
         )
 

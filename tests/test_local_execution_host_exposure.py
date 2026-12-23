@@ -102,11 +102,11 @@ class LocalExecutionHostExposureTests(unittest.TestCase):
         self.execute_kwargs = {}
         self.logs = []
 
-    def _run(self, father_id="dev-1", father_is_local_instance=False):
+    def _run(self, father_id="dev-1", father_is_local_instance=False, service=None):
         resources = registry_pb2.Resources(
             at_init=registry_pb2.Sysresources(mem_limit=1_000_000_000, disk_space=5_000_000_000)
         )
-        service = celaut.Service(
+        service = service or celaut.Service(
             api=celaut.Service.Api(
                 slot=[
                     network_fixtures.slot(port=5000, transport=celaut.Descriptor(tags=["tcp"])),
@@ -139,7 +139,7 @@ class LocalExecutionHostExposureTests(unittest.TestCase):
             enter(patch.object(local_execute, "resolve_slot_transport_protocols", return_value="tcp"))
             enter(patch.object(local_execute, "get_free_port", return_value=51000))
             enter(patch.object(local_execute.sc, "add_local_instance"))
-            enter(patch.object(local_execute.sc, "set_local_instance_definition"))
+            self.definition = enter(patch.object(local_execute.sc, "set_local_instance_definition"))
             enter(patch.object(local_execute, "execute", side_effect=_execute))
             enter(patch.object(local_execute.log, "LOGGER", side_effect=self.logs.append))
             enter(patch.object(host_interface.ni, "AF_INET", AF_INET))

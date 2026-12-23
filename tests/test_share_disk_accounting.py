@@ -72,7 +72,7 @@ class ShareDiskAccountingTest(unittest.TestCase):
             container_id=vmachine_id,
             name=name,
             balance_mu=10 ** 9,
-            serialized_instance="",
+            serialized_instance=b"",
             service_id="svc",
             virtualizer="ch",
             disk_space=disk_space,

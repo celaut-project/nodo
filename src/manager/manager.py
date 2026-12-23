@@ -330,8 +330,8 @@ def _store_peer_uris(peer: celaut_pb2.Peer, peer_id: str,
                      bibliography=()) -> List[Tuple[str, int]]:
     """Persist every address ``peer`` announced, each with the transport it declares.
 
-    ``resolve_slot_transport_protocols`` reads ``.transport.tags`` and ``.port``, both
-    of which a ``Peer.Uri`` carries, so it applies unchanged. An address whose
+    The formal of the root of the tree of an address says its transport
+    (``known_transports``, ``resolve_slot_transport_protocols``). An address whose
     transport the host does not support is skipped rather than stored: storing it
     would hand every later reader an endpoint it cannot speak to.
 
@@ -347,12 +347,12 @@ def _store_peer_uris(peer: celaut_pb2.Peer, peer_id: str,
     """
     # Imported here, like node_identity below: reading this module at import time
     # would resolve the config before the process has one.
-    from src.identity.transport_stack import speaks_our_transport_stack, transport_tags
+    from src.identity.transport_stack import known_transports, speaks_our_transport_stack
 
     stored: List[Tuple[str, int]] = []
     for uri in peer.uri:
         try:
-            routed = routing.routed_backend_for_tags(transport_tags(uri))
+            routed = routing.routed_backend_for_transports(known_transports(uri, bibliography))
             if routed is None and routing.routed_host(uri.ip):
                 raise ValueError("a .onion host must declare the tor-onion-v3 transport.")
             if routed is not None and not routed.handles_host(uri.ip):
@@ -380,8 +380,8 @@ def _store_peer_uris(peer: celaut_pb2.Peer, peer_id: str,
             # payload, a different set of RPCs. Dialling it would reach a listener and
             # then fail in the handshake, with nothing in the error saying why, so the
             # address is skipped here and the reason logged from what the peer itself
-            # declared. Only `formal` and the tags are read: prose is the same protocol
-            # worded differently (transport_stack.compatible_layer_stacks).
+            # declared. Only the formals decide (transport_stack.compatible_layer_stacks):
+            # the tags are in the log for a person.
             # The layers by name and which of them differ; the keys that differ are what
             # `nodo protocol <peer>` prints -- a formal carries the whole schema, far too
             # much for a log line.
@@ -1193,11 +1193,13 @@ def get_sysresources(id: str) -> celaut_pb2.InstanceState:
         cpu_period=sys_req["cpu_period"] or 0,
         cpu_quota=sys_req["cpu_quota"] or 0,
     )
-    return celaut_pb2.InstanceState(
+    state = celaut_pb2.InstanceState(
         resources=quantities.resource_quantities(held),
         balance=to_amount(sc.get_instance_balance(id=id)),
         hibernated=bool(sc.is_local_instance_hibernated(id=id)),
     )
+    state.bibliography.extend(descriptor_file.message_bibliography([state]))
+    return state
 
 
 def credit_father(father_id: str, amount_mu: int, kind: str = ledger.REFUND,
@@ -1585,14 +1587,16 @@ def _stop_instance(token: str, credit: bool, reason: str) -> Optional[int]:
     # Block the parent's access to the ports of the removed service.
     if sc.internal_instance_exists(id=father_id):  # Check if the father is an internal instance.
         try:
-            instance = celaut_pb2.Instance()
-            instance.ParseFromString(serialized_instance)
+            stored = celaut_pb2.ServiceInstance()
+            stored.ParseFromString(serialized_instance)
+            instance = stored.instance
             protocols_by_port: Dict[int, Optional[TransportProtocol]] = {}
             for api_slot in instance.api.slot:
                 protocols_by_port[api_slot.port] = resolve_slot_transport_protocols(
                     api_slot,
                     logger_fn=log.LOGGER,
                     context=f"[STOP][{father_id}]",
+                    bibliography=stored.bibliography,
                 )
 
             for uri_slot in instance.uri_slot:

@@ -14,6 +14,7 @@ try:
     load_example_config()
     from protos import celaut_pb2
     from src.utils import quantities
+    from tests.bibliography_helper import with_bibliography
     from protos import registry_pb2
     from src.database.migrate import create_tables
     from src.database.sql_connection import SQLConnection
@@ -41,7 +42,7 @@ class HibernationTestCase(unittest.TestCase):
         SQLConnection._connection = connection
         self.sc.add_local_instance(
             father_id="father", container_ip="192.168.200.7", container_id="a",
-            name="web", balance_mu=100, serialized_instance="x", service_id="svc",
+            name="web", balance_mu=100, serialized_instance=b"", service_id="svc",
             virtualizer="ch", mem_limit=1000, disk_space=500, cpu_period=100, cpu_quota=50,
             envs="{}",
         )
@@ -366,7 +367,9 @@ class GatewayTests(HibernationTestCase):
                     mock.patch.object(gateway, "spend_mu", return_value=True):
                 for reply in gateway.Gateway.ModifyServiceSystemResources(mock.Mock(), iter(()), context):
                     order.append("answered")
-        self.assertEqual(order, ["answered", "stopped"])
+        # The answer goes in many chunks: its bibliography holds documents.
+        self.assertEqual(order[0], "answered")
+        self.assertEqual(order.index("stopped"), len(order) - 1)
 
     def test_a_refused_hibernation_refunds_the_call_and_stops_nothing(self):
         request = celaut_pb2.ModifyServiceSystemResourcesInput(
@@ -390,8 +393,8 @@ class GatewayTests(HibernationTestCase):
 
     def test_a_wake_that_fails_refunds_the_call(self):
         self.sc.hibernate_local_instance("a")
-        request = celaut_pb2.ModifyServiceSystemResourcesInput(
-            service_token="a", resources=quantities.resource_quantities(_sysreq(mem_limit=1000, cpu_period=100, cpu_quota=50)), hibernated=False)
+        request = with_bibliography(celaut_pb2.ModifyServiceSystemResourcesInput(
+            service_token="a", resources=quantities.resource_quantities(_sysreq(mem_limit=1000, cpu_period=100, cpu_quota=50)), hibernated=False))
         refunded = []
 
         def charge(**kwargs):

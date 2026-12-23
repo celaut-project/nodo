@@ -21,6 +21,7 @@ try:
     import grpc
     from bee_rpc.client import client_grpc
     from protos import celaut_pb2 as celaut
+    from tests.bibliography_helper import stored_instance
     from tests import network_fixtures
     from protos import celaut_pb2_grpc
     from tests.config_bootstrap import load_example_config
@@ -30,6 +31,7 @@ try:
     from src.gateway.gateway import Gateway
     from src.tunneling import rpc_tunnel
     from src.identity.grpc_transport import node_channel, server_credentials
+    from src.utils.bee_client import BeeClient
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
     grpc = None  # type: ignore[assignment]
@@ -89,14 +91,14 @@ def _start_udp_echo_service() -> int:
 
 
 def _instance_declaring(port: int, transport: str = "tcp") -> bytes:
-    return celaut.Instance(
+    return stored_instance(celaut.Instance(
         api=celaut.Service.Api(
             slot=[
                 network_fixtures.slot(port=port, transport=transport)
             ]
         ),
         uri_slot=[celaut.Instance.Uri_Slot(internal_port=port)],
-    ).SerializeToString()
+    ))
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
@@ -169,6 +171,14 @@ class ServiceTunnelEndToEndTests(unittest.TestCase):
             b"".join(chunk for chunk in replies if isinstance(chunk, bytes)),
             b"through-the-tunnel",
         )
+
+    def test_a_request_with_settings_brings_its_bibliography_before_the_payload(self):
+        request = rpc_tunnel.tunnel_request("tok", self.service_port, remaining_hops=3)
+        self.assertTrue(len(request.bibliography))
+
+        replies = list(BeeClient.service_tunnel(self.channel, iter([request, b"through"])))
+
+        self.assertEqual(b"".join(c for c in replies if isinstance(c, bytes)), b"through")
 
     def test_unknown_token_fails_with_a_status_not_an_empty_stream(self):
         with self.assertRaises(grpc.RpcError) as caught:

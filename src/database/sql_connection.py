@@ -170,8 +170,8 @@ def _mu_text(value) -> Optional[str]:
     return None if value is None else str(int(value))
 
 
-# The columns that hold a serialized message with a ``Signed``. No row of them holds the
-# bytes of a bibliography: see src/utils/descriptor_store.py (#777).
+# The columns that hold a serialized message with a ``Signed``, or a ``ServiceInstance``. No
+# row of them holds the bytes of a bibliography: see src/utils/descriptor_store.py (#777).
 # ``chat_messages.signature`` holds the hexadecimal of its bytes.
 SIGNED_COLUMNS = (
     ("peer", "advertisement"),
@@ -181,6 +181,8 @@ SIGNED_COLUMNS = (
     ("descendant_peers", "head_statement"),
     ("descendant_peers", "receipt"),
     ("start_refs", "instance"),
+    ("local_instances", "serialized_instance"),
+    ("delegated_instances", "serialized_instance"),
     ("offchain_proofs", "proof"),
     ("fault_evidence", "evidence"),
     ("successions", "by_old"),
@@ -1301,7 +1303,7 @@ class SQLConnection(metaclass=Singleton):
         container_id: str,
         name: str,
         balance_mu: int,
-        serialized_instance: str,
+        serialized_instance: Optional[bytes],
         service_id: str,
         virtualizer: str,
         disk_space: int,
@@ -1333,7 +1335,8 @@ class SQLConnection(metaclass=Singleton):
             container_id (str): The container ID.
             name (str): Friendly instance name.
             balance_mu (int): The balance_mu amount.
-            serialized_instance (str): Serialized celaut instance
+            serialized_instance (Optional[bytes]): A serialized ``ServiceInstance`` with only
+                ``instance`` and ``bibliography``. None if it is not known yet.
             service_id (str): Service id
             virtualizer (Optional[str]): Virtualizer backend name
             disk_space (Optional[int]): Disk resource limit for the instance
@@ -1380,7 +1383,8 @@ class SQLConnection(metaclass=Singleton):
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
             ''', (container_id, name, container_ip, father_id, str(balance_mu), int(mem_limit or 0),
                   disk_space, int(cpu_period or 0), int(cpu_quota or 0),
-                  serialized_instance, service_id, virtualizer, envs, arch,
+                  _compact(serialized_instance, celaut_pb2.ServiceInstance), service_id,
+                  virtualizer, envs, arch,
                   launch_bp.get("cpu"), launch_bp.get("mem"), launch_bp.get("disk"),
                   None if launch_bound is None else float(launch_bound.volatility),
                   None if launch_bound is None else int(launch_bound.period_seconds),
@@ -1393,7 +1397,8 @@ class SQLConnection(metaclass=Singleton):
         log.LOGGER(f'Saved instance {container_id} ({name}) as dependency of {father_id}')
 
     def set_local_instance_definition(self, id: str, serialized_instance) -> bool:
-        """Store the celaut ``Instance`` of an already-registered local instance.
+        """Store the definition of an already-registered local instance: a serialized
+        ``ServiceInstance`` with only ``instance`` and ``bibliography``.
 
         An instance is registered the moment its guest starts running, which is
         before the launcher can know the instance definition: the published URI
@@ -1404,7 +1409,7 @@ class SQLConnection(metaclass=Singleton):
         try:
             self._execute(
                 "UPDATE local_instances SET serialized_instance = ? WHERE id = ? AND killed_at IS NULL",
-                (serialized_instance, id),
+                (_compact(serialized_instance, celaut_pb2.ServiceInstance), id),
             )
             self._index_published_uris(id, serialized_instance)
             return True
@@ -1415,17 +1420,14 @@ class SQLConnection(metaclass=Singleton):
     def _index_published_uris(self, id: str, serialized_instance) -> None:
         """Write the published ``Uri`` of the instance ``id`` in ``uri_slot_index`` (#669),
         in place of the rows it had. An instance that cannot be read gets no rows."""
-        instance = celaut_pb2.Instance()
+        stored = celaut_pb2.ServiceInstance()
         try:
-            instance.ParseFromString(
-                serialized_instance if isinstance(serialized_instance, bytes)
-                else bytes(serialized_instance)
-            )
+            stored.ParseFromString(bytes(serialized_instance))
         except Exception:
-            instance = celaut_pb2.Instance()
+            stored = celaut_pb2.ServiceInstance()
         rows = [
             (uri.ip, uri.port, id, uri_slot.internal_port)
-            for uri_slot in instance.uri_slot for uri in uri_slot.uri
+            for uri_slot in stored.instance.uri_slot for uri in uri_slot.uri
         ]
         self._execute("DELETE FROM uri_slot_index WHERE instance_id = ?", (id,))
         for row in rows:
@@ -1532,15 +1534,15 @@ class SQLConnection(metaclass=Singleton):
         result = cursor.fetchone()
         return result[0] if result else ""
 
-    def get_internal_instance(self, id: str) -> Optional[str]:
+    def get_internal_instance(self, id: str) -> Optional[bytes]:
         """
-        Retrieves the serialized_instance of an internal container.
+        Retrieves the serialized ``ServiceInstance`` of an internal container.
 
         Args:
             id (str): The id of the internal container.
 
         Returns:
-            str: The serialized_instance of the internal container, or None if not found.
+            bytes: Only ``instance`` and ``bibliography`` are set. None if not found.
         """
         cursor = self._execute('''
             SELECT serialized_instance
@@ -1548,7 +1550,7 @@ class SQLConnection(metaclass=Singleton):
             WHERE id = ? AND killed_at IS NULL
         ''', (id,))
         result = cursor.fetchone()
-        return result[0] if result else None
+        return _expand(result[0], celaut_pb2.ServiceInstance) if result else None
 
     def get_internal_ip(self, id: str) -> Optional[str]:
         """
@@ -2830,23 +2832,18 @@ class SQLConnection(metaclass=Singleton):
         # Single atomic upsert against idx_uri_peer_ip_port. A SELECT-then-INSERT would
         # race: _execute commits per statement, so the lock is released in between and
         # two concurrent IntroducePeer threads would both insert.
-        # The column keeps its name: it holds a Uri with only the tree of layers.
-        protocol_stack = celaut_pb2.Uri()
-        protocol_stack.protocol.extend(uri.protocol)
         self._execute(
-            "INSERT INTO uri (peer_id, ip, port, expiry_unix_timestamp, transport, protocol_stack) "
-            "VALUES (?, ?, ?, ?, ?, ?) "
+            "INSERT INTO uri (peer_id, ip, port, expiry_unix_timestamp, transport) "
+            "VALUES (?, ?, ?, ?, ?) "
             "ON CONFLICT (peer_id, ip, port) DO UPDATE SET "
             "expiry_unix_timestamp = excluded.expiry_unix_timestamp, "
-            "transport = excluded.transport, "
-            "protocol_stack = excluded.protocol_stack",
+            "transport = excluded.transport",
             (
                 peer_id,
                 uri.ip,
                 uri.port,
                 uri_facts.expiry_of(uri, bibliography) or None,
                 transport,
-                protocol_stack.SerializeToString(),
             ),
         )
 
@@ -3321,15 +3318,15 @@ class SQLConnection(metaclass=Singleton):
         result = cursor.fetchone()
         return result[0] if result else ""
 
-    def get_delegated_instance(self, token: str) -> Optional[str]:
+    def get_delegated_instance(self, token: str) -> Optional[bytes]:
         """
-        Retrieves the serialized instance of an external container based on the token.
+        Retrieves the serialized ``ServiceInstance`` of an external container.
 
         Args:
             token (str): The token of the external container.
 
         Returns:
-            str: The serialized instance of the external container, or None if not found.
+            bytes: Only ``instance`` and ``bibliography`` are set. None if not found.
         """
         cursor = self._execute('''
             SELECT serialized_instance
@@ -3337,7 +3334,7 @@ class SQLConnection(metaclass=Singleton):
             WHERE token_delegation = ? AND killed_at IS NULL
         ''', (token,))
         result = cursor.fetchone()
-        return result[0] if result else None
+        return _expand(result[0], celaut_pb2.ServiceInstance) if result else None
 
     def add_demand_history(
         self,
@@ -3451,15 +3448,18 @@ class SQLConnection(metaclass=Singleton):
         """
         Fetches every delegated instance, for restoring state on startup.
 
+        The maintenance tick reads this list, so it does not hold the instance:
+        ``get_delegated_instance`` gives it.
+
         Returns:
             List[dict]: token (as the peer knows it), id (our hashed alias),
-                peer_id, father_id, the serialized instance, the deposit left on
-                the row (our MU), the peer's own last-read figure (its MU) and the
-                mark of the statement of the child on the peer (#570), and the shape that
-                the child is charged by with the time charged up to (#577).
+                peer_id, father_id, the deposit left on the row (our MU), the peer's own
+                last-read figure (its MU) and the mark of the statement of the child on the
+                peer (#570), and the shape that the child is charged by with the time
+                charged up to (#577).
         """
         result = self._execute('''
-            SELECT token_delegation, id, peer_id, father_id, serialized_instance,
+            SELECT token_delegation, id, peer_id, father_id,
                    balance_mu, peer_balance_mu, peer_statement_seq, peer_statement_ts,
                    peer_statement_hash, verified_consumption_peer_mu,
                    verified_father_net_peer_mu, father_net_peer_mu, charged_peer_mu,
@@ -3487,48 +3487,47 @@ class SQLConnection(metaclass=Singleton):
                 'id': row[1],
                 'peer_id': row[2],
                 'father_id': row[3],
-                'serialized_instance': row[4],
-                'balance_mu': _as_int(row[5]),
-                'peer_balance_mu': _as_int(row[6]),
-                'peer_statement_seq': row[7],
-                'peer_statement_ts': row[8],
-                'peer_statement_hash': row[9],
-                'verified_consumption_peer_mu': _as_int(row[10]),
-                'verified_father_net_peer_mu': _as_int(row[11]),
-                'father_net_peer_mu': _as_int(row[12]),
-                'charged_peer_mu': _as_int(row[13]),
-                'mem_limit': row[14],
-                'disk_space': row[15],
-                'cpu_period': row[16],
-                'cpu_quota': row[17],
-                'arch': row[18],
-                'launch_cpu_bp': row[19],
-                'launch_mem_bp': row[20],
-                'launch_disk_bp': row[21],
-                'charged_until': row[22],
-                'max_mem_limit': row[23],
-                'max_disk_space': row[24],
-                'max_cpu_period': row[25],
-                'max_cpu_quota': row[26],
-                'base_mem_limit': row[27],
-                'base_disk_space': row[28],
-                'base_cpu_period': row[29],
-                'base_cpu_quota': row[30],
-                'peer_base_mem_limit': row[31],
-                'peer_base_disk_space': row[32],
-                'peer_base_cpu_period': row[33],
-                'peer_base_cpu_quota': row[34],
-                'quote_init_maintenance_cost': _as_int(row[35]) if row[35] is not None else None,
-                'quote_max_maintenance_cost': _as_int(row[36]) if row[36] is not None else None,
-                'quote_maintenance_seconds_loop': row[37],
-                'quote_price_bounded': row[38],
-                'quote_price_volatility': row[39],
-                'quote_volatility_period_seconds': row[40],
-                'quote_on_close': row[41],
-                'quote_closes_at': row[42],
-                'suspended_at': row[43],
-                'suspended_for_s': row[44],
-                'launched_ts': row[45],
+                'balance_mu': _as_int(row[4]),
+                'peer_balance_mu': _as_int(row[5]),
+                'peer_statement_seq': row[6],
+                'peer_statement_ts': row[7],
+                'peer_statement_hash': row[8],
+                'verified_consumption_peer_mu': _as_int(row[9]),
+                'verified_father_net_peer_mu': _as_int(row[10]),
+                'father_net_peer_mu': _as_int(row[11]),
+                'charged_peer_mu': _as_int(row[12]),
+                'mem_limit': row[13],
+                'disk_space': row[14],
+                'cpu_period': row[15],
+                'cpu_quota': row[16],
+                'arch': row[17],
+                'launch_cpu_bp': row[18],
+                'launch_mem_bp': row[19],
+                'launch_disk_bp': row[20],
+                'charged_until': row[21],
+                'max_mem_limit': row[22],
+                'max_disk_space': row[23],
+                'max_cpu_period': row[24],
+                'max_cpu_quota': row[25],
+                'base_mem_limit': row[26],
+                'base_disk_space': row[27],
+                'base_cpu_period': row[28],
+                'base_cpu_quota': row[29],
+                'peer_base_mem_limit': row[30],
+                'peer_base_disk_space': row[31],
+                'peer_base_cpu_period': row[32],
+                'peer_base_cpu_quota': row[33],
+                'quote_init_maintenance_cost': _as_int(row[34]) if row[34] is not None else None,
+                'quote_max_maintenance_cost': _as_int(row[35]) if row[35] is not None else None,
+                'quote_maintenance_seconds_loop': row[36],
+                'quote_price_bounded': row[37],
+                'quote_price_volatility': row[38],
+                'quote_volatility_period_seconds': row[39],
+                'quote_on_close': row[40],
+                'quote_closes_at': row[41],
+                'suspended_at': row[42],
+                'suspended_for_s': row[43],
+                'launched_ts': row[44],
             }
             for row in result.fetchall()
         ]
@@ -4026,7 +4025,7 @@ class SQLConnection(metaclass=Singleton):
         ]
 
     def add_delegated_instance(self, father_id: str, alias: str, external_token: str,
-                               peer_id: str, serialized_instance: str, service_id: str,
+                               peer_id: str, serialized_instance: bytes, service_id: str,
                                balance_mu: int = 0, peer_balance_mu: int = 0,
                                movements: Optional[Sequence[ledger.Movement]] = None,
                                sent_peer_mu: int = 0, mark: Optional[Mapping] = None,
@@ -4041,7 +4040,8 @@ class SQLConnection(metaclass=Singleton):
                 value of this node, not derived from ``external_token``.
             external_token (str): The external token.
             peer_id (str): The peer ID.
-            serialized_instance (str): Serialized celaut instance.
+            serialized_instance (bytes): A serialized ``ServiceInstance`` with only
+                ``instance`` and ``bibliography``.
             service_id (str): Service id
             balance_mu (int): The deposit the father paid for this instance, in our MU.
             peer_balance_mu (int): What the peer's own books say the instance holds,
@@ -4093,7 +4093,8 @@ class SQLConnection(metaclass=Singleton):
                 )
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
                         ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
-            ''', (external_token, alias, peer_id, father_id, serialized_instance, service_id,
+            ''', (external_token, alias, peer_id, father_id,
+                  _compact(serialized_instance, celaut_pb2.ServiceInstance), service_id,
                   str(int(balance_mu)), str(int(peer_balance_mu)), mark.get("seq"), mark.get("ts"),
                   mark.get("hash"), str(int(sent_peer_mu)),
                   shape.get("mem_limit"), shape.get("disk_space"), shape.get("cpu_period"),

@@ -57,7 +57,7 @@ available wherever the gateway is.
 
 Transport is **beeRPC** (`bee_rpc`, protobuf buffers over gRPC/HTTP2) — the same
 transport as every other gateway RPC. The stream is bidirectional and typed
-`TokenMessage | bytes -> bytes`. A tunnel with no token starts with an `Instance.Uri`
+`TokenMessage | bytes -> bytes`. A tunnel with no token starts with a `TunnelAddress`
 instead (see *A tunnel with no token*, below):
 
 | Step | Direction       | Message                     | Meaning                                        |
@@ -193,7 +193,7 @@ are described in [`contract/descriptors/policies/api_slot/REASON.md`](../contrac
 | Policy | Values (default first) | Meaning |
 | ------ | ---------------------- | ------- |
 | `access` | `any`, `tunnel`, `direct` | `direct` closes the tunnel to the slot, with a token or without. The other two values do not change the tunnel. A direct connection does not go through the node, so for it `access` is only a declaration for callers. |
-| `tunnel_auth` | `token`, `address` | `address`: the tunnel finds the instance by the `Instance.Uri` that the node published, with no token. |
+| `tunnel_auth` | `token`, `address` | `address`: the tunnel finds the instance by the address that the node published, with no token. |
 | `wake` | `never`, `on_tunnel` | `on_tunnel`: the tunnel wakes a hibernated instance. |
 
 A slot with `access=direct` and `wake=on_tunnel` (or `tunnel_auth=address`) is not valid.
@@ -201,13 +201,13 @@ A node refuses the service.
 
 ### The handshake
 
-The caller sends an `Instance.Uri` (the ip and the port from the `uri_slot` of the instance)
+The caller sends a `TunnelAddress` (the ip and the port from the `uri_slot` of the instance)
 at index 3 in place of the `TokenMessage`. The node finds the instance and the slot in an
 index of the addresses that it published. The rest of the stream is the same.
 
 ### What the node does
 
-1. The node refuses if no live instance published the `Uri`, if the slot does not declare
+1. The node refuses if no live instance published the address, if the slot does not declare
    `tunnel_auth=address`, or if `access` is `direct`.
 2. If the instance is hibernated and the slot does not declare `wake=on_tunnel`, the node
    refuses. It does not wake the instance.
@@ -227,16 +227,16 @@ ends, the wake goes on in the background, and a new call can find the instance a
 
 ### No receipts
 
-A tunnel by `Uri` gives no execution receipts. The node signs them with material that comes
+A tunnel by `TunnelAddress` gives no execution receipts. The node signs them with material that comes
 from the instance token, or from the token of an ancestor for a `DescendantTunnel`. A caller
 with only an address has neither. A caller that needs receipts uses a token.
 
 ### Direct first, tunnel after
 
 The node does not wake an instance for a direct connection. A direct connection to a
-hibernated instance fails. A caller that knows a slot with `wake=on_tunnel` tries the `Uri`
-directly, and on a connection error opens a tunnel with the same `Uri`. This is a convention
-of the caller. The node has no client for it.
+hibernated instance fails. A caller that knows a slot with `wake=on_tunnel` tries the
+address directly. On a connection error it opens a tunnel with a `TunnelAddress` that has the
+same ip and port. This is a convention of the caller. The node has no client for it.
 
 ### Cost and risk
 
@@ -333,7 +333,7 @@ does not exist to advertise. A rate of zero is omitted rather than published as
 free.
 
 The rates need no schema of their own: a receiving peer already stores that slot
-verbatim in `peer.protocol_stack`, and `submit_to_ledger` rebuilds it for the
+verbatim in `peer.advertisement`, and `submit_to_ledger` rebuilds it for the
 reputation JSON — so rates a peer advertised to us get republished on-chain by us.
 The network therefore learns each node's rates *through its peers*, not from the
 node itself.
@@ -447,8 +447,10 @@ tick then closes the listeners whose instance has no `delegated_instances` row. 
 instance stored in `delegated_instances.serialized_instance` is the **rewritten**
 one — what the client was told is what gets persisted — so the same listeners can
 be rebound on the same ports when the node restarts, and firewall cleanup targets
-the address the client was actually given. A client holding an address cannot be
-told about a new port, which is why the ports are pinned rather than reassigned.
+the address the client was actually given. The row holds the instance with its
+bibliography, and a reference in place of each document. A client holding an address
+cannot be told about a new port, which is why the ports are pinned rather than
+reassigned.
 
 ---
 

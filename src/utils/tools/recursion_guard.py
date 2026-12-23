@@ -129,8 +129,9 @@ def recursion_guard_message(token: Optional[str]):
     message = celaut_pb2.RecursionGuard(token=token)
     hops = Registry().forward_hops(token)
     if hops is not None:
-        from src.utils import policies
+        from src.utils import descriptor_file, policies
         message.policies.append(policies.hops_policy(hops))
+        message.bibliography.extend(descriptor_file.message_bibliography([message]))
     return message
 
 
@@ -139,7 +140,8 @@ def received_hops(message) -> Optional[int]:
     left it out. A setting that is not known or not valid raises ``PolicyError``."""
     from src.utils import policies
     return policies.received_hops(
-        message.policies, policies.PLACE_RECURSION_GUARD, "the RecursionGuard")
+        message.policies, policies.PLACE_RECURSION_GUARD, "the RecursionGuard",
+        bibliography=message.bibliography)
 
 
 class RecursionGuard(object):

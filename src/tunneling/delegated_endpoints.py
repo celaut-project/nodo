@@ -51,7 +51,7 @@ from src.database.sql_connection import SQLConnection
 from src.routing.policy import hidden_mode
 from src.tunneling import logger
 from src.tunneling.tunnel_client import serve_tcp, serve_udp
-from src.utils import utils
+from src.utils import descriptor_file, utils
 from src.utils.config import ConfigManager
 from src.virtualizers.firewall import TransportProtocol, resolve_slot_transport_protocols
 from src.utils.short_key import short_key
@@ -535,15 +535,16 @@ def restore() -> int:
     restored = 0
     unrecovered = 0
     for row in sc.get_delegated_instances():
-        serialized = row.get('serialized_instance')
         token = row.get('token')
         peer_id = row.get('peer_id')
-        if not serialized or not token or not peer_id:
+        serialized = sc.get_delegated_instance(token=token) if token and peer_id else None
+        if not serialized:
             continue
 
-        instance = celaut_pb2.Instance()
         try:
-            instance.ParseFromString(serialized)
+            stored = celaut_pb2.ServiceInstance.FromString(serialized)
+            instance = stored.instance
+            descriptor_file.into_catalog_form(instance, stored.bibliography)
         except Exception as e:
             logger(f"{LOG_PREFIX} Stored instance for {token} is unreadable: {e}")
             continue

@@ -30,7 +30,7 @@ from typing import Dict, List, Optional, Tuple
 from protos import celaut_pb2 as celaut
 from src.database.sql_connection import SQLConnection
 from src.utils import logger as log
-from src.utils import network_domain
+from src.utils import descriptor_file, network_domain
 from src.utils.config import ConfigManager
 from src.utils.firewall import policy as fw_policy
 from src.virtualizers.firewall import (
@@ -666,8 +666,8 @@ def guest_ip_cmdline_token(vm_ip: str, netmask: str) -> str:
 # where nodo listens for gRPC and nothing answers on 53, instead of leaving the
 # guest's own resolver reachable.
 #
-# A `Network` in the spec is "a logical communication domain", identified by tags.
-# Reading a tag as a DNS hostname was nodo's invention, not the model's.
+# A `Network` in the spec is "a logical communication domain": the formal of the domain
+# gives its kind. Only the kind `host-name` is a name of DNS.
 
 
 def configure_guest_firewall_policy(
@@ -729,7 +729,8 @@ def configure_guest_firewall_policy(
     # The domain all-addresses (local name "*") => open-internet egress. Allow-all is
     # inserted at the head of FORWARD so it takes precedence over the default-deny
     # block_all rule. The node knows the domain by its formal, not by a tag.
-    if any(network_domain.is_all_addresses(net_res.network) for net_res in network_resolution):
+    if any(network_domain.is_all_addresses(net_res.network, descriptor_file.bibliography_of(net_res))
+           for net_res in network_resolution):
         if not vm_allow_all_egress(vmachine_id=vmachine_id, source_ip=vm_ip):
             raise MicroVMError(
                 f"Failed to apply allow-all egress (network tag '*') for VM {vmachine_id} ({vm_ip})."
@@ -759,12 +760,13 @@ def configure_guest_firewall_policy(
     # endpoint (they are separate peers, reached separately, and worth separate rules), which
     # is what made the difference visible.
     for net_res in network_resolution:
-        tag = network_domain.name_of(net_res.network) or "<unnamed>"
+        bibliography = descriptor_file.bibliography_of(net_res)
+        tag = network_domain.name_of(net_res.network, bibliography) or "<unnamed>"
         if not net_res.peer_instances:
             # Nothing to allow, so nothing failed: '*' is handled above as a rule of
             # its own and resolves to no peer at all, which used to be logged as a
             # rule that "could not be applied" on every start (#639).
-            if not network_domain.is_all_addresses(net_res.network):
+            if not network_domain.is_all_addresses(net_res.network, bibliography):
                 log.LOGGER(
                     f"{log_prefix} firewall: network tag '{tag}' resolved to no peer "
                     "instance, so there is nothing to allow for it"
@@ -776,6 +778,7 @@ def configure_guest_firewall_policy(
                 vmachine_id=vmachine_id,
                 instance=instance,
                 source_ip=vm_ip,
+                bibliography=bibliography,
             ):
                 applied += 1
 

@@ -117,29 +117,15 @@ def domain(kind: str, pairs: Optional[Dict[str, str]] = None) -> celaut_pb2.Poli
                              value=encode_value(pairs or {}))
 
 
-def local_form(network, bibliography=None) -> celaut_pb2.Service.Network:
-    """A copy of ``network`` whose domain and settings are in catalog form.
+def local_form(network, bibliography=None, extras: Optional[list] = None) -> celaut_pb2.Service.Network:
+    """A copy of ``network`` in catalog form: its domain, its protocols and its settings.
 
-    A network of a service has references into the bibliography of that service. The copy
-    has no such reference in its domain and its settings: a domain of a known kind holds
-    the descriptor of that kind in the files of the contract, and so does a known setting
-    (``template``). A setting that this node does not know is left out. A domain of an
-    unknown kind has no formal. Keep this copy in a place that has no bibliography (a
-    ``ConfigurationFile``), and read it with the default ``bibliography=None``.
-    """
+    A network of a service has references into the bibliography of that service. The node
+    reads the copy with the default ``bibliography=None``. ``extras`` keeps the descriptors
+    that are not files of the contract (``descriptor_file.into_catalog_form``)."""
     out = celaut_pb2.Service.Network()
     out.CopyFrom(network)
-    if network.HasField("domain"):
-        kind = kind_of(network, bibliography)
-        if kind is None:
-            out.domain.descriptor.ClearField("formal")
-        else:
-            out.domain.descriptor.CopyFrom(kind_descriptor(kind))
-    del out.policies[:]
-    template = _template_hash()
-    for policy in network.policies:
-        if _hash(policy.descriptor, bibliography) == template:
-            out.policies.add(descriptor=template_descriptor(), value=policy.value)
+    descriptor_file.into_catalog_form(out, bibliography, extras)
     return out
 
 
@@ -197,9 +183,11 @@ def name_of(network, bibliography=None) -> Optional[str]:
 
 
 def same_formal(a, a_bibliography, b, b_bibliography) -> bool:
-    """True if two descriptors are equal by structure. A formal that breaks a rule is not equal."""
+    """True if both descriptors have a formal and the two are equal by structure. A formal
+    that breaks a rule is not equal. An empty formal names nothing."""
     try:
-        return descriptor_file.equal(a, a_bibliography, b, b_bibliography)
+        return bool(len(a.formal) and len(b.formal)
+                    and descriptor_file.equal(a, a_bibliography, b, b_bibliography))
     except ValueError:
         return False
 

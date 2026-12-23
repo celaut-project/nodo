@@ -195,7 +195,7 @@ inert in production for exactly the reason above. Its use case — several
 instances of one service, only the matching ones as peers — is now expressed with
 a `${VAR}` selection key in `formal` (§2.3, `docs/NETWORKS.md` "Partitioning by
 instance"), the mechanism `formal` templating already made packer-validated and
-enforced end to end (`request_fits_declaration`, `same_component`, the ancestor
+enforced end to end (`request_fits_declaration`, `same_domain`, the ancestor
 chain), instead of a field with no operational path.
 
 ## 1.7 `formal` is not read anywhere
@@ -433,7 +433,7 @@ have to be **found**. Four sources, in trust order:
 | Source | How | Trust |
 |---|---|---|
 | **(a) the node's own configured ledger node** | `ledgers.ergo.NODE_URL` (`config.example.yaml:1021`), `ledgers.bitcoin.*` (`:1166`). | The operator chose it and the node already trusts it with reputation reads and payment proofs (`src/manager/ergo.py:14`). Verifying it is still worth doing — its *state* is a fact about the world, not about the operator's intent. |
-| **(b) endpoints named by hand** | `service_networks.default_instances["pow:ergo"]`, a map of tag → uris. | The operator's own statement, for somebody running a node this one is not otherwise pointed at. Keyed by tag rather than flat because an endpoint means nothing on its own: an Ergo REST node has no business being asked about a bitcoin network. |
+| **(b) endpoints named by hand** | `service_networks.default_instances`, a map of kind → name → uris (kind `proof-of-work`, name `pow:ergo`). | The operator's own statement, for somebody running a node this one is not otherwise pointed at. Keyed by tag rather than flat because an endpoint means nothing on its own: an Ergo REST node has no business being asked about a bitcoin network. |
 | **(c) other celaut nodes** | `Gateway.ResolveNetwork` (§2.5.1). | Peers this node holds a relationship with — it can pay them, rate them, and attribute a lie — but who staked nothing on *this* answer. |
 | **(d) the Ergo peer crawl** | `ledgers.ergo.HTTP_PEERS_PATH`, populated by `get_refresh_peers()` (`src/manager/ergo.py:36-75`), which already filters on `genesisBlockId` matching `ledgers.ergo.GENESIS_BLOCK_ID`. It is also the **only** source that observes a peer's P2P address, which `/peers/connected` carries as `address` next to `restApiUrl`. | Untrusted strangers who paid nothing and were asked nothing. The crawl is recursive and unbounded (`ergo.py:68` recurses inside the loop), so resolution **reads the file** and never triggers a crawl. |
 
@@ -489,7 +489,7 @@ evidence would be the one reading of this that *is* a trust decision.
 > guest whose spec pins `pow:ergo` to block B could ask here for `pow:ergo` pinned to
 > nothing and be answered with peers on any Ergo-shaped chain. **When the caller is
 > one of this node's own local instances, the request must now fit inside a network
-> its service declares** — same tags, every key the declaration fixed present and
+> its service declares** — same kind, every key the declaration fixed present and
 > unchanged, keys it left `${VAR}` free to fill, new keys free to add. Narrowing is
 > granted; broadening is refused. A caller this node cannot identify as a local
 > instance — *including another node asking as a peer, which is this section's own
@@ -592,16 +592,14 @@ the moment a `pow:ergo` network carried its whole ask there: two services both t
 `pow:ergo`, asking for different blocks and different amounts of work, were being
 authorized as the same domain.
 
-The rule is **the one every other tags/prose/formal descriptor in celaut is compared
-by** — `node_identity.same_component`, which `Peer.SignatureScheme` in `celaut.proto`
-states and which a signature scheme and a transport stack already use:
+The rule is **the one every other descriptor in celaut is compared by**
+(`network_domain.grants`):
 
-> `formal` decides whenever **both** sides declare one, byte for byte. Otherwise one
-> shared tag is enough. `prose` is never compared.
+> The two formals of the kinds must be equal by structure. Then each line of the value of
+> the ancestor must be in the value of the child. The tags and the prose are never compared.
 
-A `Service.Network` is such a descriptor, so it gets that rule and no second one.
-`same_component` became public for this; `same_component_stack` is not what is wanted,
-because that pairs up a *stack* of descriptors and a Network is one.
+The first version of this document let one shared tag decide when a side had no `formal`.
+That rule does not exist now (#782): a sender chooses its tags, and no node can check them.
 
 An earlier draft of this document proposed a richer rule instead: compare the fields,
 and let a child ask for a *narrower* domain than its father (`min_cumulative_difficulty`
@@ -619,12 +617,11 @@ rejected anyway:
 * It buys convenience, not safety. Both rules refuse the same dangerous case (a child
   asking for something weaker than its father granted).
 
-What the simple rule costs, stated plainly: **a father that declares a `formal` grants
-that exact ask and no other.** A child asking for strictly more work than its father
+What the simple rule costs: **a father grants each line of its value and no other value
+for it.** A child asking for strictly more work than its father
 demanded is refused, even though it would have been safe. The way to grant a family of
-asks is the way it already reads — declare the tag and leave `formal` empty, which is a
-father saying "any `pow:ergo` my children care to specify". Nothing that declares no
-`formal` anywhere changes behaviour at all.
+asks is to give fewer lines: a father that gives only the chain says "any `pow:ergo` that my
+children care to specify".
 
 This is why §2.3's canonical form matters: two nodes that mean the same requirement
 must produce the same bytes, and `canonical_formal` using deterministic protobuf serialization is what makes that
@@ -751,12 +748,12 @@ once.
 | File | Change |
 |---|---|
 | `src/manager/pow_networks.py` (new) | `PowRequirement`; `parse_pow_formal(formal, tag)` (`pow.`-prefixed keys validated, other keys carried as extensions and enforced by nothing, tag/chain agreement enforced, values parsed as exact `int`); `canonical_formal`; `candidate_urls` (the §2.5 sources); `ergo_peer_satisfies` (the §2.6 ladder); `resolve_pow_network`. Bitcoin parses and raises `NotImplementedError` with the §2.6 reason. |
-| `src/identity/node_identity.py` | `parse_component_formal`, the inverse of `component_formal`, beside it because the two have to agree — the field is authored by hand as often as it is built. `_same_component` → `same_component`, made public for `match_networks` (§2.8). |
-| `src/manager/networks.py` | One branch at the top of `resolve_network`'s tag loop (`if tag.startswith("pow:")`); `match_networks` now `same_component` (§2.8); `resolve_network_for_peer`, the decisions behind `Gateway.ResolveNetwork` kept out of its gRPC plumbing so they can be tested as decisions. |
+| `src/identity/node_identity.py` | `parse_component_formal`, the inverse of `component_formal`, beside it because the two have to agree — the field is authored by hand as often as it is built. (`same_component`, which this change made public, does not exist now: #782.) |
+| `src/manager/networks.py` | One branch at the top of `resolve_network`'s tag loop (`if tag.startswith("pow:")`); `match_networks` compares the formals (§2.8); `resolve_network_for_peer`, the decisions behind `Gateway.ResolveNetwork` kept out of its gRPC plumbing so they can be tested as decisions. |
 | `src/manager/network_discovery.py` (new) | The client half of `Gateway.ResolveNetwork` (§2.5.1): `ask_peer`, `ask_peers`. Bare addresses out, never the sender's `Instance` grouping -- though each address keeps the protocol tags of the one slot it belonged to (e.g. `pow_networks.REST_SLOT_TAG`), which is a fact about that single, already-isolated address, not a claim about the sender's grouping. |
 | `src/gateway/gateway.py`, `contract/celaut.proto`, `protos/celaut_pb2_grpc.py` | The `ResolveNetwork` RPC. **The gencode is hand-edited**, in the 1.56-era style the file is already in (it carries a hand-applied `from bee_rpc import buffer_pb2` fix): `bash/generate_protos.sh` needs `grpcio-tools==1.56.0` for the pinned protobuf 4.x, which has no wheel for current Pythons and does not build from source there. `celaut_pb2.py`'s embedded service descriptor is therefore one method out of date until someone regenerates it — nothing reads it (the grpc stub never imports `celaut_pb2`), and `tests/test_network_discovery.py` pins all four wiring points so a missed one fails in a test rather than in a handshake. |
 | `src/virtualizers/microvm/network.py` | `configure_guest_firewall_policy` writes a rule for **every** peer instance, not the first that works (§2.8). |
-| `config.example.yaml` | `pow_networks.TIMEOUT_SECONDS`, `.MAX_PEERS`, `.ASK_PEERS`; `service_networks.default_instances` (any tag → uris). **Not `networks:`** — that would sit one letter from the `network:` block, the same trap `service_networks` is named around. |
+| `config.example.yaml` | `pow_networks.TIMEOUT_SECONDS`, `.MAX_PEERS`, `.ASK_PEERS`; `service_networks.default_instances` (kind → name → uris). **Not `networks:`** — that would sit one letter from the `network:` block, the same trap `service_networks` is named around. |
 | `tests/` | `test_pow_networks.py` (the parser's accept/reject table, per-reason peer rejection, the instance-per-endpoint shape, the §2.5 source ordering, `match_networks`, `resolve_network_for_peer`), `test_network_discovery.py`, `identity/test_component_formal.py`, and two cases in `test_guest_policy_uses_the_right_hook.py`. No test touches the network or the clock. |
 | `docs/NETWORKS.md` | Use Case 3 spelled out, linking here. |
 

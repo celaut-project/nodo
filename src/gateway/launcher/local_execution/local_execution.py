@@ -110,10 +110,12 @@ def local_execution(
     requested_instance_name, sanitized_config = extract_instance_name(config)
     config = sanitized_config or celaut_pb2.Configuration()
     # The offer of this node that the caller accepts (#657) is for the price of the start. It
-    # is not part of what the instance is given, so it leaves the configuration here.
-    offer = config.offer if config.HasField("offer") else None
-    if offer is not None:
-        offer = celaut_pb2.EstimatedCost.FromString(offer.SerializeToString())
+    # is not part of what the instance is given, so it leaves the configuration here. It is a
+    # `Signed`: `offer_honor.honored` checks the signature before it reads the content.
+    offer: Optional[celaut_pb2.Signed] = None
+    if config.HasField("offer"):
+        offer = celaut_pb2.Signed()
+        offer.CopyFrom(config.offer)
         config.ClearField("offer")
     instance_name = reserve_instance_name(requested_name=requested_instance_name)
     configured_virtualizer = get_configured_virtualizer()
@@ -606,6 +608,13 @@ def local_execution(
             api=service.api,
             uri_slot=uri_slots
         )
+    # The API has the references of the service. The answer gets its own bibliography.
+    extras: List[celaut.Descriptor] = []
+    descriptor_file.into_catalog_form(instance, descriptor_file.bibliography_of(service), extras)
+    # The definition that the node stores has only these two fields.
+    service_instance = celaut_pb2.ServiceInstance(instance=instance)
+    service_instance.bibliography.extend(
+        descriptor_file.message_bibliography([service_instance], extras=extras))
 
     # The row itself was written while the guest was booting (`_register_instance`);
     # what is left is the definition, which needed the address the guest got.
@@ -618,17 +627,14 @@ def local_execution(
         )
         _register_instance(vmachine_id, vmachine_ip, resolved_resources)
     sc.set_local_instance_definition(
-        id=vmachine_id, serialized_instance=instance.SerializeToString()
+        id=vmachine_id, serialized_instance=service_instance.SerializeToString()
     )
     log.LOGGER(
         f"Instance provisioned in DB: vmachine_id={vmachine_id}, virtualizer={configured_virtualizer}, "
         f"uri_slots={len(uri_slots)}"
     )
     
-    service_instance = celaut_pb2.ServiceInstance(
-        token=vmachine_id,
-        instance=instance
-    )
+    service_instance.token = vmachine_id
     attach_receipt(service_instance, start_receipts.get(vmachine_id))
     return service_instance
 

@@ -374,12 +374,13 @@ def _force_delegate(
     # below runs for a delegated instance (see launch_service).
     if "rundev" not in father_id and sc.internal_instance_exists(id=father_id):
         try:
-            if not allow_connection_to_instance(vmachine_id=father_id, instance=instance.instance):
+            if not allow_connection_to_instance(vmachine_id=father_id, instance=instance.instance,
+                                                bibliography=instance.bibliography):
                 log.LOGGER(
                     f"Firewall allow_connection_to_instance failed for parent instance {father_id}"
                 )
         except Exception as e:
-            log.LOGGER(f"Exception blocking firewall rules to {father_id} for the dependency {str(instance)}")
+            log.LOGGER(f"Exception blocking firewall rules to {father_id} for the dependency {service_id}")
             raise e
 
     return instance
@@ -789,13 +790,14 @@ def launch_service(
                         if not allow_connection_to_instance(
                             vmachine_id=father_id,
                             instance=instance.instance,
+                            bibliography=instance.bibliography,
                         ):
                             log.LOGGER(
                                 f"Firewall allow_connection_to_instance failed for parent instance {father_id}"
                             )
                             # TODO This should be controlled.
                     except Exception as e:
-                        log.LOGGER(f"Exception blocking firewall rules to {father_id} for the dependency {str(instance)}")
+                        log.LOGGER(f"Exception blocking firewall rules to {father_id} for the dependency {service_id}")
                         raise e
 
                 # Work this node took (issue #337). Here rather than earlier because
