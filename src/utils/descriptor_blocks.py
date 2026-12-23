@@ -107,6 +107,7 @@ from google.protobuf.message import Message
 from protos import celaut_pb2 as celaut
 from src.utils import block_tree, descriptor_file
 from src.utils.logger import LOGGER
+from src.utils.stored_form import TAIL_BYTES, trailing_length
 
 # A text part of this size or more goes as a block, in each entry. Two nodes do not have to
 # agree on it: the receiver expands the blocks of any sender to the same bytes. A smaller text
@@ -537,24 +538,6 @@ def _each(items: Iterable) -> Iterator:
             shutil.rmtree(str(made.dir), ignore_errors=True)
 
 
-# A varint has at most 10 bytes, and the tag of ``FormalPart.text`` is one byte.
-_TAIL_BYTES = 11
-
-
-def trailing_length(tail: bytes):
-    """``(value, byte before)`` of the varint that ends ``tail``: the length of a block that
-    starts now, and the tag of its field. None for each one that is not there."""
-    if not tail or tail[-1] & 0x80:
-        return None, None
-    start = len(tail) - 1
-    while start > 0 and tail[start - 1] & 0x80:
-        start -= 1
-    value = 0
-    for shift, byte in enumerate(tail[start:]):
-        value |= (byte & 0x7F) << (7 * shift)
-    return value, (tail[start - 1] if start > 0 else None)
-
-
 # The tag of ``FormalPart.text`` (field 1, bytes): a block with this tag is a text.
 TEXT_TAG = 0x0A
 
@@ -600,7 +583,7 @@ def _one_body_each(buffers: Iterable, services: Container[int]) -> Iterator:
             if drop:
                 continue
             if not stack:
-                tail = (tail + buffer.chunk[-_TAIL_BYTES:])[-_TAIL_BYTES:]
+                tail = (tail + buffer.chunk[-TAIL_BYTES:])[-TAIL_BYTES:]
         yield buffer
 
 
