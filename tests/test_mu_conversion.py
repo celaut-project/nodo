@@ -17,7 +17,7 @@ class MuConversionTests(unittest.TestCase):
     def test_selects_the_single_common_contract_and_converts_in_both_directions(self):
         connection = Mock()
         connection.get_peer_payment_contracts.return_value = [
-            {"ledger_tag": "ergo", "contract_hash": "p2pk", "token_id": "ERG",
+            {"ledger": "ergo", "contract_hash": "p2pk", "token_id": "ERG",
              "mu_per_unit": 2_000_000_000}
         ]
 
@@ -69,8 +69,8 @@ class MuConversionTests(unittest.TestCase):
     def _two_shared(self):
         connection = Mock()
         connection.get_peer_payment_contracts.return_value = [
-            {"ledger_tag": "ergo", "contract_hash": "a", "token_id": "ERG", "mu_per_unit": 1},
-            {"ledger_tag": "bitcoin", "contract_hash": "b", "token_id": "BTC", "mu_per_unit": 2},
+            {"ledger": "ergo", "contract_hash": "a", "token_id": "ERG", "mu_per_unit": 1},
+            {"ledger": "bitcoin", "contract_hash": "b", "token_id": "BTC", "mu_per_unit": 2},
         ]
         return connection
 
@@ -86,9 +86,9 @@ class MuConversionTests(unittest.TestCase):
         token = "ab" * 32
         connection = Mock()
         connection.get_peer_payment_contracts.return_value = [
-            {"ledger_tag": "ergo", "contract_hash": "p2pk", "token_id": "ERG",
+            {"ledger": "ergo", "contract_hash": "p2pk", "token_id": "ERG",
              "mu_per_unit": 1_000_000_000},
-            {"ledger_tag": "ergo", "contract_hash": "p2pk", "token_id": token,
+            {"ledger": "ergo", "contract_hash": "p2pk", "token_id": token,
              "mu_per_unit": 20_000_000},
         ]
         with patch(
@@ -111,9 +111,9 @@ class MuConversionTests(unittest.TestCase):
         # contract, same asset, two rates.
         connection = Mock()
         connection.get_peer_payment_contracts.return_value = [
-            {"ledger_tag": "ergo", "contract_hash": "p2pk", "token_id": "ERG",
+            {"ledger": "ergo", "contract_hash": "p2pk", "token_id": "ERG",
              "mu_per_unit": 1},
-            {"ledger_tag": "ergo", "contract_hash": "p2pk", "token_id": "ERG",
+            {"ledger": "ergo", "contract_hash": "p2pk", "token_id": "ERG",
              "mu_per_unit": 2},
         ]
         with patch(
@@ -164,7 +164,7 @@ class MuConversionTests(unittest.TestCase):
         # accept.
         connection = Mock()
         connection.get_peer_payment_contracts.return_value = [
-            {"ledger_tag": "bitcoin", "contract_hash": "b", "token_id": "BTC", "mu_per_unit": 2},
+            {"ledger": "bitcoin", "contract_hash": "b", "token_id": "BTC", "mu_per_unit": 2},
         ]
         with patch(
             "src.payment_system.mu_conversion._local_rates",
