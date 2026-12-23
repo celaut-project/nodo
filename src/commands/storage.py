@@ -1,3 +1,5 @@
+import contextlib
+import io
 import os
 import shutil
 from typing import List, Set
@@ -86,26 +88,36 @@ def prune_blocks():
     (see ``drop_filesystems``). With it off, it does not change a service.
     """
     # No store runs during the removal: a prune must see each service that a store moves.
-    with partial_service.registry_lock(REGISTRY):
-        if partial_service.omit_fs_enabled():
-            dropped = drop_filesystems()
-            if dropped:
-                print(f"{len(dropped)} service(s) are partial now.")
-
-        # Take used blocks, at every depth.
-        blocks_used: Set[str] = partial_service.blocks_in_use(registry=REGISTRY, blockdir=BLOCKDIR)
-
-        # Delete unused blocks.
-        for block in os.listdir(BLOCKDIR):
-            if block not in blocks_used:
-                block_path = os.path.join(BLOCKDIR, block)
-                if os.path.isdir(block_path):
-                    shutil.rmtree(block_path)
-                else:
-                    os.remove(block_path)
-                print(f"Block {block[:6]} deleted")
+    # The messages are written after the lock: an output that is blocked must not stop a store.
+    messages = io.StringIO()
+    try:
+        with partial_service.registry_lock(REGISTRY), contextlib.redirect_stdout(messages):
+            _prune_blocks()
+    finally:
+        print(messages.getvalue(), end="")
 
     prune_descriptors()
+
+
+def _prune_blocks():
+    """The part of ``prune_blocks`` that runs with the lock of the registry."""
+    if partial_service.omit_fs_enabled():
+        dropped = drop_filesystems()
+        if dropped:
+            print(f"{len(dropped)} service(s) are partial now.")
+
+    # Take used blocks, at every depth.
+    blocks_used: Set[str] = partial_service.blocks_in_use(registry=REGISTRY, blockdir=BLOCKDIR)
+
+    # Delete unused blocks.
+    for block in os.listdir(BLOCKDIR):
+        if block not in blocks_used:
+            block_path = os.path.join(BLOCKDIR, block)
+            if os.path.isdir(block_path):
+                shutil.rmtree(block_path)
+            else:
+                os.remove(block_path)
+            print(f"Block {block[:6]} deleted")
 
 
 def prune_descriptors():

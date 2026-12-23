@@ -293,16 +293,21 @@ def check_blocks() -> None:
     """The check of the start, after the index of the catalogue is ready: an update can
     remove a text. Report each service that this node cannot read, and remove the blocks
     that it cannot read and does not need."""
+    failure = None
     with registry_lock():  # It also puts back the entry of a store that stopped.
-        for service_id, absent in unreadable_services().items():
-            LOGGER(f"The service {service_id} is in the registry but cannot be read. "
-                   + (f"This node does not hold its blocks {', '.join(absent)}: an update can remove a "
-                      "document of contract/descriptors/. " if absent else "Its blocks are not known. ")
-                   + "Import the service again, or put the file back.")
+        unreadable = unreadable_services()
         try:
             remove_unreadable_blocks()
         except Exception as e:
-            LOGGER(f"The blocks that cannot be read were not removed: {e}")
+            failure = e
+    # The log is after the lock: an output that is blocked must not stop a store.
+    for service_id, absent in unreadable.items():
+        LOGGER(f"The service {service_id} is in the registry but cannot be read. "
+               + (f"This node does not hold its blocks {', '.join(absent)}: an update can remove a "
+                  "document of contract/descriptors/. " if absent else "Its blocks are not known. ")
+               + "Import the service again, or put the file back.")
+    if failure:
+        LOGGER(f"The blocks that cannot be read were not removed: {failure}")
 
 
 def service_names(registry: Optional[str] = None) -> List[str]:

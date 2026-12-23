@@ -4,6 +4,8 @@ The services, the blocks and the ``.celaut.bee`` files are real, in a directory 
 (the fixture of ``test_omit_filesystem.py``).
 """
 import errno
+import fcntl
+import io
 import os
 import shutil
 import threading
@@ -423,6 +425,43 @@ class PruneTests(StopFixture):
             pruning.join(30)
         self.assert_one_entry()
         self.assertEqual([os.path.exists(path) for path in self.needed], [True, True])
+
+
+class OutputTests(StoreFixture):
+    """An output that is blocked must not stop a store, so no message is written with the lock."""
+
+    def locked(self) -> bool:
+        fd = os.open(self.registry, os.O_RDONLY)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return False
+        except BlockingIOError:
+            return True
+        finally:
+            os.close(fd)
+
+    def test_the_prune_writes_after_the_lock(self):
+        self.make_service("unused", b"U")
+        shutil.rmtree(self.entry)  # Its block has no entry, so the prune prints.
+        test, locked = self, []
+
+        class Output(io.StringIO):
+            def write(self, text):
+                locked.append(test.locked())
+                return super().write(text)
+
+        output = Output()
+        with patch("sys.stdout", output), patch.object(storage, "prune_descriptors"):
+            storage.prune_blocks()
+        self.assertIn("deleted", output.getvalue())
+        self.assertNotIn(True, locked)
+
+    def test_the_check_of_the_start_logs_after_the_lock(self):
+        os.remove(os.path.join(self.blocks, self.block_ids[0]))
+        locked = []
+        with patch.object(partial_service, "LOGGER", lambda text: locked.append(self.locked())):
+            partial_service.check_blocks()
+        self.assertEqual(locked, [False])
 
 
 class RemoveTests(StopFixture):
