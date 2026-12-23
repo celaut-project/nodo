@@ -1168,7 +1168,7 @@ class ZipContainerPacker:
 
         Written by ``node_identity.component_formal`` rather than joined here: that
         function sorts the keys, and a ``formal`` is compared by its text (as parts) by
-        everything that reads one (``same_component``, `match_networks`), so two
+        everything that reads one (``descriptor_file.equal``, `match_networks`), so two
         service.json files declaring the same parameters in a different key order
         have to pack to the same bytes. Building them anywhere else would be a
         second encoder to keep in step with the comparison.

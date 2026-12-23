@@ -1315,7 +1315,7 @@ domain, and tags alone cannot express that.
 The encoding is the one every other celaut descriptor uses: `key=value` lines,
 sorted by key, UTF-8. It is written here from a flat JSON object, so authoring order
 never changes the packed bytes — which matters because `formal` is compared **byte
-for byte** by `match_networks` and `same_component`.
+for byte** by `match_networks`.
 
 **Values are strings and only strings.** JSON numbers are refused rather than
 converted: a cumulative-difficulty value outgrew an IEEE double long ago, so

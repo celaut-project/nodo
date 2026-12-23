@@ -148,7 +148,7 @@ typically needs only those that share a particular property.
 belonging to its own cluster. A selection key such as `cluster=${PG_CLUSTER}` in
 the network's `formal` (see "`${VAR}` templates in `formal`" above) partitions
 the same way: the instantiator fills `PG_CLUSTER` in, `request_fits_declaration`
-and `same_component`/`match_networks` require an exact match on it, and only
+and `same_domain`/`match_networks` require an exact match on it, and only
 peers declaring the same value are treated as the same domain. This replaced a
 dedicated `Network.environment_variable` filter, which never had a path from
 `service.json` and was bypassed for remote peers; `formal` + `${VAR}` is the one
@@ -189,9 +189,10 @@ The members found this way are offered as `peer_instances` in the
 `NetworkResolution` **alongside** whatever the operator's `default_instances` or a
 DNS lookup of the tag produced: a guest declaring `postgres` reaches both the
 `postgres` this node runs and the one written in `config.yaml`. Condition 1 is
-judged by `match_networks` (formal when both sides carry one, a shared tag
-otherwise); condition 2 by pairing the slot's `protocol_stack` with the network's
-the way any protocol stack on this node is compared. A network that states no
+judged by `network_domain.same_domain`: the formals of the two kinds are equal by
+structure, and the two values have the same bytes. Condition 2 is judged by
+`transport_stack.layer_subset`: the layers of the network are a subset of the layers of
+the slot, each one compared by its formal. A tag never decides. A network that states no
 `protocol_stack` is satisfied by any slot.
 
 A `${VAR}` in the instance's declared `formal` is filled from the environment the instance
@@ -256,8 +257,8 @@ rather than expecting the declaration to confine downstream use.
 
 Declaring a `Network` is a request, not a grant. An instance launched by another
 local instance may only use the networks that **every** generation above it also
-declares: the requested set is intersected, by tag match, with the direct
-father's spec, then with its father's, up to the topmost local ancestor.
+declares: the requested set is intersected with the direct
+father's spec (`match_networks`: equal formals, and each line of the value of the father), then with its father's, up to the topmost local ancestor.
 
 * **Implementation:** `filter_networks_with_ancestors()` in `src/manager/networks.py`
 * **Consumer:** the virtualizer, while building `ConfigurationFile.NetworkResolution`
@@ -458,7 +459,7 @@ asking for different blocks or different work are not in the same domain.
 | Not in `formal` | Which protocols the peers speak. `protocol` and `peerDiscovery` are tags/prose/formal descriptors in their own right, which is what `Service.Network.protocol_stack` (`repeated Api.Protocol`) already models — flattening them into a key here would be a second place for the same thing to be stated, and to disagree. |
 | Difficulty | **cumulative work since genesis** (Ergo `fullBlocksScore`, Bitcoin `chainwork`), not the tip block's difficulty: it is what the chain's own fork choice maximises, it is monotone, and it gives a total order peers can be compared on. Carried as a decimal string — the value outgrew a double long ago. |
 | Containment | the block must be on the peer's **main** chain (`/blocks/{id}/header` then `/blocks/at/{height}`), not merely stored: an orphan a peer kept is not a block its chain contains. |
-| Ancestors | `match_networks` compares `formal` when both sides declare one (`node_identity.same_component`, the rule every tags/prose/formal descriptor is compared by), and falls back to a shared tag. So a parent granting a specific ask grants **that** ask; a parent meaning "any `pow:ergo`" leaves its own `formal` empty. |
+| Ancestors | `match_networks` compares the formals of the two kinds by structure, and each line of the value of the parent must be in the value of the child (`network_domain.grants`). A tag never decides. So a parent that gives a block grants **that** block; a parent that means "any `pow:ergo`" gives only the chain. |
 | Endpoints | A `pow:` domain has no name to look up, so its addresses are *found*, from four sources in trust order: `ledgers.ergo.NODE_URL`; `service_networks.default_instances["pow:ergo"]` (named by hand); other nodes over `Gateway.ResolveNetwork`; and the crawl at `ledgers.ergo.HTTP_PEERS_PATH`. Every one is verified identically, so the order decides only who is asked first. |
 | Checked over REST, handed over **both, tagged apart** | A candidate is *verified* at its `restApiUrl` — only the REST API can answer "does your main chain contain B". Each `Instance` then carries **two slots**, each its own `Api.Slot.protocol_stack` tag: the **P2P** one (`pow_networks.P2P_SLOT_TAG`) a chain guest actually wants, and the **REST** one (`pow_networks.REST_SLOT_TAG`) this node just verified it at — never the requester's own `protocol_stack` echoed onto either, which describes what the *asker* wants, identically for every candidate, not what a specific peer's port speaks. Each layer has the formal of its file (`protocols/address/ergo-p2p.descriptor` and `ergo-rest.descriptor`), so a guest finds each port in its configuration file by the id of `INDEX.md`. Building both lets this node's own peer discovery (`network_discovery.ask_peer`) read a suggestion's REST port back off another node's answer instead of guessing at one (see the row below). |
 | What a guest actually gets | **Narrowed to the slot it asked for.** A bare `pow:ergo` tag with no `protocol_stack` — the overwhelming majority of real declarations — keeps only the P2P slot in its own `NetworkResolution` and its firewall grant (`pow_networks.narrow_instances_for_local_grant`, called from both `resolve_network_for_peer` and `rootfs.build_network_resolution`): emitting the REST address to a guest that only asked for a chain peer would be granting egress that could not be used for what it was granted for — both useless and open, the one thing a firewall rule must not be. A guest whose own declared `protocol_stack` explicitly names the REST tag gets both. A remote node asking as a peer over `Gateway.ResolveNetwork` is unaffected either way: nothing it does opens a firewall on the strength of the answer, so it always sees the full picture. |
@@ -570,7 +571,7 @@ direction.
 
 | The request | Verdict | Why |
 |---|---|---|
-| Same tags (as a **set**, order irrelevant) | Required | A tag is what the operator's policy vetted and what dispatches the resolution. A request naming a different tag is asking about a different domain, not narrowing this one. Set equality, not intersection: `match_networks` may accept one shared tag between two *declarations*, but this is a caller proposing a completion of its own. |
+| Same kind of domain (the formals are equal by structure) | Required | The kind selects how the node resolves the network. A request of another kind asks about another domain. The tags are not compared. |
 | Every key the declaration **fixed**, present and identical | Required | These are the identity keys plus whatever selection the author already made. |
 | **Fills** a key the declaration left `${VAR}` | Allowed | That is what the template said it was for. It may also be left templated — a caller narrowing in two steps. |
 | **Adds** a key the declaration never mentioned | Allowed | Adding always narrows: every reader of a `formal` either enforces a key or carries it, so a key the author did not write can only cost the caller peers, never gain it any. |

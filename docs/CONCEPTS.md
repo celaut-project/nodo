@@ -381,7 +381,7 @@ component in celaut carries:
 
 | Field | Carries | Compared? |
 |---|---|---|
-| `tags` | The plain protocol name — `tls`, `grpc`. Not versioned: a variant is the same protocol with different parameters, and those go below. | Only when neither side declares `formal` |
+| `tags` | The plain protocol name — `tls`, `grpc`. Not versioned: a variant is the same protocol with different parameters, and those go below. | Never |
 | `formal` | The parameters, as canonical `key=value` lines sorted by key. | **Yes — decides** |
 | `prose` | The same thing written out, with the detail an implementer needs. | **No** |
 
@@ -409,7 +409,7 @@ descriptions mean the same protocol is a judgement, and the service that could m
 has the shape `(a, b) -> bool` over two texts — an LLM's job, not a node's. Prose travels
 so the descriptor can be *read*, not diffed. It is dropped from an announcement published
 to a ledger register, where every byte pays storage rent forever; nothing is lost from a
-verification, because what a comparison reads is `formal` and the tags.
+verification, because a comparison reads only the `formal`.
 
 A full announcement runs to roughly 5 KB per advertised address, so it is **signed once
 per change rather than once per caller**: the announcement RPC serves a cached,
@@ -478,69 +478,29 @@ what the contract has to be able to spend.
 
 ### The signature scheme is declared, not assumed
 
-`Peer.signature_scheme` is an open, unordered stack of components
-(`Peer.SignatureScheme.components`) — one per building block (curve, signature
-algorithm, challenge hash, ledger convention, ...) — rather than four fixed named
-fields, so a future scheme with a different shape (hash-based, threshold, no curve at
-all) needs no proto migration to be expressed, only a different-length stack. Each
-component is a `tags` / `prose` / `formal` descriptor, the same shape a ledger
-(`Contract.Ledger`), an address's transport (`Peer.Uri.Protocol`) or a container
-architecture is declared with. Nothing derives an id from it, here or anywhere else in
-celaut: a hash algorithm can name itself as `H("")` because hashing is keyless and
-unary, but verification takes a key, a message and a signature and has no such
-canonical output. **The descriptor is the name**, and whether two of them mean the same
-cryptography is a comparison — the one place an equivalence service of the shape
-`(scheme_a, scheme_b) -> bool` would be asked instead.
+`Signed.Body.scheme` is one descriptor (`tags` / `prose` / `formal`): the full scheme, with
+its curve, its algorithm and its encodings. It has the same form as a ledger, a layer of an
+address or the architecture of a container. **The formal is the name of the scheme.**
 
-How a node compares two schemes on its own, until such a service is asked, is a
-one-to-one pairing between their components — every component on each side paired with
-exactly one on the other, order carrying no meaning — where each pair is decided by:
+A node compares two descriptors with one rule, for a scheme and for each other component:
 
-* **`formal`, when both sides of the pair carry one.** Stating the parameters is the
-  strictest identity a component has, and two components stating different ones name
-  different things however their tags read. An `ed25519` component can state them
-  (`key=value` lines, sorted, UTF-8); a ledger convention's `formal` may stay empty
-  because there is nothing determinate to state.
-* **One shared tag, otherwise.** The tags of a component are alternative names for the
-  single thing it names, so agreeing on any one of them is agreeing on the thing:
-  `["tls", "tls1.3"]` and `["tls1.3", "tls-1.3"]` are one protocol under two
-  vocabularies, and demanding the whole set match would refuse a peer for spelling it
-  differently. Where a shared tag is too weak a conclusion — `["ed25519",
-  "ed25519ph"]` names the pre-hashed variant of RFC 8032 beside the pure one, and its
-  signatures do not verify under the pure procedure — `formal` is how a component says
-  precisely what it is, and then it decides.
-* **A `formal` on one side alone does not decide.** Stating the parameters says more
-  than staying quiet about them; it does not contradict a peer that stayed quiet, so
-  the tags still answer. Otherwise pinning a component down would cut a node off
-  from everyone naming the same thing without pinning it.
-* **Nothing at all, never.** A component must carry `tags`, `formal` or both. One
-  holding only `prose` — or nothing — is not a building block a node can reason
-  about, so the scheme is refused rather than half-compared. For the same reason a
-  component carrying only `formal` shares nothing with one carrying only tags.
-* **`prose`, never.** It is human text with no agreed wording, and making it decisive
-  would refuse a peer for rewording a sentence. What it is for is being read: it says
-  in words what `formal` states as parameters, complete enough to implement the
-  verification from.
+* **The two formals must be equal by structure.** Each formal is a list of parts, and each
+  one is read with the bibliography of the message that holds it
+  (`node_identity.same_declaration`, `descriptor_file.equal`).
+* **The tags never decide.** A sender chooses its tags, and no node can check them. For
+  example, `ed25519` and `ed25519ph` can share a tag, and the signatures of one do not
+  verify under the other.
+* **A descriptor with no formal names nothing.** It is equal to no other descriptor, also if
+  the two have the same tags.
+* **The prose never decides.** It is text for a person.
 
-Matching on one shared tag makes the relation **non-transitive**: `[a,b]` matches
-`[b,c]` matches `[c,d]`, and the ends do not match. It identifies components; it does
-not partition them into classes, and nothing may group by it.
+The rule is transitive, so a node can use the local hash of a formal as the key of an index
+(`descriptor_file.local_hash`). A party can also accept a claim that two different formals
+have one meaning ([`CONFIG.md`](CONFIG.md), the claims of descriptors). Only the comparison
+of the layers that a network requires reads these claims.
 
-The search for that pairing is factorial in the number of components, which is a number
-the *peer* chooses, so an implementation caps it: a longer scheme is refused rather than
-computed. Comparing against a single-component scheme of one's own is bounded by the
-cardinality check regardless; the cap is what keeps that true if two peers' schemes are
-ever compared to each other.
-
-Across the whole scheme, though, the pairing must be total: a peer declaring
-`["secp256k1"]` and `["bip340"]` as two components shares the curve component with a
-node declaring `["secp256k1"]`, `["schnorr"]`, `["blake2b256"]` and `["ergo"]`, and still
-produces signatures that node cannot read — same cardinality or not, a partial match is
-not a shared scheme.
-
-An empty descriptor (no components at all) means the sender's default, so an
-announcement predating the field still verifies. A node declaring a scheme its reader
-does not implement is refused unread, rather than reported as a bad signature.
+A node that does not know the scheme of a message, or does not accept it, reads the message
+as not signed (`src/identity/signed.py`).
 
 ### One identity, many ways to pay
 

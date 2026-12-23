@@ -36,8 +36,8 @@ a layer of a peer takes that bibliography. A bibliography that is ``None`` says 
 and it is the default of the functions that compare two layers of any origin. A bibliography
 that is empty is the bibliography of an artifact with no entry: a reference in the layer has no
 entry, and the layer is not equal to any other. The functions that read an address of a peer
-(``speaks_our_transport_stack``, ``address_stack``) and the reports (``compare_layer_stacks``,
-``compare_component_sets``) have the empty bibliography as the default for the peer side.
+(``speaks_our_transport_stack``, ``known_transports``, ``address_stack``) and the report
+``compare_layer_stacks`` have the empty bibliography as the default for the peer side.
 
 The prose is for a reader. A node never compares it. It travels only where the
 operator decides that it is worth the bytes (``communication.SHARE_PROSE_ON_*``).
@@ -315,7 +315,7 @@ def share_prose_on_get_peer_info() -> bool:
 
     ``GetPeerInfo`` answers every caller, so the descriptions are paid per address on
     every call, to callers the node knows nothing about. Nothing that decides a
-    comparison is in them -- ``formal`` and the tags are what a reader matches on -- so
+    comparison is in them -- a reader compares only the ``formal`` -- so
     the default buys back the bandwidth and keeps the answer. Turn it on to serve an
     announcement complete enough to implement the protocol from, which is the one thing
     holding the prose back costs (``nodo protocol`` shows it either way).
@@ -415,7 +415,8 @@ def compatible_layer_stacks(a_layers, b_layers, a_bibliography: Optional[Sequenc
 
 
 def transport_tags(address) -> List[str]:
-    """The tags of the roots of the tree of ``address``: its transports, in order."""
+    """The tags of the roots of the tree of ``address``, in order, to show them to a person.
+    They do not say what the transports are: :func:`known_transports` does."""
     out: List[str] = []
     for root in _layers_of(address):
         for tag in root.protocol.tags:
@@ -427,6 +428,21 @@ def transport_tags(address) -> List[str]:
 def _layers_of(address) -> List:
     """The roots of the tree of ``address``: a ``Uri``, or a list of roots."""
     return list(address.protocol) if hasattr(address, "protocol") else list(address)
+
+
+def known_transports(address, bibliography: Sequence = ()) -> List[str]:
+    """The names (``tcp``, ``udp``, ``tor-onion-v3``) of the transports of ``address``.
+
+    ``address`` is a ``Uri`` or the list of its roots. ``bibliography`` is the bibliography
+    of the artifact that holds it. The formal of each root decides. A root that this node
+    does not know gives no name, and its tags do not change that.
+    """
+    out: List[str] = []
+    for root in _layers_of(address):
+        for name in ("tcp", "udp", ONION_V3_TAG):
+            if name not in out and _equal(root.protocol, bibliography, transport_descriptor(name), None):
+                out.append(name)
+    return out
 
 
 def _known_transport(protocol, bibliography) -> bool:
@@ -586,68 +602,6 @@ def formal_conflicts(ours: bytes, theirs: bytes) -> Dict[str, Dict[str, Optional
     return conflicts
 
 
-def same_component(a, b, a_bibliography: Optional[Sequence] = None,
-                   b_bibliography: Optional[Sequence] = None) -> bool:
-    """Whether two descriptors of a component name the same thing: the rule of
-    ``node_identity.same_component``, with the formals compared by structure.
-
-    If both sides have a formal, the formals decide. If one side has none, the tags decide:
-    one shared tag is enough. The bibliographies are as in :func:`compatible_layers`: the
-    first descriptor is ours (catalog form), the second one comes from a peer.
-    """
-    if len(a.formal) and len(b.formal):
-        return _equal(a, a_bibliography, b, b_bibliography)
-    return bool(set(a.tags) & set(b.tags))
-
-
-def compare_component_sets(ours: Iterable, theirs: Iterable,
-                           ours_bibliography: Optional[Sequence] = None,
-                           theirs_bibliography: Optional[Sequence] = ()) -> List[Dict]:
-    """:func:`compare_layer_stacks` for components that have no order.
-
-    A set of components has no order, so its report pairs components rather than
-    positions: exact matches first, then components sharing a tag (``differs``),
-    then what is left on each side (``missing`` / ``extra``). Greedy, so on components
-    whose tags overlap it can pair differently from the exhaustive search behind the
-    verdict -- which is why a caller reports that verdict, and this as its explanation.
-    """
-    ours, theirs = list(ours), list(theirs)
-    unpaired = list(range(len(theirs)))
-    pairs: Dict[int, Tuple[int, str]] = {}
-
-    for status, pairs_with in (
-        ("match", lambda a, b: same_component(a, b, ours_bibliography, theirs_bibliography)),
-        ("differs", lambda a, b: bool(set(a.tags) & set(b.tags))),
-    ):
-        for i, component in enumerate(ours):
-            if i in pairs:
-                continue
-            j = next((j for j in unpaired if pairs_with(component, theirs[j])), None)
-            if j is not None:
-                pairs[i] = (j, status)
-                unpaired.remove(j)
-
-    report: List[Dict] = []
-    for i, component in enumerate(ours):
-        entry = {"tags": list(component.tags)}
-        if i not in pairs:
-            entry["status"] = "missing"
-        else:
-            j, status = pairs[i]
-            entry["status"] = status
-            entry["their_tags"] = list(theirs[j].tags)
-            if status == "differs":
-                entry["formal_difference"] = formal_difference(
-                    formal_text(component, ours_bibliography),
-                    formal_text(theirs[j], theirs_bibliography),
-                )
-        report.append(entry)
-    for j in unpaired:
-        report.append({"tags": list(theirs[j].tags), "status": "extra"})
-    return report
-
-
-
 def compare_layer_stacks(ours: Iterable, theirs: Iterable,
                          ours_bibliography: Optional[Sequence] = None,
                          theirs_bibliography: Optional[Sequence] = ()) -> List[Dict]:
@@ -659,9 +613,9 @@ def compare_layer_stacks(ours: Iterable, theirs: Iterable,
     ``match``
         The two layers at that position have equal formals, by structure.
     ``differs``
-        Both sides have a layer there, with other parts. ``formal_difference`` names
-        the keys that are not equal when the two share a tag (the same protocol with
-        other parameters). It is not there when they name other protocols.
+        Both sides have a layer there, with other parts, or one of them has no formal.
+        ``formal_difference`` names the keys that are not equal when the two share a tag.
+        The tag only selects what to explain: it never makes a ``match``.
     ``missing``
         A layer of ours with nothing at that position in theirs.
     ``extra``

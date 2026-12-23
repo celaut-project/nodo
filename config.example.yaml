@@ -1410,8 +1410,8 @@ communication:
   # specification of the signature scheme and of each address's protocol stack. It is
   # what lets a reader holding nothing but the message implement the protocol, and it is
   # ~5 KB per announced address. Nothing that decides a comparison lives in it: two
-  # nodes match on `formal` and on the tags, so dropping it costs a reader detail and
-  # never costs a verifier its answer (node_identity.same_component_stack).
+  # nodes compare only the `formal`, so dropping it costs a reader detail and
+  # never costs a verifier its answer (transport_stack.compatible_layer_stacks).
   #
   # Over gRPC it is off: GetPeerInfo is unauthenticated and answers whoever asks, so the
   # paragraphs are paid on every call to callers the node knows nothing about. Set it
