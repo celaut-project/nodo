@@ -312,7 +312,7 @@ service/
 - **Type:** `boolean`
 - **Required:** No
 - **Default:** `false`
-- **Description:** When `true`, the `wbp.bin` file (compiled protobuf binary) is removed from each dependency after it is copied into the package.
+- **Description:** When `true`, the `wbp.bin` file (compiled protobuf binary) is removed from each dependency after it is copied into the package. In this file, each text of a bibliography of 64 KiB or more is a pointer to its block. The bytes of the blocks are in the same package.
 
 ```json
 {
@@ -322,7 +322,7 @@ service/
 
 | Scenario | Recommended Value |
 |----------|-------------------|
-| You need the full compiled protobuf in dependencies | `false` (default) |
+| You need the compiled protobuf in dependencies | `false` (default) |
 | You want to reduce package size | `true` |
 | The consuming service recompiles protobufs | `true` |
 

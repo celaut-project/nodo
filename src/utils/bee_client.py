@@ -158,11 +158,11 @@ class BeeClient:
         message_iterator = descriptor_blocks.wire(message_iterator)
         if isinstance(indices, dict) and set(indices) <= {0} and message_iterator is not None:
             return BeeClient._respond_from_first(message_iterator, indices, control)
-        return bee.serialize_to_buffer(
+        return descriptor_blocks.one_body_each(bee.serialize_to_buffer(
             message_iterator=message_iterator,
             indices=indices,
             control=control,
-        )
+        ), indices if isinstance(indices, dict) else None)
 
     @staticmethod
     def _respond_from_first(message_iterator, indices, control):
@@ -197,8 +197,11 @@ class BeeClient:
         the response in the block directory of this node, and a later call skips it. The
         caller gets the messages, not the directories.
         """
+        def send(requests, timeout=None):
+            return method(descriptor_blocks.one_body_each(requests, indices_serializer), timeout=timeout)
+
         responses = bee.client_grpc(
-            method=method,
+            method=send,
             # The documents of a message that holds descriptors go as blocks.
             input=descriptor_blocks.wire(input),
             indices_parser=indices_parser,

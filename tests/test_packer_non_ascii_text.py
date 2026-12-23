@@ -24,7 +24,7 @@ from bee_rpc import buffer_pb2  # noqa: E402
 from protos import celaut_pb2 as celaut  # noqa: E402
 from protos import pack_pb2, registry_pb2  # noqa: E402
 from src.packers import zip_with_dockerfile as packer_module  # noqa: E402
-from src.utils import service_canonical  # noqa: E402
+from src.utils import descriptor_blocks, service_canonical  # noqa: E402
 from src.utils.filesystem_xattrs import FilesystemNodeMetadata  # noqa: E402
 from src.utils.hashing import HASH_SPECS, SHA3_256_ID, hash_stream  # noqa: E402
 
@@ -113,6 +113,8 @@ class PackerNonAsciiTextTests(unittest.TestCase):
 
         # The id is the hash of the message with each block in its place.
         stored.container.filesystem = filesystem.SerializeToString()
+        descriptor_blocks.expand_bibliographies(
+            stored, strict=True, blocks=descriptor_blocks.stored_blocks(directory))
         expanded = b"".join(read_multiblock_directory(directory, ignore_blocks=True))
         self.assertEqual(expanded, stored.SerializeToString())
         self.assertEqual(service_id, hash_stream([expanded], HASH_SPECS[SHA3_256_ID]).hex())
