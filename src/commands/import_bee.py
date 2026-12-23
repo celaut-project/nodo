@@ -73,14 +73,16 @@ def _discard(metadata_dir: Optional[str], service_dir: Optional[str], blocks_bef
         else:
             added = []
         if added:
-            used: Set[str] = set()
-            for service in partial_service.service_names(REGISTRY):
-                service_path = os.path.join(REGISTRY, service)
-                if os.path.isdir(service_path):
-                    used.update(block_tree(service_path, BLOCKDIR))
-            for block in added:
-                if block not in used:
-                    _remove_path(os.path.join(BLOCKDIR, block))
+            # No store runs during the removal: a service that a store moves can need a block.
+            with partial_service.registry_lock(REGISTRY):
+                used: Set[str] = set()
+                for service in partial_service.service_names(REGISTRY):
+                    service_path = os.path.join(REGISTRY, service)
+                    if os.path.isdir(service_path):
+                        used.update(block_tree(service_path, BLOCKDIR))
+                for block in added:
+                    if block not in used:
+                        _remove_path(os.path.join(BLOCKDIR, block))
     except Exception as e:
         print(f"The blocks of the refused service are kept: {e}")
     for path in (metadata_dir, service_dir):

@@ -314,6 +314,37 @@ class MissingBlockTests(StoreFixture):
         self.assertEqual(os.listdir(self.registry), [self.service_id])
 
 
+class RefusedImportTests(StoreFixture):
+    def test_it_does_not_remove_the_blocks_of_a_service_that_a_store_moves(self):
+        incoming, refused = self.incoming("incoming"), self.incoming("refused")
+        shutil.rmtree(self.entry)
+        staged, release = threading.Event(), threading.Event()
+        move = shutil.move
+
+        def slow_move(source, destination):
+            result = move(source, destination)
+            if source == incoming:  # The service is in the registry, not yet with its id.
+                staged.set()
+                release.wait(10)
+            return result
+
+        with patch("src.utils.partial_service.shutil.move", slow_move):
+            store = threading.Thread(
+                target=partial_service.store_service, args=(self.service_id, incoming))
+            store.start()
+            self.assertTrue(staged.wait(10))
+            # The two have the same blocks, and they were not there before the import.
+            discard = threading.Thread(
+                target=node.import_module._discard, args=(None, refused, set()))
+            discard.start()
+            discard.join(1)
+            release.set()
+            store.join(30)
+            discard.join(30)
+        self.assert_one_entry()
+        self.assertTrue(os.path.exists(os.path.join(self.blocks, self.block_ids[0])))
+
+
 class StopFixture(StoreFixture):
     """The process stops during a store, as at a power failure: no cleanup of the store runs."""
 
