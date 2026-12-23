@@ -135,7 +135,11 @@ def test_a_file_that_changes_never_gives_other_bytes(
 
 def test_a_request_before_the_end_of_the_build_gets_its_block(block_dir, catalogue, monkeypatch):
     root, texts = catalogue
-    index.build()  # The table has the rows of the last start.
+    index.build()
+    # The table has the rows of the last start. They do not come from the database: other
+    # tests share it, and an empty table makes each block wait for the build.
+    rows = list(index._rows.values())
+    monkeypatch.setattr(index, "_load", lambda: rows)
     changed = _file(root, "documents/second")
     changed.write_bytes(changed.read_bytes().replace(b"second", b"SECOND"))
     fresh_index(monkeypatch)
