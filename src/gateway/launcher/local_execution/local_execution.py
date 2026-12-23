@@ -11,6 +11,7 @@ from src.virtualizers.architecture import get_arch_tag
 from src.virtualizers.interface import build, execute, get_configured_virtualizer
 from src.virtualizers.selection import select_virtualizer
 from src.manager.manager import reserve_instance_name
+from src.gateway.launcher.failed_start import stops_instance_on_failure
 from src.utils import descriptor_file, logger as log, utils
 from src.utils import activity_window, dead_instances, keyvalue
 from src.utils.instance_names import extract_instance_name
@@ -551,7 +552,8 @@ def local_execution(
 
     # Resolve slots
     uri_slots: List[celaut.Instance.Uri_Slot] = []
-    try:
+    # The instance exists: a failure from here stops it (#830).
+    with stops_instance_on_failure(vmachine_id):
         # get the host ip to be published for this instance. If the instance doesn't require to be exposed, publish the vmachine_ip, otherwise publish the local IP of this node.:
         if publish_on_host:
             _ip = host_exposure_ip
@@ -599,44 +601,39 @@ def local_execution(
                 )
             uri_slots.append(uri_slot)
 
-    except Exception as e:
-        log.LOGGER(f"Exception setting uri_slot: {str(e)}")
-        log.LOGGER(traceback.format_exc())
-        raise e
+        instance = celaut.Instance(
+                api=service.api,
+                uri_slot=uri_slots
+            )
+        # The API has the references of the service. The answer gets its own bibliography.
+        extras: List[celaut.Descriptor] = []
+        descriptor_file.into_catalog_form(instance, descriptor_file.bibliography_of(service), extras)
+        # The definition that the node stores has only these two fields.
+        service_instance = celaut_pb2.ServiceInstance(instance=instance)
+        service_instance.bibliography.extend(
+            descriptor_file.message_bibliography([service_instance], extras=extras))
 
-    instance = celaut.Instance(
-            api=service.api,
-            uri_slot=uri_slots
+        # The row itself was written while the guest was booting (`_register_instance`);
+        # what is left is the definition, which needed the address the guest got.
+        if registered_id != vmachine_id:
+            # A backend that ignored the callback -- there is none today, but the
+            # parameter is optional. Late is better than never, and it keeps one insert
+            # in one place.
+            log.LOGGER(
+                f"Virtualizer did not register {vmachine_id} while it booted; recording it now."
+            )
+            _register_instance(vmachine_id, vmachine_ip, resolved_resources)
+        sc.set_local_instance_definition(
+            id=vmachine_id, serialized_instance=service_instance.SerializeToString()
         )
-    # The API has the references of the service. The answer gets its own bibliography.
-    extras: List[celaut.Descriptor] = []
-    descriptor_file.into_catalog_form(instance, descriptor_file.bibliography_of(service), extras)
-    # The definition that the node stores has only these two fields.
-    service_instance = celaut_pb2.ServiceInstance(instance=instance)
-    service_instance.bibliography.extend(
-        descriptor_file.message_bibliography([service_instance], extras=extras))
-
-    # The row itself was written while the guest was booting (`_register_instance`);
-    # what is left is the definition, which needed the address the guest got.
-    if registered_id != vmachine_id:
-        # A backend that ignored the callback -- there is none today, but the
-        # parameter is optional. Late is better than never, and it keeps one insert
-        # in one place.
         log.LOGGER(
-            f"Virtualizer did not register {vmachine_id} while it booted; recording it now."
+            f"Instance provisioned in DB: vmachine_id={vmachine_id}, virtualizer={configured_virtualizer}, "
+            f"uri_slots={len(uri_slots)}"
         )
-        _register_instance(vmachine_id, vmachine_ip, resolved_resources)
-    sc.set_local_instance_definition(
-        id=vmachine_id, serialized_instance=service_instance.SerializeToString()
-    )
-    log.LOGGER(
-        f"Instance provisioned in DB: vmachine_id={vmachine_id}, virtualizer={configured_virtualizer}, "
-        f"uri_slots={len(uri_slots)}"
-    )
     
-    service_instance.token = vmachine_id
-    attach_receipt(service_instance, start_receipts.get(vmachine_id))
-    return service_instance
+        service_instance.token = vmachine_id
+        attach_receipt(service_instance, start_receipts.get(vmachine_id))
+        return service_instance
 
 
 def attach_receipt(service_instance: celaut_pb2.ServiceInstance, start) -> None:

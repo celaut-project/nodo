@@ -12,6 +12,7 @@ from src.manager import balance_statement, orphan_starts, statement_check
 from src.manager.manager import get_client_id_on_other_peer
 from src.manager.metrics import balance_on_other_peer, instance_balance_on_peer, refresh_balance_on_peer
 from src.database.sql_connection import SQLConnection
+from src.gateway.launcher.failed_start import InstanceStillRuns
 from src.tunneling import delegated_endpoints
 from src.utils import descriptor_file, start_ref, utils, logger as log
 from src.identity.grpc_transport import peer_channel
@@ -78,19 +79,21 @@ def _mu(amount) -> int:
     return int(amount.n or 0)
 
 
-def _stop_on_peer(peer: str, external_token: str, client_id: str) -> None:
+def _stop_on_peer(peer: str, external_token: str, client_id: str) -> bool:
     """Stop a child that ``peer`` started and that this node will not keep.
 
     The father got his MU back and an error, so nobody holds this instance. Left alone it
     would run on the MU that this node sent until they ran out. The peer writes what it
     leaves in our account as a ``refund`` of the ``child_start``. ``client_id`` is ours on
     that peer, the father of the child there. Never raises: the start has failed already,
-    and this is only the cleanup of it.
+    and this is only the cleanup of it. False if the child could not be stopped.
     """
     try:
         BeeClient.stop_service(peer_channel(peer), token=external_token, client_id=client_id)
     except Exception as e:
         log.LOGGER(f"Could not stop the child {external_token[:8]} that {short_key(peer)} started: {e}")
+        return False
+    return True
 
 
 def _child_balance_on_peer(peer: str, external_token: str) -> Optional[int]:
@@ -501,8 +504,11 @@ def delegate_execution(
         return service_instance
     except Exception as e:
         log.LOGGER('Failed starting a service on peer, occurs the error: ' + str(e))
+        stopped = True
         if external_token:
-            _stop_on_peer(peer, external_token, client_id)
+            stopped = _stop_on_peer(peer, external_token, client_id)
+            # A tunnel that was opened for the child has no owner now.
+            delegated_endpoints.close(token=external_token)
         elif attempted and statement_check.unreachable(e):
             # No answer: the peer may have the start still, or have finished it.
             orphan_starts.stop_orphan(peer, client_id, reference_hex,
@@ -518,6 +524,8 @@ def delegate_execution(
             refund_container.pop()()
         except IndexError:
             pass
+        if not stopped:
+            raise InstanceStillRuns(e) from e
         raise e
     finally:
         start_ref.end(reference_hex)
