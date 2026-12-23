@@ -651,6 +651,20 @@ class FetchFromPeersTests(Fixture):
         self.assertIsNone(self.calls[0]["tap"])
         self.assertEqual(sorted(os.listdir(self.blocks)), sorted(blocks))
 
+    def test_with_the_option_off_a_partial_service_becomes_complete(self):
+        service_id, blocks = self.make_service("svc", b"S")
+        bee = self.export(service_id)
+        entry = os.path.join(self.registry, service_id)
+        files = sorted(os.listdir(entry))
+        partial_service.mark_partial(service_id)
+        self.settings(validate=True, omit=False)
+        self.peer_has(bee)
+
+        self.assertTrue(self.maintain.fetch_service_from_peers(service_id))
+
+        self.assertEqual(sorted(os.listdir(entry)), files)
+        self.assertEqual(os.listdir(self.registry), [service_id])
+
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class LaunchTests(unittest.TestCase):

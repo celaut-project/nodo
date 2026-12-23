@@ -144,16 +144,12 @@ def test_the_documents_of_a_service_are_not_its_filesystem(block_dir, tmp_path):
     assert partial_service.blocks_in_use(registry=registry, blockdir=block_dir) == {document_block}
 
 
-def test_the_canonical_check_reads_the_expanded_bibliography(block_dir):
+def test_the_canonical_check_reads_the_expanded_bibliography(block_dir, tmp_path):
     from src.utils import service_canonical
 
-    service = pb.Service()
-    service.bibliography.extend(document())
-    block = descriptor_blocks.ensure_block(service.bibliography[1].formal[0].text)
-    service.bibliography[1].formal[0].text = block_pointer(
-        block_id=bytes.fromhex(block)).SerializeToString()
-    service_canonical.enforce_bibliography(service.SerializeToString())
+    _stored_service(str(tmp_path), document())
+    service_canonical.enforce_bibliography_path(tmp_path / "svc")
     shutil.rmtree(block_dir)
     os.makedirs(block_dir)
     with pytest.raises(service_canonical.ServiceNotCanonical):
-        service_canonical.enforce_bibliography(service.SerializeToString())
+        service_canonical.enforce_bibliography_path(tmp_path / "svc")

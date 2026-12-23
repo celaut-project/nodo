@@ -403,8 +403,9 @@ protocol's plain name and never a number — `https` does not mean 443 here, for
 reason `identity/transport_stack.py` gives: *"celaut has no conventions to fall back
 on, the proto is where a thing is defined"*.
 
-**An entry with no `port` means 80 and 443, and no other port.** This limit holds
-beyond the launch of the service that declares it:
+**An entry with no `port` means 80 and 443.** A request, a descendant or a peer cannot
+give the host another port. A seed of the operator and a local instance that is a member
+of the network keep their own ports.
 
 - A `ResolveNetwork` request cannot add another port. `port=80` or `port=443` is
   narrower, and it is accepted.
