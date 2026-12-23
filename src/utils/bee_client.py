@@ -388,7 +388,7 @@ class BeeClient:
         # node holds, so that it skips them. With block_skip the request stays open until the
         # answer ends, and the server waits for a Client. So a call without a client_id keeps
         # the old form.
-        # No keep_blocks here, unlike get_peer_info. In Dir mode, bee-rpc 0.0.7 fails to read
+        # No keep_blocks here, unlike get_peer_info. In Dir mode, bee-rpc 0.0.8 fails to read
         # a PoWRequired ("Invalid block on _.json file"), with or without a skipped block. So
         # this node reads the answer in memory and does not save the blocks that it gets.
         # Those blocks are the texts of the contract. The node has them in its own files
