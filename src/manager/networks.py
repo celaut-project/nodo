@@ -622,6 +622,8 @@ def request_fits_declaration(
     ``protocol`` is not compared: the node does not use the ``protocol`` of the request of a
     local instance (:func:`_with_declared_protocols`).
     """
+    if network_domain.is_all_addresses(declared, declared_bibliography):
+        return None
     if not network_domain.same_formal(declared.domain.descriptor, declared_bibliography,
                                       requested.domain.descriptor, None):
         return (
@@ -1110,10 +1112,12 @@ def filter_networks_with_ancestors(networks: List[celaut.Service.Network], fathe
         ) from e
 
     spec_bibliography = descriptor_file.bibliography_of(spec)
+    # The ancestor grants what it declares, also with each ${VAR} filled from its launch.
+    declared = list(spec.network) + _declared_for_member(father_id, spec)
     for network in networks:
         concrete = concrete_of(network) if concrete_of else None
         port = network_domain.port_of_value(concrete[0].domain.value) if concrete else None
-        for spec_net in spec.network:
+        for spec_net in declared:
             if match_networks(spec_net, network, spec_bibliography, bibliography, port) or (
                     concrete and match_networks(spec_net, concrete[0], spec_bibliography, concrete[1])):
                 filtered.append(network)
@@ -1122,6 +1126,46 @@ def filter_networks_with_ancestors(networks: List[celaut.Service.Network], fathe
     return filter_networks_with_ancestors(
         networks=filtered, father_id=sc.get_internal_father_id(id=father_id),
         bibliography=bibliography, concrete_of=concrete_of)
+
+
+def refuse_wider_child(
+    service: celaut.Service,
+    instance_id: Optional[str],
+    client_id: Optional[str] = None,
+    env=None,
+) -> None:
+    """Raise :class:`NetworkAuthorizationError` if the local instance ``instance_id``
+    starts a child whose ``service`` declares a network that the instance does not have.
+
+    This node is the node of the father, so it holds the rule before the start goes to a
+    peer, which does not know the father. ``instance_id`` is the local instance at the
+    address of the call, never an id that the request gives: a ``client_id`` does not
+    remove the check. A caller that is not a local instance (None) is not checked. A network
+    is not removed from the child: the start is refused.
+
+    A ``nodo ggconf`` sandbox has the address of this host and no specification. With a
+    ``client_id``, the request is that of a client of this host (``nodo execute``).
+
+    ``env`` is the environment of the child, which fills its ``${VAR}``.
+    """
+    if not instance_id or (client_id and instance_id.startswith(_SANDBOX_PREFIX)):
+        return
+
+    bibliography = descriptor_file.bibliography_of(service)
+    for network in service.network:
+        name = names_of(network, bibliography) or network.domain.value.decode("utf-8", "replace")
+        try:
+            if filter_networks_with_ancestors(
+                    networks=[network], father_id=instance_id, bibliography=bibliography,
+                    concrete_of=filled_form(env or {}, bibliography)):
+                continue
+        except NetworkAuthorizationError as e:
+            raise NetworkAuthorizationError(f"the network {name} cannot be checked: {e}") from e
+        raise NetworkAuthorizationError(
+            f"the service declares the network {name}, which the calling instance "
+            f"{instance_id} does not have: a child can declare only what the service of "
+            "each of its ancestors declares, or a part of it."
+        )
 
 
 def filled_form(env, bibliography):

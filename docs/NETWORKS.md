@@ -267,9 +267,24 @@ father's spec (`match_networks`: equal formals, and each line of the value of th
 
 **A child reaches at most what each ancestor declares, or a part of it, at its start and
 while it is alive.** An ancestor grants a network if it grants the declared form, or the
-form that the instance gets (a filled `${VAR}`, or the request). So a child that declares
-more than its parent gets nothing at its start, and can still ask over `ResolveNetwork`
-for the part that its ancestors declare.
+form that the instance gets (a filled `${VAR}`, or the request).
+
+An ancestor with all the addresses (`*`) grants each network. An ancestor also grants its
+declaration with each `${VAR}` filled from the environment of its launch.
+
+### The start of a child
+
+A local instance cannot start a child whose service declares a network that the ancestors
+do not grant. The node refuses the `StartService` with the name of the network, before any
+charge, build or delegation (`refuse_wider_child()`). It does not remove the network.
+
+The node of the parent holds this rule. It identifies the parent by the address of the
+call: a `client_id` in the request does not remove the check. Thus a peer that runs the
+child needs no knowledge of the parent. A request of a caller that is not a local instance
+is not checked. A request with a `client_id` from the address of a `nodo ggconf` sandbox
+is a request of a client of this host.
+
+The check compares domains. It does not compare `protocol`.
 
 A client at the top of the chain has no specification and limits nothing. An ancestor
 that is stopped, or whose specification cannot be read, grants nothing. A hibernated
@@ -594,6 +609,7 @@ direction.
 
 | The request | Verdict | Why |
 |---|---|---|
+| Any request under a declared `*` | Allowed | A declaration of all the addresses covers each domain. The rows below are for the other declarations. |
 | Same kind of domain (the formals are equal by structure) | Required | The kind selects how the node resolves the network. A request of another kind asks about another domain. The tags are not compared. |
 | Every key the declaration **fixed**, present and identical | Required | These are the identity keys plus whatever selection the author already made. |
 | **Fills** a key the declaration left `${VAR}` | Allowed | That is what the template said it was for. It may also be left templated — a caller narrowing in two steps. |
