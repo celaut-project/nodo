@@ -548,7 +548,8 @@ def request_settings(request: celaut_pb2.TunnelRequest) -> Tuple[bool, Optional[
     know, or a value that is not valid, refuses the request."""
     try:
         settings = policies.check_list(
-            request.policies, policies.PLACE_TUNNEL_REQUEST, "the TunnelRequest")
+            request.policies, policies.PLACE_TUNNEL_REQUEST, "the TunnelRequest",
+            bibliography=request.bibliography)
     except policies.PolicyError as e:
         raise TunnelError(str(e)) from None
     return (bool(settings.get(policies.RECEIPTS, False)),
@@ -579,6 +580,7 @@ def tunnel_request(token: str, slot, *, instance_ref: str = "", receipts: bool =
         settings.append(policies.make(policies.REMAINING_HOPS, str(int(remaining_hops)).encode()))
     # A sender sorts the list by formal (the rule of a list of Policy).
     request.policies.extend(sorted(settings, key=lambda p: descriptor_file.local_hash(p.descriptor)))
+    request.bibliography.extend(descriptor_file.message_bibliography([request]))
     return request
 
 
@@ -599,6 +601,10 @@ def _handshake(iterator: Iterator) -> Handshake:
             f"The first tunnel message must be a TunnelRequest, got {type(first).__name__}."
         )
 
+    try:
+        descriptor_file.validate(first)
+    except ValueError as e:
+        raise TunnelError(f"The bibliography of the TunnelRequest is not valid: {e}.") from None
     if not first.token:
         raise TunnelError("TunnelRequest carries no token.")
     slot = parse_port(first.port)

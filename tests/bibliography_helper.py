@@ -43,3 +43,34 @@ def store_peer_uris(manager, peer, peer_id, **kwargs):
     to indexes into it.
     """
     return manager._store_peer_uris(peer, peer_id, descriptor_file.message_bibliography([peer]), **kwargs)
+
+
+def reversed_bibliography(message):
+    """A copy of ``message`` with its bibliography in the opposite order.
+
+    The copy has the same meaning. The files are sorted in ``descriptor_file.files()`` and a
+    bibliography of this node is a post-order, so this order is not one of the two."""
+    out = type(message)()
+    out.CopyFrom(message)
+    last = len(out.bibliography) - 1
+    entries = list(reversed(message.bibliography))
+    del out.bibliography[:]
+    out.bibliography.extend(entries)
+    for descriptor in [*descriptor_file.descriptor_places(out), *out.bibliography]:
+        for part in descriptor.formal:
+            if part.WhichOneof("part") == "ref":
+                part.ref = last - part.ref
+    return out
+
+
+def broken(message):
+    """``(name, message)`` for a copy with a reference out of range and a copy with a cycle."""
+    far, cycle = type(message)(), type(message)()
+    for copy in (far, cycle):
+        copy.CopyFrom(message)
+    next(p for d in descriptor_file.descriptor_places(far) for p in d.formal
+         if p.WhichOneof("part") == "ref").ref = len(far.bibliography)
+    size = len(cycle.bibliography)
+    cycle.bibliography.add().formal.add().ref = size + 1
+    cycle.bibliography.add().formal.add().ref = size
+    return ("out of range", far), ("cycle", cycle)

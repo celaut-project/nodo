@@ -94,6 +94,7 @@ class TransportFirewallApplicationTests(unittest.TestCase):
                 vmachine_id="vm-1",
                 instance=instance,
                 source_ip="192.168.200.10",
+                bibliography=None,  # The slot is in catalog form.
             )
         self.assertTrue(result)
         allow_connection_mock.assert_called_once_with(

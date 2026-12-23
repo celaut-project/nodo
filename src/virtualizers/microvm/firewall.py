@@ -205,13 +205,19 @@ def allow_connection_to_instance(
     vmachine_id: str,
     instance: celaut.Instance,
     source_ip: Optional[str] = None,
+    *,
+    bibliography,
 ) -> bool:
+    """Allow a guest to reach each published address of ``instance``. ``bibliography`` is the
+    one of the message that holds ``instance``. It has no default: a caller that forgets it
+    would read the transports as indexes of the files of this node."""
     try:
         slot_protocols = {
             slot.port: resolve_slot_transport_protocols(
                 slot,
                 logger_fn=logger,
                 context=f"[FW][{vmachine_id}]",
+                bibliography=bibliography,
             )
             for slot in instance.api.slot
         }

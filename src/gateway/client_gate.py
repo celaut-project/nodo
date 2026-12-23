@@ -36,6 +36,7 @@ import time
 from collections import OrderedDict, deque
 from typing import Deque, Dict, Optional, Union
 
+import grpc
 from bee_rpc.control import StreamControl
 from google.protobuf.message import Message
 
@@ -44,7 +45,7 @@ from protos.gateway_bee import rpc_input
 from src.database.sql_connection import SQLConnection
 from src.gateway.client_pow import verify_client_id
 from src.manager.manager import get_internal_service_id_by_uri
-from src.utils import logger as log
+from src.utils import descriptor_file, logger as log
 from src.utils.bee_client import BeeClient
 from src.utils.config import ConfigManager
 from src.utils.utils import get_only_the_ip_from_context
@@ -258,6 +259,18 @@ def require_father(context, token: str, client_id: str = "") -> None:
 # What ``next_message_skipping`` returns when the request ends, and when its time is over.
 END = object()
 LATE = object()
+
+
+def require_valid_bibliography(context, message) -> None:
+    """Abort the call with ``INVALID_ARGUMENT`` if ``message`` breaks a rule of its
+    bibliography (``descriptor_file.validate``). A handler calls this before it reads a
+    descriptor of ``message``."""
+    try:
+        descriptor_file.validate(message)
+    except ValueError as e:
+        reason = f"The bibliography of the {type(message).__name__} is not valid: {e}."
+        context.abort(grpc.StatusCode.INVALID_ARGUMENT, reason)
+        raise ValueError(reason) from None
 
 
 def _payload_and_client_types(method: str) -> "tuple[dict, type]":

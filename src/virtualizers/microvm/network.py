@@ -776,6 +776,7 @@ def configure_guest_firewall_policy(
                 vmachine_id=vmachine_id,
                 instance=instance,
                 source_ip=vm_ip,
+                bibliography=None,
             ):
                 applied += 1
 

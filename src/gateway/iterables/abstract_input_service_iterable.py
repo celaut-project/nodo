@@ -8,7 +8,8 @@ from protos import celaut_pb2 as celaut
 from protos import registry_pb2
 from protos import celaut_pb2
 from protos.gateway_bee import StartService_input_message_mode, rpc_input
-from src.gateway.client_gate import END, ClientRequired, next_message_skipping, require_caller
+from src.gateway.client_gate import (
+    END, ClientRequired, next_message_skipping, require_caller, require_valid_bibliography)
 from src.gateway.utils import save_service
 from src.utils import logger as log, service_canonical, start_ref
 from src.utils.bee_client import BeeClient, Buffer, Dir, StreamControl
@@ -120,6 +121,7 @@ class AbstractInputServiceIterable:
                 self.client_id = r.client_id
 
             case celaut_pb2.RecursionGuard:
+                require_valid_bibliography(self.context, r)
                 self.recursion_guard_token = r.token
                 self.recursion_guard_hops = received_hops(r)
 

@@ -40,6 +40,7 @@ id of each formal that changed since ``HEAD`` with its new id, in all the files.
 ``--stats``, it prints the sizes of the descriptors and of their closures in a
 bibliography, and writes nothing.
 """
+import functools
 import hashlib
 import os
 import re
@@ -733,11 +734,103 @@ def localize(descriptor, bibliography, known: Dict[str, object]) -> None:
     except ValueError:
         key = "invalid"
     found = known.get(key)
-    del descriptor.formal[:]
     if found is not None:
+        del descriptor.formal[:]
         descriptor.formal.extend(found.formal)
     else:
-        descriptor.formal.add().text = b"unknown formal " + key.encode("ascii")
+        _hide_formal(descriptor, key)
+
+
+def _hide_formal(descriptor, key: str) -> None:
+    """Replace the formal of ``descriptor`` with one text part that no known descriptor has."""
+    del descriptor.formal[:]
+    descriptor.formal.add().text = b"unknown formal " + key.encode("ascii")
+
+
+@functools.lru_cache(maxsize=1)
+def _catalog_hashes() -> Tuple[Dict[int, bytes], Dict[str, int]]:
+    """The local hash of each file of the contract: ``{index: digest}`` and ``{hash: index}``."""
+    view = catalog_view()
+    digests: Dict[int, bytes] = {}
+    for i in range(len(view)):
+        formal_parts.local_hash([(formal_parts.REF, i)], view, memo=digests, check=False)
+    index: Dict[str, int] = {}
+    for i in range(len(view)):
+        index.setdefault(digests[i].hex(), i)
+    return digests, index
+
+
+def into_catalog_form(message, bibliography: Optional[Sequence],
+                      extras: Optional[list] = None) -> None:
+    """Rewrite each descriptor of ``message`` from ``bibliography`` to catalog form, in place.
+
+    The places are the ones of ``descriptor_places``. Do not give a message that another
+    part of the node shares: give a copy. ``None`` says that ``message`` is in catalog form
+    already, and nothing changes. A ``CatalogView`` is catalog form with the extras of the
+    view.
+
+    A writer uses this for a message that has parts of more than one artifact (a service, a
+    peer): each part goes to catalog form with its own bibliography, and then
+    ``message_bibliography`` builds the bibliography of the message.
+
+    An entry that is not a file of the contract goes in ``extras``, and the references to it
+    are ``len(files()) + k``, as in ``message_bibliography``. Give the same list to
+    ``message_bibliography``. With no ``extras``, there is no place for that entry: the
+    formal that names it, at any depth, becomes one text part that no known descriptor has,
+    as in ``localize``.
+
+    Raises ``FormalPartsError`` for a reference out of range or a cycle.
+    """
+    if bibliography is None:
+        return
+    places = list(descriptor_places(message))
+    digests, files_by_hash = _catalog_hashes()
+    first_extra = len(digests)
+    in_view = isinstance(bibliography, CatalogView)
+    # A view has no cycle, and a check reads each document of the contract.
+    if not in_view:
+        formal_parts.check_acyclic(bibliography)
+    memo: Dict[int, bytes] = dict(digests) if in_view else {}
+    roots = [ref for d in places for ref in _refs(d.formal)]
+    if any(ref >= len(bibliography) for ref in roots):
+        raise formal_parts.FormalPartsError("a ref is out of range of its bibliography")
+
+    extras_by_hash: Dict[str, int] = {}
+    if extras:
+        view, known = catalog_view(extras=extras), dict(digests)
+        for k, extra in enumerate(extras):
+            extras_by_hash[formal_parts.local_hash(extra, view, memo=known, check=False)] = first_extra + k
+
+    def children(i: int) -> List[int]:
+        if in_view and i < first_extra:
+            return []
+        return _refs(bibliography[i].formal)
+
+    where: Dict[int, Optional[int]] = {}  # The new index of each entry. None: it has no place.
+    for i in _post_order(roots, children):
+        if in_view and i < first_extra:
+            where[i] = i
+            continue
+        entry = bibliography[i]
+        key = formal_parts.local_hash(entry, bibliography, memo=memo, check=False)
+        found = files_by_hash.get(key, extras_by_hash.get(key))
+        if found is None and extras is not None:
+            copy = type(entry)()
+            copy.CopyFrom(entry)
+            for part in copy.formal:
+                if part.WhichOneof("part") == formal_parts.REF:
+                    part.ref = where[part.ref]
+            found = first_extra + len(extras)
+            extras.append(copy)
+            extras_by_hash[key] = found
+        where[i] = found
+    for d in places:
+        refs = [p for p in d.formal if p.WhichOneof("part") == formal_parts.REF]
+        if any(where[p.ref] is None for p in refs):
+            _hide_formal(d, formal_parts.local_hash(d, bibliography, memo=memo, check=False))
+            continue
+        for part in refs:
+            part.ref = where[part.ref]
 
 
 def file_id(rel: str, root: str = ROOT) -> str:

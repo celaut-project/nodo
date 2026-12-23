@@ -228,7 +228,10 @@ def allow_connection_to_instance(
     vmachine_id: str,
     instance: celaut.Instance,
     source_ip: Optional[str] = None,
+    *,
+    bibliography,
 ) -> bool:
+    """``bibliography`` is the one of the message that holds ``instance``."""
     if not ensure_forward_related_established_rule():
         return False
 
@@ -240,6 +243,7 @@ def allow_connection_to_instance(
         vmachine_id=vmachine_id,
         instance=instance,
         source_ip=source_ip,
+        bibliography=bibliography,
     )
 
 

@@ -2,7 +2,7 @@ from typing import Generator
 
 from protos import celaut_pb2
 from src.gateway.client_gate import parse_with_client, require_caller
-from src.utils import activity_window
+from src.utils import activity_window, descriptor_file
 from src.utils.bee_client import BeeClient, Buffer
 from src.utils.cost_functions.architecture_resources import (
     NOT_EXECUTING_REASON, executes_locally, question_of_container,
@@ -11,6 +11,19 @@ from src.utils.cost_functions.resource_availability import get_architecture_avai
 from src.utils.logger import LOGGER as logger
 from src.utils.quantities import QuantityError
 from src.utils.tools.query_cache import QueryCache, availability_ttl, canonical_key
+
+
+def _answer(availability: dict, opens_at: int) -> celaut_pb2.ResourceAvailability:
+    """The message for ``availability``. Its ``unknown_formals``, if any, are in catalog form."""
+    answer = celaut_pb2.ResourceAvailability(
+        can_execute=availability["can_execute"],
+        reason=availability.get("reason", ""),
+        opens_at=opens_at,
+        unknown_formals=availability.get("unknown_formals", ()),
+    )
+    if len(answer.unknown_formals):
+        answer.bibliography.extend(descriptor_file.message_bibliography([answer]))
+    return answer
 
 
 class GetResourceAvailabilityIterable:
@@ -108,11 +121,7 @@ class GetResourceAvailabilityIterable:
             # StopService's Refund is serialized with. The caller pairs it with
             # `indices_parser=ResourceAvailability` + `partitions_message_mode_parser`.
             yield from BeeClient.respond(
-                message_iterator=celaut_pb2.ResourceAvailability(
-                    can_execute=availability["can_execute"],
-                    reason=availability.get("reason", ""),
-                    opens_at=opens_at,
-                )
+                message_iterator=_answer(availability, opens_at)
             )
         finally:
             logger('End request for resource availability.')

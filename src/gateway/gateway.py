@@ -24,7 +24,7 @@ from src.tunneling.rpc_tunnel import (
     service_tunnel,
 )
 from src.gateway.utils import generate_full_node_peer_info
-from src.gateway.client_gate import ClientRequired, deposit_account, parse_with_client, parse_with_client_skipping, read_request_skipping, require_caller, require_father, simple_rpc_timeout_seconds
+from src.gateway.client_gate import ClientRequired, deposit_account, parse_with_client, parse_with_client_skipping, read_request_skipping, require_caller, require_father, require_valid_bibliography, simple_rpc_timeout_seconds
 from src.manager import balance_statement, hibernation, stopping
 from src.manager.manager import ALLOW_DEBT, actor_of, add_peer_instance, descends_from_dev_client, modify_deposit, stop_instance, generate_client_or_pow_required, get_internal_service_id_by_uri, spend_mu, \
     hotplug, get_sysresources, associate_client_with_peer
@@ -367,6 +367,7 @@ class Gateway(celaut_pb2_grpc.Gateway):
         log.LOGGER('Request for modify service system resources.')
         request, client_id = parse_with_client(request_iterator, method="ModifyServiceSystemResources")
         request = request or celaut_pb2.ModifyServiceSystemResourcesInput()
+        require_valid_bibliography(context, request)
         if request.service_token:
             # The token names the instance, whoever sends it (issue #498). While the
             # father is a client, only that client may use it, as for StopService.
@@ -400,7 +401,8 @@ class Gateway(celaut_pb2_grpc.Gateway):
         # The resources as Quantity, only formals of resources (a formal that the node
         # does not know, or a benchmark, is refused); and the state that it asks for.
         sysreq = quantities.read_resources(
-            request.resources, "ModifyServiceSystemResourcesInput.resources")
+            request.resources, "ModifyServiceSystemResourcesInput.resources",
+            bibliography=request.bibliography)
         wanted_state = request.hibernated if request.HasField("hibernated") else None
         if not activity_window.is_open() and not descends_from_dev_client(token):
             action_now = hibernation.plan(token, sysreq, wanted_state)
@@ -587,6 +589,7 @@ class Gateway(celaut_pb2_grpc.Gateway):
         request, client_id = parse_with_client(request_iterator, method="GetBalanceStatement")
         caller = require_caller(context, client_id)
         request = request or celaut_pb2.BalanceStatementRequest()
+        require_valid_bibliography(context, request)
         # A refusal carries a status code of its own: the caller tells "you cannot pay
         # for this" from "this is not yours" from a fault of this node, and only the
         # last says anything about the node.
@@ -600,7 +603,7 @@ class Gateway(celaut_pb2_grpc.Gateway):
                 instance_ref=request.instance_ref,
                 remaining_hops=policies.received_hops(
                     request.policies, policies.PLACE_STATEMENT_REQUEST,
-                    "the BalanceStatementRequest"),
+                    "the BalanceStatementRequest", bibliography=request.bibliography),
             )
         except policies.PolicyError as e:
             context.abort(grpc.StatusCode.INVALID_ARGUMENT, f"No balance statement. {e}")
