@@ -110,7 +110,7 @@ def main(block_dir: str, pace: float = 0.0) -> None:
         def ResolveNetwork(self, request_iterator, context, **kwargs):
             for buffer in super().ResolveNetwork(request_iterator, context, **kwargs):
                 yield buffer
-                # This answer has about 100 blocks. A wait for each one is too long.
+                # This answer has many blocks. A wait for each one is too long.
                 if buffer.HasField("block") and is_big(buffer.block):
                     time.sleep(pace)
 

@@ -563,10 +563,10 @@ def test_generate_client_without_block_skip_gets_the_same_answer_and_the_binding
     assert _wait_for(remote, "GenerateClient") == "a" * 32 + " -"
     remote.digests.clear()
     assert _call_generate_client(channel, [client, binding]) == expected
-    after = remote.digests["GenerateClient"]
+    after = _wait_for(remote, "GenerateClient")
     remote.digests.clear()
     assert _call_generate_client(channel, [binding, client]) == expected
-    before = remote.digests["GenerateClient"]
+    before = _wait_for(remote, "GenerateClient")
     digest = hashlib.sha256(binding.SerializeToString()).hexdigest()
     assert after == before == "a" * 32 + " " + digest
 
