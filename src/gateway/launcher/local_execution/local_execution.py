@@ -110,10 +110,12 @@ def local_execution(
     requested_instance_name, sanitized_config = extract_instance_name(config)
     config = sanitized_config or celaut_pb2.Configuration()
     # The offer of this node that the caller accepts (#657) is for the price of the start. It
-    # is not part of what the instance is given, so it leaves the configuration here.
-    offer = config.offer if config.HasField("offer") else None
-    if offer is not None:
-        offer = celaut_pb2.EstimatedCost.FromString(offer.SerializeToString())
+    # is not part of what the instance is given, so it leaves the configuration here. It is a
+    # `Signed`: `offer_honor.honored` checks the signature before it reads the content.
+    offer: Optional[celaut_pb2.Signed] = None
+    if config.HasField("offer"):
+        offer = celaut_pb2.Signed()
+        offer.CopyFrom(config.offer)
         config.ClearField("offer")
     instance_name = reserve_instance_name(requested_name=requested_instance_name)
     configured_virtualizer = get_configured_virtualizer()

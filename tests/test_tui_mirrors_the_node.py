@@ -21,11 +21,13 @@ Parsing Rust source from a Python test is not elegant; it is the only place both
 sides are visible at once, and it costs one regex per constant.
 """
 import re
+import sqlite3
 import unittest
 from pathlib import Path
 
 IMPORT_ERROR = None
 try:
+    from src.database.migrate import TABLES
     from src.utils.arch_guard import CANONICAL_ARCHITECTURES
     from src.utils.config_validation import PER_ARCH_PRICE_KEYS
     from src.utils.monetary import PRICING_BY_ARCH_KEY
@@ -36,6 +38,7 @@ except Exception as import_exc:  # pragma: no cover - environment-dependent
     PER_ARCH_PRICE_KEYS = ()  # type: ignore[assignment]
     PRICING_BY_ARCH_KEY = None  # type: ignore[assignment]
     limits = None  # type: ignore[assignment]
+    TABLES = {}  # type: ignore[assignment]
 
 CLAIMS_RS = Path(__file__).resolve().parent.parent / "src" / "commands" / "tui" / "src" / "claims.rs"
 APP_RS = Path(__file__).resolve().parent.parent / "src" / "commands" / "tui" / "src" / "app.rs"
@@ -102,6 +105,20 @@ class TheTuiWritesTheKeysTheNodeReadsTests(unittest.TestCase):
             _rust_str_array(self.source, "PER_ARCH_PRICE_KEYS"),
             tuple(PER_ARCH_PRICE_KEYS),
         )
+
+
+@unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
+class TheTuiReadsTheIndexOfTheCatalogueTests(unittest.TestCase):
+    """The size of a service on the page Services needs the lengths of ``descriptor_block``."""
+
+    def test_the_query_runs_on_the_table_of_the_node(self):
+        query = re.search(r'"(SELECT [^"]* FROM descriptor_block)"', _rust_source())
+        assert query, "the query of descriptor_block is not in app.rs"
+        connection = sqlite3.connect(":memory:")
+        self.addCleanup(connection.close)
+        connection.execute(TABLES["descriptor_block"])
+        columns = [c[0] for c in connection.execute(query.group(1)).description]
+        self.assertEqual(columns, ["block_id", "path", "length", "size", "mtime_ns"])
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")

@@ -80,17 +80,23 @@ def parse(data: bytes) -> DescriptorFile:
         raise DescriptorFileError("the file has no line '=== formal'")
     head, formal = data.split(MARKER, 1)
     formal = formal[:-1]
-    if b"\r" in head:
-        raise DescriptorFileError("the tags or the prose have a carriage return: use LF only")
     if not formal:
         raise DescriptorFileError("the formal is empty")
+    tags, prose = _parse_head(head)
+    return DescriptorFile(tags=tags, prose=prose, formal=formal)
+
+
+def _parse_head(head: bytes) -> Tuple[List[str], str]:
+    """The tags and the prose: the bytes of a descriptor file before the ``MARKER``."""
+    if b"\r" in head:
+        raise DescriptorFileError("the tags or the prose have a carriage return: use LF only")
     try:
         text = head.decode("utf-8")
     except UnicodeDecodeError as e:
         raise DescriptorFileError(f"the tags and the prose are not UTF-8: {e}") from None
     first, _, prose = text.partition("\n")
     tags = [t.strip() for t in first[len("tags:"):].split(",") if t.strip()]
-    return DescriptorFile(tags=tags, prose=prose.strip("\n"), formal=formal)
+    return tags, prose.strip("\n")
 
 
 def read(path: str) -> DescriptorFile:
@@ -99,21 +105,55 @@ def read(path: str) -> DescriptorFile:
         return parse(f.read())
 
 
+# The bytes that a read of a big file holds in memory at one time.
+CHUNK = 1024 * 1024
+
+
+def formal_range(path: str) -> Tuple[int, int]:
+    """The offset and the length of the formal in the file at ``path``, by the rules of
+    ``parse``. It reads the head and the last byte only: a document can be many megabytes."""
+    with open(path, "rb") as f:
+        head = b""
+        while MARKER not in head:
+            piece = f.read(CHUNK)
+            if not piece:
+                break
+            head += piece
+        size = f.seek(0, os.SEEK_END)
+        f.seek(max(0, size - 1))
+        ends_well = f.read(1) == b"\n"
+    head, marker, _ = head.partition(MARKER)
+    offset = len(head) + len(MARKER)
+    if not marker or not ends_well or not head.startswith(TAGS_PREFIX) or size - 1 <= offset:
+        read(path)  # The file breaks a rule of ``parse``, which raises its error.
+    _parse_head(head)
+    return offset, size - 1 - offset
+
+
+def hash_range(path: str, offset: int, length: int, factories: Iterable[Callable]) -> List[str]:
+    """The digest, in hexadecimal, of ``length`` bytes of a file from ``offset``, with each
+    of ``factories``. It holds ``CHUNK`` bytes in memory, never the full range."""
+    hashers = [factory() for factory in factories]
+    with open(path, "rb") as f:
+        f.seek(offset)
+        while length:
+            piece = f.read(min(CHUNK, length))
+            if not piece:
+                raise DescriptorFileError(f"the file {path} is shorter than its range")
+            for hasher in hashers:
+                hasher.update(piece)
+            length -= len(piece)
+    return [hasher.hexdigest() for hasher in hashers]
+
+
 def hash_type() -> str:
     """The type of the hash of an id: the digest of the empty input (REASON 6.3)."""
     return hashlib.blake2b(b"", digest_size=32).hexdigest()
 
 
-def _blake2b_256(data: bytes) -> str:
-    return hashlib.blake2b(data, digest_size=32).hexdigest()
-
-
-def _sha256(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()
-
-
 # The algorithms that this module can check, by their type.
-ALGORITHMS = {f(b""): f for f in (_blake2b_256, _sha256)}
+ALGORITHMS = {f().hexdigest(): f for f in (
+    functools.partial(hashlib.blake2b, digest_size=32), hashlib.sha256)}
 ID = re.compile(rb"\b([0-9a-f]{64}):([0-9a-f]{64})\b")
 DOCUMENTS = "documents"
 CLASSES = "classes"
@@ -173,8 +213,8 @@ def _digests(root: str, rel: str) -> Dict[str, str]:
     key, stamp = (os.path.abspath(root), rel), (st.st_size, st.st_mtime_ns)
     cached = _DIGESTS.get(key)
     if cached is None or cached[0] != stamp:
-        formal = read(path).formal
-        cached = (stamp, {typ: f(formal) for typ, f in ALGORITHMS.items()})
+        cached = (stamp, dict(zip(
+            ALGORITHMS, hash_range(path, *formal_range(path), ALGORITHMS.values()))))
         _DIGESTS[key] = cached
     return cached[1]
 
@@ -195,9 +235,9 @@ class _Catalog:
     file has stays text, and ``load`` lists it.
     """
 
-    def __init__(self, root: str):
+    def __init__(self, root: str, rels: Optional[List[str]] = None):
         self.root = root
-        self.rels = files(root)
+        self.rels = files(root) if rels is None else rels
         self._by_type: Dict[str, Dict[str, int]] = {}
         self._cache: Dict[int, Tuple[DescriptorFile, list, List[str]]] = {}
 
@@ -249,6 +289,29 @@ class _Catalog:
             return [], []
         stone = self.find(fid.decode())
         return ([stone], []) if stone is not None else ([], [fid.decode()])
+
+    def text_ranges(self, i: int) -> List[Tuple[int, int]]:
+        """The offset and the length, in file ``i``, of each text part of ``convert``.
+
+        For a document it reads only the end of the formal, as ``children`` does.
+        """
+        document = is_document(self.rels[i])
+        path = os.path.join(self.root, self.rels[i])
+        at, size = formal_range(path)
+        # One byte before the stone, so that the first part is a text in each document.
+        read_size = min(size, formal_parts.REF_LENGTH + 1) if document else size
+        with open(path, "rb") as f:
+            f.seek(at + size - read_size)
+            parts, _ = self.convert(f.read(read_size), document)
+        out: List[Tuple[int, int]] = []
+        not_read = size - read_size
+        for kind, value in parts:
+            length = not_read + (len(value) if kind == formal_parts.TEXT else formal_parts.REF_LENGTH)
+            if kind == formal_parts.TEXT:
+                out.append((at, length))
+            at += length
+            not_read = 0
+        return out
 
     def load(self, i: int) -> Tuple[DescriptorFile, list, List[str]]:
         """The file, its parts in catalog form, and the ids that no file has."""

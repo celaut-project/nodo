@@ -451,20 +451,19 @@ def serve():
     except Exception as e:
         log.LOGGER(f'Could not reset the inbound tunnel snapshot: {e}')
 
-    # The blocks of the texts of the contract, in the background. With these blocks this
-    # node tells a sender to skip the texts that it already has, so a peer sends a Peer
-    # or a service with none of their bytes (src/utils/descriptor_blocks.py).
-    def _restore_contract_blocks():
+    # The index of the texts of the contract, in the background. With it this node tells a
+    # sender to skip the texts that it already has, so a peer sends a Peer or a service with
+    # none of their bytes (src/utils/descriptor_block_index.py). nodo.py sets it in bee-rpc.
+    def _index_contract_blocks():
         try:
-            from src.utils import descriptor_blocks
-            written = descriptor_blocks.restore_contract_blocks()
-            if written:
-                log.LOGGER(f'Wrote {written} blocks of the texts of the contract.')
+            from src.utils import descriptor_block_index, partial_service
+            log.LOGGER(f'Indexed {descriptor_block_index.build()} texts of the contract.')
+            partial_service.check_blocks()
         except Exception as e:
-            log.LOGGER(f'Could not write the blocks of the texts of the contract: {e}')
+            log.LOGGER(f'Could not index the texts of the contract: {e}')
 
     threading.Thread(
-        target=_restore_contract_blocks, name='restore-contract-blocks', daemon=True,
+        target=_index_contract_blocks, name='index-contract-blocks', daemon=True,
     ).start()
 
     # The onion service, then the routing backends (Tor) in the background.

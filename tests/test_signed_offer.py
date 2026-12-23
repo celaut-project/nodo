@@ -5,6 +5,7 @@ The node signs its offer (a ``Signed`` ``EstimatedCost``) with a time. A caller 
 moved, and the caller checks the quote of the start with no room. These tests use the real
 signing path (an identity from a mnemonic) and the real pricing functions.
 """
+import time
 import unittest
 from unittest.mock import patch
 
@@ -21,7 +22,7 @@ from src.gateway.launcher.delegate_execution import delegate_execution as delega
 from src.utils.cost_functions import execution_cost, offer_honor, price_bound, signed_offer  # noqa: E402
 from src.utils.cost_functions import generate_estimated_cost as quote_module  # noqa: E402
 from tests.reputation_system.test_offchain_reputation import _Signer  # noqa: E402
-from tests.test_price_volatility import GIB, IDLE, _config  # noqa: E402
+from tests.test_price_volatility import GIB, IDLE, _config, _guest, _launch  # noqa: E402
 
 NOW = 1_000_000
 BUSY = {"cpu": 0.9, "mem": 0.9, "disk": 0.9}
@@ -166,7 +167,8 @@ class SigningTheOffer(unittest.TestCase):
 
 
 class KeepingThePrice(unittest.TestCase):
-    """What the node does with the offer at the start (``offer_honor.honored``)."""
+    """What ``offer_honor.honored`` answers for an offer. ``StartingWithTheOffer`` tests that
+    the start gives it the offer, and uses the answer."""
 
     def setUp(self):
         self.node = _Signer()
@@ -206,6 +208,77 @@ class KeepingThePrice(unittest.TestCase):
     def test_the_offer_of_a_small_service_does_not_start_a_large_one(self):
         # The signature is valid, and the figures are not those of this service.
         self.assertIsNone(_honored(self.node, self.offer, resources=_resources(mem=8 * GIB)))
+
+
+class StartingWithTheOffer(unittest.TestCase):
+    """A start through ``local_execution`` with an offer in its configuration (#818). The
+    node is idle at the start, and the offers are of a time when it was busy, with another
+    price bound. So the row of the instance shows which price the start used."""
+
+    BOUND = {"pricing__PRICE_VOLATILITY": 0.5, "pricing__PRICE_VOLATILITY_PERIOD_HOURS": 1}
+
+    def setUp(self):
+        self.node = _Signer()
+
+    def offer(self, node=None, guest=None, now=None):
+        """The offer that ``node`` signs for the service of ``_launch``."""
+        offer = _offer(BUSY, resources=registry_pb2.Resources(at_init=guest or _guest()),
+                       **self.BOUND)
+        with node or self.node, _config():
+            signed = offer_honor.sign(offer, now=now)
+        self.assertIsNotNone(signed)
+        return signed
+
+    def start(self, offer):
+        config = celaut.Configuration(offer=offer)
+        config.environment_variables.add(key="NAME", value=b"one")
+        with self.node, \
+                patch.object(quote_module, "resolve_billable_resources", side_effect=lambda r, *a, **k: r), \
+                patch.object(quote_module, "compute_start_service_cost", return_value=0), \
+                patch.object(quote_module, "_service_hash_or_none", return_value=None):
+            # As the gateway reads it from the request.
+            recorded, given = _launch(
+                IDLE, celaut.Configuration.FromString(config.SerializeToString()))
+        # The offer is for the price only: the instance does not get it.
+        self.assertFalse(given["config"].HasField("offer"))
+        self.assertEqual(given["config"].environment_variables, config.environment_variables)
+        return recorded
+
+    def assert_price(self, recorded, scarcity, bound):
+        with _config():
+            self.assertEqual(recorded["launch_bp"], execution_cost.launch_price_bp(scarcity))
+        self.assertEqual(recorded["launch_bound"], bound)
+
+    def test_the_start_uses_the_load_and_the_bound_of_the_offer(self):
+        offer = self.offer()
+        recorded = self.start(offer)
+        self.assert_price(recorded, BUSY, price_bound.PriceBound(0.5, 3600))
+        # The quote in the `start` movement, which the caller checks, is the offer.
+        content = signed_offer.content(offer)
+        quote = recorded["movements"][0].detail["quote"]
+        self.assertEqual(quote["init_maintenance_cost"], int(content.init_maintenance_cost.n))
+
+    def test_an_offer_that_is_not_valid_starts_at_the_price_of_now(self):
+        from src.identity import signed
+        with self.node:
+            not_an_offer = signed.wrap(celaut.Peer(uri=[celaut.Uri(ip="10.0.0.1", port=1)]))
+            no_body = signed.sign_body(b"\xff\xff")
+        large = _guest()
+        large.mem_limit = 8 * GIB
+        for name, offer in (
+                ("of another node", self.offer(node=_Signer())),
+                ("past its time", self.offer(now=time.time() - 3600)),
+                ("for another service", self.offer(guest=large)),
+                ("another message that this node signed", not_an_offer),
+                ("a body that cannot be read, signed by this node", no_body),
+                ("bytes that are not an offer", celaut.Signed(body=b"\xff\xff", signature=b"\xff")),
+        ):
+            with self.subTest(name):
+                self.assert_price(self.start(offer), IDLE, price_bound.PriceBound(1.0, 0))
+
+    def test_an_empty_offer_starts_at_the_price_of_now(self):
+        """A guard: this start did not fail before #818."""
+        self.assert_price(self.start(celaut.Signed()), IDLE, price_bound.PriceBound(1.0, 0))
 
 
 class TheCallerChecksWithNoRoom(unittest.TestCase):

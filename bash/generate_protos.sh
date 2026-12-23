@@ -96,13 +96,13 @@ else
   echo "Warning: grpcio-tools is not installed: contract/scripts/gateway.py did not run." >&2
 fi
 
-# bash/requirements.txt pins the node's protobuf runtime to 4.25.8 (bee-rpc sets only a
-# lower limit), so the gencode has to stay in the 4.x line. A protoc from the 5.x line
-# onwards emits a `runtime_version.ValidateProtobufRuntimeVersion` call that the pinned
-# runtime does not even export, and the node dies on import. Catch it here instead of at
-# install time: generate with grpcio-tools==1.56.0.
+# bash/requirements.txt pins the node's protobuf runtime to 5.29.6 (bee-rpc sets only a
+# lower limit). The gencode stays in the 4.x line. A protoc from the 5.x line onwards emits
+# a `runtime_version.ValidateProtobufRuntimeVersion` call, and the node dies on import if
+# the runtime is older than that protoc. Catch it here instead of at install time: generate
+# with grpcio-tools==1.56.0.
 if grep -l "runtime_version" "${PROTO_DIR}"/*_pb2.py >/dev/null 2>&1; then
-  echo "Error: the generated code targets a protobuf runtime newer than the pinned 4.25.8." >&2
+  echo "Error: the generated code is not of the 4.x line, and it can refuse the pinned runtime 5.29.6." >&2
   echo "Regenerate with 'pip install grpcio-tools==1.56.0' in scope." >&2
   exit 1
 fi

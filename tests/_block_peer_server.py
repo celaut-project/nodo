@@ -32,7 +32,7 @@ from tests.config_bootstrap import load_example_config
 load_example_config()
 
 import grpc
-from bee_rpc.utils import Enviroment, block_id_from_pointer
+from bee_rpc.utils import Enviroment, block_id_from_pointer, locate_block
 
 from protos import celaut_pb2 as pb, celaut_pb2_grpc as rpc
 from protos.gateway_bee import rpc_input
@@ -40,7 +40,7 @@ from src.gateway import client_pow, gateway as gateway_module
 from src.gateway.client_gate import parse_with_client, parse_with_client_skipping
 from src.gateway.iterables import list_peers_iterable
 from src.manager import networks, pow_networks
-from src.utils import descriptor_blocks, network_domain
+from src.utils import descriptor_block_index, network_domain
 from src.utils.bee_client import BeeClient
 from tests.test_gossip import signed_peer
 
@@ -79,15 +79,18 @@ def serve_one_pow_peer() -> None:
 
 
 def is_big(block) -> bool:
-    path = os.path.join(Enviroment.block_dir, block_id_from_pointer(block) or "-")
-    return os.path.isdir(path) or os.path.isfile(path) and os.path.getsize(path) > 100_000
+    block_id = block_id_from_pointer(block) or "-"
+    location = locate_block(block_id)
+    return (os.path.isdir(os.path.join(Enviroment.block_dir, block_id))
+            or location is not None and location.length > 100_000)
 
 
 def main(block_dir: str, pace: float = 0.0) -> None:
     Enviroment.block_dir = block_dir
     Enviroment.block_depth = 3
-    # The peer holds the blocks of the contract documents, so it can skip them in a request.
-    descriptor_blocks.restore_contract_blocks()
+    # The peer has the contract documents in its files, so it can skip them in a request.
+    descriptor_block_index.use()
+    descriptor_block_index.build()
     peers = [signed_peer(identity_index=i) for i in range(2)]
     gateway_module.generate_full_node_peer_info = lambda fresh=False: peers[0]
     serve_one_pow_peer()

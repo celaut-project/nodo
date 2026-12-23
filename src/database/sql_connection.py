@@ -101,6 +101,8 @@ TRACEABILITY_TABLES = (
     "descriptor_claim",
     "descriptor_claim_basis",
     "descriptor_claim_source",
+    # Where the texts of the catalogue are (#803). Without it each process hashes them again.
+    "descriptor_block",
 )
 
 # The ledger tag of the rows of `onchain_opinions` that are about a pair of descriptor ids
@@ -5777,6 +5779,23 @@ class SQLConnection(metaclass=Singleton):
         except Exception as e:
             logger.LOGGER(f'Failed to delete the succession of {short_key(old_id)}: {e}')
             return False
+
+    # The index of the texts of the catalogue (#803). The rules are in
+    # ``src/utils/descriptor_block_index.py``.
+
+    def get_descriptor_blocks(self) -> List[tuple]:
+        """Each row of the index: block id, path, offset, length, size and time of change."""
+        return [tuple(row) for row in self._execute(
+            "SELECT block_id, path, offset, length, size, mtime_ns FROM descriptor_block")]
+
+    def replace_descriptor_blocks(self, rows: Sequence[tuple]) -> None:
+        """Write ``rows`` in place of the rows of the index."""
+        def work(cursor):
+            cursor.execute("DELETE FROM descriptor_block")
+            cursor.executemany("INSERT INTO descriptor_block "
+                               "(block_id, path, offset, length, size, mtime_ns) "
+                               "VALUES (?, ?, ?, ?, ?, ?)", rows)
+        self._transaction(work)
 
     # Descriptor claims (#758). These methods only read and write rows. The rules
     # (trust, refusal of a merge, removal of a claim without source) are in

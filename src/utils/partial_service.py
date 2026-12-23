@@ -9,11 +9,17 @@ A partial service cannot run on this node and cannot be sent to a peer or export
 can still be priced and delegated, because a delegation sends hashes only.
 """
 import os
-from typing import Iterable, List, Optional, Set
+import shutil
+from typing import Dict, Iterable, List, Optional, Set
 
-from src.utils import descriptor_blocks
-from src.utils.block_tree import MissingManifestError, block_tree
+from bee_rpc.reader import block_exists
+
+from src.utils import descriptor_block_index, descriptor_blocks
+from src.utils.block_tree import (
+    BLOCK_ID, MANIFEST, MissingManifestError, block_tree, copy_block, manifest_block_ids,
+)
 from src.utils.config import ConfigManager
+from src.utils.logger import LOGGER
 
 env_manager = ConfigManager()
 
@@ -77,7 +83,7 @@ def filesystem_blocks(
         service_id: str, registry: Optional[str] = None, blockdir: Optional[str] = None,
 ) -> List[str]:
     """The blocks of the filesystem of a service: every block that its ``_.json`` names,
-    except the documents of its bibliography.
+    except the documents of its bibliography, and each block that these name, at any depth.
 
     The packer stores the filesystem as one block (and, in the older inline shape, as one
     block for each large file). A peer can send the documents of the bibliography as
@@ -85,11 +91,110 @@ def filesystem_blocks(
     specification points to them, and a partial service keeps them. A service that is one
     file, or has no ``_.json``, has no block.
     """
-    directory = service_dir(service_id, registry)
+    return _filesystem_blocks(service_dir(service_id, registry), blockdir or BLOCKDIR)
+
+
+def _filesystem_blocks(directory: str, blockdir: str) -> List[str]:
     if not os.path.isdir(directory):
         return []
-    documents = set(descriptor_blocks.service_blocks(directory))
-    return [b for b in block_tree(directory, blockdir or BLOCKDIR) if b not in documents]
+    return block_tree(directory, blockdir, without=descriptor_blocks.service_blocks(directory))
+
+
+def keep_blocks(directory: str, blockdir: Optional[str] = None) -> List[str]:
+    """Write in the block directory the blocks of a service that only a file of the
+    catalogue holds and that must not go away with that file. Return their ids.
+
+    Call it when the node stores a service. ``directory`` is the one of the service, before
+    or after the move to the registry. An update of the node can change or remove a file of
+    the catalogue, and the service then needs its own copy of the text. These blocks are:
+
+    - a block of the filesystem: a file of the service can have the bytes of a text.
+    - a text that the project writes: the stone, an extract of a ``.proto`` file, and each
+      file that is not in ``documents/``. These change with the contract, and are small.
+
+    The other texts of a service are published documents (about 96 MB for a service of
+    linux/arm64). They do not change, so the node keeps no second copy. If an update removes
+    one, ``unreadable_services`` reports the service.
+    """
+    blockdir = blockdir or BLOCKDIR
+    if not os.path.isfile(os.path.join(directory, MANIFEST)):
+        return []
+    wanted = _filesystem_blocks(directory, blockdir)
+    wanted += [b for b in descriptor_blocks.service_blocks(directory)
+               if not descriptor_block_index.is_published_document(b)]
+    kept = []
+    for block in dict.fromkeys(wanted):
+        if not os.path.exists(os.path.join(blockdir, block)) and block_exists(block):
+            copy_block(blockdir, block, blockdir)
+            kept.append(block)
+    return kept
+
+
+def unreadable_services(
+        registry: Optional[str] = None, blockdir: Optional[str] = None,
+) -> Dict[str, List[str]]:
+    """The services that name a block that this node does not hold, with the ids of the
+    blocks. A partial service does not need the blocks of its filesystem. A service whose
+    blocks are not known has an empty list."""
+    out: Dict[str, List[str]] = {}
+    for service_id in all_service_ids(registry):
+        directory = service_dir(service_id, registry)
+        try:
+            blocks = descriptor_blocks.service_blocks(directory)
+            if not is_partial(service_id, registry):
+                blocks = blocks + _filesystem_blocks(directory, blockdir or BLOCKDIR)
+        except Exception:
+            out[service_id] = []
+            continue
+        absent = [b for b in dict.fromkeys(blocks) if not block_exists(b)]
+        if absent:
+            out[service_id] = absent
+    return out
+
+
+def remove_unreadable_blocks(registry: Optional[str] = None, blockdir: Optional[str] = None) -> int:
+    """Remove each multiblock that names a block that this node does not hold, if no service
+    needs it. Return the number that it removed.
+
+    The body of a ``Signed`` that a peer sent is such a block after an update removes a text
+    of the catalogue. bee-rpc sees the directory and asks the peer to skip the body, and then
+    it cannot read it. Without the directory, the peer sends the body again. A block that
+    names a removed block is then unreadable too, so the search is repeated.
+    """
+    blockdir = blockdir or BLOCKDIR
+    used = blocks_in_use(registry=registry, blockdir=blockdir)
+    names = {
+        name for name in os.listdir(blockdir)
+        if name not in used and BLOCK_ID.fullmatch(name)
+        and os.path.isdir(os.path.join(blockdir, name))
+    }
+    removed = 0
+    while True:
+        unreadable = {
+            name for name in names
+            if not all(block_exists(b) for b in manifest_block_ids(os.path.join(blockdir, name)))
+        }
+        if not unreadable:
+            return removed
+        for name in unreadable:
+            shutil.rmtree(os.path.join(blockdir, name), ignore_errors=True)
+        removed += len(unreadable)
+        names -= unreadable
+
+
+def check_blocks() -> None:
+    """The check of the start, after the index of the catalogue is ready: an update can
+    remove a text. Report each service that this node cannot read, and remove the blocks
+    that it cannot read and does not need."""
+    for service_id, absent in unreadable_services().items():
+        LOGGER(f"The service {service_id} is in the registry but cannot be read. "
+               + (f"This node does not hold its blocks {', '.join(absent)}: an update can remove a "
+                  "document of contract/descriptors/. " if absent else "Its blocks are not known. ")
+               + "Import the service again, or put the file back.")
+    try:
+        remove_unreadable_blocks()
+    except Exception as e:
+        LOGGER(f"The blocks that cannot be read were not removed: {e}")
 
 
 def all_service_ids(registry: Optional[str] = None) -> List[str]:
@@ -118,12 +223,13 @@ def complete_service_ids(registry: Optional[str] = None) -> List[str]:
 def blocks_in_use(
         exclude: Iterable[str] = (), registry: Optional[str] = None, blockdir: Optional[str] = None,
 ) -> Set[str]:
-    """The blocks that the complete services need, except those of ``exclude``, and the
-    documents that the specification of any service points to.
+    """The blocks of the block directory that the complete services need, except those of
+    ``exclude``, and the documents that the specification of any service points to.
 
     A partial service does not need a block of its filesystem: it does not use it. It
     needs its documents, because its specification points to them (the bytes of the
-    service are the expanded ones). Raises
+    service are the expanded ones). But a published document that a file of the catalogue
+    holds is not in the result: no service needs a copy of it (see ``keep_blocks``). Raises
     ``MissingManifestError`` or ``InvalidBlockIdError`` if a service cannot be read, and
     the caller must then remove nothing.
     """
@@ -132,9 +238,10 @@ def blocks_in_use(
     for service_id in complete_service_ids(registry):
         if service_id in skipped:
             continue
-        used.update(block_tree(service_dir(service_id, registry), blockdir or BLOCKDIR))
+        used.update(filesystem_blocks(service_id, registry, blockdir))
     for service_id in all_service_ids(registry):
-        used.update(descriptor_blocks.service_blocks(service_dir(service_id, registry)))
+        used.update(b for b in descriptor_blocks.service_blocks(service_dir(service_id, registry))
+                    if not descriptor_block_index.is_published_document(b))
     return used
 
 
@@ -143,12 +250,16 @@ __all__ = [
     "NOFS_MARKER",
     "PartialServiceError",
     "blocks_in_use",
+    "check_blocks",
     "clear_partial",
     "all_service_ids",
     "complete_service_ids",
     "filesystem_blocks",
     "is_partial",
+    "keep_blocks",
     "mark_partial",
     "omit_fs_enabled",
+    "remove_unreadable_blocks",
     "require_complete",
+    "unreadable_services",
 ]
