@@ -19,7 +19,7 @@ services that were packed before the rules.
 import contextlib
 import mmap
 import os
-from typing import Container, Iterator, Optional, Union
+from typing import Iterator, Optional, Union
 
 from bee_rpc.block_driver import WITHOUT_BLOCK_POINTERS_FILE_NAME
 from bee_rpc.reader import read_block
@@ -92,29 +92,16 @@ def enforce_spec(data, what: str = "The specification of the service") -> None:
     _enforce(data, celaut_pb2.Service.DESCRIPTOR, what)
 
 
-def enforce_bibliography(data, what: str = "The specification of the service",
-                         blocks: Optional[Container[str]] = None) -> None:
-    """Check the bibliography of the bytes of a ``Service`` (REASON 2.9), and the one of
-    each ``Service`` in its workloads.
+def enforce_bibliography(service: celaut_pb2.Service,
+                         what: str = "The specification of the service") -> None:
+    """Check the bibliography of ``service`` (REASON 2.9), and the one of each ``Service`` in
+    its workloads.
 
     Each reference in range, no cycle, each formal in normal form. A service that fails is
     refused, even when ``misc.CANONICAL_SERVICE`` is ``off``: a reference that a node reads
     with another bibliography has another meaning. Raises :class:`ServiceNotCanonical`.
-    ``blocks`` are the blocks that the service names (``descriptor_blocks.stored_blocks``).
     """
-    from google.protobuf.message import DecodeError
-
-    from src.utils import descriptor_blocks, descriptor_file, formal_parts
-    try:
-        service = celaut_pb2.Service.FromString(bytes(data))
-    except DecodeError:
-        return  # Bytes that do not parse have no bibliography. The check of the encoding says so.
-    try:
-        # A peer can send the big texts as blocks. The rules are for the expanded bytes,
-        # which are the bytes that the id covers.
-        descriptor_blocks.expand_bibliographies(service, strict=True, blocks=blocks)
-    except descriptor_blocks.MissingBlock as e:
-        raise ServiceNotCanonical(f"{what} has a document that is not in this node: {e}") from e
+    from src.utils import descriptor_file, formal_parts
     try:
         descriptor_file.validate(service)
     except formal_parts.FormalPartsError as e:
@@ -122,15 +109,29 @@ def enforce_bibliography(data, what: str = "The specification of the service",
 
 
 def enforce_bibliography_path(service_path: Union[str, os.PathLike], what: Optional[str] = None) -> None:
-    """Check the bibliography of the specification of the service stored at ``service_path``."""
+    """Check the bibliography of the specification of the service stored at ``service_path``.
+
+    A peer can send the big texts as blocks. The rules are for the expanded bytes, which are the
+    bytes that the id covers. The check needs no text in memory
+    (``descriptor_blocks.check_texts``), so its memory does not grow with the blocks.
+    """
+    from google.protobuf.message import DecodeError
+
     from src.utils import descriptor_blocks
+    from src.utils.block_tree import InvalidBlockIdError
+    what = what or f"The specification of the service at {service_path}"
     try:
-        with _mapped(spec_file(service_path)) as data:
-            enforce_bibliography(data, what or f"The specification of the service at {service_path}",
-                                 descriptor_blocks.stored_blocks(service_path))
+        service = descriptor_blocks.check_texts(descriptor_blocks.read_stored(service_path))
+    except DecodeError:
+        return  # Bytes that do not parse have no bibliography. The check of the encoding says so.
+    except descriptor_blocks.MissingBlock as e:
+        raise ServiceNotCanonical(f"{what} has a document that is not in this node: {e}") from e
+    except (descriptor_blocks.StoredFormError, InvalidBlockIdError) as e:
+        raise ServiceNotCanonical(f"{what} has blocks that cannot be read: {e}") from e
     except OSError as e:
         raise ServiceNotCanonical(
             f"The specification of the service cannot be read to check it ({e}).") from e
+    enforce_bibliography(service, what)
 
 
 def enforce_spec_path(service_path: Union[str, os.PathLike], what: Optional[str] = None) -> None:
