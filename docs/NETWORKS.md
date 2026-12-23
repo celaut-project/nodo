@@ -510,7 +510,7 @@ which matters because this field is compared byte for byte.
                 "pow.max_tip_age_s": "3600"
             },
             "protocol_stack": [
-                {"tags": ["ergo-node-api"], "formal": {"api.version": "4"}}
+                ["ergo-p2p"]
             ]
         }
     ]

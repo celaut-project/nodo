@@ -405,7 +405,7 @@ The `service.json` file defines **runtime metadata** for the service: its archit
         {
             "port": 8080,
             "transport": "tcp",
-            "protocol": ["grpc"],
+            "protocol": ["http2", "grpc"],
             "mu_per_call": {
                 "MyMethod": 100,
                 "HeavyMethod": 500
@@ -1171,10 +1171,31 @@ A service with no declaration (`false`, or one that was packed before the notice
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `port` | int | Yes | Port number the service listens on |
-| `transport` | string or array | No | Transport protocol(s). Defaults to `["tcp"]` |
-| `protocol` | array | No | Application-level protocol tags (e.g. `["grpc"]`). Accepts `None` if omitted |
-| `protocol_stack` | array of protocol descriptors | No | The protocol layers of the slot, bottom layer first. Each entry is a list of tags (`["http"]`) or an object with `tags` / `prose` / `formal`, as in a network's `protocol_stack`. Use it when the slot speaks more than one layer, for example `[["http"], ["chat"]]` for the chat convention of chatui. A slot declares `protocol` or `protocol_stack`, not both. `protocol` is one layer |
+| `transport` | string or array | No | The transport of the port: `tcp` (the default) or `udp`. A name that the node does not know fails the pack |
+| `protocol` | array or object | No | The protocol above the transport, in one of the two forms below. If it is absent, the slot says only its transport |
+| `protocol_stack` | array of protocol descriptors | No | The protocol layers of the slot, bottom layer first. Each entry has one of the two forms below, as in a network's `protocol_stack`. Use it when some of the layers are not in the catalogue. A slot declares `protocol` or `protocol_stack`, not both |
 | `mu_per_call` | object | No | Map of method name → price in MU (integer; the node's unit of account) |
+
+**The two forms of a protocol:**
+
+- **A list of names** of the catalogue, from the bottom layer to the top: `["http2", "grpc"]`.
+  Each name is one layer. The packer writes the tags and the formal of the file with that
+  name in `contract/descriptors/protocols/`. The names are `bee-rpc`, `celaut-chat`,
+  `celaut-gateway`, `celaut-observe`, `celaut-succession`, `ergo-p2p`, `ergo-rest`, `grpc`,
+  `http2`, `tcp`, `tls`, `tor-onion-v3` and `udp`. A name that is not in the catalogue fails
+  the pack, and the error gives the name.
+- **An object** with `formal`, and optionally `tags` and `prose`: one layer, for a protocol
+  that is not in the catalogue (for example HTTP/1.1). An object with no `formal` fails the
+  pack.
+
+A node compares two protocols by their formals, never by a tag. So a protocol with no formal
+names nothing.
+
+> **The id of a service changes** if its `service.json` has the list form, or a slot with no
+> `protocol` and no `protocol_stack`. Before, the packer wrote one layer with the names as
+> tags and no formal, or one empty layer. Now it writes the layers of the catalogue, or no
+> layer above the transport. A service whose protocols are objects with a `formal` keeps its
+> id.
 
 **Example — Single gRPC slot:**
 ```json
@@ -1183,7 +1204,7 @@ A service with no declaration (`false`, or one that was packed before the notice
         {
             "port": 50051,
             "transport": "tcp",
-            "protocol": ["grpc"],
+            "protocol": ["http2", "grpc"],
             "mu_per_call": {
                 "Solve": 100,
                 "SolveStream": 200
@@ -1200,12 +1221,12 @@ A service with no declaration (`false`, or one that was packed before the notice
         {
             "port": 50051,
             "transport": "tcp",
-            "protocol": ["grpc"]
+            "protocol": ["http2", "grpc"]
         },
         {
             "port": 8080,
-            "transport": ["tcp", "http"],
-            "protocol": ["rest", "http1.1"]
+            "transport": "tcp",
+            "protocol": {"tags": ["http1.1"], "formal": {"name": "http1.1", "spec": "RFC 9112"}}
         }
     ]
 }
@@ -1219,8 +1240,8 @@ A service with no declaration (`false`, or one that was packed before the notice
             "port": 8080,
             "transport": "tcp",
             "protocol_stack": [
-                ["http"],
-                {"tags": ["chat"], "prose": "Echo of each message."}
+                {"tags": ["http1.1"], "formal": {"name": "http1.1", "spec": "RFC 9112"}},
+                {"tags": ["chat"], "prose": "Echo of each message.", "formal": {"name": "chatui-chat"}}
             ]
         }
     ]
@@ -1271,7 +1292,7 @@ should read it from there instead of from its own environment.
 | `tags` | array of strings | Yes | Network type identifiers. Required when a `network` entry is present — omitting it raises `KeyError` |
 | `prose` | string | Yes | Human-readable description of the network requirement. Required when a `network` entry is present — omitting it raises `KeyError` |
 | `formal` | object of string → string | No | The machine-readable ask. Encoded to `Service.Network.formal` as the sorted `key=value` body every celaut descriptor uses (`node_identity.component_formal`). Values must be **JSON strings** — a number is refused, not stringified. A value may be the template `"${VAR_NAME}"`, filled in at launch by the instantiator. A `port` key is read by the hostname resolution (#389) as the standard port the name answers on, and refused at pack time if it is not a port number |
-| `protocol_stack` | array of protocol descriptors | No | Protocols the peers in this domain must speak. Each entry is either a bare list of tags (`["http"]`) or an object with `tags` / `prose` / `formal`, read by the same parser as an api slot's `protocol`. It says nothing about ports: a peer's port is assigned by the node publishing it, not chosen by a declaration |
+| `protocol_stack` | array of protocol descriptors | No | Protocols the peers in this domain must speak. Each entry is a list of names of the catalogue (`["ergo-rest"]`) or an object with `formal`, read by the same parser as an api slot's `protocol`. It says nothing about ports: a peer's port is assigned by the node publishing it, not chosen by a declaration |
 
 ##### `tags` — one network for each tag
 
@@ -1384,7 +1405,7 @@ hashed into the service id.
                 "pow.max_tip_age_s": "3600"
             },
             "protocol_stack": [
-                {"tags": ["ergo-node-api"], "formal": {"api.version": "4"}}
+                ["ergo-p2p"]
             ]
         }
     ]
@@ -1499,7 +1520,7 @@ hashed into the service id.
         {
             "port": 50051,
             "transport": "tcp",
-            "protocol": ["grpc"],
+            "protocol": ["http2", "grpc"],
             "mu_per_call": {
                 "Solve": 100
             }
@@ -1536,7 +1557,7 @@ hashed into the service id.
         {
             "port": 50051,
             "transport": "tcp",
-            "protocol": ["grpc"],
+            "protocol": ["http2", "grpc"],
             "mu_per_call": {
                 "Predict": 150,
                 "BatchPredict": 600
@@ -1652,7 +1673,7 @@ Paired `service.json`:
         {
             "port": 50051,
             "transport": "tcp",
-            "protocol": ["grpc"]
+            "protocol": ["http2", "grpc"]
         }
     ]
 }
@@ -1794,7 +1815,7 @@ exec java \
         {
             "port": 8080,
             "transport": "tcp",
-            "protocol": ["http1.1", "rest"],
+            "protocol": {"tags": ["http1.1"], "formal": {"name": "http1.1", "spec": "RFC 9112"}},
             "mu_per_call": {
                 "POST /solve": 100,
                 "GET /status": 10
@@ -1950,7 +1971,7 @@ exec php-fpm
         {
             "port": 9000,
             "transport": "tcp",
-            "protocol": ["fastcgi"],
+            "protocol": {"tags": ["fastcgi"], "formal": {"name": "fastcgi", "spec": "FastCGI Specification 1.0"}},
             "mu_per_call": {
                 "request": 50
             }
@@ -2056,7 +2077,7 @@ exec /app/myservice
         {
             "port": 50051,
             "transport": "tcp",
-            "protocol": ["grpc"],
+            "protocol": ["http2", "grpc"],
             "mu_per_call": {
                 "Process": 75,
                 "ProcessStream": 150
@@ -2164,7 +2185,7 @@ exec node /app/src/index.js
         {
             "port": 3000,
             "transport": "tcp",
-            "protocol": ["http1.1", "rest"],
+            "protocol": {"tags": ["http1.1"], "formal": {"name": "http1.1", "spec": "RFC 9112"}},
             "mu_per_call": {
                 "POST /process": 80,
                 "GET /health": 5
@@ -2254,7 +2275,7 @@ exec node /app/dist/index.js
         {
             "port": 3000,
             "transport": "tcp",
-            "protocol": ["http1.1", "rest"]
+            "protocol": {"tags": ["http1.1"], "formal": {"name": "http1.1", "spec": "RFC 9112"}}
         }
     ]
 }

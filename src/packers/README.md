@@ -13,7 +13,7 @@
     {
       "port": 8080,
       "transport": ["tcp"],
-      "protocol": ["http"],
+      "protocol": ["http2", "grpc"],
       "mu_per_call": {
         "health": "1",
         "infer": "50"
@@ -138,15 +138,15 @@
     extra to declare; it is asserted before the policy is set.
 - `config_file: true` writes the setting `policies/container_init/config-file`, with the value `/__config__`, in `container.init.policies`. No key, or `false`, writes no setting. The key `config_declaration` was removed: the packer ignores it.
 - `api[].transport` is required and serialized to `api.slot[].transport.tags` (host transport, e.g. `tcp`, `udp`).
-- `api[].protocol` is serialized to `api.slot[].protocol_stack[*].tags` (application protocol stack over transport). It may also be the full tags/prose/formal object form, read by the same descriptor parser as `network[].protocol_stack`.
+- `api[].protocol` gives the layers of `api.slot[].protocol` above the transport. A list of names gives one layer for each name, from the bottom to the top, with the formal of its file in `contract/descriptors/protocols/`. A name that is not there is an error. For another protocol, use an object with `formal` (and optionally `tags` and `prose`). The same parser reads `network[].protocol_stack`.
 - `api[].mu_per_call` is serialized to `api.slot[].mu_per_call` (amounts in MU, the node's unit of account).
 - `network[].formal` is a flat object of **string** key/value pairs, serialized to
   `Service.Network.formal` as the sorted `key=value` body (`node_identity.component_formal`).
   Non-string values are refused, not stringified. When the entry also carries a `pow:*` tag,
   the body is run through `src/manager/pow_networks.parse_pow_formal` at pack time, so a
   malformed ask fails here instead of at launch; keys outside the `pow.` vocabulary are
-  preserved, not refused. `network[].protocol_stack[]` entries are tags/prose/formal
-  descriptors. Absent, both serialize exactly as before — the spec is hashed into the
+  preserved, not refused. `network[].protocol_stack[]` entries have the two forms
+  of `api[].protocol`. Absent, both serialize exactly as before — the spec is hashed into the
   service id. See `docs/PACKING.md` and `docs/NETWORKS.md`.
 - `resources.start_time_ms` no longer exists.
 - `resources.at_init.benchmark` (object, optional) is serialized to

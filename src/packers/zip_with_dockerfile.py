@@ -371,6 +371,9 @@ class ZipContainerPacker:
         # very code that will read it at launch, so an ask that cannot resolve is
         # a pack failure rather than an instance that boots and reaches nothing.
         self._parsed_networks()
+        # A protocol that the catalogue does not have.
+        for item in self.json.get('api') or []:
+            self._parse_api_protocol_stack(item, item.get('port'))
 
     # ------------------------------------------------------------------ #
     # resources.*.benchmark
@@ -1023,11 +1026,15 @@ class ZipContainerPacker:
                     f"service.json api slot port={slot.port}: 'transport' names more than "
                     "one transport. One port is one transport."
                 )
-            transport = (transport_stack.transport_descriptor(transport_tags[0])
-                         if transport_tags else None)
-            if transport is None:
+            if not transport_tags:
                 raise ValueError(
                     f"service.json api slot port={slot.port}: 'transport' contains no valid tags."
+                )
+            transport = transport_stack.transport_descriptor(transport_tags[0])
+            if not len(transport.formal):
+                raise ValueError(
+                    f"service.json api slot port={slot.port}: the node knows no transport "
+                    f"{transport_tags[0]!r}. Use tcp or udp."
                 )
             # The transport is the root of the tree of the slot, and the stack of the
             # application is one path above it (Service.Api.Slot.protocol).
@@ -1079,19 +1086,18 @@ class ZipContainerPacker:
             raise ValueError(f"service.json {e}") from None
 
     def _parse_api_protocol_stack(self, item, port):
-        """An api slot's ``protocol`` (one layer) or ``protocol_stack`` (layers) -> protocols.
+        """An api slot's ``protocol`` or ``protocol_stack`` -> the protocols above its
+        transport, from the bottom layer to the top.
 
-        ``protocol`` is the old key and gives exactly one entry, as it always did, so
-        the bytes of every service packed to date do not change. ``protocol_stack`` is
-        a list of descriptors from the bottom layer to the top, read like a network's
-        ``protocol_stack``. A convention on top of HTTP (for example the ``chat``
-        convention of chatui: ``http``, then ``chat``) needs more than one layer.
-        A slot declares one key or the other, not both.
+        ``protocol`` is one declaration (:meth:`_parse_protocol`). ``protocol_stack`` is a
+        list of them, read like a network's ``protocol_stack``: a slot whose layers are not
+        all in the catalogue needs it. A slot declares one key or the other, not both. A
+        slot with none says only its transport.
         """
         if 'protocol_stack' not in item:
-            return [self._parse_protocol_descriptor(
-                item.get('protocol'), f"api slot port={port}: 'protocol'",
-            )]
+            if item.get('protocol') is None:
+                return []
+            return self._parse_protocol(item['protocol'], f"api slot port={port}: 'protocol'")
         if 'protocol' in item:
             raise ValueError(
                 f"service.json api slot port={port}: declare 'protocol' or "
@@ -1104,35 +1110,55 @@ class ZipContainerPacker:
                 "non-empty list of protocol descriptors (bottom layer first)."
             )
         return [
-            self._parse_protocol_descriptor(
-                declaration, f"api slot port={port}: 'protocol_stack'[{index}]",
-            )
-            for index, declaration in enumerate(stack)
+            protocol for index, declaration in enumerate(stack)
+            for protocol in self._parse_protocol(
+                declaration, f"api slot port={port}: 'protocol_stack'[{index}]")
         ]
 
     # ------------------------------------------------------------------ #
     # network
     # ------------------------------------------------------------------ #
-    def _parse_protocol_descriptor(self, declaration, where: str):
-        """One tags/prose/formal descriptor -> ``celaut.Descriptor``: one protocol of the
-        tree (``transport_stack.layers_of_stack`` makes the ``Layer`` tree of them).
+    def _parse_protocol(self, declaration, where: str) -> list:
+        """One declaration of a protocol -> its ``celaut.Descriptor`` list, from the bottom
+        layer to the top (``transport_stack.layers_of_stack`` makes the ``Layer`` tree).
 
-        The same message is a network's ``protocol_stack`` entry and an api slot's,
-        so it is read in one place rather than twice: a descriptor that means one
-        thing under ``api`` and another under ``network`` is a descriptor whose
-        meaning depends on where it was written, which is exactly what a shared
-        message type exists to prevent.
+        The same declaration is a network's ``protocol_stack`` entry and an api slot's, so
+        one function reads the two. It has one of these forms:
 
-        A bare list (or the ``None`` of an absent key) is the ``api[].protocol``
-        shape and is handed to ``tags=`` exactly as it always was, protobuf's own
-        error for anything else included -- untouched on purpose, since these bytes
-        are hashed into the service id and every service packed to date took that
-        path. The object form (``{"tags": [...], "prose": ..., "formal": {...}}``)
-        is the new one, and is the only one this validates.
+        - A list of names (``["http2", "grpc"]``): one layer for each name, with the tags
+          and the formal of its file in ``contract/descriptors/protocols/``.
+        - An object (``{"tags": [...], "prose": ..., "formal": {...}}``): one layer, for a
+          protocol that the catalogue does not have.
+
+        A protocol with no formal names nothing, so the packer refuses it: a name that the
+        catalogue does not have, and an object with no ``formal``.
         """
-        if not isinstance(declaration, dict):
-            return celaut.Descriptor(tags=declaration)
+        if isinstance(declaration, dict):
+            return [self._parse_protocol_descriptor(declaration, where)]
+        if not isinstance(declaration, list) or not declaration:
+            raise ValueError(
+                f"service.json {where}: must be a non-empty list of names, or an object "
+                f"with 'formal', got {type(declaration).__name__} {declaration!r}."
+            )
+        return [self._catalogue_protocol(name, where) for name in declaration]
 
+    def _catalogue_protocol(self, name, where: str):
+        try:
+            return transport_stack.catalogue_protocol(name)
+        except KeyError:
+            raise ValueError(
+                f"service.json {where}: the catalogue has no protocol {name!r} "
+                "(contract/descriptors/protocols/). Use a name of the catalogue, or an "
+                "object with the 'formal' of the protocol."
+            ) from None
+
+    def _parse_protocol_descriptor(self, declaration, where: str):
+        """The object form of a protocol -> one ``celaut.Descriptor``."""
+        if not declaration.get('formal'):
+            raise ValueError(
+                f"service.json {where}: the object has no 'formal'. The formal says what the "
+                "protocol is: the tags and the prose name nothing."
+            )
         protocol = celaut.Descriptor()
 
         tags = declaration.get('tags')
@@ -1154,12 +1180,11 @@ class ZipContainerPacker:
                 )
             protocol.prose = prose
 
-        if 'formal' in declaration:
-            # The authoring text becomes parts, in catalog form: the bibliography of the
-            # service is written for them in ``save``.
-            written = self._parse_formal(declaration['formal'], f"{where}: 'formal'")
-            protocol.formal.extend(descriptor_file.as_message(
-                descriptor_file.DescriptorFile([], "", written)).formal)
+        # The authoring text becomes parts, in catalog form: the bibliography of the
+        # service is written for them in ``save``.
+        written = self._parse_formal(declaration['formal'], f"{where}: 'formal'")
+        protocol.formal.extend(descriptor_file.as_message(
+            descriptor_file.DescriptorFile([], "", written)).formal)
 
         return protocol
 
@@ -1266,13 +1291,10 @@ class ZipContainerPacker:
                 self._validate_formal_templates(formal, index)
 
             stack = [
-                self._parse_protocol_descriptor(
-                    protocol,
-                    f"network[{index}]: 'protocol_stack'[{stack_index}]",
-                )
-                for stack_index, protocol in enumerate(
-                    json_network.get('protocol_stack', []) or []
-                )
+                protocol for stack_index, declaration in enumerate(
+                    json_network.get('protocol_stack', []) or [])
+                for protocol in self._parse_protocol(
+                    declaration, f"network[{index}]: 'protocol_stack'[{stack_index}]")
             ]
 
             # One tag is one domain (celaut.proto, Service.Network.domain): an entry

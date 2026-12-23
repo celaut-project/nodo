@@ -816,6 +816,19 @@ def layer_descriptor(tag: str):
     return _descriptor(*_layer_from_file(_layer_rel(tag)), prose=False)
 
 
+def catalogue_protocol(name: str):
+    """The protocol of the file ``name`` of ``contract/descriptors/protocols/``: the tags and
+    the formal, no prose. ``KeyError`` if the catalogue has no file with that name.
+
+    For an author who writes a name (``service.json``). What the service holds is the
+    formal of the file, and the formal is what a reader compares."""
+    rels = [rel for rel in descriptor_file.files()
+            if rel.startswith("protocols/") and rel.rsplit("/", 1)[-1] == f"{name}.descriptor"]
+    if len(rels) != 1:
+        raise KeyError(name)
+    return _descriptor(*_layer_from_file(rels[0]), prose=False)
+
+
 def transport_descriptor(tag: str = "tcp", *, prose: bool = False):
     """The protocol of the root of a tree for the transport ``tag`` (``tcp``, onion).
 
