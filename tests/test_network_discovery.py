@@ -240,7 +240,7 @@ class AskPeersTests(unittest.TestCase):
 
     def _ask_peers(self, answers, peer_ids=("p1", "p2", "p3"), limit=None):
         with patch.object(self.nd.sc, "get_peers_id", return_value=list(peer_ids)), \
-             patch.object(self.nd, "ask_peer", side_effect=lambda pid, net: answers.get(pid, [])):
+             patch.object(self.nd, "ask_peer", side_effect=lambda pid, net, extras: answers.get(pid, [])):
             return self.nd.ask_peers(self.network, limit=limit)
 
     def test_answers_are_pooled_in_ask_order(self):
@@ -277,7 +277,7 @@ class AskPeersTests(unittest.TestCase):
         asked = []
 
         with patch.object(self.nd.sc, "get_peers_id", return_value=["p1", "p2", "p3", "p4"]), \
-             patch.object(self.nd, "ask_peer", side_effect=lambda pid, net: asked.append(pid) or []):
+             patch.object(self.nd, "ask_peer", side_effect=lambda pid, net, extras: asked.append(pid) or []):
             self.nd.ask_peers(self.network, limit=2)
 
         self.assertEqual(asked, ["p1", "p2"])

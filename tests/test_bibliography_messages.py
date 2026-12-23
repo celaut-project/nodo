@@ -499,7 +499,7 @@ class NetworkResolutionTests(MessageCase):
             descriptor_file.file_id("networks/celaut-instances.descriptor"))
 
     def test_the_answer_of_the_rpc(self):
-        """The request is still in catalog form: it has no bibliography yet."""
+        """``tests/test_bibliography_rpcs.py`` has the request on the wire."""
         from src.manager import networks
         self.member = with_bibliography(celaut.Service(
             api=celaut.Service.Api(slot=[network_fixtures.slot(5000)]),

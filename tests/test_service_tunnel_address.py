@@ -77,7 +77,7 @@ def _open(world: _World, payload: bytes = b"ping", **kwargs):
     for p in patchers:
         p.__enter__()
     try:
-        uri = celaut.Uri(ip=IP, port=world.port + 1000)
+        uri = celaut.TunnelAddress(ip=IP, port=world.port + 1000)
         conn, relay = rpc_tunnel.service_tunnel(iter([uri, payload]), is_active=_deadline())
         return b"".join(relay)
     finally:
@@ -87,14 +87,14 @@ def _open(world: _World, payload: bytes = b"ping", **kwargs):
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class HandshakeTests(unittest.TestCase):
-    def test_a_uri_is_a_handshake_with_no_token(self):
-        handshake = rpc_tunnel._handshake(iter([celaut.Uri(ip="203.0.113.5", port=18333)]))
+    def test_an_address_is_a_handshake_with_no_token(self):
+        handshake = rpc_tunnel._handshake(iter([celaut.TunnelAddress(ip="203.0.113.5", port=18333)]))
         self.assertEqual(handshake.uri, ("203.0.113.5", 18333))
         self.assertEqual(handshake.token, "")
         self.assertFalse(handshake.receipts)
 
-    def test_a_uri_without_an_address_is_refused(self):
-        for uri in (celaut.Uri(), celaut.Uri(ip=IP), celaut.Uri(port=1)):
+    def test_an_address_with_an_empty_field_is_refused(self):
+        for uri in (celaut.TunnelAddress(), celaut.TunnelAddress(ip=IP), celaut.TunnelAddress(port=1)):
             with self.assertRaises(rpc_tunnel.TunnelError):
                 rpc_tunnel._handshake(iter([uri]))
 
@@ -194,7 +194,7 @@ class WakeTests(unittest.TestCase):
         try:
             def run():
                 try:
-                    uri = celaut.Uri(ip=IP, port=world.port + 1000)
+                    uri = celaut.TunnelAddress(ip=IP, port=world.port + 1000)
                     _conn, relay = rpc_tunnel.service_tunnel(
                         iter([uri, b"ping"]), is_active=_deadline())
                     results.append(b"".join(relay))
@@ -351,9 +351,9 @@ class AccessDirectTests(unittest.TestCase):
 
 class WireTests(unittest.TestCase):
     @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
-    def test_service_tunnel_accepts_a_uri_at_index_3(self):
+    def test_service_tunnel_accepts_an_address_at_index_3(self):
         from protos.gateway_bee import rpc_input
-        self.assertIs(rpc_input("ServiceTunnel")[3], celaut.Uri)
+        self.assertIs(rpc_input("ServiceTunnel")[3], celaut.TunnelAddress)
 
 
 if __name__ == "__main__":

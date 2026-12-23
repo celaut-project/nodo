@@ -219,8 +219,9 @@ _BELOW_FAILED = "A node below did not open the tunnel."
 _BELOW_REFUSED = "A node below refused the tunnel."
 _NO_BUDGET = "The hop budget of this tunnel is used up."
 _NO_BALANCE = "The instance has not enough balance to open a tunnel."
-# The only text of a failure of a tunnel by `Uri` (#669). It does not say if the address is
-# unknown, if the slot is closed to this way, or if the instance is asleep or cannot wake.
+# The only text of a failure of a tunnel by `TunnelAddress` (#669). It does not say if the
+# address is unknown, if the slot is closed to this way, or if the instance is asleep or
+# cannot wake.
 _NOT_REACHABLE = "The address is not reachable."
 _READ_FIRST = ("More than one branch can hold that descendant. Read the statement of the "
                "descendant first.")
@@ -585,15 +586,15 @@ def tunnel_request(token: str, slot, *, instance_ref: str = "", receipts: bool =
 
 
 def _handshake(iterator: Iterator) -> Handshake:
-    """Consume the leading ``TunnelRequest`` or ``Uri`` and return it."""
+    """Consume the leading ``TunnelRequest`` or ``TunnelAddress`` and return it."""
     first = next(iterator, None)
 
     if first is None:
         raise TunnelError("Empty tunnel stream: a TunnelRequest must be sent first.")
 
-    if isinstance(first, celaut_pb2.Uri):
+    if isinstance(first, celaut_pb2.TunnelAddress):
         if not first.ip or first.port <= 0:
-            raise TunnelError("Uri carries no address: the ip and the port are required.")
+            raise TunnelError("TunnelAddress carries no address: the ip and the port are required.")
         return Handshake(token="", slot="", receipts=False, uri=(first.ip, first.port))
 
     if not isinstance(first, celaut_pb2.TunnelRequest):
@@ -1165,8 +1166,8 @@ def service_tunnel(
     ``caller`` (the gateway passes ``context.peer()``) is who the stream is relayed
     for, as ``nodo tunnels --inbound`` lists it.
 
-    A descendant ``TunnelRequest`` handshake goes to ``_descendant_tunnel`` (#631). A ``Uri``
-    handshake goes to ``_open_by_uri`` (#669).
+    A descendant ``TunnelRequest`` handshake goes to ``_descendant_tunnel`` (#631). A
+    ``TunnelAddress`` handshake goes to ``_open_by_uri`` (#669).
     """
     handshake = _handshake(iterator)
     if handshake.uri is not None:

@@ -57,7 +57,7 @@ available wherever the gateway is.
 
 Transport is **beeRPC** (`bee_rpc`, protobuf buffers over gRPC/HTTP2) — the same
 transport as every other gateway RPC. The stream is bidirectional and typed
-`TokenMessage | bytes -> bytes`. A tunnel with no token starts with an `Instance.Uri`
+`TokenMessage | bytes -> bytes`. A tunnel with no token starts with a `TunnelAddress`
 instead (see *A tunnel with no token*, below):
 
 | Step | Direction       | Message                     | Meaning                                        |
@@ -201,7 +201,7 @@ A node refuses the service.
 
 ### The handshake
 
-The caller sends an `Instance.Uri` (the ip and the port from the `uri_slot` of the instance)
+The caller sends a `TunnelAddress` (the ip and the port from the `uri_slot` of the instance)
 at index 3 in place of the `TokenMessage`. The node finds the instance and the slot in an
 index of the addresses that it published. The rest of the stream is the same.
 
@@ -227,7 +227,7 @@ ends, the wake goes on in the background, and a new call can find the instance a
 
 ### No receipts
 
-A tunnel by `Uri` gives no execution receipts. The node signs them with material that comes
+A tunnel by `TunnelAddress` gives no execution receipts. The node signs them with material that comes
 from the instance token, or from the token of an ancestor for a `DescendantTunnel`. A caller
 with only an address has neither. A caller that needs receipts uses a token.
 
@@ -333,7 +333,7 @@ does not exist to advertise. A rate of zero is omitted rather than published as
 free.
 
 The rates need no schema of their own: a receiving peer already stores that slot
-verbatim in `peer.protocol_stack`, and `submit_to_ledger` rebuilds it for the
+verbatim in `peer.advertisement`, and `submit_to_ledger` rebuilds it for the
 reputation JSON — so rates a peer advertised to us get republished on-chain by us.
 The network therefore learns each node's rates *through its peers*, not from the
 node itself.

@@ -595,12 +595,12 @@ class DelegationCarryThroughTests(unittest.TestCase):
 
         with_client, without_client = (call.kwargs["input"] for call in call_one.call_args_list)
         for sent in (with_client[0], without_client):
-            # The wire message is a Service.Container (GetResourceAvailability).
-            wire = celaut.Service.Container()
-            wire.ParseFromString(sent.SerializeToString())
+            # The wire message is a ResourceAvailabilityRequest, with its bibliography.
+            message = celaut.ResourceAvailabilityRequest.FromString(sent.SerializeToString())
+            wire, bibliography = message.container, message.bibliography
             self.assertEqual(len(wire.devices), 0)
             self.assertEqual(list(wire.architecture.tags), ["linux/amd64"])
-            at_init, at_most = quantities.of_container(wire.resources)
+            at_init, at_most = quantities.of_container(wire.resources, bibliography)
             self.assertEqual(
                 keyvalue.to_dict(at_init.benchmark),
                 {"flt_ops_per_sec": 77, "int_ops_per_sec": 4},

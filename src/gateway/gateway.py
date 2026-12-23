@@ -53,9 +53,9 @@ sc = SQLConnection()
 
 
 
-def _network_names(network):
+def _network_names(network, bibliography):
     from src.utils.network_domain import names_of
-    return names_of(network)
+    return names_of(network, bibliography)
 
 def _tunnel_status(error: TunnelError) -> grpc.StatusCode:
     """The status of a refused tunnel: each class of ``TunnelError`` has its own."""
@@ -195,23 +195,29 @@ class Gateway(celaut_pb2_grpc.Gateway):
         gRPC plumbing around them, and a decision buried in a handler is a decision
         nobody can test.
         """
-        network, client_id = parse_with_client(request_iterator, method="ResolveNetwork")
+        # The documents of the domain are blocks. The reader asks the sender to skip the
+        # blocks that this node holds, and stops when it has the request and the Client.
+        request, client_id = yield from parse_with_client_skipping(
+            request_iterator, method="ResolveNetwork")
 
-        if network is None:
+        if request is None or not request.HasField("network"):
             raise Exception("ResolveNetwork needs a Service.Network to resolve.")
 
         # Gated the same way ModifyServiceSystemResources is: a local instance is
         # exempt (it is measured against its own declaration a few lines below
         # instead), anyone else needs a client_id.
         require_caller(context, client_id)
+        require_valid_bibliography(context, request)
 
         log.LOGGER(
-            f"Resolve network request by {context.peer()} for {_network_names(network)}"
+            f"Resolve network request by {context.peer()} for "
+            f"{_network_names(request.network, request.bibliography)}"
         )
 
         try:
             resolution = resolve_network_for_peer(
-                network,
+                request.network,
+                bibliography=request.bibliography,
                 subject=f"peer {context.peer()}",
                 caller_ip=get_only_the_ip_from_context(context_peer=context.peer()),
             )
@@ -635,7 +641,7 @@ class Gateway(celaut_pb2_grpc.Gateway):
     def ServiceTunnel(self, request_iterator, context, **kwargs):
         try:
             # The stream carries the leading handshake, a TunnelRequest (index 1) or a
-            # Uri (index 3, #669), and then the raw payload (index 0). All are parsed in
+            # TunnelAddress (index 3, #669), and then the raw payload (index 0). All are parsed in
             # memory — `partitions_message_mode=False` would spill every payload chunk
             # to a temporary file, which no byte pipe can afford. The modes have the
             # keys of the table and no other key: the parser refuses a mode for an

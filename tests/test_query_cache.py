@@ -21,6 +21,7 @@ try:
     from tests.config_bootstrap import load_example_config
     load_example_config()
     from protos import celaut_pb2 as celaut
+    from tests.bibliography_helper import parsed, with_bibliography
     from src.identity import signed as signed_message
     from protos import registry_pb2
     from src.utils import quantities
@@ -484,9 +485,10 @@ class ResourceAvailabilityRpcTests(unittest.TestCase):
     def _ask(self, mem=100):
         request = celaut.Service.Container()
         quantities.set_container(request.resources, at_most=registry_pb2.Sysresources(mem_limit=mem))
+        request = with_bibliography(celaut.ResourceAvailabilityRequest(container=request))
         it = avail_mod.GetResourceAvailabilityIterable(iter([]), MagicMock())
         answers = []
-        with patch.object(avail_mod, "parse_with_client", return_value=(request, "c")), \
+        with patch.object(avail_mod, "parse_with_client_skipping", side_effect=parsed(request, "c")), \
                 patch.object(avail_mod, "require_caller"), \
                 patch.object(avail_mod.activity_window, "is_open", side_effect=lambda: self.window_open), \
                 patch.object(avail_mod.activity_window, "closed_reason", return_value="closed"), \

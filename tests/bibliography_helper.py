@@ -74,3 +74,12 @@ def broken(message):
     cycle.bibliography.add().formal.add().ref = size + 1
     cycle.bibliography.add().formal.add().ref = size
     return ("out of range", far), ("cycle", cycle)
+
+
+def parsed(message, client_id=""):
+    """A stand-in for ``client_gate.parse_with_client_skipping`` that read ``message`` and a
+    ``Client`` with ``client_id``."""
+    def read(*args, **kwargs):
+        yield from ()
+        return message, client_id
+    return read

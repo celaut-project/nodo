@@ -1028,8 +1028,9 @@ TABLES = {
         )
     ''',
     # The published address of each live local instance: the `Uri` of its `uri_slot`, with
-    # the instance and the internal port. A tunnel by `Uri` (#669) has no token, so it finds
-    # the instance here instead of reading every stored instance. A dead instance has no rows.
+    # the instance and the internal port. A tunnel by `TunnelAddress` (#669) has no token, so
+    # it finds the instance here instead of reading every stored instance. A dead instance has
+    # no rows.
     "uri_slot_index": '''
         CREATE TABLE IF NOT EXISTS uri_slot_index (
             ip TEXT NOT NULL,

@@ -122,14 +122,9 @@ full; then it becomes one line with its number:
 - **Claims of synonym and of subset** (store, classes, and their use where formals are
   compared): #716.
 - **Benchmarks** (no fallback to the next larger working set): #715.
-- **The bibliographies of #784.** The contract has them, and the code does not use all of
-  them yet:
-  - The RPCs `ResolveNetwork`, `GetResourceAvailability` and `ServiceTunnel` take
-    `Service.Network`, `Service.Container` and `Uri`. They must take
-    `NetworkResolutionRequest`, `ResourceAvailabilityRequest` and `TunnelAddress`.
-  - The lexicon `celaut-core` has no entry for `NetworkResolutionRequest`,
-    `ResourceAvailabilityRequest` and `TunnelAddress`. A change to that lexicon changes the
-    id of most formals.
+- **The bibliographies of #784.** Done in the code. Still to do: the lexicon `celaut-core`
+  has no entry for `NetworkResolutionRequest`, `ResourceAvailabilityRequest` and
+  `TunnelAddress`. A change to that lexicon changes the id of most formals.
 - **The bibliography as a source of descriptors.** The packer writes
   `Service.bibliography` and each writer of a signed message writes
   `Signed.Body.bibliography` (done). A reader does not use the bibliography as a source of

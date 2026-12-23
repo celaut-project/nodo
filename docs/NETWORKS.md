@@ -539,8 +539,9 @@ Syntax reference: [`PACKING.md` → `network`](PACKING.md#network).
 
 ### Asking another node — `Gateway.ResolveNetwork`
 
-`Gateway.ResolveNetwork` takes **any** `Service.Network` and answers with the peers
-this node knows in that domain. Generic, not `pow:`-shaped: a domain is declared the
+`Gateway.ResolveNetwork` takes **any** `Service.Network`, in a
+`NetworkResolutionRequest` with the bibliography of its descriptors, and answers with the
+peers this node knows in that domain. Generic, not `pow:`-shaped: a domain is declared the
 same way whatever resolves it, and a caller that had to know in advance which kind it
 held would be doing the resolving itself.
 
