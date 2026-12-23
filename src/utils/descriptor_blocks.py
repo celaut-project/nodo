@@ -12,8 +12,12 @@ This module makes that form when a node sends. It never changes what a node sign
 It also reads the form (the reader).
 
 - The artifact in memory keeps the texts inline. Its bytes are the expanded bytes.
+- A message can hold another message with its own bibliography: a ``Service`` in a workload of
+  a ``Service``, at any depth. Each function of this module does the same for the texts of each
+  bibliography. ``descriptor_file.nested_artifacts`` finds them with the protobuf descriptors.
 - A service in the registry has a block pointer in place of each big text in ``wbp.bin``
-  (``expand_bibliography``). ``storage:prune_blocks`` keeps each block that a stored
+  (``store_texts_as_blocks`` writes it, and ``expand_bibliographies`` reads it).
+  ``storage:prune_blocks`` keeps each block that a stored
   service points to, if it is not a published document of the contract. The database does not use
   this form: it names each descriptor (src/utils/descriptor_store.py).
 - A block is a file of the block directory, or a range of a file of the contract
@@ -32,10 +36,17 @@ What goes as blocks (to_wire), and where BeeClient calls it (wire):
 - A Signed. Signed.body is a bytes field that holds a serialized Body. If the body has block
   pointers, the body is a block that holds blocks (a multiblock). The packer does the same
   for Service.container.filesystem. The signature goes before the body in the stream.
-- A message with a bibliography as its last field (Payment, PoWRequired, Service). The stream
-  has the other fields first. A multiblock with the bibliography follows. The expanded bytes
-  are the same as the bytes of the message, because the bibliography is the last field.
+- A message with a bibliography as its last field (Payment, PoWRequired, Service). A multiblock
+  with the end of the message goes last. It starts at the first field that holds a big text:
+  the bibliography, or a field with a nested one. The other fields go first. The expanded
+  bytes are the same as the bytes of the message.
 - A stored service (a Dir): the big texts are blocks beside the block of the filesystem.
+
+A text can be in more than one bibliography of a service. ``one_body_each`` then sends the body
+of its block one time.
+
+A message with no text for a block can hold a ``Signed`` (Configuration.offer). Its body is a
+bytes field, and this module does not look into it.
 
 A reader that parses a message in memory ends the message at the end of the first block that
 is not inside another block. For this reason one block can end a message, and no byte can
@@ -80,21 +91,21 @@ import shutil
 import threading
 import uuid
 import warnings
-from typing import Iterable, Iterator, List, Optional
+from typing import Container, Dict, Iterable, Iterator, List, Optional
 
 from bee_rpc import block_builder
-from bee_rpc.client import Dir, generate_random_dir
+from bee_rpc.client import Dir, generate_random_dir, serialize_to_buffer
 from bee_rpc import buffer_pb2
 from bee_rpc.reader import block_exists, read_block, read_multiblock_directory
 from bee_rpc.utils import (
     METADATA_FILE_NAME, WITHOUT_BLOCK_POINTERS_FILE_NAME, Enviroment, block_id_from_pointer,
-    block_pointer, encode_bytes,
+    block_pointer, encode_bytes, get_expanded_block_length, is_repeated_message_field,
 )
 from google.protobuf.descriptor import FieldDescriptor
 from google.protobuf.message import Message
 
 from protos import celaut_pb2 as celaut
-from src.utils import block_tree
+from src.utils import block_tree, descriptor_file
 from src.utils.logger import LOGGER
 
 # A text part of this size or more goes as a block, in each entry. Two nodes do not have to
@@ -219,20 +230,43 @@ def _is_block_text(text: bytes) -> bool:
     return len(text) >= MIN_BLOCK_TEXT
 
 
-def _block_bibliography(bibliography, blocks: List[bytes]) -> bool:
-    """Write a block pointer in place of each text of ``bibliography`` that goes as a block
-    (``_is_block_text``). True if one part changed."""
-    changed = False
-    for entry in bibliography:
-        for part in entry.formal:
-            if not _is_text(part) or not _is_block_text(part.text):
-                continue
-            block_id = bytes.fromhex(ensure_block(part.text))
-            if block_id not in blocks:
-                blocks.append(block_id)
-            part.text = block_pointer(block_id=block_id).SerializeToString()
-            changed = True
+def _texts(message) -> Iterator:
+    """Each text part of the bibliography of ``message``, and of the bibliography of each
+    message in it, at any depth."""
+    for artifact in (message, *descriptor_file.nested_artifacts(message)):
+        if _has_bibliography(artifact):
+            for entry in artifact.bibliography:
+                yield from (part for part in entry.formal if _is_text(part))
+
+
+def block_texts(message, blocks: List[bytes]) -> int:
+    """Write a block pointer in place of each text of ``message`` (``_texts``) that goes as a
+    block (``_is_block_text``), and add the ids to ``blocks``. Return the number of parts that
+    changed."""
+    changed = 0
+    for part in _texts(message):
+        text = part.text
+        if not _is_block_text(text):
+            continue
+        block_id = bytes.fromhex(ensure_block(text))
+        if block_id not in blocks:
+            blocks.append(block_id)
+        part.text = block_pointer(block_id=block_id).SerializeToString()
+        changed += 1
     return changed
+
+
+def _multiblock(message, blocks: List[bytes], pointers: int):
+    """``build_multiblock``, for a message with ``pointers`` block pointers. None if the result
+    has another number: a text of a peer has the bytes of a pointer to one of ``blocks``. The
+    builder takes it for a pointer, and the expanded bytes would not be the ones of the message.
+    """
+    block_id, directory = block_builder.build_multiblock(
+        pf_object_with_block_pointers=message, blocks=blocks)
+    if len(block_tree.manifest_block_ids(directory)) != pointers:
+        shutil.rmtree(directory, ignore_errors=True)
+        return None
+    return block_id, directory
 
 
 # ---------------------------------------------------------------------------
@@ -246,8 +280,8 @@ def _has_bibliography(message) -> bool:
 
 
 def _block_of(message, raw: bytes) -> Optional[bytes]:
-    """The id of the block of ``message`` (parsed from ``raw``), with the big texts of its
-    bibliography as blocks inside it. None if no text goes as a block.
+    """The id of the block of ``message`` (parsed from ``raw``), with its big texts
+    (``_texts``) as blocks inside it. None if no text goes as a block.
 
     The block is a multiblock: the message, with a pointer in place of each big text.
     Its id is the hash of the expanded bytes, which are ``raw``. The id does not depend on
@@ -261,10 +295,11 @@ def _block_of(message, raw: bytes) -> Optional[bytes]:
     clone = type(message)()
     clone.CopyFrom(message)
     text_blocks: List[bytes] = []
-    if not _block_bibliography(clone.bibliography, text_blocks):
+    changed = block_texts(clone, text_blocks)
+    made = _multiblock(clone, text_blocks, changed) if changed else None
+    if made is None:
         return None
-    block_id, directory = block_builder.build_multiblock(
-        pf_object_with_block_pointers=clone, blocks=text_blocks)
+    block_id, directory = made
     try:
         _install_directory(block_id, directory)
     except Exception:
@@ -349,14 +384,26 @@ def _signed_to_wire(signed: celaut.Signed) -> Optional[Dir]:
 def _tail_to_wire(message) -> Optional[Dir]:
     """The transport form of a message that has the bibliography as its last field.
 
-    The stream has the other fields, then one block with the bibliography. The expanded
-    bytes are the bytes of ``message``. None if the bibliography is not the last field or if
-    no text goes as a block.
+    The stream has the first fields, then one block with the others. The block starts at the
+    first field with a big text in a nested bibliography, or at the bibliography. A reader in
+    memory ends the message at the end of that block, so all the texts must be in it. The
+    expanded bytes are the bytes of ``message``. None if the block is not the end of the
+    message or if no text goes as a block.
     """
-    if not len(message.bibliography):
+    def has_block_text(field, value) -> bool:
+        items = value if is_repeated_message_field(field) else [value]
+        return any(_is_block_text(part.text) for item in items for part in _texts(item))
+
+    fields = message.ListFields()
+    start = next((field.number for field, value in fields if field.name == "bibliography"
+                  or field.message_type is not None and has_block_text(field, value)), None)
+    if start is None:
         return None
     holder = type(message)()
-    holder.bibliography.extend(message.bibliography)
+    holder.CopyFrom(message)
+    for field, _ in fields:
+        if field.number < start:
+            holder.ClearField(field.name)
     tail = holder.SerializeToString()
     full = message.SerializeToString()
     if not full.endswith(tail):
@@ -369,29 +416,64 @@ def _tail_to_wire(message) -> Optional[Dir]:
                             message_type=type(message))
 
 
-def _dir_to_wire(item: Dir) -> Optional[Dir]:
-    """The transport form of a message that is stored in a multiblock directory (a service
-    of the registry). The stored ``wbp.bin`` has the message with its own block pointers."""
-    directory = str(item.dir)
-    stored = os.path.join(directory, WITHOUT_BLOCK_POINTERS_FILE_NAME)
-    if (not isinstance(item.type, type) or not issubclass(item.type, Message)
-            or not os.path.isfile(os.path.join(directory, METADATA_FILE_NAME))
-            or not os.path.isfile(stored)):
-        return None
-    probe = item.type()
-    if not _has_bibliography(probe):
+def _stored_to_blocks(path: str, message_type) -> Optional[str]:
+    """A new multiblock directory for the message stored at ``path`` (a multiblock directory or
+    one file), with a block for each big text that is inline there. None if there is none. The
+    stored ``wbp.bin`` has the message with its own block pointers."""
+    stored, blocks = path, []
+    if os.path.isdir(path):
+        stored = os.path.join(path, WITHOUT_BLOCK_POINTERS_FILE_NAME)
+        if not os.path.isfile(os.path.join(path, METADATA_FILE_NAME)):
+            return None
+        blocks = [bytes.fromhex(name) for name in block_tree.manifest_block_ids(path)]
+    if not os.path.isfile(stored):
         return None
     with open(stored, "rb") as f:
         raw = f.read()
-    message = item.type.FromString(raw)
-    if not len(message.bibliography) or message.SerializeToString() != raw:
+    message = message_type.FromString(raw)
+    if message.SerializeToString() != raw:
         return None
-    blocks = [bytes.fromhex(name) for name in block_tree.manifest_block_ids(directory)]
-    if not _block_bibliography(message.bibliography, blocks):
+    pointers = len(blocks)
+    changed = block_texts(message, blocks)
+    made = _multiblock(message, blocks, pointers + changed) if changed else None
+    return made and made[1]
+
+
+def _dir_to_wire(item: Dir) -> Optional[Dir]:
+    """The transport form of a message that is stored in a directory (a service of the
+    registry). None if it has that form: ``store_texts_as_blocks`` wrote it."""
+    if (not isinstance(item.type, type) or not issubclass(item.type, Message)
+            or not _has_bibliography(item.type())):
         return None
-    _, made = block_builder.build_multiblock(
-        pf_object_with_block_pointers=message, blocks=blocks)
-    return Dir(dir=made, _type=type(message))
+    made = _stored_to_blocks(str(item.dir), item.type)
+    return made and Dir(dir=made, _type=item.type)
+
+
+def store_texts_as_blocks(service_path: str) -> None:
+    """Give the service at ``service_path`` the form of the registry: a block pointer in place
+    of each big text of each bibliography. A peer can send the texts inline.
+
+    The expanded bytes do not change, so the id is the same. A service that is one file becomes
+    a directory. If the form cannot be made, the service stays as it is, and it is valid. This
+    is so for a service with inline texts and with no filesystem (``omit_filesystem``): its
+    lengths are not known.
+    """
+    path = str(service_path).rstrip(os.sep)
+    try:
+        made = _stored_to_blocks(path, celaut.Service)
+        if made is None:
+            return
+        old = f"{path}.tmp-{uuid.uuid4().hex}"
+        os.rename(path, old)
+        try:
+            shutil.move(made.rstrip(os.sep), path)
+        except BaseException:
+            shutil.rmtree(path, ignore_errors=True)
+            os.rename(old, path)
+            raise
+        shutil.rmtree(old) if os.path.isdir(old) else os.remove(old)
+    except Exception as e:
+        LOGGER(f"The texts of the service at {path} stay inline: {e}")
 
 
 def to_wire(item) -> Optional[Dir]:
@@ -403,7 +485,7 @@ def to_wire(item) -> Optional[Dir]:
 
     - a ``Signed``: the body is a block that holds the blocks of its texts.
     - a message with the bibliography as its last field (``Payment``, ``PoWRequired``,
-      ``Service``): the bibliography is a block at the end.
+      ``Service``): the end of the message is a block.
     - a ``Dir`` of a message that has a bibliography (a service in the registry): the
       big texts are blocks beside the block of the filesystem.
 
@@ -455,6 +537,83 @@ def _each(items: Iterable) -> Iterator:
             shutil.rmtree(str(made.dir), ignore_errors=True)
 
 
+# A varint has at most 10 bytes, and the tag of ``FormalPart.text`` is one byte.
+_TAIL_BYTES = 11
+
+
+def trailing_length(tail: bytes):
+    """``(value, byte before)`` of the varint that ends ``tail``: the length of a block that
+    starts now, and the tag of its field. None for each one that is not there."""
+    if not tail or tail[-1] & 0x80:
+        return None, None
+    start = len(tail) - 1
+    while start > 0 and tail[start - 1] & 0x80:
+        start -= 1
+    value = 0
+    for shift, byte in enumerate(tail[start:]):
+        value |= (byte & 0x7F) << (7 * shift)
+    return value, (tail[start - 1] if start > 0 else None)
+
+
+# The tag of ``FormalPart.text`` (field 1, bytes): a block with this tag is a text.
+TEXT_TAG = 0x0A
+
+
+def one_body_each(buffers: Iterable, indices) -> Iterable:
+    """``buffers`` (from ``serialize_to_buffer``), with the body of each text of a ``Service``
+    one time. The markers of a text that comes again go with nothing between them.
+
+    Each reader of a ``Service`` reads it in Dir mode (``protos/gateway_bee.py``, ``import``).
+    It stores the block the first time. After that it reads the content from its own copy, and
+    not from the stream. A skip request can do the same, but it arrives too late for a small
+    text, and a file has none. ``indices`` is the table of the call.
+    """
+    services = {index for index, kind in (indices or {}).items() if kind is celaut.Service}
+    return _one_body_each(buffers, services) if services else buffers
+
+
+def _one_body_each(buffers: Iterable, services: Container[int]) -> Iterator:
+    in_service = drop = False
+    sent: set = set()
+    stack: List[str] = []
+    tail = b""
+    for buffer in buffers:
+        if buffer.HasField("head"):
+            in_service, drop, tail = buffer.head.index in services, False, b""
+            sent.clear()
+            stack.clear()
+        if in_service and buffer.HasField("block"):
+            block_id = block_id_from_pointer(buffer.block)
+            if stack and stack[-1] == block_id:
+                stack.pop()
+                if stack and drop:
+                    continue
+                drop = drop and bool(stack)
+            else:
+                stack.append(block_id)
+                if len(stack) > 1 and drop:
+                    continue
+                if len(stack) == 1 and trailing_length(tail)[1] == TEXT_TAG:
+                    drop = block_id in sent
+                    sent.add(block_id)
+        elif in_service and buffer.chunk:
+            if drop:
+                continue
+            if not stack:
+                tail = (tail + buffer.chunk[-_TAIL_BYTES:])[-_TAIL_BYTES:]
+        yield buffer
+
+
+def write_file(path: str, messages: Iterable, indices) -> None:
+    """``bee_rpc.client.write_to_file``, with the body of each text one time
+    (``one_body_each``)."""
+    with open(path, "wb") as f:
+        for buffer in one_body_each(serialize_to_buffer(messages, indices=dict(indices)), indices):
+            data = buffer.SerializeToString()
+            f.write(len(data).to_bytes(4, byteorder="big"))
+            f.write(data)
+
+
 # ---------------------------------------------------------------------------
 # Reading: the expanded form
 # ---------------------------------------------------------------------------
@@ -481,63 +640,73 @@ def _pointer_id(text: bytes) -> Optional[str]:
     return block_id
 
 
-def _pointed_block(text: bytes) -> Optional[str]:
-    """The id of the block that ``text`` points to, if ``text`` is a pointer to a block that
-    this node holds. None for any other text."""
-    block_id = _pointer_id(text)
-    if block_id is None or not block_exists(block_id):
-        return None
-    return block_id
-
-
 class MissingBlock(Exception):
     """A text part points to a block that this node does not hold. The expanded bytes cannot
     be made."""
 
 
-def expand_bibliography(bibliography, strict: bool = False) -> int:
-    """Replace each text part that is a pointer to a block of this node with the content of
-    the block. Return the number of parts that changed.
+def stored_blocks(service_path: str) -> Optional[List[str]]:
+    """The ids of the blocks that came with the service stored at ``service_path``: the ones
+    that its ``_.json`` names. Empty for a service that is one file. None for a directory with
+    no ``_.json``: they are not known.
 
-    A node stores a service with the pointers (``wbp.bin``) when a peer sends the texts
-    as blocks. A reader of the service calls this function. Then it reads the same bytes
-    that the peer hashed.
-
-    With ``strict``, a text part that is a pointer to a block that this node does not hold
-    raises ``MissingBlock``.
+    A text of a peer can have the bytes of a pointer to a block that the peer did not send. It
+    is a text, and its bytes are in the id of the service. The functions below do not take it
+    for a pointer if they get this list.
     """
-    changed = 0
-    for entry in bibliography:
-        for part in entry.formal:
-            if not _is_text(part):
-                continue
-            block_id = _pointed_block(part.text)
-            if block_id is not None:
-                part.text = b"".join(read_block(block_id=block_id, ignore_blocks=True))
-                changed += 1
-            elif strict and _pointer_id(part.text) is not None:
-                raise MissingBlock(
-                    f"The node does not hold the block {_pointer_id(part.text)}.")
-    return changed
+    path = str(service_path)
+    if os.path.isdir(path) and not os.path.isfile(os.path.join(path, METADATA_FILE_NAME)):
+        return None
+    return block_tree.manifest_block_ids(path)
 
 
-def pointed_blocks(bibliography) -> List[str]:
-    """The ids of the blocks that the text parts of ``bibliography`` point to, once each, in
-    order. The blocks can be absent from this node."""
-    found: List[str] = []
-    for entry in bibliography:
-        for part in entry.formal:
-            if _is_text(part):
-                block_id = _pointer_id(part.text)
-                if block_id is not None and block_id not in found:
-                    found.append(block_id)
+def _pointers(message, blocks: Optional[Container[str]]) -> Dict[str, list]:
+    """The text parts of ``message`` (``_texts``) that are block pointers, by the id of the
+    block, in order. With ``blocks``, only the pointers to one of them."""
+    found: Dict[str, list] = {}
+    for part in _texts(message):
+        block_id = _pointer_id(part.text)
+        if block_id is not None and (blocks is None or block_id in blocks):
+            found.setdefault(block_id, []).append(part)
     return found
 
 
+def expand_bibliographies(message, strict: bool = False,
+                          blocks: Optional[Container[str]] = None) -> int:
+    """Replace each text part that is a pointer to a block of this node with the content of
+    the block, in the bibliography of ``message`` and in each nested one. Return the number of
+    parts that changed.
+
+    A node stores a service with the pointers (``wbp.bin``). A reader of the service calls this
+    function with ``stored_blocks``. Then it reads the same bytes that the id covers.
+
+    With ``strict``, a pointer to a block that this node does not hold raises ``MissingBlock``,
+    and no part changes.
+    """
+    held = {}
+    for block_id, parts in _pointers(message, blocks).items():
+        if block_exists(block_id):
+            held[block_id] = parts
+        elif strict:
+            raise MissingBlock(f"The node does not hold the block {block_id}.")
+    for block_id, parts in held.items():
+        text = b"".join(read_block(block_id=block_id, ignore_blocks=True))
+        for part in parts:
+            part.text = text
+    return sum(len(parts) for parts in held.values())
+
+
+def expansion_size(message, blocks: Optional[Container[str]] = None) -> int:
+    """The number of bytes that ``expand_bibliographies`` writes in ``message``."""
+    return sum(len(parts) * get_expanded_block_length(block_id)
+               for block_id, parts in _pointers(message, blocks).items() if block_exists(block_id))
+
+
 def service_blocks(service_path: str) -> List[str]:
-    """The ids of the blocks that the bibliography of the service stored at ``service_path``
-    (a multiblock directory) points to: its big texts. Empty for a service that is one file
-    or that has no pointer. These blocks are not part of the filesystem."""
+    """The ids of the blocks of the big texts of the service stored at ``service_path`` (a
+    multiblock directory), once each: the ones of its bibliography and of each nested one. The
+    blocks can be absent from this node. Empty for a service that is one file or that has no
+    pointer. These blocks are not part of the filesystem."""
     stored = os.path.join(str(service_path), WITHOUT_BLOCK_POINTERS_FILE_NAME)
     if not os.path.isfile(stored):
         return []
@@ -546,7 +715,7 @@ def service_blocks(service_path: str) -> List[str]:
             service = celaut.Service.FromString(f.read())
     except Exception:
         return []
-    return pointed_blocks(service.bibliography)
+    return list(_pointers(service, stored_blocks(service_path)))
 
 
 def read_message(item):

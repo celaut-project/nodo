@@ -1283,7 +1283,8 @@ no setting.
   of the project (for example the stone) has its own copy in `main.BLOCKDIR`, because these
   texts change. It has no copy of a published document of `contract/descriptors/documents/`. If
   an update removes or changes that document, the node writes the id of the service and of the block in the log at
-  start. Import the service again, or put the file back.
+  start. Import the service again, or put the file back. A service in a workload of a stored
+  service has its own bibliography. A big text that is in the two is one block.
 
 ## `general_flags`, `misc`, `logs`, `low_demand`, `publisher`
 

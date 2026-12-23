@@ -21,7 +21,7 @@ from protos import celaut_pb2 as celaut  # noqa: E402
 from protos import registry_pb2  # noqa: E402
 from src.identity import schemas  # noqa: E402
 from src.packers import zip_with_dockerfile as packer_module  # noqa: E402
-from src.utils import descriptor_file  # noqa: E402
+from src.utils import descriptor_blocks, descriptor_file  # noqa: E402
 
 
 def _id(rel: str) -> str:
@@ -59,6 +59,8 @@ class ThePackerWritesTheSchemaOfService(unittest.TestCase):
         packer.full_descriptors = {}
         packer.root_filesystem = None
         packer.save()
+        # The packer stores each big text as a block.
+        descriptor_blocks.expand_bibliographies(self.spec, strict=True)
         return self.spec
 
     def test_the_service_has_the_schema_of_the_message_service(self):
