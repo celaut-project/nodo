@@ -69,6 +69,9 @@ class GetServiceEstimatedCostIterable(AbstractInputServiceIterable):
 
             if not self.configuration:
                 self.configuration = celaut_pb2.Configuration()
+            # An offer is for a start. It does not change a price, and it is not for the
+            # peers that this node asks (#821).
+            self.configuration.ClearField("offer")
 
             if not self.service_hash:
                 raise Exception("No service hash provided.")
@@ -116,9 +119,9 @@ class GetServiceEstimatedCostIterable(AbstractInputServiceIterable):
             # this node is kept until a time (#657). The price that a peer runs is not:
             # this node holds no promise of that peer, so its offer keeps no price.
             if price is local_price:
-                price = offer_honor.sign(price)
+                price = offer_honor.sign(price, self.service_hash)
             else:
-                price = signed_offer.seal(price, 0)
+                price = signed_offer.seal(price, 0, self.service_hash)
             if price is None:
                 raise Exception("This node has no identity key: it cannot sign an offer.")
 

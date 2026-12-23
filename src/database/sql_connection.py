@@ -60,6 +60,8 @@ TRACEABILITY_TABLES = (
     "service_reputation",
     "tunnel_traffic",
     "demand_history",
+    # The offers that a start used (#821). Without it no start gets the price of its offer.
+    "used_offers",
     # The history of the price multiplier (#636). Without it the computed volatility of
     # the quotes is the floor, pricing.PRICE_VOLATILITY_MIN.
     "price_history",
@@ -4362,6 +4364,30 @@ class SQLConnection(metaclass=Singleton):
         """Delete the attempts older than ``max_age_days``. Returns how many."""
         cutoff = int(time.time()) - int(max_age_days) * 86400
         return self._execute('DELETE FROM start_attempts WHERE ts < ?', (cutoff,)).rowcount
+
+    def take_offer(self, nonce: bytes, valid_until: int) -> bool:
+        """Mark the offer of ``nonce`` as used by a start. False when a start has it, or when
+        its time is past.
+
+        The time is read inside the transaction: ``prune_used_offers`` deletes only rows
+        whose time is past, so an offer never gets a second row after its first one went."""
+        def work(cursor):
+            if time.time() > int(valid_until):
+                return False
+            return cursor.execute(
+                'INSERT OR IGNORE INTO used_offers (nonce, valid_until) VALUES (?, ?)',
+                (bytes(nonce), int(valid_until))).rowcount > 0
+
+        return self._transaction(work)
+
+    def give_back_offer(self, nonce: bytes) -> None:
+        """The start that took the offer of ``nonce`` gave no instance with its price."""
+        self._execute('DELETE FROM used_offers WHERE nonce = ?', (bytes(nonce),))
+
+    def prune_used_offers(self) -> int:
+        """Delete the offers whose time is past. Returns how many."""
+        return self._execute('DELETE FROM used_offers WHERE valid_until < ?',
+                             (int(time.time()),)).rowcount
 
     def claim_start_ref(self, caller_id: str, start_ref: str) -> bool:
         """Write down that the start of ``start_ref`` from ``caller_id`` runs. False when

@@ -7,23 +7,35 @@ load of the offer, and not at its load of now (``honored``): the rows of the ins
 ticks that charge it and the quote in its ``start`` movement hold the price that the node
 offered. The caller checks that quote with no tolerance (``delegate_execution.stricter_quote``).
 
-The node keeps no state. The offer proves itself: the node checks its own signature, the
-time, and that the figures of the offer are the ones that it computes for this service and
-these resources at the load of the offer. A caller that sends the offer of a small service
-to start a large one fails that last check, and the start is priced at the price of now.
+The offer proves itself: the node checks its own signature, the time, that the offer names
+the service of the start (``EstimatedCost.service_id``), and that the figures of the offer
+are the ones that it computes for these resources at the load of the offer.
+
+An offer starts one instance only (#821). The node keeps the ``nonce`` of each offer that a
+start took in the table ``used_offers``, until its ``valid_until``. ``HeldOffer`` takes the
+offer when the launch reads it, before the check of the amount, so of two starts at the same
+time only one has the price of the offer. It gives the offer back when the launch ends and
+no instance has that price. An offer that is not valid writes no row.
+
+In all other cases the start is priced at the price of now.
 """
 import time
-from typing import Mapping, Optional, Tuple
+from typing import Dict, Optional, Tuple
 
 from protos import celaut_pb2
+from src.database.sql_connection import SQLConnection
 from src.identity.node_identity import get_node_public_key_hex
 from src.utils import logger as log
 from src.utils.config import ConfigManager
-from src.utils.cost_functions import price_bound, signed_offer
+from src.utils.cost_functions import execution_cost, price_bound, signed_offer
 from src.utils.cost_functions.execution_cost import RESOURCES
 
 #: ``network.OFFER_VALIDITY_SECONDS`` when the operator sets none.
 DEFAULT_VALIDITY_SECONDS = 60
+
+#: ``(scarcity, bound)``: the load and the price bound that a whole launch is priced at.
+StartPrice = Tuple[Dict[str, float], Optional[price_bound.PriceBound]]
+
 
 def _figures(offer: celaut_pb2.EstimatedCost) -> Tuple[int, int, int]:
     """What an offer holds to the price: one period at the start resources, at the most,
@@ -42,22 +54,31 @@ def validity_seconds() -> int:
     return max(value, 0)
 
 
-def sign(offer: celaut_pb2.EstimatedCost, now: Optional[float] = None) -> Optional[celaut_pb2.Signed]:
-    """``offer`` signed by this node, to keep its price for ``validity_seconds``. With no
+def sign(offer: celaut_pb2.EstimatedCost, service_id: Optional[str],
+         now: Optional[float] = None) -> Optional[celaut_pb2.Signed]:
+    """``offer`` for the service ``service_id``, signed by this node, which keeps its price
+    for ``validity_seconds``. With no
     validity the signed offer promises nothing. None with no identity key."""
     seconds = validity_seconds()
     until = int((time.time() if now is None else now) + seconds) if seconds > 0 else 0
-    return signed_offer.seal(offer, until)
+    return signed_offer.seal(offer, until, service_id)
 
 
-def honored(offer: Optional[celaut_pb2.Signed], *, metadata, config, resources,
-            arch: Optional[str], service, now: Optional[float] = None
-            ) -> Optional[Tuple[Mapping[str, float], Optional[price_bound.PriceBound]]]:
+def price_of_now() -> StartPrice:
+    """The price of a start with no offer. The load is quantised, as in an offer."""
+    return (signed_offer.to_scarcity(signed_offer.quantize(execution_cost.system_scarcity())),
+            price_bound.current_bound())
+
+
+def honored(offer: Optional[celaut_pb2.Signed], *, service_id: Optional[str], metadata, config,
+            resources, arch: Optional[str], service, now: Optional[float] = None
+            ) -> Optional[StartPrice]:
     """``(scarcity, bound)`` that a start prices at, from ``offer``, or None.
 
     None when there is no offer, and when the offer is not valid for this start: it is not
-    signed by this node, its time is past, or its figures are not those of this service
-    and these resources at its load. The start is then priced at the price of now. The
+    signed by this node, its time is past, it names another service, or its figures are not
+    those of these resources at its load. It does not say if another start used the offer
+    (``HeldOffer.take``). The start is then priced at the price of now. The
     reason of a refusal is logged.
     """
     if offer is None:
@@ -72,6 +93,13 @@ def honored(offer: Optional[celaut_pb2.Signed], *, metadata, config, resources,
             return None
         if not signed_offer.is_current(offer, now):
             log.LOGGER("Offer of the start ignored: its time is past.")
+            return None
+        if not offer.HasField("service_id") \
+                or offer.service_id != signed_offer.service_hash(service_id):
+            log.LOGGER("Offer of the start ignored: it is for another service.")
+            return None
+        if len(offer.nonce) != signed_offer.NONCE_BYTES:
+            log.LOGGER("Offer of the start ignored: its nonce is not valid.")
             return None
         load = signed_offer.scarcity_of(offer)
         if any(key not in load for key in RESOURCES):
@@ -93,3 +121,51 @@ def honored(offer: Optional[celaut_pb2.Signed], *, metadata, config, resources,
     except Exception as e:
         log.LOGGER(f"Offer of the start ignored: {e}")
         return None
+
+
+class HeldOffer:
+    """The offer that one launch holds, for a ``with`` around the whole launch.
+
+    ``take`` marks the offer as used in the database. The end of the ``with`` gives it back,
+    unless an instance has its price (``used``): each exit of the launch before that point,
+    with an error or with an instance on a peer, leaves the offer free for another start.
+    """
+
+    def __init__(self):
+        self._nonce: Optional[bytes] = None
+
+    def __enter__(self) -> "HeldOffer":
+        return self
+
+    def take(self, offer: Optional[celaut_pb2.Signed], **start) -> Optional[StartPrice]:
+        """The price of ``offer`` for this launch, or None when the offer is not valid
+        (``honored``, which gets ``start``) or another start has it."""
+        price = honored(offer, **start)
+        if price is None:
+            return None
+        content = signed_offer.content(offer)
+        nonce = bytes(content.nonce)
+        try:
+            taken = SQLConnection().take_offer(nonce, int(content.valid_until))
+        except Exception as e:
+            log.LOGGER(f"Offer of the start ignored: cannot mark it as used: {e}")
+            return None
+        if not taken:
+            log.LOGGER("Offer of the start ignored: another start used it.")
+            return None
+        self._nonce = nonce
+        return price
+
+    def used(self) -> None:
+        """An instance exists with the price of the offer: the offer does not go back."""
+        self._nonce = None
+
+    def __exit__(self, *_) -> None:
+        if self._nonce is None:
+            return
+        try:
+            SQLConnection().give_back_offer(self._nonce)
+        except Exception as e:
+            # The start has its own result. The offer stays used until its time.
+            log.LOGGER(f"Cannot give back the offer of the start: {e}")
+        self._nonce = None

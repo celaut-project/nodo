@@ -60,6 +60,23 @@ def _exit(code):
     os._exit(code)
 
 
+def _serve(serve):
+    """Run ``serve()``. When the node refuses to start, end the process (#829).
+
+    A refusal is a ``SystemExit``. The interpreter then waits for each thread that is
+    not a daemon, for example the threads of the JVM. The process stays alive, does not
+    serve, and the service manager does not start it again. ``_exit`` does not run the
+    ``atexit`` hooks, so write the operator notices first.
+    """
+    try:
+        serve()
+    except SystemExit as refusal:
+        from src.utils.firewall.gateway import flush_operator_notices
+
+        flush_operator_notices()
+        _exit(refusal.code)
+
+
 def take_options(argv, *flags):
     """Split ``argv`` into its positionals and the values of the named options.
 
@@ -1039,7 +1056,7 @@ if __name__ == '__main__':
                                 flush=True,
                             )
 
-                    serve()
+                    _serve(serve)
                 else:
                     print("Nodo service is already running in the background. Cannot start serve.", flush=True)
 
@@ -1444,6 +1461,6 @@ if __name__ == '__main__':
     # commands (sync_reputation_proof, submit_reputation, tx_history, …)
     # start a JVM through jpype, whose non-daemon threads otherwise keep the
     # interpreter alive and hang the shell after the command has already done its
-    # work. `serve` blocks in wait_for_termination() and never reaches here, and the
-    # codebase registers no atexit handlers, so exit hard; _exit flushes the streams.
+    # work. `serve` blocks in wait_for_termination() and never reaches here. The atexit
+    # handlers of the codebase belong to `serve`, so exit hard; _exit flushes the streams.
     _exit(0)
