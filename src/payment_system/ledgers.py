@@ -97,6 +97,9 @@ def local_payment_methods() -> Generator[celaut.ContractRate, None, None]:
         # has a script this node no longer watches, and must not be announced under
         # this network's declaration.
         declaration = contract.ledger()
+        if declaration is None:
+            # The contract has no file for this network, so there is no ledger to announce.
+            continue
         for script, _ledger_tag, _asset in get_peer_contract_instances(
             contract.CONTRACT_HASH, asset=contract.asset, ledger=declaration
         ):

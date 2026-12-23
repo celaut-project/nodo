@@ -151,15 +151,14 @@ def _donation_accrual():
 
 
 def _ledger_tag(ledger, bibliography=None) -> Optional[str]:
-    """The tag ("ergo-mainnet") of a `Contract.Ledger` as it arrives on the wire, if it is ours.
+    """The local name ("ergo-mainnet") of a `Contract.Ledger` that a peer sent, if it is ours.
 
     Only for the incoming side, where a peer sends the whole advertised message. The
-    payer's own side already works in tags: that is what a `contract_instance` row
-    holds and what `get_peer_contract_instances` yields.
+    payer's own side already works in local names: that is what
+    `get_peer_contract_instances` yields.
 
-    None unless the message declares the same ledger this node settles on
-    (``ledger_descriptors.payment_ledger``, compared on a non-empty `formal` by
-    ``ledger_descriptors.same_payment_ledger``): a payer that means another network,
+    None unless the message declares the same ledger this node settles on, by its formal
+    (``ledger_descriptors.own_payment_ledger``): a payer that means another network,
     other units or another way to bind a deposit token -- or that does not say -- is not
     paying into this node's ledger, whatever its tag says. The payer's own payee
     parameters (its ``min_confirmations`` xattr) are not compared: they say how the
@@ -170,13 +169,9 @@ def _ledger_tag(ledger, bibliography=None) -> Optional[str]:
     the files of this node. ``None`` says that the ledger is in catalog form: use it only
     for a ledger that this node built.
     """
-    from src.utils.ledger_descriptors import payment_ledger, same_payment_ledger
+    from src.utils.ledger_descriptors import own_payment_ledger
 
-    tags = getattr(ledger, "tags", None)
-    if not tags:
-        return None
-    ours = payment_ledger(tags[0])
-    return tags[0] if ours is not None and same_payment_ledger(ledger, ours, bibliography) else None
+    return own_payment_ledger(ledger, bibliography)
 
 
 def payment_message(deposit_token: str, amount_mu: int, contract: celaut_pb2.Contract) -> celaut_pb2.Payment:
@@ -322,17 +317,21 @@ def __peer_payment_process(peer_id: str, plans: List[SettlementPlan],
             # This method's instances only: on Ergo the assets of one contract share
             # a script and an address, so paying in one asset against another's rows
             # would build the output at the right address for the wrong money.
-            # And only the rows of the ledger this node is on: the peer's tag and
-            # declaration must be this node's (a row stored while this node was on
-            # another network of the chain is not one it can pay into).
+            # And only the rows of the ledger this node is on: the formal of the row must
+            # be this node's (a row stored while this node was on another network of the
+            # chain is not one it can pay into). With no declaration there is nothing to
+            # compare, so nothing is paid.
             from src.utils.ledger_descriptors import payment_ledger
 
             declaration = None if plan.is_demo else payment_ledger(plan.ledger_tag or "")
+            if declaration is None and not plan.is_demo:
+                _l.LOGGER(f"This node does not settle on {plan.ledger_tag}; nothing is paid.")
+                continue
             scripts = get_peer_contract_instances(
                 contract_hash, peer_id, plan.asset, ledger=declaration
             )
-            # ``ledger`` below is the ledger's TAG (chain and network), which is what
-            # the stored instance carries and all a contract reads off it.
+            # ``ledger`` below is the local name of the ledger (chain and network), which
+            # is all a contract reads.
             ledgers = [(b"", "", "")] if plan.is_demo else ledger_balancer(ledger_generator=scripts)
             
             for script, ledger, _asset in ledgers:
@@ -1015,8 +1014,8 @@ def _validate_claimed_payment(amount: int, ledger: celaut_pb2.Descriptor, contra
                               script: bytes, token: str, asset: str = "",
                               bibliography=None, xattrs=()) -> bool:
     # The wire carries the whole `Contract.Ledger` a peer advertises. It is checked
-    # against this node's own declaration of that ledger and reduced to its tag here,
-    # once; everything below this line works in tags.
+    # against this node's own declaration of that ledger and reduced to its local name
+    # here, once; everything below this line works in local names.
     ledger_tag: str = _ledger_tag(ledger, bibliography) or ""
     # Resolved once, up front, because the payment record needs it whichever way the
     # validation goes -- a deposit we refused is exactly the one a client will ask about.
