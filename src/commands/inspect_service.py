@@ -23,7 +23,6 @@ from bee_rpc.utils import getsize
 from src.commands._catalogue import emit_json
 from src.commands.__by_tag import get_id
 from src.utils.config import ConfigManager
-from src.utils.contract_xattrs import get_address, get_script, get_token_id
 from src.utils.partial_service import is_partial
 from src.utils.registry_errors import ServiceNotInRegistry, ServiceRegistryError
 from src.utils.service_report import SECTION_KEYS, build_report, format_size
@@ -35,18 +34,6 @@ REGISTRY = env_manager.get("REGISTRY")
 
 USAGE = (f"Usage: nodo inspect <service id | tag> [{' | '.join(SECTION_KEYS)}] [--json]\n"
          "       nodo inspect <service id | tag> --message --json")
-
-
-def _proofs(metadata) -> List[Dict[str, str]]:
-    return [
-        {
-            "ledger": ", ".join(proof.ledger.tags),
-            "script": get_script(proof).hex(),
-            "address": get_address(proof),
-            "token_id": get_token_id(proof),
-        }
-        for proof in (metadata.reputation_proofs if metadata is not None else ())
-    ]
 
 
 def _shares(service_obj) -> Optional[List[Dict[str, Any]]]:
@@ -97,7 +84,6 @@ def read_report(service: str) -> Dict[str, Any]:
         size=None if partial else getsize(os.path.join(REGISTRY, service_id)),
         partial=partial,
         shares=_shares(service_obj),
-        proofs=_proofs(metadata),
         node=_node_context(service_obj),
     )
 
