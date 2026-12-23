@@ -30,6 +30,8 @@ class SaveServiceTests(unittest.TestCase):
 
             source = os.path.join(tmp, "incoming")
             os.makedirs(source)
+            with open(os.path.join(source, "_.json"), "w") as f:
+                f.write("[]")  # A service in a directory names its blocks here.
             with open(os.path.join(metadata_registry, service_hash), "wb") as f:
                 f.write(b"stale")
 
@@ -57,8 +59,8 @@ class SaveServiceTests(unittest.TestCase):
 
             with patch.object(gateway_utils, "REGISTRY", registry), patch.object(
                 gateway_utils, "METADATA_REGISTRY", metadata_registry
-            ), patch.object(
-                gateway_utils.shutil, "move", side_effect=RuntimeError("boom")
+            ), patch(
+                "src.utils.partial_service.shutil.move", side_effect=RuntimeError("boom")
             ):
                 saved = gateway_utils.save_service(
                     metadata=metadata,

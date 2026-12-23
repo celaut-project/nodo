@@ -22,7 +22,7 @@ RPC's older use) keeps the pre-#385 behaviour, and that is tested here too: the 
 must not turn peer-to-peer resolution into a blanket refusal.
 """
 from tests import network_fixtures
-from tests.bibliography_helper import with_bibliography
+from tests.bibliography_helper import descriptor_of, with_bibliography
 import unittest
 from unittest.mock import patch
 
@@ -35,6 +35,7 @@ try:
     from protos import celaut_pb2 as celaut
     from src.identity.node_identity import component_formal
     from src.manager import networks as nets
+    from tests.test_local_network_instances import _Registry, _spec, _stored
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
     celaut = None
@@ -456,6 +457,99 @@ class GrantResolvedNetworkTests(unittest.TestCase):
         ), patch.object(nets, "LOGGER") as logger:
             nets.grant_resolved_network(vmachine_id="vm-1", resolution=resolution)
         self.assertTrue(logger.called)
+
+
+@unittest.skipIf(IMPORT_ERROR, f"Missing runtime dependencies: {IMPORT_ERROR}")
+class DeclaredProtocolTests(unittest.TestCase):
+    """The declaration of the service selects the slots and the rules of a local guest, not
+    the ``protocol`` of its request (#832)."""
+
+    FORMAL = {"pow.chain": "ergo", "pow.block_id": BLOCK}
+    P2P = ("203.0.113.5", 9030)
+    REST = ("203.0.113.5", 9053)
+
+    def _pow(self, rest=False):
+        from src.identity.transport_stack import layer_descriptor
+
+        return network_fixtures.network(
+            "pow:ergo", formal=component_formal(self.FORMAL),
+            protocol_stack=[layer_descriptor("ergo-rest")] if rest else [])
+
+    def _resolve(self, declared, requested, registry=None):
+        """The addresses in the answer, and the addresses that get a firewall rule."""
+        spec = celaut.Service()
+        for network in declared:
+            spec.network.add().CopyFrom(network)
+        # The stored form of a service: its references index its own bibliography.
+        with_bibliography(spec)
+        registry = registry or _Registry({})
+        registry.instances["guest"] = {"spec": spec, "stored": None, "ip": "10.0.0.9"}
+        ruled = []
+
+        def allow(vmachine_id, instance, bibliography=None):
+            ruled.extend(nets._addresses_of([instance]))
+            return True
+
+        with patch.object(nets, "sc", registry), \
+             patch.object(nets, "load_service_from_disk", registry.load_service_from_disk), \
+             patch.object(nets, "resolve_pow_network",
+                          side_effect=lambda *a, **k: [ResolveNetworkForPeerTests._two_slot_instance(None)]), \
+             patch.object(nets, "endpoint_addresses", return_value=[]), \
+             patch.object(nets, "_peer_members", return_value=[]), \
+             patch.object(nets, "allow_connection_to_instance", side_effect=allow):
+            resolution = nets.resolve_network_for_peer(requested, caller_ip="10.0.0.9")
+        return nets._addresses_of(list(resolution.peer_instances)), set(ruled)
+
+    def test_a_request_cannot_add_the_rest_protocol(self):
+        answered, ruled = self._resolve([self._pow()], self._pow(rest=True))
+        self.assertEqual(answered, {self.P2P})
+        self.assertEqual(ruled, {self.P2P})
+
+    def test_a_declared_rest_protocol_gives_both_addresses(self):
+        for requested in (self._pow(rest=True), self._pow()):
+            answered, ruled = self._resolve([self._pow(rest=True)], requested)
+            self.assertEqual(answered, {self.P2P, self.REST})
+            self.assertEqual(ruled, {self.P2P, self.REST})
+
+    def _members(self):
+        """Two local members of ``db``: one speaks pgwire and one speaks http."""
+        rows = {}
+        for name, formal, port in (("pg", b"name=pgwire", 5432), ("web", b"name=http", 80)):
+            protocol = descriptor_of(formal)
+            rows[name] = {
+                "spec": _spec(networks=[network_fixtures.network("db")],
+                              slots=[(port, [protocol])]),
+                "stored": _stored((port, [("10.0.0.5", port)])),
+                "ip": None,
+            }
+        return _Registry(rows)
+
+    def _db(self, formal=None):
+        return network_fixtures.network(
+            "db", protocol_stack=[descriptor_of(formal)] if formal else [])
+
+    def test_a_request_cannot_remove_the_declared_protocol(self):
+        answered, ruled = self._resolve([self._db(b"name=pgwire")], self._db(), self._members())
+        self.assertEqual(answered, {("10.0.0.5", 5432)})
+        self.assertEqual(ruled, {("10.0.0.5", 5432)})
+
+    def test_a_request_cannot_change_the_declared_protocol(self):
+        answered, ruled = self._resolve(
+            [self._db(b"name=pgwire")], self._db(b"name=http"), self._members())
+        self.assertEqual(answered, {("10.0.0.5", 5432)})
+        self.assertEqual(ruled, {("10.0.0.5", 5432)})
+
+    def test_each_fitting_declaration_gives_its_peers(self):
+        answered, ruled = self._resolve(
+            [self._db(b"name=pgwire"), self._db(b"name=http")], self._db(), self._members())
+        self.assertEqual(answered, {("10.0.0.5", 5432), ("10.0.0.5", 80)})
+        self.assertEqual(ruled, answered)
+
+    def test_an_unreadable_declaration_does_not_hide_one_that_fits(self):
+        bad = _network(["x"], {"k": "v"})
+        bad.domain.value = b"not a pair"
+        good = _network(["x"], {"k": "v"})
+        self.assertEqual(nets.check_network_request([bad, good], good), [good])
 
 
 if __name__ == "__main__":
