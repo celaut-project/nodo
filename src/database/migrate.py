@@ -1509,7 +1509,7 @@ def name_the_network_in_ledger_tags(cursor) -> None:
         cursor.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
         tables = {row[0] for row in cursor.fetchall()}
         if "contract_instance" not in tables:
-            # A new database: `create_tables` makes it with the column and new tags.
+            # A new database: `create_tables` makes its tables, with no old name in them.
             return
         cursor.execute(
             "CREATE TABLE IF NOT EXISTS applied_migrations "
