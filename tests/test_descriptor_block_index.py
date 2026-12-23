@@ -216,6 +216,42 @@ def test_a_request_does_not_wait_for_a_busy_database(block_dir, catalogue, monke
     assert not waited and got[0] is not None and got[1] is None
 
 
+def test_a_request_that_waits_for_the_index_does_not_wait_for_the_table(
+        block_dir, catalogue, monkeypatch):
+    _, texts = catalogue
+    index.use()
+    started, make, busy, go_on = (threading.Event() for _ in range(4))
+    original = index._texts
+
+    def slow(*args):
+        started.set()
+        assert make.wait(20)
+        return original(*args)
+
+    def store(rows):
+        if rows is not None:
+            busy.set()
+            assert go_on.wait(20)
+    monkeypatch.setattr(index, "_texts", slow)
+    monkeypatch.setattr(index, "_store", store)
+    build = threading.Thread(target=index.build)
+    build.start()
+    assert started.wait(20)
+    got = []
+    reader = threading.Thread(target=lambda: got.append(index.location(_id(texts[0]))))
+    reader.start()
+    reader.join(0.2)
+    assert reader.is_alive()  # It waits for the lock of the build.
+    make.set()
+    assert busy.wait(20)
+    reader.join(5)
+    waited = reader.is_alive()
+    go_on.set()
+    build.join(20)
+    reader.join(20)
+    assert not waited and got[0] is not None
+
+
 def test_a_file_that_cannot_be_read_does_not_stop_the_others(block_dir, catalogue):
     root, texts = catalogue
     _file(root, "documents/first").write_bytes(b"not a descriptor file")
