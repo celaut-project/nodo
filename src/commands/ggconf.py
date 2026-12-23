@@ -153,7 +153,7 @@ def generate_gateway_config_dev(path: str, envs: Dict[str, str]):
             keyvalue.update(config.environment_variables, {
                 k: v.encode() for k, v in envs.items()
             })
-        config= get_config(config=config, resources=None)
+        config= get_config(config=config)
         print(f"Writing the configuration {config} to the path: '{path}'")
         write_config(path=path, config=config)
     else:
