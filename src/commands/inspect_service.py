@@ -22,6 +22,7 @@ from typing import Any, Dict, List, Optional
 from bee_rpc.utils import getsize
 from src.commands._catalogue import emit_json
 from src.commands.__by_tag import get_id
+from src.utils import descriptor_file
 from src.utils.config import ConfigManager
 from src.utils.contract_xattrs import get_address, get_script, get_token_id
 from src.utils.partial_service import is_partial
@@ -40,7 +41,7 @@ USAGE = (f"Usage: nodo inspect <service id | tag> [{' | '.join(SECTION_KEYS)}] [
 def _proofs(metadata) -> List[Dict[str, str]]:
     return [
         {
-            "ledger": ", ".join(proof.ledger.tags),
+            "ledger": descriptor_file.label(proof.ledger),
             "script": get_script(proof).hex(),
             "address": get_address(proof),
             "token_id": get_token_id(proof),

@@ -95,6 +95,15 @@ class TestWhatAPersonSees(unittest.TestCase):
                            {"KEY": _lying("environment_formats/any.descriptor")})
         self.assertEqual(env_specs(service)[0].tags, ("any",))
 
+    def test_the_ledger_of_a_reputation_proof(self):
+        from types import SimpleNamespace
+        from src.commands import inspect_service
+        proof = celaut.Contract(ledger=_lying("ledgers/ergo-mainnet.descriptor"))
+        # registry.Metadata has no reputation_proofs field: a stand-in gives the proof.
+        metadata = SimpleNamespace(reputation_proofs=[proof])
+        expected = descriptor_file.load_message("ledgers/ergo-mainnet.descriptor").tags[0]
+        self.assertEqual(inspect_service._proofs(metadata)[0]["ledger"], expected)
+
     def test_the_report(self):
         service = celaut.Service()
         service.container.architecture.CopyFrom(_lying("architectures/linux-amd64.descriptor"))
