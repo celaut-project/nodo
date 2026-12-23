@@ -126,6 +126,7 @@ class AbstractInputServiceIterable:
                 self.recursion_guard_hops = received_hops(r)
 
             case celaut_pb2.Configuration:
+                require_valid_bibliography(self.context, r)
                 self.configuration = r
 
             case celaut_pb2.StartReference:

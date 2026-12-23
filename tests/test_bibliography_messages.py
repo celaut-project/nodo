@@ -3,6 +3,8 @@
 The tests give a reader the same message with the bibliography in another order. A reader
 that still uses the indexes of ``descriptor_file.files()`` gives another result.
 """
+import hashlib
+import os
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -16,9 +18,10 @@ import grpc  # noqa: E402
 from protos import celaut_pb2 as celaut  # noqa: E402
 from protos import registry_pb2  # noqa: E402
 from src.tunneling import rpc_tunnel  # noqa: E402
-from src.utils import descriptor_file, policies, quantities  # noqa: E402
+from src.utils import descriptor_file, network_domain, policies, quantities  # noqa: E402
 from src.virtualizers import firewall  # noqa: E402
-from tests.bibliography_helper import broken, reversed_bibliography, with_bibliography  # noqa: E402
+from tests import network_fixtures  # noqa: E402
+from tests.bibliography_helper import broken, descriptor_of, reversed_bibliography, with_bibliography  # noqa: E402
 
 
 def over_the_wire(message):
@@ -383,6 +386,445 @@ class ResourceAvailabilityTests(MessageCase):
     def test_an_answer_with_no_descriptor_has_no_bibliography(self):
         from src.gateway.iterables import resource_availability_iterable as iterable
         self.assertFalse(len(iterable._answer({"can_execute": True}, 0).bibliography))
+
+
+def network_in(service, tag="db"):
+    """Add to ``service`` the network ``tag``, whose peers speak the protocols of its slot."""
+    entries = list(service.bibliography)
+    network = network_fixtures.network(tag)
+    with_bibliography(holder := celaut.RecursionGuard(policies=[network.domain]))
+    first = len(entries)
+    for d in [*descriptor_file.descriptor_places(holder), *holder.bibliography]:
+        for part in d.formal:
+            if part.WhichOneof("part") == "ref":
+                part.ref += first
+    added = service.network.add(domain=holder.policies[0], protocol=service.api.slot[0].protocol)
+    service.bibliography.extend(holder.bibliography)
+    descriptor_file.validate(service)
+    return added
+
+
+class NetworkResolutionTests(MessageCase):
+    """A member runs here. Its service and the service of the guest have bibliographies in
+    different orders, with an entry that this node has not."""
+
+    def setUp(self):
+        self.member = service_with_api()
+        network_in(self.member)
+        self.guest = reversed_bibliography(service_with_api())
+        network_in(self.guest)
+        self.stored = celaut.Instance(uri_slot=[celaut.Instance.Uri_Slot(
+            internal_port=5000, uri=[celaut.Uri(ip="10.0.0.2", port=5000)])])
+        from src.manager import networks
+        for patcher in (
+            patch.object(networks, "sc", **{
+                "get_all_internal_containers_ids.return_value": ["member"],
+                "get_internal_instance.return_value": self.stored.SerializeToString(),
+                "get_local_instance_id_by_uri.return_value": "guest"}),
+            patch.object(networks, "load_service_from_disk", side_effect=lambda **k: self.member),
+            patch.object(networks, "_peer_members", return_value=[]),
+            patch.object(networks, "configured_endpoints", return_value=[]),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def opened(self, resolution):
+        """What the firewall opens for ``resolution`` at the start of the guest."""
+        from src.virtualizers.microvm import network
+        with patch.object(network, "vm_block_all", return_value=True), \
+                patch.object(network, "vm_allow_host_connection", return_value=True), \
+                patch("src.virtualizers.firewall.ensure_forward_related_established_rule",
+                      return_value=True), \
+                patch("src.virtualizers.microvm.firewall.allow_connection",
+                      return_value=True) as allow:
+            network.configure_guest_firewall_policy("", "guest", "10.0.0.9", [resolution])
+        return [(c.kwargs["ip"], c.kwargs["protocol"].value) for c in allow.call_args_list]
+
+    def assert_resolution(self, resolution, service):
+        """``resolution`` has the network of ``service`` and the slot of the member."""
+        self.assert_written(resolution)
+        for message in (resolution, reversed_bibliography(resolution)):
+            def same(ours, theirs, artifact):
+                ours, theirs = (list(descriptor_file.descriptor_places(m)) for m in (ours, theirs))
+                self.assertEqual(len(ours), len(theirs))
+                for a, b in zip(ours, theirs):
+                    self.assertTrue(descriptor_file.equal(
+                        a, message.bibliography, b, artifact.bibliography), a.tags)
+            same(message.network, service.network[0], service)
+            peer, = message.peer_instances
+            same(peer.api, self.member.api, self.member)
+            self.assertEqual(
+                network_domain.name_of(message.network, message.bibliography), "db")
+            self.assertEqual(self.opened(message), [("10.0.0.2", "tcp")])
+
+    def test_the_resolutions_of_a_launch(self):
+        from src.virtualizers.microvm import rootfs
+        before = self.guest.SerializeToString()
+        with patch.object(rootfs, "enforce_network_policy"), \
+                patch.object(rootfs, "enforce_hidden_mode"):
+            resolution, = rootfs.build_network_resolution(self.guest, "")
+        self.assert_resolution(over_the_wire(resolution), self.guest)
+        self.assertEqual(self.guest.SerializeToString(), before, "the service is shared")
+
+    def test_a_launch_with_only_files_of_the_contract_loads_no_document(self):
+        from src.virtualizers.microvm import rootfs
+        self.member = with_bibliography(celaut.Service(
+            api=celaut.Service.Api(slot=[network_fixtures.slot(5000)]),
+            network=[network_fixtures.network("db")]))
+        guest = with_bibliography(celaut.Service(network=[network_fixtures.network("db")]))
+        with patch.object(rootfs, "enforce_network_policy"), \
+                patch.object(rootfs, "enforce_hidden_mode"):
+            resolution, = rootfs.build_network_resolution(guest, "")
+        self.assertFalse(len(resolution.bibliography))
+        self.assertEqual(self.opened(resolution), [("10.0.0.2", "tcp")])
+        file = rootfs.build_configuration_file(None, None, [resolution], uses_gateway=False)
+        self.assertEqual(
+            file.network_resolution[0].network.domain.descriptor.formal[0].text.decode(),
+            descriptor_file.file_id("networks/celaut-instances.descriptor"))
+
+    def test_the_answer_of_the_rpc(self):
+        """The request is still in catalog form: it has no bibliography yet."""
+        from src.manager import networks
+        self.member = with_bibliography(celaut.Service(
+            api=celaut.Service.Api(slot=[network_fixtures.slot(5000)]),
+            network=[network_fixtures.network("db")]))
+        request = network_fixtures.network("db")
+        with patch.object(networks, "enforce_network_policy"), \
+                patch.object(networks, "enforce_hidden_resolution"), \
+                patch.object(networks, "declared_networks_of_caller", return_value=[request]), \
+                patch.object(networks, "allow_connection_to_instance", return_value=True) as allow:
+            networks.sc.get_local_instance_id_by_uri.return_value = "guest"
+            resolution = networks.resolve_network_for_peer(request, caller_ip="10.0.0.9")
+        self.assertEqual(allow.call_args.kwargs["bibliography"], resolution.bibliography)
+        self.assertFalse(any(True for d in descriptor_file.descriptor_places(request) if not d.formal))
+        declared = with_bibliography(celaut.Service(network=[request]))
+        self.assert_resolution(over_the_wire(resolution), declared)
+
+    def test_the_answer_of_a_peer(self):
+        from src.manager import network_discovery
+        network = network_fixtures.network("db")
+        answer = with_bibliography(celaut.ConfigurationFile.NetworkResolution(
+            network=network, peer_instances=[celaut.Instance(
+                api=celaut.Service.Api(slot=[network_fixtures.slot(5000)]),
+                uri_slot=self.stored.uri_slot)]))
+
+        def suggested(message):
+            with patch.object(network_discovery.BeeClient, "resolve_network", return_value=message), \
+                    patch.object(network_discovery, "peer_channel"), \
+                    patch("src.manager.manager.get_client_id_on_other_peer", return_value="c"):
+                return network_discovery.ask_peer("peer", network)
+        self.assertEqual(suggested(answer), [("10.0.0.2", 5000, ("tcp",))])
+        self.assertEqual(suggested(reversed_bibliography(answer)), suggested(answer))
+        for name, bad in broken(answer):
+            with self.subTest(name):
+                self.assertEqual(suggested(bad), [])
+
+
+class ConfigurationTests(MessageCase):
+
+    def config(self):
+        return with_bibliography(celaut.Configuration(
+            environment_variables=[celaut.BytesKeyValue(key="A", value=b"1")],
+            policies=[policies.make(policies.READ_MODE, b"ro")]))
+
+    def test_the_node_keeps_the_configuration_of_the_caller(self):
+        for config in (self.config(), reversed_bibliography(self.config())):
+            read = read_input(over_the_wire(config)).configuration
+            self.assertEqual(read.SerializeToString(), config.SerializeToString())
+
+    def test_the_rpc_refuses_a_bibliography_that_is_not_valid(self):
+        self.assert_refused(read_input, self.config())
+
+    def test_the_configuration_for_a_peer_keeps_its_descriptors(self):
+        from types import SimpleNamespace
+
+        from src.payment_system.mu_conversion import configuration_for_peer
+        config = reversed_bibliography(self.config())
+        sent = configuration_for_peer(
+            config, payment_system=SimpleNamespace(local_mu_per_unit=1, peer_mu_per_unit=2),
+            initial_mu=10)
+        self.assertEqual(sent.bibliography, config.bibliography)
+        self.assertEqual(sent.policies, config.policies)
+
+
+OWN = b"name=mine\ntext=a descriptor that is not a file\nuses="
+
+
+def config_with(formal):
+    """A ``Configuration`` with a setting that is not a file. Its formal names ``formal``."""
+    config = celaut.Configuration(
+        environment_variables=[celaut.BytesKeyValue(key="A", value=b"1")],
+        policies=[policies.make(policies.READ_MODE, b"ro")])
+    config.policies.add(value=b"v").descriptor.CopyFrom(descriptor_of(formal, tags=["mine"]))
+    return with_bibliography(config)
+
+
+def all_descriptors(message):
+    """Each ``Descriptor`` in a field of ``message``, at any depth, the entries too."""
+    for field, value in message.ListFields():
+        if field.message_type is None:
+            continue
+        for item in value if field.label == field.LABEL_REPEATED else [value]:
+            if field.message_type is celaut.Descriptor.DESCRIPTOR:
+                yield item
+            else:
+                yield from all_descriptors(item)
+
+
+class ConfigurationFileTests(MessageCase):
+    """The file for a guest: each descriptor is only its id (the setting ``config-file``)."""
+
+    def setUp(self):
+        self.formal = OWN + descriptor_file.file_id("documents/stone.descriptor").encode()
+        self.config = config_with(self.formal)
+        self.resolutions = [with_bibliography(celaut.ConfigurationFile.NetworkResolution(
+            network=network_fixtures.network(tag),
+            peer_instances=[celaut.Instance(
+                api=celaut.Service.Api(slot=[network_fixtures.slot(5000)]),
+                uri_slot=[celaut.Instance.Uri_Slot(
+                    internal_port=5000, uri=[celaut.Uri(ip="10.0.0.2", port=5000)])])],
+        )) for tag in ("db", "*")]
+
+    def files(self, config, resolutions):
+        """The file of a launch, and the one of ``nodo ggconf``, which has no resources."""
+        from src.utils import configuration_file
+        from src.virtualizers.microvm import rootfs
+        peer = celaut.Peer(uri=[celaut.Uri(ip="10.0.0.1", port=1)])
+        held = registry_pb2.Sysresources(mem_limit=1024, disk_space=2048)
+        with patch.object(rootfs, "generate_node_peer_info", return_value=peer):
+            yield over_the_wire(rootfs.build_configuration_file(config, held, resolutions))
+        with patch.object(configuration_file, "generate_node_peer_info", return_value=peer):
+            yield over_the_wire(configuration_file.get_config(config, resolutions))
+
+    def assert_digest_form(self, message):
+        found = list(all_descriptors(message))
+        self.assertTrue(found)
+        for d in found:
+            self.assertEqual((list(d.tags), d.prose, len(d.formal)), ([], "", 1))
+            self.assertRegex(d.formal[0].text, rb"\A[0-9a-f]{64}:[0-9a-f]{64}\Z")
+        for artifact in (message, *descriptor_file.nested_artifacts(message)):
+            self.assertFalse(len(artifact.bibliography))
+
+    def test_each_descriptor_is_only_its_id(self):
+        given = [m.SerializeToString() for m in (self.config, *self.resolutions)]
+        launch, dev = self.files(self.config, self.resolutions)
+        self.assert_digest_form(launch)
+        without_resources = celaut.ConfigurationFile()
+        without_resources.CopyFrom(launch)
+        without_resources.ClearField("initial_resources")
+        self.assertEqual(without_resources, dev)
+        self.assertLess(launch.ByteSize(), 64 * 1024)
+
+        def text(d):
+            return d.formal[0].text.decode()
+        file_id = descriptor_file.file_id
+        self.assertEqual(text(launch.gateway.api.slot[0].protocol[0].protocol),
+                         file_id("protocols/address/tcp.descriptor"))
+        self.assertEqual([text(q.descriptor) for q in launch.initial_resources],
+                         [file_id(f"quantities/resources/{n}.descriptor") for n in ("memory", "disk")])
+        self.assertEqual([text(r.network.domain.descriptor) for r in launch.network_resolution],
+                         [file_id(f"networks/{n}.descriptor") for n in ("celaut-instances", "all-addresses")])
+        self.assertEqual(text(launch.config.policies[1].descriptor),
+                         descriptor_file.formal_id(self.formal))
+        # What is not a descriptor does not change.
+        self.assertEqual(launch.config.environment_variables, self.config.environment_variables)
+        self.assertEqual([p.value for p in launch.config.policies], [b"ro", b"v"])
+        self.assertEqual(launch.network_resolution[0].peer_instances[0].uri_slot,
+                         self.resolutions[0].peer_instances[0].uri_slot)
+        self.assertEqual([q.value for q in launch.initial_resources], [1024, 2048])
+        # The messages of the caller do not change.
+        self.assertEqual([m.SerializeToString() for m in (self.config, *self.resolutions)], given)
+
+    def test_another_order_of_the_bibliographies_gives_the_same_file(self):
+        first, _ = self.files(self.config, self.resolutions)
+        second, _ = self.files(reversed_bibliography(self.config),
+                               [reversed_bibliography(r) for r in self.resolutions])
+        self.assertEqual(first.SerializeToString(), second.SerializeToString())
+
+    def test_the_id_of_each_file_is_the_one_of_the_index(self):
+        """In catalog form. The bibliographies of the other tests give the same ids."""
+        for rel in descriptor_file.files():
+            if not descriptor_file.is_document(rel):
+                holder = celaut.Policy(descriptor=descriptor_file.load_message(rel))
+                self.assertEqual(descriptor_file.digest_form(holder).descriptor.formal[0].text.decode(),
+                                 descriptor_file.file_id(rel), rel)
+
+    def test_the_example_of_the_setting(self):
+        formal = descriptor_file.read(os.path.join(
+            descriptor_file.ROOT, "policies/container_init/config-file.descriptor")).formal
+        example = descriptor_file.formal_value(formal, "content.example")
+        message = celaut.Configuration()
+        message.policies.add().descriptor.formal.add(text=b"name=one")
+        q = message.policies.add().descriptor
+        q.formal.add(text=b"of=")
+        q.formal.add(ref=0)
+        message.bibliography.add().formal.add(text=b"name=one")
+        for policy in descriptor_file.digest_form(message).policies:
+            typ, digest = policy.descriptor.formal[0].text.decode().split(":")
+            self.assertIn(typ, example)
+            self.assertIn(digest, example)
+
+    def test_a_guest_finds_each_port_of_a_pow_peer_by_its_id(self):
+        """In the file, and in the spec that a wake reads."""
+        from pathlib import Path
+
+        from src.manager import pow_networks
+        from src.virtualizers.microvm import launch_spec, rootfs
+        network = network_fixtures.network(
+            "pow:ergo", protocol_stack=[pow_networks._slot_layer("ergo-rest").above[0].protocol],
+            formal=(f"pow.block_id={'ab' * 32}\npow.min_cumulative_difficulty=1000\n"
+                    f"pow.rules={network_domain.rules_id('ergo')}"))
+        service = with_bibliography(celaut.Service(network=[network]))
+        with patch.object(rootfs, "enforce_network_policy"), \
+                patch.object(rootfs, "enforce_hidden_mode"), \
+                patch.object(pow_networks, "candidate_urls", return_value=["http://203.0.113.5:9053"]), \
+                patch.object(pow_networks, "ergo_peer_satisfies", return_value=True), \
+                patch.object(pow_networks, "crawled_p2p_addresses", return_value={}):
+            resolutions = rootfs.build_network_resolution(service, "")
+
+        def ids(message):
+            peer, = descriptor_file.digest_form(message).network_resolution[0].peer_instances
+            return {s.port: s.protocol[0].above[0].protocol.formal[0].text.decode() for s in peer.api.slot}
+        with open(os.path.join(descriptor_file.ROOT, descriptor_file.INDEX), encoding="utf-8") as f:
+            index = f.read()
+        expected = {}
+        for port, name in ((9030, "ergo-p2p"), (9053, "ergo-rest")):
+            row, = (line for line in index.splitlines() if f"(protocols/address/{name}.descriptor)" in line)
+            expected[port] = row.split("`")[-2]
+        self.assertEqual(len(set(expected.values())), 2)
+        for file in self.files(None, resolutions):
+            peer, = file.network_resolution[0].peer_instances
+            self.assertEqual({s.port: s.protocol[0].above[0].protocol.formal[0].text.decode()
+                              for s in peer.api.slot}, expected)
+        with tempfile.TemporaryDirectory() as folder:
+            launch_spec.write(Path(folder), launch_spec.LaunchSpec(network_resolution=resolutions))
+            woken = launch_spec.read(Path(folder)).network_resolution
+        self.assertEqual(ids(celaut.ConfigurationFile(network_resolution=woken)), expected)
+
+    def test_the_id_of_an_empty_formal_names_nothing(self):
+        """Its digest is the one of 0 bytes. A wake gets the empty formal back, so two of them
+        are not the same protocol, and the firewall refuses what it refused at the launch."""
+        from pathlib import Path
+
+        from src.identity.transport_stack import same_layer_protocol
+        from src.virtualizers.microvm import launch_spec
+        resolution = celaut.ConfigurationFile.NetworkResolution()
+        resolution.CopyFrom(self.resolutions[0])
+        slot = resolution.peer_instances[0].api.slot[0]
+        for tag in ("one", "two"):
+            slot.protocol[0].above.add(protocol=celaut.Descriptor(tags=[tag]))
+        slot.protocol.add(protocol=celaut.Descriptor(tags=["three"]))
+        digest = hashlib.blake2b(b"", digest_size=32).hexdigest()
+        written = descriptor_file.digest_form(resolution).peer_instances[0].api.slot[0]
+        for layer in (*written.protocol[0].above, written.protocol[1]):
+            self.assertEqual(layer.protocol.formal[0].text.decode(), f"{digest}:{digest}")
+        with tempfile.TemporaryDirectory() as folder:
+            launch_spec.write(Path(folder), launch_spec.LaunchSpec(network_resolution=[resolution]))
+            woken, = launch_spec.read(Path(folder)).network_resolution
+        one, two = woken.peer_instances[0].api.slot[0].protocol[0].above
+        self.assertFalse(same_layer_protocol(one.protocol, two.protocol))
+        for message, bibliography in ((resolution, resolution.bibliography), (woken, None)):
+            with self.assertRaisesRegex(ValueError, "empty formal"):
+                firewall.resolve_slot_transport_protocols(
+                    message.peer_instances[0].api.slot[0], logger_fn=lambda _: None, context="",
+                    bibliography=bibliography)
+
+    def test_the_signed_offer_is_not_in_the_file(self):
+        self.config.offer.body = b"signed bytes with descriptors"
+        launch, _ = self.files(self.config, [])
+        self.assertFalse(launch.config.HasField("offer"))
+
+    def test_a_field_that_is_present_and_empty_stays_present(self):
+        config = celaut.Configuration(initial_mu=celaut.Amount())
+        self.assertTrue(descriptor_file.digest_form(config).HasField("initial_mu"))
+
+    def test_a_reference_that_is_not_valid_is_refused(self):
+        for name, bad in broken(self.config):
+            with self.subTest(name), self.assertRaises(descriptor_file.FormalPartsError):
+                descriptor_file.digest_form(bad)
+
+    def test_the_wake_opens_what_the_launch_opened(self):
+        """The spec is in digest form too, and the firewall reads the files by their ids."""
+        from pathlib import Path
+
+        from src.virtualizers.microvm import launch_spec, network
+        catalog = celaut.ConfigurationFile.NetworkResolution()
+        catalog.CopyFrom(self.resolutions[0])
+        descriptor_file.into_catalog_form(catalog, list(catalog.bibliography))
+        del catalog.bibliography[:]
+
+        def opened(resolutions):
+            with patch.object(network, "vm_block_all", return_value=True), \
+                    patch.object(network, "vm_allow_host_connection", return_value=True), \
+                    patch.object(network, "vm_allow_all_egress", return_value=True) as egress, \
+                    patch("src.virtualizers.firewall.ensure_forward_related_established_rule",
+                          return_value=True), \
+                    patch("src.virtualizers.microvm.firewall.allow_connection",
+                          return_value=True) as allow:
+                network.configure_guest_firewall_policy("", "guest", "10.0.0.9", resolutions)
+            return (egress.call_count,
+                    [(c.kwargs["ip"], c.kwargs["protocol"].value) for c in allow.call_args_list])
+
+        launch = [self.resolutions[0], catalog, self.resolutions[1]]
+        with tempfile.TemporaryDirectory() as folder:
+            launch_spec.write(Path(folder), launch_spec.LaunchSpec(network_resolution=launch))
+            self.assertLess(launch_spec.spec_path(Path(folder)).stat().st_size, 64 * 1024)
+            (Path(folder) / "rootfs.ext4").touch()
+            spec, _ = launch_spec.load_for_revive(
+                Path(folder), Path(folder) / "rootfs.ext4", False, "guest")
+        self.assertEqual(opened(launch), (1, [("10.0.0.2", "tcp")] * 3))
+        self.assertEqual(opened(spec.network_resolution), opened(launch))
+        self.assertEqual([network_domain.name_of(r.network) for r in spec.network_resolution],
+                         ["db", "db", "*"])
+
+
+class StartServiceOverGrpcTests(unittest.TestCase):
+    """The bibliographies of the messages of one ``StartService`` cross a real call."""
+
+    def test_the_guard_the_configuration_and_the_answer_arrive_whole(self):
+        from concurrent import futures
+
+        from protos import celaut_pb2_grpc
+        from protos.gateway_bee import rpc_output
+        from src.gateway import gateway
+        from src.gateway.iterables import abstract_input_service_iterable as abstract
+        from src.identity.grpc_transport import node_channel, server_credentials
+        from src.identity.node_identity import get_node_public_key_hex
+        from src.utils.bee_client import BeeClient
+        from src.utils.tools import recursion_guard
+
+        config = with_bibliography(celaut.Configuration(policies=[policies.make(policies.READ_MODE, b"ro")]))
+        answer = with_bibliography(celaut.ServiceInstance(token="t", instance=celaut.Instance(
+            api=celaut.Service.Api(slot=[celaut.Service.Api.Slot(
+                port=1, policies=[policies.make(policies.WAKE, b"never")])]))))
+        seen = {}
+
+        class Probe(abstract.AbstractInputServiceIterable):
+            def generate(self):
+                seen.update(hops=self.recursion_guard_hops, config=self.configuration)
+                yield from BeeClient.respond(answer, indices=rpc_output("StartService"))
+
+        class ProbeGateway(gateway.Gateway):
+            def StartService(self, request_iterator, context, **kwargs):
+                yield from Probe(request_iterator, context)
+
+        with recursion_guard.RecursionGuard("tok-785", True, remaining_hops=5):
+            guard = recursion_guard.recursion_guard_message("tok-785")
+        server = grpc.server(futures.ThreadPoolExecutor(max_workers=4))
+        celaut_pb2_grpc.add_GatewayServicer_to_server(ProbeGateway(), server)
+        port = server.add_secure_port("127.0.0.1:0", server_credentials())
+        server.start()
+        self.addCleanup(server.stop, None)
+        channel = node_channel(f"127.0.0.1:{port}", expected_peer_id=get_node_public_key_hex())
+        self.addCleanup(channel.close)
+        with patch.object(abstract, "find_service_hash", return_value=("ab" * 32, True)), \
+                patch.object(abstract, "require_caller", return_value="client"):
+            got = BeeClient.start_service(channel, iter([
+                celaut.Client(client_id="client"), guard, config,
+                celaut.Hash(type=b"t", value=b"v")]), timeout=30)
+        self.assertEqual(seen["hops"], 4)
+        self.assertEqual(seen["config"].SerializeToString(), config.SerializeToString())
+        self.assertEqual(got.SerializeToString(), answer.SerializeToString())
 
 
 if __name__ == "__main__":

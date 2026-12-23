@@ -122,11 +122,8 @@ full; then it becomes one line with its number:
 - **Claims of synonym and of subset** (store, classes, and their use where formals are
   compared): #716.
 - **Benchmarks** (no fallback to the next larger working set): #715.
-- **The bibliographies of #784.** The contract has them, and the code does not use them yet:
-  - The code does not write and does not read the field `bibliography` of
-    `ModifyServiceSystemResourcesInput`, `InstanceState`, `TunnelRequest`,
-    `BalanceStatementRequest`, `RecursionGuard`, `Configuration`, `ServiceInstance`,
-    `ResourceAvailability`, `ConfigurationFile` and `NetworkResolution`.
+- **The bibliographies of #784.** The contract has them, and the code does not use all of
+  them yet:
   - The RPCs `ResolveNetwork`, `GetResourceAvailability` and `ServiceTunnel` take
     `Service.Network`, `Service.Container` and `Uri`. They must take
     `NetworkResolutionRequest`, `ResourceAvailabilityRequest` and `TunnelAddress`.

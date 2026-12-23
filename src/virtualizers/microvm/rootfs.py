@@ -400,7 +400,12 @@ def build_network_resolution(
     env = keyvalue.to_dict(config.environment_variables) if config else {}
 
     resolutions: List[celaut.ConfigurationFile.NetworkResolution] = []
-    for network in networks:
+    for declared in networks:
+        # The references of the declaration index the service. From here, the network and its
+        # peers are in catalog form. ``extras`` holds what is not a file of the contract.
+        extras: list = []
+        network = network_domain.local_form(
+            declared, descriptor_file.bibliography_of(service), extras)
         if not network_domain.names_of(network):
             continue
 
@@ -434,18 +439,12 @@ def build_network_resolution(
 
         if resolved_formal != network.domain.value:
             # Resolve against the completed ask, never the templated one: the whole
-            # point is that `${MIN_DIFF}` is not a block id. A copy, because `network`
-            # is a view on the service spec this node stores and holds unchanged --
+            # point is that `${MIN_DIFF}` is not a block id. `network` is a copy, so the
+            # service spec this node stores does not change --
             # `filter_networks_with_ancestors` compares ancestor specs against what
-            # was *declared*, and an in-place edit here would mutate the declaration
-            # under a later reader.
-            filled = celaut.Service.Network()
-            filled.CopyFrom(network)
-            filled.domain.value = resolved_formal
-            del filled.policies[:]
-            network_to_resolve = filled
-        else:
-            network_to_resolve = network
+            # was *declared*.
+            network.domain.value = resolved_formal
+            del network.policies[:]
 
         # Narrowed to the slots this guest's own declaration actually asked for --
         # harmless, a no-op scan, for any domain whose slots never carry a tag this
@@ -456,14 +455,17 @@ def build_network_resolution(
         # pow:ergo declaration asked for a chain peer, not a REST hole granted next
         # to it (#78).
         instances = narrow_instances_for_local_grant(
-            resolve_network(network_to_resolve), network_to_resolve
+            resolve_network(network, extras=extras), network
         )
-        resolutions.append(
-            celaut.ConfigurationFile.NetworkResolution(
-                network=network_domain.local_form(network_to_resolve, descriptor_file.bibliography_of(service)),
-                peer_instances=instances,
-            )
-        )
+        resolution = celaut.ConfigurationFile.NetworkResolution(
+            network=network, peer_instances=instances)
+        # This resolution does not travel: only this node reads it, and the file of the guest
+        # has no bibliography. It stays in catalog form, which loads no document, unless it
+        # can name an extra.
+        if extras:
+            resolution.bibliography.extend(
+                descriptor_file.message_bibliography([resolution], extras=extras))
+        resolutions.append(resolution)
 
     return resolutions
 
@@ -491,6 +493,7 @@ def build_configuration_file(
     network_resolution: List[celaut.ConfigurationFile.NetworkResolution],
     uses_gateway: bool = True,
 ) -> celaut.ConfigurationFile:
+    """The file for the guest, in digest form (the setting ``config-file``)."""
     cfg = celaut.ConfigurationFile()
     # A service with an empty node_protocol does not use the gateway (#648):
     # it is not told where the gateway is.
@@ -507,7 +510,7 @@ def build_configuration_file(
     if resources:
         cfg.initial_resources.extend(quantities.resource_quantities(resources))
 
-    return cfg
+    return descriptor_file.digest_form(cfg)
 
 
 def build_guest_envs_file(config: Optional[celaut.Configuration]) -> Optional[bytes]:

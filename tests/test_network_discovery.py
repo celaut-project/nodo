@@ -20,6 +20,7 @@ stubbed -- importing it by name pulls in the whole gRPC stack, which these tests
 exercise. Same device as `test_networks_ancestors.py`.
 """
 from tests import network_fixtures
+from tests.bibliography_helper import with_bibliography
 import importlib.util
 import sys
 import types
@@ -105,9 +106,9 @@ def _instance(*addresses, tags=None):
 
 
 def _resolution(*instances):
-    return celaut.ConfigurationFile.NetworkResolution(
+    return with_bibliography(celaut.ConfigurationFile.NetworkResolution(
         network=network_fixtures.network("pow:ergo"), peer_instances=list(instances)
-    )
+    ))
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")

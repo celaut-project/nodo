@@ -149,7 +149,7 @@ def resolve_domain(domain: str, ports=DEFAULT_HOSTNAME_PORTS) -> List[celaut.Uri
 
 
 def _slot_exposes(slot: celaut.Service.Api.Slot, network: celaut.Service.Network,
-                  bibliography=None) -> bool:
+                  bibliography=None, network_bibliography=None) -> bool:
     """Whether one API slot offers what peers of ``network`` are expected to speak.
 
     The tree of the network (``Service.Network.protocol``) must be a subset of the
@@ -163,7 +163,7 @@ def _slot_exposes(slot: celaut.Service.Api.Slot, network: celaut.Service.Network
     """
     if not len(network.protocol):
         return True
-    return layer_subset(network.protocol, slot.protocol, 0, None, bibliography)
+    return layer_subset(network.protocol, slot.protocol, 0, network_bibliography, bibliography)
 
 
 def _launch_envs(instance_id: str) -> Dict[str, bytes]:
@@ -223,6 +223,7 @@ def _declared_for_member(instance_id: str, spec: celaut.Service) -> List[celaut.
 def local_network_instances(
     network: celaut.Service.Network,
     requester_id: Optional[str] = None,
+    extras: Optional[list] = None,
 ) -> List[Tuple[str, celaut.Instance]]:
     """The instances this node runs that are members of ``network`` (#387).
 
@@ -257,10 +258,15 @@ def local_network_instances(
     seeds: nothing is granted by naming one, and the launch that is waiting for the
     answer is not made to fail because an unrelated instance was mid-teardown.
 
+    ``network`` and the result are in catalog form. ``extras`` holds the descriptors that
+    are not files of the contract (``descriptor_file.into_catalog_form``): the references of
+    ``network`` can name them, and the ones of the members are added.
+
     Pairs of ``(instance_id, Instance)`` rather than bare Instances, matching the
     other member sources this module builds.
     """
     members: List[Tuple[str, celaut.Instance]] = []
+    network_bibliography = descriptor_file.catalog_view(extras=tuple(extras or ()))
     for instance_id in sc.get_all_internal_containers_ids():
         if requester_id and instance_id == requester_id:
             continue
@@ -281,7 +287,8 @@ def local_network_instances(
             continue
 
         exposing = [slot for slot in spec.api.slot
-                    if _slot_exposes(slot, network, descriptor_file.bibliography_of(spec))]
+                    if _slot_exposes(slot, network, descriptor_file.bibliography_of(spec),
+                                     network_bibliography)]
         if not exposing:
             continue
 
@@ -308,13 +315,11 @@ def local_network_instances(
         if not uri_slots:
             continue
 
-        member = celaut.Instance(
-            api=celaut.Service.Api(
-                slot=exposing,
-                payment_contracts=stored.api.payment_contracts,
-            ),
-            uri_slot=uri_slots,
-        )
+        # The slots are of the spec, and the stored instance is in catalog form.
+        api = celaut.Service.Api(slot=exposing)
+        descriptor_file.into_catalog_form(api, descriptor_file.bibliography_of(spec), extras)
+        api.payment_contracts.extend(stored.api.payment_contracts)
+        member = celaut.Instance(api=api, uri_slot=uri_slots)
         members.append((instance_id, member))
     return members
 
@@ -322,11 +327,12 @@ def local_network_instances(
 def _local_peers(
     network: celaut.Service.Network,
     requester_id: Optional[str],
+    extras: Optional[list] = None,
 ) -> List[celaut.Instance]:
     """Local members of ``network``, as bare Instances."""
     return [
         instance for _, instance in
-        local_network_instances(network, requester_id=requester_id)
+        local_network_instances(network, requester_id=requester_id, extras=extras)
     ]
 
 
@@ -445,6 +451,7 @@ def resolve_network(
     network: celaut.Service.Network,
     ask_peers: bool = True,
     requester_id: Optional[str] = None,
+    extras: Optional[list] = None,
 ) -> List[celaut.Instance]:
     """Peer instances for one declared communication domain.
 
@@ -463,6 +470,10 @@ def resolve_network(
 
     ``requester_id`` is the local instance the answer is for, if it is one, so that it
     is not offered itself as a peer (:func:`local_network_instances`).
+
+    ``network`` and the instances are in catalog form. ``extras`` is the list that
+    ``network_domain.local_form`` filled. Give it to ``message_bibliography`` with the
+    message that holds the instances.
 
     Sources, for a tag that is not a ``pow:`` domain: **the instances this node runs**
     that are members of the network (#387), and **the operator's seeds** for the tag
@@ -488,7 +499,7 @@ def resolve_network(
     # UnboundLocalError (it previously did for tag "*").
     uris: List[celaut.Uri] = []
     is_pow = network_domain.is_pow(network)
-    local = [] if is_pow else _local_peers(network, requester_id)
+    local = [] if is_pow else _local_peers(network, requester_id, extras)
 
     def pooled(found: List[celaut.Instance]) -> List[celaut.Instance]:
         """``found`` plus what verified peers add, for a non-pow, non-wildcard domain."""
@@ -785,10 +796,10 @@ def grant_resolved_network(
     is logged, not raised, because this runs after the RPC has already committed to
     answering the guest, and there is no retry the guest could usefully perform.
     """
-    names = names_of(resolution.network)
+    names = names_of(resolution.network, resolution.bibliography)
     tag = names[0] if names else "<unnamed>"
 
-    if network_domain.is_all_addresses(resolution.network):
+    if network_domain.is_all_addresses(resolution.network, resolution.bibliography):
         if not allow_all_egress(vmachine_id=vmachine_id):
             LOGGER(
                 f"[NETWORKS] ResolveNetwork grant for {vmachine_id}: failed to allow "
@@ -799,7 +810,7 @@ def grant_resolved_network(
     applied = 0
     for instance in resolution.peer_instances:
         if allow_connection_to_instance(vmachine_id=vmachine_id, instance=instance,
-                                        bibliography=None):
+                                        bibliography=resolution.bibliography):
             applied += 1
 
     if applied:
@@ -886,10 +897,12 @@ def resolve_network_for_peer(
     # from local knowledge alone, which is what keeps a question from being relayed.
     local_guest = declared is not None and requester_id is not None
 
+    extras: list = []
     peer_instances = resolve_network(
         network,
         ask_peers=local_guest,
         requester_id=requester_id,
+        extras=extras,
     )
 
     # A resolution answered to -- and about to be granted for -- a local guest is
@@ -906,6 +919,8 @@ def resolve_network_for_peer(
         network=network,
         peer_instances=peer_instances,
     )
+    resolution.bibliography.extend(
+        descriptor_file.message_bibliography([resolution], extras=extras))
 
     # #404: a request that reached here having been checked against a declaration
     # (``declared is not None``) is not just answered, it is granted -- the same

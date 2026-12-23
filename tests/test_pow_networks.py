@@ -1289,7 +1289,7 @@ class ResolveForPeerTests(unittest.TestCase):
              patch.object(self.networks, "resolve_pow_network", return_value=[peer]):
             resolution = self.networks.resolve_network_for_peer(_network())
 
-        self.assertEqual(list(network_fixtures.names(resolution.network)), ["pow:ergo"])
+        self.assertEqual(list(network_fixtures.names(resolution.network, resolution.bibliography)), ["pow:ergo"])
         self.assertEqual(len(resolution.peer_instances), 1)
 
     def test_a_domain_the_operator_refuses_to_reach_is_refused_to_a_peer_too(self):
@@ -1324,7 +1324,7 @@ class ResolveForPeerTests(unittest.TestCase):
                 network_fixtures.network(tags=["example.test"])
             )
 
-        self.assertEqual(list(network_fixtures.names(resolution.network)), ["example.test"])
+        self.assertEqual(list(network_fixtures.names(resolution.network, resolution.bibliography)), ["example.test"])
         self.assertEqual(
             [(u.ip, u.port) for u in resolution.peer_instances[0].uri_slot[0].uri],
             [("203.0.113.2", 443)],

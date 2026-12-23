@@ -689,6 +689,94 @@ def formal_text(descriptor, bibliography: Optional[Sequence] = None) -> bytes:
     return formal_parts.from_parts(descriptor, bibliography)
 
 
+def _id_reader(bibliography: Optional[Sequence]) -> Callable[[object], str]:
+    """A function that gives the authoring id of a descriptor in ``bibliography`` (``None``:
+    catalog form). It calculates the id of each entry one time. For catalog form it reads
+    the digests of the files, and it loads no descriptor."""
+    ids: Dict[int, str] = {}
+    if bibliography is not None:
+        formal_parts.check_acyclic(bibliography)
+
+    def read_id(descriptor) -> str:
+        if bibliography is None:
+            rels = catalog_view().rels
+            for i in _refs(descriptor.formal):
+                if i >= len(rels):
+                    raise FormalPartsError(f"the ref {i} is not an index of files(root)")
+                ids[i] = f"{hash_type()}:{_digests(ROOT, rels[i])[hash_type()]}"
+        else:
+            formal_parts.entry_ids(descriptor, bibliography, ids)
+        return formal_parts.parts_id(descriptor, ids)
+
+    return read_id
+
+
+def digest_form(message):
+    """A copy of ``message`` in digest form: each descriptor, at any depth, is only its
+    authoring id, and each bibliography is empty (the setting ``config-file``).
+
+    A descriptor in digest form has a formal of one text part, the ASCII bytes of
+    ``<type>:<digest>``. It has no tags, no prose and no reference. The id of a file of the
+    contract is the one of ``INDEX.md``.
+
+    The descriptors are found by their type, so a new field of a message needs no change
+    here. Each one is read with the bibliography of its nearest message that has one, as in
+    ``validate``. An empty bibliography, or none, is catalog form (``bibliography_of``), so
+    validate a message of another party before. A ``Signed`` is left out: its body is signed
+    bytes that hold descriptors, and they cannot change.
+
+    ``message`` does not change, and the copy never holds its bibliographies. Raises
+    ``FormalPartsError`` for a reference out of range or a cycle.
+    """
+    return _digest_copy(message, _id_reader(None))
+
+
+def _digest_copy(message, read_id: Callable[[object], str]):
+    out = type(message)()
+    if message.DESCRIPTOR.full_name == "celaut.Descriptor":
+        out.formal.add().text = read_id(message).encode("ascii")
+        return out
+    if has_bibliography(message):
+        read_id = _id_reader(bibliography_of(message))
+    for field, value in message.ListFields():
+        if field.name == "bibliography":
+            continue
+        repeated = field.label == field.LABEL_REPEATED
+        if field.message_type is None:
+            if repeated:
+                getattr(out, field.name).extend(value)
+            else:
+                setattr(out, field.name, value)
+        elif field.message_type.full_name == "celaut.Signed":
+            continue
+        elif repeated:
+            getattr(out, field.name).extend(_digest_copy(item, read_id) for item in value)
+        else:
+            getattr(out, field.name).CopyFrom(_digest_copy(value, read_id))
+    return out
+
+
+def known_from_digests(message) -> None:
+    """Rewrite each descriptor of ``message`` from digest form to catalog form, in place.
+
+    The places are the ones of ``descriptor_places``. The node finds the file of the contract
+    that has the id. The id of the empty formal gives an empty formal again: it names
+    nothing, and two of them as text would be equal. A descriptor whose id is not one
+    of these keeps its digest form, so a reader finds it unknown.
+    """
+    view = catalog_view()
+    empty = formal_id(b"").encode("ascii")
+    for d in descriptor_places(message):
+        fid = d.formal[0].text if len(d.formal) == 1 else b""
+        if fid == empty:
+            del d.formal[:]
+            continue
+        i = view.index_of(fid.decode("ascii")) if ID.fullmatch(fid) else None
+        if i is not None:
+            del d.formal[:]
+            d.formal.extend(view[i].formal)
+
+
 def _parts_key(parts) -> tuple:
     return tuple((k, bytes(v) if k == formal_parts.TEXT else v) for k, v in parts)
 
@@ -706,7 +794,8 @@ def formal_value(formal: bytes, key: str) -> str:
 
 
 def bibliography_of(service) -> Optional[Sequence]:
-    """The bibliography to read the descriptors of ``service`` (a ``Service``).
+    """The bibliography to read the descriptors of ``service`` (a ``Service``, or a
+    ``NetworkResolution`` that this node builds for a launch).
 
     It is ``service.bibliography``. A service that has no entry there is in catalog form:
     it is a service that this node builds (the packer, a test), and its references index the

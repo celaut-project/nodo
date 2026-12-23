@@ -202,7 +202,9 @@ directory; it does not build, pack, or execute the service itself:
   service's own entry point (`python service/main.py`, `node index.js`, run
   under a debugger, …) to get the identical gateway endpoint a packaged instance
   uses — the code runs as a normal host process, not inside a `ch` microVM, and
-  still talks to the network exactly as it would once packaged.
+  still talks to the network exactly as it would once packaged. Each descriptor in
+  the file is only its id, `<type>:<digest>`: compare it with the id of the
+  descriptors that the service includes.
 * **`.dependencies`** — `env=<hash>` lines resolved from `pack_config.json`'s
   `dependencies` against the **local registry only** (it raises if a dependency
   is not already imported — pack or import that dependency once, first; see

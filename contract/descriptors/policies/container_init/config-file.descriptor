@@ -10,6 +10,23 @@ celaut.proto, in the wire encoding of protobuf. This setting defines the format 
 file. The schema of the Service (Service.schema) does not define it: it is the schema of
 the message Service.
 
+The file has no descriptor. Each Descriptor in it, at any depth, is only its id: a formal
+with one text part, the ASCII bytes of <type>:<digest>, and no tags, no prose and no
+reference. This is also true for the descriptors that the caller gave (the Configuration)
+and for the ones of a Policy. Each bibliography in the file is empty. The id is the digest
+of the text of the formal, with each reference replaced by the id of its entry, as the
+formal of this setting says. The id of a descriptor file of the contract is the one of
+INDEX.md. A descriptor with an empty formal has the id whose digest is equal to its type:
+the digest of 0 bytes. This id names nothing. The service must not take two descriptors
+with this id as the same.
+
+The offer of the Configuration is not in the file: it is signed bytes that hold
+descriptors.
+
+The developer of the service must include in the service each descriptor that the service
+needs. The service finds a descriptor by its id. If the file names a descriptor that the
+service does not have, the service cannot understand it.
+
 The node writes the file one time, before the first process of the instance starts.
 The file shows the instance at its start. A wake starts the process again on the same
 disk, which keeps the file: the node does not write it again. A change during the life
@@ -22,7 +39,12 @@ service.
 
 === formal
 class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:fa9cad238d9262e78c205dc14fd71022271e088799c920e8f149013169a2268e
-content=the bytes of the message ConfigurationFile of the instance (the message ConfigurationFile of celaut.proto), in the wire encoding of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ce3a9401059d67073b22c28dbe0c4da2d83da43aab730dc9afc5a9ecb97a0914
+content=the bytes of the message ConfigurationFile of the instance (the message ConfigurationFile of celaut.proto), in the wire encoding of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ce3a9401059d67073b22c28dbe0c4da2d83da43aab730dc9afc5a9ecb97a0914; the message has no descriptor: each Descriptor in it, at any depth, has the form of the key content.descriptor; each bibliography in it, at any depth, is empty; the field offer of its Configuration is absent, because the offer is signed bytes that hold descriptors
+content.descriptor=the Descriptor (the message of the schema 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:58ff1f5e52b3ebeba3de854a608dfa527b16ceb640e30fcd255da5f5cd1ee987) has no tags, no prose and a formal of one FormalPart; that part is a text with the 129 bytes of the id of the descriptor (key content.id) in ASCII; it has no ref
+content.empty=a descriptor with an empty formal has the id whose digest is equal to its type: the digest of 0 bytes; this id names nothing, and each descriptor with an empty formal has it; the service must not take two descriptors with this id as the same
+content.example=a descriptor P whose formal is one text with the 8 bytes name=one has the id with the type 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8 and the digest 75dae65542e81783142efd40c2104e94937afe8e3c9d00b83553fbd9ba5c8d9f; a descriptor Q whose formal is the text of the 3 bytes of= and then a ref to P has the id with the same type and the digest 7dc8daa9ee6b3963cde0f4497c6a1e7d401490155ea58962332c58de163f2dc4: the digest of 132 bytes, the 3 bytes of= and the 129 bytes of the id of P
+content.id=the id of a descriptor is the type, the character : and the digest; the type is the 64 characters 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8; the digest is the hash of the bytes of the descriptor, written with the 16 characters 0123456789abcdef, base 16, two characters for each byte, the first byte first; the hash is the one that the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:c05b4a9494f4ed1f37f3e706772e087878d43cebabcf22a509e8fdebb8b3033d defines for words of 64 bits, with a digest of 32 bytes and no key, and the type is the digest of 0 bytes; the bytes of the descriptor are the bytes of the parts of its formal, in their order, with no byte between two parts: for a text, its bytes; for a ref, the 129 bytes of the id of the entry of the bibliography that the ref gives; the id of that entry is calculated first, in the same way; the tags and the prose are not in the bytes
+content.service=the service must hold in its own files each descriptor that it needs: the node does not give it; the service calculates the id of each one, and finds in the file the id that is equal; if the file gives the id of a descriptor that the service does not hold, the service cannot know what that descriptor says
 default=absent: the node does not give a ConfigurationFile to the instance
 example=with the value /data/file, the node writes the bytes of ConfigurationFile of the instance in that file one time, before the first process starts; the value /data/../file is not valid, and the value /data, when /data is an entry of the filesystem of the service, makes the node refuse the service
 gateway=the node keeps the gateway of the file reachable by the instance for the life of the instance

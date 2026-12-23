@@ -17,6 +17,7 @@ implementation for the whole microVM family, so a QEMU guest gets exactly these
 rules on exactly these hooks too.
 """
 from tests import network_fixtures
+from tests.bibliography_helper import with_bibliography
 import unittest
 from unittest.mock import patch
 
@@ -49,7 +50,7 @@ def _resolution(tag="pow:ergo", ips=("203.0.113.10", "203.0.113.11", "203.0.113.
     resolution.network.CopyFrom(network_fixtures.network(tag))
     for ip in ips:
         resolution.peer_instances.append(_instance(ip))
-    return resolution
+    return with_bibliography(resolution)
 
 
 def _instance(ip, port=9053):
@@ -152,6 +153,7 @@ class PolicyHookTests(unittest.TestCase):
         resolution = celaut.ConfigurationFile.NetworkResolution()
         resolution.network.CopyFrom(network_fixtures.network("some-dependency"))
         resolution.peer_instances.append(celaut.Instance())
+        with_bibliography(resolution)
 
         calls = self._configure([resolution])
 
@@ -161,6 +163,7 @@ class PolicyHookTests(unittest.TestCase):
     def test_the_open_internet_tag_still_takes_the_forward_wide_allow(self):
         resolution = celaut.ConfigurationFile.NetworkResolution()
         resolution.network.CopyFrom(network_fixtures.network("*"))
+        with_bibliography(resolution)
 
         calls = self._configure([resolution])
 

@@ -421,6 +421,12 @@ class BeeClient:
             channel, network: celaut_pb2.Service.Network, timeout: Optional[float] = None,
             client_id: str = "",
     ) -> Optional[celaut_pb2.ConfigurationFile.NetworkResolution]:
+        """``Service.Network & Client -> NetworkResolution``.
+
+        The documents of the answer are blocks. With ``block_skip`` the peer stops the blocks
+        that this node holds, as in ``generate_client`` (no ``keep_blocks``, for the same
+        reason). A call with no ``client_id`` has no ``block_skip``, as in ``locate_share``:
+        it gets the answer in full."""
         input_messages = [network, celaut_pb2.Client(client_id=client_id)] if client_id else network
         return BeeClient.call_one(
             method=celaut_pb2_grpc.GatewayStub(channel).ResolveNetwork,
@@ -428,6 +434,7 @@ class BeeClient:
             indices_serializer=rpc_input("ResolveNetwork"),
             indices_parser=rpc_output("ResolveNetwork"),
             timeout=timeout,
+            block_skip=bool(client_id),
         )
 
     @staticmethod

@@ -13,10 +13,10 @@ from src.virtualizers.microvm import rootfs  # noqa: E402
 MEMORY, DISK = 512 * 1024 ** 2, 3 * 1024 ** 3
 
 
-def _formal(name):
-    """The local hash of the resource file ``name``, read from the contract."""
-    return descriptor_file.local_hash(
-        descriptor_file.load_message(f"quantities/resources/{name}.descriptor"))
+def _id(name):
+    """The id of the resource file ``name``, as a formal in digest form."""
+    fid = descriptor_file.file_id(f"quantities/resources/{name}.descriptor")
+    return celaut.Descriptor(formal=[celaut.FormalPart(text=fid.encode())])
 
 
 class InitialResourcesTest(unittest.TestCase):
@@ -34,8 +34,8 @@ class InitialResourcesTest(unittest.TestCase):
 
         self.assertEqual(read, cfg)
         self.assertEqual(
-            [(descriptor_file.local_hash(q.descriptor), q.value) for q in read.initial_resources],
-            [(_formal("cpu"), 1500), (_formal("memory"), MEMORY), (_formal("disk"), DISK)])
+            [(q.descriptor, q.value) for q in read.initial_resources],
+            [(_id("cpu"), 1500), (_id("memory"), MEMORY), (_id("disk"), DISK)])
 
 
 if __name__ == "__main__":

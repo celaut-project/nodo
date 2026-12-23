@@ -604,23 +604,29 @@ message Configuration {
 
 // What the node gives to an instance when it starts it. A setting of
 // Container.Init.policies says how the node gives it. With no such setting, the node
-// does not give it.
+// does not give it. The setting also gives the form of the descriptors: with one setting,
+// each Descriptor is only its id and each bibliography is empty, and another setting can
+// ask for complete descriptors with their bibliographies.
 message ConfigurationFile {
     // The peers of one network of the service.
     message NetworkResolution {
-        // The network, with the same bytes as in the Service of the instance.
+        // The network of the Service of the instance, with the values that the node put
+        // in place of the templates of its domain.
         Service.Network network = 1;
         // The peers in the network that the instance can reach, each with only the
         // ports that match the network. The node lets the instance connect to these
         // peers, and to the other addresses that the formal of the domain allows.
         repeated Instance peer_instances = 2;
         // The bibliography of the resolution: the descriptors that the reference parts of
-        // its formals point to, at any depth. It has the rules of Descriptor.
+        // its formals point to, at any depth. It has the rules of Descriptor. The answer
+        // of ResolveNetwork has it complete. In a ConfigurationFile, the setting that
+        // gives the file says if it is there.
         repeated Descriptor bibliography = 3;
     }
     // The gateway of the node, as the instance can reach it.
     Instance gateway = 1;
-    // The Configuration of the start.
+    // The Configuration of the start. The setting that gives the file says if its offer
+    // is there.
     Configuration config = 2;
     // The peers of each network that the node resolved at the start. A network that
     // the node did not resolve is not here.
@@ -635,7 +641,8 @@ message ConfigurationFile {
     repeated AttachedDevice devices = 5;
     // The bibliography of the file: the descriptors that the reference parts of its
     // formals point to, at any depth. It has the rules of Descriptor: config and each
-    // entry of network_resolution keep their own bibliographies.
+    // entry of network_resolution have their own bibliographies. The setting that gives
+    // the file says if the bibliographies are there.
     repeated Descriptor bibliography = 6;
 }
 
