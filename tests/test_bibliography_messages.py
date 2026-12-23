@@ -387,6 +387,23 @@ class ResourceAvailabilityTests(MessageCase):
         self.assertFalse(len(iterable._answer({"can_execute": True}, 0).bibliography))
 
 
+class PoWRequiredTests(MessageCase):
+    """The node that solves the work reads no descriptor of this message."""
+
+    def test_the_two_orders_give_the_same_rule(self):
+        from src.gateway import client_pow
+        required = over_the_wire(client_pow.required_message(
+            "c", 3, expires_at=1600, issued_at=1000))
+        self.assert_written(required)
+        rule = descriptor_file.load_message("proof_of_work/blake2b-trailing-zeros.descriptor")
+        for message in (required, reversed_bibliography(required)):
+            self.assertTrue(descriptor_file.equal(
+                message.descriptor, message.bibliography, rule, None))
+        for name, bad in broken(required):
+            with self.subTest(name), self.assertRaises(descriptor_file.FormalPartsError):
+                descriptor_file.validate(bad)
+
+
 def network_in(service, tag="db"):
     """Add to ``service`` the network ``tag``, whose peers speak the protocols of its slot."""
     entries = list(service.bibliography)

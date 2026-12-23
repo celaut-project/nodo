@@ -22,10 +22,6 @@ OTHER_ROOTS = (celaut.Service, celaut.Signed.Body, celaut.ConfigurationFile)
 # add a type here: give the message a bibliography.
 PENDING_ROOTS = (celaut.Service.Network, celaut.Service.Container, celaut.Uri)
 
-# The messages whose bibliography does not have the highest field number yet. #784 does not
-# give new numbers to PoWRequired: expires_at (5) and issued_at (6) came after its bibliography.
-PENDING_ORDER = (celaut.PoWRequired,)
-
 
 def _names(classes):
     return {cls.DESCRIPTOR.full_name for cls in classes}
@@ -97,10 +93,7 @@ class BibliographyScopeTests(unittest.TestCase):
             with self.subTest(message.full_name):
                 self.assertEqual(field.label, field.LABEL_REPEATED)
                 self.assertEqual(field.message_type.full_name, DESCRIPTOR)
-        wrong = {m.full_name for m in messages
-                 if m.fields_by_name["bibliography"].number != max(f.number for f in m.fields)}
-        # Equal, not a subset: a message that follows the rule must leave PENDING_ORDER.
-        self.assertEqual(wrong, _names(PENDING_ORDER))
+                self.assertEqual(field.number, max(f.number for f in message.fields))
 
     def test_the_walk_finds_a_root_with_no_bibliography_and_prints_the_path(self):
         self.assertIn("Service.Network > Policy > Descriptor",

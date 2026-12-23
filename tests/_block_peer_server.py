@@ -52,7 +52,7 @@ def main(block_dir: str, pace: float = 0.0) -> None:
         # The real GenerateClient handler calls this. Print what it received.
         mark = hashlib.sha256(binding.SerializeToString()).hexdigest() if binding else "-"
         print("RECEIVED GenerateClient", client_seed or "-", mark, flush=True)
-        return client_pow.required_message("c" * 32, 3)
+        return client_pow.required_message("c" * 32, 3, expires_at=1600, issued_at=1000)
 
     gateway_module.generate_client_or_pow_required = generate_client_or_pow_required
 

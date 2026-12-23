@@ -127,8 +127,6 @@ full; then it becomes one line with its number:
   - The RPCs `ResolveNetwork`, `GetResourceAvailability` and `ServiceTunnel` take
     `Service.Network`, `Service.Container` and `Uri`. They must take
     `NetworkResolutionRequest`, `ResourceAvailabilityRequest` and `TunnelAddress`.
-  - `PoWRequired.bibliography` does not have the highest field number of its message
-    (rule 3 of the comment of `Descriptor`).
   - The lexicon `celaut-core` has no entry for `NetworkResolutionRequest`,
     `ResourceAvailabilityRequest` and `TunnelAddress`. A change to that lexicon changes the
     id of most formals.
