@@ -19,7 +19,8 @@ PyYAML==6.0.1
 # Not lower: in 4.23.3 and 4.24.4 the node ends with a segmentation fault when it sends a
 # message with blocks (a garbage collection breaks a message that upb still uses).
 # Not 7.x: it removed FieldDescriptor.label, and the node cannot sign a message. The
-# generated code in protos/ is for 4.x also (see bash/generate_protos.sh).
-protobuf==4.25.8
+# generated code in protos/ is for 4.x. A 5.x runtime reads it, and a later one can refuse
+# it (see bash/generate_protos.sh).
+protobuf==5.29.6
 git+https://github.com/bee-rpc-protocol/bee-rpc-over-grpc-py@v0.0.7
 git+https://github.com/reputation-systems/ergpy
