@@ -5,8 +5,8 @@ This layer is the service celaut.chat.Chat of the file extensions/chat.proto: a 
 An optional protocol of a node: a text chat between a client and the operator of the
 node. It is a normal gRPC service, with no bee-rpc. A node that serves it announces it
 as one more branch of the gRPC layer of its address (see celaut.Layer), with its own
-formal: the layer celaut-chat. A node that does not serve it does not announce that
-branch.
+descriptor: the layer celaut-chat. A node that does not serve it does not announce
+that branch.
 
 HOW TO READ THIS FILE. Each message here is read with the definitions of celaut.proto: a name that is not defined here (for example Signed, Client or Hash) is the message of the package celaut.
 
@@ -27,10 +27,10 @@ the messages up to one sequence asks for the ones after it with GetThread.
 === formal
 auth.client=the field client of the ChatThreadRequest is a celaut.Client. The node does the call only if its method GenerateClient of the layer celaut-gateway gave the client_id of that Client, and the client did not pass its limit of calls (Peer.limits). A caller at the address of an instance that runs on the node has no thread: the node refuses its call. A refused call ends with the status 7
 auth.client_id=the field client_id of the ChatMessage is a client_id that the method GenerateClient of the layer celaut-gateway of the node gave. Else the node stores nothing, and answers a ChatAck with stored false and a reason. The node does not count the call in the limit of calls of the client (Peer.limits)
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1108dc35eb364146e1ac59dd6edd30aa893412683ab9c73cddb423849a85df18
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a6b7d186ae9007e0e43398e479eea90d0eaa3feb5e643dbfcaff47aae631d808
 example=the method GetThread has the header :path of the 27 bytes 2f63656c6175742e636861742e436861742f476574546872656164 (ASCII). A ChatThreadRequest with after_sequence 5 and no client is the 2 bytes 0805, and the grpc layer sends it as the 7 bytes 00000000020805. A ChatThread with no entries and latest 5 is the 2 bytes 1005. A ChatAck with stored false and a reason of the 1 byte 78 is the 3 bytes 120178
 name=celaut-chat
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e9d3b684a7ee42935cae64efc60936dbb4ceb2f2b9dcd1a9efe2a7d8b788d170; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:c316f972ffeb78ca7338c31801a3d60e682291ec39633bedf73c54f450b67f4f; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:637611226d475e961ff41595ead82e211d96cd685fa7d3ff6684340e10a7c3ff
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6ea17eea6aef0a26b0d54de5bcd62f9e8cc4e6c809a21a102db47d12c2d9c817; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:342645424596bb4aaa3ab335236a7b8bcdec9a2c46a7f9f937b47574ed9f978f; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:637611226d475e961ff41595ead82e211d96cd685fa7d3ff6684340e10a7c3ff
 rpc.GetThread=the client sends 1 message celaut.chat.ChatThreadRequest; the server sends 1 message celaut.chat.ChatThread; the authentication is auth.client
 rpc.GetThread.doc=Returns the ChatThread of the client of the request: the messages that it sent and the answers of the operator, in all its conversations. It is free.
 rpc.Send=the client sends 1 message celaut.chat.ChatMessage; the server sends 1 message celaut.chat.ChatAck; the authentication is auth.client_id

@@ -7,7 +7,7 @@ You sign a message with your private key. You get a signature. Anyone can check 
 The name is ML-DSA, with the set of parameters that FIPS 204 calls ML-DSA-87 (the level 5 of security). FIPS 204 gives each step. The public key has 2592 bytes, and a signature has 4627 bytes. They are much larger than the keys and the signatures of Ed25519, and the peer id is the whole public key.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:46bfe08bacb312ef5c4a5a8f00c32e26c2a8d9499121e88a3d3e85015e52013f
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:77629b2d5725299b0dda8313e9d59895cf87e09de050109f550dc79a0c6a88cd
 name=ml-dsa-87
 private_key=A private key is a sequence of 32 bytes: the seed that 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e07e81a991d0cf2fc54383904003c51c67e47452aa970de0d03c1a257767b926 gives to its algorithm 6, the algorithm that makes a key pair from a seed, for the set of parameters of its table 1 whose public key has 2592 bytes. A person selects it at random, from all the sequences of 32 bytes.
 public_key=The public key is the first byte string that the algorithm 6 of 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e07e81a991d0cf2fc54383904003c51c67e47452aa970de0d03c1a257767b926 gives for the private key, for the set of parameters of its table 1 whose public key has 2592 bytes, as that document encodes it. It has 2592 bytes.

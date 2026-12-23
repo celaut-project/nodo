@@ -13,6 +13,6 @@ name=edwards25519
 numbers=The numbers and the operations (+, -, *, /) are those of 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:91c063b55c18b9b1f118b84bf026ad45ee900d43a6424dea39be44b184c38536.
 order=The number l is 2^252 + 27742317777372353535851937790883648493. l is a prime. The multiple of the base point by l is the zero point.
 point=A point is a pair (x, y) of numbers of the field such that -x * x + y * y is 1 + d * x * x * y * y in the field.
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1a5435032d13ccd1b144c08e49ab7c10b9595ee2116a0c74a79c493fb4aa5d50; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8a87e88024a316a946f9c3d39b774604040fe8b6c68c6cbe1f0d6ead72a889b1
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1a5435032d13ccd1b144c08e49ab7c10b9595ee2116a0c74a79c493fb4aa5d50; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a54c711d8e6722edd7dee5b0360878d22f1fe332e5ed6330ef3dd76445e5cfed
 sum=Take the point (x, y) and the point (u, v). Let t be d * x * u * y * v. Their sum is the point whose first number is (x * v + u * y) / (1 + t) and whose second number is (y * v + x * u) / (1 - t). The two numbers that divide are never 0. The sum of a point and the zero point is that point.
 zero_point=The pair (0, 1) is a point. It is the zero point.

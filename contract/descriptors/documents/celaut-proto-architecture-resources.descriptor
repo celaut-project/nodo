@@ -4,7 +4,7 @@ The extract of the file contract/celaut.proto for the schema of celaut.Architect
 
 The script contract/scripts/schemas.py writes this file from the source. Do not edit it. After a change to the source, run the script again.
 
-The formal is the exact bytes of the extract: 1057 bytes.
+The formal is the exact bytes of the extract: 1065 bytes.
 
 License notice: the source of nodo gives no license for this file.
 
@@ -19,10 +19,10 @@ package celaut;
 message ArchitectureResources {
     // The architecture.
     Descriptor architecture = 1;
-    // The resources, as Quantity with formals of resources.
+    // The resources, as Quantity with descriptors of resources.
     repeated Quantity resources = 2;
-    // The scores, as Quantity with formals of benchmarks. If the node did not measure a
-    // score, the score is absent, never 0.
+    // The scores, as Quantity with descriptors of benchmarks. If the node did not
+    // measure a score, the score is absent, never 0.
     repeated Quantity benchmarks = 3;
     // Other facts of the machine or of the device: a list of Policy in an
     // announcement. For example: the model, a stable id that a caller can select

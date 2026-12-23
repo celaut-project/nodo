@@ -4,7 +4,7 @@ The extract of the file contract/celaut.proto for the schema of celaut.Service.C
 
 The script contract/scripts/schemas.py writes this file from the source. Do not edit it. After a change to the source, run the script again.
 
-The formal is the exact bytes of the extract: 2556 bytes.
+The formal is the exact bytes of the extract: 2564 bytes.
 
 License notice: the source of nodo gives no license for this file.
 
@@ -32,11 +32,11 @@ package celaut;
         // Service.Api.Slot.protocol, with the protocols that it speaks to the gateway of
         // the node. It is a requirement. It must be a subset of the tree of layers of the
         // address of the node (the rule of a subset is in Network.protocol). The service
-        // declares only the RPCs of the gateway that it uses, as a small formal, and not
-        // the full layer of the node. The node reads that formal: it accepts the gateway
-        // layer of the tree if it is a subset of its own gateway layer. An empty list
-        // declares that the service uses no RPC of the node: it does not change its own
-        // resources and does not start dependencies. A node that does not speak a
+        // declares only the RPCs of the gateway that it uses, as a small descriptor, and
+        // not the full layer of the node. The node reads that descriptor: it accepts the
+        // gateway layer of the tree if it is a subset of its own gateway layer. An empty
+        // list declares that the service uses no RPC of the node: it does not change its
+        // own resources and does not start dependencies. A node that does not speak a
         // protocol of the list does not run the service.
         repeated Layer node_protocol = 5;
         // The environment variables that the service declares, each with its format. A

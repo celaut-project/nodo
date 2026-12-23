@@ -1,0 +1,13 @@
+tags: celaut.Descriptor.Part
+
+The schema of the message celaut.Descriptor.Part: the type, with the fields of the message and the documents that define it. A field of a message of another schema cites that schema by its id.
+
+The script contract/scripts/schemas.py writes this file from contract/celaut.proto. Do not edit it.
+
+=== formal
+base=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:be4b483f18e8c562be12941db7ff46385e083bf7ffce3edcfb0f396891cf19dc
+documents=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f57784407c06a1efd8c52872375fb2b581a84718aae1165c22625b180a8cc444
+fields.celaut.Descriptor.Part=1:oneof.part:bytes,2:oneof.part:uint32
+language=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ce3a9401059d67073b22c28dbe0c4da2d83da43aab730dc9afc5a9ecb97a0914,0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:d541035bb404364eeac229c912aa49070d6d2a6dd835cdc8614589d746a66327
+type=celaut.Descriptor.Part

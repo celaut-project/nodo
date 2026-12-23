@@ -4,7 +4,7 @@ The extract of the file contract/celaut.proto for the schema of celaut.Peer: the
 
 The script contract/scripts/schemas.py writes this file from the source. Do not edit it. After a change to the source, run the script again.
 
-The formal is the exact bytes of the extract: 3421 bytes.
+The formal is the exact bytes of the extract: 3425 bytes.
 
 License notice: the source of nodo gives no license for this file.
 
@@ -34,7 +34,7 @@ message Peer {
     // price changes.
     repeated Rate rates = 4;
     // The limits of the node. They are for one client (the caller that pays for the
-    // instance), or as their formal says.
+    // instance), or as their descriptor says.
     repeated Limit limits = 5;
 
     // The maximum resources that the node supports, one entry for each architecture

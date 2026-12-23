@@ -12,7 +12,7 @@ has only the word of the publisher.
 === formal
 about=a node charged maintenance of an instance for a period in which calls through the node to that instance failed
 check=a reader cannot decide this reason from signed messages of the accused; the page of the accused shows a maintenance charge and its period, but the failures of the calls are known only to the publisher and are not signed (and the accused does not sign that the instance answered); a reader finds no fault from the messages and has only the word of the publisher
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:4bca20bd67db12be21726138b73a2e35e0edf95277d1266fdac22bb5ba4a3162
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48f3b4271c9d16d6672a166961055f9d59df1afe271e1eb75ec120c0d4de07d0
 example=a page shows movement 12, maintenance with the amount -40 and seconds 10; the publisher says that its calls through the accused to the instance failed in these 10 seconds; the page does not show the calls, so a reader finds no fault, and has only the word of the publisher
 messages=none that decide the reason; a report with this reason holds no proof, or holds pages of the accused that show the maintenance charge, and these pages do not show that the calls failed
 name=maintenance-while-unreachable

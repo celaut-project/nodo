@@ -13,9 +13,9 @@ within its capacity, and charges for it. The node can give more than the value (
 example a floor); StartReceipt.reserved gives what it gave.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:0465f73966f4fe309922cd0c47d76fbe9aa078cba0387d1ec81d6477b9e02d27
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5fb4952a7406d36304111a433c92aa6dc24814c0e1313ebf0c28edc08b9f8244
 example=the value 536870912 gives the processes of the instance 536870912 bytes of RAM; with the value 52428800 the node gives 134217728 bytes (its least memory, 128 times 1048576 bytes by default), and StartReceipt.reserved gives 134217728
 measure=the RAM (the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1b29846e39374682b58f40a7b0bb88313ae6d521de935d2c6314b86731baee8f) of the guest (the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:571fc67fcca90e21767414c98a3a51a639909bf99f7487361adfd5e10b2b9efc) that the processes of the instance can use at one time, as a total for the instance, not per core; the memory that the kernel of the guest uses for itself is not counted, and the node adds it when it boots the guest; swap space (memory that the kernel keeps on a block device, the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6f624634c45c692f64dc58302be93d8c3608b00b809bb8e4e633e0061f156547, or in a file when the RAM is full) is not counted; the node can give more than the value; StartReceipt.reserved gives what it gave
 name=memory
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e033dc908d7d5f4fd265d647ec8b297c825d26338826b3ff33185cf3a6064675; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:94e2300d7336af42793c923c6185b33b57e44c0c9fd780b5f1235734e86681fd
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e033dc908d7d5f4fd265d647ec8b297c825d26338826b3ff33185cf3a6064675; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:445bc04086679ae1f2ac48e0ccfa1a352aac4dacf5d979d5a33b32129be15abd
 unit=byte

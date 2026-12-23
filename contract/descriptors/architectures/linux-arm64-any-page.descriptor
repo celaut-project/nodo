@@ -9,7 +9,7 @@ extension (for example SVE) can fail. Another level is another architecture, wit
 another formal. The node can run the guest natively or with an emulator: the
 benchmarks of the node show the difference.
 
-The setting guest-kernel of Container.Init selects the kernel (0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6f3682887d273961d873f8c50989f31f63432b0ff306089c24b3b0c5dc10f1c7).
+The setting guest-kernel of Container.Init selects the kernel (0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6b6f5d660db97e50db2bc66a37fdec697fc2fd0569b0e37e126ec4f06e77acbc).
 With no such setting, the node selects the kernel.
 
 The software reads the page size when it runs, and its segments are aligned for the
@@ -20,11 +20,11 @@ Who is bound: the node that runs the service. An architecture has no value.
 
 === formal
 abi=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:afe1c522138259774f3a69530296349a06dcedfa5648c5cbde32518d05f343d8
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:870aef500395be936a780a874b8b9e088acf2424d90aa36bb09272977c08119b
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:c35f19939dd05d48b91603df1837f70c2ed4e2ae9de3c5c9aa5e6648374998f5
 example=a process of the instance makes the call 64 of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:afe1c522138259774f3a69530296349a06dcedfa5648c5cbde32518d05f343d8 (write) with the arguments 1, the address of the 3 bytes 111, 107 and 10, and 3: the process writes the 3 bytes to its output 1, and the call gives 3; the number 258 in 8 bytes of the memory of a process is the bytes 2, 1, 0, 0, 0, 0, 0 and 0, from the lowest address; the size of a page that the kernel gives to the process is 4096, 16384 or 65536 bytes, and a program whose segments start at a multiple of 65536 bytes runs with each of the 3 sizes
-isa=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f97eb7c99b1756feae229bedd7965282c4842e1667736b2a67baf910aa0b0b42
-kernel=the node starts a virtual machine (the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:571fc67fcca90e21767414c98a3a51a639909bf99f7487361adfd5e10b2b9efc) for each instance, and boots in it a kernel image of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ede7a071ba265f23ac9af1d4b6c0ff8e9de5643139d523e0058c393c5d51004a; the processes of the instance do not share the kernel of the host
-kernel.setting=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6f3682887d273961d873f8c50989f31f63432b0ff306089c24b3b0c5dc10f1c7
+isa=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:288a2d62dd9d1edddfd7b95ef0ec25bbf11a6579e64de0aec24869152831fc5b
+kernel=the node starts a virtual machine (the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:571fc67fcca90e21767414c98a3a51a639909bf99f7487361adfd5e10b2b9efc) for each instance, and boots in it a kernel image of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ef9b10566ffc59ed8463073674216e498c545077d9e466ed156fe9c705aaddb2; the processes of the instance do not share the kernel of the host
+kernel.setting=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6b6f5d660db97e50db2bc66a37fdec697fc2fd0569b0e37e126ec4f06e77acbc
 name=linux-arm64-any-page
 page=any of 4096, 16384 or 65536 bytes: the software reads the page size (definition 3.249 (Page Size) of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:cd5fde8ccd1b78ea7fd3c973a4460567cfd4ebe7e5527674e736b8ababe2ae84 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:0fd9e5db34624f43988be6ffa843903dddbf36b979df46e40879acd6dbc49ee8)) when it runs, and does not depend on it; the segments of its programs start at a multiple of 65536 bytes
 process=a process is as definition 3.279 (Process) of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:cd5fde8ccd1b78ea7fd3c973a4460567cfd4ebe7e5527674e736b8ababe2ae84 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:0fd9e5db34624f43988be6ffa843903dddbf36b979df46e40879acd6dbc49ee8) gives; 64-bit: the addresses and the general registers of a process have 64 bits; little-endian: in a number of more than one byte, the byte at the lowest address holds the 8 bits of lowest value

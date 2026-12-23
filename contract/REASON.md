@@ -69,7 +69,7 @@ thing, or a new way to do a thing that the contract already has?" Only the first
 be a candidate for the contract.
 
 **Rule 1.6. An unknown formal is a question, not an end.** A node does not need to
-know every formal. The `tags`, the `prose` and the `formal` bytes of an unknown entry
+know every formal. The parts of an unknown entry, with the documents that they refer to,
 are enough to look for a celaut service that knows it. Then the node can run that
 service and use it. So the network adapts by itself: a node learns a new formal when
 it meets it, with no change to the contract and no new release of the node.
@@ -82,8 +82,8 @@ node could do nothing: the contract would have to change first.
 
 Consequences:
 
-- Every formal must carry enough to find an implementation: tags and prose for a
-  person, and the formal as the search key for a node.
+- Every formal must carry enough to find an implementation: it is the search key for a
+  node, and it says what a person needs to know about the thing.
 - A thing that a service can do for a node (verify, convert, measure, transport) is
   a good candidate for a formal: the network can supply it.
 - The trust moves to the binding "this service implements this formal". A party
@@ -162,21 +162,21 @@ what they mean. Do not add a schema to other messages.
 
 ## 2. The shape of a formal
 
-**Rule 2.1. One shape.** A thing that a formal defines is a `Descriptor`: `tags` (for
-a reader), `prose` (for an implementer) and `formal` (the bytes that nodes compare). An
-entry that also needs a value holds a `Descriptor` and the value, never a copy of its
-three fields: `Policy`, `Quantity`, `Rate` and `Limit` have this shape. The value (and a
-scope) is of each use, so it is never in the descriptor. Use this shape again before
-you make a new one. The descriptor files and their rules are in `contract/descriptors/`
-(`contract/descriptors/REASON.md`).
+**Rule 2.1. One shape.** A thing that a formal defines is a `Descriptor`: a list of
+parts, and no other field. The formal of the thing is those parts: the bytes that nodes
+compare. A descriptor has no names and no text for a reader on the wire. A
+`.descriptor` file of the repository has them, as local documentation. An entry that
+also needs a value holds a `Descriptor` and the value: `Policy`, `Quantity`, `Rate` and
+`Limit` have this shape. The value (and a scope) is of each use, so it is never in the
+descriptor. Use this shape again before you make a new one. The descriptor files and
+their rules are in `contract/descriptors/` (`contract/descriptors/REASON.md`).
 
 **Rule 2.2. Identity is the structure of the formal.** Nodes identify an entry only by
-its `formal`. On the wire, a formal is a list of parts: text, and references (`ref`) to
-entries of the bibliography of the message (rule 2.9). Two formals are equal if and
-only if they have the same parts, and each pair of references names two equal
-descriptors (rule 2.5). Tags and prose never identify an entry. The contract defines no
-id of a descriptor on the wire. A published formal never changes. A new meaning is a
-new formal.
+its parts: text, and references (`ref`) to entries of the bibliography of the message
+(rule 2.9). Two formals are equal if and only if they have the same parts, and each pair
+of references names two equal descriptors (rule 2.5). The contract defines no id of a
+descriptor on the wire. A published formal never changes. A new meaning is a new formal.
+A descriptor with no parts identifies nothing, so it is not valid.
 
 **Rule 2.3. The formal fixes the unit.** The value of an entry is in the unit that
 its formal defines. Do not use the formal of one thing for a value in another unit.
@@ -275,12 +275,6 @@ gives the three rules of this field. The writer selects the entries and their or
 - A `Service` that a `Dependency` holds, and a `Signed` in the content of a signed
   message, hold their own bibliographies. The rule is the same for each message with the
   field `bibliography` that is in another one.
-- A place can hold a descriptor with only its formal: empty tags and prose. A reader
-  that needs the tags or the prose finds the entry of the bibliography with the same
-  formal. A formal is never left out of the place, because nodes compare it there
-  (rule 2.2). This is a choice of the writer, not a rule of the contract: it saves bytes
-  only where one descriptor repeats at many places, for example the policies of the
-  entries of a filesystem. It does not change the equality of descriptors.
 - A request or an answer between two parties that holds a descriptor has a bibliography
   too. If a reader used its own list of descriptors, a reference would name different
   descriptors in two versions of an implementation.
@@ -477,8 +471,8 @@ not know that field.
 
 **Rule 3.7. A refusal names its cause.** When a node refuses because it does not know
 a formal, the answer gives the descriptor of that formal, as the request gave it: in
-a field of the answer, or in the details of the error status. Its tags and its prose
-help the caller to look. Without this, the caller cannot try another node or
+a field of the answer, or in the details of the error status. With it, the caller can
+look for an implementation. Without this, the caller cannot try another node or
 use rule 1.6. Apply it to every refusal where the cause is a formal.
 
 **Rule 3.8. A list of key-value entries is a repeated message, not a map.**
@@ -545,7 +539,7 @@ descriptor and the value of its domain, its name, and its variable with the valu
 node compares it by structure with its own shares. An id is a digest of those fields, so
 two nodes must first agree on the fields, their order and encoding, the text of a formal
 with references, and the hash algorithm. The contract does not need any of this: it
-already says when two formals are equal (`FormalPart`). The request is larger, but the
+already says when two formals are equal (`Descriptor.Part`). The request is larger, but the
 documents of the domain are in its bibliography, so they can go as bee-rpc blocks that a
 node that holds them does not receive again. The request does not hold all of
 `Service.Network`: the protocol and the settings are not part of the identity of a share.
@@ -816,8 +810,8 @@ Follow these steps for each change:
   applies after it knows all the formals, can stay in the formal.
 - A field or a comment that fixes a size, an encoding or a unit of a thing that a
   formal defines (rule 4.6).
-- An unknown formal with no way to look for its implementation: no tags, no prose,
-  or bytes that depend on the node that wrote them (rule 1.6).
+- An unknown formal with no way to look for its implementation: a formal that does not
+  say what the thing is, or bytes that depend on the node that wrote them (rule 1.6).
 - One object that holds every fact about a thing, with fields that most places do
   not use (rule 3.5).
 - A variation of an elemental concept made into a second concept: two states for one

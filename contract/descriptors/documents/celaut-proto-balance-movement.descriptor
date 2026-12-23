@@ -4,7 +4,7 @@ The extract of the file contract/celaut.proto for the schema of celaut.BalanceMo
 
 The script contract/scripts/schemas.py writes this file from the source. Do not edit it. After a change to the source, run the script again.
 
-The formal is the exact bytes of the extract: 1853 bytes.
+The formal is the exact bytes of the extract: 1863 bytes.
 
 License notice: the source of nodo gives no license for this file.
 
@@ -24,15 +24,15 @@ message BalanceMovement {
     // The balance after the movement, in MU.
     Amount balance_after = 4;
     // What the movement is, and the data of its cause: a Policy in an announcement. The
-    // formal of its descriptor gives the kind of the movement, the form of its value and
-    // what each key of the value means. A reader that does not know the formal keeps the
-    // movement and checks its chain, its seq and its amount. It cannot match the movement
-    // to a cause: a negative amount is a charge that it cannot verify, and it is not a
-    // proof of a fault.
+    // descriptor of the movement gives the kind of the movement, the form of its value
+    // and what each key of the value means. A reader that does not know the descriptor
+    // keeps the movement and checks its chain, its seq and its amount. It cannot match
+    // the movement to a cause: a negative amount is a charge that it cannot verify, and
+    // it is not a proof of a fault.
     Policy kind = 5;
     // The instance that the movement concerns, when it is not the account, or the account
-    // that the movement read: the formal of the kind says which. It is an instance_ref
-    // (see Names).
+    // that the movement read: the descriptor of the kind says which. It is an
+    // instance_ref (see Names).
     Hash instance_ref = 6;
     // The hash of the movement before this one. For the first movement, the genesis
     // hash of the account: the hash, with the algorithm of its type, of

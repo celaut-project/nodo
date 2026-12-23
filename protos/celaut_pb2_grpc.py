@@ -148,13 +148,13 @@ class GatewayServicer(object):
     """
 
     def StartService(self, request_iterator, context):
-        """Starts a service. The caller sends a Client and the service as content hashes or
-        as the full Service. It can also send a Configuration, a RecursionGuard and a
+        """Starts a service. The caller sends a Client and the service as content hashes or as
+        the full Service. It can also send a Configuration, a RecursionGuard and a
         StartReference. The node returns a ServiceInstance. The node can start the service
         on a peer and give the addresses of that instance. If the node does not have the
         service and the caller does not send it, the node refuses with an error. When the
-        node refuses because it does not know a formal, the details of the error status
-        carry the descriptor of each such formal (the celaut-gateway layer gives the form).
+        node refuses because it does not know a descriptor, the details of the error status
+        carry each such descriptor (the celaut-gateway layer gives the form).
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -216,14 +216,14 @@ class GatewayServicer(object):
 
     def ResolveNetwork(self, request_iterator, context):
         """Takes a NetworkResolutionRequest and returns the addresses of the members of that
-        network that the node can find. The node does not ask other nodes. The answer is what the
-        node believes, not a proof: the caller must make sure that each address is correct.
-        The node refuses a network that it does not allow or cannot resolve, and a network
-        with a setting that changes the value of its domain at a start. If the node does
-        not know the formal of the domain, the error gives it. For a local instance, the
-        request must agree with a network that its service declares, after the node applies
-        the settings of that network. The node then also lets that instance connect to the
-        addresses.
+        network that the node can find. The node does not ask other nodes. The answer is
+        what the node believes, not a proof: the caller must make sure that each address is
+        correct. The node refuses a network that it does not allow or cannot resolve, and a
+        network with a setting that changes the value of its domain at a start. If the node
+        does not know the descriptor of the domain, the error gives it. For a local
+        instance, the request must agree with a network that its service declares, after
+        the node applies the settings of that network. The node then also lets that
+        instance connect to the addresses.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -231,9 +231,9 @@ class GatewayServicer(object):
 
     def LocateShare(self, request_iterator, context):
         """Takes a ShareLocationRequest. Returns a ShareLocation that tells if the node holds
-        that network share now. A node that does not know the formal of the domain holds
-        no such share, and this is not an error. The node does not ask other nodes. It
-        never reports a share from a parent to its children.
+        that network share now. A node that does not know the descriptor of the domain
+        holds no such share, and this is not an error. The node does not ask other nodes.
+        It never reports a share from a parent to its children.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -302,8 +302,8 @@ class GatewayServicer(object):
         """Takes the same objects as StartService. Returns a Signed EstimatedCost: the offer
         of this node to run the service. It starts nothing. A node that cannot run the
         service now refuses with the reason. A service that the node does not have, and a
-        formal that it does not know, give the errors of StartService. The node ignores a
-        RecursionGuard here.
+        descriptor that it does not know, give the errors of StartService. The node
+        ignores a RecursionGuard here.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')

@@ -4,7 +4,7 @@ The extract of the file contract/celaut.proto for the schema of celaut.Service.N
 
 The script contract/scripts/schemas.py writes this file from the source. Do not edit it. After a change to the source, run the script again.
 
-The formal is the exact bytes of the extract: 2239 bytes.
+The formal is the exact bytes of the extract: 2162 bytes.
 
 License notice: the source of nodo gives no license for this file.
 
@@ -16,26 +16,25 @@ package celaut;
     // which peers the service wants (domain) and which protocols these peers must speak
     // (protocol).
     message Network {
-        // The domain: a requirement. Its formal defines a kind of domain: what a member
-        // is, how a node finds the members, and which addresses the instance can reach.
-        // Its value gives the parameters of the domain, in the form that the formal
-        // defines. For example: a host name and its ports, or the identity of a database
-        // that instances share. Two domains are the same only if their formals are
-        // equal (see FormalPart) and their values have the same bytes, after the node applies
-        // the settings of the network. The tags and the prose are for a reader: a node never
-        // compares two domains by them. A node that does not know the formal does not run
-        // the service.
+        // The domain: a requirement. Its descriptor defines a kind of domain: what a
+        // member is, how a node finds the members, and which addresses the instance can
+        // reach. Its value gives the parameters of the domain, in the form that the
+        // descriptor defines. For example: a host name and its ports, or the identity of
+        // a database that instances share. Two domains are the same only if their
+        // descriptors are equal (see Descriptor) and their values have the same bytes,
+        // after the node applies the settings of the network. A node that does not know
+        // the descriptor does not run the service.
         Policy domain = 1;
         // The protocols that the peers in the domain must speak: the roots of a tree of
         // layers, as in Service.Api.Slot.protocol. The tree is a requirement, and it can
         // have more than one branch: for example a peer that must speak http and grpc.
         //
-        // The tree must be a subset of the tree of layers of the port of the peer instance
-        // (Service.Api.Slot.protocol). A tree A is a subset of a tree B if each layer of A
-        // has a layer of B with an equal formal (see FormalPart), at the same depth, under
-        // the layer of B that matches the parent of that layer of A, from the roots. The
-        // port can speak more than the tree: the layers of B that A does not name do not
-        // matter.
+        // The tree must be a subset of the tree of layers of the port of the peer
+        // instance (Service.Api.Slot.protocol). A tree A is a subset of a tree B if each
+        // layer of A has a layer of B with an equal protocol (see Descriptor), at the
+        // same depth, under the layer of B that matches the parent of that layer of A,
+        // from the roots. The port can speak more than the tree: the layers of B that A
+        // does not name do not matter.
         repeated Layer protocol = 2;
         // Settings of the network: a list of Policy in a requirement. A node that does not
         // know a setting does not run the service. A setting can change the value of the

@@ -4,7 +4,7 @@ The extract of the file contract/celaut.proto for the schema of celaut.Limit: th
 
 The script contract/scripts/schemas.py writes this file from the source. Do not edit it. After a change to the source, run the script again.
 
-The formal is the exact bytes of the extract: 855 bytes.
+The formal is the exact bytes of the extract: 866 bytes.
 
 License notice: the source of nodo gives no license for this file.
 
@@ -12,16 +12,17 @@ License notice: the source of nodo gives no license for this file.
 syntax = "proto3";
 package celaut;
 
-// What a node limits: a supply that is not the capacity of the node. The formal names
-// the limit and gives its unit. The rules of Quantity for the formal apply. A list of
-// limits is an announcement. A limit that is absent is not a promise of no limit: the
-// conditions and the promises of the offer (EstimatedCost) are the authority for one
-// instance. In one list, two limits do not have equal formals and equal scopes. The
-// order of the list has no meaning, and a reader does not refuse a list for its order.
+// What a node limits: a supply that is not the capacity of the node. The descriptor
+// names the limit and gives its unit. The rules of Quantity for the descriptor apply. A
+// list of limits is an announcement. A limit that is absent is not a promise of no
+// limit: the conditions and the promises of the offer (EstimatedCost) are the authority
+// for one instance. In one list, two limits do not have equal descriptors and equal
+// scopes. The order of the list has no meaning, and a reader does not refuse a list for
+// its order.
 message Limit {
-    // The limit and its unit. Its formal is what nodes compare.
+    // The limit and its unit. It is what nodes compare.
     Descriptor descriptor = 1;
-    // The number, in the unit of the formal.
+    // The number, in the unit of the descriptor.
     optional uint64 value = 2;
     // Where the limit applies, as in Rate.scope. An empty scope is the general limit.
     bytes scope = 3;

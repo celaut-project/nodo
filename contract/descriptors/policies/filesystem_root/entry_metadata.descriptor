@@ -9,11 +9,11 @@ none gets the default of the node. A node that finds one of the keys in a tree w
 this setting does not run the service.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:fa9cad238d9262e78c205dc14fd71022271e088799c920e8f149013169a2268e
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e3e91d7a30c6f04a193cb0680c5114961dbe2f4e2d1cdf982f2acd1aff707bf6
 encoding=base-10 integers as UTF-8 text
 entry=all keys or none
 example=a file has the lines device.is_block=0, device.major=0, device.minor=0, gid=0, mode=33188, mtime_ns=1700000000000000000 and uid=0; the block device 8:1 has device.is_block=1, device.major=8 and device.minor=1
 keys=device.is_block,device.major,device.minor,gid,mode,mtime_ns,uid
 name=entry_metadata
 nondevice=device.is_block, device.major and device.minor are 0
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:c316f972ffeb78ca7338c31801a3d60e682291ec39633bedf73c54f450b67f4f; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:94e2300d7336af42793c923c6185b33b57e44c0c9fd780b5f1235734e86681fd
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:342645424596bb4aaa3ab335236a7b8bcdec9a2c46a7f9f937b47574ed9f978f; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:445bc04086679ae1f2ac48e0ccfa1a352aac4dacf5d979d5a33b32129be15abd

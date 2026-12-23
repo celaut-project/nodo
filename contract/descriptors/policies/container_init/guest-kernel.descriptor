@@ -19,12 +19,12 @@ The node refuses a kernel with another page size: the software of the service ca
 depend on it.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:fa9cad238d9262e78c205dc14fd71022271e088799c920e8f149013169a2268e
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e3e91d7a30c6f04a193cb0680c5114961dbe2f4e2d1cdf982f2acd1aff707bf6
 default=absent: the node selects the kernel
 example=an image of 0 bytes has the digest e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 with the hash of the type e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855; the value with that type and that digest makes the node boot only an image with that digest
 hashed=the bytes of the kernel image that the virtual machine (the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:571fc67fcca90e21767414c98a3a51a639909bf99f7487361adfd5e10b2b9efc) loads: a file of the concept that the line kernel of the architecture of the container names, without an initial RAM disk (a file of the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:fec367b72dc451225e1b15707706627b4c20ce7894bc8f1ea03130accb1f5c6b (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8af63bbe57b573920773d7e3370ba79520e5ba43d43aa40b03203ebef9791385))
 match=the node boots a kernel only if its hash with the algorithm of one type in the value is equal to the digest of that type
 name=guest-kernel
 page=the page size (definition 3.249 (Page Size) of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:cd5fde8ccd1b78ea7fd3c973a4460567cfd4ebe7e5527674e736b8ababe2ae84 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:0fd9e5db34624f43988be6ffa843903dddbf36b979df46e40879acd6dbc49ee8)) of the kernel is one that the architecture of the container allows; the node refuses a kernel with another page size
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e033dc908d7d5f4fd265d647ec8b297c825d26338826b3ff33185cf3a6064675; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:94e2300d7336af42793c923c6185b33b57e44c0c9fd780b5f1235734e86681fd; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:637611226d475e961ff41595ead82e211d96cd685fa7d3ff6684340e10a7c3ff
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e033dc908d7d5f4fd265d647ec8b297c825d26338826b3ff33185cf3a6064675; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:445bc04086679ae1f2ac48e0ccfa1a352aac4dacf5d979d5a33b32129be15abd; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:637611226d475e961ff41595ead82e211d96cd685fa7d3ff6684340e10a7c3ff
 value=the ids <type>:<digest> of the kernel image, one for each hash type, each in the digits 0 to 9 and the letters a to f, base 16, sorted, separated by commas

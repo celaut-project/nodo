@@ -33,7 +33,7 @@ are in `protos/`, not here.
    `celaut.proto`. Its formal holds the schema of each message and the leading comment
    of each message, field and RPC (the comment immediately above it, with no blank line
    between). Its prose holds each detached comment (a blank line between it and the
-   element) that is not a banner of dashes.
+   element) that is not a banner of dashes. That prose does not go on the wire.
 4. After a change, also a change to a comment only, run `bash/generate_protos.sh`. It
    runs `scripts/gateway.py`, which writes that descriptor again.
 5. Then run `python -m contract.scripts.schemas` from the root of the repository. It

@@ -4,7 +4,7 @@ The extract of the file contract/celaut.proto for the schema of celaut.Policy: t
 
 The script contract/scripts/schemas.py writes this file from the source. Do not edit it. After a change to the source, run the script again.
 
-The formal is the exact bytes of the extract: 1734 bytes.
+The formal is the exact bytes of the extract: 1705 bytes.
 
 License notice: the source of nodo gives no license for this file.
 
@@ -12,30 +12,31 @@ License notice: the source of nodo gives no license for this file.
 syntax = "proto3";
 package celaut;
 
-// An entry that a formal defines, with a value: a setting of a service, a condition or a
-// promise of an offer, a fact that a node attests. It is a Descriptor plus the value.
-// The formal of the entry is the formal of its descriptor. The formal defines what the
-// entry means, the form of its value, the places where it is valid, and what an absent
-// entry means. Nodes compare an entry by the structure of its formal (see FormalPart),
-// and never by its tags or its prose. In one list, two entries do not have equal
-// formals. The order of the list does not change the meaning, and a reader does not
-// refuse a list for its order. A reader refuses a list with a repeated formal. An entry with an empty formal is not valid. A value has exact numbers
-// only: a ratio is two integers.
+// An entry that a descriptor defines, with a value: a setting of a service, a condition
+// or a promise of an offer, a fact that a node attests. It is a Descriptor plus the
+// value. The descriptor of the entry defines what the entry means, the form of its value,
+// the places where it is valid, and what an absent entry means. Nodes compare an entry by
+// the structure of its descriptor (see Descriptor). In one list, two entries do not have
+// equal descriptors. The order of the list does not change the meaning, and a reader does
+// not refuse a list for its order. A reader refuses a list with a repeated descriptor. An
+// entry with a descriptor with no parts is not valid. A value has exact numbers only: a
+// ratio is two integers.
 //
-// The place of a list decides what a reader does with a formal that it does not know, or
-// with a value that it does not understand. Each list says which of the two it is:
+// The place of a list decides what a reader does with a descriptor that it does not
+// know, or with a value that it does not understand. Each list says which of the two it
+// is:
 // - A requirement binds the reader. The reader refuses: a node does not run the service,
 //   a caller does not accept the offer.
 // - An announcement only informs the reader. The reader keeps the entry and does not use
 //   it.
 // Before a reader refuses or ignores an entry, it can look for a service that implements
-// the formal. It uses such a service only if it trusts the binding of that service to
-// that formal. Where the reader finds the binding is its own decision, not a part of
-// this contract.
+// the descriptor. It uses such a service only if it trusts the binding of that service
+// to that descriptor. Where the reader finds the binding is its own decision, not a part
+// of this contract.
 message Policy {
-    // What the entry is. Its formal is what nodes compare, and it is not empty.
+    // What the entry is. It is what nodes compare, and it has at least one part.
     Descriptor descriptor = 1;
-    // The value of the entry. Its form is defined by the formal.
+    // The value of the entry. Its form is defined by the descriptor.
     bytes value = 2;
 }
 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf

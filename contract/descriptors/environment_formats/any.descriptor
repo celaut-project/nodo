@@ -9,7 +9,7 @@ A node gives the variable to the process of the service only if its name is a C
 identifier. A node refuses a value with a NUL byte.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2ab71a32776622cf5a5f60171bc68da829177cf19f446e7cede17913615c0c15
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:3909b4047bb3a6465aa998b70a761bda24e243ff280494941f3d2f12d2c47ec9
 example=the name of the 4 bytes 77 79 68 69 with the value of the 2 bytes 111 110 goes to the process as a variable; the same name with the value of the 3 bytes 97 0 98, or with a value of 32769 bytes, goes only in the configuration file; the name of the 4 bytes 80 65 84 72 goes only in the configuration file
 name=any
 value=any bytes; the node refuses no value: it gives each entry to the service in the configuration file of the service; it also gives the entry to the process of the service as a variable of its environment, only when all of these hold: the name is one or more bytes of the values 65 to 90, 97 to 122, 48 to 57 and 95, and the first byte is not of the values 48 to 57; the name is not one of these 11 names, each given as its bytes: 76 68 95 80 82 69 76 79 65 68; 76 68 95 76 73 66 82 65 82 89 95 80 65 84 72; 76 68 95 65 85 68 73 84; 80 89 84 72 79 78 80 65 84 72; 78 79 68 69 95 79 80 84 73 79 78 83; 66 65 83 72 95 69 78 86; 69 78 86; 73 70 83; 71 67 79 78 86 95 80 65 84 72; 80 65 84 72; 69 78 84 82 89 80 79 73 78 84; the value has no byte of the value 0; and the value has at most 32768 bytes

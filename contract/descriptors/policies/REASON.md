@@ -7,7 +7,8 @@ each place of a list of settings.
 ## Rules for all the settings
 
 - A setting is identified only by the exact bytes of its formal. The tags and the
-  prose are for a reader. A policy with an empty formal is not valid.
+  prose of its file are for a reader of the file. A policy with an empty formal is not
+  valid.
 - A node that does not know the formal of a setting, does not understand its value,
   or finds it in a place where it is not valid, refuses (it does not run the service,
   or it refuses the start). The answer gives the descriptor of the setting (REASON

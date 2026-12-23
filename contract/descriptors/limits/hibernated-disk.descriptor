@@ -9,7 +9,7 @@ The limit has no scope.
 An absent limit is not a promise of no limit. The node is bound.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b50242fcf1a5b6619438e6e37a5392d9ddf1345f81112b919e87073cd0df36ea
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:788b1ff3c87a47bd5f121d7be222a1a9b117467844b72494a858c79140e05c4f
 example=with the value 10737418240, a parent has hibernated instances that cannot pay with 6442450944 and 5368709120 bytes of disk, 11811160064 bytes together; the node stops the one that it hibernated first and deletes its state, and the other one stays
 name=hibernated-disk
 per=one parent: the client or the instance that started the instances

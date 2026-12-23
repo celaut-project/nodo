@@ -4,7 +4,7 @@ The extract of the file contract/celaut.proto for the schema of celaut.Quantity:
 
 The script contract/scripts/schemas.py writes this file from the source. Do not edit it. After a change to the source, run the script again.
 
-The formal is the exact bytes of the extract: 2767 bytes.
+The formal is the exact bytes of the extract: 2742 bytes.
 
 License notice: the source of nodo gives no license for this file.
 
@@ -13,12 +13,12 @@ syntax = "proto3";
 package celaut;
 
 // A quantity of a thing that a node measures, gives or asks for. It is a Descriptor plus
-// a number, as a Policy is a Descriptor plus a value. The formal of the quantity is the
-// formal of its descriptor. The formal defines what the quantity is: the thing, its
-// unit, if it is per core or total, and how a node measures it.
+// a number, as a Policy is a Descriptor plus a value. The descriptor of the quantity
+// defines what the quantity is: the thing, its unit, if it is per core or total, and how
+// a node measures it.
 //
-// There are two classes of formal, and the class is part of the definition of the
-// formal. A list that holds quantities says which class it takes:
+// There are two classes of descriptor, and the class is part of the definition of the
+// descriptor. A list that holds quantities says which class it takes:
 // - A resource is consumed. A node reserves it for the instance, adds the resources of
 //   all its instances and keeps the sum within its capacity, enforces it, and charges
 //   for it (Peer.rates). For example: memory, disk, CPU quota.
@@ -26,19 +26,20 @@ package celaut;
 //   the score with the minimum of each service on its own, and never adds scores. A
 //   benchmark is not enforced, is not charged, and has no sense as a maximum. For
 //   example: integer operations per second of one core, bandwidth of the memory. Each
-//   formal gives a statistic of the measures: a mean, or a percentile for a score that
-//   must be stable.
-// A node refuses a formal in a list of the wrong class.
+//   descriptor gives a statistic of the measures: a mean, or a percentile for a score
+//   that must be stable.
+// A node refuses a descriptor in a list of the wrong class.
 //
-// Nodes compare a quantity by the structure of its formal (see FormalPart), and never by
-// its tags or its prose. One rule of comparison is for all the formals: more is better.
-// A node offers enough if its value is greater than or equal to the value that is asked for.
-// A thing that is better when it is less (a latency) is a rate (operations per second).
-// In one list, two quantities do not have equal formals. The order of the list does not
-// change the meaning, and a reader does not refuse a list for its order. A quantity with
-// an empty formal is not valid. A quantity without a value says nothing. It is not 0.
+// Nodes compare a quantity by the structure of its descriptor (see Descriptor). One rule
+// of comparison is for all the descriptors: more is better. A node offers enough if its
+// value is greater than or equal to the value that is asked for. A thing that is better
+// when it is less (a latency) is a rate (operations per second). In one list, two
+// quantities do not have equal descriptors. The order of the list does not change the
+// meaning, and a reader does not refuse a list for its order. A quantity with a
+// descriptor with no parts is not valid. A quantity without a value says nothing. It is
+// not 0.
 //
-// What a node does with a formal that it does not know depends on the place:
+// What a node does with a descriptor that it does not know depends on the place:
 // - In a requirement or a limit (Container.Resources, Device.resources, a
 //   ModifyServiceSystemResources request, a GetResourceAvailability request), the node
 //   refuses. It does not run the service. In a GetResourceAvailability answer, it
@@ -47,10 +48,10 @@ package celaut;
 //   does not use it. A node never refuses a peer because the peer measures a thing that
 //   the node does not know.
 message Quantity {
-    // What the quantity is. Its formal is what nodes compare, and it is not empty.
+    // What the quantity is. It is what nodes compare, and it has at least one part.
     Descriptor descriptor = 1;
-    // The number, in the unit that the formal defines. It has explicit presence, so a
-    // value 0 is still written.
+    // The number, in the unit that the descriptor defines. It has explicit presence, so
+    // a value 0 is still written.
     optional uint64 value = 2;
 }
 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf

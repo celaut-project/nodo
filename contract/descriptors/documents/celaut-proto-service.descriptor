@@ -4,7 +4,7 @@ The extract of the file contract/celaut.proto for the schema of celaut.Service, 
 
 The script contract/scripts/schemas.py writes this file from the source. Do not edit it. After a change to the source, run the script again.
 
-The formal is the exact bytes of the extract: 7087 bytes.
+The formal is the exact bytes of the extract: 7009 bytes.
 
 License notice: the source of nodo gives no license for this file.
 
@@ -44,10 +44,10 @@ message Service {
             // with no requirement.
             optional Service service = 2;
             // Where a party can get the full service: a list of Policy in an
-            // announcement. The formal of each entry defines a kind of source, and the
-            // value gives the location. For example: a file in the filesystem of this
-            // service, or a registry. A node that does not know a source ignores it,
-            // and it can get the service from a source that is not in the list. A
+            // announcement. The descriptor of each entry defines a kind of source, and
+            // the value gives the location. For example: a file in the filesystem of
+            // this service, or a registry. A node that does not know a source ignores
+            // it, and it can get the service from a source that is not in the list. A
             // source never changes the service that the hash field names.
             repeated Policy sources = 3;
         }
@@ -74,17 +74,16 @@ message Service {
         repeated Group any_of = 1;
     }
 
-    // The schema of this message: a requirement. Its formal gives the full name of the
-    // type. It refers to the document of the definition of the type.
-    // That document holds the text of the messages of this schema only, with their comments.
-    // The schema also refers to the schemas of the other messages. It refers to the language
-    // of that text and of the encoding of the messages, and to the stone. The stone is the document that teaches a reader with no
-    // other knowledge to read the bytes. Its tags also give the full name of the type, for
-    // example "celaut.Service". A reader reads this field first. It reads the other fields
-    // only if it knows the formal, or if it reads the formal and decides that the two
-    // schemas agree. Otherwise it does not run the service and gives the formal in the
-    // error. The formal is not empty. A Service that a Dependency holds has its own
-    // schema too.
+    // The schema of this message: a requirement. It gives the full name of the type. It
+    // refers to the document of the definition of the type. That document holds the text
+    // of the messages of this schema only, with their comments. The schema also refers to
+    // the schemas of the other messages. It refers to the language of that text and of
+    // the encoding of the messages, and to the stone. The stone is the document that
+    // teaches a reader with no other knowledge to read the bytes. A reader reads this
+    // field first. It reads the other fields only if it knows the schema, or if it reads
+    // it and decides that the two schemas agree. Otherwise it does not run the service
+    // and gives the schema in the error. It has at least one part. A Service that a
+    // Dependency holds has its own schema too.
     Descriptor schema = 1;
     // A text that explains the service to a reader.
     string prose = 2;
@@ -112,19 +111,19 @@ message Service {
     // not refuse a list for its order.
     repeated Clause initial_environment_workload = 7;
     // The bibliography of the service: the descriptors that the reference parts of the
-    // formals of the service point to , at any depth, also documents. The
-    // formals of the entries can have references too: they point into this same list. The
-    // writer selects the entries and their order. The order has no meaning for a reader.
-    // The list is a part of the bytes of the service, so the id of the service covers it,
-    // as it covers each other field. A node that stores or forwards a Service keeps the
-    // list with no change.
+    // descriptors of the service point to , at any depth, also documents. The descriptors
+    // of the entries can have references too: they point into this same list. The writer
+    // selects the entries and their order. The order has no meaning for a reader. The
+    // list is a part of the bytes of the service, so the id of the service covers it, as
+    // it covers each other field. A node that stores or forwards a Service keeps the list
+    // with no change.
     //
     // A reader validates the list: each reference is an index in range, the graph of the
-    // references has no cycle, and each formal is in normal form. It refuses a service
-    // that fails this check. An entry that no reference points to has no effect.
+    // references has no cycle, and each descriptor is in normal form. It refuses a
+    // service that fails this check. An entry that no reference points to has no effect.
     //
-    // A service is self-contained: each reference of each formal points to an entry, so a
-    // reader with no other knowledge can read it.
+    // A service is self-contained: each reference of each descriptor points to an entry,
+    // so a reader with no other knowledge can read it.
     //
     // The rules of each bibliography are in the comment of Descriptor.
     repeated Descriptor bibliography = 8;

@@ -10,11 +10,11 @@ example its test network) has other magic bytes, so it is another layer.
 The port of the address selects the layer: nothing in TCP selects it. A layer has no
 value.
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1108dc35eb364146e1ac59dd6edd30aa893412683ab9c73cddb423849a85df18
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a6b7d186ae9007e0e43398e479eea90d0eaa3feb5e643dbfcaff47aae631d808
 example=the message with the code 1 and no data is the 9 bytes 010002040100000000. The message with the code 2 and the 3 bytes of data 1, 2 and 3 is the 16 bytes 01000204020000000311c0e79b010203: the digest of the data starts with 11c0e79b71c3976c
 hash.type=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8
 message=each message is: the 4 bytes 1, 0, 2 and 4, the line magicBytes of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f48a85fda923cf90db76a63b6a72e5921d48bea365fb3337131aa97a866a9937 (another network of Ergo has other bytes, so it is another layer); 1 byte, the code of the message; the number of bytes of the data, as 4 bytes of an integer with a sign, the most significant byte first, 0 or more; and, if that number is more than 0, the first 4 bytes of the digest of the data with the hash of the line hash.type, then the data. The next message starts at the next byte
 name=ergo-p2p
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:86d2408595305b1b279d887e5ae8497f08a93ea652c0f509971484958842ae5f
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e634e7dc94167fae2941bf41fca8a10fafb32a0eba530d820cefa57472f694d2
 selected_by=the port of the address
-transport=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:14e0e598304ae436bff3b8b89769523417f36a0d915bb456656e73bb7cefbc11
+transport=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:c2297d44f80b13582e28900f4a8b5c7839126c46eecc67001ec83ba951dfe7a3
