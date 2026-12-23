@@ -993,6 +993,21 @@ TABLES = {
             PRIMARY KEY (remote_id, local_id, kind, source)
         )
     ''',
+    # The texts of the catalogue that bee-rpc reads as blocks (#803,
+    # ``src/utils/descriptor_block_index.py``): the block is `length` bytes of the file
+    # `path`, from `offset`. `size` and `mtime_ns` are of the file when it was hashed.
+    # `block_id` is not unique: two files can hold the same text.
+    "descriptor_block": '''
+        CREATE TABLE IF NOT EXISTS descriptor_block (
+            block_id TEXT NOT NULL,
+            path TEXT NOT NULL,
+            offset INTEGER NOT NULL,
+            length INTEGER NOT NULL,
+            size INTEGER NOT NULL,
+            mtime_ns INTEGER NOT NULL,
+            PRIMARY KEY (path, offset)
+        )
+    ''',
     "descendant_peers": '''
         CREATE TABLE IF NOT EXISTS descendant_peers (
             peer_id TEXT NOT NULL,
