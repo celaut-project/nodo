@@ -1461,6 +1461,6 @@ if __name__ == '__main__':
     # commands (sync_reputation_proof, submit_reputation, tx_history, …)
     # start a JVM through jpype, whose non-daemon threads otherwise keep the
     # interpreter alive and hang the shell after the command has already done its
-    # work. `serve` blocks in wait_for_termination() and never reaches here, and the
-    # codebase registers no atexit handlers, so exit hard; _exit flushes the streams.
+    # work. `serve` blocks in wait_for_termination() and never reaches here. The atexit
+    # handlers of the codebase belong to `serve`, so exit hard; _exit flushes the streams.
     _exit(0)
