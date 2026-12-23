@@ -2424,7 +2424,7 @@ class SQLConnection(metaclass=Singleton):
         """Put ``ledger`` on cooldown for 10 minutes after a double-spending attempt.
 
         Args:
-            ledger: The ledger TAG (``"ergo"``), which is what
+            ledger: The local name of the ledger (``"ergo-mainnet"``), which is what
                 :class:`~src.payment_system.exceptions.DoubleSpendingAttempt` is raised
                 with and what every caller on the payment path holds.
 
@@ -2448,7 +2448,7 @@ class SQLConnection(metaclass=Singleton):
         """Whether ``ledger`` may be used right now.
 
         Args:
-            ledger: The ledger TAG (``"ergo"``).
+            ledger: The local name of the ledger (``"ergo-mainnet"``).
 
         Returns:
             bool: True unless a double-spending cooldown is still running.
