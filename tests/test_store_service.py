@@ -19,7 +19,7 @@ if node.IMPORT_ERROR is None:
     from protos import celaut_pb2 as celaut
     from protos import pack_pb2
     from protos.gateway_bee import StartService_input_indices
-    from src.commands import completion, services, status
+    from src.commands import completion, services, status, storage
     from src.commands.packer.zip_with_dockerfile import local_pack
     from src.gateway import utils as gateway_utils
     from src.gateway.iterables import abstract_input_service_iterable as aisi
@@ -312,6 +312,58 @@ class StopTests(StopFixture):
         shutil.rmtree(self.entry)
         partial_service.check_blocks()
         self.assertEqual(os.listdir(self.registry), [])
+
+
+class PruneTests(StopFixture):
+    """``storage:prune_blocks`` must not remove a block of a service that a store moves."""
+
+    make_service_with_document = node.ImportTests.make_service_with_document
+
+    def setUp(self):
+        super().setUp()
+        shutil.rmtree(self.entry)
+        self.service_id, _, filesystem, document = self.make_service_with_document()
+        self.entry = os.path.join(self.registry, self.service_id)
+        self.needed = [os.path.join(self.blocks, block) for block in (filesystem, document)]
+        self.files = files_of(self.entry)
+
+    def prune(self):
+        with node.Quiet(), patch.object(storage, "prune_descriptors"):
+            storage.prune_blocks()
+
+    def test_after_a_stop_between_the_renames(self):
+        partial_service.mark_partial(self.service_id)
+        self.stop_between_the_renames(self.service_id, self.incoming())
+        self.prune()
+        self.assertEqual(os.listdir(self.registry), [self.service_id])
+        self.assertTrue(os.path.exists(self.needed[1]))  # The document of the partial service.
+
+    def test_during_a_store(self):
+        incoming = self.incoming()
+        shutil.rmtree(self.entry)
+        staged, release = threading.Event(), threading.Event()
+        move = shutil.move
+
+        def slow_move(source, destination):
+            result = move(source, destination)
+            if source == incoming:  # The service is in the registry, not yet with its id.
+                staged.set()
+                release.wait(10)
+            return result
+
+        with patch("src.utils.partial_service.shutil.move", slow_move):
+            store = threading.Thread(
+                target=partial_service.store_service, args=(self.service_id, incoming))
+            store.start()
+            self.assertTrue(staged.wait(10))
+            prune = threading.Thread(target=self.prune)
+            prune.start()
+            prune.join(1)
+            release.set()
+            store.join(30)
+            prune.join(30)
+        self.assert_one_entry()
+        self.assertEqual([os.path.exists(path) for path in self.needed], [True, True])
 
 
 class LeftoverTests(StoreFixture):

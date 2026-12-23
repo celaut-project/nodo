@@ -85,23 +85,25 @@ def prune_blocks():
     With ``misc.OMIT_FS`` on, it also drops the filesystem of each complete service first
     (see ``drop_filesystems``). With it off, it does not change a service.
     """
-    if partial_service.omit_fs_enabled():
-        dropped = drop_filesystems()
-        if dropped:
-            print(f"{len(dropped)} service(s) are partial now.")
+    # No store runs during the removal: a prune must see each service that a store moves.
+    with partial_service.registry_lock(REGISTRY):
+        if partial_service.omit_fs_enabled():
+            dropped = drop_filesystems()
+            if dropped:
+                print(f"{len(dropped)} service(s) are partial now.")
 
-    # Take used blocks, at every depth.
-    blocks_used: Set[str] = partial_service.blocks_in_use(registry=REGISTRY, blockdir=BLOCKDIR)
+        # Take used blocks, at every depth.
+        blocks_used: Set[str] = partial_service.blocks_in_use(registry=REGISTRY, blockdir=BLOCKDIR)
 
-    # Delete unused blocks.
-    for block in os.listdir(BLOCKDIR):
-        if block not in blocks_used:
-            block_path = os.path.join(BLOCKDIR, block)
-            if os.path.isdir(block_path):
-                shutil.rmtree(block_path)
-            else:
-                os.remove(block_path)
-            print(f"Block {block[:6]} deleted")
+        # Delete unused blocks.
+        for block in os.listdir(BLOCKDIR):
+            if block not in blocks_used:
+                block_path = os.path.join(BLOCKDIR, block)
+                if os.path.isdir(block_path):
+                    shutil.rmtree(block_path)
+                else:
+                    os.remove(block_path)
+                print(f"Block {block[:6]} deleted")
 
     prune_descriptors()
 
