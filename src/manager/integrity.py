@@ -10,7 +10,7 @@ from src.utils.service_content import read_service_content
 from src.commands.__by_tag import get_id
 from src.utils.config import ConfigManager
 from src.utils.hashing import get_configured_hash_spec, hash_stream
-from src.utils.partial_service import NOFS_MARKER
+from src.utils.partial_service import NOFS_MARKER, service_names
 
 
 @dataclass
@@ -137,7 +137,7 @@ def check_integrity(service: Optional[str] = None, fix: bool = False) -> Dict:
         registry_entries = [resolved_service]
     else:
         registry_entries = sorted(
-            [entry.name for entry in registry_path.iterdir()]
+            service_names(str(registry_path))
         ) if registry_path.exists() else []
 
     for service_name in registry_entries:
@@ -224,7 +224,7 @@ def check_integrity(service: Optional[str] = None, fix: bool = False) -> Dict:
 
     if metadata_path.exists():
         registry_set = (
-            set(entry.name for entry in registry_path.iterdir())
+            set(service_names(str(registry_path)))
             if registry_path.exists()
             else set()
         )

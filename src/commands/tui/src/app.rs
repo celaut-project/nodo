@@ -8561,6 +8561,11 @@ fn get_services(paths: &Paths) -> Result<Vec<Service>, io::Error> {
     for entry in entries {
         let entry = entry?;
         let id = entry.file_name().to_string_lossy().into_owned();
+        // The node uses these names while it stores a service (STAGING_PREFIX in
+        // src/utils/partial_service.py).
+        if id.starts_with(".tmp-") {
+            continue;
+        }
         let tag = read_service_tag(&paths.metadata.join(&id)).unwrap_or_else(|| "—".to_string());
         let size_bytes = path_size(&entry.path()).unwrap_or(0);
         let total_size_bytes = service_total_size(&entry.path(), &paths.blocks, &catalogue);
@@ -12879,6 +12884,24 @@ ergo: Cold Wallet: 9cold\n";
             let service = registry.service("svc", &[10], &["present", "pruned-away"]);
 
             assert_eq!(service_total_size(&service, &registry.blocks, &HashMap::new()), None);
+        }
+
+        /// `store_service` (src/utils/partial_service.py) uses a name of its own in the
+        /// registry while it works, and a stop can leave it there.
+        #[test]
+        fn a_service_that_is_not_stored_yet_is_not_in_the_list() {
+            let registry = Registry::new("staging");
+            registry.service("svc", &[10], &[]);
+            registry.service(".tmp-0a", &[10], &[]);
+            let paths = Paths {
+                registry: registry.services.clone(),
+                blocks: registry.blocks.clone(),
+                database: registry.dir.join("database.sqlite"),
+                metadata: registry.dir.join("__metadata__"),
+                ..Paths::discover()
+            };
+            let ids: Vec<_> = get_services(&paths).unwrap().into_iter().map(|s| s.id).collect();
+            assert_eq!(ids, ["svc"]);
         }
 
         /// The node keeps no copy of a text of `contract/descriptors/` in the block
