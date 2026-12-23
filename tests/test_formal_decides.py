@@ -21,8 +21,10 @@ try:
     from src.identity import node_identity, transport_stack
     from src.manager import manager, network_discovery, networks, pow_networks
     from src.utils import descriptor_file, network_domain, network_policy, service_report
+    from src.utils.cost_functions import resource_availability, workload_admission
+    from src.utils.cost_functions.architecture_resources import question_of_container
     from src.virtualizers.microvm import rootfs
-    from tests import network_fixtures
+    from tests import architecture_helper, network_fixtures
     from tests.bibliography_helper import (
         descriptor_of, reversed_bibliography, with_bibliography, with_false_labels,
         without_labels,
@@ -336,6 +338,50 @@ class ErgoSlotTests(unittest.TestCase):
         narrowed = pow_networks.narrow_instances_for_local_grant(
             [self._peer(rest)], network_fixtures.network("pow:ergo"))
         self.assertEqual(networks._addresses_of(narrowed), {(self.IP, 9030)})
+
+
+@unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
+class ArchitectureQuestionTests(unittest.TestCase):
+    """The architecture that a question about the capacity of this node names."""
+
+    def _answers(self, architecture):
+        """If the node says yes, and for which architecture: one value for each form of a
+        ``ResourceAvailabilityRequest`` and of the dependency of a workload."""
+        request = celaut.ResourceAvailabilityRequest()
+        service = celaut.Service()
+        if architecture is not None:
+            for container in (request.container, service.container):
+                container.architecture.CopyFrom(architecture)
+        questions = [question_of_container(form.container, form.bibliography)
+                     for _, form in _forms(with_bibliography(request))]
+        for _, form in _forms(with_bibliography(service)):
+            workload = celaut.Service.Workload()
+            workload.dependency.service.CopyFrom(form)
+            questions.append(workload_admission.group_request(workload))
+        answers = set()
+        for question in questions:
+            with mock.patch.object(resource_availability, "get_resource_availability",
+                                   return_value={"can_execute": True}) as ask:
+                answer = resource_availability.get_architecture_availability(
+                    question, served=["linux/arm64"])
+            answers.add((answer["can_execute"],
+                         ask.call_args.kwargs["arch"] if ask.called else None))
+        return answers
+
+    def test_the_formal_names_the_architecture(self):
+        self.assertEqual(self._answers(architecture_helper.descriptor("linux/arm64")),
+                         {(True, "linux/arm64")})
+        self.assertEqual(self._answers(architecture_helper.descriptor("linux/amd64")),
+                         {(False, None)})
+
+    def test_an_architecture_that_the_formal_does_not_name_is_refused(self):
+        for architecture in (_named("linux/arm64"), _named("linux/arm64", b"name=other"),
+                             celaut.Descriptor()):
+            with self.subTest(architecture=architecture):
+                self.assertEqual(self._answers(architecture), {(False, None)})
+
+    def test_no_architecture_is_the_native_one(self):
+        self.assertEqual(self._answers(None), {(True, None)})
 
 
 if __name__ == "__main__":
