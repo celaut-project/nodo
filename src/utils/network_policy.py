@@ -28,11 +28,9 @@ Semantics:
   nothing more -- ``"google.com"`` does not match ``www.google.com``, so a domain
   is written ``"*google.com"`` when the subdomains are meant too.
 * **A service declaring no network is always accepted**: it asked for no domain.
-* **Every tag of every declared network has to pass.** A network is not one
-  destination, it is as many as it names: ``resolve_network`` walks the tags one by
-  one and stops at the first that resolves, and the firewall reads them one by one
-  too (the allow-all-egress check looks at single tags). A tag nobody vetted is a
-  destination nobody vetted.
+* **Every declared network has to pass.** A tag here is the local name of the domain
+  of a network (``network_domain.names_of``), which the node reads from its formal and
+  its value. The tags of the descriptor are not read.
 * ``blacklist: ["*"]`` therefore refuses every service that declares any tagged
   network, which is how an operator says "nothing beyond this node".
 
