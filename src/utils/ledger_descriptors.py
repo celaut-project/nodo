@@ -38,6 +38,7 @@ from src.utils.config_validation import (
 from src.utils.formal_parts import FormalPartsError
 from src.utils.contract_xattrs import MIN_CONFIRMATIONS_KEY, get_min_confirmations
 from src.utils.payment_protocol import protocol_id, same_payment_protocol
+from src.utils.formal_parts import parts_of
 
 # Chain names: the config block (`ledgers.<chain>`) and the first part of each local name.
 ERGO = "ergo"
@@ -180,7 +181,7 @@ def same_payment_ledger(a, b, a_bibliography=None, b_bibliography=None) -> bool:
     rule gives False. A payment ledger has no payee parameters since #671: they are xattrs
     of the payment contract (``min_confirmations``), not lines of a formal.
     """
-    if not len(a.formal) or not len(b.formal):
+    if not len(parts_of(a)) or not len(parts_of(b)):
         return False
     try:
         return descriptor_file.equal(a, a_bibliography, b, b_bibliography)
@@ -316,7 +317,7 @@ def ledger_key(ledger, bibliography=None) -> str:
     Empty when there is no formal, or when the bibliography breaks a rule: such a ledger is
     not registered and has no rate. The key is not a wire id.
     """
-    if not len(ledger.formal):
+    if not len(parts_of(ledger)):
         return ""
     if bibliography is None:
         return _catalog_key(ledger.SerializeToString())

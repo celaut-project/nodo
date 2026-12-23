@@ -54,6 +54,7 @@ from src.utils import service_canonical
 from src.utils.verify import calculate_hashes_by_stream
 from src.utils.config import ConfigManager
 from src.manager.resources import IOBigData
+from src.utils.formal_parts import parts_of
 
 env_manager = ConfigManager()
 
@@ -1085,7 +1086,7 @@ class ZipContainerPacker:
                 f"service.json api slot port={port}: 'transport' contains no valid tags."
             )
         transport = transport_stack.transport_descriptor(names[0])
-        if not len(transport.formal):
+        if not len(parts_of(transport)):
             raise ValueError(
                 f"service.json api slot port={port}: the node knows no transport "
                 f"{names[0]!r}. Use tcp or udp."
@@ -1190,8 +1191,8 @@ class ZipContainerPacker:
         # The authoring text becomes parts, in catalog form: the bibliography of the
         # service is written for them in ``save``.
         written = self._parse_formal(declaration['formal'], f"{where}: 'formal'")
-        protocol.formal.extend(descriptor_file.as_message(
-            descriptor_file.DescriptorFile([], "", written)).formal)
+        parts_of(protocol).extend(parts_of(descriptor_file.as_message(
+            descriptor_file.DescriptorFile([], "", written))))
 
         return protocol
 

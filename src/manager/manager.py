@@ -538,7 +538,8 @@ def register_peer_instance(peer: celaut_pb2.Signed,
     for rate in peer.payment_contracts:
         if not _accept_contract(rate.contract, peer_id, bibliography):
             continue
-        log.LOGGER(f"Adding contract {rate.contract.ledger.tags} for peer {short_key(peer_id)}")
+        log.LOGGER(f"Adding contract {descriptor_file.label(rate.contract.ledger, bibliography)} "
+                   f"for peer {short_key(peer_id)}")
         try:
             sc.add_contract(contract=rate.contract, peer_id=peer_id,
                             mu_per_unit=from_amount(rate.mu_per_unit), bibliography=bibliography)
@@ -570,11 +571,11 @@ def _accept_contract(contract: celaut_pb2.Contract, peer_id: str, bibliography=N
     )
     from src.utils.payment_protocol import same_payment_protocol
 
-    tags = list(contract.ledger.tags)  # Only for the log.
+    shown = descriptor_file.label(contract.ledger, bibliography)  # Only for the log.
     ours = own_payment_ledger(contract.ledger, bibliography)
     if ours is None:
         log.LOGGER(
-            f"[PEER][{short_key(peer_id)}] Skipping a payment contract on ledger {tags or '(none)'}: "
+            f"[PEER][{short_key(peer_id)}] Skipping a payment contract on ledger {shown or '(none)'}: "
             "it does not declare a ledger this node settles on."
         )
         return False
@@ -615,7 +616,8 @@ def update_peer_instance(peer: celaut_pb2.Peer, peer_id: str,
     for rate in peer.payment_contracts:
         if not _accept_contract(rate.contract, peer_id, bibliography):
             continue
-        log.LOGGER(f"Adding contract {rate.contract.ledger.tags} for peer {short_key(peer_id)}")
+        log.LOGGER(f"Adding contract {descriptor_file.label(rate.contract.ledger, bibliography)} "
+                   f"for peer {short_key(peer_id)}")
         try:
             sc.add_contract(contract=rate.contract, peer_id=peer_id,
                             mu_per_unit=from_amount(rate.mu_per_unit), bibliography=bibliography)

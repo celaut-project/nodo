@@ -35,6 +35,7 @@ from src.identity.node_identity import (
     parse_component_formal,
 )
 from src.utils import descriptor_file
+from src.utils.formal_parts import parts_of
 
 # Places where a policy can be.
 PLACE_ENTRY_DIRECTORY = "filesystem.directory"  # a directory entry of a filesystem
@@ -132,10 +133,11 @@ class PolicyError(ValueError):
     """A policy that a node does not accept. The message names it and its place."""
 
 
-def describe(policy: celaut.Policy) -> str:
-    """How an error names a policy: by its tags, or by saying that it has none."""
-    tags = [t for t in policy.descriptor.tags if t]
-    return "policy " + (", ".join(repr(t) for t in tags) if tags else "(no tags)")
+def describe(policy: celaut.Policy, bibliography=None) -> str:
+    """How an error names a policy: by the label of its descriptor
+    (``descriptor_file.label``), or by saying that it has none."""
+    shown = descriptor_file.label(policy.descriptor, bibliography)
+    return "policy " + (repr(shown) if shown else "(no name)")
 
 
 def _text(value: bytes, what: str) -> str:
@@ -339,28 +341,27 @@ def check_list(
     out: Dict[str, object] = {}
     seen = set()
     for policy in policies:
-        name = describe(policy)
-        if not len(policy.descriptor.formal):
-            raise PolicyError(f"{name} on {where} has an empty formal, so it is not valid")
+        if not len(parts_of(policy.descriptor)):
+            raise PolicyError(f"{describe(policy, bibliography)} on {where} has an empty formal, so it is not valid")
         key = _local_hash(policy.descriptor, bibliography)
         if key in seen:
             raise PolicyError(
-                f"{name} on {where} repeats the formal of another policy of the same list"
+                f"{describe(policy, bibliography)} on {where} repeats the formal of another policy of the same list"
             )
         seen.add(key)
         setting = _setting_by_hash().get(key)
         if setting is None:
-            raise PolicyError(f"{name} on {where}: this node does not know this setting")
+            raise PolicyError(f"{describe(policy, bibliography)} on {where}: this node does not know this setting")
         if place not in setting.places:
             raise PolicyError(
-                f"{name} on {where}: the setting '{setting.name}' is not valid in this place "
+                f"{describe(policy, bibliography)} on {where}: the setting '{setting.name}' is not valid in this place "
                 f"(valid: {', '.join(sorted(setting.places))})"
             )
         try:
             out[setting.name] = setting.parse(policy.value)
         except ValueError as e:
             raise PolicyError(
-                f"{name} on {where}: the value {bytes(policy.value)!r} is not valid for "
+                f"{describe(policy, bibliography)} on {where}: the value {bytes(policy.value)!r} is not valid for "
                 f"'{setting.name}': {e}"
             ) from None
     return out

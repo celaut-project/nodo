@@ -20,6 +20,7 @@ from typing import Callable, Dict, Final, List, NamedTuple, Optional, Tuple
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ed25519
+from src.utils.formal_parts import parts_of
 
 try:  # ML-DSA is in ``cryptography`` since 47. ``bash/requirements.txt`` pins a version that has it.
     from cryptography.hazmat.primitives.asymmetric import mldsa
@@ -135,7 +136,7 @@ def of_descriptor(descriptor, bibliography=()) -> Optional[Scheme]:
     """The scheme that ``descriptor`` is, by structure (:func:`descriptor_file.equal`), or
     None. It does not look at ``identity.ACCEPT_SCHEMES``: see :func:`accepted`."""
     from src.utils import descriptor_file
-    if not len(descriptor.formal):
+    if not len(parts_of(descriptor)):
         return None
     for scheme in SCHEMES.values():
         try:

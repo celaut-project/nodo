@@ -36,6 +36,7 @@ from src.utils import benchmark, host_limits, keyvalue, logger as log
 from src.utils import architecture_match
 from src.utils.config import ConfigManager
 from src.utils.short_key import short_key
+from src.utils.formal_parts import parts_of
 
 CPU_PERIOD_US = host_limits.DEFAULT_CPU_PERIOD_US
 
@@ -119,7 +120,7 @@ def _entry(aliases: Sequence[str], descriptor, cores, ram, disk) -> celaut.Archi
     """The entry of one architecture, with the tags of this node and, if the contract has it, its formal."""
     entry = celaut.ArchitectureResources()
     if descriptor is not None:
-        entry.architecture.formal.extend(descriptor.formal)
+        parts_of(entry.architecture).extend(parts_of(descriptor))
     entry.architecture.tags.extend(aliases)
     at_most = registry_pb2.Sysresources()
     if cores:

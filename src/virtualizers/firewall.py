@@ -6,6 +6,7 @@ from src.utils.config import ConfigManager
 from src.utils.firewall import policy
 from src.utils.firewall.errors import FirewallError
 from src.utils.logger import LOGGER as logger
+from src.utils.formal_parts import parts_of
 
 env_manager = ConfigManager()
 
@@ -64,7 +65,7 @@ def resolve_slot_transport_protocols(
     known = _transport_formals()
     resolved: List[TransportProtocol] = []
     for root in roots:
-        if not len(root.protocol.formal):
+        if not len(parts_of(root.protocol)):
             raise ValueError(
                 f"{context} Slot port={port} has a transport with an empty formal."
             )
@@ -77,7 +78,7 @@ def resolve_slot_transport_protocols(
             ) from None
         if not protocol:
             logger_fn(
-                f"{context} Slot port={port} transport {list(root.protocol.tags)} is unsupported "
+                f"{context} Slot port={port} transport {descriptor_file.label(root.protocol, bibliography)!r} is unsupported "
                 "by host. Supported: the tcp and udp layers of the contract. Ignored."
             )
             continue

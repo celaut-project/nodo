@@ -14,7 +14,7 @@ from typing import Any, Dict, Final, List, Optional, Tuple
 
 import psutil
 
-from src.utils import quantities
+from src.utils import descriptor_file, quantities
 from protos import celaut_pb2 as celaut
 from protos import registry_pb2
 from src.manager.resources import IOBigData, could_ve_this_sysreq
@@ -343,7 +343,7 @@ def get_architecture_availability(
                 "can_execute": False,
                 "reason": (
                     f"This node does not run this architecture "
-                    f"({', '.join(request.architecture.tags) or 'no tags'}) "
+                    f"({descriptor_file.label(request.architecture) or 'no tags'}) "
                     f"(it runs: {', '.join(served) or 'none'})."
                 ),
             }

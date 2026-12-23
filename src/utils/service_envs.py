@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from typing import Dict, List, Mapping, Tuple
 
 from protos import celaut_pb2 as celaut
-from src.utils import keyvalue
+from src.utils import descriptor_file, keyvalue
 
 
 @dataclass(frozen=True)
@@ -31,11 +31,14 @@ class EnvSpec:
 
 
 def env_specs(service: celaut.Service) -> List[EnvSpec]:
-    """Every variable ``service`` declares in its container, in order."""
-    return [
-        EnvSpec(name=name, tags=tuple(data_format.tags), prose=data_format.prose)
-        for name, data_format in keyvalue.items(service.container.environment_variables)
-    ]
+    """Every variable ``service`` declares in its container, in order. ``tags`` holds the
+    label of the format (``descriptor_file.label``), or nothing."""
+    bibliography = descriptor_file.bibliography_of(service)
+    specs = []
+    for name, data_format in keyvalue.items(service.container.environment_variables):
+        shown = descriptor_file.label(data_format, bibliography)
+        specs.append(EnvSpec(name=name, tags=(shown,) if shown else (), prose=data_format.prose))
+    return specs
 
 
 def missing_envs(specs: List[EnvSpec], envs: Mapping[str, str]) -> List[EnvSpec]:

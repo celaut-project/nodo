@@ -107,6 +107,7 @@ from protos import celaut_pb2 as celaut
 from src.utils import block_tree, descriptor_file, stored_form
 from src.utils.logger import LOGGER
 from src.utils.stored_form import TAIL_BYTES, Block, StoredFormError, trailing_length
+from src.utils.formal_parts import parts_of
 
 # A text part of this size or more goes as a block, in each entry. Two nodes do not have to
 # agree on it: the receiver expands the blocks of any sender to the same bytes. A smaller text
@@ -236,7 +237,7 @@ def _texts(message) -> Iterator:
     for artifact in (message, *descriptor_file.nested_artifacts(message)):
         if _has_bibliography(artifact):
             for entry in artifact.bibliography:
-                yield from (part for part in entry.formal if _is_text(part))
+                yield from (part for part in parts_of(entry) if _is_text(part))
 
 
 def block_texts(message, blocks: List[bytes]) -> int:

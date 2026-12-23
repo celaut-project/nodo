@@ -20,7 +20,7 @@ import json
 import sys
 import time
 from typing import List, Optional
-from src.utils import quantities
+from src.utils import descriptor_file, quantities
 
 
 def _cores(entry) -> Optional[float]:
@@ -49,7 +49,7 @@ def _print_report(entries) -> None:
     print("What this node announces to its peers (ceilings, not free capacity):")
     for entry in entries:
         at_most = quantities.announcement_of(entry)
-        arch = canonical_of(entry.architecture) or ", ".join(entry.architecture.tags)
+        arch = canonical_of(entry.architecture) or descriptor_file.label(entry.architecture)
         cores = _cores(entry)
         print(f"  {arch}")
         print(f"    cores   {cores:g}" if cores is not None else "    cores   not stated")

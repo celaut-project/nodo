@@ -31,6 +31,7 @@ from typing import Iterable, Set
 from protos import celaut_pb2 as celaut
 from src.utils import descriptor_file
 from src.utils.config import ConfigManager
+from src.utils.formal_parts import parts_of
 
 FOLDER = "descriptors"
 # A file of the store that no row names is kept for this long: a writer makes the file
@@ -58,7 +59,7 @@ def reference(data: bytes) -> str:
 # -- One descriptor -------------------------------------------------------------------------
 
 def _ref_parts(descriptor):
-    return [p for p in descriptor.formal if p.WhichOneof("part") == "ref"]
+    return [p for p in parts_of(descriptor) if p.WhichOneof("part") == "ref"]
 
 
 def _canonical(descriptor) -> bytes:
@@ -124,7 +125,7 @@ def _get(ref: str):
 def _stub(descriptor):
     out = celaut.Descriptor(prose=_put(descriptor))
     for part in _ref_parts(descriptor):
-        out.formal.add().ref = part.ref
+        parts_of(out).add().ref = part.ref
     return out
 
 

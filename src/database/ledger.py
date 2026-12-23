@@ -31,6 +31,7 @@ from dataclasses import dataclass
 from typing import Any, Mapping, Optional
 
 from src.utils.config import ConfigManager
+from src.utils.formal_parts import parts_of
 
 env_manager = ConfigManager()
 
@@ -269,7 +270,7 @@ def kind_of(policy, bibliography=None) -> tuple:
 
     keys = parse_kind_value(policy.value)
     stem = None
-    if len(policy.descriptor.formal):
+    if len(parts_of(policy.descriptor)):
         try:
             stem = _stems_by_hash().get(descriptor_file.local_hash(policy.descriptor, bibliography))
         except (FormalPartsError, ValueError):
@@ -334,7 +335,7 @@ def _kind_hash(descriptor, bibliography=None) -> str:
     from protos import celaut_pb2
     from src.utils import descriptor_file
     if bibliography is None:
-        return _catalog_hash(celaut_pb2.Descriptor(formal=descriptor.formal).SerializeToString())
+        return _catalog_hash(celaut_pb2.Descriptor(formal=parts_of(descriptor)).SerializeToString())
     return descriptor_file.local_hash(descriptor, bibliography)
 
 
@@ -355,7 +356,7 @@ def message_hash(movement, bibliography=None) -> str:
     canonical.CopyFrom(movement)
     digest = _kind_hash(movement.kind.descriptor, bibliography)
     canonical.kind.ClearField("descriptor")
-    canonical.kind.descriptor.formal.add().text = digest.encode("ascii")
+    parts_of(canonical.kind.descriptor).add().text = digest.encode("ascii")
     data = canonical.SerializeToString(deterministic=True)
     return hashlib.blake2b(_MOVEMENT_PREFIX.encode("utf-8") + data, digest_size=32).hexdigest()
 
@@ -372,7 +373,7 @@ def to_catalog_form(statement, bibliography):
     copy = celaut_pb2.BalanceStatement()
     copy.CopyFrom(statement)
     for movement in copy.movements:
-        if not len(movement.kind.descriptor.formal):
+        if not len(parts_of(movement.kind.descriptor)):
             continue
         stem = None
         if bibliography is not None:

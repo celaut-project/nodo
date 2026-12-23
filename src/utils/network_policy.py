@@ -83,6 +83,8 @@ import fnmatch
 
 from protos import celaut_pb2 as celaut
 from src.utils.config import ConfigManager
+from src.utils import descriptor_file
+from src.utils.formal_parts import parts_of
 
 # The block is `service_networks`, not `networks`: that would be one letter from
 # the unrelated `network:` block, which configures this node's own ports and
@@ -333,14 +335,14 @@ def unknown_kind_rejection(
     from src.utils.network_domain import name_of
     for index, network in enumerate(networks, start=1):
         if name_of(network, bibliography) is None:
-            tags = list(network.domain.descriptor.tags)
+            shown = descriptor_file.label(network.domain.descriptor, bibliography)
             return Rejection(
-                tag=",".join(tags) or "<no tags>", network_index=index,
+                tag=shown or "<no tags>", network_index=index,
                 rule=UNKNOWN_KIND_RULE, pattern=None,
                 declared=tuple(tuple(_names(n, bibliography)) for n in networks), candidates=(),
                 subject=subject,
-                reason=f"tags {tags or '<none>'}, formal of "
-                       f"{len(network.domain.descriptor.formal)} bytes",
+                reason=f"descriptor {shown or '<none>'}, formal of "
+                       f"{len(parts_of(network.domain.descriptor))} bytes",
             )
     return None
 
