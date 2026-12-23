@@ -105,18 +105,19 @@ def local_execution(
         metadata: registry_pb2.Metadata,
         service: celaut.Service,
         service_id: Optional[str],
-        refund_container: List[Callable]
+        refund_container: List[Callable],
+        price: Optional[offer_honor.StartPrice] = None,
+        on_instance: Optional[Callable[[], None]] = None,
 ) -> celaut_pb2.ServiceInstance:
+    """Start the service on this node.
+
+    ``price`` is the load and the bound of the whole launch: those of the offer that the
+    caller accepts (#657), or the ones that ``launch_service`` read for the check of the
+    amount (#821). Omitted (a direct call), they are the ones of now. ``on_instance`` is
+    called when the instance is on record.
+    """
     requested_instance_name, sanitized_config = extract_instance_name(config)
     config = sanitized_config or celaut_pb2.Configuration()
-    # The offer of this node that the caller accepts (#657) is for the price of the start. It
-    # is not part of what the instance is given, so it leaves the configuration here. It is a
-    # `Signed`: `offer_honor.honored` checks the signature before it reads the content.
-    offer: Optional[celaut_pb2.Signed] = None
-    if config.HasField("offer"):
-        offer = celaut_pb2.Signed()
-        offer.CopyFrom(config.offer)
-        config.ClearField("offer")
     instance_name = reserve_instance_name(requested_name=requested_instance_name)
     configured_virtualizer = get_configured_virtualizer()
     log.LOGGER(
@@ -141,17 +142,14 @@ def local_execution(
     #
     # With a valid offer of this node (#657), the load and the bound are those of the offer:
     # the node keeps the price that it offered until `valid_until`, so the quote of the
-    # start is the offer, and the ticks charge at that price. Without one, they are the
-    # ones of now.
-    kept = offer_honor.honored(
-        offer, metadata=metadata, config=config, resources=resources,
-        arch=service_arch, service=service)
-    launch_scarcity = system_scarcity() if kept is None else kept[0]
-    launch_bp = launch_price_bp(launch_scarcity)
+    # start is the offer, and the ticks charge at that price.
+    #
     # The price bound of this launch (#636), read once: the balance is funded at its
     # ceilings, and the row stores it, so the ticks use it for the whole life of the
     # instance and never the config or the price history of a later moment.
-    launch_bound = current_bound() if kept is None else kept[1]
+    launch_scarcity, launch_bound = (system_scarcity(), current_bound()) \
+        if price is None else price
+    launch_bp = launch_price_bp(launch_scarcity)
 
     # The father paid `initial_mu`, and only that (#563). The build is taken out of it,
     # and what is left is the balance of the instance. A request that carries no amount
@@ -497,6 +495,8 @@ def local_execution(
             ),
         )
         registered_id = vmachine_id
+        if on_instance is not None:
+            on_instance()
 
     def _max_disk(resolved_resources: registry_pb2.Sysresources, disk_space: int) -> Optional[int]:
         try:

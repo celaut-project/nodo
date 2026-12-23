@@ -8,7 +8,9 @@ a third party with the offer and the signed statement, checks it with no toleran
 
 The price of a node is its load: the offer carries it (the promise ``launch-load``, in parts per
 million), and the node prices the instance at that load when it keeps the offer
-(``offer_honor``). A load is quantised to the million (``quantize``) before the figures of
+(``offer_honor``). The offer names its service (``service_id``), and its ``nonce`` makes it
+different from each other offer, so that it starts one instance only. A load is quantised to
+the million (``quantize``) before the figures of
 the offer are computed from it, so the offer and the start read the same price.
 
 No database here: a reader of signed evidence checks an offer of any node with the
@@ -16,6 +18,7 @@ offer alone. The offer travels in a ``Signed`` (``src/identity/signed.py``): the
 the exact bytes of its body. The load is the promise ``launch-load`` and the bound the
 promise ``price-bound`` (``src/utils/terms.py``).
 """
+import os
 import time
 from typing import Dict, Mapping, Optional
 
@@ -23,6 +26,20 @@ from protos import celaut_pb2
 
 #: Parts per million: the resolution of the load in an offer.
 SCARCITY_SCALE = 1_000_000
+
+#: The length of ``EstimatedCost.nonce``.
+NONCE_BYTES = 16
+
+
+def service_hash(service_id: Optional[str]) -> Optional[celaut_pb2.Hash]:
+    """The ``Hash`` of ``service_id``, the id in hex that the registry of this node gives to
+    the service. None when it is empty or not hex."""
+    from src.utils.hashing import get_configured_hash_id
+    try:
+        value = bytes.fromhex(service_id or "")
+    except ValueError:
+        return None
+    return celaut_pb2.Hash(type=get_configured_hash_id(), value=value) if value else None
 
 
 def quantize(scarcity: Mapping[str, float]) -> Dict[str, int]:
@@ -57,8 +74,10 @@ def without_load(offer: celaut_pb2.EstimatedCost) -> celaut_pb2.EstimatedCost:
     return copy
 
 
-def seal(offer: celaut_pb2.EstimatedCost, valid_until: int) -> Optional[celaut_pb2.Signed]:
-    """``offer``, valid until ``valid_until``, signed by this node (a ``Signed``).
+def seal(offer: celaut_pb2.EstimatedCost, valid_until: int,
+         service_id: Optional[str]) -> Optional[celaut_pb2.Signed]:
+    """``offer`` for the service ``service_id`` (hex), valid until ``valid_until``, signed by
+    this node (a ``Signed``). Each call gives another ``nonce``.
 
     With ``valid_until`` 0 or not a time, or with no load in the offer, the node keeps no
     price: the signed offer has ``valid_until`` 0 and no load. None when the node has no
@@ -72,6 +91,12 @@ def seal(offer: celaut_pb2.EstimatedCost, valid_until: int) -> Optional[celaut_p
     else:
         content = without_load(content)
         content.valid_until = 0
+    content.nonce = os.urandom(NONCE_BYTES)
+    named = service_hash(service_id)
+    if named is None:
+        content.ClearField("service_id")
+    else:
+        content.service_id.CopyFrom(named)
     return signed.wrap(content)
 
 

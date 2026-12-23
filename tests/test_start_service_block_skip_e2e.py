@@ -34,6 +34,7 @@ try:
 
     from src.identity.node_identity import get_node_public_key_hex
     from src.identity.grpc_transport import node_channel, server_credentials
+    from src.identity.tls_identity import certificate_and_key
     from src.gateway.gateway import Gateway
     from src.gateway.iterables.abstract_input_service_iterable import AbstractInputServiceIterable
     from src.utils.bee_client import BeeClient, Dir
@@ -115,6 +116,11 @@ class StartServiceBlockSkipEndToEndTests(unittest.TestCase):
         )
         local_instance_patcher.start()
         self.addCleanup(local_instance_patcher.stop)
+
+        # The process keeps one TLS certificate. Another test can change the identity of
+        # the node, and the server would then show the certificate of the old identity.
+        certificate_and_key.cache_clear()
+        self.addCleanup(certificate_and_key.cache_clear)
 
         self.grpc_server = grpc.server(futures.ThreadPoolExecutor(max_workers=4))
         celaut_pb2_grpc.add_GatewayServicer_to_server(_ProbeGateway(), self.grpc_server)

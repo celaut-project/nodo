@@ -427,6 +427,7 @@ def evaluate_start_funding(
         initial_mu: int,
         service_hash: Optional[str] = None,
         arch: Optional[str] = None,
+        price=None,
 ) -> Optional[str]:
     """The reason to refuse a start whose ``initial_mu`` cannot pay the builds of the
     initial children.
@@ -451,13 +452,19 @@ def evaluate_start_funding(
     funded exactly as the quote said. At the base load, the check asks for the least that
     any quote of this node gives while it charges, so it never asks for more than the
     quote. While the node is free, the start charges nothing and is not checked.
+
+    ``price`` is the price of the launch (``offer_honor.StartPrice``). Its load says if the
+    node is free, and the period has its bound: a start that keeps an offer of a free moment
+    is not checked at the price of now (#821). Omitted, both are the ones of now.
     """
     # Imported here: start_funding pulls in the pricing modules, and this module stays
     # importable without them (see check_resource_availability_on_peer).
     from src.utils.cost_functions import start_funding
     from src.utils.cost_functions.execution_cost import base_load, is_free, system_scarcity
+    from src.utils.cost_functions.price_bound import CURRENT
 
-    if is_free(system_scarcity()):
+    load, bound = (system_scarcity(), CURRENT) if price is None else price
+    if is_free(load):
         return None
     scarcity = base_load()
     children_mu = start_funding.initial_children_mu(service, scarcity=scarcity)
@@ -479,6 +486,7 @@ def evaluate_start_funding(
             arch=arch,
             service=service,
             scarcity=scarcity,
+            bound=bound,
         ),
         children_mu=children_mu,
     )
