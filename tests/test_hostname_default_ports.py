@@ -81,10 +81,8 @@ class DescendantTests(unittest.TestCase):
     def _registry(self, child, father=None):
         registry = _Registry({
             "father": {"spec": _service(father or _host()), "ip": "10.0.0.8"},
-            "child": {"spec": _service(child), "ip": "10.0.0.9"},
+            "child": {"spec": _service(child), "ip": "10.0.0.9", "father": "father"},
         })
-        registry.internal_instance_exists = lambda id: id in registry.instances
-        registry.get_internal_father_id = lambda id: "father" if id == "child" else ""
         return registry
 
     def _resolve(self, child, requested, father=None):
@@ -112,7 +110,6 @@ class DescendantTests(unittest.TestCase):
     def _launch(self, child, **env):
         registry = self._registry(child)
         with patch.object(nets, "sc", registry), \
-             patch.object(rootfs, "sc", registry), \
              patch.object(nets, "load_service_from_disk", registry.load_service_from_disk), \
              patch.object(rootfs, "resolve_network", return_value=[]) as resolve:
             rootfs.build_network_resolution(

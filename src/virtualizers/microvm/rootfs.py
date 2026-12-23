@@ -24,7 +24,7 @@ from src.database.sql_connection import SQLConnection
 from src.identity import transport_stack
 from src.gateway.utils import generate_node_peer_info, peer_gateway_instance
 from src.manager.network_templates import Missing, substitute
-from src.manager.networks import filter_networks_with_ancestors, resolve_network
+from src.manager.networks import filled_form, filter_networks_with_ancestors, resolve_network
 from src.manager.pow_networks import narrow_instances_for_local_grant
 from src.utils import guest_env
 from src.utils import keyvalue
@@ -391,16 +391,10 @@ def build_network_resolution(
     # keys in a network's `formal` (#385).
     env = keyvalue.to_dict(config.environment_variables) if config else {}
 
-    def chosen_port(network) -> Optional[str]:
-        # The ancestor rule reads the port that this launch opens, not the `${VAR}`.
-        filled = substitute(network.domain.value, env)
-        return None if isinstance(filled, Missing) else network_domain.port_of_value(filled)
-
-    networks = service.network
-    if father_id and sc.internal_instance_exists(id=father_id):
-        networks = filter_networks_with_ancestors(
-            networks=networks, father_id=father_id, bibliography=descriptor_file.bibliography_of(service),
-            port_of=chosen_port)
+    bibliography = descriptor_file.bibliography_of(service)
+    networks = filter_networks_with_ancestors(
+        networks=service.network, father_id=father_id, bibliography=bibliography,
+        concrete_of=filled_form(env, bibliography))
 
     # Defence in depth for the operator's network policy (#280). The launcher and the
     # cost path already refuse a service whose declaration the policy rejects, so

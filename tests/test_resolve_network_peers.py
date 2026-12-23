@@ -120,6 +120,7 @@ class ResolveForPeerAskTests(unittest.TestCase):
              patch.object(nets, "declared_networks_of_caller", return_value=declared), \
              patch.object(nets.sc, "get_local_instance_id_by_uri",
                           return_value=requester_id, create=True), \
+             patch.object(nets.sc, "get_internal_father_id", return_value="", create=True), \
              patch.object(nets, "narrow_instances_for_local_grant", side_effect=lambda i, n: i), \
              patch.object(nets, "grant_resolved_network"), \
              patch.object(nets, "resolve_network", return_value=[]) as resolve:

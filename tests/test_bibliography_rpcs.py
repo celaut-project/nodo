@@ -100,6 +100,7 @@ class ResolveNetworkTests(RpcCase):
         self.patch(networks, "declared_networks_of_caller", return_value=None)
         sc = self.patch(networks, "sc")
         sc.get_all_internal_containers_ids.return_value = []
+        sc.get_local_instance_id_by_uri.return_value = None
         self.seeds = self.patch(networks, "configured_endpoints", return_value=["8.8.8.8:5432"])
         self.policy = self.patch(networks, "enforce_network_policy")
 
