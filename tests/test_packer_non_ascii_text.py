@@ -112,9 +112,8 @@ class PackerNonAsciiTextTests(unittest.TestCase):
                          {file: b"data", "big-" + file: BIG})
 
         # The id is the hash of the message with each block in its place.
+        stored = descriptor_blocks.expand_bibliographies(descriptor_blocks.read_stored(directory))
         stored.container.filesystem = filesystem.SerializeToString()
-        descriptor_blocks.expand_bibliographies(
-            stored, strict=True, blocks=descriptor_blocks.stored_blocks(directory))
         expanded = b"".join(read_multiblock_directory(directory, ignore_blocks=True))
         self.assertEqual(expanded, stored.SerializeToString())
         self.assertEqual(service_id, hash_stream([expanded], HASH_SPECS[SHA3_256_ID]).hex())

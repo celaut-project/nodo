@@ -250,19 +250,20 @@ def test_a_service_in_the_registry_goes_with_its_documents_as_blocks(block_dir):
 
 
 def test_a_service_that_a_peer_sent_with_blocks_reads_with_its_documents(block_dir):
-    service = pb.Service()
-    service.bibliography.extend(document())
-    expected = service.SerializeToString()
-    block_id = descriptor_blocks.ensure_block(service.bibliography[1].formal[0].text)
-    service.bibliography[1].formal[0].text = block_pointer(block_id=block_id).SerializeToString()
-    assert descriptor_blocks.expand_bibliographies(service) == 1
-    assert service.SerializeToString() == expected
-    # A text that is not a pointer, or that points to a block that this node lacks, stays.
-    assert descriptor_blocks.expand_bibliographies(service) == 0
-    shutil.rmtree(block_dir)
-    os.makedirs(block_dir)
-    service.bibliography[1].formal[0].text = block_pointer(block_id="ab" * 32).SerializeToString()
-    assert descriptor_blocks.expand_bibliographies(service) == 0
+    service, filesystem, _, directory = service_dir(document())
+    text = service.bibliography[1].formal[0].text
+    wire = descriptor_blocks.to_wire(Dir(dir=directory, _type=pb.Service))
+    try:
+        stored = descriptor_blocks.read_stored(wire.dir)
+        assert stored.message.bibliography[1].formal[0].text != text
+        assert descriptor_blocks.expansion_size(stored) == len(text)
+        assert list(descriptor_blocks.expand_bibliographies(stored).bibliography) == list(service.bibliography)
+        os.remove(block_dir + sha3(text))
+        with pytest.raises(descriptor_blocks.MissingBlock):
+            descriptor_blocks.expand_bibliographies(descriptor_blocks.read_stored(wire.dir))
+    finally:
+        shutil.rmtree(wire.dir)
+        shutil.rmtree(directory)
 
 
 @pytest.mark.parametrize("limit", [512, descriptor_blocks.MIN_BLOCK_TEXT])

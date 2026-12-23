@@ -49,7 +49,7 @@ class NetworkRequestRejected(Exception):
 
 # What a host name opens when its entry names no port: the pair `resolve_domain` has
 # always opened, and as much as a name on its own can say (#389).
-DEFAULT_HOSTNAME_PORTS = (80, 443)
+DEFAULT_HOSTNAME_PORTS = network_domain.DEFAULT_HOST_PORTS
 
 
 def hostname_ports(network: celaut.Service.Network) -> List[int]:
@@ -88,8 +88,10 @@ def hostname_ports(network: celaut.Service.Network) -> List[int]:
         return list(DEFAULT_HOSTNAME_PORTS)
 
     try:
-        value = parse_component_formal(network.domain.value).get("port")
-    except ComponentFormalError as e:
+        # The reader of the value of a domain, which the ancestor rule uses too. A second
+        # reader could find a port where that rule found none.
+        value = network_domain.parse_value(network.domain.value).get("port")
+    except ValueError as e:
         LOGGER(f"[NETWORKS] a network entry's formal is not readable ({e}).")
         return []
 
@@ -394,8 +396,10 @@ def _peer_members(
     network: celaut.Service.Network,
     already: set,
     extras: Sequence[celaut.Descriptor] = (),
+    ports: Optional[set] = None,
 ) -> List[celaut.Instance]:
     """Members of ``network`` that known peers offer (#619), verified by a TCP connect.
+    With ``ports``, an address on another port is dropped.
 
     Nothing a peer says is trusted: an address is dropped unless it is an acceptable
     literal (:func:`_acceptable_peer_address`) and accepts a TCP connection, so a lying
@@ -423,6 +427,10 @@ def _peer_members(
     uris = []
     for ip, port, _protocols in suggested:
         if (ip, port) in already:
+            continue
+        if ports is not None and port not in ports:
+            LOGGER(f"[NETWORKS] ignoring peer address {ip}:{port}: the network does not "
+                   "have this port.")
             continue
         if not _acceptable_peer_address(ip, allow_private):
             LOGGER(f"[NETWORKS] ignoring unacceptable peer address {ip}:{port}.")
@@ -522,7 +530,9 @@ def resolve_network(
     # The domain all-addresses has no members: the firewall opens all egress for it.
     if not ask_peers or kind == network_domain.ALL_ADDRESSES:
         return found
-    return found + _peer_members(network, _addresses_of(found), extras or ())
+    # A host name has the ports of its declaration. A peer cannot give it another one.
+    ports = set(hostname_ports(network)) if kind == network_domain.HOST_NAME else None
+    return found + _peer_members(network, _addresses_of(found), extras or (), ports)
 
 
 def _host_uris(network: celaut.Service.Network, host: str) -> List[celaut.Uri]:
@@ -602,7 +612,9 @@ def request_fits_declaration(
     * **the request may add keys the declaration never mentioned.** Adding is always a
       narrowing: every reader of a ``formal`` either enforces a key or carries it, so
       a key the author did not write can only cost the caller peers, never gain it
-      any. This is what makes "the instantiator picks" expressible at all.
+      any. This is what makes "the instantiator picks" expressible at all. One key is
+      not such a narrowing: ``port`` of a host name. A declaration with no ``port`` has
+      the ports 80 and 443, so the request can add only one of these.
 
     The asymmetry is the point. Templates and additions narrow; removals and edits
     broaden; only the narrowing direction is granted.
@@ -640,6 +652,15 @@ def request_fits_declaration(
                 "declaration; a caller may fill a ${VAR} or add a key, not rewrite "
                 "what the author decided."
             )
+
+    port = requested_pairs.get("port")
+    if ("port" not in declared_pairs and port is not None
+            and network_domain.kind_of(declared, declared_bibliography) == network_domain.HOST_NAME
+            and not network_domain.is_default_host_port(port)):
+        return (
+            f"the request adds port={port!r} to a host name that the service declared "
+            "with no port. Such a declaration has the ports 80 and 443 only."
+        )
 
     return None
 
@@ -702,8 +723,9 @@ def _with_declared_protocols(
 
     The ``protocol`` selects the slots and the firewall rules. The request of a local
     instance must not select them: its service declaration limits them. The domain of the
-    request stays. This function does not check it: a key that the request adds is not
-    always narrower than the declared domain. ``port`` of a host name is such a key.
+    request stays. This function does not check it: :func:`request_fits_declaration` does.
+    A key that a request adds is not always narrower: ``port`` of a host name is limited
+    there.
 
     ``fitting`` has the references of ``bibliography`` (the one of the service). The result
     is in catalog form, with ``extras`` (``network_domain.local_form``).
@@ -829,6 +851,35 @@ def grant_resolved_network(
         )
 
 
+def _granted_by_ancestors(
+    fitting: List[celaut.Service.Network],
+    bibliography,
+    instance_id: str,
+    requested: celaut.Service.Network,
+) -> List[celaut.Service.Network]:
+    """The declarations in ``fitting`` that each ancestor of ``instance_id`` grants with
+    the port of ``requested``. Raise :class:`NetworkRequestRejected` if there is none.
+
+    For a host name. A declaration of the caller alone does not limit its port: the
+    launch drops a ``port`` that an ancestor with no port does not have, and a request
+    must not get it back.
+    """
+    father_id = sc.get_internal_father_id(id=instance_id)
+    if not father_id or not sc.internal_instance_exists(id=father_id):
+        return fitting
+    port = network_domain.port_of_value(requested.domain.value)
+    granted = filter_networks_with_ancestors(
+        networks=fitting, father_id=father_id, bibliography=bibliography,
+        port_of=lambda _declared: port)
+    if not granted:
+        raise NetworkRequestRejected(
+            f"the request for {names_of(requested)} is not granted by the ancestors of "
+            "this instance. An ancestor that declares a host name with no port grants "
+            "the ports 80 and 443 only."
+        )
+    return granted
+
+
 def resolve_network_for_peer(
     network: celaut.Service.Network,
     subject: str = "",
@@ -901,9 +952,14 @@ def resolve_network_for_peer(
     # What this node resolves. A remote node gets the answer to its own request.
     asked = [network]
     if declared is not None:
+        bibliography_of_declared = getattr(declared, "bibliography", None)
         fitting = check_network_request(declared_networks=declared, requested=network)
+        if network_domain.kind_of(network) == network_domain.HOST_NAME:
+            fitting = _granted_by_ancestors(
+                fitting, bibliography_of_declared,
+                sc.get_local_instance_id_by_uri(uri=caller_ip), network)
         asked = _with_declared_protocols(
-            network, fitting, getattr(declared, "bibliography", None), extras)
+            network, fitting, bibliography_of_declared, extras)
 
     # A local caller is on the registry by now and, declaring the network and quite
     # possibly exposing its protocols, would qualify as its own peer (#387).
@@ -955,25 +1011,30 @@ def resolve_network_for_peer(
 
 
 def match_networks(parent: celaut.Service.Network, child: celaut.Service.Network,
-                   parent_bibliography=None, child_bibliography=None) -> bool:
+                   parent_bibliography=None, child_bibliography=None,
+                   port: Optional[str] = None) -> bool:
     """Whether the network ``parent`` of an ancestor grants the network ``child``.
 
     The rule is in the formal of each kind of network (key ``grant``,
     ``contract/descriptors/networks/``): the two domains have equal formals (by structure), and the
     value of the child has each line of the value of the parent. A parent with fewer
     lines grants more networks, and a child cannot ask for more than its parent
-    (``network_domain.grants``).
+    (``network_domain.grants``, which also has the rule of the ports of a host name, and
+    of ``port``).
 
     ``protocol`` is not compared here: it says what the peers are expected to speak,
     not which domain this is.
     """
-    return network_domain.grants(parent, child, parent_bibliography, child_bibliography)
+    return network_domain.grants(parent, child, parent_bibliography, child_bibliography, port)
 
 def filter_networks_with_ancestors(networks: List[celaut.Service.Network], father_id: str,
-                                   bibliography=None) -> List[celaut.Service.Network]:
+                                   bibliography=None, port_of=None) -> List[celaut.Service.Network]:
     """Keep only the networks that every ancestor of ``father_id`` also declares.
 
     ``bibliography`` is the one of the artifact that holds ``networks`` (None: catalog form).
+
+    ``port_of(network)`` gives the port that a network gets, when it is known and is not
+    the text of its value (``network_domain.grants``).
 
     This is the authorization control for ``Service.Network``: a network is usable
     only if every ancestor declares one that grants it (:func:`match_networks`).
@@ -1023,14 +1084,16 @@ def filter_networks_with_ancestors(networks: List[celaut.Service.Network], fathe
         ) from e
 
     for network in networks:
+        port = port_of(network) if port_of else None
         for spec_net in spec.network:
-            if match_networks(spec_net, network, descriptor_file.bibliography_of(spec), bibliography):
+            if match_networks(spec_net, network, descriptor_file.bibliography_of(spec), bibliography,
+                              port):
                 filtered.append(network)
                 break  # Exit the inner loop
 
     ancestor_id = sc.get_internal_father_id(id=father_id)
     if sc.internal_instance_exists(id=ancestor_id):
         filtered = filter_networks_with_ancestors(
-            networks=filtered, father_id=ancestor_id, bibliography=bibliography)
+            networks=filtered, father_id=ancestor_id, bibliography=bibliography, port_of=port_of)
 
     return filtered

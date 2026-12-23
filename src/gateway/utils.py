@@ -2,7 +2,6 @@ from __future__ import annotations
 import hashlib
 import ipaddress
 import os
-import shutil
 import threading
 import time
 from collections import OrderedDict
@@ -579,33 +578,28 @@ def announcement_digest() -> str:
     return _content_digest(_unsigned_peer(_uris_for_all_interfaces(), quiet=True))
 
 
-# If the service is not on the registry, save it.
+# If the service is not on the registry, or is there without its filesystem, save it.
 def save_service(
         metadata: Optional[registry_pb2.Metadata],
         service_dir: str,
         service_hash: str
 ) -> bool:
-    def __save():
+    # A partial service that becomes complete keeps its metadata: it can have tags.
+    known = os.path.exists(os.path.join(REGISTRY, service_hash))
+    try:
+        if not partial_service.store_service(service_hash, service_dir, registry=REGISTRY):
+            return True
         log.LOGGER('Save service on disk')
-        try:
-            partial_service.keep_blocks(service_dir)
-            shutil.move(service_dir, REGISTRY + service_hash)
-        except Exception as e:
-            log.LOGGER(f'Exception saving a service {service_hash}: ' + str(e))
-            return False
-        if metadata:
-            try:
-                with open(METADATA_REGISTRY + service_hash, "wb") as f:
-                    f.write(metadata.SerializeToString())
-            except Exception as e:
-                log.LOGGER(f'Exception writing metadata of {service_hash}: ' + str(e))
-                return False
-        return True
-
-    if os.path.exists(os.path.join(REGISTRY, service_hash)):
-        return True
-    if not __save():
+    except Exception as e:
+        log.LOGGER(f'Exception saving a service {service_hash}: ' + str(e))
         return False
+    if metadata and not known:
+        try:
+            with open(METADATA_REGISTRY + service_hash, "wb") as f:
+                f.write(metadata.SerializeToString())
+        except Exception as e:
+            log.LOGGER(f'Exception writing metadata of {service_hash}: ' + str(e))
+            return False
     _split_oversized_filesystem_block(service_hash)
     return True
 

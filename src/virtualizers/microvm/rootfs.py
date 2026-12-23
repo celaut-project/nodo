@@ -387,10 +387,20 @@ def build_network_resolution(
     whether a launch is refused does not depend on which variables happened to be
     set. An operator who blacklists ``pow:*`` refuses it templated or filled.
     """
+    # The requesting instance's own environment values feed `${VAR}` selection
+    # keys in a network's `formal` (#385).
+    env = keyvalue.to_dict(config.environment_variables) if config else {}
+
+    def chosen_port(network) -> Optional[str]:
+        # The ancestor rule reads the port that this launch opens, not the `${VAR}`.
+        filled = substitute(network.domain.value, env)
+        return None if isinstance(filled, Missing) else network_domain.port_of_value(filled)
+
     networks = service.network
     if father_id and sc.internal_instance_exists(id=father_id):
         networks = filter_networks_with_ancestors(
-            networks=networks, father_id=father_id, bibliography=descriptor_file.bibliography_of(service))
+            networks=networks, father_id=father_id, bibliography=descriptor_file.bibliography_of(service),
+            port_of=chosen_port)
 
     # Defence in depth for the operator's network policy (#280). The launcher and the
     # cost path already refuse a service whose declaration the policy rejects, so
@@ -405,10 +415,6 @@ def build_network_resolution(
     # so reaching this line means it did not.
     enforce_hidden_mode(networks=networks, subject="this instance",
                         bibliography=descriptor_file.bibliography_of(service))
-
-    # The requesting instance's own environment values feed `${VAR}` selection
-    # keys in a network's `formal` (#385).
-    env = keyvalue.to_dict(config.environment_variables) if config else {}
 
     resolutions: List[celaut.ConfigurationFile.NetworkResolution] = []
     for declared in networks:

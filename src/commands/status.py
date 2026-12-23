@@ -60,6 +60,7 @@ def _address(env_manager, port) -> Dict[str, Any]:
 
 def _counts(database_file: str, registry: str) -> Dict[str, Optional[int]]:
     from src.commands._catalogue import table_exists
+    from src.utils.partial_service import service_names
 
     counts: Dict[str, Optional[int]] = {
         "local_instances": None, "delegated_instances": None,
@@ -67,7 +68,7 @@ def _counts(database_file: str, registry: str) -> Dict[str, Optional[int]]:
         "reserved_mem_bytes": None, "reserved_disk_bytes": None,
     }
     try:
-        counts["services"] = len(os.listdir(registry))
+        counts["services"] = len(service_names(registry))
     except OSError:
         pass
     try:

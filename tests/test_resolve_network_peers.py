@@ -59,6 +59,19 @@ class PeerMembersTests(unittest.TestCase):
         self.assertEqual(asked[0][0].SerializeToString(), NET().SerializeToString())
         self.assertIn(b"db.cluster=a", bytes(asked[0][0].domain.value).split(b"\n"))
 
+    def test_a_peer_cannot_give_a_host_name_another_port(self):
+        network = network_fixtures.network(tag="api.example.com")
+        with patch.object(nets, "_local_peers", return_value=[]), \
+             patch.object(nets, "endpoint_addresses", return_value=[]), \
+             patch.object(nets, "hidden_mode", return_value=False), \
+             patch.object(nets, "_host_uris", return_value=[]), \
+             patch.object(nets, "_reachable", return_value=True), \
+             patch.dict(sys.modules, {"src.manager.network_discovery": _stub(
+                 lambda network, limit=None, extras=(): [
+                     ("8.8.8.8", 22, ()), ("8.8.4.4", 443, ())])}):
+            result = nets.resolve_network(network)
+        self.assertEqual(_addrs(result), [("8.8.4.4", 443)])
+
     def test_ask_peers_false_never_asks(self):
         result, asked = self._resolve([("8.8.8.8", 31000, ())], ask=False)
         self.assertEqual(result, [])

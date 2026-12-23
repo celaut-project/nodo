@@ -1,3 +1,5 @@
+import contextlib
+import io
 import os
 import shutil
 from typing import List, Set
@@ -85,6 +87,20 @@ def prune_blocks():
     With ``misc.OMIT_FS`` on, it also drops the filesystem of each complete service first
     (see ``drop_filesystems``). With it off, it does not change a service.
     """
+    # No store runs during the removal: a prune must see each service that a store moves.
+    # The messages are written after the lock: an output that is blocked must not stop a store.
+    messages = io.StringIO()
+    try:
+        with partial_service.registry_lock(REGISTRY), contextlib.redirect_stdout(messages):
+            _prune_blocks()
+    finally:
+        print(messages.getvalue(), end="")
+
+    prune_descriptors()
+
+
+def _prune_blocks():
+    """The part of ``prune_blocks`` that runs with the lock of the registry."""
     if partial_service.omit_fs_enabled():
         dropped = drop_filesystems()
         if dropped:
@@ -102,8 +118,6 @@ def prune_blocks():
             else:
                 os.remove(block_path)
             print(f"Block {block[:6]} deleted")
-
-    prune_descriptors()
 
 
 def prune_descriptors():

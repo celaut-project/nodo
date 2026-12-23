@@ -58,9 +58,9 @@ class ThePackerWritesTheSchemaOfService(unittest.TestCase):
         packer.tag = None
         packer.full_descriptors = {}
         packer.root_filesystem = None
-        packer.save()
-        # The packer stores each big text as a block.
-        descriptor_blocks.expand_bibliographies(self.spec, strict=True)
+        # The packer stores each big text as a block. These tests read the texts.
+        with patch.object(descriptor_blocks, "MIN_BLOCK_TEXT", 1 << 40):
+            packer.save()
         return self.spec
 
     def test_the_service_has_the_schema_of_the_message_service(self):

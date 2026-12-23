@@ -23,7 +23,7 @@ from functools import lru_cache
 from typing import Dict, Iterable, List, Optional
 
 from protos import celaut_pb2
-from src.utils import descriptor_file
+from src.utils import descriptor_file, integer_text
 
 ALL_ADDRESSES = "all-addresses"
 HOST_NAME = "host-name"
@@ -32,6 +32,9 @@ PROOF_OF_WORK = "proof-of-work"
 KINDS = (ALL_ADDRESSES, HOST_NAME, CELAUT_INSTANCES, PROOF_OF_WORK)
 
 TEMPLATE = "template"
+
+# The ports of a host name whose value has no line port (the descriptor of the kind).
+DEFAULT_HOST_PORTS = (80, 443)
 
 ALL_ADDRESSES_NAME = "*"
 POW_NAME_PREFIX = "pow:"
@@ -110,6 +113,19 @@ def values(network) -> Dict[str, str]:
         return parse_value(network.domain.value)
     except (ValueError, UnicodeDecodeError):
         return {}
+
+
+def port_of_value(value: bytes) -> Optional[str]:
+    """The text of the line ``port`` of a value, or None (no such line, or a bad value)."""
+    try:
+        return parse_value(value).get("port")
+    except ValueError:
+        return None
+
+
+def is_default_host_port(text: str) -> bool:
+    """True if ``text`` writes one of the ports of a host name with no line port."""
+    return integer_text.integer_of(text) in DEFAULT_HOST_PORTS
 
 
 def domain(kind: str, pairs: Optional[Dict[str, str]] = None) -> celaut_pb2.Policy:
@@ -246,7 +262,8 @@ def from_service_json(tag: str, formal: bytes = b"", *, first_block: str = "") -
     return domain(CELAUT_INSTANCES, pairs)
 
 
-def grants(parent, child, parent_bibliography=None, child_bibliography=None) -> bool:
+def grants(parent, child, parent_bibliography=None, child_bibliography=None,
+           port: Optional[str] = None) -> bool:
     """True if the network ``parent`` of an ancestor grants the network ``child``.
 
     The rule is the key ``grant`` of the formal of each kind of network: the kinds
@@ -255,6 +272,12 @@ def grants(parent, child, parent_bibliography=None, child_bibliography=None) -> 
     of its kind (for example a proof-of-work network with only its chain). A child
     that fixes fewer keys than its parent asks for more, and is not granted. A value
     that is not ``key=value`` lines is granted only by the same bytes.
+
+    The one exception to "fewer keys grant more" is a host name: a parent with no line
+    ``port`` has the ports 80 and 443, so it grants a child only these. ``port`` is the
+    port that the child gets, when it is not the text in its value (a ``${VAR}`` that is
+    now filled, or the port of a request). A ``${VAR}`` with no port yet passes here:
+    give ``port`` when it is filled.
     """
     if not parent.HasField("domain") or not child.HasField("domain"):
         return False
@@ -266,7 +289,15 @@ def grants(parent, child, parent_bibliography=None, child_bibliography=None) -> 
         asked = parse_value(child.domain.value)
     except (ValueError, UnicodeDecodeError):
         return bytes(parent.domain.value) == bytes(child.domain.value)
-    return all(asked.get(k) == v for k, v in granted.items())
+    if not all(asked.get(k) == v for k, v in granted.items()):
+        return False
+    if "port" in granted or kind_of(parent, parent_bibliography) != HOST_NAME:
+        return True
+    if port is None:
+        if "port" in template_keys_of_value(child.domain.value):
+            return True
+        port = asked.get("port")
+    return port is None or is_default_host_port(port)
 
 
 _FIRST_BLOCKS = {

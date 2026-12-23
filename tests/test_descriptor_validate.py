@@ -108,7 +108,7 @@ class ValidateTests(unittest.TestCase):
                 with self.assertRaises(FormalPartsError):
                     df.validate(service)
                 with self.assertRaises(service_canonical.ServiceNotCanonical):
-                    service_canonical.enforce_bibliography(service.SerializeToString())
+                    service_canonical.enforce_bibliography(service)
 
 
 class NestedPlacesTests(unittest.TestCase):
@@ -158,7 +158,7 @@ class ServiceOfAWorkloadTests(unittest.TestCase):
 
     def test_the_node_accepts_it_and_reads_its_resources(self):
         service = self._service()
-        service_canonical.enforce_bibliography(service.SerializeToString())
+        service_canonical.enforce_bibliography(service)
         workload = service.initial_environment_workload[0].any_of[0].workloads[0]
         self.assertTrue(workload.dependency.service.bibliography)
         request = group_request(workload)
