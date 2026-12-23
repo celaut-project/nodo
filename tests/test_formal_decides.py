@@ -7,6 +7,7 @@ message is in the order of the sender and in the opposite order.
 """
 import contextlib
 import sqlite3
+import tempfile
 import unittest
 from hashlib import sha3_256
 from types import SimpleNamespace
@@ -28,7 +29,7 @@ try:
     from src.payment_system.contracts import registry
     from src.payment_system.contracts.simulator import interface as simulator
     from src.utils import (
-        architecture_match, descriptor_file, ledger_descriptors, network_domain,
+        architecture_match, descriptor_file, descriptor_store, ledger_descriptors, network_domain,
         network_policy, peer_gossip, policies, service_report,
     )
     from src.utils.contract_xattrs import set_script, set_token_id
@@ -467,6 +468,10 @@ class _Database(unittest.TestCase):
         patcher = mock.patch.object(SQLConnection, "_connection", self.connection)
         patcher.start()
         self.addCleanup(patcher.stop)
+        # The configuration of an earlier test can name the storage of the real node.
+        store = tempfile.TemporaryDirectory(prefix="descriptor-store-")
+        self.addCleanup(store.cleanup)
+        self.use(mock.patch.object(descriptor_store, "store_dir", return_value=store.name))
 
     def use(self, *patchers):
         for patcher in patchers:
