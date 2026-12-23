@@ -507,6 +507,7 @@ class NetworkResolutionTests(MessageCase):
                 patch.object(networks, "declared_networks_of_caller", return_value=[request]), \
                 patch.object(networks, "allow_connection_to_instance", return_value=True) as allow:
             networks.sc.get_local_instance_id_by_uri.return_value = "guest"
+            networks.sc.get_internal_father_id.return_value = ""
             resolution = networks.resolve_network_for_peer(request, caller_ip="10.0.0.9")
         self.assertEqual(allow.call_args.kwargs["bibliography"], resolution.bibliography)
         self.assertFalse(any(True for d in descriptor_file.descriptor_places(request) if not d.formal))

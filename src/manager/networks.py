@@ -756,14 +756,9 @@ def declared_networks_of_caller(caller_ip: str) -> Optional[List[celaut.Service.
     re-derived so there is one answer on this node to "which instance is this", and a
     guest that cannot be identified for one RPC is not identified for the other.
 
-    A spec that is on the registry but unreadable right now returns ``None`` too, and
-    that is a deliberate difference from ``filter_networks_with_ancestors``, which
-    aborts on the same condition. It aborts because it is deciding what to *open* for
-    a guest that is about to run, where "cannot tell" must not read as "allowed". Here
-    nothing is opened: the answer is a list of addresses the caller verifies itself,
-    so falling back to the pre-#385 behaviour costs a caller-side check nobody was
-    doing a week ago, and failing closed on a transient memory-lock timeout would
-    break resolution for an instance that is behaving perfectly.
+    A spec that is on the registry but unreadable right now returns ``None`` too.
+    ``resolve_network_for_peer`` then refuses a caller that is a local instance: what it
+    can reach cannot be told.
     """
     if not caller_ip:
         return None
@@ -781,7 +776,7 @@ def declared_networks_of_caller(caller_ip: str) -> Optional[List[celaut.Service.
         LOGGER(
             f"[NETWORKS] ResolveNetwork: {caller_ip} is local instance {container_id} "
             f"but its spec could not be read ({type(e).__name__}: {e}); the request is "
-            "not checked against a declaration."
+            "refused."
         )
         return None
     declared = DeclaredNetworks(spec.network)
@@ -849,25 +844,24 @@ def _granted_by_ancestors(
     instance_id: str,
     requested: celaut.Service.Network,
 ) -> List[celaut.Service.Network]:
-    """The declarations in ``fitting`` that each ancestor of ``instance_id`` grants with
-    the port of ``requested``. Raise :class:`NetworkRequestRejected` if there is none.
+    """The declarations in ``fitting`` that the ancestors of ``instance_id`` grant for
+    ``requested``. Raise :class:`NetworkRequestRejected` if there is none.
 
-    For a host name. A declaration of the caller alone does not limit its port: the
-    launch drops a ``port`` that an ancestor with no port does not have, and a request
-    must not get it back.
+    The function of the launch (:func:`filter_networks_with_ancestors`), with the
+    request as the concrete form of each declaration. So the launch drops nothing that a
+    request then gets back.
     """
-    father_id = sc.get_internal_father_id(id=instance_id)
-    if not father_id or not sc.internal_instance_exists(id=father_id):
-        return fitting
-    port = network_domain.port_of_value(requested.domain.value)
-    granted = filter_networks_with_ancestors(
-        networks=fitting, father_id=father_id, bibliography=bibliography,
-        port_of=lambda _declared: port)
+    try:
+        granted = filter_networks_with_ancestors(
+            networks=fitting, father_id=sc.get_internal_father_id(id=instance_id),
+            bibliography=bibliography, concrete_of=lambda _declared: (requested, None))
+    except NetworkAuthorizationError as e:
+        raise NetworkRequestRejected(str(e)) from e
     if not granted:
         raise NetworkRequestRejected(
             f"the request for {names_of(requested)} is not granted by the ancestors of "
-            "this instance. An ancestor that declares a host name with no port grants "
-            "the ports 80 and 443 only."
+            "this instance. An instance can reach only what each of them declares, or a "
+            "part of it."
         )
     return granted
 
@@ -941,15 +935,19 @@ def resolve_network_for_peer(
         )
 
     declared = declared_networks_of_caller(caller_ip)
+    if declared is None and caller_ip and sc.get_local_instance_id_by_uri(uri=caller_ip):
+        raise NetworkRequestRejected(
+            "the specification of the calling instance cannot be read now, so the node "
+            "cannot tell what it can reach. Ask again later."
+        )
     # What this node resolves. A remote node gets the answer to its own request.
     asked = [network]
     if declared is not None:
         bibliography_of_declared = getattr(declared, "bibliography", None)
         fitting = check_network_request(declared_networks=declared, requested=network)
-        if network_domain.kind_of(network) == network_domain.HOST_NAME:
-            fitting = _granted_by_ancestors(
-                fitting, bibliography_of_declared,
-                sc.get_local_instance_id_by_uri(uri=caller_ip), network)
+        fitting = _granted_by_ancestors(
+            fitting, bibliography_of_declared,
+            sc.get_local_instance_id_by_uri(uri=caller_ip), network)
         asked = _with_declared_protocols(
             network, fitting, bibliography_of_declared, extras)
 
@@ -1020,13 +1018,24 @@ def match_networks(parent: celaut.Service.Network, child: celaut.Service.Network
     return network_domain.grants(parent, child, parent_bibliography, child_bibliography, port)
 
 def filter_networks_with_ancestors(networks: List[celaut.Service.Network], father_id: str,
-                                   bibliography=None, port_of=None) -> List[celaut.Service.Network]:
+                                   bibliography=None, concrete_of=None) -> List[celaut.Service.Network]:
     """Keep only the networks that every ancestor of ``father_id`` also declares.
 
     ``bibliography`` is the one of the artifact that holds ``networks`` (None: catalog form).
 
-    ``port_of(network)`` gives the port that a network gets, when it is known and is not
-    the text of its value (``network_domain.grants``).
+    ``concrete_of(network)`` gives ``(network, bibliography)`` with the value that the
+    instance gets, when it is not the declared one (a filled ``${VAR}``, a request of
+    ``ResolveNetwork``), or None. An ancestor grants a network if it grants the declared
+    form (with the port of the concrete one) or the concrete form: in both cases the
+    instance gets a part of what the ancestor declares.
+
+    The launch, ``ResolveNetwork`` and the network shares use this function, so that they
+    cannot give different answers.
+
+    ``father_id`` is the account that started the instance. A client (or no father) has
+    no specification, so it limits nothing. It raises :class:`NetworkAuthorizationError`
+    for an ancestor that is gone, that is hibernated, or whose specification cannot be
+    read: nothing is granted.
 
     This is the authorization control for ``Service.Network``: a network is usable
     only if every ancestor declares one that grants it (:func:`match_networks`).
@@ -1055,6 +1064,19 @@ def filter_networks_with_ancestors(networks: List[celaut.Service.Network], fathe
     # registry being readable.
     if not networks:
         return []
+    if not father_id:
+        return list(networks)
+    if not sc.internal_instance_exists(id=father_id):
+        if sc.client_exists(client_id=father_id):
+            return list(networks)
+        # A stopped instance leaves its children. Its grant does not pass to them.
+        raise NetworkAuthorizationError(
+            f"Cannot authorize networks: the ancestor {father_id} is gone."
+        )
+    if sc.is_local_instance_hibernated(id=father_id):
+        raise NetworkAuthorizationError(
+            f"Cannot authorize networks: the ancestor {father_id} is hibernated."
+        )
 
     filtered = []
     service_id = sc.get_service_id_by_container_id(id=father_id)
@@ -1075,17 +1097,32 @@ def filter_networks_with_ancestors(networks: List[celaut.Service.Network], fathe
             "missing one is an inconsistent registry, not a normal state."
         ) from e
 
+    spec_bibliography = descriptor_file.bibliography_of(spec)
     for network in networks:
-        port = port_of(network) if port_of else None
+        concrete = concrete_of(network) if concrete_of else None
+        port = network_domain.port_of_value(concrete[0].domain.value) if concrete else None
         for spec_net in spec.network:
-            if match_networks(spec_net, network, descriptor_file.bibliography_of(spec), bibliography,
-                              port):
+            if match_networks(spec_net, network, spec_bibliography, bibliography, port) or (
+                    concrete and match_networks(spec_net, concrete[0], spec_bibliography, concrete[1])):
                 filtered.append(network)
                 break  # Exit the inner loop
 
-    ancestor_id = sc.get_internal_father_id(id=father_id)
-    if sc.internal_instance_exists(id=ancestor_id):
-        filtered = filter_networks_with_ancestors(
-            networks=filtered, father_id=ancestor_id, bibliography=bibliography, port_of=port_of)
+    return filter_networks_with_ancestors(
+        networks=filtered, father_id=sc.get_internal_father_id(id=father_id),
+        bibliography=bibliography, concrete_of=concrete_of)
 
-    return filtered
+
+def filled_form(env, bibliography):
+    """The ``concrete_of`` of a start: each network with its ``${VAR}`` filled from
+    ``env``. None for a network with no template, or with a variable that is not given."""
+    def concrete_of(network):
+        if not network_domain.template_keys(network, bibliography):
+            return None
+        value = substitute(network.domain.value, env)
+        if isinstance(value, Missing):
+            return None
+        filled = celaut.Service.Network()
+        filled.CopyFrom(network)
+        filled.domain.value = value
+        return filled, bibliography
+    return concrete_of

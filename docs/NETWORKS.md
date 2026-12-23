@@ -261,7 +261,18 @@ declares: the requested set is intersected with the direct
 father's spec (`match_networks`: equal formals, and each line of the value of the father), then with its father's, up to the topmost local ancestor.
 
 * **Implementation:** `filter_networks_with_ancestors()` in `src/manager/networks.py`
-* **Consumer:** the virtualizer, while building `ConfigurationFile.NetworkResolution`
+* **Consumers:** the virtualizer while building `ConfigurationFile.NetworkResolution`,
+  `ResolveNetwork` of a local instance, and the network shares. One function, so that
+  they cannot give different answers.
+
+**A child reaches at most what each ancestor declares, or a part of it, at its start and
+while it is alive.** An ancestor grants a network if it grants the declared form, or the
+form that the instance gets (a filled `${VAR}`, or the request). So a child that declares
+more than its parent gets nothing at its start, and can still ask over `ResolveNetwork`
+for the part that its ancestors declare.
+
+A client at the top of the chain has no specification and limits nothing. An ancestor
+that is stopped or hibernated, or whose specification cannot be read, grants nothing.
 
 The rule is "only the direct father authorizes" applied by induction: a father can
 only pass on the domain its own father passed to it, so "father yes, grandfather
@@ -398,7 +409,6 @@ beyond the launch of the service that declares it:
   narrower, and it is accepted.
 - A descendant gets only 80 or 443 under an ancestor with no `port`: with a literal
   `port`, with a `${VAR}` that is filled at its launch, or with the port of its request.
-  For a host name, `ResolveNetwork` from a local instance also checks its ancestors.
 - A `port=${VAR}` that the author left open stays open. The author said that the port is
   chosen later, so a service that declares it can get any port (if its own ancestors
   grant it).
@@ -609,6 +619,12 @@ declaration it was measured against and why each refused it, for the same reason
 policy's rejection report names every declared network: a verdict on one of a set
 says nothing useful alone.
 
+#### The ancestors
+
+A request of a local instance also has to be granted by each of its ancestors
+([the ancestor chain](#authorization-the-ancestor-chain)), with the same function as the
+launch. A request of a local instance whose own specification cannot be read is refused.
+
 #### The grant
 
 For a local guest, a request that fits is not only answered, it is granted (issue
@@ -645,13 +661,8 @@ is very often not a local instance at all: it is another celaut node asking as a
 peer, which is the RPC's older use (`pow_networks._peer_suggested_endpoints` makes
 exactly that call). Such a caller has no spec here to be measured against, the subset
 check does not apply, and it is answered exactly as before. A caller that *is* a
-local instance but whose spec cannot be read right now is treated the same way, and
-logged — a deliberate difference from `filter_networks_with_ancestors`, which aborts
-on that condition. It aborts because it decides what to **open** for a guest about to
-run, where "cannot tell" must not read as "allowed". Here nothing is opened: the
-answer is a list of addresses the caller verifies itself, so failing closed on a
-transient memory-lock timeout would break resolution for an instance behaving
-perfectly, and would buy nothing.
+local instance but whose spec cannot be read right now is refused: the node cannot tell
+what that instance can reach.
 
 A caller that *is* identified and whose service declares **no network at all** is
 refused outright: an empty declaration is "I asked for no domain", and resolving one

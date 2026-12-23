@@ -236,7 +236,7 @@ class Gateway(celaut_pb2_grpc.Gateway):
             # facts: the operator refuses the domain to anyone, versus this request
             # asks for more than the asking instance declared.
             raise Exception(
-                f"That request does not fit what the asking instance declared. {e}"
+                f"That request is not permitted to the asking instance. {e}"
             )
 
         control.watch()

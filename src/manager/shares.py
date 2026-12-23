@@ -298,15 +298,12 @@ def authorize_network_shares(
     if not refs:
         return []
 
-    if (
-        father_id
-        and RUNDEV_PREFIX not in father_id
-        and sc.internal_instance_exists(id=father_id)
-    ):
+    if father_id and RUNDEV_PREFIX not in father_id:
         # Imported here: the networks module pulls in the firewall, which the
         # parent-share path above does not need.
         from src.manager.networks import (
             NetworkAuthorizationError,
+            filled_form,
             filter_networks_with_ancestors,
         )
 
@@ -316,6 +313,7 @@ def authorize_network_shares(
                 allowed = filter_networks_with_ancestors(
                     networks=[network], father_id=father_id,
                     bibliography=descriptor_file.bibliography_of(service),
+                    concrete_of=filled_form(env_values, descriptor_file.bibliography_of(service)),
                 )
             except NetworkAuthorizationError as e:
                 raise ShareAuthorizationError(
