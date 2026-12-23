@@ -2523,7 +2523,7 @@ class SQLConnection(metaclass=Singleton):
             return {}
         
     def get_peer_contract_rate(self, peer_id: str, contract_hash: str,
-                               ledger: celaut_pb2.Descriptor) -> Optional[int]:
+                               ledger: Optional[celaut_pb2.Descriptor]) -> Optional[int]:
         """
         Fetches the mu_per_unit rate for a specific contract instance, identified by
         peer, contract hash, and ledger.
@@ -2532,12 +2532,15 @@ class SQLConnection(metaclass=Singleton):
         - peer_id (str): The unique identifier of the peer.
         - contract_hash (str): The hash of the contract.
         - ledger (Descriptor): The ledger, in catalog form. The row has the key of an equal
-          formal (``ledger_descriptors.ledger_key``).
+          formal (``ledger_descriptors.ledger_key``). None when this node declares no ledger
+          for its network: there is no rate.
 
         Returns:
         - int: The mu_per_unit rate as an integer if the contract instance is found.
         - None: If the contract instance is not found or an error occurs.
         """
+        if ledger is None:
+            return None
         key = ledger_key(ledger)
         try:
             row = self._execute(

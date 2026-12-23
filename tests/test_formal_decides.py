@@ -579,6 +579,10 @@ class LedgerDatabaseTests(_Database):
                 self.assertEqual(self.rows(), [])
         self.assertIsNone(self.sql.get_peer_contract_rate(PEER, self.hash, ledger))
 
+    def test_no_ledger_has_no_rate(self):
+        self.store(with_bibliography(celaut.Payment(contract=_contract(_ledger(MAINNET)))))
+        self.assertIsNone(self.sql.get_peer_contract_rate(PEER, self.hash, None))
+
     def test_a_bibliography_that_breaks_a_rule_gives_no_row(self):
         from tests.bibliography_helper import broken
         message = with_bibliography(celaut.Payment(contract=_contract(_ledger(MAINNET))))
@@ -685,7 +689,7 @@ class LedgerPaymentTests(_Database):
                 mock.patch.object(payment_process, "_reputation_interface"), \
                 mock.patch.object(payment_process, "auxiliar_script_reputation", {}), \
                 mock.patch.object(payment_process, "__obtain_deposit_token", create=True,
-                                  return_value="t"), \
+                                  return_value="t") as self.token_of_the_peer, \
                 mock.patch.object(payment_process, "__attempt_payment_communication",
                                   create=True, return_value=True):
             getattr(payment_process, "__peer_payment_process")(peer_id=PEER, plans=[plan])
@@ -709,6 +713,7 @@ class LedgerPaymentTests(_Database):
             self.store(with_bibliography(celaut.Payment(contract=_contract(_ledger(TESTNET)))))
             with self.subTest(name=name):
                 self.assertEqual(self._paid(name), [])
+                self.token_of_the_peer.assert_not_called()
 
     def _declared(self, message):
         """If ``payee.declared_contract`` finds the contract of ``message``."""
