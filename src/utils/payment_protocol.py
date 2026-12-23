@@ -20,6 +20,7 @@ from typing import Optional
 
 from src.utils import descriptor_file
 from src.utils.formal_parts import FormalPartsError
+from src.utils.formal_parts import parts_of
 
 
 def protocol_id(protocol, bibliography=None) -> bytes:
@@ -56,7 +57,7 @@ def _formal_lines(protocol):
     """The lines of the formal of ``protocol``, with each reference part as ``_REFERENCE``."""
     data = b"".join(
         bytes(part.text) if part.WhichOneof("part") == "text" else _REFERENCE
-        for part in protocol.formal)
+        for part in parts_of(protocol))
     return data.split(b"\n")
 
 
@@ -93,7 +94,7 @@ def protocol_hash(protocol, bibliography=None) -> Optional[str]:
 
 def same_payment_protocol(a, b, a_bibliography=None, b_bibliography=None) -> bool:
     """Whether two payment protocols are equal by structure. Both need a formal."""
-    if not len(a.formal) or not len(b.formal):
+    if not len(parts_of(a)) or not len(parts_of(b)):
         return False
     try:
         return descriptor_file.equal(a, a_bibliography, b, b_bibliography)

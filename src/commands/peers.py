@@ -69,12 +69,13 @@ def _peer_records(connection, peer_id=None):
             # The stack is per-address now, so show the union across the peer's
             # addresses rather than a single gateway slot's.
             from src.identity.transport_stack import layer_paths
+            from src.utils import descriptor_file
             protocol_stack = sorted({
-                protocol.tags[0]
+                descriptor_file.label(protocol, announced_bibliography)
                 for uri in announced.uri
                 for path in layer_paths(uri.protocol)
                 for protocol in path
-                if protocol.tags
+                if descriptor_file.label(protocol, announced_bibliography)
             })
             # Rates the peer advertised. Absent for peers running a version from
             # before nodes published them.

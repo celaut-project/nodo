@@ -115,13 +115,14 @@ class RefusalTests(unittest.TestCase):
         with self.assertRaises(ValueError) as caught:
             sf.declarations_for_service(service)
         message = str(caught.exception)
-        self.assertIn("'fancy'", message)
+        self.assertIn("policy 'unknown ", message)
+        self.assertNotIn("fancy", message)
         self.assertIn("root filesystem", message)
         self.assertIn("does not know", message)
 
-    def test_a_policy_with_no_tags_is_named_as_such(self):
-        service = _service([_policy(b"setting=other", b"x")])
-        with self.assertRaisesRegex(ValueError, r"\(no tags\)"):
+    def test_a_policy_with_no_name_is_named_as_such(self):
+        service = _service([_policy(b"", b"x")])
+        with self.assertRaisesRegex(ValueError, r"\(no name\).*empty formal"):
             sf.declarations_for_service(service)
 
     def test_a_known_setting_with_a_value_that_is_not_valid(self):

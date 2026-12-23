@@ -26,6 +26,7 @@ from protos import registry_pb2
 from src.utils import keyvalue, policies
 from src.utils.hashing import SHA3_256_ID, SHAKE_256_ID
 from src.utils.service_envs import env_specs
+from src.utils.formal_parts import parts_of
 
 OK, INFO, WARN, RISK = "ok", "info", "warn", "risk"
 
@@ -49,9 +50,9 @@ DEFAULT_CPU_PERIOD = 100000
 
 
 
-def _slot_transport_text(slot) -> str:
+def _slot_transport_text(slot, service: celaut.Service) -> str:
     """The transports of a slot: the roots of its tree of layers."""
-    return ",".join(_protocol_text(layer.protocol) for layer in slot.protocol) or "?"
+    return ",".join(_protocol_text(layer.protocol, service) for layer in slot.protocol) or "?"
 
 def format_size(count: int) -> str:
     """Bytes as B, KB, MB, GB or TB."""
@@ -102,7 +103,7 @@ def _short(value: bytes, size: int = 12) -> str:
 def _formal_of(descriptor: celaut.Descriptor, service: celaut.Service) -> bytes:
     """The authoring text of the formal of ``descriptor`` (in the bibliography of ``service``),
     or empty if the formal cannot be read. For a report to a person only."""
-    if not len(descriptor.formal):
+    if not len(parts_of(descriptor)):
         return b""
     try:
         return descriptor_file.formal_text(descriptor, descriptor_file.bibliography_of(service))
@@ -119,8 +120,14 @@ def _formal_lines(formal: bytes) -> List[str]:
         return [f"(binary, {len(formal)} bytes)"]
 
 
-def _protocol_text(protocol: celaut.Descriptor) -> str:
-    return "/".join(protocol.tags) or "(untagged)"
+def _protocol_text(protocol: celaut.Descriptor, service: celaut.Service) -> str:
+    return descriptor_file.label(protocol, descriptor_file.bibliography_of(service)) or "(untagged)"
+
+
+def _architecture_label(service: celaut.Service) -> str:
+    """The name of the architecture of ``service`` for a person, or empty."""
+    return descriptor_file.label(
+        service.container.architecture, descriptor_file.bibliography_of(service))
 
 
 def reach_of(network: celaut.Service.Network, bibliography=None) -> str:
@@ -228,7 +235,7 @@ def _api_assumptions(service: celaut.Service, out: _Assumptions) -> None:
                                     "through the node",
             policies.ACCESS_TUNNEL: "reachable only through a tunnel of the node",
         }.get(access.access, f"access={access.access}")
-        out.add(INFO, "Interface", f"Port {slot.port}/{_slot_transport_text(slot)}: {wording}.")
+        out.add(INFO, "Interface", f"Port {slot.port}/{_slot_transport_text(slot, service)}: {wording}.")
         if access.wake == policies.WAKE_ON_TUNNEL:
             out.add(WARN, "Interface", f"A tunnel connection to port {slot.port} wakes a hibernated "
                                        f"instance, so a caller can make it burn MU again.")
@@ -237,7 +244,7 @@ def _api_assumptions(service: celaut.Service, out: _Assumptions) -> None:
 def _machine_assumptions(service: celaut.Service, out: _Assumptions, node: Dict[str, Any]) -> None:
     architecture = list(service.container.architecture.tags)
     supported = node.get("supported_architectures")
-    text = f"Needs architecture {', '.join(architecture) or '(not declared)'}."
+    text = f"Needs architecture {_architecture_label(service) or '(not declared)'}."
     if supported is not None and architecture:
         if any(tag in supported for tag in architecture):
             out.add(OK, "This node", text + " This node can run it.")
@@ -289,7 +296,7 @@ def _env_section(service: celaut.Service) -> List[str]:
 
 def _machine_section(service: celaut.Service) -> List[str]:
     container = service.container
-    lines = [f"Architecture: {', '.join(container.architecture.tags) or '(not declared)'}"]
+    lines = [f"Architecture: {_architecture_label(service) or '(not declared)'}"]
     if container.architecture.prose:
         lines.append(f"    {container.architecture.prose}")
     lines += [f"    {line}" for line in _formal_lines(_formal_of(container.architecture, service))]
@@ -312,11 +319,12 @@ def _machine_section(service: celaut.Service) -> List[str]:
         lines.append("Devices:")
         for device in container.devices:
             attach = ", ".join(celaut.Device.Attach.Name(a) for a in device.attach) or "default"
-            lines.append(f"  - {', '.join(device.architecture.tags) or 'any'} ({attach})")
+            kind = descriptor_file.label(device.architecture, descriptor_file.bibliography_of(service))
+            lines.append(f"  - {kind or 'any'} ({attach})")
     lines.append("")
     lines.append("Protocols the node must speak with it:")
     for protocol in layer_protocols(container.node_protocol):
-        lines.append(f"  - {_protocol_text(protocol)}" + (f": {protocol.prose}" if protocol.prose else ""))
+        lines.append(f"  - {_protocol_text(protocol, service)}" + (f": {protocol.prose}" if protocol.prose else ""))
     if not container.node_protocol:
         lines.append("  (none declared)")
     return lines
@@ -338,7 +346,7 @@ def _network_section(service: celaut.Service, node: Dict[str, Any]) -> List[str]
             lines.append(f"    {tag}  ->  {reach[reach_of(network, descriptor_file.bibliography_of(service))]}")
         lines += [f"    {line}" for line in _formal_lines(network.domain.value)]
         for protocol in layer_protocols(network.protocol):
-            lines.append(f"    speaks {_protocol_text(protocol)}")
+            lines.append(f"    speaks {_protocol_text(protocol, service)}")
         lines.append("")
     lines.append("Its dependencies can only use a subset of these networks.")
     if node.get("network_verdict"):
@@ -349,7 +357,7 @@ def _network_section(service: celaut.Service, node: Dict[str, Any]) -> List[str]
 def _api_section(service: celaut.Service) -> List[str]:
     lines: List[str] = []
     for slot in service.api.slot:
-        stack = " > ".join(_protocol_text(p) for p in layer_protocols(slot.protocol)) \
+        stack = " > ".join(_protocol_text(p, service) for p in layer_protocols(slot.protocol)) \
             or "(no protocol declared)"
         lines.append(f"Port {slot.port}  {stack}")
         try:
@@ -359,7 +367,7 @@ def _api_section(service: celaut.Service) -> List[str]:
             lines.append(f"    NOT VALID: {error}")
         for protocol in layer_protocols(slot.protocol):
             if protocol.prose:
-                lines.append(f"    {_protocol_text(protocol)}: {protocol.prose}")
+                lines.append(f"    {_protocol_text(protocol, service)}: {protocol.prose}")
         for method, amount in rates.call_rates(slot, descriptor_file.bibliography_of(service)).items():
             lines.append(f"    {method}: {amount.value} MU per call (information only)")
         lines.append("")
@@ -374,8 +382,8 @@ def _workload_text(workload: celaut.Service.Workload) -> str:
     dependency = workload.dependency
     name = _short(dependency.hash[0].value) if dependency.hash else "(by specification)"
     text = f"{workload.count} x {name}"
-    if dependency.service.container.architecture.tags:
-        text += f" [{', '.join(dependency.service.container.architecture.tags)}]"
+    if _architecture_label(dependency.service):
+        text += f" [{_architecture_label(dependency.service)}]"
     if dependency.service.container.HasField("resources"):
         parts = describe_sysresources(quantities.local_resources(
             dependency.service.container.resources, descriptor_file.bibliography_of(dependency.service)).at_init)
@@ -498,6 +506,6 @@ def build_report(
         "assumptions": out.items,
         "sections": [{"key": key, "title": title, "lines": lines_by_key[key]} for key, title in SECTIONS],
         "env": [spec.to_json() for spec in env_specs(service)],
-        "architecture": list(service.container.architecture.tags),
+        "architecture": [_architecture_label(service)] if _architecture_label(service) else [],
         "network": [network_domain.names_of(network, descriptor_file.bibliography_of(service)) for network in service.network],
     }

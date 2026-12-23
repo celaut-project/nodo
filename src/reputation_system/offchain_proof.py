@@ -45,6 +45,7 @@ from src.utils import descriptor_file
 from src.utils.config import ConfigManager
 from src.utils.formal_parts import FormalPartsError
 from src.utils.short_key import short_key
+from src.utils.formal_parts import parts_of
 
 env_manager = ConfigManager()
 
@@ -188,7 +189,7 @@ def type_name_of(descriptor: celaut_pb2.Descriptor, bibliography=None) -> Option
     is equal to that type by structure, else None. ``bibliography`` is the one of the artifact that holds the
     descriptor, and ``None`` says that the descriptor is in catalog form. A descriptor
     with no formal, or with a bibliography that breaks a rule, is of no type."""
-    if not len(descriptor.formal):
+    if not len(parts_of(descriptor)):
         return None
     for name in (NODE_TYPE, FAULT_TYPE, SYNONYM_TYPE, SUBSET_TYPE):
         try:
@@ -378,7 +379,7 @@ def verify(data) -> bool:
 def _at_place(full: celaut_pb2.Descriptor) -> celaut_pb2.Descriptor:
     """A type as a place holds it: tags and formal, no prose (the bibliography of the
     Signed holds what its formal names, REASON 2.9)."""
-    return celaut_pb2.Descriptor(tags=list(full.tags), formal=full.formal)
+    return celaut_pb2.Descriptor(tags=list(full.tags), formal=parts_of(full))
 
 
 def _node_type_at_place() -> celaut_pb2.Descriptor:

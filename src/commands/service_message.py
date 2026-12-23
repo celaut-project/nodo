@@ -29,6 +29,7 @@ does not know: the verdict refuses it, like any other unknown setting.
 """
 import hashlib
 from typing import Any, Dict, Iterator, List, Optional, Tuple
+from src.utils.formal_parts import parts_of
 
 SCHEMA = 1
 
@@ -134,7 +135,7 @@ def _safe_id(descriptor, bibliography, memo=None, checked: bool = False) -> str:
         return offer._id(descriptor, bibliography, memo, checked)
     except (formal_parts.FormalPartsError, IndexError):
         return descriptor_file.formal_id(b"".join(
-            bytes(p.text) for p in descriptor.formal if p.WhichOneof("part") == "text"))
+            bytes(p.text) for p in parts_of(descriptor) if p.WhichOneof("part") == "text"))
 
 
 def _places(service) -> List[Dict[str, Any]]:
@@ -185,14 +186,14 @@ def used_ids(document: Dict[str, Any]) -> Dict[str, str]:
 
 def _refs(descriptor) -> List[int]:
     """The indexes in the reference parts of ``descriptor``, in order, with repeats."""
-    return [part.ref for part in descriptor.formal if part.WhichOneof("part") == "ref"]
+    return [part.ref for part in parts_of(descriptor) if part.WhichOneof("part") == "ref"]
 
 
 def _ids_in_text(descriptor) -> List[str]:
     """The ids that the text parts of ``descriptor`` hold. They should be references."""
     from src.utils import descriptor_file
 
-    text = b"".join(bytes(p.text) for p in descriptor.formal if p.WhichOneof("part") == "text")
+    text = b"".join(bytes(p.text) for p in parts_of(descriptor) if p.WhichOneof("part") == "text")
     return descriptor_file.references(text)
 
 
@@ -223,11 +224,11 @@ def _bibliography(service, places: List[Dict[str, Any]], files: Dict[str, str]) 
         if rel is not None and descriptor_file.is_document(rel):
             return True
         entry = bibliography[index]
-        kinds = [part.WhichOneof("part") for part in entry.formal]
+        kinds = [part.WhichOneof("part") for part in parts_of(entry)]
         # A document that is not a file of the contract (the text of a schema): its text,
         # then a reference to the stone.
-        if kinds == ["text", "ref"] and 0 <= entry.formal[1].ref < len(bibliography):
-            return files.get(entries[entry.formal[1].ref]["id"]) == schemas.STONE_DOCUMENT
+        if kinds == ["text", "ref"] and 0 <= parts_of(entry)[1].ref < len(bibliography):
+            return files.get(entries[parts_of(entry)[1].ref]["id"]) == schemas.STONE_DOCUMENT
         return False
 
     named: Dict[int, List[str]] = {}
@@ -247,13 +248,13 @@ def _bibliography(service, places: List[Dict[str, Any]], files: Dict[str, str]) 
         if place["nested"]:
             continue
         name(place["path"], place["descriptor"],
-             sum(len(p.text) for p in place["descriptor"].formal) > MAX_TEXT_BYTES)
+             sum(len(p.text) for p in parts_of(place["descriptor"])) > MAX_TEXT_BYTES)
         if place["id"] in by_id:
             named.setdefault(by_id[place["id"]], []).append(place["path"])
     for entry in entries:
         index = entry["index"]
         name(f"bibliography[{index}]", bibliography[index],
-             is_document(index) or sum(len(p.text) for p in bibliography[index].formal) > MAX_TEXT_BYTES)
+             is_document(index) or sum(len(p.text) for p in parts_of(bibliography[index])) > MAX_TEXT_BYTES)
 
     for entry in entries:
         entry["named_by"] = sorted(set(named.get(entry["index"], [])) - {f"bibliography[{entry['index']}]"})
@@ -314,7 +315,7 @@ def _policy_checks(name: str, path: str, policy_list, place: str, where: str,
 def verdict(service) -> Dict[str, Any]:
     """Would this node run the service? Each check, and the reasons of the ones that fail."""
     from src.commands.offer import code_of
-    from src.utils import policies, quantities, shared_filesystems
+    from src.utils import descriptor_file, policies, quantities, shared_filesystems
     from src.utils.arch_guard import normalize_arch_tag
     from src.utils.architecture_match import canonical_of_service
     from src.utils.container_filesystem import load_container_filesystem
@@ -324,7 +325,8 @@ def verdict(service) -> Dict[str, Any]:
 
     # Architecture and resources: the same function that a node uses on the announcement
     # of a peer, applied to the announcement of this node.
-    tags = list(service.container.architecture.tags)
+    shown = descriptor_file.label(
+        service.container.architecture, descriptor_file.bibliography_of(service))
     arch = canonical_of_service(service)
     served = {normalize_arch_tag(aliases[0]) for aliases in resources.served_architectures()}
     code = code_of(resources.request_misfit)
@@ -336,7 +338,7 @@ def verdict(service) -> Dict[str, Any]:
     elif arch is None:
         checks.append(_check(
             "architecture", "container.architecture", False,
-            f"the formal of the architecture is not one that this node knows ({', '.join(tags) or 'no tags'})",
+            f"the formal of the architecture is not one that this node knows ({shown or 'no tags'})",
             code=code,
         ))
     elif arch not in served:

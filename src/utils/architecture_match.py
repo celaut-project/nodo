@@ -14,6 +14,7 @@ matched.
 from __future__ import annotations
 
 from typing import Dict, List, Optional, Sequence
+from src.utils.formal_parts import parts_of
 
 # The files of ``contract/descriptors/architectures/`` that a node of each canonical
 # architecture announces, the most exact first (REASON.md of that folder: a node announces
@@ -60,7 +61,7 @@ def canonical_of(architecture, bibliography: Optional[Sequence] = None) -> Optio
     """
     from src.utils import descriptor_file
 
-    if architecture is None or not len(architecture.formal):
+    if architecture is None or not len(parts_of(architecture)):
         return None
     for canonical, names in ANNOUNCED_FORMALS.items():
         for name in names:

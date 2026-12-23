@@ -30,6 +30,7 @@ from typing import Dict, Iterable, List, Optional, Tuple
 from protos import celaut_pb2 as celaut
 from protos import registry_pb2
 from src.utils import descriptor_file
+from src.utils.formal_parts import parts_of
 
 # The period of the CPU formal, in microseconds (100 ms).
 CPU_PERIOD_US = 100_000
@@ -149,7 +150,7 @@ def whole_cpu(quota: int, period: int = 0) -> Tuple[int, int]:
 def _check_formal(q: celaut.Quantity, where: str, seen: set, bibliography=None) -> str:
     """The local hash of the formal of ``q``. ``bibliography`` is the one of the artifact
     that holds the quantity, or None for catalog form."""
-    if not len(q.descriptor.formal):
+    if not len(parts_of(q.descriptor)):
         raise QuantityError(f"A quantity in {where} has no formal.")
     try:
         formal = descriptor_file.local_hash(q.descriptor, bibliography)
@@ -332,7 +333,7 @@ def localize_architecture(architecture, bibliography) -> None:
     The node matches an architecture by its formal (``architecture_match``), and the formals
     that it knows are in catalog form. One that it does not know keeps no readable formal, so
     no architecture matches it. An architecture with no formal does not change."""
-    if not len(architecture.formal):
+    if not len(parts_of(architecture)):
         return
     from src.utils import architecture_match
 

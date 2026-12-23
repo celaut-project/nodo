@@ -38,6 +38,7 @@ from src.identity import execution_receipt, statement_signature
 from src.manager import closing_check, statement_check
 from src.reputation_system.reasons import Reason
 from src.utils.integer_text import integer_of, shown
+from src.utils.formal_parts import parts_of
 
 # What a fault costs the accused, as when this node sees it itself.
 PENALTIES: Dict[str, int] = {
@@ -408,7 +409,7 @@ def reason_of(descriptor: celaut_pb2.Descriptor, bibliography=None) -> str:
     from src.utils import descriptor_file
     from src.utils.formal_parts import FormalPartsError
 
-    if not len(descriptor.formal):
+    if not len(parts_of(descriptor)):
         return ""
     for reason in PROVABLE:
         try:

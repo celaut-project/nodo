@@ -32,6 +32,7 @@ from typing import List, Tuple
 
 from protos import celaut_pb2
 from src.utils import descriptor_file, formal_parts
+from src.utils.formal_parts import parts_of
 
 # The folder of the contract (the sources of the script, not read by this module).
 CONTRACT_DIR = os.path.normpath(os.path.join(os.path.dirname(__file__), "..", "..", "contract"))
@@ -145,8 +146,8 @@ def _documents(path: str) -> Tuple[celaut_pb2.Descriptor, ...]:
     out = []
     for rel, text in _extracts_of(path):
         message = celaut_pb2.Descriptor(tags=[rel])
-        message.formal.add().text = text
-        message.formal.add().ref = stone
+        parts_of(message).add().text = text
+        parts_of(message).add().ref = stone
         out.append(message)
     return tuple(out)
 
@@ -179,7 +180,7 @@ def _schema(path: str) -> celaut_pb2.Descriptor:
             (formal_parts.TEXT, ids[v].encode()) if k == formal_parts.REF and where[v] is None
             else (k, where[v] if k == formal_parts.REF else v)
             for k, v in parts):
-        part = message.formal.add()
+        part = parts_of(message).add()
         if kind == formal_parts.TEXT:
             part.text = bytes(value)
         else:
@@ -224,7 +225,7 @@ def is_schema_of(context, type_name: str, bibliography=()) -> bool:
     ``context`` is in catalog form, as ``schema(type_name)`` gives it, with the extras
     ``documents(type_name)``. A context with no part, or that is not valid, is no schema.
     """
-    if not len(context.formal):
+    if not len(parts_of(context)):
         return False
     try:
         path = _path(type_name)

@@ -284,7 +284,7 @@ class DescriptorTests(unittest.TestCase):
     def test_declare_transport_writes_the_tag(self):
         uri = celaut_pb2.Uri()
         transport_stack.declare_transport(uri, tag="tor-onion-v3")
-        self.assertEqual(transport_stack.transport_tags(uri), ["tor-onion-v3"])
+        self.assertEqual(transport_stack.transport_tags(uri, None), ["tor-onion-v3"])
 
 
 if __name__ == "__main__":

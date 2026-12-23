@@ -325,7 +325,10 @@ class LayerReportTests(unittest.TestCase):
         _layer_at(long, len(LAYERS) - 1).above.add(
             protocol=_descriptor(b"version=1", tags=["quic"])
         )
-        self.assertEqual(self._report(long)[-1], {"tags": ["quic"], "status": "extra"})
+        # The contract has no file for this formal: the name shown is its hash, not its tag.
+        extra = self._report(long)[-1]
+        self.assertEqual(extra["status"], "extra")
+        self.assertRegex(extra["tags"][0], r"^unknown [0-9a-f]{12}$")
 
     def test_an_unparseable_formal_is_still_reported(self):
         uri = _uri()

@@ -54,6 +54,7 @@ from src.identity.node_identity import (
 from src.utils import descriptor_file, integer_text
 from src.utils.formal_parts import FormalPartsError
 from src.utils.config import ConfigManager
+from src.utils.formal_parts import parts_of
 
 # The gRPC service of the celaut-gateway layer.
 GATEWAY_SERVICE_NAME = "Gateway"
@@ -94,7 +95,7 @@ def _layer_from_file(rel: str) -> Layer:
     the contract do not change while the node runs."""
     message = descriptor_file.load_message(rel)
     parts = tuple((kind, value) for kind, value in (
-        (part.WhichOneof("part"), getattr(part, part.WhichOneof("part"))) for part in message.formal))
+        (part.WhichOneof("part"), getattr(part, part.WhichOneof("part"))) for part in parts_of(message)))
     return tuple(message.tags), message.prose, parts
 
 
@@ -294,7 +295,7 @@ def _descriptor(tags, description, parts, *, prose: bool):
         prose=description if prose else "",
     )
     for kind, value in parts:
-        part = message.formal.add()
+        part = parts_of(message).add()
         if kind == "text":
             part.text = bytes(value)
         else:
@@ -425,7 +426,7 @@ MAX_PATHS: Final[int] = 256
 def _equal(a, a_bibliography, b, b_bibliography) -> bool:
     """True if the formals of two descriptors are equal by structure, and not empty. A
     reference with no entry makes the pair not equal: it is not an error of the caller."""
-    if not len(a.formal) or not len(b.formal):
+    if not len(parts_of(a)) or not len(parts_of(b)):
         return False
     try:
         return descriptor_file.equal(a, a_bibliography, b, b_bibliography)
@@ -459,14 +460,20 @@ def compatible_layer_stacks(a_layers, b_layers, a_bibliography: Optional[Sequenc
                for a, b in zip(a_layers, b_layers))
 
 
-def transport_tags(address) -> List[str]:
-    """The tags of the roots of the tree of ``address``, in order, to show them to a person.
+def _labels(descriptor, bibliography: Optional[Sequence] = None) -> List[str]:
+    """The label of ``descriptor`` for a person (``descriptor_file.label``), or nothing."""
+    shown = descriptor_file.label(descriptor, bibliography)
+    return [shown] if shown else []
+
+
+def transport_tags(address, bibliography: Sequence = ()) -> List[str]:
+    """The labels of the roots of the tree of ``address``, in order, to show them to a person.
     They do not say what the transports are: :func:`known_transports` does."""
     out: List[str] = []
     for root in _layers_of(address):
-        for tag in root.protocol.tags:
-            if tag not in out:
-                out.append(tag)
+        for shown in _labels(root.protocol, bibliography):
+            if shown not in out:
+                out.append(shown)
     return out
 
 
@@ -543,7 +550,7 @@ def formal_text(descriptor, bibliography: Optional[Sequence] = None) -> bytes:
     try:
         return descriptor_file.formal_text(descriptor, bibliography)
     except (FormalPartsError, KeyError, IndexError):
-        return b"".join(bytes(p.text) for p in descriptor.formal if p.WhichOneof("part") == "text")
+        return b"".join(bytes(p.text) for p in parts_of(descriptor) if p.WhichOneof("part") == "text")
 
 
 def _formal_pairs(formal: bytes) -> Dict[str, str]:
@@ -673,13 +680,13 @@ def compare_layer_stacks(ours: Iterable, theirs: Iterable,
     layers: List[Dict] = []
     for position in range(max(len(ours), len(theirs))):
         if position >= len(theirs):
-            layers.append({"tags": list(ours[position].tags), "status": "missing"})
+            layers.append({"tags": _labels(ours[position], ours_bibliography), "status": "missing"})
             continue
         if position >= len(ours):
-            layers.append({"tags": list(theirs[position].tags), "status": "extra"})
+            layers.append({"tags": _labels(theirs[position], theirs_bibliography), "status": "extra"})
             continue
         a, b = ours[position], theirs[position]
-        entry = {"tags": list(a.tags), "their_tags": list(b.tags)}
+        entry = {"tags": _labels(a, ours_bibliography), "their_tags": _labels(b, theirs_bibliography)}
         if compatible_layers(a, b, ours_bibliography, theirs_bibliography):
             entry["status"] = "match"
         else:
@@ -695,7 +702,7 @@ def compare_layer_stacks(ours: Iterable, theirs: Iterable,
 def _formal_id(descriptor, bibliography) -> Optional[str]:
     """The id of the formal of a descriptor, or ``None`` if the formal is empty or the
     bibliography has no entry for a reference."""
-    if not len(descriptor.formal):
+    if not len(parts_of(descriptor)):
         return None
     try:
         return descriptor_file.formal_id(descriptor_file.formal_text(descriptor, bibliography))
@@ -766,9 +773,9 @@ def layer_subset(a_layers, b_layers, depth: int = 0, a_bibliography: Optional[Se
     for it.
     """
     if depth >= MAX_PATH_LAYERS:
-        return not any(a.protocol.formal for a in a_layers)
+        return not any(parts_of(a.protocol) for a in a_layers)
     for a in a_layers:
-        if not a.protocol.formal:
+        if not parts_of(a.protocol):
             continue
         if not any(same_layer_protocol(a.protocol, b.protocol, a_bibliography, b_bibliography,
                                        subset=True)

@@ -48,6 +48,7 @@ from typing import Callable, Dict, Iterable, List, NamedTuple, Optional, Sequenc
 
 from src.utils import formal_parts
 from src.utils.formal_parts import FormalPartsError  # noqa: F401  (part of this API)
+from src.utils.formal_parts import parts_of
 
 SUFFIX = ".descriptor"
 TAGS_PREFIX = b"tags:"
@@ -366,7 +367,7 @@ def _message(d: DescriptorFile, parts: Iterable, index: Optional[Dict[int, int]]
 
 def _write_parts(message, parts: Iterable, index: Optional[Dict[int, int]] = None) -> None:
     for kind, value in (formal_parts.unpack(p) for p in parts):
-        part = message.formal.add()
+        part = parts_of(message).add()
         if kind == formal_parts.TEXT:
             part.text = bytes(value)
         else:
@@ -536,7 +537,7 @@ def formal_key(d) -> bytes:
     prose are not in it. Two descriptors in the same bibliography (or in catalog form) are
     equal if their keys are equal."""
     from protos import celaut_pb2
-    return celaut_pb2.Descriptor(formal=d.formal).SerializeToString(deterministic=True)
+    return celaut_pb2.Descriptor(formal=parts_of(d)).SerializeToString(deterministic=True)
 
 
 def keep_formal_of_repeated(message, full: Dict[bytes, object]) -> None:
@@ -594,9 +595,9 @@ def message_bibliography(messages, full: Optional[Dict[bytes, object]] = None,
         """The parts of a node, in catalog form."""
         if isinstance(node, int):
             if node >= first_extra:
-                return [formal_parts.unpack(p) for p in extras[node - first_extra].formal]
+                return [formal_parts.unpack(p) for p in parts_of(extras[node - first_extra])]
             return catalog.load(node)[1]
-        return [formal_parts.unpack(p) for p in full[node[1]].formal]
+        return [formal_parts.unpack(p) for p in parts_of(full[node[1]])]
 
     def check(parts):
         for index in _refs(parts):
@@ -612,7 +613,7 @@ def message_bibliography(messages, full: Optional[Dict[bytes, object]] = None,
     place_refs: List[int] = []
     for key in sorted({formal_key(d) for d in places}):
         d = next(p for p in places if formal_key(p) == key)
-        place_refs += _refs(check([formal_parts.unpack(p) for p in d.formal]))
+        place_refs += _refs(check([formal_parts.unpack(p) for p in parts_of(d)]))
     order = _post_order(full_nodes + place_refs, children)
     # An entry of ``full`` that equals a file of the closure is not a second entry.
     keys = {}
@@ -633,7 +634,7 @@ def message_bibliography(messages, full: Optional[Dict[bytes, object]] = None,
             source = full[node[1]]
             entries.append(_message(DescriptorFile(list(source.tags), source.prose, b""), own(node), index))
     for d in places:
-        for part in d.formal:
+        for part in parts_of(d):
             if part.WhichOneof("part") == "ref":
                 part.ref = index[part.ref]
     return entries
@@ -683,7 +684,7 @@ class CatalogView:
         first_extra = len(self._catalog.rels)
         found = {i for i, rel in enumerate(self._catalog.rels) if is_document(rel)}
         for k, extra in enumerate(self._extras):
-            if [part.WhichOneof("part") for part in extra.formal] == ["text", "ref"]:
+            if [part.WhichOneof("part") for part in parts_of(extra)] == ["text", "ref"]:
                 found.add(first_extra + k)
         return frozenset(found)
 
@@ -763,7 +764,7 @@ def _id_reader(bibliography: Optional[Sequence]) -> Callable[[object], str]:
     def read_id(descriptor) -> str:
         if bibliography is None:
             rels = catalog_view().rels
-            for i in _refs(descriptor.formal):
+            for i in _refs(parts_of(descriptor)):
                 if i >= len(rels):
                     raise FormalPartsError(f"the ref {i} is not an index of files(root)")
                 ids[i] = f"{hash_type()}:{_digests(ROOT, rels[i])[hash_type()]}"
@@ -797,7 +798,7 @@ def digest_form(message):
 def _digest_copy(message, read_id: Callable[[object], str]):
     out = type(message)()
     if message.DESCRIPTOR.full_name == "celaut.Descriptor":
-        out.formal.add().text = read_id(message).encode("ascii")
+        parts_of(out).add().text = read_id(message).encode("ascii")
         return out
     if has_bibliography(message):
         read_id = _id_reader(bibliography_of(message))
@@ -830,14 +831,14 @@ def known_from_digests(message) -> None:
     view = catalog_view()
     empty = formal_id(b"").encode("ascii")
     for d in descriptor_places(message):
-        fid = d.formal[0].text if len(d.formal) == 1 else b""
+        fid = parts_of(d)[0].text if len(parts_of(d)) == 1 else b""
         if fid == empty:
-            del d.formal[:]
+            del parts_of(d)[:]
             continue
         i = view.index_of(fid.decode("ascii")) if ID.fullmatch(fid) else None
         if i is not None:
-            del d.formal[:]
-            d.formal.extend(view[i].formal)
+            del parts_of(d)[:]
+            parts_of(d).extend(parts_of(view[i]))
 
 
 def _parts_key(parts) -> tuple:
@@ -887,16 +888,16 @@ def localize(descriptor, bibliography, known: Dict[str, object]) -> None:
         key = "invalid"
     found = known.get(key)
     if found is not None:
-        del descriptor.formal[:]
-        descriptor.formal.extend(found.formal)
+        del parts_of(descriptor)[:]
+        parts_of(descriptor).extend(parts_of(found))
     else:
         _hide_formal(descriptor, key)
 
 
 def _hide_formal(descriptor, key: str) -> None:
     """Replace the formal of ``descriptor`` with one text part that no known descriptor has."""
-    del descriptor.formal[:]
-    descriptor.formal.add().text = b"unknown formal " + key.encode("ascii")
+    del parts_of(descriptor)[:]
+    parts_of(descriptor).add().text = _HIDDEN + key.encode("ascii")
 
 
 @functools.lru_cache(maxsize=1)
@@ -910,6 +911,48 @@ def _catalog_hashes() -> Tuple[Dict[int, bytes], Dict[str, int]]:
     for i in range(len(view)):
         index.setdefault(digests[i].hex(), i)
     return digests, index
+
+
+# The characters of a local hash that a person sees.
+SHOWN_HASH = 12
+_HIDDEN = b"unknown formal "  # The start of a formal that ``_hide_formal`` wrote.
+
+
+def label(descriptor, bibliography: Optional[Sequence] = None) -> str:
+    """The name of ``descriptor`` for a person. Never decide from it.
+
+    It is the first tag of the file of the contract that has the same local hash. With no
+    such file, it is ``unknown`` and the first characters of the local hash.
+    ``bibliography`` is as in ``equal``: ``None`` is catalog form.
+
+    A descriptor with no parts identifies nothing, and its first tag is all that it says:
+    the result is that tag, or an empty text. A descriptor that the node cannot read
+    (a bibliography that breaks a rule) is ``unknown``. This function does not raise for
+    a bad message.
+    """
+    parts = parts_of(descriptor)
+    if not len(parts):
+        # Only the tags can be on such a descriptor until issue #802 removes them.
+        return descriptor.tags[0] if descriptor.tags else ""
+    if len(parts) == 1 and parts[0].text.startswith(_HIDDEN):
+        key = parts[0].text[len(_HIDDEN):].decode("ascii", errors="replace")
+    else:
+        try:
+            if bibliography is None or isinstance(bibliography, CatalogView):
+                view = catalog_view() if bibliography is None else bibliography
+                # The hashes of the files are known: do not read a document again.
+                key = formal_parts.local_hash(
+                    descriptor, view, memo=dict(_catalog_hashes()[0]), check=False)
+            else:
+                key = local_hash(descriptor, bibliography)
+        except (ValueError, KeyError, IndexError):
+            return "unknown"
+    found = _catalog_hashes()[1].get(key)
+    if found is not None:
+        tags = catalog_view()[found].tags
+        if tags:
+            return tags[0]
+    return f"unknown {key[:SHOWN_HASH]}"
 
 
 def into_catalog_form(message, bibliography: Optional[Sequence],
@@ -943,7 +986,7 @@ def into_catalog_form(message, bibliography: Optional[Sequence],
     if not in_view:
         formal_parts.check_acyclic(bibliography)
     memo: Dict[int, bytes] = dict(digests) if in_view else {}
-    roots = [ref for d in places for ref in _refs(d.formal)]
+    roots = [ref for d in places for ref in _refs(parts_of(d))]
     if any(ref >= len(bibliography) for ref in roots):
         raise formal_parts.FormalPartsError("a ref is out of range of its bibliography")
 
@@ -956,7 +999,7 @@ def into_catalog_form(message, bibliography: Optional[Sequence],
     def children(i: int) -> List[int]:
         if in_view and i < first_extra:
             return []
-        return _refs(bibliography[i].formal)
+        return _refs(parts_of(bibliography[i]))
 
     where: Dict[int, Optional[int]] = {}  # The new index of each entry. None: it has no place.
     for i in _post_order(roots, children):
@@ -969,7 +1012,7 @@ def into_catalog_form(message, bibliography: Optional[Sequence],
         if found is None and extras is not None:
             copy = type(entry)()
             copy.CopyFrom(entry)
-            for part in copy.formal:
+            for part in parts_of(copy):
                 if part.WhichOneof("part") == formal_parts.REF:
                     part.ref = where[part.ref]
             found = first_extra + len(extras)
@@ -977,7 +1020,7 @@ def into_catalog_form(message, bibliography: Optional[Sequence],
             extras_by_hash[key] = found
         where[i] = found
     for d in places:
-        refs = [p for p in d.formal if p.WhichOneof("part") == formal_parts.REF]
+        refs = [p for p in parts_of(d) if p.WhichOneof("part") == formal_parts.REF]
         if any(where[p.ref] is None for p in refs):
             _hide_formal(d, formal_parts.local_hash(d, bibliography, memo=memo, check=False))
             continue

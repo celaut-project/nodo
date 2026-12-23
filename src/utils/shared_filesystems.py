@@ -113,6 +113,7 @@ from src.manager.network_templates import Missing, has_placeholders, substitute
 from src.utils import config_file, descriptor_file, formal_parts, network_domain
 from src.utils.container_filesystem import FilesystemNotStored, load_container_filesystem
 from src.utils import policies
+from src.utils.formal_parts import parts_of
 
 # First field of the material a share id is hashed from. It keeps the two kinds
 # of share in separate id spaces whatever text the other fields carry.
@@ -543,7 +544,7 @@ class NetworkShare:
     def from_request(cls, request: celaut.ShareLocationRequest) -> "NetworkShare":
         """The share of a request that came from outside this process. Raises ``ValueError``
         for a request that does not describe a complete share."""
-        if not request.HasField("domain") or not request.domain.descriptor.formal:
+        if not request.HasField("domain") or not parts_of(request.domain.descriptor):
             raise ValueError("the request has no domain with a formal")
         bibliography = list(request.bibliography)
         formal_parts.validate([request.domain.descriptor], bibliography)
@@ -557,7 +558,7 @@ def _shifted(descriptor: celaut.Descriptor, offset: int) -> celaut.Descriptor:
     """A copy of ``descriptor`` with ``offset`` added to each reference."""
     out = celaut.Descriptor()
     out.CopyFrom(descriptor)
-    for part in out.formal:
+    for part in parts_of(out):
         if part.WhichOneof("part") == "ref":
             part.ref += offset
     return out

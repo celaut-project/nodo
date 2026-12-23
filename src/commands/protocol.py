@@ -38,13 +38,15 @@ from typing import Dict, List, Optional, Tuple
 
 from src.commands import _catalogue as catalogue
 from src.utils import integer_text
+from src.utils.formal_parts import parts_of
 
 
 def _component(component, *, prose: bool = True, bibliography=None) -> Dict:
     from src.utils import descriptor_file
 
+    shown = descriptor_file.label(component, bibliography)
     entry = {
-        "tags": list(component.tags),
+        "tags": [shown] if shown else [],
         "formal": descriptor_file.formal_text(component, bibliography).decode(
             "utf-8", errors="replace"),
     }
@@ -127,8 +129,9 @@ def _compare_ledgers(peer, bibliography=None) -> List[Dict]:
                          same_payment_protocol))
     report: List[Dict] = []
     for where, ledger, local, same in declared:
-        tags = list(ledger.tags)
-        entry = {"where": where, "tags": tags}
+        tags = list(ledger.tags)  # Only to select the descriptor to explain.
+        shown = descriptor_file.label(ledger, bibliography)
+        entry = {"where": where, "tags": [shown] if shown else []}
         if any(same(ledger, ours, bibliography, None) for ours in local):
             entry["status"] = "match"
         elif (ours := next((o for o in local if set(o.tags) & set(tags)), None)) is None:
@@ -211,7 +214,7 @@ def compare_with(signed, certificate_peer_id: Optional[str]) -> Dict:
         uris.append({
             "uri": f"{uri.ip}:{uri.port}",
             "transport": {
-                "tags": transport_tags(uri),
+                "tags": transport_tags(uri, bibliography),
                 "match": bool(our_transports & set(known_transports(uri, bibliography))),
             },
             "speaks": speaks_our_transport_stack(uri, bibliography),
@@ -231,10 +234,10 @@ def compare_with(signed, certificate_peer_id: Optional[str]) -> Dict:
         "identity_matches": identity_matches,
         "signature_verifies": signature_verifies,
         "signature_scheme": {
-            "declares_scheme": bool(scheme.formal),
+            "declares_scheme": bool(parts_of(scheme)),
             "speaks": speaks_scheme,
             "layers": compare_layer_stacks(
-                [signature_scheme()], [scheme] if scheme.formal else [], None, bibliography),
+                [signature_scheme()], [scheme] if parts_of(scheme) else [], None, bibliography),
         },
         "uris": uris,
         "ledgers": _compare_ledgers(peer, bibliography if signed is not None else None),

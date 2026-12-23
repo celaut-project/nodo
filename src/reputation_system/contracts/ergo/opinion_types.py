@@ -22,6 +22,7 @@ from typing import Dict, Optional
 
 from src.utils import descriptor_file
 from src.utils.formal_parts import FormalPartsError
+from src.utils.formal_parts import parts_of
 
 CELAUT_NODE = "celaut-node"
 CELAUT_NODE_FAULT = "celaut-node-fault"
@@ -80,7 +81,7 @@ def type_of_descriptor(descriptor, bibliography=None) -> Optional[str]:
     descriptor is in catalog form. A descriptor with no formal, or with a bibliography
     that breaks a rule, is of no type.
     """
-    if not len(descriptor.formal):
+    if not len(parts_of(descriptor)):
         return None
     for name in R4_OF_TYPE:
         try:

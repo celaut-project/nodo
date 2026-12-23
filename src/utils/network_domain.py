@@ -24,6 +24,7 @@ from typing import Dict, Iterable, List, Optional
 
 from protos import celaut_pb2
 from src.utils import descriptor_file, integer_text
+from src.utils.formal_parts import parts_of
 
 ALL_ADDRESSES = "all-addresses"
 HOST_NAME = "host-name"
@@ -49,13 +50,13 @@ _POW_RULES = {"ergo": "concepts/ergo-proof-of-work.descriptor",
 def kind_descriptor(kind: str) -> celaut_pb2.Descriptor:
     """The descriptor of the kind ``kind``, with no prose (the prose does not decide)."""
     message = descriptor_file.load_message(f"networks/{kind}.descriptor")
-    return celaut_pb2.Descriptor(tags=list(message.tags), formal=message.formal)
+    return celaut_pb2.Descriptor(tags=list(message.tags), formal=parts_of(message))
 
 
 @lru_cache(maxsize=None)
 def template_descriptor() -> celaut_pb2.Descriptor:
     message = descriptor_file.load_message(f"policies/network/{TEMPLATE}.descriptor")
-    return celaut_pb2.Descriptor(tags=list(message.tags), formal=message.formal)
+    return celaut_pb2.Descriptor(tags=list(message.tags), formal=parts_of(message))
 
 
 @lru_cache(maxsize=None)
@@ -202,7 +203,7 @@ def same_formal(a, a_bibliography, b, b_bibliography) -> bool:
     """True if both descriptors have a formal and the two are equal by structure. A formal
     that breaks a rule is not equal. An empty formal names nothing."""
     try:
-        return bool(len(a.formal) and len(b.formal)
+        return bool(len(parts_of(a)) and len(parts_of(b))
                     and descriptor_file.equal(a, a_bibliography, b, b_bibliography))
     except ValueError:
         return False

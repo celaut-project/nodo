@@ -34,6 +34,7 @@ from src.utils import uri_facts
 from src.utils.short_key import SHORT_KEY_LENGTH, short_key  # noqa: F401 (re-export)
 from protos import celaut_pb2
 from src.utils.config import ConfigManager
+from src.utils.formal_parts import parts_of
 
 # A public key is the ``peer_id``, in the form of hexadecimal characters. Its size says its
 # scheme (``schemes.PUBLIC_KEY_HEX_LENGTHS``): 64 characters for ed25519, 5184 for ml-dsa-87.
@@ -166,7 +167,7 @@ def same_declaration(a, b, a_bibliography=None, b_bibliography=None) -> bool:
     ledger with only the tag ``ergo`` does not say its network, its units, or how a deposit
     is bound.
     """
-    return (bool(len(a.formal)) and bool(len(b.formal))
+    return (bool(len(parts_of(a))) and bool(len(parts_of(b)))
             and _equal_formals(a, a_bibliography, b, b_bibliography))
 
 
