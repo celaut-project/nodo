@@ -16,7 +16,8 @@ class RoutingUnavailable(ConnectionError):
 class RoutingBackend(abc.ABC):
     #: Short name, for logs and ``nodo tor status``.
     name: str = ""
-    #: The ``Peer.Uri.transport`` tag of the addresses this backend reaches.
+    #: The local name of the transport of the addresses that this backend reaches
+    #: (``transport_stack.known_transports``).
     tag: str = ""
     #: Timeout of the TLS pre-check that reads a peer's certificate.
     preflight_timeout_s: float = 5.0

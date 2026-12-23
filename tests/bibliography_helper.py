@@ -92,3 +92,36 @@ def stored_instance(instance, extras=()) -> bytes:
     stored = celaut.ServiceInstance(instance=instance)
     stored.bibliography.extend(descriptor_file.message_bibliography([stored], extras=extras))
     return stored.SerializeToString()
+
+
+def _descriptors(message):
+    """Each ``celaut.Descriptor`` of ``message``: at its places, and in its bibliographies."""
+    from google.protobuf.message import Message
+    if isinstance(message, celaut.Descriptor):
+        yield message
+        return
+    for field, value in message.ListFields():
+        if field.type != field.TYPE_MESSAGE:
+            continue
+        for child in (value if not isinstance(value, Message) else [value]):
+            yield from _descriptors(child)
+
+
+def without_labels(message):
+    """A copy of ``message`` with no tag and no prose in any descriptor."""
+    out = type(message)()
+    out.CopyFrom(message)
+    for descriptor in _descriptors(out):
+        descriptor.ClearField("tags")
+        descriptor.ClearField("prose")
+    return out
+
+
+def with_false_labels(message, tag="false-tag"):
+    """A copy of ``message`` where each descriptor has only the tag ``tag``, and a prose that
+    is not its own."""
+    out = without_labels(message)
+    for descriptor in _descriptors(out):
+        descriptor.tags.append(tag)
+        descriptor.prose = "This text is not true."
+    return out

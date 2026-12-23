@@ -83,20 +83,23 @@ def backend_for_transport(transport: str, host: str) -> Optional[RoutingBackend]
     return backend_for_host(host)
 
 
-def routed_backend_for_tags(tags: Iterable[str]) -> Optional[RoutingBackend]:
-    """The non-clearnet backend a ``Peer.Uri``'s transport tags name, if any.
+def routed_backend_for_transports(transports: Iterable[str]) -> Optional[RoutingBackend]:
+    """The backend, other than the clearnet, of the transports of a ``Uri``, if any.
 
-    Raises ``ValueError`` when the tags mix networks (``tcp`` with ``tor-onion-v3``): an
+    ``transports`` are the names that ``transport_stack.known_transports`` reads from the
+    formals of the roots, never the tags that the peer sent.
+
+    Raises ``ValueError`` when the transports mix networks (``tcp`` with ``tor-onion-v3``): an
     old node reads such an address as ``tcp`` and would dial the ``.onion`` name
     directly.
     """
-    normalized = {str(t).strip().lower() for t in tags if str(t).strip()}
-    routed = [b for b in BACKENDS if b is not CLEARNET and b.tag in normalized]
+    names = set(transports)
+    routed = [b for b in BACKENDS if b is not CLEARNET and b.tag in names]
     if not routed:
         return None
-    if len(routed) > 1 or normalized & CLEARNET_TAGS:
+    if len(routed) > 1 or names & CLEARNET_TAGS:
         raise ValueError(
-            f"transport tags {sorted(normalized)} mix a routing network with another one."
+            f"the transports {sorted(names)} mix a routing network with another one."
         )
     return routed[0]
 
@@ -147,6 +150,6 @@ def stop_backends() -> None:
 
 __all__ = [
     "BACKENDS", "BLOCKED", "announced_onion", "CLEARNET", "TOR", "routed_host", "RoutingUnavailable", "backend_for_host",
-    "backend_for_tag", "backend_for_transport", "routed_backend_for_tags", "routed_tags",
+    "backend_for_tag", "backend_for_transport", "routed_backend_for_transports", "routed_tags",
     "start_backends", "stop_backends", "usable",
 ]

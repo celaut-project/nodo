@@ -1,8 +1,8 @@
 """``nodo protocol``: what this node declares, and how a peer's declaration compares.
 
 The command reads no wire of its own: the declaration is built by the same functions
-the announcement is, and the comparison is the node's own (tags and formal, never
-prose). These pin that it stays so -- that the document it prints is what peers
+the announcement is, and the comparison is the node's own (the formals, never the
+tags or the prose). These pin that it stays so -- that the document it prints is what peers
 receive, and that its verdict is the one ``add_peer_instance`` would reach.
 """
 import unittest
