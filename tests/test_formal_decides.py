@@ -20,9 +20,13 @@ try:
     from src.commands import protocol
     from src.identity import node_identity, transport_stack
     from src.manager import manager, network_discovery, networks, pow_networks
-    from src.utils import descriptor_file, network_domain, network_policy, service_report
+    from src.utils import (
+        architecture_match, descriptor_file, network_domain, network_policy, policies,
+        service_report,
+    )
     from src.utils.cost_functions import resource_availability, workload_admission
     from src.utils.cost_functions.architecture_resources import question_of_container
+    from src.virtualizers.firewall import resolve_slot_transport_protocols
     from src.virtualizers.microvm import rootfs
     from tests import architecture_helper, network_fixtures
     from tests.bibliography_helper import (
@@ -382,6 +386,110 @@ class ArchitectureQuestionTests(unittest.TestCase):
 
     def test_no_architecture_is_the_native_one(self):
         self.assertEqual(self._answers(None), {(True, None)})
+
+
+@unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
+class MessageWithNoLabelsTests(unittest.TestCase):
+    """The messages of a peer with no tag and no prose, in any descriptor and in any entry of
+    the bibliography: each decision gives the same result as with them.
+
+    P6b (the ledgers and the payments): add the decisions about ``payment_contracts`` to
+    these tables, for the ``Service`` and for the peer advertisement."""
+
+    def setUp(self):
+        layer = transport_stack.layer_descriptor
+        gateway = transport_stack.layers_of_stack(transport_stack.gateway_protocol_stack())
+        slots = [network_fixtures.slot(port=9030, protocol_stack=[layer("ergo-p2p")]),
+                 network_fixtures.slot(port=9099, protocol_stack=[layer("ergo-rest")])]
+        slots[0].policies.append(policies.make(policies.WAKE, b"on_tunnel"))
+        pow_ergo = network_fixtures.network("pow:ergo", protocol_stack=[layer("ergo-rest")])
+        self.service = celaut.Service(
+            api=celaut.Service.Api(slot=slots),
+            network=[pow_ergo, _domain("host-name", host="example.com")])
+        self.service.container.architecture.CopyFrom(architecture_helper.descriptor("linux/arm64"))
+        self.service.container.node_protocol.extend(gateway)
+        self.instance = celaut.Instance(api=self.service.api, uri_slot=[
+            celaut.Instance.Uri_Slot(internal_port=port, uri=[celaut.Uri(ip="10.0.0.2", port=port)])
+            for port in (9030, 9099)])
+
+    def check(self, message, decisions):
+        """``decisions`` is ``{name: (function of a message, expected result)}``."""
+        for form_name, form in _forms(message):
+            for name, (decide, expected) in decisions.items():
+                with self.subTest(form=form_name, decision=name):
+                    self.assertEqual(decide(form), expected)
+
+    @staticmethod
+    def _api(api, bibliography):
+        """What the node reads in each slot: the transport and the setting wake."""
+        return [(resolve_slot_transport_protocols(slot, bibliography=bibliography).value,
+                 policies.slot_access(slot, bibliography).wake) for slot in api.slot]
+
+    def test_a_service(self):
+        own = with_bibliography(celaut.Service(network=self.service.network))
+        self.check(with_bibliography(self.service), {
+            "the gateway": (rootfs.service_uses_gateway, True),
+            "the architecture": (architecture_match.canonical_of_service, "linux/arm64"),
+            "the slots": (lambda s: self._api(s.api, s.bibliography), self.SLOTS),
+            "the networks": (lambda s: [(network_domain.name_of(n, s.bibliography),
+                                         service_report.reach_of(n, s.bibliography))
+                                        for n in s.network],
+                             [("pow:ergo", "pow"), ("example.com", "host")]),
+            "an ancestor grants the networks": (
+                lambda s: [[networks.match_networks(parent, child, own.bibliography, s.bibliography)
+                            for child in s.network] for parent in own.network],
+                [[True, False], [False, True]]),
+        })
+
+    #: The transport of each slot, and its setting wake.
+    SLOTS = [("tcp", "on_tunnel"), ("tcp", "never")]
+
+    def test_a_service_instance(self):
+        self.check(with_bibliography(celaut.ServiceInstance(instance=self.instance)), {
+            "the slots": (lambda m: self._api(m.instance.api, m.bibliography), self.SLOTS),
+            "a member of the network": (
+                lambda m: networks._slot_exposes(
+                    m.instance.api.slot[1], self.service.network[0], m.bibliography), True),
+            "not a member of the network": (
+                lambda m: networks._slot_exposes(
+                    m.instance.api.slot[0], self.service.network[0], m.bibliography), False),
+        })
+
+    def test_a_network_resolution(self):
+        def suggested(message):
+            with mock.patch.object(network_discovery, "peer_channel"), \
+                    mock.patch.object(manager, "get_client_id_on_other_peer", return_value="c"), \
+                    mock.patch.object(network_discovery.BeeClient, "resolve_network",
+                                      return_value=message), \
+                    mock.patch.object(network_discovery.sc, "get_peers_id", return_value=[PEER]):
+                return pow_networks._peer_suggested_endpoints(self.service.network[0])
+        self.check(with_bibliography(celaut.ConfigurationFile.NetworkResolution(
+            network=self.service.network[0], peer_instances=[self.instance])), {
+            "the kind": (lambda m: network_domain.kind_of(m.network, m.bibliography),
+                         "proof-of-work"),
+            "the REST port of the peer": (suggested, ["http://10.0.0.2:9099"]),
+            "the slots": (lambda m: self._api(m.peer_instances[0].api, m.bibliography), self.SLOTS),
+        })
+
+    def test_the_advertisement_of_a_peer(self):
+        def stored(peer, bibliography):
+            with mock.patch.object(manager.sc, "add_peer_uri") as add:
+                manager._store_peer_uris(peer, PEER, bibliography)
+            return [call.kwargs["transport"] for call in add.call_args_list]
+
+        for ip, tag in (("1.2.3.4", "tcp"), (ONION, "tor-onion-v3")):
+            peer = _peer(ip, tag)
+            # ``Signed.Body.bibliography`` is the one of the message inside: a ``Service``
+            # holds the layers and the bibliography while the labels and the order change.
+            carrier = celaut.Service(api=celaut.Service.Api(slot=[
+                celaut.Service.Api.Slot(port=1, protocol=peer.uri[0].protocol)]))
+            for name, form in _forms(with_bibliography(carrier)):
+                sent = celaut.Peer(uri=[celaut.Uri(
+                    ip=ip, port=8080, protocol=form.api.slot[0].protocol)])
+                with self.subTest(form=name, transport=tag):
+                    self.assertTrue(transport_stack.speaks_our_transport_stack(
+                        sent.uri[0], form.bibliography))
+                    self.assertEqual(stored(sent, form.bibliography), [tag])
 
 
 if __name__ == "__main__":
