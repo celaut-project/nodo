@@ -20,6 +20,7 @@ use std::error;
 use std::fs::{self, File};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::net::SocketAddr;
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -8556,12 +8557,13 @@ fn get_services(paths: &Paths) -> Result<Vec<Service>, io::Error> {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(services),
         Err(error) => return Err(error),
     };
+    let catalogue = catalogue_blocks(&paths.database).unwrap_or_default();
     for entry in entries {
         let entry = entry?;
         let id = entry.file_name().to_string_lossy().into_owned();
         let tag = read_service_tag(&paths.metadata.join(&id)).unwrap_or_else(|| "—".to_string());
         let size_bytes = path_size(&entry.path()).unwrap_or(0);
-        let total_size_bytes = service_total_size(&entry.path(), &paths.blocks);
+        let total_size_bytes = service_total_size(&entry.path(), &paths.blocks, &catalogue);
         services.push(Service {
             id,
             tag,
@@ -8829,6 +8831,38 @@ pub(crate) fn read_last_matching(path: &Path, count: usize, needle: &str) -> io:
 /// `METADATA_FILE_NAME` in `bee_rpc.utils`.
 const SERVICE_MANIFEST: &str = "_.json";
 
+/// The length of each block that the node reads from a file of `contract/descriptors/`,
+/// by the id of the block. The block directory has no copy of these blocks.
+///
+/// The node writes the table `descriptor_block`
+/// (`src/utils/descriptor_block_index.py`). As in its function `location`, a file with
+/// another size or time than its row gives no block: the text can be different now.
+fn catalogue_blocks(database: &Path) -> SqlResult<HashMap<String, u64>> {
+    let connection = Connection::open(database)?;
+    if !table_exists(&connection, "descriptor_block") {
+        return Ok(HashMap::new());
+    }
+    let mut statement =
+        connection.prepare("SELECT block_id, path, length, size, mtime_ns FROM descriptor_block")?;
+    let mut rows = statement.query([])?;
+    // A file has many texts, and it is examined one time.
+    let mut files: HashMap<String, Option<(i64, i64)>> = HashMap::new();
+    let mut lengths = HashMap::new();
+    while let Some(row) = rows.next()? {
+        let path: String = row.get(1)?;
+        let stamp = (row.get::<_, i64>(3)?, row.get::<_, i64>(4)?);
+        let found = *files.entry(path).or_insert_with_key(|path| {
+            let metadata = fs::metadata(path).ok()?;
+            let mtime_ns = metadata.mtime() * 1_000_000_000 + metadata.mtime_nsec();
+            Some((metadata.len() as i64, mtime_ns))
+        });
+        if found == Some(stamp) {
+            lengths.insert(row.get(0)?, row.get::<_, i64>(2)? as u64);
+        }
+    }
+    Ok(lengths)
+}
+
 /// Everything a service weighs, its blocks included.
 ///
 /// The registry directory holds the parts of a service that are unique to it; the
@@ -8851,18 +8885,30 @@ const SERVICE_MANIFEST: &str = "_.json";
 /// and read a directory block as the size of its directory entry, a few hundred
 /// bytes standing in for however much the block holds.
 ///
+/// A block that is not in the block directory can be a text of the catalogue, which
+/// the node reads from its own file. `catalogue` has its length (`catalogue_blocks`).
+///
 /// `None` rather than a partial total when the manifest is unreadable, a block it
 /// names is missing or a block contains itself -- a total quietly short by a 2 GiB
 /// layer is worse than no total, because it reads as a real measurement.
-fn service_total_size(service_dir: &Path, blocks: &Path) -> Option<u64> {
-    manifest_size(service_dir, blocks, &mut Vec::new())
+fn service_total_size(
+    service_dir: &Path,
+    blocks: &Path,
+    catalogue: &HashMap<String, u64>,
+) -> Option<u64> {
+    manifest_size(service_dir, blocks, catalogue, &mut Vec::new())
 }
 
 /// The expansion of the object whose `_.json` is in `dir`. `stack` is the chain of
 /// directory blocks being measured, so one that names itself is a loop, not a hang;
 /// a block referenced twice from one object is not a loop, and counts twice, as
 /// `getsize` counts it.
-fn manifest_size(dir: &Path, blocks: &Path, stack: &mut Vec<String>) -> Option<u64> {
+fn manifest_size(
+    dir: &Path,
+    blocks: &Path,
+    catalogue: &HashMap<String, u64>,
+    stack: &mut Vec<String>,
+) -> Option<u64> {
     let manifest = fs::read_to_string(dir.join(SERVICE_MANIFEST)).ok()?;
     let entries: Vec<serde_json::Value> = serde_json::from_str(&manifest).ok()?;
     let mut total: u64 = 0;
@@ -8883,16 +8929,18 @@ fn manifest_size(dir: &Path, blocks: &Path, stack: &mut Vec<String>) -> Option<u
                     return None;
                 }
                 let block = blocks.join(block_id);
-                let length = if fs::metadata(&block).ok()?.is_dir() {
-                    if stack.iter().any(|seen| seen == block_id) {
-                        return None;
+                let length = match fs::metadata(&block) {
+                    Err(_) => *catalogue.get(block_id)?,
+                    Ok(metadata) if !metadata.is_dir() => metadata.len(),
+                    Ok(_) => {
+                        if stack.iter().any(|seen| seen == block_id) {
+                            return None;
+                        }
+                        stack.push(block_id.to_string());
+                        let length = manifest_size(&block, blocks, catalogue, stack);
+                        stack.pop();
+                        length?
                     }
-                    stack.push(block_id.to_string());
-                    let length = manifest_size(&block, blocks, stack);
-                    stack.pop();
-                    length?
-                } else {
-                    fs::metadata(&block).ok()?.len()
                 };
                 total = total.checked_add(length)?;
             }
@@ -12763,7 +12811,7 @@ ergo: Cold Wallet: 9cold\n";
             registry.block("block-b", 1024);
             let service = registry.service("svc", &[100, 200], &["block-a", "block-b"]);
 
-            let total = service_total_size(&service, &registry.blocks);
+            let total = service_total_size(&service, &registry.blocks, &HashMap::new());
 
             assert_eq!(total, Some(100 + 200 + 4096 + 1024));
         }
@@ -12777,7 +12825,7 @@ ergo: Cold Wallet: 9cold\n";
             registry.block("block-a", 100);
             let service = registry.service("svc", &[], &["block-a"]);
 
-            assert_eq!(service_total_size(&service, &registry.blocks), Some(100));
+            assert_eq!(service_total_size(&service, &registry.blocks, &HashMap::new()), Some(100));
         }
 
         /// A multiblock directory is measured by its own manifest, to any depth --
@@ -12791,7 +12839,7 @@ ergo: Cold Wallet: 9cold\n";
             let service = registry.service("svc", &[1], &["outer"]);
 
             assert_eq!(
-                service_total_size(&service, &registry.blocks),
+                service_total_size(&service, &registry.blocks, &HashMap::new()),
                 Some(1 + 10 + (200 + 3000) + 3000)
             );
         }
@@ -12804,7 +12852,7 @@ ergo: Cold Wallet: 9cold\n";
             registry.directory_block("ouroboros", &[1], &["ouroboros"]);
             let service = registry.service("svc", &[], &["ouroboros"]);
 
-            assert_eq!(service_total_size(&service, &registry.blocks), None);
+            assert_eq!(service_total_size(&service, &registry.blocks, &HashMap::new()), None);
         }
 
         /// The case the column exists for: a service that stores almost nothing of
@@ -12816,7 +12864,7 @@ ergo: Cold Wallet: 9cold\n";
             let service = registry.service("svc", &[64], &["big"]);
 
             let stored = path_size(&service).unwrap();
-            let total = service_total_size(&service, &registry.blocks).unwrap();
+            let total = service_total_size(&service, &registry.blocks, &HashMap::new()).unwrap();
 
             assert!(total > stored * 100, "stored {stored}, total {total}");
         }
@@ -12830,7 +12878,54 @@ ergo: Cold Wallet: 9cold\n";
             registry.block("present", 1024);
             let service = registry.service("svc", &[10], &["present", "pruned-away"]);
 
-            assert_eq!(service_total_size(&service, &registry.blocks), None);
+            assert_eq!(service_total_size(&service, &registry.blocks, &HashMap::new()), None);
+        }
+
+        /// The node keeps no copy of a text of `contract/descriptors/` in the block
+        /// directory: the table `descriptor_block` gives its place in the file.
+        #[test]
+        fn a_text_of_the_catalogue_counts_with_no_copy_of_it() {
+            let registry = Registry::new("catalogue");
+            registry.block("filesystem", 1024);
+            registry.service("svc", &[10], &["filesystem", "document"]);
+            let paths = Paths {
+                registry: registry.services.clone(),
+                blocks: registry.blocks.clone(),
+                database: registry.dir.join("database.sqlite"),
+                metadata: registry.dir.join("__metadata__"),
+                ..Paths::discover()
+            };
+            let total = || get_services(&paths).unwrap()[0].total_size_bytes;
+            // A database that has no table yet.
+            assert_eq!(total(), None);
+
+            let file = registry.dir.join("document.descriptor");
+            fs::write(&file, vec![0u8; 5000]).unwrap();
+            let metadata = fs::metadata(&file).unwrap();
+            let connection = Connection::open(&paths.database).unwrap();
+            connection
+                .execute_batch(
+                    "CREATE TABLE descriptor_block (block_id TEXT, path TEXT, offset INTEGER,
+                        length INTEGER, size INTEGER, mtime_ns INTEGER);",
+                )
+                .unwrap();
+            connection
+                .execute(
+                    "INSERT INTO descriptor_block VALUES ('document', ?1, 100, 4900, ?2, ?3)",
+                    rusqlite::params![
+                        file.to_str().unwrap(),
+                        metadata.len() as i64,
+                        metadata.mtime() * 1_000_000_000 + metadata.mtime_nsec()
+                    ],
+                )
+                .unwrap();
+            assert_eq!(total(), Some(10 + 1024 + 4900));
+
+            // The text of a file that changed after the index was made is not known.
+            fs::write(&file, vec![0u8; 5001]).unwrap();
+            assert_eq!(total(), None);
+            fs::remove_file(&file).unwrap();
+            assert_eq!(total(), None);
         }
 
         /// Issue #438: the same cases as tests/test_services_sizes.py, so the CLI's
@@ -12856,7 +12951,7 @@ ergo: Cold Wallet: 9cold\n";
             let dir = registry.services.join("svc");
             fs::create_dir_all(&dir).unwrap();
 
-            assert_eq!(service_total_size(&dir, &registry.blocks), None);
+            assert_eq!(service_total_size(&dir, &registry.blocks, &HashMap::new()), None);
         }
 
         /// A block id is a file name out of a manifest. One with a separator in it
@@ -12866,7 +12961,7 @@ ergo: Cold Wallet: 9cold\n";
             let registry = Registry::new("traversal");
             let service = registry.service("svc", &[], &["../../etc/passwd"]);
 
-            assert_eq!(service_total_size(&service, &registry.blocks), None);
+            assert_eq!(service_total_size(&service, &registry.blocks, &HashMap::new()), None);
         }
 
         /// The manifest name is `bee_rpc`'s, restated here so the TUI need not
