@@ -137,7 +137,7 @@
     already emits every key on every branch for every service, so there is nothing
     extra to declare; it is asserted before the policy is set.
 - `config_file: true` writes the setting `policies/container_init/config-file`, with the value `/__config__`, in `container.init.policies`. No key, or `false`, writes no setting. The key `config_declaration` was removed: the packer ignores it.
-- `api[].transport` is required and serialized to `api.slot[].transport.tags` (host transport, e.g. `tcp`, `udp`).
+- `api[].transport` is `tcp` (the default) or `udp`. It gives the root of the layers of `api.slot[].protocol`, with the formal of its file. A name that the node does not know is an error.
 - `api[].protocol` gives the layers of `api.slot[].protocol` above the transport. A list of names gives one layer for each name, from the bottom to the top, with the formal of its file in `contract/descriptors/protocols/`. A name that is not there is an error. For another protocol, use an object with `formal` (and optionally `tags` and `prose`). The same parser reads `network[].protocol_stack`.
 - `api[].mu_per_call` is serialized to `api.slot[].mu_per_call` (amounts in MU, the node's unit of account).
 - `network[].formal` is a flat object of **string** key/value pairs, serialized to
