@@ -6,6 +6,7 @@ covered by ``test_service_tunnel*``; here the peer's gateway is a stub, so the
 tests assert what our client is *told*, not what crosses the wire.
 """
 
+import contextlib
 import socket
 import threading
 import unittest
@@ -15,6 +16,7 @@ from unittest.mock import patch
 IMPORT_ERROR = None
 try:
     from protos import celaut_pb2 as celaut
+    from tests.bibliography_helper import stored_instance
     from tests.layers_for_tests import transport_layers
     from src.tunneling import delegated_endpoints
     from src.virtualizers.firewall import TransportProtocol
@@ -256,8 +258,17 @@ class RestoreTests(unittest.TestCase):
             'id': 'hashed-alias',
             'peer_id': self.PEER_ID,
             'father_id': 'father-instance',
-            'serialized_instance': instance.SerializeToString(),
+            'serialized_instance': stored_instance(instance),
         }
+
+    @contextlib.contextmanager
+    def _database(self, row):
+        """The database holds only ``row``."""
+        with patch.object(delegated_endpoints.sc, "get_delegated_instances",
+                          return_value=[{k: v for k, v in row.items() if k != 'serialized_instance'}]), \
+             patch.object(delegated_endpoints.sc, "get_delegated_instance",
+                          side_effect=lambda token: {row['token']: row['serialized_instance']}.get(token)):
+            yield
 
     def _tunnelled_instance(self, port: int = 8080, local_port: int = 45123) -> "celaut.Instance":
         """What gets stored after a successful publish(): our own address."""
@@ -277,7 +288,7 @@ class RestoreTests(unittest.TestCase):
         """The peer's own address is not ours, so restore() has nothing to do."""
         stored = self._stored_row(_peer_instance(8080))
 
-        with patch.object(delegated_endpoints.sc, "get_delegated_instances", return_value=[stored]), \
+        with self._database(stored), \
              patch.object(delegated_endpoints, "publish") as publish_mock:
             restored = delegated_endpoints.restore()
 
@@ -287,9 +298,7 @@ class RestoreTests(unittest.TestCase):
     def test_a_successful_restore_rebinds_the_port_the_client_holds(self):
         stored = self._stored_row(self._tunnelled_instance())
 
-        with patch.object(
-            delegated_endpoints.sc, "get_delegated_instances", return_value=[stored]
-        ), patch.object(
+        with self._database(stored), patch.object(
             delegated_endpoints.utils, "generate_uris_by_peer_id", return_value=iter(["10.9.9.9:8090"])
         ), patch.object(
             delegated_endpoints, "publish"
@@ -313,9 +322,7 @@ class RestoreTests(unittest.TestCase):
         """
         stored = self._stored_row(self._tunnelled_instance())
 
-        with patch.object(
-            delegated_endpoints.sc, "get_delegated_instances", return_value=[stored]
-        ), patch.object(
+        with self._database(stored), patch.object(
             delegated_endpoints.utils, "generate_uris_by_peer_id", return_value=iter(["10.9.9.9:8090"])
         ), patch.object(
             delegated_endpoints, "_open_endpoint", return_value=None  # bind fails
@@ -331,9 +338,7 @@ class RestoreTests(unittest.TestCase):
         stored = self._stored_row(self._tunnelled_instance())
         before = stored['serialized_instance']
 
-        with patch.object(
-            delegated_endpoints.sc, "get_delegated_instances", return_value=[stored]
-        ), patch.object(
+        with self._database(stored), patch.object(
             delegated_endpoints.utils, "generate_uris_by_peer_id", return_value=iter(["10.9.9.9:8090"])
         ), patch.object(
             delegated_endpoints, "_open_endpoint", return_value=None
@@ -360,10 +365,7 @@ class RestoreTests(unittest.TestCase):
             ],
         )
 
-        with patch.object(
-            delegated_endpoints.sc, "get_delegated_instances",
-            return_value=[self._stored_row(two_slots)]
-        ), patch.object(
+        with self._database(self._stored_row(two_slots)), patch.object(
             delegated_endpoints.utils, "generate_uris_by_peer_id", return_value=iter(["10.9.9.9:8090"])
         ), patch.object(
             delegated_endpoints, "publish"
@@ -378,7 +380,7 @@ class RestoreTests(unittest.TestCase):
         stored = self._stored_row(_peer_instance(8080))
         stored['serialized_instance'] = b"not a valid protobuf message at all \xff\xfe"
 
-        with patch.object(delegated_endpoints.sc, "get_delegated_instances", return_value=[stored]), \
+        with self._database(stored), \
              patch.object(delegated_endpoints, "publish") as publish_mock:
             restored = delegated_endpoints.restore()
 
@@ -388,9 +390,7 @@ class RestoreTests(unittest.TestCase):
     def test_an_unreachable_peer_is_skipped(self):
         stored = self._stored_row(self._tunnelled_instance())
 
-        with patch.object(
-            delegated_endpoints.sc, "get_delegated_instances", return_value=[stored]
-        ), patch.object(
+        with self._database(stored), patch.object(
             delegated_endpoints.utils, "generate_uris_by_peer_id", return_value=iter([])
         ), patch.object(
             delegated_endpoints, "publish"

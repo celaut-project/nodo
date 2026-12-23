@@ -28,7 +28,7 @@ service that declares one.
 """
 from __future__ import annotations
 
-from typing import List, Optional, Set, Tuple
+from typing import List, Optional, Sequence, Set, Tuple
 
 from protos import celaut_pb2
 from src.database.sql_connection import SQLConnection
@@ -79,7 +79,8 @@ def _ask_limit() -> int:
         return DEFAULT_ASK_PEERS
 
 
-def ask_peer(peer_id: str, network: celaut_pb2.Service.Network) -> List[SuggestedAddress]:
+def ask_peer(peer_id: str, network: celaut_pb2.Service.Network,
+             extras: Sequence[celaut_pb2.Descriptor] = ()) -> List[SuggestedAddress]:
     """One peer's answer for ``network``, as ``(ip, port, tags)`` triples. ``[]`` on failure.
 
     Every uri of every instance is read, and the *instances* are flattened: which of a
@@ -94,6 +95,8 @@ def ask_peer(peer_id: str, network: celaut_pb2.Service.Network) -> List[Suggeste
     whose ``port`` matches the uri's own ``Uri_Slot.internal_port``; a slot with no
     matching ``Api.Slot`` (or no ``protocol`` at all) contributes no tags rather
     than failing the address.
+
+    ``network`` is in catalog form, with ``extras`` (``network_domain.local_form``).
     """
     try:
         # Imported lazily: this module is loaded in isolation by
@@ -108,6 +111,7 @@ def ask_peer(peer_id: str, network: celaut_pb2.Service.Network) -> List[Suggeste
             network,
             timeout=10,  # A non-answering peer must not hang service launch.
             client_id=get_client_id_on_other_peer(peer_id=peer_id),
+            extras=extras,
         )
     except Exception as e:
         logger(f"[NETWORK-DISCOVERY] {short_key(peer_id)} did not answer for {_names(network)}: "
@@ -149,6 +153,7 @@ def ask_peer(peer_id: str, network: celaut_pb2.Service.Network) -> List[Suggeste
 def ask_peers(
     network: celaut_pb2.Service.Network,
     limit: Optional[int] = None,
+    extras: Sequence[celaut_pb2.Descriptor] = (),
 ) -> List[SuggestedAddress]:
     """What the peers this node knows say about ``network``, de-duplicated, in ask order.
 
@@ -161,6 +166,8 @@ def ask_peers(
     De-duplicated by ``(ip, port)`` alone, keeping the tags of whichever peer named it
     first: the address is the same address whatever a later peer tags it, and ask
     order is the only ranking this function has an opinion about.
+
+    ``network`` is in catalog form, with ``extras`` (``network_domain.local_form``).
     """
     budget = _ask_limit() if limit is None else limit
     if budget <= 0:
@@ -175,7 +182,7 @@ def ask_peers(
     seen: Set[Tuple[str, int]] = set()
     found: List[SuggestedAddress] = []
     for peer_id in peer_ids[:budget]:
-        for ip, port, tags in ask_peer(peer_id, network):
+        for ip, port, tags in ask_peer(peer_id, network, extras):
             if (ip, port) in seen:
                 continue
             seen.add((ip, port))

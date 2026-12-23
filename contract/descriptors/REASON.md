@@ -334,7 +334,7 @@ the reader. The table gives that bibliography for each message.
 | The content of a `Signed` (`Peer`, `EstimatedCost`, `StartReceipt`, `BalanceStatement`, `ReputationProof`, and the others) | `Signed.Body.bibliography` |
 | `Payment` (sent to `Payable`) | `Payment.bibliography`. The payer chooses the order. The payee validates it and refuses the payment if it is not valid. |
 | `BalanceStatementRequest`, `TunnelRequest`, `RecursionGuard`, `Configuration`, `ModifyServiceSystemResourcesInput`, `InstanceState`, `ServiceInstance`, `ResourceAvailability` | The field `bibliography` of the message. |
-| The `Service.Network` that `ResolveNetwork` takes, and the `Service.Container` that `GetResourceAvailability` takes | `NetworkResolutionRequest.bibliography` and `ResourceAvailabilityRequest.bibliography`. Known gap: the code does not send these two messages yet. |
+| The `Service.Network` that `ResolveNetwork` takes, and the `Service.Container` that `GetResourceAvailability` takes | `NetworkResolutionRequest.bibliography` and `ResourceAvailabilityRequest.bibliography`. |
 | `PoWRequired` | `PoWRequired.bibliography`. The node chooses the order. |
 | `NetworkResolution`, the answer of `ResolveNetwork` | `NetworkResolution.bibliography` |
 | `ConfigurationFile` | `ConfigurationFile.bibliography`. The `Configuration` and each `NetworkResolution` in it have their own. The setting that gives the file says if they are there. With `policies/container_init/config-file`, each one is empty: each `Descriptor` in the file is only its id (rule 6.1), and it has no reference. |

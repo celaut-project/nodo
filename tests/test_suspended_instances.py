@@ -48,7 +48,7 @@ class SuspensionRowTests(unittest.TestCase):
                    balance: int = 100):
         self.sc.add_local_instance(
             father_id="father", container_ip=ip, container_id=instance_id,
-            name=name, balance_mu=balance, serialized_instance="x", service_id="svc",
+            name=name, balance_mu=balance, serialized_instance=b"", service_id="svc",
             virtualizer="ch", mem_limit=1000, disk_space=500, cpu_period=100, cpu_quota=50,
             envs="{}",
         )

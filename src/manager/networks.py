@@ -1,7 +1,7 @@
 from __future__ import annotations
 import json
 import socket
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 from protos import celaut_pb2 as celaut
 from src.database.sql_connection import SQLConnection
 from src.utils.config import ConfigManager
@@ -297,7 +297,7 @@ def local_network_instances(
             # Registered but its definition not yet stored: the guest is still
             # booting and its published addresses are not known.
             continue
-        stored = celaut.Instance()
+        stored = celaut.ServiceInstance()
         try:
             stored.ParseFromString(serialized)
         except Exception as e:
@@ -309,16 +309,18 @@ def local_network_instances(
 
         ports = {slot.port for slot in exposing}
         uri_slots = [
-            uri_slot for uri_slot in stored.uri_slot
+            uri_slot for uri_slot in stored.instance.uri_slot
             if uri_slot.internal_port in ports and len(uri_slot.uri)
         ]
         if not uri_slots:
             continue
 
-        # The slots are of the spec, and the stored instance is in catalog form.
+        # The slots are of the spec, and the contracts are of the stored instance.
         api = celaut.Service.Api(slot=exposing)
         descriptor_file.into_catalog_form(api, descriptor_file.bibliography_of(spec), extras)
-        api.payment_contracts.extend(stored.api.payment_contracts)
+        contracts = celaut.Service.Api(payment_contracts=stored.instance.api.payment_contracts)
+        descriptor_file.into_catalog_form(contracts, stored.bibliography, extras)
+        api.payment_contracts.extend(contracts.payment_contracts)
         member = celaut.Instance(api=api, uri_slot=uri_slots)
         members.append((instance_id, member))
     return members
@@ -392,6 +394,7 @@ def _reachable(ip: str, port: int) -> bool:
 def _peer_members(
     network: celaut.Service.Network,
     already: set,
+    extras: Sequence[celaut.Descriptor] = (),
 ) -> List[celaut.Instance]:
     """Members of ``network`` that known peers offer (#619), verified by a TCP connect.
 
@@ -411,7 +414,7 @@ def _peer_members(
     try:
         from src.manager.network_discovery import ask_peers
 
-        suggested = ask_peers(network, limit=limit)
+        suggested = ask_peers(network, limit=limit, extras=extras)
     except Exception as e:
         LOGGER(f"[NETWORKS] peers could not be asked for {names_of(network)}: "
                f"{type(e).__name__}: {e}")
@@ -505,7 +508,7 @@ def resolve_network(
         """``found`` plus what verified peers add, for a non-pow, non-wildcard domain."""
         if is_pow or not ask_peers or network_domain.is_all_addresses(network):
             return found
-        return found + _peer_members(network, _addresses_of(found))
+        return found + _peer_members(network, _addresses_of(found), extras or ())
 
     for tag in names_of(network):
         # A `pow:<chain>` tag names a PoW communication domain, whose actual ask
@@ -516,7 +519,8 @@ def resolve_network(
         # name lookup. The prefix carries no `.`, so such a tag could never have
         # reached the DNS heuristic below anyway; the order is for clarity.
         if tag.startswith(POW_TAG_PREFIX):
-            peers = resolve_pow_network(network, tag=tag, ask_peers=ask_peers)
+            peers = resolve_pow_network(network, tag=tag, ask_peers=ask_peers,
+                                        extras=extras or ())
             if peers:
                 return peers
             continue
@@ -830,6 +834,7 @@ def resolve_network_for_peer(
     network: celaut.Service.Network,
     subject: str = "",
     caller_ip: str = "",
+    bibliography: Optional[Sequence[celaut.Descriptor]] = None,
 ) -> celaut.ConfigurationFile.NetworkResolution:
     """Answer another node's ``Gateway.ResolveNetwork`` question about ``network``.
 
@@ -862,8 +867,14 @@ def resolve_network_for_peer(
     that do not fit; the operator policy above still decides whether this node reaches
     the domain at all, and it runs first, so a caller learns "not from this node"
     before it learns anything about its own declaration.
+
+    ``bibliography`` is the one of the request that holds ``network`` (None: catalog form).
     """
-    enforce_network_policy(networks=[network], subject=subject)
+    # The refusal gives the unknown formals as the request gave them, so the policy reads
+    # the network before the change to catalog form.
+    enforce_network_policy(networks=[network], subject=subject, bibliography=bibliography)
+    extras: list = []
+    network = network_domain.local_form(network, bibliography, extras)
     enforce_hidden_resolution(network, subject=subject)
 
     # An unfilled `${VAR}` is not a question this node can answer: there is no peer
@@ -897,7 +908,6 @@ def resolve_network_for_peer(
     # from local knowledge alone, which is what keeps a question from being relayed.
     local_guest = declared is not None and requester_id is not None
 
-    extras: list = []
     peer_instances = resolve_network(
         network,
         ask_peers=local_guest,

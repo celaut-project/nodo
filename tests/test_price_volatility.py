@@ -394,7 +394,7 @@ class TheRecordTests(unittest.TestCase):
     def _add(self, instance_id, **extra):
         self.sc.add_local_instance(
             father_id="father", container_ip="10.0.0.2", container_id=instance_id,
-            name=instance_id, balance_mu=100, serialized_instance="x", service_id="svc",
+            name=instance_id, balance_mu=100, serialized_instance=b"", service_id="svc",
             virtualizer="ch", disk_space=0, envs="{}", **extra,
         )
 

@@ -8,6 +8,7 @@ IMPORT_ERROR = None
 try:
     from src.core_services import runtime
     from protos import celaut_pb2 as celaut
+    from tests.bibliography_helper import stored_instance
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
     runtime = None  # type: ignore[assignment]
@@ -21,7 +22,7 @@ def _serialized_instance(ip="127.0.0.1", port=18080, internal_port=5000):
     uri = uri_slot.uri.add()
     uri.ip = ip
     uri.port = port
-    return instance.SerializeToString()
+    return stored_instance(instance)
 
 
 class _FakeCursor:

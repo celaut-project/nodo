@@ -1302,7 +1302,7 @@ class ResolveForPeerTests(unittest.TestCase):
             networks=[_network()], subject="peer ipv4:203.0.113.5:1234"
         )
 
-        def _refuse(networks, subject=""):
+        def _refuse(networks, subject="", bibliography=None):
             raise NetworkPolicyRejection(rejection)
 
         with patch.object(self.networks, "enforce_network_policy", side_effect=_refuse), \

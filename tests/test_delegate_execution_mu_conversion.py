@@ -62,14 +62,15 @@ class DelegateExecutionMuConversionTests(unittest.TestCase):
                 own_build_mu=100_000,
             )
 
-        self.assertIs(result, instance)
+        add = sql_connection.return_value.add_delegated_instance
+        self.assertEqual(result.token, add.call_args.kwargs["alias"])
         # The peer gets what the father paid less the build of this node, and it is the
         # balance check that compares it with the account: 900 000 of ours.
         convert_config.assert_called_once_with(
             local_config, payment_system=payment_system, initial_mu=900_000
         )
         balance.assert_called_with(peer_id="peer-a")
-        sql_connection.return_value.add_delegated_instance.assert_called_once()
+        add.assert_called_once()
 
     def test_refuses_when_the_local_balance_does_not_cover_the_amount_sent(self):
         # A balance of exactly the amount is not enough (the check is `<=`), and both

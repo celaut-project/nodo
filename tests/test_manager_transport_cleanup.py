@@ -4,6 +4,7 @@ from unittest.mock import patch
 IMPORT_ERROR = None
 try:
     from protos import celaut_pb2 as celaut
+    from tests.bibliography_helper import stored_instance
     from tests import network_fixtures
     from src.manager import manager
 except Exception as import_exc:  # pragma: no cover - environment-dependent
@@ -28,7 +29,7 @@ class ManagerTransportCleanupTests(unittest.TestCase):
                 )
             ],
         )
-        serialized_instance = instance.SerializeToString()
+        serialized_instance = stored_instance(instance)
 
         with patch.object(manager.sc, "internal_instance_exists", side_effect=lambda id: id in {"svc", "father"}), patch.object(
             manager, "kill", return_value=True

@@ -40,7 +40,7 @@ from src.gateway import client_pow, gateway as gateway_module
 from src.gateway.client_gate import parse_with_client, parse_with_client_skipping
 from src.gateway.iterables import list_peers_iterable
 from src.manager import networks, pow_networks
-from src.utils import descriptor_blocks
+from src.utils import descriptor_blocks, network_domain
 from src.utils.bee_client import BeeClient
 from tests.test_gossip import signed_peer
 
@@ -59,7 +59,8 @@ def serve_one_pow_peer() -> None:
 
     def resolve_network_for_peer(network, *args, **kwargs):
         guest = not caller["client_id"]
-        networks.declared_networks_of_caller = lambda ip: [network] if guest else None
+        declared = network_domain.local_form(network, kwargs["bibliography"], [])
+        networks.declared_networks_of_caller = lambda ip: [declared] if guest else None
         networks.sc.get_local_instance_id_by_uri.return_value = "guest" if guest else None
         opened = []
 
@@ -96,7 +97,7 @@ def main(block_dir: str, pace: float = 0.0) -> None:
         # The real GenerateClient handler calls this. Print what it received.
         mark = hashlib.sha256(binding.SerializeToString()).hexdigest() if binding else "-"
         print("RECEIVED GenerateClient", client_seed or "-", mark, flush=True)
-        return client_pow.required_message("c" * 32, 3)
+        return client_pow.required_message("c" * 32, 3, expires_at=1600, issued_at=1000)
 
     gateway_module.generate_client_or_pow_required = generate_client_or_pow_required
 

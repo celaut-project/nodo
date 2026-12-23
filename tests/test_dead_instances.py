@@ -40,7 +40,7 @@ class DeadInstanceTests(unittest.TestCase):
     def _add_local(self, instance_id: str, name: str = "web"):
         self.sc.add_local_instance(
             father_id="father", container_ip="10.0.0.2", container_id=instance_id,
-            name=name, balance_mu=100, serialized_instance="x", service_id="svc",
+            name=name, balance_mu=100, serialized_instance=b"", service_id="svc",
             virtualizer="ch", disk_space=0, envs="{}",
         )
 

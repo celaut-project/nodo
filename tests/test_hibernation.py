@@ -42,7 +42,7 @@ class HibernationTestCase(unittest.TestCase):
         SQLConnection._connection = connection
         self.sc.add_local_instance(
             father_id="father", container_ip="192.168.200.7", container_id="a",
-            name="web", balance_mu=100, serialized_instance="x", service_id="svc",
+            name="web", balance_mu=100, serialized_instance=b"", service_id="svc",
             virtualizer="ch", mem_limit=1000, disk_space=500, cpu_period=100, cpu_quota=50,
             envs="{}",
         )
