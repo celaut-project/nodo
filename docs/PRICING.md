@@ -375,12 +375,13 @@ The caller sends the offer back in `Configuration.offer`, if it has at least
 `MIN_OFFER_REMAINING_SECONDS` left. The node reads the offer one time, before it checks the
 amount. It checks its own signature, the time, the service, and that the figures of the
 offer are the ones that it computes for these resources at the load of the offer
-(`offer_honor.honored`). If so, it prices the whole start at that load: the default amount,
+(`offer_honor.honored`). If so, it prices a start on this node at that load: the default amount,
 the check of `initial_mu`, the row of the instance, the ticks, and the quote in the `start`
 movement are the price of the offer. Thus an amount that is too small for the offer is
 refused before the charge, and an amount that is enough for the offer is not refused at the
 price of now. In all other cases (another service, a changed offer, a past time, a used
-offer) the start is priced at the price of now, as without an offer.
+offer) the start is priced at the price of now, as without an offer. A start that runs on a
+peer is priced at the price of now too, also for its default amount.
 
 **One offer, one start (#821).** The node writes the `nonce` of the offer in the table
 `used_offers` when the start takes it. Of two starts with one offer at the same time, one

@@ -534,7 +534,11 @@ def launch_service(
         initial_mu_requested = configuration.HasField('initial_mu') \
             and int(configuration.initial_mu.n or 0) > 0
 
+        had_offer = configuration.HasField("offer")
         price = _held_price(held_offer, service, metadata, configuration, service_id)
+        # The configuration of a start on a peer. The offer is for this node only, so that
+        # start has the price of now, also for its default balance (#821).
+        peer_start_configuration = configuration
 
         if not initial_mu_requested:
             # The default balance (#636, 9): `deposits.DEFAULT_INITIAL_PERIODS` periods
@@ -552,6 +556,17 @@ def launch_service(
                     bound=price[1],
                 )
             ))
+            if had_offer:
+                peer_start_configuration = celaut_pb2.Configuration()
+                peer_start_configuration.CopyFrom(configuration)
+                peer_start_configuration.initial_mu.CopyFrom(to_amount(
+                    default_balance_mu(
+                        system_resources=quantities.local_resources(service.container.resources, descriptor_file.bibliography_of(service)).at_init,
+                        service_hash=service_id,
+                        arch=get_arch_tag(service=service),
+                        service=service,
+                    )
+                ))
 
         # The operator's network policy, before the balancer -- and before the
         # force_execution bypass below, which overrides peer *selection* and not
@@ -709,7 +724,7 @@ def launch_service(
                 service=service,
                 service_id=service_id,
                 metadata=metadata,
-                configuration=configuration,
+                configuration=peer_start_configuration,
                 father_id=father_id,
                 father_ip=father_ip,
                 recursion_guard_token=recursion_guard_token,
@@ -790,8 +805,9 @@ def launch_service(
                 # is taken out of it. The father pays what this node advertises, whoever
                 # runs the service (#577).
                 initial_mu = _client_charge_mu(
-                    peer, estimated_cost, configuration, requested=initial_mu_requested,
-                    own=own,
+                    peer, estimated_cost,
+                    configuration if peer == 'local' else peer_start_configuration,
+                    requested=initial_mu_requested, own=own,
                 )
 
                 # An amount that does not fund the build and one maintenance period

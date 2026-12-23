@@ -758,6 +758,30 @@ class TheCallerSendsEachOfferOnce(_Node):
         self.assertEqual(self.peer.quotes, 1)
         self.assertEqual(self.peer.sent, [b"", b""])
 
+    def assert_the_offer_of_the_caller_does_not_set_the_default_amount(self):
+        """The peer runs at its price of now, so the child gets the balance of now."""
+        for now, then in ((BUSY, IDLE), (IDLE, BUSY)):
+            with self.subTest(now=now["cpu"]):
+                self.load = now
+                before = self.funds()
+                self.launch()
+                plain = before - self.funds()
+                offer, before = self.offer(then), self.funds()
+                with patch.object(SQLConnection, "take_offer", autospec=True,
+                                  side_effect=SQLConnection.take_offer) as take:
+                    self.launch(offer)
+                take.assert_called_once()
+                self.assertEqual(before - self.funds(), plain)
+
+    def test_a_start_on_a_peer_has_the_default_amount_of_now(self):
+        self.assert_the_offer_of_the_caller_does_not_set_the_default_amount()
+
+    def test_a_forced_start_has_the_default_amount_of_now(self):
+        self.patch(launcher.sc, "peer_exists", return_value=True)
+        self.patch(launcher.sc, "pop_forced_execution_peer",
+                   return_value=self.peer.signer.peer_id)
+        self.assert_the_offer_of_the_caller_does_not_set_the_default_amount()
+
     def test_the_offer_of_the_caller_does_not_go_to_the_peers(self):
         # In a start, and in a question for a price.
         self.launch(self.offer(IDLE), initial_mu=100 * MU)
