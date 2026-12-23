@@ -114,6 +114,8 @@ _text_ids: "collections.OrderedDict[tuple, str]" = collections.OrderedDict()
 # The id of the block of a serialized message, by a fingerprint of its bytes.
 _body_ids: "collections.OrderedDict[bytes, str]" = collections.OrderedDict()
 _MEMO_SIZE = 256
+# One thread at a time puts a multiblock in the block directory.
+_install_lock = threading.Lock()
 
 
 # ---------------------------------------------------------------------------
@@ -170,22 +172,33 @@ def _install_directory(block_id: bytes, directory: str) -> None:
     """Move a multiblock directory from ``build_multiblock`` into the block directory.
 
     The directory has its id as name only when it is complete. If another call stored the
-    same block, this call removes its copy.
+    same block, this call removes its copy. A stored block that names a block that the node
+    does not hold cannot be read: this call replaces it.
     """
     destination = _path(block_id.hex())
     source = directory.rstrip(os.sep)
-    if os.path.exists(destination):
-        shutil.rmtree(source, ignore_errors=True)
-        return
     os.makedirs(Enviroment.block_dir, exist_ok=True)
     staging = f"{destination}.tmp-{uuid.uuid4().hex}"
-    shutil.move(source, staging)
+    old = staging + ".old"
     try:
-        os.rename(staging, destination)
+        with _install_lock:
+            if _body_block_is_complete(block_id.hex()):
+                shutil.rmtree(source, ignore_errors=True)
+                return
+            shutil.move(source, staging)
+            if os.path.exists(destination):
+                os.rename(destination, old)
+            os.rename(staging, destination)
     except OSError:
-        shutil.rmtree(staging, ignore_errors=True)
-        if not os.path.exists(destination):
+        # Another process can store the same block at the same time.
+        if not _body_block_is_complete(block_id.hex()):
             raise
+    finally:
+        for path in (staging, old):
+            if os.path.isdir(path):
+                shutil.rmtree(path, ignore_errors=True)
+            elif os.path.exists(path):
+                os.remove(path)
 
 
 # ---------------------------------------------------------------------------

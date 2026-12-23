@@ -280,6 +280,23 @@ def test_the_index_has_exactly_the_blocks_that_the_writer_makes_of_the_contract(
     assert os.listdir(block_dir) == []
 
 
+def test_a_body_that_lost_a_block_is_replaced(block_dir):
+    """The block of a body stays in the block directory when one of its texts goes away. The
+    node cannot read it, so the next writer does not keep it."""
+    signed = signed_peer()
+    shutil.rmtree(descriptor_blocks.to_wire(signed).dir)
+    body = block_dir + sha3(signed.body)
+    os.remove(os.path.join(body, "_.json"))
+    with open(os.path.join(body, "_.json"), "w") as f:
+        f.write('[1, ["%s", []]]' % ("ab" * 32))
+    assert not descriptor_blocks._body_block_is_complete(sha3(signed.body))
+    descriptor_blocks._body_ids.clear()
+    wire = descriptor_blocks.to_wire(signed)
+    assert pb.Signed.FromString(expanded(wire.dir)) == signed
+    shutil.rmtree(wire.dir)
+    assert not [name for name in os.listdir(block_dir) if ".tmp-" in name]
+
+
 def test_a_block_that_was_lost_is_made_again_from_the_bytes_in_hand(block_dir):
     signed = signed_peer()
     shutil.rmtree(descriptor_blocks.to_wire(signed).dir)
