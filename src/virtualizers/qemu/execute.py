@@ -500,6 +500,10 @@ def execute(
         runtime_dir.mkdir(parents=True, exist_ok=True)
         ensure_private_dir(qmp_socket_path.parent)
         log.LOGGER(f"[QEMU][{vmachine_id}] QMP socket dir prepared: {qmp_socket_path.parent}")
+
+        # One result for the configuration file, the machine and the cgroup.
+        vcpus, init_mem_b, cpu_quota, cpu_period = limits.resolve_initial_resources(initial_system_resources)
+
         if reviving:
             # The disk is the instance: nothing below may replace it. What the guest
             # reads from it -- configuration, entrypoint, environment -- is already
@@ -521,7 +525,16 @@ def execute(
             )
             cfg = rootfs.build_configuration_file(
                 config=config,
-                resources=initial_system_resources,
+                # What the node gives, not what the service declares (issue #810). The size
+                # of the image does not change after the copy, but the disk of the row
+                # also counts the shares that this launch creates later.
+                resources=registry_pb2.Sysresources(
+                    cpu_period=cpu_period,
+                    cpu_quota=cpu_quota,
+                    mem_limit=init_mem_b,
+                    disk_space=rootfs.runtime_disk_bytes(
+                        log_prefix=log_prefix, rootfs_path=rootfs_path),
+                ),
                 network_resolution=network_resolution,
                 uses_gateway=rootfs.service_uses_gateway(service),
             )
@@ -602,7 +615,6 @@ def execute(
             uses_gateway=rootfs.service_uses_gateway(service),
         )
 
-        vcpus, init_mem_b, cpu_quota, cpu_period = limits.resolve_initial_resources(initial_system_resources)
         # The ceiling the *service* may reach, rather than its initial allocation:
         # `-m` is fixed for the life of the process, so a guest not booted with room
         # for `at_most` can never be grown into it. The balloon gives the difference
