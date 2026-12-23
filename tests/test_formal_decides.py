@@ -4,11 +4,13 @@ Each class has the tests of one decision of the node. A descriptor with the righ
 no tags, or false tags, gives the same result. One with the right tag, and another formal or
 no formal, does not. When the descriptor comes from a message, the bibliography of the
 message is in the order of the sender and in the opposite order.
-
-The decisions about ledgers and payments are not here yet: P6b of #802 adds its classes to
-this file.
 """
+import contextlib
+import sqlite3
+import tempfile
 import unittest
+from hashlib import sha3_256
+from types import SimpleNamespace
 from unittest import mock
 
 IMPORT_ERROR = None
@@ -18,19 +20,28 @@ try:
 
     from protos import celaut_pb2 as celaut
     from src.commands import protocol
+    from src.database import migrate
+    from src.database.sql_connection import SQLConnection
+    from src.gateway import gateway
     from src.identity import node_identity, transport_stack
     from src.manager import manager, network_discovery, networks, pow_networks
+    from src.payment_system import ledgers, mu_conversion, payee, payment_process
+    from src.payment_system.contracts import registry
+    from src.payment_system.contracts.simulator import interface as simulator
     from src.utils import (
-        architecture_match, descriptor_file, network_domain, network_policy, policies,
-        service_report,
+        architecture_match, descriptor_file, descriptor_store, ledger_descriptors, network_domain,
+        network_policy, peer_gossip, policies, service_report,
     )
+    from src.utils.contract_xattrs import set_script, set_token_id
     from src.utils.cost_functions import resource_availability, workload_admission
     from src.utils.cost_functions.architecture_resources import question_of_container
+    from src.utils.payment_protocol import contract_protocol_id, protocol_hash
+    from src.utils.utils import from_amount, to_amount
     from src.virtualizers.firewall import resolve_slot_transport_protocols
     from src.virtualizers.microvm import rootfs
     from tests import architecture_helper, network_fixtures
     from tests.bibliography_helper import (
-        descriptor_of, reversed_bibliography, with_bibliography, with_false_labels,
+        descriptor_of, parsed, reversed_bibliography, with_bibliography, with_false_labels,
         without_labels,
     )
 except Exception as import_exc:  # pragma: no cover - environment-dependent
@@ -412,13 +423,506 @@ class ArchitectureQuestionTests(unittest.TestCase):
         self.assertEqual(self._answers(None), {(True, None)})
 
 
+MAINNET, TESTNET = "bitcoin-mainnet", "bitcoin-testnet"
+SCRIPT = b"\x00\x14" + b"\x11" * 20
+
+
+def _ledger(name):
+    return descriptor_file.load_message(f"ledgers/{name}.descriptor")
+
+
+def _contract(ledger, script=SCRIPT, asset="BTC", protocol=None):
+    """A payment contract in catalog form: ``ledger`` with the Bitcoin payment protocol."""
+    contract = celaut.Contract(
+        ledger=ledger, protocol=protocol or ledger_descriptors.bitcoin_payment_protocol())
+    set_script(contract, script)
+    set_token_id(contract, asset)
+    return contract
+
+
+def _payments(contract):
+    """``(name, Payment)`` for the forms of a payment into ``contract``."""
+    yield from _forms(with_bibliography(celaut.Payment(contract=contract, deposit_token="t")))
+
+
+def _bad_ledgers():
+    """``(name, ledger)`` for ledgers with the right tag that are not the right ledger."""
+    other_network = _ledger(TESTNET)
+    other_network.tags[:] = [MAINNET]
+    no_formal = _ledger(MAINNET)
+    no_formal.ClearField("formal")
+    yield "another network", other_network
+    yield "no formal", no_formal
+    yield "an unknown formal", _named(MAINNET, b"name=" + MAINNET.encode())
+
+
+class _Database(unittest.TestCase):
+    """A database in memory with the tables of the node."""
+
+    def setUp(self):
+        self.connection = sqlite3.connect(":memory:", check_same_thread=False)
+        self.connection.row_factory = sqlite3.Row
+        self.addCleanup(self.connection.close)
+        migrate.create_tables(self.connection.cursor())
+        self.sql = SQLConnection()
+        patcher = mock.patch.object(SQLConnection, "_connection", self.connection)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        # The configuration of an earlier test can name the storage of the real node.
+        store = tempfile.TemporaryDirectory(prefix="descriptor-store-")
+        self.addCleanup(store.cleanup)
+        self.use(mock.patch.object(descriptor_store, "store_dir", return_value=store.name))
+
+    def use(self, *patchers):
+        for patcher in patchers:
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def rows(self):
+        return [dict(row) for row in self.connection.execute("SELECT * FROM contract_instance")]
+
+    def store(self, message, rate=1, peer_id=PEER):
+        self.sql.add_contract(message.contract, peer_id=peer_id, mu_per_unit=rate,
+                              bibliography=message.bibliography)
+
+
+@unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
+class LedgerFileTests(unittest.TestCase):
+    """The local name of a ledger is the name of its file."""
+
+    def test_the_name_does_not_need_the_tags_of_the_file(self):
+        load = descriptor_file.load_message
+        for labels in (without_labels, with_false_labels):
+            with mock.patch.object(ledger_descriptors.descriptor_file, "load_message",
+                                   side_effect=lambda rel: labels(load(rel))):
+                for name in (MAINNET, "ergo-mainnet"):
+                    ledger = ledger_descriptors.payment_ledger(name)
+                    self.assertEqual(ledger.formal, _ledger(name).formal)
+                    self.assertIsNotNone(
+                        ledger_descriptors.payment_ledger(name), (labels.__name__, name))
+                self.assertIsNotNone(ledger_descriptors.reputation_ledger("ergo-mainnet"))
+                self.assertIsNone(ledger_descriptors.payment_ledger(TESTNET))
+
+    def test_each_file_has_its_own_key_and_the_key_gives_the_name(self):
+        names = [MAINNET, TESTNET, "bitcoin-signet", "bitcoin-regtest", "ergo-mainnet",
+                 "simulated"]
+        keys = {ledger_descriptors.ledger_key(_ledger(name)): name for name in names}
+        self.assertEqual(len(keys), len(names))
+        for key, name in keys.items():
+            self.assertEqual(ledger_descriptors.ledger_name(key), name)
+        self.assertEqual(ledger_descriptors.ledger_name("no-file"), "no-file")
+
+
+@unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
+class LedgerRegistrationTests(unittest.TestCase):
+    """The payment contracts of a peer that the node stores (``manager._accept_contract``)."""
+
+    def _accepted(self, message):
+        return manager._accept_contract(message.contract, PEER, message.bibliography)
+
+    def test_a_known_ledger_is_registered_by_its_formal(self):
+        for name, message in _payments(_contract(_ledger(MAINNET))):
+            with self.subTest(form=name):
+                self.assertTrue(self._accepted(message))
+
+    def test_the_right_tag_is_not_registered(self):
+        for reason, ledger in _bad_ledgers():
+            for name, message in _payments(_contract(ledger)):
+                # The false tag of a form is replaced: the tag of each form is the right one.
+                message.contract.ledger.tags[:] = [MAINNET]
+                with self.subTest(reason=reason, form=name):
+                    self.assertFalse(self._accepted(message))
+
+    def test_the_protocol_must_be_the_one_of_the_ledger(self):
+        ergo = ledger_descriptors.ergo_payment_protocol()
+        for name, message in _payments(_contract(_ledger(MAINNET), protocol=ergo)):
+            with self.subTest(form=name):
+                self.assertFalse(self._accepted(message))
+
+
+@unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
+class LedgerDatabaseTests(_Database):
+    """The key of a ledger in ``contract_instance``."""
+
+    def setUp(self):
+        super().setUp()
+        self.hash = protocol_hash(ledger_descriptors.bitcoin_payment_protocol())
+
+    def test_the_forms_of_one_contract_are_one_row(self):
+        ledger = _ledger(MAINNET)
+        for rate, (name, message) in enumerate(_payments(_contract(ledger)), start=1):
+            with self.subTest(form=name):
+                self.store(message, rate)
+                self.assertEqual(len(self.rows()), 1)
+                self.assertEqual(
+                    self.sql.get_peer_contract_rate(PEER, self.hash, ledger), rate)
+                self.assertEqual(
+                    list(self.sql.get_peer_contract_instances(self.hash, PEER, "BTC", ledger)),
+                    [(SCRIPT, MAINNET, "BTC")])
+                [contract] = self.sql.get_peer_payment_contracts(PEER)
+                self.assertEqual(contract["ledger_tag"], MAINNET)
+
+    def test_two_networks_with_one_tag_are_two_rows(self):
+        for name, rate in ((MAINNET, 7), (TESTNET, 9)):
+            ledger = _ledger(name)
+            ledger.tags[:] = ["bitcoin"]
+            self.store(with_bibliography(celaut.Payment(contract=_contract(ledger))), rate)
+        self.assertEqual(len(self.rows()), 2)
+        for name, rate in ((MAINNET, 7), (TESTNET, 9)):
+            ledger = _ledger(name)
+            ledger.tags[:] = ["bitcoin"]
+            self.assertEqual(self.sql.get_peer_contract_rate(PEER, self.hash, ledger), rate)
+            self.assertEqual(
+                [tag for _, tag, _ in self.sql.get_peer_contract_instances(
+                    self.hash, PEER, "BTC", ledger)], [name])
+
+    def test_a_ledger_with_no_formal_has_no_row(self):
+        ledger = _named(MAINNET)
+        for name, message in _payments(_contract(ledger)):
+            with self.subTest(form=name):
+                self.store(message)
+                self.assertEqual(self.rows(), [])
+        self.assertIsNone(self.sql.get_peer_contract_rate(PEER, self.hash, ledger))
+
+    def test_no_ledger_has_no_rate(self):
+        self.store(with_bibliography(celaut.Payment(contract=_contract(_ledger(MAINNET)))))
+        self.assertIsNone(self.sql.get_peer_contract_rate(PEER, self.hash, None))
+
+    def test_a_bibliography_that_breaks_a_rule_gives_no_row(self):
+        from tests.bibliography_helper import broken
+        message = with_bibliography(celaut.Payment(contract=_contract(_ledger(MAINNET))))
+        for name, bad in broken(message):
+            with self.subTest(name):
+                bad.contract.protocol.CopyFrom(descriptor_of("payment.kind=x"))
+                self.store(bad)
+                self.assertEqual(self.rows(), [])
+
+
+@unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
+class LedgerRateTests(_Database):
+    """The rates of two nodes that this node uses together (``matching_payment_systems``)."""
+
+    def _match(self, ours):
+        own = [celaut.ContractRate(contract=_contract(ours), mu_per_unit=to_amount(5))]
+        with mock.patch.object(ledgers, "local_payment_methods", return_value=own):
+            return [(system.ledger_tag, system.peer_mu_per_unit)
+                    for system in mu_conversion.matching_payment_systems(
+                        PEER, connection=self.sql)]
+
+    def test_the_formals_select_the_rate(self):
+        for ours in (_ledger(MAINNET), without_labels(_ledger(MAINNET))):
+            for rate, (name, message) in enumerate(_payments(_contract(_ledger(MAINNET))), 1):
+                with self.subTest(form=name):
+                    self.store(message, rate)
+                    self.assertEqual(self._match(ours), [(MAINNET, rate)])
+
+    def test_two_networks_with_one_tag_do_not_share_a_rate(self):
+        for name, rate in ((MAINNET, 7), (TESTNET, 9)):
+            ledger = _ledger(name)
+            ledger.tags[:] = ["bitcoin"]
+            self.store(with_bibliography(celaut.Payment(contract=_contract(ledger))), rate)
+        for name, rate in ((MAINNET, 7), (TESTNET, 9)):
+            ours = _ledger(name)
+            ours.tags[:] = ["bitcoin"]
+            self.assertEqual(self._match(ours), [(name, rate)])
+
+    def test_the_right_tag_has_no_rate(self):
+        for reason, ledger in _bad_ledgers():
+            self.store(with_bibliography(celaut.Payment(contract=_contract(ledger))), 9)
+            with self.subTest(reason=reason):
+                with self.assertRaises(ValueError):
+                    self._match(_ledger(MAINNET))
+                with self.assertRaises(ValueError):
+                    self._match(_named(MAINNET))
+
+
+@unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
+class LedgerPaymentTests(_Database):
+    """The ledger of a payment, for the node that gets it and for the node that pays."""
+
+    def setUp(self):
+        super().setUp()
+        self.protocol = ledger_descriptors.bitcoin_payment_protocol()
+        self.hash = protocol_hash(self.protocol)
+        self.key = registry.MethodKey(MAINNET, self.hash, "BTC")
+
+    def _validated(self, message):
+        """If the node accepts ``message``, through ``Payable`` until the validator."""
+        self.sql.add_client(client_id="c", balance_mu=0, last_usage=None)
+        message.deposit_token = self.sql.add_deposit_token(account_id="c", status="pending")
+        message.amount.CopyFrom(to_amount(5))
+        asked = []
+        envs = SimpleNamespace(payment_process_validators=lambda: {
+            self.key: lambda amount, token, ledger, script, xattrs: asked.append(ledger) or True})
+        with mock.patch.object(gateway, "parse_with_client_skipping", side_effect=parsed(message)), \
+                mock.patch.object(gateway, "require_caller"), \
+                mock.patch.object(payment_process, "_payment_envs", return_value=envs), \
+                mock.patch.object(payment_process, "_donation_accrual"):
+            try:
+                list(gateway.Gateway.Payable(mock.MagicMock(), iter(()), mock.MagicMock()))
+            except Exception as refused:
+                self.assertIn("payment not valid", str(refused))
+        balance = self.sql.get_client_balance("c")[0]
+        self.connection.execute("DELETE FROM clients")
+        return asked, balance
+
+    def test_a_payment_is_validated_on_the_ledger_of_its_formal(self):
+        for name, message in _payments(_contract(_ledger(MAINNET))):
+            with self.subTest(form=name):
+                self.assertEqual(self._validated(message), ([MAINNET], 5))
+
+    def test_a_payment_with_the_right_tag_is_refused(self):
+        for reason, ledger in _bad_ledgers():
+            for name, message in _payments(_contract(ledger)):
+                message.contract.ledger.tags[:] = [MAINNET]
+                with self.subTest(reason=reason, form=name):
+                    self.assertEqual(self._validated(message), ([], 0))
+
+    def _paid(self, ledger_tag=MAINNET):
+        """The scripts that this node pays to the peer, for a plan on ``ledger_tag``."""
+        paid = []
+        key = registry.MethodKey(ledger_tag, self.hash, "BTC")
+        envs = SimpleNamespace(
+            available_payment_process=lambda: {
+                key: lambda amount, deposit_token, ledger, script: paid.append(script)},
+            check_sender_balances=dict)
+        plan = payment_process.SettlementPlan(
+            contract_hash=self.hash, ledger_tag=ledger_tag, asset="BTC", amount=5, peer_amount=5)
+        with mock.patch.object(payment_process, "_payment_envs", return_value=envs), \
+                mock.patch.object(payment_process, "ledger_balancer",
+                                  side_effect=lambda ledger_generator: ledger_generator), \
+                mock.patch.object(payment_process, "_reputation_interface"), \
+                mock.patch.object(payment_process, "auxiliar_script_reputation", {}), \
+                mock.patch.object(payment_process, "__obtain_deposit_token", create=True,
+                                  return_value="t") as self.token_of_the_peer, \
+                mock.patch.object(payment_process, "__attempt_payment_communication",
+                                  create=True, return_value=True):
+            getattr(payment_process, "__peer_payment_process")(peer_id=PEER, plans=[plan])
+        return paid
+
+    def test_the_node_pays_only_the_row_with_its_formal(self):
+        for name, script in ((TESTNET, b"\x00\x14" + b"\x01" * 20), (MAINNET, SCRIPT)):
+            ledger = _ledger(name)
+            ledger.tags[:] = [MAINNET]
+            self.store(with_bibliography(celaut.Payment(contract=_contract(ledger, script))))
+        self.assertEqual(self._paid(), [SCRIPT])
+
+    def test_a_peer_with_an_unknown_ledger_is_not_paid(self):
+        for reason, ledger in _bad_ledgers():
+            self.store(with_bibliography(celaut.Payment(contract=_contract(ledger))))
+            with self.subTest(reason=reason):
+                self.assertEqual(self._paid(), [])
+
+    def test_a_plan_on_a_ledger_that_this_node_does_not_have_pays_nothing(self):
+        for name in (TESTNET, "bitcoin", "dogecoin", ""):
+            self.store(with_bibliography(celaut.Payment(contract=_contract(_ledger(TESTNET)))))
+            with self.subTest(name=name):
+                self.assertEqual(self._paid(name), [])
+                self.token_of_the_peer.assert_not_called()
+
+    def _declared(self, message):
+        """If ``payee.declared_contract`` finds the contract of ``message``."""
+        peer = celaut.Peer(payment_contracts=[celaut.ContractRate(contract=message.contract)])
+        stored = SimpleNamespace(get_peer_advertisement=lambda peer_id: b"")
+        with mock.patch.object(peer_gossip, "peer_of_advertisement", return_value=peer), \
+                mock.patch.object(peer_gossip, "bibliography_of",
+                                  return_value=list(message.bibliography)):
+            return payee.declared_contract(PEER, MAINNET, self.hash, connection=stored)
+
+    def test_the_payer_finds_the_contract_of_the_payee_by_the_formal(self):
+        for name, message in _payments(_contract(_ledger(MAINNET))):
+            with self.subTest(form=name):
+                self.assertEqual(self._declared(message), message.contract)
+
+    def test_the_payer_does_not_use_a_contract_with_only_the_right_tag(self):
+        for reason, ledger in _bad_ledgers():
+            for name, message in _payments(_contract(ledger)):
+                message.contract.ledger.tags[:] = [MAINNET]
+                with self.subTest(reason=reason, form=name):
+                    self.assertIsNone(self._declared(message))
+
+
+@unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
+class LedgerReportTests(unittest.TestCase):
+    """The status that ``nodo protocol`` gives for the ledger and the protocol of a peer."""
+
+    def _status(self, message):
+        peer = celaut.Peer(payment_contracts=[celaut.ContractRate(contract=message.contract)])
+        return [entry["status"] for entry in protocol._compare_ledgers(
+            peer, list(message.bibliography))]
+
+    def test_the_formals_give_a_match(self):
+        for name, message in _payments(_contract(_ledger(MAINNET))):
+            with self.subTest(form=name):
+                self.assertEqual(self._status(message), ["match", "match"])
+
+    def test_the_right_tag_gives_no_match(self):
+        for reason, ledger in _bad_ledgers():
+            for name, message in _payments(_contract(ledger)):
+                for tags, status in (([MAINNET], "differs"), ([], "unknown")):
+                    message.contract.ledger.tags[:] = tags
+                    with self.subTest(reason=reason, form=name, tags=tags):
+                        self.assertEqual(self._status(message)[0], status)
+
+    def test_the_protocol_must_be_the_one_of_the_ledger(self):
+        ergo = ledger_descriptors.ergo_payment_protocol()
+        for name, message in _payments(_contract(_ledger(MAINNET), protocol=ergo)):
+            with self.subTest(form=name):
+                self.assertNotEqual(self._status(message)[1], "match")
+
+
+@contextlib.contextmanager
+def _simulated_method(real, label=lambda message: message):
+    """The simulated contract as the only payment method. With ``real``, the node announces
+    it and accepts it, as it does for a contract on a chain: only a test can do that."""
+    contract = SimpleNamespace(**{name: getattr(simulator, name) for name in dir(simulator)
+                                  if not name.startswith("_")})
+    contract.mu_per_base_unit = lambda: 2
+    contract.ledger = lambda: label(simulator.ledger())
+    contract.protocol = lambda: label(simulator.protocol())
+    with contextlib.ExitStack() as stack:
+        stack.enter_context(mock.patch.object(
+            registry, "contracts", return_value={contract.CONTRACT_HASH: contract}))
+        if real:
+            contract.is_demo = False
+            stack.enter_context(mock.patch.object(
+                ledger_descriptors, "_PAYMENT_LEDGERS", {simulator.LEDGER: contract.ledger}))
+            stack.enter_context(mock.patch.object(
+                ledger_descriptors, "_PAYMENT_PROTOCOLS",
+                {simulator.LEDGER: contract.protocol}))
+        yield contract
+
+
+@unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
+class SimulatedLedgerTests(_Database):
+    """The ledger of the simulator has a formal, and this does not make it a real ledger."""
+
+    def _simulated(self):
+        return _contract(simulator.ledger(), asset="", protocol=simulator.protocol())
+
+    def test_the_ledger_comes_from_its_file(self):
+        self.assertEqual(simulator.ledger(), _ledger("simulated"))
+        self.assertTrue(ledger_descriptors.ledger_key(simulator.ledger()))
+
+    def test_the_node_does_not_use_it_with_a_peer(self):
+        self.assertNotIn(simulator.ledger(), ledger_descriptors.payment_ledgers())
+        self.assertIsNone(ledger_descriptors.payment_ledger(simulator.LEDGER))
+        for name, message in _payments(self._simulated()):
+            with self.subTest(form=name):
+                self.assertFalse(manager._accept_contract(
+                    message.contract, PEER, message.bibliography))
+                self.assertIsNone(payment_process._ledger_tag(
+                    message.contract.ledger, message.bibliography))
+
+    def test_the_node_does_not_announce_it(self):
+        self.sql.add_contract(self._simulated())
+        with _simulated_method(real=False):
+            self.assertEqual(list(ledgers.local_payment_methods()), [])
+
+    def test_a_contract_that_declares_no_ledger_is_not_announced(self):
+        self.sql.add_contract(self._simulated())
+        with _simulated_method(real=True) as contract:
+            self.assertEqual(len(list(ledgers.local_payment_methods())), 1)
+            contract.ledger = lambda: None
+            self.assertEqual(list(ledgers.local_payment_methods()), [])
+
+
+@unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
+class PaymentWithNoLabelsTests(_Database):
+    """One payment, from the announcement of the payee to the balance of the payer. No
+    descriptor has the right tag: not in the messages, and not in the files of the node.
+
+    The two nodes are this process, with one database. The simulator is the contract, and it
+    is enabled only here."""
+
+    CLIENT = "client-of-the-payer"
+
+    def _announcement(self, form):
+        """The ``Signed`` ``Peer`` of the payee, with the labels and the order of ``form``."""
+        from mnemonic import Mnemonic
+        from src.identity import signed
+
+        public, key = node_identity._cached_keypair(Mnemonic("english").generate(strength=128))
+        body = signed.body_for(
+            celaut.Peer(ts=100, payment_contracts=ledgers.local_payment_methods()),
+            bytes.fromhex(public))
+        peer = celaut.Peer.FromString(body.content)
+        # A ``Service`` holds the descriptors and the bibliography while the form changes.
+        carrier = form(celaut.Service(
+            api=celaut.Service.Api(
+                slot=[celaut.Service.Api.Slot(protocol=[
+                    celaut.Layer(protocol=body.context), celaut.Layer(protocol=body.scheme)])],
+                payment_contracts=peer.payment_contracts),
+            bibliography=body.bibliography))
+        context, scheme = carrier.api.slot[0].protocol
+        body.context.CopyFrom(context.protocol)
+        body.scheme.CopyFrom(scheme.protocol)
+        body.content = celaut.Peer(
+            ts=100, payment_contracts=carrier.api.payment_contracts).SerializeToString()
+        del body.bibliography[:]
+        body.bibliography.extend(carrier.bibliography)
+        data = body.SerializeToString()
+        return public, celaut.Signed(body=data, signature=key.sign(data))
+
+    def _pay(self, label, form):
+        """``(paid, balance of the client at the payee, balance that the payer stores)``."""
+        for table in ("contract_instance", "peer", "clients", "deposit_tokens", "payments"):
+            self.connection.execute(f"DELETE FROM {table}")
+        with _simulated_method(real=True, label=label) as contract:
+            own = _contract(contract.ledger(), asset="", protocol=contract.protocol())
+            self.sql.add_contract(own)
+            peer_id, announcement = self._announcement(form)
+            self.assertEqual(manager.add_peer_instance(announcement), peer_id)
+            self.sql.add_client(client_id=self.CLIENT, balance_mu=0, last_usage=None)
+
+            def payable(channel, payment, client_id):
+                with mock.patch.object(gateway, "parse_with_client_skipping",
+                                       side_effect=parsed(form(payment), client_id)):
+                    list(gateway.Gateway.Payable(mock.MagicMock(), iter(()), mock.MagicMock()))
+
+            def deposit_token(channel, client_id):
+                return celaut.TokenMessage(
+                    token=payment_process.generate_deposit_token(account_id=client_id))
+
+            with mock.patch.object(manager, "get_client_id_on_other_peer",
+                                   return_value=self.CLIENT), \
+                    mock.patch.object(gateway, "require_caller"), \
+                    mock.patch.object(payment_process, "peer_channel"), \
+                    mock.patch.object(payment_process, "COMMUNICATION_ATTEMPTS", 1), \
+                    mock.patch.object(payment_process, "_reputation_interface"), \
+                    mock.patch.object(payment_process, "_donation_accrual"), \
+                    mock.patch.object(payment_process, "ledger_balancer",
+                                      side_effect=lambda ledger_generator: ledger_generator), \
+                    mock.patch.object(payment_process.BeeClient, "generate_deposit_token",
+                                      side_effect=deposit_token), \
+                    mock.patch.object(payment_process.BeeClient, "payable", side_effect=payable):
+                paid = payment_process.increase_deposit_on_peer(peer_id, 1000)
+        stored = self.connection.execute(
+            "SELECT balance_mu FROM peer WHERE id = ?", (peer_id,)).fetchone()
+        return paid, self.sql.get_client_balance(self.CLIENT)[0], int(stored["balance_mu"])
+
+    def test_the_payment_reaches_the_balance_with_no_tag(self):
+        forms = {
+            "own labels": lambda message: message,
+            "no labels": without_labels,
+            "false labels": with_false_labels,
+            "no labels, other order": lambda m: reversed_bibliography(without_labels(m)),
+        }
+        for own in (without_labels, with_false_labels):
+            for name, form in forms.items():
+                with self.subTest(files=own.__name__, form=name):
+                    self.assertEqual(self._pay(own, form), (True, 1000, 1000))
+                    payments = self.connection.execute(
+                        "SELECT direction, status, ledger FROM payments ORDER BY direction")
+                    self.assertEqual([tuple(row) for row in payments],
+                                     [("in", "accepted", "simulated"),
+                                      ("out", "communicated", "simulated")])
+
+
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class MessageWithNoLabelsTests(unittest.TestCase):
     """The messages of a peer with no tag and no prose, in any descriptor and in any entry of
-    the bibliography: each decision gives the same result as with them.
-
-    P6b (the ledgers and the payments): add the decisions about ``payment_contracts`` to
-    these tables, for the ``Service`` and for the peer advertisement."""
+    the bibliography: each decision gives the same result as with them."""
 
     def setUp(self):
         layer = transport_stack.layer_descriptor
@@ -432,6 +936,7 @@ class MessageWithNoLabelsTests(unittest.TestCase):
             network=[pow_ergo, _domain("host-name", host="example.com")])
         self.service.container.architecture.CopyFrom(architecture_helper.descriptor("linux/arm64"))
         self.service.container.node_protocol.extend(gateway)
+        self.service.api.payment_contracts.add().contract.CopyFrom(_contract(_ledger(MAINNET)))
         self.instance = celaut.Instance(api=self.service.api, uri_slot=[
             celaut.Instance.Uri_Slot(internal_port=port, uri=[celaut.Uri(ip="10.0.0.2", port=port)])
             for port in (9030, 9099)])
@@ -449,12 +954,40 @@ class MessageWithNoLabelsTests(unittest.TestCase):
         return [(resolve_slot_transport_protocols(slot, bibliography=bibliography).value,
                  policies.slot_access(slot, bibliography).wake) for slot in api.slot]
 
+    @staticmethod
+    def _contracts(rates, bibliography):
+        """What the node reads in each payment contract: the ledger, the key of the ledger in
+        the database, the payment protocol, and if the node registers the contract."""
+        return [(payment_process._ledger_tag(rate.contract.ledger, bibliography),
+                 ledger_descriptors.ledger_name(
+                     ledger_descriptors.ledger_key(rate.contract.ledger, bibliography)),
+                 protocol_hash(rate.contract.protocol, bibliography),
+                 manager._accept_contract(rate.contract, PEER, bibliography)) for rate in rates]
+
+    @property
+    def CONTRACTS(self):
+        hash_ = protocol_hash(ledger_descriptors.bitcoin_payment_protocol())
+        return [(MAINNET, MAINNET, hash_, True)]
+
+    def test_a_payment(self):
+        contract = _contract(_ledger(MAINNET))
+        self.check(payment_process.payment_message("token", 5, contract), {
+            "the bibliography": (payment_process.payment_bibliography_error, None),
+            "the contract": (lambda m: self._contracts([m], m.bibliography), self.CONTRACTS),
+            "the protocol": (lambda m: sha3_256(contract_protocol_id(
+                m.contract, m.bibliography)).hexdigest(), self.CONTRACTS[0][2]),
+            "the amount": (lambda m: from_amount(m.amount), 5),
+        })
+
     def test_a_service(self):
         own = with_bibliography(celaut.Service(network=self.service.network))
         self.check(with_bibliography(self.service), {
             "the gateway": (rootfs.service_uses_gateway, True),
             "the architecture": (architecture_match.canonical_of_service, "linux/arm64"),
             "the slots": (lambda s: self._api(s.api, s.bibliography), self.SLOTS),
+            "the payment contracts": (
+                lambda s: self._contracts(s.api.payment_contracts, s.bibliography),
+                self.CONTRACTS),
             "the networks": (lambda s: [(network_domain.name_of(n, s.bibliography),
                                          service_report.reach_of(n, s.bibliography))
                                         for n in s.network],
@@ -471,6 +1004,9 @@ class MessageWithNoLabelsTests(unittest.TestCase):
     def test_a_service_instance(self):
         self.check(with_bibliography(celaut.ServiceInstance(instance=self.instance)), {
             "the slots": (lambda m: self._api(m.instance.api, m.bibliography), self.SLOTS),
+            "the payment contracts": (
+                lambda m: self._contracts(m.instance.api.payment_contracts, m.bibliography),
+                self.CONTRACTS),
             "a member of the network": (
                 lambda m: networks._slot_exposes(
                     m.instance.api.slot[1], self.service.network[0], m.bibliography), True),
@@ -505,15 +1041,23 @@ class MessageWithNoLabelsTests(unittest.TestCase):
             peer = _peer(ip, tag)
             # ``Signed.Body.bibliography`` is the one of the message inside: a ``Service``
             # holds the layers and the bibliography while the labels and the order change.
-            carrier = celaut.Service(api=celaut.Service.Api(slot=[
-                celaut.Service.Api.Slot(port=1, protocol=peer.uri[0].protocol)]))
+            carrier = celaut.Service(api=celaut.Service.Api(
+                slot=[celaut.Service.Api.Slot(port=1, protocol=peer.uri[0].protocol)],
+                payment_contracts=self.service.api.payment_contracts))
             for name, form in _forms(with_bibliography(carrier)):
-                sent = celaut.Peer(uri=[celaut.Uri(
-                    ip=ip, port=8080, protocol=form.api.slot[0].protocol)])
+                sent = celaut.Peer(
+                    uri=[celaut.Uri(ip=ip, port=8080, protocol=form.api.slot[0].protocol)],
+                    payment_contracts=form.api.payment_contracts)
                 with self.subTest(form=name, transport=tag):
                     self.assertTrue(transport_stack.speaks_our_transport_stack(
                         sent.uri[0], form.bibliography))
                     self.assertEqual(stored(sent, form.bibliography), [tag])
+                    self.assertEqual(
+                        self._contracts(sent.payment_contracts, form.bibliography),
+                        self.CONTRACTS)
+                    self.assertEqual(
+                        [entry["status"] for entry in protocol._compare_ledgers(
+                            sent, form.bibliography)], ["match", "match"])
 
 
 if __name__ == "__main__":

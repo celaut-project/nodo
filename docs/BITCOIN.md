@@ -204,11 +204,12 @@ ledgers:
       MAX_FEE_OVERHEAD: 0.25
 ```
 
-`NETWORK` selects the ledger. The tag of the ledger is `bitcoin-` and the network:
+`NETWORK` selects the ledger. The local name of the ledger is `bitcoin-` and the network:
 `bitcoin-mainnet`, `bitcoin-testnet`, `bitcoin-signet` or `bitcoin-regtest`. Each network
 is a different ledger. A node on regtest and a node on mainnet do not match, and do not
-pay each other. The database keys each payment contract by this tag, and keeps the
-`formal` of the declaration with it. When you change `NETWORK`, the node does not
+pay each other. The name is the name of the file of the ledger. The `formal` of the ledger
+decides, never a tag: the database keys each payment contract by the hash of the `formal`,
+and a ledger with no `formal` is not stored. When you change `NETWORK`, the node does not
 announce or pay through a contract of the old network: it reads only the rows of the
 network it is on now. The config block stays `ledgers.bitcoin`, and `nodo pay --ledger`
 stays `bitcoin`.

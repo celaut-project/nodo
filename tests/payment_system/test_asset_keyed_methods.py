@@ -57,7 +57,8 @@ class AssetKeyedMethodTests(unittest.TestCase):
         SQLConnection._connection = self.connection
         self.addCleanup(lambda: setattr(SQLConnection, "_connection", saved))
 
-        self.ledger = celaut_pb2.Descriptor(tags=["ergo"], prose="Ergo")
+        self.ledger = celaut_pb2.Descriptor(
+            formal=[celaut_pb2.FormalPart(text=b"name=ergo")])
 
     def _advertise(self, asset, rate, script=SCRIPT, peer_id="LOCAL"):
         """One payment method, as `add_contract` receives it off the wire."""

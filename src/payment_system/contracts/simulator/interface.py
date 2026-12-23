@@ -32,12 +32,11 @@ def protocol() -> celaut_pb2.Descriptor:
     return _PROTOCOL
 
 
-# The TAG is the identity, here as everywhere else; `PROSE` only describes.
+# The local name of the ledger: the name of its file. Its formal says that it has no chain and
+# no asset. `ledger_descriptors.payment_ledgers` does not have it, so this node does not store a
+# simulated contract of a peer and refuses a payment on it.
 LEDGER = "simulated"
-PROSE = "Simulated payments: nothing settles, nothing moves."
-# There is no chain, so there is nothing a formal specification could describe: the ledger has
-# no formal.
-simulated_ledger = celaut_pb2.Descriptor(tags=[LEDGER], prose=PROSE)
+simulated_ledger = descriptor_file.load_message(f"ledgers/{LEDGER}.descriptor")
 # A simulated payment settles on no chain, so nothing here can be double-spent and
 # there is no box for a sweep to consume.
 needs_unspent_proof = False
@@ -45,7 +44,7 @@ is_demo = True
 
 
 def ledger() -> celaut_pb2.Descriptor:
-    """A ledger tag that names itself for what it is.
+    """The ledger that says that nothing is paid (``ledgers/simulated.descriptor``).
 
     Carried so the registry can treat this contract like any other; nothing resolves a
     node URL or a chain from it, because there is neither.

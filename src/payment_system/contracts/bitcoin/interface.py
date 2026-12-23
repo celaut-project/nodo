@@ -91,7 +91,8 @@ def protocol() -> celaut_pb2.Descriptor:
     """The payment protocol of this contract, as peers receive it."""
     return _bitcoin_protocol()
 # The chain: the config block (`ledgers.bitcoin`) and the `--ledger` of the command
-# line. The ledger's identity is `ledger_tag()`.
+# line. The network is `ledger_tag()`. The formal of `ledger()` is the identity of the
+# ledger.
 LEDGER = "bitcoin"
 NATIVE_ASSET = "BTC"
 
@@ -374,8 +375,8 @@ def unavailable_reason() -> Optional[str]:
 
 
 def ledger_tag() -> str:
-    """The tag of the network this node is on: what a `contract_instance` row is keyed
-    by and what `MethodKey` carries (``bitcoin-mainnet``, ``bitcoin-regtest``, ...)."""
+    """The local name of the network this node is on (``bitcoin-mainnet``,
+    ``bitcoin-regtest``, ...): what `MethodKey` carries."""
     return ledger_descriptors.bitcoin_tag()
 
 

@@ -91,19 +91,24 @@ def own_declaration(*, prose: bool = True) -> Dict:
 
 
 def _compare_ledgers(peer, bibliography=None) -> List[Dict]:
-    """Each ledger ``peer`` declares, against this node's declaration of the same ledger.
+    """Each ledger and payment protocol that ``peer`` declares, against the ones of this node.
 
-    Each payment contract against how this node declares that ledger for payments. A
-    ledger this node has no declaration for there is ``unknown``. The ledgers of the
-    proofs of a peer are not in its ``Peer`` (they are in its ``ReputationProof``), so
-    they are not compared here. ``bibliography`` is the bibliography of the ``Signed`` that
-    holds ``peer``. ``None`` says that ``peer`` is in catalog form.
+    Only an equal formal is a ``match``, as when the node stores a contract of a peer
+    (``manager._accept_contract``). The protocol of a contract whose ledger matches must be
+    the one of that ledger. When there is no match, a shared tag only selects the
+    descriptor of this node whose difference a person can read: ``differs``. With no
+    shared tag too, the status is ``unknown``. The ledgers of the proofs of a peer are not
+    in its ``Peer`` (they are in its ``ReputationProof``), so they are not compared here.
+    ``bibliography`` is the bibliography of the ``Signed`` that holds ``peer``. ``None`` says
+    that ``peer`` is in catalog form.
     """
     from src.utils import descriptor_file
     from src.identity.transport_stack import formal_difference
     from src.utils.ledger_descriptors import (
-        payment_ledger,
+        own_payment_ledger,
+        payment_ledgers,
         payment_protocol,
+        payment_protocols,
         same_payment_ledger,
     )
     from src.utils.payment_protocol import same_payment_protocol
@@ -111,22 +116,23 @@ def _compare_ledgers(peer, bibliography=None) -> List[Dict]:
     # A payment declaration is compared by its formal only; the payee parameters are
     # xattrs (#626), as when the node stores a peer's contract.
     declared = [
-        (f"payment_contracts[{i}]", rate.contract.ledger, payment_ledger, same_payment_ledger)
-        for i, rate in enumerate(peer.payment_contracts)
-    ] + [
-        (f"payment_contracts[{i}].protocol", rate.contract.protocol, payment_protocol,
-         same_payment_protocol)
+        (f"payment_contracts[{i}]", rate.contract.ledger, payment_ledgers(),
+         same_payment_ledger)
         for i, rate in enumerate(peer.payment_contracts)
     ]
+    for i, rate in enumerate(peer.payment_contracts):
+        name = own_payment_ledger(rate.contract.ledger, bibliography)
+        declared.append((f"payment_contracts[{i}].protocol", rate.contract.protocol,
+                         [payment_protocol(name)] if name else payment_protocols(),
+                         same_payment_protocol))
     report: List[Dict] = []
-    for where, ledger, local_ledger, same in declared:
+    for where, ledger, local, same in declared:
         tags = list(ledger.tags)
-        ours = local_ledger(tags[0]) if tags else None
         entry = {"where": where, "tags": tags}
-        if ours is None:
-            entry["status"] = "unknown"
-        elif same(ledger, ours, bibliography, None):
+        if any(same(ledger, ours, bibliography, None) for ours in local):
             entry["status"] = "match"
+        elif (ours := next((o for o in local if set(o.tags) & set(tags)), None)) is None:
+            entry["status"] = "unknown"
         else:
             entry["status"] = "differs"
             try:

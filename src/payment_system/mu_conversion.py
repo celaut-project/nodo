@@ -19,6 +19,8 @@ from dataclasses import dataclass
 from hashlib import sha3_256
 from typing import TYPE_CHECKING, Iterable, List, Mapping, Optional
 
+from src.utils.ledger_descriptors import ledger_key, ledger_name
+
 if TYPE_CHECKING:
     from src.database.sql_connection import SQLConnection
 
@@ -34,6 +36,8 @@ class MatchingPaymentSystem:
     the rate is what makes a price quoted in MU actionable.
     """
 
+    #: The local name of the ledger (``ledger_descriptors.ledger_name``). The two nodes
+    #: matched on its key, never on this name or on a tag.
     ledger_tag: str
     contract_hash: str
     local_mu_per_unit: int
@@ -57,6 +61,9 @@ def _rates_by_payment_system(
 ) -> dict[tuple[str, str, str], int]:
     """Index valid advertised rates by ``(ledger, contract, asset)``.
 
+    The ledger is its key (``ledger_descriptors.ledger_key``): two networks are two keys,
+    also when a peer gives them the same tag.
+
     Keyed on the asset too, and that is what stops a legitimate advertisement reading
     as a contradiction: two assets on one Ergo contract carry two different rates, and
     without the asset in the key the second would look like the first row disagreeing
@@ -65,10 +72,10 @@ def _rates_by_payment_system(
     """
     rates: dict[tuple[str, str, str], int] = {}
     for contract in contracts:
-        ledger_tag = contract.get("ledger_tag")
+        ledger = contract.get("ledger")
         contract_hash = contract.get("contract_hash")
         raw_rate = contract.get("mu_per_unit")
-        if not ledger_tag or not contract_hash:
+        if not ledger or not contract_hash:
             continue
         try:
             rate = int(raw_rate)  # type: ignore[arg-type]
@@ -77,12 +84,12 @@ def _rates_by_payment_system(
         if rate <= 0:
             continue
 
-        key = (str(ledger_tag), str(contract_hash), str(contract.get("token_id") or ""))
+        key = (str(ledger), str(contract_hash), str(contract.get("token_id") or ""))
         previous = rates.setdefault(key, rate)
         if previous != rate:
             raise ValueError(
                 f"{owner} advertises conflicting MU rates for payment method "
-                f"{key[0]}/{key[1][:12]}/{key[2] or 'native'}."
+                f"{ledger_name(key[0])}/{key[1][:12]}/{key[2] or 'native'}."
             )
     return rates
 
@@ -104,17 +111,18 @@ def _local_rates() -> dict[tuple[str, str, str], int]:
 
     rates: dict[tuple[str, str, str], int] = {}
     for advertised in local_payment_methods():
-        ledger = advertised.contract.ledger
-        # Same derivation `add_contract` uses for the peer rows this is matched
-        # against: the stable, wallet-independent protocol of the contract.
+        # The key that `add_contract` writes in the peer rows this is matched against.
+        ledger = ledger_key(advertised.contract.ledger)
+        # Same derivation `add_contract` uses for the peer rows: the stable,
+        # wallet-independent protocol of the contract.
         type_bytes = contract_protocol_id(advertised.contract)
-        if not ledger.tags or not type_bytes:
+        if not ledger or not type_bytes:
             continue
         rate = from_amount(advertised.mu_per_unit)
         if rate <= 0:
             continue
         key = (
-            ledger.tags[0],
+            ledger,
             sha3_256(type_bytes).hexdigest(),
             get_token_id(advertised.contract),
         )
@@ -164,13 +172,13 @@ def matching_payment_systems(
         )
     return [
         MatchingPaymentSystem(
-            ledger_tag=ledger_tag,
+            ledger_tag=ledger_name(ledger),
             contract_hash=contract_hash,
             asset=asset,
-            local_mu_per_unit=local_rates[(ledger_tag, contract_hash, asset)],
-            peer_mu_per_unit=peer_rates[(ledger_tag, contract_hash, asset)],
+            local_mu_per_unit=local_rates[(ledger, contract_hash, asset)],
+            peer_mu_per_unit=peer_rates[(ledger, contract_hash, asset)],
         )
-        for ledger_tag, contract_hash, asset in shared
+        for ledger, contract_hash, asset in shared
     ]
 
 

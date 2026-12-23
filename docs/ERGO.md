@@ -361,7 +361,8 @@ message Contract {
 ##### Reputation System
 The reputation system utilizes the following fields:
 - `contract`: Contains the sigma script of the box that holds each proof
-- `ledger`: The ledger. Its tag names the chain and the network: `"ergo-mainnet"`, or
+- `ledger`: The ledger. Its `formal` decides which ledger it is, and its tags do not. Its
+  local name gives the chain and the network: `"ergo-mainnet"`, or
   `"ergo-"` and the first 16 hex characters of `ledgers.ergo.GENESIS_BLOCK_ID` on another
   Ergo chain
 - `token_id`: Maps to the reputation proof ID, corresponding to the `token_id` in Ergo
@@ -567,7 +568,8 @@ publishes are exactly its normalised internal reputation.
 ##### Payment System
 The payment system implements these fields:
 - `contract`/`script` xattr: the raw ErgoTree/propositionBytes of the box that receives each payment
-- `ledger`: The ledger, with the tag `"ergo-mainnet"` (or `"ergo-<genesis>"`, as above)
+- `ledger`: The ledger with the local name `"ergo-mainnet"` (or `"ergo-<genesis>"`, as
+  above). Nodes compare its `formal`. A ledger with no `formal` is not paid
 - `protocol`: The payment protocol, with the tag `"ergo-p2pk"`. Its `formal` defines the
   keys of `xattrs` and the way to pay. Nodes compare it byte for byte
   ([payment_protocols](../contract/descriptors/contracts/payment/REASON.md)).

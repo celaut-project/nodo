@@ -551,48 +551,45 @@ def _accept_contract(contract: celaut_pb2.Contract, peer_id: str, bibliography=N
     """Whether a payment contract a peer advertises is one this node can pay to.
 
     Two things must match, each on its whole declaration and not on its tags. The ledger
-    (``ledger_descriptors.same_payment_ledger`` against ``ledger_descriptors.
-    payment_ledger``): a contract that says "ergo" but declares another network or other
-    units cannot be paid by this node. And the payment protocol
+    must be one of the ledgers of this node (``ledger_descriptors.own_payment_ledger``): a
+    contract that says "ergo" but declares another network or other units cannot be paid by
+    this node. And the payment protocol must be the one of the ledger that was found
     (``payment_protocol.same_payment_protocol`` against ``ledger_descriptors.
     payment_protocol``, #671): its formal, equal by structure. A node that does not know
     the formal does not know the keys of the contract nor how to pay, so it does not use
-    the contract. A contract with only a tag (a node from before ledgers were declared)
-    is refused too: its rate is per whole unit, and it would be read here as per base
-    unit.
+    the contract. A contract with only a tag is refused too.
 
     The payee parameters (the ``min_confirmations`` xattr, #626) are the peer's own choice
     and are not compared. They must be usable, though: a payee that asks for a number
     this node cannot wait for is a payee it cannot pay correctly.
     """
     from src.utils.ledger_descriptors import (
+        own_payment_ledger,
         payee_parameters_reason,
-        payment_ledger,
         payment_protocol,
-        same_payment_ledger,
     )
     from src.utils.payment_protocol import same_payment_protocol
 
-    tags = list(contract.ledger.tags)
-    ours = payment_ledger(tags[0]) if tags else None
-    if ours is None or not same_payment_ledger(contract.ledger, ours, bibliography):
+    tags = list(contract.ledger.tags)  # Only for the log.
+    ours = own_payment_ledger(contract.ledger, bibliography)
+    if ours is None:
         log.LOGGER(
             f"[PEER][{short_key(peer_id)}] Skipping a payment contract on ledger {tags or '(none)'}: "
             "it does not declare a ledger this node settles on."
         )
         return False
-    our_protocol = payment_protocol(tags[0])
+    our_protocol = payment_protocol(ours)
     if our_protocol is None or not same_payment_protocol(
             contract.protocol, our_protocol, bibliography):
         log.LOGGER(
-            f"[PEER][{short_key(peer_id)}] Skipping a payment contract on ledger {tags}: "
+            f"[PEER][{short_key(peer_id)}] Skipping a payment contract on ledger {ours}: "
             "its payment protocol is not one this node knows."
         )
         return False
     reason = payee_parameters_reason(contract)
     if reason is not None:
         log.LOGGER(
-            f"[PEER][{short_key(peer_id)}] Skipping a payment contract on ledger {tags}: {reason}."
+            f"[PEER][{short_key(peer_id)}] Skipping a payment contract on ledger {ours}: {reason}."
         )
         return False
     return True
