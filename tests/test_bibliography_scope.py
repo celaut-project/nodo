@@ -16,20 +16,6 @@ DESCRIPTOR = celaut.Descriptor.DESCRIPTOR.full_name
 # The messages that are stored or hashed on their own, and that no RPC has as an object.
 OTHER_ROOTS = (celaut.Service, celaut.Signed.Body, celaut.ConfigurationFile)
 
-# The RPC types that hold a descriptor and that still travel with no bibliography.
-# NetworkResolutionRequest, ResourceAvailabilityRequest and TunnelAddress replace them. The
-# change of ``protos/gateway_bee.py`` that uses these messages makes this list empty. Do not
-# add a type here: give the message a bibliography.
-PENDING_ROOTS = (celaut.Service.Network, celaut.Service.Container, celaut.Uri)
-
-# The messages whose bibliography does not have the highest field number yet. #784 does not
-# give new numbers to PoWRequired: expires_at (5) and issued_at (6) came after its bibliography.
-PENDING_ORDER = (celaut.PoWRequired,)
-
-
-def _names(classes):
-    return {cls.DESCRIPTOR.full_name for cls in classes}
-
 
 def _short(name):
     return name[len("celaut."):]
@@ -75,19 +61,8 @@ class BibliographyScopeTests(unittest.TestCase):
 
     def test_each_root_reaches_a_descriptor_only_through_a_bibliography(self):
         roots = {**rpc_roots(), **{cls.DESCRIPTOR.full_name: cls.DESCRIPTOR for cls in OTHER_ROOTS}}
-        pending = _names(PENDING_ROOTS)
-        bad = [path for name, root in sorted(roots.items()) if name not in pending
-               for path in uncovered(root)]
+        bad = [path for _, root in sorted(roots.items()) for path in uncovered(root)]
         self.assertEqual(bad, [], "no bibliography on these paths:\n" + "\n".join(bad))
-
-    def test_each_pending_root_is_still_necessary(self):
-        roots = rpc_roots()
-        for cls in PENDING_ROOTS:
-            name = cls.DESCRIPTOR.full_name
-            with self.subTest(name):
-                self.assertIn(name, roots, "no RPC has this type: remove it from PENDING_ROOTS")
-                self.assertTrue(uncovered(roots[name]),
-                                "each path has a bibliography: remove it from PENDING_ROOTS")
 
     def test_the_bibliography_is_a_list_of_descriptors_with_the_highest_number(self):
         messages = _with_bibliography()
@@ -97,10 +72,7 @@ class BibliographyScopeTests(unittest.TestCase):
             with self.subTest(message.full_name):
                 self.assertEqual(field.label, field.LABEL_REPEATED)
                 self.assertEqual(field.message_type.full_name, DESCRIPTOR)
-        wrong = {m.full_name for m in messages
-                 if m.fields_by_name["bibliography"].number != max(f.number for f in m.fields)}
-        # Equal, not a subset: a message that follows the rule must leave PENDING_ORDER.
-        self.assertEqual(wrong, _names(PENDING_ORDER))
+                self.assertEqual(field.number, max(f.number for f in message.fields))
 
     def test_the_walk_finds_a_root_with_no_bibliography_and_prints_the_path(self):
         self.assertIn("Service.Network > Policy > Descriptor",

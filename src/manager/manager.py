@@ -1587,14 +1587,16 @@ def _stop_instance(token: str, credit: bool, reason: str) -> Optional[int]:
     # Block the parent's access to the ports of the removed service.
     if sc.internal_instance_exists(id=father_id):  # Check if the father is an internal instance.
         try:
-            instance = celaut_pb2.Instance()
-            instance.ParseFromString(serialized_instance)
+            stored = celaut_pb2.ServiceInstance()
+            stored.ParseFromString(serialized_instance)
+            instance = stored.instance
             protocols_by_port: Dict[int, Optional[TransportProtocol]] = {}
             for api_slot in instance.api.slot:
                 protocols_by_port[api_slot.port] = resolve_slot_transport_protocols(
                     api_slot,
                     logger_fn=log.LOGGER,
                     context=f"[STOP][{father_id}]",
+                    bibliography=stored.bibliography,
                 )
 
             for uri_slot in instance.uri_slot:

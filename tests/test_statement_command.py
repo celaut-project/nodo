@@ -55,7 +55,7 @@ class StatementCommandTests(unittest.TestCase):
         self.sc.add_client("client-one", 1000, None)
         self.sc.add_local_instance(
             father_id="client-one", container_ip="10.0.0.2", container_id="tok-web", name="web",
-            balance_mu=500, serialized_instance="", service_id="ab" * 32, virtualizer="ch",
+            balance_mu=500, serialized_instance=b"", service_id="ab" * 32, virtualizer="ch",
             disk_space=0, envs="", movements=(ledger.Movement(ledger.START, 500),))
         self.sc.move_balance("tok-web", -7, ledger.TUNNEL, detail={
             "execution_name": "ee" * 32, "session": "ab", "open": True})

@@ -28,7 +28,7 @@ blobs on disk -- from framing a gRPC call, and the files that do it keep importi
 from __future__ import annotations
 import concurrent.futures
 import itertools
-from typing import Any, Optional, Union, TYPE_CHECKING
+from typing import Any, Optional, Sequence, Union, TYPE_CHECKING
 
 from bee_rpc import client as bee
 from bee_rpc import buffer_pb2
@@ -419,15 +419,21 @@ class BeeClient:
     @staticmethod
     def resolve_network(
             channel, network: celaut_pb2.Service.Network, timeout: Optional[float] = None,
-            client_id: str = "",
+            client_id: str = "", extras: Sequence[celaut_pb2.Descriptor] = (),
     ) -> Optional[celaut_pb2.ConfigurationFile.NetworkResolution]:
-        """``Service.Network & Client -> NetworkResolution``.
+        """``NetworkResolutionRequest & Client -> NetworkResolution``. ``network`` is in
+        catalog form, and it does not change. ``extras`` is the list that
+        ``network_domain.local_form`` filled.
 
-        The documents of the answer are blocks. With ``block_skip`` the peer stops the blocks
-        that this node holds, as in ``generate_client`` (no ``keep_blocks``, for the same
-        reason). A call with no ``client_id`` has no ``block_skip``, as in ``locate_share``:
-        it gets the answer in full."""
-        input_messages = [network, celaut_pb2.Client(client_id=client_id)] if client_id else network
+        The documents of the request and of the answer go as blocks. With ``block_skip`` each
+        side stops the blocks that the other holds, as in ``generate_client`` (no
+        ``keep_blocks``, for the same reason). A call with no ``client_id`` has no
+        ``block_skip``, as in ``locate_share``: it gets the answer in full."""
+        from src.utils import descriptor_file
+        request = celaut_pb2.NetworkResolutionRequest(network=network)
+        request.bibliography.extend(
+            descriptor_file.message_bibliography([request], extras=extras))
+        input_messages = [request, celaut_pb2.Client(client_id=client_id)] if client_id else request
         return BeeClient.call_one(
             method=celaut_pb2_grpc.GatewayStub(channel).ResolveNetwork,
             input=input_messages,
@@ -567,13 +573,20 @@ class BeeClient:
             timeout: Optional[float] = None,
             client_id: str = "",
     ) -> Optional[celaut_pb2.ResourceAvailability]:
-        """``Service.Container & Client -> ResourceAvailability``: could the peer run
-        one instance of this container, of this architecture (#459)?"""
-        # The wire message is a Service.Container. A question written as an
+        """``ResourceAvailabilityRequest & Client -> ResourceAvailability``: could the peer
+        run one instance of this container, of this architecture (#459)? ``request`` is in
+        catalog form, and it does not change.
+
+        The documents go as blocks. With ``block_skip`` the peer stops the blocks that it
+        holds, as in ``locate_share``."""
+        from src.utils import descriptor_file
+        # The wire message holds a Service.Container. A question written as an
         # ArchitectureResources is sent as the container of that shape.
         if isinstance(request, celaut_pb2.ArchitectureResources):
             from src.utils.cost_functions.architecture_resources import container_of_question
             request = container_of_question(request)
+        request = celaut_pb2.ResourceAvailabilityRequest(container=request)
+        request.bibliography.extend(descriptor_file.message_bibliography([request]))
         input_messages = [request, celaut_pb2.Client(client_id=client_id)] if client_id else request
         return BeeClient.call_one(
             method=celaut_pb2_grpc.GatewayStub(channel).GetResourceAvailability,
@@ -581,6 +594,7 @@ class BeeClient:
             indices_serializer=rpc_input("GetResourceAvailability"),
             indices_parser=rpc_output("GetResourceAvailability"),
             timeout=timeout,
+            block_skip=bool(client_id),
         )
 
     @staticmethod

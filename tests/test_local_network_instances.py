@@ -21,6 +21,7 @@ try:
     load_example_config()
 
     from protos import celaut_pb2 as celaut
+    from tests.bibliography_helper import stored_instance
     from tests.test_pow_networks import _load_networks_module
 
     nets = _load_networks_module()
@@ -61,7 +62,7 @@ def _stored(*uri_slots, contracts=()):
         slot = instance.uri_slot.add(internal_port=internal)
         for ip, port in uris:
             slot.uri.add(ip=ip, port=port)
-    return instance.SerializeToString()
+    return stored_instance(instance)
 
 
 class _Registry:

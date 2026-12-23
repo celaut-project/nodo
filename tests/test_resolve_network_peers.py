@@ -38,7 +38,7 @@ class PeerMembersTests(unittest.TestCase):
         settings = settings or {}
         asked = []
 
-        def fake_ask(network, limit=None):
+        def fake_ask(network, limit=None, extras=()):
             asked.append((network, limit))
             return suggested
 

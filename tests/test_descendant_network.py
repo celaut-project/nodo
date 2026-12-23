@@ -177,7 +177,7 @@ class _Network(unittest.TestCase):
     def add_instance(self, token, father, mu):
         self.sc.add_local_instance(
             father_id=father, container_ip="10.0.0.2", container_id=token, name=token,
-            balance_mu=mu, serialized_instance="", service_id="ab" * 32, virtualizer="ch",
+            balance_mu=mu, serialized_instance=b"", service_id="ab" * 32, virtualizer="ch",
             disk_space=0, envs="", movements=(ledger.Movement(ledger.START, mu),))
 
     def delegated_child(self, father, alias, external_token, peer, mu):

@@ -88,7 +88,6 @@ class DelegatedInstanceQueryTests(unittest.TestCase):
                 'id': self.HASHED,
                 'peer_id': 'peer-1',
                 'father_id': 'father-instance',
-                'serialized_instance': b'original-instance',
                 'balance_mu': 900,
                 'peer_balance_mu': 1800,
                 'peer_statement_seq': None,

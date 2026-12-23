@@ -48,12 +48,12 @@ receiver holds.
 - A response. The caller sends a skip request for each block that it holds. GetPeerInfo and
   ListPeers use block_skip. The caller that holds a block does not receive its bytes again.
 - A request, when the handler reads it with ``client_gate.parse_with_client_skipping``
-  (IntroducePeer and Payable). That function reads the request on a worker thread, so the
-  handler thread can send the skip requests while it reads. A caller that uses
-  ``block_skip`` stops each block that the peer holds. The handler stops reading when it has
-  the payload and the Client, because ``block_skip`` keeps the request open until the
-  response ends. A caller without ``block_skip`` sends each block in full. The receiver
-  gets the same bytes in both cases.
+  (IntroducePeer, Payable, LocateShare, ResolveNetwork and GetResourceAvailability). That
+  function reads the request on a worker thread, so the handler thread can send the skip
+  requests while it reads. A caller that uses ``block_skip`` stops each block that the peer
+  holds. The handler stops reading when it has the payload and the Client, because
+  ``block_skip`` keeps the request open until the response ends. A caller without
+  ``block_skip`` sends each block in full. The receiver gets the same bytes in both cases.
 - GenerateClient, in both directions. The caller that sends a Client uses ``block_skip``
   and holds the blocks of the PoWRequired answer, so the answer is small. The handler stops
   reading when it holds the Client (it waits a short time for a binding that is on its way).

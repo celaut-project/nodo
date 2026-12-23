@@ -44,7 +44,7 @@ import os
 import socket
 import time
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 from urllib.parse import urlparse, urlsplit
 
 import requests
@@ -419,7 +419,8 @@ def _configured_endpoints(tag: str) -> List[str]:
     return configured_endpoints(tag, config=env_manager)
 
 
-def _peer_suggested_endpoints(network: celaut.Service.Network) -> List[str]:
+def _peer_suggested_endpoints(network: celaut.Service.Network,
+                              extras: Sequence[celaut.Descriptor] = ()) -> List[str]:
     """What other celaut nodes answer for this domain, as REST URLs to *try*.
 
     Imported where it is used: it pulls in the database and the gRPC transport, which a
@@ -444,7 +445,7 @@ def _peer_suggested_endpoints(network: celaut.Service.Network) -> List[str]:
         logger(f"[POW] peer endpoint source unavailable: {type(e).__name__}: {e}")
         return []
 
-    suggested = ask_peers(network)
+    suggested = ask_peers(network, extras=extras)
     rest_port_by_ip = {
         ip: port for ip, port, tags in suggested if REST_SLOT_TAG in tags
     }
@@ -463,6 +464,7 @@ def candidate_urls(
     network: celaut.Service.Network,
     tag: str,
     ask_peers: bool = True,
+    extras: Sequence[celaut.Descriptor] = (),
 ) -> List[str]:
     """Candidate chain endpoints for one ``pow:`` network, most trusted first.
 
@@ -500,7 +502,7 @@ def candidate_urls(
 
     urls.extend(_configured_endpoints(tag))
     if ask_peers:
-        urls.extend(_peer_suggested_endpoints(network))
+        urls.extend(_peer_suggested_endpoints(network, extras))
 
     peers_path = str(env_manager.get("ledgers.ergo.HTTP_PEERS_PATH", "") or "").strip()
     if peers_path and os.path.exists(peers_path):
@@ -865,6 +867,7 @@ def resolve_pow_network(
     network: celaut.Service.Network,
     tag: Optional[str] = None,
     ask_peers: bool = True,
+    extras: Sequence[celaut.Descriptor] = (),
 ) -> List[celaut.Instance]:
     """Peers that satisfy a ``pow:<chain>`` network, **one Instance per endpoint**.
 
@@ -954,7 +957,7 @@ def resolve_pow_network(
     seen_addresses = set()
     p2p_addresses = crawled_p2p_addresses()
 
-    for url in candidate_urls(network, pow_tag, ask_peers=ask_peers):
+    for url in candidate_urls(network, pow_tag, ask_peers=ask_peers, extras=extras):
         if len(peers) >= limit:
             break
         if not ergo_peer_satisfies(url, requirement, timeout=timeout):

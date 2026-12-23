@@ -109,7 +109,7 @@ GATEWAY_RPCS: Final[Dict[str, GatewayRpc]] = {
         auth="client",
     ),
     "ResolveNetwork": GatewayRpc(
-        input={1: celaut_pb2.Service.Network, 2: celaut_pb2.Client},
+        input={1: celaut_pb2.NetworkResolutionRequest, 2: celaut_pb2.Client},
         output={1: celaut_pb2.ConfigurationFile.NetworkResolution},
         auth="client",
     ),
@@ -154,7 +154,7 @@ GATEWAY_RPCS: Final[Dict[str, GatewayRpc]] = {
         auth="client",
     ),
     "GetResourceAvailability": GatewayRpc(
-        input={1: celaut_pb2.Service.Container, 2: celaut_pb2.Client},
+        input={1: celaut_pb2.ResourceAvailabilityRequest, 2: celaut_pb2.Client},
         output={1: celaut_pb2.ResourceAvailability},
         auth="client",
     ),
@@ -183,8 +183,8 @@ GATEWAY_RPCS: Final[Dict[str, GatewayRpc]] = {
     ),
     "ServiceTunnel": GatewayRpc(
         # Index 1 is TunnelRequest (token, optional instance_ref, port, policies). Index 3
-        # is a Uri for a tunnel with no token, to a slot that declares tunnel_auth=address.
-        input={1: celaut_pb2.TunnelRequest, 3: celaut_pb2.Uri, 0: bytes},
+        # is a TunnelAddress for a tunnel with no token, to a slot that declares tunnel_auth=address.
+        input={1: celaut_pb2.TunnelRequest, 3: celaut_pb2.TunnelAddress, 0: bytes},
         # Index 2 only for a caller that asks for receipts in TunnelRequest.policies:
         # a Signed TunnelCheckpoint.
         output={0: bytes, 2: celaut_pb2.Signed},

@@ -123,7 +123,6 @@ TABLES = {
             port INTEGER,
             expiry_unix_timestamp INTEGER DEFAULT NULL,
             transport TEXT DEFAULT NULL,
-            protocol_stack BLOB DEFAULT NULL,
             FOREIGN KEY (peer_id) REFERENCES peer (id)
         )
     ''',
@@ -1028,8 +1027,9 @@ TABLES = {
         )
     ''',
     # The published address of each live local instance: the `Uri` of its `uri_slot`, with
-    # the instance and the internal port. A tunnel by `Uri` (#669) has no token, so it finds
-    # the instance here instead of reading every stored instance. A dead instance has no rows.
+    # the instance and the internal port. A tunnel by `TunnelAddress` (#669) has no token, so
+    # it finds the instance here instead of reading every stored instance. A dead instance has
+    # no rows.
     "uri_slot_index": '''
         CREATE TABLE IF NOT EXISTS uri_slot_index (
             ip TEXT NOT NULL,
@@ -1303,7 +1303,6 @@ def create_tables(cursor):
         "peer_id": "TEXT DEFAULT NULL",
         "expiry_unix_timestamp": "INTEGER DEFAULT NULL",
         "transport": "TEXT DEFAULT NULL",
-        "protocol_stack": "BLOB DEFAULT NULL",
     })
     retire_slot_table(cursor)
     retire_peer_chat_tables(cursor)
@@ -1327,12 +1326,12 @@ def backfill_uri_slot_index(cursor) -> None:
             "WHERE killed_at IS NULL AND serialized_instance IS NOT NULL"
         )
         for row in cursor.fetchall():
-            instance = celaut_pb2.Instance()
+            stored = celaut_pb2.ServiceInstance()
             try:
-                instance.ParseFromString(row[1] if isinstance(row[1], bytes) else bytes(row[1]))
+                stored.ParseFromString(bytes(row[1]))
             except Exception:
                 continue
-            for uri_slot in instance.uri_slot:
+            for uri_slot in stored.instance.uri_slot:
                 for uri in uri_slot.uri:
                     cursor.execute(
                         "INSERT OR REPLACE INTO uri_slot_index "

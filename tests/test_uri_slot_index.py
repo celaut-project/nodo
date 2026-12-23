@@ -8,6 +8,7 @@ try:
     from tests.config_bootstrap import load_example_config
     load_example_config()
     from protos import celaut_pb2
+    from tests.bibliography_helper import stored_instance
     from src.database import migrate
     from src.database.sql_connection import SQLConnection
 except Exception as import_exc:  # pragma: no cover - environment-dependent
@@ -22,7 +23,7 @@ def _instance(*pairs):
         slot = instance.uri_slot.add()
         slot.internal_port = internal
         slot.uri.add(ip=ip, port=port)
-    return instance.SerializeToString()
+    return stored_instance(instance)
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")

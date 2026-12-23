@@ -110,7 +110,7 @@ class _Database(unittest.TestCase):
     def add_instance(self, token, father, balance, movements=None):
         self.sc.add_local_instance(
             father_id=father, container_ip="10.0.0.2", container_id=token, name=token,
-            balance_mu=balance, serialized_instance="", service_id="s", virtualizer="ch",
+            balance_mu=balance, serialized_instance=b"", service_id="s", virtualizer="ch",
             disk_space=0, envs="", movements=movements,
         )
 

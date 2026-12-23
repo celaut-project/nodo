@@ -28,6 +28,7 @@ try:
     from cryptography.hazmat.primitives import serialization
     from cryptography.hazmat.primitives.asymmetric import ed25519
     from protos import celaut_pb2
+    from tests.bibliography_helper import stored_instance
     from tests import network_fixtures
     from protos import observe_pb2
     from protos import registry_pb2
@@ -92,11 +93,11 @@ def _echo_server():
 
 
 def _instance(port):
-    return celaut_pb2.Instance(
+    return stored_instance(celaut_pb2.Instance(
         api=celaut_pb2.Service.Api(slot=[network_fixtures.slot(port=port, transport="tcp")]),
         uri_slot=[celaut_pb2.Instance.Uri_Slot(
             internal_port=port, uri=[celaut_pb2.Uri(ip="127.0.0.1", port=port)])],
-    ).SerializeToString()
+    ))
 
 
 def _sink_server(close_after=None):

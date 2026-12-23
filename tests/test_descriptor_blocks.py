@@ -138,7 +138,8 @@ def test_a_payment_goes_with_its_bibliography_as_one_block_at_the_end(block_dir)
 
 
 def test_a_pow_required_and_a_service_go_the_same_way(block_dir):
-    required = pb.PoWRequired(challenge="c", difficulty=3)
+    # The node writes each field. The bibliography is the last one, so it goes as a block.
+    required = pb.PoWRequired(challenge="c", difficulty=3, expires_at=1600, issued_at=1000)
     required.bibliography.extend(document())
     service = pb.Service()
     service.bibliography.extend(document(seed=b"s"))
@@ -567,7 +568,7 @@ def test_generate_client_sends_a_small_pow_required_to_a_caller_that_holds_the_b
     from src.gateway import client_pow
     channel, counter, _ = slow_channel
     descriptor_blocks.restore_contract_blocks()
-    expected = client_pow.required_message("c" * 32, 3)
+    expected = client_pow.required_message("c" * 32, 3, expires_at=1600, issued_at=1000)
     assert BeeClient.generate_client(channel, client_seed="a" * 32, timeout=60) == expected
     print("GENERATE_CLIENT_BYTES", counter.received)
     # Without the skip, the answer is 2.3 MB (the next test).
@@ -577,7 +578,7 @@ def test_generate_client_sends_a_small_pow_required_to_a_caller_that_holds_the_b
 def test_generate_client_from_a_caller_that_holds_no_block_receives_them_in_full(remote, channel):
     from src.gateway import client_pow
     channel, counter = channel
-    expected = client_pow.required_message("c" * 32, 3)
+    expected = client_pow.required_message("c" * 32, 3, expires_at=1600, issued_at=1000)
     assert BeeClient.generate_client(channel, client_seed="a" * 32, timeout=20) == expected
     assert counter.received > 2_000_000
     assert counter.received < expected.ByteSize() + 100_000
@@ -586,7 +587,7 @@ def test_generate_client_from_a_caller_that_holds_no_block_receives_them_in_full
 def test_generate_client_without_block_skip_gets_the_same_answer_and_the_binding(remote, channel):
     from src.gateway import client_pow
     channel, counter = channel
-    expected = client_pow.required_message("c" * 32, 3)
+    expected = client_pow.required_message("c" * 32, 3, expires_at=1600, issued_at=1000)
     binding = _binding("a" * 32)
     client = pb.Client(client_seed="a" * 32)
     # The old form: no block_skip, so the request ends with a half-close.
@@ -661,15 +662,16 @@ def test_resolve_network_sends_a_small_answer_to_a_caller_that_holds_the_blocks(
     answer = BeeClient.resolve_network(channel, _pow_request(), client_id="a" * 32, timeout=120)
     _assert_complete(remote, answer, opened="")
     print("RESOLVE_NETWORK_BYTES", counter.received)
-    # Without the skip, the answer is more than 20 MB (the next test).
+    # Without the skip, the answer is more than 20 MB (the test of the guest).
     assert counter.received < 5_000_000
 
 
-def test_resolve_network_gives_the_full_answer_to_a_caller_that_holds_no_block(remote, channel):
+def test_resolve_network_completes_the_answer_of_a_caller_that_held_no_block(remote, channel):
+    """The request writes the blocks of its own documents, so the caller holds those blocks
+    when the answer arrives. It receives the other ones."""
     channel, counter = channel
     answer = BeeClient.resolve_network(channel, _pow_request(), client_id="a" * 32, timeout=120)
     _assert_complete(remote, answer, opened="")
-    assert counter.received > 20_000_000
 
 
 def test_resolve_network_gives_a_guest_the_full_answer_and_its_grant(remote, channel):
@@ -685,11 +687,14 @@ def test_resolve_network_gives_a_guest_the_full_answer_and_its_grant(remote, cha
 def test_resolve_network_answers_a_caller_with_a_client_and_no_block_skip(remote, channel):
     from protos import celaut_pb2_grpc
     from protos.gateway_bee import rpc_output
+    from src.utils import descriptor_file
     channel, counter = channel
     descriptor_blocks.restore_contract_blocks()
+    request = pb.NetworkResolutionRequest(network=_pow_request())
+    request.bibliography.extend(descriptor_file.message_bibliography([request]))
     answer = BeeClient.call_one(
         method=celaut_pb2_grpc.GatewayStub(channel).ResolveNetwork,
-        input=[pb.Client(client_id="a" * 32), _pow_request()],
+        input=[pb.Client(client_id="a" * 32), request],
         indices_serializer=rpc_input("ResolveNetwork"),
         indices_parser=rpc_output("ResolveNetwork"),
         timeout=120,

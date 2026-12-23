@@ -43,7 +43,7 @@ def find_running_endpoint(service_id: str) -> Optional[str]:
     module has always named it without the underscore in its own prose; now it is.
 
     Queries the ``local_instances`` table for rows matching ``service_id``, parses each
-    ``serialized_instance`` (a :class:`celaut.Instance` protobuf) and returns the first
+    ``serialized_instance`` (a :class:`celaut.ServiceInstance` protobuf) and returns the first
     ``uri_slot[*].uri[*]`` rendered as an HTTP endpoint. Returns ``None`` when no such
     instance is running or its endpoint cannot be determined.
 
@@ -74,8 +74,7 @@ def find_running_endpoint(service_id: str) -> Optional[str]:
         if not serialized_instance:
             continue
         try:
-            instance = celaut.Instance()
-            instance.ParseFromString(serialized_instance)
+            instance = celaut.ServiceInstance.FromString(serialized_instance).instance
             for _exp in instance.uri_slot:
                 for _uri in _exp.uri:
                     ip = str(_uri.ip or "").strip()

@@ -178,15 +178,22 @@ def container_of_question(question: celaut.ArchitectureResources) -> celaut.Serv
     return container
 
 
-def question_of_container(container: celaut.Service.Container) -> celaut.ArchitectureResources:
+def question_of_container(container: celaut.Service.Container,
+                          bibliography=None) -> celaut.ArchitectureResources:
     """The question that a ``Service.Container`` asks ``GetResourceAvailability``: its
     architecture and the shape of :func:`ask_of`. Raises ``quantities.QuantityError`` for
-    a formal that is not valid."""
+    a formal that is not valid.
+
+    ``bibliography`` is the one of the message that holds ``container`` (None: catalog
+    form). The question is in catalog form, so it does not depend on the order of the
+    bibliography."""
     question = celaut.ArchitectureResources()
     question.architecture.CopyFrom(container.architecture)
+    if bibliography is not None:
+        quantities.localize_architecture(question.architecture, bibliography)
     if container.HasField("resources"):
         quantities.set_announcement(
-            question, ask_of(quantities.local_resources(container.resources)))
+            question, ask_of(quantities.local_resources(container.resources, bibliography)))
     return question
 
 

@@ -296,8 +296,7 @@ def list_instances(groupable: bool = False, search: str = "", as_json: bool = Fa
 
         def get_http_ip(serialized_instance: bytes) -> str:
             try:
-                instance = celaut.Instance()
-                instance.ParseFromString(serialized_instance)
+                instance = celaut.ServiceInstance.FromString(serialized_instance).instance
                 s = ""
                 for _exp in instance.uri_slot:
                     for _uri in _exp.uri:
@@ -308,8 +307,7 @@ def list_instances(groupable: bool = False, search: str = "", as_json: bool = Fa
 
         def get_uris(serialized_instance: bytes) -> list:
             try:
-                instance = celaut.Instance()
-                instance.ParseFromString(serialized_instance)
+                instance = celaut.ServiceInstance.FromString(serialized_instance).instance
                 return [
                     {"ip": _uri.ip, "port": _uri.port, "internal_port": _exp.internal_port}
                     for _exp in instance.uri_slot for _uri in _exp.uri

@@ -7,8 +7,8 @@ instance that it knows, with no token.
 === formal
 class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:fa9cad238d9262e78c205dc14fd71022271e088799c920e8f149013169a2268e
 default=token
-example=the call ServiceTunnel with a TunnelRequest that has the token of the instance opens a tunnel to a slot with either value. The call with only a Uri at the index 3, with the address of the instance and the port of the slot, opens a tunnel only to a slot with the value address
+example=the call ServiceTunnel with a TunnelRequest that has the token of the instance opens a tunnel to a slot with either value. The call with only a TunnelAddress at the index 3, with the address of the instance and the port of the slot, opens a tunnel only to a slot with the value address
 name=tunnel_auth
 refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:c316f972ffeb78ca7338c31801a3d60e682291ec39633bedf73c54f450b67f4f
-rule=with the value token, a tunnel to the slot needs the token of the instance, in TunnelRequest.token. With the value address, a caller can also open a tunnel with no token: it gives a Uri with the address of the instance and the port of the slot, and the node finds the instance from them. A tunnel with the token works with both values
+rule=with the value token, a tunnel to the slot needs the token of the instance, in TunnelRequest.token. With the value address, a caller can also open a tunnel with no token: it gives a TunnelAddress with the address of the instance and the port of the slot, and the node finds the instance from them. A tunnel with the token works with both values
 values=address,token

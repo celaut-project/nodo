@@ -19,9 +19,9 @@ from protos import celaut_pb2 as celaut  # noqa: E402
 from protos import registry_pb2  # noqa: E402
 from src.tunneling import rpc_tunnel  # noqa: E402
 from src.utils import descriptor_file, network_domain, policies, quantities  # noqa: E402
-from src.virtualizers import firewall  # noqa: E402
 from tests import network_fixtures  # noqa: E402
-from tests.bibliography_helper import broken, descriptor_of, reversed_bibliography, with_bibliography  # noqa: E402
+from tests.bibliography_helper import (  # noqa: E402
+    broken, descriptor_of, reversed_bibliography, stored_instance, with_bibliography)
 
 
 def over_the_wire(message):
@@ -259,16 +259,12 @@ class ServiceInstanceTests(MessageCase):
             self.assertTrue(descriptor_file.equal(
                 a, instance.bibliography, b, service.bibliography), a.tags)
 
-    def assert_stored_in_catalog_form(self, serialized):
-        """A reader of the database has no bibliography: it reads the slot in catalog form."""
-        stored = celaut.Instance.FromString(serialized)
-        slot, = stored.api.slot
-        self.assertEqual(firewall.resolve_slot_transport_protocols(slot).value, "tcp")
-        self.assertEqual(policies.slot_access(slot).wake, policies.WAKE_ON_TUNNEL)
-        grpc_layer, *mine = slot.protocol[0].above
-        self.assertEqual(grpc_layer.protocol.formal, descriptor_file.load_message(GRPC).formal)
-        for layer in mine:
-            self.assertTrue(layer.protocol.formal[0].text.startswith(b"unknown formal "))
+    def assert_stored(self, serialized, answer):
+        """The node stores the instance of ``answer`` with its bibliography, and nothing else."""
+        stored = celaut.ServiceInstance.FromString(serialized)
+        self.assertEqual([f.name for f, _ in stored.ListFields()], ["instance", "bibliography"])
+        self.assertEqual(stored.instance, answer.instance)
+        self.assertEqual(stored.bibliography, answer.bibliography)
 
     def allowed(self, instance):
         """What the firewall of the father opens for ``instance``."""
@@ -299,8 +295,8 @@ class ServiceInstanceTests(MessageCase):
             self.assert_written(instance)
             self.assert_same_api(instance, service)
             self.assertEqual(self.allowed(instance), [(host.VM_IP, 5000, "tcp")])
-            self.assert_stored_in_catalog_form(
-                case.definition.call_args.kwargs["serialized_instance"])
+            self.assert_stored(
+                case.definition.call_args.kwargs["serialized_instance"], instance)
             self.assertEqual(service.SerializeToString(), before, "the service is shared")
 
     def delegate(self, answer):
@@ -351,7 +347,7 @@ class ServiceInstanceTests(MessageCase):
             # The node read the transport of the slot, so it stands in for the peer.
             self.assertEqual(self.opened.call_args.kwargs["transport"].value, "tcp")
             self.assertEqual(self.allowed(result), [("10.9.9.9", 6000, "tcp")])
-            self.assert_stored_in_catalog_form(stored)
+            self.assert_stored(stored, result)
 
     def test_a_peer_with_a_bibliography_that_is_not_valid_is_refused_and_stopped(self):
         for name, bad in broken(self.peer_answer()[1]):
@@ -388,6 +384,23 @@ class ResourceAvailabilityTests(MessageCase):
         self.assertFalse(len(iterable._answer({"can_execute": True}, 0).bibliography))
 
 
+class PoWRequiredTests(MessageCase):
+    """The node that solves the work reads no descriptor of this message."""
+
+    def test_the_two_orders_give_the_same_rule(self):
+        from src.gateway import client_pow
+        required = over_the_wire(client_pow.required_message(
+            "c", 3, expires_at=1600, issued_at=1000))
+        self.assert_written(required)
+        rule = descriptor_file.load_message("proof_of_work/blake2b-trailing-zeros.descriptor")
+        for message in (required, reversed_bibliography(required)):
+            self.assertTrue(descriptor_file.equal(
+                message.descriptor, message.bibliography, rule, None))
+        for name, bad in broken(required):
+            with self.subTest(name), self.assertRaises(descriptor_file.FormalPartsError):
+                descriptor_file.validate(bad)
+
+
 def network_in(service, tag="db"):
     """Add to ``service`` the network ``tag``, whose peers speak the protocols of its slot."""
     entries = list(service.bibliography)
@@ -419,7 +432,7 @@ class NetworkResolutionTests(MessageCase):
         for patcher in (
             patch.object(networks, "sc", **{
                 "get_all_internal_containers_ids.return_value": ["member"],
-                "get_internal_instance.return_value": self.stored.SerializeToString(),
+                "get_internal_instance.return_value": stored_instance(self.stored),
                 "get_local_instance_id_by_uri.return_value": "guest"}),
             patch.object(networks, "load_service_from_disk", side_effect=lambda **k: self.member),
             patch.object(networks, "_peer_members", return_value=[]),
@@ -483,7 +496,7 @@ class NetworkResolutionTests(MessageCase):
             descriptor_file.file_id("networks/celaut-instances.descriptor"))
 
     def test_the_answer_of_the_rpc(self):
-        """The request is still in catalog form: it has no bibliography yet."""
+        """``tests/test_bibliography_rpcs.py`` has the request on the wire."""
         from src.manager import networks
         self.member = with_bibliography(celaut.Service(
             api=celaut.Service.Api(slot=[network_fixtures.slot(5000)]),
@@ -707,6 +720,7 @@ class ConfigurationFileTests(MessageCase):
         from pathlib import Path
 
         from src.identity.transport_stack import same_layer_protocol
+        from src.virtualizers import firewall
         from src.virtualizers.microvm import launch_spec
         resolution = celaut.ConfigurationFile.NetworkResolution()
         resolution.CopyFrom(self.resolutions[0])

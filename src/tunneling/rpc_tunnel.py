@@ -219,8 +219,9 @@ _BELOW_FAILED = "A node below did not open the tunnel."
 _BELOW_REFUSED = "A node below refused the tunnel."
 _NO_BUDGET = "The hop budget of this tunnel is used up."
 _NO_BALANCE = "The instance has not enough balance to open a tunnel."
-# The only text of a failure of a tunnel by `Uri` (#669). It does not say if the address is
-# unknown, if the slot is closed to this way, or if the instance is asleep or cannot wake.
+# The only text of a failure of a tunnel by `TunnelAddress` (#669). It does not say if the
+# address is unknown, if the slot is closed to this way, or if the instance is asleep or
+# cannot wake.
 _NOT_REACHABLE = "The address is not reachable."
 _READ_FIRST = ("More than one branch can hold that descendant. Read the statement of the "
                "descendant first.")
@@ -585,15 +586,15 @@ def tunnel_request(token: str, slot, *, instance_ref: str = "", receipts: bool =
 
 
 def _handshake(iterator: Iterator) -> Handshake:
-    """Consume the leading ``TunnelRequest`` or ``Uri`` and return it."""
+    """Consume the leading ``TunnelRequest`` or ``TunnelAddress`` and return it."""
     first = next(iterator, None)
 
     if first is None:
         raise TunnelError("Empty tunnel stream: a TunnelRequest must be sent first.")
 
-    if isinstance(first, celaut_pb2.Uri):
+    if isinstance(first, celaut_pb2.TunnelAddress):
         if not first.ip or first.port <= 0:
-            raise TunnelError("Uri carries no address: the ip and the port are required.")
+            raise TunnelError("TunnelAddress carries no address: the ip and the port are required.")
         return Handshake(token="", slot="", receipts=False, uri=(first.ip, first.port))
 
     if not isinstance(first, celaut_pb2.TunnelRequest):
@@ -624,10 +625,10 @@ def _declared_slot_ports(instance: celaut_pb2.Instance) -> set:
 
 
 def _slot_transport(
-    instance: celaut_pb2.Instance, port: int
+    stored: celaut_pb2.ServiceInstance, port: int
 ) -> Optional[TransportProtocol]:
-    """Transport declared for ``port`` in the instance's API, if it resolves."""
-    for api_slot in instance.api.slot:
+    """Transport declared for ``port`` in the API of the stored instance, if it resolves."""
+    for api_slot in stored.instance.api.slot:
         if api_slot.port != port:
             continue
         try:
@@ -635,6 +636,7 @@ def _slot_transport(
                 api_slot,
                 logger_fn=logger,
                 context=f"{LOG_PREFIX}",
+                bibliography=stored.bibliography,
             )
         except ValueError as e:
             logger(f"{LOG_PREFIX} Slot {port} has an unusable transport definition: {e}")
@@ -663,28 +665,28 @@ def _resolve_target(token: str, slot: str) -> Tuple[str, int, TransportProtocol]
             "node that runs it, or with a descendant TunnelRequest from an ancestor."
         )
 
-    instance = celaut_pb2.Instance()
+    stored = celaut_pb2.ServiceInstance()
     try:
-        instance.ParseFromString(serialized_instance)
+        stored.ParseFromString(serialized_instance)
     except Exception as e:
         logger(f"{LOG_PREFIX} Stored instance {_ref_label(token)} is unreadable: {e}")
         raise TunnelError("The stored instance is unreadable.")
 
-    declared = _declared_slot_ports(instance)
+    declared = _declared_slot_ports(stored.instance)
     if port not in declared:
         raise TunnelError(
             f"Slot {port} is not declared by the instance. "
             f"Declared slots: {sorted(declared) if declared else 'none'}."
         )
 
-    transport = _slot_transport(instance, port)
+    transport = _slot_transport(stored, port)
     if transport is None:
         raise TunnelError(
             f"Slot {port} of the instance declares no host-supported transport."
         )
 
     # `access=direct` closes the tunnel to this slot, with a token or without (#669).
-    slot_settings = _slot_settings(instance, port)
+    slot_settings = _slot_settings(stored, port)
     if slot_settings is None or slot_settings.access == policies.ACCESS_DIRECT:
         raise TunnelRefused(f"Slot {port} is not reachable through the tunnel.")
 
@@ -696,15 +698,15 @@ def _resolve_target(token: str, slot: str) -> Tuple[str, int, TransportProtocol]
 
 
 def _slot_settings(
-    instance: celaut_pb2.Instance, port: int
+    stored: celaut_pb2.ServiceInstance, port: int
 ) -> Optional[policies.SlotAccess]:
-    """The settings of the slot ``port`` of ``instance`` (#669). None if the instance has no
+    """The settings of the slot ``port`` of ``stored`` (#669). None if the instance has no
     such slot, or the slot holds a policy that this node does not accept."""
-    for api_slot in instance.api.slot:
+    for api_slot in stored.instance.api.slot:
         if api_slot.port != port:
             continue
         try:
-            return policies.slot_access(api_slot)
+            return policies.slot_access(api_slot, stored.bibliography)
         except policies.PolicyError as e:
             logger(f"{LOG_PREFIX} Slot {port} has a policy that this node does not accept: {e}")
             return None
@@ -869,13 +871,13 @@ def _open_by_uri_or_fail(
     serialized_instance = sc.get_internal_instance(id=token)
     if not serialized_instance:
         raise TunnelUnavailable(_NOT_REACHABLE)
-    instance = celaut_pb2.Instance()
+    stored = celaut_pb2.ServiceInstance()
     try:
-        instance.ParseFromString(serialized_instance)
+        stored.ParseFromString(serialized_instance)
     except Exception:
         raise TunnelUnavailable(_NOT_REACHABLE) from None
 
-    settings = _slot_settings(instance, internal_port)
+    settings = _slot_settings(stored, internal_port)
     if (settings is None
             or settings.tunnel_auth != policies.TUNNEL_AUTH_ADDRESS
             or settings.access == policies.ACCESS_DIRECT):
@@ -911,10 +913,10 @@ def _wake_by_token(token: str, slot: str) -> float:
     0 for any other slot: the tunnel goes on as before, and ``_resolve_target`` gives the
     reason of a refusal.
     """
-    instance = celaut_pb2.Instance()
+    stored = celaut_pb2.ServiceInstance()
     try:
-        instance.ParseFromString(sc.get_internal_instance(id=token) or b"")
-        settings = _slot_settings(instance, int(slot))
+        stored.ParseFromString(sc.get_internal_instance(id=token) or b"")
+        settings = _slot_settings(stored, int(slot))
     except Exception:
         return 0.0
     if settings is None or settings.wake != policies.WAKE_ON_TUNNEL:
@@ -1165,8 +1167,8 @@ def service_tunnel(
     ``caller`` (the gateway passes ``context.peer()``) is who the stream is relayed
     for, as ``nodo tunnels --inbound`` lists it.
 
-    A descendant ``TunnelRequest`` handshake goes to ``_descendant_tunnel`` (#631). A ``Uri``
-    handshake goes to ``_open_by_uri`` (#669).
+    A descendant ``TunnelRequest`` handshake goes to ``_descendant_tunnel`` (#631). A
+    ``TunnelAddress`` handshake goes to ``_open_by_uri`` (#669).
     """
     handshake = _handshake(iterator)
     if handshake.uri is not None:

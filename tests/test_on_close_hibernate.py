@@ -33,7 +33,7 @@ class OnCloseHibernateTests(unittest.TestCase):
         for token in ("a", "b"):
             self.sc.add_local_instance(
                 father_id="father", container_ip=f"192.168.200.{ord(token)}", container_id=token,
-                name=token, balance_mu=100, serialized_instance="x", service_id="svc",
+                name=token, balance_mu=100, serialized_instance=b"", service_id="svc",
                 virtualizer="ch", mem_limit=1000, disk_space=500, cpu_period=100, cpu_quota=50,
                 envs="{}",
             )
