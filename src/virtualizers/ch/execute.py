@@ -340,6 +340,9 @@ def execute(
                 f"Unable to prepare API socket path {api_socket_path}: {e}"
             ) from e
 
+        # One result for the configuration file, the machine, the cgroup and the row.
+        vcpus, mem_b, cpu_quota, cpu_period = limits.resolve_initial_resources(initial_system_resources)
+
         if reviving:
             # The disk is the instance: nothing below may replace it. What the guest
             # reads from it -- configuration, entrypoint, environment -- is already
@@ -360,7 +363,16 @@ def execute(
             log.LOGGER(f"[CH][{vmachine_id}] network resolution entries: {len(network_resolution)}")
             cfg = rootfs.build_configuration_file(
                 config=config,
-                resources=initial_system_resources,
+                # What the node gives, not what the service declares (issue #810). The size
+                # of the image does not change after the copy, but the disk of the row
+                # also counts the shares that this launch creates later.
+                resources=registry_pb2.Sysresources(
+                    cpu_period=cpu_period,
+                    cpu_quota=cpu_quota,
+                    mem_limit=mem_b,
+                    disk_space=rootfs.runtime_disk_bytes(
+                        log_prefix=log_prefix, rootfs_path=rootfs_path),
+                ),
                 network_resolution=network_resolution,
                 uses_gateway=rootfs.service_uses_gateway(service),
             )
@@ -468,7 +480,6 @@ def execute(
             uses_gateway=rootfs.service_uses_gateway(service),
         )
 
-        vcpus, mem_b, cpu_quota, cpu_period = limits.resolve_initial_resources(initial_system_resources)
         # The row must record what was resolved here -- the values actually enforced
         # on the guest (cgroup cpu.max + VM memory size) below -- not what the
         # manifest requested. Persisting the manifest is what billed instances for
