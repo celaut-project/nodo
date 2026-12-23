@@ -4,7 +4,7 @@ A ``Signed`` carries the descriptors of its formals in ``Signed.Body.bibliograph
 their documents. Before a node writes a ``Signed`` in the database, :func:`compact` puts a
 reference in place of each entry. :func:`expand` puts the entry back, with the exact bytes
 that the signer signed. Both take the serialized message of a column, and find each
-``Signed`` in it at any depth.
+bibliography in it at any depth.
 
 **Reference.** ``<type>:<digest>`` of the whole descriptor (tags, prose and formal), with
 blake2b-256. It is not the id of its formal: the signature covers the tags and the prose.

@@ -447,8 +447,10 @@ tick then closes the listeners whose instance has no `delegated_instances` row. 
 instance stored in `delegated_instances.serialized_instance` is the **rewritten**
 one — what the client was told is what gets persisted — so the same listeners can
 be rebound on the same ports when the node restarts, and firewall cleanup targets
-the address the client was actually given. A client holding an address cannot be
-told about a new port, which is why the ports are pinned rather than reassigned.
+the address the client was actually given. The row holds the instance with its
+bibliography, and a reference in place of each document. A client holding an address
+cannot be told about a new port, which is why the ports are pinned rather than
+reassigned.
 
 ---
 

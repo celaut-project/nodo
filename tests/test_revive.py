@@ -387,7 +387,7 @@ class ResumeRowTests(unittest.TestCase):
         SQLConnection._connection = connection
         self.sc.add_local_instance(
             father_id="father", container_ip="192.168.200.7", container_id="a", name="web",
-            balance_mu=10, serialized_instance="x", service_id="svc", virtualizer="ch",
+            balance_mu=10, serialized_instance=b"", service_id="svc", virtualizer="ch",
             disk_space=0, envs="{}")
 
     def tearDown(self):

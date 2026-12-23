@@ -21,6 +21,7 @@ try:
     import grpc
     from bee_rpc.client import client_grpc
     from protos import celaut_pb2 as celaut
+    from tests.bibliography_helper import stored_instance
     from tests import network_fixtures
     from protos import celaut_pb2_grpc
     from tests.config_bootstrap import load_example_config
@@ -90,14 +91,14 @@ def _start_udp_echo_service() -> int:
 
 
 def _instance_declaring(port: int, transport: str = "tcp") -> bytes:
-    return celaut.Instance(
+    return stored_instance(celaut.Instance(
         api=celaut.Service.Api(
             slot=[
                 network_fixtures.slot(port=port, transport=transport)
             ]
         ),
         uri_slot=[celaut.Instance.Uri_Slot(internal_port=port)],
-    ).SerializeToString()
+    ))
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")

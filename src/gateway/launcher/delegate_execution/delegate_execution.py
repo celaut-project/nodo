@@ -430,10 +430,10 @@ def delegate_execution(
             father_ip=father_ip,
         )
 
-        # The column holds no bibliography, so the stored instance has no extras.
-        stored_instance = celaut_pb2.Instance()
-        stored_instance.CopyFrom(published_instance)
-        descriptor_file.into_catalog_form(stored_instance, descriptor_file.catalog_view(extras=extras))
+        # The instance that the node stores has only these two fields.
+        service_instance = celaut_pb2.ServiceInstance(instance=published_instance)
+        service_instance.bibliography.extend(
+            descriptor_file.message_bibliography([service_instance], extras=extras))
 
         # Imported here: local_execution pulls in the virtualizer stack.
         from src.gateway.launcher.local_execution.local_execution import (
@@ -463,7 +463,7 @@ def delegate_execution(
             external_token=external_token,
             # Store what the client is told, so tunnels can be restored after a
             # restart and firewall cleanup targets the address actually handed out.
-            serialized_instance=stored_instance.SerializeToString(),
+            serialized_instance=service_instance.SerializeToString(),
             service_id=service_id,
             # What the father can get back, in our MU: what he paid, less the build of
             # this node. The maintenance tick spends it down by our price, and what the
@@ -490,10 +490,7 @@ def delegate_execution(
             _keep_signed_start(peer, external_token, peer_quote, *signed_start,
                                kept=offer_kept)
         service_instance.token = alias
-        service_instance.instance.CopyFrom(published_instance)
         attach_receipt(service_instance, receipt)
-        service_instance.bibliography.extend(
-            descriptor_file.message_bibliography([service_instance], extras=extras))
         return service_instance
     except Exception as e:
         log.LOGGER('Failed starting a service on peer, occurs the error: ' + str(e))

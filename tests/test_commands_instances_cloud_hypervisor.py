@@ -10,6 +10,7 @@ from unittest.mock import patch
 IMPORT_ERROR = None
 try:
     from protos import celaut_pb2 as celaut
+    from tests.bibliography_helper import stored_instance
     from src.commands import instances as instances_cmd
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
@@ -23,7 +24,7 @@ def _serialized_instance() -> bytes:
     slot.internal_port = 5000
     slot.uri.append(celaut.Uri(ip="127.0.0.1", port=5000))
     instance.uri_slot.append(slot)
-    return instance.SerializeToString()
+    return stored_instance(instance)
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")

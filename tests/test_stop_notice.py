@@ -554,7 +554,7 @@ class StoppingTestCase(unittest.TestCase):
         self.addCleanup(lambda: (connection.close(), setattr(SQLConnection, "_connection", original)))
         self.sc.add_local_instance(
             father_id="father", container_ip="192.168.200.7", container_id="a",
-            name="web", balance_mu=100, serialized_instance="x", service_id="svc",
+            name="web", balance_mu=100, serialized_instance=b"", service_id="svc",
             virtualizer="ch", mem_limit=1000, disk_space=500, cpu_period=100, cpu_quota=50,
             envs="{}",
         )
@@ -919,7 +919,7 @@ class WindowTests(StoppingTestCase):
             self.sc.add_local_instance(
                 father_id="father", container_ip=f"192.168.200.{number + 6}",
                 container_id=str(number), name=f"web{number}", balance_mu=100,
-                serialized_instance="x", service_id="svc", virtualizer="ch",
+                serialized_instance=b"", service_id="svc", virtualizer="ch",
                 mem_limit=1000, disk_space=500, cpu_period=100, cpu_quota=50, envs="{}")
         ids = self.sc.get_all_internal_containers_ids()
         self.assertEqual(len(ids), 4)
@@ -937,7 +937,7 @@ class WindowTests(StoppingTestCase):
     def test_a_failure_of_one_instance_does_not_keep_the_window_from_the_others(self):
         self.sc.add_local_instance(
             father_id="father", container_ip="192.168.200.9", container_id="b",
-            name="web-b", balance_mu=100, serialized_instance="x", service_id="svc",
+            name="web-b", balance_mu=100, serialized_instance=b"", service_id="svc",
             virtualizer="ch", mem_limit=1000, disk_space=500, cpu_period=100,
             cpu_quota=50, envs="{}")
         calls = []

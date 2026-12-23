@@ -661,7 +661,7 @@ class LocalCapacityTests(unittest.TestCase):
         self._remembered()
         self.db.add_local_instance(
             father_id="f", container_ip="ip", container_id="id", name="n", balance_mu=0,
-            serialized_instance="", service_id="s", virtualizer="v", disk_space=0, envs="",
+            serialized_instance=b"", service_id="s", virtualizer="v", disk_space=0, envs="",
         )
         self._assert_forgotten()
 

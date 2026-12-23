@@ -13,6 +13,7 @@ try:
     load_example_config()
 
     from protos import celaut_pb2 as celaut
+    from tests.bibliography_helper import stored_instance
 
     from tests.layers_for_tests import transport_layers
     from src.tunneling import rpc_tunnel
@@ -29,11 +30,11 @@ def _instance(port: int, **settings) -> bytes:
     slot = celaut.Service.Api.Slot(port=port, protocol=transport_layers("tcp"))
     for name, value in settings.items():
         policies.set_policy(slot.policies, policies.make(name, value.encode()))
-    return celaut.Instance(
+    return stored_instance(celaut.Instance(
         api=celaut.Service.Api(slot=[slot]),
         uri_slot=[celaut.Instance.Uri_Slot(
             internal_port=port, uri=[celaut.Uri(ip=IP, port=port + 1000)])],
-    ).SerializeToString()
+    ))
 
 
 _ADDRESS = {"tunnel_auth": "address"}

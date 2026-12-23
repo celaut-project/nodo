@@ -65,7 +65,7 @@ class B1HeadZeroAfterRetention(_Db, unittest.TestCase):
             self.sql.add_client("father", 10**12, None)
             self.sql.add_local_instance(
                 father_id="father", container_ip="10.0.0.2", container_id="inst", name="i",
-                balance_mu=1000, serialized_instance="", service_id="ab" * 32,
+                balance_mu=1000, serialized_instance=b"", service_id="ab" * 32,
                 virtualizer="ch", disk_space=0, envs="",
                 movements=(ledger.Movement(ledger.START, 1000),))
             self.sql.move_balance("inst", -10, ledger.MAINTENANCE, detail=_tick())

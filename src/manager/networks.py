@@ -297,7 +297,7 @@ def local_network_instances(
             # Registered but its definition not yet stored: the guest is still
             # booting and its published addresses are not known.
             continue
-        stored = celaut.Instance()
+        stored = celaut.ServiceInstance()
         try:
             stored.ParseFromString(serialized)
         except Exception as e:
@@ -309,16 +309,18 @@ def local_network_instances(
 
         ports = {slot.port for slot in exposing}
         uri_slots = [
-            uri_slot for uri_slot in stored.uri_slot
+            uri_slot for uri_slot in stored.instance.uri_slot
             if uri_slot.internal_port in ports and len(uri_slot.uri)
         ]
         if not uri_slots:
             continue
 
-        # The slots are of the spec, and the stored instance is in catalog form.
+        # The slots are of the spec, and the contracts are of the stored instance.
         api = celaut.Service.Api(slot=exposing)
         descriptor_file.into_catalog_form(api, descriptor_file.bibliography_of(spec), extras)
-        api.payment_contracts.extend(stored.api.payment_contracts)
+        contracts = celaut.Service.Api(payment_contracts=stored.instance.api.payment_contracts)
+        descriptor_file.into_catalog_form(contracts, stored.bibliography, extras)
+        api.payment_contracts.extend(contracts.payment_contracts)
         member = celaut.Instance(api=api, uri_slot=uri_slots)
         members.append((instance_id, member))
     return members

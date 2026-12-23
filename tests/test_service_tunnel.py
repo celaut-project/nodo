@@ -17,6 +17,7 @@ IMPORT_ERROR = None
 try:
     from bee_rpc import client as bee
     from protos import celaut_pb2 as celaut
+    from tests.bibliography_helper import stored_instance
     from tests.layers_for_tests import transport_layers
     from src.tunneling import rpc_tunnel
     from src.utils.config import ConfigManager
@@ -117,7 +118,7 @@ def _start_udp_echo(transform: Callable[[bytes], bytes] = lambda d: d) -> int:
 
 def _serialized_instance(port: int, transport: str = "tcp") -> bytes:
     """An instance record declaring exactly one slot on ``port``."""
-    return celaut.Instance(
+    return stored_instance(celaut.Instance(
         api=celaut.Service.Api(
             slot=[
                 celaut.Service.Api.Slot(
@@ -132,7 +133,7 @@ def _serialized_instance(port: int, transport: str = "tcp") -> bytes:
                 uri=[celaut.Uri(ip="127.0.0.1", port=port)],
             )
         ],
-    ).SerializeToString()
+    ))
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")

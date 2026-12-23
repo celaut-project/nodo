@@ -6,6 +6,7 @@ builds a service with the helpers of the contract (``quantities.resource``,
 indexes the files of the contract. ``with_bibliography`` writes the bibliography and
 rewrites the references, as the packer does.
 """
+from protos import celaut_pb2 as celaut
 from src.utils import descriptor_file
 
 
@@ -83,3 +84,11 @@ def parsed(message, client_id=""):
         yield from ()
         return message, client_id
     return read
+
+
+def stored_instance(instance, extras=()) -> bytes:
+    """The bytes that a reader of the column ``serialized_instance`` gets for ``instance``, an
+    ``Instance`` in catalog form."""
+    stored = celaut.ServiceInstance(instance=instance)
+    stored.bibliography.extend(descriptor_file.message_bibliography([stored], extras=extras))
+    return stored.SerializeToString()

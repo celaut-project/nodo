@@ -29,7 +29,8 @@ from src.utils import (  # noqa: E402
 from src.utils.bee_client import BeeClient  # noqa: E402
 from src.utils.tools import query_cache  # noqa: E402
 from tests import network_fixtures  # noqa: E402
-from tests.bibliography_helper import broken, reversed_bibliography, with_bibliography  # noqa: E402
+from tests.bibliography_helper import (  # noqa: E402
+    broken, reversed_bibliography, stored_instance, with_bibliography)
 
 TIMEOUT = 60
 
@@ -247,7 +248,9 @@ class ServiceTunnelTests(RpcCase):
         policies.set_policy(slot.policies, policies.make(policies.TUNNEL_AUTH, b"address"))
         sc = self.patch(rpc_tunnel, "sc")
         sc.find_instance_by_uri.return_value = ("token", port)
-        sc.get_internal_instance.return_value = stored_instance(slot)
+        sc.get_internal_instance.return_value = stored_instance(celaut.Instance(
+            api=celaut.Service.Api(slot=[slot]),
+            uri_slot=[celaut.Instance.Uri_Slot(internal_port=port)]))
         sc.get_internal_ip.return_value = "127.0.0.1"
         sc.is_local_instance_hibernated.return_value = False
         with patch("src.manager.manager.spend_mu", return_value=True):
@@ -255,12 +258,6 @@ class ServiceTunnelTests(RpcCase):
                 [celaut.TunnelAddress(ip="203.0.113.5", port=18333), b"through"])))
         self.assertEqual(b"".join(c for c in replies if isinstance(c, bytes)), b"through")
         sc.find_instance_by_uri.assert_called_once_with("203.0.113.5", 18333)
-
-
-def stored_instance(slot):
-    """The column ``serialized_instance`` of an instance with the slot ``slot``."""
-    return celaut.Instance(api=celaut.Service.Api(slot=[slot]), uri_slot=[
-        celaut.Instance.Uri_Slot(internal_port=slot.port)]).SerializeToString()
 
 
 if __name__ == "__main__":

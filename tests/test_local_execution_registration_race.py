@@ -152,8 +152,7 @@ class RegistrationOrderTests(unittest.TestCase):
         self.assertIsNone(dict(self.events[0][1])["serialized_instance"])
         definition = dict(self.events[-1][1])
         self.assertEqual(definition["id"], VM_ID)
-        stored = celaut.Instance()
-        stored.ParseFromString(definition["serialized_instance"])
+        stored = celaut.ServiceInstance.FromString(definition["serialized_instance"]).instance
         self.assertEqual(stored.uri_slot[0].uri[0].ip, VM_IP)
         self.assertEqual(stored.uri_slot[0].uri[0].port, 5000)
 
