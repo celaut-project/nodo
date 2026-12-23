@@ -391,7 +391,7 @@ class BeeClient:
         # No keep_blocks here, unlike get_peer_info. In Dir mode, bee-rpc 0.0.7 fails to read
         # a PoWRequired ("Invalid block on _.json file"), with or without a skipped block. So
         # this node reads the answer in memory and does not save the blocks that it gets.
-        # Those blocks are the contract documents. The node writes them at start
+        # Those blocks are the texts of the contract. The node writes them at start
         # (descriptor_blocks.restore_contract_blocks).
         with_client = True
         return BeeClient.call_one(

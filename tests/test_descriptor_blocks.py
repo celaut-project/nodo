@@ -16,6 +16,7 @@ import grpc
 import pytest
 from bee_rpc import block_builder, buffer_pb2
 from bee_rpc.client import Dir, parse_from_buffer, serialize_to_buffer
+from bee_rpc.control import StreamControl, skip_buffer
 from bee_rpc.reader import read_multiblock_directory
 from bee_rpc.utils import Enviroment, block_pointer
 
@@ -50,7 +51,7 @@ def sha3(data: bytes) -> str:
     return hashlib.sha3_256(data).hexdigest()
 
 
-def document(size=3000, seed=b"d"):
+def document(size=descriptor_blocks.MIN_BLOCK_TEXT, seed=b"d"):
     """A bibliography with a stone and a document that has the shape of the contract."""
     entries = [pb.Descriptor(tags=["stone"]), pb.Descriptor(tags=["doc"])]
     entries[0].formal.add(text=b"stone " * 100)
@@ -152,17 +153,27 @@ def test_a_pow_required_and_a_service_go_the_same_way(block_dir):
             shutil.rmtree(wire.dir)
 
 
-def test_a_text_part_of_64_kib_is_a_block_in_any_entry(block_dir):
-    big = os.urandom(64 * 1024)
-    entries = [pb.Descriptor(), pb.Descriptor()]
-    entries[0].formal.add(text=big)
-    entries[1].formal.add(text=b"x" * 1000)
+def test_the_size_of_a_text_decides_if_it_is_a_block_and_not_its_descriptor(block_dir):
+    """The entries have the shape of a document, of one text, and of a formal with a
+    reference between two texts. Only the size of each text counts."""
+    limit = descriptor_blocks.MIN_BLOCK_TEXT
+    big = [os.urandom(limit), os.urandom(limit), os.urandom(limit)]
+    small = [os.urandom(limit - 1), os.urandom(limit - 1)]
+    entries = [pb.Descriptor() for _ in range(4)]
+    entries[0].formal.add(text=big[0])
+    entries[1].formal.add(text=small[0])
+    entries[1].formal.add(ref=0)
+    entries[2].formal.add(text=small[1])
+    entries[2].formal.add(ref=0)
+    entries[2].formal.add(text=big[1])
+    entries[3].formal.add(text=big[2])
+    entries[3].formal.add(ref=0)
     service, filesystem, _, directory = service_dir(entries)
     wire = descriptor_blocks.to_wire(Dir(dir=directory, _type=pb.Service))
     try:
         assert expanded(wire.dir) == expanded(directory)
-        assert os.path.isfile(block_dir + sha3(big))
-        assert not os.path.exists(block_dir + sha3(b"x" * 1000))
+        assert all(os.path.isfile(block_dir + sha3(text)) for text in big)
+        assert not any(os.path.exists(block_dir + sha3(text)) for text in small)
     finally:
         shutil.rmtree(wire.dir)
         shutil.rmtree(directory)
@@ -239,132 +250,89 @@ def test_a_service_that_a_peer_sent_with_blocks_reads_with_its_documents(block_d
     assert descriptor_blocks.expand_bibliography(service.bibliography) == 0
 
 
-def test_the_blocks_of_the_documents_of_the_contract_are_made_from_its_files(block_dir):
+def _catalogue_blocks():
+    """The ids of the blocks that the writer makes of the files of the contract, one message
+    for each file."""
+    from src.utils import descriptor_file
+    view = descriptor_file.CatalogView()
+    made = []
+    for entry in view:
+        descriptor_blocks._block_bibliography([entry], made)
+    return {block_id.hex() for block_id in made}
+
+
+@pytest.mark.parametrize("limit", [512, descriptor_blocks.MIN_BLOCK_TEXT])
+def test_the_node_holds_exactly_the_blocks_that_the_writer_makes_of_the_contract(
+        block_dir, monkeypatch, limit):
+    monkeypatch.setattr(descriptor_blocks, "MIN_BLOCK_TEXT", limit)
     written = descriptor_blocks.restore_contract_blocks()
-    assert written > 50
+    held = set(os.listdir(block_dir))
+    assert written == len(held) > 40
     assert descriptor_blocks.restore_contract_blocks() == 0
-    # A Peer holds the documents and the lexicons of the contract: each text that the wire
-    # sends as a block (a document or a lexicon).
+    assert held == descriptor_blocks.contract_block_ids() == _catalogue_blocks()
+    # A Signed Peer needs no other block: the node held them all before it sent one.
+    wire = descriptor_blocks.to_wire(signed_peer())
+    shutil.rmtree(wire.dir)
+    assert {name for name in os.listdir(block_dir) if os.path.isfile(block_dir + name)} == held
+
+
+def test_a_block_that_was_lost_is_made_again_from_the_bytes_in_hand(block_dir):
     signed = signed_peer()
-    body = pb.Signed.Body.FromString(signed.body)
-    bibliography = body.bibliography
-    lexicons = descriptor_blocks._lexicon_entries(bibliography)
-    texts = [p.text for i, e in enumerate(bibliography) for n, p in enumerate(e.formal)
-             if p.WhichOneof("part") == "text" and (
-                 (i in lexicons and descriptor_blocks._lexicon_part_is_block(p.text))
-                 or (n == 0 and len(p.text) >= descriptor_blocks.MIN_DOCUMENT_TEXT
-                     and descriptor_blocks._is_document_entry(bibliography, i)))]
-    assert len(texts) >= 10 and lexicons
-    # The texts of the lexicons are held before the node sends: only the files made them.
-    for i in lexicons:
-        for p in bibliography[i].formal:
-            if p.WhichOneof("part") == "text" and descriptor_blocks._lexicon_part_is_block(p.text):
-                assert os.path.exists(block_dir + sha3(p.text))
-    # A schema of the Peer has the shape of a document but is not a file: the wire makes it.
-    wire = descriptor_blocks.to_wire(signed)
-    shutil.rmtree(wire.dir)
-    held = [t for t in texts if os.path.exists(block_dir + sha3(t))]
-    assert len(held) == len(texts)
-    # A block that was lost is made again from the bytes that are in hand.
-    lost = max(texts, key=len)
+    shutil.rmtree(descriptor_blocks.to_wire(signed).dir)
+    lost = max(texts(signed), key=len)
     os.remove(block_dir + sha3(lost))
-    wire = descriptor_blocks.to_wire(signed)
-    shutil.rmtree(wire.dir)
+    shutil.rmtree(descriptor_blocks.to_wire(signed).dir)
     assert os.path.isfile(block_dir + sha3(lost))
 
 
-def _lexicon_texts(bibliography):
-    """The text parts of the lexicons of ``bibliography``, by the test of the wire. A text
-    under ``MIN_DOCUMENT_TEXT`` bytes (for example the separator of a line ``refs=`` with
-    two ids) stays in the body: the wire does not make a block of it."""
-    return [p.text for i in sorted(descriptor_blocks._lexicon_entries(bibliography))
-            for p in bibliography[i].formal
-            if p.WhichOneof("part") == "text" and descriptor_blocks._lexicon_part_is_block(p.text)]
+@pytest.fixture
+def sender_dir():
+    directory = tempfile.mkdtemp(prefix="sender-blocks-") + "/"
+    yield directory
+    shutil.rmtree(directory, ignore_errors=True)
 
 
-def test_a_peer_sends_the_text_of_a_lexicon_as_a_pointer(block_dir):
-    """(a) The line ``class=`` of the lexicon names the class of a lexicon: each text of the
-    lexicon goes as a block, at any size."""
-    signed = signed_peer()
-    body = pb.Signed.Body.FromString(signed.body)
-    lexicon = _lexicon_texts(body.bibliography)
-    assert lexicon and all(len(t) < descriptor_blocks.MIN_BLOCK_TEXT for t in lexicon)
-    wire = descriptor_blocks.to_wire(signed)
-    try:
-        assert pb.Signed.FromString(expanded(wire.dir)) == signed
-        # The body that the sender frames, with the pointers, has no text of the lexicon.
-        body_id = sha3(signed.body)
-        sent = pb.Signed.Body.FromString(
-            open(os.path.join(block_dir + body_id, "wbp.bin"), "rb").read())
-        texts = [p.text for e in sent.bibliography for p in e.formal
-                 if p.WhichOneof("part") == "text"]
-        for text in lexicon:
-            assert text not in texts
-            assert block_pointer(block_id=bytes.fromhex(sha3(text))).SerializeToString() in texts
-            assert os.path.isfile(block_dir + sha3(text))
-    finally:
-        shutil.rmtree(wire.dir)
-
-
-def test_a_node_with_the_block_of_a_lexicon_expands_it_to_the_same_bytes(block_dir):
-    """(b) The pointer of a lexicon expands to the bytes of the lexicon."""
-    signed = signed_peer()
-    body = pb.Signed.Body.FromString(signed.body)
-    raw = body.SerializeToString()
-    assert descriptor_blocks._block_bibliography(body.bibliography, [])
-    assert not _lexicon_texts(body.bibliography) or all(
-        descriptor_blocks._pointer_id(t) for t in _lexicon_texts(body.bibliography))
-    assert descriptor_blocks.expand_bibliography(body.bibliography, strict=True) > 0
-    assert body.SerializeToString() == raw
-
-
-def lexicon_like(class_text):
-    """A bibliography: the stone, a class that names only the stone, and an entry of 1000
-    bytes whose line ``class=`` names that class."""
-    entries = [pb.Descriptor(), pb.Descriptor(), pb.Descriptor()]
-    entries[0].formal.add(text=b"stone " * 100)
-    entries[1].formal.add(text=class_text)
-    entries[1].formal.add(ref=0)
-    entries[2].formal.add(text=b"a=" + b"x" * 500 + b"\nclass=")
-    entries[2].formal.add(ref=1)
-    entries[2].formal.add(text=b"\nz=" + b"y" * 500)
-    return entries
-
-
-def test_a_text_that_is_not_a_lexicon_and_is_under_the_limits_stays_inline(block_dir):
-    """(c) A class of the same shape, that is not the class of a lexicon: no text moves."""
-    entries = lexicon_like(b"line.a=a text of a class\nrefs=")
-    assert descriptor_blocks._lexicon_entries(entries) == set()
-    service = pb.Service()
-    service.bibliography.extend(entries)
-    before = service.SerializeToString()
-    assert not descriptor_blocks._block_bibliography(service.bibliography, [])
-    assert service.SerializeToString() == before
-    assert os.listdir(block_dir) == []
-
-
-def test_the_class_of_a_lexicon_is_known_by_its_hash_and_not_by_its_size(block_dir):
-    """The real class of a lexicon makes a small entry a lexicon, and the node writes the
-    blocks of each text of a lexicon file."""
-    signed = signed_peer()
-    body = pb.Signed.Body.FromString(signed.body)
-    index = next(iter(descriptor_blocks._lexicon_entries(body.bibliography)))
-    target = descriptor_blocks._class_ref(body.bibliography[index].formal)
-    entries = [pb.Descriptor(), pb.Descriptor(), pb.Descriptor()]
-    entries[0].CopyFrom(body.bibliography[body.bibliography[target].formal[1].ref])
-    entries[1].CopyFrom(body.bibliography[target])
-    entries[1].formal[1].ref = 0
-    entries[2].formal.add(text=b"word=" + b"a short text of a word " * 30 + b"\nclass=")
-    entries[2].formal.add(ref=1)
-    assert descriptor_blocks._lexicon_entries(entries) == {2}
-    assert descriptor_blocks.MIN_DOCUMENT_TEXT <= len(entries[2].formal[0].text) \
-        < descriptor_blocks.MIN_BLOCK_TEXT
-    assert descriptor_blocks._block_bibliography(entries, [])
-    assert descriptor_blocks._pointer_id(entries[2].formal[0].text)
-    # Each text of a lexicon file has its block after restore_contract_blocks.
+@pytest.mark.parametrize("sender, receiver", [(512, 64 * 1024), (64 * 1024, 512), (512, 4096)])
+@pytest.mark.parametrize("kind", ["Signed", "Signed in Dir mode", "stored Service", "Payment"])
+def test_two_nodes_with_different_limits_read_the_same_bytes(
+        block_dir, sender_dir, monkeypatch, sender, receiver, kind):
+    """The receiver holds the blocks of the contract by its own limit, and asks the sender to
+    skip them. The bytes, the signature and the id of the service do not change."""
+    monkeypatch.setattr(descriptor_blocks, "MIN_BLOCK_TEXT", receiver)
     descriptor_blocks.restore_contract_blocks()
-    for text in _lexicon_texts(body.bibliography):
-        assert os.path.isfile(block_dir + sha3(text))
+    control = StreamControl()
+    for block_id in os.listdir(block_dir):
+        control.observe(skip_buffer(block_id))
+
+    # The blocks of the sender are in another directory.
+    monkeypatch.setattr(Enviroment, "block_dir", sender_dir)
+    monkeypatch.setattr(descriptor_blocks, "MIN_BLOCK_TEXT", sender)
+    signed = signed_peer()
+    bibliography = pb.Signed.Body.FromString(signed.body).bibliography
+    if kind == "stored Service":
+        _, _, service_id, directory = service_dir(bibliography)
+        item, expected = Dir(dir=directory, _type=pb.Service), expanded(directory)
+        assert sha3(expected) == service_id.hex()
+    else:
+        item = signed if kind != "Payment" else pb.Payment(
+            deposit_token="token", bibliography=bibliography)
+        expected = item.SerializeToString()
+    stream = list(serialize_to_buffer(
+        message_iterator=descriptor_blocks.wire([item]), indices={}, control=control))
+    if isinstance(item, Dir):
+        shutil.rmtree(directory)
+    # The sender did not send the blocks that the receiver holds.
+    assert sum(len(b.chunk) for b in stream) < 1_000_000 < len(expected)
+
+    monkeypatch.setattr(Enviroment, "block_dir", block_dir)
+    monkeypatch.setattr(descriptor_blocks, "MIN_BLOCK_TEXT", receiver)
+    in_memory = kind in ("Signed", "Payment")
+    received = descriptor_blocks.read_message(next(parse_from_buffer(
+        iter(stream), indices={1: item.type if isinstance(item, Dir) else type(item)},
+        partitions_message_mode=in_memory)))
+    assert received.SerializeToString() == expected
+    if isinstance(received, pb.Signed):
+        assert signed_mod.verify(received)
 
 
 def _stream(item):
@@ -836,55 +804,3 @@ def test_the_id_of_a_service_is_the_same_with_inline_parts_and_with_blocks(block
     received = next(parse_from_buffer(iter(_stream(service)), indices={1: pb.Service},
                                        partitions_message_mode=True))
     assert sha3(received.SerializeToString()) == inline_id
-
-
-def test_a_text_of_a_lexicon_under_the_minimum_stays_inline(block_dir):
-    """A short text between two references of a lexicon is not worth a block."""
-    signed = signed_peer()
-    body = pb.Signed.Body.FromString(signed.body)
-    index = next(iter(descriptor_blocks._lexicon_entries(body.bibliography)))
-    target = descriptor_blocks._class_ref(body.bibliography[index].formal)
-    entries = [pb.Descriptor(), pb.Descriptor(), pb.Descriptor()]
-    entries[0].CopyFrom(body.bibliography[body.bibliography[target].formal[1].ref])
-    entries[1].CopyFrom(body.bibliography[target])
-    entries[1].formal[1].ref = 0
-    short = b"word=" + b"x" * 60 + b"\nclass="
-    assert len(short) < descriptor_blocks.MIN_DOCUMENT_TEXT
-    entries[2].formal.add(text=short)
-    entries[2].formal.add(ref=1)
-    assert descriptor_blocks._lexicon_entries(entries) == {2}
-    descriptor_blocks._block_bibliography(entries, [])
-    assert entries[2].formal[0].text == short
-
-
-def test_a_failure_to_read_the_class_of_a_lexicon_is_not_kept(block_dir, monkeypatch):
-    """After a failed read, the next call reads the file again."""
-    from src.utils import descriptor_file
-    monkeypatch.setattr(descriptor_blocks, "_lexicon_class", [])
-    real = descriptor_file.file_hash
-    calls = []
-
-    def flaky(*args, **kwargs):
-        calls.append(1)
-        if len(calls) == 1:
-            raise OSError("the file is not there yet")
-        return real(*args, **kwargs)
-
-    monkeypatch.setattr(descriptor_file, "file_hash", flaky)
-    assert descriptor_blocks._lexicon_class_hash() == ""
-    assert descriptor_blocks._lexicon_class_hash() == real(
-        os.path.join(descriptor_file.CLASSES, "lexicon" + descriptor_file.SUFFIX))
-    assert len(calls) >= 2
-
-
-def test_a_strange_class_entry_is_not_a_lexicon_and_does_not_stop_the_blocks(block_dir, monkeypatch):
-    """Any error in the test of the class of an entry makes it 'not a lexicon'."""
-    signed = signed_peer()
-    body = pb.Signed.Body.FromString(signed.body)
-    from src.utils import descriptor_file
-
-    def broken(*args, **kwargs):
-        raise RuntimeError("a strange entry")
-
-    monkeypatch.setattr(descriptor_file, "local_hash", broken)
-    assert descriptor_blocks._lexicon_entries(body.bibliography) == set()
