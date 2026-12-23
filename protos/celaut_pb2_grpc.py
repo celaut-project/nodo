@@ -311,9 +311,10 @@ class GatewayServicer(object):
 
     def GetResourceAvailability(self, request_iterator, context):
         """Takes a ResourceAvailabilityRequest. Its container can be complete or partial: the
-        architecture, the resources, the devices and the settings of one instance. Returns a ResourceAvailability that
-        tells if the node can run it now. The container does not need to be that of a
-        known service. The architecture is necessary, also in a partial container.
+        architecture, the resources, the devices and the settings of one instance. Returns
+        a ResourceAvailability that tells if the node can run it now. The container does not
+        need to be that of a known service. The architecture is necessary, also in a partial
+        container.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')

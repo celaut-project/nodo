@@ -193,7 +193,7 @@ are described in [`contract/descriptors/policies/api_slot/REASON.md`](../contrac
 | Policy | Values (default first) | Meaning |
 | ------ | ---------------------- | ------- |
 | `access` | `any`, `tunnel`, `direct` | `direct` closes the tunnel to the slot, with a token or without. The other two values do not change the tunnel. A direct connection does not go through the node, so for it `access` is only a declaration for callers. |
-| `tunnel_auth` | `token`, `address` | `address`: the tunnel finds the instance by the `Instance.Uri` that the node published, with no token. |
+| `tunnel_auth` | `token`, `address` | `address`: the tunnel finds the instance by the address that the node published, with no token. |
 | `wake` | `never`, `on_tunnel` | `on_tunnel`: the tunnel wakes a hibernated instance. |
 
 A slot with `access=direct` and `wake=on_tunnel` (or `tunnel_auth=address`) is not valid.
@@ -207,7 +207,7 @@ index of the addresses that it published. The rest of the stream is the same.
 
 ### What the node does
 
-1. The node refuses if no live instance published the `Uri`, if the slot does not declare
+1. The node refuses if no live instance published the address, if the slot does not declare
    `tunnel_auth=address`, or if `access` is `direct`.
 2. If the instance is hibernated and the slot does not declare `wake=on_tunnel`, the node
    refuses. It does not wake the instance.
@@ -234,9 +234,9 @@ with only an address has neither. A caller that needs receipts uses a token.
 ### Direct first, tunnel after
 
 The node does not wake an instance for a direct connection. A direct connection to a
-hibernated instance fails. A caller that knows a slot with `wake=on_tunnel` tries the `Uri`
-directly, and on a connection error opens a tunnel with the same `Uri`. This is a convention
-of the caller. The node has no client for it.
+hibernated instance fails. A caller that knows a slot with `wake=on_tunnel` tries the
+address directly. On a connection error it opens a tunnel with a `TunnelAddress` that has the
+same ip and port. This is a convention of the caller. The node has no client for it.
 
 ### Cost and risk
 
