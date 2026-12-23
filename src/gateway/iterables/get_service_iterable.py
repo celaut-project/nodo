@@ -108,7 +108,9 @@ class GetServiceIterable:
             # so their bodies never left this node. Reported here because
             # dedup that saves nothing visible is dedup an operator has no way
             # to notice is (or isn't) working.
-            skipped = self.control._skip
+            # A copy: the thread of `watch` can add a request while the sum runs, and
+            # an error here would end the call after the caller got the service.
+            skipped = tuple(self.control._skip)
             if skipped:
                 saved = sum(get_expanded_block_length(block_id) for block_id in skipped)
                 logger(
