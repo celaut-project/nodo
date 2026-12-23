@@ -249,6 +249,69 @@ class PartialEntryTests(StoreFixture):
         self.assertEqual(files_of(self.entry), {**self.files, ".nofs": b""})
 
 
+def prune():
+    with node.Quiet(), patch.object(storage, "prune_descriptors"):
+        storage.prune_blocks()
+
+
+class MissingBlockTests(StoreFixture):
+    """The blocks of an incoming service are written before the store, without the lock."""
+
+    def forget_the_entry(self):
+        shutil.rmtree(self.entry)
+        self.addCleanup(patch.stopall)
+
+    def assert_nothing_stored(self):
+        self.assertEqual(os.listdir(self.registry), [])
+
+    def test_a_prune_before_a_save_or_a_pack_refuses_the_service(self):
+        incoming = [self.incoming("save"), self.incoming("pack")]
+        self.forget_the_entry()
+        prune()
+        with node.Quiet():
+            self.assertFalse(self.save(incoming[0]))
+        with self.assertRaises(partial_service.MissingBlocksError):
+            self.pack(incoming[1])
+        self.assert_nothing_stored()
+
+    def test_a_prune_before_an_import_refuses_the_service(self):
+        bee_file = self.export(self.service_id)
+        self.forget(self.service_id, self.block_ids)
+        store = partial_service.store_service
+
+        def prune_first(*args, **kwargs):
+            prune()
+            return store(*args, **kwargs)
+
+        with patch.object(partial_service, "store_service", prune_first):
+            self.assertIsNone(self.do_import(bee_file))
+        self.assert_nothing_stored()
+
+    def test_the_partial_entry_of_before_stays(self):
+        partial_service.mark_partial(self.service_id)
+        os.remove(os.path.join(self.blocks, self.block_ids[0]))
+        with node.Quiet():
+            self.assertFalse(self.save(self.incoming()))
+        self.assertEqual(os.listdir(self.registry), [self.service_id])
+        self.assertEqual(files_of(self.entry), {**self.files, ".nofs": b""})
+
+    def test_a_partial_service_does_not_need_the_blocks_of_its_filesystem(self):
+        incoming = self.incoming()
+        self.forget_the_entry()
+        os.remove(os.path.join(self.blocks, self.block_ids[0]))
+        self.assertTrue(partial_service.store_service(self.service_id, incoming, partial=True))
+        self.assertTrue(partial_service.is_partial(self.service_id))
+
+    def test_a_partial_service_needs_its_documents(self):
+        service_id, _, _, document = node.ImportTests.make_service_with_document(self)
+        incoming = os.path.join(self.arrived, "document")
+        shutil.move(os.path.join(self.registry, service_id), incoming)
+        os.remove(os.path.join(self.blocks, document))
+        with self.assertRaises(partial_service.MissingBlocksError):
+            partial_service.store_service(service_id, incoming, partial=True)
+        self.assertEqual(os.listdir(self.registry), [self.service_id])
+
+
 class StopFixture(StoreFixture):
     """The process stops during a store, as at a power failure: no cleanup of the store runs."""
 
@@ -327,14 +390,10 @@ class PruneTests(StopFixture):
         self.needed = [os.path.join(self.blocks, block) for block in (filesystem, document)]
         self.files = files_of(self.entry)
 
-    def prune(self):
-        with node.Quiet(), patch.object(storage, "prune_descriptors"):
-            storage.prune_blocks()
-
     def test_after_a_stop_between_the_renames(self):
         partial_service.mark_partial(self.service_id)
         self.stop_between_the_renames(self.service_id, self.incoming())
-        self.prune()
+        prune()
         self.assertEqual(os.listdir(self.registry), [self.service_id])
         self.assertTrue(os.path.exists(self.needed[1]))  # The document of the partial service.
 
@@ -356,12 +415,12 @@ class PruneTests(StopFixture):
                 target=partial_service.store_service, args=(self.service_id, incoming))
             store.start()
             self.assertTrue(staged.wait(10))
-            prune = threading.Thread(target=self.prune)
-            prune.start()
-            prune.join(1)
+            pruning = threading.Thread(target=prune)
+            pruning.start()
+            pruning.join(1)
             release.set()
             store.join(30)
-            prune.join(30)
+            pruning.join(30)
         self.assert_one_entry()
         self.assertEqual([os.path.exists(path) for path in self.needed], [True, True])
 

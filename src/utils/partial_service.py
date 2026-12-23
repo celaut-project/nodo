@@ -41,6 +41,10 @@ class PartialServiceError(Exception):
     """The operation needs the filesystem of a service that this node does not keep."""
 
 
+class MissingBlocksError(Exception):
+    """A service needs blocks that this node does not hold."""
+
+
 def omit_fs_enabled() -> bool:
     """Whether the node keeps no filesystem of the services that it gets (``misc.OMIT_FS``)."""
     return env_manager.get(OMIT_FS_KEY, False) is True
@@ -133,6 +137,16 @@ def keep_blocks(directory: str, blockdir: Optional[str] = None) -> List[str]:
     return kept
 
 
+def _absent_blocks(directory: str, partial: bool, blockdir: str) -> List[str]:
+    """The blocks that the service at ``directory`` needs and that this node does not hold.
+    A partial service does not need the blocks of its filesystem. Raises if the blocks of
+    the service cannot be known."""
+    blocks = descriptor_blocks.service_blocks(directory)
+    if not partial:
+        blocks = blocks + _filesystem_blocks(directory, blockdir)
+    return [b for b in dict.fromkeys(blocks) if not block_exists(b)]
+
+
 def _remove(path: str) -> None:
     if os.path.isdir(path):
         shutil.rmtree(path, ignore_errors=True)
@@ -179,7 +193,9 @@ def store_service(
 
     It never writes inside an entry. The service gets its id as name only when it is complete
     on the file system of the registry, with its blocks (``keep_blocks``) and its marker.
-    Raises if the service cannot be stored. The entry of before then stays.
+    Raises if the service cannot be stored, also if the node does not hold a block that it
+    needs (``MissingBlocksError``): the caller writes the blocks before this call, without the
+    lock, so a prune can remove them. The entry of before then stays.
     """
     registry = registry or REGISTRY
     source = directory.rstrip(os.sep)
@@ -190,6 +206,12 @@ def store_service(
             return False
 
         keep_blocks(source, blockdir)
+        # No prune runs now, so a block that is here stays until the entry names it.
+        absent = _absent_blocks(source, partial, blockdir or BLOCKDIR)
+        if absent:
+            raise MissingBlocksError(
+                f"The service {service_id} was not stored: this node does not hold its blocks "
+                f"{', '.join(absent)}. A prune can remove them during the store. Try again.")
         staging_name = f"{STAGING_PREFIX}{uuid.uuid4().hex}"
         staging = os.path.join(registry, staging_name)
         old = os.path.join(registry, f"{OLD_PREFIX}{service_id}")
@@ -225,13 +247,11 @@ def unreadable_services(
     for service_id in all_service_ids(registry):
         directory = service_dir(service_id, registry)
         try:
-            blocks = descriptor_blocks.service_blocks(directory)
-            if not is_partial(service_id, registry):
-                blocks = blocks + _filesystem_blocks(directory, blockdir or BLOCKDIR)
+            absent = _absent_blocks(
+                directory, is_partial(service_id, registry), blockdir or BLOCKDIR)
         except Exception:
             out[service_id] = []
             continue
-        absent = [b for b in dict.fromkeys(blocks) if not block_exists(b)]
         if absent:
             out[service_id] = absent
     return out
@@ -339,6 +359,7 @@ def blocks_in_use(
 
 
 __all__ = [
+    "MissingBlocksError",
     "MissingManifestError",
     "NOFS_MARKER",
     "PartialServiceError",

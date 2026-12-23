@@ -30,6 +30,8 @@ class SaveServiceTests(unittest.TestCase):
 
             source = os.path.join(tmp, "incoming")
             os.makedirs(source)
+            with open(os.path.join(source, "_.json"), "w") as f:
+                f.write("[]")  # A service in a directory names its blocks here.
             with open(os.path.join(metadata_registry, service_hash), "wb") as f:
                 f.write(b"stale")
 
