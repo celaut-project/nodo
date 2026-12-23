@@ -630,7 +630,7 @@ instance can use during its life; admission refuses a node that cannot give it.
 
 ### A read-only service is priced at its image, with no floor
 
-The rootfs floors above exist to leave room for writes. A service that declares
+A writable image with no `at_init.disk_space` has floors, to leave room for writes. A service that declares
 `read_mode: ro` (see docs/PACKING.md) has none to leave room for: its image is squashfs
 or erofs, the guest mounts it read-only, and the only writable thing it is given is a
 tmpfs on `/tmp` and `/run`. So `MIN_ROOTFS_BYTES`, `OVERHEAD_BYTES` and the

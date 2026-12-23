@@ -61,7 +61,7 @@ MKFS_FIT_ATTEMPTS = 10
 # Inodes of an image made for at_init.disk_space: the usual ratio of ext4, a floor for a
 # small disk, and room for the files of the node and the inodes that ext4 reserves.
 INODE_BYTES = 256
-INODE_RATIO = 16384
+INODE_RATIO = 4096
 MIN_SPARE_INODES = 1024
 NODE_INODES = 64
 

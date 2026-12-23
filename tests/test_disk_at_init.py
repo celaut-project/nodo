@@ -76,7 +76,7 @@ class DiskAtInitTests(unittest.TestCase):
         self.assertGreaterEqual(free * 4096, needed)
         # About the declared disk, not a multiple of it.
         self.assertLessEqual(free * 4096, needed + at_init // 16 + 4 * MIB)
-        self.assertGreaterEqual(free_inodes, max(1024, at_init // 16384))
+        self.assertGreaterEqual(free_inodes, max(1024, at_init // 4096))
 
     def _launch_files_fit(self, image):
         runtime = self.tmp / "runtime"
