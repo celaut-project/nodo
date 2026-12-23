@@ -9,6 +9,7 @@
 
 use crate::app::{shorten, App, CommandKind, Identifiable, Money, PaymentRow, PendingAction};
 use crate::app::{format_bytes, format_bytes_compact};
+use crate::contract_model::{discover_contract_dir, ledger_names};
 use crate::layout_util::Column;
 use crate::peer_resources::{format_benchmark, format_cores, short_arch, Announced};
 use crate::ui::{fitted_column_x, fitted_table, TextCell,
@@ -18,7 +19,9 @@ use crate::ui::{fitted_column_x, fitted_table, TextCell,
 use ratatui::prelude::*;
 use ratatui::widgets::Paragraph;
 use rusqlite::{Connection, OptionalExtension, Result as SqlResult};
+use std::collections::HashMap;
 use std::path::Path;
+use std::sync::OnceLock;
 
 #[derive(Debug, Clone)]
 pub struct Peer {
@@ -66,8 +69,8 @@ pub struct Peer {
 /// charges through, the address it gets paid at, and what one of its units is worth.
 #[derive(Debug, Clone, Default)]
 pub struct PeerContract {
-    /// Ledger tag (e.g. "ergo"), falling back to the raw stored hash when the
-    /// ledger row can't be resolved or carries no tag.
+    /// The local name of the ledger (e.g. "ergo-mainnet"): the name of the file with the
+    /// formal of the row. The start of the key of the ledger when no file has it.
     pub ledger: String,
     pub contract_hash: String,
     /// The asset this method settles in: a reserved native symbol ("ERG", "BTC") or a
@@ -179,22 +182,19 @@ pub fn get_peers(database: &Path) -> SqlResult<Vec<Peer>> {
 /// `token_id` comes back with the rest: without it two methods of one Ergo contract
 /// render as the same row twice, at two different rates.
 ///
-/// `contract_instance.ledger` **is** the chain's tag. It used to be `ledger_hash`, a
-/// sha3 of a serialized description joined against `ledger(hash, content)` to get the
-/// tag back; `refactor(db): a ledger is its tag, so stop storing one` dropped both the
-/// column and the table's content, and this query kept asking for them. SQLite rejects
-/// the statement at `prepare`, so every peer on the page disappeared rather than every
-/// peer's contracts -- see `get_peers`.
+/// `contract_instance.formal` is the key of the ledger: the local hash of its formal. The
+/// name comes from the files of `contract/descriptors/ledgers/` ([`ledger_name`]), and not
+/// from a tag that the peer sent.
 fn get_peer_contracts(connection: &Connection, peer_id: &str) -> SqlResult<Vec<PeerContract>> {
     let mut statement = connection.prepare(
-        "SELECT ci.contract_hash, ci.ledger, ci.address, ci.mu_per_unit, ci.token_id
+        "SELECT ci.contract_hash, ci.formal, ci.address, ci.mu_per_unit, ci.token_id
          FROM contract_instance ci
          WHERE ci.peer_id = ?1",
     )?;
     let contracts = statement
         .query_map([peer_id], |row| {
             Ok(PeerContract {
-                ledger: row.get::<_, Option<String>>(1)?.unwrap_or_default(),
+                ledger: ledger_name(&row.get::<_, String>(1)?),
                 contract_hash: row.get(0)?,
                 asset: row.get::<_, Option<String>>(4)?.unwrap_or_default(),
                 address: row.get::<_, Option<String>>(2)?.unwrap_or_default(),
@@ -205,6 +205,19 @@ fn get_peer_contracts(connection: &Connection, peer_id: &str) -> SqlResult<Vec<P
         })?
         .collect();
     contracts
+}
+
+/// The local name of the ledger with the key `key`, for a person.
+fn ledger_name(key: &str) -> String {
+    static NAMES: OnceLock<HashMap<String, String>> = OnceLock::new();
+    let names = NAMES.get_or_init(|| {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+        // A test of the page Offer changes `NODO_CONTRACT_DIR` for the whole process, to a
+        // copy that has no ledger. The tests use the folder of the repository.
+        let dir = if cfg!(test) { Ok(root.join("contract")) } else { discover_contract_dir(&root) };
+        dir.map(|dir| ledger_names(&dir)).unwrap_or_default()
+    });
+    names.get(key).cloned().unwrap_or_else(|| format!("unknown {}", shorten(key, 12)))
 }
 
 /// Adjust a peer's local reputation score by `delta`, mirroring
@@ -972,13 +985,13 @@ mod tests {
                  VALUES ('peer-1', NULL, 'cli-7f3a', '1000', 7);",
             )
             .unwrap();
-        for (contract_hash, ledger, address) in instances {
+        for (contract_hash, formal, address) in instances {
             connection
                 .execute(
-                    "INSERT INTO contract_instance (address, ledger, contract_hash,
+                    "INSERT INTO contract_instance (address, formal, contract_hash,
                                                     token_id, peer_id, mu_per_unit)
                      VALUES (?1, ?2, ?3, 'ERG', 'peer-1', '500')",
-                    rusqlite::params![address, ledger, contract_hash],
+                    rusqlite::params![address, formal, contract_hash],
                 )
                 .unwrap();
         }
@@ -988,9 +1001,7 @@ mod tests {
     /// The regression: against the schema the node actually creates, the page lists
     /// the peers that are in it.
     ///
-    /// `get_peers` was reaching for `contract_instance.ledger_hash` and a
-    /// `ledger(hash, content)` join, both of which `refactor(db): a ledger is its tag`
-    /// removed. SQLite rejects that at `prepare`, the whole call returns `Err`, and
+    /// `get_peers` was reaching for a column and a join that the schema had not. SQLite rejects that at `prepare`, the whole call returns `Err`, and
     /// `unwrap_or_default()` turned it into an empty list -- so the page said "0
     /// connected" about a node with peers, which is what `nodo peers` was listing all
     /// along (issue #414).
@@ -1009,19 +1020,27 @@ mod tests {
     }
 
     #[test]
-    fn peer_contracts_name_the_ledger_by_its_tag() {
-        // Peers only ever name a ledger by tag, and the column now *is* the tag --
-        // there is no hash left to resolve it from.
-        let dir = std::env::temp_dir().join("nodo-tui-test-ledger-tag");
+    fn peer_contracts_name_the_ledger_by_the_file_with_its_formal() {
+        let names = ledger_names(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../contract"));
+        let key = |wanted: &str| {
+            names.iter().find(|(_, name)| *name == wanted).expect("a file of the ledger").0.clone()
+        };
+        let dir = std::env::temp_dir().join("nodo-tui-test-ledger-name");
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
-        let database = peer_database(&dir, &[("contract-hash-1", "ergo", "addr-1")]);
+        let unknown = "ab".repeat(32);
+        let database = peer_database(&dir, &[
+            ("contract-hash-1", &key("ergo-mainnet"), "addr-1"),
+            ("contract-hash-2", &key("bitcoin-regtest"), "addr-2"),
+            ("contract-hash-3", &unknown, "addr-3"),
+        ]);
 
         let peers = get_peers(&database).unwrap();
         assert_eq!(peers.len(), 1);
-        assert_eq!(peers[0].contracts.len(), 1);
+        let ledgers: Vec<&str> = peers[0].contracts.iter().map(|c| c.ledger.as_str()).collect();
+        assert_eq!(ledgers[..2], ["ergo-mainnet", "bitcoin-regtest"]);
+        assert!(ledgers[2].starts_with("unknown abab"), "{ledgers:?}");
         let contract = &peers[0].contracts[0];
-        assert_eq!(contract.ledger, "ergo");
         assert_eq!(contract.contract_hash, "contract-hash-1");
         assert_eq!(contract.address, "addr-1");
         assert_eq!(contract.mu_per_unit, "500");

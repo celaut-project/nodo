@@ -46,12 +46,11 @@ env_manager = ConfigManager()
 DEFAULT_FEE = 1_000_000  # Fee for the transaction in nanoErgs
 # Technical minimum box value the node must always retain / be able to build an output with.
 SAFE_MIN_BOX_VALUE = 1_000_000
-# This contract's ledger tag: what a `contract_instance` row is keyed by and what
-# `MethodKey` carries. The full declaration peers receive -- chain, units, attributes,
-# how a payment is bound to its deposit token -- is `ledger()`, shared with the
+# `MethodKey` carries the local name of the ledger. The full declaration that peers
+# receive is `ledger()`, shared with the
 # reputation proofs (src/utils/ledger_descriptors.py).
 # The chain: the config block (`ledgers.ergo`) and the `--ledger` of the command line.
-# The ledger's identity is `ledger_tag()`.
+# The network is `ledger_tag()`. The formal of `ledger()` is the identity of the ledger.
 LEDGER = "ergo"
 
 # Stable, wallet-independent identity of the Ergo P2PK payment contract TYPE: the formal of
@@ -228,8 +227,8 @@ def mu_per_unit() -> int:
 
 
 def ledger_tag() -> str:
-    """The tag of the network this node is on: what a `contract_instance` row is keyed
-    by and what `MethodKey` carries (``ergo-mainnet``, ``ergo-<genesis>``)."""
+    """The local name of the network this node is on (``ergo-mainnet``,
+    ``ergo-<genesis>``): what `MethodKey` carries."""
     return ledger_descriptors.ergo_tag()
 
 

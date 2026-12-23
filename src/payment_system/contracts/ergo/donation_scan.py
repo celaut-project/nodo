@@ -21,7 +21,7 @@ from src.utils.ergo_units import p2pk_public_key_from_address
 from src.utils.logger import LOGGER
 
 # The chain: the config block (`ledgers.ergo`). The rows this scanner writes are keyed
-# by `ledger_tag()`, the network's tag.
+# by `ledger_tag()`, the local name of the network.
 LEDGER = "ergo"
 NATIVE_ASSET = "ERG"
 

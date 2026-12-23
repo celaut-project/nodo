@@ -31,7 +31,7 @@ CONTRACT_HASH = "1c691f72aad8533f1e0815cb6dd9f302637d5c60824c8a92684fe50cdd4b82b
 SCRIPT = bytes.fromhex("0008cd03" + "77" * 32)
 OTHER_SCRIPT = bytes.fromhex("0008cd03" + "88" * 32)
 TX_ID = "9d0f1c2b3a4e5d6c7b8a99887766554433221100ffeeddccbbaa998877665544"
-KEY = None if IMPORT_ERROR else MethodKey("ergo", CONTRACT_HASH, "ERG")
+KEY = None if IMPORT_ERROR else MethodKey("ergo-mainnet", CONTRACT_HASH, "ERG")
 
 
 class _SyncThread:
@@ -48,7 +48,7 @@ class _SyncThread:
 def _row(status="broadcast", age_seconds=30, peer_amount_mu="2000"):
     return {
         "tx_id": TX_ID, "status": status, "peer_id": "peer-1",
-        "deposit_token": "deposit-token-1", "ledger": "ergo",
+        "deposit_token": "deposit-token-1", "ledger": "ergo-mainnet",
         "contract_hash": CONTRACT_HASH, "token_id": "ERG", "address": SCRIPT.hex(),
         "amount_mu": "1000", "peer_amount_mu": peer_amount_mu,
         "age_seconds": age_seconds,
@@ -97,8 +97,8 @@ class OutgoingPaymentStatesTests(unittest.TestCase):
         with mock.patch.object(payment_process, "_payment_envs", return_value=payment_envs), \
                 mock.patch.object(payment_process, "sc", connection), \
                 mock.patch.object(payment_process, "get_peer_contract_instances",
-                                  return_value=iter([(SCRIPT, "ergo", "ERG"),
-                                                     (OTHER_SCRIPT, "ergo", "ERG")])), \
+                                  return_value=iter([(SCRIPT, "ergo-mainnet", "ERG"),
+                                                     (OTHER_SCRIPT, "ergo-mainnet", "ERG")])), \
                 mock.patch.object(payment_process, "ledger_balancer",
                                   side_effect=lambda ledger_generator: ledger_generator), \
                 mock.patch.object(payment_process, "_reputation_interface"), \
@@ -110,7 +110,7 @@ class OutgoingPaymentStatesTests(unittest.TestCase):
             paid = getattr(payment_process, "__peer_payment_process")(
                 peer_id="peer-1",
                 plans=[payment_process.SettlementPlan(
-                    contract_hash=CONTRACT_HASH, ledger_tag="ergo", asset="ERG",
+                    contract_hash=CONTRACT_HASH, ledger_tag="ergo-mainnet", asset="ERG",
                     amount=1000, peer_amount=2000,
                 )],
             )
@@ -307,7 +307,7 @@ class PaymentRowStatesTests(unittest.TestCase):
     def _record(self, tx_id, status, direction="out"):
         self.assertTrue(self.sc.record_payment(
             direction=direction, status=status, amount_mu=1000, tx_id=tx_id,
-            peer_id="peer-1", deposit_token="deposit-token-1", ledger="ergo",
+            peer_id="peer-1", deposit_token="deposit-token-1", ledger="ergo-mainnet",
             contract_hash=CONTRACT_HASH, token_id="ERG", address=SCRIPT.hex(),
             peer_amount_mu=2000,
         ))

@@ -27,7 +27,7 @@ SCRIPT = bytes.fromhex("0008cd03" + "77" * 32)
 # one contract carries several of them on Ergo.
 METHOD = None if IMPORT_ERROR else __import__(
     "src.payment_system.contracts.registry", fromlist=["MethodKey"]
-).MethodKey("ergo", CONTRACT_HASH, "ERG")
+).MethodKey("ergo-mainnet", CONTRACT_HASH, "ERG")
 TX_ID = "9d0f1c2b3a4e5d6c7b8a99887766554433221100ffeeddccbbaa998877665544"
 
 
@@ -80,7 +80,7 @@ class OutgoingPaymentRecordTests(unittest.TestCase):
         credit are different numbers. They are kept distinct in this helper because the
         row records one and the communication carries the other.
         """
-        ledger = "ergo"
+        ledger = "ergo-mainnet"
         connection = mock.MagicMock()
         peer_payment_process = getattr(payment_process, "__peer_payment_process")
         self.communicated_with = {}
@@ -108,7 +108,7 @@ class OutgoingPaymentRecordTests(unittest.TestCase):
                 # Both figures belong to the contract that will settle, which is what
                 # makes them a plan rather than two arguments that can drift apart.
                 plans=[payment_process.SettlementPlan(
-                    contract_hash=CONTRACT_HASH, ledger_tag="ergo", asset="ERG",
+                    contract_hash=CONTRACT_HASH, ledger_tag="ergo-mainnet", asset="ERG",
                     amount=amount, peer_amount=peer_amount,
                 )],
             )
@@ -137,7 +137,7 @@ class OutgoingPaymentRecordTests(unittest.TestCase):
         self.assertEqual(row["amount_mu"], 1000)
         self.assertEqual(row["tx_id"], TX_ID)
         self.assertEqual(row["deposit_token"], "deposit-token-1")
-        self.assertEqual(row["ledger"], "ergo")
+        self.assertEqual(row["ledger"], "ergo-mainnet")
         self.assertEqual(row["contract_hash"], CONTRACT_HASH)
         # The same form `contract_instance.address` stores, so the two can be joined.
         self.assertEqual(row["address"], SCRIPT.hex())
@@ -182,7 +182,7 @@ class OutgoingPaymentRecordTests(unittest.TestCase):
 class IncomingPaymentRecordTests(unittest.TestCase):
 
     def _receive(self, valid: bool):
-        ledger = celaut_pb2.Descriptor(tags=["ergo"], prose="Ergo chain")
+        ledger = celaut_pb2.Descriptor(tags=["ergo-mainnet"], prose="Ergo chain")
         connection = mock.MagicMock()
         connection.deposit_token_exists.return_value = True
         connection.account_id_from_deposit_token.return_value = "client-1"

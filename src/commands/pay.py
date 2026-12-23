@@ -148,12 +148,13 @@ def _amount_to_mu(contract, amount: str) -> int:
 
 
 def _read_peer_balance(
-    peer_id: str, contract_hash: str, ledger: str
+    peer_id: str, contract_hash: str, ledger
 ) -> Optional[Tuple[int, Optional[int], float, Optional[str]]]:
     """Read this node's locally-recorded balance registered on ``peer_id``.
 
     Reuses the exact peer-row pattern from :mod:`src.commands.peers`: the peer's
     stored ``balance_mu`` / ``balance_last_update`` plus ``get_peer_contract_rate``.
+    ``ledger`` is the ledger of the contract (``contract.ledger()``).
     Returns ``(balance_mu, mu_per_unit, balance_last_update)``
     or ``None`` when the peer row is missing.
     """
@@ -237,8 +238,10 @@ def pay(peer_id: str, amount: str, ledger: Optional[str] = None,
     # This method's instances, not the contract's: on Ergo every asset of a contract
     # shares an address, so the contract's rows would say "yes, payable" for an asset
     # the peer never advertised.
+    # And only on the ledger of this node: a row of another network is not payable.
     scripts: List[Tuple[bytes, str, str]] = list(
-        get_peer_contract_instances(contract_hash, peer_id, contract.asset)
+        get_peer_contract_instances(contract_hash, peer_id, contract.asset,
+                                    ledger=contract.ledger())
     )
     if not scripts:
         from src.manager.manager import refresh_peer_instance
@@ -250,7 +253,8 @@ def pay(peer_id: str, amount: str, ledger: Optional[str] = None,
         )
         if refresh_peer_instance(peer_id=peer_id):
             scripts = list(
-                get_peer_contract_instances(contract_hash, peer_id, contract.asset)
+                get_peer_contract_instances(contract_hash, peer_id, contract.asset,
+                                            ledger=contract.ledger())
             )
     if not scripts:
         print(
@@ -261,7 +265,7 @@ def pay(peer_id: str, amount: str, ledger: Optional[str] = None,
         return False
 
     # Snapshot the pre-payment balance so we can show the credited delta.
-    before = _read_peer_balance(peer_id, contract_hash, contract.key.ledger)
+    before = _read_peer_balance(peer_id, contract_hash, contract.ledger())
 
     # Pay via the existing single-wallet flow. On success the receiving peer has
     # accepted + validated the deposit with payment_process_validator (see module
@@ -297,7 +301,7 @@ def pay(peer_id: str, amount: str, ledger: Optional[str] = None,
     # deposit was credited. increase_deposit_on_peer already updated the local
     # peer row (add_balance_to_peer) after the Payable exchange, so this is the
     # post-payment, locally-recorded balance.
-    after = _read_peer_balance(peer_id, contract_hash, contract.key.ledger)
+    after = _read_peer_balance(peer_id, contract_hash, contract.ledger())
     if after is None:
         print(
             f"(Payment succeeded, but no local peer row was found for {peer_id} "

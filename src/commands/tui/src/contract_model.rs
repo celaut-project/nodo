@@ -568,6 +568,87 @@ fn is_id(bytes: &[u8]) -> bool {
 }
 
 // ---------------------------------------------------------------------------
+// The local hash of a file
+// ---------------------------------------------------------------------------
+
+/// The name of the file of each ledger (`ergo-mainnet`), by its local hash: the column
+/// `contract_instance.formal` holds that hash (`ledger_key` of `src/utils/ledger_descriptors.py`).
+///
+/// It reads the files of `ledgers/` and the files that they name, and no other file.
+/// `INDEX.md` gives the path of an id. A ledger that cannot be read has no name.
+pub fn ledger_names(contract_dir: &Path) -> HashMap<String, String> {
+    let root = contract_dir.join("descriptors");
+    let index = std::fs::read_to_string(root.join("INDEX.md")).unwrap_or_default();
+    // | [`rel`](rel) | tags | `id` |
+    let paths: HashMap<&str, &str> = index
+        .lines()
+        .filter_map(|line| {
+            let rel = line.strip_prefix("| [`")?.split('`').next()?;
+            Some((line.rsplit('`').nth(1)?, rel))
+        })
+        .collect();
+    let mut hashes = HashMap::new();
+    paths
+        .iter()
+        .filter_map(|(id, rel)| {
+            let name = rel.strip_prefix("ledgers/")?.strip_suffix(SUFFIX)?;
+            let hash = local_hash(id, &root, &paths, &mut hashes, 0)?;
+            Some((hex(&hash), name.to_string()))
+        })
+        .collect()
+}
+
+/// The local hash of the file with the id `id`: `local_hash` of `src/utils/formal_parts.py`,
+/// with the files as the bibliography. It is the blake2b-256 of the parts: `T`, the length
+/// (8 bytes, the most significant byte first) and the bytes of a text; `R` and the local
+/// hash of the file that a reference names. `None` when an id has no file.
+fn local_hash(
+    id: &str,
+    root: &Path,
+    paths: &HashMap<&str, &str>,
+    hashes: &mut HashMap<String, Vec<u8>>,
+    depth: usize,
+) -> Option<Vec<u8>> {
+    if let Some(hash) = hashes.get(id) {
+        return Some(hash.clone());
+    }
+    // The files have no cycle. The limit is only a second guard.
+    if depth > 64 {
+        return None;
+    }
+    let rel = *paths.get(id)?;
+    let formal = parse_descriptor(&std::fs::read(root.join(rel)).ok()?).ok()?.formal;
+    let parts = match document_trailer(&formal).filter(|_| is_document(rel)) {
+        Some(stone) => vec![
+            AuthoringPart::Text(formal[..formal.len() - stone.len()].to_vec()),
+            AuthoringPart::Id(String::from_utf8_lossy(stone).into_owned()),
+        ],
+        None if is_document(rel) => vec![AuthoringPart::Text(formal)],
+        None => formal_parts(&formal),
+    };
+    if parts.iter().any(|part| matches!(part, AuthoringPart::Id(id) if !paths.contains_key(id.as_str()))) {
+        return None;
+    }
+    let mut digest = Blake2b::<U32>::new();
+    for part in parts {
+        match part {
+            AuthoringPart::Text(text) => {
+                digest.update(b"T");
+                digest.update((text.len() as u64).to_be_bytes());
+                digest.update(&text);
+            }
+            AuthoringPart::Id(id) => {
+                digest.update(b"R");
+                digest.update(local_hash(&id, root, paths, hashes, depth + 1)?);
+            }
+        }
+    }
+    let hash = digest.finalize().to_vec();
+    hashes.insert(id.to_string(), hash.clone());
+    Some(hash)
+}
+
+// ---------------------------------------------------------------------------
 // The messages of celaut.proto
 // ---------------------------------------------------------------------------
 
@@ -1434,6 +1515,27 @@ mod tests {
         let computed: Vec<(String, String)> =
             files.files.iter().map(|f| (f.rel.clone(), f.id.clone())).collect();
         assert_eq!(computed, expected);
+    }
+
+    #[test]
+    fn the_name_of_a_ledger_is_found_by_the_key_that_python_writes() {
+        // The keys of `src/utils/ledger_descriptors.py`, from the Python code.
+        let Some(python) = python() else { return };
+        let script = "import json\nfrom src.utils import descriptor_file as d\n\
+            print(json.dumps({d.file_hash(r): r[8:-11] for r in d.files() if r[:8] == 'ledgers/'}))";
+        let output = Command::new(python)
+            .args(["-c", script])
+            .current_dir(repo_root())
+            .env("PYTHONDONTWRITEBYTECODE", "1")
+            .output()
+            .unwrap();
+        if !output.status.success() {
+            // The interpreter has no protobuf: there is nothing to compare with.
+            return;
+        }
+        let expected: HashMap<String, String> = serde_json::from_slice(&output.stdout).unwrap();
+        assert!(expected.len() >= 5, "{expected:?}");
+        assert_eq!(ledger_names(&repo_root().join("contract")), expected);
     }
 
     #[test]

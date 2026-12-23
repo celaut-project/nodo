@@ -30,8 +30,8 @@ def _key(contract_hash, ledger, asset):
     return MethodKey(ledger, contract_hash, asset)
 
 
-FIRST_KEY = None if IMPORT_ERROR else _key(FIRST, "ergo", "ERG")
-SECOND_KEY = None if IMPORT_ERROR else _key(SECOND, "bitcoin", "BTC")
+FIRST_KEY = None if IMPORT_ERROR else _key(FIRST, "ergo-mainnet", "ERG")
+SECOND_KEY = None if IMPORT_ERROR else _key(SECOND, "bitcoin-mainnet", "BTC")
 
 
 class _Envs:
@@ -70,12 +70,12 @@ class PaymentSelectionTests(unittest.TestCase):
 
     def _pay(self, funded, plans=None, keys=None):
         envs = _Envs(funded, keys)
-        ledger = "ergo"
+        ledger = "ergo-mainnet"
         told = []
         plans = plans or [
-            payment_process.SettlementPlan(contract_hash=FIRST, ledger_tag="ergo",
+            payment_process.SettlementPlan(contract_hash=FIRST, ledger_tag="ergo-mainnet",
                                            asset="ERG", amount=1_000, peer_amount=2_000),
-            payment_process.SettlementPlan(contract_hash=SECOND, ledger_tag="bitcoin",
+            payment_process.SettlementPlan(contract_hash=SECOND, ledger_tag="bitcoin-mainnet",
                                            asset="BTC", amount=1_000, peer_amount=7),
         ]
         with mock.patch.object(payment_process, "_payment_envs", return_value=envs), \
@@ -100,9 +100,9 @@ class PaymentSelectionTests(unittest.TestCase):
     def _asset_plans(self):
         """Two methods of ONE contract, differing only in their asset."""
         return [
-            payment_process.SettlementPlan(contract_hash=FIRST, ledger_tag="ergo",
+            payment_process.SettlementPlan(contract_hash=FIRST, ledger_tag="ergo-mainnet",
                                            asset="ERG", amount=1_000, peer_amount=2_000),
-            payment_process.SettlementPlan(contract_hash=FIRST, ledger_tag="ergo",
+            payment_process.SettlementPlan(contract_hash=FIRST, ledger_tag="ergo-mainnet",
                                            asset=TOKEN, amount=1_000, peer_amount=50),
         ]
 
@@ -146,7 +146,7 @@ class PaymentSelectionTests(unittest.TestCase):
         implementation, so the node could never pay in the second asset -- and the
         fall-through below would have nothing to fall through to.
         """
-        keys = {"erg": FIRST_KEY, "token": _key(FIRST, "ergo", TOKEN)}
+        keys = {"erg": FIRST_KEY, "token": _key(FIRST, "ergo-mainnet", TOKEN)}
         settled, envs, told = self._pay(funded={"token"}, plans=self._asset_plans(),
                                         keys=keys)
         self.assertEqual([name for name, _ in envs.settled], ["token"])
@@ -157,7 +157,7 @@ class PaymentSelectionTests(unittest.TestCase):
     def test_the_asset_the_wallet_can_fund_is_the_one_used(self):
         # A wallet out of SigUSD but holding ERG pays in ERG, with no policy and no
         # new setting: funding is the selection here too.
-        keys = {"erg": FIRST_KEY, "token": _key(FIRST, "ergo", TOKEN)}
+        keys = {"erg": FIRST_KEY, "token": _key(FIRST, "ergo-mainnet", TOKEN)}
         _settled, envs, told = self._pay(funded={"erg"}, plans=self._asset_plans(),
                                          keys=keys)
         self.assertEqual([name for name, _ in envs.settled], ["erg"])
@@ -165,7 +165,7 @@ class PaymentSelectionTests(unittest.TestCase):
 
     def test_the_candidate_order_is_the_plan_order(self):
         # Reproducible rather than set-ordered: both funded, the first declared wins.
-        keys = {"erg": FIRST_KEY, "token": _key(FIRST, "ergo", TOKEN)}
+        keys = {"erg": FIRST_KEY, "token": _key(FIRST, "ergo-mainnet", TOKEN)}
         for funded in ({"erg", "token"},):
             _settled, envs, _told = self._pay(funded=funded, plans=self._asset_plans(),
                                               keys=keys)
@@ -178,9 +178,9 @@ class PaymentSelectionTests(unittest.TestCase):
         the payer which instance to build its output against is the asset -- and asking
         for the contract's rows would hand it another method's.
         """
-        keys = {"erg": FIRST_KEY, "token": _key(FIRST, "ergo", TOKEN)}
+        keys = {"erg": FIRST_KEY, "token": _key(FIRST, "ergo-mainnet", TOKEN)}
         asked = []
-        ledger = "ergo"
+        ledger = "ergo-mainnet"
 
         def rows(contract_hash, peer_id, asset=None, **_kwargs):
             asked.append((contract_hash, asset))
@@ -210,16 +210,16 @@ class PaymentSelectionTests(unittest.TestCase):
         # The dispatch is a dict lookup, so a case difference is not a near miss: it is
         # a method that does not exist. `MethodKey` folds an id's case for that reason,
         # and only an id's -- a native symbol travels as advertised.
-        self.assertEqual(_key(FIRST, "ergo", TOKEN.upper()), _key(FIRST, "ergo", TOKEN))
-        self.assertNotEqual(_key(FIRST, "ergo", "erg"), _key(FIRST, "ergo", "ERG"))
+        self.assertEqual(_key(FIRST, "ergo-mainnet", TOKEN.upper()), _key(FIRST, "ergo-mainnet", TOKEN))
+        self.assertNotEqual(_key(FIRST, "ergo-mainnet", "erg"), _key(FIRST, "ergo-mainnet", "ERG"))
 
     def test_a_system_the_node_cannot_process_is_skipped(self):
         # Shared with the peer a moment ago and not offered now: a runtime that went
         # away between matching and paying.
         plans = [
-            payment_process.SettlementPlan(contract_hash="vanished", ledger_tag="ergo",
+            payment_process.SettlementPlan(contract_hash="vanished", ledger_tag="ergo-mainnet",
                                            asset="ERG", amount=1_000, peer_amount=2_000),
-            payment_process.SettlementPlan(contract_hash=SECOND, ledger_tag="bitcoin",
+            payment_process.SettlementPlan(contract_hash=SECOND, ledger_tag="bitcoin-mainnet",
                                            asset="BTC", amount=1_000, peer_amount=7),
         ]
         settled, envs, _ = self._pay(funded={SECOND}, plans=plans)

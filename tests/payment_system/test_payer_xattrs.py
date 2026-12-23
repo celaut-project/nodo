@@ -124,7 +124,10 @@ class ValidatorReceivesXattrsTests(unittest.TestCase):
         saved = SQLConnection._connection
         SQLConnection._connection = connection
         self.addCleanup(lambda: setattr(SQLConnection, "_connection", saved))
-        self.sql.record_payment = mock.MagicMock()
+        # `SQLConnection` is one object for the whole process: the mock must not stay on it.
+        patcher = mock.patch.object(self.sql, "record_payment")
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.token = self.sql.add_deposit_token(account_id="client-1", status="pending")
 
     def _validate(self, validator, xattrs):

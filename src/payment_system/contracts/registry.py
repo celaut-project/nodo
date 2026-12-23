@@ -100,9 +100,9 @@ class PaymentMethod:
 
     @property
     def ledger_tag(self) -> str:
-        """The tag of the ledger this method settles on: the network's (``bitcoin-regtest``),
-        not the chain's (``LEDGER``, ``bitcoin``). A contract on no network (the simulated
-        one) has no ``ledger_tag()`` and its ``LEDGER`` is its tag."""
+        """The local name of the ledger this method settles on: the network's
+        (``bitcoin-regtest``), not the chain's (``LEDGER``, ``bitcoin``). A contract on no
+        network (the simulated one) has no ``ledger_tag()``: its ``LEDGER`` is the name."""
         tag_of = getattr(self.contract, "ledger_tag", None)
         return tag_of() if callable(tag_of) else self.contract.LEDGER
 
@@ -148,9 +148,9 @@ class PaymentContract(Protocol):
     CONTRACT_HASH: str
     #: The chain: the config block (`ledgers.<LEDGER>`) and the `--ledger` of the
     #: command line. A contract that settles on a network also has `ledger_tag()`, the
-    #: tag of that network (`bitcoin-regtest`): what a `contract_instance` row is keyed
-    #: by, what `MethodKey` carries and what a contract checks a payment against
-    #: (`PaymentMethod.ledger_tag`). A contract without it uses `LEDGER` as its tag.
+    #: local name of that network (`bitcoin-regtest`): what `MethodKey` carries and what a
+    #: contract checks a payment against (`PaymentMethod.ledger_tag`). It is never a tag
+    #: that a peer sent. A contract without it uses `LEDGER` as the name.
     LEDGER: str
 
     #: The full message peers receive: everything two nodes must agree on to settle on
@@ -161,8 +161,7 @@ class PaymentContract(Protocol):
     def protocol(self) -> "celaut_pb2.Descriptor": ...
     def init(self) -> None: ...
     def manager(self) -> None: ...
-    #: ``ledger`` is the TAG, not the message: it is what a stored contract instance
-    #: carries and all either call ever checks.
+    #: ``ledger`` is the local name, not the message: all that either call checks.
     def process_payment(self, amount: int, deposit_token: str, ledger: str, script: bytes): ...
     #: ``xattrs`` are the values that the payer sent (``Payment.xattrs``), as a
     #: ``{key: bytes}`` dict. A validator that needs none ignores it.

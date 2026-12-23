@@ -17,13 +17,13 @@ def ledger_balancer(ledger_generator: Generator[LedgerInstance, None, None]) \
     Args:
         ledger_generator: yields (script, ledger_tag) pairs as
             ``get_peer_contract_instances`` produces them -- the script is the raw
-            contract value and the ledger its tag (``"ergo"``).
+            contract value and the ledger its local name (``"ergo-mainnet"``).
 
     Yields:
         Only the pairs whose ledger is available.
     """
     sc: SQLConnection = SQLConnection()
-    # Keyed by the ledger tag, which is both hashable and readable. The value keeps the
+    # Keyed by the local name of the ledger, which is both hashable and readable. The value keeps the
     # verdict, so a ledger found unavailable stays skipped instead of being yielded on
     # its next occurrence.
     availability: Dict[str, bool] = {}

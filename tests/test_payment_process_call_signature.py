@@ -32,7 +32,7 @@ SCRIPT = bytes.fromhex("0008cd03" + "77" * 32)
 # Keyed by the payment method: ledger, contract and asset.
 METHOD = None if IMPORT_ERROR else __import__(
     "src.payment_system.contracts.registry", fromlist=["MethodKey"]
-).MethodKey("ergo", CONTRACT_HASH, "ERG")
+).MethodKey("ergo-mainnet", CONTRACT_HASH, "ERG")
 
 
 class _Envs:
@@ -64,7 +64,7 @@ class ProcessPaymentSignatureTests(unittest.TestCase):
         # Drive the real orchestrator with a stub implementation that only accepts
         # the declared names, so a renamed keyword fails here instead of at the
         # first real payment.
-        ledger = celaut_pb2.Descriptor(tags=["ergo"], prose="Ergo chain")
+        ledger = celaut_pb2.Descriptor(tags=["ergo-mainnet"], prose="Ergo chain")
         calls = []
 
         def implementation(amount, deposit_token, ledger, script):
@@ -75,7 +75,7 @@ class ProcessPaymentSignatureTests(unittest.TestCase):
         peer_payment_process = getattr(payment_process, "__peer_payment_process")
 
         plan = payment_process.SettlementPlan(
-            contract_hash=CONTRACT_HASH, ledger_tag="ergo", asset="ERG",
+            contract_hash=CONTRACT_HASH, ledger_tag="ergo-mainnet", asset="ERG",
             amount=1000, peer_amount=2000,
         )
         with mock.patch.object(payment_process, "_payment_envs", return_value=_Envs(implementation)), \
