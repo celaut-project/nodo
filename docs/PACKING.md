@@ -405,7 +405,7 @@ The `service.json` file defines **runtime metadata** for the service: its archit
         {
             "port": 8080,
             "transport": "tcp",
-            "protocol": ["grpc"],
+            "protocol": ["http2", "grpc"],
             "mu_per_call": {
                 "MyMethod": 100,
                 "HeavyMethod": 500
@@ -415,8 +415,8 @@ The `service.json` file defines **runtime metadata** for the service: its archit
     "envs": ["MY_ENV_VAR"],
     "network": [
         {
-            "tags": ["ipv4", "public"],
-            "prose": "Public IPv4 network access"
+            "tags": ["*"],
+            "prose": "Public network access"
         }
     ],
     "initial_environment_workload": [
@@ -1171,10 +1171,31 @@ A service with no declaration (`false`, or one that was packed before the notice
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `port` | int | Yes | Port number the service listens on |
-| `transport` | string or array | No | Transport protocol(s). Defaults to `["tcp"]` |
-| `protocol` | array | No | Application-level protocol tags (e.g. `["grpc"]`). Accepts `None` if omitted |
-| `protocol_stack` | array of protocol descriptors | No | The protocol layers of the slot, bottom layer first. Each entry is a list of tags (`["http"]`) or an object with `tags` / `prose` / `formal`, as in a network's `protocol_stack`. Use it when the slot speaks more than one layer, for example `[["http"], ["chat"]]` for the chat convention of chatui. A slot declares `protocol` or `protocol_stack`, not both. `protocol` is one layer |
+| `transport` | string or array | No | The transport of the port: `tcp` (the default) or `udp`. A name that the node does not know fails the pack |
+| `protocol` | array or object | No | The protocol above the transport, in one of the two forms below. If it is absent, the slot says only its transport |
+| `protocol_stack` | array of protocol descriptors | No | The protocol layers of the slot, bottom layer first. Each entry has one of the two forms below, as in a network's `protocol_stack`. Use it when some of the layers are not in the catalogue. A slot declares `protocol` or `protocol_stack`, not both |
 | `mu_per_call` | object | No | Map of method name → price in MU (integer; the node's unit of account) |
+
+**The two forms of a protocol:**
+
+- **A list of names** of the catalogue, from the bottom layer to the top: `["http2", "grpc"]`.
+  Each name is one layer. The packer writes the tags and the formal of the file with that
+  name in `contract/descriptors/protocols/`. The names are `bee-rpc`, `celaut-chat`,
+  `celaut-gateway`, `celaut-observe`, `celaut-succession`, `ergo-p2p`, `ergo-rest`, `grpc`,
+  `http2`, `tcp`, `tls`, `tor-onion-v3` and `udp`. A name that is not in the catalogue fails
+  the pack, and the error gives the name.
+- **An object** with `formal`, and optionally `tags` and `prose`: one layer, for a protocol
+  that is not in the catalogue (for example HTTP/1.1). An object with no `formal` fails the
+  pack.
+
+A node compares two protocols by their formals, never by a tag. So a protocol with no formal
+names nothing.
+
+> **The id of a service changes** if its `service.json` has the list form, or a slot with no
+> `protocol` and no `protocol_stack`. Before, the packer wrote one layer with the names as
+> tags and no formal, or one empty layer. Now it writes the layers of the catalogue, or no
+> layer above the transport. A service whose protocols are objects with a `formal` keeps its
+> id.
 
 **Example — Single gRPC slot:**
 ```json
@@ -1183,7 +1204,7 @@ A service with no declaration (`false`, or one that was packed before the notice
         {
             "port": 50051,
             "transport": "tcp",
-            "protocol": ["grpc"],
+            "protocol": ["http2", "grpc"],
             "mu_per_call": {
                 "Solve": 100,
                 "SolveStream": 200
@@ -1200,12 +1221,12 @@ A service with no declaration (`false`, or one that was packed before the notice
         {
             "port": 50051,
             "transport": "tcp",
-            "protocol": ["grpc"]
+            "protocol": ["http2", "grpc"]
         },
         {
             "port": 8080,
-            "transport": ["tcp", "http"],
-            "protocol": ["rest", "http1.1"]
+            "transport": "tcp",
+            "protocol": {"tags": ["http1.1"], "formal": {"name": "http1.1", "spec": "RFC 9112"}}
         }
     ]
 }
@@ -1219,8 +1240,8 @@ A service with no declaration (`false`, or one that was packed before the notice
             "port": 8080,
             "transport": "tcp",
             "protocol_stack": [
-                ["http"],
-                {"tags": ["chat"], "prose": "Echo of each message."}
+                {"tags": ["http1.1"], "formal": {"name": "http1.1", "spec": "RFC 9112"}},
+                {"tags": ["chat"], "prose": "Echo of each message.", "formal": {"name": "chatui-chat"}}
             ]
         }
     ]
@@ -1271,38 +1292,33 @@ should read it from there instead of from its own environment.
 | `tags` | array of strings | Yes | Network type identifiers. Required when a `network` entry is present — omitting it raises `KeyError` |
 | `prose` | string | Yes | Human-readable description of the network requirement. Required when a `network` entry is present — omitting it raises `KeyError` |
 | `formal` | object of string → string | No | The machine-readable ask. Encoded to `Service.Network.formal` as the sorted `key=value` body every celaut descriptor uses (`node_identity.component_formal`). Values must be **JSON strings** — a number is refused, not stringified. A value may be the template `"${VAR_NAME}"`, filled in at launch by the instantiator. A `port` key is read by the hostname resolution (#389) as the standard port the name answers on, and refused at pack time if it is not a port number |
-| `protocol_stack` | array of protocol descriptors | No | Protocols the peers in this domain must speak. Each entry is either a bare list of tags (`["http"]`) or an object with `tags` / `prose` / `formal`, read by the same parser as an api slot's `protocol`. It says nothing about ports: a peer's port is assigned by the node publishing it, not chosen by a declaration |
+| `protocol_stack` | array of protocol descriptors | No | Protocols the peers in this domain must speak. Each entry is a list of names of the catalogue (`["ergo-rest"]`) or an object with `formal`, read by the same parser as an api slot's `protocol`. It says nothing about ports: a peer's port is assigned by the node publishing it, not chosen by a declaration |
 
-##### `tags` — synonyms of one destination
+##### `tags` — one network for each tag
 
-The tags of an entry are alternative names for the **single** destination that entry
-declares, never a list of destinations. `docs/CONCEPTS.md` reads a signature scheme's
-component tags the same way: agreeing on any one of them is agreeing on the thing.
+One network has one domain. So the packer writes one `Service.Network` for each tag of an
+entry, with the same `formal` and the same `protocol_stack`:
 
 ```json
 {
     "network": [
         {
             "tags": ["google.com", "www.google.com"],
-            "prose": "Google's search front end, under either of its names"
+            "prose": "Google's search front end: two hosts, so two networks"
         },
         {
-            "tags": ["api.coingecko.com"],
-            "prose": "Spot prices. A different destination, so a different entry"
-        },
-        {
-            "tags": ["ipv4", "public"],
-            "prose": "Egress to the open internet, naming no peer in particular"
+            "tags": ["my-domain"],
+            "prose": "The instances of the domain my-domain"
         }
     ]
 }
 ```
 
-Three entries are three communication domains. The first names one of them twice —
-`resolve_network` answers with whichever of the two resolves first, and a service
-that wanted both hosts as separate peers writes them as separate entries. That is
-also why the operator's `service_networks` policy vets *every* tag of an entry
-(see [`NETWORKS.md`](NETWORKS.md)): any of the synonyms may be the one that answers.
+The packer reads the form of the tag to select the kind of the domain: `*` is
+`all-addresses`, `pow:<chain>` is `proof-of-work`, a lowercase name with a `.` is
+`host-name`, and any other tag is `celaut-instances`. The service holds the formal of the
+kind and the name. The node then knows the kind by that formal, never by the form of the name
+(see [`NETWORKS.md`](NETWORKS.md)).
 
 ##### `formal` — what a network *is*, not just what it is called
 
@@ -1315,7 +1331,7 @@ domain, and tags alone cannot express that.
 The encoding is the one every other celaut descriptor uses: `key=value` lines,
 sorted by key, UTF-8. It is written here from a flat JSON object, so authoring order
 never changes the packed bytes — which matters because `formal` is compared **byte
-for byte** by `match_networks` and `same_component`.
+for byte** by `match_networks`.
 
 **Values are strings and only strings.** JSON numbers are refused rather than
 converted: a cumulative-difficulty value outgrew an IEEE double long ago, so
@@ -1389,7 +1405,7 @@ hashed into the service id.
                 "pow.max_tip_age_s": "3600"
             },
             "protocol_stack": [
-                {"tags": ["ergo-node-api"], "formal": {"api.version": "4"}}
+                ["ergo-p2p"]
             ]
         }
     ]
@@ -1402,27 +1418,19 @@ hashed into the service id.
 > on its next repack, for no change in meaning. Pinned by
 > `tests/test_packer_network_formal.py`.
 
-> **The tags of an entry are synonyms.** They are alternative names for the single
-> destination that entry declares, read the way `docs/CONCEPTS.md` reads the tags of
-> a signature-scheme component: agreeing on any one of them is agreeing on the
-> thing. So `["google.com", "www.google.com"]` is one destination under two names,
-> and `resolve_network` answers with the first of them that resolves — which one
-> that is, nobody declares. Names that resolve to nothing on their own — `ipv4`,
-> `public`, `*` — describe the domain rather than name a peer in it; they are what
-> the operator's `service_networks` policy is written against, and it vets every
-> name in the entry precisely because any of them may be the one that answers.
+> **Each tag is one network.** `["google.com", "www.google.com"]` makes two networks, one
+> for each host, and the node resolves the two. The `service_networks` policy of the
+> operator reads the name of each network.
 >
-> **Two destinations are two entries**, each with its own `prose`, `formal` and
-> `protocol_stack` — which is what those fields are for. An entry is one
-> communication domain, and `match_networks` compares two of them by a single
-> shared tag for the same reason: one shared name is one shared thing.
+> If two destinations need a different `prose`, `formal` or `protocol_stack`, write two
+> entries.
 >
 > **A tag is a concrete hostname or a label — never a glob.** `*.googlevideo.com`
 > fails the pack (#391): the resolver answers names, and no resolver answers a
 > wildcard. Declare each host as its own tag, or `*` for open egress and narrow
 > inside the service. A name that does not resolve at launch time — a glob in an
 > older pack, a typo, a host that is down right now — yields no peers for that
-> tag: the next synonym is tried, the reason is on the log, and the guest boots
+> network: the reason is on the log, and the guest boots
 > with default-deny toward that host. It does not fail the launch.
 >
 > **A hostname tag grants addresses, not name resolution.** The node resolves the
@@ -1445,10 +1453,12 @@ hashed into the service id.
 > here is a request. What it is *granted* is that request intersected with what
 > every generation above it declared — the direct father's spec, then its
 > father's, up to the topmost local ancestor
-> (`filter_networks_with_ancestors`). The match is a plain tag-set intersection
-> and `*` is matched **literally**, so a father declaring `["ipv4", "public"]`
-> grants a child asking for `["*"]` nothing, and a father declaring no network
-> grants its children nothing at all, whatever they asked for.
+> (`filter_networks_with_ancestors`). A father grants a network of the same kind (the
+> two formals of the domain are equal by structure) if the value of the child has each
+> line of the value of the father. The name does not decide, and `*` is a kind of its
+> own: a father declaring `["api.example.com"]` grants a child asking for `["*"]`
+> nothing, and a father declaring `["*"]` does not grant `["api.example.com"]`. A
+> father declaring no network grants its children nothing at all, whatever they asked for.
 >
 > **So a service that launches dependencies must declare, for itself, every
 > network those dependencies need.** There is no way to pass a domain down
@@ -1464,12 +1474,12 @@ hashed into the service id.
 {
     "network": [
         {
-            "tags": ["ipv4", "public"],
+            "tags": ["*"],
             "prose": "Requires public internet access to reach external APIs"
         },
         {
-            "tags": ["ipv4", "private"],
-            "prose": "Requires access to internal cluster network"
+            "tags": ["my-cluster"],
+            "prose": "Requires access to the celaut instances of my-cluster"
         }
     ]
 }
@@ -1512,7 +1522,7 @@ hashed into the service id.
         {
             "port": 50051,
             "transport": "tcp",
-            "protocol": ["grpc"],
+            "protocol": ["http2", "grpc"],
             "mu_per_call": {
                 "Solve": 100
             }
@@ -1549,7 +1559,7 @@ hashed into the service id.
         {
             "port": 50051,
             "transport": "tcp",
-            "protocol": ["grpc"],
+            "protocol": ["http2", "grpc"],
             "mu_per_call": {
                 "Predict": 150,
                 "BatchPredict": 600
@@ -1559,7 +1569,7 @@ hashed into the service id.
     "envs": ["MODEL_VERSION", "DATASET_ID"],
     "network": [
         {
-            "tags": ["ipv4", "private"],
+            "tags": ["model-registry"],
             "prose": "Access to internal model registry"
         }
     ]
@@ -1665,7 +1675,7 @@ Paired `service.json`:
         {
             "port": 50051,
             "transport": "tcp",
-            "protocol": ["grpc"]
+            "protocol": ["http2", "grpc"]
         }
     ]
 }
@@ -1807,7 +1817,7 @@ exec java \
         {
             "port": 8080,
             "transport": "tcp",
-            "protocol": ["http1.1", "rest"],
+            "protocol": {"tags": ["http1.1"], "formal": {"name": "http1.1", "spec": "RFC 9112"}},
             "mu_per_call": {
                 "POST /solve": 100,
                 "GET /status": 10
@@ -1963,7 +1973,7 @@ exec php-fpm
         {
             "port": 9000,
             "transport": "tcp",
-            "protocol": ["fastcgi"],
+            "protocol": {"tags": ["fastcgi"], "formal": {"name": "fastcgi", "spec": "FastCGI Specification 1.0"}},
             "mu_per_call": {
                 "request": 50
             }
@@ -2069,7 +2079,7 @@ exec /app/myservice
         {
             "port": 50051,
             "transport": "tcp",
-            "protocol": ["grpc"],
+            "protocol": ["http2", "grpc"],
             "mu_per_call": {
                 "Process": 75,
                 "ProcessStream": 150
@@ -2177,7 +2187,7 @@ exec node /app/src/index.js
         {
             "port": 3000,
             "transport": "tcp",
-            "protocol": ["http1.1", "rest"],
+            "protocol": {"tags": ["http1.1"], "formal": {"name": "http1.1", "spec": "RFC 9112"}},
             "mu_per_call": {
                 "POST /process": 80,
                 "GET /health": 5
@@ -2267,7 +2277,7 @@ exec node /app/dist/index.js
         {
             "port": 3000,
             "transport": "tcp",
-            "protocol": ["http1.1", "rest"]
+            "protocol": {"tags": ["http1.1"], "formal": {"name": "http1.1", "spec": "RFC 9112"}}
         }
     ]
 }

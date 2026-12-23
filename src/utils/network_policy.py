@@ -28,11 +28,9 @@ Semantics:
   nothing more -- ``"google.com"`` does not match ``www.google.com``, so a domain
   is written ``"*google.com"`` when the subdomains are meant too.
 * **A service declaring no network is always accepted**: it asked for no domain.
-* **Every tag of every declared network has to pass.** A network is not one
-  destination, it is as many as it names: ``resolve_network`` walks the tags one by
-  one and stops at the first that resolves, and the firewall reads them one by one
-  too (the allow-all-egress check looks at single tags). A tag nobody vetted is a
-  destination nobody vetted.
+* **Every declared network has to pass.** A tag here is the local name of the domain
+  of a network (``network_domain.names_of``), which the node reads from its formal and
+  its value. The tags of the descriptor are not read.
 * ``blacklist: ["*"]`` therefore refuses every service that declares any tagged
   network, which is how an operator says "nothing beyond this node".
 
@@ -64,8 +62,8 @@ the node does not keep; an operator who needs one of them whitelists what it nee
 whose traffic would leave this host directly, and so show its IP address to whoever is
 at the other end. It is not about the domain, it is about who reaches it:
 
-* the open egress ``*``, a ``pow:<chain>`` network (the host checks each candidate and
-  the guest connects to it), a host name, and a tag with operator seeds
+* the open egress ``*``, a proof-of-work network (the host checks each candidate and
+  the guest connects to it), a host name, and a domain with operator seeds
   (``service_networks.default_instances``) are refused **for local execution**;
 * a network whose only members are instances this node runs is allowed: that traffic
   stays on the bridge.
@@ -104,10 +102,8 @@ HIDDEN_RULE = "routing.HIDDEN"
 # The rule of a domain whose kind this node does not know (celaut.proto,
 # Service.Network.domain): the node does not run the service.
 UNKNOWN_KIND_RULE = "unknown-kind"
-# Copies of the constants of the resolvers, kept here so that this module stays cheap
-# to import. tests/test_hidden_network_policy.py checks that they agree.
-ALL_EGRESS_TAG = "*"
-POW_TAG_PREFIX = "pow:"
+# A copy of the constant of the resolver, kept here so that this module stays cheap
+# to import. tests/test_hidden_network_policy.py checks that the two agree.
 SEEDS_KEY = "service_networks.default_instances"
 SERVICE_EGRESS_KEY = "routing.tor.SERVICE_EGRESS"
 
@@ -378,29 +374,29 @@ def enforce_network_policy(
         raise NetworkPolicyRejection(rejection)
 
 
-def direct_egress_reason(tag: str, env_manager: Optional[ConfigManager] = None) -> Optional[str]:
-    """Why traffic for ``tag`` would leave this host directly, or None if it stays local.
+def direct_egress_reason(network: celaut.Service.Network,
+                         env_manager: Optional[ConfigManager] = None,
+                         bibliography=None) -> Optional[str]:
+    """Why traffic for ``network`` would leave this host directly, or None if it stays local.
 
-    Mirrors the sources ``networks.resolve_network`` uses for a tag, in its order: a
-    ``pow:`` domain, the operator's seeds, then a tag shaped like a host name. ``*`` is
-    the open egress the firewall grants for that tag alone. A tag that none of these
-    answer resolves only to the instances this node runs.
+    Mirrors the sources that ``networks.resolve_network`` uses for the kind of the domain.
+    The kind comes from the formal, never from the shape of the name. A domain of celaut
+    instances with no seeds resolves only to the instances this node runs.
     """
-    manager = env_manager if env_manager is not None else _env_manager
-    raw_tag = tag
-    tag = str(tag or "").strip()
-    if not tag:
+    from src.manager.network_defaults import configured_endpoints
+    from src.utils import network_domain
+
+    kind = network_domain.kind_of(network, bibliography)
+    name = network_domain.name_of(network, bibliography)
+    if name is None:
         return None
-    if tag == ALL_EGRESS_TAG:
+    if kind == network_domain.ALL_ADDRESSES:
         return "it opens all egress to the Internet"
-    if tag.startswith(POW_TAG_PREFIX):
+    if kind == network_domain.PROOF_OF_WORK:
         return "proof-of-work peers are checked from this host and reached directly"
-    seeds = manager.get(SEEDS_KEY, {}) or {}
-    # The resolver looks the seeds up with the raw tag (``configured_endpoints``), not the
-    # stripped one: a key "redis " is a seed for the tag "redis ". Look up both (#550, P10).
-    if isinstance(seeds, dict) and (seeds.get(raw_tag) or seeds.get(tag)):
+    if configured_endpoints(kind, name, env_manager if env_manager is not None else _env_manager):
         return f"the operator's seeds for it ({SEEDS_KEY}) are outside addresses"
-    if tag.islower() and "." in tag:
+    if kind == network_domain.HOST_NAME:
         return "a host name is reached directly"
     return None
 
@@ -413,9 +409,8 @@ def hidden_mode_rejection(
 ) -> Optional[Rejection]:
     """The first network a hidden node cannot reach itself, or None.
 
-    None when the node is not hidden. Every tag counts: the tags of an entry are
-    synonyms, and the resolver uses the first one that answers, so a single tag that
-    leaves the host is enough to refuse the entry.
+    None when the node is not hidden. One network that leaves the host is enough to refuse
+    the service.
     """
     manager = env_manager if env_manager is not None else _env_manager
     if manager.get(HIDDEN_RULE, False) is not True:
@@ -428,7 +423,7 @@ def hidden_mode_rejection(
     declared = tuple(tuple(_names(network, bibliography)) for network in networks)
     for index, network in enumerate(networks, start=1):
         for tag in _names(network, bibliography):
-            reason = direct_egress_reason(tag, manager)
+            reason = direct_egress_reason(network, manager, bibliography)
             if reason:
                 return Rejection(
                     tag=tag, network_index=index, rule=HIDDEN_RULE, pattern=None,
@@ -442,10 +437,10 @@ def needs_outside_egress(
         env_manager: Optional[ConfigManager] = None,
         bibliography=None,
 ) -> Optional[str]:
-    """The first tag of ``networks`` whose traffic leaves this host, or None."""
+    """The name of the first of ``networks`` whose traffic leaves this host, or None."""
     for network in networks:
         for tag in _names(network, bibliography):
-            if direct_egress_reason(tag, env_manager):
+            if direct_egress_reason(network, env_manager, bibliography):
                 return tag
     return None
 
@@ -492,7 +487,7 @@ def enforce_hidden_mode(
 
 
 def enforce_hidden_resolution(network: celaut.Service.Network, subject: str = "") -> None:
-    """A hidden node does not answer ``ResolveNetwork`` for a ``pow:`` domain.
+    """A hidden node does not answer ``ResolveNetwork`` for a proof-of-work domain.
 
     Answering means checking each candidate's chain state from this host, which shows
     its IP address to every candidate. The other sources only read the config or ask
@@ -502,9 +497,10 @@ def enforce_hidden_resolution(network: celaut.Service.Network, subject: str = ""
         return
     if _env_manager.get(SERVICE_EGRESS_KEY, True) is not False:
         return  # The candidates are checked through Tor (pow_networks._get_json).
+    from src.utils.network_domain import is_pow
     declared = (tuple(_names(network)),)
     for tag in _names(network):
-        if str(tag).strip().startswith(POW_TAG_PREFIX):
+        if is_pow(network):
             raise HiddenModeRejection(Rejection(
                 tag=tag, network_index=1, rule=HIDDEN_RULE, pattern=None,
                 declared=declared, candidates=(), subject=subject,

@@ -94,11 +94,11 @@ class HostClassificationTests(unittest.TestCase):
         self.assertIsNone(registry.backend_for_transport("udp", "10.0.0.1"))
 
     def test_mixed_tags_are_refused(self):
-        self.assertIs(registry.routed_backend_for_tags(["tor-onion-v3"]), registry.TOR)
-        self.assertIsNone(registry.routed_backend_for_tags(["tcp"]))
+        self.assertIs(registry.routed_backend_for_transports(["tor-onion-v3"]), registry.TOR)
+        self.assertIsNone(registry.routed_backend_for_transports(["tcp"]))
         for mixed in (["tcp", "tor-onion-v3"], ["tor-onion-v3", "udp"]):
             with self.assertRaises(ValueError):
-                registry.routed_backend_for_tags(mixed)
+                registry.routed_backend_for_transports(mixed)
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")

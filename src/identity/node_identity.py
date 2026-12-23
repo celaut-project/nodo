@@ -155,62 +155,16 @@ def _equal_formals(a, a_bibliography, b, b_bibliography) -> bool:
         return False
 
 
-def same_component(a, b, a_bibliography=None, b_bibliography=None) -> bool:
-    """Whether two tags/prose/formal descriptors name the same thing.
-
-    Public because it is not only a step inside :func:`same_component_stack`: a
-    ``Service.Network`` is one such descriptor rather than a stack of them, so
-    ``networks.match_networks`` compares a single pair directly. Anything carrying
-    ``tags`` and ``formal`` can be passed -- a ``SignatureScheme.Protocol``, a
-    ``Uri.Protocol``, a ``Contract.Ledger``, a ``Service.Network`` -- which is what
-    declaring every replaceable component in the same shape is for.
-
-    ``formal`` (equal by structure; ``a_bibliography`` and ``b_bibliography`` are the ones of
-    the artifacts that hold the two sides) decides whenever **both** sides declare one, as the strictest and most
-    machine-readable identity: two components pointing at different specifications name
-    different things however their tags read, which is what makes the field worth
-    declaring at all.
-
-    Otherwise the tags decide, and there **one shared tag is enough**. The tags of a
-    component are alternative names for the single thing it names, so two components
-    that agree on any one of them have named the same thing twice: ``["tls", "tls1.3"]``
-    and ``["tls1.3", "tls-1.3"]`` are one protocol under two vocabularies, and demanding
-    the whole set match would refuse a peer for spelling it differently or for listing
-    one synonym more. The looseness is deliberate -- these descriptors are loose by
-    design (see ``Peer.SignatureScheme`` in celaut.proto), and where a shared generic
-    tag would be too weak to conclude from, ``formal`` is how a component says so
-    precisely.
-
-    Being an intersection, the relation is reflexive and symmetric but **not
-    transitive**: ``[a,b]`` matches ``[b,c]`` matches ``[c,d]``, and the ends do not
-    match. Nothing here treats "the same component" as an equivalence class, and a
-    caller that wants to group by it cannot rely on this to partition anything.
-
-    A component declaring only ``formal`` against one declaring only tags shares
-    nothing to compare and does not match: what each states is a thing the other never
-    mentions.
-
-    ``prose`` is not compared at all: it is human text this node has no way to judge,
-    and making it decisive would refuse a peer for rewording a sentence.
-    """
-    if len(a.formal) and len(b.formal):
-        return _equal_formals(a, a_bibliography, b, b_bibliography)
-    return bool(set(a.tags) & set(b.tags))
-
-
 def same_declaration(a, b, a_bibliography=None, b_bibliography=None) -> bool:
-    """Whether two components declare the very same thing, in full.
+    """Whether two components are the same: the one rule for two descriptors.
 
-    The strict form of :func:`same_component`, for the places where the whole
-    declaration is what has to agree -- a ledger a node pays into or reads proofs
-    from. There a tag cannot stand in: a tag-only ``ergo`` ledger says nothing about
-    the network, the units or how a deposit is bound, so a peer that declares only
-    tags has not said what this node needs to check. Both sides must therefore carry
-    a non-empty ``formal``, and the two formals must be equal by structure. Each
+    Each side must have a formal, and the two formals must be equal by structure. Each
     bibliography is the one of the artifact that holds its component (None: catalog form).
 
-    ``same_component``'s tag fallback stays for descriptors that are loose by design
-    (signature-scheme building blocks, a URI's transport, network slots).
+    The tags and the prose never decide. A sender chooses them, and no node can check them.
+    A component with only tags names nothing, so it is equal to nothing. For example, a
+    ledger with only the tag ``ergo`` does not say its network, its units, or how a deposit
+    is bound.
     """
     return (bool(len(a.formal)) and bool(len(b.formal))
             and _equal_formals(a, a_bibliography, b, b_bibliography))

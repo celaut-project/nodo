@@ -86,6 +86,10 @@ class ConfigValidationError(ValueError):
 
 BITCOIN_MIN_CONFIRMATIONS_KEY = "ledgers.bitcoin.payments.MIN_CONFIRMATIONS"
 DONATION_MIN_CONFIRMATIONS_KEY = "DONATION_MIN_CONFIRMATIONS"
+DEFAULT_INSTANCES_KEY = "service_networks.default_instances"
+# A copy of ``network_domain.KINDS``: the load of the config must not import the protos.
+# tests/test_network_defaults.py checks that the two agree.
+NETWORK_KINDS = ("all-addresses", "host-name", "celaut-instances", "proof-of-work")
 
 # The largest ``min_confirmations`` a payer accepts from a payee. A Bitcoin block
 # comes about every 10 minutes and a deposit token lives 6 hours
@@ -967,6 +971,34 @@ BALANCER_POSITIVE = (
     "REPUTATION_HALF_CREDIT", "DONATION_HALF_CREDIT", "DONATION_AGE_SCALE",
     "ONCHAIN_REPUTATION_HALF_CREDIT", "ONCHAIN_PUBLISHER_CAP", "OFFCHAIN_REPUTATION_PRIOR",
 )
+
+
+def validate_default_instances(mapping: Any) -> None:
+    """Validate ``service_networks.default_instances``: ``{kind: {name: URI or URIs}}``.
+
+    The kind comes first, because two networks of different kinds can have one name. An
+    entry of one URI that is not valid does not stop the node: the resolver ignores it."""
+    if mapping is None:
+        return
+    form = (f"{DEFAULT_INSTANCES_KEY} must give the kind of network first, then the name, then "
+            f"the URIs, for example {{celaut-instances: {{my-domain: [\"tcp://192.168.1.60:1234\"]}}}}. "
+            f"The kinds are {', '.join(NETWORK_KINDS)}.")
+    if not isinstance(mapping, dict):
+        raise ConfigValidationError(f"{form} The value is not a mapping.")
+    for kind, names in mapping.items():
+        if kind not in NETWORK_KINDS:
+            raise ConfigValidationError(f"{form} {kind!r} is not a kind.")
+        if names is not None and not isinstance(names, dict):
+            raise ConfigValidationError(f"{form} The value of {kind!r} is not a mapping of names.")
+
+
+def validate_service_networks_config(config: Dict[str, Any]) -> None:
+    """Validate the seeds of the ``service_networks`` section. A missing key means no seeds.
+
+    ``network_policy`` reads the lists of the section, and reports their errors."""
+    section = config.get("service_networks")
+    if isinstance(section, dict):
+        validate_default_instances(section.get("default_instances"))
 
 
 def validate_routing_config(config: Dict[str, Any]) -> None:

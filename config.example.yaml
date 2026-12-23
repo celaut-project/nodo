@@ -823,12 +823,20 @@ service_networks:
   ASK_PEERS: 4
   # Also accept private (LAN) addresses from peers, for all-on-one-LAN deployments.
   ALLOW_PRIVATE_PEER_ADDRESSES: false
-  # Operator seeds for ANY network tag, before discovery/DNS fallback.
+  # Operator seeds: the addresses that you give for a network. First the kind of the
+  # network, then its name, then its URIs. The kinds are the files of
+  # contract/descriptors/networks/: all-addresses, host-name, celaut-instances and
+  # proof-of-work. A name is the one that the two lists below use. A seed is read only for
+  # a network of its kind. The seeds of a host name replace its DNS lookup.
   # PoW seeds still undergo the same chain verification as all other candidates.
   default_instances: {}
   # default_instances:
-  #   "pow:ergo": ["http://192.168.1.50:9053"]
-  #   "my-domain": ["tcp://192.168.1.60:1234"]
+  #   proof-of-work:
+  #     "pow:ergo": ["http://192.168.1.50:9053"]
+  #   celaut-instances:
+  #     "my-domain": ["tcp://192.168.1.60:1234"]
+  #   host-name:
+  #     "db.example.com": ["tcp://192.168.1.61:5432"]
   blacklist: []
   whitelist: []
   # blacklist:
@@ -1410,8 +1418,8 @@ communication:
   # specification of the signature scheme and of each address's protocol stack. It is
   # what lets a reader holding nothing but the message implement the protocol, and it is
   # ~5 KB per announced address. Nothing that decides a comparison lives in it: two
-  # nodes match on `formal` and on the tags, so dropping it costs a reader detail and
-  # never costs a verifier its answer (node_identity.same_component_stack).
+  # nodes compare only the `formal`, so dropping it costs a reader detail and
+  # never costs a verifier its answer (transport_stack.compatible_layer_stacks).
   #
   # Over gRPC it is off: GetPeerInfo is unauthenticated and answers whoever asks, so the
   # paragraphs are paid on every call to callers the node knows nothing about. Set it

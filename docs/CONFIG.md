@@ -556,6 +556,26 @@ in the virtualizer.
 |---|---|---|
 | `service_networks.blacklist` | `[]` | Tags this node refuses. Checked first, and it wins over the whitelist. `["*"]` refuses every service that declares any tagged network. |
 | `service_networks.whitelist` | `[]` | When non-empty, every tag of every declared network must match one of these. |
+| `service_networks.default_instances` | `{}` | The addresses that the operator gives for a network: first the kind of the network, then its name, then its URIs. See below. |
+
+`default_instances` gives the kind first, because two networks of different kinds can have
+the same name. The node reads a seed only for a network of its kind:
+
+```yaml
+service_networks:
+  default_instances:
+    proof-of-work:
+      "pow:ergo": ["http://192.168.1.50:9053"]
+    celaut-instances:
+      "my-domain": ["tcp://192.168.1.60:1234"]
+    host-name:
+      "db.example.com": ["tcp://192.168.1.61:5432"]
+```
+
+The kinds are the files of `contract/descriptors/networks/`: `all-addresses`, `host-name`,
+`celaut-instances` and `proof-of-work`. The name is the name of the network in the two lists
+above and in the logs. The node does not start with another form, and the error names the
+key. For example, a map of names to URIs with no kind is an error.
 
 Both empty — the default — restricts nothing. Patterns are globs matched
 case-insensitively against each tag, and glob over the tag only: `google.com` does

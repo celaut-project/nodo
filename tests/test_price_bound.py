@@ -347,11 +347,11 @@ class TheStoredBoundTests(unittest.TestCase):
 
     def test_the_launch_stores_what_it_read(self):
         import src.gateway.launcher.local_execution.local_execution as local_execute
-        from tests.test_price_volatility import TheWiringTests
+        from tests.test_price_volatility import _launch
 
         read = PriceBound(0.07, 0)
         with patch.object(local_execute, "current_bound", return_value=read) as current:
-            recorded = TheWiringTests()._launch(IDLE)
+            recorded, _ = _launch(IDLE)
         current.assert_called_once_with()
         self.assertEqual(recorded["launch_bound"], read)
         with _config():

@@ -330,8 +330,8 @@ def _store_peer_uris(peer: celaut_pb2.Peer, peer_id: str,
                      bibliography=()) -> List[Tuple[str, int]]:
     """Persist every address ``peer`` announced, each with the transport it declares.
 
-    ``resolve_slot_transport_protocols`` reads ``.transport.tags`` and ``.port``, both
-    of which a ``Peer.Uri`` carries, so it applies unchanged. An address whose
+    The formal of the root of the tree of an address says its transport
+    (``known_transports``, ``resolve_slot_transport_protocols``). An address whose
     transport the host does not support is skipped rather than stored: storing it
     would hand every later reader an endpoint it cannot speak to.
 
@@ -347,12 +347,12 @@ def _store_peer_uris(peer: celaut_pb2.Peer, peer_id: str,
     """
     # Imported here, like node_identity below: reading this module at import time
     # would resolve the config before the process has one.
-    from src.identity.transport_stack import speaks_our_transport_stack, transport_tags
+    from src.identity.transport_stack import known_transports, speaks_our_transport_stack
 
     stored: List[Tuple[str, int]] = []
     for uri in peer.uri:
         try:
-            routed = routing.routed_backend_for_tags(transport_tags(uri))
+            routed = routing.routed_backend_for_transports(known_transports(uri, bibliography))
             if routed is None and routing.routed_host(uri.ip):
                 raise ValueError("a .onion host must declare the tor-onion-v3 transport.")
             if routed is not None and not routed.handles_host(uri.ip):
@@ -380,8 +380,8 @@ def _store_peer_uris(peer: celaut_pb2.Peer, peer_id: str,
             # payload, a different set of RPCs. Dialling it would reach a listener and
             # then fail in the handshake, with nothing in the error saying why, so the
             # address is skipped here and the reason logged from what the peer itself
-            # declared. Only `formal` and the tags are read: prose is the same protocol
-            # worded differently (transport_stack.compatible_layer_stacks).
+            # declared. Only the formals decide (transport_stack.compatible_layer_stacks):
+            # the tags are in the log for a person.
             # The layers by name and which of them differ; the keys that differ are what
             # `nodo protocol <peer>` prints -- a formal carries the whole schema, far too
             # much for a log line.
