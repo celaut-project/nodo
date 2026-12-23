@@ -26,21 +26,35 @@ load_example_config()
 from protos import celaut_pb2 as pb
 from protos.gateway_bee import rpc_input
 from src.identity import signed as signed_mod
-from src.utils import descriptor_blocks
+from src.utils import descriptor_block_index, descriptor_blocks
 from src.utils.bee_client import BeeClient
 from tests.test_gossip import signed_peer
 
 
 @pytest.fixture(autouse=True)
 def block_dir(monkeypatch):
-    """A block directory of its own, that nests as deep as a node sends."""
+    """A block directory of its own, that nests as deep as a node sends. A test that needs
+    the texts of the contract calls ``hold_the_contract``."""
     directory = tempfile.mkdtemp(prefix="descriptor-blocks-") + "/"
     monkeypatch.setattr(Enviroment, "block_dir", directory)
     monkeypatch.setattr(Enviroment, "block_depth", 3)
+    monkeypatch.setattr(Enviroment, "resolve_block", None)
     descriptor_blocks._text_ids.clear()
     descriptor_blocks._body_ids.clear()
     yield directory
     shutil.rmtree(directory, ignore_errors=True)
+
+
+def hold_the_contract():
+    """What the node does when it starts."""
+    descriptor_block_index.use()
+    descriptor_block_index.build()
+
+
+def copies_of_the_contract(directory):
+    """The blocks of ``directory`` that are also a text of the contract."""
+    descriptor_block_index.build()
+    return set(os.listdir(directory)) & set(descriptor_block_index._rows)
 
 
 def expanded(directory) -> bytes:
@@ -251,30 +265,19 @@ def test_a_service_that_a_peer_sent_with_blocks_reads_with_its_documents(block_d
     assert descriptor_blocks.expand_bibliography(service.bibliography) == 0
 
 
-def _catalogue_blocks():
-    """The ids of the blocks that the writer makes of the files of the contract, one message
-    for each file."""
-    from src.utils import descriptor_file
-    view = descriptor_file.CatalogView()
-    made = []
-    for entry in view:
-        descriptor_blocks._block_bibliography([entry], made)
-    return {block_id.hex() for block_id in made}
-
-
 @pytest.mark.parametrize("limit", [512, descriptor_blocks.MIN_BLOCK_TEXT])
-def test_the_node_holds_exactly_the_blocks_that_the_writer_makes_of_the_contract(
+def test_the_index_has_exactly_the_blocks_that_the_writer_makes_of_the_contract(
         block_dir, monkeypatch, limit):
+    from src.utils import descriptor_file
     monkeypatch.setattr(descriptor_blocks, "MIN_BLOCK_TEXT", limit)
-    written = descriptor_blocks.restore_contract_blocks()
-    held = set(os.listdir(block_dir))
-    assert written == len(held) > 40
-    assert descriptor_blocks.restore_contract_blocks() == 0
-    assert held == descriptor_blocks.contract_block_ids() == _catalogue_blocks()
-    # A Signed Peer needs no other block: the node held them all before it sent one.
-    wire = descriptor_blocks.to_wire(signed_peer())
-    shutil.rmtree(wire.dir)
-    assert {name for name in os.listdir(block_dir) if os.path.isfile(block_dir + name)} == held
+    hold_the_contract()
+    made = []
+    for entry in descriptor_file.CatalogView():
+        descriptor_blocks._block_bibliography([entry], made)
+    held = {row.block_id for row in descriptor_block_index._rows.values() if row.length >= limit}
+    assert {block_id.hex() for block_id in made} == held and len(held) > 40
+    # The writer wrote no copy of them.
+    assert os.listdir(block_dir) == []
 
 
 def test_a_block_that_was_lost_is_made_again_from_the_bytes_in_hand(block_dir):
@@ -297,12 +300,12 @@ def sender_dir():
 @pytest.mark.parametrize("kind", ["Signed", "Signed in Dir mode", "stored Service", "Payment"])
 def test_two_nodes_with_different_limits_read_the_same_bytes(
         block_dir, sender_dir, monkeypatch, sender, receiver, kind):
-    """The receiver holds the blocks of the contract by its own limit, and asks the sender to
-    skip them. The bytes, the signature and the id of the service do not change."""
+    """The receiver holds the texts of the contract in its files, and asks the sender to skip
+    them. The bytes, the signature and the id of the service do not change."""
     monkeypatch.setattr(descriptor_blocks, "MIN_BLOCK_TEXT", receiver)
-    descriptor_blocks.restore_contract_blocks()
+    hold_the_contract()
     control = StreamControl()
-    for block_id in os.listdir(block_dir):
+    for block_id in descriptor_block_index._rows:
         control.observe(skip_buffer(block_id))
 
     # The blocks of the sender are in another directory.
@@ -375,6 +378,7 @@ class Remote:
     """A peer in its own process. Its block directory is not the one of the test."""
 
     def __init__(self, directory, pace=0.0):
+        self.directory = directory
         self.process = subprocess.Popen(
             [sys.executable, "-m", "tests._block_peer_server", directory, str(pace)],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
@@ -465,14 +469,45 @@ def test_get_peer_info_sends_a_block_one_time_to_a_caller_that_keeps_it(remote, 
     assert counter.received < 1_000_000
 
 
-def test_a_node_that_has_the_contract_documents_receives_a_peer_without_them(remote, channel):
+def test_a_node_that_has_the_contract_documents_receives_a_peer_without_them(
+        remote, channel, block_dir):
     channel, counter = channel
-    descriptor_blocks.restore_contract_blocks()
+    hold_the_contract()
     signed = the_peers()[0]
     assert BeeClient.get_peer_info(channel, client_id="a" * 32) == signed
     # Some chunks of a big document leave before the skip request arrives. How many depends
     # on the load of the machine. The call receives 25 MB without the skip.
     assert counter.received < 12_000_000
+    # Both nodes have the texts in the files of the contract only.
+    assert len(os.listdir(block_dir)) == 1 and len(os.listdir(remote.directory)) == 1
+    assert not copies_of_the_contract(block_dir) | copies_of_the_contract(remote.directory)
+
+
+def test_a_peer_skips_the_texts_after_a_prune_of_the_old_copies(
+        slow_channel, block_dir, monkeypatch, tmp_path):
+    """An older version of the node wrote the texts in the block directory. After the prune
+    the node has them in its files only, and the two directions still skip them."""
+    from src.commands import storage
+    from src.utils import partial_service
+    channel, counter, remote = slow_channel
+    signed = the_peers()[0]
+    for text in texts(signed):
+        descriptor_blocks.ensure_block(text)
+    hold_the_contract()
+    assert copies_of_the_contract(block_dir)
+    for module in (storage, partial_service):
+        monkeypatch.setattr(module, "BLOCKDIR", block_dir)
+        monkeypatch.setattr(module, "REGISTRY", str(tmp_path))
+    monkeypatch.setattr(storage, "prune_descriptors", lambda: None)
+    storage.prune_blocks()
+    assert os.listdir(block_dir) == []
+
+    assert BeeClient.get_peer_info(channel, client_id="a" * 32) == signed
+    assert counter.received < 12_000_000
+    BeeClient.introduce_peer(channel, signed, client_id="a" * 32, timeout=120)
+    assert counter.sent < 5_000_000
+    assert _wait_for(remote, "IntroducePeer") == hashlib.sha256(signed.SerializeToString()).hexdigest()
+    assert not copies_of_the_contract(block_dir) | copies_of_the_contract(remote.directory)
 
 
 def test_a_caller_that_holds_only_the_big_document_does_not_receive_that_one(remote, channel):
@@ -535,7 +570,7 @@ def test_generate_client_sends_a_small_pow_required_to_a_caller_that_holds_the_b
     before the peer reads the big document."""
     from src.gateway import client_pow
     channel, counter, _ = slow_channel
-    descriptor_blocks.restore_contract_blocks()
+    hold_the_contract()
     expected = client_pow.required_message("c" * 32, 3, expires_at=1600, issued_at=1000)
     assert BeeClient.generate_client(channel, client_seed="a" * 32, timeout=60) == expected
     print("GENERATE_CLIENT_BYTES", counter.received)
@@ -626,7 +661,7 @@ def _assert_complete(remote, answer, opened):
 def test_resolve_network_sends_a_small_answer_to_a_caller_that_holds_the_blocks(slow_channel):
     """The peer is slow, so each skip request arrives before the body of its block."""
     channel, counter, remote = slow_channel
-    descriptor_blocks.restore_contract_blocks()
+    hold_the_contract()
     answer = BeeClient.resolve_network(channel, _pow_request(), client_id="a" * 32, timeout=120)
     _assert_complete(remote, answer, opened="")
     print("RESOLVE_NETWORK_BYTES", counter.received)
@@ -646,7 +681,7 @@ def test_resolve_network_gives_a_guest_the_full_answer_and_its_grant(remote, cha
     """A guest sends no Client and it does not use the skip. The blocks that the caller
     holds do not change its answer."""
     channel, counter = channel
-    descriptor_blocks.restore_contract_blocks()
+    hold_the_contract()
     answer = BeeClient.resolve_network(channel, _pow_request(), timeout=120)
     _assert_complete(remote, answer, opened="203.0.113.5:9030 203.0.113.5:9053")
     assert counter.received > 20_000_000
@@ -657,7 +692,7 @@ def test_resolve_network_answers_a_caller_with_a_client_and_no_block_skip(remote
     from protos.gateway_bee import rpc_output
     from src.utils import descriptor_file
     channel, counter = channel
-    descriptor_blocks.restore_contract_blocks()
+    hold_the_contract()
     request = pb.NetworkResolutionRequest(network=_pow_request())
     request.bibliography.extend(descriptor_file.message_bibliography([request]))
     answer = BeeClient.call_one(
@@ -685,7 +720,7 @@ def test_payable_sends_a_small_request_to_a_peer_that_holds_the_blocks(remote, c
     channel, counter = channel
     payment = _the_payment()
     digest = hashlib.sha256(payment.SerializeToString()).hexdigest()
-    descriptor_blocks.restore_contract_blocks()
+    hold_the_contract()
     BeeClient.payable(channel, payment, client_id="a" * 32)
     assert counter.sent < payment.ByteSize() // 2
     assert _wait_for(remote, "Payable") == digest
@@ -698,7 +733,7 @@ def test_payable_from_a_caller_without_block_skip_sends_each_block_in_full(remot
     from protos import celaut_pb2_grpc
     channel, counter = channel
     payment = _the_payment()
-    descriptor_blocks.restore_contract_blocks()
+    hold_the_contract()
     BeeClient.call_one(
         method=celaut_pb2_grpc.GatewayStub(channel).Payable,
         input=[payment, pb.Client(client_id="a" * 32)],

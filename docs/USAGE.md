@@ -823,7 +823,7 @@ These are intended for development or advanced maintenance environments:
   `nodo force_execution a1b2c3d4-... my-service`
 
 - **storage:prune_blocks**  
-  Cleans up storage by removing unnecessary blocks, and the descriptors of the store that no row of the database names. The blocks of the texts of `contract/descriptors/` stay.  
+  Cleans up storage by removing unnecessary blocks, and the descriptors of the store that no row of the database names. It also removes the copies of the documents of `contract/descriptors/documents/`, because the node reads them from their own files.  
   **Example:**  
   `nodo storage:prune_blocks`
 

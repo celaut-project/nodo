@@ -9,13 +9,14 @@ import shutil
 import tempfile
 
 import pytest
+from bee_rpc.reader import read_block
 from bee_rpc.utils import Enviroment, block_pointer
 
 from tests.config_bootstrap import load_example_config
 load_example_config()
 
 from protos import celaut_pb2 as pb
-from src.utils import descriptor_blocks, partial_service
+from src.utils import descriptor_block_index, descriptor_blocks, partial_service
 from tests.test_descriptor_blocks import document
 
 
@@ -24,6 +25,7 @@ def block_dir(monkeypatch):
     directory = tempfile.mkdtemp(prefix="descriptor-reader-") + "/"
     monkeypatch.setattr(Enviroment, "block_dir", directory)
     monkeypatch.setattr(Enviroment, "block_depth", 3)
+    monkeypatch.setattr(Enviroment, "resolve_block", None)
     descriptor_blocks._text_ids.clear()
     descriptor_blocks._body_ids.clear()
     yield directory
@@ -46,6 +48,12 @@ def test_prune_deletes_a_block_that_no_service_names(block_dir, monkeypatch, tmp
     stray = descriptor_blocks.ensure_block(b"nothing points here " * 50)
     _prune(storage, monkeypatch, block_dir, tmp_path)
     assert stray not in os.listdir(block_dir)
+
+
+def fresh_index(monkeypatch):
+    """The state of the index in a new process. The table stays as it is."""
+    monkeypatch.setattr(descriptor_block_index, "_built", False)
+    monkeypatch.setattr(descriptor_block_index, "_rows", {})
 
 
 @pytest.fixture
@@ -72,6 +80,7 @@ def catalogue(monkeypatch, tmp_path):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(b"tags: test\n\nProse.\n" + descriptor_file.MARKER + formal + b"\n")
     monkeypatch.setattr(descriptor_file, "ROOT", str(root))
+    fresh_index(monkeypatch)
     return root, texts
 
 
@@ -79,38 +88,19 @@ def _id(text):
     return Enviroment.hash_factory(text).hexdigest()
 
 
-def test_prune_keeps_the_blocks_of_the_catalogue(block_dir, catalogue, monkeypatch, tmp_path):
+def test_prune_removes_the_copies_of_the_catalogue(block_dir, catalogue, monkeypatch, tmp_path):
+    """An older version of the node wrote each text of the catalogue in the block directory."""
     from src.commands import storage
 
     _, texts = catalogue
-    assert descriptor_blocks.restore_contract_blocks() == len(texts)
-    kept = {_id(text) for text in texts}
-    assert set(os.listdir(block_dir)) == kept == descriptor_blocks.contract_block_ids()
-    descriptor_blocks.ensure_block(b"nothing points here " * 50)
+    for text in texts:
+        descriptor_blocks.ensure_block(text)
+    assert set(os.listdir(block_dir)) == {_id(text) for text in texts}
+    descriptor_block_index.use()
     _prune(storage, monkeypatch, block_dir, tmp_path)
-    assert set(os.listdir(block_dir)) == kept
-
-
-def test_prune_writes_no_block_of_the_catalogue(block_dir, catalogue, monkeypatch, tmp_path):
-    from src.commands import storage
-
-    _, texts = catalogue
-    held = descriptor_blocks.ensure_block(texts[0])
-    _prune(storage, monkeypatch, block_dir, tmp_path)
-    assert os.listdir(block_dir) == [held]
-
-
-@pytest.mark.parametrize("bad", ["documents/first", "classes/stone"])
-def test_prune_keeps_the_other_blocks_if_a_file_cannot_be_read(
-        block_dir, catalogue, monkeypatch, tmp_path, bad):
-    from src.commands import storage
-
-    root, texts = catalogue
-    descriptor_blocks.restore_contract_blocks()
-    (root / (bad + ".descriptor")).write_bytes(b"not a descriptor file")
-    _prune(storage, monkeypatch, block_dir, tmp_path)
-    expected = texts[1:] if bad == "documents/first" else texts
-    assert set(os.listdir(block_dir)) == {_id(text) for text in expected}
+    assert os.listdir(block_dir) == []
+    for text in texts:
+        assert b"".join(read_block(_id(text))) == text
 
 
 def test_prune_keeps_the_blocks_of_a_service(block_dir, catalogue, monkeypatch, tmp_path):

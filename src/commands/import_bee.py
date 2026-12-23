@@ -225,6 +225,7 @@ def import_bee(
         # Move or remove the service file based on whether it's already saved
         if not service_saved:
             service_destination = os.path.join(REGISTRY, service_hash)
+            partial_service.keep_blocks(service_dir, BLOCKDIR)
             shutil.move(service_dir, service_destination)
             if omitted:
                 partial_service.mark_partial(service_hash, REGISTRY)

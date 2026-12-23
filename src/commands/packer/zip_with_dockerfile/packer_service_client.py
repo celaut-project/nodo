@@ -33,11 +33,12 @@ import io
 import json
 import os
 import tarfile
+import tempfile
 import urllib.error
 import urllib.request
 from typing import Callable, Dict, List, Optional, Tuple
 
-from src.utils.block_tree import block_tree
+from src.utils.block_tree import block_tree, copy_block
 
 
 class MissingDependencyError(Exception):
@@ -151,6 +152,13 @@ def build_dependency_bundle(
             block_path = os.path.join(blocks_dir, block)
             if os.path.exists(block_path):
                 tf.add(block_path, arcname=f"blocks/{block}")
+                continue
+            # The block can be a text in a file of the catalogue. The packer can have
+            # another catalogue, so the bundle carries the bytes.
+            with tempfile.TemporaryDirectory() as copies:
+                copy_block(blocks_dir, block, copies)
+                if os.path.exists(os.path.join(copies, block)):
+                    tf.add(os.path.join(copies, block), arcname=f"blocks/{block}")
     return buf.getvalue()
 
 

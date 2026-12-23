@@ -14,8 +14,10 @@ It also reads the form (the reader).
 - The artifact in memory keeps the texts inline. Its bytes are the expanded bytes.
 - A service in the registry has a block pointer in place of each big text in ``wbp.bin``
   (``expand_bibliography``). ``storage:prune_blocks`` keeps each block that a stored
-  service points to, and the blocks of the contract (``contract_block_ids``). The
-  database does not use this form: it names each descriptor (src/utils/descriptor_store.py).
+  service points to, if it is not a document of the contract. The database does not use
+  this form: it names each descriptor (src/utils/descriptor_store.py).
+- A block is a file of the block directory, or a range of a file of the contract
+  (src/utils/descriptor_block_index.py). This module writes no file for the second one.
 - A message that a node gets in memory, or in Dir mode with ``read_message``, has the
   expanded bytes. bee-rpc expands the blocks.
 - The signature of a Signed covers the bytes of Signed.body. The id of a Service is the hash
@@ -64,7 +66,7 @@ receiver holds.
 - The other requests send each block in full. Their handlers read the request until it ends.
 
 A node that gets a response with Dir mode (keep_blocks) keeps each block in its block
-directory. The node does not receive that block again.
+directory, if it is not a text of the contract. The node does not receive that block again.
 
 If the form cannot be made, the artifact goes inline. The inline form is always valid.
 """
@@ -78,12 +80,12 @@ import shutil
 import threading
 import uuid
 import warnings
-from typing import Iterable, Iterator, List, Optional, Set
+from typing import Iterable, Iterator, List, Optional
 
 from bee_rpc import block_builder
 from bee_rpc.client import Dir, generate_random_dir
 from bee_rpc import buffer_pb2
-from bee_rpc.reader import read_block, read_multiblock_directory
+from bee_rpc.reader import block_exists, read_block, read_multiblock_directory
 from bee_rpc.utils import (
     METADATA_FILE_NAME, WITHOUT_BLOCK_POINTERS_FILE_NAME, Enviroment, block_id_from_pointer,
     block_pointer, encode_bytes,
@@ -107,7 +109,7 @@ _DESCRIPTOR = "celaut.Descriptor"
 _lock = threading.Lock()
 # The id of the block of a text, by a fast fingerprint of the text. The same document is in
 # the body of each peer. With this memo the node does not compute the slow hash again. A hit
-# counts only if the block is still in the block directory.
+# counts only if the node still holds the block.
 _text_ids: "collections.OrderedDict[tuple, str]" = collections.OrderedDict()
 # The id of the block of a serialized message, by a fingerprint of its bytes.
 _body_ids: "collections.OrderedDict[bytes, str]" = collections.OrderedDict()
@@ -135,26 +137,22 @@ def _remember(memo: "collections.OrderedDict", key, value) -> None:
 
 
 def ensure_block(data: bytes) -> str:
-    """The id of the block of ``data``. After this call the block is in the block directory.
+    """The id of the block of ``data``. After this call the node holds the block.
 
-    The id is the hash of ``data`` with the algorithm that bee-rpc uses for blocks
+    If the block is not in the block directory and not in a file of the contract
+    (``descriptor_block_index``), this call writes it in the block directory. The id is the
+    hash of ``data`` with the algorithm that bee-rpc uses for blocks
     (``Enviroment.hash_factory``). The file has its id as name only when it is complete.
     """
-    return _ensure_block(data)[0]
-
-
-def _ensure_block(data: bytes):
-    """``(block id, True if this call wrote the block)``."""
     data = bytes(data)
     key = (len(data), _fingerprint(data))
     with _lock:
         known = _text_ids.get(key)
-    if known is not None and os.path.isfile(_path(known)):
-        return known, False
+    if known is not None and block_exists(known):
+        return known
     block_id = Enviroment.hash_factory(data).hexdigest()
     destination = _path(block_id)
-    created = not os.path.exists(destination)
-    if created:
+    if not block_exists(block_id):
         os.makedirs(Enviroment.block_dir, exist_ok=True)
         staging = f"{destination}.tmp-{uuid.uuid4().hex}"
         try:
@@ -165,7 +163,7 @@ def _ensure_block(data: bytes):
             if os.path.exists(staging):
                 os.remove(staging)
     _remember(_text_ids, key, block_id)
-    return block_id, created
+    return block_id
 
 
 def _install_directory(block_id: bytes, directory: str) -> None:
@@ -202,9 +200,8 @@ def _is_block_text(text: bytes) -> bool:
     """True if a text part of a bibliography goes as a block: it has ``MIN_BLOCK_TEXT`` bytes
     or more. The kind of its descriptor does not matter.
 
-    This is the only rule. The writer (``_block_bibliography``) and the blocks that the node
-    holds (``_contract_texts``) use it. If the two were different, a peer would send blocks
-    that this node does not ask to skip.
+    A node does not need this rule to know the blocks that it holds: the index has each text
+    of the contract from a lower limit (``descriptor_block_index.MIN_INDEXED_TEXT``).
     """
     return len(text) >= MIN_BLOCK_TEXT
 
@@ -279,12 +276,13 @@ def _body_block(raw: bytes) -> Optional[bytes]:
 
 
 def _body_block_is_complete(block_id: str) -> bool:
-    """True if the block of a body is in the block directory with each block that it names."""
+    """True if the block of a body is in the block directory, and the node holds each block
+    that it names."""
     directory = _path(block_id)
     if not os.path.isfile(os.path.join(directory, METADATA_FILE_NAME)):
         return False
     try:
-        return all(os.path.exists(_path(name)) for name in block_tree.manifest_block_ids(directory))
+        return all(block_exists(name) for name in block_tree.manifest_block_ids(directory))
     except Exception:
         return False
 
@@ -474,7 +472,7 @@ def _pointed_block(text: bytes) -> Optional[str]:
     """The id of the block that ``text`` points to, if ``text`` is a pointer to a block that
     this node holds. None for any other text."""
     block_id = _pointer_id(text)
-    if block_id is None or not os.path.exists(_path(block_id)):
+    if block_id is None or not block_exists(block_id):
         return None
     return block_id
 
@@ -506,7 +504,7 @@ def expand_bibliography(bibliography, strict: bool = False) -> int:
                 changed += 1
             elif strict and _pointer_id(part.text) is not None:
                 raise MissingBlock(
-                    f"The block {_pointer_id(part.text)} is not in the block directory.")
+                    f"The node does not hold the block {_pointer_id(part.text)}.")
     return changed
 
 
@@ -536,51 +534,6 @@ def service_blocks(service_path: str) -> List[str]:
     except Exception:
         return []
     return pointed_blocks(service.bibliography)
-
-
-# ---------------------------------------------------------------------------
-# The blocks of the contract
-# ---------------------------------------------------------------------------
-
-def _contract_texts() -> Iterator[bytes]:
-    """Each text of a file of ``contract/descriptors/`` that goes as a block
-    (``_is_block_text``).
-
-    It reads one file at a time, because the documents are big. It does not resolve the
-    references of a file, because that reads all the files. Thus a file that it cannot read
-    does not stop the other ones.
-    """
-    from src.utils import descriptor_file, formal_parts
-
-    root = descriptor_file.ROOT
-    for rel in descriptor_file.files(root):
-        try:
-            formal = descriptor_file.read(os.path.join(root, rel)).formal
-        except Exception as e:
-            LOGGER(f"The descriptor file {rel} was not read: {e}")
-            continue
-        for kind, value in formal_parts.to_parts(formal, descriptor_file.is_document(rel))[0]:
-            if kind == formal_parts.TEXT and _is_block_text(value):
-                yield value
-
-
-def contract_block_ids() -> Set[str]:
-    """The ids of the blocks that ``restore_contract_blocks`` writes. It writes nothing, and
-    a block can be absent from the block directory."""
-    return {Enviroment.hash_factory(text).hexdigest() for text in _contract_texts()}
-
-
-def restore_contract_blocks() -> int:
-    """Write each block of the texts of ``contract/descriptors/`` that is not in the block
-    directory. Return the number of blocks that this call wrote.
-
-    A node always has these files, and most messages hold some of their texts. With their
-    blocks in the block directory, the node asks a sender to skip them. Then a peer sends a
-    Peer, or a service, with none of their bytes.
-    The node runs this function in the background when it starts to serve.
-    ``storage:prune_blocks`` keeps these blocks (``contract_block_ids``).
-    """
-    return sum(_ensure_block(text)[1] for text in _contract_texts())
 
 
 def read_message(item):

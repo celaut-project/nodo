@@ -23,7 +23,7 @@ from protos import celaut_pb2 as celaut, celaut_pb2_grpc
 from protos.gateway_bee import rpc_input, rpc_output
 from src.gateway import gateway as gateway_module
 from src.manager import share_location as sl
-from src.utils import descriptor_blocks, descriptor_file
+from src.utils import descriptor_block_index, descriptor_blocks, descriptor_file
 from src.utils import shared_filesystems as sf
 from src.utils.bee_client import BeeClient
 from src.virtualizers.microvm import paths, shares, virtiofs as vf
@@ -277,7 +277,9 @@ class RpcTests(_ShareTree):
         ref = _ref(with_bibliography(_service()), HDFS_CLUSTER="prod")
         self.join(ref)
         # The node does this when it starts.
-        descriptor_blocks.restore_contract_blocks()
+        self.addCleanup(setattr, Enviroment, "resolve_block", Enviroment.resolve_block)
+        descriptor_block_index.use()
+        descriptor_block_index.build()
         whole = ref.network_share.to_request().ByteSize()
         self.assertGreater(whole, 200_000)
         return ref, whole

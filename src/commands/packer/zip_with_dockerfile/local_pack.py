@@ -145,6 +145,7 @@ def _pack_and_register(service_zip_dir: str) -> Optional[str]:
     from protos import celaut_pb2, pack_pb2, gateway_bee
     from protos import registry_pb2
     from src.packers.zip_with_dockerfile import pack_zip
+    from src.utils import partial_service
     from src.utils.hashing import get_configured_hash_spec, hash_stream
 
     _id: Optional[str] = None
@@ -177,6 +178,7 @@ def _pack_and_register(service_zip_dir: str) -> Optional[str]:
                     f.write(b.SerializeToString())
             elif type(b) == grpcbb.Dir and b.type == pack_pb2.Service and _id:
                 # b is the ServiceWithMeta grpc-bb cache directory.
+                partial_service.keep_blocks(b.dir)
                 os.system(f"mv {b.dir} {REGISTRY}{_id}")
             elif type(b) == pack_pb2.PackOutputError:
                 pack_registry.note_error(f"Error in the compilation process: {b.message}")

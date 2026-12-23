@@ -12,7 +12,10 @@ import json
 import os
 import re
 import shutil
-from typing import List, Set
+import uuid
+from typing import Container, List, Set
+
+from bee_rpc.reader import block_exists, read_block
 
 MANIFEST = "_.json"
 
@@ -54,14 +57,16 @@ def manifest_block_ids(directory: str) -> List[str]:
     return block_ids
 
 
-def block_tree(service_dir: str, blocks_dir: str) -> List[str]:
+def block_tree(service_dir: str, blocks_dir: str, without: Container[str] = ()) -> List[str]:
     """Every block that the service in ``service_dir`` needs.
 
     These are the blocks that its ``_.json`` names and, for each of them that is
     a multiblock directory in ``blocks_dir``, the blocks that its ``_.json``
     names, at any depth. Each id is given once, a block before the blocks that
     it names. A block that is not in ``blocks_dir`` is in the list, but the
-    blocks that it would name are not.
+    blocks that it would name are not. ``without`` has the ids to leave out of
+    the blocks that the ``_.json`` of the service names. Such a block is in the
+    list if another block names it.
 
     A block without ``_.json`` is one file and names no blocks. But
     ``service_dir`` must have a ``_.json``: a multiblock service without it is
@@ -84,7 +89,7 @@ def block_tree(service_dir: str, blocks_dir: str) -> List[str]:
             found.append(block_id)
             visit(manifest_block_ids(os.path.join(blocks_dir, block_id)))
 
-    visit(manifest_block_ids(service_dir))
+    visit([b for b in manifest_block_ids(service_dir) if b not in without])
     return found
 
 
@@ -92,12 +97,25 @@ def copy_block(blocks_dir: str, block_id: str, dest_dir: str) -> None:
     """Copy the block ``block_id`` from ``blocks_dir`` into ``dest_dir``.
 
     A block is one file or a multiblock directory. The copy has the same name.
-    If the block is not in ``blocks_dir``, a warning is printed and nothing is
-    copied.
+    If the block is not in ``blocks_dir``, bee-rpc can find its bytes in a file
+    of the catalogue (``descriptor_block_index``). The copy is then a file with
+    these bytes: the place that gets it can have another catalogue. If bee-rpc
+    does not find the block, a warning is printed and nothing is copied.
     """
     source = os.path.join(blocks_dir, block_id)
     destination = os.path.join(dest_dir, block_id)
-    if not os.path.exists(source):
+    if not os.path.exists(source) and block_exists(block_id):
+        staging = f"{destination}.tmp-{uuid.uuid4().hex}"
+        try:
+            with open(staging, "wb") as f:
+                # It checks the bytes: a file that changed raises.
+                for piece in read_block(block_id=block_id, ignore_blocks=True):
+                    f.write(piece)
+            os.replace(staging, destination)
+        finally:
+            if os.path.exists(staging):
+                os.remove(staging)
+    elif not os.path.exists(source):
         print(f"WARNING: The block {block_id} is not in '{blocks_dir}'. It is not copied.")
     elif os.path.isdir(source):
         shutil.copytree(source, destination)

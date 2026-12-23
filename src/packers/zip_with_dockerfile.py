@@ -1890,6 +1890,8 @@ def _worker_main() -> None:
         sys.exit(2)
 
     _, zip_path, result_path = argv
+    from src.utils import descriptor_block_index
+    descriptor_block_index.use()
 
     try:
         service_id, metadata, service = zipfile_ok(zip=zip_path)

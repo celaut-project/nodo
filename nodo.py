@@ -222,6 +222,9 @@ if __name__ == '__main__':
         # that holds blocks then arrives in the form it is stored in (#524).
         block_depth=MAX_BLOCK_NESTING
     )
+    # The node reads the texts of the catalogue from its files, with no copy in BLOCKDIR.
+    from src.utils import descriptor_block_index
+    descriptor_block_index.use()
 
     if len(sys.argv) == 1:
         from src.commands.help import print_quick_start

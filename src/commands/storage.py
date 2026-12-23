@@ -2,8 +2,7 @@ import os
 import shutil
 from typing import List, Set
 
-from src.utils import descriptor_blocks, descriptor_store, partial_service
-from src.utils.block_tree import block_tree
+from src.utils import descriptor_store, partial_service
 from src.utils.config import ConfigManager
 
 env_manager = ConfigManager()
@@ -67,8 +66,7 @@ def drop_filesystems() -> List[str]:
 
 # It will delete all unused cache and blocks.
 def prune_blocks():
-    """Delete the blocks that no service in the registry needs and that are not blocks of
-    the contract.
+    """Delete the blocks that no service in the registry needs.
 
     A service needs the blocks that its ``_.json`` names and the blocks that
     those blocks name, at any depth (see ``block_tree``). A service that is one
@@ -76,9 +74,10 @@ def prune_blocks():
     A service that the node keeps without its filesystem (``.nofs``) needs no block of
     its filesystem, but it needs the documents that its specification points to.
 
-    The blocks of the texts of ``contract/descriptors/`` stay, because the
-    node uses them to tell a peer to skip these texts (``descriptor_blocks.contract_block_ids``).
-    This function does not write one that is absent: the node does that when it starts.
+    A document of ``contract/descriptors/documents/`` needs no copy in the block directory,
+    also if a service points to it: the node reads it from its file
+    (``src/utils/descriptor_block_index.py``). This function deletes the copies that an older
+    version of the node wrote.
 
     The database holds no block pointer: it names descriptors, and this function deletes
     each file of the descriptor store that no row names (``src/utils/descriptor_store.py``).
@@ -93,7 +92,6 @@ def prune_blocks():
 
     # Take used blocks, at every depth.
     blocks_used: Set[str] = partial_service.blocks_in_use(registry=REGISTRY, blockdir=BLOCKDIR)
-    blocks_used |= descriptor_blocks.contract_block_ids()
 
     # Delete unused blocks.
     for block in os.listdir(BLOCKDIR):
