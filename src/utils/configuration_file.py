@@ -10,8 +10,7 @@ from __future__ import annotations
 from typing import List, Optional
 
 from protos import celaut_pb2 as celaut
-from protos import registry_pb2
-from src.utils import descriptor_file, quantities
+from src.utils import descriptor_file
 from src.gateway.utils import generate_node_peer_info, peer_gateway_instance
 from src.utils import logger as log
 from src.utils.config import ConfigManager
@@ -25,9 +24,10 @@ GATEWAY_NETWORK = env_manager.get("virtualizers.ch.NETWORK_BRIDGE_NAME", "nodo-b
 
 def get_config(
     config: Optional[celaut.Configuration],
-    resources: registry_pb2.Sysresources,
     network_resolution: List[celaut.ConfigurationFile.NetworkResolution] = [],
 ) -> celaut.ConfigurationFile:
+    """The file for a service under development. The node gives no resources to it, so the
+    file has no ``initial_resources``."""
     __config__ = celaut.ConfigurationFile()
 
     local_peer = generate_node_peer_info(network=GATEWAY_NETWORK)
@@ -38,10 +38,6 @@ def get_config(
 
     if network_resolution:
         __config__.network_resolution.extend(network_resolution)
-
-    if resources:
-        # The resources at the start, as Quantity with only formals of resources.
-        __config__.initial_resources.extend(quantities.resource_quantities(resources))
 
     # The digest form of the setting ``config-file``, as in a launch.
     __config__ = descriptor_file.digest_form(__config__)

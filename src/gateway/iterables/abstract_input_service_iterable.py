@@ -8,7 +8,8 @@ from protos import celaut_pb2 as celaut
 from protos import registry_pb2
 from protos import celaut_pb2
 from protos.gateway_bee import StartService_input_message_mode, rpc_input
-from src.gateway.client_gate import ClientRequired, require_caller, require_valid_bibliography
+from src.gateway.client_gate import (
+    END, ClientRequired, next_message_skipping, require_caller, require_valid_bibliography)
 from src.gateway.utils import save_service
 from src.utils import logger as log, service_canonical, start_ref
 from src.utils.bee_client import BeeClient, Buffer, Dir, StreamControl
@@ -26,16 +27,6 @@ CONFIGURED_HASH_ID = get_configured_hash_id(env_manager)
 
 class BreakIteration(Exception):
     pass
-
-
-# How long the handler waits for the parser before it looks for skip requests to send.
-# A skip request is queued while a block of the Service is being read, which can take a
-# long time, so the handler cannot only look for them between two parsed messages. The
-# wait is short because the sender goes on with the body of the block until the request
-# arrives. A message that the parser has ready does not wait for it.
-SKIP_POLL_SECONDS = 0.005
-
-_END = object()
 
 
 def _discard_received(path: str) -> None:
@@ -256,16 +247,9 @@ class AbstractInputServiceIterable:
         executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
         try:
             while True:
-                future = executor.submit(next, self.parser_iterator, _END)
-                while True:
-                    try:
-                        message = future.result(timeout=SKIP_POLL_SECONDS)
-                        break
-                    except concurrent.futures.TimeoutError:
-                        yield from self.control.pending_outbound()
-                # A skip that the last message queued goes before the next answer.
-                yield from self.control.pending_outbound()
-                if message is _END:
+                message = yield from next_message_skipping(
+                    executor, self.parser_iterator, self.control)
+                if message is END:
                     return
                 yield message
         finally:

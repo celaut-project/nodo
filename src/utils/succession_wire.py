@@ -52,12 +52,8 @@ def to_dir(succession: succession_pb2.Succession) -> Optional[Dir]:
             target.body = descriptor_blocks.block_pointer(block_id=body_id).SerializeToString()
         if not blocks:
             return None
-        # A ``str`` field counts characters, not bytes, in the block builder: see
-        # ``descriptor_blocks._bytes_class``.
-        clone = descriptor_blocks._bytes_class(succession_pb2.Succession.DESCRIPTOR).FromString(
-            pointers.SerializeToString())
         _, directory = block_builder.build_multiblock(
-            pf_object_with_block_pointers=clone, blocks=blocks)
+            pf_object_with_block_pointers=pointers, blocks=blocks)
         return Dir(dir=directory, _type=succession_pb2.Succession)
     except Exception as e:
         LOGGER(f"The transport form of a succession was not made: {e}. It goes with the "

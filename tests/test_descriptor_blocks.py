@@ -181,6 +181,30 @@ def test_a_prose_with_characters_that_are_not_ascii_does_not_move_the_blocks(blo
         shutil.rmtree(directory)
 
 
+def test_a_block_after_text_that_is_not_ascii_has_the_id_and_the_bytes_of_the_message(block_dir):
+    """The block builder gets the message itself. Its ``string`` fields are UTF-8 on the wire, so
+    a character that is not ASCII must not move the pointers that follow it."""
+    bibliography = document()
+    bibliography[0].tags.append("\u00f1" * 130)
+    bibliography[0].prose = "\u2713" * 20
+    bibliography[1].prose = "h\u00e9llo \u2014 \u00f1" * 90
+    messages = (pb.Service(prose="h\u00e9llo \u00f1", bibliography=bibliography),
+                pb.Payment(deposit_token="tok\u00e9n", bibliography=bibliography),
+                pb.Signed.Body(bibliography=bibliography))
+    for message in messages:
+        raw = message.SerializeToString()
+        blocks = []
+        assert descriptor_blocks._block_bibliography(message.bibliography, blocks) and blocks
+        block_id, directory = block_builder.build_multiblock(message, blocks)
+        try:
+            assert block_id.hex() == sha3(raw)
+            assert expanded(directory) == raw
+            with open(os.path.join(directory, "wbp.bin"), "rb") as f:
+                assert f.read() == message.SerializeToString()
+        finally:
+            shutil.rmtree(directory)
+
+
 def test_a_service_in_the_registry_goes_with_its_documents_as_blocks(block_dir):
     """The stored service keeps the documents inline. Its filesystem is a block already."""
     service, filesystem, service_id, directory = service_dir(document())
