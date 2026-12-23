@@ -88,6 +88,8 @@ def load_bundle(service_id: str, arch: str) -> Dict[str, str]:
         "kernel_path": str(kernel_path),
         "initramfs_path": str(initramfs_path),
         "arch": bundle.get("arch", arch),
+        # The disk that the instance has, when its image is larger than that (#831).
+        "service_disk_bytes": bundle.get("service_disk_bytes"),
     }
 
 

@@ -20,6 +20,7 @@ try:
     from protos import celaut_pb2 as celaut
     from protos import registry_pb2
     from src.utils import quantities
+    from tests import test_launch_initial_resources as launches
     ch_build = importlib.import_module("src.virtualizers.microvm.build")
     limits = importlib.import_module("src.virtualizers.microvm.limits")
     rootfs = importlib.import_module("src.virtualizers.microvm.rootfs")
@@ -56,11 +57,11 @@ class DiskAtInitTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.tmp = Path(tmp.name)
 
-    def _build(self, service):
+    def _build(self, service, assets=("k", "i")):
         bundle_dir = self.tmp / microvm_paths.FAMILY_DIR_NAME / "svc" / "x86_64"
         with patch.object(ch_build, "get_arch_tag", return_value="x86_64"), \
                 patch.object(ch_build, "_is_service_built_for_arch", return_value=False), \
-                patch.object(ch_build, "_validate_guest_assets", return_value=("k", "i")), \
+                patch.object(ch_build, "_validate_guest_assets", return_value=assets), \
                 patch.object(ch_build, "_bundle_dir", return_value=bundle_dir):
             ch_build.build(service, registry_pb2.Metadata(), service_id="svc")
         with open(bundle_dir / "bundle.json", encoding="utf-8") as f:
@@ -70,8 +71,12 @@ class DiskAtInitTests(unittest.TestCase):
         image = Path(bundle["rootfs_path"])
         self.assertEqual(image.stat().st_size, bundle["rootfs_size_bytes"])
         self.assertEqual(bundle["service_disk_bytes"], at_init)
-        _, free = ch_build._ext4_blocks(image)
-        self.assertGreaterEqual(free * 4096, at_init - content + limits.LAUNCH_FILES_BYTES)
+        _, free, free_inodes = ch_build._ext4_counts(image)
+        needed = at_init - content + limits.LAUNCH_FILES_BYTES
+        self.assertGreaterEqual(free * 4096, needed)
+        # About the declared disk, not a multiple of it.
+        self.assertLessEqual(free * 4096, needed + at_init // 16 + 4 * MIB)
+        self.assertGreaterEqual(free_inodes, max(1024, at_init // 16384))
 
     def _launch_files_fit(self, image):
         runtime = self.tmp / "runtime"
@@ -90,7 +95,7 @@ class DiskAtInitTests(unittest.TestCase):
 
     def test_content_close_to_at_init_builds_and_takes_the_launch_files(self):
         at_init = 8 * MIB
-        content = at_init - 4096
+        content = at_init
         _, bundle = self._build(_service({"data": os.urandom(content)}, at_init=at_init))
         self._assert_gives(bundle, at_init, content)
         self._launch_files_fit(Path(bundle["rootfs_path"]))
@@ -108,8 +113,37 @@ class DiskAtInitTests(unittest.TestCase):
 
     def test_many_small_files_use_more_blocks_than_bytes_and_still_build(self):
         files = {f"f{i}": b"x" for i in range(1500)}
-        _, bundle = self._build(_service(files, at_init=MIB))
-        self._assert_gives(bundle, MIB, len(files))
+        _, bundle = self._build(_service(files, at_init=8 * MIB))
+        self._assert_gives(bundle, 8 * MIB, len(files) * 4096)
+        self.assertLess(bundle["rootfs_size_bytes"], 24 * MIB)
+
+    def test_many_small_files_do_not_make_the_image_grow_for_inodes(self):
+        # With the inode ratio of mke2fs, the image grew until the files had inodes,
+        # to some times the declared disk. The files are empty, so only their inodes
+        # count. The tree is made here, in many directories: mke2fs takes minutes to
+        # fill one large directory.
+        tree = self.tmp / "tree"
+        for i in range(60000):
+            directory = tree / f"d{i // 500}"
+            if i % 500 == 0:
+                directory.mkdir(parents=True)
+            (directory / f"f{i}").touch()
+        at_init = 32 * MIB
+        content = ch_build._occupied_bytes(tree)
+        image = self.tmp / "many.ext4"
+        size = ch_build._mkfs_ext4_for_service(
+            tree, image, disk_bytes=at_init, content_bytes=content, entries=60120)
+        self.assertLess(size, 80 * MIB)
+        _, free, free_inodes = ch_build._ext4_counts(image)
+        needed = at_init - content + limits.LAUNCH_FILES_BYTES
+        self.assertGreaterEqual(free * 4096, needed)
+        self.assertLessEqual(free * 4096, needed + at_init // 16 + 4 * MIB)
+        self.assertGreaterEqual(free_inodes, 1024)
+
+    def test_content_that_occupies_more_than_at_init_is_refused(self):
+        files = {f"f{i}": b"x" for i in range(1500)}
+        with self.assertRaisesRegex(RuntimeError, rf"occupy {1500 * 4096} .*at_init"):
+            self._build(_service(files, at_init=MIB))
 
     def test_content_above_at_init_is_refused_with_both_figures(self):
         service = _service({"data": b"x" * (2 * MIB)}, at_init=MIB)
@@ -139,6 +173,27 @@ class DiskAtInitTests(unittest.TestCase):
         big.write_bytes(os.urandom(4 * MIB))
         with self.assertRaisesRegex(rootfs.MicroVMError, "no room"):
             rootfs.debugfs_write(image, big, "/__config__")
+
+    def test_a_launch_of_each_backend_bills_at_init(self):
+        # Through the real load_bundle and the real execute of the backend: what they
+        # put in the row and in the configuration file is what the ticks charge.
+        at_init = 16 * MIB
+        service = _service({"a": b"x"}, at_init=at_init)
+        kernel, initramfs = self.tmp / "kernel", self.tmp / "initramfs"
+        kernel.touch()
+        initramfs.touch()
+        bundle_dir, bundle = self._build(service, assets=(str(kernel), str(initramfs)))
+        self.assertGreater(bundle["rootfs_size_bytes"], at_init)
+        resources = registry_pb2.Resources(
+            at_init=registry_pb2.Sysresources(disk_space=at_init))
+
+        harness = launches.LaunchInitialResourcesTest()
+        self.addCleanup(harness.doCleanups)
+        for module in launches.BACKENDS:
+            with self.subTest(module=module.__name__):
+                got = harness._launch(module, resources, bundle_dir=bundle_dir)
+                self.assertEqual(got.row.disk_space, at_init)
+                self.assertEqual(got.file.initial_resources[2].value, at_init)
 
     def test_offer_instance_and_tick_have_the_figure_of_at_init(self):
         at_init = 16 * MIB

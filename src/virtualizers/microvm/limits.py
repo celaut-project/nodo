@@ -454,7 +454,7 @@ def assert_within_disk_space_ceiling(service: celaut_pb2.Service, total_bytes: i
     ceiling = at_init or at_most
     if ceiling and int(total_bytes) > ceiling:
         raise ValueError(
-            f"the files of the service are {int(total_bytes)} bytes, above the "
+            f"the files of the service occupy {int(total_bytes)} bytes, above the "
             f"{ceiling} bytes that it declares as "
             f"{'at_init' if at_init else 'at_most'}.disk_space."
         )

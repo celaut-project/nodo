@@ -39,7 +39,7 @@ def _resources(at_most_mem=0, **at_init):
 
 
 class LaunchInitialResourcesTest(unittest.TestCase):
-    def _launch(self, module, resources, revive=False):
+    def _launch(self, module, resources, revive=False, bundle_dir=None):
         """Run ``execute`` and return what each consumer of the resources got."""
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -113,7 +113,9 @@ class LaunchInitialResourcesTest(unittest.TestCase):
             mock.patch.multiple(
                 module.microvm_bundle,
                 resolve_service_arch=mock.Mock(return_value=ARCH),
-                load_bundle=mock.Mock(return_value=bundle),
+                # With ``bundle_dir``, the bundle of a real build is read by the node.
+                load_bundle=(module.microvm_bundle.load_bundle if bundle_dir
+                             else mock.Mock(return_value=bundle)),
                 validate_custom_initramfs=mock.Mock(),
                 validate_entrypoint_strict=mock.Mock(return_value="/run")),
             mock.patch.multiple(launch_spec, record_launch=mock.Mock(),
@@ -121,6 +123,8 @@ class LaunchInitialResourcesTest(unittest.TestCase):
             mock.patch("src.virtualizers.firewall.remove_vm_rules"),
             mock.patch.object(module.subprocess, "Popen", return_value=process),
             mock.patch.object(module.time, "sleep"),
+            # After the first patch, whose mocks the test reads.
+            mock.patch.object(module.paths, "bundle_dir", return_value=bundle_dir),
         ]
         started = []
         for p in patches:

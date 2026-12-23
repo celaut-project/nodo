@@ -58,6 +58,12 @@ SECURITY_CONFIG = env_manager.get("virtualizers.ch.SECURITY", {}) or {}
 BLOCK_SIZE = 4096
 MKFS_MAX_ATTEMPTS = 3
 MKFS_FIT_ATTEMPTS = 10
+# Inodes of an image made for at_init.disk_space: the usual ratio of ext4, a floor for a
+# small disk, and room for the files of the node and the inodes that ext4 reserves.
+INODE_BYTES = 256
+INODE_RATIO = 16384
+MIN_SPARE_INODES = 1024
+NODE_INODES = 64
 
 # Preference order when the service asked for a read-only image and said nothing
 # about how to build one -- which is deliberate: the format is a node-local build
@@ -898,6 +904,30 @@ def _dir_size_bytes(path: Path) -> int:
     return total
 
 
+def _occupied_bytes(path: Path) -> int:
+    """What the tree occupies in a writable ext4: whole blocks, directories included."""
+    total = 0
+    for root, dirs, files in os.walk(path):
+        entries = 0
+        for name in dirs + files:
+            # An ext4 directory entry: 8 bytes and the name, in steps of 4.
+            entries += 8 + (len(os.fsencode(name)) + 3) // 4 * 4
+        # The root directory is in every file system, also in an empty one.
+        if Path(root) != path:
+            total += max(1, math.ceil(entries / BLOCK_SIZE)) * BLOCK_SIZE
+        for name in files + [d for d in dirs if (Path(root) / d).is_symlink()]:
+            try:
+                info = (Path(root) / name).lstat()
+            except FileNotFoundError:
+                continue
+            # A short link is kept in its inode, with no block.
+            if stat.S_ISLNK(info.st_mode) and info.st_size < 60:
+                continue
+            if stat.S_ISREG(info.st_mode) or stat.S_ISLNK(info.st_mode):
+                total += math.ceil(info.st_size / BLOCK_SIZE) * BLOCK_SIZE
+    return total
+
+
 def _looks_executable_file(path: Path) -> bool:
     try:
         with open(path, "rb") as f:
@@ -963,7 +993,9 @@ def _is_mkfs_out_of_space_error(stderr: str, stdout: str) -> bool:
     )
 
 
-def _run_mkfs_ext4(rootfs_dir: Path, image_path: Path, size_bytes: int) -> Optional[str]:
+def _run_mkfs_ext4(
+    rootfs_dir: Path, image_path: Path, size_bytes: int, inodes: int = 0
+) -> Optional[str]:
     """One mkfs.ext4 of ``rootfs_dir``. None on success, else the output of an
     out-of-space error. The image of a failed run is removed."""
     try:
@@ -974,6 +1006,7 @@ def _run_mkfs_ext4(rootfs_dir: Path, image_path: Path, size_bytes: int) -> Optio
                 str(BLOCK_SIZE),
                 "-m",
                 "0",
+                *(["-I", str(INODE_BYTES), "-N", str(inodes)] if inodes else []),
                 "-d",
                 str(rootfs_dir),
                 str(image_path),
@@ -1030,8 +1063,8 @@ def _mkfs_ext4(
     raise RuntimeError(f"mkfs.ext4 failed after exhausting retries: {error}")
 
 
-def _ext4_blocks(image_path: Path) -> Tuple[int, int]:
-    """(blocks, free blocks) of an ext4 image, as its superblock says."""
+def _ext4_counts(image_path: Path) -> Tuple[int, int, int]:
+    """(blocks, free blocks, free inodes) of an ext4 image, as its superblock says."""
     output = subprocess.run(
         ["dumpe2fs", "-h", str(image_path)],
         check=True,
@@ -1040,7 +1073,7 @@ def _ext4_blocks(image_path: Path) -> Tuple[int, int]:
         text=True,
     ).stdout
     fields = dict(line.split(":", 1) for line in output.splitlines() if ":" in line)
-    return int(fields["Block count"]), int(fields["Free blocks"])
+    return int(fields["Block count"]), int(fields["Free blocks"]), int(fields["Free inodes"])
 
 
 def _mkfs_ext4_for_service(
@@ -1048,6 +1081,7 @@ def _mkfs_ext4_for_service(
     image_path: Path,
     disk_bytes: int,
     content_bytes: int,
+    entries: int,
 ) -> int:
     """Image that gives ``disk_bytes`` (``at_init.disk_space``) to the service (#831).
 
@@ -1056,17 +1090,26 @@ def _mkfs_ext4_for_service(
     what the guest kernel keeps for itself. The structures of ext4 are on top, and
     their size depends on the size of the image, so it is measured: make the image,
     read its free blocks, and make it larger until they are enough.
+
+    The number of inodes is given, so that it does not depend on the size of the
+    image: the ``entries`` of the tree, and one for each INODE_RATIO bytes of the
+    disk for what the service writes. ``content_bytes`` is what the tree occupies.
     """
+    spare = max(MIN_SPARE_INODES, disk_bytes // INODE_RATIO)
+    inodes = entries + spare + NODE_INODES
     needed = max(0, disk_bytes - content_bytes) + limits.LAUNCH_FILES_BYTES
-    size = disk_bytes + limits.LAUNCH_FILES_BYTES
+    size = disk_bytes + limits.LAUNCH_FILES_BYTES + inodes * INODE_BYTES
     error = ""
     for _ in range(MKFS_FIT_ATTEMPTS):
         size = math.ceil(size / BLOCK_SIZE) * BLOCK_SIZE
-        error = _run_mkfs_ext4(rootfs_dir, image_path, size)
+        error = _run_mkfs_ext4(rootfs_dir, image_path, size, inodes)
         if error is not None:
             size += max(size // 8, 2 * limits.LAUNCH_FILES_BYTES)
             continue
-        blocks, free = _ext4_blocks(image_path)
+        blocks, free, free_inodes = _ext4_counts(image_path)
+        if free_inodes < spare:
+            error = f"{free_inodes} free inodes, {spare} are necessary"
+            break
         # ext4 keeps 2% of the blocks, at most 4096, that writes cannot use
         # (`ext4_calculate_resv_clusters` in the kernel).
         short = needed + min(blocks // 50, 4096) * BLOCK_SIZE - free * BLOCK_SIZE
@@ -1600,6 +1643,9 @@ def build(
     )
 
     total_bytes = _dir_size_bytes(rootfs_dir)
+    # What the tree takes from the disk of a writable instance.
+    content_bytes = total_bytes if read_only else _occupied_bytes(rootfs_dir)
+    entries = sum(len(dirs) + len(files) for _, dirs, files in os.walk(rootfs_dir))
     requested_disk_space_bytes = limits.requested_disk_space_bytes(service)
     owners = (
         _staged_owners(rootfs_dir, deferred_owners) if deferred_owners is not None else None
@@ -1612,7 +1658,7 @@ def build(
         # at_init.disk_space is the most that the service can occupy at the start (#831).
         try:
             limits.assert_within_disk_space_ceiling(
-                service=service, total_bytes=total_bytes
+                service=service, total_bytes=content_bytes
             )
         except ValueError as e:
             raise RuntimeError(f"[build][{service_id}] {e}") from e
@@ -1644,7 +1690,8 @@ def build(
                 rootfs_path.unlink()
             if at_init:
                 size_bytes = _mkfs_ext4_for_service(
-                    rootfs_dir, rootfs_path, disk_bytes=at_init, content_bytes=total_bytes
+                    rootfs_dir, rootfs_path, disk_bytes=at_init,
+                    content_bytes=content_bytes, entries=entries,
                 )
                 service_disk_bytes = at_init
                 logger(
