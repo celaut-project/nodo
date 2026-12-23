@@ -16,7 +16,8 @@ It also reads the form (the reader).
   a ``Service``, at any depth. Each function of this module does the same for the texts of each
   bibliography. ``descriptor_file.nested_artifacts`` finds them with the protobuf descriptors.
 - A service in the registry has a block pointer in place of each big text in ``wbp.bin``
-  (``store_texts_as_blocks`` writes it, and ``expand_bibliographies`` reads it).
+  (``store_texts_as_blocks`` writes it, and ``read_stored`` reads it). ``_.json`` says which
+  texts are pointers: a text of the author can have the same bytes (src/utils/stored_form.py).
   ``storage:prune_blocks`` keeps each block that a stored
   service points to, if it is not a published document of the contract. The database does not use
   this form: it names each descriptor (src/utils/descriptor_store.py).
@@ -90,12 +91,10 @@ import os
 import shutil
 import threading
 import uuid
-import warnings
-from typing import Container, Dict, Iterable, Iterator, List, Optional
+from typing import Container, Dict, Iterable, Iterator, List, NamedTuple, Optional
 
 from bee_rpc import block_builder
 from bee_rpc.client import Dir, generate_random_dir, serialize_to_buffer
-from bee_rpc import buffer_pb2
 from bee_rpc.reader import block_exists, read_block, read_multiblock_directory
 from bee_rpc.utils import (
     METADATA_FILE_NAME, WITHOUT_BLOCK_POINTERS_FILE_NAME, Enviroment, block_id_from_pointer,
@@ -105,15 +104,15 @@ from google.protobuf.descriptor import FieldDescriptor
 from google.protobuf.message import Message
 
 from protos import celaut_pb2 as celaut
-from src.utils import block_tree, descriptor_file
+from src.utils import block_tree, descriptor_file, stored_form
 from src.utils.logger import LOGGER
-from src.utils.stored_form import TAIL_BYTES, trailing_length
+from src.utils.stored_form import TAIL_BYTES, Block, StoredFormError, trailing_length
 
 # A text part of this size or more goes as a block, in each entry. Two nodes do not have to
 # agree on it: the receiver expands the blocks of any sender to the same bytes. A smaller text
 # goes inline: the skip request for it usually arrives too late to save bytes, and its block
-# delays the skip requests for the big ones. Keep this value above ``_MAX_POINTER_BYTES``, so
-# that a block pointer never becomes a block.
+# delays the skip requests for the big ones. A block pointer has fewer than
+# 256 bytes, so it never becomes a block.
 MIN_BLOCK_TEXT = 64 * 1024
 
 _DESCRIPTOR = "celaut.Descriptor"
@@ -436,8 +435,27 @@ def _stored_to_blocks(path: str, message_type) -> Optional[str]:
         return None
     pointers = len(blocks)
     changed = block_texts(message, blocks)
-    made = _multiblock(message, blocks, pointers + changed) if changed else None
-    return made and made[1]
+    if not changed:
+        return None
+    texts = changed + (_text_count(path, message_type) if os.path.isdir(path) else 0)
+    made = _multiblock(message, blocks, pointers + changed)
+    if made is None:
+        return None
+    # The builder can miss a pointer in an inline filesystem, and take a text for another one.
+    # The number of blocks is then right, and the bytes are not.
+    right = False
+    try:
+        right = _text_count(made[1], message_type) == texts
+    finally:
+        if not right:
+            shutil.rmtree(made[1], ignore_errors=True)
+    return made[1] if right else None
+
+
+def _text_count(directory: str, message_type) -> int:
+    """The number of blocks of a stored message that are a text of a bibliography."""
+    return sum(isinstance(piece, Block) and piece.is_text
+               for piece in stored_form.read(directory, message_type.DESCRIPTOR))
 
 
 def _dir_to_wire(item: Dir) -> Optional[Dir]:
@@ -601,104 +619,115 @@ def write_file(path: str, messages: Iterable, indices) -> None:
 # Reading: the expanded form
 # ---------------------------------------------------------------------------
 
-# A pointer to a block is short. A text longer than this is never one.
-_MAX_POINTER_BYTES = 256
-
-
-def _pointer_id(text: bytes) -> Optional[str]:
-    """The id of the block that ``text`` names, if ``text`` is exactly a block pointer. The
-    block can be absent from this node. None for any other text."""
-    if not text or len(text) > _MAX_POINTER_BYTES:
-        return None
-    try:
-        pointer = buffer_pb2.Buffer.Block()
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", category=RuntimeWarning)
-            pointer.ParseFromString(bytes(text))
-        block_id = block_id_from_pointer(pointer)
-    except Exception:
-        return None
-    if not block_id or pointer.SerializeToString() != bytes(text):
-        return None
-    return block_id
-
-
 class MissingBlock(Exception):
     """A text part points to a block that this node does not hold. The expanded bytes cannot
     be made."""
 
 
-def stored_blocks(service_path: str) -> Optional[List[str]]:
-    """The ids of the blocks that came with the service stored at ``service_path``: the ones
-    that its ``_.json`` names. Empty for a service that is one file. None for a directory with
-    no ``_.json``: they are not known.
+class StoredService(NamedTuple):
+    """A service as the node stores it: the message of ``wbp.bin``, with its pointers.
 
-    A text of a peer can have the bytes of a pointer to a block that the peer did not send. It
-    is a text, and its bytes are in the id of the service. The functions below do not take it
-    for a pointer if they get this list.
+    ``texts`` has the text parts of its bibliographies that are block pointers, by the id of
+    the block, in order. ``sizes`` has the length of the content of each of these blocks."""
+    message: celaut.Service
+    texts: Dict[str, list]
+    sizes: Dict[str, int]
+
+
+def read_stored(service_path: str) -> StoredService:
+    """The service stored at ``service_path`` (a multiblock directory or one file).
+
+    A text is a pointer only if ``_.json`` has a block at its place (``stored_form.read``). The
+    author can write another text with the same bytes, and it stays a text. Raises
+    ``StoredFormError`` if ``_.json`` does not agree with ``wbp.bin``.
     """
     path = str(service_path)
-    if os.path.isdir(path) and not os.path.isfile(os.path.join(path, METADATA_FILE_NAME)):
-        return None
-    return block_tree.manifest_block_ids(path)
+    if not os.path.isdir(path):
+        with open(path, "rb") as f:
+            return StoredService(celaut.Service.FromString(f.read()), {}, {})
+    # The parser does not give the place of a field. For this reason it reads a random mark in
+    # the place of each pointer to a text, and then each mark becomes its pointer again.
+    marks: Dict[bytes, Block] = {}
+
+    def mark(block: Block) -> bytes:
+        name = os.urandom(len(block.pointer()))
+        marks[name] = block
+        return name
+
+    message = celaut.Service.FromString(b"".join([
+        piece if not isinstance(piece, Block) else mark(piece) if piece.is_text else piece.pointer()
+        for piece in stored_form.read(path)]))
+    texts: Dict[str, list] = {}
+    sizes: Dict[str, int] = {}
+    lengths = {len(name) for name in marks}
+    for part in _texts(message) if marks else ():
+        text = part.text
+        block = marks.get(text) if len(text) in lengths else None
+        if block is not None:
+            part.text = block.pointer()
+            texts.setdefault(block.block_id, []).append(part)
+            if sizes.setdefault(block.block_id, block.size) != block.size:
+                raise StoredFormError(f"The block {block.block_id} has two lengths.")
+    return StoredService(message, texts, sizes)
 
 
-def _pointers(message, blocks: Optional[Container[str]]) -> Dict[str, list]:
-    """The text parts of ``message`` (``_texts``) that are block pointers, by the id of the
-    block, in order. With ``blocks``, only the pointers to one of them."""
-    found: Dict[str, list] = {}
-    for part in _texts(message):
-        block_id = _pointer_id(part.text)
-        if block_id is not None and (blocks is None or block_id in blocks):
-            found.setdefault(block_id, []).append(part)
-    return found
+def _content(stored: StoredService, block_id: str) -> Iterator[bytes]:
+    """The content of the block ``block_id`` of ``stored``, in pieces. bee-rpc checks its hash."""
+    if not block_exists(block_id):
+        raise MissingBlock(f"The node does not hold the block {block_id}.")
+    if get_expanded_block_length(block_id) != stored.sizes[block_id]:
+        raise StoredFormError(f"The length of the block {block_id} is not the one of its field.")
+    return read_block(block_id=block_id, ignore_blocks=True)
 
 
-def expand_bibliographies(message, strict: bool = False,
-                          blocks: Optional[Container[str]] = None) -> int:
-    """Replace each text part that is a pointer to a block of this node with the content of
-    the block, in the bibliography of ``message`` and in each nested one. Return the number of
-    parts that changed.
+def expand_bibliographies(stored: StoredService) -> celaut.Service:
+    """The message of ``stored`` with the content of its block in place of each pointer, in its
+    bibliography and in each nested one. These are the bytes that the id covers.
 
-    A node stores a service with the pointers (``wbp.bin``). A reader of the service calls this
-    function with ``stored_blocks``. Then it reads the same bytes that the id covers.
-
-    With ``strict``, a pointer to a block that this node does not hold raises ``MissingBlock``,
-    and no part changes.
+    It changes ``stored.message``. It uses ``expansion_size`` bytes, so the caller asks for them
+    first. Raises ``MissingBlock`` for a block that this node does not hold.
     """
-    held = {}
-    for block_id, parts in _pointers(message, blocks).items():
-        if block_exists(block_id):
-            held[block_id] = parts
-        elif strict:
-            raise MissingBlock(f"The node does not hold the block {block_id}.")
-    for block_id, parts in held.items():
-        text = b"".join(read_block(block_id=block_id, ignore_blocks=True))
+    for block_id, parts in stored.texts.items():
+        text = b"".join(_content(stored, block_id))
         for part in parts:
             part.text = text
-    return sum(len(parts) for parts in held.values())
+    return stored.message
 
 
-def expansion_size(message, blocks: Optional[Container[str]] = None) -> int:
-    """The number of bytes that ``expand_bibliographies`` writes in ``message``."""
-    return sum(len(parts) * get_expanded_block_length(block_id)
-               for block_id, parts in _pointers(message, blocks).items() if block_exists(block_id))
+def check_texts(stored: StoredService) -> celaut.Service:
+    """The message of ``stored``, for ``descriptor_file.validate``. The result of that check is
+    the one of the expanded message.
+
+    The check uses only one fact of a text: if it is empty. A pointer is not empty. Thus the
+    pointers stay, and only the pointer to an empty block becomes an empty text. This function
+    reads each block one time, in pieces, and keeps none of its bytes. Raises ``MissingBlock``
+    for a block that this node does not hold.
+    """
+    for block_id, parts in stored.texts.items():
+        for _ in _content(stored, block_id):
+            pass
+        if not stored.sizes[block_id]:
+            for part in parts:
+                part.text = b""
+    return stored.message
+
+
+def expansion_size(stored: StoredService) -> int:
+    """The number of bytes that ``expand_bibliographies`` writes in the message. Each part has
+    its own copy of its block."""
+    return sum(len(parts) * stored.sizes[block_id] for block_id, parts in stored.texts.items())
 
 
 def service_blocks(service_path: str) -> List[str]:
     """The ids of the blocks of the big texts of the service stored at ``service_path`` (a
     multiblock directory), once each: the ones of its bibliography and of each nested one. The
-    blocks can be absent from this node. Empty for a service that is one file or that has no
-    pointer. These blocks are not part of the filesystem."""
-    stored = os.path.join(str(service_path), WITHOUT_BLOCK_POINTERS_FILE_NAME)
-    if not os.path.isfile(stored):
+    blocks can be absent from this node. Empty for a service that is one file, or with no
+    ``wbp.bin``. These blocks are not part of the filesystem. Raises ``StoredFormError`` if
+    ``_.json`` does not agree with ``wbp.bin``: the blocks are then not known."""
+    if not os.path.isfile(os.path.join(str(service_path), WITHOUT_BLOCK_POINTERS_FILE_NAME)):
         return []
-    try:
-        with open(stored, "rb") as f:
-            service = celaut.Service.FromString(f.read())
-    except Exception:
-        return []
-    return list(_pointers(service, stored_blocks(service_path)))
+    return list(dict.fromkeys(piece.block_id for piece in stored_form.read(str(service_path))
+                              if isinstance(piece, Block) and piece.is_text))
 
 
 def read_message(item):

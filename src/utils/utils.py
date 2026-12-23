@@ -39,15 +39,6 @@ REGISTRY = env_manager.get("REGISTRY")
 METADATA_REGISTRY = env_manager.get("METADATA_REGISTRY")
 WAIT_FOR_UNLOCK_MEMORY = env_manager.get("builder.WAIT_FOR_UNLOCK_MEMORY")
 
-def read_file(filename) -> bytes:
-    def generator(file):
-        with open(file, 'rb') as entry:
-            for chunk in iter(lambda: entry.read(1024 * 1024), b''):
-                yield chunk
-
-    return b''.join([b for b in generator(file=filename)])
-
-
 def get_grpc_uri(instance: celaut.Instance) -> celaut.Uri:
     for slot in instance.api.slot:
         # if 'grpc' in slot.transport_protocol and 'http2' in slot.transport_protocol: # TODO
@@ -89,14 +80,12 @@ def load_service_from_disk(service_hash: str) -> celaut.Service:
         mem_size = 2 * os.path.getsize(filename)
         log.LOGGER(f"Wait to unlock memory {mem_size}")
         with mem_manager(mem_size, timeout=WAIT_FOR_UNLOCK_MEMORY) as iolock:
-            service = celaut.Service()
-            service.ParseFromString(read_file(filename=filename))
+            stored = descriptor_blocks.read_stored(os.path.join(REGISTRY, service_hash))
         # The big texts of each bibliography are blocks. The result has the bytes that the id
         # covers (src/utils/descriptor_blocks.py).
-        blocks = descriptor_blocks.stored_blocks(os.path.join(REGISTRY, service_hash))
-        size = descriptor_blocks.expansion_size(service, blocks)
+        size = descriptor_blocks.expansion_size(stored)
         with mem_manager(2 * size, timeout=WAIT_FOR_UNLOCK_MEMORY) if size else nullcontext():
-            descriptor_blocks.expand_bibliographies(service, strict=True, blocks=blocks)
+            service = descriptor_blocks.expand_bibliographies(stored)
         log.LOGGER(f"Service {service_hash} loaded.")
         return service
     except TimeoutError as e:
@@ -107,7 +96,8 @@ def load_service_from_disk(service_hash: str) -> celaut.Service:
             f"Timed out after {WAIT_FOR_UNLOCK_MEMORY}s waiting to unlock memory for "
             f"service {service_hash}."
         ) from e
-    except (IOError, FileNotFoundError, InvalidBlockIdError, descriptor_blocks.MissingBlock) as e:
+    except (IOError, FileNotFoundError, InvalidBlockIdError, descriptor_blocks.StoredFormError,
+            descriptor_blocks.MissingBlock) as e:
         log.LOGGER(f'The service {service_hash} is on the registry but could not be read: {e}')
         raise ServiceSpecUnavailable(
             f"Service {service_hash} is on the registry but could not be read: {e}"

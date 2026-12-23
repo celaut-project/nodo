@@ -233,8 +233,8 @@ def blocks_in_use(
     needs its documents, because its specification points to them (the bytes of the
     service are the expanded ones). But a published document that a file of the catalogue
     holds is not in the result: no service needs a copy of it (see ``keep_blocks``). Raises
-    ``MissingManifestError`` or ``InvalidBlockIdError`` if a service cannot be read, and
-    the caller must then remove nothing.
+    ``MissingManifestError``, ``InvalidBlockIdError`` or ``StoredFormError`` if a service
+    cannot be read, and the caller must then remove nothing.
     """
     skipped = set(exclude)
     used: Set[str] = set()
