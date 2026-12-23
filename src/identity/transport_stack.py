@@ -238,9 +238,55 @@ def gateway_protocol_stack(*, prose: bool = False):
     ]
 
 
-def declares_gateway_layer(protocol_stack: Iterable) -> bool:
-    """True if one layer of ``protocol_stack`` is the ``celaut-gateway`` layer."""
-    return any(GATEWAY_LAYER_TAG in layer.tags for layer in protocol_stack)
+def declares_gateway_layer(protocol_stack: Iterable,
+                           bibliography: Optional[Sequence] = None) -> bool:
+    """True if the formal of one layer of ``protocol_stack`` is the celaut-gateway layer of
+    this node, or a subset of it. The tags of the layer are not read.
+
+    ``bibliography`` is the one of the message that holds the layers. A service declares
+    only the RPCs that it uses (``celaut.proto``, ``Service.Container.node_protocol``). The
+    formal of the layer is a subset (:func:`gateway_formal_subset`), or a claim that this
+    node accepts says that it is (:func:`same_layer_protocol`)."""
+    ours = layer_descriptor(GATEWAY_LAYER_TAG)
+    for layer in protocol_stack:
+        if same_layer_protocol(layer, ours, bibliography, None, subset=True):
+            return True
+        if not len(layer.formal):
+            continue
+        try:
+            theirs = formal_text(layer, bibliography)
+        except FormalPartsError:
+            continue
+        if gateway_formal_subset(theirs, _own_gateway_text()):
+            return True
+    return False
+
+
+@functools.lru_cache(maxsize=1)
+def _own_gateway_text() -> bytes:
+    return formal_text(layer_descriptor(GATEWAY_LAYER_TAG))
+
+
+def gateway_formal_subset(part: bytes, whole: bytes) -> bool:
+    """True if the gateway formal ``part`` asks for nothing that ``whole`` does not give.
+
+    ``part`` names one or more RPCs. Each of its keys is in ``whole``, and the two do not
+    contradict (:func:`formal_conflicts`). A message of ``part`` can leave out fields, but
+    each field that it has is in ``whole``."""
+    try:
+        mine, theirs = _formal_pairs(part), _formal_pairs(whole)
+        if not any(key.startswith("rpc.") for key in mine) or not set(mine) <= set(theirs):
+            return False
+        if formal_conflicts(whole, part):
+            return False
+    except ComponentFormalError:
+        return False
+    for key, value in mine.items():
+        if key.startswith("schema.") and not key.endswith(".doc") and value != theirs[key]:
+            # No conflict: the two values have the form of a schema.
+            if not set(_schema_fields(value)) <= set(_schema_fields(theirs[key])):
+                return False
+    return True
 
 
 def _descriptor(tags, description, parts, *, prose: bool):
@@ -757,9 +803,10 @@ def layer_protocols(layers) -> List:
     return out
 
 
-def declares_gateway_layer_tree(layers) -> bool:
-    """True if one layer of the tree ``layers`` is the ``celaut-gateway`` layer."""
-    return declares_gateway_layer(layer_protocols(layers))
+def declares_gateway_layer_tree(layers, bibliography: Optional[Sequence] = None) -> bool:
+    """True if one layer of the tree ``layers`` is the ``celaut-gateway`` layer
+    (:func:`declares_gateway_layer`)."""
+    return declares_gateway_layer(layer_protocols(layers), bibliography)
 
 
 def layer_descriptor(tag: str):

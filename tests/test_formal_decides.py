@@ -21,9 +21,11 @@ try:
     from src.identity import node_identity, transport_stack
     from src.manager import manager, networks
     from src.utils import descriptor_file, network_domain, network_policy, service_report
+    from src.virtualizers.microvm import rootfs
     from tests import network_fixtures
     from tests.bibliography_helper import (
-        reversed_bibliography, with_bibliography, with_false_labels, without_labels,
+        descriptor_of, reversed_bibliography, with_bibliography, with_false_labels,
+        without_labels,
     )
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
@@ -209,6 +211,61 @@ class NetworkKindTests(unittest.TestCase):
             for name, service in self.forms(_domain("host-name", host=host)):
                 with self.subTest(host=host, form=name):
                     self.assertEqual(self._sources(service), [])
+
+
+@unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
+class GatewayLayerTests(unittest.TestCase):
+    """If a service uses the gateway of the node (``Service.Container.node_protocol``)."""
+
+    RPC = "rpc.ModifyServiceSystemResources"
+
+    def _uses(self, layer):
+        """The verdicts for a service whose tree has ``layer`` on top, one for each form."""
+        service = celaut.Service()
+        stack = transport_stack.gateway_protocol_stack()[:-1] + [layer]
+        service.container.node_protocol.extend(transport_stack.layers_of_stack(stack))
+        verdicts = {rootfs.service_uses_gateway(service)}
+        for _, form in _forms(with_bibliography(service)):
+            verdicts.add(rootfs.service_uses_gateway(form))
+        self.assertEqual(len(verdicts), 1)
+        return verdicts.pop()
+
+    def _part(self, keep=lambda key: True, change=lambda key, value: value, extra=()):
+        """The gateway layer of this node with a part of the RPCs and of the messages."""
+        ours = node_identity.parse_component_formal(transport_stack.formal_text(
+            transport_stack.layer_descriptor("celaut-gateway")))
+        part = {key: change(key, value) for key, value in ours.items() if keep(key)}
+        return descriptor_of(node_identity.component_formal({**part, **dict(extra)}))
+
+    def _small(self, key):
+        return not key.startswith(("rpc.", "schema.", "auth.")) or key == self.RPC
+
+    def test_our_own_layer_with_no_tags(self):
+        self.assertTrue(self._uses(transport_stack.layer_descriptor("celaut-gateway")))
+
+    def test_a_smaller_layer_with_no_tags(self):
+        self.assertTrue(self._uses(self._part(self._small)))
+
+    def test_a_message_with_less_fields_is_a_part(self):
+        key = "schema.celaut.Client"
+        cut = self._part(lambda k: self._small(k) or k == key,
+                         lambda k, v: v.split(",")[0] if k == key else v)
+        self.assertTrue(self._uses(cut))
+
+    def test_a_layer_that_is_not_a_part_is_not_the_gateway(self):
+        cases = {
+            "another value": self._part(self._small, lambda k, v: "other" if k == self.RPC else v),
+            "no RPC": self._part(lambda k: self._small(k) and k != self.RPC),
+            "an RPC that the node does not have": self._part(
+                self._small, extra={"rpc.Unknown": "x"}),
+            "no formal": celaut.Descriptor(),
+            "another formal": descriptor_of("name=celaut-gateway"),
+            "not key=value": descriptor_of("celaut-gateway"),
+        }
+        for name, layer in cases.items():
+            layer.tags[:] = ["celaut-gateway"]
+            with self.subTest(name):
+                self.assertFalse(self._uses(layer))
 
 
 if __name__ == "__main__":
