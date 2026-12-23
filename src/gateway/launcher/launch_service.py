@@ -1,5 +1,6 @@
 from __future__ import annotations
-from typing import List, Optional
+from functools import partial
+from typing import List, Optional, Tuple
 import traceback
 
 from src.utils import descriptor_file, quantities
@@ -17,9 +18,9 @@ from src.utils.utils import from_amount, to_amount
 from src.database.sql_connection import SQLConnection
 from src.virtualizers.firewall import allow_connection_to_instance
 from src.utils.cost_functions.architecture_resources import executes_locally
-from src.utils.cost_functions import peer_quotes
+from src.utils.cost_functions import offer_honor, peer_quotes
 from src.utils.cost_functions import price_bound
-from src.utils.cost_functions.delegated_price import own_build_of, own_price, peer_build_mu
+from src.utils.cost_functions.delegated_price import covers, own_build_of, own_price, peer_build_mu
 from src.utils.cost_functions.start_funding import (
     StartAmountTooSmall,
     balance_after_build,
@@ -223,6 +224,7 @@ def _funding_failure(
         arch: Optional[str],
         own: Optional[celaut_pb2.EstimatedCost] = None,
         own_children_mu: int = 0,
+        price: Optional[offer_honor.StartPrice] = None,
 ) -> Optional[str]:
     """Why ``initial_mu`` does not start the service on this candidate, or None if it does.
 
@@ -235,17 +237,24 @@ def _funding_failure(
     rule itself. A peer that rejects the
     start for a small amount is not at fault, and this node does not lower its
     reputation for that.
+
+    ``price`` is the price of the launch, which ``local_execution`` gets too (#821): so a
+    start on this node that does not fit is refused here, before the charge. Omitted, it is
+    the price of now.
     """
     try:
         if peer == 'local':
+            scarcity, bound = offer_honor.price_of_now() if price is None else price
             balance_after_build(
                 initial_mu=initial_mu,
-                build_mu=start_build_mu(metadata=metadata),
+                build_mu=start_build_mu(metadata=metadata, scarcity=scarcity),
                 minimum_mu=minimum_runtime_mu(
                     resources=quantities.local_resources(service.container.resources, descriptor_file.bibliography_of(service)),
                     service_hash=service_id,
                     arch=arch,
                     service=service,
+                    scarcity=scarcity,
+                    bound=bound,
                 ),
             )
         else:
@@ -269,6 +278,70 @@ def _funding_failure(
     except StartAmountTooSmall as e:
         return str(e)
     return None
+
+
+def _claim_offer(
+        peer: str,
+        estimated_cost: celaut_pb2.EstimatedCost,
+        service: celaut.Service,
+        metadata: registry_pb2.Metadata,
+        configuration: celaut_pb2.Configuration,
+) -> Optional[Tuple[celaut_pb2.EstimatedCost, Optional[celaut_pb2.Signed]]]:
+    """The quote of ``peer`` for this launch and its offer as the peer signed it, which no
+    other launch sends (#821).
+
+    The quotes are remembered and used for more than one launch, and the peer keeps the
+    price of an offer for one start. When another launch took the offer, the peer is asked
+    for a new one: one more call, and only to the peer that was selected. None when the peer
+    gives no new offer. The caller compares the returned quote by identity: a new one has
+    its own price.
+    """
+    offer = peer_quotes.signed(peer, estimated_cost)
+    if offer is None or peer_quotes.claim(peer, offer):
+        return estimated_cost, offer
+    estimated_cost = estimate_cost_on_peer(
+        peer_id=peer,
+        resources=quantities.local_resources(service.container.resources, descriptor_file.bibliography_of(service)),
+        metadata=metadata,
+        configuration=configuration,
+        new_offer=True,
+    )
+    if estimated_cost is None:
+        return None
+    offer = peer_quotes.signed(peer, estimated_cost)
+    if offer is None or not peer_quotes.claim(peer, offer):
+        return None
+    return estimated_cost, offer
+
+
+def _held_price(
+        held: offer_honor.HeldOffer,
+        service: celaut.Service,
+        metadata: registry_pb2.Metadata,
+        configuration: celaut_pb2.Configuration,
+        service_id: Optional[str],
+) -> offer_honor.StartPrice:
+    """The price of the whole launch: that of the offer in ``configuration``, when it is
+    valid for this start and no other start has it, or else the price of now.
+
+    Read one time, before the check of the amount (#821). The offer leaves the
+    configuration: it is for this node, and not for its peers or for the instance.
+    """
+    price = None
+    if configuration.HasField("offer"):
+        offer = celaut_pb2.Signed()
+        offer.CopyFrom(configuration.offer)
+        configuration.ClearField("offer")
+        try:
+            price = held.take(
+                offer, service_id=service_id, metadata=metadata, config=configuration,
+                resources=quantities.local_resources(service.container.resources, descriptor_file.bibliography_of(service)),
+                arch=get_arch_tag(service=service), service=service,
+            )
+        except Exception as e:
+            # A service that this node cannot run can still run on a peer.
+            log.LOGGER(f"Offer of the start ignored: {e}")
+    return offer_honor.price_of_now() if price is None else price
 
 
 def _force_delegate(
@@ -329,12 +402,21 @@ def _force_delegate(
     initial_mu = _client_charge_mu(
         forced_peer, estimated_cost, configuration, requested=initial_mu_requested, own=own,
     )
-    funding_failure = _funding_failure(
-        peer=forced_peer, estimated_cost=estimated_cost, configuration=configuration,
+    funding_failure_of = partial(
+        _funding_failure, peer=forced_peer, configuration=configuration,
         initial_mu=initial_mu, service=service, metadata=metadata, service_id=service_id,
         arch=get_arch_tag(service=service), own=own,
         own_children_mu=own_children_mu,
     )
+    funding_failure = funding_failure_of(estimated_cost=estimated_cost)
+    if not funding_failure:
+        claimed = _claim_offer(forced_peer, estimated_cost, service, metadata, configuration)
+        if claimed is None:
+            raise Exception(f"force_execution: peer '{forced_peer}' gave no new offer.")
+        if claimed[0] is not estimated_cost:
+            # The price of a new offer can be different.
+            funding_failure = funding_failure_of(estimated_cost=claimed[0])
+        estimated_cost, peer_offer = claimed
     if funding_failure:
         raise Exception(f"force_execution: {funding_failure}")
 
@@ -366,7 +448,7 @@ def _force_delegate(
         peer_build_mu=peer_build_value,
         build_paid_mu=_build_paid_to_peer(own_build_mu, peer_build_value, own_children_mu),
         service=service,
-        peer_quote=peer_quotes.signed(forced_peer, estimated_cost),
+        peer_quote=peer_offer,
     )
     bind_child_token(start_charge, instance.token, service_id=service_id)
 
@@ -408,7 +490,7 @@ def launch_service(
             token=recursion_guard_token,
             generate=bool(father_id),  # Use only if is from outside.
             remaining_hops=recursion_guard_hops,
-    ) as recursion_guard_token:
+    ) as recursion_guard_token, offer_honor.HeldOffer() as held_offer:
 
         # Check father id.
         if not father_id:
@@ -451,6 +533,8 @@ def launch_service(
         initial_mu_requested = configuration.HasField('initial_mu') \
             and int(configuration.initial_mu.n or 0) > 0
 
+        price = _held_price(held_offer, service, metadata, configuration, service_id)
+
         if not initial_mu_requested:
             # The default balance (#636, 9): `deposits.DEFAULT_INITIAL_PERIODS` periods
             # of the resources that it asked for, by the funding sum of the quotes. The
@@ -463,6 +547,8 @@ def launch_service(
                     service_hash=service_id,
                     arch=get_arch_tag(service=service),
                     service=service,
+                    scarcity=price[0],
+                    bound=price[1],
                 )
             ))
 
@@ -511,6 +597,7 @@ def launch_service(
                 initial_mu=_mu(configuration.initial_mu),
                 service_hash=service_id,
                 arch=funding_arch,
+                price=price,
             )
             if underfunded:
                 log.LOGGER(f"Refusing to launch service {service_id}: {underfunded}")
@@ -672,6 +759,7 @@ def launch_service(
                 arch=get_arch_tag(service=service),
                 service=service,
                 own=own,
+                price=price,
         ):
             try:
                 if require_parent_colocation and peer != 'local':
@@ -707,9 +795,9 @@ def launch_service(
 
                 # An amount that does not fund the build and one maintenance period
                 # charges nothing: the next candidate may need less.
-                funding_failure = _funding_failure(
+                funding_failure_of = partial(
+                    _funding_failure,
                     peer=peer,
-                    estimated_cost=estimated_cost,
                     configuration=configuration,
                     initial_mu=initial_mu,
                     service=service,
@@ -718,7 +806,22 @@ def launch_service(
                     arch=get_arch_tag(service=service),
                     own=own,
                     own_children_mu=own_children_mu,
+                    price=price,
                 )
+                funding_failure = funding_failure_of(estimated_cost=estimated_cost)
+                peer_offer = None
+                if peer != 'local' and not funding_failure:
+                    # The offer that goes with the start: no other launch sends it (#821).
+                    claimed = _claim_offer(peer, estimated_cost, service, metadata, configuration)
+                    if claimed is None:
+                        funding_failure = "the peer gave no new offer"
+                    else:
+                        if claimed[0] is not estimated_cost:
+                            # The price of a new offer can be different.
+                            funding_failure = funding_failure_of(estimated_cost=claimed[0])
+                            if not covers(own, claimed[0]):
+                                funding_failure = "it costs this node more than it charges"
+                        estimated_cost, peer_offer = claimed
                 if funding_failure:
                     launch_failures.append(f"{peer}: {funding_failure}")
                     continue
@@ -769,7 +872,7 @@ def launch_service(
                         service=service,
                         # The quote as the peer signed it, in its MU: the tick checks
                         # the maintenance charge of the peer against it (#567).
-                        peer_quote=peer_quotes.signed(peer, estimated_cost),
+                        peer_quote=peer_offer,
                     )
 
                 else:
@@ -779,7 +882,10 @@ def launch_service(
                         resources=quantities.local_resources(service.container.resources, descriptor_file.bibliography_of(service)),
                         father_id=father_id, father_ip=father_ip,
                         metadata=metadata, service=service, service_id=service_id,
-                        refund_container=refund_container
+                        refund_container=refund_container,
+                        # The price that the amount was checked at, and the end of the
+                        # hold of the offer: the instance has its price now (#821).
+                        price=price, on_instance=held_offer.used,
                     )
                 bind_child_token(start_charge, instance.token, service_id=service_id)
 
