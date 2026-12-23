@@ -60,29 +60,25 @@ class BillableResourcesTests(unittest.TestCase):
         self.assertEqual(billable.mem_limit, declared)
         self.assertGreater(limits.guest_boot_memory_bytes(declared), billable.mem_limit)
 
-    def test_disk_under_the_image_floor_is_billed_at_the_floor(self):
+    def test_a_declared_disk_has_no_floor(self):
         billable = limits.billable_resources(registry_pb2.Sysresources(disk_space=10 * MIB))
-        self.assertEqual(billable.disk_space, limits.MIN_ROOTFS_BYTES)
+        self.assertEqual(billable.disk_space, 10 * MIB)
 
-    def test_a_built_service_is_billed_the_image_its_instances_receive(self):
-        # The floor is only a lower bound: the populated tree plus overhead, and every
-        # mkfs growth retry, are known only once the image exists. When the caller can
-        # read that image, the quote stops guessing.
+    def test_the_declared_disk_is_billed_whatever_the_image_is(self):
+        # #831: the image holds the structures of the file system on top of the declared
+        # disk, and the client does not pay for them.
+        declared = 2 * 10 ** 9
+        billable = limits.billable_resources(
+            registry_pb2.Sysresources(disk_space=declared),
+            built_rootfs_size_bytes=3 * 1024 * MIB,
+        )
+        self.assertEqual(billable.disk_space, declared)
+
+    def test_with_no_declared_disk_a_built_service_is_billed_its_image(self):
         built = 3 * 1024 * MIB
         billable = limits.billable_resources(
-            registry_pb2.Sysresources(disk_space=2 * 10 ** 9),
-            built_rootfs_size_bytes=built,
-        )
+            registry_pb2.Sysresources(), built_rootfs_size_bytes=built)
         self.assertEqual(billable.disk_space, built)
-
-    def test_a_declaration_above_the_built_image_is_billed_as_declared(self):
-        # The build floors the image at the declared figure, so a declaration larger
-        # than a stale bundle's image is what the next instance will hold.
-        billable = limits.billable_resources(
-            registry_pb2.Sysresources(disk_space=4 * 1024 * MIB),
-            built_rootfs_size_bytes=1024 * MIB,
-        )
-        self.assertEqual(billable.disk_space, 4 * 1024 * MIB)
 
     def test_resolving_an_already_resolved_row_changes_nothing(self):
         # The maintenance tick prices `local_instances`, whose values come from the

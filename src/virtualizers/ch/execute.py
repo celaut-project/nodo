@@ -357,15 +357,15 @@ def execute(
             log.LOGGER(f"[CH][{vmachine_id}] reviving on its own disk: {rootfs_path}")
         else:
             shutil.copy2(bundle["rootfs_path"], rootfs_path)
+            rootfs.record_service_disk(rootfs_path, bundle)
             log.LOGGER(f"[CH][{vmachine_id}] rootfs copied to runtime image: {rootfs_path}")
 
             network_resolution = rootfs.build_network_resolution(service=service, father_id=father_id, config=config)
             log.LOGGER(f"[CH][{vmachine_id}] network resolution entries: {len(network_resolution)}")
             cfg = rootfs.build_configuration_file(
                 config=config,
-                # What the node gives, not what the service declares (issue #810). The size
-                # of the image does not change after the copy, but the disk of the row
-                # also counts the shares that this launch creates later.
+                # What the node gives (issue #810): `runtime_disk_bytes`. The disk of
+                # the row also counts the shares that this launch creates later.
                 resources=registry_pb2.Sysresources(
                     cpu_period=cpu_period,
                     cpu_quota=cpu_quota,
@@ -485,13 +485,8 @@ def execute(
         # manifest requested. Persisting the manifest is what billed instances for
         # what they asked rather than for what they hold (#249).
         #
-        # Disk is the size of the rootfs image this instance was just given, which is
-        # the manifest's `disk_space` only when that figure happened to be the largest
-        # of the three inputs to `limits.initial_rootfs_size_bytes` -- the build also
-        # floors it at MIN_ROOTFS_BYTES, at the populated tree plus overhead, and grows
-        # it further whenever mkfs.ext4 ran out of space. Every one of those makes the
-        # instance hold more disk than it asked for, and the manifest figure would bill
-        # it for the smaller number.
+        # Disk is `runtime_disk_bytes`: `at_init.disk_space` (#831), and for a
+        # read-only rootfs the size of its image.
         disk_b = rootfs.runtime_disk_bytes(log_prefix=log_prefix, rootfs_path=rootfs_path)
         # A share the instance exports is its own storage: seeded from its image, at
         # the path it declared, and only it can be there for as long as the share

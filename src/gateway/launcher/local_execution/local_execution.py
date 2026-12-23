@@ -439,11 +439,9 @@ def local_execution(
             token=vmachine_id, service_id=service_id, config=config, initial_mu=initial_mu,
             resources=resolved_resources,
         )
-        # Disk follows the resolved figure: the manifest has to declare it, but what
-        # gets persisted is the size of the image the virtualizer actually handed the
-        # instance, which is >= the declared one once the build's floors and mkfs
-        # growth are applied. The manifest is only the fallback for a virtualizer
-        # that does not report disk back.
+        # Disk follows the resolved figure: `at_init.disk_space`, the image of a
+        # read-only rootfs, and the shares that the instance holds. The manifest is
+        # only the fallback for a virtualizer that does not report disk back.
         disk_space = int(resolved_resources.disk_space) or declared_disk_space
         if disk_space != declared_disk_space:
             log.LOGGER(

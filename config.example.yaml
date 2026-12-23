@@ -190,9 +190,8 @@ virtualizers:
     #
     # Such a service needs no writable rootfs beyond /tmp, so the node builds it
     # as a compressed, unpadded image sized to its own contents instead of a
-    # pre-sized ext4 -- which is what removes the flat 64 MiB OVERHEAD_BYTES and
-    # the 128 MiB MIN_ROOTFS_BYTES floor from it, and what the instance is then
-    # priced by.
+    # ext4 with at_init.disk_space for the service -- and the instance is then
+    # priced by that image.
     #
     # This is a NODE-LOCAL choice, deliberately, and not something the manifest
     # pins. The service hash covers the declared tree, not the image bytes built

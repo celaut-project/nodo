@@ -465,7 +465,12 @@ def hotplug(
             sysreq.mem_limit = int(delivered)
 
     if strict_ok:
-        if not modify_sysreq(id=vmachine_id, sys_req=sysreq):
+        # The row is what the instance has, and the ticks charge it. QEMU does not
+        # resize the disk, so the row keeps its disk (#831).
+        applied = registry_pb2.Sysresources()
+        applied.CopyFrom(sysreq)
+        applied.ClearField("disk_space")
+        if not modify_sysreq(id=vmachine_id, sys_req=applied):
             report["results"]["db"] = _field_result("failed", "modify_sysreq rejected DB update.")
             strict_ok = False
         else:

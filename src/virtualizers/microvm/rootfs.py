@@ -236,6 +236,7 @@ def debugfs_write(image_path: Path, host_file: Path, guest_target: str) -> None:
             ["debugfs", "-w", "-R", f"mkdir {current}", str(image_path)],
             check=False,
         )
+        _assert_debugfs_had_room(mkdir_result, current, image_path)
         if mkdir_result.returncode != 0:
             stderr = (mkdir_result.stderr or "").strip().lower()
             if "file exists" not in stderr:
@@ -246,7 +247,17 @@ def debugfs_write(image_path: Path, host_file: Path, guest_target: str) -> None:
     run(["debugfs", "-w", "-R", f"rm {guest_target}", str(image_path)], check=False)
 
     write_cmd = f"write {host_file} {guest_target}"
-    run(["debugfs", "-w", "-R", write_cmd, str(image_path)])
+    result = run(["debugfs", "-w", "-R", write_cmd, str(image_path)])
+    _assert_debugfs_had_room(result, guest_target, image_path)
+
+
+def _assert_debugfs_had_room(result, guest_target: str, image_path: Path) -> None:
+    """debugfs exits 0 when the image is full, and leaves the file cut short."""
+    stderr = result.stderr or ""
+    if "could not allocate" in stderr.lower():
+        raise MicroVMError(
+            f"no room in {image_path} for {guest_target}: {stderr.strip()}"
+        )
 
 
 def debugfs_rdump(image_path: Path, guest_dir: str, host_dest: Path) -> bool:
@@ -568,22 +579,36 @@ def inject_guest_envs(
     log.LOGGER(f"{log_prefix} guest env vars injected: {GUEST_ENVS_PATH}")
 
 
+# Beside the runtime image of an instance: the disk that the instance has, when its
+# image is larger than that (#831).
+SERVICE_DISK_FILE = "service_disk_bytes"
+
+
+def record_service_disk(rootfs_path: Path, bundle: dict) -> None:
+    """Keep beside the runtime image the disk that the instance has, as ``bundle`` says."""
+    value = bundle.get("service_disk_bytes")
+    if value:
+        (rootfs_path.parent / SERVICE_DISK_FILE).write_text(f"{int(value)}\n", encoding="utf-8")
+
+
 def runtime_disk_bytes(log_prefix: str, rootfs_path: Path) -> int:
-    """Bytes of disk this instance actually holds: the size of its own rootfs image.
+    """Bytes of disk that this instance has, the figure that it is billed for.
 
-    Each instance gets a private copy of the service's rootfs (``shutil.copy2`` into
-    its runtime dir), so the image's size is what the node has committed on its
-    behalf, whatever the manifest asked for.
+    For a service with ``at_init.disk_space`` it is that figure (#831): the image is
+    larger by what the node adds. Else it is the size of its own copy of the image.
 
-    Returns 0 if the image cannot be stat'd, which the launcher reads as "the
+    Returns 0 if neither can be read, which the launcher reads as "the
     virtualizer did not resolve disk" and falls back to the manifest for -- never
     persisting a zero, since that would bill the instance no disk at all.
     """
     try:
+        recorded = rootfs_path.parent / SERVICE_DISK_FILE
+        if recorded.is_file():
+            return int(recorded.read_text(encoding="utf-8"))
         return int(rootfs_path.stat().st_size)
-    except OSError as e:
+    except (OSError, ValueError) as e:
         log.LOGGER(
-            f"{log_prefix} could not stat runtime rootfs {rootfs_path} ({e}); "
-            "leaving disk_space unresolved."
+            f"{log_prefix} could not read the disk of the runtime rootfs {rootfs_path} "
+            f"({e}); leaving disk_space unresolved."
         )
         return 0

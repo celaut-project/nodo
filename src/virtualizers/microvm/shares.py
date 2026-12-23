@@ -364,7 +364,7 @@ def network_share_bytes(share_ids: List[str]) -> int:
 
 
 def resolved_disk_bytes(vmachine_id: str) -> Optional[int]:
-    """What this instance actually occupies: its rootfs image plus its shares.
+    """The disk of this instance with its shares: ``runtime_disk_bytes`` plus them.
 
     ``None`` for an instance that exports nothing and is a member of no network
     share, which is the ordinary case and
@@ -374,7 +374,7 @@ def resolved_disk_bytes(vmachine_id: str) -> Optional[int]:
     A share's directory grows after the launch resolved the instance's disk, and
     an image cannot: it is a fixed-size file. So this is the one figure that has
     to be re-derived rather than trusted, and it is re-derived from the two things
-    that are true right now -- the size of the image and the size of the
+    that are true right now -- the disk of its image and the size of the
     directories. Keeping the instance's row on it is what makes the share count
     everywhere a row counts: in what the maintenance tick charges, in what the
     host's disk ceiling adds up (``host_limits.committed``), and in what the next
@@ -398,9 +398,10 @@ def resolved_disk_bytes(vmachine_id: str) -> Optional[int]:
         rootfs_path = images[0] if images else None
     if not exported and not in_network:
         return None
-    try:
-        rootfs_bytes = int(Path(str(rootfs_path or "")).stat().st_size)
-    except OSError:
+    if not rootfs_path:
+        return None
+    rootfs_bytes = rootfs.runtime_disk_bytes("[shares]", Path(str(rootfs_path)))
+    if not rootfs_bytes:
         return None
     return (
         rootfs_bytes

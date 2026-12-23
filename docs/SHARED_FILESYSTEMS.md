@@ -532,8 +532,8 @@ place everything else reads it from:
 - and the next launch is admitted against what is left.
 
 An image is a fixed-size file and cannot grow; a share directory can. So an
-exporter's disk is the one figure that is **re-derived** on each tick — the size
-of the image plus the size of the directories — and written back to its row when
+exporter's disk is the one figure that is **re-derived** on each tick — the disk
+of the image (`at_init.disk_space`, #831) plus the size of the directories — and written back to its row when
 it moved. An instance that exports nothing is never measured and its row is never
 touched.
 

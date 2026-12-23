@@ -118,7 +118,7 @@
   `ItemBranch.item.filesystem`) is not separately mounted, so nothing is written there.
   It declares that the service needs nothing writable beyond `/tmp` and `/run`, which
   are tmpfs; the node then builds it as an immutable erofs/squashfs image instead of a
-  pre-sized ext4, and `at_init.disk_space` becomes a ceiling rather than a floor. Which
+  pre-sized ext4, and the instance is billed for that image. `at_init.disk_space` stays a ceiling. Which
   of the two formats is used is the node's own choice and is deliberately not
   expressible here. See `docs/PACKING.md` for the full contract.
   - **Absent and `false` are identical**: no `read_mode` policy is written, rather than

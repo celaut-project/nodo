@@ -51,19 +51,28 @@ MIN_MEM_MIB = max(16, _env_int("virtualizers.ch.MIN_MEM_MIB", 128))
 if DEFAULT_MEM_MIB < MIN_MEM_MIB:
     DEFAULT_MEM_MIB = MIN_MEM_MIB
 
-# Rootfs image. The build floors the image at MIN_ROOTFS_BYTES and at the populated
-# tree plus OVERHEAD_BYTES for filesystem metadata, then grows it by
-# MKFS_GROWTH_FACTOR on every mkfs.ext4 out-of-space retry. All three make the image
-# larger than the manifest asked for; none of them can make it smaller.
+# Rootfs image of a writable service.
 #
-# All three exist to leave room for writes, so all three are skipped when the
-# service declared `read_mode=ro` (see `is_read_only_service`): an immutable image
-# has no writes to leave room for, and the floors are the whole of the 64 MiB flat
-# tax issue #369 measured -- 44% of a 145 MiB capsule, 10x on a 12 MB one. A ro
-# image is sized at its own bytes, and priced at them.
+# `at_init.disk_space` is the disk that the SERVICE has: its files and what it writes,
+# as `mem_limit` is the memory that the service has. The image is larger. The node adds
+# the structures of ext4 and the room for the files that it writes into the disk at the
+# start, and it does not bill them (#831). The build measures them on the real image
+# (`build._mkfs_ext4_for_service`): they are not a fixed figure.
+#
+# A service with no `at_init.disk_space` (the launcher does not start one) has no figure
+# to give, so the image is sized from the content: the populated tree plus
+# OVERHEAD_BYTES, at least MIN_ROOTFS_BYTES, grown by MKFS_GROWTH_FACTOR on every mkfs
+# out-of-space retry, and never above a declared `at_most.disk_space`.
+#
+# A `read_mode=ro` image holds its tree and nothing else (see `is_read_only_service`).
 OVERHEAD_BYTES = 64 * 1024 * 1024
 MIN_ROOTFS_BYTES = 128 * 1024 * 1024
 MKFS_GROWTH_FACTOR = 2
+
+# Room in a writable image for what the node writes into it at the start:
+# `__config__`, `.__nodo_entrypoint`, `.__nodo_virtiofs`, `.__nodo_envs`, and the
+# directories that /init makes. The same budget as the metadata disk of a ro service.
+LAUNCH_FILES_BYTES = 4 * 1024 * 1024
 
 # Guest kernel overhead: the memory counterpart of OVERHEAD_BYTES above.
 #
@@ -352,28 +361,27 @@ def resolve_boot_mem_bytes(resources: Optional[registry_pb2.Resources]) -> int:
     return max(init_mem_b, most_mem_b)
 
 
-def requested_disk_space_bytes(service: celaut_pb2.Service) -> Optional[int]:
-    """The disk figure a service's manifest asks for, or None if it names none."""
+def declared_disk_bytes(service: celaut_pb2.Service) -> Tuple[int, int]:
+    """(at_init.disk_space, at_most.disk_space) of the manifest, 0 where it names none."""
     try:
         resources = quantities.local_resources(service.container.resources, descriptor_file.bibliography_of(service))
     except Exception:
-        return None
+        return 0, 0
 
-    requested_bytes = 0
+    values = []
     for scope_name in ("at_init", "at_most"):
-        scope = getattr(resources, scope_name, None)
-        if scope is None:
-            continue
         try:
-            value = int(getattr(scope, "disk_space", 0) or 0)
+            values.append(max(0, int(getattr(getattr(resources, scope_name), "disk_space", 0) or 0)))
         except Exception:
-            value = 0
-        if value > 0 and scope_name == "at_init":
-            return value  # if disk_space is set in at_init, we use it directly as the requested size
-        if value > requested_bytes:
-            requested_bytes = value
+            values.append(0)
+    return values[0], values[1]
 
-    return requested_bytes if requested_bytes > 0 else None
+
+def requested_disk_space_bytes(service: celaut_pb2.Service) -> Optional[int]:
+    """The most that the service can occupy when it starts: ``at_init.disk_space``,
+    or ``at_most.disk_space`` when it names no ``at_init``. None when it names no disk."""
+    at_init, at_most = declared_disk_bytes(service)
+    return at_init or at_most or None
 
 
 def is_read_only_service(service: celaut_pb2.Service, filesystem=None) -> bool:
@@ -420,49 +428,35 @@ def _inline_filesystem(service: celaut_pb2.Service):
 def initial_rootfs_size_bytes(
     service: celaut_pb2.Service,
     total_bytes: int,
-    read_only: bool = False,
 ) -> int:
-    """Size to format the rootfs image at, given the tree it has to hold.
+    """First size of the writable image of a service with no ``at_init.disk_space``.
 
-    ``read_only`` inverts what the manifest's ``disk_space`` means, because the two
-    modes want opposite things from it. A writable image has to hold writes that
-    have not happened yet, so the declared figure is a floor and the image is grown
-    to it. An immutable one holds exactly the tree it was built from and nothing
-    will ever be added, so there is nothing to reserve and the declared figure is a
-    CEILING instead -- checked by the caller against the populated tree (see
-    ``assert_within_disk_space_ceiling``) and not used to size anything.
-
-    So in ``ro`` this returns the tree's own size: the mkfs tool decides the image,
-    and it will be smaller still once it compresses.
+    With ``at_init.disk_space`` the build does not use this: see
+    ``build._mkfs_ext4_for_service``.
     """
-    if read_only:
-        return int(total_bytes)
-
-    return max(
-        MIN_ROOTFS_BYTES,
-        int(total_bytes) + OVERHEAD_BYTES,
-        int(requested_disk_space_bytes(service) or 0),
-    )
+    size = max(MIN_ROOTFS_BYTES, int(total_bytes) + OVERHEAD_BYTES)
+    _, at_most = declared_disk_bytes(service)
+    return min(size, at_most) if at_most else size
 
 
 def assert_within_disk_space_ceiling(service: celaut_pb2.Service, total_bytes: int) -> None:
-    """Refuse a read-only build whose populated tree exceeds what it declared.
+    """Refuse a build whose content is above the disk that the service declares (#831).
 
-    The ``ro`` half of the ceiling semantics above. A service declaring 1 GiB and
-    occupying 221 MiB is charged for 221 MiB; one declaring 1 GiB and occupying
-    2 GiB is refused here, rather than silently built at 2 GiB and billed for it.
-
-    A manifest that names no disk at all declares no ceiling, and passes.
+    A manifest that names no disk at all declares no ceiling, and passes. Also refuses
+    an ``at_init.disk_space`` above ``at_most.disk_space``, which is not a valid service.
     """
-    ceiling = requested_disk_space_bytes(service)
-    if not ceiling:
-        return
-    if int(total_bytes) > int(ceiling):
+    at_init, at_most = declared_disk_bytes(service)
+    if at_init and at_most and at_init > at_most:
         raise ValueError(
-            f"read-only rootfs tree is {int(total_bytes)} bytes, above the "
-            f"{int(ceiling)} bytes this service declared as at_init.disk_space. "
-            "For a read_mode=ro service that figure is a ceiling, not a floor: the "
-            "image holds exactly the packed tree and is never grown to fit it."
+            f"at_init.disk_space is {at_init} bytes, above the {at_most} bytes "
+            "of at_most.disk_space."
+        )
+    ceiling = at_init or at_most
+    if ceiling and int(total_bytes) > ceiling:
+        raise ValueError(
+            f"the files of the service occupy {int(total_bytes)} bytes, above the "
+            f"{ceiling} bytes that it declares as "
+            f"{'at_init' if at_init else 'at_most'}.disk_space."
         )
 
 
@@ -476,24 +470,17 @@ def billable_resources(
     The same resolution the virtualizer performs when it creates the guest, applied
     before there is a guest, so a price quoted for a manifest matches the charge the
     maintenance tick levies against the row (`local_instances`): undeclared CPU is one
-    vCPU, RAM is at least MIN_MEM_MIB, and the rootfs image is at least
-    MIN_ROOTFS_BYTES.
+    vCPU, RAM is at least MIN_MEM_MIB, and disk is the declared figure.
 
-    ``built_rootfs_size_bytes`` is the size of the image an already-built service
-    hands its instances -- the exact figure the tick prices, when the caller can look
-    it up. Without it, disk is a lower bound: the populated-tree floor and the mkfs
-    growth retries are known only once the image exists, so a service not yet built
-    here can cost more than this says. It can never cost less, which is the direction
-    that matters -- a client is never billed above its quote.
+    A declared ``disk_space`` is the disk that is billed (#831), whatever the size of
+    the image: the node adds the structures of the file system and does not bill them.
+    So the figure of a quote does not depend on the image being built here.
 
-    ``read_only`` drops the floors for the one case where they describe nothing the
-    instance holds. MIN_ROOTFS_BYTES and a declared ``disk_space`` are both promises
-    of writable capacity, and a ``read_mode=ro`` instance has none: what it holds is
-    its image, the whole of it, and never a byte more. So the built size IS the
-    price, and pricing it at the floor would be charging a 12 MB capsule for
-    128 MiB it was never given. Only meaningful together with
-    ``built_rootfs_size_bytes`` -- the image has to exist for its size to be the
-    answer -- so without one the floors stay.
+    ``built_rootfs_size_bytes`` is the size of the image of an already-built service.
+    It is the figure for a ``read_mode=ro`` service (``read_only``), which has no
+    writable capacity: what it holds is its image, and the build keeps it at or below
+    the declared figure. It is also the figure with no declared disk; with no image
+    either, that is MIN_ROOTFS_BYTES.
     """
     _, mem_b, cpu_quota, cpu_period = resolve_initial_resources(declared)
 
@@ -507,9 +494,7 @@ def billable_resources(
     if read_only and built_rootfs_size_bytes:
         disk_space = int(built_rootfs_size_bytes)
     else:
-        disk_space = max(
-            MIN_ROOTFS_BYTES, declared_disk, int(built_rootfs_size_bytes or 0)
-        )
+        disk_space = declared_disk or int(built_rootfs_size_bytes or 0) or MIN_ROOTFS_BYTES
 
     return registry_pb2.Sysresources(
         mem_limit=mem_b,
