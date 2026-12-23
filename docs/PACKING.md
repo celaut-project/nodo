@@ -1438,7 +1438,7 @@ hashed into the service id.
 > `port=<n>` — the standard port the name is expected to answer on, which is the one
 > case where a declaration says a port at all: every other peer is an instance
 > published on the port the node running it assigned. An entry stating no port opens
-> 80 and 443, as a bare hostname tag always has; one stating a port this node could
+> 80 and 443, and no request or descendant can get another port from it; one stating a port this node could
 > not honour fails the pack. Nothing is read out of a `protocol_stack` or guessed
 > from a tag — `https` is a protocol's name, not 443.
 >
