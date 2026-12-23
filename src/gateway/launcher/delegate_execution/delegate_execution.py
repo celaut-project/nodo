@@ -245,7 +245,10 @@ def _keep_signed_start(peer: str, external_token: str,
     page (#652). The signed page binds the peer, so a fault against it can be proved to
     other nodes. The maintenance of the child is checked against the stricter of that quote
     and the offer that the peer sent before the start (``stricter_quote``), so the signed
-    quote cannot turn off the check against the peer. Never raises."""
+    quote cannot turn off the check against the peer. Never raises.
+
+    ``kept`` says that this node sent the offer with the start. The date of the start is
+    from the peer, so it does not change that."""
     try:
         held, notes = stricter_quote(maintenance_terms(peer_quote), columns, kept=kept)
         for note in notes:
@@ -268,6 +271,7 @@ def delegate_execution(
                         build_paid_mu: int = 0,
                         service: Optional[celaut.Service] = None,
                         peer_quote: Optional[celaut_pb2.EstimatedCost] = None,
+                        send_offer: bool = True,
                    ) -> celaut_pb2.ServiceInstance:
     """Run this service on ``peer`` and open the child's local account.
 
@@ -290,7 +294,9 @@ def delegate_execution(
     ``peer_quote`` is the quote of the peer for this start, as the peer sent it, in its
     MU (``peer_quotes.signed``). Its maintenance figures go on the row, not converted:
     the tick checks the charge of the peer against them (#567). None: the row has no
-    quote, and that charge is not checked.
+    quote, and that charge is not checked. It also goes with the start as the offer, but
+    not with ``send_offer`` false: another launch sent it already (#821). Then the peer is
+    not held to it with no room.
 
     The balance of the child on the peer comes from its statement (#570), which also
     shows what the peer took for the start: ``_check_start`` checks it, and the mark it
@@ -340,11 +346,12 @@ def delegate_execution(
         )
         sent_peer_mu = _mu(peer_config.initial_mu) if peer_config.HasField("initial_mu") else 0
         # The offer of the peer is a commitment when it is signed, and its time is not past
-        # (#657): the peer keeps its price until then, if the start carries the offer. What
-        # the caller put in `offer` is not the offer of this peer, so it never goes on.
+        # (#657): the peer keeps its price until then, if the start carries the offer. The
+        # launcher gives each offer to one start only (`peer_quotes.claim`, #821). What the
+        # caller put in `offer` is not the offer of this peer, so it never goes on.
         peer_config.ClearField("offer")
         offer_kept = False
-        if peer_quote is not None and signed_offer.committed_until(peer_quote, peer) \
+        if send_offer and peer_quote is not None and signed_offer.committed_until(peer_quote, peer) \
                 >= time.time() + MIN_OFFER_REMAINING_SECONDS:
             peer_config.offer.CopyFrom(peer_quote)
             offer_kept = True

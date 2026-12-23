@@ -363,24 +363,49 @@ So the node signs its offer with a time, and keeps its price until then:
 
 | Field | Meaning |
 |---|---|
-| `valid_until` | Unix time until which the node keeps the price. 0: no promise, and no signature. Set by `network.OFFER_VALIDITY_SECONDS` (default 60). |
-| `launch_scarcity` | The load that the figures come from, in parts per million (`cpu`, `mem`, `disk`). The figures are computed from this quantised load, so the node gets the same figures from it again. |
-| `signature` | The signature of the node over every other field (`signed_offer.offer_digest`). A `valid_until` with no valid signature is read as 0. |
+| `valid_until` | Unix time until which the node keeps the price. 0: no promise. Set by `network.OFFER_VALIDITY_SECONDS` (default 60). |
+| `service_id` | The service of the offer: the id that the node calculates for it. |
+| `nonce` | 16 random bytes, new at each signature. No two offers are equal, also when the price comes from the quote cache. |
+| `promises`, `launch-load` | The load that the figures come from, in parts per million (`cpu`, `mem`, `disk`). The figures are computed from this quantised load, so the node gets the same figures from it again. |
+
+The offer travels in a `Signed`: the signature of the node covers all its fields
+(`signed_offer.seal`). A `valid_until` with no valid signature is read as 0.
 
 The caller sends the offer back in `Configuration.offer`, if it has at least
-`MIN_OFFER_REMAINING_SECONDS` left. The node keeps no state. At the start it checks its own
-signature, the time, and that the figures of the offer are the ones that it computes for
-this service and these resources at the load of the offer (`offer_honor.honored`). If so, it
-prices the start at that load: the funding, the row of the instance, the ticks, and the
-quote in the `start` movement are the price of the offer. Otherwise (another service, a
-changed offer, a past time) the start is priced at the price of now, as without an offer.
+`MIN_OFFER_REMAINING_SECONDS` left. The node reads the offer one time, before it checks the
+amount. It checks its own signature, the time, the service, and that the figures of the
+offer are the ones that it computes for these resources at the load of the offer
+(`offer_honor.honored`). If so, it prices a start on this node at that load: the default amount,
+the check of `initial_mu`, the row of the instance, the ticks, and the quote in the `start`
+movement are the price of the offer. Thus an amount that is too small for the offer is
+refused before the charge, and an amount that is enough for the offer is not refused at the
+price of now. In all other cases (another service, a changed offer, a past time, a used
+offer) the start is priced at the price of now, as without an offer. A start that runs on a
+peer is priced at the price of now too, also for its default amount.
+
+**One offer, one start (#821).** The node writes the `nonce` of the offer in the table
+`used_offers` when the start takes it. Of two starts with one offer at the same time, one
+gets the price of the offer and the other one gets the price of now. This is also true after
+a restart of the node. If the start fails before the instance exists, or if a peer runs the
+instance, the offer goes back and the caller can use it again (`offer_honor.HeldOffer`). An
+offer that is not valid writes no row. The retention sweep of the ledger deletes the rows
+whose `valid_until` is past.
+
+A node that delegates also sends each offer of a peer one time only
+(`peer_quotes.claim`). The quote that it remembers for `network.QUERY_CACHE_PEER_TTL_SECONDS`
+compares the prices for many launches, and goes with the start of one. The next launch that
+selects the same peer asks that peer for a new offer: one more call, and none to the other
+peers. If that call gives no new offer (an error, a timeout, or the same offer), the start
+goes with no offer. The peer prices it at its price of that time, and the caller checks the
+quote of the `start` with the room `1 + price_volatility`, as for each start with no offer.
 
 The caller then checks the quote of the `start` with no room: each figure is at most the
 offered one (`stricter_quote`, `kept`). Without a commitment (a node that sets no
 `valid_until`, or an offer too close to its end) the room is still `1 + price_volatility`.
+
 The price comes from the cache of `network.QUERY_CACHE_TTL_SECONDS`, so an offer can hold a
 price that is that much older than its signature. An offer of a service that the node
-delegates to a peer is not signed.
+delegates to a peer has `valid_until` 0: it promises no price.
 
 ### Starting an instance
 
