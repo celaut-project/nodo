@@ -25,8 +25,9 @@ try:
     load_example_config()
 
     from protos import celaut_pb2 as celaut
+    from src.identity.transport_stack import layer_descriptor
     from src.manager import pow_networks
-    from src.utils import network_domain
+    from src.utils import descriptor_file, network_domain
     from tests import network_fixtures
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
@@ -71,6 +72,11 @@ def _load_networks_module():
                 sys.modules.pop(name, None)
             else:
                 sys.modules[name] = previous
+
+
+def _hash(name):
+    """What ``network_discovery.ask_peer`` gives for a slot with the layer ``name``."""
+    return descriptor_file.local_hash(layer_descriptor(name))
 
 
 GENESIS = "b0244dfc267baca974a4caee06120321562784303a8a688976ae56170e4d175b"
@@ -743,24 +749,24 @@ class CandidateSourceTests(unittest.TestCase):
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class PeerSuggestedEndpointTests(unittest.TestCase):
-    """A peer's `ResolveNetwork` answer for `pow:ergo` may tag one of its addresses
-    as its REST slot (see `ResolvePowNetworkTests` -- `resolve_pow_network` builds
-    exactly that tag onto its own answers). That port is used directly when it is
-    there; only an ip nobody tagged that way falls back to Ergo mainnet's
+    """A peer's `ResolveNetwork` answer for `pow:ergo` may have a slot with the formal of
+    `ergo-rest` (see `ResolvePowNetworkTests` -- `resolve_pow_network` builds that slot in
+    its own answers). That port is used directly when it is there; only an ip with no such
+    slot falls back to Ergo mainnet's
     conventional REST port.
     """
 
-    def test_a_tagged_rest_address_is_used_directly(self):
+    def test_a_rest_address_is_used_directly(self):
         with patch(
             "src.manager.network_discovery.ask_peers",
-            return_value=[("203.0.113.5", 9099, (pow_networks.REST_SLOT_TAG,))],
+            return_value=[("203.0.113.5", 9099, (_hash("tcp"), _hash("ergo-rest")))],
         ):
             self.assertEqual(
                 pow_networks._peer_suggested_endpoints(_network()),
                 ["http://203.0.113.5:9099"],
             )
 
-    def test_an_untagged_address_falls_back_to_the_default_rest_port(self):
+    def test_an_address_with_no_rest_slot_falls_back_to_the_default_rest_port(self):
         """A peer that never built a REST slot (an older nodo, or another celaut
         implementation) only ever offers the P2P port -- which is never reused for
         the REST guess, since it was never a REST port to begin with."""
@@ -774,12 +780,12 @@ class PeerSuggestedEndpointTests(unittest.TestCase):
             )
 
     def test_each_ip_is_guessed_or_confirmed_independently(self):
-        """Two peers, two ips, one tagged REST and one not: neither guess leaks into
+        """Two peers, two ips, one with a P2P slot and one with no slot: neither guess leaks into
         the other's candidate."""
         with patch(
             "src.manager.network_discovery.ask_peers",
             return_value=[
-                ("203.0.113.5", 9030, (pow_networks.P2P_SLOT_TAG,)),
+                ("203.0.113.5", 9030, (_hash("ergo-p2p"),)),
                 ("203.0.113.6", 9031, ()),
             ],
         ):
@@ -791,15 +797,15 @@ class PeerSuggestedEndpointTests(unittest.TestCase):
                 ],
             )
 
-    def test_the_rest_tagged_address_for_an_ip_wins_over_its_untagged_one(self):
+    def test_the_rest_address_of_an_ip_wins_over_its_other_one(self):
         """The same peer answering with both its P2P and its REST slot -- two
-        separate (ip, port, tags) triples for one ip -- must not cost two guesses
+        separate (ip, port, protocols) triples for one ip -- must not cost two guesses
         or, worse, guess over the one address that was already confirmed."""
         with patch(
             "src.manager.network_discovery.ask_peers",
             return_value=[
-                ("203.0.113.5", 9030, (pow_networks.P2P_SLOT_TAG,)),
-                ("203.0.113.5", 9099, (pow_networks.REST_SLOT_TAG,)),
+                ("203.0.113.5", 9030, (_hash("ergo-p2p"),)),
+                ("203.0.113.5", 9099, (_hash("ergo-rest"),)),
             ],
         ):
             self.assertEqual(
@@ -1020,14 +1026,14 @@ class NarrowInstancesForLocalGrantTests(unittest.TestCase):
                         port=9030,
                         transport=celaut.Descriptor(tags=["tcp"]),
                         protocol_stack=[
-                            celaut.Descriptor(tags=[pow_networks.P2P_SLOT_TAG])
+                            layer_descriptor(pow_networks.P2P_SLOT_TAG)
                         ],
                     ),
                     network_fixtures.slot(
                         port=9053,
                         transport=celaut.Descriptor(tags=["tcp"]),
                         protocol_stack=[
-                            celaut.Descriptor(tags=[pow_networks.REST_SLOT_TAG])
+                            layer_descriptor(pow_networks.REST_SLOT_TAG)
                         ],
                     ),
                 ],
@@ -1061,9 +1067,9 @@ class NarrowInstancesForLocalGrantTests(unittest.TestCase):
         self.assertEqual(len(narrowed[0].uri_slot), 1)
         self.assertEqual(narrowed[0].uri_slot[0].internal_port, 9030)
 
-    def test_an_ask_that_explicitly_names_the_rest_tag_keeps_both(self):
+    def test_an_ask_with_the_rest_formal_keeps_both(self):
         network = _network()
-        network.protocol.extend(network_fixtures.stack([celaut.Descriptor(tags=[pow_networks.REST_SLOT_TAG])]))
+        network.protocol.extend(network_fixtures.stack([layer_descriptor(pow_networks.REST_SLOT_TAG)]))
 
         narrowed = pow_networks.narrow_instances_for_local_grant(
             [self._instance()], network

@@ -140,17 +140,18 @@ class EagerResolutionTests(unittest.TestCase):
         firewall (`configure_guest_firewall_policy`) opens a rule per uri it is
         handed. A bare pow:ergo declaration asked for a chain peer, not a REST hole
         granted next to it (#404)."""
+        from src.identity.transport_stack import layer_descriptor
         from src.manager.pow_networks import P2P_SLOT_TAG, REST_SLOT_TAG
 
         two_slot_instance = celaut.Instance(
             api=celaut.Service.Api(slot=[
                 network_fixtures.slot(
                     port=9030,
-                    protocol_stack=[celaut.Descriptor(tags=[P2P_SLOT_TAG])],
+                    protocol_stack=[layer_descriptor(P2P_SLOT_TAG)],
                 ),
                 network_fixtures.slot(
                     port=9053,
-                    protocol_stack=[celaut.Descriptor(tags=[REST_SLOT_TAG])],
+                    protocol_stack=[layer_descriptor(REST_SLOT_TAG)],
                 ),
             ]),
             uri_slot=[

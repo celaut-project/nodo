@@ -15,8 +15,7 @@ rule. That is the property that makes it safe to ask strangers at all, and it is
 this module returns bare addresses rather than the ``Instance`` messages the peers
 sent -- an ``Instance`` is the shape a *resolution* has, and calling a peer's
 suggestion one would be recording the guess as an answer. What survives per address
-is only the tags of the one slot it belonged to (e.g. ``pow_networks.REST_SLOT_TAG``)
--- which protocol that single port speaks, still verified by the caller and trusted no
+is only the formals of the one slot it belonged to, as local hashes -- which protocol that single port speaks, still verified by the caller and trusted no
 more than the address itself -- never which other addresses the peer grouped it
 with, since that grouping is the peer's belief about a third party and this node is
 about to check each address on its own anyway.
@@ -28,12 +27,12 @@ service that declares one.
 """
 from __future__ import annotations
 
-from typing import List, Optional, Sequence, Set, Tuple
+from typing import Dict, List, Optional, Sequence, Set, Tuple
 
 from protos import celaut_pb2
 from src.database.sql_connection import SQLConnection
 from src.identity.grpc_transport import peer_channel
-from src.utils import descriptor_file
+from src.utils import descriptor_file, formal_parts
 from src.utils.bee_client import BeeClient
 from src.utils.config import ConfigManager
 from src.utils.logger import LOGGER as logger
@@ -54,9 +53,10 @@ DEFAULT_ASK_PEERS = 4
 #: outbound requests, so its length is this node's decision, not the answering peer's.
 MAX_ADDRESSES_PER_PEER = 32
 
-#: One suggested address: its ip, its port, and the protocol tags of the one slot it
-#: belonged to (empty if the answering slot declared none). A caller that does not
-#: care about the tags can still unpack the first two and ignore the third.
+#: One suggested address: its ip, its port, and the protocols of the one slot it belonged
+#: to, each one as the local hash of its formal (``descriptor_file.local_hash``). A protocol
+#: with no formal names nothing, so it is not in the list. A caller that does not care about
+#: the protocols can still unpack the first two and ignore the third.
 SuggestedAddress = Tuple[str, int, Tuple[str, ...]]
 
 
@@ -81,20 +81,21 @@ def _ask_limit() -> int:
 
 def ask_peer(peer_id: str, network: celaut_pb2.Service.Network,
              extras: Sequence[celaut_pb2.Descriptor] = ()) -> List[SuggestedAddress]:
-    """One peer's answer for ``network``, as ``(ip, port, tags)`` triples. ``[]`` on failure.
+    """One peer's answer for ``network``, as ``(ip, port, protocols)`` triples. ``[]`` on failure.
 
     Every uri of every instance is read, and the *instances* are flattened: which of a
     peer's addresses belong to the same remote node is the answering peer's belief
     about a third party, and this node is about to verify each address on its own
     anyway. Keeping that grouping would mean carrying a claim nothing here checks.
 
-    The tags are not that kind of claim -- they name what a single, already-isolated
-    port speaks (e.g. a ``pow:ergo`` peer tagging its REST slot apart from its P2P
-    one, see ``pow_networks.resolve_pow_network``), the same fact a caller would
+    The protocols are not that kind of claim -- they say what a single, already-isolated
+    port speaks (e.g. the REST slot of a ``pow:ergo`` peer apart from its P2P one, see
+    ``pow_networks.resolve_pow_network``), the same fact a caller would
     otherwise have to guess at for that exact address. Read from the ``Api.Slot``
     whose ``port`` matches the uri's own ``Uri_Slot.internal_port``; a slot with no
-    matching ``Api.Slot`` (or no ``protocol`` at all) contributes no tags rather
-    than failing the address.
+    matching ``Api.Slot`` (or no ``protocol`` at all) contributes no protocols
+    rather than failing the address. Each formal is read with the bibliography of the
+    answer, so the hash is the same for each order of the entries.
 
     ``network`` is in catalog form, with ``extras`` (``network_domain.local_form``).
     """
@@ -128,15 +129,18 @@ def ask_peer(peer_id: str, network: celaut_pb2.Service.Network,
         return []
 
     addresses: List[SuggestedAddress] = []
+    memo: Dict[int, bytes] = {}
     for instance in resolution.peer_instances:
-        tags_by_port = {
+        protocols_by_port = {
             slot.port: tuple(
-                tag for protocol in _layer_protocols(slot.protocol) for tag in protocol.tags
+                # The bibliography is valid (above), so it is not checked for each formal.
+                formal_parts.local_hash(protocol, resolution.bibliography, memo=memo, check=False)
+                for protocol in _layer_protocols(slot.protocol) if len(protocol.formal)
             )
             for slot in instance.api.slot
         }
         for uri_slot in instance.uri_slot:
-            tags = tags_by_port.get(uri_slot.internal_port, ())
+            protocols = protocols_by_port.get(uri_slot.internal_port, ())
             for uri in uri_slot.uri:
                 if len(addresses) >= MAX_ADDRESSES_PER_PEER:
                     logger(
@@ -146,7 +150,7 @@ def ask_peer(peer_id: str, network: celaut_pb2.Service.Network,
                     )
                     return addresses
                 if uri.ip and uri.port:
-                    addresses.append((str(uri.ip), int(uri.port), tags))
+                    addresses.append((str(uri.ip), int(uri.port), protocols))
     return addresses
 
 
@@ -163,8 +167,8 @@ def ask_peers(
     reading of this that *is* a trust decision. What decides is the verification the
     caller runs afterwards.
 
-    De-duplicated by ``(ip, port)`` alone, keeping the tags of whichever peer named it
-    first: the address is the same address whatever a later peer tags it, and ask
+    De-duplicated by ``(ip, port)`` alone, keeping the protocols of whichever peer named it
+    first: the address is the same address whatever a later peer says of it, and ask
     order is the only ranking this function has an opinion about.
 
     ``network`` is in catalog form, with ``extras`` (``network_domain.local_form``).
@@ -182,11 +186,11 @@ def ask_peers(
     seen: Set[Tuple[str, int]] = set()
     found: List[SuggestedAddress] = []
     for peer_id in peer_ids[:budget]:
-        for ip, port, tags in ask_peer(peer_id, network, extras):
+        for ip, port, protocols in ask_peer(peer_id, network, extras):
             if (ip, port) in seen:
                 continue
             seen.add((ip, port))
-            found.append((ip, port, tags))
+            found.append((ip, port, protocols))
 
     if found:
         logger(

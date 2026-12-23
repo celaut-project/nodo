@@ -526,7 +526,7 @@ class NetworkResolutionTests(MessageCase):
                     patch.object(network_discovery, "peer_channel"), \
                     patch("src.manager.manager.get_client_id_on_other_peer", return_value="c"):
                 return network_discovery.ask_peer("peer", network)
-        self.assertEqual(suggested(answer), [("10.0.0.2", 5000, ("tcp",))])
+        self.assertEqual(suggested(answer), [("10.0.0.2", 5000, (descriptor_file.file_hash("protocols/address/tcp.descriptor"),))])
         self.assertEqual(suggested(reversed_bibliography(answer)), suggested(answer))
         for name, bad in broken(answer):
             with self.subTest(name):

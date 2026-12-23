@@ -19,7 +19,7 @@ try:
     from protos import celaut_pb2 as celaut
     from src.commands import protocol
     from src.identity import node_identity, transport_stack
-    from src.manager import manager, networks
+    from src.manager import manager, network_discovery, networks, pow_networks
     from src.utils import descriptor_file, network_domain, network_policy, service_report
     from src.virtualizers.microvm import rootfs
     from tests import network_fixtures
@@ -266,6 +266,76 @@ class GatewayLayerTests(unittest.TestCase):
             layer.tags[:] = ["celaut-gateway"]
             with self.subTest(name):
                 self.assertFalse(self._uses(layer))
+
+
+@unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
+class ErgoSlotTests(unittest.TestCase):
+    """The REST slot of a peer of an Ergo network."""
+
+    IP = "203.0.113.5"
+
+    def _peer(self, rest):
+        """An ``Instance`` with the P2P slot and a second slot with the layer ``rest``."""
+        p2p = transport_stack.layer_descriptor("ergo-p2p")
+        return celaut.Instance(
+            api=celaut.Service.Api(slot=[
+                network_fixtures.slot(port=9030, protocol_stack=[p2p]),
+                network_fixtures.slot(port=9099, protocol_stack=[rest]),
+            ]),
+            uri_slot=[celaut.Instance.Uri_Slot(
+                internal_port=port, uri=[celaut.Uri(ip=self.IP, port=port)])
+                for port in (9030, 9099)])
+
+    def _urls(self, rest):
+        """The addresses to try, when a peer answers with ``rest``: one list for each form."""
+        network = network_fixtures.network("pow:ergo")
+        answer = with_bibliography(celaut.ConfigurationFile.NetworkResolution(
+            network=network, peer_instances=[self._peer(rest)]))
+        for name, form in _forms(answer):
+            with mock.patch.object(network_discovery.sc, "get_peers_id", return_value=[PEER]), \
+                    mock.patch.object(network_discovery, "peer_channel"), \
+                    mock.patch.object(manager, "get_client_id_on_other_peer", return_value="c"), \
+                    mock.patch.object(network_discovery.BeeClient, "resolve_network",
+                                      return_value=form):
+                yield name, pow_networks._peer_suggested_endpoints(network)
+
+    def test_the_formal_finds_the_rest_port_of_an_answer(self):
+        for name, urls in self._urls(transport_stack.layer_descriptor("ergo-rest")):
+            with self.subTest(form=name):
+                self.assertEqual(urls, [f"http://{self.IP}:9099"])
+
+    def test_the_tag_does_not_find_the_rest_port_of_an_answer(self):
+        for formal in (None, b"name=ergo-rest"):
+            for name, urls in self._urls(_named("ergo-rest", formal)):
+                with self.subTest(form=name, formal=formal):
+                    self.assertEqual(urls, [f"http://{self.IP}:{pow_networks.MAINNET_REST_PORT}"])
+
+    def _granted(self, asked):
+        """The ports that the firewall opens for a guest that declares the layer ``asked``."""
+        network = network_fixtures.network(
+            "pow:ergo", protocol_stack=[asked] if asked is not None else [])
+        peer = self._peer(transport_stack.layer_descriptor("ergo-rest"))
+        for name, form in _forms(with_bibliography(celaut.Service(network=[network]))):
+            local = network_domain.local_form(
+                form.network[0], descriptor_file.bibliography_of(form))
+            narrowed = pow_networks.narrow_instances_for_local_grant([peer], local)
+            yield name, sorted(port for _, port in networks._addresses_of(narrowed))
+
+    def test_a_guest_gets_the_rest_port_only_if_it_asks_with_the_formal(self):
+        rest = transport_stack.layer_descriptor("ergo-rest")
+        for asked, ports in ((rest, [9030, 9099]), (None, [9030]),
+                             (_named("ergo-rest"), [9030]),
+                             (_named("ergo-rest", b"name=ergo-rest"), [9030])):
+            for name, granted in self._granted(asked):
+                with self.subTest(form=name, asked=asked):
+                    self.assertEqual(granted, ports)
+
+    def test_a_rest_slot_with_another_tag_is_still_removed(self):
+        rest = transport_stack.layer_descriptor("ergo-rest")
+        rest.tags[:] = ["ergo-p2p"]
+        narrowed = pow_networks.narrow_instances_for_local_grant(
+            [self._peer(rest)], network_fixtures.network("pow:ergo"))
+        self.assertEqual(networks._addresses_of(narrowed), {(self.IP, 9030)})
 
 
 if __name__ == "__main__":

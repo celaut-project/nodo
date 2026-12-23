@@ -331,16 +331,17 @@ class ResolveNetworkForPeerTests(unittest.TestCase):
 
     def _two_slot_instance(self):
         """One Instance shaped exactly as `resolve_pow_network` builds one: a P2P
-        slot and a REST slot, tagged apart (issue #78)."""
+        slot and a REST slot (issue #78)."""
+        from src.identity.transport_stack import layer_descriptor
         from src.manager.pow_networks import P2P_SLOT_TAG, REST_SLOT_TAG
 
         return celaut.Instance(
             api=celaut.Service.Api(slot=[
                 network_fixtures.slot(
-                    port=9030, protocol_stack=[celaut.Descriptor(tags=[P2P_SLOT_TAG])]
+                    port=9030, protocol_stack=[layer_descriptor(P2P_SLOT_TAG)]
                 ),
                 network_fixtures.slot(
-                    port=9053, protocol_stack=[celaut.Descriptor(tags=[REST_SLOT_TAG])]
+                    port=9053, protocol_stack=[layer_descriptor(REST_SLOT_TAG)]
                 ),
             ]),
             uri_slot=[

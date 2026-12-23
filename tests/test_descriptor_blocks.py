@@ -633,9 +633,10 @@ def test_generate_client_ends_when_the_caller_keeps_the_request_open(remote, cha
 
 def _pow_request():
     """A network ``pow:ergo`` whose peers must also give their REST port."""
+    from src.identity.transport_stack import layer_descriptor
     from src.utils import network_domain
     from tests import network_fixtures
-    return network_fixtures.network("pow:ergo", protocol_stack=[pb.Descriptor(tags=["ergo-rest"])], formal=(
+    return network_fixtures.network("pow:ergo", protocol_stack=[layer_descriptor("ergo-rest")], formal=(
         f"pow.block_id={'ab' * 32}\npow.min_cumulative_difficulty=1000\n"
         f"pow.rules={network_domain.rules_id('ergo')}"))
 

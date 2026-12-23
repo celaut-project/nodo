@@ -421,7 +421,7 @@ def _peer_members(
 
     allow_private = env_manager.get(PEER_ALLOW_PRIVATE_KEY, False) is True
     uris = []
-    for ip, port, _tags in suggested:
+    for ip, port, _protocols in suggested:
         if (ip, port) in already:
             continue
         if not _acceptable_peer_address(ip, allow_private):
@@ -874,7 +874,7 @@ def resolve_network_for_peer(
 
     # A resolution answered to -- and about to be granted for -- a local guest is
     # narrowed to the slots its own declared network actually asked for (harmless,
-    # a no-op scan, for any domain whose slots never carry a tag this checks): a
+    # a no-op scan, for any domain whose slots never speak ergo-rest): a
     # pow:ergo peer's Instance carries both its P2P and its REST slot (see
     # resolve_pow_network) because a remote node asking as a peer opens nothing on
     # the strength of either, but a guest that only declared pow:ergo asked for a
