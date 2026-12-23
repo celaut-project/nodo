@@ -127,6 +127,21 @@ class QemuHotplugTests(unittest.TestCase):
         self.assertEqual(report["mem_limit"]["status"], "clamped")
         self.assertEqual(mdb.call_args.kwargs["sys_req"].mem_limit, BOOT_MEM)
 
+    def test_the_row_keeps_its_disk(self):
+        # QEMU does not resize the disk: a row with the requested figure would be billed
+        # for a disk that the instance does not have (#831).
+        state = {"vmachine_id": "vm-q", "pid": 4242, "control_socket": "/run/qmp.sock", "boot_mem_bytes": BOOT_MEM}
+        req = _mem_cpu_req()
+        req.disk_space = 10 * BOOT_MEM
+        ok, persisted, ecg, amem, acpu, mdb, fq = self._run(state, req)
+
+        self.assertTrue(ok)
+        written = mdb.call_args.kwargs["sys_req"]
+        self.assertFalse(written.HasField("disk_space"))
+        self.assertEqual(written.mem_limit, 128 * 1024 * 1024)
+        report = persisted["payload"]["last_hotplug_report"]["results"]
+        self.assertEqual(report["disk_space"]["status"], "unsupported")
+
     def test_invalid_pid_fails(self):
         state = {"vmachine_id": "vm-q", "pid": 0, "control_socket": "/run/qmp.sock", "boot_mem_bytes": BOOT_MEM}
         ok, persisted, *_ = self._run(state, _mem_cpu_req())
