@@ -76,7 +76,7 @@ def prune_blocks():
     A service that the node keeps without its filesystem (``.nofs``) needs no block of
     its filesystem, but it needs the documents that its specification points to.
 
-    The blocks of the documents and lexicons of ``contract/descriptors/`` stay, because the
+    The blocks of the texts of ``contract/descriptors/`` stay, because the
     node uses them to tell a peer to skip these texts (``descriptor_blocks.contract_block_ids``).
     This function does not write one that is absent: the node does that when it starts.
 

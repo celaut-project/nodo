@@ -50,20 +50,24 @@ def test_prune_deletes_a_block_that_no_service_names(block_dir, monkeypatch, tmp
 
 @pytest.fixture
 def catalogue(monkeypatch, tmp_path):
-    """A small catalogue with two documents, a lexicon and a class. Each document ends with
-    the id of its stone. ``texts`` has the texts that are blocks."""
+    """A small catalogue with two documents, a lexicon, a term and a class. Each document ends
+    with the id of its stone. ``texts`` has the texts that are blocks: the kind of the
+    descriptor does not matter."""
     from src.utils import descriptor_file
 
     root = tmp_path / "descriptors"
+    big = descriptor_blocks.MIN_BLOCK_TEXT // 10
     stone = b"a stone " * 100
     stone_id = descriptor_file.formal_id(stone).encode()
-    texts = [b"the first document " * 50, b"the second document " * 50, b"word=a word " * 50]
+    texts = [b"the first document " * big, b"the second document " * big, b"word=a word " * big,
+             b"term=a term " * big]
     for rel, formal in (
             ("classes/stone", stone),
             ("documents/first", texts[0] + stone_id),
             ("documents/second", texts[1] + stone_id),
             ("documents/short", b"a short document" + stone_id),
-            ("lexicons/words", texts[2] + stone_id)):
+            ("lexicons/words", texts[2] + stone_id),
+            ("terms/term", texts[3] + stone_id)):
         path = root / (rel + descriptor_file.SUFFIX)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(b"tags: test\n\nProse.\n" + descriptor_file.MARKER + formal + b"\n")

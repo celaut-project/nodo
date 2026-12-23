@@ -1,18 +1,18 @@
-"""The transport form of an artifact with descriptors: the documents as bee-rpc blocks.
+"""The transport form of an artifact with descriptors: the big texts as bee-rpc blocks.
 
 The bibliography of an artifact holds the whole closure of its descriptors, with the
 documents. A Signed Peer holds about 25 MB. A descriptor has no hash in the contract, so a
 document has no name on the wire. The transport must not send the same document again and
-again. For this reason a text part of a document goes as a bee-rpc block. A text of a
-lexicon goes the same way, at any size: a lexicon is in most bibliographies. A node that holds
-the block does not receive it again. A node that does not hold it receives it one time. The
-hash of a block is only in bee-rpc. It is not in the contract.
+again. For this reason each text part of ``MIN_BLOCK_TEXT`` bytes or more goes as a bee-rpc
+block, in a descriptor of any kind. A node that holds the block does not receive it again. A
+node that does not hold it receives it one time. The hash of a block is only in bee-rpc. It
+is not in the contract.
 
 This module makes that form when a node sends. It never changes what a node signs or hashes.
 It also reads the form (the reader).
 
-- The artifact in memory keeps the documents inline. Its bytes are the expanded bytes.
-- A service in the registry has a block pointer in place of each document in ``wbp.bin``
+- The artifact in memory keeps the texts inline. Its bytes are the expanded bytes.
+- A service in the registry has a block pointer in place of each big text in ``wbp.bin``
   (``expand_bibliography``). ``storage:prune_blocks`` keeps each block that a stored
   service points to, and the blocks of the contract (``contract_block_ids``). The
   database does not use this form: it names each descriptor (src/utils/descriptor_store.py).
@@ -33,7 +33,7 @@ What goes as blocks (to_wire), and where BeeClient calls it (wire):
 - A message with a bibliography as its last field (Payment, PoWRequired, Service). The stream
   has the other fields first. A multiblock with the bibliography follows. The expanded bytes
   are the same as the bytes of the message, because the bibliography is the last field.
-- A stored service (a Dir): the documents are blocks beside the block of the filesystem.
+- A stored service (a Dir): the big texts are blocks beside the block of the filesystem.
 
 A reader that parses a message in memory ends the message at the end of the first block that
 is not inside another block. For this reason one block can end a message, and no byte can
@@ -78,7 +78,7 @@ import shutil
 import threading
 import uuid
 import warnings
-from typing import Dict, Iterable, Iterator, List, Optional, Set
+from typing import Iterable, Iterator, List, Optional, Set
 
 from bee_rpc import block_builder
 from bee_rpc.client import Dir, generate_random_dir
@@ -95,11 +95,12 @@ from protos import celaut_pb2 as celaut
 from src.utils import block_tree
 from src.utils.logger import LOGGER
 
-# A text part of this size or more goes as a block, in each entry.
+# A text part of this size or more goes as a block, in each entry. Two nodes do not have to
+# agree on it: the receiver expands the blocks of any sender to the same bytes. A smaller text
+# goes inline: the skip request for it usually arrives too late to save bytes, and its block
+# delays the skip requests for the big ones. Keep this value above ``_MAX_POINTER_BYTES``, so
+# that a block pointer never becomes a block.
 MIN_BLOCK_TEXT = 64 * 1024
-# A text part of a document entry, or of a lexicon, goes as a block from this size. Each
-# document of the contract is bigger. A pointer does not help a smaller text.
-MIN_DOCUMENT_TEXT = 512
 
 _DESCRIPTOR = "celaut.Descriptor"
 
@@ -197,143 +198,25 @@ def _is_text(part) -> bool:
     return part.WhichOneof("part") == "text"
 
 
-def _is_document_entry(bibliography, index: int) -> bool:
-    """True if entry ``index`` has the shape of a document: its text, then a reference to
-    an entry that is one text (the stone). Nothing else in the contract has this shape with a
-    text as big as a document."""
-    parts = bibliography[index].formal
-    if len(parts) != 2 or not _is_text(parts[0]) or parts[1].WhichOneof("part") != "ref":
-        return False
-    target = parts[1].ref
-    if target >= len(bibliography):
-        return False
-    stone = bibliography[target].formal
-    return len(stone) == 1 and _is_text(stone[0])
+def _is_block_text(text: bytes) -> bool:
+    """True if a text part of a bibliography goes as a block: it has ``MIN_BLOCK_TEXT`` bytes
+    or more. The kind of its descriptor does not matter.
 
-
-# The line of a formal that names its class. A descriptor is a lexicon when this line names
-# the class descriptor ``classes/lexicon.descriptor`` (the test of ``probe-check``).
-_CLASS_LINE = b"class="
-# The local hash of the class descriptor of a lexicon, from the file of this node. Empty until
-# the file is read. If the node has no such file, no entry is a lexicon, and each call tries
-# again.
-_lexicon_class: List[str] = []
-
-
-def _lexicon_class_hash() -> str:
-    if not _lexicon_class:
-        from src.utils import descriptor_file
-        try:
-            value = descriptor_file.file_hash(
-                os.path.join(descriptor_file.CLASSES, "lexicon" + descriptor_file.SUFFIX))
-        except Exception as e:
-            # Do not keep the failure: the next call reads the file again.
-            LOGGER(f"The class descriptor of a lexicon was not read: {e}")
-            return ""
-        with _lock:
-            _lexicon_class[:] = [value]
-    return _lexicon_class[0]
-
-
-def _class_ref(parts) -> Optional[int]:
-    """The index of the entry that the line ``class=`` of ``parts`` names. None if the formal
-    has no such line, or if its value is not one reference."""
-    for position, part in enumerate(parts[:-1]):
-        if not _is_text(part):
-            continue
-        text = part.text
-        if (text == _CLASS_LINE or text.endswith(b"\n" + _CLASS_LINE)) \
-                and parts[position + 1].WhichOneof("part") == "ref":
-            following = parts[position + 2] if position + 2 < len(parts) else None
-            if following is None or (_is_text(following) and following.text.startswith(b"\n")):
-                return parts[position + 1].ref
-    return None
-
-
-def _names_only_texts(bibliography, index: int) -> bool:
-    """True if each reference of entry ``index`` names an entry that is one text (the stone).
-    The class descriptor of a lexicon has this shape (classes/REASON.md)."""
-    for part in bibliography[index].formal:
-        if part.WhichOneof("part") == "ref":
-            if part.ref >= len(bibliography):
-                return False
-            target = bibliography[part.ref].formal
-            if len(target) != 1 or not _is_text(target[0]):
-                return False
-    return True
-
-
-def _lexicon_entries(bibliography) -> set:
-    """The indexes of the entries of ``bibliography`` that are lexicons: the line ``class=`` of
-    the entry names the class descriptor of a lexicon. Call it before a text becomes a
-    pointer: the hash of the class needs the texts that it names."""
-    found = set()
-    classes: Dict[int, bool] = {}
-    for index, entry in enumerate(bibliography):
-        target = _class_ref(entry.formal)
-        if target is None or target >= len(bibliography):
-            continue
-        if target not in classes:
-            from src.utils import descriptor_file
-            is_lexicon_class = False
-            try:
-                if _names_only_texts(bibliography, target):
-                    expected = _lexicon_class_hash()
-                    is_lexicon_class = bool(expected) and descriptor_file.local_hash(
-                        bibliography[target], bibliography) == expected
-            except Exception:
-                # A strange entry from a peer is not a lexicon. It must not stop the blocks of
-                # the other texts of the message.
-                is_lexicon_class = False
-            classes[target] = is_lexicon_class
-        if classes[target]:
-            found.add(index)
-    return found
-
-
-def _lexicon_part_is_block(text: bytes) -> bool:
-    """True if a text part of a lexicon goes as a block: it has ``MIN_DOCUMENT_TEXT`` bytes or
-    more, as the text of a document. A pointer does not help a smaller text (for example the
-    separator of a line ``refs=`` with two ids): a block for it would cost a file, an entry
-    and maybe one more request, for a few bytes."""
-    return len(text) >= MIN_DOCUMENT_TEXT
+    This is the only rule. The writer (``_block_bibliography``) and the blocks that the node
+    holds (``_contract_texts``) use it. If the two were different, a peer would send blocks
+    that this node does not ask to skip.
+    """
+    return len(text) >= MIN_BLOCK_TEXT
 
 
 def _block_bibliography(bibliography, blocks: List[bytes]) -> bool:
-    """Write a block pointer in place of each document text of ``bibliography`` and of each text
-    of a lexicon. Do the same for each text of ``MIN_BLOCK_TEXT`` bytes or more. True if one
-    part changed.
-
-    A text goes as a block in three cases:
-
-    - it has ``MIN_BLOCK_TEXT`` bytes or more;
-    - the entry is a document (``_is_document_entry``) and the text is its first part, with
-      ``MIN_DOCUMENT_TEXT`` bytes or more;
-    - the entry is a lexicon (``_lexicon_entries``): its line ``class=`` names the class
-      descriptor of a lexicon. A text of it goes as a block from ``MIN_DOCUMENT_TEXT`` bytes
-      (``_lexicon_part_is_block``). A lexicon is in the bibliography of most formals, so its
-      text is in most messages. The node holds its block (``restore_contract_blocks``).
-    """
+    """Write a block pointer in place of each text of ``bibliography`` that goes as a block
+    (``_is_block_text``). True if one part changed."""
     changed = False
-    lexicons = _lexicon_entries(bibliography)
-    for index, entry in enumerate(bibliography):
-        document = None
-        lexicon = index in lexicons
-        for position, part in enumerate(entry.formal):
-            if not _is_text(part):
+    for entry in bibliography:
+        for part in entry.formal:
+            if not _is_text(part) or not _is_block_text(part.text):
                 continue
-            size = len(part.text)
-            if size < MIN_BLOCK_TEXT:
-                if lexicon:
-                    if not _lexicon_part_is_block(part.text):
-                        continue
-                else:
-                    if position != 0 or size < MIN_DOCUMENT_TEXT:
-                        continue
-                    if document is None:
-                        document = _is_document_entry(bibliography, index)
-                    if not document:
-                        continue
             block_id = bytes.fromhex(ensure_block(part.text))
             if block_id not in blocks:
                 blocks.append(block_id)
@@ -353,10 +236,10 @@ def _has_bibliography(message) -> bool:
 
 
 def _block_of(message, raw: bytes) -> Optional[bytes]:
-    """The id of the block of ``message`` (parsed from ``raw``), with the documents of its
+    """The id of the block of ``message`` (parsed from ``raw``), with the big texts of its
     bibliography as blocks inside it. None if no text goes as a block.
 
-    The block is a multiblock: the message, with a pointer in place of each document text.
+    The block is a multiblock: the message, with a pointer in place of each big text.
     Its id is the hash of the expanded bytes, which are ``raw``. The id does not depend on
     how the block travels.
     """
@@ -367,11 +250,11 @@ def _block_of(message, raw: bytes) -> Optional[bytes]:
         return bytes.fromhex(known)
     clone = type(message)()
     clone.CopyFrom(message)
-    document_blocks: List[bytes] = []
-    if not _block_bibliography(clone.bibliography, document_blocks):
+    text_blocks: List[bytes] = []
+    if not _block_bibliography(clone.bibliography, text_blocks):
         return None
     block_id, directory = block_builder.build_multiblock(
-        pf_object_with_block_pointers=clone, blocks=document_blocks)
+        pf_object_with_block_pointers=clone, blocks=text_blocks)
     try:
         _install_directory(block_id, directory)
     except Exception:
@@ -507,11 +390,11 @@ def to_wire(item) -> Optional[Dir]:
     The caller removes the directory of the result after it sends it (``wire`` does this).
     The expansion of the result is the bytes of ``item``. ``item`` is one of:
 
-    - a ``Signed``: the body is a block that holds the blocks of its documents.
+    - a ``Signed``: the body is a block that holds the blocks of its texts.
     - a message with the bibliography as its last field (``Payment``, ``PoWRequired``,
       ``Service``): the bibliography is a block at the end.
     - a ``Dir`` of a message that has a bibliography (a service in the registry): the
-      documents are blocks beside the block of the filesystem.
+      big texts are blocks beside the block of the filesystem.
 
     Other messages go as they are.
     """
@@ -526,7 +409,7 @@ def to_wire(item) -> Optional[Dir]:
     except Exception as e:
         # The inline form is valid, so this is not a failure to send.
         LOGGER(f"The transport form of a {type(item).__name__} was not made: {e}. "
-               f"It goes with the documents inline.")
+               f"It goes with the texts inline.")
         return None
 
 
@@ -605,7 +488,7 @@ def expand_bibliography(bibliography, strict: bool = False) -> int:
     """Replace each text part that is a pointer to a block of this node with the content of
     the block. Return the number of parts that changed.
 
-    A node stores a service with the pointers (``wbp.bin``) when a peer sends the documents
+    A node stores a service with the pointers (``wbp.bin``) when a peer sends the texts
     as blocks. A reader of the service calls this function. Then it reads the same bytes
     that the peer hashed.
 
@@ -642,7 +525,7 @@ def pointed_blocks(bibliography) -> List[str]:
 
 def service_blocks(service_path: str) -> List[str]:
     """The ids of the blocks that the bibliography of the service stored at ``service_path``
-    (a multiblock directory) points to: its documents. Empty for a service that is one file
+    (a multiblock directory) points to: its big texts. Empty for a service that is one file
     or that has no pointer. These blocks are not part of the filesystem."""
     stored = os.path.join(str(service_path), WITHOUT_BLOCK_POINTERS_FILE_NAME)
     if not os.path.isfile(stored):
@@ -656,12 +539,12 @@ def service_blocks(service_path: str) -> List[str]:
 
 
 # ---------------------------------------------------------------------------
-# The documents of this node
+# The blocks of the contract
 # ---------------------------------------------------------------------------
 
 def _contract_texts() -> Iterator[bytes]:
-    """Each text of the contract that is a block: the texts of each document of
-    ``contract/descriptors/documents`` and of each lexicon of ``contract/descriptors/lexicons``.
+    """Each text of a file of ``contract/descriptors/`` that goes as a block
+    (``_is_block_text``).
 
     It reads one file at a time, because the documents are big. It does not resolve the
     references of a file, because that reads all the files. Thus a file that it cannot read
@@ -671,17 +554,13 @@ def _contract_texts() -> Iterator[bytes]:
 
     root = descriptor_file.ROOT
     for rel in descriptor_file.files(root):
-        document = descriptor_file.is_document(rel)
-        if not (document or descriptor_file.is_lexicon(rel)):
-            continue
         try:
             formal = descriptor_file.read(os.path.join(root, rel)).formal
         except Exception as e:
-            LOGGER(f"The document {rel} was not read: {e}")
+            LOGGER(f"The descriptor file {rel} was not read: {e}")
             continue
-        for kind, value in formal_parts.to_parts(formal, document)[0]:
-            # The same texts that _block_bibliography sends as blocks.
-            if kind == formal_parts.TEXT and len(value) >= MIN_DOCUMENT_TEXT:
+        for kind, value in formal_parts.to_parts(formal, descriptor_file.is_document(rel))[0]:
+            if kind == formal_parts.TEXT and _is_block_text(value):
                 yield value
 
 
@@ -692,13 +571,12 @@ def contract_block_ids() -> Set[str]:
 
 
 def restore_contract_blocks() -> int:
-    """Write the block of each document of ``contract/descriptors/documents``, and of each
-    lexicon of ``contract/descriptors/lexicons``, that is not in the block directory. Return
-    the number of blocks that this call wrote.
+    """Write each block of the texts of ``contract/descriptors/`` that is not in the block
+    directory. Return the number of blocks that this call wrote.
 
-    A node always has these files. A lexicon is in the bibliography of most formals, so its
-    text is in most messages. With their blocks in the block directory, the node asks a
-    sender to skip them. Then a peer sends a Peer, or a service, with none of their bytes.
+    A node always has these files, and most messages hold some of their texts. With their
+    blocks in the block directory, the node asks a sender to skip them. Then a peer sends a
+    Peer, or a service, with none of their bytes.
     The node runs this function in the background when it starts to serve.
     ``storage:prune_blocks`` keeps these blocks (``contract_block_ids``).
     """

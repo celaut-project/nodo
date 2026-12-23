@@ -451,17 +451,17 @@ def serve():
     except Exception as e:
         log.LOGGER(f'Could not reset the inbound tunnel snapshot: {e}')
 
-    # The block of each document of the contract, in the background. With these blocks this
-    # node tells a sender to skip the documents that it already has, so a peer sends a Peer
+    # The blocks of the texts of the contract, in the background. With these blocks this
+    # node tells a sender to skip the texts that it already has, so a peer sends a Peer
     # or a service with none of their bytes (src/utils/descriptor_blocks.py).
     def _restore_contract_blocks():
         try:
             from src.utils import descriptor_blocks
             written = descriptor_blocks.restore_contract_blocks()
             if written:
-                log.LOGGER(f'Wrote the blocks of {written} documents of the contract.')
+                log.LOGGER(f'Wrote {written} blocks of the texts of the contract.')
         except Exception as e:
-            log.LOGGER(f'Could not write the blocks of the documents of the contract: {e}')
+            log.LOGGER(f'Could not write the blocks of the texts of the contract: {e}')
 
     threading.Thread(
         target=_restore_contract_blocks, name='restore-contract-blocks', daemon=True,
