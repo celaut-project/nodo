@@ -86,6 +86,56 @@ def _guest() -> "registry_pb2.Sysresources":
     return registry_pb2.Sysresources(mem_limit=GIB, cpu_period=100000, cpu_quota=100000, disk_space=GIB)
 
 
+def _launch(scarcity, config=None):
+    """Start a service through ``local_execution``, on a node at the load ``scarcity``.
+
+    Returns what the node records for the instance (``add_local_instance``) and what the
+    virtualizer gets (``execute``)."""
+    import src.gateway.launcher.local_execution.local_execution as local_execute
+
+    values = {
+        "network.ISOLATE_INTERNAL_CHILDREN": True,
+        "network.CONSIDER_DEV_AS_INTERNAL": True,
+        "network.DISABLE_EXPOSE_OUTSIDE": False,
+        "network.FREE_PORTS_RANGE": [],
+    }
+    resolved = registry_pb2.Sysresources(
+        mem_limit=GIB, disk_space=GIB, cpu_period=100000, cpu_quota=100000
+    )
+
+    def execute(**kwargs):
+        kwargs["register_instance"]("vm-1", "192.168.200.38", resolved)
+        return ("vm-1", "192.168.200.38", resolved)
+
+    resources = registry_pb2.Resources(at_init=_guest())
+    service = celaut.Service(api=celaut.Service.Api(slot=[
+        network_fixtures.slot(port=5000, transport="tcp")
+    ]))
+    add = MagicMock(return_value=True)
+    with _config(**values), \
+            patch.object(local_execute, "system_scarcity", return_value=scarcity), \
+            patch.object(local_execute, "get_configured_virtualizer", return_value="ch"), \
+            patch.object(local_execute, "select_virtualizer", return_value="ch"), \
+            patch.object(local_execute, "build", return_value="svc-hash"), \
+            patch.object(local_execute, "start_build_mu", return_value=0), \
+            patch.object(local_execute, "reserve_instance_name", return_value="tidy-island"), \
+            patch.object(local_execute.sc, "internal_instance_exists", return_value=False), \
+            patch.object(local_execute, "resolve_slot_transport_protocols", return_value="tcp"), \
+            patch.object(local_execute, "get_free_port", return_value=51000), \
+            patch.object(local_execute.sc, "add_local_instance", add), \
+            patch.object(local_execute.sc, "set_local_instance_definition"), \
+            patch.object(local_execute.sc, "mark_local_killed"), \
+            patch.object(local_execute, "execute", side_effect=execute) as executed:
+        local_execute.local_execution(
+            config=config or celaut.Configuration(), resources=resources,
+            father_id="dev-1", father_ip="127.0.0.1", metadata=registry_pb2.Metadata(),
+            service=service, service_id="svc-hash", refund_container=[],
+        )
+    add.assert_called_once()
+    executed.assert_called_once()
+    return add.call_args.kwargs, executed.call_args.kwargs
+
+
 # The old `MAX_PRICE_VOLATILITY: 2.0`: twice the launch price, for the whole life.
 TWICE = PriceBound(1.0, 0)
 
@@ -315,52 +365,8 @@ class TheWiringTests(unittest.TestCase):
             at_launch = _tick(IDLE)
         self.assertEqual(self._sweep(dict(self.ROW), FULL), 10 * at_launch)
 
-    def _launch(self, scarcity):
-        import src.gateway.launcher.local_execution.local_execution as local_execute
-
-        values = {
-            "network.ISOLATE_INTERNAL_CHILDREN": True,
-            "network.CONSIDER_DEV_AS_INTERNAL": True,
-            "network.DISABLE_EXPOSE_OUTSIDE": False,
-            "network.FREE_PORTS_RANGE": [],
-        }
-        resolved = registry_pb2.Sysresources(
-            mem_limit=GIB, disk_space=GIB, cpu_period=100000, cpu_quota=100000
-        )
-
-        def execute(**kwargs):
-            kwargs["register_instance"]("vm-1", "192.168.200.38", resolved)
-            return ("vm-1", "192.168.200.38", resolved)
-
-        resources = registry_pb2.Resources(at_init=_guest())
-        service = celaut.Service(api=celaut.Service.Api(slot=[
-            network_fixtures.slot(port=5000, transport="tcp")
-        ]))
-        add = MagicMock(return_value=True)
-        with _config(**values), \
-                patch.object(local_execute, "system_scarcity", return_value=scarcity), \
-                patch.object(local_execute, "get_configured_virtualizer", return_value="ch"), \
-                patch.object(local_execute, "select_virtualizer", return_value="ch"), \
-                patch.object(local_execute, "build", return_value="svc-hash"), \
-                patch.object(local_execute, "start_build_mu", return_value=0), \
-                patch.object(local_execute, "reserve_instance_name", return_value="tidy-island"), \
-                patch.object(local_execute.sc, "internal_instance_exists", return_value=False), \
-                patch.object(local_execute, "resolve_slot_transport_protocols", return_value="tcp"), \
-                patch.object(local_execute, "get_free_port", return_value=51000), \
-                patch.object(local_execute.sc, "add_local_instance", add), \
-                patch.object(local_execute.sc, "set_local_instance_definition"), \
-                patch.object(local_execute.sc, "mark_local_killed"), \
-                patch.object(local_execute, "execute", side_effect=execute):
-            local_execute.local_execution(
-                config=celaut.Configuration(), resources=resources,
-                father_id="dev-1", father_ip="127.0.0.1", metadata=registry_pb2.Metadata(),
-                service=service, service_id="svc-hash", refund_container=[],
-            )
-        add.assert_called_once()
-        return add.call_args.kwargs
-
     def test_the_launch_records_its_price_and_funds_the_sum_of_it(self):
-        recorded = self._launch(IDLE)
+        recorded, _ = _launch(IDLE)
         with _config():
             self.assertEqual(recorded["launch_bp"], launch_price_bp(IDLE))
             self.assertEqual(recorded["launch_bound"], PriceBound(1.0, 0))
@@ -370,7 +376,7 @@ class TheWiringTests(unittest.TestCase):
             self.assertEqual(recorded["balance_mu"], 2 * 360 * init)
 
     def test_a_launch_on_a_loaded_node_records_the_loaded_price(self):
-        recorded = self._launch(FULL)
+        recorded, _ = _launch(FULL)
         with _config():
             self.assertEqual(recorded["launch_bp"], launch_price_bp(FULL))
             init = launch_charge_mu(_guest(), 10, scarcity=FULL)
