@@ -245,8 +245,16 @@ def _keep_signed_start(peer: str, external_token: str,
     page (#652). The signed page binds the peer, so a fault against it can be proved to
     other nodes. The maintenance of the child is checked against the stricter of that quote
     and the offer that the peer sent before the start (``stricter_quote``), so the signed
-    quote cannot turn off the check against the peer. Never raises."""
+    quote cannot turn off the check against the peer. Never raises.
+
+    ``kept`` says that this node sent the offer with the start. A peer whose start is after
+    ``valid_until``, by its own clock, may ignore the offer with no fault: its clock can be
+    ahead of ours, or the request can arrive late. The signed quote then has the room of
+    a start with no offer (#821)."""
     try:
+        offer = signed_offer.content(peer_quote)
+        kept = kept and offer is not None \
+            and int(columns.get("quote_launch_ts") or 0) <= int(offer.valid_until)
         held, notes = stricter_quote(maintenance_terms(peer_quote), columns, kept=kept)
         for note in notes:
             log.LOGGER(f"{short_key(peer)}, child {external_token[:8]}: {note}.")
@@ -340,8 +348,9 @@ def delegate_execution(
         )
         sent_peer_mu = _mu(peer_config.initial_mu) if peer_config.HasField("initial_mu") else 0
         # The offer of the peer is a commitment when it is signed, and its time is not past
-        # (#657): the peer keeps its price until then, if the start carries the offer. What
-        # the caller put in `offer` is not the offer of this peer, so it never goes on.
+        # (#657): the peer keeps its price until then, if the start carries the offer. The
+        # launcher gives each offer to one start only (`peer_quotes.claim`, #821). What the
+        # caller put in `offer` is not the offer of this peer, so it never goes on.
         peer_config.ClearField("offer")
         offer_kept = False
         if peer_quote is not None and signed_offer.committed_until(peer_quote, peer) \
