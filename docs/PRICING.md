@@ -614,16 +614,19 @@ read the same figures:
 | --- | --- | --- |
 | no `cpu_period` / `cpu_quota` | 1 vCPU (`100000/100000`) | `limits.resolve_initial_resources` |
 | `mem_limit` under `MIN_MEM_MIB` | `MIN_MEM_MIB` (a boot requirement, not a policy) | same |
-| `disk_space` under `MIN_ROOTFS_BYTES` | `MIN_ROOTFS_BYTES` | `limits.initial_rootfs_size_bytes` |
-| anything, once built | the rootfs image it is handed | the built bundle |
+| `at_init.disk_space` | that disk, with no floor | `build._mkfs_ext4_for_service` |
+| no `at_init.disk_space` | the rootfs image it is handed (the launcher does not start such a service) | the built bundle |
 
 An instance is therefore funded for `deposits.DEFAULT_INITIAL_PERIODS` periods at the prices
 the ticks will charge it, and the window it pays for is the window it gets.
 
-Disk is exact for a service already built here — `build.built_rootfs_size_bytes` reads
-the size of the image its instances receive — and a **lower bound** otherwise: the
-populated-tree floor and the `mkfs.ext4` growth retries are knowable only once the image
-exists. A service not yet built here can cost more than its quote, never less.
+`at_init.disk_space` is the disk that the service has at its start: its files and the space
+for its writes, as `mem_limit` is its memory. It is the figure of the offer, of the quote,
+of the row, of the ticks and of the host disk ceiling, for a service that is built here
+or not. The image is larger: the node adds the structures of ext4 and 4 MiB for the files
+that it writes into the disk at the start, and it does not bill them. A build whose files
+are above `at_init.disk_space` is refused. `at_most.disk_space` is the most that the
+instance can use during its life; admission refuses a node that cannot give it.
 
 ### A read-only service is priced at its image, with no floor
 
@@ -640,16 +643,10 @@ term on a small one. On the capsules measured in issue #369 it was 44% of a 145 
 image; on a 12 MB service the floor arithmetic came to `max(128 MiB, 12 MB + 64 MiB)`,
 a 10x multiplier. Compression is on top of that.
 
-`at_init.disk_space` also changes meaning, in the direction the field reads like it
-already means. On the writable path it is a **floor**: the image is grown to it, and the
-instance is billed for the declaration rather than for its bytes — which is how the pdf
-capsule in #369 came to hold 1 GiB of ext4 for a 221 MiB tree. On the read-only path it
-is a **ceiling**: nothing is grown to meet it, the instance is billed for the image, and
-a build whose populated tree exceeds it is refused outright rather than built oversized.
-
-Both halves need the manifest, not just the hash, so `resolve_billable_resources` takes
-an optional `service`. Without it the floors stay — which over-quotes rather than
-under-quotes, and only over-quoting is recoverable.
+A read-only instance has no writes, so it is billed for the image that was built. A build
+whose files or image are above `at_init.disk_space` is refused. A node that has not built
+it quotes `at_init.disk_space`, which is not below that. The manifest is needed to see
+`read_mode`, so `resolve_billable_resources` takes an optional `service`.
 
 The floors live in one module, `virtualizers/microvm/limits.py`, imported both by the code
 that creates a guest (`execute`, `build`) and by the code that prices one. A floor
@@ -1047,13 +1044,9 @@ shipped defaults, [`CONFIG.md`](CONFIG.md#balancers) for every key, and
   all four (`mem_limit`, `disk_space`, `cpu_period`, `cpu_quota`), `add_local_instance`
   writes what the instance actually holds, and the tick passes all four through.
 
-  "What it holds" includes disk: the row records the size of the rootfs image the
-  instance was actually handed, not the `disk_space` its manifest declared. The build
-  floors the image at `MIN_ROOTFS_BYTES`, at the populated tree plus overhead, and grows
-  it again on every `mkfs.ext4` out-of-space retry, so the image is routinely larger
-  than the declared figure and the declared figure would under-bill it. The manifest is
-  still required (a service that names no disk is rejected) and remains the fallback for
-  a virtualizer that does not report disk back.
+  "What it holds" includes disk: the row records `at_init.disk_space` (#831), the image of
+  a read-only rootfs, and the shares that the instance holds. The manifest is still
+  required (a service that names no disk is rejected).
 * **`service.json` renames `gas_amount_per_call` to `mu_per_call`.** The packer
   rejects the old key rather than ignoring it: a service that kept it would otherwise
   pack with no per-call price at all, i.e. silently free.

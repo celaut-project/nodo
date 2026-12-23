@@ -502,7 +502,7 @@ node of the architecture runs the service.
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
 | `mem_limit` | int (bytes) | `10_000_000` (10 MB) | Memory limit |
-| `disk_space` | int (bytes) | `2_000_000_000` (2 GB) | Disk space limit |
+| `disk_space` | int (bytes) | `2_000_000_000` (2 GB) | `at_init`: the disk of the service at its start, for its files and its writes. The build fails if the files are larger. `at_most`: the most that an instance can use during its life |
 | `cpu_period` | int (microseconds) | `0` (no limit) | CPU CFS period |
 | `cpu_quota` | int (microseconds) | `0` (no limit) | CPU CFS quota |
 | `blkio_weight` | int | `0` (no limit) | Block I/O weight |
@@ -607,10 +607,10 @@ intact to every peer the service is delegated to.
 
 #### `read_mode` — a read-only rootfs
 
-By default the node builds a service's filesystem as a **writable, pre-sized ext4
-image**, and that image carries a floor: `max(128 MiB, tree + 64 MiB, disk_space)`.
-All three terms make the image larger than the manifest asked for; none of them can
-make it smaller. They exist to leave room for writes.
+By default the node builds a service's filesystem as a **writable ext4 image** that gives
+`at_init.disk_space` bytes to the service: its files and the space for its writes. The node
+adds the structures of ext4 and 4 MiB for the files that it writes at the start, and does
+not bill them. If the files are larger than `at_init.disk_space`, the build fails.
 
 A Celaut service is content-addressed and immutable: its filesystem is fixed by a
 hash at pack time and cannot differ between two instances of the same id. Every
@@ -677,10 +677,9 @@ when `service.json` is read, before the image is built.
 
 | | `rw` (default) | `ro` |
 |---|---|---|
-| image | `mkfs.ext4`, pre-sized | `mkfs.erofs` or `mksquashfs`, sized to its contents |
-| `MIN_ROOTFS_BYTES` / `OVERHEAD_BYTES` | applied | skipped |
-| `at_init.disk_space` | a **floor** — the image is grown to it | a **ceiling** — the build is refused above it |
-| billed disk | the floor, or the built image if larger | the built image |
+| image | `mkfs.ext4`, gives `at_init.disk_space` to the service | `mkfs.erofs` or `mksquashfs`, sized to its contents |
+| `at_init.disk_space` | the disk of the service; the build is refused if the files are larger | a ceiling for the files and the image |
+| billed disk | `at_init.disk_space` | the built image |
 | guest mount | `rw` | `ro`, plus tmpfs on `/tmp` and `/run` |
 | filesystem metadata | optional per entry, when the root declares `entry_metadata` | **required on every entry**, and the root must declare `entry_metadata` |
 
@@ -695,12 +694,8 @@ refused at build time, naming the path and the missing keys. A tree whose root d
 not declare `entry_metadata` is also refused: without that setting the node reads none
 of the keys.
 
-**What it saves.** `OVERHEAD_BYTES` is a flat 64 MiB whether the tree is 2 GiB or
-2 MiB — a rounding error on a large service and the dominant term on a small one,
-which is the opposite of what content-addressing is supposed to make cheap. On the
-capsules measured in issue #369 it was 44% of a 145 MiB image. For a 12 MB service
-the arithmetic was `max(128 MiB, 12 MB + 64 MiB)` = 128 MiB, a 10x multiplier.
-Compression is on top of that.
+**What it saves.** A writable instance is billed for `at_init.disk_space`, with the free
+space that it does not use. A read-only one is billed for its image, which is compressed.
 
 **What it requires of the node.** Either `erofs-utils` (`mkfs.erofs`) or
 `squashfs-tools` (`mksquashfs`) in `PATH`, and a guest kernel with `CONFIG_EROFS_FS`

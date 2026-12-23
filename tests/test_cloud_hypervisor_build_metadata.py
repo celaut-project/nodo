@@ -420,13 +420,12 @@ class CloudHypervisorBuildMetadataTests(unittest.TestCase):
 
             self.assertTrue((root_dir / "app-link").is_symlink())
 
-    def test_resolve_initial_rootfs_size_bytes_respects_requested_disk_space(self):
-        requested = 2 * ch_limits.MIN_ROOTFS_BYTES
+    def test_resolve_initial_rootfs_size_bytes_does_not_start_at_at_most(self):
+        most = 4 * ch_limits.MIN_ROOTFS_BYTES
         service = celaut.Service(
             container=celaut.Service.Container(
                 resources=quantities.container_resources(registry_pb2.Resources(
-                    at_init=registry_pb2.Sysresources(disk_space=requested),
-                    at_most=registry_pb2.Sysresources(disk_space=4 * requested),
+                    at_most=registry_pb2.Sysresources(disk_space=most),
                 ))
             )
         )
@@ -436,14 +435,13 @@ class CloudHypervisorBuildMetadataTests(unittest.TestCase):
             total_bytes=1024,
         )
 
-        # The declared at_init figure, once it is above the image floor.
-        self.assertEqual(size_bytes, requested)
+        self.assertEqual(size_bytes, ch_limits.MIN_ROOTFS_BYTES)
 
     def test_resolve_initial_rootfs_size_bytes_keeps_filesystem_overhead_floor(self):
         service = celaut.Service(
             container=celaut.Service.Container(
                 resources=quantities.container_resources(registry_pb2.Resources(
-                    at_most=registry_pb2.Sysresources(disk_space=1024),
+                    at_most=registry_pb2.Sysresources(disk_space=1024 ** 3),
                 ))
             )
         )
@@ -457,29 +455,7 @@ class CloudHypervisorBuildMetadataTests(unittest.TestCase):
 
         self.assertEqual(size_bytes, total_bytes + ch_limits.OVERHEAD_BYTES)
 
-    def test_is_service_built_for_arch_rejects_bundle_smaller_than_requested_disk(self):
-        service = celaut.Service(
-            container=celaut.Service.Container(
-                resources=quantities.container_resources(registry_pb2.Resources(
-                    at_most=registry_pb2.Sysresources(disk_space=4096),
-                ))
-            )
-        )
-
-        with tempfile.TemporaryDirectory() as tmpdir:
-            bundle_dir = Path(tmpdir) / microvm_paths.FAMILY_DIR_NAME / "svc" / "x86_64"
-            bundle_dir.mkdir(parents=True)
-            (bundle_dir / "rootfs.ext4").write_bytes(b"x" * 2048)
-            with open(bundle_dir / "bundle.json", "w", encoding="utf-8") as f:
-                json.dump({"rootfs_size_bytes": 2048}, f)
-
-            with patch.object(microvm_paths, "cache_root", return_value=tmpdir), \
-                 patch.object(ch_build, "CACHE", tmpdir):
-                self.assertFalse(
-                    ch_build._is_service_built_for_arch("svc", "x86_64", service=service)
-                )
-
-    def test_is_service_built_for_arch_accepts_bundle_large_enough_for_requested_disk(self):
+    def test_is_service_built_for_arch_rejects_bundle_above_at_most(self):
         service = celaut.Service(
             container=celaut.Service.Container(
                 resources=quantities.container_resources(registry_pb2.Resources(
@@ -494,6 +470,28 @@ class CloudHypervisorBuildMetadataTests(unittest.TestCase):
             (bundle_dir / "rootfs.ext4").write_bytes(b"x" * 8192)
             with open(bundle_dir / "bundle.json", "w", encoding="utf-8") as f:
                 json.dump({"rootfs_size_bytes": 8192}, f)
+
+            with patch.object(microvm_paths, "cache_root", return_value=tmpdir), \
+                 patch.object(ch_build, "CACHE", tmpdir):
+                self.assertFalse(
+                    ch_build._is_service_built_for_arch("svc", "x86_64", service=service)
+                )
+
+    def test_is_service_built_for_arch_accepts_bundle_within_at_most(self):
+        service = celaut.Service(
+            container=celaut.Service.Container(
+                resources=quantities.container_resources(registry_pb2.Resources(
+                    at_most=registry_pb2.Sysresources(disk_space=4096),
+                ))
+            )
+        )
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            bundle_dir = Path(tmpdir) / microvm_paths.FAMILY_DIR_NAME / "svc" / "x86_64"
+            bundle_dir.mkdir(parents=True)
+            (bundle_dir / "rootfs.ext4").write_bytes(b"x" * 2048)
+            with open(bundle_dir / "bundle.json", "w", encoding="utf-8") as f:
+                json.dump({"rootfs_size_bytes": 2048}, f)
 
             with patch.object(microvm_paths, "cache_root", return_value=tmpdir), \
                  patch.object(ch_build, "CACHE", tmpdir):

@@ -57,6 +57,7 @@ SECURITY_CONFIG = env_manager.get("virtualizers.ch.SECURITY", {}) or {}
 
 BLOCK_SIZE = 4096
 MKFS_MAX_ATTEMPTS = 3
+MKFS_FIT_ATTEMPTS = 10
 
 # Preference order when the service asked for a read-only image and said nothing
 # about how to build one -- which is deliberate: the format is a node-local build
@@ -890,7 +891,8 @@ def _dir_size_bytes(path: Path) -> int:
         for name in files:
             file_path = Path(root) / name
             try:
-                total += file_path.stat().st_size
+                # lstat: a link of the tree points into the guest, not into this host.
+                total += file_path.lstat().st_size
             except FileNotFoundError:
                 continue
     return total
@@ -955,64 +957,131 @@ def _is_mkfs_out_of_space_error(stderr: str, stdout: str) -> bool:
     output = f"{stderr}\n{stdout}".lower()
     return (
         "could not allocate block in ext2 filesystem" in output
+        or "could not allocate inode in ext2 filesystem" in output
+        or "not enough space to build proposed filesystem" in output
         or "no space left on device" in output
     )
 
 
-def _mkfs_ext4(rootfs_dir: Path, image_path: Path, size_bytes: int) -> int:
+def _run_mkfs_ext4(rootfs_dir: Path, image_path: Path, size_bytes: int) -> Optional[str]:
+    """One mkfs.ext4 of ``rootfs_dir``. None on success, else the output of an
+    out-of-space error. The image of a failed run is removed."""
+    try:
+        subprocess.run(
+            [
+                "mkfs.ext4",
+                "-b",
+                str(BLOCK_SIZE),
+                "-m",
+                "0",
+                "-d",
+                str(rootfs_dir),
+                str(image_path),
+                str(math.ceil(size_bytes / BLOCK_SIZE)),
+            ],
+            check=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        return None
+    except FileNotFoundError as e:
+        raise RuntimeError("mkfs.ext4 not found in PATH.") from e
+    except subprocess.CalledProcessError as e:
+        stderr = e.stderr.strip() if e.stderr else ""
+        stdout = e.stdout.strip() if e.stdout else ""
+        image_path.unlink(missing_ok=True)
+        if _is_mkfs_out_of_space_error(stderr=stderr, stdout=stdout):
+            return stderr or stdout
+        raise RuntimeError(
+            f"mkfs.ext4 failed: {stderr or stdout or 'unknown error'}"
+        ) from e
+
+
+def _mkfs_ext4(
+    rootfs_dir: Path,
+    image_path: Path,
+    size_bytes: int,
+    max_bytes: int = 0,
+) -> int:
+    """Image of a service with no ``at_init.disk_space``: grow on out of space, up to
+    ``max_bytes`` (its ``at_most.disk_space``; 0 for no limit)."""
     current_size = size_bytes
+    error = ""
 
     for attempt in range(1, MKFS_MAX_ATTEMPTS + 1):
-        blocks = math.ceil(current_size / BLOCK_SIZE)
-        try:
-            subprocess.run(
-                [
-                    "mkfs.ext4",
-                    "-b",
-                    str(BLOCK_SIZE),
-                    "-m",
-                    "0",
-                    "-d",
-                    str(rootfs_dir),
-                    str(image_path),
-                    str(blocks),
-                ],
-                check=True,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-            )
+        error = _run_mkfs_ext4(rootfs_dir, image_path, current_size)
+        if error is None:
             return current_size
-        except FileNotFoundError as e:
-            raise RuntimeError("mkfs.ext4 not found in PATH.") from e
-        except subprocess.CalledProcessError as e:
-            stderr = e.stderr.strip() if e.stderr else ""
-            stdout = e.stdout.strip() if e.stdout else ""
-            if (
-                attempt < MKFS_MAX_ATTEMPTS
-                and _is_mkfs_out_of_space_error(stderr=stderr, stdout=stdout)
-            ):
-                current_size = int(current_size * limits.MKFS_GROWTH_FACTOR)
-                logger(
-                    "mkfs.ext4 ran out of space while populating rootfs. "
-                    f"Retrying with larger image ({current_size} bytes)."
-                )
-                try:
-                    if image_path.exists():
-                        image_path.unlink()
-                except OSError:
-                    pass
-                continue
-
+        if max_bytes and current_size >= max_bytes:
             raise RuntimeError(
-                f"mkfs.ext4 failed: {stderr or stdout or 'unknown error'}"
-            ) from e
+                f"The service does not fit in the {max_bytes} bytes of its "
+                f"at_most.disk_space: {error}"
+            )
+        current_size = int(current_size * limits.MKFS_GROWTH_FACTOR)
+        if max_bytes:
+            current_size = min(current_size, max_bytes)
+        if attempt < MKFS_MAX_ATTEMPTS:
+            logger(
+                "mkfs.ext4 ran out of space while populating rootfs. "
+                f"Retrying with larger image ({current_size} bytes)."
+            )
 
-    raise RuntimeError("mkfs.ext4 failed after exhausting retries.")
+    raise RuntimeError(f"mkfs.ext4 failed after exhausting retries: {error}")
 
 
-# Ownership in a read-only image, and why neither tool is asked to fake it.
-#
+def _ext4_blocks(image_path: Path) -> Tuple[int, int]:
+    """(blocks, free blocks) of an ext4 image, as its superblock says."""
+    output = subprocess.run(
+        ["dumpe2fs", "-h", str(image_path)],
+        check=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    ).stdout
+    fields = dict(line.split(":", 1) for line in output.splitlines() if ":" in line)
+    return int(fields["Block count"]), int(fields["Free blocks"])
+
+
+def _mkfs_ext4_for_service(
+    rootfs_dir: Path,
+    image_path: Path,
+    disk_bytes: int,
+    content_bytes: int,
+) -> int:
+    """Image that gives ``disk_bytes`` (``at_init.disk_space``) to the service (#831).
+
+    The free space of the image must hold what the service can still write
+    (``disk_bytes`` less its files), the files that the node writes at the start and
+    what the guest kernel keeps for itself. The structures of ext4 are on top, and
+    their size depends on the size of the image, so it is measured: make the image,
+    read its free blocks, and make it larger until they are enough.
+    """
+    needed = max(0, disk_bytes - content_bytes) + limits.LAUNCH_FILES_BYTES
+    size = disk_bytes + limits.LAUNCH_FILES_BYTES
+    error = ""
+    for _ in range(MKFS_FIT_ATTEMPTS):
+        size = math.ceil(size / BLOCK_SIZE) * BLOCK_SIZE
+        error = _run_mkfs_ext4(rootfs_dir, image_path, size)
+        if error is not None:
+            size += max(size // 8, 2 * limits.LAUNCH_FILES_BYTES)
+            continue
+        blocks, free = _ext4_blocks(image_path)
+        # ext4 keeps 2% of the blocks, at most 4096, that writes cannot use
+        # (`ext4_calculate_resv_clusters` in the kernel).
+        short = needed + min(blocks // 50, 4096) * BLOCK_SIZE - free * BLOCK_SIZE
+        if short <= 0:
+            return size
+        error = f"{short} bytes short of free space"
+        size += short + short // 16 + BLOCK_SIZE
+
+    image_path.unlink(missing_ok=True)
+    raise RuntimeError(
+        f"Cannot make an image that gives {disk_bytes} bytes (at_init.disk_space) to a "
+        f"service of {content_bytes} bytes: {error}"
+    )
+
+
 # `mkfs.ext4 -d` writes the uid/gid it finds on each staged file straight into the
 # image's inodes, whoever runs it -- it is not creating files through the kernel,
 # it is writing a filesystem's bytes. `mksquashfs` and `mkfs.erofs` do the same
@@ -1355,24 +1424,24 @@ def _is_service_built_for_arch(
     if service is None:
         return True
 
-    requested_disk_space_bytes = limits.requested_disk_space_bytes(service)
-    if not requested_disk_space_bytes:
-        return True
-
-    # The declared figure is a ceiling for a read-only service, not a floor, so
-    # "the image is smaller than requested" is the expected outcome rather than a
-    # reason to rebuild. Applying the rw rule here would reject every ro bundle --
-    # a compressed image is by construction below the request -- and rebuild it on
-    # every launch, forever, to produce the same too-small image again. The ceiling
-    # itself was enforced when the image was built, against the tree.
-    if limits.is_read_only_service(service):
-        return True
-
-    built_rootfs_size_bytes = _read_built_rootfs_size_bytes(bundle_dir)
-    if built_rootfs_size_bytes is None:
+    # A read-only image is smaller than the declared figure by construction, and the
+    # build checked it against that figure.
+    try:
+        with open(bundle_dir / "bundle.json", "r", encoding="utf-8") as f:
+            bundle = json.load(f)
+    except Exception:
         return False
+    if rootfs_format_of(bundle) != ROOTFS_FORMAT_EXT4:
+        return True
 
-    return built_rootfs_size_bytes >= requested_disk_space_bytes
+    at_init, at_most = limits.declared_disk_bytes(service)
+    if at_init:
+        # The image must be one that was made for this figure (#831).
+        return bundle.get("service_disk_bytes") == at_init
+    if not at_most:
+        return True
+    built_rootfs_size_bytes = _read_built_rootfs_size_bytes(bundle_dir)
+    return built_rootfs_size_bytes is not None and built_rootfs_size_bytes <= at_most
 
 
 def is_service_built(service_hash: str) -> bool:
@@ -1461,8 +1530,8 @@ def build(
     # can have no policy: the launch refuses a service that has one (#670).
     #
     # Read here rather than at the mkfs call because it decides two things before
-    # that: whether the metadata contract is mandatory for this tree, and whether
-    # the declared disk_space is a ceiling or a floor.
+    # that: whether the metadata contract is mandatory for this tree, and how the
+    # image is sized.
     try:
         service_read_mode = read_mode(fs)
     except ValueError as e:
@@ -1536,18 +1605,20 @@ def build(
         _staged_owners(rootfs_dir, deferred_owners) if deferred_owners is not None else None
     )
 
+    # The disk of an instance, when the image is made for it. None: the image itself
+    # is what the instance holds.
+    service_disk_bytes = None
     try:
-        if read_only:
-            # disk_space as a ceiling: the image holds exactly this tree and is
-            # never grown, so a tree above the declared figure is refused instead
-            # of built and billed at its real size.
-            try:
-                limits.assert_within_disk_space_ceiling(
-                    service=service, total_bytes=total_bytes
-                )
-            except ValueError as e:
-                raise RuntimeError(f"[build][{service_id}] {e}") from e
+        # at_init.disk_space is the most that the service can occupy at the start (#831).
+        try:
+            limits.assert_within_disk_space_ceiling(
+                service=service, total_bytes=total_bytes
+            )
+        except ValueError as e:
+            raise RuntimeError(f"[build][{service_id}] {e}") from e
+        at_init, at_most = limits.declared_disk_bytes(service)
 
+        if read_only:
             rootfs_format = _select_read_only_format()
             rootfs_path, size_bytes = _build_read_only_rootfs(
                 rootfs_dir=rootfs_dir,
@@ -1555,21 +1626,41 @@ def build(
                 rootfs_format=rootfs_format,
                 owners=owners,
             )
+            ceiling = at_init or at_most
+            if ceiling and size_bytes > ceiling:
+                rootfs_path.unlink(missing_ok=True)
+                raise RuntimeError(
+                    f"[build][{service_id}] the read-only image is {size_bytes} bytes, "
+                    f"above the {ceiling} bytes of the declared disk_space."
+                )
             logger(
                 f"[build][{service_id}] read_mode=ro: built {rootfs_format} image of "
-                f"{size_bytes} bytes from a {total_bytes} byte tree "
-                f"(no MIN_ROOTFS_BYTES/OVERHEAD_BYTES floor applied)."
+                f"{size_bytes} bytes from a {total_bytes} byte tree."
             )
         else:
             rootfs_format = ROOTFS_FORMAT_EXT4
             rootfs_path = bundle_dir / ROOTFS_IMAGE_NAMES[ROOTFS_FORMAT_EXT4]
             if rootfs_path.exists():
                 rootfs_path.unlink()
-            initial_size_bytes = limits.initial_rootfs_size_bytes(
-                service=service,
-                total_bytes=total_bytes,
-            )
-            size_bytes = _mkfs_ext4(rootfs_dir, rootfs_path, initial_size_bytes)
+            if at_init:
+                size_bytes = _mkfs_ext4_for_service(
+                    rootfs_dir, rootfs_path, disk_bytes=at_init, content_bytes=total_bytes
+                )
+                service_disk_bytes = at_init
+                logger(
+                    f"[build][{service_id}] image of {size_bytes} bytes gives {at_init} "
+                    "bytes (at_init.disk_space) to the service."
+                )
+            else:
+                size_bytes = _mkfs_ext4(
+                    rootfs_dir,
+                    rootfs_path,
+                    limits.initial_rootfs_size_bytes(
+                        service=service, total_bytes=total_bytes
+                    ),
+                    # Whole blocks, so that the image is not above the figure.
+                    max_bytes=at_most // BLOCK_SIZE * BLOCK_SIZE,
+                )
             if owners is not None:
                 _write_owners_ext4(rootfs_path, owners)
     finally:
@@ -1585,6 +1676,7 @@ def build(
         "created_at": datetime.now(timezone.utc).isoformat(),
         "requested_disk_space_bytes": requested_disk_space_bytes,
         "rootfs_size_bytes": size_bytes,
+        "service_disk_bytes": service_disk_bytes,
     }
 
     bundle_path = bundle_dir / "bundle.json"

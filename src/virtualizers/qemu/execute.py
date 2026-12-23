@@ -518,6 +518,7 @@ def execute(
             log.LOGGER(f"[QEMU][{vmachine_id}] reviving on its own disk: {rootfs_path}")
         else:
             shutil.copy2(bundle["rootfs_path"], rootfs_path)
+            rootfs.record_service_disk(rootfs_path, bundle)
             log.LOGGER(f"[QEMU][{vmachine_id}] rootfs copied to runtime image: {rootfs_path}")
 
             network_resolution = rootfs.build_network_resolution(
@@ -525,9 +526,8 @@ def execute(
             )
             cfg = rootfs.build_configuration_file(
                 config=config,
-                # What the node gives, not what the service declares (issue #810). The size
-                # of the image does not change after the copy, but the disk of the row
-                # also counts the shares that this launch creates later.
+                # What the node gives (issue #810): `runtime_disk_bytes`. The disk of
+                # the row also counts the shares that this launch creates later.
                 resources=registry_pb2.Sysresources(
                     cpu_period=cpu_period,
                     cpu_quota=cpu_quota,

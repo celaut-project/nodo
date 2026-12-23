@@ -485,20 +485,9 @@ class BundleDiscoveryTests(unittest.TestCase):
 
 @unittest.skipIf(LIMITS_IMPORT_ERROR is not None, f"Missing runtime dependencies: {LIMITS_IMPORT_ERROR}")
 class ReadOnlySizingTests(unittest.TestCase):
-    """The floors are skipped, and `disk_space` becomes a ceiling."""
+    """A read-only image has no floor, and `disk_space` is a ceiling for it."""
 
-    def test_a_read_only_image_is_sized_at_its_tree(self):
-        # No MIN_ROOTFS_BYTES, no OVERHEAD_BYTES. This is the 64 MiB the issue
-        # measured, and the 128 MiB floor under it.
-        service = _service(filesystem=_ro_filesystem(_complete_branch()))
-        self.assertEqual(
-            ch_limits.initial_rootfs_size_bytes(
-                service=service, total_bytes=12 * MIB, read_only=True
-            ),
-            12 * MIB,
-        )
-
-    def test_a_writable_image_keeps_every_floor(self):
+    def test_a_writable_image_with_no_declared_disk_keeps_every_floor(self):
         service = _service()
         self.assertEqual(
             ch_limits.initial_rootfs_size_bytes(service=service, total_bytes=12 * MIB),
@@ -509,24 +498,11 @@ class ReadOnlySizingTests(unittest.TestCase):
             200 * MIB + ch_limits.OVERHEAD_BYTES,
         )
 
-    def test_a_declared_figure_is_not_a_floor_for_a_read_only_image(self):
-        # The pdf capsule from the issue: 1 GiB declared, 221 MiB of content, and
-        # 1 GiB of ext4 actually built and billed.
-        service = _service(
-            filesystem=_ro_filesystem(_complete_branch()), disk_space=1024 * MIB
-        )
-        self.assertEqual(
-            ch_limits.initial_rootfs_size_bytes(
-                service=service, total_bytes=221 * MIB, read_only=True
-            ),
-            221 * MIB,
-        )
-
     def test_a_tree_above_the_declared_ceiling_is_refused(self):
         service = _service(
             filesystem=_ro_filesystem(_complete_branch()), disk_space=100 * MIB
         )
-        with self.assertRaisesRegex(ValueError, "ceiling, not a floor"):
+        with self.assertRaisesRegex(ValueError, "above the .* at_init.disk_space"):
             ch_limits.assert_within_disk_space_ceiling(
                 service=service, total_bytes=221 * MIB
             )
@@ -551,20 +527,18 @@ class ReadOnlySizingTests(unittest.TestCase):
         )
         self.assertEqual(billable.disk_space, 80 * MIB)
 
-    def test_a_writable_instance_is_priced_at_the_floor_as_before(self):
+    def test_a_writable_instance_is_priced_at_its_declared_disk(self):
         billable = ch_limits.billable_resources(
             registry_pb2.Sysresources(disk_space=10 * MIB),
             built_rootfs_size_bytes=12 * MIB,
         )
-        self.assertEqual(billable.disk_space, ch_limits.MIN_ROOTFS_BYTES)
+        self.assertEqual(billable.disk_space, 10 * MIB)
 
-    def test_pricing_without_a_built_image_keeps_the_floor(self):
-        # read_only alone is not enough: the image has to exist for its size to be
-        # the answer, and quoting 0 disk would bill the instance for nothing.
+    def test_pricing_without_a_built_image_is_the_declared_disk(self):
         billable = ch_limits.billable_resources(
             registry_pb2.Sysresources(disk_space=10 * MIB), read_only=True
         )
-        self.assertEqual(billable.disk_space, ch_limits.MIN_ROOTFS_BYTES)
+        self.assertEqual(billable.disk_space, 10 * MIB)
 
     def test_is_read_only_service_reads_an_inline_filesystem(self):
         self.assertTrue(
