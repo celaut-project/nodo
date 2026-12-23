@@ -255,12 +255,9 @@ def require_father(context, token: str, client_id: str = "") -> None:
         )
 
 
-# How long the handler waits for the reader before it looks for skip requests to send.
-# The sender goes on with the body of a block until a skip request arrives, so the wait is
-# short. A message that the reader has ready does not wait for it.
-SKIP_POLL_SECONDS = 0.005
-
-_END = object()
+# What ``next_message_skipping`` returns when the request ends, and when its time is over.
+END = object()
+LATE = object()
 
 
 def _payload_and_client_types(method: str) -> "tuple[dict, type]":
@@ -354,6 +351,34 @@ def parse_with_client_skipping(
     return state["payload"], state["client_id"]
 
 
+def next_message_skipping(executor, parser, control: StreamControl,
+                          timeout: Optional[float] = None):
+    """Read the next message of ``parser`` on a thread of ``executor``. Use it with
+    ``yield from`` in a handler.
+
+    The generator yields each skip request of ``control`` when it is queued, also while the
+    parser reads: the sender goes on with the body of the block until the request arrives.
+    The value of the generator is the message, ``END`` if the request ended, or ``LATE`` if
+    the message did not come in ``timeout`` seconds (``None``: no limit). An error of the
+    parser is raised here.
+    """
+    deadline = None if timeout is None else time.monotonic() + timeout
+    future = executor.submit(next, parser, END)
+    future.add_done_callback(lambda _: control.wake())
+    while not future.done():
+        left = None if deadline is None else deadline - time.monotonic()
+        if left is not None and left <= 0:
+            return LATE
+        # It returns for a request, for the end of the future or for the deadline.
+        request = control.next_outbound(left)
+        if request is not None:
+            yield request
+    message = future.result()
+    # A skip that the last message queued goes before the next answer.
+    yield from control.pending_outbound()
+    return message
+
+
 def read_request_skipping(
         request_iterator,
         indices,
@@ -386,21 +411,13 @@ def read_request_skipping(
     wait = timeout
     try:
         while True:
-            future = executor.submit(next, parser, _END)
-            deadline = time.monotonic() + wait
-            while True:
-                try:
-                    message = future.result(timeout=SKIP_POLL_SECONDS)
-                    break
-                except concurrent.futures.TimeoutError:
-                    if time.monotonic() >= deadline:
-                        if wait < timeout:
-                            # The grace time is over: the handler has what it needs.
-                            return
-                        raise TimeoutError(f"No message received within {timeout}s.")
-                    yield from control.pending_outbound()
-            yield from control.pending_outbound()
-            if message is _END:
+            message = yield from next_message_skipping(executor, parser, control, wait)
+            if message is LATE:
+                if wait < timeout:
+                    # The grace time is over: the handler has what it needs.
+                    return
+                raise TimeoutError(f"No message received within {timeout}s.")
+            if message is END:
                 return
             more = handle(message)
             if more is None:
