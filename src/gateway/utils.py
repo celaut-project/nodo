@@ -17,7 +17,7 @@ from src.payment_system.ledgers import local_payment_methods, register_local_con
 from protos import celaut_pb2 as celaut, celaut_pb2
 from protos import registry_pb2
 from src.utils import logger as log
-from src.utils import keyvalue
+from src.utils import keyvalue, partial_service
 from src.routing.policy import hidden_mode
 from src.routing.tor import is_onion_host
 from src.utils.config import ConfigManager
@@ -588,6 +588,7 @@ def save_service(
     def __save():
         log.LOGGER('Save service on disk')
         try:
+            partial_service.keep_blocks(service_dir)
             shutil.move(service_dir, REGISTRY + service_hash)
         except Exception as e:
             log.LOGGER(f'Exception saving a service {service_hash}: ' + str(e))

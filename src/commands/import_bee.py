@@ -225,6 +225,7 @@ def import_bee(
         # Move or remove the service file based on whether it's already saved
         if not service_saved:
             service_destination = os.path.join(REGISTRY, service_hash)
+            partial_service.keep_blocks(service_dir, BLOCKDIR)
             shutil.move(service_dir, service_destination)
             if omitted:
                 partial_service.mark_partial(service_hash, REGISTRY)
@@ -232,6 +233,7 @@ def import_bee(
             if not omitted and partial_service.is_partial(service_hash, REGISTRY):
                 # The node held the service without its filesystem and now has all the
                 # blocks: the entry that is there is the same specification.
+                partial_service.keep_blocks(service_dir, BLOCKDIR)
                 partial_service.clear_partial(service_hash, REGISTRY)
             _remove_path(service_dir)
         

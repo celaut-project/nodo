@@ -442,6 +442,7 @@ def fetch_service_from_peers(wanted: str) -> bool:
                 return False
 
             log.LOGGER(f"Store the service {service_dir}")
+            partial_service.keep_blocks(service_dir)
             shutil.move(service_dir, f"{REGISTRY}{wanted}")
             if session is not None and session.omitted:
                 partial_service.mark_partial(wanted, REGISTRY)

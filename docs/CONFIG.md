@@ -1278,6 +1278,12 @@ no setting.
   can occur after an upgrade changes a file of `contract/descriptors/`.
 - **Garbage.** `nodo storage:prune_blocks` deletes each file of the store that no row names
   and that is older than one hour.
+- **Big texts.** The texts of `contract/descriptors/` are blocks for bee-rpc. The node reads
+  them from these files, with an index in the database. A stored service that points to a text
+  of the project (for example the stone) has its own copy in `main.BLOCKDIR`, because these
+  texts change. It has no copy of a published document of `contract/descriptors/documents/`. If
+  an update removes or changes that document, the node writes the id of the service and of the block in the log at
+  start. Import the service again, or put the file back.
 
 ## `general_flags`, `misc`, `logs`, `low_demand`, `publisher`
 
