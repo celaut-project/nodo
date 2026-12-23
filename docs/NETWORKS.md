@@ -272,7 +272,8 @@ more than its parent gets nothing at its start, and can still ask over `ResolveN
 for the part that its ancestors declare.
 
 A client at the top of the chain has no specification and limits nothing. An ancestor
-that is stopped or hibernated, or whose specification cannot be read, grants nothing.
+that is stopped, or whose specification cannot be read, grants nothing. A hibernated
+ancestor limits as a running one.
 
 The rule is "only the direct father authorizes" applied by induction: a father can
 only pass on the domain its own father passed to it, so "father yes, grandfather

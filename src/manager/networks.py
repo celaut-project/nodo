@@ -1034,8 +1034,8 @@ def filter_networks_with_ancestors(networks: List[celaut.Service.Network], fathe
 
     ``father_id`` is the account that started the instance. A client (or no father) has
     no specification, so it limits nothing. It raises :class:`NetworkAuthorizationError`
-    for an ancestor that is gone, that is hibernated, or whose specification cannot be
-    read: nothing is granted.
+    for an ancestor that is gone or whose specification cannot be read: nothing is
+    granted. A hibernated ancestor limits as a running one: its specification is the same.
 
     This is the authorization control for ``Service.Network``: a network is usable
     only if every ancestor declares one that grants it (:func:`match_networks`).
@@ -1073,11 +1073,6 @@ def filter_networks_with_ancestors(networks: List[celaut.Service.Network], fathe
         raise NetworkAuthorizationError(
             f"Cannot authorize networks: the ancestor {father_id} is gone."
         )
-    if sc.is_local_instance_hibernated(id=father_id):
-        raise NetworkAuthorizationError(
-            f"Cannot authorize networks: the ancestor {father_id} is hibernated."
-        )
-
     filtered = []
     service_id = sc.get_service_id_by_container_id(id=father_id)
 

@@ -130,14 +130,6 @@ class AncestorThatCannotGrantTests(_Base):
                 del registry.instances["grandparent"]
                 self._check_denied(registry, tag)
 
-    def test_a_hibernated_ancestor(self):
-        for tag in KINDS:
-            for ancestor in ("parent", "grandparent"):
-                with self.subTest(tag=tag, ancestor=ancestor):
-                    registry = self._all(tag)
-                    registry.instances[ancestor]["hibernated"] = True
-                    self._check_denied(registry, tag)
-
     def test_an_ancestor_whose_specification_cannot_be_read(self):
         for tag in KINDS:
             with self.subTest(tag=tag):
@@ -163,6 +155,23 @@ class AncestorThatCannotGrantTests(_Base):
 
         registry.load_service_from_disk = fail
         self.assertFalse(self.ask(registry, _net("db")))
+
+
+class HibernatedAncestorTests(_Base):
+    """A hibernated ancestor limits as a running one."""
+
+    def test_the_child_is_judged_by_its_specification(self):
+        for tag in KINDS:
+            for ancestor in ("parent", "grandparent"):
+                for declares in (True, False):
+                    with self.subTest(tag=tag, ancestor=ancestor, declares=declares):
+                        net = [_net(tag)]
+                        lists = {"parent": net, "grandparent": net}
+                        lists[ancestor] = net if declares else []
+                        registry = _family(net, lists["parent"], lists["grandparent"])
+                        registry.instances[ancestor]["hibernated"] = True
+                        self.assertEqual(self.ask(registry, _net(tag)), declares)
+                        self.assertEqual(self.start(registry), int(declares))
 
 
 if __name__ == "__main__":

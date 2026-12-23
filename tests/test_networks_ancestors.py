@@ -109,9 +109,6 @@ class FakeNode:
     def client_exists(self, client_id):
         return "client" in client_id
 
-    def is_local_instance_hibernated(self, id):
-        return False
-
 
 class FakeRegistry:
     """A stand-in for ``load_service_from_disk`` that records what it was asked."""
