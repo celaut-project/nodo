@@ -166,6 +166,13 @@ def _domain(kind, **pairs):
 class NetworkKindTests(unittest.TestCase):
     """How the node resolves a network, and what it says about it: the kind of its domain."""
 
+    def test_two_domains_with_an_empty_formal_are_not_the_same(self):
+        network = celaut.Service.Network()
+        network.domain.descriptor.tags.append("celaut-instances")
+        network.domain.value = b"name=x"
+        self.assertFalse(network_domain.same_domain(network, network))
+        self.assertFalse(network_domain.grants(network, network))
+
     def forms(self, network):
         service = celaut.Service(network=[network])
         for name, form in _forms(with_bibliography(service)):

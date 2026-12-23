@@ -496,8 +496,9 @@ A node compares two descriptors with one rule, for a scheme and for each other c
 
 The rule is transitive, so a node can use the local hash of a formal as the key of an index
 (`descriptor_file.local_hash`). A party can also accept a claim that two different formals
-have one meaning ([`CONFIG.md`](CONFIG.md), the claims of descriptors). Only the comparison
-of the layers that a network requires reads these claims.
+have one meaning ([`CONFIG.md`](CONFIG.md), the claims of descriptors). Two comparisons
+read these claims: the one of the layers that a network requires, and the one that finds
+the gateway layer of a service.
 
 A node that does not know the scheme of a message, or does not accept it, reads the message
 as not signed (`src/identity/signed.py`).
