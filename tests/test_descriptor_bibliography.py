@@ -34,7 +34,7 @@ class KeepFormalOfRepeatedTests(unittest.TestCase):
         df.keep_formal_of_repeated(fs, full)
         for branch in fs.branch:
             d = branch.policies[0].descriptor
-            self.assertEqual(list(d.formal), list(full_before.formal))
+            self.assertEqual(list(d.formal), list(full_before.parts))
             self.assertEqual(list(d.tags), [])
             self.assertEqual(d.prose, "")
         self.assertEqual(list(full), [df.formal_key(full_before)])
@@ -79,7 +79,7 @@ class MessageBibliographyTests(unittest.TestCase):
             self.assertEqual(list(entry.tags), expected.tags)
         # A ref points to an entry before the one that holds it.
         for position, entry in enumerate(entries):
-            for part in entry.formal:
+            for part in entry.parts:
                 if part.WhichOneof("part") == "ref":
                     self.assertLess(part.ref, position)
 
@@ -89,7 +89,7 @@ class MessageBibliographyTests(unittest.TestCase):
                 original = df.read(os.path.join(df.ROOT, rel)).formal
                 policy = _policy(rel)
                 entries = df.message_bibliography([policy])
-                back = fp.from_parts(policy.descriptor.formal, entries)
+                back = fp.from_parts(policy.descriptor.parts, entries)
                 self.assertEqual(back, original)
 
     def test_a_list_bibliography_gives_each_entry_the_id_of_its_file(self):
@@ -111,9 +111,9 @@ class MessageBibliographyTests(unittest.TestCase):
         rel = next(r for r in df.files() if df.is_document(r) and not r.endswith("stone.descriptor"))
         d = df.read(os.path.join(df.ROOT, rel))
         message = df.load_message(rel)
-        self.assertEqual(len(message.formal), 2)
-        self.assertEqual(message.formal[0].text, d.formal[:-129])
-        self.assertEqual(message.formal[1].WhichOneof("part"), "ref")
+        self.assertEqual(len(message.parts), 2)
+        self.assertEqual(message.parts[0].text, d.formal[:-129])
+        self.assertEqual(message.parts[1].WhichOneof("part"), "ref")
 
     def test_the_same_service_gives_the_same_bibliography(self):
         one = df.message_bibliography([_filesystem(2)])
@@ -124,7 +124,7 @@ class MessageBibliographyTests(unittest.TestCase):
     def test_the_places_get_the_indexes_of_the_bibliography(self):
         policy = _policy(WAKE)
         entries = df.message_bibliography([policy])
-        refs = [p.ref for p in policy.descriptor.formal if p.WhichOneof("part") == "ref"]
+        refs = [p.ref for p in policy.descriptor.parts if p.WhichOneof("part") == "ref"]
         self.assertTrue(refs)
         self.assertTrue(all(0 <= i < len(entries) for i in refs))
 
@@ -149,7 +149,7 @@ class MessageBibliographyTests(unittest.TestCase):
         named = "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:" + "ab" * 32
         d = df.DescriptorFile(["x"], "p", f"class=x\nnote={named}".encode())
         message = df.as_message(d)
-        self.assertEqual([p.WhichOneof("part") for p in message.formal], ["text"])
+        self.assertEqual([p.WhichOneof("part") for p in message.parts], ["text"])
         self.assertEqual(df.bibliography_messages([d.formal], strict=False), [])
         with self.assertRaises(KeyError):
             df.bibliography([d.formal])

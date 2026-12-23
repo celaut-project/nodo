@@ -42,7 +42,7 @@ def _permuted(payment, order):
         out.bibliography.add().CopyFrom(payment.bibliography[old])
     holders = [out.contract.ledger, out.contract.protocol] + list(out.bibliography)
     for descriptor in holders:
-        for part in descriptor.formal:
+        for part in descriptor.parts:
             if part.WhichOneof("part") == "ref":
                 part.ref = where[part.ref]
     return out
@@ -84,7 +84,7 @@ class PaymentBibliographyTests(unittest.TestCase):
         self.assertTrue(reference)
         for order in orders:
             other = _permuted(self.payment, order)
-            self.assertNotEqual(list(other.contract.ledger.formal), list(self.payment.contract.ledger.formal),
+            self.assertNotEqual(list(other.contract.ledger.parts), list(self.payment.contract.ledger.parts),
                                 "the test needs a bibliography in another order")
             self.assertIsNone(payment_process.payment_bibliography_error(other))
             bibliography = list(other.bibliography)
@@ -112,7 +112,7 @@ class PaymentBibliographyTests(unittest.TestCase):
     def test_a_reference_out_of_range_is_refused(self):
         bad = celaut_pb2.Payment()
         bad.CopyFrom(self.payment)
-        for part in bad.contract.ledger.formal:
+        for part in bad.contract.ledger.parts:
             if part.WhichOneof("part") == "ref":
                 part.ref = len(bad.bibliography) + 3
                 break
@@ -124,15 +124,15 @@ class PaymentBibliographyTests(unittest.TestCase):
         bad = celaut_pb2.Payment()
         bad.CopyFrom(self.payment)
         entry = bad.bibliography.add()
-        entry.formal.add().ref = len(bad.bibliography) - 1
+        entry.parts.add().ref = len(bad.bibliography) - 1
         self.assertIsNotNone(payment_process.payment_bibliography_error(bad))
 
     def test_a_formal_not_in_normal_form_is_refused(self):
         bad = celaut_pb2.Payment()
         bad.CopyFrom(self.payment)
         entry = bad.bibliography.add()
-        entry.formal.add().text = b"a"
-        entry.formal.add().text = b"b"
+        entry.parts.add().text = b"a"
+        entry.parts.add().text = b"b"
         self.assertIsNotNone(payment_process.payment_bibliography_error(bad))
 
     def test_the_bibliography_survives_the_wire(self):

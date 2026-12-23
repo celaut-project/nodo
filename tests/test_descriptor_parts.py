@@ -70,8 +70,8 @@ class EqualityTests(unittest.TestCase):
         from protos import celaut_pb2 as celaut
         one = celaut.Descriptor(tags=["a"], prose="first")
         two = celaut.Descriptor(tags=["b"], prose="second")
-        one.formal.add().text = b"same"
-        two.formal.add().text = b"same"
+        one.parts.add().text = b"same"
+        two.parts.add().text = b"same"
         self.assertTrue(fp.equal(one, [], two, []))
 
     def test_an_exponential_graph_compares_in_well_under_a_second(self):
@@ -141,9 +141,9 @@ class AuthoringFormTests(unittest.TestCase):
         self.assertEqual(ids, [stone.decode()])
         # The same through the message of the catalog.
         message = df.load_message(rel)
-        self.assertEqual(len(message.formal), 2)
-        self.assertEqual(message.formal[0].text, formal[:-fp.REF_LENGTH])
-        self.assertEqual(message.formal[1].WhichOneof("part"), "ref")
+        self.assertEqual(len(message.parts), 2)
+        self.assertEqual(message.parts[0].text, formal[:-fp.REF_LENGTH])
+        self.assertEqual(message.parts[1].WhichOneof("part"), "ref")
 
     def test_the_text_of_a_document_has_no_id_of_the_stone(self):
         body = b"line one\nline two\n"

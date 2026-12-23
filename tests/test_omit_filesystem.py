@@ -225,12 +225,12 @@ class ImportTests(Fixture):
         service.container.init.entry_path.append("/bin/true")
         text = b"a document " * 400
         stone = service.bibliography.add()
-        stone.formal.add(text=b"stone " * 100)
+        stone.parts.add(text=b"stone " * 100)
         entry = service.bibliography.add()
-        entry.formal.add(text=text)
-        entry.formal.add(ref=0)
+        entry.parts.add(text=text)
+        entry.parts.add(ref=0)
         document_id = bytes.fromhex(descriptor_blocks.ensure_block(text))
-        entry.formal[0].text = block_pointer(block_id=document_id).SerializeToString()
+        entry.parts[0].text = block_pointer(block_id=document_id).SerializeToString()
         big = os.path.join(self.root, "big.bin")
         with open(big, "wb") as f:
             f.write(b"S" * BLOCK_BYTES)
@@ -261,7 +261,7 @@ class ImportTests(Fixture):
                 self.assertTrue(os.path.exists(os.path.join(self.blocks, document_id)))
                 # The specification reads with its documents: the bytes that were hashed.
                 service = nodo_utils.load_service_from_disk(service_id)
-                self.assertEqual(service.bibliography[1].formal[0].text, text)
+                self.assertEqual(service.bibliography[1].parts[0].text, text)
                 shutil.rmtree(os.path.join(self.registry, service_id))
                 os.remove(os.path.join(self.metadata, service_id))
                 if os.path.exists(os.path.join(self.blocks, document_id)):

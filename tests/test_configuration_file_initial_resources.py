@@ -16,7 +16,7 @@ MEMORY, DISK = 512 * 1024 ** 2, 3 * 1024 ** 3
 def _id(name):
     """The id of the resource file ``name``, as a formal in digest form."""
     fid = descriptor_file.file_id(f"quantities/resources/{name}.descriptor")
-    return celaut.Descriptor(formal=[celaut.FormalPart(text=fid.encode())])
+    return celaut.Descriptor(parts=[celaut.Descriptor.Part(text=fid.encode())])
 
 
 class InitialResourcesTest(unittest.TestCase):

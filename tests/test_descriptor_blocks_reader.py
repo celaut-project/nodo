@@ -122,8 +122,8 @@ def _stored_service(registry, bibliography):
 
     service = pb.Service()
     service.bibliography.extend(bibliography)
-    document_block = descriptor_blocks.ensure_block(service.bibliography[1].formal[0].text)
-    service.bibliography[1].formal[0].text = block_pointer(
+    document_block = descriptor_blocks.ensure_block(service.bibliography[1].parts[0].text)
+    service.bibliography[1].parts[0].text = block_pointer(
         block_id=bytes.fromhex(document_block)).SerializeToString()
     filesystem = descriptor_blocks.ensure_block(os.urandom(5000))
     service.container.filesystem = block_pointer(block_id=bytes.fromhex(filesystem)).SerializeToString()

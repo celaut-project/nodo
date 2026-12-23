@@ -55,7 +55,7 @@ class SchemaDefinitionTests(unittest.TestCase):
         for name in ("celaut.Service", "celaut.Peer"):
             with self.subTest(name):
                 documents = schemas.documents(name)
-                parts = list(schemas.schema(name).formal)
+                parts = list(schemas.schema(name).parts)
                 # The formal names each document by a reference, and a document is its text
                 # and a reference to the stone.
                 refs = [p.ref for p in parts if p.WhichOneof("part") == "ref"]
@@ -64,12 +64,12 @@ class SchemaDefinitionTests(unittest.TestCase):
                     sorted(r for r in refs if r >= first_extra),
                     list(range(first_extra, first_extra + len(documents))))
                 for document in documents:
-                    self.assertEqual([p.WhichOneof("part") for p in document.formal], ["text", "ref"])
+                    self.assertEqual([p.WhichOneof("part") for p in document.parts], ["text", "ref"])
                 texts = [bytes(d.formal[0].text) for d in documents]
                 self.assertEqual(texts, [text for _rel, text in schemas._extracts(name)])
 
     def test_two_types_have_two_schemas(self):
-        self.assertNotEqual(list(schemas.schema("celaut.Service").formal), list(schemas.schema("celaut.Peer").formal))
+        self.assertNotEqual(list(schemas.schema("celaut.Service").parts), list(schemas.schema("celaut.Peer").parts))
         self.assertTrue(schemas.is_schema_of(schemas.schema("celaut.Peer"), "celaut.Peer", None))
         self.assertFalse(schemas.is_schema_of(schemas.schema("celaut.Peer"), "celaut.Service", None))
 
@@ -86,8 +86,8 @@ class SchemaDefinitionTests(unittest.TestCase):
         # One byte more in the text of a document makes another schema.
         changed = [celaut.Descriptor.FromString(e.SerializeToString()) for e in entries]
         for entry in changed:
-            if len(entry.formal) == 2 and entry.formal[0].WhichOneof("part") == "text":
-                entry.formal[0].text = entry.formal[0].text + b" "
+            if len(entry.parts) == 2 and entry.parts[0].WhichOneof("part") == "text":
+                entry.parts[0].text = entry.parts[0].text + b" "
         self.assertFalse(schemas.is_schema_of(body.context, "celaut.Peer", changed))
 
 

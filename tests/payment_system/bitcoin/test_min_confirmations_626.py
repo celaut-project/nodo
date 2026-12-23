@@ -113,10 +113,10 @@ def _with_formal_line(protocol, line):
     """``protocol`` with the formal line ``line`` added at the end of its last text part."""
     out = celaut_pb2.Descriptor()
     out.CopyFrom(protocol)
-    if len(out.formal) and out.formal[-1].WhichOneof("part") == "text":
-        out.formal[-1].text = bytes(out.formal[-1].text) + b"\n" + line
+    if len(out.parts) and out.parts[-1].WhichOneof("part") == "text":
+        out.parts[-1].text = bytes(out.parts[-1].text) + b"\n" + line
     else:
-        out.formal.add().text = b"\n" + line
+        out.parts.add().text = b"\n" + line
     return out
 
 
@@ -124,7 +124,7 @@ def _replace_text(descriptor, old: bytes, new: bytes):
     """A copy of ``descriptor`` whose text parts have ``new`` in place of ``old``."""
     copy = celaut_pb2.Descriptor()
     copy.CopyFrom(descriptor)
-    for part in copy.formal:
+    for part in copy.parts:
         if part.WhichOneof("part") == "text":
             part.text = bytes(part.text).replace(old, new)
     return copy
@@ -186,7 +186,7 @@ class DeclarationTests(unittest.TestCase):
 
     def test_two_numbers_are_the_same_protocol(self):
         one, three = _declaration(1), _declaration(3)
-        self.assertEqual(list(one.protocol.formal), list(three.protocol.formal))
+        self.assertEqual(list(one.protocol.parts), list(three.protocol.parts))
         self.assertNotEqual(get_min_confirmations(one), get_min_confirmations(three))
         self.assertTrue(same_payment_protocol(one.protocol, three.protocol))
         self.assertEqual(protocol_id(one.protocol), protocol_id(three.protocol))

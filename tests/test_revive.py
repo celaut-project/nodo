@@ -55,7 +55,7 @@ class LaunchSpecTests(unittest.TestCase):
             [network_fixtures.names(entry.network) for entry in spec.network_resolution], [["*"]])
         for read, given in zip(spec.network_resolution, _resolution()):
             self.assertEqual(read.network.domain.value, given.network.domain.value)
-            self.assertEqual(read.network.domain.descriptor.formal, given.network.domain.descriptor.formal)
+            self.assertEqual(read.network.domain.descriptor.parts, given.network.domain.descriptor.parts)
 
     def test_the_spec_is_readable_by_its_owner_only(self):
         launch_spec.write(self.dir, launch_spec.LaunchSpec())

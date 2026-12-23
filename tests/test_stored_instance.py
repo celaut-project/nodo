@@ -88,7 +88,7 @@ class RowTests(_Database):
             self.assertLess(len(row), len(data) // 10)
             for entry in celaut.ServiceInstance.FromString(row).bibliography:
                 self.assertRegex(entry.prose, r"^[0-9a-f]{64}:[0-9a-f]{64}$")
-                self.assertFalse([p for p in entry.formal if p.WhichOneof("part") == "text"])
+                self.assertFalse([p for p in entry.parts if p.WhichOneof("part") == "text"])
 
     def test_the_garbage_collection_keeps_the_descriptors_of_the_two_tables(self):
         for table, add in (("local_instances", self.add_local),
@@ -163,8 +163,8 @@ class ReaderTests(_Database):
         stored = celaut.ServiceInstance(instance=celaut.Instance(uri_slot=[
             celaut.Instance.Uri_Slot(internal_port=5000, uri=[celaut.Uri(ip=IP, port=PORT)])]))
         protocol = stored.instance.api.payment_contracts.add().contract.protocol
-        protocol.formal.add().ref = 0
-        stored.bibliography.add(tags=["foreign"]).formal.add().text = b"another ledger"
+        protocol.parts.add().ref = 0
+        stored.bibliography.add(tags=["foreign"]).parts.add().text = b"another ledger"
         self.add_local(serialized=stored.SerializeToString())
         extras = []
         with patch.object(networks, "load_service_from_disk", return_value=spec):

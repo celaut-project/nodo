@@ -53,12 +53,12 @@ BLOCKS = {name: _id(text) for name, text in TEXTS.items()}
 
 def fill(service, names, entry):
     service.container.init.entry_path.append(entry)
-    service.bibliography.add(tags=["stone"]).formal.add(text=SMALL)
+    service.bibliography.add(tags=["stone"]).parts.add(text=SMALL)
     for name in names:
         # The prose is not ASCII, and its length moves the places of the blocks.
         added = service.bibliography.add(tags=[name], prose="h\u00e9llo \u2713 " * (9 * len(entry)))
-        added.formal.add(text=TEXTS[name])
-        added.formal.add(ref=0)
+        added.parts.add(text=TEXTS[name])
+        added.parts.add(ref=0)
     return service
 
 
@@ -249,7 +249,7 @@ class TextThatLooksLikeAPointerTests(Node):
     def with_pointer(self, place, block_id):
         service = with_workloads()
         self.pointer = block_pointer(block_id=block_id).SerializeToString()
-        place(service)[1].formal[0].text = self.pointer
+        place(service)[1].parts[0].text = self.pointer
         return service
 
     def test_the_node_does_not_read_a_block_that_the_peer_did_not_send(self):
@@ -257,7 +257,7 @@ class TextThatLooksLikeAPointerTests(Node):
             service_id, service = self.store(self.with_pointer(place, self.secret))
             path = self.registry + service_id
             self.assertEqual(self.id_of(path), service_id)
-            self.assertEqual(place(self.load(service_id))[1].formal[0].text, self.pointer)
+            self.assertEqual(place(self.load(service_id))[1].parts[0].text, self.pointer)
             self.assertNotIn(self.secret, descriptor_blocks.service_blocks(path))
             # The absence of that block is not an error of the service.
             os.rename(self.blocks + self.secret, self.root + "/secret")
@@ -284,7 +284,7 @@ class TextThatLooksLikeAPointerTests(Node):
         cannot make it: the text is written in the files after."""
         other = os.urandom(len(block_pointer(block_id=BLOCKS["B"]).SerializeToString()))
         service = with_workloads()
-        place(service)[1].formal[0].text = other
+        place(service)[1].parts[0].text = other
         old_id, _ = self.store(service)
         pointer = block_pointer(block_id=block_id or self.filesystem).SerializeToString()
         for path in files_of(self.registry + old_id):
@@ -295,7 +295,7 @@ class TextThatLooksLikeAPointerTests(Node):
         Path(self.metadata, service_id).write_bytes(
             metadata.replace(bytes.fromhex(old_id), bytes.fromhex(service_id)))
         os.remove(self.metadata + old_id)
-        place(service)[1].formal[0].text = pointer
+        place(service)[1].parts[0].text = pointer
         return service_id, service
 
     def test_a_pointer_to_a_block_of_the_same_service_stays_a_text(self):
@@ -329,7 +329,7 @@ class TextThatLooksLikeAPointerTests(Node):
 
         def service(file):
             message = with_workloads()
-            message.bibliography[0].formal[0].text = pointer
+            message.bibliography[0].parts[0].text = pointer
             tree = celaut.Service.Container.Filesystem()
             tree.branch.add(name="big").file = file
             message.container.filesystem = tree.SerializeToString()
@@ -373,11 +373,11 @@ class CheckTests(Node):
         size, count = len(TEXTS["C"]), 200
         block = bytes.fromhex(descriptor_blocks.ensure_block(TEXTS["C"]))
         service = celaut.Service()
-        service.bibliography.add().formal.add(text=SMALL)
+        service.bibliography.add().parts.add(text=SMALL)
         for _ in range(count):
             entry = service.bibliography.add()
-            entry.formal.add(text=block_pointer(block_id=block).SerializeToString())
-            entry.formal.add(ref=0)
+            entry.parts.add(text=block_pointer(block_id=block).SerializeToString())
+            entry.parts.add(ref=0)
         _, built = block_builder.build_multiblock(service, [block])
 
         def peak():
@@ -417,10 +417,10 @@ class CheckTests(Node):
                 previous = kind
                 if kind == "ref":
                     limit = size + 1 if rnd.random() < fault else below
-                    target.formal.add(ref=rnd.randrange(max(1, limit)))
+                    target.parts.add(ref=rnd.randrange(max(1, limit)))
                 else:
                     text = b"" if rnd.random() < fault else rnd.choice(self.texts)
-                    target.formal.add(text=text)
+                    target.parts.add(text=text)
 
         descriptor(service.schema, size)
         for i in range(size):
@@ -457,7 +457,7 @@ class CheckTests(Node):
     def test_a_block_with_no_bytes_is_an_empty_text(self):
         empty = descriptor_blocks.ensure_block(b"")
         service = celaut.Service()
-        service.bibliography.add().formal.add(text=block_pointer(block_id=empty).SerializeToString())
+        service.bibliography.add().parts.add(text=block_pointer(block_id=empty).SerializeToString())
         _, built = block_builder.build_multiblock(service, [bytes.fromhex(empty)])
         self.assertEqual(descriptor_blocks.service_blocks(built), [empty])
         self.assertTrue(self.refused(built))
@@ -509,7 +509,7 @@ class CheckTests(Node):
         """The two parts have the same bytes, so only the number of the part is wrong."""
         service = celaut.Service()
         for _ in range(2):
-            service.bibliography.add().formal.add(text=TEXTS["A"])
+            service.bibliography.add().parts.add(text=TEXTS["A"])
         _, built = block_builder.build_multiblock(service, [])
         partial_service.keep_blocks(built)
         manifest = Path(built, "_.json")
@@ -523,9 +523,9 @@ class CheckTests(Node):
         """The field says one byte more than the block has: the next byte of the message."""
         text = TEXTS["A"]
         service = celaut.Service()
-        service.bibliography.add().formal.add(text=text + b"!")
+        service.bibliography.add().parts.add(text=text + b"!")
         expanded = service.SerializeToString()
-        service.bibliography[0].formal[0].text = pointer = \
+        service.bibliography[0].parts[0].text = pointer = \
             block_pointer(block_id=descriptor_blocks.ensure_block(text)).SerializeToString()
         bad = self.root + "/bad"
         write_directory(bad, expanded, text, BLOCKS["A"], service.SerializeToString())
@@ -541,10 +541,10 @@ class CheckTests(Node):
         # The bytes that the pointer saves, less the two bytes of each of two shorter lengths.
         less = len(text) - len(block_pointer(block_id=BLOCKS["C"]).SerializeToString()) + 4
         head = celaut.Service()
-        head.bibliography.add().formal.add(text=SMALL)
+        head.bibliography.add().parts.add(text=SMALL)
         ref, body = celaut.Descriptor(), celaut.Descriptor()
-        ref.formal.add(ref=less)
-        body.formal.add(text=text)
+        ref.parts.add(ref=less)
+        body.parts.add(text=text)
         # A field that no parser knows. The shorter part of the reference takes it in wbp.bin.
         entry = ref.SerializeToString() + b"\x78\x00" + body.SerializeToString()
         expanded = head.SerializeToString() + b"\x42" + descriptor_blocks.encode_bytes(len(entry)) + entry
@@ -563,7 +563,7 @@ class CheckTests(Node):
             [1, [BLOCKS["C"], [of_entry, of_ref, of_part, of_text]], 2]))
         generate_wbp_file(bad)
         written = celaut.Service.FromString(Path(bad, "wbp.bin").read_bytes())
-        self.assertEqual(written.bibliography[1].formal[0].ref, 0)
+        self.assertEqual(written.bibliography[1].parts[0].ref, 0)
         descriptor_file.validate(written)
         self.assert_not_read(bad)
 
@@ -573,7 +573,7 @@ class CheckTests(Node):
         pointer = block_pointer(block_id=block).SerializeToString()
         places = {
             "the value of a policy": lambda s: s.api.slot.add().policies.add(),
-            "a text that is not in a bibliography": lambda s: s.schema.formal.add(),
+            "a text that is not in a bibliography": lambda s: s.schema.parts.add(),
         }
         for name, place in places.items():
             with self.subTest(name):

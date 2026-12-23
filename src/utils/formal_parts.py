@@ -6,7 +6,7 @@ descriptor. It holds no digest. This module has the helpers that need no file of
 contract: they work on parts and on a bibliography.
 
 A part has two forms. The tuple form is ``("text", bytes)`` or ``("ref", int)``. The message
-form is ``celaut.FormalPart``. Each function here reads both. A descriptor is a
+form is ``celaut.Descriptor.Part``. Each function here reads both. A descriptor is a
 ``celaut.Descriptor`` or a list of parts. A bibliography is a list of descriptors.
 
 The authoring form of a formal is the text of a descriptor file. There, a reference is an
@@ -41,7 +41,7 @@ def unpack(part) -> Tuple[str, object]:
 
 def parts_of(descriptor) -> Sequence:
     """The parts of a descriptor: its ``formal``, or the list itself."""
-    return descriptor.formal if hasattr(descriptor, "formal") else descriptor
+    return descriptor.parts if hasattr(descriptor, "formal") else descriptor
 
 
 def normalize(parts: Iterable) -> List[Tuple[str, object]]:

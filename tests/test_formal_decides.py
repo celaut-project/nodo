@@ -55,7 +55,7 @@ def _named(tag, formal=None):
     """A descriptor with ``tag``, and with the text ``formal`` if there is one."""
     descriptor = celaut.Descriptor(tags=[tag])
     if formal is not None:
-        descriptor.formal.add().text = formal
+        descriptor.parts.add().text = formal
     return descriptor
 
 
@@ -304,8 +304,8 @@ class GatewayLayerTests(unittest.TestCase):
 
     def test_a_layer_with_a_reference_that_has_no_entry_is_not_the_gateway(self):
         layer = celaut.Descriptor()
-        layer.formal.add().text = transport_stack.formal_text(self._part(self._small))
-        layer.formal.add().ref = 7
+        layer.parts.add().text = transport_stack.formal_text(self._part(self._small))
+        layer.parts.add().ref = 7
         self.assertFalse(transport_stack.declares_gateway_layer([layer], []))
 
 
@@ -450,7 +450,7 @@ def _bad_ledgers():
     other_network = _ledger(TESTNET)
     other_network.tags[:] = [MAINNET]
     no_formal = _ledger(MAINNET)
-    no_formal.ClearField("formal")
+    no_formal.ClearField("parts")
     yield "another network", other_network
     yield "no formal", no_formal
     yield "an unknown formal", _named(MAINNET, b"name=" + MAINNET.encode())
@@ -497,7 +497,7 @@ class LedgerFileTests(unittest.TestCase):
                                    side_effect=lambda rel: labels(load(rel))):
                 for name in (MAINNET, "ergo-mainnet"):
                     ledger = ledger_descriptors.payment_ledger(name)
-                    self.assertEqual(ledger.formal, _ledger(name).formal)
+                    self.assertEqual(ledger.parts, _ledger(name).parts)
                     self.assertIsNotNone(
                         ledger_descriptors.payment_ledger(name), (labels.__name__, name))
                 self.assertIsNotNone(ledger_descriptors.reputation_ledger("ergo-mainnet"))

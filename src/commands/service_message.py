@@ -37,7 +37,7 @@ SCHEMA = 1
 MAX_TEXT_BYTES = 64 * 1024
 
 # Fields whose bytes are text for a person: (message full name, field name).
-_TEXT_FIELDS = {("celaut.FormalPart", "text"), ("celaut.Policy", "value")}
+_TEXT_FIELDS = {("celaut.Descriptor.Part", "text"), ("celaut.Policy", "value")}
 
 _DESCRIPTOR = "celaut.Descriptor"
 _POLICY = "celaut.Policy"

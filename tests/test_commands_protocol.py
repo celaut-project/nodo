@@ -46,7 +46,7 @@ def _peer(*, stack=True, scheme=None, change=None):
 
 def _edit(descriptor, change):
     """Change the text of a formal (it has text parts and references)."""
-    for part in descriptor.formal:
+    for part in descriptor.parts:
         if part.WhichOneof("part") == "text":
             part.text = change(bytes(part.text))
             return
@@ -55,10 +55,10 @@ def _edit(descriptor, change):
 
 def _append(descriptor, text):
     """Add ``text`` at the end of a formal, in the normal form."""
-    if descriptor.formal and descriptor.formal[-1].WhichOneof("part") == "text":
-        descriptor.formal[-1].text = bytes(descriptor.formal[-1].text) + text
+    if descriptor.parts and descriptor.parts[-1].WhichOneof("part") == "text":
+        descriptor.parts[-1].text = bytes(descriptor.parts[-1].text) + text
     else:
-        descriptor.formal.add().text = text
+        descriptor.parts.add().text = text
 
 
 def _layer(peer, position):

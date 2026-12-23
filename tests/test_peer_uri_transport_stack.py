@@ -55,8 +55,8 @@ class StorePeerUrisTransportStackTests(unittest.TestCase):
 
     @staticmethod
     def _set_formal(descriptor, text):
-        del descriptor.formal[:]
-        descriptor.formal.add().text = text
+        del descriptor.parts[:]
+        descriptor.parts.add().text = text
 
     @staticmethod
     def _first_layer_above_the_transport(uri):

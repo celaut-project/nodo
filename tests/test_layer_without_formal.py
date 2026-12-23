@@ -24,7 +24,7 @@ def _descriptor(tags=(), formal=b""):
     """A descriptor whose formal is one text part (no part if ``formal`` is empty)."""
     descriptor = celaut.Descriptor(tags=list(tags))
     if formal:
-        descriptor.formal.add().text = formal
+        descriptor.parts.add().text = formal
     return descriptor
 
 
@@ -47,8 +47,8 @@ class SameLayerProtocolTests(unittest.TestCase):
         stone = _descriptor(["class"], b"name=class")
         extra = _descriptor(["other"], b"name=other")
         a, b = _descriptor(["x"], b"class="), _descriptor(["x"], b"class=")
-        a.formal.add().ref = 0
-        b.formal.add().ref = 1
+        a.parts.add().ref = 0
+        b.parts.add().ref = 1
         self.assertTrue(ts.same_layer_protocol(a, b, [stone], [extra, stone]))
         self.assertFalse(ts.same_layer_protocol(a, b, [stone], [stone, extra]))
         # A reference with no entry: not the same protocol, and no error.

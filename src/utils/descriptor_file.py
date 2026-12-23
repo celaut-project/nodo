@@ -537,7 +537,7 @@ def formal_key(d) -> bytes:
     prose are not in it. Two descriptors in the same bibliography (or in catalog form) are
     equal if their keys are equal."""
     from protos import celaut_pb2
-    return celaut_pb2.Descriptor(formal=parts_of(d)).SerializeToString(deterministic=True)
+    return celaut_pb2.Descriptor(parts=parts_of(d)).SerializeToString(deterministic=True)
 
 
 def keep_formal_of_repeated(message, full: Dict[bytes, object]) -> None:

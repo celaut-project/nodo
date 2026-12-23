@@ -74,7 +74,7 @@ ERGO_CONTRACT = "proveDlog(decodePoint())"
 
 def _expected_protocol():
     """The protocol that the fake module builds: one text part, with no reference."""
-    return celaut.Descriptor(formal=[celaut.FormalPart(text=ERGO_CONTRACT.encode("utf-8"))])
+    return celaut.Descriptor(parts=[celaut.Descriptor.Part(text=ERGO_CONTRACT.encode("utf-8"))])
 
 
 # The key of the database for a protocol: sha3 of its local hash (not on the wire).
@@ -93,7 +93,7 @@ def _contract(contract=ERGO_CONTRACT, ledger="ergo", asset="ERG", rate=1,
     # The formal of the payment protocol is the identity of the contract type (#671).
     module.protocol.return_value = celaut.Descriptor(
         tags=[f"{ledger}-test"],
-        formal=[celaut.FormalPart(text=contract.encode("utf-8"))],
+        parts=[celaut.Descriptor.Part(text=contract.encode("utf-8"))],
     )
     module.CONTRACT_HASH = sha3_256(contract.encode("utf-8")).hexdigest()
     module.LEDGER = ledger
@@ -102,7 +102,7 @@ def _contract(contract=ERGO_CONTRACT, ledger="ergo", asset="ERG", rate=1,
     # What peers receive. A real module builds this from LEDGER/PROSE/FORMAL; the point
     # is that it comes from the contract rather than from the database.
     module.ledger.return_value = celaut.Descriptor(
-        tags=[ledger], prose=module.PROSE, formal=module.FORMAL
+        tags=[ledger], prose=module.PROSE, parts=module.FORMAL
     )
     module.NATIVE_ASSET = asset
     module.asset = asset

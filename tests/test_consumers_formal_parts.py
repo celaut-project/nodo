@@ -46,7 +46,7 @@ class ReasonTests(unittest.TestCase):
 
     def test_tags_and_prose_do_not_count(self):
         catalog = fault_proofs.reason_descriptor(Reason.KILLED_WITH_MU)
-        copy = celaut_pb2.Descriptor(tags=["other"], prose="Other words.", formal=catalog.formal)
+        copy = celaut_pb2.Descriptor(tags=["other"], prose="Other words.", parts=catalog.parts)
         self.assertEqual(fault_proofs.reason_of(copy), Reason.KILLED_WITH_MU)
 
     def test_another_reason_a_missing_formal_and_a_wrong_bibliography_are_not_known(self):
@@ -72,7 +72,7 @@ class TypeTests(unittest.TestCase):
 
     def test_a_text_that_only_looks_like_a_type_is_not_one(self):
         descriptor = celaut_pb2.Descriptor()
-        descriptor.formal.add().text = b"x"
+        descriptor.parts.add().text = b"x"
         self.assertIsNone(opinion_types.type_of_descriptor(descriptor))
         self.assertIsNone(opinion_types.type_of_descriptor(celaut_pb2.Descriptor()))
 

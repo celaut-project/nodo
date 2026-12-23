@@ -22,12 +22,12 @@ def _foreign():
     entries = df.message_bibliography([tcp])
     entries.append(tcp.policies[0].descriptor)
     foreign = celaut.Descriptor(tags=["foreign"])
-    foreign.formal.add().text = b"over "
-    foreign.formal.add().ref = len(entries) - 1
+    foreign.parts.add().text = b"over "
+    foreign.parts.add().ref = len(entries) - 1
     entries.append(foreign)
     place = celaut.Descriptor()
-    place.formal.add().text = b"mine "
-    place.formal.add().ref = len(entries) - 1
+    place.parts.add().text = b"mine "
+    place.parts.add().ref = len(entries) - 1
     return _guard(place, bibliography=entries)
 
 
@@ -74,12 +74,12 @@ class IntoCatalogFormTests(unittest.TestCase):
         df.into_catalog_form(direct, sent.bibliography)
         df.into_catalog_form(in_view, view)
         self.assertEqual(direct.policies[0], in_view.policies[0])
-        self.assertTrue(direct.policies[0].descriptor.formal[0].text.startswith(b"unknown formal "))
-        self.assertEqual(len(direct.policies[0].descriptor.formal), 1)
+        self.assertTrue(direct.policies[0].descriptor.parts[0].text.startswith(b"unknown formal "))
+        self.assertEqual(len(direct.policies[0].descriptor.parts), 1)
 
     def test_a_formal_with_no_reference_stays_as_it_is(self):
         text = celaut.Descriptor()
-        text.formal.add().text = b"a protocol of the author"
+        text.parts.add().text = b"a protocol of the author"
         message = _guard(text)
         df.into_catalog_form(message, [])
         self.assertEqual(message.policies[0].descriptor, text)

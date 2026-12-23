@@ -37,7 +37,7 @@ def _protocol(payer_keys=None):
         # The formal is a list of parts in normal form: the line joins the last text part,
         # or is a new text part after a reference.
         line = b"\npayment.payer_xattr.keys=" + ", ".join(payer_keys).encode()
-        parts = protocol.formal
+        parts = protocol.parts
         if len(parts) and parts[-1].WhichOneof("part") == "text":
             parts[-1].text = bytes(parts[-1].text) + line
         else:

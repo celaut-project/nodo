@@ -117,7 +117,7 @@ class TestApiProtocolStack(unittest.TestCase):
         service is the hash of them."""
         [slot] = _slots([{"port": 1, "protocol": self.CHAT}])
         chat = celaut.Descriptor(tags=["chat"], prose="an echo")
-        chat.formal.add().text = b"chat.max=10000"
+        chat.parts.add().text = b"chat.max=10000"
         self.assertEqual(slot.SerializeToString(),
                          network_fixtures.slot(port=1, protocol_stack=[chat]).SerializeToString())
 

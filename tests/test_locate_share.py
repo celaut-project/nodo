@@ -30,7 +30,7 @@ from src.virtualizers.microvm import paths, shares, virtiofs as vf
 from tests.bibliography_helper import descriptor_of, with_bibliography
 from tests.share_policies import add_share
 
-DOMAIN_FORMAL = network_fixtures.network("hdfs").domain.descriptor.formal
+DOMAIN_FORMAL = network_fixtures.network("hdfs").domain.descriptor.parts
 
 
 def _service(value=b"cluster=${HDFS_CLUSTER}", descriptor=None, extra_network=None):
@@ -200,11 +200,11 @@ class DescriptionTests(_ShareTree):
         share = held.network_share
         text = descriptor_file.formal_text(share.domain.descriptor)
         spelled = celaut.Descriptor()
-        spelled.formal.add(text=text)
+        spelled.parts.add(text=text)
         other = sf.NetworkShare(domain=celaut.Policy(descriptor=spelled, value=share.domain.value),
                                 bibliography=[], name=share.name, env=share.env)
         self.assertEqual(other.local_key(), held.share_id)
-        self.assertTrue(any(p.WhichOneof("part") == "ref" for p in share.domain.descriptor.formal))
+        self.assertTrue(any(p.WhichOneof("part") == "ref" for p in share.domain.descriptor.parts))
         self.assertFalse(shares.holds_same_network_share(other))
         self.assertTrue(shares.holds_same_network_share(share))
 
@@ -311,11 +311,11 @@ class RpcTests(_ShareTree):
         ref = _ref(_service(), HDFS_CLUSTER="prod")
         self.join(ref)
         cycle = celaut.Descriptor()
-        cycle.formal.add(ref=0)
+        cycle.parts.add(ref=0)
         entry = celaut.Descriptor()
-        entry.formal.add(ref=0)
+        entry.parts.add(ref=0)
         out_of_range = celaut.Descriptor()
-        out_of_range.formal.add(ref=7)
+        out_of_range.parts.add(ref=7)
         for why, bibliography, descriptor in (
                 ("cycle", [entry], cycle),
                 ("has 0 entries", [], out_of_range),

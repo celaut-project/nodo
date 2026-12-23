@@ -474,7 +474,7 @@ class LedgerChainTests(_Database):
         canonical.CopyFrom(movement)
         digest = descriptor_file.local_hash(movement.kind.descriptor)
         canonical.kind.ClearField("descriptor")
-        canonical.kind.descriptor.formal.add().text = digest.encode("ascii")
+        canonical.kind.descriptor.parts.add().text = digest.encode("ascii")
         self.assertEqual(
             ledger.message_hash(movement),
             hashlib.blake2b(b"celaut-balance-movement:" + canonical.SerializeToString(),

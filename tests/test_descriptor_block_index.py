@@ -67,8 +67,8 @@ def test_an_id_that_no_file_has_does_not_split_a_text(block_dir, catalogue, rel)
     index.use()
     index.build()
     assert b"".join(read_block(_id(formal))) == formal
-    [entry] = [e for e in descriptor_file.CatalogView(str(root)) if e.formal[0].text == formal]
-    assert len(entry.formal) == 1
+    [entry] = [e for e in descriptor_file.CatalogView(str(root)) if e.parts[0].text == formal]
+    assert len(entry.parts) == 1
 
 
 def test_a_second_build_hashes_only_the_files_that_changed(block_dir, catalogue, hashed, monkeypatch):
@@ -327,12 +327,12 @@ class StoredServiceTest(node.Fixture):
     def make(self, filesystem=b"F" * node.BLOCK_BYTES):
         """The file of a service whose bibliography has a document and a lexicon."""
         service = celaut.Service()
-        service.bibliography.add().formal.add(text=b"a stone " * 100)
+        service.bibliography.add().parts.add(text=b"a stone " * 100)
         document, lexicon = _id(self.texts[0]), _id(self.texts[2])
         for block_id in (document, lexicon):
             entry = service.bibliography.add()
-            entry.formal.add(text=block_pointer(block_id=bytes.fromhex(block_id)).SerializeToString())
-            entry.formal.add(ref=0)
+            entry.parts.add(text=block_pointer(block_id=bytes.fromhex(block_id)).SerializeToString())
+            entry.parts.add(ref=0)
         # ``filesystem``: the bytes, or the id of a block that is there.
         file_block = filesystem.hex() if len(filesystem) == 32 \
             else descriptor_blocks.ensure_block(filesystem)
@@ -369,7 +369,7 @@ class StoredServiceTest(node.Fixture):
         self.assertEqual(self.do_import(again, omit_fs=False), service_id)
         self.assertEqual(set(os.listdir(self.blocks)), {filesystem, document, lexicon})
         service = node.nodo_utils.load_service_from_disk(service_id)
-        self.assertEqual(service.bibliography[1].formal[0].text, self.texts[0])
+        self.assertEqual(service.bibliography[1].parts[0].text, self.texts[0])
 
     def test_a_service_is_readable_after_a_change_of_the_stone(self):
         stone = _file(self.root_of_the_catalogue, "documents/stone")
@@ -387,7 +387,7 @@ class StoredServiceTest(node.Fixture):
             index.build()
             self.assertEqual(partial_service.unreadable_services(), {})
             service = node.nodo_utils.load_service_from_disk(service_id)
-            self.assertEqual(service.bibliography[1].formal[0].text, self.texts[0])
+            self.assertEqual(service.bibliography[1].parts[0].text, self.texts[0])
             stone.write_bytes(data)
             fresh_index(self.monkeypatch)
             shutil.rmtree(os.path.join(self.registry, service_id))
@@ -425,7 +425,7 @@ class StoredServiceTest(node.Fixture):
     def test_the_service_that_a_peer_sent_has_its_own_copies(self):
         _, _, (_, _, lexicon) = self.make()
         service = celaut.Service()
-        service.bibliography.add().formal.add(
+        service.bibliography.add().parts.add(
             text=block_pointer(block_id=bytes.fromhex(lexicon)).SerializeToString())
         for name in ("one", "two"):
             _, built = block_builder.build_multiblock(service, [bytes.fromhex(lexicon)])

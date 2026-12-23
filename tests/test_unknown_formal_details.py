@@ -24,7 +24,7 @@ except Exception as import_exc:  # pragma: no cover - environment-dependent
 def _unknown(tag: str):
     """A network whose domain has a formal that no kind of the node has."""
     descriptor = celaut.Descriptor(tags=[tag])
-    descriptor.formal.add().text = f"name={tag}".encode()
+    descriptor.parts.add().text = f"name={tag}".encode()
     return celaut.Service.Network(domain=celaut.Policy(descriptor=descriptor))
 
 

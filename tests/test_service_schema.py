@@ -67,7 +67,7 @@ class ThePackerWritesTheSchemaOfService(unittest.TestCase):
         spec = self._save()
         schema = spec.schema
         self.assertEqual(list(schema.tags), ["celaut.Service"])
-        self.assertTrue(schema.formal)
+        self.assertTrue(schema.parts)
         self.assertIn(b"type=celaut.Service", descriptor_file.formal_text(schema, spec.bibliography))
 
     def test_the_formal_names_the_stone_the_language_the_type_and_the_definition(self):

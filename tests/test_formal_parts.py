@@ -111,9 +111,9 @@ class EqualTests(unittest.TestCase):
     def test_the_tags_and_the_prose_do_not_count(self):
         from protos import celaut_pb2
         one = celaut_pb2.Descriptor(tags=["a"], prose="one")
-        one.formal.add().text = b"x"
+        one.parts.add().text = b"x"
         two = celaut_pb2.Descriptor(tags=["b"], prose="two")
-        two.formal.add().text = b"x"
+        two.parts.add().text = b"x"
         self.assertTrue(fp.equal(one, [], two, []))
 
     def test_a_graph_with_many_paths_is_compared_with_a_memory(self):

@@ -24,7 +24,7 @@ class GatewayDescriptorTests(unittest.TestCase):
     def setUpClass(cls):
         cls.data = gateway.build()
         cls.d = df.parse(cls.data)
-        cls.pairs = dict(line.split("=", 1) for line in cls.d.formal.decode().split("\n"))
+        cls.pairs = dict(line.split("=", 1) for line in cls.d.parts.decode().split("\n"))
 
     def test_the_file_is_current(self):
         with open(gateway.PATH, "rb") as f:

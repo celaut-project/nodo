@@ -34,7 +34,7 @@ def _descriptors() -> Dict[str, Tuple[str, celaut_pb2.Descriptor]]:
             continue
         message = descriptor_file.load_message(rel)
         name = message.tags[0] if message.tags else rel.rsplit("/", 1)[-1].split(".")[0]
-        out[name] = (rel, celaut_pb2.Descriptor(tags=list(message.tags), formal=parts_of(message)))
+        out[name] = (rel, celaut_pb2.Descriptor(tags=list(message.tags), parts=parts_of(message)))
     return out
 
 
@@ -132,7 +132,7 @@ def call_target(slot) -> List[celaut_pb2.Descriptor]:
     """The target of a call rate of ``slot``: the first path of its tree, to its top layer."""
     from src.identity.transport_stack import layer_paths
     paths = layer_paths(slot.protocol)
-    return [celaut_pb2.Descriptor(tags=list(p.tags), formal=parts_of(p)) for p in paths[0]] if paths else []
+    return [celaut_pb2.Descriptor(tags=list(p.tags), parts=parts_of(p)) for p in paths[0]] if paths else []
 
 
 def set_call_rates(slot, per_method: Dict[str, str]) -> None:

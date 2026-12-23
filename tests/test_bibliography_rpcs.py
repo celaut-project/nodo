@@ -86,10 +86,10 @@ def foreign_network():
     that is not in the contract."""
     network = network_fixtures.network("db", protocol_stack=[celaut.Descriptor(tags=["mine"])])
     foreign = celaut.Descriptor(tags=["foreign"])
-    foreign.formal.add().text = FOREIGN
+    foreign.parts.add().text = FOREIGN
     protocol = network.protocol[0].protocol
-    protocol.formal.add().text = b"over "
-    protocol.formal.add().ref = len(descriptor_file.catalog_view())
+    protocol.parts.add().text = b"over "
+    protocol.parts.add().ref = len(descriptor_file.catalog_view())
     return network, [foreign]
 
 

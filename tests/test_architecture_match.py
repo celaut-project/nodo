@@ -60,11 +60,11 @@ class CanonicalOfTests(unittest.TestCase):
 
     def test_a_formal_that_is_not_one_of_the_contract_is_no_architecture(self):
         descriptor = celaut.Descriptor(tags=["linux/amd64"])
-        descriptor.formal.add().text = b"another architecture\n"
+        descriptor.parts.add().text = b"another architecture\n"
         self.assertIsNone(architecture_match.canonical_of(descriptor))
         # A change of one byte of a formal of the contract is another architecture.
         changed = helper.descriptor("linux/amd64")
-        changed.formal[0].text = bytes(changed.formal[0].text) + b" "
+        changed.parts[0].text = bytes(changed.parts[0].text) + b" "
         self.assertIsNone(architecture_match.canonical_of(changed))
 
     def test_a_formal_in_the_bibliography_of_a_service_is_matched(self):
@@ -82,12 +82,12 @@ class CanonicalOfTests(unittest.TestCase):
         quantities.localize_architecture(copy, service.bibliography)
         self.assertEqual(architecture_match.canonical_of(copy), "linux/arm64")
         unknown = celaut.Descriptor(tags=["linux/arm64"])
-        unknown.formal.add().text = b"not an architecture\n"
+        unknown.parts.add().text = b"not an architecture\n"
         quantities.localize_architecture(unknown, [])
         self.assertIsNone(architecture_match.canonical_of(unknown))
         empty = celaut.Descriptor(tags=["linux/arm64"])
         quantities.localize_architecture(empty, [])
-        self.assertEqual(len(empty.formal), 0)
+        self.assertEqual(len(empty.parts), 0)
 
 
 class MostGeneralTests(unittest.TestCase):

@@ -43,7 +43,7 @@ def _replace_text(descriptor, old: bytes, new: bytes):
     """A copy of ``descriptor`` whose text parts have ``new`` in place of ``old``."""
     copy = celaut_pb2.Descriptor()
     copy.CopyFrom(descriptor)
-    for part in copy.formal:
+    for part in copy.parts:
         if part.WhichOneof("part") == "text":
             part.text = bytes(part.text).replace(old, new)
     return copy
@@ -124,7 +124,7 @@ class DescriptorTests(unittest.TestCase):
 
     def test_the_tags_and_the_prose_never_decide(self):
         ergo = ledger_descriptors.ergo_payment_protocol()
-        other = celaut_pb2.Descriptor(tags=["other"], prose="other", formal=ergo.formal)
+        other = celaut_pb2.Descriptor(tags=["other"], prose="other", parts=ergo.parts)
         self.assertTrue(same_payment_protocol(ergo, other))
         self.assertFalse(same_payment_protocol(ergo, celaut_pb2.Descriptor(tags=list(ergo.tags))))
 
@@ -188,14 +188,14 @@ class ForeignLedgerTests(unittest.TestCase):
                        _text(ledger_descriptors.bitcoin_payment_protocol())):
             other = celaut_pb2.Descriptor(tags=list(ours.tags), prose=ours.prose)
             if formal:
-                other.formal.add().text = formal
+                other.parts.add().text = formal
             with self.subTest(formal=formal[:20]):
                 self.assertFalse(manager._accept_contract(self._contract(ledger, other), "p"))
 
     def test_a_contract_with_our_protocol_under_other_tags_and_prose_is_stored(self):
         ledger = ledger_descriptors.ergo_payment_ledger()
         ours = ledger_descriptors.ergo_payment_protocol()
-        other = celaut_pb2.Descriptor(tags=["pay-to-key"], prose="Other words.", formal=ours.formal)
+        other = celaut_pb2.Descriptor(tags=["pay-to-key"], prose="Other words.", parts=ours.parts)
         self.assertTrue(manager._accept_contract(self._contract(ledger, other), "p"))
 
     def test_a_contract_with_no_protocol_is_not_stored(self):
@@ -226,7 +226,7 @@ class ForeignLedgerTests(unittest.TestCase):
 
     def test_a_ledger_this_node_does_not_know_is_not_stored(self):
         ledger = celaut_pb2.Descriptor(tags=["dogecoin"])
-        ledger.formal.add().text = b"chain=dogecoin"
+        ledger.parts.add().text = b"chain=dogecoin"
         self.assertFalse(manager._accept_contract(self._contract(ledger), "p"))
 
     def test_an_incoming_payment_on_another_ledger_has_no_tag(self):

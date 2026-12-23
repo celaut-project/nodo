@@ -195,7 +195,7 @@ class StoredRowTests(unittest.TestCase):
         mine = celaut_pb2.Contract(ledger=declaration, protocol=ours)
         set_min_confirmations(mine, 1)
         self.assertEqual(ledger_descriptors.declared_min_confirmations(mine), 1)
-        self.assertEqual(ours.formal, contract.protocol.formal)
+        self.assertEqual(ours.parts, contract.protocol.parts)
         self.assertEqual(len(list(self.sql.get_peer_contract_instances(
             btc.CONTRACT_HASH, "peer-1", "BTC", ledger=declaration
         ))), 1)

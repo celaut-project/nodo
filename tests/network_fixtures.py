@@ -18,7 +18,7 @@ def _descriptor(protocol) -> celaut.Descriptor:
     if isinstance(protocol, str):
         return celaut.Descriptor(tags=[protocol])
     return celaut.Descriptor(tags=list(protocol.tags), prose=protocol.prose,
-                             formal=list(protocol.formal))
+                             parts=list(protocol.parts))
 
 
 def network(tag: str = "", formal: bytes = b"", protocol_stack: Iterable = (),

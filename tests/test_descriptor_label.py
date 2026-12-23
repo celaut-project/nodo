@@ -32,7 +32,7 @@ def _lying(rel: str) -> celaut.Descriptor:
 
 def _custom(*tags, text: bytes = b"my.key=1") -> celaut.Descriptor:
     message = celaut.Descriptor(tags=list(tags))
-    message.formal.add().text = text
+    message.parts.add().text = text
     return message
 
 
@@ -75,9 +75,9 @@ class TestLabel(unittest.TestCase):
 
     def test_a_reference_with_no_entry_is_unknown(self):
         broken = celaut.Descriptor(tags=["tcp"])
-        broken.formal.add().ref = 7
+        broken.parts.add().ref = 7
         self.assertEqual(descriptor_file.label(broken, []), "unknown")
-        broken.formal[0].ref = 10 ** 6
+        broken.parts[0].ref = 10 ** 6
         self.assertEqual(descriptor_file.label(broken), "unknown")
 
     def test_a_localized_unknown_descriptor_keeps_its_hash(self):

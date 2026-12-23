@@ -20,9 +20,9 @@ def _slot(port, transport_tags):
     slot = celaut.Service.Api.Slot(port=port)
     for tag in transport_tags:
         descriptor = transport_descriptor(tag)
-        if not descriptor.formal:
+        if not descriptor.parts:
             # A transport of a formal that this node does not know.
-            descriptor.formal.add().text = f"class=protocol\nname={tag}".encode("utf-8")
+            descriptor.parts.add().text = f"class=protocol\nname={tag}".encode("utf-8")
         slot.protocol.extend(layers_of_stack([descriptor]))
     return slot
 

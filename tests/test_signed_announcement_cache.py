@@ -87,7 +87,7 @@ class SignedAnnouncementCacheTests(unittest.TestCase):
             gateway_utils._sign_peer(_announcement())
             with_limit = _announcement()
             limit = with_limit.limits.add(value=10)
-            limit.descriptor.formal.add().text = b"name=a limit"
+            limit.descriptor.parts.add().text = b"name=a limit"
             gateway_utils._sign_peer(with_limit)
 
         self.assertEqual(len(calls), 2)

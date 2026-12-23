@@ -134,7 +134,7 @@ class AdmitTests(unittest.TestCase):
 def _type_x():
     """A descriptor with one text part: a type that this node does not know."""
     descriptor = celaut_pb2.Descriptor()
-    descriptor.formal.add().text = b"x"
+    descriptor.parts.add().text = b"x"
     return descriptor
 
 

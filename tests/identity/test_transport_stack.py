@@ -60,9 +60,9 @@ def _text(descriptor, bibliography=None):
 def _set_text(descriptor, text):
     """Give ``descriptor`` the formal ``text``. An id of a file of the contract in it is a
     reference, as in a file."""
-    parts = descriptor_file.as_message(descriptor_file.DescriptorFile([], "", bytes(text))).formal
-    del descriptor.formal[:]
-    descriptor.formal.extend(parts)
+    parts = descriptor_file.as_message(descriptor_file.DescriptorFile([], "", bytes(text))).parts
+    del descriptor.parts[:]
+    descriptor.parts.extend(parts)
 
 
 def _speaks(uri):
@@ -78,7 +78,7 @@ def _wire(peer):
 def _descriptor(text, tags=()):
     """A descriptor with the formal ``text`` and no reference."""
     descriptor = celaut_pb2.Descriptor(tags=list(tags))
-    descriptor.formal.add().text = text
+    descriptor.parts.add().text = text
     return descriptor
 
 
@@ -108,7 +108,7 @@ class DeclarationTests(unittest.TestCase):
         )
         for path, tag in zip(paths[1:], BEE_EXTENSIONS + EXTENSIONS):
             with self.subTest(tag):
-                self.assertEqual(_text(path[-1]), bytes(_file(tag).formal))
+                self.assertEqual(_text(path[-1]), bytes(_file(tag).parts))
                 self.assertEqual(path[-1].prose, _file(tag).prose)
                 pairs = parse_component_formal(_text(path[-1]))
                 service = pairs["service"]
@@ -131,7 +131,7 @@ class DeclarationTests(unittest.TestCase):
         for declared in transport_stack.layer_protocols(_uri().protocol):
             tag = declared.tags[0]
             expected = _file(tag)
-            self.assertEqual(_text(declared), bytes(expected.formal), tag)
+            self.assertEqual(_text(declared), bytes(expected.parts), tag)
             self.assertEqual(list(declared.tags), list(expected.tags), tag)
             self.assertEqual(declared.prose, expected.prose, tag)
 
@@ -166,7 +166,7 @@ class DeclarationTests(unittest.TestCase):
     def test_the_gateway_file_lists_every_rpc_as_the_code_serves_it(self):
         # GATEWAY_RPCS is what the server and the client read. The file is the contract.
         # They must agree, line for line, so the code cannot drift from the contract.
-        formal = parse_component_formal(_file("celaut-gateway").formal)
+        formal = parse_component_formal(_file("celaut-gateway").parts)
         # An rpc.<Method>.doc key is the comment of the RPC, not its indices.
         declared = {k: v for k, v in formal.items()
                     if k.startswith("rpc.") and not k.endswith(".doc")}
@@ -204,7 +204,7 @@ class ComparisonTests(unittest.TestCase):
         shuffled = list(reversed(list(bibliography)))
         where = {old: size - 1 - old for old in range(size)}
         for entry in shuffled:
-            for part in entry.formal:
+            for part in entry.parts:
                 if part.WhichOneof("part") == "ref":
                     part.ref = where[part.ref]
         # Each layer once: the paths of the tree share the layers below grpc.
@@ -214,7 +214,7 @@ class ComparisonTests(unittest.TestCase):
                 if id(protocol) in seen:
                     continue
                 seen.add(id(protocol))
-                for part in protocol.formal:
+                for part in protocol.parts:
                     if part.WhichOneof("part") == "ref":
                         part.ref = where[part.ref]
         self.assertTrue(transport_stack.speaks_our_transport_stack(read.uri[0], shuffled))

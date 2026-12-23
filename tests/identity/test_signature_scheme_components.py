@@ -29,9 +29,9 @@ def _text(descriptor, bibliography=None):
 
 def _set_text(descriptor, text):
     """Give ``descriptor`` the formal ``text``, with a reference for each id of a file."""
-    parts = descriptor_file.as_message(descriptor_file.DescriptorFile([], "", bytes(text))).formal
-    del descriptor.formal[:]
-    descriptor.formal.extend(parts)
+    parts = descriptor_file.as_message(descriptor_file.DescriptorFile([], "", bytes(text))).parts
+    del descriptor.parts[:]
+    descriptor.parts.extend(parts)
 
 
 def _signed_with_scheme(scheme):
@@ -62,7 +62,7 @@ class TheSchemeIsOneDescriptorTests(unittest.TestCase):
         self.assertEqual(scheme, on_disk)
         self.assertEqual(_text(scheme), descriptor_file.read(
             descriptor_file.ROOT + "/" + signed.ED25519_REL).formal)
-        self.assertTrue(scheme.formal)
+        self.assertTrue(scheme.parts)
 
     def test_the_formal_states_its_parameters(self):
         parsed = ni.parse_component_formal(_text(signed.signature_scheme()))
@@ -111,7 +111,7 @@ class TheFormalDecidesTests(unittest.TestCase):
 
     def test_a_scheme_with_a_reference_and_no_bibliography_is_unknown(self):
         scheme = signed.signature_scheme()
-        self.assertTrue(any(p.WhichOneof("part") == "ref" for p in scheme.formal))
+        self.assertTrue(any(p.WhichOneof("part") == "ref" for p in scheme.parts))
         self.assertFalse(signed.knows_scheme(scheme))
         self.assertFalse(signed.knows_scheme(scheme, []))
 
@@ -125,11 +125,11 @@ class TheFormalDecidesTests(unittest.TestCase):
         for entry in reversed(entries):
             copy = celaut.Descriptor()
             copy.CopyFrom(entry)
-            for part in copy.formal:
+            for part in copy.parts:
                 if part.WhichOneof("part") == "ref":
                     part.ref = size - 1 - part.ref
             reversed_entries.append(copy)
-        for part in probe.scheme.formal:
+        for part in probe.scheme.parts:
             if part.WhichOneof("part") == "ref":
                 part.ref = size - 1 - part.ref
         self.assertTrue(signed.knows_scheme(probe.scheme, reversed_entries))

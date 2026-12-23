@@ -58,7 +58,7 @@ def reversed_bibliography(message):
     del out.bibliography[:]
     out.bibliography.extend(entries)
     for descriptor in [*descriptor_file.descriptor_places(out), *out.bibliography]:
-        for part in descriptor.formal:
+        for part in descriptor.parts:
             if part.WhichOneof("part") == "ref":
                 part.ref = last - part.ref
     return out
@@ -72,8 +72,8 @@ def broken(message):
     next(p for d in descriptor_file.descriptor_places(far) for p in d.formal
          if p.WhichOneof("part") == "ref").ref = len(far.bibliography)
     size = len(cycle.bibliography)
-    cycle.bibliography.add().formal.add().ref = size + 1
-    cycle.bibliography.add().formal.add().ref = size
+    cycle.bibliography.add().parts.add().ref = size + 1
+    cycle.bibliography.add().parts.add().ref = size
     return ("out of range", far), ("cycle", cycle)
 
 

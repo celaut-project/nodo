@@ -67,7 +67,7 @@ class AnnouncedResourcesTests(unittest.TestCase):
     def test_an_architecture_the_contract_does_not_describe_keeps_its_tags_only(self):
         entries = self._announce(served=(["linux/riscv64", "riscv64"],))
         self.assertEqual(len(entries), 1)
-        self.assertEqual(bytes(entries[0].architecture.formal), b"")
+        self.assertEqual(bytes(entries[0].architecture.parts), b"")
 
     def test_the_ceilings_are_the_machines(self):
         at_most = quantities.announcement_of(self._announce()[0])
@@ -174,7 +174,7 @@ class RequestMisfitTests(unittest.TestCase):
 
     def test_an_entry_with_no_formal_is_not_an_architecture_that_it_runs(self):
         entry = _announced(AMD64)
-        entry.architecture.ClearField("formal")
+        entry.architecture.ClearField("parts")
         self.assertIn("does not run linux/amd64", ar.request_misfit([entry], "linux/amd64", _request()))
 
     def test_any_formal_that_a_node_of_the_architecture_announces_matches_it(self):

@@ -841,7 +841,7 @@ class GenerateClientWireTests(unittest.TestCase):
         pow_required = celaut_pb2.PoWRequired(
             descriptor=celaut_pb2.Descriptor(
                 tags=POW_TAGS, prose=POW_PROSE,
-                formal=[celaut_pb2.FormalPart(text=POW_FORMAL)]),
+                parts=[celaut_pb2.Descriptor.Part(text=POW_FORMAL)]),
             challenge="a:b:1:c", difficulty=1,
         )
 
