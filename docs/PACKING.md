@@ -415,8 +415,8 @@ The `service.json` file defines **runtime metadata** for the service: its archit
     "envs": ["MY_ENV_VAR"],
     "network": [
         {
-            "tags": ["ipv4", "public"],
-            "prose": "Public IPv4 network access"
+            "tags": ["*"],
+            "prose": "Public network access"
         }
     ],
     "initial_environment_workload": [
@@ -1453,10 +1453,12 @@ hashed into the service id.
 > here is a request. What it is *granted* is that request intersected with what
 > every generation above it declared — the direct father's spec, then its
 > father's, up to the topmost local ancestor
-> (`filter_networks_with_ancestors`). The match is a plain tag-set intersection
-> and `*` is matched **literally**, so a father declaring `["ipv4", "public"]`
-> grants a child asking for `["*"]` nothing, and a father declaring no network
-> grants its children nothing at all, whatever they asked for.
+> (`filter_networks_with_ancestors`). A father grants a network of the same kind (the
+> two formals of the domain are equal by structure) if the value of the child has each
+> line of the value of the father. The name does not decide, and `*` is a kind of its
+> own: a father declaring `["api.example.com"]` grants a child asking for `["*"]`
+> nothing, and a father declaring `["*"]` does not grant `["api.example.com"]`. A
+> father declaring no network grants its children nothing at all, whatever they asked for.
 >
 > **So a service that launches dependencies must declare, for itself, every
 > network those dependencies need.** There is no way to pass a domain down
@@ -1472,12 +1474,12 @@ hashed into the service id.
 {
     "network": [
         {
-            "tags": ["ipv4", "public"],
+            "tags": ["*"],
             "prose": "Requires public internet access to reach external APIs"
         },
         {
-            "tags": ["ipv4", "private"],
-            "prose": "Requires access to internal cluster network"
+            "tags": ["my-cluster"],
+            "prose": "Requires access to the celaut instances of my-cluster"
         }
     ]
 }
@@ -1567,7 +1569,7 @@ hashed into the service id.
     "envs": ["MODEL_VERSION", "DATASET_ID"],
     "network": [
         {
-            "tags": ["ipv4", "private"],
+            "tags": ["model-registry"],
             "prose": "Access to internal model registry"
         }
     ]

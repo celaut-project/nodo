@@ -489,7 +489,7 @@ evidence would be the one reading of this that *is* a trust decision.
 > guest whose spec pins `pow:ergo` to block B could ask here for `pow:ergo` pinned to
 > nothing and be answered with peers on any Ergo-shaped chain. **When the caller is
 > one of this node's own local instances, the request must now fit inside a network
-> its service declares** — same tags, every key the declaration fixed present and
+> its service declares** — same kind, every key the declaration fixed present and
 > unchanged, keys it left `${VAR}` free to fill, new keys free to add. Narrowing is
 > granted; broadening is refused. A caller this node cannot identify as a local
 > instance — *including another node asking as a peer, which is this section's own

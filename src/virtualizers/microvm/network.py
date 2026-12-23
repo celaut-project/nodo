@@ -666,8 +666,8 @@ def guest_ip_cmdline_token(vm_ip: str, netmask: str) -> str:
 # where nodo listens for gRPC and nothing answers on 53, instead of leaving the
 # guest's own resolver reachable.
 #
-# A `Network` in the spec is "a logical communication domain", identified by tags.
-# Reading a tag as a DNS hostname was nodo's invention, not the model's.
+# A `Network` in the spec is "a logical communication domain": the formal of the domain
+# gives its kind. Only the kind `host-name` is a name of DNS.
 
 
 def configure_guest_firewall_policy(

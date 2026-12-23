@@ -178,7 +178,7 @@ class Gateway(celaut_pb2_grpc.Gateway):
         local instance is identified by its address the same way
         ``ModifyServiceSystemResources`` identifies one, its service spec is read, and
         the requested network has to fit inside a network that spec declares: same
-        tags, every key the declaration fixed present and unchanged, keys it left as
+        kind, every key the declaration fixed present and unchanged, keys it left as
         ``${VAR}`` free to fill, new keys free to add. Without that, deferred
         resolution would be a way around the declaration it exists to complete -- a
         guest that declared ``pow:ergo`` pinned to block B could ask here for
