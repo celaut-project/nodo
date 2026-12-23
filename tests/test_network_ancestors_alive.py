@@ -15,7 +15,7 @@ load_example_config()
 
 from protos import celaut_pb2 as celaut
 from src.manager import networks as nets
-from src.utils.registry_errors import ServiceSpecUnavailable
+from src.utils.registry_errors import ServiceNotInRegistry, ServiceSpecUnavailable
 from src.virtualizers.microvm import rootfs
 from tests.test_local_network_instances import _Registry
 from tests.test_network_resolution_templates import _config
@@ -155,6 +155,46 @@ class AncestorThatCannotGrantTests(_Base):
 
         registry.load_service_from_disk = fail
         self.assertFalse(self.ask(registry, _net("db")))
+
+
+class SandboxTests(_Base):
+    """``nodo ggconf`` records a sandbox as a local instance with no specification."""
+
+    SANDBOX = "rundev::/work/service::1"
+
+    def _registry(self, child=None):
+        rows = {self.SANDBOX: {"father": "client-1", "ip": "192.168.1.2"}}
+        if child:
+            rows["child"] = {"spec": _service(*child), "father": self.SANDBOX, "ip": "10.0.0.9"}
+        registry = _Registry(rows)
+        read = registry.load_service_from_disk
+
+        def load(service_hash):
+            if service_hash == f"svc-{self.SANDBOX}":
+                raise ServiceNotInRegistry("a sandbox has no specification")
+            return read(service_hash)
+
+        registry.load_service_from_disk = load
+        return registry
+
+    def test_a_sandbox_gets_addresses_and_no_grant(self):
+        registry = self._registry()
+        for tag in KINDS:
+            with self.subTest(tag=tag), \
+                 patch.object(nets, "sc", registry), \
+                 patch.object(nets, "load_service_from_disk", registry.load_service_from_disk), \
+                 patch.object(nets, "resolve_network", return_value=[]) as resolve, \
+                 patch.object(nets, "allow_all_egress") as everything, \
+                 patch.object(nets, "grant_resolved_network") as grant:
+                nets.resolve_network_for_peer(_net(tag), caller_ip="192.168.1.2")
+                self.assertFalse(resolve.call_args.kwargs["ask_peers"])
+                grant.assert_not_called()
+                everything.assert_not_called()
+
+    def test_a_child_of_a_sandbox_gets_no_grant(self):
+        for tag in KINDS:
+            with self.subTest(tag=tag):
+                self.assertFalse(self.ask(self._registry([_net(tag)]), _net(tag)))
 
 
 class HibernatedAncestorTests(_Base):

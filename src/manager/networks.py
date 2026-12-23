@@ -748,6 +748,11 @@ class DeclaredNetworks(list):
     bibliography: list = []
 
 
+# The start of the id of a development sandbox (``nodo ggconf``): a local instance with no
+# specification, at the address of this host.
+_SANDBOX_PREFIX = "rundev::"
+
+
 def declared_networks_of_caller(caller_ip: str) -> Optional[List[celaut.Service.Network]]:
     """The networks declared by the local instance at ``caller_ip``, or ``None``.
 
@@ -764,20 +769,21 @@ def declared_networks_of_caller(caller_ip: str) -> Optional[List[celaut.Service.
     re-derived so there is one answer on this node to "which instance is this", and a
     guest that cannot be identified for one RPC is not identified for the other.
 
-    A spec that is on the registry but unreadable right now returns ``None`` too.
-    ``resolve_network_for_peer`` then refuses a caller that is a local instance: what it
-    can reach cannot be told.
+    A development sandbox returns ``None``: it has no spec. A spec that is on the
+    registry but unreadable right now returns ``None`` too. ``resolve_network_for_peer``
+    answers a sandbox with no firewall rule, and refuses any other local instance with
+    no spec: what it can reach cannot be told.
     """
     if not caller_ip:
         return None
     container_id = sc.get_local_instance_id_by_uri(uri=caller_ip)
-    if not container_id:
+    if not container_id or container_id.startswith(_SANDBOX_PREFIX):
         return None
     try:
         # `get_service_id_by_container_id` raises a bare Exception for "no row",
         # which is why this catches broadly rather than naming the registry errors:
-        # every way of not arriving at a spec has the same consequence here, and the
-        # consequence is the pre-#385 behaviour, not a refusal.
+        # every way of not arriving at a spec has the same consequence here:
+        # ``resolve_network_for_peer`` refuses the request.
         service_id = sc.get_service_id_by_container_id(id=container_id)
         spec = load_service_from_disk(service_hash=service_id)
     except Exception as e:
@@ -943,7 +949,10 @@ def resolve_network_for_peer(
         )
 
     declared = declared_networks_of_caller(caller_ip)
-    if declared is None and caller_ip and sc.get_local_instance_id_by_uri(uri=caller_ip):
+    unread = sc.get_local_instance_id_by_uri(uri=caller_ip) if declared is None and caller_ip else None
+    # A sandbox is answered as a caller with no declaration: addresses only, and no rule.
+    # A caller from the address of this host is taken as a sandbox too, and gets no more.
+    if unread and not unread.startswith(_SANDBOX_PREFIX):
         raise NetworkRequestRejected(
             "the specification of the calling instance cannot be read now, so the node "
             "cannot tell what it can reach. Ask again later."

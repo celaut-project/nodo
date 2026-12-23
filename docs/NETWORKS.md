@@ -627,6 +627,10 @@ A request of a local instance also has to be granted by each of its ancestors
 ([the ancestor chain](#authorization-the-ancestor-chain)), with the same function as the
 launch. A request of a local instance whose own specification cannot be read is refused.
 
+A development sandbox (`nodo ggconf`) is a local instance with no specification. It gets the
+addresses, as a caller with no declaration, and no firewall rule. A caller from the address of
+this host is taken as the sandbox, and gets the same. A child of a sandbox gets nothing.
+
 #### The grant
 
 For a local guest, a request that fits is not only answered, it is granted (issue
