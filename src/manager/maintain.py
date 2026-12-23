@@ -2499,6 +2499,7 @@ def sweep_balance_movements(force: bool = False) -> int:
             sc.prune_descendant_tunnels(max_age_days=ledger.retention_days())
         sc.prune_start_attempts(max_age_days=ledger.housekeeping_days())
         sc.prune_start_refs(max_age_days=ledger.housekeeping_days())
+        sc.prune_used_offers()
         sc.prune_top_up_reservations(max_age_seconds=ledger.housekeeping_days() * 86400)
         sc.sweep_failed_statement_reads(max_age_days=ledger.housekeeping_days())
         if deleted:

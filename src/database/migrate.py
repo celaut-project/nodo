@@ -367,6 +367,15 @@ TABLES = {
             UNIQUE (peer_id, start_ref)
         )
     ''',
+    # The offers of this node that a start used (#821), by their `nonce`. The key makes the
+    # take of an offer atomic: one offer starts one instance. A row is deleted when its
+    # `valid_until`, in unix seconds, is past: the offer has no effect after that.
+    "used_offers": '''
+        CREATE TABLE IF NOT EXISTS used_offers (
+            nonce BLOB PRIMARY KEY,
+            valid_until INTEGER NOT NULL
+        )
+    ''',
     # The references of the StartService requests that this node answers (#578), keyed by
     # the caller: its client_id, or the local instance that asks. `state` is `running`,
     # `started` or `failed`. `instance` is the serialized ServiceInstance that the caller

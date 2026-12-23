@@ -6,12 +6,16 @@ the peer signed, in the MU of the peer: a conversion rounds, and the rate betwee
 MU can move. So each quote is kept here as it came, by the peer and by the quote in our
 MU that was made from it, and the launcher finds it again when it delegates (``signed``).
 
+The signed quote is also the offer that goes with the start (#657), and a peer keeps its
+price for one start only (#821). ``claim`` gives each offer to one launch.
+
 In memory, and bounded: a quote that is not found gives a delegated row with no quote,
 and the charge of that instance is not checked.
 """
 import threading
+import time
 from collections import OrderedDict
-from typing import Optional
+from typing import Dict, Optional, Tuple
 
 from src.utils import terms
 from src.utils import on_close
@@ -20,6 +24,9 @@ from src.utils.cost_functions import price_bound
 MAX_QUOTES = 1024
 
 _quotes: "OrderedDict[tuple, object]" = OrderedDict()
+# The offers that a launch took (``claim``): the peer and the signed body, and the
+# ``valid_until`` of the offer.
+_claimed: Dict[Tuple[str, bytes], int] = {}
 _lock = threading.Lock()
 
 
@@ -56,6 +63,30 @@ def signed(peer_id: str, local_cost):
     copy = type(found)()
     copy.CopyFrom(found)
     return copy
+
+
+def claim(peer_id: str, offer) -> bool:
+    """Take ``offer``, the signed quote of ``peer_id``, for one launch. False when another
+    launch took it: this node must not send it again.
+
+    The check and the mark are one step, so of two launches at the same time one gets the
+    offer. An offer that promises no price (``valid_until`` 0) is never sent, so any number
+    of launches can use it. A mark goes away when the time of its offer is past: an offer is
+    not sent after that."""
+    from src.utils.cost_functions import signed_offer
+    content = signed_offer.content(offer)
+    until = 0 if content is None else int(content.valid_until)
+    if until <= 0:
+        return True
+    key = (peer_id, bytes(offer.body))
+    now = time.time()
+    with _lock:
+        for past in [k for k, valid_until in _claimed.items() if valid_until < now]:
+            del _claimed[past]
+        if key in _claimed:
+            return False
+        _claimed[key] = until
+        return True
 
 
 def maintenance_terms(peer_cost) -> Optional[dict]:
