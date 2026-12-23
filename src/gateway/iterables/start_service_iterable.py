@@ -6,6 +6,7 @@ import grpc
 from src.gateway import unknown_formal
 from src.gateway.client_gate import require_caller
 from src.gateway.iterables.abstract_input_service_iterable import AbstractInputServiceIterable
+from src.gateway.launcher.failed_start import stops_instance_on_failure
 from src.gateway.launcher.launch_service import launch_service
 from src.manager.manager import stop_instance
 from src.utils import dead_instances, logger as log
@@ -108,8 +109,13 @@ class StartServiceIterable(AbstractInputServiceIterable):
                 unknown_formal.refuse(self.context, str(e), e.unknown_formals)
             raise
         if reference:
-            SQLConnection().finish_start_ref(
-                caller, reference, instance.SerializeToString(), instance.token)
+            try:
+                with stops_instance_on_failure(instance.token):
+                    SQLConnection().finish_start_ref(
+                        caller, reference, instance.SerializeToString(), instance.token)
+            except Exception as e:
+                SQLConnection().fail_start_ref(caller, reference, str(e))
+                raise
 
         yield from BeeClient.respond(
             indices=rpc_output("StartService"),

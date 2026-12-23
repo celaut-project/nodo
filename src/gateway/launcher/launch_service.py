@@ -8,6 +8,7 @@ from protos import celaut_pb2 as celaut, celaut_pb2
 from protos import registry_pb2
 from src.balancers.execution_balancer.execution_balancer import execution_balancer, estimate_cost_on_peer
 from src.gateway.launcher.delegate_execution.delegate_execution import delegate_execution
+from src.gateway.launcher.failed_start import InstanceStillRuns, stops_instance_on_failure
 from src.gateway.launcher.local_execution.local_execution import local_execution
 from src.database import ledger
 from src.manager.manager import bind_child_token, descends_from_dev_client, spend_mu
@@ -451,20 +452,21 @@ def _force_delegate(
         peer_quote=peer_offer,
         send_offer=send_offer,
     )
-    bind_child_token(start_charge, instance.token, service_id=service_id)
+    with stops_instance_on_failure(instance.token):
+        bind_child_token(start_charge, instance.token, service_id=service_id)
 
-    # Mirrors the same post-delegation firewall step the balancer-driven loop
-    # below runs for a delegated instance (see launch_service).
-    if "rundev" not in father_id and sc.internal_instance_exists(id=father_id):
-        try:
-            if not allow_connection_to_instance(vmachine_id=father_id, instance=instance.instance,
-                                                bibliography=instance.bibliography):
-                log.LOGGER(
-                    f"Firewall allow_connection_to_instance failed for parent instance {father_id}"
-                )
-        except Exception as e:
-            log.LOGGER(f"Exception blocking firewall rules to {father_id} for the dependency {service_id}")
-            raise e
+        # Mirrors the same post-delegation firewall step the balancer-driven loop
+        # below runs for a delegated instance (see launch_service).
+        if "rundev" not in father_id and sc.internal_instance_exists(id=father_id):
+            try:
+                if not allow_connection_to_instance(vmachine_id=father_id, instance=instance.instance,
+                                                    bibliography=instance.bibliography):
+                    log.LOGGER(
+                        f"Firewall allow_connection_to_instance failed for parent instance {father_id}"
+                    )
+            except Exception as e:
+                log.LOGGER(f"Exception blocking firewall rules to {father_id} for the dependency {service_id}")
+                raise e
 
     return instance
 
@@ -902,31 +904,35 @@ def launch_service(
                         # hold of the offer: the instance has its price now (#821).
                         price=price, on_instance=held_offer.used,
                     )
-                bind_child_token(start_charge, instance.token, service_id=service_id)
+                with stops_instance_on_failure(instance.token):
+                    bind_child_token(start_charge, instance.token, service_id=service_id)
 
-                #  If the service was from an internal instance, allow it to connect to it's new dependency.
-                #   There is an exception for instances with the "rundev" refix. In such cases there is no container.
-                if "rundev" not in father_id and sc.internal_instance_exists(id=father_id):
-                    try:
-                        if not allow_connection_to_instance(
-                            vmachine_id=father_id,
-                            instance=instance.instance,
-                            bibliography=instance.bibliography,
-                        ):
-                            log.LOGGER(
-                                f"Firewall allow_connection_to_instance failed for parent instance {father_id}"
-                            )
-                            # TODO This should be controlled.
-                    except Exception as e:
-                        log.LOGGER(f"Exception blocking firewall rules to {father_id} for the dependency {service_id}")
-                        raise e
+                    #  If the service was from an internal instance, allow it to connect to it's new dependency.
+                    #   There is an exception for instances with the "rundev" refix. In such cases there is no container.
+                    if "rundev" not in father_id and sc.internal_instance_exists(id=father_id):
+                        try:
+                            if not allow_connection_to_instance(
+                                vmachine_id=father_id,
+                                instance=instance.instance,
+                                bibliography=instance.bibliography,
+                            ):
+                                log.LOGGER(
+                                    f"Firewall allow_connection_to_instance failed for parent instance {father_id}"
+                                )
+                                # TODO This should be controlled.
+                        except Exception as e:
+                            log.LOGGER(f"Exception blocking firewall rules to {father_id} for the dependency {service_id}")
+                            raise e
 
-                # Work this node took (issue #337). Here rather than earlier because
-                # this is the first point at which the instance is actually running and
-                # reachable -- counting an admission before that would count attempts.
-                demand_history.record_admission()
+                    # Work this node took (issue #337). Here rather than earlier because
+                    # this is the first point at which the instance is actually running and
+                    # reachable -- counting an admission before that would count attempts.
+                    demand_history.record_admission()
                 return instance
 
+            except InstanceStillRuns:
+                # Another candidate would give this request a second instance.
+                raise
             except Exception as e:
                log.LOGGER(f"Exception launching service on peer {short_key(peer)}: {str(e)}")
                log.LOGGER(traceback.format_exc())
