@@ -280,7 +280,8 @@ charge, build or delegation (`refuse_wider_child()`). It does not remove the net
 
 This check reads the **declared** form of the child, not the form that its environment
 fills. A key or a `port` that the child leaves open is not covered by a fixed one: the
-ancestor has to have the same open declaration, or not fix that key. A `${VAR}` that an
+ancestor has to have the same open declaration, or not fix that key. A
+host name with no `port` fixes the ports 80 and 443. A `${VAR}` that an
 ancestor filled covers a child that writes the same value in its declaration.
 
 The node of the parent holds this rule. It identifies the parent by the address of the
