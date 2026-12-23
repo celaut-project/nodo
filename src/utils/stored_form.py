@@ -12,7 +12,7 @@ the same as a pointer. Thus a reader must know the pointers by their places, and
 way to each block, and makes the pointer form again. The result must be ``wbp.bin``, byte by
 byte.
 
-A peer sends the data of ``_.json``. Each fault raises ``StoredFormError``: a block that is not a
+A peer sends the data of ``_.json``. These faults raise ``StoredFormError``: a block that is not a
 complete field, a block in a field that cannot have one, or a ``wbp.bin`` with other bytes.
 The positions in ``_.json`` are not used: bee-rpc makes ``wbp.bin`` with them, so a wrong one
 gives other bytes there. No block is read, so a block can be absent from this node.
