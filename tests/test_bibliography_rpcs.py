@@ -127,7 +127,7 @@ class ResolveNetworkTests(RpcCase):
         for message in (request, reversed_bibliography(request)):
             self.assert_answer(self.send("ResolveNetwork", message), network, extras)
             # The name of the domain comes from its formal.
-            self.assertEqual(self.seeds.call_args.args[0], "db")
+            self.assertEqual(self.seeds.call_args.args, ("celaut-instances", "db"))
 
     def test_the_policy_reads_the_domain_with_the_bibliography_of_the_request(self):
         from src.utils.network_policy import enforce_network_policy

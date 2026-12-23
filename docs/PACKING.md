@@ -1273,36 +1273,31 @@ should read it from there instead of from its own environment.
 | `formal` | object of string → string | No | The machine-readable ask. Encoded to `Service.Network.formal` as the sorted `key=value` body every celaut descriptor uses (`node_identity.component_formal`). Values must be **JSON strings** — a number is refused, not stringified. A value may be the template `"${VAR_NAME}"`, filled in at launch by the instantiator. A `port` key is read by the hostname resolution (#389) as the standard port the name answers on, and refused at pack time if it is not a port number |
 | `protocol_stack` | array of protocol descriptors | No | Protocols the peers in this domain must speak. Each entry is either a bare list of tags (`["http"]`) or an object with `tags` / `prose` / `formal`, read by the same parser as an api slot's `protocol`. It says nothing about ports: a peer's port is assigned by the node publishing it, not chosen by a declaration |
 
-##### `tags` — synonyms of one destination
+##### `tags` — one network for each tag
 
-The tags of an entry are alternative names for the **single** destination that entry
-declares, never a list of destinations. `docs/CONCEPTS.md` reads a signature scheme's
-component tags the same way: agreeing on any one of them is agreeing on the thing.
+One network has one domain. So the packer writes one `Service.Network` for each tag of an
+entry, with the same `formal` and the same `protocol_stack`:
 
 ```json
 {
     "network": [
         {
             "tags": ["google.com", "www.google.com"],
-            "prose": "Google's search front end, under either of its names"
+            "prose": "Google's search front end: two hosts, so two networks"
         },
         {
-            "tags": ["api.coingecko.com"],
-            "prose": "Spot prices. A different destination, so a different entry"
-        },
-        {
-            "tags": ["ipv4", "public"],
-            "prose": "Egress to the open internet, naming no peer in particular"
+            "tags": ["my-domain"],
+            "prose": "The instances of the domain my-domain"
         }
     ]
 }
 ```
 
-Three entries are three communication domains. The first names one of them twice —
-`resolve_network` answers with whichever of the two resolves first, and a service
-that wanted both hosts as separate peers writes them as separate entries. That is
-also why the operator's `service_networks` policy vets *every* tag of an entry
-(see [`NETWORKS.md`](NETWORKS.md)): any of the synonyms may be the one that answers.
+The packer reads the form of the tag to select the kind of the domain: `*` is
+`all-addresses`, `pow:<chain>` is `proof-of-work`, a lowercase name with a `.` is
+`host-name`, and any other tag is `celaut-instances`. The service holds the formal of the
+kind and the name. The node then knows the kind by that formal, never by the form of the name
+(see [`NETWORKS.md`](NETWORKS.md)).
 
 ##### `formal` — what a network *is*, not just what it is called
 
@@ -1402,27 +1397,19 @@ hashed into the service id.
 > on its next repack, for no change in meaning. Pinned by
 > `tests/test_packer_network_formal.py`.
 
-> **The tags of an entry are synonyms.** They are alternative names for the single
-> destination that entry declares, read the way `docs/CONCEPTS.md` reads the tags of
-> a signature-scheme component: agreeing on any one of them is agreeing on the
-> thing. So `["google.com", "www.google.com"]` is one destination under two names,
-> and `resolve_network` answers with the first of them that resolves — which one
-> that is, nobody declares. Names that resolve to nothing on their own — `ipv4`,
-> `public`, `*` — describe the domain rather than name a peer in it; they are what
-> the operator's `service_networks` policy is written against, and it vets every
-> name in the entry precisely because any of them may be the one that answers.
+> **Each tag is one network.** `["google.com", "www.google.com"]` makes two networks, one
+> for each host, and the node resolves the two. The `service_networks` policy of the
+> operator reads the name of each network.
 >
-> **Two destinations are two entries**, each with its own `prose`, `formal` and
-> `protocol_stack` — which is what those fields are for. An entry is one
-> communication domain, and `match_networks` compares two of them by a single
-> shared tag for the same reason: one shared name is one shared thing.
+> If two destinations need a different `prose`, `formal` or `protocol_stack`, write two
+> entries.
 >
 > **A tag is a concrete hostname or a label — never a glob.** `*.googlevideo.com`
 > fails the pack (#391): the resolver answers names, and no resolver answers a
 > wildcard. Declare each host as its own tag, or `*` for open egress and narrow
 > inside the service. A name that does not resolve at launch time — a glob in an
 > older pack, a typo, a host that is down right now — yields no peers for that
-> tag: the next synonym is tried, the reason is on the log, and the guest boots
+> network: the reason is on the log, and the guest boots
 > with default-deny toward that host. It does not fail the launch.
 >
 > **A hostname tag grants addresses, not name resolution.** The node resolves the

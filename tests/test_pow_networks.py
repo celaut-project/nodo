@@ -618,13 +618,17 @@ class CandidateSourceTests(unittest.TestCase):
                 "ledgers.ergo.NODE_URL": "https://configured.test",
                 "ledgers.ergo.HTTP_PEERS_PATH": path,
                 "service_networks.default_instances": {
-                    "pow:ergo": ["http://mine.test:9053"],
-                    "pow:bitcoin": ["http://not-for-this-tag.test:8332"],
+                    "proof-of-work": {
+                        "pow:ergo": ["http://mine.test:9053"],
+                        "pow:bitcoin": ["http://not-for-this-chain.test:8332"],
+                    },
+                    # Another kind of network with the same name.
+                    "celaut-instances": {"pow:ergo": ["http://not-for-this-kind.test:1"]},
                 },
             }
             urls = self._candidates(settings)
 
-        # Configured node first, then the operator's own for THIS tag, then strangers.
+        # Configured node first, then the operator's own for THIS chain, then strangers.
         # The bitcoin entry is not an Ergo endpoint and is never asked.
         self.assertEqual(
             urls,
@@ -644,8 +648,8 @@ class CandidateSourceTests(unittest.TestCase):
 
         self.assertEqual(self._candidates(settings), ["https://configured.test"])
 
-    def test_endpoints_that_are_not_a_mapping_of_tag_to_uris_are_ignored(self):
-        """A typo in one config block does not abort a launch with other sources."""
+    def test_seeds_with_no_kind_are_an_error_that_names_the_key(self):
+        from src.utils.config_validation import ConfigValidationError
         settings = {
             "ledgers.ergo.NODE_URL": "https://configured.test",
             "service_networks.default_instances": [
@@ -653,12 +657,13 @@ class CandidateSourceTests(unittest.TestCase):
             ],
         }
 
-        self.assertEqual(self._candidates(settings), ["https://configured.test"])
+        with self.assertRaisesRegex(ConfigValidationError, "service_networks.default_instances"):
+            self._candidates(settings)
 
     def test_a_lone_uri_is_accepted_where_a_list_was_meant(self):
         settings = {
             "service_networks.default_instances": {
-                "pow:ergo": "http://alone.test:9053"
+                "proof-of-work": {"pow:ergo": "http://alone.test:9053"}
             },
         }
 
@@ -669,7 +674,8 @@ class CandidateSourceTests(unittest.TestCase):
         settings = {
             "ledgers.ergo.NODE_URL": "https://configured.test",
             "service_networks.default_instances": {
-                "pow:ergo": ["http://mine.test:9053", "http://also-mine.test:9053"]
+                "proof-of-work": {
+                    "pow:ergo": ["http://mine.test:9053", "http://also-mine.test:9053"]}
             },
         }
 
@@ -698,7 +704,7 @@ class CandidateSourceTests(unittest.TestCase):
         settings = {
             "ledgers.ergo.NODE_URL": "http://shared.test:9053/",
             "service_networks.default_instances": {
-                "pow:ergo": ["http://shared.test:9053"]
+                "proof-of-work": {"pow:ergo": ["http://shared.test:9053"]}
             },
         }
 

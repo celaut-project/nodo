@@ -826,6 +826,7 @@ class ConfigManager(metaclass=Singleton):
                 validate_min_confirmations_config,
                 validate_pricing_config,
                 validate_routing_config,
+                validate_service_networks_config,
             )
             _removed = _find_removed_keys(self._config)
             if _removed:
@@ -886,6 +887,10 @@ class ConfigManager(metaclass=Singleton):
             # The routing backends (Tor). A mistyped ENABLED would read as "off" in one
             # place and "on" in another, so it stops here.
             validate_routing_config(self._config)
+
+            # The seeds of the networks. A seed with no kind would be read for no network,
+            # and the operator would not know.
+            validate_service_networks_config(self._config)
 
             # Note what is NOT here: the gateway port. Picking one writes a rule
             # into the host's firewall and a value into this file, and that used to

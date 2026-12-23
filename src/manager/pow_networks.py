@@ -56,18 +56,14 @@ from src.identity.node_identity import (
     parse_component_formal,
 )
 from src.manager.ergo import MAINNET_P2P_PORT, MAINNET_REST_PORT
-from src.manager.network_defaults import DEFAULT_INSTANCES_KEY, configured_endpoints
+from src.manager.network_defaults import configured_endpoints, seeds_by_kind
 from src.routing import tunneled_http as routing_http
 from src.routing.policy import hidden_mode, is_local_address, service_egress_via_tor
 from src.utils.config import ConfigManager
 from src.utils.logger import LOGGER as logger
+from src.utils.network_domain import POW_NAME_PREFIX, PROOF_OF_WORK
 
 env_manager = ConfigManager()
-
-#: Tag prefix that routes a network to this module. Deliberately contains no ``.``,
-#: so such a tag can never fall into ``resolve_network``'s DNS heuristic
-#: (``not tag.islower() or '.' not in tag``).
-POW_TAG_PREFIX = "pow:"
 
 #: Prefix of every key this module claims. Namespaced so a ``formal`` can carry a
 #: neighbouring vocabulary's keys without either side having to know about the
@@ -303,7 +299,7 @@ def parse_pow_formal(
         )
 
     if tag is not None:
-        declared = tag[len(POW_TAG_PREFIX):] if tag.startswith(POW_TAG_PREFIX) else tag
+        declared = tag.removeprefix(POW_NAME_PREFIX)
         if declared != chain:
             raise PowFormalError(
                 f"Network tag {tag!r} names chain {declared!r} but its formal says "
@@ -414,11 +410,6 @@ def _max_peers() -> int:
     return value if value > 0 else DEFAULT_MAX_PEERS
 
 
-def _configured_endpoints(tag: str) -> List[str]:
-    """Use the same operator defaults as every other communication domain."""
-    return configured_endpoints(tag, config=env_manager)
-
-
 def _peer_suggested_endpoints(network: celaut.Service.Network,
                               extras: Sequence[celaut.Descriptor] = ()) -> List[str]:
     """What other celaut nodes answer for this domain, as REST URLs to *try*.
@@ -474,7 +465,8 @@ def candidate_urls(
 
     1. ``ledgers.ergo.NODE_URL`` -- the node this operator already trusts with
        reputation reads and payment proofs.
-    2. ``service_networks.default_instances[<tag>]`` -- what the operator wrote down for this tag.
+    2. ``service_networks.default_instances``, kind ``proof-of-work``, name ``tag`` -- what
+       the operator wrote down for this chain.
     3. Other celaut nodes (:func:`_peer_suggested_endpoints`), over
        ``Gateway.ResolveNetwork``. Peers this node holds a relationship with, who have
        already done this finding for themselves, but who staked nothing on the answer.
@@ -500,7 +492,7 @@ def candidate_urls(
     if configured:
         urls.append(configured)
 
-    urls.extend(_configured_endpoints(tag))
+    urls.extend(configured_endpoints(PROOF_OF_WORK, tag, config=env_manager))
     if ask_peers:
         urls.extend(_peer_suggested_endpoints(network, extras))
 
@@ -615,10 +607,9 @@ def _operator_hosts() -> set:
     from the crawl is not in this set (see ``src/routing/tor_dns.py``).
     """
     urls = [str(env_manager.get("ledgers.ergo.NODE_URL", "") or "")]
-    mapping = env_manager.get(DEFAULT_INSTANCES_KEY, {}) or {}
-    if isinstance(mapping, dict):
-        for tag in mapping:
-            urls.extend(configured_endpoints(tag, config=env_manager))
+    for kind, names in seeds_by_kind(env_manager).items():
+        for name in names or {}:
+            urls.extend(configured_endpoints(kind, name, config=env_manager))
     hosts = set()
     for url in urls:
         url = url.strip()
@@ -943,7 +934,7 @@ def resolve_pow_network(
 
     # The network must be on the chain of this node (#741): the setting, or the first
     # block of the main chain if the setting is empty. Checked once, before any peer.
-    from src.utils.network_domain import POW_NAME_PREFIX, first_block_of
+    from src.utils.network_domain import first_block_of
     own_first_block = first_block_of(POW_NAME_PREFIX + requirement.chain)
     if requirement.first_block != own_first_block:
         raise PowFormalError(

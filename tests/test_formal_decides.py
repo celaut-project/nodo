@@ -19,10 +19,11 @@ try:
     from protos import celaut_pb2 as celaut
     from src.commands import protocol
     from src.identity import node_identity, transport_stack
-    from src.manager import manager
-    from src.utils import descriptor_file
+    from src.manager import manager, networks
+    from src.utils import descriptor_file, network_domain, network_policy, service_report
+    from tests import network_fixtures
     from tests.bibliography_helper import (
-        reversed_bibliography, with_false_labels, without_labels,
+        reversed_bibliography, with_bibliography, with_false_labels, without_labels,
     )
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
@@ -147,6 +148,67 @@ class ProtocolReportTests(_Addresses):
                 with self.subTest(form=name, formal=formal):
                     peer.uri[0].protocol[0].protocol.CopyFrom(_named("tcp", formal))
                     self.assertFalse(self._match(peer, bibliography))
+
+
+def _domain(kind, **pairs):
+    return celaut.Service.Network(domain=network_domain.domain(kind, pairs))
+
+
+@unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
+class NetworkKindTests(unittest.TestCase):
+    """How the node resolves a network, and what it says about it: the kind of its domain."""
+
+    def forms(self, network):
+        service = celaut.Service(network=[network])
+        for name, form in _forms(with_bibliography(service)):
+            yield name, form
+
+    def _sources(self, service):
+        """The sources that ``resolve_network`` uses for the one network of ``service``."""
+        used = []
+        found = [celaut.Uri(ip="192.0.2.1", port=443)]
+        with mock.patch.object(networks, "_local_peers", return_value=[]), \
+                mock.patch.object(networks, "configured_endpoints", return_value=[]), \
+                mock.patch.object(networks, "resolve_pow_network",
+                                  side_effect=lambda *a, **k: used.append("pow") or []), \
+                mock.patch.object(networks, "resolve_domain",
+                                  side_effect=lambda *a, **k: used.append("dns") or found):
+            networks.resolve_network(network_domain.local_form(
+                service.network[0], descriptor_file.bibliography_of(service)), ask_peers=False)
+        return used
+
+    def test_the_kind_selects_the_source_and_the_name_does_not(self):
+        rows = [
+            (_domain("host-name", host="example.com"), ["dns"], "host", True),
+            (_domain("celaut-instances", name="example.com"), [], "local", False),
+            (_domain("celaut-instances", name="pow:ergo"), [], "local", False),
+            (_domain("celaut-instances", name="*"), [], "local", False),
+            (network_fixtures.network("pow:ergo"), ["pow"], "pow", True),
+            (_domain("all-addresses"), [], "open", True),
+        ]
+        for network, sources, reach, leaves in rows:
+            for name, service in self.forms(network):
+                bibliography = descriptor_file.bibliography_of(service)
+                with self.subTest(name=network_domain.name_of(network), kind=reach, form=name):
+                    self.assertEqual(self._sources(service), sources)
+                    self.assertEqual(
+                        service_report.reach_of(service.network[0], bibliography), reach)
+                    self.assertEqual(network_policy.needs_outside_egress(
+                        service.network, bibliography=bibliography) is not None, leaves)
+
+    def test_the_right_tag_with_another_formal_names_no_kind(self):
+        for formal in (None, b"class=network"):
+            network = _domain("host-name", host="example.com")
+            network.domain.descriptor.CopyFrom(_named("host-name", formal))
+            for name, service in self.forms(network):
+                with self.subTest(formal=formal, form=name):
+                    self.assertEqual(self._sources(service), [])
+
+    def test_a_host_that_is_not_valid_gets_no_lookup(self):
+        for host in ("localhost", "Example.com"):
+            for name, service in self.forms(_domain("host-name", host=host)):
+                with self.subTest(host=host, form=name):
+                    self.assertEqual(self._sources(service), [])
 
 
 if __name__ == "__main__":
