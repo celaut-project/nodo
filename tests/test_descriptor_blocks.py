@@ -580,7 +580,7 @@ def test_generate_client_reads_the_binding_before_and_after_the_client_with_bloc
         remote.digests.clear()
         # The messages go at once, so the binding is in the grace time.
         assert _call_generate_client(channel, requests, block_skip=True) is not None
-        assert remote.digests["GenerateClient"] == "b" * 32 + " " + digest
+        assert _wait_for(remote, "GenerateClient") == "b" * 32 + " " + digest
 
 
 def test_generate_client_without_a_client_reaches_the_manager_with_no_seed(remote, channel):
@@ -612,7 +612,7 @@ def _assert_complete(remote, answer, opened):
     """``answer`` is what the peer resolved, with both ports and all its documents."""
     from src.utils import descriptor_file
     assert _wait_for(remote, "ResolveNetwork") == hashlib.sha256(answer.SerializeToString()).hexdigest()
-    assert remote.digests["grant"] == opened
+    assert _wait_for(remote, "grant") == opened
     descriptor_file.validate(answer)
     instance, = answer.peer_instances
     assert {slot.port: descriptor_file.formal_id(descriptor_file.formal_text(
@@ -688,7 +688,7 @@ def test_payable_sends_a_small_request_to_a_peer_that_holds_the_blocks(remote, c
     descriptor_blocks.restore_contract_blocks()
     BeeClient.payable(channel, payment, client_id="a" * 32)
     assert counter.sent < payment.ByteSize() // 2
-    assert remote.digests["Payable"] == digest
+    assert _wait_for(remote, "Payable") == digest
 
 
 def test_payable_from_a_caller_without_block_skip_sends_each_block_in_full(remote, channel):
@@ -707,7 +707,7 @@ def test_payable_from_a_caller_without_block_skip_sends_each_block_in_full(remot
         timeout=120,
     )
     assert counter.sent >= payment.ByteSize()
-    assert remote.digests["Payable"] == hashlib.sha256(payment.SerializeToString()).hexdigest()
+    assert _wait_for(remote, "Payable") == hashlib.sha256(payment.SerializeToString()).hexdigest()
 
 
 def test_introduce_peer_sends_a_small_request_to_a_peer_that_holds_the_blocks(remote, channel):
@@ -723,7 +723,7 @@ def test_introduce_peer_sends_a_small_request_to_a_peer_that_holds_the_blocks(re
         ack = BeeClient.introduce_peer(channel, signed, client_id="a" * 32, timeout=120)
         assert ack.accepted
         assert counter.sent < 5_000_000
-        assert remote.digests["IntroducePeer"] == digest
+        assert _wait_for(remote, "IntroducePeer") == digest
 
 
 def test_introduce_peer_from_a_caller_without_block_skip_sends_each_block_in_full(remote, channel):
@@ -742,7 +742,7 @@ def test_introduce_peer_from_a_caller_without_block_skip_sends_each_block_in_ful
     )
     assert ack.accepted
     assert counter.sent > 25_000_000
-    assert remote.digests["IntroducePeer"] == hashlib.sha256(signed.SerializeToString()).hexdigest()
+    assert _wait_for(remote, "IntroducePeer") == hashlib.sha256(signed.SerializeToString()).hexdigest()
 
 
 def test_introduce_peer_without_a_client_is_refused_as_before(remote, channel):
