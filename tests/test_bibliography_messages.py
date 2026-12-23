@@ -585,15 +585,15 @@ class ConfigurationFileTests(MessageCase):
         )) for tag in ("db", "*")]
 
     def files(self, config, resolutions):
-        """The file of a launch, and the one of ``nodo ggconf``."""
+        """The file of a launch, and the one of ``nodo ggconf``, which has no resources."""
         from src.utils import configuration_file
         from src.virtualizers.microvm import rootfs
         peer = celaut.Peer(uri=[celaut.Uri(ip="10.0.0.1", port=1)])
         held = registry_pb2.Sysresources(mem_limit=1024, disk_space=2048)
-        for module, build in ((rootfs, rootfs.build_configuration_file),
-                              (configuration_file, configuration_file.get_config)):
-            with patch.object(module, "generate_node_peer_info", return_value=peer):
-                yield over_the_wire(build(config, held, resolutions))
+        with patch.object(rootfs, "generate_node_peer_info", return_value=peer):
+            yield over_the_wire(rootfs.build_configuration_file(config, held, resolutions))
+        with patch.object(configuration_file, "generate_node_peer_info", return_value=peer):
+            yield over_the_wire(configuration_file.get_config(config, resolutions))
 
     def assert_digest_form(self, message):
         found = list(all_descriptors(message))
@@ -607,8 +607,11 @@ class ConfigurationFileTests(MessageCase):
     def test_each_descriptor_is_only_its_id(self):
         given = [m.SerializeToString() for m in (self.config, *self.resolutions)]
         launch, dev = self.files(self.config, self.resolutions)
-        self.assertEqual(launch, dev)
         self.assert_digest_form(launch)
+        without_resources = celaut.ConfigurationFile()
+        without_resources.CopyFrom(launch)
+        without_resources.ClearField("initial_resources")
+        self.assertEqual(without_resources, dev)
         self.assertLess(launch.ByteSize(), 64 * 1024)
 
         def text(d):
