@@ -173,7 +173,47 @@ def test_a_text_in_two_files_is_a_document_if_one_of_them_is(block_dir, catalogu
     assert len(rows) == 2
     for order in (rows, rows[::-1]):
         monkeypatch.setattr(index, "_rows", index._index(order))
-        assert index.is_document(_id(text))
+        assert index.is_published_document(_id(text))
+
+
+def test_the_documents_that_the_project_writes_are_not_published(block_dir, monkeypatch):
+    """The scripts of the contract write these files again, so a service needs its own copy."""
+    from contract.scripts import schemas
+    written = {f for f in schemas.files() if f.startswith("documents/")} | {schemas.STONE_DOCUMENT}
+    root = Path(descriptor_file.ROOT)
+    documents = {f"documents/{p.name}" for p in (root / "documents").glob("*" + descriptor_file.SUFFIX)}
+    assert {rel for rel in documents if not index._is_published(str(root / rel))} == written
+    fresh_index(monkeypatch)
+    index.build()
+    [stone] = [b for b, row in index._rows.items() if row.path.endswith(schemas.STONE_DOCUMENT)]
+    assert not index.is_published_document(stone)
+
+
+@pytest.mark.parametrize("first", ["build", "location"])
+def test_a_request_does_not_wait_for_a_busy_database(block_dir, catalogue, monkeypatch, first):
+    _, texts = catalogue
+    index.use()
+    busy, go_on = threading.Event(), threading.Event()
+
+    def store(rows):
+        if rows is not None:
+            busy.set()
+            assert go_on.wait(20)
+    monkeypatch.setattr(index, "_store", store)
+    maker = threading.Thread(
+        target=index.build if first == "build" else lambda: index.location("ab" * 32))
+    maker.start()
+    assert busy.wait(20)
+    got = []
+    reader = threading.Thread(target=lambda: got.extend(
+        [index.location(_id(texts[0])), index.location("cd" * 32)]))
+    reader.start()
+    reader.join(5)
+    waited = reader.is_alive()
+    go_on.set()
+    maker.join(20)
+    reader.join(20)
+    assert not waited and got[0] is not None and got[1] is None
 
 
 def test_a_file_that_cannot_be_read_does_not_stop_the_others(block_dir, catalogue):
@@ -290,6 +330,29 @@ class StoredServiceTest(node.Fixture):
         self.assertEqual(set(os.listdir(self.blocks)), {filesystem, document, lexicon})
         service = node.nodo_utils.load_service_from_disk(service_id)
         self.assertEqual(service.bibliography[1].formal[0].text, self.texts[0])
+
+    def test_a_service_is_readable_after_a_change_of_the_stone(self):
+        stone = _file(self.root_of_the_catalogue, "documents/stone")
+        _file(self.root_of_the_catalogue, "documents/first").rename(stone)
+        fresh_index(self.monkeypatch)
+        for omit_fs in (False, True):
+            service_id, bee, (_, document, _) = self.make()
+            self.do_import(bee, omit_fs=omit_fs)
+            self.assertIn(document, os.listdir(self.blocks))
+            with patch.object(node.storage_module, "prune_descriptors", lambda: None):
+                node.storage_module.prune_blocks()
+            data = stone.read_bytes()
+            stone.write_bytes(data.replace(b"first", b"FIRST"))
+            fresh_index(self.monkeypatch)
+            index.build()
+            self.assertEqual(partial_service.unreadable_services(), {})
+            service = node.nodo_utils.load_service_from_disk(service_id)
+            self.assertEqual(service.bibliography[1].formal[0].text, self.texts[0])
+            stone.write_bytes(data)
+            fresh_index(self.monkeypatch)
+            shutil.rmtree(os.path.join(self.registry, service_id))
+            shutil.rmtree(self.blocks)
+            os.makedirs(self.blocks)
 
     def test_a_partial_service_keeps_its_documents(self):
         service_id, bee, (_, _, lexicon) = self.make()

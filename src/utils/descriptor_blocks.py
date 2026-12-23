@@ -14,7 +14,7 @@ It also reads the form (the reader).
 - The artifact in memory keeps the texts inline. Its bytes are the expanded bytes.
 - A service in the registry has a block pointer in place of each big text in ``wbp.bin``
   (``expand_bibliography``). ``storage:prune_blocks`` keeps each block that a stored
-  service points to, if it is not a document of the contract. The database does not use
+  service points to, if it is not a published document of the contract. The database does not use
   this form: it names each descriptor (src/utils/descriptor_store.py).
 - A block is a file of the block directory, or a range of a file of the contract
   (src/utils/descriptor_block_index.py). This module writes no file for the second one.

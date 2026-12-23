@@ -24,6 +24,7 @@ other source that #803 asks for: ``_stamps`` is the place to add them.
 from __future__ import annotations
 
 import os
+import re
 import threading
 from typing import Dict, Iterator, List, NamedTuple, Optional, Tuple
 
@@ -33,6 +34,10 @@ from src.utils import descriptor_file
 from src.utils.logger import LOGGER
 
 MIN_INDEXED_TEXT = 512
+
+# The documents that the scripts of ``contract/scripts/`` write: the stone (``stone.py``) and
+# the extracts of the ``.proto`` files (``schemas.py``). Their text changes with the contract.
+_WRITTEN_DOCUMENT = re.compile(r"(?:stone|(?:celaut|chat|observe|succession)-proto-.+)\.descriptor")
 
 
 class Row(NamedTuple):
@@ -66,30 +71,34 @@ def location(block_id: str) -> Optional[BlockLocation]:
     """
     found = _valid(_rows.get(block_id))
     if found is None and not _built:
+        new = None
         with _lock:
             if not _built:
-                _build()
+                new = _build()
+        _store(new)
         found = _valid(_rows.get(block_id))
     return found
 
 
-def is_document(block_id: str) -> bool:
-    """True if the index has the block in a file of the folder ``documents/``: the bytes of a
-    published document. An author does not change them. The text of another file of the
-    catalogue changes often."""
+def is_published_document(block_id: str) -> bool:
+    """True if the index has the block in a file of a published document, for example an RFC.
+    The project does not write its text. The project writes the text of each other file of the
+    catalogue, also of some files of ``documents/`` (the stone), and it can change."""
     found = location(block_id)
-    return found is not None and _is_document_path(found.path)
+    return found is not None and _is_published(found.path)
 
 
 def build() -> int:
     """Make the index of the files as they are now. Return its number of blocks."""
     with _lock:
-        _build()
-        return len(_rows)
+        new, count = _build(), len(_rows)
+    _store(new)
+    return count
 
 
-def _is_document_path(path: str) -> bool:
-    return descriptor_file.is_document(os.path.relpath(path, _root()))
+def _is_published(path: str) -> bool:
+    return (descriptor_file.is_document(os.path.relpath(path, _root()))
+            and not _WRITTEN_DOCUMENT.fullmatch(os.path.basename(path)))
 
 
 def _root() -> str:
@@ -108,33 +117,37 @@ def _valid(row: Optional[Row]) -> Optional[BlockLocation]:
     return BlockLocation(path=row.path, offset=row.offset, length=row.length)
 
 
-def _build() -> None:
-    """``build``, with the lock. It raises nothing: a node with no index writes its blocks in
-    the block directory, and each message is still valid."""
+def _build() -> Optional[List[Row]]:
+    """``build``, with the lock. Return the rows if the table does not have them. The caller
+    writes them after it releases the lock: the database can be busy, and a request must not
+    wait for it. It raises nothing: a node with no index writes its blocks in the block
+    directory, and each message is still valid."""
     global _built, _rows
     try:
         stored = _load()
         if not _rows:
             _rows = _index(stored)
         stamps = _stamps()
-        rows = stored
-        if {row.path: (row.size, row.mtime_ns) for row in stored} != stamps:
-            rows = list(_texts(stamps, {row[1:]: row.block_id for row in stored}))
-            _store(rows)
+        if {row.path: (row.size, row.mtime_ns) for row in stored} == stamps:
+            _rows = _index(stored)
+            return None
+        rows = list(_texts(stamps, {row[1:]: row.block_id for row in stored}))
         _rows = _index(rows)
+        return rows
     except Exception as e:
         LOGGER(f"The index of the blocks of the catalogue was not made: {e}")
+        return None
     finally:
         _built = True
 
 
 def _index(rows: List[Row]) -> Dict[str, Row]:
-    """The rows by block. If two files hold a text, the row of a document is used, so
-    ``is_document`` does not depend on the order of the files."""
+    """The rows by block. If two files hold a text, the row of a published document is
+    used, so ``is_published_document`` does not depend on the order of the files."""
     out: Dict[str, Row] = {}
     for row in rows:
         if row.length >= MIN_INDEXED_TEXT and (
-                row.block_id not in out or _is_document_path(row.path)):
+                row.block_id not in out or _is_published(row.path)):
             out[row.block_id] = row
     return out
 
@@ -185,7 +198,9 @@ def _load() -> List[Row]:
         return []
 
 
-def _store(rows: List[Row]) -> None:
+def _store(rows: Optional[List[Row]]) -> None:
+    if rows is None:
+        return
     try:
         from src.database.sql_connection import SQLConnection
         SQLConnection().replace_descriptor_blocks(rows)

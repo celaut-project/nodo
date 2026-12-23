@@ -109,8 +109,8 @@ def keep_blocks(directory: str, blockdir: Optional[str] = None) -> List[str]:
     the catalogue, and the service then needs its own copy of the text. These blocks are:
 
     - a block of the filesystem: a file of the service can have the bytes of a text.
-    - a text of a file that is not in ``documents/``. Authors change these files often, and
-      the texts are small.
+    - a text that the project writes: the stone, an extract of a ``.proto`` file, and each
+      file that is not in ``documents/``. These change with the contract, and are small.
 
     The other texts of a service are published documents (about 96 MB for a service of
     linux/arm64). They do not change, so the node keeps no second copy. If an update removes
@@ -121,7 +121,7 @@ def keep_blocks(directory: str, blockdir: Optional[str] = None) -> List[str]:
         return []
     wanted = _filesystem_blocks(directory, blockdir)
     wanted += [b for b in descriptor_blocks.service_blocks(directory)
-               if not descriptor_block_index.is_document(b)]
+               if not descriptor_block_index.is_published_document(b)]
     kept = []
     for block in dict.fromkeys(wanted):
         if not os.path.exists(os.path.join(blockdir, block)) and block_exists(block):
@@ -228,8 +228,8 @@ def blocks_in_use(
 
     A partial service does not need a block of its filesystem: it does not use it. It
     needs its documents, because its specification points to them (the bytes of the
-    service are the expanded ones). But a document that a file of the catalogue holds is
-    not in the result: no service needs a copy of it (see ``keep_blocks``). Raises
+    service are the expanded ones). But a published document that a file of the catalogue
+    holds is not in the result: no service needs a copy of it (see ``keep_blocks``). Raises
     ``MissingManifestError`` or ``InvalidBlockIdError`` if a service cannot be read, and
     the caller must then remove nothing.
     """
@@ -241,7 +241,7 @@ def blocks_in_use(
         used.update(filesystem_blocks(service_id, registry, blockdir))
     for service_id in all_service_ids(registry):
         used.update(b for b in descriptor_blocks.service_blocks(service_dir(service_id, registry))
-                    if not descriptor_block_index.is_document(b))
+                    if not descriptor_block_index.is_published_document(b))
     return used
 
 

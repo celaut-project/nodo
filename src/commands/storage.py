@@ -74,8 +74,8 @@ def prune_blocks():
     A service that the node keeps without its filesystem (``.nofs``) needs no block of
     its filesystem, but it needs the documents that its specification points to.
 
-    A document of ``contract/descriptors/documents/`` needs no copy in the block directory,
-    also if a service points to it: the node reads it from its file
+    A published document of ``contract/descriptors/documents/`` (not the stone) needs no copy in
+    the block directory, also if a service points to it: the node reads it from its file
     (``src/utils/descriptor_block_index.py``). This function deletes the copies that an older
     version of the node wrote.
 
