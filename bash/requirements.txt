@@ -22,5 +22,5 @@ PyYAML==6.0.1
 # generated code in protos/ is for 4.x. A 5.x runtime reads it, and a later one can refuse
 # it (see bash/generate_protos.sh).
 protobuf==5.29.6
-git+https://github.com/bee-rpc-protocol/bee-rpc-over-grpc-py@v0.0.7
+git+https://github.com/bee-rpc-protocol/bee-rpc-over-grpc-py@v0.0.8
 git+https://github.com/reputation-systems/ergpy

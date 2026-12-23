@@ -25,6 +25,7 @@ try:
     import grpc
     from bee_rpc import block_builder
     from bee_rpc.client import client_grpc
+    from bee_rpc.control import skip_buffer
     from bee_rpc.utils import Enviroment, modify_env, block_pointer
 
     from protos import celaut_pb2 as celaut
@@ -39,6 +40,8 @@ try:
     from src.identity.grpc_transport import node_channel, server_credentials
     from src.identity.tls_identity import certificate_and_key
     from src.gateway.gateway import Gateway
+    from src.gateway.iterables import get_service_iterable
+    from src.gateway.iterables.get_service_iterable import GetServiceIterable
     from src.utils.hashing import get_configured_hash_id
     import src.gateway.utils as gateway_utils
     import src.gateway.iterables.abstract_input_service_iterable as abstract_input_service_iterable
@@ -226,6 +229,26 @@ class GetServiceBlockSkipEndToEndTests(unittest.TestCase):
             f"for a {SHARED_BLOCK_SIZE}-byte shared block, no smaller than the "
             f"{baseline.response_bytes}-byte baseline with skip off"
         )
+
+    def test_a_skip_request_during_the_report_does_not_end_the_call(self):
+        """The last requests of the caller can arrive when the whole service is sent. The
+        handler then adds the lengths of the skipped blocks, for the log."""
+        iterable = GetServiceIterable(iter(()), None)
+        iterable.parser_iterator = iter([
+            celaut.Client(client_id="test-fixture"), celaut.Hash(type=b"x", value=b"y")])
+        iterable.control.observe(skip_buffer("aa" * 32))
+
+        def length(block_id):
+            iterable.control.observe(skip_buffer("bb" * 32))
+            return 1
+
+        with patch.multiple(
+                get_service_iterable, find_service_hash=lambda message: ("cc" * 32, None),
+                require_caller=lambda *args: None, is_partial=lambda service: False,
+                read_metadata_from_disk=lambda service_hash: None,
+                service_extended=lambda **kwargs: iter(()), get_expanded_block_length=length):
+            self.assertEqual(list(iterable), [])
+        self.assertTrue(iterable.control.should_skip("bb" * 32))
 
 
 if __name__ == "__main__":
