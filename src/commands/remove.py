@@ -4,6 +4,7 @@ import shutil
 from src.commands.__by_tag import get_id
 from src.utils.privileges import refuse_unwritable
 from src.commands.inspect_service import format_size
+from src.utils import partial_service
 from src.utils.config import ConfigManager
 
 env_manager = ConfigManager()
@@ -69,7 +70,10 @@ def remove(service: str):
 
     running = _running_instances_of(service_id)
 
-    _remove_path(os.path.join(REGISTRY, service_id), "registry entry")
+    # The lock first puts back an entry that a stopped store moved away. Without it, the
+    # next lock would bring the removed service back.
+    with partial_service.registry_lock(REGISTRY):
+        _remove_path(os.path.join(REGISTRY, service_id), "registry entry")
     _remove_path(os.path.join(METADATA_REGISTRY, service_id), "metadata entry")
 
     # The registry entry is the service's definition; the bundle is the multi-GB

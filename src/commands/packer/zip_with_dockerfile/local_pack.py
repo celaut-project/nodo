@@ -139,7 +139,7 @@ def _pack_and_register(service_zip_dir: str) -> Optional[str]:
     Calls ``pack_zip()`` directly and parses its PackOutput buffer stream locally
     (the same messages the gateway ``Pack`` RPC used to stream back), then writes
     the metadata and service directory into the node's registries. Returns the
-    validated service id, or None on a packer error.
+    validated service id, or None on a packer error. Raises if the service cannot be stored.
     """
     from bee_rpc import client as grpcbb
     from protos import celaut_pb2, pack_pb2, gateway_bee
@@ -178,8 +178,7 @@ def _pack_and_register(service_zip_dir: str) -> Optional[str]:
                     f.write(b.SerializeToString())
             elif type(b) == grpcbb.Dir and b.type == pack_pb2.Service and _id:
                 # b is the ServiceWithMeta grpc-bb cache directory.
-                partial_service.keep_blocks(b.dir)
-                os.system(f"mv {b.dir} {REGISTRY}{_id}")
+                partial_service.store_service(_id, b.dir, registry=REGISTRY)
             elif type(b) == pack_pb2.PackOutputError:
                 pack_registry.note_error(f"Error in the compilation process: {b.message}")
                 print(f"\nError in the compilation process: \n{b.message}")

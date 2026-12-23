@@ -442,10 +442,8 @@ def fetch_service_from_peers(wanted: str) -> bool:
                 return False
 
             log.LOGGER(f"Store the service {service_dir}")
-            partial_service.keep_blocks(service_dir)
-            shutil.move(service_dir, f"{REGISTRY}{wanted}")
-            if session is not None and session.omitted:
-                partial_service.mark_partial(wanted, REGISTRY)
+            partial_service.store_service(
+                wanted, service_dir, partial=bool(session and session.omitted), registry=REGISTRY)
             # The local record holds only the id that the node checked. The ids of
             # other hash types that a peer sends (celaut.Hash) are not checked here.
             log.LOGGER("Store the local record of the service.")

@@ -287,6 +287,8 @@ def service_candidates(registry: Optional[str], metadata: Optional[str]) -> List
     except OSError:
         return candidates
     for service_id in ids:
+        if service_id.startswith(".tmp-"):  # partial_service.STAGING_PREFIX, a slow import
+            continue
         add(service_id)
         if metadata:
             tag = _read_tag(os.path.join(metadata, service_id))

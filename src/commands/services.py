@@ -1,6 +1,7 @@
 import os
 from src.commands.__by_tag import get_id
 from src.utils.config import ConfigManager
+from src.utils.partial_service import service_names
 from bee_rpc.utils import getsize
 
 env_manager = ConfigManager()
@@ -128,7 +129,7 @@ def services_command(argv=None) -> bool:
             print(f"  {event['created_at']}  {event['amount']}  -> {event['score_after']}  {event['reason']}")
         return True
 
-    records = [_service_record(service) for service in os.listdir(REGISTRY)]
+    records = [_service_record(service) for service in service_names(REGISTRY)]
     if as_json:
         catalogue.emit_json({"services": records})
         return True
