@@ -158,19 +158,28 @@ def remove_unreadable_blocks(registry: Optional[str] = None, blockdir: Optional[
 
     The body of a ``Signed`` that a peer sent is such a block after an update removes a text
     of the catalogue. bee-rpc sees the directory and asks the peer to skip the body, and then
-    it cannot read it. Without the directory, the peer sends the body again.
+    it cannot read it. Without the directory, the peer sends the body again. A block that
+    names a removed block is then unreadable too, so the search is repeated.
     """
     blockdir = blockdir or BLOCKDIR
     used = blocks_in_use(registry=registry, blockdir=blockdir)
+    names = {
+        name for name in os.listdir(blockdir)
+        if name not in used and BLOCK_ID.fullmatch(name)
+        and os.path.isdir(os.path.join(blockdir, name))
+    }
     removed = 0
-    for name in os.listdir(blockdir):
-        path = os.path.join(blockdir, name)
-        if name in used or not BLOCK_ID.fullmatch(name) or not os.path.isdir(path):
-            continue
-        if not all(block_exists(block) for block in manifest_block_ids(path)):
-            shutil.rmtree(path, ignore_errors=True)
-            removed += 1
-    return removed
+    while True:
+        unreadable = {
+            name for name in names
+            if not all(block_exists(b) for b in manifest_block_ids(os.path.join(blockdir, name)))
+        }
+        if not unreadable:
+            return removed
+        for name in unreadable:
+            shutil.rmtree(os.path.join(blockdir, name), ignore_errors=True)
+        removed += len(unreadable)
+        names -= unreadable
 
 
 def check_blocks() -> None:

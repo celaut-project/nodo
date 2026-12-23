@@ -163,6 +163,19 @@ def test_a_request_before_the_end_of_the_build_gets_its_block(block_dir, catalog
     assert got == [new]
 
 
+def test_a_text_in_two_files_is_a_document_if_one_of_them_is(block_dir, catalogue, monkeypatch):
+    root, _ = catalogue
+    text = b"the same text " * 50
+    for rel in ("documents/same", "lexicons/same"):
+        _file(root, rel).write_bytes(b"tags: test\n" + descriptor_file.MARKER + text + b"\n")
+    index.build()
+    rows = [row for row in index._load() if row.block_id == _id(text)]
+    assert len(rows) == 2
+    for order in (rows, rows[::-1]):
+        monkeypatch.setattr(index, "_rows", index._index(order))
+        assert index.is_document(_id(text))
+
+
 def test_a_file_that_cannot_be_read_does_not_stop_the_others(block_dir, catalogue):
     root, texts = catalogue
     _file(root, "documents/first").write_bytes(b"not a descriptor file")
@@ -240,7 +253,9 @@ class StoredServiceTest(node.Fixture):
             entry = service.bibliography.add()
             entry.formal.add(text=block_pointer(block_id=bytes.fromhex(block_id)).SerializeToString())
             entry.formal.add(ref=0)
-        file_block = descriptor_blocks.ensure_block(filesystem)
+        # ``filesystem``: the bytes, or the id of a block that is there.
+        file_block = filesystem.hex() if len(filesystem) == 32 \
+            else descriptor_blocks.ensure_block(filesystem)
         service.container.filesystem = block_pointer(
             block_id=bytes.fromhex(file_block)).SerializeToString()
         blocks = [file_block, document, lexicon]
@@ -288,6 +303,21 @@ class StoredServiceTest(node.Fixture):
         self.assertIn(blocks[0], os.listdir(self.blocks))
         node.storage_module.prune_blocks()
         self.assertIn(blocks[0], os.listdir(self.blocks))
+
+    def test_a_partial_service_that_is_completed_has_its_own_copy(self):
+        # The filesystem is a directory: it names a file with the bytes of a document.
+        inner = celaut.Service()
+        file_block = bytes.fromhex(_id(self.texts[1]))
+        inner.container.filesystem = block_pointer(block_id=file_block).SerializeToString()
+        filesystem, built = block_builder.build_multiblock(inner, [file_block])
+        shutil.move(built, self.blocks + filesystem.hex())
+        service_id, bee, _ = self.make(filesystem=filesystem)
+        self.assertEqual(self.do_import(bee, omit_fs=True), service_id)
+        self.assertTrue(partial_service.is_partial(service_id))
+        self.assertEqual(self.do_import(bee, omit_fs=False), service_id)
+        self.assertFalse(partial_service.is_partial(service_id))
+        self.assertIn(filesystem.hex(), os.listdir(self.blocks))
+        self.assertIn(file_block.hex(), os.listdir(self.blocks))
 
     def test_the_service_that_a_peer_sent_has_its_own_copies(self):
         _, _, (_, _, lexicon) = self.make()
@@ -346,6 +376,10 @@ class StoredServiceTest(node.Fixture):
         body = self.blocks + "cd" * 32
         os.makedirs(body)
         Path(body, "_.json").write_text('[["%s", []]]' % document)
+        # And two blocks that name it, one below the other.
+        for name, named in (("ab" * 32, "cd" * 32), ("ef" * 32, "ab" * 32)):
+            os.makedirs(self.blocks + name)
+            Path(self.blocks, name, "_.json").write_text('[["%s", []]]' % named)
         self.assertEqual(partial_service.unreadable_services(), {service_id: [document]})
         lines = []
         with patch.object(partial_service, "LOGGER", lines.append):

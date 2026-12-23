@@ -233,6 +233,7 @@ def import_bee(
             if not omitted and partial_service.is_partial(service_hash, REGISTRY):
                 # The node held the service without its filesystem and now has all the
                 # blocks: the entry that is there is the same specification.
+                partial_service.keep_blocks(service_dir, BLOCKDIR)
                 partial_service.clear_partial(service_hash, REGISTRY)
             _remove_path(service_dir)
         

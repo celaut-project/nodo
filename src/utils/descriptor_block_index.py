@@ -78,8 +78,7 @@ def is_document(block_id: str) -> bool:
     published document. An author does not change them. The text of another file of the
     catalogue changes often."""
     found = location(block_id)
-    return found is not None and descriptor_file.is_document(
-        os.path.relpath(found.path, _root()))
+    return found is not None and _is_document_path(found.path)
 
 
 def build() -> int:
@@ -87,6 +86,10 @@ def build() -> int:
     with _lock:
         _build()
         return len(_rows)
+
+
+def _is_document_path(path: str) -> bool:
+    return descriptor_file.is_document(os.path.relpath(path, _root()))
 
 
 def _root() -> str:
@@ -126,7 +129,14 @@ def _build() -> None:
 
 
 def _index(rows: List[Row]) -> Dict[str, Row]:
-    return {row.block_id: row for row in rows if row.length >= MIN_INDEXED_TEXT}
+    """The rows by block. If two files hold a text, the row of a document is used, so
+    ``is_document`` does not depend on the order of the files."""
+    out: Dict[str, Row] = {}
+    for row in rows:
+        if row.length >= MIN_INDEXED_TEXT and (
+                row.block_id not in out or _is_document_path(row.path)):
+            out[row.block_id] = row
+    return out
 
 
 def _stamps() -> Dict[str, Tuple[int, int]]:
