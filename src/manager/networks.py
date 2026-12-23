@@ -702,7 +702,8 @@ def _with_declared_protocols(
 
     The ``protocol`` selects the slots and the firewall rules. The request of a local
     instance must not select them: its service declaration limits them. The domain of the
-    request stays, because it can only be narrower than the declared domain.
+    request stays. This function does not check it: a key that the request adds is not
+    always narrower than the declared domain. ``port`` of a host name is such a key.
 
     ``fitting`` has the references of ``bibliography`` (the one of the service). The result
     is in catalog form, with ``extras`` (``network_domain.local_form``).
