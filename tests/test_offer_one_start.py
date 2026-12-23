@@ -612,9 +612,6 @@ class TheCallerSendsEachOfferOnce(_Node):
             "quote_on_close": "refuse", "quote_closes_at": 0,
             "quote_launch_ts": self.launch_ts or int(time.time())}, b"page")
 
-    def start(self):
-        return self.launch(initial_mu=100 * MU)
-
     def assert_no_fault(self):
         """The maintenance that each peer signed is not an overcharge for this node."""
         rows = self.sc._execute("SELECT * FROM delegated_instances").fetchall()
@@ -685,14 +682,66 @@ class TheCallerSendsEachOfferOnce(_Node):
         with self.assertRaisesRegex(Exception, "more than it charges"):
             self.start()
 
-    def test_a_peer_that_gives_no_new_offer_is_not_selected(self):
-        same = self.peer.sign(self.peer.price)
+    def start_with_no_new_offer(self, answer):
+        """A first start, and a second one for which the peer gives no new offer."""
+        from src.utils import terms
+
+        def sign(price, sign=self.peer.sign):
+            content = signed_offer.content(sign(price))
+            del content.promises[:]
+            content.promises.append(terms.price_bound(0.5, 3600))
+            from src.identity import signed
+            return signed.wrap_with(content, self.peer.key())
+
+        first = sign(self.peer.price)
         self.other.quote = lambda *a, **k: None
-        with patch.object(self.peer, "sign", return_value=same):
+        with patch.object(self.peer, "sign", return_value=first):
             self.start()
-            with self.assertRaisesRegex(Exception, "no new offer"):
-                self.start()
-        self.assertEqual(len(self.peer.sent), 1)
+        with patch.object(self.peer, "quote", side_effect=answer(first)) as quote, \
+                patch.object(delegation, "_check_start", side_effect=self.check_dearer_start):
+            before = self.funds()
+            self.start()
+        quote.assert_called_once()
+        self.assertEqual(self.peer.sent[1:], [b""])
+        self.assertEqual(before - self.funds(), self.first_charge)
+        rows = self.sc._execute("SELECT * FROM delegated_instances").fetchall()
+        self.assertEqual(len(rows), 2)
+        # The second start is not held to the offered price: the room is that of a start
+        # with no offer.
+        self.assertEqual(sorted(int(r["quote_init_maintenance_cost"]) for r in rows), [100, 140])
+
+    def check_dearer_start(self, *args):
+        """The peer signs a start at 140, in the room of its quote."""
+        balance, mark, (columns, page) = self.check_start(*args)
+        columns.update(quote_init_maintenance_cost=140, quote_max_maintenance_cost=140,
+                       quote_price_volatility=0.5, quote_volatility_period_seconds=3600)
+        return balance, mark, (columns, page)
+
+    def start(self):
+        before = self.funds()
+        instance = self.launch(initial_mu=100 * MU)
+        self.first_charge = getattr(self, "first_charge", before - self.funds())
+        return instance
+
+    def test_a_peer_that_does_not_answer_for_a_new_offer_starts_with_none(self):
+        self.start_with_no_new_offer(lambda first: lambda *a, **k: None)
+
+    def test_a_peer_whose_request_for_a_new_offer_fails_starts_with_none(self):
+        def answer(first):
+            def fail(*a, **k):
+                raise TimeoutError("planned")
+            return fail
+
+        self.start_with_no_new_offer(answer)
+
+    def test_a_peer_that_repeats_its_offer_starts_with_none(self):
+        self.start_with_no_new_offer(lambda first: lambda *a, **k: first)
+
+    def test_a_forced_start_with_no_new_offer_starts_with_none(self):
+        self.patch(launcher.sc, "peer_exists", return_value=True)
+        self.patch(launcher.sc, "pop_forced_execution_peer",
+                   return_value=self.peer.signer.peer_id)
+        self.start_with_no_new_offer(lambda first: lambda *a, **k: None)
 
     def test_a_forced_start_sends_a_new_offer_too(self):
         self.patch(launcher.sc, "peer_exists", return_value=True)

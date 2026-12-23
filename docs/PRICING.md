@@ -394,7 +394,9 @@ A node that delegates also sends each offer of a peer one time only
 (`peer_quotes.claim`). The quote that it remembers for `network.QUERY_CACHE_PEER_TTL_SECONDS`
 compares the prices for many launches, and goes with the start of one. The next launch that
 selects the same peer asks that peer for a new offer: one more call, and none to the other
-peers.
+peers. If that call gives no new offer (an error, a timeout, or the same offer), the start
+goes with no offer. The peer prices it at its price of that time, and the caller checks the
+quote of the `start` with the room `1 + price_volatility`, as for each start with no offer.
 
 The caller then checks the quote of the `start` with no room: each figure is at most the
 offered one (`stricter_quote`, `kept`). Without a commitment (a node that sets no

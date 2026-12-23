@@ -286,32 +286,34 @@ def _claim_offer(
         service: celaut.Service,
         metadata: registry_pb2.Metadata,
         configuration: celaut_pb2.Configuration,
-) -> Optional[Tuple[celaut_pb2.EstimatedCost, Optional[celaut_pb2.Signed]]]:
-    """The quote of ``peer`` for this launch and its offer as the peer signed it, which no
-    other launch sends (#821).
+) -> Tuple[celaut_pb2.EstimatedCost, Optional[celaut_pb2.Signed], bool]:
+    """``(quote, offer, send)``: the quote of ``peer`` for this launch, the same quote as
+    the peer signed it, and whether it goes with the start as an offer. No offer goes with
+    two starts (#821).
 
     The quotes are remembered and used for more than one launch, and the peer keeps the
     price of an offer for one start. When another launch took the offer, the peer is asked
-    for a new one: one more call, and only to the peer that was selected. None when the peer
-    gives no new offer. The caller compares the returned quote by identity: a new one has
-    its own price.
+    for a new one: one more call, and only to the peer that was selected. When the peer
+    gives no new offer, the quote stays and no offer goes with the start: the start has the
+    price of the peer at that time. The caller compares the returned quote by identity: a
+    new one has its own price.
     """
     offer = peer_quotes.signed(peer, estimated_cost)
     if offer is None or peer_quotes.claim(peer, offer):
-        return estimated_cost, offer
-    estimated_cost = estimate_cost_on_peer(
+        return estimated_cost, offer, True
+    asked = estimate_cost_on_peer(
         peer_id=peer,
         resources=quantities.local_resources(service.container.resources, descriptor_file.bibliography_of(service)),
         metadata=metadata,
         configuration=configuration,
         new_offer=True,
     )
-    if estimated_cost is None:
-        return None
-    offer = peer_quotes.signed(peer, estimated_cost)
-    if offer is None or not peer_quotes.claim(peer, offer):
-        return None
-    return estimated_cost, offer
+    if asked is not None:
+        new = peer_quotes.signed(peer, asked)
+        if new is not None and peer_quotes.claim(peer, new):
+            return asked, new, True
+    log.LOGGER(f"Peer {short_key(peer)} gave no new offer: the start goes with none.")
+    return estimated_cost, offer, False
 
 
 def _held_price(
@@ -411,12 +413,10 @@ def _force_delegate(
     funding_failure = funding_failure_of(estimated_cost=estimated_cost)
     if not funding_failure:
         claimed = _claim_offer(forced_peer, estimated_cost, service, metadata, configuration)
-        if claimed is None:
-            raise Exception(f"force_execution: peer '{forced_peer}' gave no new offer.")
         if claimed[0] is not estimated_cost:
             # The price of a new offer can be different.
             funding_failure = funding_failure_of(estimated_cost=claimed[0])
-        estimated_cost, peer_offer = claimed
+        estimated_cost, peer_offer, send_offer = claimed
     if funding_failure:
         raise Exception(f"force_execution: {funding_failure}")
 
@@ -449,6 +449,7 @@ def _force_delegate(
         build_paid_mu=_build_paid_to_peer(own_build_mu, peer_build_value, own_children_mu),
         service=service,
         peer_quote=peer_offer,
+        send_offer=send_offer,
     )
     bind_child_token(start_charge, instance.token, service_id=service_id)
 
@@ -809,19 +810,16 @@ def launch_service(
                     price=price,
                 )
                 funding_failure = funding_failure_of(estimated_cost=estimated_cost)
-                peer_offer = None
+                peer_offer, send_offer = None, False
                 if peer != 'local' and not funding_failure:
                     # The offer that goes with the start: no other launch sends it (#821).
                     claimed = _claim_offer(peer, estimated_cost, service, metadata, configuration)
-                    if claimed is None:
-                        funding_failure = "the peer gave no new offer"
-                    else:
-                        if claimed[0] is not estimated_cost:
-                            # The price of a new offer can be different.
-                            funding_failure = funding_failure_of(estimated_cost=claimed[0])
-                            if not covers(own, claimed[0]):
-                                funding_failure = "it costs this node more than it charges"
-                        estimated_cost, peer_offer = claimed
+                    if claimed[0] is not estimated_cost:
+                        # The price of a new offer can be different.
+                        funding_failure = funding_failure_of(estimated_cost=claimed[0])
+                        if not covers(own, claimed[0]):
+                            funding_failure = "it costs this node more than it charges"
+                    estimated_cost, peer_offer, send_offer = claimed
                 if funding_failure:
                     launch_failures.append(f"{peer}: {funding_failure}")
                     continue
@@ -873,6 +871,7 @@ def launch_service(
                         # The quote as the peer signed it, in its MU: the tick checks
                         # the maintenance charge of the peer against it (#567).
                         peer_quote=peer_offer,
+                        send_offer=send_offer,
                     )
 
                 else:

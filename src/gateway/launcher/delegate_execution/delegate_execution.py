@@ -271,6 +271,7 @@ def delegate_execution(
                         build_paid_mu: int = 0,
                         service: Optional[celaut.Service] = None,
                         peer_quote: Optional[celaut_pb2.EstimatedCost] = None,
+                        send_offer: bool = True,
                    ) -> celaut_pb2.ServiceInstance:
     """Run this service on ``peer`` and open the child's local account.
 
@@ -293,7 +294,9 @@ def delegate_execution(
     ``peer_quote`` is the quote of the peer for this start, as the peer sent it, in its
     MU (``peer_quotes.signed``). Its maintenance figures go on the row, not converted:
     the tick checks the charge of the peer against them (#567). None: the row has no
-    quote, and that charge is not checked.
+    quote, and that charge is not checked. It also goes with the start as the offer, but
+    not with ``send_offer`` false: another launch sent it already (#821). Then the peer is
+    not held to it with no room.
 
     The balance of the child on the peer comes from its statement (#570), which also
     shows what the peer took for the start: ``_check_start`` checks it, and the mark it
@@ -348,7 +351,7 @@ def delegate_execution(
         # caller put in `offer` is not the offer of this peer, so it never goes on.
         peer_config.ClearField("offer")
         offer_kept = False
-        if peer_quote is not None and signed_offer.committed_until(peer_quote, peer) \
+        if send_offer and peer_quote is not None and signed_offer.committed_until(peer_quote, peer) \
                 >= time.time() + MIN_OFFER_REMAINING_SECONDS:
             peer_config.offer.CopyFrom(peer_quote)
             offer_kept = True
