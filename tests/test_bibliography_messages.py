@@ -3,6 +3,7 @@
 The tests give a reader the same message with the bibliography in another order. A reader
 that still uses the indexes of ``descriptor_file.files()`` gives another result.
 """
+import hashlib
 import os
 import tempfile
 import unittest
@@ -662,6 +663,71 @@ class ConfigurationFileTests(MessageCase):
             typ, digest = policy.descriptor.formal[0].text.decode().split(":")
             self.assertIn(typ, example)
             self.assertIn(digest, example)
+
+    def test_a_guest_finds_each_port_of_a_pow_peer_by_its_id(self):
+        """In the file, and in the spec that a wake reads."""
+        from pathlib import Path
+
+        from src.manager import pow_networks
+        from src.virtualizers.microvm import launch_spec, rootfs
+        network = network_fixtures.network(
+            "pow:ergo", protocol_stack=[pow_networks._slot_layer("ergo-rest").above[0].protocol],
+            formal=(f"pow.block_id={'ab' * 32}\npow.min_cumulative_difficulty=1000\n"
+                    f"pow.rules={network_domain.rules_id('ergo')}"))
+        service = with_bibliography(celaut.Service(network=[network]))
+        with patch.object(rootfs, "enforce_network_policy"), \
+                patch.object(rootfs, "enforce_hidden_mode"), \
+                patch.object(pow_networks, "candidate_urls", return_value=["http://203.0.113.5:9053"]), \
+                patch.object(pow_networks, "ergo_peer_satisfies", return_value=True), \
+                patch.object(pow_networks, "crawled_p2p_addresses", return_value={}):
+            resolutions = rootfs.build_network_resolution(service, "")
+
+        def ids(message):
+            peer, = descriptor_file.digest_form(message).network_resolution[0].peer_instances
+            return {s.port: s.protocol[0].above[0].protocol.formal[0].text.decode() for s in peer.api.slot}
+        with open(os.path.join(descriptor_file.ROOT, descriptor_file.INDEX), encoding="utf-8") as f:
+            index = f.read()
+        expected = {}
+        for port, name in ((9030, "ergo-p2p"), (9053, "ergo-rest")):
+            row, = (line for line in index.splitlines() if f"(protocols/address/{name}.descriptor)" in line)
+            expected[port] = row.split("`")[-2]
+        self.assertEqual(len(set(expected.values())), 2)
+        for file in self.files(None, resolutions):
+            peer, = file.network_resolution[0].peer_instances
+            self.assertEqual({s.port: s.protocol[0].above[0].protocol.formal[0].text.decode()
+                              for s in peer.api.slot}, expected)
+        with tempfile.TemporaryDirectory() as folder:
+            launch_spec.write(Path(folder), launch_spec.LaunchSpec(network_resolution=resolutions))
+            woken = launch_spec.read(Path(folder)).network_resolution
+        self.assertEqual(ids(celaut.ConfigurationFile(network_resolution=woken)), expected)
+
+    def test_the_id_of_an_empty_formal_names_nothing(self):
+        """Its digest is the one of 0 bytes. A wake gets the empty formal back, so two of them
+        are not the same protocol, and the firewall refuses what it refused at the launch."""
+        from pathlib import Path
+
+        from src.identity.transport_stack import same_layer_protocol
+        from src.virtualizers.microvm import launch_spec
+        resolution = celaut.ConfigurationFile.NetworkResolution()
+        resolution.CopyFrom(self.resolutions[0])
+        slot = resolution.peer_instances[0].api.slot[0]
+        for tag in ("one", "two"):
+            slot.protocol[0].above.add(protocol=celaut.Descriptor(tags=[tag]))
+        slot.protocol.add(protocol=celaut.Descriptor(tags=["three"]))
+        digest = hashlib.blake2b(b"", digest_size=32).hexdigest()
+        written = descriptor_file.digest_form(resolution).peer_instances[0].api.slot[0]
+        for layer in (*written.protocol[0].above, written.protocol[1]):
+            self.assertEqual(layer.protocol.formal[0].text.decode(), f"{digest}:{digest}")
+        with tempfile.TemporaryDirectory() as folder:
+            launch_spec.write(Path(folder), launch_spec.LaunchSpec(network_resolution=[resolution]))
+            woken, = launch_spec.read(Path(folder)).network_resolution
+        one, two = woken.peer_instances[0].api.slot[0].protocol[0].above
+        self.assertFalse(same_layer_protocol(one.protocol, two.protocol))
+        for message, bibliography in ((resolution, resolution.bibliography), (woken, None)):
+            with self.assertRaisesRegex(ValueError, "empty formal"):
+                firewall.resolve_slot_transport_protocols(
+                    message.peer_instances[0].api.slot[0], logger_fn=lambda _: None, context="",
+                    bibliography=bibliography)
 
     def test_the_signed_offer_is_not_in_the_file(self):
         self.config.offer.body = b"signed bytes with descriptors"

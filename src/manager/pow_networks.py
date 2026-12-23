@@ -101,7 +101,8 @@ DEFAULT_MAX_PEERS = 8
 #: two are this node's own, peer-specific statement of which port speaks which half:
 #: the P2P port a chain guest actually wants, and the REST one this node itself just
 #: verified the candidate at. ``narrow_instances_for_local_grant`` reads them back to
-#: decide what a local guest's firewall grant may keep.
+#: decide what a local guest's firewall grant may keep. The layer of a slot also has the
+#: formal of its file (``protocols/address/``): a guest finds the port by the id of it.
 P2P_SLOT_TAG = "ergo-p2p"
 REST_SLOT_TAG = "ergo-rest"
 
@@ -160,16 +161,15 @@ class PowRequirement:
 
 
 
-def _tcp():
-    from src.identity.transport_stack import transport_descriptor
-    return transport_descriptor("tcp")
-
-
 def _slot_layer(tag: str) -> "celaut.Layer":
-    """The tree of one slot of a peer of the chain: tcp, with the protocol ``tag`` on it."""
+    """The tree of one slot of a peer of the chain: tcp, with the protocol ``tag`` on it.
+
+    Each protocol has the formal of its file, not only a tag: the configuration file of a
+    guest gives only the id of the formal."""
+    from src.identity.transport_stack import layer_descriptor
     return celaut.Layer(
-        protocol=_tcp(),
-        above=[celaut.Layer(protocol=celaut.Descriptor(tags=[tag]))],
+        protocol=layer_descriptor("tcp"),
+        above=[celaut.Layer(protocol=layer_descriptor(tag))],
     )
 
 def _is_placeholder(value: str) -> bool:
