@@ -15,11 +15,17 @@ example the number of confirmations on Bitcoin (#626). It is an ``xattr`` of the
 contract (``min_confirmations``), and the formal of the protocol names its key
 (``payment.xattr.min_confirmations``). The formal does not change with it.
 
-The tag of a ledger is its name (``ergo-mainnet``, ``bitcoin-mainnet``). The *chain*
-(``ergo``, ``bitcoin``, ``chain_of``) is the name of the block of the configuration
+The formal decides which ledger it is (#782). The *local name* of a ledger
+(``ergo-mainnet``, ``bitcoin-mainnet``) is the name of its file. The code of this node calls
+it ``ledger_tag``. It is a key of this node and a text for a person. It comes from the
+configuration, or from a file with an equal formal (``own_payment_ledger``,
+``ledger_name``). It never comes from the tags of a message. The *chain* (``ergo``,
+``bitcoin``, ``chain_of``) is the name of the block of the configuration
 (``ledgers.<chain>``) and of the command line.
 """
-from typing import Optional
+import functools
+import os
+from typing import Dict, List, Optional, Tuple
 
 from protos import celaut_pb2
 from src.utils.config import ConfigManager
@@ -33,7 +39,7 @@ from src.utils.formal_parts import FormalPartsError
 from src.utils.contract_xattrs import MIN_CONFIRMATIONS_KEY, get_min_confirmations
 from src.utils.payment_protocol import protocol_id, same_payment_protocol
 
-# Chain names: the config block (`ledgers.<chain>`) and the first part of each tag.
+# Chain names: the config block (`ledgers.<chain>`) and the first part of each local name.
 ERGO = "ergo"
 BITCOIN = "bitcoin"
 
@@ -217,7 +223,7 @@ def payee_parameters_reason(contract) -> Optional[str]:
 
 
 # ---------------------------------------------------------------------------------
-# By tag
+# By local name
 # ---------------------------------------------------------------------------------
 
 _PAYMENT_LEDGERS = {ERGO: ergo_payment_ledger, BITCOIN: bitcoin_payment_ledger}
@@ -227,10 +233,10 @@ _TAGS = {ERGO: ergo_tag, BITCOIN: bitcoin_tag}
 
 
 def chain_of(tag: str) -> str:
-    """The chain of a ledger tag: ``bitcoin-regtest`` -> ``bitcoin``.
+    """The chain of a local name: ``bitcoin-regtest`` -> ``bitcoin``.
 
     The name of the config block (``ledgers.<chain>``). A chain name gives itself, and a
-    tag of no known chain (``simulated``) gives itself too.
+    name of no known chain (``simulated``) gives itself too.
     """
     tag = str(tag or "")
     chain = tag.split("-", 1)[0]
@@ -238,9 +244,9 @@ def chain_of(tag: str) -> str:
 
 
 def ledger_tag(chain: str) -> str:
-    """The tag of the network this node is configured on for ``chain``.
+    """The local name of the network this node is configured on for ``chain``.
 
-    ``chain`` may also be a tag: the tag of its chain *now* is given back. A name that is
+    ``chain`` may also be a local name: the name of its chain *now* is given back. A name that is
     not a known chain (``simulated``) is given back as it is.
     """
     tag_of = _TAGS.get(chain_of(chain))
@@ -248,16 +254,17 @@ def ledger_tag(chain: str) -> str:
 
 
 def _by_tag(builders, tag: str) -> Optional[celaut_pb2.Descriptor]:
-    """This node's declaration on ``tag``, or None when ``tag`` is not its network now.
+    """This node's declaration of the ledger with the local name ``tag``, or None when
+    ``tag`` is not its network now.
 
-    A tag of the same chain on another network (``bitcoin-mainnet`` on a regtest node)
-    gives None: this node does not settle there.
+    ``tag`` is compared with the name of the file (``ledgers/<name>.descriptor``), not with
+    the tags of the file. A name of the same chain on another network (``bitcoin-mainnet``
+    on a regtest node) gives None: this node does not settle there.
     """
     build = builders.get(chain_of(tag))
-    if build is None:
+    if build is None or ledger_tag(tag) != tag:
         return None
-    ledger = build()
-    return ledger if ledger is not None and list(ledger.tags) == [tag] else None
+    return build()
 
 
 def payment_ledger(tag: str) -> Optional[celaut_pb2.Descriptor]:
@@ -266,7 +273,7 @@ def payment_ledger(tag: str) -> Optional[celaut_pb2.Descriptor]:
 
 
 def payment_protocol(chain: str) -> Optional[celaut_pb2.Descriptor]:
-    """This node's payment protocol for ``chain`` (or a tag of it), or None.
+    """This node's payment protocol for ``chain`` (or a local name of it), or None.
 
     The protocol does not depend on the network: ``bitcoin-regtest`` and
     ``bitcoin-mainnet`` have the same one. The ledger tells the networks apart.
@@ -280,8 +287,69 @@ def reputation_ledger(tag: str) -> Optional[celaut_pb2.Descriptor]:
     return _by_tag(_REPUTATION_LEDGERS, tag)
 
 
+def _own_payment_ledgers() -> List[Tuple[str, celaut_pb2.Descriptor]]:
+    """``(local name, ledger)`` for each ledger that this node declares for payments."""
+    built = ((ledger_tag(chain), build()) for chain, build in _PAYMENT_LEDGERS.items())
+    return [(name, ledger) for name, ledger in built if ledger is not None]
+
+
 def payment_ledgers():
-    return [ledger for ledger in (build() for build in _PAYMENT_LEDGERS.values()) if ledger]
+    return [ledger for _, ledger in _own_payment_ledgers()]
+
+
+def own_payment_ledger(ledger, bibliography=None) -> Optional[str]:
+    """The local name of the payment ledger of this node that is equal to ``ledger``, or None.
+
+    The formal is the only rule (:func:`same_payment_ledger`). ``bibliography`` is the one of
+    the message that holds ``ledger``. ``None`` says that ``ledger`` is in catalog form.
+    """
+    for name, ours in _own_payment_ledgers():
+        if same_payment_ledger(ledger, ours, bibliography):
+            return name
+    return None
+
+
+def ledger_key(ledger, bibliography=None) -> str:
+    """The key of a ledger in the database and in the rates of this node: the local hash of
+    its formal (``descriptor_file.local_hash``). Two equal ledgers have the same key.
+
+    Empty when there is no formal, or when the bibliography breaks a rule: such a ledger is
+    not registered and has no rate. The key is not a wire id.
+    """
+    if not len(ledger.formal):
+        return ""
+    if bibliography is None:
+        return _catalog_key(ledger.SerializeToString())
+    try:
+        return descriptor_file.local_hash(ledger, bibliography)
+    except FormalPartsError:
+        return ""
+
+
+@functools.lru_cache(maxsize=32)
+def _catalog_key(ledger: bytes) -> str:
+    """``ledger_key`` of a ledger in catalog form. The rates read it for each conversion, and
+    the files of the contract do not change while the node runs."""
+    try:
+        return descriptor_file.local_hash(celaut_pb2.Descriptor.FromString(ledger))
+    except FormalPartsError:
+        return ""
+
+
+@functools.lru_cache(maxsize=1)
+def _names_by_key() -> Dict[str, str]:
+    """``{ledger_key: local name}`` for each file of ``ledgers/``."""
+    folder = "ledgers/"
+    return {
+        descriptor_file.file_hash(rel): os.path.basename(rel)[:-len(".descriptor")]
+        for rel in descriptor_file.files() if rel.startswith(folder)
+    }
+
+
+def ledger_name(key: str) -> str:
+    """The local name of the ledger with the key ``key`` (:func:`ledger_key`): the name of the
+    file with that formal. The key itself when no file has it."""
+    return _names_by_key().get(key, key)
 
 
 def payment_protocols():
