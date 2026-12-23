@@ -251,13 +251,8 @@ def declares_gateway_layer(protocol_stack: Iterable,
     for layer in protocol_stack:
         if same_layer_protocol(layer, ours, bibliography, None, subset=True):
             return True
-        if not len(layer.formal):
-            continue
-        try:
-            theirs = formal_text(layer, bibliography)
-        except FormalPartsError:
-            continue
-        if gateway_formal_subset(theirs, _own_gateway_text()):
+        if len(layer.formal) and gateway_formal_subset(
+                formal_text(layer, bibliography), _own_gateway_text()):
             return True
     return False
 
@@ -270,12 +265,13 @@ def _own_gateway_text() -> bytes:
 def gateway_formal_subset(part: bytes, whole: bytes) -> bool:
     """True if the gateway formal ``part`` asks for nothing that ``whole`` does not give.
 
-    ``part`` names one or more RPCs. Each of its keys is in ``whole``, and the two do not
-    contradict (:func:`formal_conflicts`). A message of ``part`` can leave out fields, but
-    each field that it has is in ``whole``."""
+    ``part`` names one or more RPCs: an ``rpc.<Method>.doc`` key alone names none. Each of
+    its keys is in ``whole``, and the two do not contradict (:func:`formal_conflicts`). A
+    message of ``part`` can leave out fields, but each field that it has is in ``whole``."""
     try:
         mine, theirs = _formal_pairs(part), _formal_pairs(whole)
-        if not any(key.startswith("rpc.") for key in mine) or not set(mine) <= set(theirs):
+        names_rpc = any(key.startswith("rpc.") and not key.endswith(".doc") for key in mine)
+        if not names_rpc or not set(mine) <= set(theirs):
             return False
         if formal_conflicts(whole, part):
             return False

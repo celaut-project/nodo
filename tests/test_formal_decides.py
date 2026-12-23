@@ -186,6 +186,8 @@ class NetworkKindTests(unittest.TestCase):
         return used
 
     def test_the_kind_selects_the_source_and_the_name_does_not(self):
+        # The configuration of a hidden node whose services do not use Tor.
+        hidden = {network_policy.HIDDEN_RULE: True, network_policy.SERVICE_EGRESS_KEY: False}
         rows = [
             (_domain("host-name", host="example.com"), ["dns"], "host", True),
             (_domain("celaut-instances", name="example.com"), [], "local", False),
@@ -203,6 +205,9 @@ class NetworkKindTests(unittest.TestCase):
                         service_report.reach_of(service.network[0], bibliography), reach)
                     self.assertEqual(network_policy.needs_outside_egress(
                         service.network, bibliography=bibliography) is not None, leaves)
+                    self.assertEqual(network_policy.hidden_mode_rejection(
+                        service.network, env_manager=hidden,
+                        bibliography=bibliography) is not None, leaves)
 
     def test_the_right_tag_with_another_formal_names_no_kind(self):
         for formal in (None, b"class=network"):
@@ -259,7 +264,13 @@ class GatewayLayerTests(unittest.TestCase):
         self.assertTrue(self._uses(cut))
 
     def test_a_layer_that_is_not_a_part_is_not_the_gateway(self):
+        message = "schema.celaut.Client"
         cases = {
+            "a field that the node does not have": self._part(
+                lambda k: self._small(k) or k == message,
+                lambda k, v: f"{v},9999:optional:string" if k == message else v),
+            "only the comment of an RPC": self._part(
+                lambda k: (self._small(k) and k != self.RPC) or k == f"{self.RPC}.doc"),
             "another value": self._part(self._small, lambda k, v: "other" if k == self.RPC else v),
             "no RPC": self._part(lambda k: self._small(k) and k != self.RPC),
             "an RPC that the node does not have": self._part(
