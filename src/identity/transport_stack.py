@@ -111,6 +111,8 @@ def _layer_rel(tag: str) -> str:
         CHAT_LAYER_TAG: "protocols/address/celaut-chat.descriptor",
         OBSERVE_LAYER_TAG: "protocols/address/celaut-observe.descriptor",
         SUCCESSION_LAYER_TAG: "protocols/address/celaut-succession.descriptor",
+        "ergo-p2p": "protocols/address/ergo-p2p.descriptor",
+        "ergo-rest": "protocols/address/ergo-rest.descriptor",
     }[tag]
 
 
@@ -804,6 +806,13 @@ def layer_protocols(layers) -> List:
 def declares_gateway_layer_tree(layers) -> bool:
     """True if one layer of the tree ``layers`` is the ``celaut-gateway`` layer."""
     return declares_gateway_layer(layer_protocols(layers))
+
+
+def layer_descriptor(tag: str):
+    """The protocol of the layer ``tag`` from its file: the tags and the formal, no prose.
+
+    ``KeyError`` if this node has no file for the layer."""
+    return _descriptor(*_layer_from_file(_layer_rel(tag)), prose=False)
 
 
 def transport_descriptor(tag: str = "tcp", *, prose: bool = False):

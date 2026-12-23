@@ -58,6 +58,9 @@ receiver holds.
   and holds the blocks of the PoWRequired answer, so the answer is small. The handler stops
   reading when it holds the Client (it waits a short time for a binding that is on its way).
   A caller without a Client keeps the old form, with no ``block_skip``.
+- ResolveNetwork, in both directions. The answer has the documents of the network and of the
+  protocols of the peers. A caller with no ``client_id`` (a guest) has no ``block_skip``, and
+  it gets each block in full.
 - The other requests send each block in full. Their handlers read the request until it ends.
 
 A node that gets a response with Dir mode (keep_blocks) keeps each block in its block

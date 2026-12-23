@@ -425,8 +425,10 @@ class BeeClient:
         catalog form, and it does not change. ``extras`` is the list that
         ``network_domain.local_form`` filled.
 
-        The documents go as blocks. With ``block_skip`` the peer stops the blocks that it
-        holds, as in ``locate_share``."""
+        The documents of the request and of the answer go as blocks. With ``block_skip`` each
+        side stops the blocks that the other holds, as in ``generate_client`` (no
+        ``keep_blocks``, for the same reason). A call with no ``client_id`` has no
+        ``block_skip``, as in ``locate_share``: it gets the answer in full."""
         from src.utils import descriptor_file
         request = celaut_pb2.NetworkResolutionRequest(network=network)
         request.bibliography.extend(

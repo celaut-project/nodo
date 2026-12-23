@@ -760,12 +760,17 @@ def known_from_digests(message) -> None:
     """Rewrite each descriptor of ``message`` from digest form to catalog form, in place.
 
     The places are the ones of ``descriptor_places``. The node finds the file of the contract
-    that has the id. A descriptor whose id is not the id of a file keeps its digest form, so
-    a reader finds it unknown.
+    that has the id. The id of the empty formal gives an empty formal again: it names
+    nothing, and two of them as text would be equal. A descriptor whose id is not one
+    of these keeps its digest form, so a reader finds it unknown.
     """
     view = catalog_view()
+    empty = formal_id(b"").encode("ascii")
     for d in descriptor_places(message):
         fid = d.formal[0].text if len(d.formal) == 1 else b""
+        if fid == empty:
+            del d.formal[:]
+            continue
         i = view.index_of(fid.decode("ascii")) if ID.fullmatch(fid) else None
         if i is not None:
             del d.formal[:]
