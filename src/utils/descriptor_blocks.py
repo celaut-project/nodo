@@ -42,6 +42,9 @@ What goes as blocks (to_wire), and where BeeClient calls it (wire):
   bytes are the same as the bytes of the message.
 - A stored service (a Dir): the big texts are blocks beside the block of the filesystem.
 
+A text can be in more than one bibliography of a service. ``one_body_each`` then sends the body
+of its block one time.
+
 A message with no text for a block can hold a ``Signed`` (Configuration.offer). Its body is a
 bytes field, and this module does not look into it.
 
@@ -91,7 +94,7 @@ import warnings
 from typing import Container, Dict, Iterable, Iterator, List, Optional
 
 from bee_rpc import block_builder
-from bee_rpc.client import Dir, generate_random_dir
+from bee_rpc.client import Dir, generate_random_dir, serialize_to_buffer
 from bee_rpc import buffer_pb2
 from bee_rpc.reader import block_exists, read_block, read_multiblock_directory
 from bee_rpc.utils import (
@@ -532,6 +535,83 @@ def _each(items: Iterable) -> Iterator:
             yield made
         finally:
             shutil.rmtree(str(made.dir), ignore_errors=True)
+
+
+# A varint has at most 10 bytes, and the tag of ``FormalPart.text`` is one byte.
+_TAIL_BYTES = 11
+
+
+def trailing_length(tail: bytes):
+    """``(value, byte before)`` of the varint that ends ``tail``: the length of a block that
+    starts now, and the tag of its field. None for each one that is not there."""
+    if not tail or tail[-1] & 0x80:
+        return None, None
+    start = len(tail) - 1
+    while start > 0 and tail[start - 1] & 0x80:
+        start -= 1
+    value = 0
+    for shift, byte in enumerate(tail[start:]):
+        value |= (byte & 0x7F) << (7 * shift)
+    return value, (tail[start - 1] if start > 0 else None)
+
+
+# The tag of ``FormalPart.text`` (field 1, bytes): a block with this tag is a text.
+TEXT_TAG = 0x0A
+
+
+def one_body_each(buffers: Iterable, indices) -> Iterable:
+    """``buffers`` (from ``serialize_to_buffer``), with the body of each text of a ``Service``
+    one time. The markers of a text that comes again go with nothing between them.
+
+    Each reader of a ``Service`` reads it in Dir mode (``protos/gateway_bee.py``, ``import``).
+    It stores the block the first time. After that it reads the content from its own copy, and
+    not from the stream. A skip request can do the same, but it arrives too late for a small
+    text, and a file has none. ``indices`` is the table of the call.
+    """
+    services = {index for index, kind in (indices or {}).items() if kind is celaut.Service}
+    return _one_body_each(buffers, services) if services else buffers
+
+
+def _one_body_each(buffers: Iterable, services: Container[int]) -> Iterator:
+    in_service = drop = False
+    sent: set = set()
+    stack: List[str] = []
+    tail = b""
+    for buffer in buffers:
+        if buffer.HasField("head"):
+            in_service, drop, tail = buffer.head.index in services, False, b""
+            sent.clear()
+            stack.clear()
+        if in_service and buffer.HasField("block"):
+            block_id = block_id_from_pointer(buffer.block)
+            if stack and stack[-1] == block_id:
+                stack.pop()
+                if stack and drop:
+                    continue
+                drop = drop and bool(stack)
+            else:
+                stack.append(block_id)
+                if len(stack) > 1 and drop:
+                    continue
+                if len(stack) == 1 and trailing_length(tail)[1] == TEXT_TAG:
+                    drop = block_id in sent
+                    sent.add(block_id)
+        elif in_service and buffer.chunk:
+            if drop:
+                continue
+            if not stack:
+                tail = (tail + buffer.chunk[-_TAIL_BYTES:])[-_TAIL_BYTES:]
+        yield buffer
+
+
+def write_file(path: str, messages: Iterable, indices) -> None:
+    """``bee_rpc.client.write_to_file``, with the body of each text one time
+    (``one_body_each``)."""
+    with open(path, "wb") as f:
+        for buffer in one_body_each(serialize_to_buffer(messages, indices=dict(indices)), indices):
+            data = buffer.SerializeToString()
+            f.write(len(data).to_bytes(4, byteorder="big"))
+            f.write(data)
 
 
 # ---------------------------------------------------------------------------
