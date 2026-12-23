@@ -32,6 +32,8 @@ BLOCKDIR = env_manager.get("BLOCKDIR")
 NOFS_MARKER = ".nofs"
 # The start of the names in the registry that are not a service: ``store_service`` uses them.
 STAGING_PREFIX = ".tmp-"
+# Before the id in the name of an entry that ``store_service`` replaces.
+OLD_PREFIX = f"{STAGING_PREFIX}old-"
 OMIT_FS_KEY = "OMIT_FS"
 
 
@@ -131,22 +133,37 @@ def keep_blocks(directory: str, blockdir: Optional[str] = None) -> List[str]:
     return kept
 
 
-@contextmanager
-def _registry_lock(registry: str) -> Generator[None, None, None]:
-    """One store at a time in ``registry``, between the threads and between the processes."""
-    fd = os.open(registry, os.O_RDONLY)
-    try:
-        fcntl.flock(fd, fcntl.LOCK_EX)
-        yield
-    finally:
-        os.close(fd)
-
-
 def _remove(path: str) -> None:
     if os.path.isdir(path):
         shutil.rmtree(path, ignore_errors=True)
     elif os.path.exists(path):
         os.remove(path)
+
+
+@contextmanager
+def registry_lock(registry: Optional[str] = None) -> Generator[None, None, None]:
+    """One store or one removal of blocks at a time in ``registry``, between the threads and
+    between the processes. It is not reentrant.
+
+    With the lock, no store runs, so each staging name is from a store that stopped before its
+    end (for example, at a power failure). Put back the entry that such a store moved away
+    and did not replace. Then remove the other staging names.
+    """
+    registry = registry or REGISTRY
+    fd = os.open(registry, os.O_RDONLY)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        for name in os.listdir(registry):
+            if name.startswith(OLD_PREFIX):
+                entry = service_dir(name[len(OLD_PREFIX):], registry)
+                if not os.path.exists(entry):
+                    os.rename(os.path.join(registry, name), entry)
+        for name in os.listdir(registry):
+            if name.startswith(STAGING_PREFIX):
+                _remove(os.path.join(registry, name))
+        yield
+    finally:
+        os.close(fd)
 
 
 def store_service(
@@ -167,12 +184,7 @@ def store_service(
     registry = registry or REGISTRY
     source = directory.rstrip(os.sep)
     entry = service_dir(service_id, registry)
-    with _registry_lock(registry):
-        # No other store runs, so these names are from a store that stopped before its end.
-        for name in os.listdir(registry):
-            if name.startswith(STAGING_PREFIX):
-                _remove(os.path.join(registry, name))
-
+    with registry_lock(registry):
         if os.path.exists(entry) and (partial or not is_partial(service_id, registry)):
             _remove(source)
             return False
@@ -180,7 +192,7 @@ def store_service(
         keep_blocks(source, blockdir)
         staging_name = f"{STAGING_PREFIX}{uuid.uuid4().hex}"
         staging = os.path.join(registry, staging_name)
-        old = f"{staging}.old"
+        old = os.path.join(registry, f"{OLD_PREFIX}{service_id}")
         try:
             # A copy, if the source is on another file system.
             shutil.move(source, staging)
@@ -196,7 +208,10 @@ def store_service(
                 raise
         finally:
             _remove(staging)
-        _remove(old)
+        if os.path.exists(old):
+            # A stop during the removal must not leave a name that the next lock puts back.
+            os.rename(old, staging)
+            _remove(staging)
         return True
 
 
@@ -256,15 +271,16 @@ def check_blocks() -> None:
     """The check of the start, after the index of the catalogue is ready: an update can
     remove a text. Report each service that this node cannot read, and remove the blocks
     that it cannot read and does not need."""
-    for service_id, absent in unreadable_services().items():
-        LOGGER(f"The service {service_id} is in the registry but cannot be read. "
-               + (f"This node does not hold its blocks {', '.join(absent)}: an update can remove a "
-                  "document of contract/descriptors/. " if absent else "Its blocks are not known. ")
-               + "Import the service again, or put the file back.")
-    try:
-        remove_unreadable_blocks()
-    except Exception as e:
-        LOGGER(f"The blocks that cannot be read were not removed: {e}")
+    with registry_lock():  # It also puts back the entry of a store that stopped.
+        for service_id, absent in unreadable_services().items():
+            LOGGER(f"The service {service_id} is in the registry but cannot be read. "
+                   + (f"This node does not hold its blocks {', '.join(absent)}: an update can remove a "
+                      "document of contract/descriptors/. " if absent else "Its blocks are not known. ")
+                   + "Import the service again, or put the file back.")
+        try:
+            remove_unreadable_blocks()
+        except Exception as e:
+            LOGGER(f"The blocks that cannot be read were not removed: {e}")
 
 
 def service_names(registry: Optional[str] = None) -> List[str]:
@@ -335,6 +351,7 @@ __all__ = [
     "keep_blocks",
     "mark_partial",
     "omit_fs_enabled",
+    "registry_lock",
     "remove_unreadable_blocks",
     "require_complete",
     "service_names",

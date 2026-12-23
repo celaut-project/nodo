@@ -166,7 +166,7 @@ class StoreTests(StoreFixture):
         rename = os.rename
 
         def fail(source, destination):
-            if destination == self.entry and not source.endswith(".old"):
+            if destination == self.entry and not os.path.basename(source).startswith(".tmp-old-"):
                 raise OSError(errno.EIO, "damaged")
             rename(source, destination)
 
@@ -247,6 +247,71 @@ class PartialEntryTests(StoreFixture):
             list(Request(request, Mock()))
         self.assertTrue(partial_service.is_partial(self.service_id))
         self.assertEqual(files_of(self.entry), {**self.files, ".nofs": b""})
+
+
+class StopFixture(StoreFixture):
+    """The process stops during a store, as at a power failure: no cleanup of the store runs."""
+
+    def stop(self, patched, store) -> None:
+        """Run ``store`` in a child process that ``patched`` ends."""
+        child = os.fork()
+        if child == 0:
+            try:
+                with patched:
+                    store()
+            finally:
+                os._exit(1)
+        self.assertEqual(os.waitstatus_to_exitcode(os.waitpid(child, 0)[1]), 7)
+
+    def stop_between_the_renames(self, partial_id: str, incoming: str) -> None:
+        """Stop the store of a complete service after it moved the partial entry away."""
+        entry, rename = os.path.join(self.registry, partial_id), os.rename
+
+        def end(source, destination):
+            name = os.path.basename(source)
+            if destination == entry and name.startswith(".tmp-") and not name.startswith(".tmp-old-"):
+                os._exit(7)
+            rename(source, destination)
+
+        self.stop(patch("os.rename", end),
+                  lambda: partial_service.store_service(partial_id, incoming))
+        self.assertFalse(os.path.exists(entry))
+
+
+class StopTests(StopFixture):
+    def test_the_next_store_of_another_service_puts_the_partial_entry_back(self):
+        partial_service.mark_partial(self.service_id)
+        self.stop_between_the_renames(self.service_id, self.incoming())
+        other, _ = self.make_service("other", b"O")
+        path = os.path.join(self.arrived, "other")
+        shutil.move(os.path.join(self.registry, other), path)
+
+        self.assertTrue(partial_service.store_service(other, path))
+        self.assertEqual(sorted(os.listdir(self.registry)), sorted([self.service_id, other]))
+        self.assertEqual(files_of(self.entry), {**self.files, ".nofs": b""})
+
+    def test_the_check_of_the_start_puts_the_partial_entry_back(self):
+        partial_service.mark_partial(self.service_id)
+        self.stop_between_the_renames(self.service_id, self.incoming())
+        partial_service.check_blocks()
+        self.assertEqual(os.listdir(self.registry), [self.service_id])
+        self.assertEqual(files_of(self.entry), {**self.files, ".nofs": b""})
+
+    def test_a_stop_after_the_store_does_not_bring_a_removed_service_back(self):
+        partial_service.mark_partial(self.service_id)
+        incoming, remove = self.incoming(), partial_service._remove
+
+        def end(path):
+            if os.path.exists(path):  # The removal of the entry of before.
+                os._exit(7)
+            remove(path)
+
+        self.stop(patch.object(partial_service, "_remove", end),
+                  lambda: partial_service.store_service(self.service_id, incoming))
+        self.assert_can_be_read()
+        shutil.rmtree(self.entry)
+        partial_service.check_blocks()
+        self.assertEqual(os.listdir(self.registry), [])
 
 
 class LeftoverTests(StoreFixture):
