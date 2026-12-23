@@ -284,6 +284,12 @@ class GatewayLayerTests(unittest.TestCase):
             with self.subTest(name):
                 self.assertFalse(self._uses(layer))
 
+    def test_a_layer_with_a_reference_that_has_no_entry_is_not_the_gateway(self):
+        layer = celaut.Descriptor()
+        layer.formal.add().text = transport_stack.formal_text(self._part(self._small))
+        layer.formal.add().ref = 7
+        self.assertFalse(transport_stack.declares_gateway_layer([layer], []))
+
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class ErgoSlotTests(unittest.TestCase):

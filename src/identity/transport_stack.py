@@ -251,8 +251,11 @@ def declares_gateway_layer(protocol_stack: Iterable,
     for layer in protocol_stack:
         if same_layer_protocol(layer, ours, bibliography, None, subset=True):
             return True
-        if len(layer.formal) and gateway_formal_subset(
-                formal_text(layer, bibliography), _own_gateway_text()):
+        try:
+            text = descriptor_file.formal_text(layer, bibliography)
+        except (FormalPartsError, KeyError, IndexError):
+            continue  # A reference with no entry: nobody can say what the layer is.
+        if text and gateway_formal_subset(text, _own_gateway_text()):
             return True
     return False
 
