@@ -10,7 +10,8 @@ def get_peer_contract_instances(contract_hash: str, peer_id: str = "LOCAL",
         -> Generator[typing.Tuple[bytes, str, str], None, None]:
     """``(script, ledger_tag, asset)`` per stored instance of ``contract_hash``.
 
-    The ledger is its tag (``"ergo-mainnet"``), which names the chain and the network:
+    The ledger is its local name (``"ergo-mainnet"``), which names the chain and the network.
+    It is the name of the file with the formal of the row, not a tag that the peer sent:
     the contract interfaces check it against their own ``ledger_tag()``, and everything
     else a chain needs -- a node URL, an explorer, a rate -- comes from this node's
     config, never from what a peer said about the chain.

@@ -435,7 +435,10 @@ class DepositTokenTests(unittest.TestCase):
         saved = SQLConnection._connection
         SQLConnection._connection = self.connection
         self.addCleanup(lambda: setattr(SQLConnection, "_connection", saved))
-        self.sql.record_payment = mock.MagicMock()
+        # The singleton is shared with the other tests, so the mock is removed at the end.
+        patcher = mock.patch.object(self.sql, "record_payment")
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.token = self.sql.add_deposit_token(account_id="client-1", status="pending")
         self.credits = []
 
@@ -495,7 +498,9 @@ class DepositTokenTests(unittest.TestCase):
         envs.payment_process_validators.return_value = {key: btc.payment_process_validator}
         manager_module = mock.MagicMock()
         manager_module.increase_local_balance_for_client.return_value = True
-        self.sql.payable_account = mock.MagicMock(return_value=True)
+        patcher = mock.patch.object(self.sql, "payable_account", return_value=True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
         def payable():
             with mock.patch.object(payment_process, "sc", self.sql), \

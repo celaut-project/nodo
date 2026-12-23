@@ -154,23 +154,20 @@ TABLES = {
     # would overwrite its own ERG rate with the SigUSD one, in the same row, and every
     # peer would convert ERG amounts at the SigUSD rate. Nothing would raise.
     #
-    # `ledger` is the ledger's TAG ("ergo-mainnet", "bitcoin-regtest"): the chain and
-    # the network, not a hash of a description of it. The tag is what every caller already holds and the only field of the
-    # advertised `Contract.Ledger` anything ever reads, so keying the row by anything
-    # else only meant translating back. `formal` is the whole declaration the row was
-    # announced with, so a reader can check that the row is on the ledger it means.
+    # `formal` is the key of the ledger (`ledger_descriptors.ledger_key`): the local hash of
+    # its formal. Two networks are two keys, whatever tags a peer sent. A ledger with no
+    # formal has no row.
     "contract_instance": '''
         CREATE TABLE IF NOT EXISTS contract_instance (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             address TEXT,
-            ledger TEXT NOT NULL,
+            formal TEXT NOT NULL,
             contract_hash TEXT,
             token_id TEXT NOT NULL DEFAULT '',
             peer_id TEXT NOT NULL,
             mu_per_unit TEXT,
-            formal BLOB DEFAULT NULL,
             FOREIGN KEY (peer_id) REFERENCES peer (id),
-            UNIQUE (address, ledger, contract_hash, token_id, peer_id)
+            UNIQUE (address, formal, contract_hash, token_id, peer_id)
         )
     ''',
     # A row with `killed_at` set is a dead instance, kept so the operator can read
@@ -1485,7 +1482,7 @@ def forget_peer_rates_per_whole_unit(cursor) -> None:
 
 
 # Tables whose `ledger` column held a chain name ("ergo", "bitcoin") before the tag named
-# the network too. `contract_instance` is not here: its rows are deleted, not renamed.
+# the network too. `contract_instance` is not here: it has the key of the ledger.
 _LEDGER_COLUMNS = (
     ("payments", "ledger"),
     ("donation_accrual", "ledger"),
@@ -1503,16 +1500,9 @@ def name_the_network_in_ledger_tags(cursor) -> None:
     A ledger tag names the chain and the network now (``ledger_descriptors``). Before,
     it named only the chain, so a row could not say which network it was written on.
 
-    * ``contract_instance``: the rows with the old tags are deleted. This node writes
-      its own again when it starts (each contract's ``init()``), and each peer's come
-      back with its next announcement. A row kept with a guessed network could be a
-      script of another network, announced or paid as one of this one.
-    * The history and the debts (payments, donations, the double-spending cooldown)
-      get the tag of the network this node is configured on now. That is the network
-      they were most probably written on, and a debt must not be lost.
-
-    Also adds ``contract_instance.formal`` to a database from before it. Recorded in
-    ``applied_migrations``.
+    The history and the debts (payments, donations, the double-spending cooldown) get the
+    tag of the network this node is configured on now. That is the network they were most
+    probably written on, and a debt must not be lost. Recorded in ``applied_migrations``.
     """
     name = "ledger_tags_name_the_network"
     try:
@@ -1521,7 +1511,6 @@ def name_the_network_in_ledger_tags(cursor) -> None:
         if "contract_instance" not in tables:
             # A new database: `create_tables` makes it with the column and new tags.
             return
-        ensure_columns(cursor, "contract_instance", {"formal": "BLOB DEFAULT NULL"})
         cursor.execute(
             "CREATE TABLE IF NOT EXISTS applied_migrations "
             "(name TEXT PRIMARY KEY, applied_at TEXT DEFAULT CURRENT_TIMESTAMP)"
@@ -1535,10 +1524,6 @@ def name_the_network_in_ledger_tags(cursor) -> None:
             ledger_descriptors.ERGO: ledger_descriptors.ergo_tag(),
             ledger_descriptors.BITCOIN: ledger_descriptors.bitcoin_tag(),
         }
-        cursor.execute(
-            "DELETE FROM contract_instance WHERE ledger IN (?, ?)", tuple(renames)
-        )
-        deleted = cursor.rowcount
         for table, column in _LEDGER_COLUMNS:
             if table not in tables:
                 continue
@@ -1550,9 +1535,6 @@ def name_the_network_in_ledger_tags(cursor) -> None:
                     (new, old),
                 )
         cursor.execute("INSERT INTO applied_migrations (name) VALUES (?)", (name,))
-        if deleted:
-            print(f"Deleted {deleted} contract instance(s) whose ledger tag did not name "
-                  "the network; they are announced again.")
     except sqlite3.Error as e:
         print(f"Error moving the ledger tags to name the network: {e}")
 

@@ -4,10 +4,8 @@ different contract or ledger looked exactly like a peer with no contract at
 all, and a peer with several instances only ever showed one.
 
 ``get_peer_payment_contracts`` replaces that with a per-peer enumeration of
-every ``contract_instance`` row. The ledger comes off the row as its tag: it used
-to be stored as the sha3 of a serialized ``Contract.Ledger`` and recovered here
-with a second query and a protobuf parse *per row*, to arrive at a string the row
-could have held in the first place (issue #82).
+every ``contract_instance`` row. The row has the key of the ledger (the local hash of
+its formal). The local name is the name of the file with that formal (#782).
 """
 import unittest
 from unittest.mock import patch
@@ -17,6 +15,10 @@ try:
     from tests.config_bootstrap import load_example_config
     load_example_config()
     from src.database.sql_connection import SQLConnection
+    from src.utils.ledger_descriptors import (
+        bitcoin_payment_ledger, ergo_payment_ledger, ledger_key,
+    )
+    ERGO, BITCOIN = ledger_key(ergo_payment_ledger()), ledger_key(bitcoin_payment_ledger())
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
     SQLConnection = None  # type: ignore[assignment]
@@ -47,10 +49,10 @@ class GetPeerPaymentContractsTests(unittest.TestCase):
         result, _ = self._contracts([])
         self.assertEqual(result, [])
 
-    def test_reads_the_ledger_tag_and_rate_off_the_row(self):
+    def test_reads_the_ledger_and_the_rate_off_the_row(self):
         row = {
             "contract_hash": "abc123",
-            "ledger": "ergo",
+            "formal": ERGO,
             "address": "0008cd0392",
             "token_id": "ERG",
             "mu_per_unit": "9999999999999999438119489974413630815797154428513196965888",
@@ -60,7 +62,8 @@ class GetPeerPaymentContractsTests(unittest.TestCase):
         self.assertEqual(len(result), 1)
         contract = result[0]
         self.assertEqual(contract["contract_hash"], "abc123")
-        self.assertEqual(contract["ledger_tag"], "ergo")
+        self.assertEqual(contract["ledger"], ERGO)
+        self.assertEqual(contract["ledger_tag"], "ergo-mainnet")
         self.assertEqual(contract["address"], "0008cd0392")
         self.assertEqual(contract["token_id"], "ERG")
         self.assertEqual(
@@ -73,7 +76,7 @@ class GetPeerPaymentContractsTests(unittest.TestCase):
     def test_invalid_rate_becomes_none(self):
         row = {
             "contract_hash": "abc123",
-            "ledger": "ergo",
+            "formal": ERGO,
             "address": "addr",
             "token_id": "ERG",
             "mu_per_unit": None,
@@ -85,15 +88,15 @@ class GetPeerPaymentContractsTests(unittest.TestCase):
         # The old code could only ever show one contract per peer; a peer with
         # several must not get truncated to the first.
         rows = [
-            {"contract_hash": "c1", "ledger": "ergo", "address": "a1",
+            {"contract_hash": "c1", "formal": ERGO, "address": "a1",
              "token_id": "ERG", "mu_per_unit": "1"},
-            {"contract_hash": "c2", "ledger": "bitcoin", "address": "a2",
+            {"contract_hash": "c2", "formal": BITCOIN, "address": "a2",
              "token_id": "BTC", "mu_per_unit": "2"},
         ]
         result, _ = self._contracts(rows)
 
         self.assertEqual([c["contract_hash"] for c in result], ["c1", "c2"])
-        self.assertEqual([c["ledger_tag"] for c in result], ["ergo", "bitcoin"])
+        self.assertEqual([c["ledger_tag"] for c in result], ["ergo-mainnet", "bitcoin-mainnet"])
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
@@ -108,9 +111,9 @@ class ContractInstanceRateIsUpsertedTests(unittest.TestCase):
 
     STATEMENT = (
         "INSERT INTO contract_instance "
-        "(address, ledger, contract_hash, token_id, peer_id, mu_per_unit) "
+        "(address, formal, contract_hash, token_id, peer_id, mu_per_unit) "
         "VALUES (?,?,?,?,?,?) "
-        "ON CONFLICT (address, ledger, contract_hash, token_id, peer_id) "
+        "ON CONFLICT (address, formal, contract_hash, token_id, peer_id) "
         "DO UPDATE SET mu_per_unit = excluded.mu_per_unit"
     )
 

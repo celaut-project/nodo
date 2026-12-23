@@ -6,8 +6,8 @@ different ledger. Before, the tag named only the chain ("bitcoin"), and a
 changed ``ledgers.bitcoin.NETWORK`` kept its old row and announced the old script under
 the new network's declaration: a payer could pay a script the node no longer watched.
 
-Now the tag names the network, each row keeps the ``formal`` it was announced with, and
-a reader asks only for the rows of the ledger it means.
+Now the local name names the network, each row has the key of the ``formal`` it was
+announced with, and a reader asks only for the rows of the ledger it means.
 
 Only SQLite in memory and a mocked config here. Nothing is signed or sent.
 """
@@ -146,12 +146,11 @@ class StoredRowTests(unittest.TestCase):
     def test_the_row_keeps_the_formal_it_was_announced_with(self):
         contract = self._store("regtest", b"\x00\x14" + b"\x11" * 20)
         row = self.connection.execute(
-            "SELECT ledger, formal FROM contract_instance"
+            "SELECT * FROM contract_instance"
         ).fetchone()
-        self.assertEqual(row["ledger"], "bitcoin-regtest")
+        self.assertNotIn("ledger", row.keys())
         # The row keeps the local key of the formal (the local hash), not a wire id.
-        self.assertEqual(bytes(row["formal"]),
-                         descriptor_file.local_hash(contract.ledger).encode("ascii"))
+        self.assertEqual(row["formal"], descriptor_file.local_hash(contract.ledger))
 
     def test_a_row_of_another_network_is_not_read(self):
         # The node was on mainnet, then the config changed NETWORK to regtest.
@@ -165,11 +164,9 @@ class StoredRowTests(unittest.TestCase):
             len(list(self.sql.get_peer_contract_instances(btc.CONTRACT_HASH, "LOCAL", "BTC"))), 2
         )
 
-    def test_a_row_with_the_tag_but_another_declaration_is_not_read(self):
+    def test_a_row_with_another_declaration_is_not_read(self):
         self._store("regtest", b"\x00\x14" + b"\x11" * 20)
-        self.connection.execute(
-            "UPDATE contract_instance SET formal = CAST('another-declaration' AS BLOB)"
-        )
+        self.connection.execute("UPDATE contract_instance SET formal = 'another-declaration'")
         self.assertEqual(self._scripts("regtest"), [])
 
     def test_the_payee_parameters_do_not_change_the_hash_of_a_peer_row(self):
@@ -211,20 +208,8 @@ class MigrationTests(unittest.TestCase):
         self.connection = sqlite3.connect(":memory:")
         self.addCleanup(self.connection.close)
         cursor = self.connection.cursor()
-        # A database from before: no `formal` column, and the tags name only the chain.
-        cursor.execute(
-            "CREATE TABLE contract_instance (id INTEGER PRIMARY KEY AUTOINCREMENT, "
-            "address TEXT, ledger TEXT NOT NULL, contract_hash TEXT, "
-            "token_id TEXT NOT NULL DEFAULT '', peer_id TEXT NOT NULL, mu_per_unit TEXT, "
-            "UNIQUE (address, ledger, contract_hash, token_id, peer_id))"
-        )
-        migrate.ensure_tables(cursor, ("ledger", "donation_accrual"))
-        cursor.executemany(
-            "INSERT INTO contract_instance (address, ledger, contract_hash, token_id, "
-            "peer_id) VALUES (?, ?, 'h', 'BTC', ?)",
-            [("old", "bitcoin", "LOCAL"), ("peer", "ergo", "peer-1"),
-             ("simulated", "simulated", "LOCAL")],
-        )
+        # A database from before: the tags of the debts name only the chain.
+        migrate.ensure_tables(cursor, ("contract_instance", "ledger", "donation_accrual"))
         cursor.execute(
             "INSERT INTO donation_accrual (ledger, contract_hash, token_id, owed_native) "
             "VALUES ('bitcoin', 'h', 'BTC', '1234')"
@@ -238,16 +223,8 @@ class MigrationTests(unittest.TestCase):
         }):
             migrate.name_the_network_in_ledger_tags(self.connection.cursor())
 
-    def test_rows_of_the_old_tags_are_announced_again_and_debts_are_kept(self):
+    def test_the_debts_of_the_old_tags_are_kept(self):
         self._migrate()
-        columns = {row[1] for row in self.connection.execute(
-            "PRAGMA table_info(contract_instance)")}
-        self.assertIn("formal", columns)
-        self.assertEqual(
-            [row[0] for row in self.connection.execute(
-                "SELECT ledger FROM contract_instance")],
-            ["simulated"],
-        )
         self.assertEqual(
             self.connection.execute(
                 "SELECT ledger, owed_native FROM donation_accrual").fetchall(),

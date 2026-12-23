@@ -18,6 +18,7 @@ from src.database import ledger
 from src.database.migrate import SIGNED_PAGE_COLUMNS
 from src.utils import logger as log, logger
 from src.utils.contract_xattrs import get_address, get_script, get_token_id
+from src.utils.ledger_descriptors import ledger_key, ledger_name
 from src.utils.payment_protocol import contract_protocol_id
 from src.utils.config import ConfigManager
 from src.utils.dead_instances import HIBERNATED, HIBERNATED_BY_WINDOW, HIBERNATED_OUT_OF_BALANCE
@@ -416,35 +417,6 @@ def _local_capacity_changed() -> None:
     """A local instance started, stopped or was resized: the room this node reported is stale."""
     from src.utils.tools.query_cache import QueryCache
     QueryCache().invalidate("GetResourceAvailability")
-
-
-def _ledger_key(ledger, bibliography=None) -> bytes:
-    """What a row keeps of the declaration of a ledger: the local hash of its formal
-    (``descriptor_file.local_hash``), or empty when there is no formal. Two equal
-    declarations give the same key. It is a key of this node's database, not a wire id.
-    A bibliography that breaks a rule gives empty."""
-    from src.utils import descriptor_file
-
-    if not len(ledger.formal):
-        return b""
-    try:
-        return descriptor_file.local_hash(ledger, bibliography).encode("ascii")
-    except descriptor_file.FormalPartsError:
-        return b""
-
-
-def _same_stored_ledger(stored_formal, ledger) -> bool:
-    """Whether a row's stored ``formal`` declares ``ledger``.
-
-    A row with no ``formal`` (a contract with no declaration, as the simulated one)
-    matches when ``ledger`` has none either.
-    """
-    if isinstance(stored_formal, str):
-        stored_formal = stored_formal.encode("utf-8")
-    stored = bytes(stored_formal or b"")
-    if not stored and not len(ledger.formal):
-        return True
-    return stored == _ledger_key(ledger)
 
 
 class SQLConnection(metaclass=Singleton):
@@ -2550,30 +2522,31 @@ class SQLConnection(metaclass=Singleton):
             logger.LOGGER(f'Error fetching peer details for ID {short_key(peer_id)}: {e}')
             return {}
         
-    def get_peer_contract_rate(self, peer_id: str, contract_hash: str, ledger: str) -> Optional[int]:
+    def get_peer_contract_rate(self, peer_id: str, contract_hash: str,
+                               ledger: celaut_pb2.Descriptor) -> Optional[int]:
         """
         Fetches the mu_per_unit rate for a specific contract instance, identified by
-        peer, contract hash, and ledger tag.
+        peer, contract hash, and ledger.
 
         Parameters:
         - peer_id (str): The unique identifier of the peer.
         - contract_hash (str): The hash of the contract.
-        - ledger (str): The ledger TAG (``"ergo"``), matched verbatim. It used to be a
-          hash of a serialized ledger description, which callers never held, so the
-          lookup had to scan and parse every stored ledger to translate a tag back.
+        - ledger (Descriptor): The ledger, in catalog form. The row has the key of an equal
+          formal (``ledger_descriptors.ledger_key``).
 
         Returns:
         - int: The mu_per_unit rate as an integer if the contract instance is found.
         - None: If the contract instance is not found or an error occurs.
         """
+        key = ledger_key(ledger)
         try:
             row = self._execute(
                 """
                 SELECT mu_per_unit
                 FROM contract_instance
-                WHERE peer_id = ? AND contract_hash = ? AND ledger = ?
+                WHERE peer_id = ? AND contract_hash = ? AND formal = ?
                 """,
-                (peer_id, contract_hash, ledger),
+                (peer_id, contract_hash, key),
             ).fetchone()
 
             if not row:
@@ -2586,7 +2559,7 @@ class SQLConnection(metaclass=Singleton):
                 logger.LOGGER(
                     f'Error converting stored mu_per_unit "{rate_str}" to int for '
                     f'instance: peer={short_key(peer_id)}, contract={contract_hash}, '
-                    f'ledger={ledger}. Error: {ve}'
+                    f'ledger={ledger_name(key)}. Error: {ve}'
                 )
                 return None
 
@@ -2594,7 +2567,8 @@ class SQLConnection(metaclass=Singleton):
             # Catch potential database errors during execution
             logger.LOGGER(
                 f'Database error fetching the mu_per_unit rate for instance: '
-                f'peer={short_key(peer_id)}, contract={contract_hash}, ledger={ledger}. Error: {e}'
+                f'peer={short_key(peer_id)}, contract={contract_hash}, '
+                f'ledger={ledger_name(key)}. Error: {e}'
             )
             return None
 
@@ -2607,16 +2581,14 @@ class SQLConnection(metaclass=Singleton):
 
         Returns:
             List[dict]: One entry per ``contract_instance`` row, each with
-            ``contract_hash``, ``ledger_tag``, ``address``, ``token_id`` and
+            ``contract_hash``, ``ledger``, ``ledger_tag``, ``address``, ``token_id`` and
             ``mu_per_unit`` (int, or None if unset/invalid).
 
-        The tag is read straight off the row. It used to be recovered by selecting the
-        stored ledger blob per row and parsing it back into a ``Contract.Ledger`` just
-        to reach ``tags[0]`` -- one extra query and one protobuf parse per instance, to
-        arrive at a string the row could simply have held.
+        ``ledger`` is the key of the ledger (``ledger_descriptors.ledger_key``). Compare it.
+        ``ledger_tag`` is its local name (``ledger_descriptors.ledger_name``), for a person.
         """
         rows = self._execute(
-            "SELECT contract_hash, ledger, address, token_id, mu_per_unit "
+            "SELECT contract_hash, formal, address, token_id, mu_per_unit "
             "FROM contract_instance WHERE peer_id = ?",
             (peer_id,)
         ).fetchall()
@@ -2630,7 +2602,8 @@ class SQLConnection(metaclass=Singleton):
 
             contracts.append({
                 'contract_hash': row['contract_hash'],
-                'ledger_tag': row['ledger'],
+                'ledger': row['formal'],
+                'ledger_tag': ledger_name(row['formal']),
                 'address': row['address'],
                 # A payment method is ledger + contract + asset. Without the asset, two
                 # rows of one contract look like one row duplicated with two different
@@ -2865,7 +2838,7 @@ class SQLConnection(metaclass=Singleton):
         advertisement for one this node does not implement can never be settled
         through, because the payer resolves `process_payment` out of that same
         registry. So the only parts worth keeping are the ones a lookup is keyed by:
-        the ledger tag and the contract-type hash.
+        the key of the ledger and the contract-type hash.
         """
         # The per-instance value is the raw ErgoTree/propositionBytes (script xattr). It is
         # stored as hex so it round-trips as binary, never as a textual address. The
@@ -2891,16 +2864,13 @@ class SQLConnection(metaclass=Singleton):
         # rates and neither would be found by the method keyed on the other.
         asset: str = _normalized_asset(get_token_id(contract))
 
-        # The tag, and nothing else, is the ledger's identity. `prose` and `formal`
-        # travel on the wire and are never read by anything on this side, yet hashing
-        # the serialized message meant two peers describing the same chain in different
-        # words advertised two different ledgers -- which no amount of matching after
-        # the fact reliably put back together.
-        ledger_tag: str = contract.ledger.tags[0] if contract.ledger.tags else ""
-        if not ledger_tag:
+        # The formal, and nothing else, is the identity of the ledger (#782). The tags and the
+        # prose are the words of the sender.
+        formal: str = ledger_key(contract.ledger, bibliography)
+        if not formal:
             logger.LOGGER(
-                f"Not registering a contract from {short_key(peer_id)}: its ledger carries no tag, "
-                "so there is nothing to match it by."
+                f"Not registering a contract from {short_key(peer_id)}: its ledger has no "
+                "valid formal, so there is nothing to match it by."
             )
             return
 
@@ -2912,18 +2882,12 @@ class SQLConnection(metaclass=Singleton):
         # `mu_per_unit` at whatever it announced the first time we ever saw it.
         # Converting MU with a stale rate misprices delegation and, on the
         # payment path, gets a deposit rejected with the money already on-chain.
-        # The whole declaration of the ledger, kept so a reader can check that the row
-        # is on the ledger it means (`get_peer_contract_instances(ledger=...)`), not
-        # only on a ledger with the same tag.
-        formal: bytes = _ledger_key(contract.ledger, bibliography)
         self._execute("INSERT INTO contract_instance "
-                    "(address, ledger, contract_hash, token_id, peer_id, mu_per_unit, formal) "
-                    "VALUES (?,?,?,?,?,?,?) "
-                    "ON CONFLICT (address, ledger, contract_hash, token_id, peer_id) "
-                    "DO UPDATE SET mu_per_unit = excluded.mu_per_unit, "
-                    "formal = excluded.formal",
-                    (instance_value, ledger_tag, contract_hash, asset, peer_id, gas_str,
-                     formal))
+                    "(address, formal, contract_hash, token_id, peer_id, mu_per_unit) "
+                    "VALUES (?,?,?,?,?,?) "
+                    "ON CONFLICT (address, formal, contract_hash, token_id, peer_id) "
+                    "DO UPDATE SET mu_per_unit = excluded.mu_per_unit",
+                    (instance_value, formal, contract_hash, asset, peer_id, gas_str))
 
     def get_peer_contract_instances(self, contract_hash: str, peer_id: str = LOCAL_PEER_ID,
                                     asset: Optional[str] = None,
@@ -2939,33 +2903,30 @@ class SQLConnection(metaclass=Singleton):
                 payment method is ledger + contract + asset, so a caller paying in one
                 asset must not be handed another's rows -- on Ergo they share a
                 contract, a script and an address, and differ only here.
-            ledger (Contract.Ledger): Only the instances on this ledger, when given: the
-                same tag, and a stored key (the local hash of the formal) of an
-                equal ledger. A row written on another
-                network of the same chain is not given back.
+            ledger (Contract.Ledger): Only the instances on this ledger, when given (in
+                catalog form): the row has the key of an equal formal. A row written on
+                another network of the same chain is not given back. A ledger with no
+                formal has no instance.
 
         Yields:
-            Tuple[bytes, str, str]: the raw script, the ledger TAG, and the asset.
+            Tuple[bytes, str, str]: the raw script, the local name of the ledger, and the
+            asset.
 
-        The ledger comes back as its tag rather than as a deserialized
-        ``Contract.Ledger``: the tag is the whole of what every consumer reads off it
-        (the interfaces check ``ledger == LEDGER``; nothing resolves a node URL or a
-        rate from the message, those come from this node's own config), and it is what
-        the row now holds.
+        The local name (``ledger_descriptors.ledger_name``) comes from the file with the
+        formal of the row. The contract interfaces check it against their own
+        ``ledger_tag()``.
         """
-        query = ("SELECT address, ledger, token_id, formal FROM contract_instance "
+        query = ("SELECT address, token_id, formal FROM contract_instance "
                  "WHERE contract_hash = ? AND peer_id = ?")
         params: tuple = (contract_hash, peer_id)
         if asset is not None:
             query += " AND token_id = ?"
             params = params + (asset,)
         if ledger is not None:
-            query += " AND ledger = ?"
-            params = params + ((ledger.tags[0] if ledger.tags else ""),)
+            query += " AND formal = ?"
+            params = params + (ledger_key(ledger),)
         cursor = self._execute(query, params)
         for row in cursor.fetchall():
-            if ledger is not None and not _same_stored_ledger(row['formal'], ledger):
-                continue
             stored = row['address'] or ""
             try:
                 # Ergo instances store the raw ErgoTree/propositionBytes as hex.
@@ -2974,7 +2935,7 @@ class SQLConnection(metaclass=Singleton):
                 # Legacy/simulator instances stored a textual value.
                 script = stored.encode('utf-8')
 
-            yield script, row['ledger'], (row['token_id'] or "")
+            yield script, ledger_name(row['formal']), (row['token_id'] or "")
 
     def peer_exists(self, peer_id: str) -> bool:
         """
