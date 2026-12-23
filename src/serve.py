@@ -284,7 +284,7 @@ def _refuse_to_start(e: GatewayPortUnavailable) -> None:
     else:
         # Deferred rather than printed: everything this start path has already
         # written is above it, and in a terminal the last line is the one that
-        # gets read. The atexit hook fires on the SystemExit below.
+        # gets read. `nodo serve` writes it when it catches the SystemExit below.
         defer_operator_notice(notice)
     raise SystemExit(1) from e
 
@@ -466,15 +466,6 @@ def serve():
         target=_index_contract_blocks, name='index-contract-blocks', daemon=True,
     ).start()
 
-    # The onion service, then the routing backends (Tor) in the background.
-    onion_server = _start_routing(port)
-
-    # Run manager.
-    threading.Thread(
-        target=manager_thread,
-        daemon=True
-    ).start()
-
     # create a gRPC server
     server = grpc.server(futures.ThreadPoolExecutor(max_workers=30))
     celaut_pb2_grpc.add_GatewayServicer_to_server(
@@ -546,6 +537,17 @@ def serve():
         _verify_plaintext_gateway_port(plaintext_port)
     else:
         _verify_gateway_ports(server, port, plaintext_port)
+
+    # The routing backends and the manager thread start after the checks above (#829). A
+    # start that is refused must leave no Tor process and no maintenance work behind.
+    # The onion service, then the routing backends (Tor) in the background.
+    onion_server = _start_routing(port)
+
+    # Run manager.
+    threading.Thread(
+        target=manager_thread,
+        daemon=True
+    ).start()
 
     # A first set of peers from the reputation ledgers (#494). After the server is up, so
     # that the peers we introduce ourselves to can reach us; on a daemon thread, because

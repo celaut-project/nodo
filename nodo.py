@@ -60,6 +60,23 @@ def _exit(code):
     os._exit(code)
 
 
+def _serve(serve):
+    """Run ``serve()``. When the node refuses to start, end the process (#829).
+
+    A refusal is a ``SystemExit``. The interpreter then waits for each thread that is
+    not a daemon, for example the threads of the JVM. The process stays alive, does not
+    serve, and the service manager does not start it again. ``_exit`` does not run the
+    ``atexit`` hooks, so write the operator notices first.
+    """
+    try:
+        serve()
+    except SystemExit as refusal:
+        from src.utils.firewall.gateway import flush_operator_notices
+
+        flush_operator_notices()
+        _exit(refusal.code)
+
+
 def take_options(argv, *flags):
     """Split ``argv`` into its positionals and the values of the named options.
 
@@ -1039,7 +1056,7 @@ if __name__ == '__main__':
                                 flush=True,
                             )
 
-                    serve()
+                    _serve(serve)
                 else:
                     print("Nodo service is already running in the background. Cannot start serve.", flush=True)
 
