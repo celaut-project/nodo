@@ -278,6 +278,8 @@ def __peer_payment_process(peer_id: str, plans: List[SettlementPlan],
     which one that was. Truthy on success and ``None`` on failure, so it still reads as
     a boolean at a call site that only asks whether the money moved.
     """
+    from src.utils.ledger_descriptors import payment_ledger
+
     payment_envs = _payment_envs()
     deposit_token = None
     processes = payment_envs.available_payment_process()
@@ -302,7 +304,14 @@ def __peer_payment_process(peer_id: str, plans: List[SettlementPlan],
                 "next payment system."
             )
             continue
-        
+
+        # With no declaration there is no formal to compare with the rows of the peer, so
+        # nothing is paid. Before the token: a plan that cannot pay must not use one.
+        declaration = None if plan.is_demo else payment_ledger(plan.ledger_tag or "")
+        if declaration is None and not plan.is_demo:
+            _l.LOGGER(f"This node does not settle on {plan.ledger_tag}; nothing is paid.")
+            continue
+
         if not deposit_token:
             deposit_token = __obtain_deposit_token(peer_id=peer_id)
             if not deposit_token:
@@ -319,14 +328,7 @@ def __peer_payment_process(peer_id: str, plans: List[SettlementPlan],
             # would build the output at the right address for the wrong money.
             # And only the rows of the ledger this node is on: the formal of the row must
             # be this node's (a row stored while this node was on another network of the
-            # chain is not one it can pay into). With no declaration there is nothing to
-            # compare, so nothing is paid.
-            from src.utils.ledger_descriptors import payment_ledger
-
-            declaration = None if plan.is_demo else payment_ledger(plan.ledger_tag or "")
-            if declaration is None and not plan.is_demo:
-                _l.LOGGER(f"This node does not settle on {plan.ledger_tag}; nothing is paid.")
-                continue
+            # chain is not one it can pay into).
             scripts = get_peer_contract_instances(
                 contract_hash, peer_id, plan.asset, ledger=declaration
             )
