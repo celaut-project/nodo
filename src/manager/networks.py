@@ -396,8 +396,10 @@ def _peer_members(
     network: celaut.Service.Network,
     already: set,
     extras: Sequence[celaut.Descriptor] = (),
+    ports: Optional[set] = None,
 ) -> List[celaut.Instance]:
     """Members of ``network`` that known peers offer (#619), verified by a TCP connect.
+    With ``ports``, an address on another port is dropped.
 
     Nothing a peer says is trusted: an address is dropped unless it is an acceptable
     literal (:func:`_acceptable_peer_address`) and accepts a TCP connection, so a lying
@@ -425,6 +427,10 @@ def _peer_members(
     uris = []
     for ip, port, _protocols in suggested:
         if (ip, port) in already:
+            continue
+        if ports is not None and port not in ports:
+            LOGGER(f"[NETWORKS] ignoring peer address {ip}:{port}: the network does not "
+                   "have this port.")
             continue
         if not _acceptable_peer_address(ip, allow_private):
             LOGGER(f"[NETWORKS] ignoring unacceptable peer address {ip}:{port}.")
@@ -524,7 +530,9 @@ def resolve_network(
     # The domain all-addresses has no members: the firewall opens all egress for it.
     if not ask_peers or kind == network_domain.ALL_ADDRESSES:
         return found
-    return found + _peer_members(network, _addresses_of(found), extras or ())
+    # A host name has the ports of its declaration. A peer cannot give it another one.
+    ports = set(hostname_ports(network)) if kind == network_domain.HOST_NAME else None
+    return found + _peer_members(network, _addresses_of(found), extras or (), ports)
 
 
 def _host_uris(network: celaut.Service.Network, host: str) -> List[celaut.Uri]:
