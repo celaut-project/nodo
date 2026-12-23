@@ -52,7 +52,8 @@ def serve_one_pow_peer() -> None:
     pow_networks.crawled_p2p_addresses = lambda: {}
     networks.enforce_network_policy = lambda *args, **kwargs: None
     networks.enforce_hidden_resolution = lambda *args, **kwargs: None
-    networks.sc = Mock(**{"get_local_instance_envs.return_value": None})
+    networks.sc = Mock(**{"get_local_instance_envs.return_value": None,
+                          "get_internal_father_id.return_value": ""})
     caller = {"client_id": ""}
     gateway_module.require_caller = lambda context, client: caller.update(client_id=client)
     resolve = networks.resolve_network_for_peer
