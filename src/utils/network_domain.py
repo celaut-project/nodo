@@ -266,7 +266,8 @@ def grants(parent, child, parent_bibliography=None, child_bibliography=None,
            port: Optional[str] = None) -> bool:
     """True if the network ``parent`` of an ancestor grants the network ``child``.
 
-    The rule is the key ``grant`` of the formal of each kind of network: the kinds
+    A parent with all the addresses grants each network. For each other parent, the rule
+    is the key ``grant`` of the formal of each kind of network: the kinds
     have equal formals, and each line of the value of the parent is in the value of
     the child, with the same value. A parent that fixes fewer keys grants more domains
     of its kind (for example a proof-of-work network with only its chain). A child
@@ -281,6 +282,8 @@ def grants(parent, child, parent_bibliography=None, child_bibliography=None,
     """
     if not parent.HasField("domain") or not child.HasField("domain"):
         return False
+    if is_all_addresses(parent, parent_bibliography):
+        return True
     if not same_formal(parent.domain.descriptor, parent_bibliography,
                         child.domain.descriptor, child_bibliography):
         return False
