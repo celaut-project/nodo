@@ -930,8 +930,10 @@ def launch_service(
                     demand_history.record_admission()
                 return instance
 
-            except InstanceStillRuns:
+            except InstanceStillRuns as e:
                 # Another candidate would give this request a second instance.
+                log.LOGGER(f"The launch of {service_id} on {short_key(peer)} failed: {e}. Its "
+                           f"instance can still run, so no other candidate is tried.")
                 raise
             except Exception as e:
                log.LOGGER(f"Exception launching service on peer {short_key(peer)}: {str(e)}")

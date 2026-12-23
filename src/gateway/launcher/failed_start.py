@@ -11,13 +11,12 @@ from src.utils import dead_instances, logger as log
 
 class InstanceStillRuns(Exception):
     """A start failed, and its instance could not be stopped. The launch must not try
-    another candidate: one request would then have two instances."""
+    another candidate: one request would then have two instances.
+
+    Its text is the text of the first error, which is what the caller must see."""
 
     def __init__(self, error: BaseException):
-        super().__init__(
-            f"{type(error).__name__}: {error}. The instance of this start could not be "
-            f"stopped and can still run, so no other candidate was tried."
-        )
+        super().__init__(str(error))
 
 
 def _stop(token: str) -> bool:
