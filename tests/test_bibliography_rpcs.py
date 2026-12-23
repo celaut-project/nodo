@@ -129,6 +129,15 @@ class ResolveNetworkTests(RpcCase):
             # The name of the domain comes from its formal.
             self.assertEqual(self.seeds.call_args.args[0], "db")
 
+    def test_the_policy_reads_the_domain_with_the_bibliography_of_the_request(self):
+        from src.utils.network_policy import enforce_network_policy
+        self.policy.side_effect = enforce_network_policy
+        network, extras = foreign_network()
+        request = self.request(network, extras)
+        for message in (request, reversed_bibliography(request)):
+            self.assert_answer(self.send("ResolveNetwork", message), network, extras)
+        self.assertEqual(self.policy.call_count, 2)
+
     def test_a_bibliography_that_is_not_valid_is_refused(self):
         self.assert_refused("ResolveNetwork", self.request(*foreign_network()))
         self.policy.assert_not_called()

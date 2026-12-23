@@ -162,6 +162,8 @@ class CommandsInstancesCloudHypervisorTests(unittest.TestCase):
         self.assertIn("Virtualizer: ch", rendered)
         self.assertIn("Virtualizer: docker", rendered)
         self.assertNotIn("VM PID:", rendered)
+        # The addresses come from the stored ServiceInstance.
+        self.assertEqual(rendered.count("127.0.0.1:5000  (#5000)"), 3)
 
     def test_instances_show_the_suspension_and_the_revives(self):
         # A crash loop has to be visible (F6 of the review of #595).
@@ -201,6 +203,7 @@ class CommandsInstancesCloudHypervisorTests(unittest.TestCase):
         row = next(r for r in document["instances"] if r["id"] == "vm-ch")
         self.assertEqual((row["revive_count"], row["last_revive_reason"], row["suspended_reason"]),
                          (3, "guest_panic", "process_lost"))
+        self.assertEqual(row["uris"], [{"ip": "127.0.0.1", "port": 5000, "internal_port": 5000}])
 
     def test_instances_groupable_shows_runtime_for_every_microvm_backend(self):
         with tempfile.TemporaryDirectory() as tmpdir:
