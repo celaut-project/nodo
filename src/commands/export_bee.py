@@ -1,9 +1,10 @@
 from __future__ import annotations
 import os
 from typing import Generator, Any
-from bee_rpc.client import write_to_file, Dir
+from bee_rpc.client import Dir
 from src.commands.__by_tag import get_id
 from src.utils.config import ConfigManager
+from src.utils.descriptor_blocks import write_file
 from src.utils.partial_service import PartialServiceError, require_complete
 from protos import celaut_pb2
 from protos import registry_pb2
@@ -73,11 +74,10 @@ def export_bee(service: str, path: str):
     
     try:
         # Write the service data to the output file
-        output_file = write_to_file(
-            path=path,
-            file_name=file_name,
-            extension="celaut.bee",
-            input=__generator(service=service_id), 
+        output_file = os.path.join(path, f"{file_name}.celaut.bee")
+        write_file(
+            output_file,
+            __generator(service=service_id),
             indices={
                 1: registry_pb2.Metadata,
                 2: celaut_pb2.Service,

@@ -220,7 +220,7 @@ def test_a_block_after_text_that_is_not_ascii_has_the_id_and_the_bytes_of_the_me
     for message in messages:
         raw = message.SerializeToString()
         blocks = []
-        assert descriptor_blocks._block_bibliography(message.bibliography, blocks) and blocks
+        assert descriptor_blocks.block_texts(message, blocks) and blocks
         block_id, directory = block_builder.build_multiblock(message, blocks)
         try:
             assert block_id.hex() == sha3(raw)
@@ -255,14 +255,14 @@ def test_a_service_that_a_peer_sent_with_blocks_reads_with_its_documents(block_d
     expected = service.SerializeToString()
     block_id = descriptor_blocks.ensure_block(service.bibliography[1].formal[0].text)
     service.bibliography[1].formal[0].text = block_pointer(block_id=block_id).SerializeToString()
-    assert descriptor_blocks.expand_bibliography(service.bibliography) == 1
+    assert descriptor_blocks.expand_bibliographies(service) == 1
     assert service.SerializeToString() == expected
     # A text that is not a pointer, or that points to a block that this node lacks, stays.
-    assert descriptor_blocks.expand_bibliography(service.bibliography) == 0
+    assert descriptor_blocks.expand_bibliographies(service) == 0
     shutil.rmtree(block_dir)
     os.makedirs(block_dir)
     service.bibliography[1].formal[0].text = block_pointer(block_id="ab" * 32).SerializeToString()
-    assert descriptor_blocks.expand_bibliography(service.bibliography) == 0
+    assert descriptor_blocks.expand_bibliographies(service) == 0
 
 
 @pytest.mark.parametrize("limit", [512, descriptor_blocks.MIN_BLOCK_TEXT])
@@ -273,7 +273,7 @@ def test_the_index_has_exactly_the_blocks_that_the_writer_makes_of_the_contract(
     hold_the_contract()
     made = []
     for entry in descriptor_file.CatalogView():
-        descriptor_blocks._block_bibliography([entry], made)
+        descriptor_blocks.block_texts(pb.Service(bibliography=[entry]), made)
     held = {row.block_id for row in descriptor_block_index._rows.values() if row.length >= limit}
     assert {block_id.hex() for block_id in made} == held and len(held) > 40
     # The writer wrote no copy of them.

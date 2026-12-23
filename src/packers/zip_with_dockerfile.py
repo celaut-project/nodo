@@ -34,7 +34,7 @@ from src.utils.arch_guard import ensure_native_arch
 # builder and come from the buildkit_env helper (no container library import), so
 # importing this worker never drags a builder into the CH-only runtime.
 from src.utils.architectures import PACKER_SUPPORTED_ARCHITECTURES
-from src.utils import architecture_match, descriptor_file
+from src.utils import architecture_match, descriptor_blocks, descriptor_file
 from src.utils.buildkit_env import BUILDCTL_COMMAND, BUILDKIT_ENV
 from src.utils.filesystem_xattrs import (
     READ_MODE_RO,
@@ -1505,10 +1505,15 @@ class ZipContainerPacker:
             block_id=self.filesystem_block
         ).SerializeToString()
 
+        # Each big text of the bibliography, and of the one of each service in a workload, is a
+        # block too. The id does not change (src/utils/descriptor_blocks.py).
+        blocks = [self.filesystem_block]
+        descriptor_blocks.block_texts(spec, blocks)
+
         # Always build a multiblock directory so the service is returned as a path.
         _, service_directory = block_builder.build_multiblock(
             pf_object_with_block_pointers=spec,
-            blocks=[self.filesystem_block]
+            blocks=blocks
         )
         # What is stored is checked, and not the message in memory: its id is the hash of
         # these bytes (docs/CANONICAL_ENCODING.md).
@@ -1868,19 +1873,16 @@ def pack_zip(zip: str, saveit: bool = SAVE_ALL) -> Generator[buffer_pb2.Buffer, 
         )
         
     else:
-        # The documents of the bibliography go as blocks. The id of the service is the hash
-        # of the expanded bytes, and the expanded bytes do not change
-        # (src/utils/descriptor_blocks.py).
-        from src.utils import descriptor_blocks
+        # The packer stored the service with its big texts as blocks (``save``).
         yield from grpcbb.serialize_to_buffer(
-                message_iterator=descriptor_blocks.wire([
+                message_iterator=[
                     pack_pb2.PackOutputServiceId(
                         id=bytes.fromhex(service_id)
                     ),
                     metadata,
                     grpcbb.Dir(dir=service, _type=pack_pb2.Service)
                     if type(service) is str else service
-                ]),
+                ],
                 indices=gateway_bee.PackOutput_indices
         )
 

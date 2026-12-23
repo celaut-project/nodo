@@ -42,15 +42,14 @@ from typing import Dict, Generator, Iterable, List, Optional
 from bee_rpc import client as bee_client
 from bee_rpc import block_driver as bee_block_driver
 from bee_rpc import utils as bee_utils
+from bee_rpc.reader import read_block
 from bee_rpc.utils import block_id_from_pointer
 
+from src.utils.descriptor_blocks import TEXT_TAG, trailing_length
 from src.utils.hashing import HashSpec
 
 # A varint has at most 10 bytes.
 _TAIL_BYTES = 16
-
-# The tag of ``FormalPart.text`` (field 1, bytes): a block with this tag is a document.
-_TEXT_TAG = 0x0A
 
 _local = threading.local()
 
@@ -61,22 +60,6 @@ class OmitError(Exception):
 
 def current() -> Optional["OmitSession"]:
     return getattr(_local, "session", None)
-
-
-def _trailing_varint(tail: bytes, with_tag: bool = False):
-    """The varint that ends ``tail``, or None if it does not end with one. With
-    ``with_tag``, ``(value, byte before the varint or None)``."""
-    if not tail or tail[-1] & 0x80:
-        return (None, None) if with_tag else None
-    start = len(tail) - 1
-    while start > 0 and tail[start - 1] & 0x80:
-        start -= 1
-    value = 0
-    for shift, byte in enumerate(tail[start:]):
-        value |= (byte & 0x7F) << (7 * shift)
-    if with_tag:
-        return value, (tail[start - 1] if start > 0 else None)
-    return value
 
 
 class OmitSession:
@@ -149,8 +132,9 @@ class OmitSession:
             self._start_depth1(block_id)
 
     def _start_depth1(self, block_id: str) -> None:
-        length, tag = _trailing_varint(bytes(self._tail), with_tag=True)
-        if tag == _TEXT_TAG and length is not None:
+        length, tag = trailing_length(bytes(self._tail))
+        self._body = 0
+        if tag == TEXT_TAG and length is not None:
             self.documents.add(block_id)
             return
         if length is None:
@@ -160,12 +144,16 @@ class OmitSession:
             )
         self.lengths[block_id] = length
         self.omitted.append(block_id)
-        self._body = 0
         if not self.verify and self.control is not None:
             self.control.request_skip(block_id)
 
     def _check_body(self, block_id: str) -> None:
         if block_id in self.documents:
+            if self._body == 0:
+                # The sender sends the body of a text one time (``descriptor_blocks.one_body_each``).
+                # This node stored it then.
+                for piece in read_block(block_id=block_id, ignore_blocks=True):
+                    self._hasher.update(piece)
             return
         if self._body != self.lengths[block_id]:
             raise OmitError(

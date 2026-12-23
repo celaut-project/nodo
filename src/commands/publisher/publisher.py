@@ -10,7 +10,7 @@ from urllib.parse import parse_qsl, urlencode, urlparse, urlsplit, urlunsplit
 from uuid import uuid4
 
 import requests
-from bee_rpc.client import Dir, write_to_file
+from bee_rpc.client import Dir
 
 from protos import celaut_pb2
 from protos import registry_pb2
@@ -18,6 +18,7 @@ from src.commands.__by_tag import get_id
 from src.commands.import_bee import import_bee
 from src.utils import partial_service
 from src.utils.config import ConfigManager
+from src.utils.descriptor_blocks import write_file
 from src.utils.hashing import get_configured_hash_spec, hash_file
 from src.utils.service_content import compute_id
 
@@ -428,11 +429,10 @@ def _export_service_to_bee(service_ref: str) -> Tuple[str, Path]:
         raise PublisherError(str(e)) from e
 
     with tempfile.TemporaryDirectory(prefix="nodo_publish_") as temp_dir:
-        output_file = write_to_file(
-            path=temp_dir,
-            file_name=service_id[:12],
-            extension="celaut.bee",
-            input=_service_export_generator(service_id),
+        output_file = os.path.join(temp_dir, f"{service_id[:12]}.celaut.bee")
+        write_file(
+            output_file,
+            _service_export_generator(service_id),
             indices={
                 1: registry_pb2.Metadata,
                 2: celaut_pb2.Service,
