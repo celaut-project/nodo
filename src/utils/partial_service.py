@@ -170,8 +170,10 @@ def registry_lock(registry: Optional[str] = None) -> Generator[None, None, None]
         for name in os.listdir(registry):
             if name.startswith(OLD_PREFIX):
                 entry = service_dir(name[len(OLD_PREFIX):], registry)
-                if not os.path.exists(entry):
-                    os.rename(os.path.join(registry, name), entry)
+                if os.path.exists(entry):
+                    # A stop during the removal must not leave a name that is put back.
+                    entry = os.path.join(registry, f"{STAGING_PREFIX}{uuid.uuid4().hex}")
+                os.rename(os.path.join(registry, name), entry)
         for name in os.listdir(registry):
             if name.startswith(STAGING_PREFIX):
                 _remove(os.path.join(registry, name))

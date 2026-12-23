@@ -19,7 +19,7 @@ if node.IMPORT_ERROR is None:
     from protos import celaut_pb2 as celaut
     from protos import pack_pb2
     from protos.gateway_bee import StartService_input_indices
-    from src.commands import completion, services, status, storage
+    from src.commands import completion, remove, services, status, storage
     from src.commands.packer.zip_with_dockerfile import local_pack
     from src.gateway import utils as gateway_utils
     from src.gateway.iterables import abstract_input_service_iterable as aisi
@@ -423,6 +423,38 @@ class PruneTests(StopFixture):
             pruning.join(30)
         self.assert_one_entry()
         self.assertEqual([os.path.exists(path) for path in self.needed], [True, True])
+
+
+class RemoveTests(StopFixture):
+    def remove(self):
+        with node.Quiet(), patch.object(remove, "REGISTRY", self.registry), \
+                patch.object(remove, "METADATA_REGISTRY", self.metadata), \
+                patch.object(remove, "refuse_unwritable", return_value=False), \
+                patch.object(remove, "_running_instances_of", return_value=[]), \
+                patch("src.virtualizers.interface.remove_built_service", return_value=0):
+            remove.remove(self.service_id)
+
+    def test_a_service_removed_after_a_stop_does_not_come_back(self):
+        partial_service.mark_partial(self.service_id)
+        self.stop_between_the_renames(self.service_id, self.incoming())
+        self.remove()
+        partial_service.check_blocks()
+        self.assertEqual(os.listdir(self.registry), [])
+
+    def test_a_stop_during_the_recovery_does_not_bring_the_service_back(self):
+        old = os.path.join(self.registry, f".tmp-old-{self.service_id}")
+        shutil.copytree(self.entry, old)
+        remove_path = partial_service._remove
+
+        def end(path):
+            if os.path.exists(path):
+                os._exit(7)
+            remove_path(path)
+
+        self.stop(patch.object(partial_service, "_remove", end), partial_service.check_blocks)
+        shutil.rmtree(self.entry)
+        partial_service.check_blocks()
+        self.assertEqual(os.listdir(self.registry), [])
 
 
 class LeftoverTests(StoreFixture):
