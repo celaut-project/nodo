@@ -83,15 +83,18 @@ class LauncherTests(unittest.TestCase):
         configuration = celaut.Configuration()
         configuration.initial_mu.n = "1000"
 
-        return launch_service_mod.launch_service(
-            service=service,
-            metadata=registry_pb2.Metadata(),
-            father_ip="10.0.0.1",
-            father_id="dev-client-1",
-            service_id="svc-1",
-            configuration=configuration,
-            recursion_guard_token=token,
-        )
+        # The caller is a client: no local instance is at its address.
+        with patch.object(launch_service_mod.sc, "get_local_instance_id_by_uri",
+                          return_value=None):
+            return launch_service_mod.launch_service(
+                service=service,
+                metadata=registry_pb2.Metadata(),
+                father_ip="10.0.0.1",
+                father_id="dev-client-1",
+                service_id="svc-1",
+                configuration=configuration,
+                recursion_guard_token=token,
+            )
 
     def test_a_blacklisted_declaration_never_reaches_the_balancer(self):
         with _policy(blacklist=["*google.com"]), patch.object(
