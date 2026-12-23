@@ -286,7 +286,9 @@ class IdentityTests(unittest.TestCase):
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class AuthorizationTests(unittest.TestCase):
     def test_a_top_level_member_is_granted_without_any_exporter(self):
-        with patch.object(ms.sc, "internal_instance_exists", return_value=False):
+        from src.manager import networks
+        with patch.object(networks.sc, "internal_instance_exists", return_value=False), \
+             patch.object(networks.sc, "client_exists", return_value=True):
             refs = ms.authorize_network_shares(
                 _member(tag="x"), "client-1", _config(HDFS_CLUSTER="prod")
             )
@@ -310,7 +312,7 @@ class AuthorizationTests(unittest.TestCase):
         with patch.object(ms.sc, "internal_instance_exists", return_value=True), \
              patch.object(
                  networks, "filter_networks_with_ancestors",
-                 side_effect=lambda networks, father_id, bibliography=None: networks,
+                 side_effect=lambda networks, **kwargs: networks,
              ):
             refs = ms.authorize_network_shares(
                 _member(tag="x"), "vm-parent", _config(HDFS_CLUSTER="prod")

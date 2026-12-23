@@ -75,6 +75,19 @@ class _Registry:
     def get_all_internal_containers_ids(self):
         return list(self.instances)
 
+    # The ancestry: the key ``father`` of a row. A father "client..." is a client.
+    def internal_instance_exists(self, id):
+        return id in self.instances
+
+    def get_internal_father_id(self, id):
+        return self.instances.get(id, {}).get("father", "")
+
+    def client_exists(self, client_id):
+        return client_id.startswith("client")
+
+    def is_local_instance_hibernated(self, id):
+        return bool(self.instances[id].get("hibernated"))
+
     def get_service_id_by_container_id(self, id):
         if id not in self.instances:
             raise Exception(f"No service found for container ID {id}")

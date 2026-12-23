@@ -84,11 +84,11 @@ def _spec(*tag_groups):
 
 
 class FakeNode:
-    """The three ``SQLConnection`` methods the walk uses, over an in-memory chain.
+    """The ``SQLConnection`` methods the walk uses, over an in-memory chain.
 
     ``chain`` maps container id -> (service id, father container id). An empty
-    father id, or one absent from the chain, ends the ancestry -- the real
-    ``get_internal_father_id`` returns ``""`` for a row with no father.
+    father id, or the id of a client (it has "client" in it), ends the ancestry -- the
+    real ``get_internal_father_id`` returns ``""`` for a row with no father.
     """
 
     def __init__(self, chain):
@@ -105,6 +105,9 @@ class FakeNode:
 
     def internal_instance_exists(self, id):
         return id in self.chain
+
+    def client_exists(self, client_id):
+        return "client" in client_id
 
 
 class FakeRegistry:
@@ -249,9 +252,8 @@ class FilterNetworksWithAncestorsTest(AncestorWalkTestBase):
         self.assertEqual(out, [])
         self.assertEqual(registry.reads, ["svc-father", "svc-gf"])
 
-    def test_walk_stops_at_an_ancestor_that_is_not_a_local_instance(self):
-        # get_internal_father_id returns an id the node does not know (e.g. the
-        # remote client that asked for the father): the recursion ends there.
+    def test_walk_stops_at_a_client(self):
+        # The father of the father is a client of this node: it has no specification.
         registry = self._install(
             chain={"father": ("svc-father", "some-remote-client")},
             specs={"svc-father": _spec(["a"])},

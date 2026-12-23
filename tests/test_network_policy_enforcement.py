@@ -182,11 +182,11 @@ class VirtualizerTests(unittest.TestCase):
 
     def test_a_forbidden_network_aborts_instead_of_being_dropped(self):
         with _policy(blacklist=["*google.com"]), patch.object(
-            microvm_rootfs.sc, "internal_instance_exists", return_value=False
-        ), patch.object(microvm_rootfs, "resolve_network") as resolve:
+            microvm_rootfs, "resolve_network"
+        ) as resolve:
             with self.assertRaises(np.NetworkPolicyRejection):
                 microvm_rootfs.build_network_resolution(
-                    service=_service(["maps.google.com"]), father_id="father-1"
+                    service=_service(["maps.google.com"]), father_id=""
                 )
 
         resolve.assert_not_called()

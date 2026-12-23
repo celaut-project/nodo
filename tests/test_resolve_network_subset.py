@@ -272,6 +272,8 @@ class ResolveNetworkForPeerTests(unittest.TestCase):
         ), patch.object(
             nets.sc, "get_local_instance_id_by_uri", return_value="container-1"
         ), patch.object(
+            nets.sc, "get_internal_father_id", return_value=""
+        ), patch.object(
             nets.sc, "get_local_instance_envs", return_value=None
         ), patch.object(nets, "resolve_network", return_value=[]) as resolve, patch.object(
             nets, "grant_resolved_network"
@@ -365,6 +367,8 @@ class ResolveNetworkForPeerTests(unittest.TestCase):
             nets, "declared_networks_of_caller", return_value=declared
         ), patch.object(
             nets.sc, "get_local_instance_id_by_uri", return_value="container-1"
+        ), patch.object(
+            nets.sc, "get_internal_father_id", return_value=""
         ), patch.object(
             nets.sc, "get_local_instance_envs", return_value=None
         ), patch.object(
