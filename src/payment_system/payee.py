@@ -41,17 +41,24 @@ def declared_contract(peer_id: str, ledger_tag: str, contract_hash: str,
                       connection=None) -> Optional[celaut_pb2.Contract]:
     """The contract ``contract_hash`` on ``ledger_tag`` that ``peer_id`` announced.
 
+    ``ledger_tag`` is the local name of a ledger of this node. The contract is on it only if
+    its ledger has an equal formal (``ledger_descriptors.same_payment_ledger``).
+
     Read from the peer's last stored announcement (``peer.advertisement``), which is
     the message exactly as it arrived and is refreshed on every update of the peer. None
     when there is no announcement or no such contract in it. Never raises: a payment
     must not fail because this cannot be read.
     """
     from src.database.sql_connection import SQLConnection
+    from src.utils.ledger_descriptors import payment_ledger, same_payment_ledger
     from src.utils.payment_protocol import protocol_hash
 
     try:
         from src.utils.peer_gossip import bibliography_of, peer_of_advertisement
 
+        ours = payment_ledger(ledger_tag)
+        if ours is None:
+            return None
         blob = (connection or SQLConnection()).get_peer_advertisement(peer_id)
         peer = peer_of_advertisement(blob)
         if peer is None:
@@ -59,8 +66,7 @@ def declared_contract(peer_id: str, ledger_tag: str, contract_hash: str,
         bibliography = bibliography_of(celaut_pb2.Signed.FromString(blob))
         for rate in peer.payment_contracts:
             contract = rate.contract
-            tags = list(contract.ledger.tags)
-            if not tags or tags[0] != ledger_tag:
+            if not same_payment_ledger(contract.ledger, ours, bibliography):
                 continue
             # The hash `SQLConnection.add_contract` keyed the stored contract by.
             hashed = protocol_hash(contract.protocol, bibliography)
