@@ -58,10 +58,12 @@ SECURITY_CONFIG = env_manager.get("virtualizers.ch.SECURITY", {}) or {}
 BLOCK_SIZE = 4096
 MKFS_MAX_ATTEMPTS = 3
 MKFS_FIT_ATTEMPTS = 10
-# Inodes of an image made for at_init.disk_space: the usual ratio of ext4, a floor for a
-# small disk, and room for the files of the node and the inodes that ext4 reserves.
+# Inodes of an image made for at_init.disk_space: the ratios of ext4 (mke2fs.conf), a
+# floor for a small disk, and room for the files of the node and the inodes that ext4 reserves.
 INODE_BYTES = 256
-INODE_RATIO = 4096
+INODE_RATIO = 16384
+SMALL_INODE_RATIO = 4096
+SMALL_DISK_BYTES = 512 * 1024 * 1024
 MIN_SPARE_INODES = 1024
 NODE_INODES = 64
 
@@ -1095,7 +1097,8 @@ def _mkfs_ext4_for_service(
     image: the ``entries`` of the tree, and one for each INODE_RATIO bytes of the
     disk for what the service writes. ``content_bytes`` is what the tree occupies.
     """
-    spare = max(MIN_SPARE_INODES, disk_bytes // INODE_RATIO)
+    ratio = SMALL_INODE_RATIO if disk_bytes < SMALL_DISK_BYTES else INODE_RATIO
+    spare = max(MIN_SPARE_INODES, disk_bytes // ratio)
     inodes = entries + spare + NODE_INODES
     needed = max(0, disk_bytes - content_bytes) + limits.LAUNCH_FILES_BYTES
     size = disk_bytes + limits.LAUNCH_FILES_BYTES + inodes * INODE_BYTES
