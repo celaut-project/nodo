@@ -57,8 +57,8 @@ class SaveServiceTests(unittest.TestCase):
 
             with patch.object(gateway_utils, "REGISTRY", registry), patch.object(
                 gateway_utils, "METADATA_REGISTRY", metadata_registry
-            ), patch.object(
-                gateway_utils.shutil, "move", side_effect=RuntimeError("boom")
+            ), patch(
+                "src.utils.partial_service.shutil.move", side_effect=RuntimeError("boom")
             ):
                 saved = gateway_utils.save_service(
                     metadata=metadata,

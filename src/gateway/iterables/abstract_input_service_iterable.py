@@ -14,6 +14,7 @@ from src.gateway.utils import save_service
 from src.utils import logger as log, service_canonical, start_ref
 from src.utils.bee_client import BeeClient, Buffer, Dir, StreamControl
 from src.utils.hashing import get_configured_hash_id
+from src.utils.partial_service import is_partial
 from src.manager.maintain import add_wanted
 from src.utils.config import ConfigManager
 from src.utils.tools.recursion_guard import received_hops
@@ -164,8 +165,10 @@ class AbstractInputServiceIterable:
                 # What came is what the id names, and it has the one encoding that the id
                 # allows (docs/CANONICAL_ENCODING.md). The node stores the service under the
                 # id of the request, so a content that does not hash to it must not be
-                # stored: it would be what this node runs and sends under that id.
-                if not os.path.exists(os.path.join(REGISTRY, self.service_hash)):
+                # stored: it would be what this node runs and sends under that id. A partial
+                # service of the registry becomes complete with it.
+                if (not os.path.exists(os.path.join(REGISTRY, self.service_hash))
+                        or is_partial(self.service_hash, REGISTRY)):
                     try:
                         service_canonical.verify_received_id(r.dir, self.service_hash)
                         service_canonical.enforce_spec_path(

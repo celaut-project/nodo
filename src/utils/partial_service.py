@@ -8,9 +8,12 @@ marker is the only source of the state: every part of the node asks this module.
 A partial service cannot run on this node and cannot be sent to a peer or exported. It
 can still be priced and delegated, because a delegation sends hashes only.
 """
+import fcntl
 import os
 import shutil
-from typing import Dict, Iterable, List, Optional, Set
+import uuid
+from contextlib import contextmanager
+from typing import Dict, Generator, Iterable, List, Optional, Set
 
 from bee_rpc.reader import block_exists
 
@@ -27,6 +30,8 @@ REGISTRY = env_manager.get("REGISTRY")
 BLOCKDIR = env_manager.get("BLOCKDIR")
 
 NOFS_MARKER = ".nofs"
+# The start of the names in the registry that are not a service: ``store_service`` uses them.
+STAGING_PREFIX = ".tmp-"
 OMIT_FS_KEY = "OMIT_FS"
 
 
@@ -59,13 +64,6 @@ def is_partial(service_id: Optional[str], registry: Optional[str] = None) -> boo
 def mark_partial(service_id: str, registry: Optional[str] = None) -> None:
     """Write the marker. The caller removes the blocks after this."""
     with open(marker_path(service_id, registry), "wb"):
-        pass
-
-
-def clear_partial(service_id: str, registry: Optional[str] = None) -> None:
-    try:
-        os.remove(marker_path(service_id, registry))
-    except FileNotFoundError:
         pass
 
 
@@ -131,6 +129,75 @@ def keep_blocks(directory: str, blockdir: Optional[str] = None) -> List[str]:
             copy_block(blockdir, block, blockdir)
             kept.append(block)
     return kept
+
+
+@contextmanager
+def _registry_lock(registry: str) -> Generator[None, None, None]:
+    """One store at a time in ``registry``, between the threads and between the processes."""
+    fd = os.open(registry, os.O_RDONLY)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)
+
+
+def _remove(path: str) -> None:
+    if os.path.isdir(path):
+        shutil.rmtree(path, ignore_errors=True)
+    elif os.path.exists(path):
+        os.remove(path)
+
+
+def store_service(
+        service_id: str, directory: str, partial: bool = False,
+        registry: Optional[str] = None, blockdir: Optional[str] = None,
+) -> bool:
+    """Move the service at ``directory`` (a directory or one file) into the registry.
+
+    ``partial``: ``directory`` has no filesystem. True if the registry has the new service.
+    False if the registry had one that is as good: the id is the same, so the content is the
+    same, and ``directory`` is removed. A complete service replaces a partial one: the two can
+    name different blocks for the same bytes. The caller checks the id before the call.
+
+    It never writes inside an entry. The service gets its id as name only when it is complete
+    on the file system of the registry, with its blocks (``keep_blocks``) and its marker.
+    Raises if the service cannot be stored. The entry of before then stays.
+    """
+    registry = registry or REGISTRY
+    source = directory.rstrip(os.sep)
+    entry = service_dir(service_id, registry)
+    with _registry_lock(registry):
+        # No other store runs, so these names are from a store that stopped before its end.
+        for name in os.listdir(registry):
+            if name.startswith(STAGING_PREFIX):
+                _remove(os.path.join(registry, name))
+
+        if os.path.exists(entry) and (partial or not is_partial(service_id, registry)):
+            _remove(source)
+            return False
+
+        keep_blocks(source, blockdir)
+        staging_name = f"{STAGING_PREFIX}{uuid.uuid4().hex}"
+        staging = os.path.join(registry, staging_name)
+        old = f"{staging}.old"
+        try:
+            # A copy, if the source is on another file system.
+            shutil.move(source, staging)
+            if partial:
+                mark_partial(staging_name, registry)
+            if os.path.exists(entry):
+                os.rename(entry, old)
+            try:
+                os.rename(staging, entry)
+            except BaseException:
+                if os.path.exists(old):
+                    os.rename(old, entry)
+                raise
+        finally:
+            _remove(staging)
+        _remove(old)
+        return True
 
 
 def unreadable_services(
@@ -200,11 +267,18 @@ def check_blocks() -> None:
         LOGGER(f"The blocks that cannot be read were not removed: {e}")
 
 
+def service_names(registry: Optional[str] = None) -> List[str]:
+    """The names of the entries of the registry, without the ones that ``store_service``
+    uses while it works. Raises ``OSError`` if the registry cannot be read."""
+    return [name for name in os.listdir(registry or REGISTRY)
+            if not name.startswith(STAGING_PREFIX)]
+
+
 def all_service_ids(registry: Optional[str] = None) -> List[str]:
     """The ids of the services in the registry that are a directory, complete or partial."""
     registry = registry or REGISTRY
     try:
-        names = os.listdir(registry)
+        names = service_names(registry)
     except OSError:
         return []
     return [name for name in names if os.path.isdir(os.path.join(registry, name))]
@@ -214,7 +288,7 @@ def complete_service_ids(registry: Optional[str] = None) -> List[str]:
     """The ids of the services in the registry that are complete and are a directory."""
     registry = registry or REGISTRY
     try:
-        names = os.listdir(registry)
+        names = service_names(registry)
     except OSError:
         return []
     return [
@@ -254,7 +328,6 @@ __all__ = [
     "PartialServiceError",
     "blocks_in_use",
     "check_blocks",
-    "clear_partial",
     "all_service_ids",
     "complete_service_ids",
     "filesystem_blocks",
@@ -264,5 +337,7 @@ __all__ = [
     "omit_fs_enabled",
     "remove_unreadable_blocks",
     "require_complete",
+    "service_names",
+    "store_service",
     "unreadable_services",
 ]

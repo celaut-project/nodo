@@ -74,7 +74,7 @@ def _discard(metadata_dir: Optional[str], service_dir: Optional[str], blocks_bef
             added = []
         if added:
             used: Set[str] = set()
-            for service in os.listdir(REGISTRY):
+            for service in partial_service.service_names(REGISTRY):
                 service_path = os.path.join(REGISTRY, service)
                 if os.path.isdir(service_path):
                     used.update(block_tree(service_path, BLOCKDIR))
@@ -211,32 +211,17 @@ def import_bee(
             _discard(metadata_dir, service_dir, blocks_before)
             return
 
-        # Only now is the id known: the one that the metadata says may not be the one of the
-        # content (VALIDATE_ON_IMPORT replaced it above).
-        service_saved = os.path.exists(os.path.join(REGISTRY, service_hash))
-
-        # Move metadata to the metadata registry
+        # Move metadata to the metadata registry. Only now is the id known: the one that the
+        # metadata says may not be the one of the content (VALIDATE_ON_IMPORT replaced it above).
         metadata_destination = os.path.join(METADATA_REGISTRY, service_hash)
         if not (keep_metadata and os.path.exists(metadata_destination)):
             with open(metadata_destination, "wb") as metadata_file:
                 metadata_file.write(metadata.SerializeToString())
         _remove_path(metadata_dir)
         
-        # Move or remove the service file based on whether it's already saved
-        if not service_saved:
-            service_destination = os.path.join(REGISTRY, service_hash)
-            partial_service.keep_blocks(service_dir, BLOCKDIR)
-            shutil.move(service_dir, service_destination)
-            if omitted:
-                partial_service.mark_partial(service_hash, REGISTRY)
-        else:
-            if not omitted and partial_service.is_partial(service_hash, REGISTRY):
-                # The node held the service without its filesystem and now has all the
-                # blocks: the entry that is there is the same specification.
-                partial_service.keep_blocks(service_dir, BLOCKDIR)
-                partial_service.clear_partial(service_hash, REGISTRY)
-            _remove_path(service_dir)
-        
+        partial_service.store_service(
+            service_hash, service_dir, partial=omitted, registry=REGISTRY, blockdir=BLOCKDIR)
+
         print("\n\nService imported successfully.")
         return service_hash
     
