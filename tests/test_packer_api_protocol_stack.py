@@ -90,11 +90,16 @@ class TestApiProtocolStack(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "catalogue has no protocol 'http'"):
                 _slots([{"port": 1, **item}])
 
-    def test_an_unknown_name_is_refused_before_the_build(self):
-        packer = ZipContainerPacker.__new__(ZipContainerPacker)
-        packer.json = {"api": [{"port": 1, "protocol": ["http"]}]}
-        with self.assertRaisesRegex(ValueError, "catalogue has no protocol 'http'"):
-            packer._validate_service_json_shape()
+    def test_what_the_node_does_not_know_is_refused_before_the_build(self):
+        for item, error in (({"protocol": ["http"]}, "catalogue has no protocol 'http'"),
+                            ({"protocol": {"tags": ["grpc"]}}, "no 'formal'"),
+                            ({"transport": "sctp"}, "no transport 'sctp'"),
+                            ({"transport": ["tcp", "udp"]}, "more than one transport"),
+                            ({"transport": []}, "non-empty string or list")):
+            packer = ZipContainerPacker.__new__(ZipContainerPacker)
+            packer.json = {"api": [{"port": 1, **item}]}
+            with self.subTest(item), self.assertRaisesRegex(ValueError, error):
+                packer._validate_service_json_shape()
 
     def test_an_object_with_no_formal_is_refused(self):
         for formal in ({}, {"formal": None}, {"formal": {}}):
