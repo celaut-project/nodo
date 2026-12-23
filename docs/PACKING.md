@@ -612,7 +612,8 @@ By default the node builds a service's filesystem as a **writable ext4 image** t
 adds the structures of ext4 and 4 MiB for the files that it writes at the start, and does
 not bill them. If the files occupy more than `at_init.disk_space` (in blocks of 4 KiB),
 the build fails. The service can make new files until it has used one inode for each
-16 KiB of `at_init.disk_space`, and at least 1024.
+4 KiB of `at_init.disk_space` below 512 MiB, and for each 16 KiB from 512 MiB, as ext4
+does by default. It has at least 1024.
 
 A Celaut service is content-addressed and immutable: its filesystem is fixed by a
 hash at pack time and cannot differ between two instances of the same id. Every

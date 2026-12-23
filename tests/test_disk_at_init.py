@@ -76,7 +76,8 @@ class DiskAtInitTests(unittest.TestCase):
         self.assertGreaterEqual(free * 4096, needed)
         # About the declared disk, not a multiple of it.
         self.assertLessEqual(free * 4096, needed + at_init // 16 + 4 * MIB)
-        self.assertGreaterEqual(free_inodes, max(1024, at_init // 16384))
+        ratio = 4096 if at_init < 512 * MIB else 16384
+        self.assertGreaterEqual(free_inodes, max(1024, at_init // ratio))
 
     def _launch_files_fit(self, image):
         runtime = self.tmp / "runtime"
@@ -110,6 +111,13 @@ class DiskAtInitTests(unittest.TestCase):
         self._assert_gives(bundle, 300 * MIB, 1)
         self.assertGreater(bundle["rootfs_size_bytes"], 300 * MIB)
         self.assertLess(bundle["rootfs_size_bytes"], 360 * MIB)
+
+    def test_from_512_mib_the_inodes_follow_the_ratio_of_a_large_disk(self):
+        at_init = 600 * MIB
+        _, bundle = self._build(_service({"a": b"x"}, at_init=at_init))
+        _, _, free_inodes = ch_build._ext4_counts(Path(bundle["rootfs_path"]))
+        self.assertGreaterEqual(free_inodes, at_init // 16384)
+        self.assertLess(free_inodes, at_init // 8192)
 
     def test_many_small_files_use_more_blocks_than_bytes_and_still_build(self):
         files = {f"f{i}": b"x" for i in range(1500)}
