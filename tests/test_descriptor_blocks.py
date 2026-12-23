@@ -451,7 +451,7 @@ def channel(remote):
     yield from _counted_channel(remote)
 
 
-# The time that the slow peer waits after each buffer of a GenerateClient answer. The skip
+# The time that the slow peer waits in an answer (``_block_peer_server``). The skip
 # request of the caller needs about 50 ms to come back, in a loaded process more.
 SLOW_PEER_PACE_SECONDS = 0.2
 
@@ -462,7 +462,8 @@ def slow_channel():
     directory = tempfile.mkdtemp(prefix="remote-blocks-") + "/"
     peer = Remote(directory, pace=SLOW_PEER_PACE_SECONDS)
     try:
-        yield from _counted_channel(peer)
+        for channel, counter in _counted_channel(peer):
+            yield channel, counter, peer
     finally:
         peer.stop()
         shutil.rmtree(directory, ignore_errors=True)
@@ -564,7 +565,7 @@ def test_generate_client_sends_a_small_pow_required_to_a_caller_that_holds_the_b
     """One call is enough: the peer is slow, so the skip request of the caller arrives
     before the peer reads the big document."""
     from src.gateway import client_pow
-    channel, counter = slow_channel
+    channel, counter, _ = slow_channel
     descriptor_blocks.restore_contract_blocks()
     expected = client_pow.required_message("c" * 32, 3)
     assert BeeClient.generate_client(channel, client_seed="a" * 32, timeout=60) == expected
@@ -627,6 +628,74 @@ def test_generate_client_ends_when_the_caller_keeps_the_request_open(remote, cha
     answer = _call_generate_client(channel, pb.Client(client_seed="c" * 32), block_skip=True)
     assert answer is not None
     assert time.monotonic() - started < 10
+
+
+def _pow_request():
+    """A network ``pow:ergo`` whose peers must also give their REST port."""
+    from src.utils import network_domain
+    from tests import network_fixtures
+    return network_fixtures.network("pow:ergo", protocol_stack=[pb.Descriptor(tags=["ergo-rest"])], formal=(
+        f"pow.block_id={'ab' * 32}\npow.min_cumulative_difficulty=1000\n"
+        f"pow.rules={network_domain.rules_id('ergo')}"))
+
+
+def _assert_complete(remote, answer, opened):
+    """``answer`` is what the peer resolved, with both ports and all its documents."""
+    from src.utils import descriptor_file
+    assert _wait_for(remote, "ResolveNetwork") == hashlib.sha256(answer.SerializeToString()).hexdigest()
+    assert remote.digests["grant"] == opened
+    descriptor_file.validate(answer)
+    instance, = answer.peer_instances
+    assert {slot.port: descriptor_file.formal_id(descriptor_file.formal_text(
+                slot.protocol[0].above[0].protocol, answer.bibliography))
+            for slot in instance.api.slot} == {
+        9030: descriptor_file.file_id("protocols/address/ergo-p2p.descriptor"),
+        9053: descriptor_file.file_id("protocols/address/ergo-rest.descriptor")}
+    assert answer.ByteSize() > 20_000_000
+
+
+def test_resolve_network_sends_a_small_answer_to_a_caller_that_holds_the_blocks(slow_channel):
+    """The peer is slow, so each skip request arrives before the body of its block."""
+    channel, counter, remote = slow_channel
+    descriptor_blocks.restore_contract_blocks()
+    answer = BeeClient.resolve_network(channel, _pow_request(), client_id="a" * 32, timeout=120)
+    _assert_complete(remote, answer, opened="")
+    print("RESOLVE_NETWORK_BYTES", counter.received)
+    # Without the skip, the answer is more than 20 MB (the next test).
+    assert counter.received < 5_000_000
+
+
+def test_resolve_network_gives_the_full_answer_to_a_caller_that_holds_no_block(remote, channel):
+    channel, counter = channel
+    answer = BeeClient.resolve_network(channel, _pow_request(), client_id="a" * 32, timeout=120)
+    _assert_complete(remote, answer, opened="")
+    assert counter.received > 20_000_000
+
+
+def test_resolve_network_gives_a_guest_the_full_answer_and_its_grant(remote, channel):
+    """A guest sends no Client and it does not use the skip. The blocks that the caller
+    holds do not change its answer."""
+    channel, counter = channel
+    descriptor_blocks.restore_contract_blocks()
+    answer = BeeClient.resolve_network(channel, _pow_request(), timeout=120)
+    _assert_complete(remote, answer, opened="203.0.113.5:9030 203.0.113.5:9053")
+    assert counter.received > 20_000_000
+
+
+def test_resolve_network_answers_a_caller_with_a_client_and_no_block_skip(remote, channel):
+    from protos import celaut_pb2_grpc
+    from protos.gateway_bee import rpc_output
+    channel, counter = channel
+    descriptor_blocks.restore_contract_blocks()
+    answer = BeeClient.call_one(
+        method=celaut_pb2_grpc.GatewayStub(channel).ResolveNetwork,
+        input=[pb.Client(client_id="a" * 32), _pow_request()],
+        indices_serializer=rpc_input("ResolveNetwork"),
+        indices_parser=rpc_output("ResolveNetwork"),
+        timeout=120,
+    )
+    _assert_complete(remote, answer, opened="")
+    assert counter.received > 20_000_000
 
 
 def _the_payment():

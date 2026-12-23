@@ -331,6 +331,7 @@ def parse_with_client_skipping(
         request_iterator,
         method: str,
         timeout: Optional[float] = None,
+        control: Optional[StreamControl] = None,
 ):
     """Like ``parse_with_client``, for a payload that holds bee-rpc blocks. Use it with
     ``yield from`` in a handler.
@@ -348,6 +349,10 @@ def parse_with_client_skipping(
     ``timeout`` (default ``simple_rpc_timeout_seconds()``) bounds the wait for each next
     message, as in ``parse_with_client``. A reader that waits longer raises
     ``TimeoutError``.
+
+    Give ``control`` if the answer holds blocks too. Then call ``control.watch()`` and give
+    it to ``BeeClient.respond``, so that the node does not send the blocks that the caller
+    holds.
     """
     indices, payload_type = _payload_and_client_types(method)
     state = {"payload": None, "client_id": "", "has_client": False}
@@ -360,7 +365,7 @@ def parse_with_client_skipping(
         return None if state["payload"] is None or not state["has_client"] else 0.0
 
     yield from read_request_skipping(
-        request_iterator, indices, StreamControl(), handle, timeout=timeout)
+        request_iterator, indices, control or StreamControl(), handle, timeout=timeout)
     return state["payload"], state["client_id"]
 
 

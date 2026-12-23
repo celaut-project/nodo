@@ -195,7 +195,11 @@ class Gateway(celaut_pb2_grpc.Gateway):
         gRPC plumbing around them, and a decision buried in a handler is a decision
         nobody can test.
         """
-        network, client_id = parse_with_client(request_iterator, method="ResolveNetwork")
+        # The answer holds the documents of its formals as blocks. The control carries the
+        # blocks that the caller holds, so this node does not send them again (issue #371).
+        control = StreamControl()
+        network, client_id = yield from parse_with_client_skipping(
+            request_iterator, method="ResolveNetwork", control=control)
 
         if network is None:
             raise Exception("ResolveNetwork needs a Service.Network to resolve.")
@@ -230,7 +234,8 @@ class Gateway(celaut_pb2_grpc.Gateway):
                 f"That request does not fit what the asking instance declared. {e}"
             )
 
-        yield from BeeClient.respond(resolution)
+        control.watch()
+        yield from BeeClient.respond(resolution, control=control)
 
     def LocateShare(self, request_iterator, context, **kwargs):
         """Say whether this node holds a network share now (#268).
