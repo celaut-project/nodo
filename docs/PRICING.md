@@ -399,8 +399,6 @@ peers.
 The caller then checks the quote of the `start` with no room: each figure is at most the
 offered one (`stricter_quote`, `kept`). Without a commitment (a node that sets no
 `valid_until`, or an offer too close to its end) the room is still `1 + price_volatility`.
-The room is the same when the peer dates the `start` after `valid_until`: the offer was past
-for the peer.
 
 The price comes from the cache of `network.QUERY_CACHE_TTL_SECONDS`, so an offer can hold a
 price that is that much older than its signature. An offer of a service that the node

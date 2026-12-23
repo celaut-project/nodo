@@ -722,8 +722,9 @@ class TheCallerSendsEachOfferOnce(_Node):
                 self.assertFalse(message.HasField("offer"))
         self.assertNotIn(b"", self.peer.sent)
 
-    def test_a_peer_whose_clock_says_that_the_offer_is_past_is_not_held_to_it(self):
-        """``price_volatility`` is the room then, as for a start with no offer."""
+    def test_the_date_of_the_peer_does_not_remove_the_offered_price(self):
+        """The peer writes the date of the start. A date after ``valid_until`` must not let
+        it charge more than it offered."""
         offer = self.peer.sign(100)
         content = signed_offer.content(offer)
         del content.promises[:]
@@ -732,13 +733,13 @@ class TheCallerSendsEachOfferOnce(_Node):
         columns = {"quote_init_maintenance_cost": 140, "quote_max_maintenance_cost": 140,
                    "quote_maintenance_seconds_loop": 10, "quote_price_bounded": 1,
                    "quote_price_volatility": 0.5, "quote_volatility_period_seconds": 3600}
-        for after, held in ((0, 100), (1, 140)):
+        for after in (0, 3600):
             with self.subTest(after=after), \
                     patch.object(delegation, "SQLConnection") as books:
                 delegation._keep_signed_start("peer", "child", content, {
                     **columns, "quote_launch_ts": content.valid_until + after}, b"page", kept=True)
                 kept = books().set_delegated_signed_start.call_args.args[1]
-                self.assertEqual(kept["quote_init_maintenance_cost"], held)
+                self.assertEqual(kept["quote_init_maintenance_cost"], 100)
 
     def test_the_marks_of_past_offers_go_away(self):
         self.assertTrue(peer_quotes.claim("p", self.peer.sign(1, valid_until=int(time.time()) - 5)))

@@ -247,14 +247,9 @@ def _keep_signed_start(peer: str, external_token: str,
     and the offer that the peer sent before the start (``stricter_quote``), so the signed
     quote cannot turn off the check against the peer. Never raises.
 
-    ``kept`` says that this node sent the offer with the start. A peer whose start is after
-    ``valid_until``, by its own clock, may ignore the offer with no fault: its clock can be
-    ahead of ours, or the request can arrive late. The signed quote then has the room of
-    a start with no offer (#821)."""
+    ``kept`` says that this node sent the offer with the start. The date of the start is
+    from the peer, so it does not change that."""
     try:
-        offer = signed_offer.content(peer_quote)
-        kept = kept and offer is not None \
-            and int(columns.get("quote_launch_ts") or 0) <= int(offer.valid_until)
         held, notes = stricter_quote(maintenance_terms(peer_quote), columns, kept=kept)
         for note in notes:
             log.LOGGER(f"{short_key(peer)}, child {external_token[:8]}: {note}.")
