@@ -265,9 +265,9 @@ father's spec (`match_networks`: equal formals, and each line of the value of th
   `ResolveNetwork` of a local instance, and the network shares. One function, so that
   they cannot give different answers.
 
-**A child reaches at most what each ancestor declares, or a part of it, at its start and
-while it is alive.** An ancestor grants a network if it grants the declared form, or the
-form that the instance gets (a filled `${VAR}`, or the request).
+**The launch and `ResolveNetwork` give an instance at most what each ancestor in its record
+declares, or a part of it.** For them, an ancestor grants a network if it grants the
+declared form, or the form that the instance gets (a filled `${VAR}`, or the request).
 
 An ancestor with all the addresses (`*`) grants each network. An ancestor also grants its
 declaration with each `${VAR}` filled from the environment of its launch.
@@ -278,11 +278,20 @@ A local instance cannot start a child whose service declares a network that the 
 do not grant. The node refuses the `StartService` with the name of the network, before any
 charge, build or delegation (`refuse_wider_child()`). It does not remove the network.
 
+This check reads the **declared** form of the child, not the form that its environment
+fills. A key or a `port` that the child leaves open is not covered by a fixed one: the
+ancestor has to have the same open declaration, or not fix that key. A `${VAR}` that an
+ancestor filled covers a child that writes the same value in its declaration.
+
 The node of the parent holds this rule. It identifies the parent by the address of the
 call: a `client_id` in the request does not remove the check. Thus a peer that runs the
 child needs no knowledge of the parent. A request of a caller that is not a local instance
 is not checked. A request with a `client_id` from the address of a `nodo ggconf` sandbox
 is a request of a client of this host.
+
+The node records a child that was started with a `client_id` under that client, not under
+the parent. The same is true on a peer that runs the child. The later requests of such a
+child are limited by its own declaration only.
 
 The check compares domains. It does not compare `protocol`.
 

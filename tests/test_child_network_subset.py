@@ -94,6 +94,27 @@ class RefusalTests(_Base):
         self.assertIsNotNone(self.start(registry, [_net("db")]))
 
 
+class OpenKeyTests(_Base):
+    """A fixed key or port of an ancestor does not cover an open one of the child."""
+
+    def test_an_open_key_that_the_start_fills_with_the_fixed_value(self):
+        for env in ({"C": b"a"}, {}):
+            with self.subTest(env=env):
+                self.assertIsNotNone(self.start(
+                    _registry(_net("db", cluster="a")), [_net("db", cluster="${C}")], env=env))
+
+    def test_an_open_port_under_a_host_with_no_port(self):
+        for env in ({}, {"P": b"443"}):
+            with self.subTest(env=env):
+                self.assertIsNotNone(self.start(
+                    _registry(_net("example.com")), [_net("example.com", port="${P}")], env=env))
+
+    def test_an_open_port_under_a_grandparent_with_no_port(self):
+        registry = _registry(_net("example.com", port="${P}"),
+                             grandfather=[_net("example.com")])
+        self.assertIsNotNone(self.start(registry, [_net("example.com", port="${P}")]))
+
+
 class AllowedTests(_Base):
     def test_the_same_network_or_a_part_of_it(self):
         registry = _registry(_net("db"), _net("cache"))
@@ -107,12 +128,19 @@ class AllowedTests(_Base):
             with self.subTest(tag=tag):
                 self.assertIsNone(self.start(_registry(_net("*")), [_net(tag)]))
 
-    def test_a_filled_template_of_the_father_covers_its_value_only(self):
+    def test_a_filled_template_of_the_father_covers_the_same_literal_only(self):
         registry = _registry(_net("db", cluster="${CLUSTER}"), envs='{"CLUSTER": "a"}')
         self.assertIsNone(self.start(registry, [_net("db", cluster="a")]))
-        self.assertIsNone(self.start(registry, [_net("db", cluster="${C}")], env={"C": b"a"}))
         self.assertIsNotNone(self.start(registry, [_net("db", cluster="b")]))
-        self.assertIsNotNone(self.start(registry, [_net("db", cluster="${C}")], env={"C": b"b"}))
+        self.assertIsNotNone(self.start(registry, [_net("db", cluster="${C}")], env={"C": b"a"}))
+
+    def test_the_open_declaration_of_the_father_is_allowed(self):
+        """The declarations are equal: the value of the launch of the child is free."""
+        registry = _registry(_net("db", cluster="${CLUSTER}"), envs='{"CLUSTER": "a"}')
+        self.assertIsNone(self.start(registry, [_net("db", cluster="${CLUSTER}")],
+                                     env={"CLUSTER": b"b"}))
+        self.assertIsNone(self.start(_registry(_net("example.com", port="${P}")),
+                                     [_net("example.com", port="${P}")]))
 
     def test_an_external_caller_is_not_checked(self):
         self.assertIsNone(self.start(_registry(), [_net("db")], client_id="client-9",

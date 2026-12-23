@@ -1119,7 +1119,7 @@ def filter_networks_with_ancestors(networks: List[celaut.Service.Network], fathe
         port = network_domain.port_of_value(concrete[0].domain.value) if concrete else None
         for spec_net in declared:
             if match_networks(spec_net, network, spec_bibliography, bibliography, port) or (
-                    concrete and match_networks(spec_net, concrete[0], spec_bibliography, concrete[1])):
+                    concrete and match_networks(spec_net, concrete[0], spec_bibliography, concrete[1], port)):
                 filtered.append(network)
                 break  # Exit the inner loop
 
@@ -1132,7 +1132,6 @@ def refuse_wider_child(
     service: celaut.Service,
     instance_id: Optional[str],
     client_id: Optional[str] = None,
-    env=None,
 ) -> None:
     """Raise :class:`NetworkAuthorizationError` if the local instance ``instance_id``
     starts a child whose ``service`` declares a network that the instance does not have.
@@ -1146,7 +1145,10 @@ def refuse_wider_child(
     A ``nodo ggconf`` sandbox has the address of this host and no specification. With a
     ``client_id``, the request is that of a client of this host (``nodo execute``).
 
-    ``env`` is the environment of the child, which fills its ``${VAR}``.
+    Each ancestor has to grant the **declared** form of each network, not the form that
+    the environment of the child fills. An open key or ``port`` of the child is thus not
+    covered by a fixed one. The child can be recorded under a client, or run on a peer,
+    and then only its own declaration limits its later requests.
     """
     if not instance_id or (client_id and instance_id.startswith(_SANDBOX_PREFIX)):
         return
@@ -1157,7 +1159,9 @@ def refuse_wider_child(
         try:
             if filter_networks_with_ancestors(
                     networks=[network], father_id=instance_id, bibliography=bibliography,
-                    concrete_of=filled_form(env or {}, bibliography)):
+                    # The declared form as the concrete one: `grants` then reads an
+                    # unfilled `port=${VAR}` as a port, and does not let it pass.
+                    concrete_of=lambda declared: (declared, bibliography)):
                 continue
         except NetworkAuthorizationError as e:
             raise NetworkAuthorizationError(f"the network {name} cannot be checked: {e}") from e

@@ -13,7 +13,7 @@ from src.gateway.launcher.local_execution.local_execution import local_execution
 from src.database import ledger
 from src.manager.manager import bind_child_token, descends_from_dev_client, spend_mu
 from src.manager.networks import NetworkAuthorizationError, refuse_wider_child
-from src.utils import activity_window, demand_history, keyvalue, utils, logger as log
+from src.utils import activity_window, demand_history, utils, logger as log
 from src.utils.partial_service import is_partial
 from src.utils.tools.recursion_guard import RecursionGuard
 from src.utils.utils import from_amount, to_amount
@@ -503,9 +503,7 @@ def launch_service(
             if service.network and father_ip else None
         try:
             refuse_wider_child(
-                service=service, instance_id=caller_instance, client_id=father_id,
-                env=keyvalue.to_dict(configuration.environment_variables) if configuration else {},
-            )
+                service=service, instance_id=caller_instance, client_id=father_id)
         except NetworkAuthorizationError as e:
             log.LOGGER(f"Refusing to launch service {service_id}: {e}")
             raise Exception(f"Unable to launch service {service_id}: {e}") from e
