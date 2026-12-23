@@ -2244,10 +2244,9 @@ def manager_thread():
 def _manager_loop() -> None:
     """Run the maintenance pass for ever, and survive a pass that raises.
 
-    Every tick function this loop calls promises never to raise, and each of those
-    promises is held up separately. That is a convention, not a structure, and the cost
-    of one slip is out of all proportion to it: this runs on a daemon thread started in
-    `serve.py` with nothing above it, so an escaping exception ends billing, the sweeps,
+    ``_run_step`` holds the error of each function of the pass. This guard is for an
+    error outside them. It is necessary because this runs on a daemon thread started in
+    `serve.py` with nothing above it: an escaping exception ends billing, the sweeps,
     the activity window and the donation indexer for the life of the process -- while
     the gRPC server keeps answering, so the node looks healthy from outside.
 
@@ -2497,6 +2496,7 @@ def sweep_balance_movements(force: bool = False) -> int:
             sc.prune_descendant_tunnels(max_age_days=ledger.retention_days())
         sc.prune_start_attempts(max_age_days=ledger.housekeeping_days())
         sc.prune_start_refs(max_age_days=ledger.housekeeping_days())
+        sc.prune_used_offers()
         sc.prune_top_up_reservations(max_age_seconds=ledger.housekeeping_days() * 86400)
         sc.sweep_failed_statement_reads(max_age_days=ledger.housekeeping_days())
         if deleted:
@@ -2507,78 +2507,87 @@ def sweep_balance_movements(force: bool = False) -> int:
         return 0
 
 
+def _run_step(step: Callable, *args, **kwargs) -> None:
+    """Run one function of the maintenance pass. An error of one function does not stop
+    the other functions, and the pass keeps its interval count (#829)."""
+    try:
+        step(*args, **kwargs)
+    except Exception:
+        log.LOGGER(
+            f"[ERROR] {getattr(step, '__name__', step)} raised in the maintenance pass of "
+            f"the manager thread.\n{traceback.format_exc()}"
+        )
+
+
 def _manager_pass(short_interval_count: int) -> int:
     """One maintenance pass, ending in the wait. Returns the next interval count."""
     if short_interval_count == int(SHORT_INTERVAL_COUNT):
         short_interval_count = 0
         
         # Functions to be executed every long interval
-        check_ergo_node_availability()
+        _run_step(check_ergo_node_availability)
         # submit_reputation()    TODO  https://github.com/celaut-project/nodo/issues/80
-        check_dev_clients()
+        _run_step(check_dev_clients)
         if wanted_services_retry: 
-            check_wanted_service(wanted_services_retry.pop())
+            _run_step(check_wanted_service, wanted_services_retry.pop())
     
     # Functions to be executed every short interval
-    drain_wanted_inbox()
+    _run_step(drain_wanted_inbox)
     if wanted_services:
-        check_wanted_service(wanted_services.pop())  # IMPORTANT! If you want to manually execute this function via a command, you must ensure thread safety.
-    maintain_vmachines(debug_mode=DEBUG_MODE())
+        _run_step(check_wanted_service, wanted_services.pop())  # IMPORTANT! If you want to manually execute this function via a command, you must ensure thread safety.
+    _run_step(maintain_vmachines, debug_mode=DEBUG_MODE())
     # The stops whose notice is over (#645).
-    stopping.finish_due_stops()
-    revive_suspended_instances()
-    reap_expired_suspensions()
-    sweep_dead_instances()
-    sweep_balance_movements()
-    maintain_delegated_instances(debug_mode=DEBUG_MODE())
-    close_orphaned_delegated_endpoints()
-    enforce_activity_window(debug_mode=DEBUG_MODE())
-    maintain_clients(debug_mode=DEBUG_MODE())
-    peer_deposits(debug_mode=DEBUG_MODE())
+    _run_step(stopping.finish_due_stops)
+    _run_step(revive_suspended_instances)
+    _run_step(reap_expired_suspensions)
+    _run_step(sweep_dead_instances)
+    _run_step(sweep_balance_movements)
+    _run_step(maintain_delegated_instances, debug_mode=DEBUG_MODE())
+    _run_step(close_orphaned_delegated_endpoints)
+    _run_step(enforce_activity_window, debug_mode=DEBUG_MODE())
+    _run_step(maintain_clients, debug_mode=DEBUG_MODE())
+    _run_step(peer_deposits, debug_mode=DEBUG_MODE())
 
     # Opportunistic low-demand fallback scheduler (OFF unless low_demand.ENABLED).
     # Self-gates to low_demand.POLL_INTERVAL and never raises; see
     # src/core_services/low_demand.py and docs/design/low-demand-fallback.md.
-    try:
-        scheduler_tick()
-    except Exception:
-        pass
+    _run_step(scheduler_tick)
 
     # Node energy sample (issue #258). Self-gates to energy.SAMPLE_INTERVAL_SECONDS
     # and never raises. Informational only — does not feed MU pricing or low_demand.
-    energy_tick()
+    _run_step(energy_tick)
 
     # Read what other nodes donated, off each chain, into SQLite (issue #282).
     # Self-gates to its own hourly interval and never raises. This is the only
     # place donations are read from a network: the balancer reads the rows.
-    donations_tick()
+    _run_step(donations_tick)
 
     # And what the ledgers say about each peer we know (issue #353). Same shape, same
     # promise: self-gates to its own hourly interval, never raises, and is the only
     # place the reputation contract is read from a network -- the balancer reads rows.
-    onchain_reputation_tick()
+    _run_step(onchain_reputation_tick)
 
     # The off-chain reputation proofs of the peers (#652): one pull from one peer, its
     # evidence checked, and the scores for the balancer. Self-gates, never raises.
-    offchain_reputation_tick()
+    _run_step(offchain_reputation_tick)
 
     # Bounded third-party peer discovery; each tick gates itself on live config.
-    gossip_pull_tick()
-    gossip_push_tick()
+    _run_step(gossip_pull_tick)
+    _run_step(gossip_push_tick)
 
     # The answers that peers wrote in the conversations that this node opened there.
     # Self-gates to chat.SYNC_INTERVAL_SECONDS, never raises.
-    chat_sync_tick()
+    _run_step(chat_sync_tick)
 
     # Tell known peers when this node's announcement changes -- its address (moving off
     # a LAN, a renewed dynamic public IP), the resources it offers, its rates, contracts
     # or proofs -- rather than waiting for one of them to re-fetch it on their own.
     # Self-gates to its own interval, never raises.
-    announcement_change_tick()
+    _run_step(announcement_change_tick)
 
     # Make the locators of this node on Ergo again when its addresses change (issue #732).
     # Self-gates to its own interval, never raises.
-    locator_refresh_tick()
+    _run_step(locator_refresh_tick)
 
     sleep(MANAGER_ITERATION_TIME)
     if DEBUG_MODE():

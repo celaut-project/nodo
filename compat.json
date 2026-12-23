@@ -1,5 +1,5 @@
 {
-  "celaut_proto": "70eb483e16b5c8b20a89b6605779910ba89071e7a627d8f2ec16ad0c41b74942",
+  "celaut_proto": "2c036ab89c8c2a6c8870b811127d082f0420deaadcd5a40fbc76b175d9106b11",
   "config_keys": [
     "activity_window.ENABLED",
     "activity_window.FORCE_ACTUAL_ON_CLOSE_POLICY",
@@ -400,6 +400,6 @@
     "workload_admission.ON_UNSATISFIABLE",
     "workload_admission.POLICY"
   ],
-  "database": "8966414d6e92df50adaaed05adfa51cfd1664b8548c215012cdfd30804a58bfb",
+  "database": "f56710905cc71fa85a1ddb02bd457951d60b53b61e22a76badb657dc4e7c0a0e",
   "storage_format": 1
 }

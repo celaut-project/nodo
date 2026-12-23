@@ -54,9 +54,9 @@ is concrete rather than hand-wavy.
 
 ### 2.1 The serve loop / daemon entrypoint (where the scheduler goes)
 
-- `src/serve.py:12` — `serve()` starts the manager on a daemon thread
-  (`threading.Thread(target=manager_thread, daemon=True).start()`) and then runs
-  the gRPC gateway server.
+- `src/serve.py` — `serve()` starts the gRPC gateway server, verifies the gateway
+  ports, and then starts the manager on a daemon thread
+  (`threading.Thread(target=manager_thread, daemon=True).start()`).
 - `src/manager/maintain.py:250` — `manager_thread()` is the node's background
   loop. Its `while True:` at `src/manager/maintain.py:269` already runs periodic
   maintenance (`maintain_vmachines`, `maintain_clients`, `peer_deposits`, …) and

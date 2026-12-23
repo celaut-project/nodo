@@ -111,6 +111,7 @@ def estimate_cost_on_peer(
         metadata: registry_pb2.Metadata,
         configuration: celaut_pb2.Configuration,
         timeout: Optional[float] = None,
+        new_offer: bool = False,
 ) -> Optional[celaut_pb2.EstimatedCost]:
     """Ask exactly one peer for its `GetServiceEstimatedCost` on this service.
 
@@ -128,17 +129,24 @@ def estimate_cost_on_peer(
     do not ask the same peer again. The question carries no recursion token: what the
     peer remembers is keyed by content (`src/utils/tools/query_cache.py`). A peer that
     delegates can ask its own peers, within the deadline this call gives it (#551).
+
+    The peer keeps the price of an offer for one start only, so a remembered quote compares
+    prices for many launches and goes with the start of one (``peer_quotes.claim``). With
+    ``new_offer``, the peer is always asked, and its answer is not remembered for other
+    launches: the offer is for the launch that asks (#821).
     """
     try:
         payment_system = matching_payment_system(peer_id)
         peer_configuration = configuration_for_peer(
             configuration, payment_system=payment_system
         )
+        # The offer that the caller accepted is an offer of this node, not of the peer.
+        peer_configuration.ClearField("offer")
         # Shorter than the peer's own quote TTL: it may have served this from its cache.
         ttl = peer_quote_ttl()
         key = canonical_key(
             "peer-quote", peer_id, peer_configuration, with_sorted_hashes(metadata)
-        ) if ttl > 0 else None
+        ) if ttl > 0 and not new_offer else None
         if key is not None:
             status, remembered = QueryCache().recall(key)
             if status == HIT:
@@ -270,6 +278,7 @@ def execution_balancer(
         arch: Optional[str] = None,
         service: Optional[celaut.Service] = None,
         own: Optional[celaut_pb2.EstimatedCost] = None,
+        price=None,
 ) -> Generator[tuple[str, celaut_pb2.EstimatedCost], None, None]:
     """Every candidate's price for this service, cheapest first.
 
@@ -290,6 +299,10 @@ def execution_balancer(
     in place to the price of a node that only delegates (``delegated_price.delegating_price``,
     #684): the median of the quotes of the peers, when it is higher. The launcher then
     charges that figure.
+
+    ``price`` is the price of the launch (``offer_honor.StartPrice``), and only affects the
+    local quote: the candidate ``local`` has the price that the start on this node has, also
+    when it is the price of an accepted offer (#821). Not given, it is the price of now.
     """
 
     # sorted by cost, tuple of celaut.Instances or 'local' and cost
@@ -317,6 +330,7 @@ def execution_balancer(
                 config=configuration,
                 arch=arch,
                 service=service,
+                **({} if price is None else {"scarcity": price[0], "bound": price[1]}),
             )
             if _local:
                 peers['local'] = _local

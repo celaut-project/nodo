@@ -67,7 +67,8 @@ def generate_estimated_cost(
 
     ``scarcity`` and ``bound`` price the service at that load and with that bound, and not
     at the ones of now. The node that keeps an offer (#657) replays them from the offer, to
-    check that the offer is for this service and these resources. Omitted, both are read
+    check that the offer is for these resources. A launch gives the ones that it uses for the
+    whole start (#821). Omitted, both are read
     once, now. The offer carries the load, quantised (``signed_offer.quantize``): the
     figures are computed from the quantised load, so a replay gives the same figures.
     """
@@ -85,12 +86,20 @@ def generate_estimated_cost(
     if check_availability and not availability_reclaiming_disk(resources=resources, arch=arch)["can_execute"]:
         return
 
+    # The load that the price comes from, read once and quantised (#657): the figures
+    # below are from it, and the offer carries it, so that the node can price a start at
+    # the same load when it keeps the offer.
+    launch_load = signed_offer.quantize(
+        execution_cost.system_scarcity() if scarcity is None else scarcity)
+    scarcity = signed_offer.to_scarcity(launch_load)
+
     # What the start spends: the build, and the builds of the initial children of the
     # service (#538). No balance (#636, 9): the caller adds the balance for the periods
     # that it chooses (`price_bound.funding_sum_mu`), and a start with no `initial_mu`
     # gets the default of the node that runs it. `Configuration.initial_mu` does not
     # change the quote. A free node quotes 0 (#636, 2).
-    initial_cost_mu = compute_start_service_cost(metadata=metadata, service=service)
+    initial_cost_mu = compute_start_service_cost(
+        metadata=metadata, service=service, scarcity=scarcity)
 
     # Both maintenance figures are quoted for what the instance will *hold*, not for
     # what its manifest asks for. The virtualizer raises anything below a floor when it
@@ -104,12 +113,6 @@ def generate_estimated_cost(
     # ``P * (1 + v)^k``. A free node quotes the anchor of a launch while free (1x), not 0.
     if bound is price_bound.CURRENT:
         bound = price_bound.current_bound()
-    # The load that the price comes from, read once and quantised (#657): the figures
-    # below are from it, and the offer carries it, so that the node can price a start at
-    # the same load when it keeps the offer.
-    launch_load = signed_offer.quantize(
-        execution_cost.system_scarcity() if scarcity is None else scarcity)
-    scarcity = signed_offer.to_scarcity(launch_load)
 
     # Calculate estimated cost for local execution.
     return celaut.EstimatedCost(

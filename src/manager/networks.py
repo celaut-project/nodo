@@ -606,6 +606,9 @@ def request_fits_declaration(
 
     The asymmetry is the point. Templates and additions narrow; removals and edits
     broaden; only the narrowing direction is granted.
+
+    ``protocol`` is not compared: the node does not use the ``protocol`` of the request of a
+    local instance (:func:`_with_declared_protocols`).
     """
     if not network_domain.same_formal(declared.domain.descriptor, declared_bibliography,
                                       requested.domain.descriptor, None):
@@ -644,8 +647,9 @@ def request_fits_declaration(
 def check_network_request(
     declared_networks: List[celaut.Service.Network],
     requested: celaut.Service.Network,
-) -> None:
-    """Raise :class:`NetworkRequestRejected` unless ``requested`` fits some declaration.
+) -> List[celaut.Service.Network]:
+    """The declarations that ``requested`` fits. Raise :class:`NetworkRequestRejected` if
+    it fits none.
 
     Some, not all: a service declares several networks and is asking about one of
     them, so the request is accepted if it fits **any** of them. The rejection then
@@ -664,18 +668,56 @@ def check_network_request(
             f"for a request about {names_of(requested)} to fit inside."
         )
 
+    fitting = []
     reasons = []
     for index, declared in enumerate(declared_networks, start=1):
-        reason = request_fits_declaration(
-            declared, requested, getattr(declared_networks, "bibliography", None))
+        try:
+            reason = request_fits_declaration(
+                declared, requested, getattr(declared_networks, "bibliography", None))
+        except NetworkRequestRejected as e:
+            # A formal that cannot be read grants nothing. Another declaration can fit.
+            reason = str(e)
         if reason is None:
-            return
-        reasons.append(f"  #{index} {names_of(declared)}: {reason}")
+            fitting.append(declared)
+        else:
+            reasons.append(f"  #{index} {names_of(declared)}: {reason}")
+
+    if fitting:
+        return fitting
 
     raise NetworkRequestRejected(
         f"the request for {names_of(requested)} does not fit any network the "
         "calling instance's service declares:\n" + "\n".join(reasons)
     )
+
+
+def _with_declared_protocols(
+    requested: celaut.Service.Network,
+    fitting: List[celaut.Service.Network],
+    bibliography,
+    extras: list,
+) -> List[celaut.Service.Network]:
+    """``requested`` with the ``protocol`` of each declaration in ``fitting``, one copy for
+    each different ``protocol``.
+
+    The ``protocol`` selects the slots and the firewall rules. The request of a local
+    instance must not select them: its service declaration limits them. The domain of the
+    request stays. This function does not check it: a key that the request adds is not
+    always narrower than the declared domain. ``port`` of a host name is such a key.
+
+    ``fitting`` has the references of ``bibliography`` (the one of the service). The result
+    is in catalog form, with ``extras`` (``network_domain.local_form``).
+    """
+    asked: List[celaut.Service.Network] = []
+    for declared in fitting:
+        network = celaut.Service.Network()
+        network.CopyFrom(requested)
+        del network.protocol[:]
+        network.protocol.extend(
+            network_domain.local_form(declared, bibliography, extras).protocol)
+        if network not in asked:
+            asked.append(network)
+    return asked
 
 
 class DeclaredNetworks(list):
@@ -825,6 +867,10 @@ def resolve_network_for_peer(
     the domain at all, and it runs first, so a caller learns "not from this node"
     before it learns anything about its own declaration.
 
+    For a local instance, the ``protocol`` of the request has no effect. The slots and the
+    firewall rules come from the ``protocol`` of each declaration that the request fits
+    (:func:`_with_declared_protocols`).
+
     ``bibliography`` is the one of the request that holds ``network`` (None: catalog form).
     """
     # The refusal gives the unknown formals as the request gave them, so the policy reads
@@ -852,8 +898,12 @@ def resolve_network_for_peer(
         )
 
     declared = declared_networks_of_caller(caller_ip)
+    # What this node resolves. A remote node gets the answer to its own request.
+    asked = [network]
     if declared is not None:
-        check_network_request(declared_networks=declared, requested=network)
+        fitting = check_network_request(declared_networks=declared, requested=network)
+        asked = _with_declared_protocols(
+            network, fitting, getattr(declared, "bibliography", None), extras)
 
     # A local caller is on the registry by now and, declaring the network and quite
     # possibly exposing its protocols, would qualify as its own peer (#387).
@@ -865,22 +915,25 @@ def resolve_network_for_peer(
     # from local knowledge alone, which is what keeps a question from being relayed.
     local_guest = declared is not None and requester_id is not None
 
-    peer_instances = resolve_network(
-        network,
-        ask_peers=local_guest,
-        requester_id=requester_id,
-        extras=extras,
-    )
+    peer_instances: List[celaut.Instance] = []
+    for query in asked:
+        found = resolve_network(
+            query,
+            ask_peers=local_guest,
+            requester_id=requester_id,
+            extras=extras,
+        )
 
-    # A resolution answered to -- and about to be granted for -- a local guest is
-    # narrowed to the slots its own declared network actually asked for (harmless,
-    # a no-op scan, for any domain whose slots never speak ergo-rest): a
-    # pow:ergo peer's Instance carries both its P2P and its REST slot (see
-    # resolve_pow_network) because a remote node asking as a peer opens nothing on
-    # the strength of either, but a guest that only declared pow:ergo asked for a
-    # chain peer, not a REST hole granted next to it (#78, #404).
-    if declared is not None and requester_id is not None:
-        peer_instances = narrow_instances_for_local_grant(peer_instances, network)
+        # A resolution answered to -- and about to be granted for -- a local guest is
+        # narrowed to the slots its own declared network actually asked for (harmless,
+        # a no-op scan, for any domain whose slots never speak ergo-rest): a
+        # pow:ergo peer's Instance carries both its P2P and its REST slot (see
+        # resolve_pow_network) because a remote node asking as a peer opens nothing on
+        # the strength of either, but a guest that only declared pow:ergo asked for a
+        # chain peer, not a REST hole granted next to it (#78, #404).
+        if declared is not None and requester_id is not None:
+            found = narrow_instances_for_local_grant(found, query)
+        peer_instances += [instance for instance in found if instance not in peer_instances]
 
     resolution = celaut.ConfigurationFile.NetworkResolution(
         network=network,
