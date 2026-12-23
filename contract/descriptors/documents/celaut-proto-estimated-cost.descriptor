@@ -4,7 +4,7 @@ The extract of the file contract/celaut.proto for the schema of celaut.Estimated
 
 The script contract/scripts/schemas.py writes this file from the source. Do not edit it. After a change to the source, run the script again.
 
-The formal is the exact bytes of the extract: 3450 bytes.
+The formal is the exact bytes of the extract: 4025 bytes.
 
 License notice: the source of nodo gives no license for this file.
 
@@ -45,14 +45,22 @@ message EstimatedCost {
     // The unix time, in seconds, until which the node keeps this offer for a start. A
     // caller that sends the offer in Configuration.offer before this time gets an
     // instance with the costs, the conditions and the promises of the offer. 0 means
-    // that the node makes no promise for the start.
+    // that the node makes no promise for the start. The offer is only for the service of
+    // service_id, and only for one start: the node ignores it in a second start.
     uint64 valid_until = 5;
+    // The service of the offer: the id that the node calculates for it, as the content
+    // hash with which the registry of the node keeps it.
+    Hash service_id = 6;
+    // 16 random bytes that the node selects each time that it signs an offer. Thus two
+    // offers are never equal, also when the node gives the same costs to two callers. The
+    // node remembers the nonce of an offer that a start used until its valid_until.
+    bytes nonce = 7;
     // The conditions of the offer: a list of Policy in a requirement for the caller. A
     // condition binds the caller. For example: what the node does with the instance
     // when its activity window closes, the schedule of the node, a new kind of charge,
     // a limit of one instance. A caller that does not know a condition, or does not
     // understand its value, does not accept the offer.
-    repeated Policy conditions = 6;
+    repeated Policy conditions = 8;
     // The promises of the offer: a list of Policy in an announcement for the caller. A
     // promise binds the node. For example: a limit on the growth of the maintenance
     // price, the maximum scarcity multiplier, how long the node keeps a hibernated
@@ -60,6 +68,6 @@ message EstimatedCost {
     // know a promise ignores it. A promise never reduces what the caller gets. If the
     // node applies a promise against the caller, the signed offer is evidence against
     // the node. A promise that is not in the list is not made.
-    repeated Policy promises = 7;
+    repeated Policy promises = 9;
 }
 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf
