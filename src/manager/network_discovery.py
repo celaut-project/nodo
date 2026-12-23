@@ -15,9 +15,9 @@ rule. That is the property that makes it safe to ask strangers at all, and it is
 this module returns bare addresses rather than the ``Instance`` messages the peers
 sent -- an ``Instance`` is the shape a *resolution* has, and calling a peer's
 suggestion one would be recording the guess as an answer. What survives per address
-is only the formals of the one slot it belonged to, as local hashes -- which protocol that single port speaks, still verified by the caller and trusted no
-more than the address itself -- never which other addresses the peer grouped it
-with, since that grouping is the peer's belief about a third party and this node is
+is only the formals of the one slot it belonged to, as local hashes -- which protocol
+that single port speaks, still verified by the caller and trusted no more than the
+address itself -- never which other addresses the peer grouped it with, since that grouping is the peer's belief about a third party and this node is
 about to check each address on its own anyway.
 
 Read-only and best-effort throughout. Every failure -- an unreachable peer, a

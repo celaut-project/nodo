@@ -422,12 +422,13 @@ def _peer_suggested_endpoints(network: celaut.Service.Network,
     ``ask_peers`` gives ``(ip, port, protocols)`` triples read off the ``Instance.Uri`` of
     a peer's ``ResolveNetwork`` answer. ``protocols`` has the local hashes of the formals of
     the slot. A peer following this same module's convention (:func:`resolve_pow_network`)
-    gives its REST slot the formal of the file :data:`REST_SLOT_TAG`, and that port -- looked up first, per ip -- is used directly: it is exactly the
-    address that peer says answers REST, no better or worse trusted than any other
-    address here, and dropped by the same verification below if it is wrong. Only an
-    ip with no slot of that formal (another celaut implementation can build no REST slot) falls back to :data:`src.manager.ergo.MAINNET_REST_PORT`
-    -- the same guess this module always made, now the last resort instead of the
-    only option. (The scheme is guessed too, and for the same reason:
+    gives its REST slot the formal of the file :data:`REST_SLOT_TAG`, and that port --
+    looked up first, per ip -- is used directly: it is exactly the address that peer says
+    answers REST, no better or worse trusted than any other address here, and dropped by
+    the same verification below if it is wrong. Only an ip with no slot of that formal
+    (another celaut implementation can build no REST slot) falls back to
+    :data:`src.manager.ergo.MAINNET_REST_PORT` -- the same guess this module always made,
+    now the last resort instead of the only option. (The scheme is guessed too, and for the same reason:
     ``Instance.Uri`` carries no scheme, so an https-only peer is one more candidate
     this costs a single failed request, not a guest.)
     """
@@ -1026,8 +1027,8 @@ def narrow_instances_for_local_grant(
 
     So here the REST slot is kept only when the guest's *own* declared
     ``network.protocol`` explicitly names it, with the formal of ``ergo-rest``. A layer with
-    only that tag does not name it. ``network`` and ``instances`` are in catalog form. A bare ``pow:ergo`` domain with no
-    ``protocol`` -- the overwhelming majority of real declarations -- gets
+    only that tag does not name it. ``network`` and ``instances`` are in catalog form. A
+    bare ``pow:ergo`` domain with no ``protocol`` -- the overwhelming majority of real declarations -- gets
     exactly the P2P-only shape this returned before this feature existed. This is a
     narrower rule than ``networks._slot_exposes``'s (which treats an unstated
     ``protocol`` as satisfied by any slot): that rule fits asking "is this
