@@ -184,6 +184,17 @@ class ResolveNetworkTests(RpcCase):
                 pow_networks._peer_suggested_endpoints(network_fixtures.network("db")))
             self.assertTrue(pow_networks._peer_suggested_endpoints(network, extras))
 
+    def test_the_question_for_a_pow_network_keeps_the_extras(self):
+        from src.manager import network_discovery, pow_networks
+        ask_peers = self.patch(network_discovery, "ask_peers", return_value=[])
+        self.patch(pow_networks, "_max_peers", return_value=0)
+        _, extras = foreign_network()
+        network = network_fixtures.network("pow:ergo", formal=(
+            f"pow.block_id={'ab' * 32}\npow.min_cumulative_difficulty=1000\n"
+            f"pow.rules={network_domain.rules_id('ergo')}"))
+        networks.resolve_network(network, extras=extras)
+        ask_peers.assert_called_once_with(network, extras=extras)
+
 
 class ResourceAvailabilityTests(RpcCase):
 
