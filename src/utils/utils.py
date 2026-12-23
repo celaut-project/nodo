@@ -6,6 +6,7 @@ import threading
 import time
 import typing
 import ipaddress
+from contextlib import nullcontext
 from decimal import Decimal
 from typing import Generator, Optional
 
@@ -20,6 +21,7 @@ from src.database.access_functions.peers import get_peer_ids, get_peer_direction
 from src.manager.resources import mem_manager
 from src.routing import registry
 from src.utils import descriptor_blocks
+from src.utils.block_tree import InvalidBlockIdError
 from src.utils import logger as log
 from src.utils.registry_errors import (
     ServiceNotInRegistry,
@@ -89,11 +91,14 @@ def load_service_from_disk(service_hash: str) -> celaut.Service:
         with mem_manager(mem_size, timeout=WAIT_FOR_UNLOCK_MEMORY) as iolock:
             service = celaut.Service()
             service.ParseFromString(read_file(filename=filename))
-            # A peer can send the documents of the bibliography as blocks. This service
-            # has the same bytes that the peer hashed (src/utils/descriptor_blocks.py).
-            descriptor_blocks.expand_bibliography(service.bibliography, strict=True)
-            log.LOGGER(f"Service {service_hash} loaded.")
-            return service
+        # The big texts of each bibliography are blocks. The result has the bytes that the id
+        # covers (src/utils/descriptor_blocks.py).
+        blocks = descriptor_blocks.stored_blocks(os.path.join(REGISTRY, service_hash))
+        size = descriptor_blocks.expansion_size(service, blocks)
+        with mem_manager(2 * size, timeout=WAIT_FOR_UNLOCK_MEMORY) if size else nullcontext():
+            descriptor_blocks.expand_bibliographies(service, strict=True, blocks=blocks)
+        log.LOGGER(f"Service {service_hash} loaded.")
+        return service
     except TimeoutError as e:
         log.LOGGER(
             f"Timed out after {WAIT_FOR_UNLOCK_MEMORY}s waiting to unlock memory for service {service_hash}."
@@ -102,7 +107,7 @@ def load_service_from_disk(service_hash: str) -> celaut.Service:
             f"Timed out after {WAIT_FOR_UNLOCK_MEMORY}s waiting to unlock memory for "
             f"service {service_hash}."
         ) from e
-    except (IOError, FileNotFoundError, descriptor_blocks.MissingBlock) as e:
+    except (IOError, FileNotFoundError, InvalidBlockIdError, descriptor_blocks.MissingBlock) as e:
         log.LOGGER(f'The service {service_hash} is on the registry but could not be read: {e}')
         raise ServiceSpecUnavailable(
             f"Service {service_hash} is on the registry but could not be read: {e}"

@@ -83,7 +83,8 @@ def filesystem_blocks(
         service_id: str, registry: Optional[str] = None, blockdir: Optional[str] = None,
 ) -> List[str]:
     """The blocks of the filesystem of a service: every block that its ``_.json`` names,
-    except the documents of its bibliography, and each block that these name, at any depth.
+    except the big texts of its bibliographies (its own and each nested one), and each block
+    that these name, at any depth.
 
     The packer stores the filesystem as one block (and, in the older inline shape, as one
     block for each large file). A peer can send the documents of the bibliography as
@@ -101,8 +102,9 @@ def _filesystem_blocks(directory: str, blockdir: str) -> List[str]:
 
 
 def keep_blocks(directory: str, blockdir: Optional[str] = None) -> List[str]:
-    """Write in the block directory the blocks of a service that only a file of the
-    catalogue holds and that must not go away with that file. Return their ids.
+    """Give the service the form of the registry (``descriptor_blocks.store_texts_as_blocks``),
+    and write in the block directory the blocks that only a file of the catalogue holds and
+    that must not go away with that file. Return their ids.
 
     Call it when the node stores a service. ``directory`` is the one of the service, before
     or after the move to the registry. An update of the node can change or remove a file of
@@ -117,6 +119,7 @@ def keep_blocks(directory: str, blockdir: Optional[str] = None) -> List[str]:
     one, ``unreadable_services`` reports the service.
     """
     blockdir = blockdir or BLOCKDIR
+    descriptor_blocks.store_texts_as_blocks(directory)
     if not os.path.isfile(os.path.join(directory, MANIFEST)):
         return []
     wanted = _filesystem_blocks(directory, blockdir)
