@@ -1,0 +1,15 @@
+tags: simulated
+
+This ledger is not a real ledger. A node uses it to do a test of its own payment path with
+no wallet and no chain. A payment on it moves nothing and has no value. A node does not
+announce a payment contract on this ledger, and does not accept a payment on it from a
+different node.
+
+=== formal
+chain=no chain: the ledger has no block, so no first block identifies it
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:4b0bda46d7461ecc36b694225fc70ee33c5720731f6b51af46d9d279918502ff
+consensus=no rule: a node records no payment of this ledger and compares no record with a different node. A payment on this ledger pays nothing to a party
+example=before a payment of 1000 on this ledger, the balance of the payer on each other ledger is 5000. After the payment, that balance is 5000
+model=no asset: the ledger holds no amount, and it has no account and no output
+name=simulated
+network=no network: only one node uses the ledger, for a test of the program that pays, and no message of the ledger goes to a different node
