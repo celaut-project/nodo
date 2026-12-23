@@ -391,8 +391,20 @@ protocol's plain name and never a number — `https` does not mean 443 here, for
 reason `identity/transport_stack.py` gives: *"celaut has no conventions to fall back
 on, the proto is where a thing is defined"*.
 
-An entry that states no port opens 80 and 443, as a bare hostname tag always has. A
-`port` that cannot be honoured is refused at pack time, and a node reading one from an
+**An entry with no `port` means 80 and 443.** A request, a descendant or a peer cannot
+give the host another port. A seed of the operator and a local instance that is a member
+of the network keep their own ports.
+
+- A `ResolveNetwork` request cannot add another port. `port=80` or `port=443` is
+  narrower, and it is accepted.
+- A descendant gets only 80 or 443 under an ancestor with no `port`: with a literal
+  `port`, with a `${VAR}` that is filled at its launch, or with the port of its request.
+  For a host name, `ResolveNetwork` from a local instance also checks its ancestors.
+- A `port=${VAR}` that the author left open stays open. The author said that the port is
+  chosen later, so a service that declares it can get any port (if its own ancestors
+  grant it).
+
+A `port` that cannot be honoured is refused at pack time, and a node reading one from an
 older pack grants **nothing** for that tag rather than falling back to 80 and 443:
 that fallback would open two ports nobody asked for on the strength of a declaration
 the node could not read — the same hole a `pow:` guest's grant is narrowed to avoid,
@@ -574,7 +586,7 @@ direction.
 | Same kind of domain (the formals are equal by structure) | Required | The kind selects how the node resolves the network. A request of another kind asks about another domain. The tags are not compared. |
 | Every key the declaration **fixed**, present and identical | Required | These are the identity keys plus whatever selection the author already made. |
 | **Fills** a key the declaration left `${VAR}` | Allowed | That is what the template said it was for. It may also be left templated — a caller narrowing in two steps. |
-| **Adds** a key the declaration never mentioned | Allowed | Adding always narrows: every reader of a `formal` either enforces a key or carries it, so a key the author did not write can only cost the caller peers, never gain it any. |
+| **Adds** a key the declaration never mentioned | Allowed, with one limit | Adding narrows: every reader of a `formal` either enforces a key or carries it. The limit is `port` of a host name: a declaration with no `port` has 80 and 443, so the request can add only one of these ([hostname tags](#1-hostname-tags)). |
 | **Drops** a fixed key | Refused | Broadening. `pow.block_id` removed turns "contains block B" into "any peer" — refused as firmly as an edit precisely because it is the one that *looks* harmless. |
 | **Changes** a fixed key | Refused | A caller may complete what the author left open; it may not rewrite what the author decided. |
 | Still carries an unfilled `${VAR}` | Refused | There is no peer holding a block named after a variable. The node deliberately does **not** fill one in from its own environment: which instance of the protocol is meant is the caller's decision, which is the entire reason the key was left open. |
