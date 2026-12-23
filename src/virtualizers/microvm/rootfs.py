@@ -447,8 +447,8 @@ def build_network_resolution(
             del network.policies[:]
 
         # Narrowed to the slots this guest's own declaration actually asked for --
-        # harmless, a no-op scan, for any domain whose slots never carry a tag this
-        # checks. A pow:ergo peer's Instance carries both its P2P and its REST slot
+        # harmless, a no-op scan, for any domain whose slots never speak ergo-rest.
+        # A pow:ergo peer's Instance carries both its P2P and its REST slot
         # (resolve_pow_network), because a remote node asking as a peer opens
         # nothing on the strength of either; this guest is about to have a firewall
         # rule written per uri below (configure_guest_firewall_policy), and a bare
@@ -471,7 +471,8 @@ def build_network_resolution(
 
 
 def service_uses_gateway(service: celaut.Service) -> bool:
-    """True if the service declares the ``celaut-gateway`` layer (#648).
+    """True if the service declares the ``celaut-gateway`` layer (#648), or a part of it.
+    The formal of the layer decides, read with the bibliography of the service.
 
     An empty ``node_protocol`` declares that the service does not modify its
     resources and does not request a dependency execution, so the node gives it no
@@ -484,7 +485,8 @@ def service_uses_gateway(service: celaut.Service) -> bool:
     service only the part of the gateway that it declares, and refuse a stack that it
     does not understand.
     """
-    return transport_stack.declares_gateway_layer_tree(service.container.node_protocol)
+    return transport_stack.declares_gateway_layer_tree(
+        service.container.node_protocol, descriptor_file.bibliography_of(service))
 
 
 def build_configuration_file(

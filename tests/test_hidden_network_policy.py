@@ -21,9 +21,9 @@ try:
     from protos import celaut_pb2 as celaut
     from protos import registry_pb2
     from src.gateway.launcher import launch_service as launch_mod
-    from src.manager import network_defaults, networks, pow_networks
+    from src.manager import network_defaults, networks
     from src.routing import policy as routing_policy
-    from src.utils import network_policy
+    from src.utils import network_domain, network_policy
     from src.utils.config import ConfigManager
     from src.utils.network_policy import (
         HIDDEN_RULE,
@@ -53,10 +53,15 @@ def net(tag):
     return network_fixtures.network(tag)
 
 
+def _instances(name):
+    """A domain of celaut instances with ``name``: the shape of the name is free."""
+    return celaut.Service.Network(
+        domain=network_domain.domain(network_domain.CELAUT_INSTANCES, {"name": name}))
+
+
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class DirectEgressTests(unittest.TestCase):
-    def test_the_constants_agree_with_the_resolvers(self):
-        self.assertEqual(network_policy.POW_TAG_PREFIX, pow_networks.POW_TAG_PREFIX)
+    def test_the_constant_agrees_with_the_resolver(self):
         self.assertEqual(network_policy.SEEDS_KEY, network_defaults.DEFAULT_INSTANCES_KEY)
 
     def test_a_tag_that_names_ergo_has_no_outside_source(self):
@@ -67,8 +72,8 @@ class DirectEgressTests(unittest.TestCase):
                 mock.patch.object(networks, "_local_peers", return_value=[]):
             self.assertEqual(networks.resolve_network(net("ergo")), [])
             self.assertEqual(networks.resolve_network(net("ergo-mainnet")), [])
-        self.assertIsNone(direct_egress_reason("ergo"))
-        self.assertIsNone(direct_egress_reason("ergo-mainnet"))
+        self.assertIsNone(direct_egress_reason(net("ergo")))
+        self.assertIsNone(direct_egress_reason(net("ergo-mainnet")))
 
     def test_a_ledger_is_not_a_network_with_a_list_of_its_own(self):
         # #699: a ledger is not a network of a service, so no list of ledger tags skips
@@ -81,7 +86,7 @@ class DirectEgressTests(unittest.TestCase):
             self.assertEqual(networks.resolve_network(net("bitcoin"), ask_peers=False), [])
         resolve_domain.assert_not_called()
         with override(service_networks__default_instances={
-                "bitcoin": ["tcp://203.0.113.9:8333"]}), \
+                "celaut-instances": {"bitcoin": ["tcp://203.0.113.9:8333"]}}), \
                 mock.patch.object(networks, "_local_peers", return_value=[]):
             [peer] = networks.resolve_network(net("bitcoin"), ask_peers=False)
         self.assertEqual([(u.ip, u.port) for u in peer.uri_slot[0].uri],
@@ -107,26 +112,31 @@ class DirectEgressTests(unittest.TestCase):
                     self.assertEqual(resolution_refused, node_refuses)
 
     def test_what_leaves_the_host(self):
-        seeds = {"redis": ["10.1.2.3:6379"], "empty": []}
+        seeds = {"celaut-instances": {"redis": ["10.1.2.3:6379"], "empty": []}}
         with override(service_networks__default_instances=seeds):
-            self.assertIn("all egress", direct_egress_reason("*"))
-            self.assertIn("proof-of-work", direct_egress_reason("pow:ergo"))
-            self.assertIn("host name", direct_egress_reason("api.example.com"))
-            self.assertIn("seeds", direct_egress_reason("redis"))
+            self.assertIn("all egress", direct_egress_reason(net("*")))
+            self.assertIn("proof-of-work", direct_egress_reason(net("pow:ergo")))
+            self.assertIn("host name", direct_egress_reason(net("api.example.com")))
+            self.assertIn("seeds", direct_egress_reason(net("redis")))
             # Only the local members answer these.
-            self.assertIsNone(direct_egress_reason("postgres"))
-            self.assertIsNone(direct_egress_reason("empty"))
-            self.assertIsNone(direct_egress_reason("bitcoin"))
-            self.assertIsNone(direct_egress_reason("Api.Example.com"))  # not a host-name tag
-            self.assertIsNone(direct_egress_reason("  "))
+            self.assertIsNone(direct_egress_reason(net("postgres")))
+            self.assertIsNone(direct_egress_reason(net("empty")))
+            self.assertIsNone(direct_egress_reason(net("bitcoin")))
+            self.assertIsNone(direct_egress_reason(net("Api.Example.com")))  # not a host name
+            self.assertIsNone(direct_egress_reason(celaut.Service.Network()))
+            # The kind decides, not the shape of the name.
+            self.assertIsNone(direct_egress_reason(_instances("api.example.com")))
+            self.assertIsNone(direct_egress_reason(_instances("pow:ergo")))
+            self.assertIsNone(direct_egress_reason(_instances("*")))
 
     def test_a_seed_key_with_a_space_is_looked_up_as_the_resolver_does(self):
         # #550, P10: the resolver reads the seeds with the raw tag, so the key "redis " is
         # the seed of the tag "redis ". Looking up only "redis" let it run as local.
-        seeds = {"redis ": ["10.1.2.3:6379"]}
+        seeds = {"celaut-instances": {"redis ": ["10.1.2.3:6379"]}}
         with override(service_networks__default_instances=seeds):
-            self.assertIn("seeds", direct_egress_reason("redis "))
-            self.assertEqual(network_defaults.configured_endpoints("redis ", config=ConfigManager()),
+            self.assertIn("seeds", direct_egress_reason(net("redis ")))
+            self.assertEqual(network_defaults.configured_endpoints(
+                "celaut-instances", "redis ", config=ConfigManager()),
                              ["10.1.2.3:6379"])
 
     def test_a_node_that_is_not_hidden_refuses_nothing_here(self):
@@ -170,6 +180,8 @@ class DirectEgressTests(unittest.TestCase):
             # is contacted, so the answer shows nothing.
             enforce_hidden_resolution(net("api.example.com"))
             enforce_hidden_resolution(net("postgres"))
+            # The kind decides, not the shape of the name.
+            enforce_hidden_resolution(_instances("pow:ergo"))
 
     def test_resolve_network_for_peer_stops_before_any_candidate_is_checked(self):
         with override(routing__HIDDEN=True, routing__tor__SERVICE_EGRESS=False), \

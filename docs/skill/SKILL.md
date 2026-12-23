@@ -101,11 +101,12 @@ Understand these before running anything. Full glossary:
   [`../PACKING.md`](../PACKING.md).
 * **Composition constrains networks downward.** `Service.Network` is a *request*,
   not a grant: a child may only use the networks that **every** generation above
-  it also declares. `filter_networks_with_ancestors` intersects the child's tags
-  with the direct father's spec, then its father's, to the topmost local ancestor,
-  and the match is a plain tag-set intersection — `*` is matched **literally**, so
-  a parent declaring `["ipv4", "public"]` authorizes a child asking for `["*"]`
-  exactly as little as a parent declaring nothing. **A parent must therefore
+  it also declares. `filter_networks_with_ancestors` intersects the child's
+  networks with the direct father's spec, then its father's, to the topmost local
+  ancestor. A parent grants a network of the same kind (equal formals of the domain) if
+  the child's value has each line of the parent's value. The name does not decide, and
+  `*` is a kind of its own: a parent declaring `["api.example.com"]` authorizes a child
+  asking for `["*"]` exactly as little as a parent declaring nothing. **A parent must therefore
   declare every network its children need, for itself.** `Service.Network` names
   a domain of *service instances* (e.g. Bitcoin nodes) resolved via
   `Gateway.ResolveNetwork` over nodo peers this node already has — it is not the

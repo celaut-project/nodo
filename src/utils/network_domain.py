@@ -183,9 +183,11 @@ def name_of(network, bibliography=None) -> Optional[str]:
 
 
 def same_formal(a, a_bibliography, b, b_bibliography) -> bool:
-    """True if two descriptors are equal by structure. A formal that breaks a rule is not equal."""
+    """True if both descriptors have a formal and the two are equal by structure. A formal
+    that breaks a rule is not equal. An empty formal names nothing."""
     try:
-        return descriptor_file.equal(a, a_bibliography, b, b_bibliography)
+        return bool(len(a.formal) and len(b.formal)
+                    and descriptor_file.equal(a, a_bibliography, b, b_bibliography))
     except ValueError:
         return False
 

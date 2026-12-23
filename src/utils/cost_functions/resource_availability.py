@@ -329,14 +329,14 @@ def get_architecture_availability(
     """:func:`get_resource_availability` for the architecture ``request`` names (#459).
 
     What the GetResourceAvailability RPC answers, and what a descendant workload group
-    is checked against locally. An empty architecture is the question as it was asked
-    before it carried one, and is answered for this node's native architecture. One this
-    node does not run is a no with the reason -- never an answer about the capacity it
-    has for some other architecture.
+    is checked against locally. A request with no field ``architecture`` asks for this
+    node's native architecture. One this node does not run is a no with the reason -- never
+    an answer about the capacity it has for some other architecture. The formal says which
+    architecture it is: one with no formal, or with a formal that this node does not know,
+    is an architecture that the node does not run, with tags or with no tags.
     """
-    declared = len(request.architecture.formal) > 0 or len(request.architecture.tags) > 0
     arch = canonical_of(request.architecture)
-    if declared:
+    if request.HasField("architecture"):
         served = _served_architectures() if served is None else served
         if arch not in served:
             return {

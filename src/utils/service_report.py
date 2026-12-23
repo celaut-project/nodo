@@ -45,8 +45,6 @@ SECTIONS = (
 )
 SECTION_KEYS = tuple(key for key, _ in SECTIONS)
 
-ALL_EGRESS_TAG = "*"
-POW_TAG_PREFIX = "pow:"
 DEFAULT_CPU_PERIOD = 100000
 
 
@@ -125,16 +123,15 @@ def _protocol_text(protocol: celaut.Descriptor) -> str:
     return "/".join(protocol.tags) or "(untagged)"
 
 
-def classify_tag(tag: str) -> str:
-    """How far the traffic of one network tag reaches: ``open``, ``pow``, ``host`` or ``local``."""
-    tag = tag.strip()
-    if tag == ALL_EGRESS_TAG:
-        return "open"
-    if tag.startswith(POW_TAG_PREFIX):
-        return "pow"
-    if tag.islower() and "." in tag:
-        return "host"
-    return "local"
+def reach_of(network: celaut.Service.Network, bibliography=None) -> str:
+    """How far the traffic of ``network`` reaches: ``open``, ``pow``, ``host`` or ``local``.
+
+    The kind of its domain decides (``network_domain.kind_of``), never its name."""
+    return {
+        network_domain.ALL_ADDRESSES: "open",
+        network_domain.PROOF_OF_WORK: "pow",
+        network_domain.HOST_NAME: "host",
+    }.get(network_domain.kind_of(network, bibliography), "local")
 
 
 class _Assumptions:
@@ -151,8 +148,8 @@ def _network_assumptions(service: celaut.Service, out: _Assumptions, node: Dict[
                                "its own dependencies, and you reach it through its ports.")
     for network in service.network:
         prose = ""
+        kind = reach_of(network, descriptor_file.bibliography_of(service))
         for tag in network_domain.names_of(network, descriptor_file.bibliography_of(service)) or ["<unknown kind>"]:
-            kind = classify_tag(tag)
             if kind == "open":
                 out.add(RISK, "Network", "Unrestricted Internet: it can reach any server, so it can "
                                          "send out anything it can read.")
@@ -338,7 +335,7 @@ def _network_section(service: celaut.Service, node: Dict[str, Any]) -> List[str]
     for number, network in enumerate(service.network, start=1):
         lines.append(f"Network {number}")
         for tag in network_domain.names_of(network, descriptor_file.bibliography_of(service)) or ["<unknown kind>"]:
-            lines.append(f"    {tag}  ->  {reach[classify_tag(tag)]}")
+            lines.append(f"    {tag}  ->  {reach[reach_of(network, descriptor_file.bibliography_of(service))]}")
         lines += [f"    {line}" for line in _formal_lines(network.domain.value)]
         for protocol in layer_protocols(network.protocol):
             lines.append(f"    speaks {_protocol_text(protocol)}")

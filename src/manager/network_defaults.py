@@ -3,18 +3,24 @@ from urllib.parse import urlparse
 import socket
 
 from src.utils.config import ConfigManager
-from src.utils.logger import LOGGER as logger
-
-DEFAULT_INSTANCES_KEY = "service_networks.default_instances"
+from src.utils.config_validation import DEFAULT_INSTANCES_KEY, validate_default_instances
 
 
-def configured_endpoints(tag, config=None):
+def seeds_by_kind(config=None):
+    """The setting ``service_networks.default_instances``: ``{kind: {name: URI or URIs}}``.
+
+    A kind is the name of a file of ``contract/descriptors/networks/`` (``network_domain.KINDS``).
+    A name is the local name of the domain (``network_domain.name_of``). Raises
+    ``ConfigValidationError`` for another form."""
     config = config if config is not None else ConfigManager()
     mapping = config.get(DEFAULT_INSTANCES_KEY, {}) or {}
-    if not isinstance(mapping, dict):
-        logger(f"[NETWORK] {DEFAULT_INSTANCES_KEY} must be a tag-to-URI mapping; ignored.")
-        return []
-    entries = mapping.get(tag, [])
+    validate_default_instances(mapping)
+    return mapping
+
+
+def configured_endpoints(kind, name, config=None):
+    """The seeds of the operator for the domain ``name`` of the kind ``kind``."""
+    entries = (seeds_by_kind(config).get(kind) or {}).get(name, [])
     if isinstance(entries, str):
         entries = [entries]
     if not isinstance(entries, (list, tuple)):
