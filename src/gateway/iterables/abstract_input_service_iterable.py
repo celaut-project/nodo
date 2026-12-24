@@ -115,6 +115,45 @@ class AbstractInputServiceIterable:
         self.hashes: Set[Hash] = set()
         self.metadata: Optional[registry_pb2.Metadata] = None
 
+    def __receive_service(self, r: Dir) -> None:
+        if r.type != celaut.Service:
+            raise Exception('Incorrect service message.')
+
+        # Take it from metadata.
+        if not self.service_hash:
+            # TODO  compute the hash of r.dir.
+            raise Exception("No service hash to allow service to be stored.")
+
+        # The local record of the service holds the ids that came with the
+        # request (celaut.Hash), one for each hash type.
+        integrity_list = [h.type for h in self.hashes]
+        if len(integrity_list) != len(set(integrity_list)):
+            log.LOGGER(f"The request for the service {self.service_hash} gives two ids of one hash type.")
+            for _h in self.hashes:
+                log.LOGGER(f"-  {_h.type.hex()}: {_h.value.hex()}")
+            raise Exception("Two ids of one hash type in the request.")
+        self.metadata = registry_pb2.Metadata(
+            hashtag=registry_pb2.Metadata.HashTag(hash=[_h.proto() for _h in self.hashes]))
+
+        # What came is what the id names, and it has the one encoding that the id
+        # allows (docs/CANONICAL_ENCODING.md). The node stores the service under the
+        # id of the request, so a content that does not hash to it must not be
+        # stored: it would be what this node runs and sends under that id. A partial
+        # service of the registry becomes complete with it.
+        if (not os.path.exists(os.path.join(REGISTRY, self.service_hash))
+                or is_partial(self.service_hash, REGISTRY)):
+            service_canonical.verify_received_id(r.dir, self.service_hash)
+            service_canonical.enforce_spec_path(
+                r.dir, f"The service {self.service_hash} that came with the request")
+            service_canonical.enforce_bibliography_path(
+                r.dir, f"The service {self.service_hash} that came with the request")
+
+        self.service_saved = save_service(
+            metadata=self.metadata,
+            service_dir=r.dir,
+            service_hash=self.service_hash
+        )
+
     def __pattern_matching(self, r) -> Generator[Buffer, None, None]:
 
         match type(r):
@@ -143,47 +182,12 @@ class AbstractInputServiceIterable:
                     self.service_hash, self.service_saved = find_service_hash(_hash=r)
 
             case Dir:
-                if r.type != celaut.Service:
-                    raise Exception('Incorrect service message.')
-
-                # Take it from metadata.
-                if not self.service_hash:
-                    # TODO  compute the hash of r.dir.
-                    raise Exception("No service hash to allow service to be stored.")
-
-                # The local record of the service holds the ids that came with the
-                # request (celaut.Hash), one for each hash type.
-                integrity_list = [h.type for h in self.hashes]
-                if len(integrity_list) != len(set(integrity_list)):
-                    log.LOGGER(f"The request for the service {self.service_hash} gives two ids of one hash type.")
-                    for _h in self.hashes:
-                        log.LOGGER(f"-  {_h.type.hex()}: {_h.value.hex()}")
-                    raise Exception("Two ids of one hash type in the request.")
-                self.metadata = registry_pb2.Metadata(
-                    hashtag=registry_pb2.Metadata.HashTag(hash=[_h.proto() for _h in self.hashes]))
-
-                # What came is what the id names, and it has the one encoding that the id
-                # allows (docs/CANONICAL_ENCODING.md). The node stores the service under the
-                # id of the request, so a content that does not hash to it must not be
-                # stored: it would be what this node runs and sends under that id. A partial
-                # service of the registry becomes complete with it.
-                if (not os.path.exists(os.path.join(REGISTRY, self.service_hash))
-                        or is_partial(self.service_hash, REGISTRY)):
-                    try:
-                        service_canonical.verify_received_id(r.dir, self.service_hash)
-                        service_canonical.enforce_spec_path(
-                            r.dir, f"The service {self.service_hash} that came with the request")
-                        service_canonical.enforce_bibliography_path(
-                            r.dir, f"The service {self.service_hash} that came with the request")
-                    except Exception:
-                        _discard_received(r.dir)
-                        raise
-
-                self.service_saved = save_service(
-                    metadata=self.metadata,
-                    service_dir=r.dir,
-                    service_hash=self.service_hash
-                )
+                # The node keeps the service that it saves (save_service moves it). Each
+                # other way out of here removes what was received.
+                try:
+                    self.__receive_service(r)
+                finally:
+                    _discard_received(r.dir)
 
         if not self.generated:
             yield from self.repeat()
