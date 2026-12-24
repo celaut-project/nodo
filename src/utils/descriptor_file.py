@@ -544,7 +544,8 @@ def formal_key(d) -> bytes:
 
 
 def message_bibliography(messages, root: str = ROOT, *, documents: bool = True,
-                         extras: Sequence = ()):
+                         extras: Sequence = (),
+                         replace_text: Optional[Callable[[str, int, int], Optional[bytes]]] = None):
     """The bibliography that nodo writes for ``messages`` (for example a Service and its
     filesystem): each descriptor of the contract that their descriptors name, at any
     depth. A nested message that has its own bibliography is not read and does not change
@@ -560,6 +561,11 @@ def message_bibliography(messages, root: str = ROOT, *, documents: bool = True,
     ``extras`` has descriptors that are not files of the contract, in catalog form, and a
     reference ``len(files(root)) + k`` names ``extras[k]`` (for example the documents of a
     schema, ``schemas.documents``). Each extra that a place reaches goes in the result.
+
+    ``replace_text(path, offset, length)`` gets the range of each text of a file of the
+    result. If it gives bytes, they go in the entry in the place of the text, and this
+    function does not read that range. It is for a writer that puts a block pointer there
+    (``descriptor_blocks.blocked_bibliography``). The texts of ``extras`` stay as they are.
     """
     if not documents:
         raise ValueError("a bibliography cannot leave out a document: a reference must name an entry")
@@ -582,7 +588,34 @@ def message_bibliography(messages, root: str = ROOT, *, documents: bool = True,
         return parts
 
     def children(node) -> list:
-        return _refs(check(own(node)))
+        # The order needs only the references. Of a document, ``catalog.children`` reads
+        # the end of the file only.
+        return catalog.children(node)[0] if node < first_extra else _refs(check(own(node)))
+
+    def replaced(node):
+        """The parts of the file ``node`` with the results of ``replace_text``, or None if
+        it gives none."""
+        path = os.path.join(catalog.root, catalog.rels[node])
+        texts = [replace_text(path, *span) for span in catalog.text_ranges(node)]
+        if all(text is None for text in texts):
+            return None
+        if is_document(catalog.rels[node]):
+            # One text, and then the stone if it is a file.
+            return [(formal_parts.TEXT, texts[0])] + [
+                (formal_parts.REF, ref) for ref in children(node)]
+        new = iter(texts)
+        return [(kind, next(new) or value if kind == formal_parts.TEXT else value)
+                for kind, value in own(node)]
+
+    def entry(node, index):
+        parts = None
+        if replace_text is not None and node < first_extra:
+            parts = replaced(node)
+        message = _message(own(node) if parts is None else parts, index)
+        # A document can be many megabytes: the entry has the only copy that stays.
+        if node < first_extra and is_document(catalog.rels[node]):
+            catalog._cache.pop(node, None)
+        return message
 
     place_refs: List[int] = []
     for key in sorted({formal_key(d) for d in places}):
@@ -590,7 +623,7 @@ def message_bibliography(messages, root: str = ROOT, *, documents: bool = True,
         place_refs += _refs(check([formal_parts.unpack(p) for p in parts_of(d)]))
     order = _post_order(place_refs, children)
     index = {node: position for position, node in enumerate(order)}
-    entries = [_message(own(node), index) for node in order]
+    entries = [entry(node, index) for node in order]
     for d in places:
         for part in parts_of(d):
             if part.WhichOneof("part") == "ref":

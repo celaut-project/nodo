@@ -94,7 +94,7 @@ import os
 import shutil
 import threading
 import uuid
-from typing import Container, Dict, Iterable, Iterator, List, NamedTuple, Optional
+from typing import Container, Dict, Iterable, Iterator, List, NamedTuple, Optional, Sequence
 
 from bee_rpc import block_builder
 from bee_rpc.block_driver import generate_wbp_file
@@ -217,13 +217,32 @@ def _use_block(block_id: str) -> None:
         descriptor_limit.touch(place.path)
 
 
-def _write_block(block_id: str, data: bytes) -> None:
+def _range_chunks(path: str, offset: int, length: int) -> Iterator[bytes]:
+    with open(path, "rb") as f:
+        f.seek(offset)
+        while length:
+            piece = f.read(min(CHUNK_SIZE, length))
+            if not piece:
+                raise OSError(f"The file {path} is shorter than the text to read.")
+            length -= len(piece)
+            yield piece
+
+
+def _file_block_id(path: str, offset: int, length: int) -> str:
+    hasher = Enviroment.hash_factory()
+    for piece in _range_chunks(path, offset, length):
+        hasher.update(piece)
+    return hasher.hexdigest()
+
+
+def _write_block(block_id: str, data) -> None:
+    """``data`` is the content of the block: bytes, or an iterable of pieces."""
     destination = _path(block_id)
     os.makedirs(Enviroment.block_dir, exist_ok=True)
     staging = f"{destination}.tmp-{uuid.uuid4().hex}"
     try:
         with open(staging, "wb") as f:
-            f.write(data)
+            f.writelines([data] if isinstance(data, bytes) else data)
         os.replace(staging, destination)
     finally:
         if os.path.exists(staging):
@@ -319,6 +338,32 @@ def block_texts(message, blocks: List[bytes]) -> int:
             blocks.append(block_id)
         part.text = block_pointer(block_id=block_id).SerializeToString()
     return len(parts)
+
+
+def blocked_bibliography(messages, blocks: List[bytes], extras: Sequence = ()) -> list:
+    """``descriptor_file.message_bibliography``, with a block pointer in place of each text of
+    a file of the contract that goes as a block, and with no read of that text into memory.
+    It adds the ids to ``blocks``, and the node holds the blocks.
+
+    The result is the one of ``message_bibliography`` followed by ``block_texts``, for the
+    texts of the files. The texts of ``extras`` are inline: give the message to
+    ``block_texts`` also.
+    """
+    wanted = []
+
+    def pointer(path: str, offset: int, length: int) -> Optional[bytes]:
+        if length < MIN_BLOCK_TEXT:
+            return None
+        block_id = _file_block_id(path, offset, length)
+        wanted.append((block_id, length,
+                       lambda: _range_chunks(path, offset, length)))
+        return block_pointer(block_id=bytes.fromhex(block_id)).SerializeToString()
+
+    entries = descriptor_file.message_bibliography(messages, extras=extras, replace_text=pointer)
+    for block_id in map(bytes.fromhex, _ensure_blocks(wanted)):
+        if block_id not in blocks:
+            blocks.append(block_id)
+    return entries
 
 
 def _multiblock(message, blocks: List[bytes], pointers: int):

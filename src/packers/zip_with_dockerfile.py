@@ -1488,8 +1488,12 @@ class ZipContainerPacker:
         spec.ClearField("bibliography")
         # The documents of the schema are not files of the contract: they are built from the
         # definitions of Service, so they go in as extras (a reference past the files).
-        spec.bibliography.extend(descriptor_file.message_bibliography(
+        # The big texts of the files are block pointers from the start: the packer does not
+        # read them into memory.
+        blocks = [self.filesystem_block]
+        spec.bibliography.extend(descriptor_blocks.blocked_bibliography(
             [spec] + ([self.root_filesystem] if self.root_filesystem is not None else []),
+            blocks,
             extras=schemas.documents(spec.DESCRIPTOR.full_name),
         ))
         # The top of what gets written to disk, so it states the hash type outright:
@@ -1501,9 +1505,8 @@ class ZipContainerPacker:
             block_id=self.filesystem_block
         ).SerializeToString()
 
-        # Each big text of the bibliography, and of the one of each service in a workload, is a
-        # block too. The id does not change (src/utils/descriptor_blocks.py).
-        blocks = [self.filesystem_block]
+        # Each other big text is a block too: of the extras, and of the bibliography of each
+        # service in a workload. The id does not change (src/utils/descriptor_blocks.py).
         descriptor_blocks.block_texts(spec, blocks)
 
         # Always build a multiblock directory so the service is returned as a path.
