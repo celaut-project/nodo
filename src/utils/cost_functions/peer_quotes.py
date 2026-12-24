@@ -24,7 +24,7 @@ from src.utils.cost_functions import price_bound
 
 MAX_QUOTES = 1024
 
-_quotes = byte_cache.ByteLRU()
+_quotes = byte_cache.ByteLRU(owner=lambda key, value: key[0])  # One share for each peer.
 # The offers that a launch took (``claim``): the peer and the digest of the signed body,
 # and the ``valid_until`` of the offer.
 _claimed: Dict[Tuple[str, bytes], int] = {}

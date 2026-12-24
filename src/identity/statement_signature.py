@@ -59,7 +59,8 @@ def verify(signed: celaut_pb2.Signed, peer_id: str) -> bool:
 # The ``Signed`` of each statement that this node read, by the digest of its content. A
 # statement is the evidence of a fault only in the ``Signed`` that the peer gave
 # (``FaultEvidence.evidence``), so a reader of a page finds it again here.
-_SIGNED_PAGES = byte_cache.ByteLRU()
+# The value is (signer, packed ``Signed``). Each signer has its share of the bytes.
+_SIGNED_PAGES = byte_cache.ByteLRU(owner=lambda key, value: value[0])
 _MAX_SIGNED_PAGES = 512
 _SIGNED_PAGES_LOCK = threading.Lock()
 
@@ -71,9 +72,9 @@ def _page_key(statement) -> bytes:
 def remember(signed: celaut_pb2.Signed, statement: celaut_pb2.BalanceStatement) -> None:
     """Keep ``signed`` as the ``Signed`` of ``statement``."""
     key = _page_key(statement)
-    packed = byte_cache.pack(signed)
+    value = (signed_mod.signer_hex(signed), byte_cache.pack(signed))
     with _SIGNED_PAGES_LOCK:
-        _SIGNED_PAGES[key] = packed
+        _SIGNED_PAGES[key] = value
         _SIGNED_PAGES.move_to_end(key)
         _SIGNED_PAGES.trim(_MAX_SIGNED_PAGES, byte_cache.MAX_BYTES)
 
@@ -87,8 +88,8 @@ def signed_of(statement) -> Optional[celaut_pb2.Signed]:
         return statement
     key = _page_key(statement)
     with _SIGNED_PAGES_LOCK:
-        packed = _SIGNED_PAGES.get(key)
-    return byte_cache.unpack(packed)
+        found = _SIGNED_PAGES.get(key)
+    return None if found is None else byte_cache.unpack(found[1])
 
 
 def content_of(statement) -> Optional[celaut_pb2.BalanceStatement]:

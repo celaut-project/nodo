@@ -24,11 +24,11 @@ def _descriptor(fill: str) -> celaut.Descriptor:
     return descriptor
 
 
-def _signed(fill: str, seconds: int = 0) -> celaut.Signed:
+def _signed(fill: str, seconds: int = 0, signer: bytes = b"") -> celaut.Signed:
     """A ``Signed`` whose bibliography has one large text. The caches verify nothing."""
     body = celaut.Signed.Body(
         content=celaut.EstimatedCost(maintenance_seconds_loop=seconds).SerializeToString(),
-        bibliography=[_descriptor(fill)])
+        bibliography=[_descriptor(fill)], signer=signer)
     return celaut.Signed(body=body.SerializeToString(), signature=b"s" * 64)
 
 
@@ -79,6 +79,16 @@ class PeerQuoteTests(unittest.TestCase):
         self.assertIsNone(peer_quotes.signed("p", _local(0)))
         self.assertEqual(peer_quotes.signed("p", _local(7)), _signed("h", 7))
 
+    def test_the_bytes_of_a_peer_do_not_remove_the_quotes_of_another_peer(self):
+        peer_quotes.remember("other", _local(0), _signed("z"))
+        for i, fill in enumerate("abcdefgh", 1):
+            peer_quotes.remember("p", _local(i), _signed(fill, i))
+        with patch.object(byte_cache, "MAX_BYTES", TEXT // 2):
+            peer_quotes.remember("p", _local(9), _signed("i", 9))  # Larger than a share.
+
+        self.assertEqual(peer_quotes.signed("other", _local(0)), _signed("z"))
+        self.assertIsNone(peer_quotes.signed("p", _local(8)))
+
     def test_quotes_with_the_same_texts_all_stay(self):
         for i in range(30):
             peer_quotes.remember("p", _local(i), _signed("a", i))
@@ -110,15 +120,25 @@ class SignedPageTests(unittest.TestCase):
         statement_signature._SIGNED_PAGES.clear()
         self.addCleanup(statement_signature._SIGNED_PAGES.clear)
 
+    @staticmethod
+    def _page(number: int) -> celaut.BalanceStatement:
+        return celaut.BalanceStatement(receipts=[celaut.Signed(signature=bytes([number]))])
+
     def test_the_oldest_pages_go_when_the_bytes_are_over_the_limit(self):
-        statements = [celaut.BalanceStatement(receipts=[celaut.Signed(signature=bytes([i]))])
-                      for i in range(8)]
-        for statement, fill in zip(statements, "abcdefgh"):
-            statement_signature.remember(_signed(fill), statement)
+        for i, fill in enumerate("abcdefgh"):
+            statement_signature.remember(_signed(fill, signer=b"p"), self._page(i))
 
         self.assertLessEqual(statement_signature._SIGNED_PAGES.bytes_held, LIMIT)
-        self.assertIsNone(statement_signature.signed_of(statements[0]))
-        self.assertEqual(statement_signature.signed_of(statements[-1]), _signed("h"))
+        self.assertIsNone(statement_signature.signed_of(self._page(0)))
+        self.assertEqual(statement_signature.signed_of(self._page(7)), _signed("h", signer=b"p"))
+
+    def test_the_bytes_of_a_peer_do_not_remove_the_pages_of_another_peer(self):
+        statement_signature.remember(_signed("z", signer=b"o"), self._page(100))
+        for i, fill in enumerate("abcdefgh"):
+            statement_signature.remember(_signed(fill, signer=b"p"), self._page(i))
+
+        self.assertEqual(statement_signature.signed_of(self._page(100)), _signed("z", signer=b"o"))
+        self.assertIsNone(statement_signature.signed_of(self._page(0)))
 
 
 @patch.object(byte_cache, "MAX_BYTES", LIMIT)
