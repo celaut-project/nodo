@@ -15,9 +15,9 @@ try:
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
 
-REMOTE = "sha256:" + "a" * 64
-LOCAL = "sha256:" + "b" * 64
-OTHER = "sha256:" + "c" * 64
+REMOTE = "a" * 64
+LOCAL = "b" * 64
+OTHER = "c" * 64
 NAMES = ("descriptor_claim", "descriptor_claim_basis", "descriptor_claim_source")
 
 
@@ -58,7 +58,7 @@ class DescriptorClaimsTests(unittest.TestCase):
         found = dc.claims_of_remote(REMOTE, self.sql)
         self.assertEqual({(r["local_id"], r["kind"]) for r in found},
                          {(LOCAL, "equal"), (OTHER, "local_subset")})
-        self.assertEqual(dc.claims_of_remote("sha256:" + "d" * 64, self.sql), [])
+        self.assertEqual(dc.claims_of_remote("d" * 64, self.sql), [])
 
     def test_trust_is_the_highest_grade_of_the_sources(self):
         self.add(source=dc.DERIVATION)

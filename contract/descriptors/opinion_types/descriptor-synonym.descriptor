@@ -1,30 +1,29 @@
 tags: descriptor-synonym, synonym
 
-An opinion that two formals have one meaning although their bytes differ: for example a
-formal with a fixed typo, a new version of a document, or a formal that names a part
-with a new id. The object is the two ids. A positive opinion says that the two formals
+An opinion that two descriptors have one meaning although their parts differ: for example
+a formal with a fixed typo, a new version of a document, or a formal that names a part
+that changed. The object holds the two descriptors, and their references point into the
+bibliography of the Signed that holds the proof. A positive opinion says that the two
 have one meaning. A negative opinion says that they do not: a publisher can use it
 against a false claim.
 
-A reader that accepts the claim treats the two ids as one thing. The ids and the bytes do
+A reader that accepts the claim treats the two descriptors as one thing. Their bytes do
 not change (REASON 2.11). Any publisher can publish a claim. The reader decides which
 claims it accepts, and it can use a claim that it has checked itself. The weight of the
 opinion and the reputation of the publisher help it to decide.
 
-A claim with a derivation can be checked by any reader with the two formals, and needs
-no trust. Use it for each formal that names a formal that changed: the formal B is the
-formal A with the old ids replaced by the new ids, and a reader that accepts each pair
-of ids accepts the claim. A claim with no derivation (the content is empty) needs trust.
-Use it for the first fix, in a leaf or in a document.
-
-A reader that needs the formals gets them from the bibliography of the Signed that holds
-the proof. 
+A claim with a derivation can be checked by any reader with the Signed, and needs no
+trust. Use it for each formal that names a formal that changed: the second descriptor is
+the first one with the old references replaced by the new ones, and a reader that accepts
+each pair accepts the claim. A claim with no derivation (the content is empty) needs
+trust. Use it for the first fix, in a leaf or in a document.
 
 === formal
 about=the two formals have one meaning: positive, a party that implements one implements the other and a value of one is a value of the other; negative, they do not
 class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:cf3303d11a5c06a608b25a9fff39d7b89d233e8bc64e06e4509f80a64b22d0b7
-content=empty (a claim with no derivation), or the lines of a derivation, separated by one byte 10, with no byte 10 at the end: the first line is from=<id>, where <id> is one of the two ids of the object; each next line is <old id>=<new id>, and the lines are sorted by their bytes
-derivation=a reader makes a formal from the formal that the line from gives: it replaces each old id by its new id, in all the places where the old id is, and it does not replace any other byte; the result must be equal, byte for byte, to the formal of the other id of the object; each pair <old id>=<new id> must be a pair that the reader accepts, and both ids of a pair have the hash type of the ids of the object
+content=empty (a claim with no derivation), or the bytes of a serialized DescriptorDerivation with one pair or more; in each pair, first is the old descriptor and second is the new one; the references of the descriptors of the pairs point into the bibliography of the Signed that holds the opinion
+derivation=a reader takes the first descriptor of the object and replaces each reference to a descriptor that is equal to the old one of a pair by a reference to the new one of that pair, in all the parts of the first descriptor of the object, one time and not again in the result; it does not replace any other part; the result must be equal to the second descriptor of the object by structure; no two pairs have equal old descriptors; each pair must be a pair that the reader accepts
 name=descriptor-synonym
-object=the two ids <type>:<digest> of the two formals, as the text of rule 6.3, with the same type, sorted by their bytes as text and separated by one comma, with no other byte
+object=the bytes of a serialized DescriptorPair: the two descriptors of the claim, not equal by structure; their references point into the bibliography of the Signed that holds the opinion; two objects are the same if their descriptors are equal by structure, in any order of the two
 reader=a reader accepts a claim by its own decision; the claim is not a proof of anything, except a derivation that the reader checked
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:4fd3f12606340339703522c5acfc43b6c2347c96231d43b88d0b3c01bdc62218

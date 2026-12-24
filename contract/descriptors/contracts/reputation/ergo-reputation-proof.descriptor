@@ -28,7 +28,7 @@ A reader maps R4 to a type: it calculates the digest of each formal that it know
 reader that does not know the formal of an R4 does not use the opinion. It can try to
 find the formal by that digest, for example in a FILE_SOURCE box of the source
 application of reputation-systems. A change of the formal of a type gives another R4. A
-reader that accepts a claim of the type descriptor-synonym between the two ids reads the
+reader that accepts a claim of the type descriptor-synonym between the two types reads the
 two as one type.
 
 The owner of the proof is the party of R7: the party that can spend a box with the

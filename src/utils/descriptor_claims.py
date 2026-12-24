@@ -1,6 +1,8 @@
 """Claims of synonym and of subset between a remote descriptor and a local one (#758).
 
-A claim links a remote id to the id of a local formal. Its ``kind`` tells the relation:
+A claim links a remote descriptor to a local one. The id of each side is its local hash
+(``formal_parts.local_hash``): it is the same for a descriptor in catalog form and for the
+same descriptor in an artifact. The ``kind`` of a claim tells the relation:
 ``equal``, ``remote_subset`` or ``local_subset``. A claim has one or more sources. The
 sources are rows of ``descriptor_claim_source``. The module holds the rules. The SQL is
 in ``SQLConnection``.
@@ -12,7 +14,7 @@ Rules:
 * a remote id never links two different local formals that are equal to it. That would
   make the two local formals equal. The node refuses the claim, for any source;
 * a synonym with a derivation needs no trust. The verifier (``verify_derivation``) makes
-  the other formal from the first one, and each pair of ids of the derivation must be a
+  the second descriptor from the first one, and each pair of the derivation must be a
   pair that the node accepts. A pair that the node does not accept yet makes the claim
   wait in memory. The node verifies it again after each new claim;
 * the basis of a derived claim is a list of claims. If the node removes one of them, it
@@ -27,8 +29,11 @@ import time
 from collections import OrderedDict
 from typing import Dict, List, Optional, Sequence, Tuple
 
+from google.protobuf.message import DecodeError
+
+from protos import celaut_pb2
 from src.database.sql_connection import SQLConnection
-from src.utils import descriptor_file, formal_parts
+from src.utils import formal_parts
 
 EQUAL = "equal"
 REMOTE_SUBSET = "remote_subset"
@@ -61,6 +66,8 @@ GRADE_OF_SOURCE: Dict[str, str] = {
 CACHE_SECONDS = 60
 _CACHE: Dict[str, object] = {"at": 0.0, "value": None}
 
+_HASH = re.compile(r"[0-9a-f]{64}")
+
 # One writer at a time: the check of a merge and the write must not be split.
 _LOCK = threading.RLock()
 
@@ -84,18 +91,21 @@ def _check_ids(remote_id: str, local_id: str, kind: str, source: Optional[str] =
     if source is not None and source not in SOURCES:
         raise ClaimRefused(f"unknown source: {source!r}")
     for name, value in (("remote_id", remote_id), ("local_id", local_id)):
-        if not isinstance(value, str) or ":" not in value:
-            raise ClaimRefused(f"{name} must be a full id <type>:<digest>")
+        if not isinstance(value, str) or not _HASH.fullmatch(value):
+            raise ClaimRefused(f"{name} must be a local hash: 64 characters of base 16")
 
 
 def equal_locals(remote_id: str, extra: Optional[tuple] = None,
-                 sql: Optional[SQLConnection] = None) -> set:
+                 sql: Optional[SQLConnection] = None,
+                 rows: Optional[Sequence[dict]] = None) -> set:
     """Give the local ids that the remote id makes equal to it: a claim ``equal``, or
     the two subset claims of the same local id. ``extra`` is one more claim
-    ``(local_id, kind)`` that is not stored yet."""
-    sql = sql or SQLConnection()
+    ``(local_id, kind)`` that is not stored yet. ``rows`` are the claims of the remote id,
+    for a caller that already has them; ``None`` reads the table."""
+    if rows is None:
+        rows = (sql or SQLConnection()).get_descriptor_claims_by_remote(remote_id)
     kinds: Dict[str, set] = {}
-    for row in sql.get_descriptor_claims_by_remote(remote_id):
+    for row in rows:
         kinds.setdefault(row["local_id"], set()).add(row["kind"])
     if extra is not None:
         kinds.setdefault(extra[0], set()).add(extra[1])
@@ -240,7 +250,7 @@ def cascade(removed: Sequence[Tuple[str, str, str]],
                     gone.append(key)
                     queue.append(key)
         for key, value in list(_BUILT.items()):
-            first, second, _, _, local_ids = value
+            first, second, _, local_ids = value
             local_id, remote_id = (first, second) if first in local_ids else (second, first)
             if (remote_id, local_id) in touched:
                 _BUILT.pop(key, None)
@@ -272,12 +282,8 @@ WAITING = "waiting"
 REFUSED = "refused"
 NO_DERIVATION = "no_derivation"
 
-_ID = r"[0-9a-f]{64}:[0-9a-f]{64}"
-_FROM_LINE = re.compile(rf"from=({_ID})")
-_PAIR_LINE = re.compile(rf"({_ID})=({_ID})")
-_ID_IN_BYTES = re.compile(rb"[0-9a-f]{64}:[0-9a-f]{64}")
-
 # A claim that waits for a pair stays in memory. The oldest one leaves if the list is full.
+# An entry is ``(first, second, pairs, local)``: local hashes only.
 MAX_WAITING = 256
 _WAITING: "OrderedDict[tuple, tuple]" = OrderedDict()
 # The derivations that passed stay in memory too, so that the cascade can build them
@@ -285,72 +291,47 @@ _WAITING: "OrderedDict[tuple, tuple]" = OrderedDict()
 _BUILT: "OrderedDict[tuple, tuple]" = OrderedDict()
 
 
-def parse_derivation(content: bytes) -> Optional[Tuple[str, List[Tuple[str, str]]]]:
-    """Read the ``content`` of a synonym: the id of ``from`` and the pairs
-    ``(old id, new id)``. Give ``None`` if the content breaks the rule: other bytes, a
-    first line that is not ``from=<id>``, lines that are not sorted or that repeat, or an
-    id with another hash type."""
+def read_derivation(pair: celaut_pb2.DescriptorPair, content: bytes, bibliography: Sequence
+                    ) -> Optional[Tuple[str, str, tuple]]:
+    """Check the parts of a derivation. ``pair`` is the object of a synonym, ``content`` is
+    a serialized ``DescriptorDerivation``, and ``bibliography`` is the one of the ``Signed``
+    that holds the two.
+
+    Give ``(first, second, pairs)``: the local hashes of the two descriptors of the object,
+    and the pairs ``(old, new)`` of the derivation as local hashes. Give ``None`` if a part
+    breaks a rule, if two pairs have equal old descriptors, or if the first descriptor with
+    each old reference replaced by the new one is not equal to the second by structure.
+    """
     try:
-        lines = bytes(content).decode("ascii").split("\n")
-    except UnicodeDecodeError:
-        return None
-    start = _FROM_LINE.fullmatch(lines[0])
-    if start is None:
-        return None
-    origin = start.group(1)
-    kind = origin.split(":")[0]
-    rest = lines[1:]
-    if rest != sorted(set(rest)):
-        return None
-    pairs = []
-    for line in rest:
-        found = _PAIR_LINE.fullmatch(line)
-        if found is None:
+        derivation = celaut_pb2.DescriptorDerivation.FromString(bytes(content))
+        formal_parts.validate([], bibliography)
+        size = len(bibliography)
+        for descriptor in [pair.first, pair.second] + [
+                d for p in derivation.pairs for d in (p.first, p.second)]:
+            formal_parts.check_descriptor(descriptor, size)
+        memo: Dict[int, bytes] = {}
+
+        def key(descriptor) -> str:
+            return formal_parts.local_hash(descriptor, bibliography, memo=memo, check=False)
+
+        pairs = [(key(p.first), key(p.second)) for p in derivation.pairs]
+        replaced = {old: size + i for i, (old, _) in enumerate(pairs)}
+        if len(replaced) != len(pairs):
             return None
-        old, new = found.groups()
-        if old.split(":")[0] != kind or new.split(":")[0] != kind:
+        # The new descriptors are more entries at the end. Only the parts of the first
+        # descriptor change, so a new descriptor is not replaced again.
+        entries = list(bibliography) + [p.second for p in derivation.pairs]
+        made = celaut_pb2.Descriptor()
+        made.CopyFrom(pair.first)
+        for part in formal_parts.parts_of(made):
+            if part.WhichOneof("part") == "ref":
+                old = key(bibliography[part.ref])
+                part.ref = replaced.get(old, part.ref)
+        if not formal_parts.equal(made, entries, pair.second, entries):
             return None
-        pairs.append((old, new))
-    if len({old for old, _ in pairs}) != len(pairs):
+        return key(pair.first), key(pair.second), tuple(sorted(pairs))
+    except (DecodeError, formal_parts.FormalPartsError):
         return None
-    return origin, pairs
-
-
-def formals_of(bibliography: Sequence) -> Dict[str, Tuple[bytes, object]]:
-    """``{id: (formal, descriptor)}`` of the entries of a bibliography. The formal is the
-    text of the entry, with each reference replaced by the id of its entry. Give an
-    empty dictionary if the bibliography breaks a rule (for example a cycle)."""
-    try:
-        formal_parts.check_acyclic(bibliography)
-        out: Dict[str, Tuple[bytes, object]] = {}
-        for entry in bibliography:
-            formal = formal_parts.from_parts(entry, bibliography, check=False)
-            out[descriptor_file.formal_id(formal)] = (formal, entry)
-        return out
-    except (formal_parts.FormalPartsError, KeyError, IndexError):
-        return {}
-
-
-def apply_pairs(formal: bytes, pairs: List[Tuple[str, str]]) -> bytes:
-    """Replace each old id of ``pairs`` by its new id in ``formal``, in all places and in
-    one pass. No other byte changes. A new id is not replaced again."""
-    table = {old.encode(): new.encode() for old, new in pairs}
-    if not table:
-        return bytes(formal)
-    return _ID_IN_BYTES.sub(lambda m: table.get(m.group(0), m.group(0)), bytes(formal))
-
-
-def _equal_by_structure(old: str, new: str, found: Dict[str, Tuple[bytes, object]],
-                        bibliography: Sequence) -> bool:
-    if old == new:
-        return True
-    if old not in found or new not in found:
-        return False
-    try:
-        return descriptor_file.equal(
-            found[old][1], bibliography, found[new][1], bibliography)
-    except formal_parts.FormalPartsError:
-        return False
 
 
 def _basis_of_pair(old: str, new: str, sql: SQLConnection) -> Optional[List[tuple]]:
@@ -366,36 +347,40 @@ def _basis_of_pair(old: str, new: str, sql: SQLConnection) -> Optional[List[tupl
     return None
 
 
-def verify_derivation(first: str, second: str, content: bytes, bibliography: Sequence,
+def verify_derivation(pair: celaut_pb2.DescriptorPair, content: bytes, bibliography: Sequence,
                       local: set, sql: Optional[SQLConnection] = None,
                       retry: bool = True) -> str:
-    """Check the derivation of a positive synonym claim of ``first`` and ``second``.
+    """Check the derivation of a positive synonym claim of the two descriptors of ``pair``.
 
-    ``bibliography`` is the one of the ``Signed`` that holds the proof. ``local`` is the
-    set of the ids of the local formals. Give:
+    ``content`` is the derivation and ``bibliography`` is the one of the ``Signed`` that
+    holds the proof (see :func:`read_derivation`). ``local`` is the set of the local hashes
+    of the local descriptors. Give:
 
     * ``VERIFIED``: the node wrote the claims ``equal``, ``remote_subset`` and
       ``local_subset``, each with the source ``derivation`` and with its basis rows;
-    * ``WAITING``: the formals are right, but a pair is not accepted yet. The claim stays
+    * ``WAITING``: the derivation is right, but a pair is not accepted yet. The claim stays
       in memory. The node verifies it again after each new claim;
     * ``REFUSED``: the claim breaks a rule. The node does not keep it;
     * ``NO_DERIVATION``: the content is empty. The claim needs trust.
     """
     if not content:
         return NO_DERIVATION
+    read = read_derivation(pair, content, bibliography)
+    if read is None:
+        return REFUSED
     sql = sql or SQLConnection()
-    key = (first, second, bytes(content))
-    status = _verify(first, second, bytes(content), bibliography, local, sql)
+    value = (*read, frozenset(local))
+    status = _verify(*value, sql)
     with _LOCK:
         if status == VERIFIED:
-            _keep_built(key, (first, second, bytes(content), bibliography, set(local)))
+            _keep_built(read, value)
         if status == WAITING:
-            _WAITING[key] = (first, second, bytes(content), bibliography, set(local))
-            _WAITING.move_to_end(key)
+            _WAITING[read] = value
+            _WAITING.move_to_end(read)
             while len(_WAITING) > MAX_WAITING:
                 _WAITING.popitem(last=False)
         else:
-            _WAITING.pop(key, None)
+            _WAITING.pop(read, None)
         if status == VERIFIED and retry:
             retry_waiting(sql)
     return status
@@ -408,28 +393,17 @@ def _keep_built(key: tuple, value: tuple) -> None:
         _BUILT.popitem(last=False)
 
 
-def _verify(first: str, second: str, content: bytes, bibliography: Sequence,
-            local: set, sql: SQLConnection) -> str:
-    parsed = parse_derivation(content)
-    if parsed is None or first == second:
-        return REFUSED
-    origin, pairs = parsed
-    if origin not in (first, second) or first.split(":")[0] != origin.split(":")[0]:
-        return REFUSED
-    target_id = second if origin == first else first
-    # Only one id is a local formal: the other one is the remote id.
-    if (first in local) == (second in local):
+def _verify(first: str, second: str, pairs: tuple, local: frozenset,
+            sql: SQLConnection) -> str:
+    """Check the pairs of a derivation that :func:`read_derivation` read."""
+    # Only one of the two is a local formal: the other one is the remote one.
+    if first == second or (first in local) == (second in local):
         return REFUSED
     local_id, remote_id = (first, second) if first in local else (second, first)
-    found = formals_of(bibliography)
-    if origin not in found or target_id not in found:
-        return REFUSED
-    if apply_pairs(found[origin][0], pairs) != found[target_id][0]:
-        return REFUSED
     basis: List[tuple] = []
     waits = False
     for old, new in pairs:
-        if _equal_by_structure(old, new, found, bibliography):
+        if old == new:
             continue
         keys = _basis_of_pair(old, new, sql)
         if keys is None:
@@ -464,8 +438,8 @@ def retry_waiting(sql: Optional[SQLConnection] = None) -> int:
         progress = True
         while progress and _WAITING:
             progress = False
-            for key, (first, second, content, bibliography, local) in list(_WAITING.items()):
-                status = _verify(first, second, content, bibliography, local, sql)
+            for key, waiting in list(_WAITING.items()):
+                status = _verify(*waiting, sql)
                 if status == WAITING:
                     continue
                 value = _WAITING.pop(key, None)

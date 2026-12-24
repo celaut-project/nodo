@@ -76,9 +76,9 @@ PUBLISHED_R4 = {
     "celaut-node-locator":
         "0b429901c40845f437aa65c520503203c9a84a1b98a74c2ea08e41172c670086",
     "descriptor-subset":
-        "0046ea8df45b64a65ac1c026140de6a8348f40d060d694ed2e1608157a94b103",
+        "53765e5838b5402cfd1ae7f7c2d01409e9be578a0f2ed45f4f9862e936ee51f3",
     "descriptor-synonym":
-        "d48852ddec7bf56c07f22043fd2fda3fe05fe50c461d40fa69dec68c14bef04d",
+        "25a027e158d5133824254a2219316b4ff2656349709345eae859b94adff56f8b",
     "plain-text":
         "5b1069d5989be32c5b98d2fd4d6d52e1a1b6bb13d7ce4f364c0c6296bc30f33c",
 }

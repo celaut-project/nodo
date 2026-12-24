@@ -16,19 +16,23 @@ if IMPORT_ERROR is None:
     from src.reputation_system import claim_weighing as cw
     from src.utils import descriptor_claims as dc
     from src.reputation_system.contracts.ergo import opinion_types
+    from src.reputation_system import offchain_proof
+    from tests.reputation_system.claim_objects import descriptor, key, pair
 
-HASH = "0" * 64
-REMOTE = f"{HASH}:{'a' * 64}"
-LOCAL = f"{HASH}:{'b' * 64}"
-OTHER = f"{HASH}:{'c' * 64}"
+if IMPORT_ERROR is None:
+    REMOTE, LOCAL, OTHER = key("remote"), key("local"), key("other")
 PEER = "ab" * 32
 ERG = 10 ** 9
 KINDS = ("equal", "remote_subset", "local_subset")
 
 
+if IMPORT_ERROR is None:
+    NAMES = {REMOTE: "remote", LOCAL: "local", OTHER: "other"}
+
+
 def _claim(type_name, first, second, amount=40, positive=True):
     return celaut_pb2.ReputationOpinion(
-        type=opinion_types.descriptor_of(type_name), object=f"{first},{second}".encode(),
+        type=opinion_types.descriptor_of(type_name), object=pair(NAMES[first], NAMES[second]),
         amount=amount, positive=positive)
 
 
@@ -88,6 +92,42 @@ class OffchainRowsTests(unittest.TestCase):
 
     def test_a_pair_with_no_local_formal_gives_no_row(self):
         self.assertEqual(self.rows([_claim("descriptor-subset", REMOTE, OTHER)]), [])
+
+
+@unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
+class TwoPublishersTests(unittest.TestCase):
+    """Two publishers with a different order of the bibliography (#791)."""
+
+    def proof(self, publisher, swap):
+        """A kept proof with a subset claim whose two descriptors name leaves. ``swap``
+        puts the two leaves in the bibliography in the other order."""
+        kept = _proof(publisher, [_score(PEER, 40),
+                                  _claim("descriptor-subset", REMOTE, LOCAL)])
+        leaves = [descriptor(b) for b in ("one", "two")]
+        size = len(kept.bibliography)
+        kept.bibliography.extend(leaves[::-1] if swap else leaves)
+        refs = (size + 1, size) if swap else (size, size + 1)
+        first, second = (celaut_pb2.Descriptor(parts=[
+            celaut_pb2.Descriptor.Part(text=text), celaut_pb2.Descriptor.Part(ref=ref)])
+            for text, ref in zip((b"first=", b"second="), refs))
+        kept.opinions[1].object = celaut_pb2.DescriptorPair(
+            first=first, second=second).SerializeToString()
+        return kept
+
+    def test_two_publishers_give_weight_to_the_same_claim(self):
+        publishers = [_Signer(), _Signer()]
+        proofs = [self.proof(p, swap) for p, swap in zip(publishers, (False, True))]
+        found = [offchain_proof.claim_opinions(p) for p in proofs]
+        self.assertEqual(len(found[0]), 1)
+        self.assertEqual(found[0], found[1])
+        first, second = found[0][0].first, found[0][0].second
+        rows = cw.offchain_rows(
+            proofs, {PEER: 0.5, publishers[0].peer_id: 0.8, publishers[1].peer_id: 0.8},
+            50.0, {second})
+        self.assertEqual({r["subject_id"] for r in rows},
+                         {cw.target_key((first, second, "remote_subset"))})
+        self.assertEqual(sorted(r["publisher"] for r in rows),
+                         sorted(p.peer_id for p in publishers))
 
 
 def _score_of(offchain=(), onchain=(), half=2.0):

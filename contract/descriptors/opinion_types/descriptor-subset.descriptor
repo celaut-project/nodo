@@ -3,9 +3,9 @@ tags: descriptor-subset, subset
 An opinion that one formal is a subset of another formal: a party that implements the
 second formal also implements the first. For example, a service declares a small formal
 with the RPCs of the gateway that it uses (REASON 2.5), and the layer of a node is the
-full formal. The direction matters. The object is two ids in order: the first id is the
-subset and the second id is the whole. A positive opinion says that the first formal is a
-subset of the second. A negative opinion says that it is not: a publisher can use it
+full formal. The direction matters. The object holds the two descriptors in order: the
+first is the subset and the second is the whole. A positive opinion says that the first
+formal is a subset of the second. A negative opinion says that it is not: a publisher can use it
 against a false claim.
 
 A synonym claim (descriptor-synonym) is a subset in the two directions. A reader that
@@ -13,17 +13,16 @@ accepts a synonym claim accepts the two subset claims. A subset claim does not g
 synonym claim.
 
 Any publisher can publish a claim. The reader decides which claims it accepts. A reader
-that reads the two formals and checks the claim itself needs no trust. The weight of the
-opinion and the reputation of the publisher help the reader to decide when it does not
-check. The ids and the bytes do not change (REASON 2.11).
-
-A reader that needs the formals gets them from the bibliography of the Signed that holds
-the proof.
+that reads the two descriptors and checks the claim itself needs no trust. The weight of
+the opinion and the reputation of the publisher help the reader to decide when it does not
+check. The descriptors do not change (REASON 2.11). Their references point into the
+bibliography of the Signed that holds the proof.
 
 === formal
 about=the first formal is a subset of the second formal: positive, a party that implements the second implements the first, and a value of the first is a value of the second; negative, it is not
 class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:cf3303d11a5c06a608b25a9fff39d7b89d233e8bc64e06e4509f80a64b22d0b7
 content=empty
 name=descriptor-subset
-object=the two ids <type>:<digest> of the two formals, as the text of rule 6.3, with the same type, in this order and separated by one comma, with no other byte: the id of the subset, then the id of the whole
+object=the bytes of a serialized DescriptorPair: first is the descriptor of the subset and second is the descriptor of the whole, not equal by structure; their references point into the bibliography of the Signed that holds the opinion; two objects are the same if their descriptors are equal by structure, in this order
 reader=a reader accepts a claim by its own decision; the claim is not a proof of anything, except a claim that the reader checked itself with the two formals
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf; 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:4fd3f12606340339703522c5acfc43b6c2347c96231d43b88d0b3c01bdc62218

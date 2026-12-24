@@ -10,8 +10,9 @@ formula:
 * on-chain: ``onchain_credit.claim_weights`` sums the share, the burned ERG and the
   credibility of each proof. ``reputation_factor`` bounds the sum, as it does for a peer.
 
-The key of a score is one claim of the table: ``<remote id>|<local id>|<kind>``. An
-opinion about a pair of ids gives a score to each claim that it supports. A synonym
+The id of a descriptor is its local hash, so the opinions of all the publishers about one
+pair are added. The key of a score is one claim of the table:
+``<remote id>|<local id>|<kind>``. An opinion about a pair of descriptors gives a score to each claim that it supports. A synonym
 supports the three kinds. A subset supports one kind. The two weights are scores in
 ``(-1, 1)`` and the node adds them. It bounds the sum to ``[-1, 1]``.
 
@@ -72,7 +73,11 @@ def offchain_rows(proofs: Iterable, local_scores: Mapping[str, float], half: flo
             continue
         net: Dict[Tuple[str, str, str], int] = {}
         for claim in found:
-            key = (claim.type_name, claim.first, claim.second)
+            first, second = claim.first, claim.second
+            if claim.type_name == offchain_proof.SYNONYM_TYPE:
+                # The order of the two descriptors of a synonym does not matter.
+                first, second = sorted((first, second))
+            key = (claim.type_name, first, second)
             net[key] = net.get(key, 0) + (claim.amount if claim.positive else -claim.amount)
         voice = offchain_indexer.publisher_voice(
             proof, offchain_indexer.peer_verdicts(proof, half), dict(local_scores))

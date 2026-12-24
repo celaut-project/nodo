@@ -27,7 +27,7 @@ def _descriptor(formal):
 
 
 def _id(descriptor):
-    return descriptor_file.formal_id(descriptor_file.formal_text(descriptor, []))
+    return descriptor_file.local_hash(descriptor, [])
 
 
 def _layer(descriptor, above=()):
@@ -74,6 +74,16 @@ class ClaimsInComparisonTests(unittest.TestCase):
         self.assertFalse(self._same(self.local, self.remote))
         self.assertTrue(self._same(self.local, self.remote, subset=True))
 
+    def test_the_two_subset_claims_are_the_same_protocol(self):
+        rows = _table(self.remote_id, self.local_id, claims.LOCAL_SUBSET)
+        with mock.patch.object(claims, "cached_claims", return_value=rows):
+            self.assertFalse(self._same(self.local, self.remote))
+        rows[self.remote_id] += _table(
+            self.remote_id, self.local_id, claims.REMOTE_SUBSET)[self.remote_id]
+        with mock.patch.object(claims, "cached_claims", return_value=rows):
+            self.assertTrue(self._same(self.local, self.remote))
+            self.assertTrue(self._same(self.remote, self.local))
+
     def test_local_subset_gives_the_local_layer_in_the_remote_one(self):
         self._with(claims.LOCAL_SUBSET)
         self.assertTrue(self._contained(self.local, self.remote))
@@ -90,7 +100,7 @@ class ClaimsInComparisonTests(unittest.TestCase):
         self.assertTrue(self._contained(self.remote, self.local))
 
     def test_a_claim_of_other_ids_does_not_match(self):
-        self._with(claims.EQUAL, local_id="blake2b:" + "0" * 64)
+        self._with(claims.EQUAL, local_id="0" * 64)
         self.assertFalse(self._same(self.local, self.remote))
 
     def test_layers_above_use_the_claim_too(self):

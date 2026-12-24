@@ -176,14 +176,20 @@ def validate(parts_list: Iterable, bibliography: Sequence) -> None:
     """
     size = len(bibliography)
     for descriptor in list(parts_list) + list(bibliography):
-        if not len(parts_of(descriptor)):
-            raise FormalPartsError("a descriptor has no part")
-        check_normal_form(descriptor)
-        for part in parts_of(descriptor):
-            kind, value = unpack(part)
-            if kind == REF and value >= size:
-                raise FormalPartsError(f"a ref is {value}, and the bibliography has {size} entries")
+        check_descriptor(descriptor, size)
     check_acyclic(bibliography)
+
+
+def check_descriptor(descriptor, size: int) -> None:
+    """Raise ``FormalPartsError`` if a descriptor has no part, is not in normal form, or
+    has a ref that is not an index of a bibliography of ``size`` entries."""
+    if not len(parts_of(descriptor)):
+        raise FormalPartsError("a descriptor has no part")
+    check_normal_form(descriptor)
+    for part in parts_of(descriptor):
+        kind, value = unpack(part)
+        if kind == REF and value >= size:
+            raise FormalPartsError(f"a ref is {value}, and the bibliography has {size} entries")
 
 
 def equal(d1, b1: Sequence, d2, b2: Sequence) -> bool:

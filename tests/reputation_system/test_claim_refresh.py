@@ -11,10 +11,11 @@ if IMPORT_ERROR is None:
     from src.reputation_system import offchain_indexer, offchain_proof, onchain_credit
     from src.reputation_system.contracts.ergo import opinion_types
     from src.utils import descriptor_claims as dc
+    from tests.reputation_system.claim_objects import key, pair
 
-HASH = "0" * 64
-REMOTE = f"{HASH}:{'a' * 64}"
-LOCAL = f"{HASH}:{'b' * 64}"
+if IMPORT_ERROR is None:
+    REMOTE, LOCAL = key("remote"), key("local")
+    NAMES = {REMOTE: "remote", LOCAL: "local"}
 PEER = "ab" * 32
 ERG = 10 ** 9
 
@@ -22,7 +23,7 @@ ERG = 10 ** 9
 def _subset(first, second, amount):
     return celaut_pb2.ReputationOpinion(
         type=opinion_types.descriptor_of("descriptor-subset"),
-        object=f"{first},{second}".encode(), amount=amount, positive=True)
+        object=pair(NAMES[first], NAMES[second]), amount=amount, positive=True)
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")

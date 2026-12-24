@@ -13,7 +13,7 @@ try:
     from src.database.migrate import TABLES, INDEXES
     from src.database.sql_connection import SQLConnection
     from src.utils import descriptor_claims as dc
-    from src.utils import descriptor_file
+    from src.utils import formal_parts
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
 
@@ -32,7 +32,17 @@ def _descriptor(*parts):
 
 
 def _id(descriptor, bibliography):
-    return descriptor_file.formal_id(descriptor_file.formal_text(descriptor, bibliography))
+    return formal_parts.local_hash(descriptor, bibliography)
+
+
+def _pair(first, second):
+    return celaut_pb2.DescriptorPair(first=first, second=second)
+
+
+def _derivation(*pairs):
+    """The content of a synonym: ``pairs`` of ``(old descriptor, new descriptor)``."""
+    return celaut_pb2.DescriptorDerivation(
+        pairs=[_pair(old, new) for old, new in pairs]).SerializeToString()
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
@@ -58,24 +68,26 @@ class VerifierTests(unittest.TestCase):
         dc._WAITING.clear()
         self.addCleanup(dc._WAITING.clear)
 
-        # Two leaves, and two formals that name them. B is A with the leaf one replaced.
-        leaf_one, leaf_two = _descriptor(b"leaf one"), _descriptor(b"leaf two")
-        self.bibliography = [leaf_one, leaf_two,
-                             _descriptor(b"name=", 0), _descriptor(b"name=", 1)]
-        self.l1 = _id(leaf_one, self.bibliography)
-        self.l2 = _id(leaf_two, self.bibliography)
-        self.a = _id(self.bibliography[2], self.bibliography)   # the remote formal
-        self.b = _id(self.bibliography[3], self.bibliography)   # the local formal
+        # Two leaves, and two descriptors that name them. B is A with the leaf one replaced.
+        self.one, self.two = _descriptor(b"leaf one"), _descriptor(b"leaf two")
+        self.bibliography = [self.one, self.two]
+        self.first = _descriptor(b"name=", 0)   # the remote descriptor
+        self.second = _descriptor(b"name=", 1)  # the local descriptor
+        self.l1 = _id(self.one, self.bibliography)
+        self.l2 = _id(self.two, self.bibliography)
+        self.a = _id(self.first, self.bibliography)
+        self.b = _id(self.second, self.bibliography)
         self.local = {self.b}
 
-    def content(self, *pairs, origin=None):
-        lines = [f"from={origin or self.a}"] + sorted(f"{o}={n}" for o, n in pairs)
-        return "\n".join(lines).encode()
+    def content(self):
+        return _derivation((self.one, self.two))
 
-    def verify(self, content=None, **kw):
-        content = self.content((self.l1, self.l2)) if content is None else content
-        return dc.verify_derivation(self.a, self.b, content, self.bibliography,
-                                    self.local, sql=self.sql, **kw)
+    def verify(self, content=None, pair=None, bibliography=None, **kw):
+        content = self.content() if content is None else content
+        return dc.verify_derivation(
+            _pair(self.first, self.second) if pair is None else pair, content,
+            self.bibliography if bibliography is None else bibliography,
+            self.local, sql=self.sql, **kw)
 
     def accept_pair(self, source=dc.OPERATOR):
         dc.add_claim(self.l1, self.l2, dc.EQUAL, source, sql=self.sql)
@@ -103,57 +115,60 @@ class VerifierTests(unittest.TestCase):
 
     def test_a_chain_of_waiting_claims_passes_in_one_retry(self):
         # The pair of the claim is a derived claim that waits for a root claim.
-        l3 = _descriptor(b"leaf three")
-        bibliography = self.bibliography + [l3, _descriptor(b"top=", 4), _descriptor(b"top=", 0)]
-        top_a = _id(bibliography[5], bibliography)
-        top_b = _id(bibliography[6], bibliography)
-        l3_id = _id(l3, bibliography)
+        three = _descriptor(b"leaf three")
+        bibliography = self.bibliography + [three]
+        top_a, top_b = _descriptor(b"top=", 2), _descriptor(b"top=", 0)
+        a_id, b_id = _id(top_a, bibliography), _id(top_b, bibliography)
+        l3 = _id(three, bibliography)
         # top_b is top_a with the leaf three replaced by the leaf one.
-        content = f"from={top_a}\n{l3_id}={self.l1}".encode()
         self.assertEqual(dc.verify_derivation(
-            top_a, top_b, content, bibliography, {top_b}, sql=self.sql), dc.WAITING)
+            _pair(top_a, top_b), _derivation((three, self.one)), bibliography, {b_id},
+            sql=self.sql), dc.WAITING)
         self.assertEqual(self.verify(), dc.WAITING)
-        dc.add_claim(l3_id, self.l1, dc.EQUAL, dc.OPERATOR, sql=self.sql)
+        dc.add_claim(l3, self.l1, dc.EQUAL, dc.OPERATOR, sql=self.sql)
         self.accept_pair()
         self.assertEqual(dc.waiting_claims(), [])
-        self.assertIsNotNone(self.sql.get_descriptor_claim(top_a, top_b, dc.EQUAL))
+        self.assertIsNotNone(self.sql.get_descriptor_claim(a_id, b_id, dc.EQUAL))
         self.assertIsNotNone(self.sql.get_descriptor_claim(self.a, self.b, dc.EQUAL))
 
     def test_a_changed_byte_is_refused(self):
         self.accept_pair()
         bad = _descriptor(b"name!", 1)
-        bibliography = self.bibliography[:3] + [bad]
-        self.local = {_id(bad, bibliography)}
-        result = dc.verify_derivation(
-            self.a, next(iter(self.local)), self.content((self.l1, self.l2)),
-            bibliography, self.local, sql=self.sql)
-        self.assertEqual(result, dc.REFUSED)
-        self.assertEqual(self.sql.get_descriptor_claim(self.a, next(iter(self.local)),
-                                                       dc.EQUAL), None)
+        self.local = {_id(bad, self.bibliography)}
+        self.assertEqual(self.verify(pair=_pair(self.first, bad)), dc.REFUSED)
+        self.assertEqual(self.sql.get_descriptor_claim(
+            self.a, next(iter(self.local)), dc.EQUAL), None)
 
     def test_a_replacement_that_misses_a_place_is_refused(self):
         self.accept_pair()
-        self.assertEqual(self.verify(self.content()), dc.REFUSED)
+        self.assertEqual(self.verify(_derivation((self.two, self.one))), dc.REFUSED)
+
+    def test_an_old_descriptor_is_found_by_structure_and_not_by_its_index(self):
+        self.accept_pair()
+        # The same leaf one two times in the bibliography: the pair names the second entry.
+        bibliography = self.bibliography + [_descriptor(b"leaf one")]
+        self.assertEqual(self.verify(
+            pair=_pair(_descriptor(b"name=", 2), self.second), bibliography=bibliography),
+            dc.VERIFIED)
 
     def test_the_content_must_follow_the_rule(self):
         self.accept_pair()
-        pairs = f"{self.l1}={self.l2}"
-        for content in (b"", ):
-            self.assertEqual(self.verify(content), dc.NO_DERIVATION)
+        self.assertEqual(self.verify(b""), dc.NO_DERIVATION)
         for content in (
-                pairs.encode(),                                    # no from line
-                f"from={self.a}\n{pairs}\n".encode(),              # byte 10 at the end
-                f"from={self.a}\n{pairs}\n{pairs}".encode(),       # a line twice
-                f"from={self.l1}\n{pairs}".encode(),               # from is not in the object
-                f"from={self.a}\n{self.l1}={self.l2}x".encode(),   # a wrong line
-                b"from=\xff"):
+                b"\xff",                                             # not the message
+                _derivation((_descriptor(), self.two)),             # a descriptor with no part
+                _derivation((_descriptor(b"a", b"b"), self.two)),   # not in normal form
+                _derivation((_descriptor(7), self.two)),            # a ref out of range
+                _derivation((self.one, self.two), (self.one, self.one))):  # one old, two pairs
             self.assertEqual(self.verify(content), dc.REFUSED, content)
+        self.assertEqual(self.verify(bibliography=[_descriptor(b"x", 0), self.two]),
+                         dc.REFUSED)                                # a cycle
 
-    def test_the_lines_must_be_sorted(self):
-        l3 = _id(_descriptor(b"x"), [])
-        lines = sorted([f"{self.l1}={self.l2}", f"{l3}={self.l2}"], reverse=True)
-        content = "\n".join([f"from={self.a}"] + lines).encode()
-        self.assertEqual(self.verify(content), dc.REFUSED)
+    def test_the_replacement_is_one_pass(self):
+        swap = _derivation((self.one, self.two), (self.two, self.one))
+        read = dc.read_derivation(
+            _pair(_descriptor(0, b" ", 1), _descriptor(1, b" ", 0)), swap, self.bibliography)
+        self.assertEqual(read[2], tuple(sorted([(self.l1, self.l2), (self.l2, self.l1)])))
 
     def test_two_local_formals_or_none_are_refused(self):
         self.accept_pair()
@@ -164,7 +179,7 @@ class VerifierTests(unittest.TestCase):
 
     def test_a_derivation_cannot_merge_two_local_formals(self):
         self.accept_pair()
-        other = "0" * 64 + ":" + "1" * 64
+        other = "1" * 64
         self.assertTrue(self.sql.insert_descriptor_claim(self.a, other, dc.EQUAL, "root"))
         self.assertEqual(self.verify(), dc.REFUSED)
         self.assertIsNone(self.sql.get_descriptor_claim(self.a, self.b, dc.EQUAL))
@@ -175,11 +190,6 @@ class VerifierTests(unittest.TestCase):
         dc.add_claim(self.a, self.b, dc.EQUAL, dc.OPERATOR, sql=self.sql)
         self.assertEqual(self.sql.get_descriptor_claim(self.a, self.b, dc.EQUAL)["trust"],
                          dc.ROOT)
-
-    def test_the_replacement_is_one_pass(self):
-        pairs = [(self.l1, self.l2), (self.l2, self.l1)]
-        self.assertEqual(dc.apply_pairs(f"{self.l1} {self.l2}".encode(), pairs),
-                         f"{self.l2} {self.l1}".encode())
 
     def test_a_failed_basis_write_removes_the_derived_claims(self):
         self.accept_pair()
@@ -195,11 +205,10 @@ class VerifierTests(unittest.TestCase):
     def test_waiting_list_is_bounded(self):
         # The pair of each claim is not accepted, so both claims wait.
         with mock.patch.object(dc, "MAX_WAITING", 1):
-            first = self.content((self.l1, self.l2))
-            second = self.content((self.l2, self.l1), origin=self.b)
-            self.assertEqual(self.verify(first), dc.WAITING)
-            self.assertEqual(self.verify(second), dc.WAITING)
-            self.assertEqual(list(dc._WAITING), [(self.a, self.b, second)])
+            self.assertEqual(self.verify(), dc.WAITING)
+            self.assertEqual(self.verify(_derivation((self.two, self.one)),
+                                         pair=_pair(self.second, self.first)), dc.WAITING)
+            self.assertEqual(list(dc._WAITING), [(self.b, self.a, ((self.l2, self.l1),))])
 
 
 if __name__ == "__main__":

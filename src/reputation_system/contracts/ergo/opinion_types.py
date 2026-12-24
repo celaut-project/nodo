@@ -64,7 +64,7 @@ TYPE_OF_R4: Dict[bytes, str] = {r4: name for name, r4 in R4_OF_TYPE.items()}
 # The types whose object is the public key of a node.
 NODE_OBJECT_TYPES = frozenset({CELAUT_NODE, CELAUT_NODE_FAULT, CELAUT_NODE_LOCATOR})
 
-# The types whose object is a pair of ids ``<type>:<digest>``, as text with one comma.
+# The types whose object is a serialized ``DescriptorPair``.
 PAIR_OBJECT_TYPES = frozenset({DESCRIPTOR_SYNONYM, DESCRIPTOR_SUBSET})
 
 

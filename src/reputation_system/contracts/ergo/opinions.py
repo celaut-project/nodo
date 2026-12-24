@@ -288,10 +288,10 @@ def opinions_about(node_id: str) -> List[Opinion]:
 
 
 class ClaimBox(NamedTuple):
-    """One on-chain opinion about a pair of descriptor ids (#758).
+    """One on-chain opinion about a pair of descriptors (#758).
 
-    ``first`` and ``second`` are the two ids of R5, in the order of the object. For a
-    subset, ``first`` is the id of the subset. ``opinion`` holds the weight inputs.
+    ``first`` and ``second`` are the local hashes of the two. For a subset, ``first`` is
+    the one of the subset. ``opinion`` holds the weight inputs.
     """
     type_name: str
     first: str
@@ -299,72 +299,12 @@ class ClaimBox(NamedTuple):
     opinion: Opinion
 
 
-def _claim_box(box: dict, local: Set[str]) -> Optional[tuple]:
-    """``(type name, first id, second id, ProofBox)`` when ``box`` is a claim that names
-    a local formal, else None.
-
-    The same filters as :func:`_opinion_box_about` apply: the ErgoTree of the contract,
-    the layout of the contract, and no reserve box. A box in mode digest holds only the
-    digest of the pair, so the node cannot read the ids and skips the box.
-    """
-    from src.reputation_system.offchain_proof import claim_object
-
-    ergo_tree = box.get("ergoTree")
-    if ergo_tree is not None and (
-        not isinstance(ergo_tree, str) or ergo_tree.lower() != REPUTATION_PROOF_ERGO_TREE.lower()
-    ):
-        return None
-    parsed = parse_proof_box(box)
-    if parsed is None or parsed.type_name not in opinion_types.PAIR_OBJECT_TYPES:
-        return None
-    if parsed.is_reserve or parsed.object_by_digest:
-        return None
-    pair = claim_object(parsed.object, parsed.type_name)
-    if pair is None or (pair[0] not in local and pair[1] not in local):
-        return None
-    return parsed.type_name, pair[0], pair[1], parsed
-
-
 def claims_opinions(local: Optional[Set[str]] = None) -> List[ClaimBox]:
-    """Every unspent opinion on the Ergo chain about a pair of ids, with a local formal.
+    """No opinion on Ergo about a pair of descriptors has a weight yet, so this gives none.
 
-    ``opinions_about`` cannot find these boxes: it searches R4 and R5 together, and the
-    node knows only one of the two ids of R5. This search asks for R4 only, once for each
-    type of claim, then reads R5 of each box. The search is bounded by ``MAX_BOXES``.
-
-    A box in mode id holds only the digest of the content (R9). The node has no
-    derivation to check, so the opinion is a declared claim. The reader gives it the
-    same weight as any other.
-
-    ``local`` is the set of the ids of the local formals. ``None`` reads the catalogue.
-    Raises when the explorer cannot be reached. An empty list must mean "no claim", and
-    a failed read must not say that.
+    The object of such an opinion is a ``DescriptorPair``. Its references point into the
+    bibliography of a ``Signed``, and the protocol of this ledger does not give where a box
+    holds the digest of that ``Signed``, nor how a reader gets it
+    (``contract/PENDING.md``). Without it the node cannot read the two descriptors.
     """
-    if local is None:
-        from src.reputation_system.offchain_proof import local_formal_ids
-
-        local = local_formal_ids()
-    if not local:
-        return []
-
-    chain = _Chain(explorer_api_url())
-    seen_boxes = set()
-    found: List[ClaimBox] = []
-    for type_name in sorted(opinion_types.PAIR_OBJECT_TYPES):
-        registers = {"R4": opinion_types.r4_of(type_name).hex()}
-        for box in _opinion_boxes(chain.api_url, registers):
-            if not isinstance(box, dict):
-                continue
-            box_id = box.get("boxId")
-            if box_id:
-                if box_id in seen_boxes:
-                    continue
-                seen_boxes.add(box_id)
-            read = _claim_box(box, local)
-            if read is None or read[0] != type_name:
-                continue
-            opinion = _opinion(box, chain)
-            if opinion:
-                found.append(ClaimBox(read[0], read[1], read[2], opinion))
-    logger(f"Found {len(found)} on-chain claim opinions about local formals.")
-    return found
+    return []
