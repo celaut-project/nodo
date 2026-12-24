@@ -68,7 +68,8 @@ def offchain_rows(proofs: Iterable, local_scores: Mapping[str, float], half: flo
 
     rows: List[dict] = []
     for proof in proofs:
-        found = offchain_proof.local_claim_opinions(proof, local)
+        scored = offchain_indexer.score_proof(proof, dict(local_scores), half, claims=True)
+        found = [c for c in scored.claims if c.first in local or c.second in local]
         if not found:
             continue
         net: Dict[Tuple[str, str, str], int] = {}
@@ -79,15 +80,13 @@ def offchain_rows(proofs: Iterable, local_scores: Mapping[str, float], half: flo
                 first, second = sorted((first, second))
             key = (claim.type_name, first, second)
             net[key] = net.get(key, 0) + (claim.amount if claim.positive else -claim.amount)
-        voice = offchain_indexer.publisher_voice(
-            proof, offchain_indexer.peer_verdicts(proof, half), dict(local_scores))
         for (type_name, first, second), total in net.items():
             if not total:
                 continue
             value = offchain_credit.verdict(abs(total), total > 0, half)
             for target in targets(type_name, first, second, local):
-                rows.append({"subject_id": target_key(target), "publisher": proof.publisher,
-                             "verdict": value, "weight": voice})
+                rows.append({"subject_id": target_key(target), "publisher": scored.publisher,
+                             "verdict": value, "weight": scored.voice})
     return rows
 
 

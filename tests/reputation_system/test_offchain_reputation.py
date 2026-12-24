@@ -449,7 +449,7 @@ class ReceiveTests(_Db, unittest.TestCase):
     def test_the_proof_of_a_node_that_is_not_a_peer_is_not_kept(self):
         proof = self._signed(self.publisher, [_score("ab" * 32, 40)])
         self.assertIsNone(offchain_proof.receive(proof.signed.SerializeToString()))
-        self.assertEqual(self.sql.get_offchain_proofs(), [])
+        self.assertEqual(list(self.sql.get_offchain_proofs()), [])
 
     def test_a_proof_that_does_not_verify_is_refused(self):
         kept = self._signed(self.publisher, [_score("ab" * 32, 40)])
@@ -533,7 +533,7 @@ class ReceiveTests(_Db, unittest.TestCase):
         proof = self._signed(self.publisher, [opinion])
         scored = self._scored(proof)
         scored.assert_not_called()
-        self.assertEqual(len(self.sql.get_offchain_proofs()), 1)
+        self.assertEqual(len(list(self.sql.get_offchain_proofs())), 1)
         self.assertFalse(offchain_proof.apply_fault_report(
             opinion, self.me.peer_id, {self.accused.peer_id}))
 

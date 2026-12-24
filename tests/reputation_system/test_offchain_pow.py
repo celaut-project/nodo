@@ -130,13 +130,13 @@ class ReceiveAndScoreTests(_Db, unittest.TestCase):
         with _settings(MIN_OFFCHAIN_POW_BITS=8):
             self.assertEqual(offchain_proof.receive(proof.signed.SerializeToString()),
                              "not enough work")
-        self.assertEqual(self.sql.get_offchain_proofs(), [])
+        self.assertEqual(list(self.sql.get_offchain_proofs()), [])
 
     def test_a_proof_with_enough_work_is_kept(self):
         proof = self._make(bits=8)
         with _settings(MIN_OFFCHAIN_POW_BITS=8):
             self.assertIsNone(offchain_proof.receive(proof.signed.SerializeToString()))
-        self.assertEqual(len(self.sql.get_offchain_proofs()), 1)
+        self.assertEqual(len(list(self.sql.get_offchain_proofs())), 1)
 
     def test_the_voice_is_scaled_by_the_work(self):
         proof = self._make(bits=8)
@@ -156,7 +156,7 @@ class ReceiveAndScoreTests(_Db, unittest.TestCase):
         with _settings(MIN_OFFCHAIN_POW_BITS=min(bits + 1, 32)), \
                 patch("src.reputation_system.onchain_indexer.local_scores", return_value={}):
             offchain_indexer.refresh()
-        self.assertEqual(self.sql.get_offchain_proofs(), [])
+        self.assertEqual(list(self.sql.get_offchain_proofs()), [])
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")

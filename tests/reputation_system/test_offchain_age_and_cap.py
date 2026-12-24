@@ -77,14 +77,14 @@ class ProofAgeTests(_Db, unittest.TestCase):
                            ts=int(time.time()) - 31 * DAY)
         with self._age(30):
             self.assertEqual(offchain_proof.receive(old.signed.SerializeToString()), "too old")
-        self.assertEqual(self.sql.get_offchain_proofs(), [])
+        self.assertEqual(list(self.sql.get_offchain_proofs()), [])
 
     def test_a_proof_inside_the_limit_is_kept(self):
         self.add_peer(self.publisher.peer_id)
         fresh = self._signed(self.publisher, [_score("ab" * 32, 40)], ts=NOW)
         with self._age(30):
             self.assertIsNone(offchain_proof.receive(fresh.signed.SerializeToString()))
-        self.assertEqual(len(self.sql.get_offchain_proofs()), 1)
+        self.assertEqual(len(list(self.sql.get_offchain_proofs())), 1)
 
     def test_zero_days_is_no_limit(self):
         self.add_peer(self.publisher.peer_id)
@@ -100,7 +100,7 @@ class ProofAgeTests(_Db, unittest.TestCase):
         with self._age(30), patch("src.reputation_system.onchain_indexer.local_scores",
                                   return_value={}):
             offchain_indexer.refresh()
-        self.assertEqual(self.sql.get_offchain_proofs(), [])
+        self.assertEqual(list(self.sql.get_offchain_proofs()), [])
 
     def test_refresh_keeps_a_proof_inside_the_limit(self):
         self.add_peer(self.publisher.peer_id)
@@ -108,4 +108,4 @@ class ProofAgeTests(_Db, unittest.TestCase):
         with self._age(30), patch("src.reputation_system.onchain_indexer.local_scores",
                                   return_value={}):
             offchain_indexer.refresh()
-        self.assertEqual(len(self.sql.get_offchain_proofs()), 1)
+        self.assertEqual(len(list(self.sql.get_offchain_proofs())), 1)

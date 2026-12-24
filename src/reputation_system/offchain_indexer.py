@@ -19,7 +19,7 @@ import math
 import random
 import time
 from itertools import islice
-from typing import Dict, List, Tuple
+from typing import Dict, Iterable, List, NamedTuple, Optional, Tuple
 
 from protos import celaut_pb2
 from src.utils.descriptor_store import DescriptorStoreFull
@@ -224,7 +224,30 @@ def publisher_voice(proof, verdicts: Dict[str, float], local: Dict[str, float]) 
             * offchain_proof.pow_factor(offchain_proof.pow_bits(proof)))
 
 
-def opinion_rows(proofs: list, local: Dict[str, float],
+class Scored(NamedTuple):
+    """What the scores need of one kept proof. It holds no bytes of the proof."""
+    publisher: str
+    verdicts: Dict[str, float]
+    voice: float
+    claims: tuple  # ``offchain_proof.ClaimOpinion``s, with no ``content``.
+
+
+def score_proof(proof, local: Dict[str, float], half: float,
+                claims: bool = False) -> Scored:
+    """``proof`` (a ``Kept``) as a :class:`Scored`, or ``proof`` itself when it is one. With
+    no ``claims``, the opinions about descriptors are not read."""
+    from src.reputation_system import offchain_proof
+
+    if isinstance(proof, Scored):
+        return proof
+    verdicts = peer_verdicts(proof, half)
+    found = tuple(c._replace(content=b"") for c in offchain_proof.claim_opinions(proof)) \
+        if claims else ()
+    voice = publisher_voice(proof, verdicts, local) if verdicts or found else 0.0
+    return Scored(proof.publisher, verdicts, voice, found)
+
+
+def opinion_rows(proofs: Iterable, local: Dict[str, float],
                  half: float) -> List[Tuple[str, str, float, float]]:
     """``(subject, publisher, verdict, weight)`` of each score in ``proofs``.
 
@@ -232,12 +255,9 @@ def opinion_rows(proofs: list, local: Dict[str, float],
     The weight of a publisher is ``cred * max(0, local[publisher])``."""
     rows = []
     for proof in proofs:
-        verdicts = peer_verdicts(proof, half)
-        if not verdicts:
-            continue
-        voice = publisher_voice(proof, verdicts, local)
-        for subject, value in verdicts.items():
-            rows.append((subject, proof.publisher, value, voice))
+        scored = score_proof(proof, local, half)
+        for subject, value in scored.verdicts.items():
+            rows.append((subject, scored.publisher, value, scored.voice))
     return rows
 
 
@@ -255,7 +275,14 @@ def refresh() -> int:
         # An old opinion keeps no weight (#659). The proof is dropped, and ``receive``
         # refuses it again, so a peer cannot hand the same old proof back.
         sql.delete_offchain_proofs_older_than(int(time.time()) - age)
-    proofs = []
+    try:
+        half = float(ConfigManager().get("balancers.REPUTATION_HALF_CREDIT", 50) or 50)
+    except (TypeError, ValueError):
+        half = 50.0
+    scores = local_scores()
+    # Only what the scores need of each proof stays: all the proofs do not fit together.
+    proofs: List[Scored] = []
+    claim_error: Optional[Exception] = None
     for row in sql.get_offchain_proofs():
         proof = offchain_proof.read(row["proof"], verify=False)
         if proof is None:
@@ -264,18 +291,19 @@ def refresh() -> int:
             # The minimum rose after the proof was kept (#677).
             sql.delete_offchain_proof(row["publisher"])
             continue
-        proofs.append(proof)
-    try:
-        half = float(ConfigManager().get("balancers.REPUTATION_HALF_CREDIT", 50) or 50)
-    except (TypeError, ValueError):
-        half = 50.0
-    scores = local_scores()
+        try:
+            proofs.append(score_proof(proof, scores, half, claims=claim_error is None))
+        except Exception as e:
+            claim_error = e
+            proofs.append(score_proof(proof, scores, half))
     rows = opinion_rows(proofs, scores, half)
     sql.replace_offchain_opinions(rows)
     try:
         # The claims about descriptors (#758). A failure here keeps the table as it is
         # and does not stop the scores of the peers.
         from src.reputation_system import claim_weighing
+        if claim_error is not None:
+            raise claim_error
         claim_weighing.weigh(proofs, scores, half, sql)
     except Exception as e:
         LOGGER(f"[REPUTATION] cannot weigh the descriptor claims: {e}")
