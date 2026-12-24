@@ -1,5 +1,7 @@
 """The scores read the kept proofs one at a time: a proof can have many MB."""
 import gc
+import os
+import tracemalloc
 import unittest
 from unittest.mock import patch
 
@@ -32,6 +34,23 @@ class OneProofAtATimeTests(_Db, unittest.TestCase):
             next(rows)
             self.assertEqual(read.call_count, 1)
             self.assertEqual(len(list(rows)), 4)
+
+    def test_the_memory_of_the_walk_does_not_grow_with_the_number_of_proofs(self):
+        from protos import celaut_pb2
+
+        size = 4 * 1024 * 1024
+        for n in range(8):
+            self.sql.store_offchain_proof(
+                f"big-{n}", NOW, celaut_pb2.Signed(body=os.urandom(size)).SerializeToString())
+        tracemalloc.start()
+        try:
+            read = sum(len(row["proof"]) > size for row in self.sql.get_offchain_proofs())
+            peak = tracemalloc.get_traced_memory()[1]
+        finally:
+            tracemalloc.stop()
+
+        self.assertEqual(read, 8)
+        self.assertLess(peak, 4 * size)
 
     def test_a_proof_that_is_deleted_before_its_turn_is_not_given(self):
         rows = self.sql.get_offchain_proofs()

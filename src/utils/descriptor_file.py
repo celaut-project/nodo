@@ -40,6 +40,7 @@ id of each formal that changed since ``HEAD`` with its new id, in all the files.
 ``--stats``, it prints the sizes of the descriptors and of their closures in a
 bibliography, and writes nothing.
 """
+import contextlib
 import functools
 import hashlib
 import os
@@ -49,6 +50,7 @@ from typing import Callable, Dict, Iterable, List, NamedTuple, Optional, Sequenc
 from src.utils import formal_parts
 from src.utils.formal_parts import FormalPartsError  # noqa: F401  (part of this API)
 from src.utils.formal_parts import parts_of
+from src.utils.registry_errors import ServiceSpecUnavailable
 
 SUFFIX = ".descriptor"
 TAGS_PREFIX = b"tags:"
@@ -924,6 +926,28 @@ def label(descriptor, bibliography: Optional[Sequence] = None) -> str:
     return f"unknown {key[:SHOWN_HASH]}"
 
 
+@contextlib.contextmanager
+def _memory_for_texts(size: int):
+    """Hold the memory lock while ``size`` bytes of texts are read from their blocks: twice
+    the size, as ``utils.load_service_from_disk`` does. With no such text, there is no lock.
+
+    Raises ``ServiceSpecUnavailable`` if the memory is not free in
+    ``builder.WAIT_FOR_UNLOCK_MEMORY`` seconds: the texts are of a stored service.
+    """
+    if not size:
+        yield
+        return
+    # Imported here: this module also runs as a tool, with no node.
+    from src.manager.resources import mem_manager
+    from src.utils.config import ConfigManager
+    try:
+        with mem_manager(2 * size,
+                         timeout=ConfigManager().get("builder.WAIT_FOR_UNLOCK_MEMORY")):
+            yield
+    except TimeoutError as e:
+        raise ServiceSpecUnavailable(f"No memory to read {size} bytes of texts: {e}") from e
+
+
 def into_catalog_form(message, bibliography: Optional[Sequence],
                       extras: Optional[list] = None) -> None:
     """Rewrite each descriptor of ``message`` from ``bibliography`` to catalog form, in place.
@@ -980,10 +1004,13 @@ def into_catalog_form(message, bibliography: Optional[Sequence],
         found = files_by_hash.get(key, extras_by_hash.get(key))
         if found is None and extras is not None:
             # An extra is sent, so this reads its texts, also the ones that are in blocks.
-            copy = _message(
-                (kind, value if kind == formal_parts.REF
-                 else b"".join(formal_parts.text_chunks((kind, value))))
-                for kind, value in map(formal_parts.unpack, parts_of(entry)))
+            parts = [formal_parts.unpack(part) for part in parts_of(entry)]
+            with _memory_for_texts(sum(len(value) for _, value in parts
+                                       if isinstance(value, formal_parts.Content))):
+                copy = _message(
+                    (kind, value if kind == formal_parts.REF
+                     else b"".join(formal_parts.text_chunks((kind, value))))
+                    for kind, value in parts)
             for part in parts_of(copy):
                 if part.WhichOneof("part") == formal_parts.REF:
                     part.ref = where[part.ref]

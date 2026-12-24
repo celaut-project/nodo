@@ -1,7 +1,9 @@
 """The large bodies of ``nodo pack`` and ``nodo download`` go through files, not through
 one buffer in memory."""
 import io
+import os
 import tempfile
+import tracemalloc
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
@@ -43,6 +45,23 @@ class _Response:
 
     def __exit__(self, *args):
         pass
+
+
+MB = 1024 * 1024
+
+
+def _pieces(count):
+    """``count`` pieces of 1 MB, each made when the reader asks for it."""
+    return (bytes([1 + i % 200]) * MB for i in range(count))
+
+
+def _peak(action):
+    tracemalloc.start()
+    try:
+        action()
+        return tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
 
 
 def _settings(target):
@@ -104,9 +123,71 @@ class DownloadTests(unittest.TestCase):
             self.assertIsInstance(error, publisher.PublisherError)
 
 
+class MemoryPeakTests(unittest.TestCase):
+    """The peak of the memory of Python does not grow with the size of the body."""
+
+    SIZE = 64  # MB
+
+    def test_a_download_of_an_artifact_and_of_parts(self):
+        for url, bodies in (
+                ("https://h/a/x.celaut.bee",
+                 {"https://h/a/x.celaut.bee": _pieces(self.SIZE)}),
+                ("https://h/a/manifest",
+                 {"https://h/a/manifest": [b"https://h/1\nhttps://h/2\n"],
+                  "https://h/1": _pieces(self.SIZE // 2),
+                  "https://h/2": _pieces(self.SIZE // 2)})):
+            sizes = []
+
+            def download():
+                with patch.object(publisher.requests, "request",
+                                  side_effect=lambda method, url, **k: _Response(bodies[url])):
+                    result = publisher.download_from_manifest_url(url)
+                sizes.append(os.path.getsize(result["output_path"]))
+
+            with self.subTest(url), tempfile.TemporaryDirectory() as target, \
+                    patch.object(publisher, "_get_publisher_settings",
+                                 return_value=_settings(target)), \
+                    redirect_stdout(io.StringIO()):
+                self.assertLess(_peak(download), 8 * MB)
+                self.assertEqual(sizes, [self.SIZE * MB])
+
+    def test_the_answer_of_the_packer(self):
+        results = []
+        peak = _peak(lambda: results.append(
+            PackTests._pack(self, _Response(_pieces(self.SIZE)), read=os.path.getsize)))
+
+        self.assertEqual(results[0][1], [self.SIZE * MB])
+        self.assertLess(peak, 8 * MB)
+
+    def test_the_upload_of_a_dependency(self):
+        sent = []
+
+        def urlopen(request, timeout):
+            sent.append(sum(len(p) for p in iter(lambda: request.data.read(MB), b"")))
+            return io.BytesIO(b"{}")
+
+        with tempfile.TemporaryDirectory() as root:
+            services = Path(root) / "services"
+            services.mkdir()
+            with (services / "dep").open("wb") as f:
+                for _ in range(self.SIZE):
+                    f.write(os.urandom(MB))  # gzip cannot make it small.
+            Path(root, "pack_config.json").write_text('{"dependencies": ["dep"]}')
+            with patch.object(packer_service_client, "dependency_present", return_value=False), \
+                    patch.object(packer_service_client, "scratch_dir", return_value=root), \
+                    patch.object(packer_service_client.urllib.request, "urlopen",
+                                 side_effect=urlopen):
+                peak = _peak(lambda: packer_service_client.resolve_and_upload_dependencies(
+                    root, "http://p", services_dir=str(services), metadata_dir=root,
+                    blocks_dir=root, get_id_fn=lambda dependency: dependency))
+
+        self.assertGreater(sent[0], self.SIZE * MB)
+        self.assertLess(peak, 8 * MB)
+
+
 class PackTests(unittest.TestCase):
 
-    def _pack(self, response):
+    def _pack(self, response, read=lambda path: Path(path).read_bytes()):
         imported = []
 
         def post(url, data=None, **kwargs):
@@ -114,7 +195,7 @@ class PackTests(unittest.TestCase):
             return response
 
         def import_bee(path):
-            imported.append(Path(path).read_bytes())
+            imported.append(read(path))
             return "ab" * 32
 
         with tempfile.TemporaryDirectory() as project:
