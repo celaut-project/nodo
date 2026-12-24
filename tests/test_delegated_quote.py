@@ -282,7 +282,7 @@ class QuoteTests(_FreshCache, unittest.TestCase):
             settings = {"network.DELEGATE_EXECUTION": delegates}
             patched(cost_mod.env_manager, "get", side_effect=lambda k, d=None: settings.get(k, d))
             patched(cost_mod, "executes_locally", return_value=executes)
-            patched(cost_mod, "read_service_from_disk", return_value=celaut.Service())
+            patched(cost_mod, "read_service_outline", return_value=celaut.Service())
             patched(cost_mod, "enforce_network_policy",
                     side_effect=NetworkPolicyRejection(rejection) if policy_rejection else None)
             patched(cost_mod, "enforce_hidden_mode",

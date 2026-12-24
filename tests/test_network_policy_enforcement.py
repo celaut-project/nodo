@@ -158,7 +158,7 @@ class CostQuoteTests(unittest.TestCase):
 
     def test_a_rejected_service_is_not_quoted(self):
         with _policy(blacklist=["*google.com"]), patch.object(
-            cost_mod, "read_service_from_disk", return_value=_service(["maps.google.com"])
+            cost_mod, "read_service_outline", return_value=_service(["maps.google.com"])
         ), patch.object(cost_mod, "generate_estimated_cost") as quote:
             with self.assertRaises(np.NetworkPolicyRejection):
                 list(self._iterable("tok-cost-1").generate())
@@ -167,7 +167,7 @@ class CostQuoteTests(unittest.TestCase):
 
     def test_an_allowed_service_is_quoted(self):
         with _policy(whitelist=["dns:*"]), patch.object(
-            cost_mod, "read_service_from_disk", return_value=_service(["dns:local"])
+            cost_mod, "read_service_outline", return_value=_service(["dns:local"])
         ), patch.object(
             cost_mod, "generate_estimated_cost", return_value=celaut.EstimatedCost()
         ) as quote, patch.object(cost_mod.BeeClient, "respond", return_value=iter([])):

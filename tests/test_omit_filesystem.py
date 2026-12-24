@@ -762,7 +762,7 @@ class LaunchTests(unittest.TestCase):
         iterable.service_hash = "svc"
         with patch.object(quote_mod, "executes_locally", return_value=True), \
                 patch.object(quote_mod, "is_partial", return_value=True):
-            price, refusal = iterable._local_offer()
+            price, refusal = iterable._local_offer(celaut.Service())
 
         self.assertIsNone(price)
         self.assertIn("partial", str(refusal))

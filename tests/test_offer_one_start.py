@@ -313,7 +313,7 @@ class AnOfferIsForOneStart(_Node):
             return list(question.generate())[0]
 
         module = estimated_cost_iterable
-        self.patch(module, "read_service_from_disk", return_value=_service())
+        self.patch(module, "read_service_outline", return_value=_service())
         self.patch(module, "get_arch_tag", return_value="linux/amd64")
         self.patch(module, "is_partial", return_value=False)
         self.patch(module, "tor_egress_unready_reason", return_value=None)

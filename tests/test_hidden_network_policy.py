@@ -206,10 +206,10 @@ class DirectEgressTests(unittest.TestCase):
         iterable.service_hash = "svc"
         service = celaut.Service(network=[net("pow:bitcoin")])
         with override(routing__HIDDEN=True, routing__tor__SERVICE_EGRESS=False), \
-                mock.patch.object(quote_mod, "read_service_from_disk", return_value=service), \
+                mock.patch.object(quote_mod, "read_service_outline", return_value=service), \
                 mock.patch.object(quote_mod, "enforce_network_policy"):
             with self.assertRaises(HiddenModeRejection):
-                iterable._quote()
+                iterable._quote(service)
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from typing import Dict, List, Optional, Sequence
 from src.utils.formal_parts import parts_of
+from src.utils.registry_errors import ServiceRegistryError
 
 # The files of ``contract/descriptors/architectures/`` that a node of each canonical
 # architecture announces, the most exact first (REASON.md of that folder: a node announces
@@ -68,6 +69,10 @@ def canonical_of(architecture, bibliography: Optional[Sequence] = None) -> Optio
             try:
                 if descriptor_file.equal(architecture, bibliography, formal_descriptor(name), None):
                     return canonical
+            except ServiceRegistryError:
+                # A text of a stored service is not readable now: the node does not know
+                # the architecture, and does not decide that it has none.
+                raise
             except Exception:
                 return None
     return None

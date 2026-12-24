@@ -96,7 +96,7 @@ class QuoteWhileNotExecutingTests(unittest.TestCase):
         it.recursion_guard_token = None
         it.recursion_guard_hops = None
         with patch.object(cost_mod, "executes_locally", side_effect=lambda: self.executes), \
-                patch.object(cost_mod, "read_service_from_disk", return_value=celaut.Service()) as read, \
+                patch.object(cost_mod, "read_service_outline", return_value=celaut.Service()) as read, \
                 patch.object(cost_mod, "enforce_network_policy"), \
                 patch.object(cost_mod, "generate_estimated_cost",
                              side_effect=lambda **_: celaut.EstimatedCost()) as price, \

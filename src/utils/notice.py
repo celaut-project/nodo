@@ -98,10 +98,12 @@ def setting_from_json(value: Any) -> Optional[celaut_pb2.Policy]:
 
 def _settings(service: Optional[celaut_pb2.Service]) -> List[celaut_pb2.Policy]:
     """The policies of ``service`` that have the formal of the setting ``notice``."""
-    if not isinstance(service, celaut_pb2.Service):
+    # A Service, or the outline of a stored one (utils.ServiceOutline).
+    container = getattr(service, "container", None)
+    if not isinstance(container, celaut_pb2.Service.Container):
         return []
     return [
-        p for p in service.container.init.policies
+        p for p in container.init.policies
         if policies.is_setting(p, policies.NOTICE, descriptor_file.bibliography_of(service))
     ]
 
