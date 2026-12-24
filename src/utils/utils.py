@@ -190,7 +190,7 @@ def read_service_outline(service_hash: str) -> Optional[ServiceOutline]:
 def read_service_from_disk(service_hash: str) -> Optional[celaut.Service]:
     """The spec, or ``None`` for any reason it could not be produced.
 
-    Kept for the callers that only report a miss (inspect): to
+    Kept for the callers that only report a miss (start, revive): to
     them "we do not have it" and "we could not load it" are the same answer. Do
     not use it to decide what an instance is allowed to do -- use
     :func:`load_service_from_disk` and handle the two failures apart.

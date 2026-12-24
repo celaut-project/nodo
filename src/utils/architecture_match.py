@@ -59,6 +59,7 @@ def canonical_of(architecture, bibliography: Optional[Sequence] = None) -> Optio
     ``bibliography`` is the one of the message that holds ``architecture``; None means catalog
     form, as in ``descriptor_file.equal``. A formal that the node cannot read, or that no
     architecture of the contract has, is None: this node does not know it, so it does not run it.
+    A text of a service outline that cannot be read raises ``ServiceRegistryError``.
     """
     from src.utils import descriptor_file
 

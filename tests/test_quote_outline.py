@@ -1,5 +1,6 @@
 """``GetServiceEstimatedCost`` reads the outline of the stored service: the big texts stay in
-their blocks. Its answers and its refusals are the ones of the full load.
+their blocks. Its answers and its refusals are the ones of the full load. For a corrupted block both
+refuse, with a different message.
 """
 import os
 import shutil
