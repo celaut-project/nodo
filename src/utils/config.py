@@ -820,6 +820,7 @@ class ConfigManager(metaclass=Singleton):
                 validate_balancers_config,
                 validate_benchmark_config,
                 validate_bitcoin_config,
+                validate_descriptor_store_config,
                 validate_host_policy_config,
                 validate_identity_config,
                 validate_instances_config,
@@ -855,6 +856,10 @@ class ConfigManager(metaclass=Singleton):
             # How long the node waits after it writes a notice to a service that it will
             # stop (#645).
             validate_instances_config(self._config)
+
+            # The limit of the descriptor store (#819). A value that does not parse would
+            # be no limit, so it stops here.
+            validate_descriptor_store_config(self._config)
 
             # The shape of the peer-selection formula. A negative weight or a
             # half-credit of zero would not make the node quote a wrong price -- it

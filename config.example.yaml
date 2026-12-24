@@ -6,6 +6,10 @@ main:
   METADATA_REGISTRY: "${main.STORAGE}/__metadata__/"
   BLOCKDIR: "${main.STORAGE}/__block__/"
   DATABASE_FILE: "${main.STORAGE}/database.sqlite"
+  # The most disk space, in bytes, for the descriptors that the node stores: the files of
+  # ${main.STORAGE}/descriptors/ and the blocks of BLOCKDIR that are not a filesystem of a
+  # service. Empty: no limit. See docs/CONFIG.md.
+  MAX_DESCRIPTOR_STORE_SIZE: ""
 
 dependencies:
   java:

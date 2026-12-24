@@ -26,7 +26,8 @@ from protos import celaut_pb2 as celaut
 from src.database.migrate import create_tables
 from src.database.sql_connection import SQLConnection
 from src.utils import (
-    descriptor_block_index as index, descriptor_blocks, descriptor_store, partial_service,
+    descriptor_block_index as index, descriptor_blocks, descriptor_limit, descriptor_store,
+    partial_service,
 )
 
 # Big enough to go as a block in a stored service.
@@ -34,7 +35,9 @@ TEXT = b"a document that a service and the store hold " * 3000
 LEAF = b"a descriptor that only the file of the document names " * 20
 
 
-class GarbageTests(node.Fixture):
+class StoreFixture(node.Fixture):
+    """A node with a descriptor store, an index of the blocks and a database."""
+
     def setUp(self):
         super().setUp()
         self.store = os.path.join(self.root, "descriptors")
@@ -85,6 +88,8 @@ class GarbageTests(node.Fixture):
                         os.path.join(self.metadata, service_id))
         return service_id, filesystem, text
 
+
+class GarbageTests(StoreFixture):
     def fill(self):
         """A service, a row, and what nothing needs."""
         self.service_id, self.filesystem, self.text = self.service_with_a_text()
@@ -260,8 +265,7 @@ class VanishedEntryTest(unittest.TestCase):
     """A writer renames its staging file while the command runs."""
 
     def test_an_entry_that_is_not_there_has_no_size(self):
-        from src.commands import storage
-        self.assertEqual(storage._size("/nonexistent/entry"), 0)
+        self.assertEqual(descriptor_limit.size_of("/nonexistent/entry"), 0)
 
     def test_the_removal_continues_when_a_block_is_not_there(self):
         from src.commands import storage

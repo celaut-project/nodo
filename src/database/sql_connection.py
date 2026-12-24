@@ -8,10 +8,10 @@ import time
 from collections import deque
 from decimal import Decimal, InvalidOperation
 from hashlib import sha3_256
-from threading import Lock
+from threading import Lock, local
 from typing import Callable, Dict, Generator, Iterable, List, Mapping, Sequence, Tuple, Optional
 
-from src.utils import descriptor_store, uri_facts
+from src.utils import descriptor_limit, descriptor_store, uri_facts
 from protos import celaut_pb2
 from protos import registry_pb2
 from src.database import ledger
@@ -247,6 +247,16 @@ def _expand_page(data) -> Optional[bytes]:
     return None if data is None else _expand(data, _page_class(data))
 
 
+_transactions = local()
+
+
+def in_transaction() -> bool:
+    """True if this thread is in ``SQLConnection._transaction``, and thus holds the lock of
+    the database. It must not wait for the lock of the descriptor store limit then
+    (src/utils/descriptor_limit.py)."""
+    return getattr(_transactions, "active", False)
+
+
 def _compact_hex(signature: str) -> str:
     """``signature`` (the hexadecimal of a ``Signed``) by reference. A mirror stores what
     its peer sent: a text that is no hexadecimal stays as it is. A ``Signed`` that cannot
@@ -257,6 +267,8 @@ def _compact_hex(signature: str) -> str:
         return signature
     try:
         return _compact(data).hex()
+    except descriptor_store.DescriptorStoreFull:
+        raise
     except descriptor_store.DescriptorStoreError as e:
         logger.LOGGER(f'A chat signature was not stored: {e}')
         return "unreadable"
@@ -557,12 +569,15 @@ class SQLConnection(metaclass=Singleton):
                 if connection.in_transaction:
                     connection.commit()
                 connection.execute('BEGIN IMMEDIATE')
+                _transactions.active = True
                 result = work(connection.cursor())
                 connection.commit()
                 return result
             except Exception:
                 connection.rollback()
                 raise
+            finally:
+                _transactions.active = False
 
     @staticmethod
     def _append_movement(cursor, account_id: str, amount_mu: int, balance_after_mu: int,
@@ -1372,6 +1387,8 @@ class SQLConnection(metaclass=Singleton):
         """
         launch_bp = launch_bp or {}
         movements = _opening_movements(balance_mu, movements)
+        # Before the transaction: the check of the descriptor store limit reads the database.
+        serialized_instance = _compact(serialized_instance, celaut_pb2.ServiceInstance)
 
         def work(cursor):
             # `launched_at` is written here rather than left to a column default: SQLite
@@ -1383,7 +1400,7 @@ class SQLConnection(metaclass=Singleton):
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
             ''', (container_id, name, container_ip, father_id, str(balance_mu), int(mem_limit or 0),
                   disk_space, int(cpu_period or 0), int(cpu_quota or 0),
-                  _compact(serialized_instance, celaut_pb2.ServiceInstance), service_id,
+                  serialized_instance, service_id,
                   virtualizer, envs, arch,
                   launch_bp.get("cpu"), launch_bp.get("mem"), launch_bp.get("disk"),
                   None if launch_bound is None else float(launch_bound.volatility),
@@ -1413,6 +1430,8 @@ class SQLConnection(metaclass=Singleton):
             )
             self._index_published_uris(id, serialized_instance)
             return True
+        except descriptor_store.DescriptorStoreFull:
+            raise  # The caller refuses the start.
         except Exception as e:
             log.LOGGER(f"Could not store the instance definition of {id}: {e}")
             return False
@@ -3806,6 +3825,10 @@ class SQLConnection(metaclass=Singleton):
 
         service_id = registry_service_id(service) if service is not None else None
         service_blob = service.SerializeToString() if service is not None else None
+        # A mirror gives the signature of the peer. It is stored by reference before the
+        # transaction: the check of the descriptor store limit reads the database. The node
+        # makes its own signature (``seal``) with the descriptors of the contract only.
+        mirrored = None if seal is not None else _compact_hex((sealed or ('', '', ''))[2])
 
         def work(cursor):
             if sequence is None:
@@ -3826,7 +3849,8 @@ class SQLConnection(metaclass=Singleton):
                 values = seal(chosen, int(ts), row[0] if row else None)
             else:
                 values = sealed or ('', '', '')
-            values = (values[0], values[1], _compact_hex(values[2]))
+            values = (values[0], values[1],
+                      _compact_hex(values[2]) if mirrored is None else mirrored)
             cursor.execute(
                 '''INSERT OR IGNORE INTO chat_messages
                        (client_id, sequence, conversation, from_operator, body, ts,
@@ -4066,6 +4090,8 @@ class SQLConnection(metaclass=Singleton):
         shape = shape or {}
         quote = quote or {}
         launch_bp = shape.get("launch_bp") or {}
+        # Before the transaction: the check of the descriptor store limit reads the database.
+        serialized_instance = _compact(serialized_instance, celaut_pb2.ServiceInstance)
 
         def work(cursor):
             # `launched_at` written explicitly, for the same reason as the local insert:
@@ -4086,7 +4112,7 @@ class SQLConnection(metaclass=Singleton):
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
                         ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
             ''', (external_token, alias, peer_id, father_id,
-                  _compact(serialized_instance, celaut_pb2.ServiceInstance), service_id,
+                  serialized_instance, service_id,
                   str(int(balance_mu)), str(int(peer_balance_mu)), mark.get("seq"), mark.get("ts"),
                   mark.get("hash"), str(int(sent_peer_mu)),
                   shape.get("mem_limit"), shape.get("disk_space"), shape.get("cpu_period"),
@@ -5494,6 +5520,10 @@ class SQLConnection(metaclass=Singleton):
         fault itself before, and its own rules (``record_statement_fault``) say that it
         may score it again now. The evidence is then replaced by the new one."""
         now = int(time.time())
+        # With a limit of the descriptor store, the check reads the database, so it comes
+        # before the transaction. With no limit, the files are written only for a new row.
+        stored = (None if descriptor_limit.max_bytes() is None
+                  else _compact(evidence, celaut_pb2.FaultEvidence))
 
         def work(cursor):
             kept = cursor.execute(
@@ -5529,7 +5559,8 @@ class SQLConnection(metaclass=Singleton):
                 '(accused, reason, account_ref, seq, digest, evidence, source, ts) '
                 'VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
                 (accused, reason, account_ref, int(seq), digest,
-                 _compact(evidence, celaut_pb2.FaultEvidence), source, now))
+                 _compact(evidence, celaut_pb2.FaultEvidence) if stored is None else stored,
+                 source, now))
             return True
 
         return self._transaction(work)

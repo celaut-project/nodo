@@ -1260,7 +1260,8 @@ entry that it names. The row holds the indexes of the references.
 The node reads a descriptor from `contract/descriptors/`, then from
 `${main.STORAGE}/descriptors/`. It writes there each descriptor that the contract does not
 have, and names the file by its key. The content of the file is the bytes that the key is
-the hash of. The node refuses a file with another hash. There is no setting.
+the hash of. The node refuses a file with another hash. The one setting of the store is its
+limit, below.
 
 **Stop all instances before you upgrade from a version before issue #803.** An instance
 that runs during the upgrade keeps no stored definition: its tunnels fail, and the node
@@ -1289,6 +1290,35 @@ messages. At start it deletes the files of that form.
   an update removes or changes that document, the node writes the id of the service and of the block in the log at
   start. Import the service again, or put the file back. A service in a workload of a stored
   service has its own bibliography. A big text that is in the two is one block.
+
+### The limit of the disk space
+
+`main.MAX_DESCRIPTOR_STORE_SIZE` is the most disk space, in bytes, for the descriptors that
+the node stores. It is empty by default: there is no limit. A value that is not a whole
+number of 0 or more stops the node at start.
+
+- **What counts.** The files of `${main.STORAGE}/descriptors/`, and each entry of
+  `main.BLOCKDIR` that is not a block of the filesystem of a service of the registry. A text
+  that is in the two places counts one time. The files of `contract/descriptors/` do not
+  count. The limit counts the sizes of the files, not the blocks of the disk.
+- **Removal.** When a new descriptor does not fit, the node removes what nothing needs, the
+  oldest first, until it fits. It does not remove what a row of the database or a stored
+  service needs, what changed in the last hour, or what such an entry names. It removes
+  nothing if a service, a row, the database or a file of the store cannot be read. It does
+  not remove anything during the store of a service.
+- **No room.** A message goes with its texts inline, and the request gets its answer. A
+  stored service keeps its texts inline in the registry. A request that must write a
+  descriptor in the store ends with `RESOURCE_EXHAUSTED`. A pack that needs a new block
+  fails. The command `nodo storage:prune_blocks --remove` also removes what is recent.
+- **The charge of a start.** A local start writes the descriptors of its instance before
+  the guest runs. If they do not fit, nothing runs and the node gives the charge back. A
+  write that fails after the guest ran stops the instance, and the charge stays.
+- **What is not checked.** The limit is checked before the node writes a file of the store,
+  a block of a text or the block of a message. These writes do not pass the limit together.
+  The blocks that bee-rpc receives (a `StartService` with a service, the answer of a peer),
+  the copies that a store of a service makes of the texts of the project, and the filesystem
+  blocks of an import or a pack are written with no check. The next check counts them, so
+  the disk space can be above the limit.
 
 ## `general_flags`, `misc`, `logs`, `low_demand`, `publisher`
 

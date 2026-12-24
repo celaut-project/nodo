@@ -325,6 +325,7 @@ def _start_onion_server(virtual_port: int):
         return None
     try:
         from src.gateway.onion_server import OnionOriginInterceptor, bind_onion_server
+        from src.gateway.store_full import DescriptorStoreFullInterceptor
         from src.identity.node_identity import get_identity_mnemonic
         from src.routing import registry
         from src.utils.network import get_free_port
@@ -335,7 +336,7 @@ def _start_onion_server(virtual_port: int):
         local_port = get_free_port()
         onion_server = grpc.server(
             futures.ThreadPoolExecutor(max_workers=10),
-            interceptors=[OnionOriginInterceptor()],
+            interceptors=[OnionOriginInterceptor(), DescriptorStoreFullInterceptor()],
         )
         celaut_pb2_grpc.add_GatewayServicer_to_server(Gateway(), server=onion_server)
         from src.gateway import extension_services
@@ -478,7 +479,9 @@ def serve():
     ).start()
 
     # create a gRPC server
-    server = grpc.server(futures.ThreadPoolExecutor(max_workers=30))
+    from src.gateway.store_full import DescriptorStoreFullInterceptor
+    server = grpc.server(futures.ThreadPoolExecutor(max_workers=30),
+                         interceptors=[DescriptorStoreFullInterceptor()])
     celaut_pb2_grpc.add_GatewayServicer_to_server(
         Gateway(), server=server
     )

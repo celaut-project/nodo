@@ -104,7 +104,7 @@ from google.protobuf.descriptor import FieldDescriptor
 from google.protobuf.message import Message
 
 from protos import celaut_pb2 as celaut
-from src.utils import block_tree, descriptor_file, stored_form
+from src.utils import block_tree, descriptor_file, descriptor_limit, stored_form
 from src.utils.logger import LOGGER
 from src.utils.stored_form import TAIL_BYTES, Block, StoredFormError, trailing_length
 from src.utils.formal_parts import parts_of
@@ -157,27 +157,71 @@ def ensure_block(data: bytes) -> str:
     (``descriptor_block_index``), this call writes it in the block directory. The id is the
     hash of ``data`` with the algorithm that bee-rpc uses for blocks
     (``Enviroment.hash_factory``). The file has its id as name only when it is complete.
+    Raises ``DescriptorStoreFull`` if the block does not fit in the limit of the descriptor
+    store (src/utils/descriptor_limit.py).
     """
     data = bytes(data)
+    return _ensure_blocks([(_block_id(data), len(data), lambda: data)])[0]
+
+
+def _block_id(data: bytes) -> str:
     key = (len(data), _fingerprint(data))
     with _lock:
         known = _text_ids.get(key)
     if known is not None and block_exists(known):
         return known
     block_id = Enviroment.hash_factory(data).hexdigest()
-    destination = _path(block_id)
-    if not block_exists(block_id):
-        os.makedirs(Enviroment.block_dir, exist_ok=True)
-        staging = f"{destination}.tmp-{uuid.uuid4().hex}"
-        try:
-            with open(staging, "wb") as f:
-                f.write(data)
-            os.replace(staging, destination)
-        finally:
-            if os.path.exists(staging):
-                os.remove(staging)
     _remember(_text_ids, key, block_id)
     return block_id
+
+
+def _ensure_blocks(blocks: list) -> List[str]:
+    """Write each block of ``blocks`` that the node does not hold: ``(id, length, function
+    that gives the content)``. With a limit, all of them fit, or none is written."""
+    def missing() -> int:
+        sizes = {}
+        for block_id, length, _ in blocks:
+            if not block_exists(block_id):
+                sizes[block_id] = length
+            else:
+                _use_block(block_id)
+        return sum(sizes.values())
+
+    def write() -> None:
+        for block_id, _, content in blocks:
+            if not block_exists(block_id):
+                _write_block(block_id, content())
+
+    descriptor_limit.admit(missing, write)
+    return [block_id for block_id, _, _ in blocks]
+
+
+def _use_block(block_id: str) -> None:
+    """A block that the node holds is used now: a removal of the descriptor store waits. The
+    block can be a file of the block directory, or a text of a file of the store."""
+    # Here, not above: these modules import this one.
+    from src.utils import descriptor_block_index, descriptor_store
+
+    if os.path.exists(_path(block_id)):
+        descriptor_limit.touch(_path(block_id))
+        return
+    place = descriptor_block_index.location(block_id)
+    # Not a file of the contract: the index knows it by its time of change.
+    if place is not None and place.path.startswith(os.path.join(descriptor_store.store_dir(), "")):
+        descriptor_limit.touch(place.path)
+
+
+def _write_block(block_id: str, data: bytes) -> None:
+    destination = _path(block_id)
+    os.makedirs(Enviroment.block_dir, exist_ok=True)
+    staging = f"{destination}.tmp-{uuid.uuid4().hex}"
+    try:
+        with open(staging, "wb") as f:
+            f.write(data)
+        os.replace(staging, destination)
+    finally:
+        if os.path.exists(staging):
+            os.remove(staging)
 
 
 def _install_directory(block_id: bytes, directory: str) -> None:
@@ -187,8 +231,19 @@ def _install_directory(block_id: bytes, directory: str) -> None:
     same block, this call removes its copy. A stored block that names a block that the node
     does not hold cannot be read: this call replaces it.
     """
-    destination = _path(block_id.hex())
     source = directory.rstrip(os.sep)
+
+    def missing() -> int:
+        if not _body_block_is_complete(block_id.hex()):
+            return descriptor_limit.size_of(source)
+        descriptor_limit.touch(_path(block_id.hex()))
+        return 0
+
+    descriptor_limit.admit(missing, lambda: _move_directory(block_id, source))
+
+
+def _move_directory(block_id: bytes, source: str) -> None:
+    destination = _path(block_id.hex())
     os.makedirs(Enviroment.block_dir, exist_ok=True)
     staging = f"{destination}.tmp-{uuid.uuid4().hex}"
     old = staging + ".old"
@@ -244,17 +299,20 @@ def block_texts(message, blocks: List[bytes]) -> int:
     """Write a block pointer in place of each text of ``message`` (``_texts``) that goes as a
     block (``_is_block_text``), and add the ids to ``blocks``. Return the number of parts that
     changed."""
-    changed = 0
+    parts, wanted = [], []
     for part in _texts(message):
         text = part.text
         if not _is_block_text(text):
             continue
-        block_id = bytes.fromhex(ensure_block(text))
+        parts.append(part)
+        # The content is read again at the write, so this list holds no copy of a text.
+        wanted.append((_block_id(text), len(text), lambda part=part: part.text))
+    for part, block_id in zip(parts, _ensure_blocks(wanted)):
+        block_id = bytes.fromhex(block_id)
         if block_id not in blocks:
             blocks.append(block_id)
         part.text = block_pointer(block_id=block_id).SerializeToString()
-        changed += 1
-    return changed
+    return len(parts)
 
 
 def _multiblock(message, blocks: List[bytes], pointers: int):
@@ -292,7 +350,11 @@ def _block_of(message, raw: bytes) -> Optional[bytes]:
     with _lock:
         known = _body_ids.get(key)
     if known is not None and _body_block_is_complete(known):
-        return bytes.fromhex(known)
+        # A use: a removal of the descriptor store waits. The second check finds a
+        # removal that came first.
+        descriptor_limit.touch(_path(known))
+        if _body_block_is_complete(known):
+            return bytes.fromhex(known)
     clone = type(message)()
     clone.CopyFrom(message)
     text_blocks: List[bytes] = []

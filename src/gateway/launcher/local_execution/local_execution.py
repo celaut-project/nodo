@@ -12,7 +12,7 @@ from src.virtualizers.interface import build, execute, get_configured_virtualize
 from src.virtualizers.selection import select_virtualizer
 from src.manager.manager import reserve_instance_name
 from src.gateway.launcher.failed_start import stops_instance_on_failure
-from src.utils import descriptor_file, logger as log, utils
+from src.utils import descriptor_file, descriptor_limit, descriptor_store, logger as log, utils
 from src.utils import activity_window, dead_instances, keyvalue
 from src.utils.instance_names import extract_instance_name
 from src.utils.utils import from_amount
@@ -96,6 +96,53 @@ def _refund(refund_container: List[Callable]) -> None:
         refund_container.pop()()
     except IndexError:
         log.LOGGER('Error refunding the charge.')
+
+
+def _definition(service: celaut.Service,
+                uri_slots: List[celaut.Instance.Uri_Slot]) -> celaut_pb2.ServiceInstance:
+    """The definition of an instance of ``service``. Its descriptors depend only on the
+    service, not on the addresses of ``uri_slots``."""
+    instance = celaut.Instance(api=service.api, uri_slot=uri_slots)
+    # The API has the references of the service. The answer gets its own bibliography.
+    extras: List[celaut.Descriptor] = []
+    descriptor_file.into_catalog_form(instance, descriptor_file.bibliography_of(service), extras)
+    # The definition that the node stores has only these two fields.
+    definition = celaut_pb2.ServiceInstance(instance=instance)
+    definition.bibliography.extend(
+        descriptor_file.message_bibliography([definition], extras=extras))
+    return definition
+
+
+def _store_descriptors(service: celaut.Service, refund_container: List[Callable]) -> None:
+    """With a limit of the descriptor store (#819), write the files of the definition of the
+    instance before its guest runs. A full store then refuses the start while nothing
+    runs, and only then the charge can go back. After the guest runs, the charge stays:
+    the guest can use what its father paid.
+
+    No row names the files yet. A removal keeps a file for
+    ``descriptor_store.GARBAGE_AGE_SECONDS`` from its last write or use. If a file goes
+    before the row is written, the node writes it again for the row. A full store then
+    stops the instance, with no refund."""
+    try:
+        store_definition(service)
+    except descriptor_store.DescriptorStoreFull:
+        _refund(refund_container)
+        raise
+
+
+def store_definition(service: celaut.Service) -> None:
+    """With a limit of the descriptor store, write the files of the definition of an
+    instance of ``service``. Raise only for a full store."""
+    if descriptor_limit.max_bytes() is None:
+        return
+    try:
+        descriptor_store.compact(
+            _definition(service, []).SerializeToString(), celaut_pb2.ServiceInstance)
+    except descriptor_store.DescriptorStoreFull:
+        raise
+    except Exception as e:
+        # The same failure comes again where the definition is stored, and has its effect there.
+        log.LOGGER(f"Could not store the descriptors of the definition before the launch: {e}")
 
 
 def local_execution(
@@ -504,6 +551,8 @@ def local_execution(
             log.LOGGER(f"Cannot tell the most disk of {service_id}: {e}")
             return None
 
+    _store_descriptors(service, refund_container)
+
     # Execute virtualizer process.
     try:
         try:
@@ -599,17 +648,7 @@ def local_execution(
                 )
             uri_slots.append(uri_slot)
 
-        instance = celaut.Instance(
-                api=service.api,
-                uri_slot=uri_slots
-            )
-        # The API has the references of the service. The answer gets its own bibliography.
-        extras: List[celaut.Descriptor] = []
-        descriptor_file.into_catalog_form(instance, descriptor_file.bibliography_of(service), extras)
-        # The definition that the node stores has only these two fields.
-        service_instance = celaut_pb2.ServiceInstance(instance=instance)
-        service_instance.bibliography.extend(
-            descriptor_file.message_bibliography([service_instance], extras=extras))
+        service_instance = _definition(service, uri_slots)
 
         # The row itself was written while the guest was booting (`_register_instance`);
         # what is left is the definition, which needed the address the guest got.

@@ -11,6 +11,7 @@ can still be priced and delegated, because a delegation sends hashes only.
 import fcntl
 import os
 import shutil
+import threading
 import uuid
 from contextlib import contextmanager
 from typing import Dict, Generator, Iterable, List, Optional, Set
@@ -154,6 +155,9 @@ def _remove(path: str) -> None:
         os.remove(path)
 
 
+_held = threading.local()
+
+
 @contextmanager
 def registry_lock(registry: Optional[str] = None) -> Generator[None, None, None]:
     """One store or one removal of blocks at a time in ``registry``, between the threads and
@@ -167,6 +171,7 @@ def registry_lock(registry: Optional[str] = None) -> Generator[None, None, None]
     fd = os.open(registry, os.O_RDONLY)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX)
+        _held.depth = getattr(_held, "depth", 0) + 1
         for name in os.listdir(registry):
             if name.startswith(OLD_PREFIX):
                 entry = service_dir(name[len(OLD_PREFIX):], registry)
@@ -177,9 +182,17 @@ def registry_lock(registry: Optional[str] = None) -> Generator[None, None, None]
         for name in os.listdir(registry):
             if name.startswith(STAGING_PREFIX):
                 _remove(os.path.join(registry, name))
-        yield
+        try:
+            yield
+        finally:
+            _held.depth -= 1
     finally:
         os.close(fd)
+
+
+def registry_lock_held() -> bool:
+    """True if this thread holds a :func:`registry_lock`."""
+    return getattr(_held, "depth", 0) > 0
 
 
 def store_service(

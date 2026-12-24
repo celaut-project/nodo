@@ -57,6 +57,8 @@ class SyncConfigMainPathsTests(unittest.TestCase):
             for line in handle:
                 if line.startswith("main:"):
                     in_main = True
+                elif in_main and line.startswith("  #"):
+                    continue
                 elif in_main and line.startswith("  "):
                     key, _, value = line.strip().partition(":")
                     values[key] = value.strip().strip('"')
@@ -86,6 +88,8 @@ class SyncConfigMainPathsTests(unittest.TestCase):
             "METADATA_REGISTRY": f"{storage}/__metadata__/",
             "BLOCKDIR": f"{storage}/__block__/",
             "DATABASE_FILE": f"{storage}/database.sqlite",
+            # Not a path: the sync leaves it as it is.
+            "MAX_DESCRIPTOR_STORE_SIZE": "",
         })
 
     def test_relocated_storage_database_and_blockdir_are_kept(self):

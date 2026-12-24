@@ -28,7 +28,7 @@ import os
 import re
 import time
 import uuid
-from typing import Callable, Iterable, List, Set
+from typing import Callable, Iterable, List, Optional, Set
 
 from protos import celaut_pb2 as celaut
 from src.utils import descriptor_block_index, descriptor_file, formal_parts
@@ -43,6 +43,22 @@ GARBAGE_AGE_SECONDS = 60 * 60
 
 class DescriptorStoreError(ValueError):
     """A message cannot be stored by reference, or cannot be read back."""
+
+
+class DescriptorStoreFull(DescriptorStoreError):
+    """A new descriptor does not fit in ``main.MAX_DESCRIPTOR_STORE_SIZE``
+    (src/utils/descriptor_limit.py)."""
+
+
+def full_in(error: BaseException) -> Optional[DescriptorStoreFull]:
+    """The :class:`DescriptorStoreFull` that caused ``error``, or None."""
+    seen: Set[int] = set()
+    while error is not None and id(error) not in seen:
+        if isinstance(error, DescriptorStoreFull):
+            return error
+        seen.add(id(error))
+        error = error.__cause__ or error.__context__
+    return None
 
 
 class MissingDescriptor(DescriptorStoreError):
@@ -110,6 +126,35 @@ def _put(key: str, descriptor, hashes) -> None:
     descriptor_block_index.add_file(path)
 
 
+def _put_all(entries, hashes) -> None:
+    """``_put`` of each entry of ``hashes``, in its order. With a limit, all the new files
+    fit, or none is written (:class:`DescriptorStoreFull`)."""
+    # Here, not above: descriptor_limit imports this module.
+    from src.utils import descriptor_limit
+
+    if all(digest.hex() in _contract() for digest in hashes.values()):
+        return  # No file to write. A signature that a transaction stores is such a case.
+
+    def missing() -> int:
+        sizes = {}
+        for i in hashes:
+            key = hashes[i].hex()
+            if key in sizes or key in _contract():
+                continue
+            path = os.path.join(store_dir(), key)
+            if _has_hash(path, key):
+                os.utime(path)
+            else:
+                sizes[key] = sum(map(len, formal_parts.encoded(entries[i], hashes)))
+        return sum(sizes.values())
+
+    def write() -> None:
+        for i in hashes:  # Each entry is after the entries that it names.
+            _put(hashes[i].hex(), entries[i], hashes)
+
+    descriptor_limit.admit(missing, write)
+
+
 def _get(key: str):
     """The descriptor of ``key``. The indexes of its references have no meaning."""
     index = _contract().get(key)
@@ -164,8 +209,7 @@ def _compact_bibliography(entries) -> bool:
     hashes: dict = {}
     for i in range(len(entries)):
         formal_parts.local_hash([(formal_parts.REF, i)], entries, memo=hashes, check=False)
-    for i in hashes:  # Each entry is after the entries that it names.
-        _put(hashes[i].hex(), entries[i], hashes)
+    _put_all(entries, hashes)
     stubs = [_stub(entry, hashes[i].hex()) for i, entry in enumerate(entries)]
     del entries[:]
     entries.extend(stubs)

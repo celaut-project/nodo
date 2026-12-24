@@ -44,6 +44,7 @@ from src.manager.share_location import LOCAL, ShareLocationConflict, locate_netw
 from src.utils.shared_filesystems import declarations_for_service, service_requires_parent_colocation
 from src.virtualizers.microvm import virtiofsd
 from src.utils.short_key import short_key
+from src.utils.descriptor_store import full_in
 
 sc = SQLConnection()
 
@@ -753,6 +754,7 @@ def launch_service(
             configuration=configuration,
         )
         launch_failures = []
+        store_full = None  # A candidate that failed because a descriptor did not fit (#819).
         local_attempted = False
 
         # A service that inherits any directory from its parent (a `guest=true`
@@ -949,6 +951,7 @@ def launch_service(
                            f"instance can still run, so no other candidate is tried.")
                 raise
             except Exception as e:
+               store_full = full_in(e) or store_full
                log.LOGGER(f"Exception launching service on peer {short_key(peer)}: {str(e)}")
                log.LOGGER(traceback.format_exc())
                launch_failures.append(f"{peer}: {type(e).__name__}: {e}")
@@ -984,4 +987,5 @@ def launch_service(
         # together would make the history read as a capacity problem whenever a client
         # sent a bad message.
         demand_history.record_refusal()
-        raise Exception(_err_msg)
+        # The cause gives the status of the call (src/gateway/store_full.py).
+        raise Exception(_err_msg) from store_full

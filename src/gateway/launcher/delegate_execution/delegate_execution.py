@@ -15,6 +15,7 @@ from src.database.sql_connection import SQLConnection
 from src.gateway.launcher.failed_start import InstanceStillRuns
 from src.tunneling import delegated_endpoints
 from src.utils import descriptor_file, start_ref, utils, logger as log
+from src.utils.descriptor_store import full_in
 from src.identity.grpc_transport import peer_channel
 from src.utils.monetary import format_mu
 from src.payment_system.mu_conversion import (
@@ -374,6 +375,10 @@ def delegate_execution(
             )
 
         log.LOGGER('Go to launch the service on ' + str(peer))
+        # A full store refuses the start before the peer runs anything (#819).
+        if service is not None:
+            from src.gateway.launcher.local_execution.local_execution import store_definition
+            store_definition(service)
         client_id = get_client_id_on_other_peer(peer_id=peer)
         # Written down before the peer is asked: the peer takes MU from our account for
         # this start, and the movement may show before this node knows the child, or when
@@ -520,6 +525,10 @@ def delegate_execution(
                 SQLConnection().refuse_start_attempt(peer, reference_hex)
             except Exception as refuse_error:
                 log.LOGGER(f'Could not close the start attempt on {short_key(peer)}: {refuse_error}')
+        if external_token and full_in(e):
+            # The guest ran on the peer and could use what the father paid: the charge
+            # stays. No other candidate is tried, because it would charge again.
+            raise InstanceStillRuns(e) from e
         try:
             refund_container.pop()()
         except IndexError:

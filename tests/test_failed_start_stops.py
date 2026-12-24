@@ -181,6 +181,16 @@ class ADelegatedStart(_Failed):
     def candidates_of_one_peer(self):
         return self.candidates(self.peer.signer.peer_id)
 
+    def test_a_full_descriptor_store_after_the_peer_ran_keeps_the_charge(self):
+        """#819: the guest could use what the father paid. No other peer is tried."""
+        from src.utils.descriptor_store import DescriptorStoreFull
+        full = DescriptorStoreFull("full")
+        with patch.object(delegation.SQLConnection, "add_delegated_instance", side_effect=full), \
+                self.candidates_of_one_peer(), self.assertRaisesRegex(Exception, "full"):
+            self.launch(initial_mu=INITIAL)
+        self.assertEqual(len(self.figures), 1)
+        self.assertEqual(self.funds(), base.FUNDS - INITIAL)
+
     def test_a_forced_start_stops_the_child(self):
         with patch.object(launcher.sc, "pop_forced_execution_peer",
                           return_value=self.peer.signer.peer_id), \
