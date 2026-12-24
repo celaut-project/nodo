@@ -27,6 +27,8 @@ def in_own_process(test):
             [sys.executable, "-m", "pytest", "-p", "no:cacheprovider", "-q", node_id],
             cwd=root, env={**os.environ, _CHILD: "1"}, timeout=100,
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
-        assert child.returncode == 0 and " passed" in child.stdout, child.stdout[-5000:]
+        # Not an assert: ``python -O`` removes the asserts of this module.
+        if child.returncode != 0 or " passed" not in child.stdout:
+            raise AssertionError(child.stdout[-5000:])
 
     return run
