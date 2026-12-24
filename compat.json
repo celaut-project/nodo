@@ -189,6 +189,7 @@
     "main.CACHE",
     "main.DATABASE_FILE",
     "main.MAIN_DIR",
+    "main.MAX_DESCRIPTOR_STORE_SIZE",
     "main.METADATA_REGISTRY",
     "main.REGISTRY",
     "main.STORAGE",
