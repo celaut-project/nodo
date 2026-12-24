@@ -87,10 +87,10 @@ class RowTests(_Database):
         for row in rows:
             self.assertLess(len(row), len(data) // 10)
             for entry in celaut.ServiceInstance.FromString(row).bibliography:
-                # A stub: the mark and the reference are the only texts.
-                mark, ref = [p.text for p in entry.parts if p.WhichOneof("part") == "text"]
+                # A stub: the mark and the key are the only texts.
+                mark, key = [p.text for p in entry.parts if p.WhichOneof("part") == "text"]
                 self.assertEqual(mark, b"")
-                self.assertRegex(ref, rb"^[0-9a-f]{64}:[0-9a-f]{64}$")
+                self.assertRegex(key, rb"^[0-9a-f]{64}$")
 
     def test_the_garbage_collection_keeps_the_descriptors_of_the_two_tables(self):
         for table, add in (("local_instances", self.add_local),

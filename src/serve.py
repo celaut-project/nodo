@@ -451,6 +451,16 @@ def serve():
     except Exception as e:
         log.LOGGER(f'Could not reset the inbound tunnel snapshot: {e}')
 
+    # The files of the descriptor store of the form before #803: no code reads them. The
+    # rows of that form are removed when the database opens (migrate.py).
+    try:
+        from src.utils import descriptor_store
+        removed = descriptor_store.remove_old_files()
+        if removed:
+            log.LOGGER(f'Removed {removed} descriptor file(s) of an old form.')
+    except Exception as e:
+        log.LOGGER(f'Could not remove the descriptor files of an old form: {e}')
+
     # The index of the texts of the contract, in the background. With it this node tells a
     # sender to skip the texts that it already has, so a peer sends a Peer or a service with
     # none of their bytes (src/utils/descriptor_block_index.py). nodo.py sets it in bee-rpc.

@@ -703,9 +703,9 @@ def formal_text(descriptor, bibliography: Optional[Sequence] = None) -> bytes:
     reference replaced by the id of the entry. ``bibliography`` is as in ``equal``:
     ``None`` is catalog form.
 
-    For a report to a person, or for a local key that finds a candidate (the key of a
-    network share). Never decide from this text that two descriptors are equal: a text
-    part can spell the id of a reference. Use ``equal``.
+    It stays for the files of the contract, for the tools and for reports to a person. It is
+    not a key of this node: that is ``local_hash``. Never decide from this text that two
+    descriptors are equal: a text part can spell the id of a reference. Use ``equal``.
 
     A document ends with the id of its stone, as any other reference is written (rule
     3.13), so the id of each entry is the id of its file, in a list too.
@@ -998,7 +998,9 @@ def into_catalog_form(message, bibliography: Optional[Sequence],
 
 
 def file_id(rel: str, root: str = ROOT) -> str:
-    """The authoring id of the file ``rel`` (relative to ``root``): the id of its formal text."""
+    """The authoring id of the file ``rel`` (relative to ``root``): the id of its formal text.
+    It is for the files of the contract, the tools and reports. The node indexes a
+    descriptor with ``local_hash``."""
     return formal_id(read(os.path.join(root, rel)).formal)
 
 
@@ -1008,7 +1010,9 @@ def file_hash(rel: str, root: str = ROOT) -> str:
 
 
 def formal_id(formal: bytes) -> str:
-    """The id of a formal, ``<type>:<digest>``, with the algorithm that nodo uses."""
+    """The id of a formal, ``<type>:<digest>``, with the algorithm that nodo uses. It is for
+    the files of the contract, the tools and reports. The node indexes a descriptor with
+    ``local_hash``."""
     return f"{hash_type()}:{hashlib.blake2b(formal, digest_size=32).hexdigest()}"
 
 

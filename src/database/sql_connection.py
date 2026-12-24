@@ -195,6 +195,23 @@ SIGNED_COLUMNS = (
 )
 
 
+# The class of each column of SIGNED_COLUMNS that does not hold a ``Signed`` or a kept page.
+_COLUMN_CLASSES = {
+    "start_refs": celaut_pb2.ServiceInstance,
+    "fault_evidence": celaut_pb2.FaultEvidence,
+}
+_PAGE_COLUMNS = ("start_statement", "peer_statement_raw", "head_statement")
+
+
+def _stored_class(table: str, column: str, value: bytes):
+    """The class of the message that ``value``, a value of ``table.column``, holds."""
+    if column in _PAGE_COLUMNS:
+        return _page_class(value)
+    if column == "serialized_instance":
+        return celaut_pb2.ServiceInstance
+    return _COLUMN_CLASSES.get(table, celaut_pb2.Signed)
+
+
 def _compact(data, cls=celaut_pb2.Signed) -> Optional[bytes]:
     return None if data is None else descriptor_store.compact(data, cls)
 
@@ -232,12 +249,17 @@ def _expand_page(data) -> Optional[bytes]:
 
 def _compact_hex(signature: str) -> str:
     """``signature`` (the hexadecimal of a ``Signed``) by reference. A mirror stores what
-    its peer sent: a text that is no hexadecimal stays as it is."""
+    its peer sent: a text that is no hexadecimal stays as it is. A ``Signed`` that cannot
+    be stored by reference is stored as a text that no reader takes as signed."""
     try:
         data = bytes.fromhex(signature)
     except ValueError:
         return signature
-    return _compact(data).hex()
+    try:
+        return _compact(data).hex()
+    except descriptor_store.DescriptorStoreError as e:
+        logger.LOGGER(f'A chat signature was not stored: {e}')
+        return "unreadable"
 
 
 def _chat_signature(signature: str) -> str:
@@ -393,6 +415,7 @@ def _ensure_traceability_tables(connection) -> None:
             ensure_tables,
             forget_peer_rates_per_whole_unit,
             name_the_network_in_ledger_tags,
+            remove_old_descriptor_rows,
             retire_unmetered_column,
             backfill_uri_slot_index,
         )
@@ -410,6 +433,7 @@ def _ensure_traceability_tables(connection) -> None:
         # the one-shot rate migration runs here too, not only from `migrate`.
         forget_peer_rates_per_whole_unit(cursor)
         name_the_network_in_ledger_tags(cursor)
+        remove_old_descriptor_rows(cursor)
         connection.commit()
     except Exception as e:
         # A read-only or otherwise unusable database is the node's problem to report
@@ -6049,7 +6073,7 @@ class SQLConnection(metaclass=Singleton):
                         value = bytes.fromhex(value)
                     except ValueError:
                         continue
-                used |= descriptor_store.references_in(value)
+                used |= descriptor_store.references_in(value, _stored_class(table, column, value))
         return used
 
     def set_delegated_statement_raw(self, token: str, statement: bytes) -> None:

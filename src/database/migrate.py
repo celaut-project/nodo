@@ -1328,6 +1328,7 @@ def create_tables(cursor):
     retire_slot_table(cursor)
     retire_peer_chat_tables(cursor)
     empty_claims_of_authoring_ids(cursor)
+    remove_old_descriptor_rows(cursor)
 
     retire_unmetered_column(cursor)
     ensure_peer_address_uniqueness(cursor)
@@ -1575,6 +1576,89 @@ def empty_claims_of_authoring_ids(cursor) -> None:
             cursor.execute(f"DELETE FROM {table} WHERE instr({column}, ':') > 0")
     except sqlite3.Error as e:
         print(f"Error emptying the claims of descriptor ids: {e}")
+
+
+# What `remove_old_descriptor_rows` does with a value of the old form. A row that is only
+# the message is deleted. A row that holds other state (a peer, an instance, the state of a
+# start) stays, and only the column is emptied.
+_OLD_ROWS = (("offchain_proofs", "proof"), ("fault_evidence", "evidence"),
+             ("successions", "by_old"), ("successions", "by_new"))
+_OLD_COLUMNS = (
+    ("peer", "advertisement", None),
+    # NOT NULL. "unreadable" is what a reader gets for a signature that it cannot read.
+    ("chat_messages", "signature", "unreadable"),
+    ("delegated_instances", "start_statement", None),
+    ("delegated_instances", "peer_statement_raw", None),
+    ("delegated_instances", "serialized_instance", None),
+    ("descendant_peers", "head_statement", None),
+    ("descendant_peers", "receipt", None),
+    ("start_refs", "instance", None),
+    ("local_instances", "serialized_instance", None),
+)
+
+
+def remove_old_descriptor_rows(cursor) -> None:
+    """Delete each stored message whose bibliography has the form before #803: a stub with
+    the id ``<type>:<digest>``. No code reads it, and there is no conversion. A message with
+    no stub is the same in the two forms, and stays. Recorded in ``applied_migrations``.
+    """
+    from src.utils import descriptor_store
+
+    name = "descriptor_keys_are_local_hashes"
+
+    def old(value) -> bool:
+        if isinstance(value, str):  # The hexadecimal of a chat signature.
+            try:
+                value = bytes.fromhex(value)
+            except ValueError:
+                return False
+        return descriptor_store.has_old_stub(value)
+
+    try:
+        cursor.execute(
+            "CREATE TABLE IF NOT EXISTS applied_migrations "
+            "(name TEXT PRIMARY KEY, applied_at TEXT DEFAULT CURRENT_TIMESTAMP)"
+        )
+        cursor.execute("SELECT 1 FROM applied_migrations WHERE name = ?", (name,))
+        if cursor.fetchone():
+            return
+        cursor.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
+        tables = {row[0] for row in cursor.fetchall()}
+        # A dead instance takes no UPDATE (TRIGGERS). The triggers are off for this change
+        # only, in one transaction with it.
+        cursor.execute(f"SAVEPOINT {name}")
+        triggers = cursor.execute(
+            "SELECT name, sql FROM sqlite_master WHERE type = 'trigger' AND name LIKE "
+            "'trg_%_no_revive'").fetchall()
+        for trigger in triggers:
+            cursor.execute(f"DROP TRIGGER {trigger[0]}")
+        changes = [(table, column, f"DELETE FROM {table} WHERE rowid = ?", ())
+                   for table, column in _OLD_ROWS]
+        changes += [(table, column, f"UPDATE {table} SET {column} = ? WHERE rowid = ?", (new,))
+                    for table, column, new in _OLD_COLUMNS]
+        for table, column, statement, values in changes:
+            if table not in tables:
+                continue
+            # Read the ids first, then one value at a time: the values can be large.
+            ids = [row[0] for row in cursor.execute(
+                f"SELECT rowid FROM {table} WHERE {column} IS NOT NULL").fetchall()]
+            for rowid in ids:
+                row = cursor.execute(
+                    f"SELECT {column} FROM {table} WHERE rowid = ?", (rowid,)).fetchone()
+                if row is None or not old(row[0]):
+                    continue
+                cursor.execute(statement, values + (rowid,))
+        for trigger in triggers:
+            cursor.execute(trigger[1])
+        cursor.execute("INSERT INTO applied_migrations (name) VALUES (?)", (name,))
+        cursor.execute(f"RELEASE {name}")
+    except sqlite3.Error as e:
+        print(f"Error removing the descriptor rows of the old form: {e}")
+        try:
+            cursor.execute(f"ROLLBACK TO {name}")
+            cursor.execute(f"RELEASE {name}")
+        except sqlite3.Error:
+            pass  # The error came before the savepoint.
 
 
 def ensure_columns(cursor, table_name: str, columns: dict) -> None:

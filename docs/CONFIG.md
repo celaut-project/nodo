@@ -1248,16 +1248,23 @@ revives it.
 
 The database never holds the bytes of a descriptor bibliography. Before the node writes a
 signed message (`Signed`), it replaces each entry of `Signed.Body.bibliography`, at any
-depth, with a reference `<type>:<digest>`. When it reads the message, it puts the entries
-back and gets the exact bytes that the signer signed.
+depth, with a stub that holds the key of the descriptor. When it reads the message, it puts
+the entries back and gets the exact bytes that the signer signed. A message with a
+bibliography that has a cycle or a reference with no entry is not stored by reference.
 
-The reference is the blake2b-256 digest of the bytes of the whole descriptor. It is not the
-id of its authoring formal. The digest does not include the indexes of its references. The row holds them.
+The key is the local hash of the descriptor, the one that the node compares descriptors
+with: the blake2b-256 hash of its parts, with each reference replaced by the key of the
+entry that it names. The row holds the indexes of the references.
 
 The node reads a descriptor from `contract/descriptors/`, then from
 `${main.STORAGE}/descriptors/`. It writes there each descriptor that the contract does not
-have, and names the file by its reference. It refuses a file with another digest. There is
-no setting.
+have, and names the file by its key. The content of the file is the bytes that the key is
+the hash of. The node refuses a file with another hash. There is no setting.
+
+A version of the node before issue #803 used another key. There is no conversion. When the
+node opens its database, it deletes the stored proofs, fault evidence and successions of
+that form, and empties each such value of the rows of peers, instances, starts and chat
+messages. At start it deletes the files of that form.
 
 - **A missing descriptor.** The node does not use the message as valid and does not give it
   to a peer. It keeps the row. A later message from the source writes the file again. This
