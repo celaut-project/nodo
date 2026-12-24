@@ -824,7 +824,7 @@ These are intended for development or advanced maintenance environments:
 
 - **storage:prune_blocks `[--remove]`**  
   Reports the data of the node that nothing needs: the blocks that no service of the registry needs, and the files of the descriptor store that no row of the database names and that no service needs. It also reports the copies of the published documents of `contract/descriptors/documents/`, because the node reads them from their own files. With `misc.OMIT_FS`, it reports the services that will lose their filesystem.  
-  The command removes nothing. To remove what the report has, add `--remove`. The node never runs this removal automatically.  
+  The command removes nothing. To remove what the report has, add `--remove`. The node does not run this removal by itself, unless `main.MAX_DESCRIPTOR_STORE_SIZE` has a value and a new descriptor does not fit (`docs/CONFIG.md`).  
   If a service, a row of the database, the database or a file of the store cannot be read, the command removes nothing, says why and ends with the code 1. A service that needs a block that the node does not hold cannot be read: import it again, or remove it with `nodo remove`.  
   **Example:**  
   `nodo storage:prune_blocks`  

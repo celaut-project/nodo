@@ -4,9 +4,7 @@ import os
 import shutil
 from typing import List, NamedTuple, Optional, Set
 
-from bee_rpc.block_driver import WITHOUT_BLOCK_POINTERS_FILE_NAME
-
-from src.utils import descriptor_blocks, descriptor_store, partial_service
+from src.utils import descriptor_limit, descriptor_store, partial_service
 from src.utils.config import ConfigManager
 
 env_manager = ConfigManager()
@@ -40,10 +38,6 @@ class Garbage(NamedTuple):
     descriptors: List[str]
 
 
-class Unreadable(Exception):
-    """A service cannot be read: nothing can be removed."""
-
-
 def _filesystems_to_drop() -> List[str]:
     """The services that lose their filesystem, only with ``misc.OMIT_FS``. A service with a
     live instance stays complete, and so does one that has no block (its filesystem is in its
@@ -71,54 +65,16 @@ def _database_keys() -> Set[str]:
 def _garbage() -> Garbage:
     """What no service of the registry and no row of the database needs. It removes nothing.
     Raises if the registry, a service, the database, a row or the store cannot be read."""
-    partial_service.service_names(REGISTRY)  # Raises: an empty list would free each block.
-    services = partial_service.all_service_ids(REGISTRY)
     filesystems = _filesystems_to_drop()
-    # The blocks that a service that stays complete needs stay, whoever else names them. A
-    # block of a filesystem can have other blocks in it, at any depth.
-    needed = partial_service.blocks_in_use(
-        exclude=filesystems, registry=REGISTRY, blockdir=BLOCKDIR)
-
-    unreadable = partial_service.unreadable_services(REGISTRY, BLOCKDIR)
-    # The specification of a partial service is all that says which documents it needs.
-    for service_id in services:
-        if partial_service.is_partial(service_id, REGISTRY) and not os.path.isfile(os.path.join(
-                REGISTRY, service_id, WITHOUT_BLOCK_POINTERS_FILE_NAME)):
-            unreadable.setdefault(service_id, [])
-    if unreadable:
-        raise Unreadable("\n".join(
-            f"The service {service_id} cannot be read. "
-            + (f"This node does not hold its blocks {', '.join(absent)}." if absent
-               else "Its blocks are not known.")
-            for service_id, absent in unreadable.items()))
-
-    named = _database_keys()
-    held: Set[str] = set()
-    for service_id in services:
-        held.update(descriptor_blocks.service_blocks(os.path.join(REGISTRY, service_id)))
-    for service_id in partial_service.complete_service_ids(REGISTRY):
-        held.update(partial_service.filesystem_blocks(service_id, REGISTRY, BLOCKDIR))
-    used = named | descriptor_store.keys_holding(held)
-
+    keep = descriptor_limit.needed(REGISTRY, BLOCKDIR, _database_keys, filesystems=filesystems)
     return Garbage(
-        services=len(services),
+        services=keep.services,
         filesystems=filesystems,
-        blocks=sorted(set(os.listdir(BLOCKDIR)) - needed),
-        named=len(named),
-        used=used,
-        descriptors=descriptor_store.garbage(used),
+        blocks=sorted(set(os.listdir(BLOCKDIR)) - keep.blocks),
+        named=keep.named,
+        used=keep.used,
+        descriptors=descriptor_store.garbage(keep.used),
     )
-
-
-def _size(path: str) -> int:
-    """The bytes of a file or a folder. An entry that is not there now counts as zero."""
-    if os.path.isdir(path):
-        return sum(_size(os.path.join(folder, name))
-                   for folder, _, names in os.walk(path) for name in names)
-    try:
-        return os.path.getsize(path)
-    except FileNotFoundError:
-        return 0  # Another process removed or renamed it after the scan.
 
 
 def _report(found: Garbage) -> None:
@@ -130,7 +86,7 @@ def _report(found: Garbage) -> None:
     for kind, folder, names in (("block", BLOCKDIR, found.blocks),
                                 ("descriptor", descriptor_store.store_dir(), found.descriptors)):
         for name in names:
-            size = _size(os.path.join(folder, name))
+            size = descriptor_limit.size_of(os.path.join(folder, name))
             total += size
             print(f"Would delete the {kind} {name} ({size} bytes)")
     print(f"Would delete {len(found.blocks)} block(s) and {len(found.descriptors)} "
@@ -194,7 +150,7 @@ def prune_blocks(remove: bool = False) -> bool:
         with partial_service.registry_lock(REGISTRY), contextlib.redirect_stdout(messages):
             try:
                 found = _garbage()
-            except (Unreadable, descriptor_store.DescriptorStoreError) as e:
+            except (descriptor_limit.Unreadable, descriptor_store.DescriptorStoreError) as e:
                 failure = str(e)
             except Exception as e:
                 failure = f"{type(e).__name__}: {e}"

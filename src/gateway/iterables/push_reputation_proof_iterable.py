@@ -9,6 +9,7 @@ are those of a proof that this node takes (``offchain_proof.receive``).
 from __future__ import annotations
 from protos import celaut_pb2
 from protos.gateway_bee import rpc_output
+from src.utils.descriptor_store import DescriptorStoreFull
 from src.database.sql_connection import SQLConnection
 from src.gateway.client_gate import parse_with_client, require_caller
 from src.reputation_system import offchain_limits, offchain_proof
@@ -41,6 +42,8 @@ class PushReputationProofIterable:
             return _ack("over the bytes that this client may push for now")
         try:
             why = offchain_proof.receive(raw)
+        except DescriptorStoreFull:
+            raise  # The call ends with RESOURCE_EXHAUSTED (src/gateway/store_full.py).
         except Exception as e:
             log.LOGGER(f"[REPUTATION] cannot take a pushed proof: {e}")
             why = "not readable"

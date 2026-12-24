@@ -22,6 +22,7 @@ from itertools import islice
 from typing import Dict, List, Tuple
 
 from protos import celaut_pb2
+from src.utils.descriptor_store import DescriptorStoreFull
 from src.utils.config import ConfigManager
 from src.utils.logger import LOGGER
 from src.utils.short_key import short_key
@@ -71,7 +72,10 @@ def pull_once(source: str) -> Tuple[int, int]:
             # Every message counts against the limit, a refused one too: a hostile peer
             # does not get an unlimited stream by sending proofs that do not verify.
             for proof in islice(replies, offchain_proof.max_proofs()):
-                why = offchain_proof.receive(proof.SerializeToString(), known=known)
+                try:
+                    why = offchain_proof.receive(proof.SerializeToString(), known=known)
+                except DescriptorStoreFull as e:
+                    why = str(e)
                 if why is None:
                     received += 1
                 else:

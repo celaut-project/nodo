@@ -31,6 +31,7 @@ from itertools import islice
 from typing import Dict, Iterable, List, Mapping, Optional, Tuple
 
 from protos import succession_pb2
+from src.utils.descriptor_store import DescriptorStoreFull
 from src.identity import succession as succession_mod
 from src.reputation_system import offchain_limits
 from src.utils.config import ConfigManager
@@ -200,7 +201,7 @@ def _known_ids() -> set:
 def receive(succession: succession_pb2.Succession,
             known: Optional[set] = None) -> Optional[str]:
     """Take one succession. ``None`` if this node holds it now (it was new, newer, or the same),
-    else the reason that it is refused. Never raises."""
+    else the reason that it is refused. It raises only ``DescriptorStoreFull``."""
     try:
         from src.database.sql_connection import SQLConnection
         sql = SQLConnection()
@@ -226,6 +227,8 @@ def receive(succession: succession_pb2.Succession,
                            f"({short_key(opened.new_id)}). The first one stays.")
             return "this node holds another succession of that identity"
         return None
+    except DescriptorStoreFull:
+        raise  # A push ends with RESOURCE_EXHAUSTED (src/gateway/store_full.py).
     except Exception as e:
         LOGGER(f"[SUCCESSION] cannot take a succession: {e}")
         return "not readable"
@@ -284,7 +287,10 @@ def pull_once(source: str) -> Tuple[int, int]:
             # A refused one counts against the limit too: a hostile peer does not get an
             # unlimited stream by sending successions that do not verify.
             for succession in islice(replies, setting("MAX_SUCCESSIONS_PER_RESPONSE")):
-                why = receive(succession, known=known)
+                try:
+                    why = receive(succession, known=known)
+                except DescriptorStoreFull as e:
+                    why = str(e)
                 if why is None:
                     received += 1
                 else:
