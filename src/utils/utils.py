@@ -142,6 +142,7 @@ class _StoredText(formal_parts.Content):
         try:
             yield from self._text.chunks()
         except Exception as e:  # bee-rpc raises a plain Exception for a corrupted block.
+            log.LOGGER(f"A text of the service {self._service_hash} could not be read: {e}")
             raise ServiceSpecUnavailable(
                 f"Service {self._service_hash} is on the registry but could not be read: {e}"
             ) from e
@@ -168,6 +169,7 @@ def load_service_outline(service_hash: str) -> ServiceOutline:
                 InvalidBlockIdError):
             raise
         except Exception as e:  # bee-rpc raises a plain Exception for a corrupted block.
+            log.LOGGER(f"The service {service_hash} is on the registry but could not be read: {e}")
             raise ServiceSpecUnavailable(
                 f"Service {service_hash} is on the registry but could not be read: {e}"
             ) from e
@@ -188,7 +190,7 @@ def read_service_outline(service_hash: str) -> Optional[ServiceOutline]:
 def read_service_from_disk(service_hash: str) -> Optional[celaut.Service]:
     """The spec, or ``None`` for any reason it could not be produced.
 
-    Kept for the callers that only report a miss (inspect, cost estimation): to
+    Kept for the callers that only report a miss (inspect): to
     them "we do not have it" and "we could not load it" are the same answer. Do
     not use it to decide what an instance is allowed to do -- use
     :func:`load_service_from_disk` and handle the two failures apart.
