@@ -555,7 +555,7 @@ class ReceiveTests(_Db, unittest.TestCase):
             self.assertFalse(offchain_proof.apply_fault_report(
                 opinion, self.me.peer_id, {self.accused.peer_id, other.peer_id}))
         scored.assert_not_called()
-        self.assertEqual(self.sql.get_fault_evidence(10), [])
+        self.assertEqual(list(self.sql.get_fault_evidence(10)), [])
 
     def test_one_message_of_another_signer_refuses_the_whole_evidence(self):
         self.add_peer(self.accused.peer_id)

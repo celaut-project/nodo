@@ -62,28 +62,26 @@ def find_running_endpoint(service_id: str) -> Optional[str]:
                 "SELECT serialized_instance FROM local_instances WHERE service_id = ? AND killed_at IS NULL",
                 (service_id,),
             )
-            rows = cursor.fetchall()
+            # One row at a time: an instance can be big.
+            for (serialized_instance,) in cursor:
+                if not serialized_instance:
+                    continue
+                try:
+                    instance = celaut.ServiceInstance.FromString(serialized_instance).instance
+                    for _exp in instance.uri_slot:
+                        for _uri in _exp.uri:
+                            ip = str(_uri.ip or "").strip()
+                            port = _uri.port
+                            if ip and port:
+                                return f"http://{ip}:{port}"
+                except Exception:
+                    # Unparseable blob for this row — try the next one.
+                    continue
         finally:
             conn.close()
     except Exception:
         # Missing db/table, locked db, bad query, etc. — fail closed.
         return None
-
-    for row in rows:
-        serialized_instance = row[0] if row else None
-        if not serialized_instance:
-            continue
-        try:
-            instance = celaut.ServiceInstance.FromString(serialized_instance).instance
-            for _exp in instance.uri_slot:
-                for _uri in _exp.uri:
-                    ip = str(_uri.ip or "").strip()
-                    port = _uri.port
-                    if ip and port:
-                        return f"http://{ip}:{port}"
-        except Exception:
-            # Unparseable blob for this row — try the next one.
-            continue
 
     return None
 

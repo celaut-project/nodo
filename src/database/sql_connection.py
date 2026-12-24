@@ -6,6 +6,7 @@ import uuid
 import sqlite3
 import time
 from collections import deque
+from contextlib import closing
 from decimal import Decimal, InvalidOperation
 from hashlib import sha3_256
 from threading import Lock, local
@@ -5606,16 +5607,26 @@ class SQLConnection(metaclass=Singleton):
             'AND account_ref = ? AND seq = ?',
             (accused, reason, account_ref, int(seq))).fetchone() is not None
 
-    def get_fault_evidence(self, limit: int) -> List[dict]:
+    def get_fault_evidence(self, limit: int) -> Iterator[dict]:
         """The newest ``limit`` evidences: ``accused``, ``reason``, ``account_ref``,
         ``seq``, ``evidence`` (serialized ``FaultEvidence``), ``source`` (``own`` or
-        ``received``) and ``ts``."""
-        rows = self._execute(
-            'SELECT accused, reason, account_ref, seq, evidence, source, ts FROM fault_evidence '
+        ``received``) and ``ts``.
+
+        A generator that reads one evidence at a time. An evidence that is deleted before its
+        turn is not given."""
+        keys = self._execute(
+            'SELECT accused, reason, account_ref, seq FROM fault_evidence '
             'ORDER BY ts DESC LIMIT ?', (int(limit),)).fetchall()
-        read = (_with_fields(row, evidence=lambda e: _expand(e, celaut_pb2.FaultEvidence))
-                for row in rows)
-        return [row for row in read if row['evidence'] is not None]
+        for key in keys:
+            row = self._execute(
+                'SELECT accused, reason, account_ref, seq, evidence, source, ts '
+                'FROM fault_evidence WHERE accused = ? AND reason = ? AND account_ref = ? '
+                'AND seq = ?', tuple(key)).fetchone()
+            if row is None:
+                continue
+            read = _with_fields(row, evidence=lambda e: _expand(e, celaut_pb2.FaultEvidence))
+            if read['evidence'] is not None:
+                yield read
 
     def get_statement_faults(self, limit: int) -> List[dict]:
         """The newest ``limit`` faults that this node scored in statements of its peers:
@@ -5777,20 +5788,24 @@ class SQLConnection(metaclass=Singleton):
             return None
         return _with_fields(row, by_old=_expand, by_new=_expand) if row else None
 
-    def get_successions(self, limit: Optional[int] = None) -> List[dict]:
-        """The successions this node holds, oldest sight first. ``[]`` when the table
-        cannot be read."""
+    def get_successions(self, limit: Optional[int] = None) -> Iterator[dict]:
+        """The successions this node holds, oldest sight first. It gives no more rows when the
+        table cannot be read.
+
+        A generator that reads one succession at a time: its signed messages can be big."""
         try:
-            query = 'SELECT * FROM successions ORDER BY seen_at, old_id'
+            query = 'SELECT old_id FROM successions ORDER BY seen_at, old_id'
             params: tuple = ()
             if limit is not None:
                 query += ' LIMIT ?'
                 params = (int(limit),)
-            rows = self._execute(query, params).fetchall()
+            for name in self._execute(query, params).fetchall():
+                row = self._execute('SELECT * FROM successions WHERE old_id = ?',
+                                    (name['old_id'],)).fetchone()
+                if row is not None:
+                    yield _with_fields(row, by_old=_expand, by_new=_expand)
         except Exception as e:
             logger.LOGGER(f'Failed to read the successions: {e}')
-            return []
-        return [_with_fields(row, by_old=_expand, by_new=_expand) for row in rows]
 
     def get_succession_pairs(self) -> List[Tuple[str, str, int, int]]:
         """``(old_id, new_id, seen_at, not_before)`` of every succession. Not the signed bytes:
@@ -6102,27 +6117,30 @@ class SQLConnection(metaclass=Singleton):
 
     def descriptor_references(self) -> set:
         """Each descriptor of the store that a row names (#777). Raises if a table or a row
-        cannot be read: the caller then removes nothing."""
+        cannot be read: the caller then removes nothing.
+
+        It reads one row at a time. It holds the lock for one column, so a thread of this
+        process cannot change the rows during the read."""
         used = set()
         for table, column in SIGNED_COLUMNS:
-            rows = self._execute(
-                f'SELECT {column} FROM {table} WHERE {column} IS NOT NULL').fetchall()
-            for row in rows:
-                value = row[0]
-                if isinstance(value, str):  # The hexadecimal of a chat signature.
+            with SQLConnection._lock, closing(SQLConnection._connection.execute(
+                    f'SELECT {column} FROM {table} WHERE {column} IS NOT NULL')) as rows:
+                for row in rows:
+                    value = row[0]
+                    if isinstance(value, str):  # The hexadecimal of a chat signature.
+                        try:
+                            value = bytes.fromhex(value)
+                        except ValueError:
+                            continue
                     try:
-                        value = bytes.fromhex(value)
-                    except ValueError:
-                        continue
-                try:
-                    used |= descriptor_store.references_in(
-                        value, _stored_class(table, column, value))
-                except descriptor_store.DescriptorStoreError as e:
-                    # A chat signature is the text of a peer (``_compact_hex``): it can be
-                    # other bytes, and these name nothing if they have no stub.
-                    if table != "chat_messages" or descriptor_store.has_stub(value):
-                        raise descriptor_store.DescriptorStoreError(
-                            f"a row of {table}.{column} cannot be read: {e}") from e
+                        used |= descriptor_store.references_in(
+                            value, _stored_class(table, column, value))
+                    except descriptor_store.DescriptorStoreError as e:
+                        # A chat signature is the text of a peer (``_compact_hex``): it can be
+                        # other bytes, and these name nothing if they have no stub.
+                        if table != "chat_messages" or descriptor_store.has_stub(value):
+                            raise descriptor_store.DescriptorStoreError(
+                                f"a row of {table}.{column} cannot be read: {e}") from e
         return used
 
     def set_delegated_statement_raw(self, token: str, statement: bytes) -> None:

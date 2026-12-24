@@ -37,6 +37,23 @@ def _closing_cell(on_close, closes_at, closed_early: bool) -> str:
     return text
 
 
+def _addresses(serialized_instance) -> tuple:
+    """``(text, uris)`` of a stored ``ServiceInstance``: the "ip" cell of the table and the
+    "uris" of the JSON output."""
+    if not serialized_instance:
+        return "N/A", []
+    try:
+        instance = celaut.ServiceInstance.FromString(serialized_instance).instance
+        uris = [
+            {"ip": _uri.ip, "port": _uri.port, "internal_port": _exp.internal_port}
+            for _exp in instance.uri_slot for _uri in _exp.uri
+        ]
+    except Exception:
+        return "Error Parsing Instance", []
+    text = "".join(f"\n  • {u['ip']}:{u['port']}  (#{u['internal_port']})" for u in uris)
+    return text.strip() or "N/A", uris
+
+
 def _int_or_none(value):
     try:
         return int(value)
@@ -294,27 +311,6 @@ def list_instances(groupable: bool = False, search: str = "", as_json: bool = Fa
         cursor.execute("SELECT id FROM clients;")
         client_ids = {row[0] for row in cursor.fetchall()}
 
-        def get_http_ip(serialized_instance: bytes) -> str:
-            try:
-                instance = celaut.ServiceInstance.FromString(serialized_instance).instance
-                s = ""
-                for _exp in instance.uri_slot:
-                    for _uri in _exp.uri:
-                        s += f"\n  • {_uri.ip}:{_uri.port}  (#{_exp.internal_port})"
-                return s.strip() if s else "N/A"
-            except Exception:
-                return "Error Parsing Instance"
-
-        def get_uris(serialized_instance: bytes) -> list:
-            try:
-                instance = celaut.ServiceInstance.FromString(serialized_instance).instance
-                return [
-                    {"ip": _uri.ip, "port": _uri.port, "internal_port": _exp.internal_port}
-                    for _exp in instance.uri_slot for _uri in _exp.uri
-                ]
-            except Exception:
-                return []
-
         def get_tag(service_id: str) -> str:
             if not service_id: return "Unknown Service ID"
             metadata = registry_pb2.Metadata()
@@ -385,9 +381,11 @@ def list_instances(groupable: bool = False, search: str = "", as_json: bool = Fa
                 f"{optional_column('last_revived_at')}, {optional_column('launch_on_close')}, "
                 f"{optional_column('launch_closes_at')} FROM local_instances WHERE killed_at IS NULL"
             )
-            for (id_, name, father_id, balance_mu, si, service, mem_limit, disk_space, virtualizer, suspended_at,
-                 suspended_reason, revive_count, last_revive_reason, last_revived_at,
-                 launch_on_close, launch_closes_at) in cursor.fetchall():
+            # Keep the addresses of each instance, not the instance, which can be big.
+            rows = [(*row[:4], _addresses(row[4]), *row[5:]) for row in cursor]
+            for (id_, name, father_id, balance_mu, (ip, uris), service, mem_limit, disk_space, virtualizer,
+                 suspended_at, suspended_reason, revive_count, last_revive_reason, last_revived_at,
+                 launch_on_close, launch_closes_at) in rows:
                 parent_type = (
                     'internal_service' if father_id in internal_ids else
                     'client' if father_id in client_ids else
@@ -421,7 +419,7 @@ def list_instances(groupable: bool = False, search: str = "", as_json: bool = Fa
                     'name': name or 'N/A',
                     'external_token': 'N/A',
                     'service': get_tag(service),
-                    'ip': get_http_ip(si) if si else "N/A",
+                    'ip': ip,
                     'parent_id': father_id or 'None',
                     'parent_type': parent_type,
                     'balance': balance_value,
@@ -460,7 +458,7 @@ def list_instances(groupable: bool = False, search: str = "", as_json: bool = Fa
                         'last_revived_at': last_revived_at,
                         'mem_limit_bytes': mem_limit,
                         'disk_space_bytes': disk_space,
-                        'uris': get_uris(si) if si else [],
+                        'uris': uris,
                         'runtime': get_vm_runtime_snapshot(vmachine_id=id_)
                         if not suspended_at and _has_runtime_snapshot(runtime_virtualizer) and id_ else None,
                         'usage': _live_usage(id_) if id_ and not suspended_at else None,
@@ -481,8 +479,9 @@ def list_instances(groupable: bool = False, search: str = "", as_json: bool = Fa
                 f"balance_mu, {delegated_suspended}, {optional_delegated('quote_on_close')}, "
                 f"{optional_delegated('quote_closes_at')} FROM delegated_instances WHERE killed_at IS NULL"
             )
-            for (external_token, id, peer_id, father_id, si, service, balance_mu, suspended_at,
-                 quote_on_close, quote_closes_at) in cursor.fetchall():
+            rows = [(*row[:4], _addresses(row[4]), *row[5:]) for row in cursor]
+            for (external_token, id, peer_id, father_id, (ip, uris), service, balance_mu, suspended_at,
+                 quote_on_close, quote_closes_at) in rows:
                 parent_type = 'client' if father_id in client_ids else 'unknown'
 
                 # The deposit this node holds for the instance, in our MU -- the same
@@ -499,7 +498,7 @@ def list_instances(groupable: bool = False, search: str = "", as_json: bool = Fa
                     'id': id or 'N/A',
                     'external_token': external_token,
                     'service': get_tag(service),
-                    'ip': get_http_ip(si) if si else "N/A",
+                    'ip': ip,
                     'parent_id': father_id or 'N/A',
                     'parent_type': parent_type,
                     'balance': balance_value,
@@ -522,7 +521,7 @@ def list_instances(groupable: bool = False, search: str = "", as_json: bool = Fa
                         'suspended_at': suspended_at,
                         'on_close': quote_on_close,
                         'closes_at': _int_or_none(quote_closes_at),
-                        'uris': get_uris(si) if si else [],
+                        'uris': uris,
                     } if as_json else {}),
                 })
 
