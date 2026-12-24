@@ -1261,7 +1261,11 @@ The node reads a descriptor from `contract/descriptors/`, then from
 have, and names the file by its key. The content of the file is the bytes that the key is
 the hash of. The node refuses a file with another hash. There is no setting.
 
-A version of the node before issue #803 used another key. There is no conversion. When the
+**Stop all instances before you upgrade from a version before issue #803.** An instance
+that runs during the upgrade keeps no stored definition: its tunnels fail, and the node
+cannot remove all its rules when it stops.
+
+That version used another key. There is no conversion. When the
 node opens its database, it deletes the stored proofs, fault evidence and successions of
 that form, and empties each such value of the rows of peers, instances, starts and chat
 messages. At start it deletes the files of that form.

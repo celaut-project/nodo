@@ -1652,13 +1652,16 @@ def remove_old_descriptor_rows(cursor) -> None:
             cursor.execute(trigger[1])
         cursor.execute("INSERT INTO applied_migrations (name) VALUES (?)", (name,))
         cursor.execute(f"RELEASE {name}")
-    except sqlite3.Error as e:
+    except BaseException as e:
+        # Undo all of it for each error: the triggers must not stay dropped.
         print(f"Error removing the descriptor rows of the old form: {e}")
         try:
             cursor.execute(f"ROLLBACK TO {name}")
             cursor.execute(f"RELEASE {name}")
         except sqlite3.Error:
             pass  # The error came before the savepoint.
+        if not isinstance(e, sqlite3.Error):
+            raise
 
 
 def ensure_columns(cursor, table_name: str, columns: dict) -> None:
