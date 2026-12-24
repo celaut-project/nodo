@@ -59,7 +59,7 @@ def _block_names() -> Set[str]:
 
 
 def _discard(metadata_dir: Optional[str], service_dir: Optional[str], blocks_before: Set[str]):
-    """Remove what an import that is refused, or that fails, wrote (audit F3).
+    """Remove what an import that is refused wrote (audit F3).
 
     bee-rpc writes the blocks of the file to the block directory while it reads it, so before
     the id is checked. The blocks that the refused service needs, that were not in the block
@@ -229,5 +229,9 @@ def import_bee(
     
     except Exception as e:
         print(f"Error importing service: {e}")
-        _discard(metadata_dir, service_dir, blocks_before)
+        # Only what this call alone made. Not a block: an import that runs at the same time
+        # can need it, and its service is not in the registry yet.
+        for received in (metadata_dir, service_dir):
+            if received:
+                _remove_path(received)
         return

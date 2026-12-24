@@ -8,6 +8,7 @@ import io
 import os
 import shutil
 import tempfile
+import threading
 import unittest
 from concurrent import futures
 from contextlib import redirect_stdout
@@ -317,7 +318,7 @@ class ImportTests(Fixture):
         self.assertFalse(self.is_partial(service_id))
         self.assertEqual(sorted(os.listdir(self.blocks)), sorted(blocks))
 
-    def test_an_import_that_cannot_store_the_service_keeps_nothing(self):
+    def test_an_import_that_cannot_store_the_service_removes_what_it_received(self):
         service_id, blocks = self.make_service("svc", b"S")
         bee = self.export(service_id)
         self.forget(service_id, blocks)
@@ -332,7 +333,42 @@ class ImportTests(Fixture):
                 self.assertIsNone(self.do_import(bee, omit_fs=omit_fs))
 
             self.assertFalse(os.path.exists(received[0]))
-            self.assertEqual(os.listdir(self.blocks), [])
+
+    def test_a_failed_store_keeps_the_blocks_of_an_import_that_runs_at_the_same_time(self):
+        first, blocks = self.make_service("one", b"S", entry="/bin/one")
+        second, shared = self.make_service("two", b"S", entry="/bin/two")
+        self.assertNotEqual(first, second)
+        self.assertEqual(blocks, shared)
+        first_bee = self.export(first, "one.celaut.bee")
+        second_bee = self.export(second, "two.celaut.bee")
+        self.forget(first, blocks)
+        self.forget(second)
+        store = import_module.partial_service.store_service
+        received, first_ended, results = threading.Event(), threading.Event(), []
+        other = threading.Thread(target=lambda: results.append(
+            import_module.import_bee(second_bee, omit_fs=False)))
+
+        def store_one(service_id, directory, **kwargs):
+            if service_id == first:
+                # The other import has its blocks, and its service is not stored yet.
+                other.start()
+                self.assertTrue(received.wait(30))
+                raise OSError("disk full")
+            received.set()
+            self.assertTrue(first_ended.wait(30))
+            return store(service_id, directory, **kwargs)
+
+        # One redirection for the two threads: it is for the whole process.
+        with Quiet(), patch.object(
+                import_module.partial_service, "store_service", side_effect=store_one):
+            try:
+                self.assertIsNone(import_module.import_bee(first_bee, omit_fs=False))
+            finally:
+                first_ended.set()
+                other.join(60)
+
+        self.assertEqual(results, [second])
+        self.assertEqual(sorted(os.listdir(self.blocks)), sorted(shared))
 
     def test_an_import_with_the_option_off_completes_a_partial_service(self):
         service_id, blocks = self.make_service("svc", b"S")
