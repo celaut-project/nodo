@@ -4,6 +4,7 @@ limit for a message that goes to memory.
 import json
 import os
 import shutil
+from unittest.mock import patch
 
 import pytest
 from bee_rpc import block_builder
@@ -15,7 +16,10 @@ from tests.config_bootstrap import load_example_config
 load_example_config()
 
 from protos import celaut_pb2 as pb
+from protos import celaut_pb2_grpc
+from protos.gateway_bee import rpc_output
 from src.utils import descriptor_blocks, service_canonical, stored_form
+from src.utils.bee_client import BeeClient
 from src.utils.block_tree import manifest_block_ids
 from tests.test_descriptor_blocks import document
 
@@ -123,6 +127,27 @@ def test_a_directory_with_no_tail_block_does_not_change(tmp_path):
     descriptor_blocks.splice_tail_block(received.dir)
     with open(os.path.join(received.dir, METADATA_FILE_NAME), "rb") as f:
         assert f.read() == before
+
+
+@pytest.mark.parametrize("method, answer, call", [
+    ("GenerateClient", pb.PoWRequired(challenge="a:b:1:c", difficulty=1, bibliography=document()),
+     lambda: BeeClient.generate_client(None, client_seed="seed")),
+    ("ResolveNetwork", pb.ConfigurationFile.NetworkResolution(bibliography=document()),
+     lambda: BeeClient.resolve_network(None, pb.Service.Network())),
+])
+def test_an_answer_with_a_tail_block_is_received_to_a_directory(method, answer, call):
+    assert descriptor_blocks.to_wire(answer) is not None
+
+    class Stub:
+        def __init__(self, channel):
+            setattr(self, method, lambda requests, timeout=None: BeeClient.respond(
+                answer, indices=rpc_output(method)))
+
+    with patch.object(celaut_pb2_grpc, "GatewayStub", Stub), \
+            patch.object(descriptor_blocks, "read_message",
+                         wraps=descriptor_blocks.read_message) as read:
+        assert call() == answer
+    assert isinstance(read.call_args.args[0], Dir)
 
 
 def test_read_message_has_the_limit_of_a_message_in_memory(monkeypatch):
