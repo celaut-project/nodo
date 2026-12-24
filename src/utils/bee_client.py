@@ -391,6 +391,11 @@ class BeeClient:
         # node holds, so that it skips them. With block_skip the request stays open until the
         # answer ends, and the server waits for a Client. So a call without a client_id keeps
         # the old form.
+        # No keep_blocks here, unlike get_peer_info. In Dir mode, bee-rpc 0.0.8 fails to read
+        # a PoWRequired ("Invalid block on _.json file"), with or without a skipped block. So
+        # this node reads the answer in memory and does not save the blocks that it gets.
+        # Those blocks are the texts of the contract. The node has them in its own files
+        # (src/utils/descriptor_block_index.py).
         with_client = True
         return BeeClient.call_one(
             method=celaut_pb2_grpc.GatewayStub(channel).GenerateClient,
@@ -399,7 +404,6 @@ class BeeClient:
             indices_serializer=rpc_input("GenerateClient"),
             timeout=timeout,
             block_skip=with_client,
-            keep_blocks=True,
         )
 
     @staticmethod
@@ -425,8 +429,8 @@ class BeeClient:
         ``network_domain.local_form`` filled.
 
         The documents of the request and of the answer go as blocks. With ``block_skip`` each
-        side stops the blocks that the other holds, and this node keeps the blocks of the
-        answer, as in ``generate_client``. A call with no ``client_id`` has no
+        side stops the blocks that the other holds, as in ``generate_client`` (no
+        ``keep_blocks``, for the same reason). A call with no ``client_id`` has no
         ``block_skip``, as in ``locate_share``: it gets the answer in full."""
         from src.utils import descriptor_file
         request = celaut_pb2.NetworkResolutionRequest(network=network)
@@ -440,7 +444,6 @@ class BeeClient:
             indices_parser=rpc_output("ResolveNetwork"),
             timeout=timeout,
             block_skip=bool(client_id),
-            keep_blocks=True,
         )
 
     @staticmethod
