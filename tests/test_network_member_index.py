@@ -57,6 +57,31 @@ class MemberIndexTests(unittest.TestCase):
                           lambda h: self.registry.instances[h[4:]]["spec"]):
             self.assertEqual(self._members("postgres"), ["a", "b"])
 
+    def test_an_environment_that_fails_one_time_does_not_hide_the_member(self):
+        template = _network(tags=("postgres",), formal=b"db.cluster=${CLUSTER}")
+        spec = _spec(networks=[template], slots=[(5432, [])])
+        self.registry.instances = {"a": _member(
+            spec, _stored((5432, [("10.0.0.1", 1)])), envs='{"CLUSTER": "abc"}')}
+        asked = _network(tags=("postgres",), formal=b"db.cluster=abc")
+        read, failed = self.registry.get_local_instance_envs, []
+
+        def envs(id):
+            if not failed:
+                failed.append(id)
+                raise OSError("database is locked")
+            return read(id)
+
+        def members():
+            return [i for i, _ in nets.local_network_instances(asked)]
+
+        with patch.object(nets, "sc", self.registry), \
+                patch.object(self.registry, "get_local_instance_envs", envs), \
+                patch.object(nets, "load_service_from_disk",
+                             self.registry.load_service_from_disk):
+            self.assertEqual(members(), [])  # The environment was not read.
+            for _ in range(3):
+                self.assertEqual(members(), ["a"])
+
     def test_a_template_with_no_environment_gets_no_entry(self):
         spec = _spec(networks=[_network(tags=("redis",))], slots=[(5432, [])])
         self.registry.instances["b"] = _member(spec, _stored((5432, [("10.0.0.2", 1)])))

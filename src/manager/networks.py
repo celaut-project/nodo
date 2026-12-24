@@ -189,7 +189,8 @@ def _launch_envs(instance_id: str) -> Dict[str, bytes]:
     }
 
 
-def _declared_for_member(instance_id: str, spec: celaut.Service) -> List[celaut.Service.Network]:
+def _declared_for_member(instance_id: str, spec: celaut.Service,
+                         envs: Optional[Dict[str, bytes]] = None) -> List[celaut.Service.Network]:
     """The networks ``spec`` declares, with each ``${VAR}`` of a ``formal`` filled in
     from the environment this instance was launched with (#621).
 
@@ -200,11 +201,12 @@ def _declared_for_member(instance_id: str, spec: celaut.Service) -> List[celaut.
     network it was started for. It is the substitution ``build_network_resolution``
     makes at launch, applied where a declaration is read for membership.
 
+    ``envs`` is the launch environment, when the caller read it. Else it is read here.
+
     A network with no template is returned as it is. A variable the instance was not
     launched with leaves the declaration unfilled: it matches no completed request,
     which is the answer it had before.
     """
-    envs: Optional[Dict[str, bytes]] = None
     declared: List[celaut.Service.Network] = []
     for network in spec.network:
         if not network_domain.template_keys(network, descriptor_file.bibliography_of(spec)):
@@ -243,13 +245,9 @@ def _domain_key(network: celaut.Service.Network, bibliography) -> Optional[Tuple
 
 def _index_member(index: dict, instance_id: str, service_id: str, spec: celaut.Service,
                   declared: List[celaut.Service.Network]) -> None:
-    """Write the entry of one instance. No entry is written when the next read can give
-    other domains: the instance then has its service read again."""
+    """Write the entry of one instance, whose domains are ``declared``."""
     bibliography = descriptor_file.bibliography_of(spec)
     try:
-        if any(network_domain.template_keys(network, bibliography) for network in spec.network) \
-                and not _launch_envs(instance_id):
-            return
         keys = frozenset(_domain_key(network, bibliography) for network in declared)
     except ValueError:
         return
@@ -327,8 +325,17 @@ def local_network_instances(
             )
             continue
 
-        member_networks = _declared_for_member(instance_id, spec)
-        _index_member(index, instance_id, service_id, spec, member_networks)
+        # The environment is read one time: the entry is for the domains that it gave.
+        templated = any(
+            network_domain.template_keys(declared, descriptor_file.bibliography_of(spec))
+            for declared in spec.network
+        )
+        envs = _launch_envs(instance_id) if templated else {}
+        member_networks = _declared_for_member(instance_id, spec, envs)
+        # A template with no environment can be filled later: no entry is written, and the
+        # service is read again.
+        if envs or not templated:
+            _index_member(index, instance_id, service_id, spec, member_networks)
         if not any(
             network_domain.same_domain(network, declared, None, descriptor_file.bibliography_of(spec))
             for declared in member_networks
