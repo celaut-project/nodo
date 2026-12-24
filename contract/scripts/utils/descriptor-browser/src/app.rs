@@ -91,9 +91,9 @@ pub struct Browser {
 /// its end: the rest of a document is not a formal.
 pub fn own_formal(file: &DescriptorFile) -> &[u8] {
     if file.is_document() {
-        trailer(&file.formal).unwrap_or(&[])
+        trailer(file.formal.end()).unwrap_or(&[])
     } else {
-        &file.formal
+        file.formal.text()
     }
 }
 
@@ -107,10 +107,11 @@ pub fn trailer(formal: &[u8]) -> Option<&[u8]> {
 
 fn haystack(file: &DescriptorFile) -> String {
     // A document can be very big: only its start is searched.
+    let start = file.formal.start();
     let cut = if file.is_document() {
-        &file.formal[..file.formal.len().min(PREVIEW_BYTES * 2)]
+        &start[..start.len().min(PREVIEW_BYTES * 2)]
     } else {
-        &file.formal[..]
+        start
     };
     format!(
         "{}\n{}\n{}\n{}\n{}",

@@ -11,6 +11,10 @@
 //!
 //! Only [`Descriptors::load`] and the functions that find the folder read files.
 
+mod document;
+
+pub use document::DocumentFormal;
+
 use blake2::digest::consts::U32;
 use blake2::{Blake2b, Digest};
 use prost::Message;
@@ -122,13 +126,26 @@ pub fn parse_descriptor(data: &[u8]) -> Result<ParsedDescriptor, DescriptorFileE
     let Some(at) = find_bytes(data, MARKER) else {
         return fail("the file has no line '=== formal'");
     };
-    let head = &data[..at];
     // The marker can end at the last byte of the file: the formal is then empty.
     let formal = data[at + MARKER.len()..].strip_suffix(b"\n").unwrap_or(&[]);
+    let (tags, prose) = parse_head(&data[..at], formal.is_empty())?;
+    Ok(ParsedDescriptor {
+        tags,
+        prose,
+        formal: formal.to_vec(),
+    })
+}
+
+/// The tags and the prose of the bytes before the line `=== formal`.
+fn parse_head(
+    head: &[u8],
+    empty_formal: bool,
+) -> Result<(Vec<String>, String), DescriptorFileError> {
+    let fail = |text: &str| Err(DescriptorFileError(text.to_string()));
     if head.contains(&b'\r') {
         return fail("the tags or the prose have a carriage return: use LF only");
     }
-    if formal.is_empty() {
+    if empty_formal {
         return fail("the formal is empty");
     }
     let text = match std::str::from_utf8(head) {
@@ -146,11 +163,79 @@ pub fn parse_descriptor(data: &[u8]) -> Result<ParsedDescriptor, DescriptorFileE
         .filter(|tag| !tag.is_empty())
         .map(str::to_string)
         .collect();
-    Ok(ParsedDescriptor {
-        tags,
-        prose: prose.trim_matches('\n').to_string(),
-        formal: formal.to_vec(),
-    })
+    Ok((tags, prose.trim_matches('\n').to_string()))
+}
+
+/// The tags, the prose and the scan of the file of a document. The same checks as
+/// [`parse_descriptor`], with the same messages.
+fn read_document(
+    path: &Path,
+) -> Result<(Vec<String>, String, document::Scanned), DescriptorFileError> {
+    use document::ScanError;
+    let scanned = document::scan(path).map_err(|error| {
+        DescriptorFileError(match error {
+            ScanError::Read(e) => format!("cannot read the file: {e}"),
+            ScanError::NoNewline => "the file must end with a newline".to_string(),
+            ScanError::NoTags => "the first line must start with 'tags:'".to_string(),
+            ScanError::NoMarker => "the file has no line '=== formal'".to_string(),
+        })
+    })?;
+    let (tags, prose) = parse_head(&scanned.head, scanned.formal.len == 0)?;
+    Ok((tags, prose, scanned))
+}
+
+/// The formal of a file. The text of a descriptor is in memory. Of a document, memory holds
+/// the start and the end.
+#[derive(Debug, Clone)]
+pub enum Formal {
+    Text(Vec<u8>),
+    Document(DocumentFormal),
+}
+
+impl Formal {
+    /// The number of bytes.
+    pub fn len(&self) -> usize {
+        match self {
+            Formal::Text(bytes) => bytes.len(),
+            Formal::Document(document) => document.len,
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    /// The text of a formal of `key=value` lines. A document has none.
+    pub fn text(&self) -> &[u8] {
+        match self {
+            Formal::Text(bytes) => bytes,
+            Formal::Document(_) => &[],
+        }
+    }
+
+    /// The first bytes that are in memory: all of a text, the start of a document.
+    pub fn start(&self) -> &[u8] {
+        match self {
+            Formal::Text(bytes) => bytes,
+            Formal::Document(document) => &document.head,
+        }
+    }
+
+    /// The last bytes that are in memory: all of a text, the end of a document.
+    pub fn end(&self) -> &[u8] {
+        match self {
+            Formal::Text(bytes) => bytes,
+            Formal::Document(document) => &document.tail,
+        }
+    }
+
+    /// The bytes that name other files: the text, or the id at the end of a document.
+    fn naming(&self) -> &[u8] {
+        match self {
+            Formal::Text(bytes) => bytes,
+            Formal::Document(document) => document_trailer(&document.tail).unwrap_or(&[]),
+        }
+    }
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -283,7 +368,9 @@ pub struct DescriptorFile {
     pub rel: String,
     pub tags: Vec<String>,
     pub prose: String,
-    pub formal: Vec<u8>,
+    pub formal: Formal,
+    /// The digest of the formal with each algorithm of `algorithms`, in that order.
+    digests: [String; 2],
     /// The id with blake2b-256 (`formal_id`).
     pub id: String,
     /// The class that `REASON.md` of the folder of the file gives, if it gives one.
@@ -382,15 +469,27 @@ impl Descriptors {
         let mut classes: HashMap<PathBuf, Option<String>> = HashMap::new();
         let mut out = Descriptors::default();
         for (rel, path) in entries {
-            let data = match std::fs::read(&path) {
-                Ok(data) => data,
-                Err(e) => {
-                    out.errors.push((rel, format!("cannot read the file: {e}")));
-                    continue;
-                }
+            let read = if is_document(&rel) {
+                read_document(&path).map(|(tags, prose, scanned)| {
+                    let digests = [scanned.blake2b, scanned.sha256];
+                    (tags, prose, Formal::Document(scanned.formal), digests)
+                })
+            } else {
+                std::fs::read(&path)
+                    .map_err(|e| DescriptorFileError(format!("cannot read the file: {e}")))
+                    .and_then(|data| parse_descriptor(&data))
+                    .map(|parsed| {
+                        let digests = algorithms().map(|(_, function)| function(&parsed.formal));
+                        (
+                            parsed.tags,
+                            parsed.prose,
+                            Formal::Text(parsed.formal),
+                            digests,
+                        )
+                    })
             };
-            match parse_descriptor(&data) {
-                Ok(parsed) => {
+            match read {
+                Ok((tags, prose, formal, digests)) => {
                     let folder = path.parent().map(Path::to_path_buf).unwrap_or_default();
                     let class = if folder == root {
                         None
@@ -401,11 +500,12 @@ impl Descriptors {
                             .clone()
                     };
                     out.files.push(DescriptorFile {
-                        id: formal_id(&parsed.formal),
+                        id: format!("{}:{}", hash_type(), digests[0]),
                         rel,
-                        tags: parsed.tags,
-                        prose: parsed.prose,
-                        formal: parsed.formal,
+                        tags,
+                        prose,
+                        formal,
+                        digests,
                         class,
                     });
                 }
@@ -419,10 +519,10 @@ impl Descriptors {
     /// Builds the table of digests. A file is hashed one time for each algorithm.
     fn index(&mut self) {
         self.digests.clear();
-        for (typ, function) in algorithms() {
+        for (algorithm, (typ, _)) in algorithms().into_iter().enumerate() {
             let table = self.digests.entry(typ).or_default();
             for (at, file) in self.files.iter().enumerate() {
-                table.entry(function(&file.formal)).or_insert(at);
+                table.entry(file.digests[algorithm].clone()).or_insert(at);
             }
         }
     }
@@ -459,17 +559,7 @@ impl Descriptors {
         strict: bool,
     ) -> Result<Vec<BibliographyEntry>, String> {
         // The ids that a file names, in the order of their first use.
-        let ids_of = |at: usize| -> Vec<String> {
-            let file = &self.files[at];
-            if file.is_document() {
-                match document_trailer(&file.formal) {
-                    Some(line) => references(line),
-                    None => Vec::new(),
-                }
-            } else {
-                references(&file.formal)
-            }
-        };
+        let ids_of = |at: usize| references(self.files[at].formal.naming());
         let mut sorted: Vec<&[u8]> = formals.to_vec();
         sorted.sort();
         sorted.dedup();
@@ -907,7 +997,10 @@ mod tests {
         // An id at each end gives no empty text, and a formal with no id is one text.
         let two = format!("{a}-{a}");
         assert_eq!(formal_parts(two.as_bytes()).len(), 3);
-        assert_eq!(formal_parts(b"k=v"), vec![AuthoringPart::Text(b"k=v".to_vec())]);
+        assert_eq!(
+            formal_parts(b"k=v"),
+            vec![AuthoringPart::Text(b"k=v".to_vec())]
+        );
         assert!(formal_parts(b"").is_empty());
     }
 
@@ -953,10 +1046,51 @@ mod tests {
     }
 
     #[test]
+    fn a_document_keeps_only_its_start_and_its_end_in_memory() {
+        let root = contract().join("descriptors");
+        let mut documents = 0;
+        for file in descriptors().files.iter().filter(|f| f.is_document()) {
+            let Formal::Document(document) = &file.formal else {
+                panic!("{} is in memory", file.rel)
+            };
+            let parsed = parse_descriptor(&std::fs::read(root.join(&file.rel)).unwrap()).unwrap();
+            let whole = &parsed.formal;
+            assert_eq!(document.len, whole.len(), "{}", file.rel);
+            assert_eq!(document.head, whole[..whole.len().min(document::HEAD)]);
+            assert_eq!(document.tail, whole[whole.len().saturating_sub(130)..]);
+            assert_eq!(file.digests, [blake2b_256(whole), sha256(whole)]);
+            assert_eq!((&file.tags, &file.prose), (&parsed.tags, &parsed.prose));
+            documents += 1;
+        }
+        assert!(documents > 0);
+    }
+
+    #[test]
+    fn a_broken_document_gives_the_reason_of_a_broken_file() {
+        let path =
+            std::env::temp_dir().join(format!("descriptor-browser-broken-{}", std::process::id()));
+        for data in [
+            &b""[..],
+            b"tags: x\n=== formal\nk=v",
+            b"x\n=== formal\nk=v\n",
+            b"tags: x\nk=v\n",
+            b"tags: x\r\n=== formal\nk=v\n",
+            b"tags: x\n=== formal\n\n",
+            b"tags: x\n=== formal\n",
+            b"tags: \xff\n=== formal\nk=v\n",
+        ] {
+            std::fs::write(&path, data).unwrap();
+            let whole = parse_descriptor(data).unwrap_err();
+            assert_eq!(read_document(&path).err(), Some(whole), "{data:?}");
+        }
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn the_second_algorithm_finds_a_file_too() {
         let files = descriptors();
         let file = &files.files[0];
-        let sha_id = format!("{}:{}", sha256(b""), sha256(&file.formal));
+        let sha_id = format!("{}:{}", sha256(b""), sha256(file.formal.text()));
         assert_eq!(files.find(&sha_id), Some(0));
         assert_eq!(files.find(&file.id), Some(0));
         assert_eq!(
@@ -983,16 +1117,15 @@ mod tests {
         for file in files.files.iter().filter(|f| !f.is_document()) {
             // A post-order: a file comes after each file that it names, and the documents
             // are in the closure.
-            let closure = files.bibliography(&[file.formal.as_slice()], false).unwrap();
-            let place: HashMap<usize, usize> =
-                closure.iter().enumerate().map(|(i, e)| (e.file, i)).collect();
+            let closure = files.bibliography(&[file.formal.text()], false).unwrap();
+            let place: HashMap<usize, usize> = closure
+                .iter()
+                .enumerate()
+                .map(|(i, e)| (e.file, i))
+                .collect();
             for (i, entry) in closure.iter().enumerate() {
                 let named = &files.files[entry.file];
-                let own: Vec<String> = if named.is_document() {
-                    document_trailer(&named.formal).map(references).unwrap_or_default()
-                } else {
-                    references(&named.formal)
-                };
+                let own = references(named.formal.naming());
                 for id in own {
                     if let Some(at) = files.find(&id) {
                         assert!(place[&at] < i, "{} before {}", id, named.rel);
@@ -1073,7 +1206,7 @@ mod tests {
         let files = descriptors();
         let mut checked = 0;
         for file in files.files.iter().filter(|f| !f.is_document()) {
-            for id in references(&file.formal) {
+            for id in references(file.formal.text()) {
                 assert!(
                     files.find(&id).is_some(),
                     "{} names {id}: no file has it",

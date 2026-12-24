@@ -434,7 +434,7 @@ pub fn detail_layout(app: &Browser) -> (Vec<Line<'static>>, Option<usize>, Vec<u
         out.push(Line::raw(""));
         // The wire holds the formal as parts. The text that the reader sees is rebuilt
         // from them: each id is a reference on the wire, and here it is the id again.
-        let parts = formal_parts(&file.formal);
+        let parts = formal_parts(file.formal.text());
         let rebuilt = authoring_text(&parts);
         let refs = parts.iter().filter(|p| matches!(p, AuthoringPart::Id(_))).count();
         let text = clean(&String::from_utf8_lossy(&rebuilt));
@@ -452,7 +452,7 @@ pub fn detail_layout(app: &Browser) -> (Vec<Line<'static>>, Option<usize>, Vec<u
 
 fn document_lines(file: &DescriptorFile, out: &mut Vec<Line<'static>>) {
     let shown = file.formal.len().min(PREVIEW_BYTES);
-    match preview(&file.formal) {
+    match preview(file.formal.start()) {
         Some(text) => {
             out.push(heading(format!(
                 "first {shown} of {} bytes, as text",
@@ -466,11 +466,11 @@ fn document_lines(file: &DescriptorFile, out: &mut Vec<Line<'static>>) {
                 file.formal.len().min(256),
                 file.formal.len()
             )));
-            hex_dump(&file.formal, out);
+            hex_dump(file.formal.start(), out);
         }
     }
     out.push(Line::raw(""));
-    match trailer(&file.formal) {
+    match trailer(file.formal.end()) {
         Some(line) => {
             out.push(heading("stone".into()));
             out.push(Line::styled(
