@@ -392,9 +392,11 @@ def verdict(service) -> Dict[str, Any]:
         checks.append(_check(
             "filesystem", "container.filesystem", None, f"the tree is not stored here: {error}"))
     else:
+        # No bibliography: the packer writes the filesystem block before it makes the
+        # bibliography of the service, so these references are indexes of the catalog.
         root = _policy_checks("filesystem", "container.filesystem.policies",
                               list(filesystem.policies), policies.PLACE_ROOT, "the root filesystem",
-                              service.bibliography)
+                              None)
         checks += root
         if all(c["ok"] for c in root):
             try:
