@@ -93,6 +93,16 @@ class StoreTests(_Store):
             self.assertEqual(descriptor_store.expand(data), data)
 
 
+    def test_a_stub_text_that_is_not_a_reference_is_not_read(self):
+        entry = celaut.Descriptor()
+        entry.parts.add().text = b""
+        entry.parts.add().text = b"../outside"
+        body = celaut.Signed.Body(bibliography=[entry]).SerializeToString()
+        with mock.patch.object(descriptor_store, "_get") as get:
+            self.assertEqual(descriptor_store.expand(body, celaut.Signed.Body), body)
+        get.assert_not_called()
+
+
 class MissingTests(_Store):
     def stored(self) -> bytes:
         stored = descriptor_store.compact(with_unknown_entry(self.key))

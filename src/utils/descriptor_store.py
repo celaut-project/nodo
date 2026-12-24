@@ -7,8 +7,8 @@ that the signer signed. Both take the serialized message of a column, and find e
 bibliography in it at any depth.
 
 **Reference.** ``<type>:<digest>`` of the bytes of the whole descriptor, with blake2b-256.
-It is not the id of its authoring formal. The indexes of the references of a descriptor belong to one bibliography, so the digest is over
-the descriptor with each index at 0, and the row keeps the indexes.
+It is not the id of its authoring formal. The indexes of the references of a descriptor
+belong to one bibliography, so the digest is over the descriptor with each index at 0, and the row keeps the indexes.
 
 **Where the bytes are.** A descriptor of ``contract/descriptors/`` is read from there. Any
 other one is a file of ``${main.STORAGE}/descriptors/``, named by its reference. A read
@@ -122,11 +122,19 @@ def _get(ref: str):
     return celaut.Descriptor.FromString(data)
 
 
+def _is_reference(text: str) -> bool:
+    return re.fullmatch(f"{descriptor_file.hash_type()}:[0-9a-f]{{64}}", text) is not None
+
+
 def _is_stub(descriptor) -> bool:
-    """A stub starts with an empty text part. No valid descriptor has one (it is not in
-    normal form), so a stored entry cannot be a stub by accident."""
+    """A stub starts with an empty text part, then a text part with a reference. No valid
+    descriptor has an empty text part (it is not in normal form), so a stored entry cannot
+    be a stub by accident. The format of the reference is checked before it names a file."""
     parts = parts_of(descriptor)
-    return len(parts) > 1 and parts[0].WhichOneof("part") == "text" and not parts[0].text
+    return (len(parts) > 1
+            and parts[0].WhichOneof("part") == "text" and not parts[0].text
+            and parts[1].WhichOneof("part") == "text"
+            and _is_reference(parts[1].text.decode("utf-8", "replace")))
 
 
 def _stub(descriptor):
