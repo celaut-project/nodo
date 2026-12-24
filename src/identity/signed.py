@@ -140,7 +140,10 @@ def wrap(content, context: Optional[celaut.Descriptor] = None) -> Optional[celau
     body = body_of(content, context)
     if body is None:
         return None
-    return sign_body(body.SerializeToString())
+    raw = body.SerializeToString()
+    # The message has the bibliography too. Release it before the Signed copies ``raw``.
+    del body
+    return sign_body(raw)
 
 
 def scheme_of(scheme: celaut.Descriptor, bibliography=()) -> Optional[schemes.Scheme]:
@@ -161,6 +164,33 @@ def knows_scheme(scheme: celaut.Descriptor, bibliography=()) -> bool:
     return scheme_of(scheme, bibliography) is not None
 
 
+def verified_body(signed: celaut.Signed) -> Optional[celaut.Signed.Body]:
+    """The parsed body of ``signed`` if :func:`verify` accepts ``signed``, else None.
+
+    A caller that needs the body after the check uses this function. It reads
+    ``signed.body`` one time and parses it one time. Each of these makes a copy of the body,
+    with its bibliography.
+    """
+    raw = signed.body
+    if not raw or not signed.signature:
+        return None
+    try:
+        body = celaut.Signed.Body.FromString(raw)
+    except Exception:
+        return None
+    if not body.signer:
+        return None
+    scheme = scheme_of(body.scheme, body.bibliography)
+    if scheme is None:
+        return None
+    public_key_hex = body.signer.hex()
+    if normalize_public_key_hex(public_key_hex) != public_key_hex:
+        return None
+    if not scheme.verify(bytes(body.signer), bytes(signed.signature), raw):
+        return None
+    return body
+
+
 def verify(signed: celaut.Signed) -> bool:
     """True if ``signed.signature`` verifies over ``signed.body`` with the body signer.
 
@@ -168,21 +198,7 @@ def verify(signed: celaut.Signed) -> bool:
     scheme, reads as not signed (``Signed.Signature``). The signer must have the size of a
     key of that scheme.
     """
-    if not signed.body or not signed.signature:
-        return False
-    try:
-        body = celaut.Signed.Body.FromString(signed.body)
-    except Exception:
-        return False
-    if not body.signer:
-        return False
-    scheme = scheme_of(body.scheme, body.bibliography)
-    if scheme is None:
-        return False
-    public_key_hex = body.signer.hex()
-    if normalize_public_key_hex(public_key_hex) != public_key_hex:
-        return False
-    return scheme.verify(bytes(body.signer), bytes(signed.signature), bytes(signed.body))
+    return verified_body(signed) is not None
 
 
 def content(signed: celaut.Signed, cls):
@@ -212,11 +228,8 @@ def open_signed(signed: celaut.Signed, cls) -> Optional[Opened]:
     """
     from src.identity import schemas
 
-    if signed is None or not verify(signed):
-        return None
-    try:
-        body = celaut.Signed.Body.FromString(signed.body)
-    except Exception:
+    body = None if signed is None else verified_body(signed)
+    if body is None:
         return None
     if not schemas.is_schema_of(body.context, cls.DESCRIPTOR.full_name, body.bibliography):
         return None

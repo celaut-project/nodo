@@ -108,7 +108,7 @@ def content(offer) -> Optional[celaut_pb2.EstimatedCost]:
     if isinstance(offer, celaut_pb2.Signed):
         from src.identity import signed
         found = signed.content(offer, celaut_pb2.EstimatedCost)
-        return None if found is None else _local(found, offer)
+        return None if found is None else _local(found, _bibliography(offer))
     return None
 
 
@@ -121,17 +121,23 @@ def verify(offer: Optional[celaut_pb2.Signed], peer_id: str) -> Optional[celaut_
     opened = signed.open_signed(offer, celaut_pb2.EstimatedCost)
     if opened is None or opened.signer_hex != normalize_public_key_hex(peer_id or ""):
         return None
-    return _local(opened.content, offer)
+    return _local(opened.content, list(opened.body.bibliography))
 
 
-def _local(content: celaut_pb2.EstimatedCost, offer: celaut_pb2.Signed) -> celaut_pb2.EstimatedCost:
-    """``content`` with its terms in catalog form: the references of a term index the
-    bibliography of the body of ``offer``, and a reader of this node reads catalog form."""
-    from src.utils import terms
+def _bibliography(offer: celaut_pb2.Signed) -> list:
+    """The bibliography of the body of ``offer``, with no check. Empty if it does not
+    parse."""
     try:
-        bibliography = list(celaut_pb2.Signed.Body.FromString(bytes(offer.body)).bibliography)
+        return list(celaut_pb2.Signed.Body.FromString(bytes(offer.body)).bibliography)
     except Exception:
-        bibliography = []
+        return []
+
+
+def _local(content: celaut_pb2.EstimatedCost, bibliography: list) -> celaut_pb2.EstimatedCost:
+    """``content`` with its terms in catalog form: the references of a term index
+    ``bibliography``, the one of the body of the offer, and a reader of this node reads
+    catalog form."""
+    from src.utils import terms
     return terms.localize(content, bibliography)
 
 
