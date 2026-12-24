@@ -415,8 +415,7 @@ The `service.json` file defines **runtime metadata** for the service: its archit
     "envs": ["MY_ENV_VAR"],
     "network": [
         {
-            "tags": ["*"],
-            "prose": "Public network access"
+            "tags": ["*"]
         }
     ],
     "initial_environment_workload": [
@@ -756,7 +755,7 @@ services packed before this change must be packed again.
 
 ```json
 "network": [
-  { "tags": ["hdfs"], "prose": "HDFS cluster", "formal": { "cluster": "${HDFS_CLUSTER}" } }
+  { "tags": ["hdfs"], "formal": { "cluster": "${HDFS_CLUSTER}" } }
 ],
 "shared_filesystems": [
   { "path": "/data", "role": "network", "network": 0, "tag": "hdfs-data" }
@@ -1177,17 +1176,17 @@ A service with no declaration (`false`, or one that was packed before the notice
 **The two forms of a protocol:**
 
 - **A list of names** of the catalogue, from the bottom layer to the top: `["http2", "grpc"]`.
-  Each name is one layer. The packer writes the tags and the formal of the file with that
+  Each name is one layer. The packer writes the parts of the file with that
   name in `contract/descriptors/protocols/`. The names are `bee-rpc`, `celaut-chat`,
   `celaut-gateway`, `celaut-observe`, `celaut-succession`, `ergo-p2p`, `ergo-rest`, `grpc`,
   `http2`, `tcp`, `tls`, `tor-onion-v3` and `udp`. A name that is not in the catalogue fails
   the pack, and the error gives the name.
-- **An object** with `formal`, and optionally `tags` and `prose`: one layer, for a protocol
-  that is not in the catalogue (for example HTTP/1.1). An object with no `formal` fails the
-  pack.
+- **An object** with `formal`: one layer, for a protocol that is not in the catalogue (for
+  example HTTP/1.1). An object with no `formal` fails the pack. An object with `tags` or
+  `prose` also fails the pack: a protocol is its formal only.
 
-A node compares two protocols by their formals, never by a tag. So a protocol with no formal
-names nothing.
+A descriptor on the wire is a list of parts, which the packer makes from the formal. A node
+compares two protocols by these parts. So a protocol with no formal names nothing.
 
 > **The id of a service changes** if its `service.json` has the list form, or a slot with no
 > `protocol` and no `protocol_stack`. Before, the packer wrote one layer with the names as
@@ -1224,7 +1223,7 @@ names nothing.
         {
             "port": 8080,
             "transport": "tcp",
-            "protocol": {"tags": ["http1.1"], "formal": {"name": "http1.1", "spec": "RFC 9112"}}
+            "protocol": {"formal": {"name": "http1.1", "spec": "RFC 9112"}}
         }
     ]
 }
@@ -1238,8 +1237,8 @@ names nothing.
             "port": 8080,
             "transport": "tcp",
             "protocol_stack": [
-                {"tags": ["http1.1"], "formal": {"name": "http1.1", "spec": "RFC 9112"}},
-                {"tags": ["chat"], "prose": "Echo of each message.", "formal": {"name": "chatui-chat"}}
+                {"formal": {"name": "http1.1", "spec": "RFC 9112"}},
+                {"formal": {"name": "chatui-chat"}}
             ]
         }
     ]
@@ -1249,9 +1248,9 @@ names nothing.
 ---
 
 #### `envs`
-- **Type:** `array of strings`
+- **Type:** `array of strings`, or an object `{name: description}`
 - **Required:** No
-- **Description:** List of environment variable **names** the service declares. This is a names-only declaration.
+- **Description:** The environment variables that the service asks for. The list gives only the names. The object also says what each variable is for. A name must not be empty. A description is a string, and it can be empty.
 
 ```json
 {
@@ -1259,7 +1258,16 @@ names nothing.
 }
 ```
 
-> **Note:** The packer writes the names into `Service.Container.environment_variables`, each with an empty `DataFormat`, so `nodo service_envs` lists them and `nodo execute` asks for them. The declaration is part of the spec, so it is part of the service id. Per-variable `<name>.field` descriptors are **not** embedded.
+```json
+{
+    "envs": {
+        "MY_ENV_VAR": "The token of the API.",
+        "ANOTHER_ENV": ""
+    }
+}
+```
+
+> **Note:** The packer writes one `DescriptorKeyValue` for each name into `Service.Container.environment_variables`. Its `value` is the format `any` (`contract/descriptors/environment_formats/any.descriptor`), and its `description` is the text of the object form. A person reads the description: a node does not decide anything from it. `nodo service_envs` shows the names and the descriptions, and `nodo execute` asks for the names. The declaration is part of the service, so it is part of the service id. `service.json` cannot give another format.
 
 At launch the values for these names come from `Configuration.environment_variables`
 (`nodo execute -e <key> <value>`). A service that has `config_file: true` always finds them inside `__config__`
@@ -1287,9 +1295,8 @@ should read it from there instead of from its own environment.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `tags` | array of strings | Yes | Network type identifiers. Required when a `network` entry is present — omitting it raises `KeyError` |
-| `prose` | string | Yes | Human-readable description of the network requirement. Required when a `network` entry is present — omitting it raises `KeyError` |
-| `formal` | object of string → string | No | The machine-readable ask. Encoded to `Service.Network.formal` as the sorted `key=value` body every celaut descriptor uses (`node_identity.component_formal`). Values must be **JSON strings** — a number is refused, not stringified. A value may be the template `"${VAR_NAME}"`, filled in at launch by the instantiator. A `port` key is read by the hostname resolution (#389) as the standard port the name answers on, and refused at pack time if it is not a port number |
+| `tags` | array of strings | Yes | The names of the destinations, one network for each. An entry with no `tags` raises `KeyError`. These names are input of the packer: `Service.Network` has no tags |
+| `formal` | object of string → string | No | The machine-readable ask. The packer puts it in the value of `Service.Network.domain` as the sorted `key=value` body every celaut descriptor uses (`node_identity.component_formal`). Values must be **JSON strings** — a number is refused, not stringified. A value may be the template `"${VAR_NAME}"`, filled in at launch by the instantiator. A `port` key is read by the hostname resolution (#389) as the standard port the name answers on, and refused at pack time if it is not a port number |
 | `protocol_stack` | array of protocol descriptors | No | Protocols the peers in this domain must speak. Each entry is a list of names of the catalogue (`["ergo-rest"]`) or an object with `formal`, read by the same parser as an api slot's `protocol`. It says nothing about ports: a peer's port is assigned by the node publishing it, not chosen by a declaration |
 
 ##### `tags` — one network for each tag
@@ -1301,12 +1308,10 @@ entry, with the same `formal` and the same `protocol_stack`:
 {
     "network": [
         {
-            "tags": ["google.com", "www.google.com"],
-            "prose": "Google's search front end: two hosts, so two networks"
+            "tags": ["google.com", "www.google.com"]
         },
         {
-            "tags": ["my-domain"],
-            "prose": "The instances of the domain my-domain"
+            "tags": ["my-domain"]
         }
     ]
 }
@@ -1395,7 +1400,6 @@ hashed into the service id.
     "network": [
         {
             "tags": ["pow:ergo"],
-            "prose": "An Ergo node whose main chain contains this block",
             "formal": {
                 "pow.chain": "ergo",
                 "pow.block_id": "b0244dfc267baca974a4caee06120321562784303a8a688976ae56170e4d175b",
@@ -1420,7 +1424,7 @@ hashed into the service id.
 > for each host, and the node resolves the two. The `service_networks` policy of the
 > operator reads the name of each network.
 >
-> If two destinations need a different `prose`, `formal` or `protocol_stack`, write two
+> If two destinations need a different `formal` or `protocol_stack`, write two
 > entries.
 >
 > **A tag is a concrete hostname or a label — never a glob.** `*.googlevideo.com`
@@ -1472,12 +1476,10 @@ hashed into the service id.
 {
     "network": [
         {
-            "tags": ["*"],
-            "prose": "Requires public internet access to reach external APIs"
+            "tags": ["*"]
         },
         {
-            "tags": ["my-cluster"],
-            "prose": "Requires access to the celaut instances of my-cluster"
+            "tags": ["my-cluster"]
         }
     ]
 }
@@ -1567,8 +1569,7 @@ hashed into the service id.
     "envs": ["MODEL_VERSION", "DATASET_ID"],
     "network": [
         {
-            "tags": ["model-registry"],
-            "prose": "Access to internal model registry"
+            "tags": ["model-registry"]
         }
     ]
 }
@@ -1815,7 +1816,7 @@ exec java \
         {
             "port": 8080,
             "transport": "tcp",
-            "protocol": {"tags": ["http1.1"], "formal": {"name": "http1.1", "spec": "RFC 9112"}},
+            "protocol": {"formal": {"name": "http1.1", "spec": "RFC 9112"}},
             "mu_per_call": {
                 "POST /solve": 100,
                 "GET /status": 10
@@ -1971,7 +1972,7 @@ exec php-fpm
         {
             "port": 9000,
             "transport": "tcp",
-            "protocol": {"tags": ["fastcgi"], "formal": {"name": "fastcgi", "spec": "FastCGI Specification 1.0"}},
+            "protocol": {"formal": {"name": "fastcgi", "spec": "FastCGI Specification 1.0"}},
             "mu_per_call": {
                 "request": 50
             }
@@ -2185,7 +2186,7 @@ exec node /app/src/index.js
         {
             "port": 3000,
             "transport": "tcp",
-            "protocol": {"tags": ["http1.1"], "formal": {"name": "http1.1", "spec": "RFC 9112"}},
+            "protocol": {"formal": {"name": "http1.1", "spec": "RFC 9112"}},
             "mu_per_call": {
                 "POST /process": 80,
                 "GET /health": 5
@@ -2275,7 +2276,7 @@ exec node /app/dist/index.js
         {
             "port": 3000,
             "transport": "tcp",
-            "protocol": {"tags": ["http1.1"], "formal": {"name": "http1.1", "spec": "RFC 9112"}}
+            "protocol": {"formal": {"name": "http1.1", "spec": "RFC 9112"}}
         }
     ]
 }
@@ -2531,7 +2532,7 @@ Once the `.service.zip` is received, the packer extracts it and begins a multi-s
 │                                                  │
 │  Config declaration path                         │
 │                                                  │
-│  Architecture tags                               │
+│  Architecture                                    │
 │                                                  │
 │  API slots                                       │
 │  ├── port + transport protocol                   │
@@ -2539,10 +2540,10 @@ Once the `.service.zip` is received, the packer extracts it and begins a multi-s
 │  └── price per method                            │
 │                                                  │
 │  Environment variables                           │
-│  └── names only (envs), empty DataFormat         │
+│  └── envs: name, format "any", description     │
 │                                                  │
 │  Network requirements                            │
-│  └── tags + prose + formal + protocol_stack      │
+│  └── tags + formal + protocol_stack              │
 │      per network entry                           │
 └────────────┬─────────────────────────────────────┘
              │
@@ -2553,7 +2554,7 @@ Once the `.service.zip` is received, the packer extracts it and begins a multi-s
 │  Service                                         │
 │  ├── container                                   │
 │  │   ├── architecture                            │
-│  │   │   └── tags (e.g. "linux/amd64")           │
+│  │   │   └── parts                             │
 │  │   │                                           │
 │  │   ├── filesystem  ◄── parsed from Docker      │
 │  │   │   └── branch[]                            │
@@ -2578,16 +2579,15 @@ Once the `.service.zip` is received, the packer extracts it and begins a multi-s
 │  │   │                                           │
 │  │   └── slot[]                                  │
 │  │       ├── port                                │
-│  │       ├── transport                           │
-│  │       │   └── Protocol { tags[] }             │
-│  │       ├── protocol_stack[]                    │
-│  │       │   └── Protocol { tags[] }             │
+│  │       ├── protocol (tree of Layer)            │
+│  │       │   └── Descriptor { parts[] }          │
+│  │       │                                       │
 │  │       └── mu_per_call{}                       │
 │  │           └── method → GasAmount              │
 │  │                                               │
 │  └── network[]                                   │
-│      ├── tags[]                                  │
-│      └── prose                                   │
+│      ├── domain                                  │
+│      └── protocol                                │
 └────────────┬─────────────────────────────────────┘
              │
              ▼
@@ -2662,7 +2662,7 @@ The tar archive is extracted to a local directory. The total size of all exporte
 Every file, directory, symlink, and device node in the exported filesystem is traversed recursively. File permissions and ownership metadata are captured and stored as extended attributes on each entry. Files below a configured size threshold are embedded directly as raw bytes in the service specification. Files above that threshold are written to separate content-addressed blocks stored on disk, with only a reference hash kept in the specification. This deduplicates large identical files across services and keeps the specification itself compact.
 
 **Metadata Parsing**
-All runtime configuration declared in `service.json` is read and embedded into the service specification: resource limits, entrypoint path, config file location, architecture, API slots with their transport and protocol tags, prices per method, environment-variable names (declared via `envs`, embedded with an empty `DataFormat`; per-variable `.field` descriptors are not embedded), and network access requirements with their `formal` body and `protocol_stack` descriptors.
+All runtime configuration declared in `service.json` is read and embedded into the service specification: resource limits, entrypoint path, config file location, architecture, API slots with their transport and protocol layers, prices per method, environment-variable names (declared via `envs`, each with the format `any` and its description), and network access requirements with their `formal` body and `protocol_stack` descriptors.
 
 **Service Spec., Hashing & Storage**
 The service identifier is generated by hashing the fully serialized Service definition—including container specification, API, and network requirements—where filesystem hashing incorporates either the raw filesystem bytes or the reconstructed multiblock directory contents, after which the resulting digests, tags, and nested filesystem hash are stored in a HashTag tree structure with duplicate-hash-type validation enforced before finalization.

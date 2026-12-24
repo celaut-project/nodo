@@ -74,7 +74,7 @@ These are the most commonly used commands for daily tasks:
   `nodo receipt verify receipts.jsonl --token 5f0c… --json`
 
 - **service_envs `<service id | service tag>` `[--json]`**  
-  Lists the env vars that the service asks for: name, format tags and prose. If the service is not on this node, it is acquired first, as `execute` does.  
+  Lists the env vars that the service asks for: name, format and description. If the service is not on this node, it is acquired first, as `execute` does.  
   **Example:**  
   `nodo service_envs my_service_tag --json`
 

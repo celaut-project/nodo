@@ -281,7 +281,7 @@ The full `service.json` / `pack_config.json` / Dockerfile spec — including
 in [`../PACKING.md`](../PACKING.md).
 
 > **If this service launches others, `network` is not a per-service field.**
-> `../PACKING.md` documents `network` as `tags` + `prose`, which is the whole of
+> `../PACKING.md` documents `network` as `tags` + `formal`, which is the whole of
 > the *syntax* and none of the *authorization*: a child's networks are intersected
 > with its parent's, and its grandparent's, up the chain. Read
 > [`../NETWORKS.md`](../NETWORKS.md) before writing the `network` field of any

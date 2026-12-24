@@ -1,7 +1,8 @@
 """Which environment variables a service asks for, and which a launch leaves out.
 
 A service asks only for the names in ``Service.Container.environment_variables``,
-each with its ``DataFormat`` (tags, prose).
+each with its format (a ``Descriptor``) and a
+description for a person.
 
 A ``${NAME}`` placeholder in a ``Service.Network.formal`` (issue #385) is not a
 request for the user/parent: it marks a key as open. The node does not resolve that

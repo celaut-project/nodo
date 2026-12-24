@@ -1258,8 +1258,8 @@ class ZipContainerPacker:
         building an image for a service that cannot be published) and again from
         ``parseNetwork`` for the messages themselves.
 
-        ``tags`` and ``prose`` are read exactly as before, ``[]``-style, so their
-        absence still raises ``KeyError`` -- only earlier.
+        ``tags`` is read ``[]``-style, so its absence raises ``KeyError`` -- only
+        earlier. The packer reads no other text of an entry.
 
         A `formal` this does **not** understand is still packed: the vocabulary of a
         communication domain belongs to the domain, not to the packer, and #366's

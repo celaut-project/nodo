@@ -356,17 +356,6 @@ Setting `deposits.AUTOMATIC_REFILL_GOSSIP_PEERS: true` funds learned peers too; 
 reopens that Sybil drain and never turns the automatic refill on by itself. A
 node also refuses its own identity when a relay hands its advertisement back.
 
-### Where the prose travels
-
-An announcement declares what it means — its signature scheme, and the protocol stack of
-each address — in the three fields celaut declares every component with. `formal` and the
-tags are what a comparison reads; `prose` is the same thing written out, complete enough
-to implement from, at roughly **5 KB per announced address**. Dropping it costs a reader
-detail and never costs a verifier its answer, so where it travels is a cost decision:
-
-| Key | Default | Meaning |
-|---|---|---|
-
 ## `packer` — how `nodo pack` builds
 
 The most important choice for anyone packing services. Full authoring format:
@@ -1262,9 +1251,8 @@ signed message (`Signed`), it replaces each entry of `Signed.Body.bibliography`,
 depth, with a reference `<type>:<digest>`. When it reads the message, it puts the entries
 back and gets the exact bytes that the signer signed.
 
-The reference is the blake2b-256 digest of the whole descriptor: tags, prose and formal.
-It is not the id of the formal, because the signature also covers the tags and the prose.
-The digest does not include the indexes of the references of the formal. The row holds them.
+The reference is the blake2b-256 digest of the bytes of the whole descriptor. It is not the
+id of its authoring formal. The digest does not include the indexes of its references. The row holds them.
 
 The node reads a descriptor from `contract/descriptors/`, then from
 `${main.STORAGE}/descriptors/`. It writes there each descriptor that the contract does not

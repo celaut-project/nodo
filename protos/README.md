@@ -15,8 +15,8 @@ Status: **implemented in protobuf schema** and adapted in the main Python consum
 
 - `Contract`
   - `ledger = 1`
-  - `protocol = 2` (`Contract.Protocol`: `tags`, `prose`, `formal`): the kind of payment
-    contract. Its `formal` defines the keys of `xattrs`. It replaces the xattr
+  - `protocol = 2` (a `Descriptor`): the kind of payment
+    contract. It defines the keys of `xattrs`. It replaces the xattr
     `contract_type` (#671). See `contract/descriptors/contracts/payment`.
   - `xattrs = 3` (`script`, `address`, `token_id`, and on a reputation proof
     `owner_public_key` and `owner_signature`)
@@ -61,7 +61,7 @@ break compatibility.
 - `Device { Container.Architecture architecture = 1; Container.Resources resources = 2;
   repeated Attach attach = 3; }`
   and `Container.devices = 9` (a service repeats an entry for each device it needs).
-  A device has one architecture. Its tags are synonyms, never alternatives.
+  A device has one architecture, a `Descriptor`.
   `resources` is a `Container.Resources`, with `at_init` and `at_most` like the main one.
 - `Device.attach = 3` (a list of `ATTACH_AT_START` and `ATTACH_ON_REQUEST`; empty is
   `ATTACH_AT_START`),
