@@ -138,13 +138,28 @@ def _safe_id(descriptor, bibliography, memo=None, checked: bool = False) -> str:
             bytes(p.text) for p in parts_of(descriptor) if p.WhichOneof("part") == "text"))
 
 
+def _shown(descriptor, bibliography) -> Dict[str, Any]:
+    """What a person reads of a descriptor: ``name`` (``descriptor_file.label``) and
+    ``formal``, the authoring text of its parts. ``formal`` is absent if the text cannot
+    be written (the bibliography check says why)."""
+    from src.utils import descriptor_file
+
+    out: Dict[str, Any] = {"name": descriptor_file.label(descriptor, bibliography)}
+    try:
+        out["formal"] = _bytes_value(descriptor_file.formal_text(descriptor, bibliography), True)
+    except (ValueError, KeyError, IndexError):
+        pass
+    return out
+
+
 def _places(service) -> List[Dict[str, Any]]:
     """Each descriptor and policy of the service: path, kind, id and descriptor. ``nested``
     is true for one in a service of a workload, which has its own bibliography."""
     memos: Dict[int, Dict[int, bytes]] = {}
     return [
         {"path": path, "kind": kind, "descriptor": descriptor, "nested": artifact is not service,
-         "id": _safe_id(descriptor, artifact.bibliography, memos.setdefault(id(artifact), {}))}
+         "id": _safe_id(descriptor, artifact.bibliography, memos.setdefault(id(artifact), {})),
+         "shown": _shown(descriptor, artifact.bibliography)}
         for path, kind, descriptor, artifact in list(walk(service))
     ]
 
@@ -216,7 +231,8 @@ def _bibliography(service, places: List[Dict[str, Any]], files: Dict[str, str]) 
     for index, entry in enumerate(bibliography):
         entry_id = _safe_id(entry, bibliography, memo, checked=problem is None)
         by_id.setdefault(entry_id, index)
-        entries.append({"index": index, "id": entry_id, "size_bytes": entry.ByteSize(), "named_by": []})
+        entries.append({"index": index, "id": entry_id, "size_bytes": entry.ByteSize(), "named_by": [],
+                        **_shown(entry, bibliography)})
 
     def is_document(index: int) -> bool:
         """A document names no id in its text: its bytes are not a formal."""
@@ -338,7 +354,7 @@ def verdict(service) -> Dict[str, Any]:
     elif arch is None:
         checks.append(_check(
             "architecture", "container.architecture", False,
-            f"the formal of the architecture is not one that this node knows ({shown or 'no tags'})",
+            f"the formal of the architecture is not one that this node knows ({shown or 'no name'})",
             code=code,
         ))
     elif arch not in served:
@@ -440,7 +456,8 @@ def build(service_id: str, service, offer_document: Optional[Dict[str, Any]] = N
 
     descriptors = []
     for place in places:
-        entry: Dict[str, Any] = {"path": place["path"], "kind": place["kind"], "id": place["id"]}
+        entry: Dict[str, Any] = {"path": place["path"], "kind": place["kind"], "id": place["id"],
+                                 **place["shown"]}
         if place["id"] in index_of and not place["nested"]:
             entry["in_bibliography"] = index_of[place["id"]]
         if offer_document is not None:

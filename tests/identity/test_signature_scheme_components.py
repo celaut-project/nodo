@@ -91,21 +91,15 @@ class TheFormalDecidesTests(unittest.TestCase):
         self.assertTrue(signed.knows_scheme(signed.signature_scheme(), None))
         self.assertTrue(signed.verify(_signed_with_scheme(signed.signature_scheme())))
 
-    def test_other_tags_and_prose_do_not_change_the_scheme(self):
-        scheme = signed.signature_scheme()
-        scheme.tags[:] = ["another-name"]
-        scheme.prose = "another text"
-        self.assertTrue(signed.knows_scheme(scheme, None))
-        self.assertTrue(signed.verify(_signed_with_scheme(scheme)))
-
-    def test_our_tags_with_another_formal_are_another_scheme(self):
+    def test_our_scheme_with_another_line_is_another_scheme(self):
         scheme = signed.signature_scheme()
         _set_text(scheme, _text(scheme) + b"\nprehash=sha512")
         self.assertFalse(signed.knows_scheme(scheme, None))
         self.assertFalse(signed.verify(_signed_with_scheme(scheme)))
 
-    def test_tags_with_no_formal_are_not_a_scheme(self):
-        scheme = celaut.Descriptor(tags=list(signed.signature_scheme().tags))
+    def test_the_name_alone_is_not_a_scheme(self):
+        scheme = celaut.Descriptor(parts=[celaut.Descriptor.Part(
+            text=descriptor_file.label(signed.signature_scheme()).encode())])
         self.assertFalse(signed.knows_scheme(scheme, None))
         self.assertFalse(signed.verify(_signed_with_scheme(scheme)))
 

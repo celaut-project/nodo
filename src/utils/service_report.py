@@ -27,6 +27,7 @@ from src.utils import keyvalue, policies
 from src.utils.hashing import SHA3_256_ID, SHAKE_256_ID
 from src.utils.service_envs import env_specs
 from src.utils.formal_parts import parts_of
+from src.utils.architecture_match import canonical_of_service
 
 OK, INFO, WARN, RISK = "ok", "info", "warn", "risk"
 
@@ -242,11 +243,11 @@ def _api_assumptions(service: celaut.Service, out: _Assumptions) -> None:
 
 
 def _machine_assumptions(service: celaut.Service, out: _Assumptions, node: Dict[str, Any]) -> None:
-    architecture = list(service.container.architecture.tags)
+    architecture = canonical_of_service(service)
     supported = node.get("supported_architectures")
     text = f"Needs architecture {_architecture_label(service) or '(not declared)'}."
-    if supported is not None and architecture:
-        if any(tag in supported for tag in architecture):
+    if supported is not None and parts_of(service.container.architecture):
+        if architecture in supported:
             out.add(OK, "This node", text + " This node can run it.")
         else:
             out.add(RISK, "This node", text + f" This node runs {', '.join(supported) or 'nothing'}, "
@@ -289,16 +290,14 @@ def _env_section(service: celaut.Service) -> List[str]:
         lines.append(spec.name)
         if spec.tags:
             lines.append(f"    format: {', '.join(spec.tags)}")
-        if spec.prose:
-            lines.append(f"    {spec.prose}")
+        if spec.description:
+            lines.append(f"    {spec.description}")
     return lines
 
 
 def _machine_section(service: celaut.Service) -> List[str]:
     container = service.container
     lines = [f"Architecture: {_architecture_label(service) or '(not declared)'}"]
-    if container.architecture.prose:
-        lines.append(f"    {container.architecture.prose}")
     lines += [f"    {line}" for line in _formal_lines(_formal_of(container.architecture, service))]
     lines.append(f"Entry point: {' '.join(container.init.entry_path) or '(none)'}")
     if any(policies.is_setting(p, policies.NOTICE, descriptor_file.bibliography_of(service))
@@ -324,7 +323,7 @@ def _machine_section(service: celaut.Service) -> List[str]:
     lines.append("")
     lines.append("Protocols the node must speak with it:")
     for protocol in layer_protocols(container.node_protocol):
-        lines.append(f"  - {_protocol_text(protocol, service)}" + (f": {protocol.prose}" if protocol.prose else ""))
+        lines.append(f"  - {_protocol_text(protocol, service)}")
     if not container.node_protocol:
         lines.append("  (none declared)")
     return lines
@@ -365,9 +364,6 @@ def _api_section(service: celaut.Service) -> List[str]:
             lines.append(f"    access={access.access}  tunnel_auth={access.tunnel_auth}  wake={access.wake}")
         except policies.PolicyError as error:
             lines.append(f"    NOT VALID: {error}")
-        for protocol in layer_protocols(slot.protocol):
-            if protocol.prose:
-                lines.append(f"    {_protocol_text(protocol, service)}: {protocol.prose}")
         for method, amount in rates.call_rates(slot, descriptor_file.bibliography_of(service)).items():
             lines.append(f"    {method}: {amount.value} MU per call (information only)")
         lines.append("")

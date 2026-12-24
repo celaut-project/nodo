@@ -65,7 +65,7 @@ class SchemaDefinitionTests(unittest.TestCase):
                     list(range(first_extra, first_extra + len(documents))))
                 for document in documents:
                     self.assertEqual([p.WhichOneof("part") for p in document.parts], ["text", "ref"])
-                texts = [bytes(d.formal[0].text) for d in documents]
+                texts = [bytes(d.parts[0].text) for d in documents]
                 self.assertEqual(texts, [text for _rel, text in schemas._extracts(name)])
 
     def test_two_types_have_two_schemas(self):

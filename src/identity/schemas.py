@@ -145,7 +145,7 @@ def _documents(path: str) -> Tuple[celaut_pb2.Descriptor, ...]:
     stone = _stone()
     out = []
     for rel, text in _extracts_of(path):
-        message = celaut_pb2.Descriptor(tags=[rel])
+        message = celaut_pb2.Descriptor()
         parts_of(message).add().text = text
         parts_of(message).add().ref = stone
         out.append(message)
@@ -200,7 +200,6 @@ def schema(type_name: str) -> celaut_pb2.Descriptor:
     """
     message = celaut_pb2.Descriptor()
     message.CopyFrom(_schema(_path(type_name)))
-    message.tags.append(type_name)
     return message
 
 

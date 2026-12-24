@@ -21,7 +21,7 @@ def _foreign():
     tcp = celaut.RecursionGuard(policies=[celaut.Policy(descriptor=df.load_message(TCP))])
     entries = df.message_bibliography([tcp])
     entries.append(tcp.policies[0].descriptor)
-    foreign = celaut.Descriptor(tags=["foreign"])
+    foreign = celaut.Descriptor()
     foreign.parts.add().text = b"over "
     foreign.parts.add().ref = len(entries) - 1
     entries.append(foreign)
@@ -58,7 +58,7 @@ class IntoCatalogFormTests(unittest.TestCase):
             again = _guard(sent.policies[0].descriptor)
             df.into_catalog_form(again, sent.bibliography, extras)
             self.assertEqual(again.policies[0], out.policies[0])
-            self.assertEqual([list(e.tags) for e in extras], [["foreign"]])
+            self.assertEqual([bytes(e.parts[0].text) for e in extras], [b"over "])
             out.bibliography.extend(df.message_bibliography([out], extras=extras))
             df.validate(out)
             self.assertTrue(df.equal(out.policies[1].descriptor, out.bibliography,

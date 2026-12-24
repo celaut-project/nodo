@@ -67,7 +67,7 @@ def sha3(data: bytes) -> str:
 
 def document(size=descriptor_blocks.MIN_BLOCK_TEXT, seed=b"d"):
     """A bibliography with a stone and a document that has the shape of the contract."""
-    entries = [pb.Descriptor(tags=["stone"]), pb.Descriptor(tags=["doc"])]
+    entries = [pb.Descriptor(), pb.Descriptor()]
     entries[0].parts.add(text=b"stone " * 100)
     entries[1].parts.add(text=(seed * size)[:size])
     entries[1].parts.add(ref=0)
@@ -125,10 +125,10 @@ def test_a_message_with_no_descriptors_goes_as_it_is():
     assert descriptor_blocks.wire(None) is None
 
 
-def service_dir(bibliography, prose=None):
+def service_dir(bibliography, prose=""):
     """A service in the registry: a multiblock directory with a block for its filesystem."""
     filesystem = bytes.fromhex(descriptor_blocks.ensure_block(os.urandom(5000)))
-    service = pb.Service()
+    service = pb.Service(prose=prose)
     service.container.filesystem = block_pointer(block_id=filesystem).SerializeToString()
     service.bibliography.extend(bibliography)
     service_id, directory = block_builder.build_multiblock(service, [filesystem])
@@ -195,10 +195,8 @@ def test_the_size_of_a_text_decides_if_it_is_a_block_and_not_its_descriptor(bloc
 
 
 def test_a_prose_with_characters_that_are_not_ascii_does_not_move_the_blocks(block_dir):
-    entries = document()
-    entries[1].prose = "Syntax \u2014 \u00e9\u00e8\u00fc \u201cquoted\u201d"
-    entries[0].prose = "\u2713" * 20
-    service, filesystem, _, directory = service_dir(entries)
+    service, filesystem, _, directory = service_dir(
+        document(), prose="Syntax \u2014 \u00e9\u00e8\u00fc \u201cquoted\u201d " + "\u2713" * 20)
     wire = descriptor_blocks.to_wire(Dir(dir=directory, _type=pb.Service))
     try:
         assert expanded(wire.dir) == expanded(directory)
@@ -211,10 +209,7 @@ def test_a_block_after_text_that_is_not_ascii_has_the_id_and_the_bytes_of_the_me
     """The block builder gets the message itself. Its ``string`` fields are UTF-8 on the wire, so
     a character that is not ASCII must not move the pointers that follow it."""
     bibliography = document()
-    bibliography[0].tags.append("\u00f1" * 130)
-    bibliography[0].prose = "\u2713" * 20
-    bibliography[1].prose = "h\u00e9llo \u2014 \u00f1" * 90
-    messages = (pb.Service(prose="h\u00e9llo \u00f1", bibliography=bibliography),
+    messages = (pb.Service(prose="h\u00e9llo \u2014 \u00f1" * 90, bibliography=bibliography),
                 pb.Payment(deposit_token="tok\u00e9n", bibliography=bibliography),
                 pb.Signed.Body(bibliography=bibliography))
     for message in messages:

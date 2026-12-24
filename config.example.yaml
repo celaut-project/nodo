@@ -1413,31 +1413,6 @@ communication:
   # more building block. Raise it only alongside a scheme that genuinely needs more.
   MAX_SIGNATURE_SCHEME_COMPONENTS: 5
 
-  # Whether an announcement carries the `prose` of what it declares -- the written-out
-  # specification of the signature scheme and of each address's protocol stack. It is
-  # what lets a reader holding nothing but the message implement the protocol, and it is
-  # ~5 KB per announced address. Nothing that decides a comparison lives in it: two
-  # nodes compare only the `formal`, so dropping it costs a reader detail and
-  # never costs a verifier its answer (transport_stack.compatible_layer_stacks).
-  #
-  # Over gRPC it is off: GetPeerInfo is unauthenticated and answers whoever asks, so the
-  # paragraphs are paid on every call to callers the node knows nothing about. Set it
-  # true to serve an announcement a reader can implement "tls, grpc" from without
-  # asking anyone what this node means by them.
-  SHARE_PROSE_ON_GET_PEER_INFO: false
-  # On a ledger it is off: a reputation box pays storage rent on every byte for as long
-  # as it exists, and these paragraphs are several times a register's whole budget.
-  #
-  # It also decides what happens to PEERS' announcements, which this node republishes
-  # so a reader can verify their signatures straight off the chain. Those are
-  # republished exactly as received or not at all: editing one to save rent would break
-  # the signature that is the whole reason for carrying it, and a Peer that no longer
-  # matches what its author signed is not that peer's claim any more. So an announcement
-  # that carries prose is either published whole (this set true, and the rent paid) or
-  # left out, in which case the opinion is still published -- the token, its sign and R5
-  # are the opinion; the announcement is extra. A peer whose announcement carries no
-  # prose is small already and is always republished whole.
-  SHARE_PROSE_ON_LEDGER: false
   SELF_ANNOUNCE_TO_CONNECTING_PEERS: true
 
   # Relay each signed advertisement exactly as its peer signed it. The signature covers

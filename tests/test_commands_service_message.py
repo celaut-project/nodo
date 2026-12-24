@@ -115,22 +115,22 @@ class MessageTests(unittest.TestCase):
         self.assertEqual(
             document["message"]["api"]["slot"][0]["policies"][0]["value"], "on_tunnel")
 
-    def test_a_formal_is_written_as_its_parts(self):
+    def test_a_descriptor_is_written_as_its_parts(self):
         document = _message(_service(slot_policies=[_policy("wake", b"on_tunnel")]))
-        formal = document["message"]["api"]["slot"][0]["policies"][0]["descriptor"]["formal"]
-        kinds = [next(iter(part)) for part in formal]
+        parts = document["message"]["api"]["slot"][0]["policies"][0]["descriptor"]["parts"]
+        kinds = [next(iter(part)) for part in parts]
         self.assertIn("text", kinds)
         self.assertIn("ref", kinds)
         # A text is text for a person. A reference is its index into the bibliography.
-        self.assertIsInstance(next(p["text"] for p in formal if "text" in p), str)
+        self.assertIsInstance(next(p["text"] for p in parts if "text" in p), str)
         size = len(document["message"]["bibliography"])
-        self.assertTrue(all(p["ref"] < size for p in formal if "ref" in p))
+        self.assertTrue(all(p["ref"] < size for p in parts if "ref" in p))
 
     def test_a_large_text_part_is_written_as_its_size_and_hash(self):
         service = _service(architecture=None)
         big = service.bibliography.add()
         big.parts.add().text = b"x" * (service_message.MAX_TEXT_BYTES + 1)
-        text = _message(service)["message"]["bibliography"][0]["formal"][0]["text"]
+        text = _message(service)["message"]["bibliography"][0]["parts"][0]["text"]
         self.assertEqual(text["size_bytes"], service_message.MAX_TEXT_BYTES + 1)
         self.assertIn("sha256", text)
 
@@ -196,7 +196,7 @@ class MessageTests(unittest.TestCase):
 
     def test_a_formal_with_no_part_is_unknown_and_empty(self):
         policy = celaut_pb2.Policy(value=b"on")
-        policy.descriptor.tags.append("wake")
+        policy.descriptor.SetInParent()
         document = _message(_service(slot_policies=[policy]))
         slot = [e for e in document["descriptors"] if e["path"].startswith("api.")][0]
         self.assertEqual(slot["id"], service_message.EMPTY_ID())
@@ -306,7 +306,7 @@ class VerdictTests(unittest.TestCase):
 
     def test_a_policy_with_no_formal_is_refused_as_an_unknown_setting(self):
         old = celaut_pb2.Policy(value=b"on")
-        old.descriptor.tags.append("wake")
+        old.descriptor.SetInParent()
         document = _message(_service(slot_policies=[old]), verdict=True)
         self.assertNotIn("format", document)
         self.assertNotIn("old_format", document)

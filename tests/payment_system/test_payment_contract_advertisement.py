@@ -92,18 +92,14 @@ def _contract(contract=ERGO_CONTRACT, ledger="ergo", asset="ERG", rate=1,
     module = mock.Mock()
     # The formal of the payment protocol is the identity of the contract type (#671).
     module.protocol.return_value = celaut.Descriptor(
-        tags=[f"{ledger}-test"],
         parts=[celaut.Descriptor.Part(text=contract.encode("utf-8"))],
     )
     module.CONTRACT_HASH = sha3_256(contract.encode("utf-8")).hexdigest()
     module.LEDGER = ledger
-    module.PROSE = f"{ledger} chain"
-    module.FORMAL = []
-    # What peers receive. A real module builds this from LEDGER/PROSE/FORMAL; the point
+    module.FORMAL = [celaut.Descriptor.Part(text=f"ledger={ledger}".encode())]
+    # What peers receive. A real module builds this from its formal; the point
     # is that it comes from the contract rather than from the database.
-    module.ledger.return_value = celaut.Descriptor(
-        tags=[ledger], prose=module.PROSE, parts=module.FORMAL
-    )
+    module.ledger.return_value = celaut.Descriptor(parts=module.FORMAL)
     module.NATIVE_ASSET = asset
     module.asset = asset
     module.is_demo = is_demo
@@ -190,7 +186,7 @@ class PaymentContractAdvertisementTests(unittest.TestCase):
 
     def test_ledger_and_token_are_preserved(self):
         [method] = self._advertised([(PROPOSITION_BYTES, ERGO_LEDGER)])
-        self.assertEqual(list(method.contract.ledger.tags), ["ergo"])
+        self.assertEqual([p.text for p in method.contract.ledger.parts], [b"ledger=ergo"])
         self.assertEqual(get_token_id(method.contract), "ERG")
 
     def test_every_instance_is_advertised(self):
@@ -261,9 +257,9 @@ class MultipleContractAdvertisementTests(unittest.TestCase):
         self.assertEqual(set(by_asset), {"ERG", "BTC"})
         self.assertEqual(int(by_asset["ERG"].mu_per_unit.n), 1)
         self.assertEqual(int(by_asset["BTC"].mu_per_unit.n), 2_000_000)
-        # Each one's own script, untouched, and its own ledger tag.
+        # Each one's own script, untouched, and its own ledger.
         self.assertEqual(get_script(by_asset["BTC"].contract), script)
-        self.assertEqual(list(by_asset["BTC"].contract.ledger.tags), ["bitcoin"])
+        self.assertEqual([p.text for p in by_asset["BTC"].contract.ledger.parts], [b"ledger=bitcoin"])
 
     def test_a_contract_that_settles_on_no_chain_is_never_advertised(self):
         # A peer that read the simulated contract out of GetPeerInfo and paid through

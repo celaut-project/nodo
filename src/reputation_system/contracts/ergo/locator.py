@@ -106,7 +106,7 @@ def layer_id(protocol) -> str:
 @functools.lru_cache(maxsize=None)
 def _path_of_transport(tag: str) -> Tuple[str, ...]:
     uri = celaut_pb2.Uri()
-    transport_stack.declare_transport_stack(uri, prose=False, tag=tag)
+    transport_stack.declare_transport_stack(uri, tag=tag)
     paths = transport_stack.layer_paths(uri.protocol)
     return tuple(layer_id(protocol) for protocol in paths[0])
 

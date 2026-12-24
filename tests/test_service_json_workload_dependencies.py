@@ -72,7 +72,7 @@ class ServiceJsonWorkloadDependencyTests(unittest.TestCase):
                             "service": {
                                 "prose": "Complete embedded dependency",
                                 "container": {
-                                    "architecture": {"tags": ["linux/amd64"]},
+                                    "architecture": {"parts": [{"text": "bmFtZT1saW51eC9hbWQ2NA=="}]},
                                     "resources": {
                                         "at_init": {"mem_limit": 1024},
                                         "at_most": {"mem_limit": 2048},
@@ -117,7 +117,7 @@ class ServiceJsonWorkloadDependencyTests(unittest.TestCase):
         self.assertEqual([h.type for h in complete.hash], sorted(h.type for h in complete.hash))
         self.assertEqual(complete.service.prose, "Complete embedded dependency")
         self.assertEqual(
-            complete.service.container.architecture.tags[0], "linux/amd64"
+            complete.service.container.architecture.parts[0].text, b"name=linux/amd64"
         )
 
     def test_clauses_and_groups_keep_their_order(self):

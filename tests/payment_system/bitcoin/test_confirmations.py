@@ -59,7 +59,7 @@ class ConfirmationTests(unittest.TestCase):
     def test_it_returns_only_once_the_transaction_is_confirmed_enough(self):
         contract, chain = self._pay(statuses=(0, 0, 2), min_conf=2)
         self.assertEqual(chain.tx_status.call_count, 3)
-        self.assertEqual(list(contract.ledger.tags), [btc.ledger_tag()])
+        self.assertEqual(contract.ledger, btc.ledger())
 
     def test_a_replaced_transaction_is_not_treated_as_pending(self):
         """Core reports negative confirmations for a replaced or reorged transaction.

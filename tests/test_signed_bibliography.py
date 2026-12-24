@@ -99,8 +99,8 @@ class TheWriterTests(unittest.TestCase):
 
     def test_the_documents_of_the_schema_are_in_the_bibliography(self):
         body = _body(signed.wrap_with(_peer(), _key()))
-        texts = [bytes(d.formal[0].text) for d in body.bibliography
-                 if len(d.formal) == 2 and d.formal[0].WhichOneof("part") == "text"]
+        texts = [bytes(d.parts[0].text) for d in body.bibliography
+                 if len(d.parts) == 2 and d.parts[0].WhichOneof("part") == "text"]
         for _rel, text in schemas._extracts("celaut.Peer"):
             self.assertIn(text, texts)
 

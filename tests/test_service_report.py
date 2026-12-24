@@ -2,13 +2,16 @@
 from protos import celaut_pb2 as celaut
 from protos import registry_pb2
 from tests import network_fixtures
-from src.utils import keyvalue, quantities
+from tests.bibliography_helper import descriptor_of, with_bibliography
+from src.identity import transport_stack
+from src.utils import descriptor_file, keyvalue, quantities
 from src.utils.service_report import SECTION_KEYS, build_report
 
 
 def _service(**kw) -> celaut.Service:
     service = celaut.Service(prose="demo")
-    service.container.architecture.tags.append("linux/amd64")
+    service.container.architecture.CopyFrom(
+        descriptor_file.load_message("architectures/linux-amd64.descriptor"))
     service.container.init.entry_path.extend(["/bin/run"])
     # The resources are quantities: 1500 thousandths of a core and 512 MiB at the start,
     # 1 GiB at most.
@@ -19,15 +22,15 @@ def _service(**kw) -> celaut.Service:
         at_most=registry_pb2.Sysresources(mem_limit=1024 ** 3),
     )
     entry = service.container.environment_variables.add(key="API_KEY")
-    entry.value.tags.append("secret")
-    entry.value.prose = "key for the upstream"
+    entry.value.CopyFrom(descriptor_of(b"class=data-format\nname=secret"))
+    entry.description = "secret key for the upstream"
     slot = service.api.slot.add(port=8080)
     # The transport is the root of the tree of the slot.
-    slot.protocol.add(protocol=celaut.Descriptor(tags=["tcp"]))
+    slot.protocol.add(protocol=transport_stack.transport_descriptor("tcp"))
     # One network has one domain.
     for network in kw.get("networks", ()):
         service.network.append(network_fixtures.network(network))
-    return service
+    return with_bibliography(service)
 
 
 def _by_level(report):
@@ -50,8 +53,9 @@ def test_open_egress_is_a_risk_and_a_host_is_a_warning():
 def test_env_arch_and_resources_are_shown():
     report = build_report("abc", _service())
     sections = {s["key"]: "\n".join(s["lines"]) for s in report["sections"]}
-    assert "API_KEY" in sections["env"] and "secret" in sections["env"]
-    assert "linux/amd64" in sections["machine"]
+    assert "API_KEY" in sections["env"] and "secret key for the upstream" in sections["env"]
+    assert "format: unknown " in sections["env"]
+    assert "Architecture: linux-amd64" in sections["machine"]
     assert "1.5 CPU cores" in sections["machine"] and "512.00 MB memory" in sections["machine"]
     assert report["env"][0]["name"] == "API_KEY"
 

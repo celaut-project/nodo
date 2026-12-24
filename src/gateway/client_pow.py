@@ -68,8 +68,6 @@ _POW = descriptor_file.read(
         descriptor_file.ROOT, "proof_of_work/blake2b-trailing-zeros.descriptor"
     )
 )
-POW_TAGS: Final = list(_POW.tags)
-POW_PROSE: Final[str] = _POW.prose
 POW_FORMAL: Final[bytes] = _POW.formal  # The authoring text of the formal (a file).
 
 

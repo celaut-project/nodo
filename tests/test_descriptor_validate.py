@@ -121,7 +121,7 @@ class NestedPlacesTests(unittest.TestCase):
         _set_policy(_child_of(child), _descriptor(b"grandchild"))
 
         def texts(message):
-            return [d.formal[0].text for d in df.descriptor_places(message)]
+            return [d.parts[0].text for d in df.descriptor_places(message)]
 
         self.assertEqual(texts(service), [b"outer"])
         # The argument is not nested, and it has a bibliography too.

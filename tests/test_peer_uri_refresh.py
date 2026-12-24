@@ -17,6 +17,7 @@ try:
     from protos import celaut_pb2
     from src.database import migrate
     from src.database.sql_connection import SQLConnection
+    from tests.layers_for_tests import layer
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
     SQLConnection = None  # type: ignore[assignment]
@@ -47,7 +48,7 @@ class PeerUriRefreshTests(unittest.TestCase):
     def _uri(self, port=8080, ip="10.0.0.1", expiry=0, transport="tcp"):
         uri = celaut_pb2.Uri(ip=ip, port=port, facts=[uri_facts.expiry_fact(expiry)])
         # The transport is the root of the tree of the address.
-        uri.protocol.add(protocol=celaut_pb2.Descriptor(tags=[transport]))
+        uri.protocol.append(layer(transport))
         return uri
 
     def _add(self, uri, **kwargs):

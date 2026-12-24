@@ -56,7 +56,6 @@ class ThePackerWritesTheSchemaOfService(unittest.TestCase):
         packer.filesystem_block = bytes(range(32))
         packer.metadata = registry_pb2.Metadata()
         packer.tag = None
-        packer.full_descriptors = {}
         packer.root_filesystem = None
         # The packer stores each big text as a block. These tests read the texts.
         with patch.object(descriptor_blocks, "MIN_BLOCK_TEXT", 1 << 40):
@@ -66,7 +65,6 @@ class ThePackerWritesTheSchemaOfService(unittest.TestCase):
     def test_the_service_has_the_schema_of_the_message_service(self):
         spec = self._save()
         schema = spec.schema
-        self.assertEqual(list(schema.tags), ["celaut.Service"])
         self.assertTrue(schema.parts)
         self.assertIn(b"type=celaut.Service", descriptor_file.formal_text(schema, spec.bibliography))
 

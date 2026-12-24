@@ -24,20 +24,24 @@ from src.utils import descriptor_file, keyvalue
 class EnvSpec:
     name: str
     tags: Tuple[str, ...] = ()
-    prose: str = ""
+    description: str = ""
 
     def to_json(self) -> Dict[str, object]:
-        return {"name": self.name, "tags": list(self.tags), "prose": self.prose}
+        return {"name": self.name, "tags": list(self.tags), "description": self.description}
 
 
 def env_specs(service: celaut.Service) -> List[EnvSpec]:
     """Every variable ``service`` declares in its container, in order. ``tags`` holds the
-    label of the format (``descriptor_file.label``), or nothing."""
+    label of the format (``descriptor_file.label``), or nothing. ``description`` says what
+    the variable is for: a person reads it."""
     bibliography = descriptor_file.bibliography_of(service)
     specs = []
+    descriptions = {entry.key: entry.description
+                    for entry in service.container.environment_variables}
     for name, data_format in keyvalue.items(service.container.environment_variables):
         shown = descriptor_file.label(data_format, bibliography)
-        specs.append(EnvSpec(name=name, tags=(shown,) if shown else (), prose=data_format.prose))
+        specs.append(EnvSpec(name=name, tags=(shown,) if shown else (),
+                             description=descriptions[name]))
     return specs
 
 

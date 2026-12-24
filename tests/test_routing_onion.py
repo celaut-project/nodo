@@ -27,6 +27,7 @@ try:
     from src.utils import uri_facts
     from protos import celaut_pb2
     from src.gateway import onion_server, utils as gateway_utils
+    from src.utils import descriptor_file
     from src.identity import node_identity, transport_stack
     from src.identity import signed as signed_message
     from src.routing import onion_key, policy, registry
@@ -266,8 +267,8 @@ class AnnouncementTests(unittest.TestCase):
         with override(routing__HIDDEN=False):
             peer = gateway_utils._unsigned_peer(uris, quiet=True)
         self.assertEqual(
-            [(u.ip, list(u.protocol[0].protocol.tags)) for u in peer.uri],
-            [(LAN_IP, ["tcp"]), (self.host, ["tor-onion-v3"])],
+            [(u.ip, descriptor_file.label(u.protocol[0].protocol)) for u in peer.uri],
+            [(LAN_IP, "tcp"), (self.host, "tor-onion-v3")],
         )
 
     def test_a_signed_hidden_announcement_has_no_ip_and_no_expiry(self):

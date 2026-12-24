@@ -36,10 +36,10 @@ class ServiceSpecUnchangedTests(unittest.TestCase):
 
     def test_the_bytes_of_a_fixed_service_are_the_same(self):
         service = celaut_pb2.Service(prose="fixed")
-        service.container.architecture.tags.append("linux/amd64")
+        service.container.architecture.parts.add().text = b"linux/amd64"
         self.assertEqual(service.SerializeToString(deterministic=True).hex(),
                          # prose is field 2 and container field 3 (#699).
-                         "120566697865641a0f0a0d0a0b6c696e75782f616d643634")
+                         "120566697865641a110a0f0a0d0a0b6c696e75782f616d643634")
 
 
 if __name__ == "__main__":

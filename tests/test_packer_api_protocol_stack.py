@@ -45,25 +45,25 @@ def _layers(slot):
 
 
 def _stack(slot):
-    return [list(protocol.tags) for protocol in _layers(slot)]
+    """The formal of each layer of ``slot``, as the pairs of its text."""
+    return [parse_component_formal(descriptor_file.formal_text(protocol))
+            for protocol in _layers(slot)]
 
 
 @unittest.skipIf(ZipContainerPacker is None, f"packer import failed: {IMPORT_ERROR}")
 class TestApiProtocolStack(unittest.TestCase):
 
-    HTTP = {"tags": ["http1.1"], "formal": {"name": "http1.1"}}
-    CHAT = {"tags": ["chat"], "prose": "an echo", "formal": {"chat.max": "10000"}}
+    HTTP = {"formal": {"name": "http1.1"}}
+    CHAT = {"formal": {"chat.max": "10000"}}
 
     def test_the_layers_are_kept_in_order(self):
         slot = _slots([{"port": 8080, "transport": "tcp",
                         "protocol_stack": [self.HTTP, self.CHAT]}])[0]
-        self.assertEqual(_stack(slot), [["http1.1"], ["chat"]])
+        self.assertEqual(_stack(slot), [{"name": "http1.1"}, {"chat.max": "10000"}])
 
-    def test_an_object_layer_carries_tags_prose_and_formal(self):
+    def test_an_object_layer_carries_its_formal(self):
         slot = _slots([{"port": 8080, "protocol_stack": [["http2"], self.CHAT]}])[0]
         chat = _layers(slot)[1]
-        self.assertEqual(list(chat.tags), ["chat"])
-        self.assertEqual(chat.prose, "an echo")
         self.assertEqual(parse_component_formal(descriptor_file.formal_text(chat)), {"chat.max": "10000"})
 
     def test_each_name_is_one_layer_of_the_catalogue(self):
@@ -76,7 +76,6 @@ class TestApiProtocolStack(unittest.TestCase):
                     [descriptor_file.local_hash(layer) for layer in layers],
                     [descriptor_file.file_hash(f"protocols/address/{name}.descriptor")
                      for name in ("http2", "grpc")])
-                self.assertFalse(any(layer.prose for layer in layers))
 
     def test_each_file_of_the_catalogue_has_a_name(self):
         for rel in descriptor_file.files():
@@ -92,7 +91,7 @@ class TestApiProtocolStack(unittest.TestCase):
 
     def test_what_the_node_does_not_know_is_refused_before_the_build(self):
         for item, error in (({"protocol": ["http"]}, "catalogue has no protocol 'http'"),
-                            ({"protocol": {"tags": ["grpc"]}}, "no 'formal'"),
+                            ({"protocol": {"formal": {}}}, "no 'formal'"),
                             ({"transport": "sctp"}, "no transport 'sctp'"),
                             ({"transport": ["tcp", "udp"]}, "more than one transport"),
                             ({"transport": []}, "non-empty string or list")):
@@ -104,7 +103,12 @@ class TestApiProtocolStack(unittest.TestCase):
     def test_an_object_with_no_formal_is_refused(self):
         for formal in ({}, {"formal": None}, {"formal": {}}):
             with self.assertRaisesRegex(ValueError, "no 'formal'"):
-                _slots([{"port": 1, "protocol": {"tags": ["grpc"], "prose": "p", **formal}}])
+                _slots([{"port": 1, "protocol": dict(formal)}])
+
+    def test_an_object_with_tags_or_prose_is_refused(self):
+        for extra in ({"tags": ["grpc"]}, {"prose": "p"}):
+            with self.subTest(extra), self.assertRaisesRegex(ValueError, "are not sent"):
+                _slots([{"port": 1, "protocol": {**self.CHAT, **extra}}])
 
     def test_an_absent_protocol_gives_only_the_transport(self):
         [slot] = _slots([{"port": 1}])
@@ -116,7 +120,7 @@ class TestApiProtocolStack(unittest.TestCase):
         """The bytes that the packer wrote before the names of the catalogue: the id of a
         service is the hash of them."""
         [slot] = _slots([{"port": 1, "protocol": self.CHAT}])
-        chat = celaut.Descriptor(tags=["chat"], prose="an echo")
+        chat = celaut.Descriptor()
         chat.parts.add().text = b"chat.max=10000"
         self.assertEqual(slot.SerializeToString(),
                          network_fixtures.slot(port=1, protocol_stack=[chat]).SerializeToString())
@@ -144,7 +148,7 @@ class TestApiProtocolStack(unittest.TestCase):
     def test_a_bad_layer_is_refused_naming_its_position(self):
         with self.assertRaises(ValueError) as caught:
             _slots([{"port": 8080, "protocol_stack": [
-                ["grpc"], {"tags": [4], "formal": {"a": "b"}}]}])
+                ["grpc"], {"formal": 4}]}])
         self.assertIn("'protocol_stack'[1]", str(caught.exception))
 
 

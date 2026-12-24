@@ -24,8 +24,8 @@ def peer(key) -> bytes:
 
 def with_unknown_entry(key) -> bytes:
     """A ``Signed`` with a bibliography entry that is not a file of the contract."""
-    entry = celaut.Descriptor(tags=["x"], prose="words of a peer " * 100)
-    entry.parts.add().text = b"a formal of no file"
+    entry = celaut.Descriptor()
+    entry.parts.add().text = b"a formal of no file " * 100
     body = celaut.Signed.Body.FromString(
         celaut.Signed.FromString(peer(key)).body)
     body.bibliography.append(entry)
@@ -63,9 +63,10 @@ class StoreTests(_Store):
         body = celaut.Signed.Body.FromString(celaut.Signed.FromString(stored).body)
         self.assertTrue(body.bibliography)
         for entry in body.bibliography:
-            self.assertRegex(entry.prose, r"^[0-9a-f]{64}:[0-9a-f]{64}$")
-            self.assertFalse(entry.tags)
-            self.assertFalse([p for p in entry.parts if p.WhichOneof("part") == "text"])
+            # The empty text that marks a stub, the reference, and reference parts only.
+            self.assertEqual(entry.parts[0].text, b"")
+            self.assertRegex(entry.parts[1].text.decode(), r"^[0-9a-f]{64}:[0-9a-f]{64}$")
+            self.assertFalse([p for p in entry.parts[2:] if p.WhichOneof("part") == "text"])
 
     def test_the_descriptors_of_the_contract_are_not_copied_to_the_store(self):
         descriptor_store.compact(peer(self.key))

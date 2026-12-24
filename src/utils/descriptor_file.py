@@ -354,13 +354,14 @@ def _refs(parts: Iterable) -> List[int]:
     return out
 
 
-def _message(d: DescriptorFile, parts: Iterable, index: Optional[Dict[int, int]] = None):
-    """A ``celaut.Descriptor`` with the tags and the prose of ``d`` and the ``parts``.
+def _message(parts: Iterable, index: Optional[Dict[int, int]] = None):
+    """A ``celaut.Descriptor`` with the ``parts``. The tags and the prose of a file are
+    local text: they are not in the message.
 
     ``index`` maps each reference to a new one.
     """
     from protos import celaut_pb2
-    message = celaut_pb2.Descriptor(tags=list(d.tags), prose=d.prose)
+    message = celaut_pb2.Descriptor()
     _write_parts(message, parts, index)
     return message
 
@@ -437,7 +438,7 @@ def as_message(d: DescriptorFile, root: str = ROOT, *, document: bool = False):
     document: its formal is the exact bytes and the id of the stone (rule 3.13).
     """
     parts, _ = _Catalog(root).convert(d.formal, document)
-    return _message(d, parts)
+    return _message(parts)
 
 
 def load_message(rel: str, root: str = ROOT):
@@ -445,7 +446,7 @@ def load_message(rel: str, root: str = ROOT):
     catalog form."""
     catalog = _Catalog(root)
     d, parts, _ = catalog.load(catalog.rels.index(os.path.normpath(rel)))
-    return _message(d, parts)
+    return _message(parts)
 
 
 def bibliography_messages(
@@ -466,7 +467,7 @@ def _entries(catalog: _Catalog, order: List[int]) -> list:
     out = []
     for i in order:
         d, parts, _ = catalog.load(i)
-        out.append(_message(d, parts, index))
+        out.append(_message(parts, index))
     return out
 
 
@@ -533,47 +534,21 @@ def validate(message) -> None:
 
 
 def formal_key(d) -> bytes:
-    """A key of the parts of a descriptor: equal parts give equal keys. The tags and the
-    prose are not in it. Two descriptors in the same bibliography (or in catalog form) are
-    equal if their keys are equal."""
+    """A key of the parts of a descriptor: equal parts give equal keys. Two descriptors in
+    the same bibliography (or in catalog form) are equal if their keys are equal."""
     from protos import celaut_pb2
     return celaut_pb2.Descriptor(parts=parts_of(d)).SerializeToString(deterministic=True)
 
 
-def keep_formal_of_repeated(message, full: Dict[bytes, object]) -> None:
-    """At each place of a descriptor that repeats in ``message``, keep only its formal
-    (REASON 2.9, #697). The full descriptor goes one time into ``full`` (key:
-    ``formal_key``), and the writer puts it in the bibliography. A reader finds it there
-    by structural equality. A descriptor that is at one place only does not change.
-    """
-    places = list(descriptor_places(message))
-    count: Dict[bytes, int] = {}
-    for d in places:
-        count[formal_key(d)] = count.get(formal_key(d), 0) + 1
-    for d in places:
-        key = formal_key(d)
-        if count[key] < 2:
-            continue
-        if (d.tags or d.prose) and key not in full:
-            copy = type(d)()
-            copy.CopyFrom(d)
-            full[key] = copy
-        d.ClearField("tags")
-        d.ClearField("prose")
-
-
-def message_bibliography(messages, full: Optional[Dict[bytes, object]] = None,
-                         root: str = ROOT, *, documents: bool = True, extras: Sequence = ()):
+def message_bibliography(messages, root: str = ROOT, *, documents: bool = True,
+                         extras: Sequence = ()):
     """The bibliography that nodo writes for ``messages`` (for example a Service and its
     filesystem): each descriptor of the contract that their descriptors name, at any
-    depth, and each descriptor of ``full`` (see ``keep_formal_of_repeated``) with what it
-    names. A nested message that has its own bibliography is not read and does not change
-    (see ``descriptor_places``). The descriptors of ``messages`` and of ``full`` are in
-    catalog form. An entry of ``full`` that is equal to a file of the closure gives its
-    place to the file.
+    depth. A nested message that has its own bibliography is not read and does not change
+    (see ``descriptor_places``). The descriptors of ``messages`` are in catalog form.
 
     This function changes the messages: it writes into each reference of their descriptors
-    the index of the entry in the result. It does not change ``full``. The result is a
+    the index of the entry in the result. The result is a
     post-order of the graph, so the same input gives the same bibliography. The
     bibliography of a service holds the documents too (REASON 2.10 and 7.5): it is the full
     closure, and ``documents`` false raises ``ValueError``. An id that is not a file of the
@@ -586,18 +561,15 @@ def message_bibliography(messages, full: Optional[Dict[bytes, object]] = None,
     if not documents:
         raise ValueError("a bibliography cannot leave out a document: a reference must name an entry")
     catalog = _Catalog(root)
-    full = full or {}
     extras = list(extras)
     first_extra = len(catalog.rels)
     places = [d for m in messages for d in descriptor_places(m)]
 
     def own(node):
         """The parts of a node, in catalog form."""
-        if isinstance(node, int):
-            if node >= first_extra:
-                return [formal_parts.unpack(p) for p in parts_of(extras[node - first_extra])]
-            return catalog.load(node)[1]
-        return [formal_parts.unpack(p) for p in parts_of(full[node[1]])]
+        if node >= first_extra:
+            return [formal_parts.unpack(p) for p in parts_of(extras[node - first_extra])]
+        return catalog.load(node)[1]
 
     def check(parts):
         for index in _refs(parts):
@@ -609,30 +581,13 @@ def message_bibliography(messages, full: Optional[Dict[bytes, object]] = None,
     def children(node) -> list:
         return _refs(check(own(node)))
 
-    full_nodes = [("full", key) for key in sorted(full)]
     place_refs: List[int] = []
     for key in sorted({formal_key(d) for d in places}):
         d = next(p for p in places if formal_key(p) == key)
         place_refs += _refs(check([formal_parts.unpack(p) for p in parts_of(d)]))
-    order = _post_order(full_nodes + place_refs, children)
-    # An entry of ``full`` that equals a file of the closure is not a second entry.
-    keys = {}
-    for node in order:
-        if isinstance(node, int) and node < first_extra:
-            keys.setdefault(_parts_key(own(node)), node)
-    order = [n for n in order if isinstance(n, int) or _parts_key(own(n)) not in keys]
+    order = _post_order(place_refs, children)
     index = {node: position for position, node in enumerate(order)}
-    entries = []
-    for node in order:
-        if isinstance(node, int) and node >= first_extra:
-            source = extras[node - first_extra]
-            entries.append(_message(DescriptorFile(list(source.tags), source.prose, b""), own(node), index))
-        elif isinstance(node, int):
-            d, parts, _ = catalog.load(node)
-            entries.append(_message(d, parts, index))
-        else:
-            source = full[node[1]]
-            entries.append(_message(DescriptorFile(list(source.tags), source.prose, b""), own(node), index))
+    entries = [_message(own(node), index) for node in order]
     for d in places:
         for part in parts_of(d):
             if part.WhichOneof("part") == "ref":
@@ -666,8 +621,8 @@ class CatalogView:
             return self._extras[i - first_extra]
         if i in self._loaded:
             return self._loaded[i]
-        d, parts, _ = self._catalog.load(i)
-        message = _message(d, parts)
+        parts = self._catalog.load(i)[1]
+        message = _message(parts)
         if not is_document(self._catalog.rels[i]):
             self._loaded[i] = message
         else:
@@ -918,6 +873,13 @@ SHOWN_HASH = 12
 _HIDDEN = b"unknown formal "  # The start of a formal that ``_hide_formal`` wrote.
 
 
+@functools.lru_cache(maxsize=None)
+def file_tags(rel: str) -> Tuple[str, ...]:
+    """The tags of the file ``rel`` of the contract: names for a person on this node. They
+    are not in a ``Descriptor``."""
+    return tuple(read(os.path.join(ROOT, rel)).tags)
+
+
 def label(descriptor, bibliography: Optional[Sequence] = None) -> str:
     """The name of ``descriptor`` for a person. Never decide from it.
 
@@ -925,15 +887,13 @@ def label(descriptor, bibliography: Optional[Sequence] = None) -> str:
     such file, it is ``unknown`` and the first characters of the local hash.
     ``bibliography`` is as in ``equal``: ``None`` is catalog form.
 
-    A descriptor with no parts identifies nothing, and its first tag is all that it says:
-    the result is that tag, or an empty text. A descriptor that the node cannot read
-    (a bibliography that breaks a rule) is ``unknown``. This function does not raise for
-    a bad message.
+    A descriptor with no parts identifies nothing: the result is an empty text. A
+    descriptor that the node cannot read (a bibliography that breaks a rule) is
+    ``unknown``. This function does not raise for a bad message.
     """
     parts = parts_of(descriptor)
     if not len(parts):
-        # Only the tags can be on such a descriptor until issue #802 removes them.
-        return descriptor.tags[0] if descriptor.tags else ""
+        return ""
     if len(parts) == 1 and parts[0].text.startswith(_HIDDEN):
         key = parts[0].text[len(_HIDDEN):].decode("ascii", errors="replace")
     else:
@@ -949,7 +909,7 @@ def label(descriptor, bibliography: Optional[Sequence] = None) -> str:
             return "unknown"
     found = _catalog_hashes()[1].get(key)
     if found is not None:
-        tags = catalog_view()[found].tags
+        tags = file_tags(catalog_view().rels[found])
         if tags:
             return tags[0]
     return f"unknown {key[:SHOWN_HASH]}"

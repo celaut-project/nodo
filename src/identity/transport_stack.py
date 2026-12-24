@@ -38,9 +38,6 @@ that is empty is the bibliography of an artifact with no entry: a reference in t
 entry, and the layer is not equal to any other. The functions that read an address of a peer
 (``speaks_our_transport_stack``, ``known_transports``, ``address_stack``) and the report
 ``compare_layer_stacks`` have the empty bibliography as the default for the peer side.
-
-The prose is for a reader. A node never compares it. It travels only where the
-operator decides that it is worth the bytes (``communication.SHARE_PROSE_ON_*``).
 """
 import functools
 from typing import Dict, Final, Iterable, List, Optional, Sequence, Tuple
@@ -70,16 +67,9 @@ OBSERVE_LAYER_TAG: Final[str] = "celaut-observe"
 # to celaut-gateway.
 SUCCESSION_LAYER_TAG: Final[str] = "celaut-succession"
 
-# Where the prose travels, decided per destination because the two destinations charge
-# for it differently: gRPC bytes are transient, a ledger register's are rented forever.
-SHARE_PROSE_ON_GET_PEER_INFO_KEY: Final[str] = (
-    "communication.SHARE_PROSE_ON_GET_PEER_INFO"
-)
-SHARE_PROSE_ON_LEDGER_KEY: Final[str] = "communication.SHARE_PROSE_ON_LEDGER"
-
-# A layer from a file: the tags, the prose and the parts of the formal, in catalog form.
-# A part is ``("text", bytes)`` or ``("ref", int)`` (``src/utils/formal_parts.py``).
-Layer = Tuple[Tuple[str, ...], str, Tuple[Tuple[str, object], ...]]
+# A layer from a file: its parts, in catalog form. A part is ``("text", bytes)`` or
+# ``("ref", int)`` (``src/utils/formal_parts.py``).
+Layer = Tuple[Tuple[str, object], ...]
 
 
 # ---------------------------------------------------------------------------------
@@ -91,12 +81,11 @@ ONION_V3_TAG: Final[str] = "tor-onion-v3"
 
 @functools.lru_cache(maxsize=None)
 def _layer_from_file(rel: str) -> Layer:
-    """One layer from ``contract/descriptors/``, as ``(tags, prose, parts)``. The files of
-    the contract do not change while the node runs."""
+    """One layer from ``contract/descriptors/``. The files of the contract do not change
+    while the node runs."""
     message = descriptor_file.load_message(rel)
-    parts = tuple((kind, value) for kind, value in (
+    return tuple((kind, value) for kind, value in (
         (part.WhichOneof("part"), getattr(part, part.WhichOneof("part"))) for part in parts_of(message)))
-    return tuple(message.tags), message.prose, parts
 
 
 def _layer_rel(tag: str) -> str:
@@ -224,19 +213,14 @@ def _layers() -> Tuple[Layer, ...]:
     )
 
 
-def gateway_protocol_stack(*, prose: bool = False):
+def gateway_protocol_stack():
     """The stack that a service speaks to the gateway of its node (#648).
 
     It is the stack of the node without ``tls``: a service speaks plain gRPC to the
     plaintext port. The ``celaut-gateway`` layer lists all the RPCs, so a service that
-    declares it declares that it can use all of them. ``prose`` is off by default:
-    the stack goes into the id of the service, and the text does not decide a
-    comparison.
+    declares it declares that it can use all of them.
     """
-    return [
-        _descriptor(tags, description, parts, prose=prose)
-        for tags, description, parts in _layers()[1:]
-    ]
+    return [_descriptor(component) for component in _layers()[1:]]
 
 
 def declares_gateway_layer(protocol_stack: Iterable,
@@ -289,11 +273,8 @@ def gateway_formal_subset(part: bytes, whole: bytes) -> bool:
     return True
 
 
-def _descriptor(tags, description, parts, *, prose: bool):
-    message = celaut_pb2.Descriptor(
-        tags=list(tags),
-        prose=description if prose else "",
-    )
+def _descriptor(parts):
+    message = celaut_pb2.Descriptor()
     for kind, value in parts:
         part = parts_of(message).add()
         if kind == "text":
@@ -303,7 +284,7 @@ def _descriptor(tags, description, parts, *, prose: bool):
     return message
 
 
-def _layer_tree(tag: str = "tcp", *, prose: bool = True):
+def _layer_tree(tag: str = "tcp"):
     """One transport root: the transport carries tls, http2, grpc, bee-rpc, celaut-gateway.
 
     The grpc layer also carries the layers of the extensions, after bee-rpc, and bee-rpc
@@ -311,37 +292,35 @@ def _layer_tree(tag: str = "tcp", *, prose: bool = True):
     the path to celaut-gateway."""
     chain = [transport_component(tag), *_layers()]
     current = None
-    for tags, description, parts in reversed(chain):
-        layer = celaut_pb2.Layer(protocol=_descriptor(tags, description, parts, prose=prose))
+    for component in reversed(chain):
+        layer = celaut_pb2.Layer(protocol=_descriptor(component))
         if current is not None:
             layer.above.append(current)
-        if tags == bee_rpc_component()[0]:
-            succession = succession_component()
-            layer.above.add(protocol=_descriptor(*succession, prose=prose))
-        if tags == grpc_component()[0]:
-            for ext_tags, ext_description, ext_parts in extension_components():
-                layer.above.add(protocol=_descriptor(ext_tags, ext_description, ext_parts,
-                                                     prose=prose))
+        if component == bee_rpc_component():
+            layer.above.add(protocol=_descriptor(succession_component()))
+        if component == grpc_component():
+            for extension in extension_components():
+                layer.above.add(protocol=_descriptor(extension))
         current = layer
     return current
 
 
-def declare_transport(uri, *, prose: bool = True, tag: str = "tcp") -> None:
+def declare_transport(uri, *, tag: str = "tcp") -> None:
     """Declare the transport root of ``uri.protocol``."""
-    declare_transport_stack(uri, prose=prose, tag=tag)
+    declare_transport_stack(uri, tag=tag)
 
 
-def declare_transport_stack(uri, *, prose: bool = True, tag: str = "tcp") -> None:
+def declare_transport_stack(uri, *, tag: str = "tcp") -> None:
     """Declare on ``uri`` the tree of layers its address speaks."""
     del uri.protocol[:]
-    uri.protocol.append(_layer_tree(tag, prose=prose))
+    uri.protocol.append(_layer_tree(tag))
 
 
-def node_transport_stack(*, prose: bool = True):
+def node_transport_stack():
     """This node's stack as a detached list of layer protocol descriptors, bottom to top:
     the path to celaut-gateway (the first layer of each ``above``)."""
     uri = celaut_pb2.Uri()
-    declare_transport_stack(uri, prose=prose)
+    declare_transport_stack(uri)
     out = []
     layers = list(uri.protocol)
     while layers:
@@ -354,45 +333,6 @@ def node_transport_stack(*, prose: bool = True):
 def node_transport():
     """This node's transport layer protocol."""
     return node_transport_stack()[0]
-
-
-def share_prose_on_get_peer_info() -> bool:
-    """Whether an announcement served over gRPC carries its prose. Off by default.
-
-    ``GetPeerInfo`` answers every caller, so the descriptions are paid per address on
-    every call, to callers the node knows nothing about. Nothing that decides a
-    comparison is in them -- a reader compares only the ``formal`` -- so
-    the default buys back the bandwidth and keeps the answer. Turn it on to serve an
-    announcement complete enough to implement the protocol from, which is the one thing
-    holding the prose back costs (``nodo protocol`` shows it either way).
-    """
-    return bool(ConfigManager().get(SHARE_PROSE_ON_GET_PEER_INFO_KEY, False))
-
-
-def share_prose_on_ledger() -> bool:
-    """Whether an announcement written to a ledger carries its prose. Off by default.
-
-    A reputation box pays storage rent on every byte for as long as it exists, and these
-    paragraphs are several times a register's whole budget.
-    """
-    return bool(ConfigManager().get(SHARE_PROSE_ON_LEDGER_KEY, False))
-
-
-def carries_prose(peer) -> bool:
-    """Whether ``peer`` declares any prose at all.
-
-    Asked before stripping one, because stripping is only free on a message this node is
-    about to sign: on someone else's it costs their signature, so a peer that announced
-    none must not be treated as if it had.
-    """
-    def _prose_in_layers(layers):
-        for layer in layers:
-            if layer.protocol.prose:
-                return True
-            if _prose_in_layers(layer.above):
-                return True
-        return False
-    return any(_prose_in_layers(uri.protocol) for uri in peer.uri)
 
 
 def layer_paths(layers) -> List[List]:
@@ -441,7 +381,7 @@ def compatible_layers(a, b, a_bibliography: Optional[Sequence] = None,
     ``a_bibliography`` and ``b_bibliography`` are the bibliographies of the artifacts that
     hold ``a`` and ``b`` (see the top of this module).
 
-    A layer that declares only tags names a protocol without its parameters, so it
+    A layer with no part names a protocol without its parameters, so it
     gives this node nothing to compare.
     """
     return _equal(a, a_bibliography, b, b_bibliography)
@@ -514,7 +454,7 @@ def speaks_our_transport_stack(address, bibliography: Sequence = ()) -> bool:
     structure, to the layer of this node at that position. An address with no layers
     declares nothing, and a node refuses it.
     """
-    ours = node_transport_stack(prose=False)[1:]
+    ours = node_transport_stack()[1:]
     for path in layer_paths(_layers_of(address)):
         if not path or not _known_transport(path[0], bibliography):
             continue
@@ -531,7 +471,7 @@ def address_stack(address, bibliography: Sequence = ()) -> List:
     for a decision: :func:`speaks_our_transport_stack` decides. ``bibliography`` is the
     bibliography of the artifact that holds ``address``.
     """
-    ours = node_transport_stack(prose=False)[1:]
+    ours = node_transport_stack()[1:]
     candidates = [
         path[1:] for path in layer_paths(_layers_of(address))
         if path and _known_transport(path[0], bibliography)
@@ -691,10 +631,9 @@ def compare_layer_stacks(ours: Iterable, theirs: Iterable,
             entry["status"] = "match"
         else:
             entry["status"] = "differs"
-            if set(a.tags) & set(b.tags):
-                entry["formal_difference"] = formal_difference(
-                    formal_text(a, ours_bibliography), formal_text(b, theirs_bibliography)
-                )
+            entry["formal_difference"] = formal_difference(
+                formal_text(a, ours_bibliography), formal_text(b, theirs_bibliography)
+            )
         layers.append(entry)
     return layers
 
@@ -816,15 +755,14 @@ def declares_gateway_layer_tree(layers, bibliography: Optional[Sequence] = None)
 
 
 def layer_descriptor(tag: str):
-    """The protocol of the layer ``tag`` from its file: the tags and the formal, no prose.
+    """The protocol of the layer ``tag`` from its file.
 
     ``KeyError`` if this node has no file for the layer."""
-    return _descriptor(*_layer_from_file(_layer_rel(tag)), prose=False)
+    return _descriptor(_layer_from_file(_layer_rel(tag)))
 
 
 def catalogue_protocol(name: str):
-    """The protocol of the file ``name`` of ``contract/descriptors/protocols/``: the tags and
-    the formal, no prose. ``KeyError`` if the catalogue has no file with that name.
+    """The protocol of the file ``name`` of ``contract/descriptors/protocols/``. ``KeyError`` if the catalogue has no file with that name.
 
     For an author who writes a name (``service.json``). What the service holds is the
     formal of the file, and the formal is what a reader compares."""
@@ -832,17 +770,17 @@ def catalogue_protocol(name: str):
             if rel.startswith("protocols/") and rel.rsplit("/", 1)[-1] == f"{name}.descriptor"]
     if len(rels) != 1:
         raise KeyError(name)
-    return _descriptor(*_layer_from_file(rels[0]), prose=False)
+    return _descriptor(_layer_from_file(rels[0]))
 
 
-def transport_descriptor(tag: str = "tcp", *, prose: bool = False):
+def transport_descriptor(tag: str = "tcp"):
     """The protocol of the root of a tree for the transport ``tag`` (``tcp``, onion).
 
-    A transport that this node does not know gives a descriptor with its tag only: a
-    reader that does not know it ignores that root.
+    A transport that this node does not know gives a descriptor with no part: it names
+    nothing, so the caller must not send it.
     """
     try:
-        tags, description, parts = transport_component(tag)
+        component = transport_component(tag)
     except ValueError:
-        return celaut_pb2.Descriptor(tags=[tag])
-    return _descriptor(tags, description, parts, prose=prose)
+        return celaut_pb2.Descriptor()
+    return _descriptor(component)

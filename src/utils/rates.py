@@ -27,14 +27,15 @@ CALL = "call"
 
 @lru_cache(maxsize=None)
 def _descriptors() -> Dict[str, Tuple[str, celaut_pb2.Descriptor]]:
-    """Each descriptor of prices/ and limits/, by its name, with no prose."""
+    """Each descriptor of prices/ and limits/, by its name."""
     out = {}
     for rel in descriptor_file.files():
         if not (rel.startswith("prices/") or rel.startswith("limits/")):
             continue
         message = descriptor_file.load_message(rel)
-        name = message.tags[0] if message.tags else rel.rsplit("/", 1)[-1].split(".")[0]
-        out[name] = (rel, celaut_pb2.Descriptor(tags=list(message.tags), parts=parts_of(message)))
+        tags = descriptor_file.file_tags(rel)
+        name = tags[0] if tags else rel.rsplit("/", 1)[-1].split(".")[0]
+        out[name] = (rel, celaut_pb2.Descriptor(parts=parts_of(message)))
     return out
 
 
@@ -132,7 +133,7 @@ def call_target(slot) -> List[celaut_pb2.Descriptor]:
     """The target of a call rate of ``slot``: the first path of its tree, to its top layer."""
     from src.identity.transport_stack import layer_paths
     paths = layer_paths(slot.protocol)
-    return [celaut_pb2.Descriptor(tags=list(p.tags), parts=parts_of(p)) for p in paths[0]] if paths else []
+    return [celaut_pb2.Descriptor(parts=parts_of(p)) for p in paths[0]] if paths else []
 
 
 def set_call_rates(slot, per_method: Dict[str, str]) -> None:

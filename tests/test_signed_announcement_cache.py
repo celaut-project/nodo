@@ -25,7 +25,7 @@ except Exception as import_exc:  # pragma: no cover - environment-dependent
 
 def _announcement(ip="1.2.3.4", port=8080):
     peer = celaut_pb2.Peer()
-    declare_transport(peer.uri.add(ip=ip, port=port), prose=False)
+    declare_transport(peer.uri.add(ip=ip, port=port))
     return peer
 
 

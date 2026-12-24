@@ -32,9 +32,9 @@ except Exception as exc:  # pragma: no cover - environment-dependent
     nets = None
 
 
-def _protocol(*tags, formal=b""):
+def _protocol(formal):
     from tests.bibliography_helper import descriptor_of
-    return descriptor_of(formal, tags)
+    return descriptor_of(formal)
 
 
 def _network(tags=("postgres",), protocol_stack=(), formal=b""):
@@ -117,8 +117,8 @@ class _Registry:
 try:
     # A reader compares layers by their formals only (a layer with no formal is
     # ignored), so each protocol of these tests has one.
-    PG = _protocol("postgres-wire", "pgwire", formal=b"name=pgwire")
-    HTTP = _protocol("http", formal=b"name=http")
+    PG = _protocol(b"name=pgwire")
+    HTTP = _protocol(b"name=http")
 except AttributeError as exc:
     # The contract has no Service.Api.Protocol now (Slot.protocol is a list of Layer).
     # Each test that uses these values fails, and the other tests of the file still run.
@@ -151,7 +151,7 @@ class LocalNetworkInstancesTests(unittest.TestCase):
             [(u.ip, u.port) for u in instance.uri_slot[0].uri], [("10.0.0.5", 31000)]
         )
         self.assertEqual(instance.uri_slot[0].internal_port, 5432)
-        self.assertEqual(list(instance.api.slot[0].protocol[0].above[0].protocol.tags), list(PG.tags))
+        self.assertEqual(list(instance.api.slot[0].protocol[0].above[0].protocol.parts), list(PG.parts))
 
     def _templated_member(self, envs):
         declared = _network(
@@ -233,7 +233,7 @@ class LocalNetworkInstancesTests(unittest.TestCase):
 
     def test_a_layer_with_no_formal_in_the_network_is_ignored(self):
         """Josemi, 2026-12-09: the reader ignores that layer, it does not refuse."""
-        unknown = _protocol("pgwire")
+        unknown = celaut.Descriptor()  # No part.
         registry = _Registry({
             "svc": _member(
                 _spec(networks=[_network(("postgres",), [unknown])], slots=[(9000, [HTTP])]),
@@ -247,7 +247,7 @@ class LocalNetworkInstancesTests(unittest.TestCase):
         registry = _Registry({
             "svc": _member(
                 _spec(networks=[_network(("postgres",), [PG])],
-                      slots=[(5432, [_protocol("postgres-wire", "pgwire")])]),
+                      slots=[(5432, [celaut.Descriptor()])]),
                 stored=_stored((5432, [("10.0.0.5", 31000)])),
             ),
         })

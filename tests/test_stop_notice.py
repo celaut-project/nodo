@@ -68,7 +68,7 @@ class SpecTests(unittest.TestCase):
     def test_a_service_with_no_setting_keeps_its_bytes(self):
         """Hash compatibility: the setting is absent from the wire when it is not set."""
         service = celaut_pb2.Service()
-        service.container.architecture.tags.append("linux/amd64")
+        service.container.architecture.parts.add().text = b"linux/amd64"
         before = service.SerializeToString()
         self.assertFalse(notice.is_declared(service))
         self.assertEqual(len(service.container.init.policies), 0)
@@ -119,7 +119,7 @@ class PackerTests(unittest.TestCase):
         self.assertEqual(len(settings), 1)
         self.assertEqual(descriptor_file.formal_text(settings[0].descriptor), policies.NOTICE_FORMAL)
         self.assertEqual(bytes(settings[0].value), b"")
-        self.assertEqual(list(settings[0].descriptor.tags), list(notice.policy().descriptor.tags))
+        self.assertEqual(settings[0].descriptor, notice.policy().descriptor)
 
     def test_the_removed_key_notice_declaration_is_refused(self):
         """The device, the verbs and the lines are in the formal; the author cannot change

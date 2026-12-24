@@ -546,9 +546,10 @@ class DerivedDepositTests(unittest.TestCase):
                 self._floors(**{CONTRACT_HASH: (DEFAULT_FEE, SAFE_MIN_BOX_VALUE)}):
             full = deposits.full_deposit_mu(system)
             threshold = deposits.refill_threshold_mu(system)
+            shown = format_mu(full)  # Inside the block: it sets the display unit.
 
         self.assertLessEqual(DEFAULT_FEE / full, 0.02)
-        self.assertEqual(format_mu(full), "0.05 ERG")
+        self.assertEqual(shown, "0.05 ERG")
         self.assertEqual(threshold, full // 5)
 
     def test_a_deposit_is_never_below_what_the_ledger_can_settle(self):

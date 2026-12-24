@@ -66,14 +66,6 @@ class EqualityTests(unittest.TestCase):
         bib = [[(T, b"x")]]
         self.assertFalse(fp.equal([(T, b"y "), (R, 0)], bib, [(T, b"y "), (R, 0), (R, 0)], bib))
 
-    def test_the_tags_and_the_prose_do_not_count(self):
-        from protos import celaut_pb2 as celaut
-        one = celaut.Descriptor(tags=["a"], prose="first")
-        two = celaut.Descriptor(tags=["b"], prose="second")
-        one.parts.add().text = b"same"
-        two.parts.add().text = b"same"
-        self.assertTrue(fp.equal(one, [], two, []))
-
     def test_an_exponential_graph_compares_in_well_under_a_second(self):
         # Entry 0 expands to 2**40 leaves. A memo of the pairs makes the work linear.
         depth = 40
@@ -117,8 +109,8 @@ class ValidationTests(unittest.TestCase):
     def test_the_messages_follow_the_same_rules(self):
         from protos import celaut_pb2 as celaut
         d = celaut.Descriptor()
-        d.formal.add().text = b"a"
-        d.formal.add().text = b"b"
+        d.parts.add().text = b"a"
+        d.parts.add().text = b"b"
         with self.assertRaises(fp.FormalPartsError):
             fp.validate([], [d])
 

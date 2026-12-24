@@ -25,9 +25,9 @@ def _descriptor(*parts):
     d = celaut_pb2.Descriptor()
     for part in parts:
         if isinstance(part, int):
-            d.formal.add().ref = part
+            d.parts.add().ref = part
         else:
-            d.formal.add().text = part
+            d.parts.add().text = part
     return d
 
 

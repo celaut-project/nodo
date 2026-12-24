@@ -37,7 +37,6 @@ from src.utils.bee_client import BeeClient
 from src.utils.config import ConfigManager
 from src.utils.logger import LOGGER as logger
 from src.utils.short_key import short_key
-from src.utils.formal_parts import parts_of
 
 env_manager = ConfigManager()
 sc = SQLConnection()
@@ -55,9 +54,9 @@ DEFAULT_ASK_PEERS = 4
 MAX_ADDRESSES_PER_PEER = 32
 
 #: One suggested address: its ip, its port, and the protocols of the one slot it belonged
-#: to, each one as the local hash of its formal (``descriptor_file.local_hash``). A protocol
-#: with no formal names nothing, so it is not in the list. A caller that does not care about
-#: the protocols can still unpack the first two and ignore the third.
+#: to, each one as the local hash of its formal (``descriptor_file.local_hash``). A caller
+#: that does not care about the protocols can still unpack the first two and ignore the
+#: third.
 SuggestedAddress = Tuple[str, int, Tuple[str, ...]]
 
 
@@ -136,7 +135,7 @@ def ask_peer(peer_id: str, network: celaut_pb2.Service.Network,
             slot.port: tuple(
                 # The bibliography is valid (above), so it is not checked for each formal.
                 formal_parts.local_hash(protocol, resolution.bibliography, memo=memo, check=False)
-                for protocol in _layer_protocols(slot.protocol) if len(parts_of(protocol))
+                for protocol in _layer_protocols(slot.protocol)
             )
             for slot in instance.api.slot
         }

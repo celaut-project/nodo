@@ -64,7 +64,8 @@ class ProcessPaymentSignatureTests(unittest.TestCase):
         # Drive the real orchestrator with a stub implementation that only accepts
         # the declared names, so a renamed keyword fails here instead of at the
         # first real payment.
-        ledger = celaut_pb2.Descriptor(tags=["ergo-mainnet"], prose="Ergo chain")
+        ledger = celaut_pb2.Descriptor(
+            parts=[celaut_pb2.Descriptor.Part(text=b"ergo-mainnet")])
         calls = []
 
         def implementation(amount, deposit_token, ledger, script):

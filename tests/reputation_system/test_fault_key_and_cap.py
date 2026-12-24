@@ -267,12 +267,13 @@ class SameFaultTests(_Db, unittest.TestCase):
                 self.assertFalse(offchain_proof.apply_evidence(second, self.me.peer_id, self.known))
                 self.assertEqual(score.call_count, 1)
 
-    def test_a_reason_with_only_its_name_in_tags_is_not_known(self):
+    def test_a_reason_with_only_its_name_is_not_known(self):
         for reason, (first, _second) in self.two_cuts().items():
             with self.subTest(reason=reason):
                 named = celaut_pb2.FaultEvidence()
                 named.CopyFrom(first)
-                named.reason.CopyFrom(celaut_pb2.Descriptor(tags=[reason]))
+                named.reason.CopyFrom(celaut_pb2.Descriptor(
+                    parts=[celaut_pb2.Descriptor.Part(text=reason.encode())]))
                 self.assertEqual(fault_proofs.reason_of(named.reason), "")
                 self.assertIsNone(fault_proofs.check(named))
                 self.assertEqual(fault_proofs.reason_of(first.reason), reason)

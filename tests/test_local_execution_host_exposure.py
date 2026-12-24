@@ -109,7 +109,7 @@ class LocalExecutionHostExposureTests(unittest.TestCase):
         service = service or celaut.Service(
             api=celaut.Service.Api(
                 slot=[
-                    network_fixtures.slot(port=5000, transport=celaut.Descriptor(tags=["tcp"])),
+                    network_fixtures.slot(port=5000, transport="tcp"),
                 ]
             )
         )

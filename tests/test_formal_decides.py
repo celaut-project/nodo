@@ -1,9 +1,9 @@
-"""The formal of a descriptor decides, never its tags or its prose (#782, #802).
+"""The parts of a descriptor decide (#782, #802). Its names are only in the file.
 
-Each class has the tests of one decision of the node. A descriptor with the right formal and
-no tags, or false tags, gives the same result. One with the right tag, and another formal or
-no formal, does not. When the descriptor comes from a message, the bibliography of the
-message is in the order of the sender and in the opposite order.
+Each class has the tests of one decision of the node. A descriptor with the right parts gives
+the result. One with other parts, or with no part, does not. When the descriptor comes from
+a message, the bibliography of the message is in the order of the sender and in the opposite
+order.
 """
 import contextlib
 import sqlite3
@@ -41,8 +41,7 @@ try:
     from src.virtualizers.microvm import rootfs
     from tests import architecture_helper, network_fixtures
     from tests.bibliography_helper import (
-        descriptor_of, parsed, reversed_bibliography, with_bibliography, with_false_labels,
-        without_labels,
+        descriptor_of, parsed, reversed_bibliography, with_bibliography,
     )
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
@@ -51,9 +50,9 @@ ONION = "a" * 56 + ".onion"
 PEER = "ab" * 32
 
 
-def _named(tag, formal=None):
-    """A descriptor with ``tag``, and with the text ``formal`` if there is one."""
-    descriptor = celaut.Descriptor(tags=[tag])
+def _text(formal=None):
+    """A descriptor with the text ``formal``, or with no part."""
+    descriptor = celaut.Descriptor()
     if formal is not None:
         descriptor.parts.add().text = formal
     return descriptor
@@ -61,16 +60,14 @@ def _named(tag, formal=None):
 
 def _forms(message):
     """``(name, message)`` for the forms of a message that a node must read as the same."""
-    for name, form in (("own labels", message), ("no labels", without_labels(message)),
-                       ("false labels", with_false_labels(message))):
-        yield name, form
-        yield f"{name}, other order", reversed_bibliography(form)
+    yield "as sent", message
+    yield "other order", reversed_bibliography(message)
 
 
 def _peer(ip="1.2.3.4", tag="tcp"):
     """A ``Peer`` in catalog form, with one address that speaks the stack of this node."""
     peer = celaut.Peer()
-    transport_stack.declare_transport_stack(peer.uri.add(ip=ip, port=8080), prose=False, tag=tag)
+    transport_stack.declare_transport_stack(peer.uri.add(ip=ip, port=8080), tag=tag)
     return peer
 
 
@@ -78,12 +75,12 @@ def _peer(ip="1.2.3.4", tag="tcp"):
 class ComponentTests(unittest.TestCase):
     """The one rule for two descriptors."""
 
-    def test_the_formals_decide_and_the_tags_do_not(self):
+    def test_the_parts_decide(self):
         same = node_identity.same_declaration
-        self.assertTrue(same(_named("a", b"k=1"), _named("b", b"k=1"), [], []))
-        self.assertFalse(same(_named("a", b"k=1"), _named("a", b"k=2"), [], []))
-        self.assertFalse(same(_named("a", b"k=1"), _named("a"), [], []))
-        self.assertFalse(same(_named("a"), _named("a"), [], []))
+        self.assertTrue(same(_text(b"k=1"), _text(b"k=1"), [], []))
+        self.assertFalse(same(_text(b"k=1"), _text(b"k=2"), [], []))
+        self.assertFalse(same(_text(b"k=1"), _text(), [], []))
+        self.assertFalse(same(_text(), _text(), [], []))
 
     def test_no_rule_reads_the_tags(self):
         for module in (node_identity, transport_stack):
@@ -129,10 +126,9 @@ class PeerAddressTests(_Addresses):
                 with self.subTest(tag=tag, form=name):
                     self.assertEqual(self._stored(peer, bibliography), [tag])
 
-    def test_an_onion_tag_on_another_formal_is_not_the_onion_transport(self):
+    def test_a_tcp_root_on_an_onion_address_is_not_the_onion_transport(self):
         for name, peer, bibliography in self.forms(_peer("1.2.3.4", "tcp")):
             with self.subTest(form=name):
-                peer.uri[0].protocol[0].protocol.tags[:] = ["tor-onion-v3"]
                 self.assertEqual(self._stored(peer, bibliography), ["tcp"])
                 peer.uri[0].ip = ONION
                 self.assertEqual(self._stored(peer, bibliography), [])
@@ -140,7 +136,7 @@ class PeerAddressTests(_Addresses):
     def test_an_onion_root_with_no_formal_is_refused(self):
         for name, peer, bibliography in self.forms(_peer(ONION, "tor-onion-v3")):
             with self.subTest(form=name):
-                peer.uri[0].protocol[0].protocol.CopyFrom(_named("tor-onion-v3"))
+                peer.uri[0].protocol[0].protocol.CopyFrom(_text())
                 self.assertEqual(self._stored(peer, bibliography), [])
 
 
@@ -161,11 +157,11 @@ class ProtocolReportTests(_Addresses):
             with self.subTest(form=name):
                 self.assertTrue(self._match(peer, bibliography))
 
-    def test_the_right_tag_is_not_a_match(self):
+    def test_another_descriptor_is_not_a_match(self):
         for formal in (None, b"name=tcp"):
             for name, peer, bibliography in self.forms(_peer()):
                 with self.subTest(form=name, formal=formal):
-                    peer.uri[0].protocol[0].protocol.CopyFrom(_named("tcp", formal))
+                    peer.uri[0].protocol[0].protocol.CopyFrom(_text(formal))
                     self.assertFalse(self._match(peer, bibliography))
 
 
@@ -179,7 +175,7 @@ class NetworkKindTests(unittest.TestCase):
 
     def test_two_domains_with_an_empty_formal_are_not_the_same(self):
         network = celaut.Service.Network()
-        network.domain.descriptor.tags.append("celaut-instances")
+        network.domain.descriptor.SetInParent()
         network.domain.value = b"name=x"
         self.assertFalse(network_domain.same_domain(network, network))
         self.assertFalse(network_domain.grants(network, network))
@@ -227,10 +223,10 @@ class NetworkKindTests(unittest.TestCase):
                         service.network, env_manager=hidden,
                         bibliography=bibliography) is not None, leaves)
 
-    def test_the_right_tag_with_another_formal_names_no_kind(self):
+    def test_another_descriptor_names_no_kind(self):
         for formal in (None, b"class=network"):
             network = _domain("host-name", host="example.com")
-            network.domain.descriptor.CopyFrom(_named("host-name", formal))
+            network.domain.descriptor.CopyFrom(_text(formal))
             for name, service in self.forms(network):
                 with self.subTest(formal=formal, form=name):
                     self.assertEqual(self._sources(service), [])
@@ -269,10 +265,10 @@ class GatewayLayerTests(unittest.TestCase):
     def _small(self, key):
         return not key.startswith(("rpc.", "schema.", "auth.")) or key == self.RPC
 
-    def test_our_own_layer_with_no_tags(self):
+    def test_our_own_layer(self):
         self.assertTrue(self._uses(transport_stack.layer_descriptor("celaut-gateway")))
 
-    def test_a_smaller_layer_with_no_tags(self):
+    def test_a_smaller_layer(self):
         self.assertTrue(self._uses(self._part(self._small)))
 
     def test_a_message_with_less_fields_is_a_part(self):
@@ -298,7 +294,6 @@ class GatewayLayerTests(unittest.TestCase):
             "not key=value": descriptor_of("celaut-gateway"),
         }
         for name, layer in cases.items():
-            layer.tags[:] = ["celaut-gateway"]
             with self.subTest(name):
                 self.assertFalse(self._uses(layer))
 
@@ -345,11 +340,13 @@ class ErgoSlotTests(unittest.TestCase):
             with self.subTest(form=name):
                 self.assertEqual(urls, [f"http://{self.IP}:9099"])
 
-    def test_the_tag_does_not_find_the_rest_port_of_an_answer(self):
+    def test_another_descriptor_does_not_find_the_rest_port_of_an_answer(self):
         for formal in (None, b"name=ergo-rest"):
-            for name, urls in self._urls(_named("ergo-rest", formal)):
+            # A descriptor with no part is not valid: the node refuses the whole answer.
+            default = [f"http://{self.IP}:{pow_networks.MAINNET_REST_PORT}"]
+            for name, urls in self._urls(_text(formal)):
                 with self.subTest(form=name, formal=formal):
-                    self.assertEqual(urls, [f"http://{self.IP}:{pow_networks.MAINNET_REST_PORT}"])
+                    self.assertEqual(urls, [] if formal is None else default)
 
     def _granted(self, asked):
         """The ports that the firewall opens for a guest that declares the layer ``asked``."""
@@ -365,18 +362,11 @@ class ErgoSlotTests(unittest.TestCase):
     def test_a_guest_gets_the_rest_port_only_if_it_asks_with_the_formal(self):
         rest = transport_stack.layer_descriptor("ergo-rest")
         for asked, ports in ((rest, [9030, 9099]), (None, [9030]),
-                             (_named("ergo-rest"), [9030]),
-                             (_named("ergo-rest", b"name=ergo-rest"), [9030])):
+                             (_text(), [9030]),
+                             (_text(b"name=ergo-rest"), [9030])):
             for name, granted in self._granted(asked):
                 with self.subTest(form=name, asked=asked):
                     self.assertEqual(granted, ports)
-
-    def test_a_rest_slot_with_another_tag_is_still_removed(self):
-        rest = transport_stack.layer_descriptor("ergo-rest")
-        rest.tags[:] = ["ergo-p2p"]
-        narrowed = pow_networks.narrow_instances_for_local_grant(
-            [self._peer(rest)], network_fixtures.network("pow:ergo"))
-        self.assertEqual(networks._addresses_of(narrowed), {(self.IP, 9030)})
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
@@ -414,8 +404,7 @@ class ArchitectureQuestionTests(unittest.TestCase):
                          {(False, None)})
 
     def test_an_architecture_that_the_formal_does_not_name_is_refused(self):
-        for architecture in (_named("linux/arm64"), _named("linux/arm64", b"name=other"),
-                             celaut.Descriptor()):
+        for architecture in (_text(b"linux/arm64"), _text(b"name=other"), _text()):
             with self.subTest(architecture=architecture):
                 self.assertEqual(self._answers(architecture), {(False, None)})
 
@@ -446,14 +435,12 @@ def _payments(contract):
 
 
 def _bad_ledgers():
-    """``(name, ledger)`` for ledgers with the right tag that are not the right ledger."""
-    other_network = _ledger(TESTNET)
-    other_network.tags[:] = [MAINNET]
+    """``(name, ledger)`` for ledgers that are not the right ledger."""
     no_formal = _ledger(MAINNET)
     no_formal.ClearField("parts")
-    yield "another network", other_network
+    yield "another network", _ledger(TESTNET)
     yield "no formal", no_formal
-    yield "an unknown formal", _named(MAINNET, b"name=" + MAINNET.encode())
+    yield "an unknown formal", _text(b"name=" + MAINNET.encode())
 
 
 class _Database(unittest.TestCase):
@@ -491,17 +478,14 @@ class LedgerFileTests(unittest.TestCase):
     """The local name of a ledger is the name of its file."""
 
     def test_the_name_does_not_need_the_tags_of_the_file(self):
-        load = descriptor_file.load_message
-        for labels in (without_labels, with_false_labels):
-            with mock.patch.object(ledger_descriptors.descriptor_file, "load_message",
-                                   side_effect=lambda rel: labels(load(rel))):
-                for name in (MAINNET, "ergo-mainnet"):
-                    ledger = ledger_descriptors.payment_ledger(name)
-                    self.assertEqual(ledger.parts, _ledger(name).parts)
-                    self.assertIsNotNone(
-                        ledger_descriptors.payment_ledger(name), (labels.__name__, name))
-                self.assertIsNotNone(ledger_descriptors.reputation_ledger("ergo-mainnet"))
-                self.assertIsNone(ledger_descriptors.payment_ledger(TESTNET))
+        with mock.patch.object(ledger_descriptors.descriptor_file, "file_tags",
+                               return_value=("false-tag",)):
+            for name in (MAINNET, "ergo-mainnet"):
+                ledger = ledger_descriptors.payment_ledger(name)
+                self.assertIsNotNone(ledger, name)
+                self.assertEqual(ledger.parts, _ledger(name).parts)
+            self.assertIsNotNone(ledger_descriptors.reputation_ledger("ergo-mainnet"))
+            self.assertIsNone(ledger_descriptors.payment_ledger(TESTNET))
 
     def test_each_file_has_its_own_key_and_the_key_gives_the_name(self):
         names = [MAINNET, TESTNET, "bitcoin-signet", "bitcoin-regtest", "ergo-mainnet",
@@ -525,11 +509,9 @@ class LedgerRegistrationTests(unittest.TestCase):
             with self.subTest(form=name):
                 self.assertTrue(self._accepted(message))
 
-    def test_the_right_tag_is_not_registered(self):
+    def test_another_ledger_is_not_registered(self):
         for reason, ledger in _bad_ledgers():
             for name, message in _payments(_contract(ledger)):
-                # The false tag of a form is replaced: the tag of each form is the right one.
-                message.contract.ledger.tags[:] = [MAINNET]
                 with self.subTest(reason=reason, form=name):
                     self.assertFalse(self._accepted(message))
 
@@ -562,22 +544,20 @@ class LedgerDatabaseTests(_Database):
                 [contract] = self.sql.get_peer_payment_contracts(PEER)
                 self.assertEqual(contract["ledger_tag"], MAINNET)
 
-    def test_two_networks_with_one_tag_are_two_rows(self):
+    def test_two_networks_are_two_rows(self):
         for name, rate in ((MAINNET, 7), (TESTNET, 9)):
             ledger = _ledger(name)
-            ledger.tags[:] = ["bitcoin"]
             self.store(with_bibliography(celaut.Payment(contract=_contract(ledger))), rate)
         self.assertEqual(len(self.rows()), 2)
         for name, rate in ((MAINNET, 7), (TESTNET, 9)):
             ledger = _ledger(name)
-            ledger.tags[:] = ["bitcoin"]
             self.assertEqual(self.sql.get_peer_contract_rate(PEER, self.hash, ledger), rate)
             self.assertEqual(
                 [tag for _, tag, _ in self.sql.get_peer_contract_instances(
                     self.hash, PEER, "BTC", ledger)], [name])
 
     def test_a_ledger_with_no_formal_has_no_row(self):
-        ledger = _named(MAINNET)
+        ledger = _text()
         for name, message in _payments(_contract(ledger)):
             with self.subTest(form=name):
                 self.store(message)
@@ -610,30 +590,27 @@ class LedgerRateTests(_Database):
                         PEER, connection=self.sql)]
 
     def test_the_formals_select_the_rate(self):
-        for ours in (_ledger(MAINNET), without_labels(_ledger(MAINNET))):
-            for rate, (name, message) in enumerate(_payments(_contract(_ledger(MAINNET))), 1):
-                with self.subTest(form=name):
-                    self.store(message, rate)
-                    self.assertEqual(self._match(ours), [(MAINNET, rate)])
+        for rate, (name, message) in enumerate(_payments(_contract(_ledger(MAINNET))), 1):
+            with self.subTest(form=name):
+                self.store(message, rate)
+                self.assertEqual(self._match(_ledger(MAINNET)), [(MAINNET, rate)])
 
-    def test_two_networks_with_one_tag_do_not_share_a_rate(self):
+    def test_two_networks_do_not_share_a_rate(self):
         for name, rate in ((MAINNET, 7), (TESTNET, 9)):
             ledger = _ledger(name)
-            ledger.tags[:] = ["bitcoin"]
             self.store(with_bibliography(celaut.Payment(contract=_contract(ledger))), rate)
         for name, rate in ((MAINNET, 7), (TESTNET, 9)):
             ours = _ledger(name)
-            ours.tags[:] = ["bitcoin"]
             self.assertEqual(self._match(ours), [(name, rate)])
 
-    def test_the_right_tag_has_no_rate(self):
+    def test_another_ledger_has_no_rate(self):
         for reason, ledger in _bad_ledgers():
             self.store(with_bibliography(celaut.Payment(contract=_contract(ledger))), 9)
             with self.subTest(reason=reason):
                 with self.assertRaises(ValueError):
                     self._match(_ledger(MAINNET))
                 with self.assertRaises(ValueError):
-                    self._match(_named(MAINNET))
+                    self._match(_text())
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
@@ -661,7 +638,8 @@ class LedgerPaymentTests(_Database):
             try:
                 list(gateway.Gateway.Payable(mock.MagicMock(), iter(()), mock.MagicMock()))
             except Exception as refused:
-                self.assertIn("payment not valid", str(refused))
+                # The second text is for a message that the bibliography check refuses.
+                self.assertRegex(str(refused), "payment not valid|a descriptor has no part")
         balance = self.sql.get_client_balance("c")[0]
         self.connection.execute("DELETE FROM clients")
         return asked, balance
@@ -671,10 +649,9 @@ class LedgerPaymentTests(_Database):
             with self.subTest(form=name):
                 self.assertEqual(self._validated(message), ([MAINNET], 5))
 
-    def test_a_payment_with_the_right_tag_is_refused(self):
+    def test_a_payment_on_another_ledger_is_refused(self):
         for reason, ledger in _bad_ledgers():
             for name, message in _payments(_contract(ledger)):
-                message.contract.ledger.tags[:] = [MAINNET]
                 with self.subTest(reason=reason, form=name):
                     self.assertEqual(self._validated(message), ([], 0))
 
@@ -703,7 +680,6 @@ class LedgerPaymentTests(_Database):
     def test_the_node_pays_only_the_row_with_its_formal(self):
         for name, script in ((TESTNET, b"\x00\x14" + b"\x01" * 20), (MAINNET, SCRIPT)):
             ledger = _ledger(name)
-            ledger.tags[:] = [MAINNET]
             self.store(with_bibliography(celaut.Payment(contract=_contract(ledger, script))))
         self.assertEqual(self._paid(), [SCRIPT])
 
@@ -734,10 +710,9 @@ class LedgerPaymentTests(_Database):
             with self.subTest(form=name):
                 self.assertEqual(self._declared(message), message.contract)
 
-    def test_the_payer_does_not_use_a_contract_with_only_the_right_tag(self):
+    def test_the_payer_does_not_use_a_contract_on_another_ledger(self):
         for reason, ledger in _bad_ledgers():
             for name, message in _payments(_contract(ledger)):
-                message.contract.ledger.tags[:] = [MAINNET]
                 with self.subTest(reason=reason, form=name):
                     self.assertIsNone(self._declared(message))
 
@@ -756,13 +731,14 @@ class LedgerReportTests(unittest.TestCase):
             with self.subTest(form=name):
                 self.assertEqual(self._status(message), ["match", "match"])
 
-    def test_the_right_tag_gives_no_match(self):
-        for reason, ledger in _bad_ledgers():
+    def test_another_ledger_gives_no_match(self):
+        # A ledger that names the same network or asset as one of this node "differs".
+        expected = {"another network": "differs", "no formal": "unknown",
+                    "an unknown formal": "differs"}
+        for reason, ledger in [*_bad_ledgers(), ("nothing in common", _text(b"name=other"))]:
             for name, message in _payments(_contract(ledger)):
-                for tags, status in (([MAINNET], "differs"), ([], "unknown")):
-                    message.contract.ledger.tags[:] = tags
-                    with self.subTest(reason=reason, form=name, tags=tags):
-                        self.assertEqual(self._status(message)[0], status)
+                with self.subTest(reason=reason, form=name):
+                    self.assertEqual(self._status(message)[0], expected.get(reason, "unknown"))
 
     def test_the_protocol_must_be_the_one_of_the_ledger(self):
         ergo = ledger_descriptors.ergo_payment_protocol()
@@ -772,14 +748,14 @@ class LedgerReportTests(unittest.TestCase):
 
 
 @contextlib.contextmanager
-def _simulated_method(real, label=lambda message: message):
+def _simulated_method(real):
     """The simulated contract as the only payment method. With ``real``, the node announces
     it and accepts it, as it does for a contract on a chain: only a test can do that."""
     contract = SimpleNamespace(**{name: getattr(simulator, name) for name in dir(simulator)
                                   if not name.startswith("_")})
     contract.mu_per_base_unit = lambda: 2
-    contract.ledger = lambda: label(simulator.ledger())
-    contract.protocol = lambda: label(simulator.protocol())
+    contract.ledger = simulator.ledger
+    contract.protocol = simulator.protocol
     with contextlib.ExitStack() as stack:
         stack.enter_context(mock.patch.object(
             registry, "contracts", return_value={contract.CONTRACT_HASH: contract}))
@@ -828,9 +804,8 @@ class SimulatedLedgerTests(_Database):
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
-class PaymentWithNoLabelsTests(_Database):
-    """One payment, from the announcement of the payee to the balance of the payer. No
-    descriptor has the right tag: not in the messages, and not in the files of the node.
+class PaymentEndToEndTests(_Database):
+    """One payment, from the announcement of the payee to the balance of the payer.
 
     The two nodes are this process, with one database. The simulator is the contract, and it
     is enabled only here."""
@@ -838,7 +813,7 @@ class PaymentWithNoLabelsTests(_Database):
     CLIENT = "client-of-the-payer"
 
     def _announcement(self, form):
-        """The ``Signed`` ``Peer`` of the payee, with the labels and the order of ``form``."""
+        """The ``Signed`` ``Peer`` of the payee, with the order of ``form``."""
         from mnemonic import Mnemonic
         from src.identity import signed
 
@@ -864,11 +839,11 @@ class PaymentWithNoLabelsTests(_Database):
         data = body.SerializeToString()
         return public, celaut.Signed(body=data, signature=key.sign(data))
 
-    def _pay(self, label, form):
+    def _pay(self, form):
         """``(paid, balance of the client at the payee, balance that the payer stores)``."""
         for table in ("contract_instance", "peer", "clients", "deposit_tokens", "payments"):
             self.connection.execute(f"DELETE FROM {table}")
-        with _simulated_method(real=True, label=label) as contract:
+        with _simulated_method(real=True) as contract:
             own = _contract(contract.ledger(), asset="", protocol=contract.protocol())
             self.sql.add_contract(own)
             peer_id, announcement = self._announcement(form)
@@ -901,28 +876,25 @@ class PaymentWithNoLabelsTests(_Database):
             "SELECT balance_mu FROM peer WHERE id = ?", (peer_id,)).fetchone()
         return paid, self.sql.get_client_balance(self.CLIENT)[0], int(stored["balance_mu"])
 
-    def test_the_payment_reaches_the_balance_with_no_tag(self):
+    def test_the_payment_reaches_the_balance(self):
         forms = {
-            "own labels": lambda message: message,
-            "no labels": without_labels,
-            "false labels": with_false_labels,
-            "no labels, other order": lambda m: reversed_bibliography(without_labels(m)),
+            "as sent": lambda message: message,
+            "other order": reversed_bibliography,
         }
-        for own in (without_labels, with_false_labels):
-            for name, form in forms.items():
-                with self.subTest(files=own.__name__, form=name):
-                    self.assertEqual(self._pay(own, form), (True, 1000, 1000))
-                    payments = self.connection.execute(
-                        "SELECT direction, status, ledger FROM payments ORDER BY direction")
-                    self.assertEqual([tuple(row) for row in payments],
-                                     [("in", "accepted", "simulated"),
-                                      ("out", "communicated", "simulated")])
+        for name, form in forms.items():
+            with self.subTest(form=name):
+                self.assertEqual(self._pay(form), (True, 1000, 1000))
+                payments = self.connection.execute(
+                    "SELECT direction, status, ledger FROM payments ORDER BY direction")
+                self.assertEqual([tuple(row) for row in payments],
+                                 [("in", "accepted", "simulated"),
+                                  ("out", "communicated", "simulated")])
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
-class MessageWithNoLabelsTests(unittest.TestCase):
-    """The messages of a peer with no tag and no prose, in any descriptor and in any entry of
-    the bibliography: each decision gives the same result as with them."""
+class MessageOrderTests(unittest.TestCase):
+    """The messages of a peer: each decision gives the same result for each order of the
+    bibliography."""
 
     def setUp(self):
         layer = transport_stack.layer_descriptor
@@ -1040,7 +1012,7 @@ class MessageWithNoLabelsTests(unittest.TestCase):
         for ip, tag in (("1.2.3.4", "tcp"), (ONION, "tor-onion-v3")):
             peer = _peer(ip, tag)
             # ``Signed.Body.bibliography`` is the one of the message inside: a ``Service``
-            # holds the layers and the bibliography while the labels and the order change.
+            # holds the layers and the bibliography while the order changes.
             carrier = celaut.Service(api=celaut.Service.Api(
                 slot=[celaut.Service.Api.Slot(port=1, protocol=peer.uri[0].protocol)],
                 payment_contracts=self.service.api.payment_contracts))

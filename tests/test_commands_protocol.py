@@ -1,8 +1,8 @@
 """``nodo protocol``: what this node declares, and how a peer's declaration compares.
 
 The command reads no wire of its own: the declaration is built by the same functions
-the announcement is, and the comparison is the node's own (the formals, never the
-tags or the prose). These pin that it stays so -- that the document it prints is what peers
+the announcement is, and the comparison is the node's own (the parts of each
+descriptor, never its name). These pin that it stays so -- that the document it prints is what peers
 receive, and that its verdict is the one ``add_peer_instance`` would reach.
 """
 import unittest
@@ -28,7 +28,7 @@ def _peer(*, stack=True, scheme=None, change=None):
 
     peer = celaut_pb2.Peer()
     uri = peer.uri.add(ip="1.2.3.4", port=8080)
-    transport_stack.declare_transport_stack(uri, prose=False)
+    transport_stack.declare_transport_stack(uri)
     if not stack:
         uri.protocol[0].ClearField("above")
     if change:
@@ -46,11 +46,14 @@ def _peer(*, stack=True, scheme=None, change=None):
 
 def _edit(descriptor, change):
     """Change the text of a formal (it has text parts and references)."""
+    changed = False
     for part in descriptor.parts:
         if part.WhichOneof("part") == "text":
-            part.text = change(bytes(part.text))
-            return
-    raise AssertionError("no text in the formal")
+            text = change(bytes(part.text))
+            changed = changed or text != part.text
+            part.text = text
+    if not changed:
+        raise AssertionError("the change did not change the formal")
 
 
 def _append(descriptor, text):
@@ -71,23 +74,12 @@ def _layer(peer, position):
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class OwnDeclarationTests(unittest.TestCase):
     def test_it_is_the_stack_peers_receive(self):
-        declared = protocol.own_declaration(prose=False)["protocol_stack"]
-        announced = transport_stack.node_transport_stack(prose=False)
+        declared = protocol.own_declaration()["protocol_stack"]
+        announced = transport_stack.node_transport_stack()
         self.assertEqual(
             [(d["tags"], d["formal"].encode()) for d in declared],
-            [(list(c.tags), descriptor_file.formal_text(c)) for c in announced],
+            [([descriptor_file.label(c)], descriptor_file.formal_text(c)) for c in announced],
         )
-
-    def test_the_prose_is_there_even_though_announcements_drop_it(self):
-        # GetPeerInfo leaves the prose out by default; this is where an operator or an
-        # implementer reads it anyway.
-        declaration = protocol.own_declaration()
-        self.assertTrue(all(c["prose"] for c in declaration["protocol_stack"]))
-        self.assertTrue(all(c["prose"] for c in declaration["signature_scheme"]))
-
-    def test_no_prose_leaves_it_out(self):
-        declaration = protocol.own_declaration(prose=False)
-        self.assertTrue(all("prose" not in c for c in declaration["protocol_stack"]))
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
@@ -111,7 +103,7 @@ class ComparisonTests(unittest.TestCase):
     def test_a_different_layer_makes_it_incompatible_and_says_where(self):
         def change(peer):
             tls = _layer(peer, 1).protocol
-            _edit(tls, lambda text: text.replace(b"alpn=h2", b"alpn=h3"))
+            _edit(tls, lambda text: text.replace(b"protocol name h2", b"protocol name h3"))
         report = protocol.compare_with(_peer(change=change), "ab" * 32)
         self.assertFalse(report["compatible"])
         layer = next(l for l in report["uris"][0]["layers"] if "tls" in l["tags"])
@@ -137,13 +129,13 @@ class ComparisonTests(unittest.TestCase):
         self.assertEqual({l["status"] for l in report["uris"][0]["layers"]}, {"missing"})
 
     def test_an_undeclared_signature_scheme_is_not_compatible(self):
-        peer = _peer(scheme=celaut_pb2.Descriptor(tags=["ed25519"]))
+        peer = _peer(scheme=celaut_pb2.Descriptor())
         report = protocol.compare_with(peer, "ab" * 32)
         self.assertFalse(report["signature_scheme"]["declares_scheme"])
         self.assertFalse(report["compatible"])
 
     def test_another_signature_scheme_is_not_compatible(self):
-        peer = _peer(scheme=descriptor_of(b"class=signature-scheme", ["x"]))
+        peer = _peer(scheme=descriptor_of(b"class=signature-scheme"))
         report = protocol.compare_with(peer, "ab" * 32)
         self.assertFalse(report["signature_scheme"]["speaks"])
         self.assertFalse(report["compatible"])

@@ -33,7 +33,7 @@ CONTRACT = "proveDlog(decodePoint())"
 
 def _protocol():
     return celaut_pb2.Descriptor(
-        tags=["ergo-p2pk"], parts=[celaut_pb2.Descriptor.Part(text=CONTRACT.encode("utf-8"))])
+        parts=[celaut_pb2.Descriptor.Part(text=CONTRACT.encode("utf-8"))])
 
 
 # The key of the database: sha3 of the local hash of the formal (it is not on the wire).

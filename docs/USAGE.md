@@ -651,10 +651,10 @@ These commands offer extended management and exploration features:
   `nodo peers`  
   `nodo peers <peer id> --json`
 
-- **protocol `[<peer id> | <ip:port>] [--json] [--no-prose]`**  
+- **protocol `[<peer id> | <ip:port>] [--json]`**  
   Without an argument, prints the protocol this node announces on every address:
   the signature scheme, the transport and the stack of layers (tls, http2, grpc,
-  bee-rpc, celaut-gateway), each with its `formal` parameters and its prose. With a
+  bee-rpc, celaut-gateway), each with its name and its `formal` parameters. With a
   peer, asks it for its announcement and compares it with this node's, layer by layer,
   naming every `formal` key that differs. A layer is `compatible` when it differs
   only by message fields or RPCs that one side declares and the other does not:

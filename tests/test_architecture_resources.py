@@ -43,10 +43,11 @@ class AnnouncedResourcesTests(unittest.TestCase):
                 patch.object(benchmark, "node_scores", side_effect=lambda arch: (scores or {}).get(arch, _scores())):
             return ar.announced_resources(served=list(served))
 
-    def test_one_entry_per_served_architecture_with_its_aliases(self):
+    def test_one_entry_per_served_architecture_and_formal(self):
         entries = self._announce(served=(AMD64, ARM64))
-        # The node announces the architecture and the more general ones, all with the tags.
-        self.assertEqual([list(e.architecture.tags) for e in entries], [AMD64, ARM64, ARM64])
+        # The node announces the architecture and the more general ones.
+        self.assertEqual([architecture_match.canonical_of(e.architecture) for e in entries],
+                         ["linux/amd64", "linux/arm64", "linux/arm64"])
 
     def test_each_entry_has_the_formal_of_a_file_of_the_contract(self):
         from src.utils import descriptor_file
@@ -64,10 +65,8 @@ class AnnouncedResourcesTests(unittest.TestCase):
              "architectures/linux-arm64-any-page.descriptor"],
         )
 
-    def test_an_architecture_the_contract_does_not_describe_keeps_its_tags_only(self):
-        entries = self._announce(served=(["linux/riscv64", "riscv64"],))
-        self.assertEqual(len(entries), 1)
-        self.assertEqual(bytes(entries[0].architecture.parts), b"")
+    def test_an_architecture_the_contract_does_not_describe_has_no_entry(self):
+        self.assertEqual(self._announce(served=(["linux/riscv64", "riscv64"],)), [])
 
     def test_the_ceilings_are_the_machines(self):
         at_most = quantities.announcement_of(self._announce()[0])
@@ -164,13 +163,6 @@ class RequestMisfitTests(unittest.TestCase):
         reason = ar.request_misfit([_announced(ARM64)], "linux/amd64", _request())
         self.assertIn("does not run linux/amd64", reason)
         self.assertIn("linux/arm64", reason)
-
-    def test_the_tags_of_the_announcement_are_not_the_match(self):
-        # An entry with the tags of amd64 and the formal of arm64 is an entry of arm64.
-        entry = _announced(ARM64)
-        entry.architecture.ClearField("tags")
-        entry.architecture.tags.extend(AMD64)
-        self.assertIn("does not run linux/amd64", ar.request_misfit([entry], "linux/amd64", _request()))
 
     def test_an_entry_with_no_formal_is_not_an_architecture_that_it_runs(self):
         entry = _announced(AMD64)

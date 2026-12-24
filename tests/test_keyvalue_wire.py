@@ -56,8 +56,10 @@ def legacy(full_name):
 # so its bytes are cut off. Every other byte is as the previous module wrote it.
 # The same bytes with `xattrs` at its new number: #671 moved it from 2 to 3, and every entry
 # tag below is 0x1a (field 3) where the previous module wrote 0x12 (field 2).
+# The ledger of the contract (a Descriptor with a tag) is cut off: a Descriptor has only
+# parts now (#802), so the old bytes of a ledger do not parse.
 GOLDEN_CONTRACT = bytes.fromhex(
-    "0a060a046572676f1a090a05656d70747912001a1c0a08746f6b656e5f69641210746f6b"
+    "1a090a05656d70747912001a1c0a08746f6b656e5f69641210746f6b"
     "656e5f6964746f6b656e5f69641a2e0a0e72657075746174696f6e5f6b6579121c726570"
     "75746174696f6e5f6b657972657075746174696f6e5f6b65791a160a0673637269707412"
     "0c7363726970747363726970741a190a0761646472657373120e61646472657373616464"
@@ -109,7 +111,9 @@ def _amount_value(key):
 
 
 def _data_format_value(key):
-    return celaut.Descriptor(prose="" if key == "empty" else "prose-" + key, tags=["t"])
+    if key == "empty":
+        return celaut.Descriptor()
+    return celaut.Descriptor(parts=[celaut.Descriptor.Part(text=("format-" + key).encode())])
 
 
 # Every converted field that is still a list of key/value entries at the number of its

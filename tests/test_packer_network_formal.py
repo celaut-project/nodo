@@ -340,23 +340,18 @@ class TestProtocolStack(unittest.TestCase):
 
     def test_a_protocol_that_names_nothing_is_refused(self):
         for entry, error in ((["http"], "catalogue has no protocol 'http'"),
-                             ({"tags": ["ergo-rest"]}, "no 'formal'")):
+                             ({}, "no 'formal'"),
+                             ({"tags": ["ergo-rest"]}, "'tags' are not sent")):
             with self.assertRaisesRegex(ValueError, error):
                 _networks({"network": [{
                     "tags": ["pow:ergo"], "prose": "p", "protocol_stack": [entry]}]})
 
-    def test_an_object_entry_carries_tags_prose_and_formal(self):
+    def test_an_object_entry_is_its_formal(self):
         network = _networks({"network": [{
             "tags": ["pow:ergo"], "prose": "p",
-            "protocol_stack": [{
-                "tags": ["ergo-node-api"],
-                "prose": "the node's REST API",
-                "formal": {"api.version": "4"},
-            }],
+            "protocol_stack": [{"formal": {"api.version": "4"}}],
         }]})[0]
         protocol = _stack(network)[0]
-        self.assertEqual(list(protocol.tags), ["ergo-node-api"])
-        self.assertEqual(protocol.prose, "the node's REST API")
         self.assertEqual(parse_component_formal(descriptor_file.formal_text(protocol)), {"api.version": "4"})
 
     def test_an_absent_protocol_stack_writes_nothing(self):
@@ -373,21 +368,13 @@ class TestProtocolStack(unittest.TestCase):
         self.assertIn("protocol_stack", message)
         self.assertIn("[1]", message)
 
-    def test_non_string_tags_are_refused(self):
-        with self.assertRaises(ValueError) as caught:
-            _networks({"network": [{
-                "tags": ["ipv4"], "prose": "p",
-                "protocol_stack": [{"tags": [4], "formal": {"v": "4"}}],
-            }]})
-        self.assertIn("tags", str(caught.exception))
-
-    def test_a_non_string_prose_is_refused(self):
-        with self.assertRaises(ValueError) as caught:
-            _networks({"network": [{
-                "tags": ["ipv4"], "prose": "p",
-                "protocol_stack": [{"tags": ["http"], "prose": 4, "formal": {"v": "4"}}],
-            }]})
-        self.assertIn("prose", str(caught.exception))
+    def test_tags_and_prose_of_a_protocol_are_refused(self):
+        for key, value in (("tags", ["http"]), ("prose", "an api")):
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, f"'{key}' are not sent"):
+                _networks({"network": [{
+                    "tags": ["ipv4"], "prose": "p",
+                    "protocol_stack": [{key: value, "formal": {"v": "4"}}],
+                }]})
 
 
 @unittest.skipIf(ZipContainerPacker is None, f"packer import failed: {IMPORT_ERROR}")

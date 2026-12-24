@@ -377,9 +377,9 @@ def verify(data) -> bool:
 # -- The opinions of this node --------------------------------------------------------------
 
 def _at_place(full: celaut_pb2.Descriptor) -> celaut_pb2.Descriptor:
-    """A type as a place holds it: tags and formal, no prose (the bibliography of the
-    Signed holds what its formal names, REASON 2.9)."""
-    return celaut_pb2.Descriptor(tags=list(full.tags), parts=parts_of(full))
+    """A type as a place holds it (the bibliography of the Signed holds what its parts
+    name, REASON 2.9)."""
+    return celaut_pb2.Descriptor(parts=parts_of(full))
 
 
 def _node_type_at_place() -> celaut_pb2.Descriptor:

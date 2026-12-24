@@ -34,10 +34,9 @@ class TransportResolverTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "missing required transport"):
             vm_firewall.resolve_slot_transport_protocols(slot, context="[TEST]")
 
-    def test_tcp_transport_is_resolved_by_its_formal_not_its_tag(self):
-        # The formal decides (REASON 2.5): a tag in other letters does not change it.
+    def test_tcp_transport_is_resolved_by_its_formal(self):
+        # The formal decides (REASON 2.5).
         slot = _slot(8080, ["tcp"])
-        slot.protocol[0].protocol.tags[:] = ["TCP"]
         protocol = vm_firewall.resolve_slot_transport_protocols(slot, context="[TEST]")
         self.assertEqual(protocol, vm_firewall.TransportProtocol.TCP)
 

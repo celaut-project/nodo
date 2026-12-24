@@ -28,6 +28,11 @@ except Exception as import_exc:  # pragma: no cover - environment-dependent
     PACKER_IMPORT_ERROR = import_exc
 
 
+def _value(text: str):
+    """A ``Descriptor`` that holds ``text``."""
+    return celaut.Descriptor(parts=[celaut.Descriptor.Part(text=text.encode())])
+
+
 def _wire(*entries):
     """A Contract holding these (key, value) xattr entries, in this order."""
     contract = celaut.Contract()
@@ -67,9 +72,9 @@ class ReadTests(unittest.TestCase):
 
     def test_message_values_are_returned_whole(self):
         container = celaut.Service.Container()
-        keyvalue.from_dict(container.environment_variables, {"EXEC": celaut.Descriptor(prose="5")})
+        keyvalue.from_dict(container.environment_variables, {"EXEC": _value("5")})
         self.assertEqual(
-            keyvalue.get(container.environment_variables, "EXEC"), celaut.Descriptor(prose="5")
+            keyvalue.get(container.environment_variables, "EXEC"), _value("5")
         )
 
     def test_duplicate_keys(self):
@@ -164,28 +169,28 @@ class WriteTests(unittest.TestCase):
         # Slot.mu_per_call, the AmountKeyValue lists, are not in the contract now).
         env = celaut.Service.Container().environment_variables
         keyvalue.from_dict(env, {
-            "a": celaut.Descriptor(prose="1"), "b": celaut.Descriptor(prose="2"),
+            "a": _value("1"), "b": _value("2"),
         })
-        keyvalue.set_value(env, "c", celaut.Descriptor(prose="3"))
+        keyvalue.set_value(env, "c", _value("3"))
         keyvalue.delete(env, "a")
         self.assertEqual(
-            {k: v.prose for k, v in keyvalue.items(env)}, {"b": "2", "c": "3"}
+            {k: v.parts[0].text.decode() for k, v in keyvalue.items(env)}, {"b": "2", "c": "3"}
         )
         # The value is copied in: changing the source afterwards changes nothing.
-        source = celaut.Descriptor(prose="9")
+        source = _value("9")
         keyvalue.set_value(env, "d", source)
-        source.prose = "10"
-        self.assertEqual(keyvalue.get(env, "d").prose, "9")
+        source.parts[0].text = b"10"
+        self.assertEqual(keyvalue.get(env, "d").parts[0].text, b"9")
 
     def test_from_dict_of_a_field_read_from_another_message(self):
         # The copy idiom: a list filled from the same list of another message.
         source = celaut.Service.Container()
-        keyvalue.from_dict(source.environment_variables, {"X": celaut.Descriptor(prose="1")})
+        keyvalue.from_dict(source.environment_variables, {"X": _value("1")})
         target = pack_pb2.Service.Container()
         keyvalue.from_dict(
             target.environment_variables, keyvalue.to_dict(source.environment_variables)
         )
-        self.assertEqual(target.environment_variables[0].value.prose, "1")
+        self.assertEqual(target.environment_variables[0].value.parts[0].text, b"1")
 
 
 class ServiceJsonObjectSyntaxTests(unittest.TestCase):
@@ -203,8 +208,8 @@ class ServiceJsonObjectSyntaxTests(unittest.TestCase):
         self.assertEqual(len(forward.container.resources.benchmarks), 3)
 
     def test_camel_case_field_names_are_found_too(self):
-        service = parse_service_spec({"container": {"environmentVariables": {"A": {"prose": "p"}}}})
-        self.assertEqual(keyvalue.get(service.container.environment_variables, "A").prose, "p")
+        service = parse_service_spec({"container": {"environmentVariables": {"A": {"parts": [{"text": "cA=="}]}}}})
+        self.assertEqual(keyvalue.get(service.container.environment_variables, "A").parts[0].text, b"p")
 
     def test_the_protobuf_list_shape_is_accepted_and_sorted(self):
         # A score is a Quantity with the formal of its benchmark, so the keys are
@@ -350,7 +355,7 @@ class PublishedJsonTests(unittest.TestCase):
         # of a Peer is the xattrs of each payment contract.
         peer = celaut.Peer()
         contract = peer.payment_contracts.add().contract
-        contract.ledger.tags.append("ergo")
+        contract.ledger.parts.add().text = b"ergo"
         keyvalue.from_dict(contract.xattrs, {"token_id": b"\xaa", "script": b"\x01\x02"})
         return peer
 
@@ -368,7 +373,7 @@ class PublishedJsonTests(unittest.TestCase):
         pool, _ = legacy_map_schema.build()
         old = legacy_map_schema.message_class(pool, "legacy_celaut.Peer")()
         contract = old.payment_contracts.add().contract
-        contract.ledger.tags.append("ergo")
+        contract.ledger.parts.add().text = b"ergo"
         contract.xattrs["token_id"] = b"\xaa"
         contract.xattrs["script"] = b"\x01\x02"
         self.assertEqual(

@@ -391,7 +391,7 @@ def _store_peer_uris(peer: celaut_pb2.Peer, peer_id: str,
             differing = [
                 "/".join(layer["tags"]) + f":{layer['status']}"
                 for layer in compare_layer_stacks(
-                    node_transport_stack(prose=False)[1:], address_stack(uri, bibliography),
+                    node_transport_stack()[1:], address_stack(uri, bibliography),
                     theirs_bibliography=bibliography,
                 )
                 if layer["status"] != "match"

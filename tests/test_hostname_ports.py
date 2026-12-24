@@ -38,7 +38,7 @@ def _network(tag="api.example.test", formal=None, stack=()):
     return network_fixtures.network(
         tag,
         formal=component_formal(formal) if formal is not None else b"",
-        protocol_stack=[celaut.Descriptor(tags=[t]) for t in stack],
+        protocol_stack=list(stack),
     )
 
 

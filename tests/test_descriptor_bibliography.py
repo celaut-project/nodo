@@ -1,4 +1,4 @@
-"""The bibliography that the packer writes, and the formal at a repeated place (REASON 2.9, #697)."""
+"""The bibliography that the packer writes (REASON 2.9)."""
 import os
 import unittest
 
@@ -23,47 +23,7 @@ def _filesystem(entries: int) -> celaut.Service.Container.Filesystem:
     return fs
 
 
-class KeepFormalOfRepeatedTests(unittest.TestCase):
-
-    def test_a_repeated_descriptor_keeps_only_its_formal_and_one_full_copy(self):
-        fs = _filesystem(3)
-        full_before = celaut.Descriptor()
-        full_before.CopyFrom(fs.branch[0].policies[0].descriptor)
-        self.assertTrue(full_before.prose)
-        full = {}
-        df.keep_formal_of_repeated(fs, full)
-        for branch in fs.branch:
-            d = branch.policies[0].descriptor
-            self.assertEqual(list(d.formal), list(full_before.parts))
-            self.assertEqual(list(d.tags), [])
-            self.assertEqual(d.prose, "")
-        self.assertEqual(list(full), [df.formal_key(full_before)])
-        self.assertEqual(full[df.formal_key(full_before)], full_before)
-
-    def test_a_descriptor_at_one_place_does_not_change(self):
-        fs = _filesystem(1)
-        before = fs.SerializeToString()
-        full = {}
-        df.keep_formal_of_repeated(fs, full)
-        self.assertEqual(fs.SerializeToString(), before)
-        self.assertEqual(full, {})
-
-
 class MessageBibliographyTests(unittest.TestCase):
-
-    def test_the_full_descriptor_is_in_the_bibliography_one_time(self):
-        fs = _filesystem(4)
-        full = {}
-        df.keep_formal_of_repeated(fs, full)
-        entries = df.message_bibliography([fs], full)
-        places = list(df.descriptor_places(fs))
-        fp.validate([p for p in places], entries)
-        same = [e for e in entries if fp.equal(e, entries, places[0], entries)]
-        self.assertEqual(len(same), 1)
-        self.assertTrue(same[0].prose)
-        # Each place is equal to its entry, by structure.
-        for place in places:
-            self.assertTrue(fp.equal(place, entries, same[0], entries))
 
     def test_the_bibliography_is_a_valid_closed_post_order_with_the_documents(self):
         policy = _policy(MEMORY)
@@ -75,8 +35,8 @@ class MessageBibliographyTests(unittest.TestCase):
         self.assertTrue(any(df.is_document(r) for r in rels))
         # Same order as ``bibliography``: each entry holds the file of its position.
         for entry, rel in zip(entries, rels):
-            expected = df.read(os.path.join(df.ROOT, rel))
-            self.assertEqual(list(entry.tags), expected.tags)
+            self.assertEqual(df.formal_text(entry, entries),
+                             df.read(os.path.join(df.ROOT, rel)).formal)
         # A ref points to an entry before the one that holds it.
         for position, entry in enumerate(entries):
             for part in entry.parts:

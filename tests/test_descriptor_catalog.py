@@ -72,14 +72,6 @@ class EqualTests(unittest.TestCase):
         self.assertTrue(descriptor_file.equal(wire, entries, catalog, None))
         self.assertTrue(descriptor_file.equal(catalog, None, wire, entries))
 
-    def test_tags_and_prose_do_not_count(self):
-        a, entries = _wire(SETTING)
-        b = celaut.Descriptor()
-        b.CopyFrom(a)
-        b.tags[:] = ["other"]
-        b.prose = "other"
-        self.assertTrue(descriptor_file.equal(a, entries, b, entries))
-
     def test_one_other_byte_is_not_equal(self):
         a, entries = _wire(GATEWAY)
         b = celaut.Descriptor()
@@ -110,7 +102,7 @@ class EqualTests(unittest.TestCase):
 class ExtrasTests(unittest.TestCase):
     def test_an_extra_that_a_place_names_goes_in_the_bibliography(self):
         first_extra = len(descriptor_file.files())
-        document = celaut.Descriptor(tags=["made-up"])
+        document = celaut.Descriptor()
         document.parts.add().text = b"a document"
         place = celaut.Descriptor()
         place.parts.add().text = b"see="
@@ -118,7 +110,6 @@ class ExtrasTests(unittest.TestCase):
         body = celaut.Signed.Body(context=place)
         entries = descriptor_file.message_bibliography([body], extras=[document])
         self.assertEqual(len(entries), 1)
-        self.assertEqual(entries[0].tags, ["made-up"])
         self.assertEqual(bytes(entries[0].parts[0].text), b"a document")
         self.assertEqual(body.context.parts[1].ref, 0)
 

@@ -192,12 +192,12 @@ class AskPeerTests(unittest.TestCase):
         hashes = tuple(descriptor_file.local_hash(layer_descriptor(n)) for n in ("tcp", "ergo-rest"))
         self.assertEqual(self._ask(answer), [("203.0.113.10", 9053, hashes)])
 
-    def test_a_protocol_with_no_formal_is_not_read(self):
+    def test_an_answer_with_a_protocol_with_no_part_is_not_read(self):
+        # A descriptor with no part is not valid, so the answer is not valid.
         answer = _resolution(_instance(
-            ("203.0.113.10", 9053), protocol=celaut.Descriptor(tags=["ergo-rest"])))
+            ("203.0.113.10", 9053), protocol=celaut.Descriptor()))
 
-        tcp = descriptor_file.local_hash(layer_descriptor("tcp"))
-        self.assertEqual(self._ask(answer), [("203.0.113.10", 9053, (tcp,))])
+        self.assertEqual(self._ask(answer), [])
 
     def test_a_slot_with_no_matching_api_slot_contributes_no_protocols(self):
         """A peer that never built one is not failed for it -- the address is still

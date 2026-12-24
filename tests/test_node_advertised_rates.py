@@ -14,6 +14,7 @@ it. The model this replaced advertised an undefined "gas", for which nothing any
 declared a rate.
 """
 
+import json
 import unittest
 from unittest.mock import patch
 
@@ -21,7 +22,8 @@ IMPORT_ERROR = None
 try:
 
     from protos import celaut_pb2 as celaut
-    from src.utils import keyvalue, rates
+    from src.utils import descriptor_file, keyvalue, rates
+    from tests.layers_for_tests import layer
     from src.utils.config import ConfigManager
     from src.utils.cost_functions import general_cost_functions as rates_module
 except Exception as import_exc:  # pragma: no cover - environment-dependent
@@ -166,7 +168,7 @@ class AdvertisedRatesSurviveTheWireTests(unittest.TestCase):
         peer = celaut.Peer()
         uri = peer.uri.add(ip="1.2.3.4", port=8090)
         # The transport is the root of the tree of the address.
-        uri.protocol.add(protocol=celaut.Descriptor(tags=["tcp"]))
+        uri.protocol.append(layer("tcp"))
         with _config():
             advertised = rates_module.node_advertised_rates()
         for old_name, (name, seconds) in _PRICE_DESCRIPTORS.items():
@@ -197,8 +199,8 @@ class AdvertisedRatesSurviveTheWireTests(unittest.TestCase):
         )
         # The addresses are untouched by carrying rates alongside them.
         self.assertEqual(parsed.uri[0].port, 8090)
-        self.assertEqual([list(layer.protocol.tags) for layer in parsed.uri[0].protocol],
-                         [["tcp"]])
+        self.assertEqual([descriptor_file.label(node.protocol) for node in parsed.uri[0].protocol],
+                         ["tcp"])
 
     def test_rates_reach_the_reputation_json(self):
         """submit_to_ledger republishes the stored Peer and JSON-encodes it."""
@@ -207,8 +209,11 @@ class AdvertisedRatesSurviveTheWireTests(unittest.TestCase):
 
         published = keyvalue.message_to_json(parsed)
 
-        self.assertIn("memory-time", published)
-        self.assertIn("network-bytes", published)
+        # A descriptor has no name. The JSON holds each rate: its amount and its parts.
+        written = json.loads(published)["rates"]
+        self.assertEqual([entry["value"]["n"] for entry in written],
+                         [rate.value.n for rate in parsed.rates])
+        self.assertTrue(written and all(entry["descriptor"]["parts"] for entry in written))
 
 
 if __name__ == "__main__":

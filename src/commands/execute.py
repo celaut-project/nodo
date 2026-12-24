@@ -283,21 +283,18 @@ def save_start_receipt(response, path: str) -> None:
 
 
 def print_endpoints(response) -> None:
-    """Print the HTTP endpoints (if any) a `ServiceInstance` response exposes."""
+    """Print the addresses (if any) of the ports a `ServiceInstance` response exposes."""
     endpoints: list[str] = []
     for slot in response.instance.api.slot:
-        from src.identity.transport_stack import layer_protocols
-        protocol_tags = {
-            tag.lower()
-            for protocol in layer_protocols(slot.protocol)
-            for tag in protocol.tags
-        }
-        if "http" in protocol_tags:
-            for _exp in response.instance.uri_slot:
-                if _exp.internal_port == slot.port:
-                    for _uri in _exp.uri:
-                        endpoints.append(f"http://{_uri.ip}:{_uri.port}")
-                    break
+        # TODO(#802): print the link ``http://`` for a port that speaks HTTP. A descriptor
+        # has no tags, and the contract has no descriptor of HTTP to compare with, so the
+        # node cannot tell which port speaks it. Print the address with no scheme until
+        # there is a rule.
+        for _exp in response.instance.uri_slot:
+            if _exp.internal_port == slot.port:
+                for _uri in _exp.uri:
+                    endpoints.append(f"{_uri.ip}:{_uri.port}")
+                break
 
     if endpoints:
         print("🌐 Endpoints available:\n")
@@ -343,8 +340,8 @@ def _describe_env(spec: service_envs.EnvSpec) -> str:
     lines = [f"  {spec.name}"]
     if spec.tags:
         lines.append(f"    format: {', '.join(spec.tags)}")
-    if spec.prose:
-        lines.append(f"    {spec.prose}")
+    if spec.description:
+        lines.append(f"    {spec.description}")
     return "\n".join(lines)
 
 

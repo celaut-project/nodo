@@ -138,7 +138,7 @@ class ValidatorReceivesXattrsTests(unittest.TestCase):
         envs.payment_process_validators.return_value = {key: validator}
         manager = mock.MagicMock()
         manager.increase_local_balance_for_client.return_value = True
-        ledger = celaut_pb2.Descriptor(tags=["ergo"])
+        ledger = ledger_descriptors.ergo_payment_ledger()
         with mock.patch.object(payment_process, "sc", self.sql), \
                 mock.patch.object(payment_process, "_payment_envs", return_value=envs), \
                 mock.patch.object(payment_process, "_ledger_tag", return_value="ergo"), \

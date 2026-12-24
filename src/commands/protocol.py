@@ -8,10 +8,9 @@ whose stack differs), but until now nobody could *read* one: an operator saw a p
 address skipped with a hex dump in the log, and a developer could not see what their
 change did to the declaration before peers started refusing it.
 
-    nodo protocol [--json] [--no-prose]
+    nodo protocol [--json]
         This node's own declaration -- signature scheme, transport, the stack of
-        layers and every ledger it uses -- with the prose an announcement over gRPC
-        leaves out by default (``communication.SHARE_PROSE_ON_GET_PEER_INFO``).
+        layers and every ledger it uses, each with its name and its formal.
 
     nodo protocol <peer_id | ip:port> [--json]
         Asks the peer for its announcement (``GetPeerInfo``) and compares it with this
@@ -30,10 +29,9 @@ change did to the declaration before peers started refusing it.
         node's client there or mints one. Either way the client stays registered on
         the peer.
 
-The comparison is the one that the node makes: the formals, equal by structure. The tags
-and the prose are only for the person who reads the report. A tag never makes a ``match``.
+The comparison is the one that the node makes: the descriptors, equal by structure. The
+names are only for the person who reads the report. A name never makes a ``match``.
 """
-import textwrap
 from typing import Dict, List, Optional, Tuple
 
 from src.commands import _catalogue as catalogue
@@ -41,7 +39,7 @@ from src.utils import integer_text
 from src.utils.formal_parts import parts_of
 
 
-def _component(component, *, prose: bool = True, bibliography=None) -> Dict:
+def _component(component, *, bibliography=None) -> Dict:
     from src.utils import descriptor_file
 
     shown = descriptor_file.label(component, bibliography)
@@ -50,12 +48,36 @@ def _component(component, *, prose: bool = True, bibliography=None) -> Dict:
         "formal": descriptor_file.formal_text(component, bibliography).decode(
             "utf-8", errors="replace"),
     }
-    if prose:
-        entry["prose"] = component.prose
     return entry
 
 
-def own_declaration(*, prose: bool = True) -> Dict:
+# The keys of a formal that select the descriptor of this node to explain a difference.
+# A report uses them; a node decides nothing from them.
+_NEAREST_KEYS = ("name", "asset.native")
+
+
+def _nearest(local, descriptor, bibliography):
+    """The descriptor of ``local`` that names what ``descriptor`` names, or None."""
+    from src.utils import descriptor_file
+
+    def values(item, item_bibliography):
+        try:
+            text = descriptor_file.formal_text(item, item_bibliography)
+        except descriptor_file.FormalPartsError:
+            return set()
+        found = set()
+        for key in _NEAREST_KEYS:
+            try:
+                found.add((key, descriptor_file.formal_value(text, key)))
+            except (descriptor_file.DescriptorFileError, UnicodeDecodeError):
+                pass
+        return found
+
+    wanted = values(descriptor, bibliography)
+    return next((o for o in local if wanted & values(o, None)), None)
+
+
+def own_declaration() -> Dict:
     """What this node announces about how to talk to it, as one document.
 
     Built from the same functions the announcement is (``gateway.utils._build_peer``),
@@ -71,23 +93,23 @@ def own_declaration(*, prose: bool = True) -> Dict:
     )
 
     return {
-        "signature_scheme": [_component(signature_scheme(), prose=prose)],
-        "transport": _component(node_transport(), prose=prose),
+        "signature_scheme": [_component(signature_scheme())],
+        "transport": _component(node_transport()),
         "protocol_stack": [
-            _component(c, prose=prose) for c in node_transport_stack(prose=prose)
+            _component(c) for c in node_transport_stack()
         ],
         # Every ledger this node declares, as each place carries it: a payment contract
         # declares the network, and its payment protocol says the keys and how to pay
         # (#671); a reputation proof, the network and how a proof is laid out
         # (ledger_descriptors).
         "payment_ledgers": [
-            _component(ledger, prose=prose) for ledger in payment_ledgers()
+            _component(ledger) for ledger in payment_ledgers()
         ],
         "payment_protocols": [
-            _component(protocol, prose=prose) for protocol in payment_protocols()
+            _component(protocol) for protocol in payment_protocols()
         ],
         "reputation_ledgers": [
-            _component(ledger, prose=prose) for ledger in reputation_ledgers()
+            _component(ledger) for ledger in reputation_ledgers()
         ],
     }
 
@@ -129,12 +151,11 @@ def _compare_ledgers(peer, bibliography=None) -> List[Dict]:
                          same_payment_protocol))
     report: List[Dict] = []
     for where, ledger, local, same in declared:
-        tags = list(ledger.tags)  # Only to select the descriptor to explain.
         shown = descriptor_file.label(ledger, bibliography)
         entry = {"where": where, "tags": [shown] if shown else []}
         if any(same(ledger, ours, bibliography, None) for ours in local):
             entry["status"] = "match"
-        elif (ours := next((o for o in local if set(o.tags) & set(tags)), None)) is None:
+        elif (ours := _nearest(local, ledger, bibliography)) is None:
             entry["status"] = "unknown"
         else:
             entry["status"] = "differs"
@@ -206,7 +227,7 @@ def compare_with(signed, certificate_peer_id: Optional[str]) -> Dict:
     signer = signer_of(signed) if signed is not None else ""
     bibliography = bibliography_of(signed) if signed is not None else []
 
-    our_stack = node_transport_stack(prose=False)[1:]
+    our_stack = node_transport_stack()[1:]
     our_transports = {"tcp", "tor-onion-v3"}
 
     uris: List[Dict] = []
@@ -248,13 +269,9 @@ def compare_with(signed, certificate_peer_id: Optional[str]) -> Dict:
 
 
 def _print_component(title: str, component: Dict) -> None:
-    print(f"  {title}: {' '.join(component['tags']) or '(no tags)'}")
+    print(f"  {title}: {' '.join(component['tags']) or '(no name)'}")
     for line in component["formal"].splitlines():
         print(f"      {line}")
-    if component.get("prose"):
-        for paragraph in component["prose"].split("\n"):
-            for line in textwrap.wrap(paragraph, width=74) or [""]:
-                print(f"    | {line}")
     print()
 
 
@@ -317,13 +334,13 @@ def _print_comparison(report: Dict) -> None:
 
 
 def protocol_command(argv=None) -> bool:
-    """``nodo protocol [<peer_id | ip:port>] [--json] [--no-prose]``."""
+    """``nodo protocol [<peer_id | ip:port>] [--json]``."""
     argv = list(argv or [])
     as_json = "--json" in argv
     args = catalogue.positionals(argv, valued_flags=())
 
     if not args:
-        declaration = own_declaration(prose="--no-prose" not in argv)
+        declaration = own_declaration()
         if as_json:
             catalogue.emit_json({"protocol": declaration})
         else:

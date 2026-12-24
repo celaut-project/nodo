@@ -6,6 +6,7 @@ from protos import celaut_pb2 as celaut
 
 try:
     from src.identity import transport_stack
+    from src.utils import descriptor_file
     from src.virtualizers.microvm import network, rootfs
 except ImportError as error:  # the environment lacks a matching bee_rpc
     raise unittest.SkipTest(f"microvm modules do not import: {error}")
@@ -26,12 +27,12 @@ class NodeProtocolStackTest(unittest.TestCase):
     def test_other_protocol_does_not_use_the_gateway(self):
         service = celaut.Service()
         service.container.node_protocol.extend(
-            transport_stack.layers_of_stack([celaut.Descriptor(tags=["grpc"])]))
+            transport_stack.layers_of_stack([transport_stack.layer_descriptor("grpc")]))
         self.assertFalse(rootfs.service_uses_gateway(service))
 
     def test_gateway_stack_goes_from_http2_to_the_gateway_without_tls(self):
-        tags = [layer.tags[0] for layer in transport_stack.gateway_protocol_stack()]
-        self.assertEqual(tags, ["http2", "grpc", "bee-rpc", "celaut-gateway"])
+        names = [descriptor_file.label(layer) for layer in transport_stack.gateway_protocol_stack()]
+        self.assertEqual(names, ["http2", "grpc", "bee-rpc", "celaut-gateway"])
 
     def test_config_names_the_gateway_only_if_used(self):
         with patch.object(rootfs, "generate_node_peer_info"), \

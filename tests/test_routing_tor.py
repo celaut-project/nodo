@@ -4,7 +4,7 @@ What the tests protect:
 
 * a ``.onion`` name never reaches the local resolver or a direct socket, whatever
   transport the address declared, and whether or not Tor is running;
-* an address whose tags mix ``tcp`` with ``tor-onion-v3`` is refused (an old node would
+* an address whose roots mix ``tcp`` with ``tor-onion-v3`` is refused (an old node would
   read it as ``tcp`` and dial the name directly);
 * the CONNECT to Tor's HTTPTunnelPort carries the host name, not an IP.
 """
@@ -20,6 +20,7 @@ try:
     from protos import celaut_pb2
     from src.identity import grpc_transport, transport_stack
     from src.manager import manager
+    from src.utils import descriptor_file
     from tests.bibliography_helper import store_peer_uris
     from src.routing import registry
     from src.routing.base import RoutingUnavailable
@@ -227,14 +228,14 @@ class PeerIntakeTests(unittest.TestCase):
         self.addCleanup(patcher.stop)
 
     @staticmethod
-    def _peer(ip, *tags):
-        """A peer with one address whose transport (the root of its tree) has ``tags``."""
+    def _peer(ip, *transports):
+        """A peer with one address whose tree has one root for each of ``transports``."""
         peer = celaut_pb2.Peer()
         uri = peer.uri.add(ip=ip, port=443)
-        transport_stack.declare_transport_stack(uri, prose=False, tag=tags[0])
-        root = uri.protocol[0].protocol
-        del root.tags[:]
-        root.tags.extend(tags)
+        for transport in transports:
+            declared = celaut_pb2.Uri()
+            transport_stack.declare_transport_stack(declared, tag=transport)
+            uri.protocol.extend(declared.protocol)
         return peer
 
     def test_an_onion_address_is_stored_with_its_own_transport(self):
@@ -270,14 +271,21 @@ class PeerIntakeTests(unittest.TestCase):
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class DescriptorTests(unittest.TestCase):
     def test_the_onion_transport_never_carries_tcp(self):
-        tags, _, parts = transport_stack.transport_component("tor-onion-v3")
+        parts = transport_stack.transport_component("tor-onion-v3")
         formal = b"".join(bytes(value) for kind, value in parts if kind == "text")
-        self.assertEqual(tags, ("tor-onion-v3",))
-        self.assertIn(b"kind=stream", formal)
-        self.assertIn(b"spec=rend-spec-v3", formal)
+        self.assertEqual(
+            descriptor_file.label(transport_stack.transport_descriptor("tor-onion-v3")),
+            "tor-onion-v3")
+        self.assertIn(b"kind=a stream of bytes", formal)
+        self.assertIn(b"that the Tor network carries", formal)
+        self.assertIn(b"spec=the section Encoding onion addresses", formal)
 
     def test_tcp_is_the_default_and_unknown_tags_are_refused(self):
-        self.assertEqual(transport_stack.transport_component()[0], ("tcp",))
+        self.assertEqual(transport_stack.transport_component(),
+                         transport_stack.transport_component("tcp"))
+        uri = celaut_pb2.Uri()
+        transport_stack.declare_transport(uri)
+        self.assertEqual(transport_stack.known_transports(uri, None), ["tcp"])
         with self.assertRaises(ValueError):
             transport_stack.transport_component("i2p")
 

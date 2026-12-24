@@ -366,8 +366,6 @@ detail and never costs a verifier its answer, so where it travels is a cost deci
 
 | Key | Default | Meaning |
 |---|---|---|
-| `communication.SHARE_PROSE_ON_GET_PEER_INFO` | `false` | Prose in what `GetPeerInfo` serves. Off: the RPC is unauthenticated and answers whoever asks, so the paragraphs are paid on every call to callers the node knows nothing about. On, an announcement is complete enough to implement the protocol from. |
-| `communication.SHARE_PROSE_ON_LEDGER` | `false` | No effect now. The node writes no `Peer` in a reputation box: the opinion type `celaut-node` has an empty content. |
 
 ## `packer` — how `nodo pack` builds
 

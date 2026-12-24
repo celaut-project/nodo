@@ -18,6 +18,7 @@ Three changes, tested here:
 
 Only mocked chains here. Nothing is signed or sent.
 """
+import os
 import sqlite3
 import unittest
 from decimal import Decimal
@@ -153,7 +154,9 @@ class DeclarationTests(unittest.TestCase):
     def test_the_bitcoin_protocol_states_the_number(self):
         # The formal names the key; the payee states the number in the attribute.
         self.assertIn(FORMAL_KEY, _formal(_protocol()))
-        self.assertIn("min_confirmations attribute", _protocol().prose)
+        prose = descriptor_file.read(os.path.join(
+            descriptor_file.ROOT, "contracts/payment/bitcoin-p2wpkh.descriptor")).prose
+        self.assertIn("min_confirmations attribute", prose)
         self.assertEqual(get_min_confirmations(_announced(3)), "3")
         self.assertEqual(ledger_descriptors.declared_min_confirmations(_announced(3)), 3)
 
@@ -221,7 +224,7 @@ class DeclarationTests(unittest.TestCase):
     def test_every_other_line_is_still_compared_byte_for_byte(self):
         other = _replace_text(_protocol(), b"satoshi", b"millisatoshi")
         self.assertFalse(same_payment_protocol(other, _protocol()))
-        empty = celaut_pb2.Descriptor(tags=["bitcoin-p2wpkh"])
+        empty = celaut_pb2.Descriptor()
         self.assertFalse(same_payment_protocol(empty, _protocol()))
 
     def test_a_number_a_payer_cannot_wait_for_is_refused(self):

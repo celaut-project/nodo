@@ -181,15 +181,6 @@ class DescriptorIdTests(unittest.TestCase):
     def test_an_empty_formal_has_the_empty_id(self):
         self.assertEqual(offer._id(celaut_pb2.Descriptor()), descriptor_file.formal_id(b""))
 
-    def test_tags_and_prose_do_not_change_the_id(self):
-        rel = "classes/setting.descriptor"
-        descriptor = descriptor_file.load_message(rel)
-        other = celaut_pb2.Descriptor()
-        other.CopyFrom(descriptor)
-        other.tags[:] = ["another"]
-        other.prose = "another text"
-        self.assertEqual(offer._id(descriptor), offer._id(other))
-
     def test_the_files_are_the_ids_of_the_formals(self):
         self.assertEqual(offer._files(), {
             descriptor_file.formal_id(descriptor_file.read(f"{descriptor_file.ROOT}/{rel}").formal): rel

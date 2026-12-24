@@ -48,9 +48,9 @@ class StorePeerUrisTransportStackTests(unittest.TestCase):
         peer = celaut_pb2.Peer()
         uri = peer.uri.add(ip=ip, port=8080)
         if declare:
-            transport_stack.declare_transport_stack(uri, prose=False)
+            transport_stack.declare_transport_stack(uri)
         else:
-            uri.protocol.add(protocol=celaut_pb2.Descriptor(tags=["tcp"]))
+            uri.protocol.add(protocol=transport_stack.transport_descriptor("tcp"))
         return peer
 
     @staticmethod
@@ -84,7 +84,7 @@ class StorePeerUrisTransportStackTests(unittest.TestCase):
         peer = self._peer()
         self._set_formal(self._first_layer_above_the_transport(peer.uri[0]), b"host_key_oid=1.2.3.4\n")
         good = peer.uri.add(ip="10.0.0.2", port=8080)
-        transport_stack.declare_transport_stack(good, prose=False)
+        transport_stack.declare_transport_stack(good)
 
         self.assertEqual(store_peer_uris(manager, peer, PEER), [("10.0.0.2", 8080)])
 
@@ -93,17 +93,6 @@ class StorePeerUrisTransportStackTests(unittest.TestCase):
         # this node nothing to check before dialling it, so it is not stored.
         self.assertEqual(store_peer_uris(manager, self._peer(declare=False), PEER), [])
 
-    def test_rewording_the_prose_does_not_refuse_an_address(self):
-        # Only the `formal` decides. Prose is the same protocol written out,
-        # and no two implementations would word it identically.
-        peer = self._peer()
-        layers = list(peer.uri[0].protocol)
-        while layers:
-            layer = layers.pop()
-            layer.protocol.prose = "however this peer chose to describe it"
-            layers.extend(layer.above)
-
-        self.assertEqual(store_peer_uris(manager, peer, PEER), [("10.0.0.1", 8080)])
 
 
 if __name__ == "__main__":

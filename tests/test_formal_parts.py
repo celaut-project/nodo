@@ -108,14 +108,6 @@ class EqualTests(unittest.TestCase):
         self.assertFalse(fp.equal([t(b"a")], b, [t(b"a"), t(b"")], b))
         self.assertFalse(fp.equal([t(b"a")], b, [r(0)], b))
 
-    def test_the_tags_and_the_prose_do_not_count(self):
-        from protos import celaut_pb2
-        one = celaut_pb2.Descriptor(tags=["a"], prose="one")
-        one.parts.add().text = b"x"
-        two = celaut_pb2.Descriptor(tags=["b"], prose="two")
-        two.parts.add().text = b"x"
-        self.assertTrue(fp.equal(one, [], two, []))
-
     def test_a_graph_with_many_paths_is_compared_with_a_memory(self):
         # A diamond chain: 2**40 paths, 80 entries. Without a memory this never ends.
         n = 40

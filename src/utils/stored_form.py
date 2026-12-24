@@ -223,7 +223,7 @@ class _Walk:
 def _is_text(field: FieldDescriptor, in_bibliography: bool) -> bool:
     """True for a text of a bibliography, false for a filesystem or a file of one. No other
     field can be a block: the readers would take its pointer for its content."""
-    if in_bibliography and field.name == "text" and field.containing_type.name == "FormalPart":
+    if in_bibliography and field.name == "text" and field.containing_type.full_name == "celaut.Descriptor.Part":
         return True
     if field.name == "filesystem" or field.name == "file" and field.containing_type.name == "ItemBranch":
         return False

@@ -53,12 +53,13 @@ BLOCKS = {name: _id(text) for name, text in TEXTS.items()}
 
 def fill(service, names, entry):
     service.container.init.entry_path.append(entry)
-    service.bibliography.add(tags=["stone"]).parts.add(text=SMALL)
+    service.bibliography.add().parts.add(text=SMALL)
     for name in names:
-        # The prose is not ASCII, and its length moves the places of the blocks.
-        added = service.bibliography.add(tags=[name], prose="h\u00e9llo \u2713 " * (9 * len(entry)))
+        added = service.bibliography.add()
         added.parts.add(text=TEXTS[name])
         added.parts.add(ref=0)
+        # This text is not ASCII, and its length moves the places of the blocks after it.
+        added.parts.add(text=("h\u00e9llo \u2713 " * (9 * len(entry))).encode())
     return service
 
 
@@ -424,7 +425,7 @@ class CheckTests(Node):
 
         descriptor(service.schema, size)
         for i in range(size):
-            descriptor(service.bibliography.add(prose="p" * rnd.randrange(300)), i)
+            descriptor(service.bibliography.add(), i)
         for clauses in (service.possible_environment_workload, service.initial_environment_workload):
             if depth and rnd.random() < 0.6:
                 dependency(clauses).CopyFrom(self.random_service(rnd, depth - 1))
