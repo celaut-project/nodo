@@ -1,7 +1,7 @@
 """Signing and mining with a large body: the same bytes as before, with less memory.
 
-The old forms of ``signed.verify`` and ``offchain_proof.mine`` are in this module, so that
-each test compares the node with them.
+The old forms of ``signed.verify`` and ``offchain_proof.mine`` are in this module. The
+tests of the two functions compare the node with them.
 """
 import hashlib
 import os
@@ -241,7 +241,7 @@ class MineTests(unittest.TestCase):
         proof.opinions.add().content = b"c" * 8192
         stop = Stop()
         self.assertIsNone(offchain_proof.mine(self._body(proof, text=64 * 1024), proof, 255, stop=stop))
-        # 15 * 4096 tries. With a write in the message at each try it is about 480 MB.
+        # 15 * 4096 tries. With a write in the message at each try it is more than 400 MB.
         self.assertLess(stop.sizes[-1] - stop.sizes[0], 32 * MB)
 
 

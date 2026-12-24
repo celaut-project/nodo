@@ -302,7 +302,7 @@ def mine(body: celaut_pb2.Signed.Body, proof: celaut_pb2.ReputationProof, bits: 
     of work, or None if ``stop`` was set first. The signature covers the nonce: sign
     the result (``signed.sign_body``). The content of ``body`` changes.
 
-    Only ``content`` changes with the nonce. Thus the other fields are serialized one time,
+    Only ``content`` changes with the nonce. Thus no try serializes the other fields again:
     and each try hashes the fields before the content, the content and the fields after it.
     A try makes no copy of the bibliography, and it does not write in ``body``: protobuf
     does not release the memory of an old value of a field while the message lives.
