@@ -26,7 +26,7 @@ class MemberIndexTests(unittest.TestCase):
             return self.registry.load_service_from_disk(service_hash)
 
         with patch.object(nets, "sc", self.registry), \
-                patch.object(nets, "load_service_from_disk", load):
+                patch.object(nets, "load_service_outline", load):
             return [i for i, _ in nets.local_network_instances(_network(tags=(tag,)))]
 
     def test_only_the_members_are_read_again(self):
@@ -76,7 +76,7 @@ class MemberIndexTests(unittest.TestCase):
 
         with patch.object(nets, "sc", self.registry), \
                 patch.object(self.registry, "get_local_instance_envs", envs), \
-                patch.object(nets, "load_service_from_disk",
+                patch.object(nets, "load_service_outline",
                              self.registry.load_service_from_disk):
             self.assertEqual(members(), [])  # The environment was not read.
             for _ in range(3):

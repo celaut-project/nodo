@@ -55,7 +55,7 @@ def _load_networks_module():
         {"get_all_internal_containers_ids": lambda self: []},
     )
     utils_stub = types.ModuleType("src.utils.utils")
-    utils_stub.load_service_from_disk = lambda service_hash: None
+    utils_stub.load_service_outline = lambda service_hash: None
     sys.modules[stubbed[0]] = sql_stub
     sys.modules[stubbed[1]] = utils_stub
     try:

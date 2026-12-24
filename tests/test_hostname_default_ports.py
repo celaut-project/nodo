@@ -88,7 +88,7 @@ class DescendantTests(unittest.TestCase):
     def _resolve(self, child, requested, father=None):
         registry = self._registry(child, father)
         with patch.object(nets, "sc", registry), \
-             patch.object(nets, "load_service_from_disk", registry.load_service_from_disk), \
+             patch.object(nets, "load_service_outline", registry.load_service_from_disk), \
              patch.object(nets, "resolve_network", return_value=[]) as resolve, \
              patch.object(nets, "grant_resolved_network"):
             nets.resolve_network_for_peer(requested, caller_ip="10.0.0.9")
@@ -110,7 +110,7 @@ class DescendantTests(unittest.TestCase):
     def _launch(self, child, **env):
         registry = self._registry(child)
         with patch.object(nets, "sc", registry), \
-             patch.object(nets, "load_service_from_disk", registry.load_service_from_disk), \
+             patch.object(nets, "load_service_outline", registry.load_service_from_disk), \
              patch.object(rootfs, "resolve_network", return_value=[]) as resolve:
             rootfs.build_network_resolution(
                 service=registry.instances["child"]["spec"], father_id="father",

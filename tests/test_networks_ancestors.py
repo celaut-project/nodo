@@ -43,7 +43,7 @@ try:
         {"get_all_internal_containers_ids": lambda self: []},
     )
         utils_stub = types.ModuleType("src.utils.utils")
-        utils_stub.load_service_from_disk = lambda service_hash: None
+        utils_stub.load_service_outline = lambda service_hash: None
         sys.modules[stubbed[0]] = sql_stub
         sys.modules[stubbed[1]] = utils_stub
         try:
@@ -188,14 +188,14 @@ class AncestorWalkTestBase(unittest.TestCase):
 
     def _install(self, chain, specs, failures=None):
         registry = FakeRegistry(specs=specs, failures=failures)
-        self._saved = (nw.sc, nw.load_service_from_disk)
+        self._saved = (nw.sc, nw.load_service_outline)
         nw.sc = FakeNode(chain)
-        nw.load_service_from_disk = registry
+        nw.load_service_outline = registry
         self.addCleanup(self._restore)
         return registry
 
     def _restore(self):
-        nw.sc, nw.load_service_from_disk = self._saved
+        nw.sc, nw.load_service_outline = self._saved
 
     @staticmethod
     def _tags(networks):

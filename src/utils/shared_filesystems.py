@@ -327,7 +327,9 @@ def declarations_for_service(service: celaut.Service) -> List[SharedDir]:
     declarations = declarations_for_filesystem(filesystem)
     _reject_undeclared_networks(service, declarations)
     _reject_one_network_twice(service, declarations)
-    config_file.reject_entry(config_file.path_of(service), filesystem)
+    # Not ``config_file.path_of``: ``service`` can be an outline, and not a message.
+    config_file.reject_entry(config_file.path_of_policies(
+        service.container.init.policies, descriptor_file.bibliography_of(service)), filesystem)
     return declarations
 
 

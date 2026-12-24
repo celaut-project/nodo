@@ -69,7 +69,7 @@ class EnvSpecsTests(unittest.TestCase):
 class CompleteEnvsTests(unittest.TestCase):
     def setUp(self):
         self.service = _service(declared=[("LOG", "log level"), ("BLOCK", "")], networks=[ERGO])
-        loader = patch.object(execute_cmd, "load_service_from_disk", return_value=self.service)
+        loader = patch.object(execute_cmd, "load_service_outline", return_value=self.service)
         loader.start()
         self.addCleanup(loader.stop)
 
@@ -81,7 +81,7 @@ class CompleteEnvsTests(unittest.TestCase):
 
     def test_an_undeclared_placeholder_is_not_asked(self):
         service = _service(declared=[("LOG", "")], networks=[ERGO])
-        with patch.object(execute_cmd, "load_service_from_disk", return_value=service):
+        with patch.object(execute_cmd, "load_service_outline", return_value=service):
             out = io.StringIO()
             with patch("builtins.input", side_effect=["x"]) as ask, redirect_stdout(out):
                 result = execute_cmd.complete_envs("svc", {}, interactive=True)
@@ -128,7 +128,7 @@ class CompleteEnvsTests(unittest.TestCase):
         self.assertIn("Cancelled", out)
 
     def test_unreadable_spec_leaves_envs_as_given(self):
-        with patch.object(execute_cmd, "load_service_from_disk", side_effect=ServiceNotInRegistry("x")):
+        with patch.object(execute_cmd, "load_service_outline", side_effect=ServiceNotInRegistry("x")):
             result = execute_cmd.complete_envs("svc", {"A": "1"}, interactive=False)
         self.assertEqual(result, {"A": "1"})
 

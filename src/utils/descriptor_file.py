@@ -979,8 +979,11 @@ def into_catalog_form(message, bibliography: Optional[Sequence],
         key = formal_parts.local_hash(entry, bibliography, memo=memo, check=False)
         found = files_by_hash.get(key, extras_by_hash.get(key))
         if found is None and extras is not None:
-            copy = type(entry)()
-            copy.CopyFrom(entry)
+            # An extra is sent, so this reads its texts, also the ones that are in blocks.
+            copy = _message(
+                (kind, value if kind == formal_parts.REF
+                 else b"".join(formal_parts.text_chunks((kind, value))))
+                for kind, value in map(formal_parts.unpack, parts_of(entry)))
             for part in parts_of(copy):
                 if part.WhichOneof("part") == formal_parts.REF:
                     part.ref = where[part.ref]

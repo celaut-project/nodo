@@ -12,7 +12,7 @@ from src.commands._catalogue import emit_error, emit_json
 from src.commands.execute import acquire_service, resolve_service_hash
 from src.utils import service_envs
 from src.utils.registry_errors import ServiceRegistryError
-from src.utils.utils import load_service_from_disk
+from src.utils.utils import load_service_outline
 
 
 def service_envs_command(service: str, as_json: bool = False) -> bool:
@@ -26,7 +26,7 @@ def service_envs_command(service: str, as_json: bool = False) -> bool:
         return emit_error(as_json, f"❌ Service {service} is not on this node.")
 
     try:
-        specs = service_envs.env_specs(load_service_from_disk(service_hash=resolved))
+        specs = service_envs.env_specs(load_service_outline(service_hash=resolved))
     except ServiceRegistryError as e:
         return emit_error(as_json, f"❌ Could not read the service: {e}")
 

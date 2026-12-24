@@ -169,7 +169,7 @@ class ReaderTests(_Database):
         stored.bibliography.add().parts.add().text = b"another ledger"
         self.add_local(serialized=stored.SerializeToString())
         extras = []
-        with patch.object(networks, "load_service_from_disk", return_value=spec):
+        with patch.object(networks, "load_service_outline", return_value=spec):
             (_, member), = networks.local_network_instances(network, extras=extras)
         ours, = descriptor_file.descriptor_places(
             celaut.Service.Api(payment_contracts=member.api.payment_contracts))

@@ -24,7 +24,7 @@ from src.utils.host_interface import HOST_EXPOSURE_KEY, HostInterfaceUnresolved,
 from src.utils.instance_names import inject_instance_name
 from src.utils.registry_errors import ServiceRegistryError
 from src.utils import service_envs
-from src.utils.utils import load_service_from_disk, to_amount
+from src.utils.utils import load_service_outline, to_amount
 
 env_manager = ConfigManager()
 
@@ -360,7 +360,7 @@ def complete_envs(
     """
     envs = dict(envs or {})
     try:
-        specs = service_envs.env_specs(load_service_from_disk(service_hash=service_hash))
+        specs = service_envs.env_specs(load_service_outline(service_hash=service_hash))
     except ServiceRegistryError:
         # The launch reports why the spec cannot be read; the check has nothing to say.
         return envs
