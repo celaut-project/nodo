@@ -170,7 +170,7 @@ def build_dependency_bundle(
                 continue
             # The block can be a text in a file of the catalogue. The packer can have
             # another catalogue, so the bundle carries the bytes.
-            with tempfile.TemporaryDirectory() as copies:
+            with tempfile.TemporaryDirectory(dir=scratch_dir()) as copies:
                 copy_block(blocks_dir, block, copies)
                 if os.path.exists(os.path.join(copies, block)):
                     tf.add(os.path.join(copies, block), arcname=f"blocks/{block}")
