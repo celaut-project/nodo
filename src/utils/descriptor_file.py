@@ -562,11 +562,12 @@ def message_bibliography(messages, root: str = ROOT, *, documents: bool = True,
     reference ``len(files(root)) + k`` names ``extras[k]`` (for example the documents of a
     schema, ``schemas.documents``). Each extra that a place reaches goes in the result.
 
-    ``replace_text(path, offset, length)`` gets the range of each text of a file of the
-    result. If it gives bytes, they go in the entry in the place of the text. Of a document,
-    this function then does not read that range. It reads each other file in full. It is for
-    a writer that puts a block pointer there (``descriptor_blocks.blocked_bibliography``).
-    The texts of ``extras`` stay as they are.
+    ``replace_text(path, offset, length)`` gets the range of the text of each document of the
+    result. If it gives bytes, they go in the entry in the place of the text, and this
+    function does not read that range. It is for a writer that puts a block pointer there
+    (``descriptor_blocks.blocked_bibliography``). Each other file is read in full, and the
+    texts of ``extras`` stay as they are. Raises ``OSError`` if a document changes while this
+    function and ``replace_text`` read it.
     """
     if not documents:
         raise ValueError("a bibliography cannot leave out a document: a reference must name an entry")
@@ -593,28 +594,33 @@ def message_bibliography(messages, root: str = ROOT, *, documents: bool = True,
         # the end of the file only.
         return catalog.children(node)[0] if node < first_extra else _refs(check(own(node)))
 
+    def stamp(path):
+        st = os.stat(path)
+        return st.st_ino, st.st_size, st.st_mtime_ns
+
     def replaced(node):
-        """The parts of the file ``node`` with the results of ``replace_text``, or None if
-        it gives none."""
+        """The parts of the document ``node`` with the result of ``replace_text``, or None if
+        it gives none. The range of the text and the bytes that ``replace_text`` reads there
+        must be of one version of the file."""
         path = os.path.join(catalog.root, catalog.rels[node])
+        before = stamp(path)
+        # A document has one text, and then the stone if it is a file.
         texts = [replace_text(path, *span) for span in catalog.text_ranges(node)]
+        refs = children(node)
+        if stamp(path) != before:
+            raise OSError(f"The file {path} changed during its read.")
         if all(text is None for text in texts):
             return None
-        if is_document(catalog.rels[node]):
-            # One text, and then the stone if it is a file.
-            return [(formal_parts.TEXT, texts[0])] + [
-                (formal_parts.REF, ref) for ref in children(node)]
-        new = iter(texts)
-        return [(kind, next(new) or value if kind == formal_parts.TEXT else value)
-                for kind, value in own(node)]
+        return [(formal_parts.TEXT, texts[0])] + [(formal_parts.REF, ref) for ref in refs]
 
     def entry(node, index):
+        document = node < first_extra and is_document(catalog.rels[node])
         parts = None
-        if replace_text is not None and node < first_extra:
+        if replace_text is not None and document:
             parts = replaced(node)
         message = _message(own(node) if parts is None else parts, index)
         # A document can be many megabytes: the entry has the only copy that stays.
-        if node < first_extra and is_document(catalog.rels[node]):
+        if document:
             catalog._cache.pop(node, None)
         return message
 

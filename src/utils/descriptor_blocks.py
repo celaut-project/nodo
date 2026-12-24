@@ -354,17 +354,16 @@ def block_texts(message, blocks: List[bytes]) -> int:
 
 
 def blocked_bibliography(messages, blocks: List[bytes], extras: Sequence = ()) -> list:
-    """``descriptor_file.message_bibliography``, with a block pointer in place of each text of
-    a file of the contract that goes as a block. It adds the ids to ``blocks``, and the node
-    holds the blocks. It reads the text of a document in pieces. The text of a big file that
-    is not a document goes into memory, as in ``message_bibliography``.
+    """``descriptor_file.message_bibliography``, with a block pointer in place of the text of
+    each document that goes as a block. It adds the ids to ``blocks``, and the node holds the
+    blocks. It reads these texts in pieces.
 
-    Raises ``OSError`` if a file changes between the read for its id and the write of its
-    block.
+    Raises ``OSError`` if a document changes while the node reads it for its id or writes its
+    block. That block is not stored. The blocks that this call wrote before it stay.
 
-    The result is the one of ``message_bibliography`` followed by ``block_texts``, for the
-    texts of the files. The texts of ``extras`` are inline: give the message to
-    ``block_texts`` also.
+    The other texts are inline, of files that are not documents and of ``extras``: give the
+    message to ``block_texts`` also. The result of both is the one of
+    ``message_bibliography`` followed by ``block_texts``.
     """
     wanted = []
 

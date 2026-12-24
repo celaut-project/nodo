@@ -84,21 +84,25 @@ def test_replace_text_changes_no_other_byte():
     rels = _some_files()
     old, new = _catalog_message(rels), _catalog_message(rels)
     extras = schemas.documents("celaut.Service")
-    expected = descriptor_file.message_bibliography([old], extras=extras)
-    for entry in expected:
-        for part in entry.parts:
-            if part.WhichOneof("part") == "text" and len(part.text) > 100:
-                part.text = b"#%d" % len(part.text)
-    given = descriptor_file.message_bibliography(
-        [new], extras=extras,
-        replace_text=lambda path, offset, length: b"#%d" % length if length > 100 else None)
+    plain = descriptor_file.message_bibliography([old], extras=extras)
+    asked = []
+
+    def replace(path, offset, length):
+        asked.append(os.path.relpath(path, descriptor_file.ROOT))
+        return b"#%d" % length if length > 100 else None
+
+    given = descriptor_file.message_bibliography([new], extras=extras, replace_text=replace)
     assert new == old
-    extra_texts = {p.text for d in extras for p in d.parts if p.WhichOneof("part") == "text"}
-    plain = descriptor_file.message_bibliography([_catalog_message(rels)], extras=extras)
-    for made, want, full in zip(given, expected, plain):
-        texts = [p.text for p in full.parts if p.WhichOneof("part") == "text"]
-        assert made == (full if any(t in extra_texts for t in texts) else want)
-    assert len(given) == len(expected)
+    # Only the documents are asked for, and only their texts change.
+    assert asked and all(descriptor_file.is_document(rel) for rel in asked)
+    documents = {descriptor_file.load_message(rel).parts[0].text for rel in asked}
+    changed = 0
+    for made, full in zip(given, plain):
+        if full.parts and full.parts[0].text in documents and len(full.parts[0].text) > 100:
+            full.parts[0].text = b"#%d" % len(full.parts[0].text)
+            changed += 1
+        assert made == full
+    assert changed >= 3 and len(given) == len(plain)
 
 
 def _root(folder, count, size):
@@ -192,3 +196,27 @@ def test_a_file_that_changes_before_the_write_gives_no_block(tmp_path):
             descriptor_blocks.blocked_bibliography([message], blocks)
     assert len(ids) == 1 and not blocks
     assert os.listdir(tmp_path / "blocks") == []
+
+
+def test_a_document_that_grows_after_its_range_is_read_stops_the_call(tmp_path):
+    size = 2 * descriptor_blocks.MIN_BLOCK_TEXT
+    root = tmp_path / "root"
+    message = _root(str(root), 1, size)
+    build = descriptor_file.message_bibliography
+    ranges = descriptor_file._Catalog.text_ranges
+    blocks = []
+
+    def ranges_then_grow(catalog, i):
+        found = ranges(catalog, i)
+        path = root / "documents" / "d0.descriptor"
+        path.write_bytes(path.read_bytes().replace(b"AAAA", b"AAAAAAAA", 1))
+        return found
+
+    with patch.object(Enviroment, "block_dir", str(tmp_path / "blocks") + "/"), \
+            patch.object(Enviroment, "resolve_block", None), \
+            patch.object(descriptor_file, "message_bibliography",
+                         lambda messages, **kw: build(messages, str(root), **kw)), \
+            patch.object(descriptor_file._Catalog, "text_ranges", ranges_then_grow):
+        with pytest.raises(OSError, match="changed during its read"):
+            descriptor_blocks.blocked_bibliography([message], blocks)
+    assert not blocks and not (tmp_path / "blocks").exists()

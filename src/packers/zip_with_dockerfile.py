@@ -1488,8 +1488,8 @@ class ZipContainerPacker:
         spec.ClearField("bibliography")
         # The documents of the schema are not files of the contract: they are built from the
         # definitions of Service, so they go in as extras (a reference past the files).
-        # The big texts of the files are block pointers from the start: the packer does not
-        # read a big document into memory.
+        # The big documents are block pointers from the start: the packer does not read
+        # them into memory.
         blocks = [self.filesystem_block]
         spec.bibliography.extend(descriptor_blocks.blocked_bibliography(
             [spec] + ([self.root_filesystem] if self.root_filesystem is not None else []),
