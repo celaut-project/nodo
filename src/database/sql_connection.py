@@ -6,7 +6,6 @@ import uuid
 import sqlite3
 import time
 from collections import deque
-from contextlib import closing
 from decimal import Decimal, InvalidOperation
 from hashlib import sha3_256
 from threading import Lock, local
@@ -6117,30 +6116,27 @@ class SQLConnection(metaclass=Singleton):
 
     def descriptor_references(self) -> set:
         """Each descriptor of the store that a row names (#777). Raises if a table or a row
-        cannot be read: the caller then removes nothing.
-
-        It reads one row at a time. It holds the lock for one column, so a thread of this
-        process cannot change the rows during the read."""
+        cannot be read: the caller then removes nothing."""
         used = set()
         for table, column in SIGNED_COLUMNS:
-            with SQLConnection._lock, closing(SQLConnection._connection.execute(
-                    f'SELECT {column} FROM {table} WHERE {column} IS NOT NULL')) as rows:
-                for row in rows:
-                    value = row[0]
-                    if isinstance(value, str):  # The hexadecimal of a chat signature.
-                        try:
-                            value = bytes.fromhex(value)
-                        except ValueError:
-                            continue
+            rows = self._execute(
+                f'SELECT {column} FROM {table} WHERE {column} IS NOT NULL').fetchall()
+            for row in rows:
+                value = row[0]
+                if isinstance(value, str):  # The hexadecimal of a chat signature.
                     try:
-                        used |= descriptor_store.references_in(
-                            value, _stored_class(table, column, value))
-                    except descriptor_store.DescriptorStoreError as e:
-                        # A chat signature is the text of a peer (``_compact_hex``): it can be
-                        # other bytes, and these name nothing if they have no stub.
-                        if table != "chat_messages" or descriptor_store.has_stub(value):
-                            raise descriptor_store.DescriptorStoreError(
-                                f"a row of {table}.{column} cannot be read: {e}") from e
+                        value = bytes.fromhex(value)
+                    except ValueError:
+                        continue
+                try:
+                    used |= descriptor_store.references_in(
+                        value, _stored_class(table, column, value))
+                except descriptor_store.DescriptorStoreError as e:
+                    # A chat signature is the text of a peer (``_compact_hex``): it can be
+                    # other bytes, and these name nothing if they have no stub.
+                    if table != "chat_messages" or descriptor_store.has_stub(value):
+                        raise descriptor_store.DescriptorStoreError(
+                            f"a row of {table}.{column} cannot be read: {e}") from e
         return used
 
     def set_delegated_statement_raw(self, token: str, statement: bytes) -> None:

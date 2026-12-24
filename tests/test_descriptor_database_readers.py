@@ -19,6 +19,7 @@ try:
     from src.core_services import runtime
     from src.database.migrate import create_tables
     from src.database.sql_connection import SQLConnection
+    from src.utils import descriptor_store
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
 
@@ -90,16 +91,19 @@ class ReaderTests(unittest.TestCase):
         self.assertEqual(read, ROWS)
         self.assertLess(peak, 4 * SIZE)
 
-    @in_own_process
-    def test_the_references_of_the_rows_are_read_one_row_at_a_time(self):
-        self._successions()
+    def test_the_references_are_parsed_with_the_lock_free(self):
+        self.sql.put_succession("old", "new", 1, 0, celaut.Signed(signature=b"a").SerializeToString(),
+                                celaut.Signed(signature=b"b").SerializeToString())
+        locked = []
 
-        used, peak = _peak(self.sql.descriptor_references)
+        def parse(*args):
+            locked.append(SQLConnection._lock.locked())
+            return set()
 
-        self.assertEqual(used, set())
-        self.assertLess(peak, 6 * SIZE)  # The two columns have 16 messages.
-        # The lock is free again.
-        self.assertEqual(self.sql.count_successions(), ROWS)
+        with patch.object(descriptor_store, "references_in", side_effect=parse):
+            self.sql.descriptor_references()
+
+        self.assertEqual(locked, [False, False])
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
