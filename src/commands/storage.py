@@ -111,10 +111,14 @@ def _garbage() -> Garbage:
 
 
 def _size(path: str) -> int:
-    if not os.path.isdir(path):
+    """The bytes of a file or a folder. An entry that is not there now counts as zero."""
+    if os.path.isdir(path):
+        return sum(_size(os.path.join(folder, name))
+                   for folder, _, names in os.walk(path) for name in names)
+    try:
         return os.path.getsize(path)
-    return sum(os.path.getsize(os.path.join(folder, name))
-               for folder, _, names in os.walk(path) for name in names)
+    except FileNotFoundError:
+        return 0  # Another process removed or renamed it after the scan.
 
 
 def _report(found: Garbage) -> None:
@@ -145,10 +149,13 @@ def _remove(found: Garbage) -> None:
 
     for block in found.blocks:
         block_path = os.path.join(BLOCKDIR, block)
-        if os.path.isdir(block_path):
-            shutil.rmtree(block_path)
-        else:
-            os.remove(block_path)
+        try:
+            if os.path.isdir(block_path):
+                shutil.rmtree(block_path)
+            else:
+                os.remove(block_path)
+        except FileNotFoundError:
+            continue  # Another process removed or renamed it after the scan.
         print(f"Block {block[:6]} deleted")
 
     # It reads the age of each file again: a writer touches a file before it writes its row.

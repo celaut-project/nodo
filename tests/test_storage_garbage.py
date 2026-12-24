@@ -9,6 +9,7 @@ import shutil
 import sqlite3
 import time
 import unittest
+from types import SimpleNamespace
 from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
@@ -253,6 +254,20 @@ class GarbageTests(node.Fixture):
             index.build()
             self.assertEqual(hashed, [])
             self.assertIsNotNone(index.location(block_id))
+
+
+class VanishedEntryTest(unittest.TestCase):
+    """A writer renames its staging file while the command runs."""
+
+    def test_an_entry_that_is_not_there_has_no_size(self):
+        from src.commands import storage
+        self.assertEqual(storage._size("/nonexistent/entry"), 0)
+
+    def test_the_removal_continues_when_a_block_is_not_there(self):
+        from src.commands import storage
+        with patch.object(storage.descriptor_store, "collect_garbage", return_value=0) as last:
+            storage._remove(SimpleNamespace(filesystems=[], blocks=["ab" * 32], used=set()))
+        last.assert_called_once()
 
 
 if __name__ == "__main__":
