@@ -14,7 +14,7 @@ id ``<type>:<digest>``. ``to_parts`` and ``from_parts`` convert between the two 
 """
 import hashlib
 import re
-from typing import Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
+from typing import Callable, Dict, Iterable, Iterator, List, Optional, Sequence, Set, Tuple
 
 TEXT = "text"
 REF = "ref"
@@ -286,6 +286,61 @@ def _ref_children(descriptor) -> List[int]:
     return [value for kind, value in (unpack(p) for p in parts_of(descriptor)) if kind == REF]
 
 
+# The length of a local hash in the encoded form, with either algorithm.
+HASH_LENGTH = 32
+
+
+def encoded(parts, hashes) -> Iterator[bytes]:
+    """The pieces of ``encode(parts, hashes)``, in order. The text of a part is one piece
+    and is not copied: a caller that hashes or writes does not make a second copy of a
+    large text."""
+    for part in parts_of(parts):
+        kind, value = unpack(part)
+        if kind == TEXT:
+            value = bytes(value)
+            yield b"T" + len(value).to_bytes(8, "big")
+            yield value
+        else:
+            yield b"R"
+            yield hashes[value]
+
+
+def encode(parts, hashes) -> bytes:
+    """The bytes that ``local_hash`` hashes, and the content of a file of the descriptor
+    store. For each part, in order: ``T``, the length (8 bytes, big endian) and the bytes
+    of a text; or ``R`` and the local hash (32 bytes) of the entry that a reference names.
+    ``hashes[value]`` is the hash of the entry of the reference ``value``."""
+    return b"".join(encoded(parts, hashes))
+
+
+def decode(data: bytes) -> Tuple[List[Tuple[str, object]], List[bytes]]:
+    """``(parts, hashes)`` of which ``encode`` makes ``data``. The references are numbered
+    in the order of their use: the reference ``i`` has the hash ``hashes[i]``. Raises
+    ``FormalPartsError`` for other bytes."""
+    view = memoryview(data)
+    parts: List[Tuple[str, object]] = []
+    hashes: List[bytes] = []
+    at = 0
+
+    def take(length: int) -> memoryview:
+        nonlocal at
+        if length > len(view) - at:
+            raise FormalPartsError("the encoded descriptor is too short")
+        at += length
+        return view[at - length:at]
+
+    while at < len(view):
+        mark = take(1)
+        if mark == b"T":
+            parts.append((TEXT, bytes(take(int.from_bytes(take(8), "big")))))
+        elif mark == b"R":
+            parts.append((REF, len(hashes)))
+            hashes.append(bytes(take(HASH_LENGTH)))
+        else:
+            raise FormalPartsError("the encoded descriptor has an unknown kind of part")
+    return parts, hashes
+
+
 _ALGORITHMS: Dict[str, Callable[[bytes], "hashlib._Hash"]] = {
     "blake2b-256": lambda data: hashlib.blake2b(data, digest_size=32),
     "sha256": lambda data: hashlib.sha256(data),
@@ -296,8 +351,8 @@ def local_hash(descriptor, bibliography: Sequence, algo: str = "blake2b-256",
                memo: Optional[Dict[int, bytes]] = None, *, check: bool = True) -> str:
     """A local hash of a descriptor, to index it. It is not a part of the contract.
 
-    It hashes the parts, with each reference replaced by the local hash of the entry that
-    it names. Two equal descriptors give the same hash, in any bibliography. Do not write
+    It hashes ``encode(parts, hashes)``: the parts, with each reference replaced by the
+    local hash of the entry that it names. Two equal descriptors give the same hash, in any bibliography. Do not write
     it on the wire. ``memo`` (index to hash) lets a caller reuse the work for one
     bibliography. ``check`` false skips the test for a cycle: use it for a bibliography
     that the caller knows has none (the files of the contract), or one that it checked.
@@ -311,13 +366,8 @@ def local_hash(descriptor, bibliography: Sequence, algo: str = "blake2b-256",
 
     def digest(sequence) -> bytes:
         h = make(b"")
-        for part in sequence:
-            kind, value = unpack(part)
-            if kind == TEXT:
-                value = bytes(value)
-                h.update(b"T" + len(value).to_bytes(8, "big") + value)
-            else:
-                h.update(b"R" + hashes[value])
+        for piece in encoded(sequence, hashes):
+            h.update(piece)
         return h.digest()
 
     roots = [v for k, v in (unpack(p) for p in parts_of(descriptor)) if k == REF]
