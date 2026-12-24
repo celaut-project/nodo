@@ -116,7 +116,8 @@ def _load_stored(service_hash: str, build: typing.Callable):
 class ServiceOutline(typing.NamedTuple):
     """What a reader that only compares or matches the descriptors of a stored service needs.
     It has the names of the fields of a ``Service``, and the texts that are blocks stay in
-    their blocks.
+    their blocks. The services of ``initial_environment_workload`` have a block pointer in
+    place of such a text: do not read their descriptors.
 
     ``bibliography`` is the one of ``descriptor_blocks.stored_bibliography`` (empty for a
     service with none), so ``descriptor_file.bibliography_of`` reads it as that of a
@@ -126,6 +127,7 @@ class ServiceOutline(typing.NamedTuple):
     api: celaut.Service.Api
     container: celaut.Service.Container
     bibliography: list
+    initial_environment_workload: typing.Sequence[celaut.Service.Clause]
 
 
 class _StoredText(formal_parts.Content):
@@ -140,6 +142,7 @@ class _StoredText(formal_parts.Content):
         try:
             yield from self._text.chunks()
         except Exception as e:  # bee-rpc raises a plain Exception for a corrupted block.
+            log.LOGGER(f"A text of the service {self._service_hash} could not be read: {e}")
             raise ServiceSpecUnavailable(
                 f"Service {self._service_hash} is on the registry but could not be read: {e}"
             ) from e
@@ -166,10 +169,12 @@ def load_service_outline(service_hash: str) -> ServiceOutline:
                 InvalidBlockIdError):
             raise
         except Exception as e:  # bee-rpc raises a plain Exception for a corrupted block.
+            log.LOGGER(f"The service {service_hash} is on the registry but could not be read: {e}")
             raise ServiceSpecUnavailable(
                 f"Service {service_hash} is on the registry but could not be read: {e}"
             ) from e
-        return ServiceOutline(message.network, message.api, message.container, bibliography)
+        return ServiceOutline(message.network, message.api, message.container, bibliography,
+                              message.initial_environment_workload)
 
     return _load_stored(service_hash, outline)
 
@@ -185,7 +190,7 @@ def read_service_outline(service_hash: str) -> Optional[ServiceOutline]:
 def read_service_from_disk(service_hash: str) -> Optional[celaut.Service]:
     """The spec, or ``None`` for any reason it could not be produced.
 
-    Kept for the callers that only report a miss (inspect, cost estimation): to
+    Kept for the callers that only report a miss (start, revive): to
     them "we do not have it" and "we could not load it" are the same answer. Do
     not use it to decide what an instance is allowed to do -- use
     :func:`load_service_from_disk` and handle the two failures apart.

@@ -592,7 +592,7 @@ class QuoteTests(unittest.TestCase):
             stack.enter_context(hidden(service_networks__default_instances={}))
             patched(registry.TOR, "transparent_proxy", return_value=tor_proxy)
             patched(cost_mod, "executes_locally", return_value=True)
-            patched(cost_mod, "read_service_from_disk", return_value=service)
+            patched(cost_mod, "read_service_outline", return_value=service)
             patched(cost_mod, "enforce_network_policy")
             patched(cost_mod, "generate_estimated_cost", side_effect=lambda **_: celaut.EstimatedCost())
             patched(cost_mod, "get_resource_availability", return_value={"can_execute": True})

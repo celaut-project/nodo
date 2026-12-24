@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from typing import Dict, List, Optional, Sequence
 from src.utils.formal_parts import parts_of
+from src.utils.registry_errors import ServiceRegistryError
 
 # The files of ``contract/descriptors/architectures/`` that a node of each canonical
 # architecture announces, the most exact first (REASON.md of that folder: a node announces
@@ -58,6 +59,7 @@ def canonical_of(architecture, bibliography: Optional[Sequence] = None) -> Optio
     ``bibliography`` is the one of the message that holds ``architecture``; None means catalog
     form, as in ``descriptor_file.equal``. A formal that the node cannot read, or that no
     architecture of the contract has, is None: this node does not know it, so it does not run it.
+    A text of a service outline that cannot be read raises ``ServiceRegistryError``.
     """
     from src.utils import descriptor_file
 
@@ -68,6 +70,10 @@ def canonical_of(architecture, bibliography: Optional[Sequence] = None) -> Optio
             try:
                 if descriptor_file.equal(architecture, bibliography, formal_descriptor(name), None):
                     return canonical
+            except ServiceRegistryError:
+                # A text of a stored service is not readable now: the node does not know
+                # the architecture, and does not decide that it has none.
+                raise
             except Exception:
                 return None
     return None

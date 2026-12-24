@@ -1,6 +1,6 @@
 from src.utils import descriptor_file, quantities
 from protos import registry_pb2
-from src.utils.utils import read_service_from_disk
+from src.utils.utils import ServiceOutline, read_service_outline
 from typing import Generator, Optional, Tuple
 
 from protos import celaut_pb2
@@ -97,7 +97,9 @@ class GetServiceEstimatedCostIterable(AbstractInputServiceIterable):
             if not executes_locally() and not env_manager.get("network.DELEGATE_EXECUTION", True):
                 raise Exception(NOT_EXECUTING_REASON)
 
-            service = read_service_from_disk(service_hash=self.service_hash)
+            # The outline: the quote only compares and matches the descriptors, so the big
+            # texts of the service stay in their blocks.
+            service = read_service_outline(service_hash=self.service_hash)
             if not service:
                 raise Exception(f"Service {self.service_hash} not on local registry.")
             # The lists of the operator refuse the domain itself, on this node and on
@@ -110,7 +112,7 @@ class GetServiceEstimatedCostIterable(AbstractInputServiceIterable):
                     unknown_formal.refuse(self.context, str(e), e.unknown_formals)
                 raise
 
-            local_price, local_refusal = self._local_offer()
+            local_price, local_refusal = self._local_offer(service)
             price = self._best_offer(service, local_price)
             if price is None:
                 # No peer offers it either: the client gets the reason of this node.
@@ -137,7 +139,7 @@ class GetServiceEstimatedCostIterable(AbstractInputServiceIterable):
             # raise BreakIteration
             yield Buffer(signal=True)
 
-    def _local_offer(self) -> Tuple[Optional[celaut_pb2.EstimatedCost], Optional[Exception]]:
+    def _local_offer(self, service: ServiceOutline) -> Tuple[Optional[celaut_pb2.EstimatedCost], Optional[Exception]]:
         """The price of running the service here, or None and why it cannot run here.
 
         A refusal here is not the end of the quote: a peer may still run the service, and
@@ -169,10 +171,10 @@ class GetServiceEstimatedCostIterable(AbstractInputServiceIterable):
             with_sorted_hashes(self.metadata),
         )
         try:
-            price, resources, arch, networks = QueryCache().get_or_compute(
+            price, resources, arch = QueryCache().get_or_compute(
                 key,
                 quote_ttl(),
-                self._quote,
+                lambda: self._quote(service),
             )
         except (HiddenModeRejection, UnsupportedArchitectureException) as e:
             # A hidden node runs nothing whose traffic leaves this host directly, and a
@@ -183,8 +185,8 @@ class GetServiceEstimatedCostIterable(AbstractInputServiceIterable):
         # balancer would select this node, pay it, and get the service from a third
         # node. Outside the cache, like the room check below: Tor's state changes, the
         # price does not.
-        networks, networks_bibliography = networks
-        tor_unready = tor_egress_unready_reason(networks, networks_bibliography)
+        tor_unready = tor_egress_unready_reason(
+            service.network, descriptor_file.bibliography_of(service))
         if tor_unready:
             return None, Exception(f"This node cannot run the service right now: {tor_unready}.")
         # No room, no offer (#280): the same gate `generate_estimated_cost` applies
@@ -203,7 +205,7 @@ class GetServiceEstimatedCostIterable(AbstractInputServiceIterable):
 
     def _best_offer(
             self,
-            service: celaut_pb2.Service,
+            service: ServiceOutline,
             local_price: Optional[celaut_pb2.EstimatedCost],
     ) -> Optional[celaut_pb2.EstimatedCost]:
         """The offer of this node: always its own price, never the price of a peer (#577).
@@ -258,16 +260,10 @@ class GetServiceEstimatedCostIterable(AbstractInputServiceIterable):
             return own
         return None
 
-    def _quote(self) -> Tuple[
+    def _quote(self, service: ServiceOutline) -> Tuple[
         celaut_pb2.EstimatedCost, registry_pb2.Resources, Optional[str],
-        Tuple[celaut_pb2.Service.Network, ...],
     ]:
-        """The price, whatever the load, with what `generate` checks the room and Tor for."""
-        service = read_service_from_disk(service_hash=self.service_hash)
-
-        if not service:
-            raise Exception(f"Service {self.service_hash} not on local registry.")
-
+        """The price, whatever the load, with what `generate` checks the room for."""
         # This node does not quote a service it would then refuse to run:
         # a price is an offer, and answering one for a service whose
         # networks the policy rejects only gets the peer's balancer to
@@ -284,36 +280,21 @@ class GetServiceEstimatedCostIterable(AbstractInputServiceIterable):
         )
 
         # The service's architecture, which selects the memory price when the
-        # operator has set one per arch. Read before the service is dropped:
-        # the quote and the charge have to come from the same rate, or this
-        # node offers one price and bills another.
+        # operator has set one per arch: the quote and the charge have to come from
+        # the same rate, or this node offers one price and bills another.
         service_arch = get_arch_tag(service=service)
 
         resources = quantities.local_resources(service.container.resources, descriptor_file.bibliography_of(service))
-        # Kept for the same reason `service_arch` is read here: disk is
-        # priced differently for a `read_mode=ro` service (it holds its
-        # image and no writable capacity), and the quote and the charge
-        # have to agree. The spec is dropped after the quote instead of
-        # before it.
-        priced_service = service
-        del service
 
         price = generate_estimated_cost(
             metadata=self.metadata,
             config=self.configuration,
             resources=resources,
             arch=service_arch,
-            service=priced_service,
+            service=service,
             check_availability=False,
         )
-        networks = tuple(celaut_pb2.Service.Network.FromString(network.SerializeToString())
-                         for network in priced_service.network)
-        # The networks hold references into the bibliography of the service: keep it.
-        bibliography = descriptor_file.bibliography_of(priced_service)
-        if bibliography is not None:
-            bibliography = tuple(celaut_pb2.Descriptor.FromString(entry.SerializeToString())
-                                 for entry in bibliography)
-        return price, resources, service_arch, (networks, bibliography)
+        return price, resources, service_arch
 
     def final(self):
         logger('End request for the cost of a service.')
