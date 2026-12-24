@@ -204,13 +204,13 @@ class StoredFormTests(Node):
         self.assertEqual(set(descriptor_blocks.service_blocks(self.registry + service_id)),
                          set(BLOCKS.values()))
         self.assertEqual(partial_service.filesystem_blocks(service_id), [self.filesystem])
-        with patch.object(node.storage_module, "prune_descriptors", lambda: None):
-            node.storage_module.prune_blocks()
+        with patch.object(node.storage_module, "_database_keys", set):
+            node.storage_module.prune_blocks(remove=True)
             self.assertNotIn(stray, os.listdir(self.blocks))
             self.assert_each_text_is_one_block(service_id)
             # A partial service loses its filesystem only.
             with patch.object(partial_service, "omit_fs_enabled", lambda: True):
-                node.storage_module.prune_blocks()
+                node.storage_module.prune_blocks(remove=True)
         self.assertTrue(self.is_partial(service_id))
         self.assertEqual(set(os.listdir(self.blocks)), set(BLOCKS.values()))
         self.assertEqual(self.load(service_id), service)

@@ -28,10 +28,10 @@ import os
 import re
 import time
 import uuid
-from typing import Callable, Iterable, Set
+from typing import Callable, Iterable, List, Set
 
 from protos import celaut_pb2 as celaut
-from src.utils import descriptor_file, formal_parts
+from src.utils import descriptor_block_index, descriptor_file, formal_parts
 from src.utils.config import ConfigManager
 from src.utils.formal_parts import FormalPartsError, parts_of
 
@@ -51,6 +51,17 @@ class MissingDescriptor(DescriptorStoreError):
 
 def store_dir() -> str:
     return os.path.join(ConfigManager().get("STORAGE"), FOLDER)
+
+
+def files() -> List[str]:
+    """The path of each complete descriptor of the store, sorted. Raises ``OSError`` if the
+    folder is there and cannot be read."""
+    folder = store_dir()
+    try:
+        names = os.listdir(folder)
+    except FileNotFoundError:
+        return []
+    return [os.path.join(folder, name) for name in sorted(names) if _is_key(name.encode())]
 
 
 # -- One descriptor -------------------------------------------------------------------------
@@ -96,6 +107,7 @@ def _put(key: str, descriptor, hashes) -> None:
     finally:
         if os.path.exists(staging):
             os.remove(staging)
+    descriptor_block_index.add_file(path)
 
 
 def _get(key: str):
@@ -200,11 +212,14 @@ class _Keys:
         return False
 
 
-def _nested(data: bytes, cls, visit: Visit):
-    """The new bytes of a field that holds a serialized ``cls``, or None if no change."""
+def _nested(data: bytes, cls, visit: Visit, strict: bool = False):
+    """The new bytes of a field that holds a serialized ``cls``, or None if no change.
+    ``strict``: bytes that are not a ``cls`` raise, because their keys are not known."""
     try:
         message = cls.FromString(data)
-    except Exception:
+    except Exception as e:
+        if strict:
+            raise DescriptorStoreError(f"a stored value is not a {cls.__name__}") from e
         return None
     return message.SerializeToString() if _walk(message, visit) else None
 
@@ -231,7 +246,8 @@ def _walk(message, visit: Visit) -> bool:
     """Visit each bibliography in ``message``, at any depth. True if one changed."""
     changed = False
     if isinstance(message, celaut.Signed):
-        new = _nested(message.body, celaut.Signed.Body, visit)
+        new = _nested(message.body, celaut.Signed.Body, visit,
+                      strict=isinstance(visit, _Keys))
         if new is not None:
             message.body = new
             changed = True
@@ -304,6 +320,8 @@ def expand(stored: bytes, cls=celaut.Signed) -> bytes:
 # Before #803, the key was ``<type>:<digest>`` of the bytes of the descriptor. This is a stub
 # of that form in a serialized message: the two text parts, and the lengths of protobuf.
 _OLD_STUB = re.compile(rb"\n\x02\n\x00\n\x84\x01\n\x81\x01[0-9a-f]{64}:[0-9a-f]{64}")
+# A stub in a serialized message, the same parts with one hash.
+_STUB = re.compile(rb"\n\x02\n\x00\n\x42\n\x40[0-9a-f]{64}")
 
 
 def has_old_stub(stored: bytes) -> bool:
@@ -328,22 +346,64 @@ def remove_old_files() -> int:
 
 def references_in(stored: bytes, cls=celaut.Signed) -> Set[str]:
     """The key of each stub of ``stored``, a stored ``cls``, at any depth. It needs no file
-    of the store."""
+    of the store. Raises :class:`DescriptorStoreError` for bytes that are not a ``cls``, or
+    that hold a ``Signed`` with a body that cannot be read."""
     keys = _Keys()
-    _nested(bytes(stored), cls, keys)
+    _nested(bytes(stored), cls, keys, strict=True)
     return keys.found
 
 
-def collect_garbage(used: Iterable[str], min_age: float = GARBAGE_AGE_SECONDS) -> int:
-    """Delete each file of the store that is not in ``used`` and is older than ``min_age``
-    seconds. Returns how many."""
-    used, folder, removed = set(used), store_dir(), 0
-    if not os.path.isdir(folder):
-        return 0
+def has_stub(stored: bytes) -> bool:
+    """True if the bytes have a stub, at any depth, also if they are not a message."""
+    return _STUB.search(bytes(stored)) is not None
+
+
+def keys_holding(blocks: Set[str]) -> Set[str]:
+    """The key of each file of the store that has a text whose block id is in ``blocks``, and
+    of each file that these name, at any depth. It reads each text in pieces. Raises if a
+    file cannot be read, or if a file that it follows does not have its hash."""
+    found: Set[str] = set()
+    pending = [os.path.basename(path)
+               for path, rows in descriptor_block_index.store_rows().items()
+               if any(row.block_id in blocks for row in rows)]
+    while pending:
+        key = pending.pop()
+        if key in found:
+            continue
+        found.add(key)
+        if key in _contract():
+            continue
+        path = os.path.join(store_dir(), key)
+        if not os.path.exists(path):
+            continue  # A descriptor that the node does not have names nothing here.
+        if not _has_hash(path, key):
+            raise DescriptorStoreError(f"the file of the descriptor {key} has another hash")
+        with open(path, "rb") as f:
+            for kind, offset, length in list(formal_parts.scan(f)):
+                if kind == formal_parts.REF:
+                    f.seek(offset)
+                    pending.append(f.read(length).hex())
+    return found
+
+
+def garbage(used: Iterable[str], min_age: float = GARBAGE_AGE_SECONDS) -> List[str]:
+    """The name of each file of the store that is not in ``used`` and is older than
+    ``min_age`` seconds."""
+    used, folder = set(used), store_dir()
+    try:
+        names = os.listdir(folder)
+    except FileNotFoundError:
+        return []
     limit = time.time() - min_age
-    for name in os.listdir(folder):
-        path = os.path.join(folder, name)
-        if name not in used and os.path.getmtime(path) <= limit:
-            os.remove(path)
-            removed += 1
-    return removed
+    return [name for name in sorted(names)
+            if name not in used and os.path.getmtime(os.path.join(folder, name)) <= limit]
+
+
+def collect_garbage(used: Iterable[str], min_age: float = GARBAGE_AGE_SECONDS) -> int:
+    """Delete the files of ``garbage``. Returns how many."""
+    names = garbage(used, min_age)
+    for name in names:
+        path = os.path.join(store_dir(), name)
+        os.remove(path)
+        descriptor_block_index.remove_file(path)
+    return len(names)

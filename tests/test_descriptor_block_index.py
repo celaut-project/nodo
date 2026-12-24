@@ -379,8 +379,8 @@ class StoredServiceTest(node.Fixture):
             service_id, bee, (_, document, _) = self.make()
             self.do_import(bee, omit_fs=omit_fs)
             self.assertIn(document, os.listdir(self.blocks))
-            with patch.object(node.storage_module, "prune_descriptors", lambda: None):
-                node.storage_module.prune_blocks()
+            with patch.object(node.storage_module, "_database_keys", set):
+                node.storage_module.prune_blocks(remove=True)
             data = stone.read_bytes()
             stone.write_bytes(data.replace(b"first", b"FIRST"))
             fresh_index(self.monkeypatch)
@@ -404,7 +404,7 @@ class StoredServiceTest(node.Fixture):
         service_id, bee, blocks = self.make(filesystem=self.texts[1])
         self.assertEqual(self.do_import(bee, omit_fs=False), service_id)
         self.assertIn(blocks[0], os.listdir(self.blocks))
-        node.storage_module.prune_blocks()
+        node.storage_module.prune_blocks(remove=True)
         self.assertIn(blocks[0], os.listdir(self.blocks))
 
     def test_a_partial_service_that_is_completed_has_its_own_copy(self):
@@ -500,8 +500,8 @@ class StoredServiceTest(node.Fixture):
         service_id, bee, (filesystem, document, lexicon) = self.make()
         self.do_import(bee, omit_fs=False)
         Path(self.blocks, document).write_bytes(self.texts[0])  # The copy of an older version.
-        with patch.object(node.storage_module, "prune_descriptors", lambda: None):
-            node.storage_module.prune_blocks()
+        with patch.object(node.storage_module, "_database_keys", set):
+            node.storage_module.prune_blocks(remove=True)
         self.assertEqual(set(os.listdir(self.blocks)), {filesystem, lexicon})
         self.assertEqual(partial_service.unreadable_services(), {})
         self.assertEqual(Path(self.export(service_id, "again.celaut.bee")).read_bytes(),

@@ -822,10 +822,13 @@ These are intended for development or advanced maintenance environments:
   **Example:**  
   `nodo force_execution a1b2c3d4-... my-service`
 
-- **storage:prune_blocks**  
-  Cleans up storage by removing unnecessary blocks, and the descriptors of the store that no row of the database names. It also removes the copies of the published documents of `contract/descriptors/documents/`, because the node reads them from their own files.  
+- **storage:prune_blocks `[--remove]`**  
+  Reports the data of the node that nothing needs: the blocks that no service of the registry needs, and the files of the descriptor store that no row of the database names and that no service needs. It also reports the copies of the published documents of `contract/descriptors/documents/`, because the node reads them from their own files. With `misc.OMIT_FS`, it reports the services that will lose their filesystem.  
+  The command removes nothing. To remove what the report has, add `--remove`. The node never runs this removal automatically.  
+  If a service, a row of the database, the database or a file of the store cannot be read, the command removes nothing, says why and ends with the code 1. A service that needs a block that the node does not hold cannot be read: import it again, or remove it with `nodo remove`.  
   **Example:**  
-  `nodo storage:prune_blocks`
+  `nodo storage:prune_blocks`  
+  `nodo storage:prune_blocks --remove`
 
 - **test `<test name>`**  
   Runs a specific test for a service or feature.  
@@ -1490,7 +1493,7 @@ Every command `nodo help` lists, in one place (details elsewhere on this page):
 | `ggconf <dir> [-e k v]` | gateway config for a local project |
 | `force_execution <peer> <service>` | delegate to one peer, no balancer (testing) |
 | `local_builder <buildctl args>` | talk to nodo's rootless BuildKit builder |
-| `storage:prune_blocks` | drop blocks and stored descriptors nothing references |
+| `storage:prune_blocks [--remove]` | report the blocks and stored descriptors that nothing needs; `--remove` deletes them |
 | `prune_containers` | sweep dead VMs now (root) |
 | `refresh_clients` | settle client and peer deposits now |
 | `refresh_ergo_nodes` | refresh the list of Ergo nodes |
@@ -1570,7 +1573,7 @@ commands that take one, the identifier of the relevant object:
 
 - **Service id or tag** — `execute`, `estimate`, `inspect`, `remove`, `publish`, `tag`,
   `export`, `integrity`, `get`, `services`
-- **No argument** — `prune` (flags only: `--all`, `--dry-run`)
+- **No argument** — `prune` (flags only: `--all`, `--dry-run`), `storage:prune_blocks` (flag: `--remove`)
 - **Instance id or name** — `kill`, `observe`, `tunnel`, `increase_deposit`, `decrease_deposit`
 - **Peer id** — `disconnect`, `increase_peer_deposit`, `peers`, `peer_reputation`, `reputation`,
   `pay`, `chat_open`, `chat_threads`, `chat_sync`, `force_execution`

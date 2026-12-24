@@ -92,6 +92,7 @@ class Fixture(unittest.TestCase):
             patch.object(nodo_utils, "METADATA_REGISTRY", self.metadata),
             patch("src.commands.__by_tag.METADATA", self.metadata),
             patch.object(storage_module, "_live_service_ids", lambda: set()),
+            patch.object(storage_module, "_database_keys", lambda: set()),
         ):
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -439,9 +440,9 @@ class PruneTests(Fixture):
         with Quiet():
             if omit:
                 with self.omit:
-                    storage_module.prune_blocks()
+                    storage_module.prune_blocks(remove=True)
             else:
-                storage_module.prune_blocks()
+                storage_module.prune_blocks(remove=True)
 
     def test_turning_the_option_on_removes_nothing(self):
         service_id, blocks = self.make_service("svc", b"S")
@@ -519,8 +520,8 @@ class PruneTests(Fixture):
         broken = os.path.join(self.registry, "broken")
         os.makedirs(broken)  # a service directory with no _.json
 
-        with self.assertRaises(Exception):
-            self.prune(omit=True)
+        with self.omit, Quiet():
+            self.assertFalse(storage_module.prune_blocks(remove=True))
 
         self.assertEqual(sorted(os.listdir(self.blocks)), sorted(blocks))
         self.assertFalse(self.is_partial(service_id))

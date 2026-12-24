@@ -1239,8 +1239,9 @@ How the node gets a service with `misc.OMIT_FS: true`:
 A download from a source (`nodo download`) writes the artifact to disk before it imports it, so it
 needs the disk for that file for a short time.
 
-Turning the option on does not remove anything. `nodo storage:prune_blocks` drops the
-filesystem of each complete service and writes `.nofs`. A service with a live local instance
+Turning the option on does not remove anything. `nodo storage:prune_blocks --remove` drops
+the filesystem of each complete service and writes `.nofs`. Without `--remove`, the command
+only reports these services. A service with a live local instance
 stays complete, because the node builds the instance again from the filesystem when it
 revives it.
 
@@ -1273,8 +1274,14 @@ messages. At start it deletes the files of that form.
 - **A missing descriptor.** The node does not use the message as valid and does not give it
   to a peer. It keeps the row. A later message from the source writes the file again. This
   can occur after an upgrade changes a file of `contract/descriptors/`.
-- **Garbage.** `nodo storage:prune_blocks` deletes each file of the store that no row names
-  and that is older than one hour.
+- **Garbage.** `nodo storage:prune_blocks` reports each file of the store that is older than
+  one hour and that nothing needs. With `--remove`, it deletes these files. A file is needed if
+  a row names it, if it has a text that a service of the registry points to, or if such a file
+  names it. If something cannot be read, the command removes nothing.
+- **The index.** The texts of the files of the store are in the index of the blocks, as the
+  texts of the contract are. The node thus asks a peer to skip a text that the store has, and
+  writes no second copy of it in `main.BLOCKDIR`. A node that runs sees at its next start a file
+  that another process wrote.
 - **Big texts.** The texts of `contract/descriptors/` are blocks for bee-rpc. The node reads
   them from these files, with an index in the database. A stored service that points to a text
   of the project (for example the stone) has its own copy in `main.BLOCKDIR`, because these

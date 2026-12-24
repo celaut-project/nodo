@@ -88,6 +88,7 @@ COMMAND_FLAGS = {
     "force_execution": ["--name", "-e", "--no-input", "--initial-mu", "--initial-mu-from-estimate"],
     "get": ["--now"],
     "export": ["--raw"],
+    "storage:prune_blocks": ["--remove"],
     "integrity": ["--fix"],
     "service_envs": ["--json"],
     "inspect": ["--json", "--message"],

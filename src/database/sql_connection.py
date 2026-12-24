@@ -1654,7 +1654,7 @@ class SQLConnection(metaclass=Singleton):
         """The ids of the services that have a local instance that is not dead.
 
         A node that revives or rebuilds an instance needs the filesystem of its service,
-        so the removal of a filesystem (``nodo storage:prune_blocks`` with ``OMIT_FS``)
+        so the removal of a filesystem (``nodo storage:prune_blocks --remove`` with ``OMIT_FS``)
         keeps these services complete.
         """
         result = self._execute('''
@@ -6060,8 +6060,8 @@ class SQLConnection(metaclass=Singleton):
             tuple(columns.values()) + (_compact_page(start_statement), token))
 
     def descriptor_references(self) -> set:
-        """Each descriptor of the store that a row names (#777). Raises if a table cannot
-        be read: the caller then removes nothing."""
+        """Each descriptor of the store that a row names (#777). Raises if a table or a row
+        cannot be read: the caller then removes nothing."""
         used = set()
         for table, column in SIGNED_COLUMNS:
             rows = self._execute(
@@ -6073,7 +6073,15 @@ class SQLConnection(metaclass=Singleton):
                         value = bytes.fromhex(value)
                     except ValueError:
                         continue
-                used |= descriptor_store.references_in(value, _stored_class(table, column, value))
+                try:
+                    used |= descriptor_store.references_in(
+                        value, _stored_class(table, column, value))
+                except descriptor_store.DescriptorStoreError as e:
+                    # A chat signature is the text of a peer (``_compact_hex``): it can be
+                    # other bytes, and these name nothing if they have no stub.
+                    if table != "chat_messages" or descriptor_store.has_stub(value):
+                        raise descriptor_store.DescriptorStoreError(
+                            f"a row of {table}.{column} cannot be read: {e}") from e
         return used
 
     def set_delegated_statement_raw(self, token: str, statement: bytes) -> None:
