@@ -235,14 +235,27 @@ def _file_block_id(path: str, offset: int, length: int) -> str:
     return hasher.hexdigest()
 
 
+def _checked(block_id: str, pieces: Iterable[bytes]) -> Iterator[bytes]:
+    """``pieces``, which must be the content of the block ``block_id``. Raises ``OSError``
+    after the last one if they are not."""
+    hasher = Enviroment.hash_factory()
+    for piece in pieces:
+        hasher.update(piece)
+        yield piece
+    if hasher.hexdigest() != block_id:
+        raise OSError(f"The content of the block {block_id} changed before its write.")
+
+
 def _write_block(block_id: str, data) -> None:
-    """``data`` is the content of the block: bytes, or an iterable of pieces."""
+    """``data`` is the content of the block: bytes, or an iterable of pieces. Pieces come
+    from a file that can change after the id was made, so they are hashed again while they
+    are written. The block gets its name only if the hash is ``block_id``."""
     destination = _path(block_id)
     os.makedirs(Enviroment.block_dir, exist_ok=True)
     staging = f"{destination}.tmp-{uuid.uuid4().hex}"
     try:
         with open(staging, "wb") as f:
-            f.writelines([data] if isinstance(data, bytes) else data)
+            f.writelines([data] if isinstance(data, bytes) else _checked(block_id, data))
         os.replace(staging, destination)
     finally:
         if os.path.exists(staging):
@@ -342,8 +355,12 @@ def block_texts(message, blocks: List[bytes]) -> int:
 
 def blocked_bibliography(messages, blocks: List[bytes], extras: Sequence = ()) -> list:
     """``descriptor_file.message_bibliography``, with a block pointer in place of each text of
-    a file of the contract that goes as a block, and with no read of that text into memory.
-    It adds the ids to ``blocks``, and the node holds the blocks.
+    a file of the contract that goes as a block. It adds the ids to ``blocks``, and the node
+    holds the blocks. It reads the text of a document in pieces. The text of a big file that
+    is not a document goes into memory, as in ``message_bibliography``.
+
+    Raises ``OSError`` if a file changes between the read for its id and the write of its
+    block.
 
     The result is the one of ``message_bibliography`` followed by ``block_texts``, for the
     texts of the files. The texts of ``extras`` are inline: give the message to

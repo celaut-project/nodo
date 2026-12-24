@@ -563,9 +563,10 @@ def message_bibliography(messages, root: str = ROOT, *, documents: bool = True,
     schema, ``schemas.documents``). Each extra that a place reaches goes in the result.
 
     ``replace_text(path, offset, length)`` gets the range of each text of a file of the
-    result. If it gives bytes, they go in the entry in the place of the text, and this
-    function does not read that range. It is for a writer that puts a block pointer there
-    (``descriptor_blocks.blocked_bibliography``). The texts of ``extras`` stay as they are.
+    result. If it gives bytes, they go in the entry in the place of the text. Of a document,
+    this function then does not read that range. It reads each other file in full. It is for
+    a writer that puts a block pointer there (``descriptor_blocks.blocked_bibliography``).
+    The texts of ``extras`` stay as they are.
     """
     if not documents:
         raise ValueError("a bibliography cannot leave out a document: a reference must name an entry")

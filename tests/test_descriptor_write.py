@@ -1,11 +1,12 @@
-"""The bibliography that keeps no copy of the big texts in memory, also with block pointers
-in their place. The bytes are the ones of the form that loads the texts."""
+"""The bibliography that keeps no second copy of its documents in memory, also with block
+pointers in their place. The bytes are the ones of the form that loads the texts."""
 import os
 import tempfile
 import tracemalloc
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
 from bee_rpc import block_builder
 from bee_rpc.utils import Enviroment, block_pointer
 
@@ -165,3 +166,29 @@ def test_the_blocks_are_written_in_pieces(tmp_path):
         assert [os.path.getsize(os.path.join(Enviroment.block_dir, b.hex())) for b in blocks] \
             == [size + 1] * 4  # The newline before the stone.
     assert peak < 4 * MB
+
+
+def test_a_file_that_changes_before_the_write_gives_no_block(tmp_path):
+    size = 2 * descriptor_blocks.MIN_BLOCK_TEXT
+    root = tmp_path / "root"
+    message = _root(str(root), 1, size)
+    build = descriptor_file.message_bibliography
+    ensure = descriptor_blocks._ensure_blocks
+    blocks, ids = [], []
+
+    def change_then_ensure(wanted):
+        ids.extend(block_id for block_id, _, _ in wanted)
+        path = root / "documents" / "d0.descriptor"
+        # The same size, as a new version of the node can have.
+        path.write_bytes(path.read_bytes().replace(b"A", b"Z"))
+        return ensure(wanted)
+
+    with patch.object(Enviroment, "block_dir", str(tmp_path / "blocks") + "/"), \
+            patch.object(Enviroment, "resolve_block", None), \
+            patch.object(descriptor_file, "message_bibliography",
+                         lambda messages, **kw: build(messages, str(root), **kw)), \
+            patch.object(descriptor_blocks, "_ensure_blocks", change_then_ensure):
+        with pytest.raises(OSError, match="changed before its write"):
+            descriptor_blocks.blocked_bibliography([message], blocks)
+    assert len(ids) == 1 and not blocks
+    assert os.listdir(tmp_path / "blocks") == []
