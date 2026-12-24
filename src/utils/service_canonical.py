@@ -114,6 +114,9 @@ def enforce_bibliography_path(service_path: Union[str, os.PathLike], what: Optio
     A peer can send the big texts as blocks. The rules are for the expanded bytes, which are the
     bytes that the id covers. The check needs no text in memory
     (``descriptor_blocks.check_texts``), so its memory does not grow with the blocks.
+
+    A received service can have a tail block. This function first writes its content in the
+    directory (``descriptor_blocks.splice_tail_block``). The expanded bytes do not change.
     """
     from google.protobuf.message import DecodeError
 
@@ -121,6 +124,7 @@ def enforce_bibliography_path(service_path: Union[str, os.PathLike], what: Optio
     from src.utils.block_tree import InvalidBlockIdError
     what = what or f"The specification of the service at {service_path}"
     try:
+        descriptor_blocks.splice_tail_block(service_path)
         service = descriptor_blocks.check_texts(descriptor_blocks.read_stored(service_path))
     except DecodeError:
         return  # Bytes that do not parse have no bibliography. The check of the encoding says so.
