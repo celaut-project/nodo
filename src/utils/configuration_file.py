@@ -30,17 +30,15 @@ def get_config(
     file has no ``initial_resources``."""
     __config__ = celaut.ConfigurationFile()
 
+    # The digest form of the setting ``config-file``, as in a launch: each part goes to it
+    # before it goes in the file, so no bibliography is copied.
     local_peer = generate_node_peer_info(network=GATEWAY_NETWORK)
-    __config__.gateway.CopyFrom(peer_gateway_instance(local_peer))
+    __config__.gateway.CopyFrom(descriptor_file.digest_form(peer_gateway_instance(local_peer)))
 
     if config:
-        __config__.config.CopyFrom(config)
+        __config__.config.CopyFrom(descriptor_file.digest_form(config))
 
-    if network_resolution:
-        __config__.network_resolution.extend(network_resolution)
-
-    # The digest form of the setting ``config-file``, as in a launch.
-    __config__ = descriptor_file.digest_form(__config__)
+    __config__.network_resolution.extend(map(descriptor_file.digest_form, network_resolution))
     log.LOGGER(f"Configuration file generated: \n {__config__}")
     return __config__
 

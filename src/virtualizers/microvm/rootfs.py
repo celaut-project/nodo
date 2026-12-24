@@ -507,24 +507,29 @@ def build_configuration_file(
     network_resolution: List[celaut.ConfigurationFile.NetworkResolution],
     uses_gateway: bool = True,
 ) -> celaut.ConfigurationFile:
-    """The file for the guest, in digest form (the setting ``config-file``)."""
+    """The file for the guest, in digest form (the setting ``config-file``).
+
+    Each part goes to digest form before it goes in the file. ``config`` and the
+    resolutions can have a bibliography of many megabytes, and the file has none, so this
+    function makes no copy of them.
+    """
     cfg = celaut.ConfigurationFile()
     # A service with an empty node_protocol does not use the gateway (#648):
     # it is not told where the gateway is.
     if uses_gateway:
         local_peer = generate_node_peer_info(network=NETWORK_BRIDGE_NAME)
-        cfg.gateway.CopyFrom(peer_gateway_instance(local_peer))
+        cfg.gateway.CopyFrom(descriptor_file.digest_form(peer_gateway_instance(local_peer)))
 
     if config:
-        cfg.config.CopyFrom(config)
+        cfg.config.CopyFrom(descriptor_file.digest_form(config))
 
-    if network_resolution:
-        cfg.network_resolution.extend(network_resolution)
+    cfg.network_resolution.extend(map(descriptor_file.digest_form, network_resolution))
 
     if resources:
-        cfg.initial_resources.extend(quantities.resource_quantities(resources))
+        cfg.initial_resources.extend(map(
+            descriptor_file.digest_form, quantities.resource_quantities(resources)))
 
-    return descriptor_file.digest_form(cfg)
+    return cfg
 
 
 def build_guest_envs_file(config: Optional[celaut.Configuration]) -> Optional[bytes]:

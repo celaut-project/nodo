@@ -94,7 +94,7 @@ import os
 import shutil
 import threading
 import uuid
-from typing import Container, Dict, Iterable, Iterator, List, NamedTuple, Optional
+from typing import Container, Dict, Iterable, Iterator, List, NamedTuple, Optional, Sequence
 
 from bee_rpc import block_builder
 from bee_rpc.block_driver import generate_wbp_file
@@ -217,13 +217,45 @@ def _use_block(block_id: str) -> None:
         descriptor_limit.touch(place.path)
 
 
-def _write_block(block_id: str, data: bytes) -> None:
+def _range_chunks(path: str, offset: int, length: int) -> Iterator[bytes]:
+    with open(path, "rb") as f:
+        f.seek(offset)
+        while length:
+            piece = f.read(min(CHUNK_SIZE, length))
+            if not piece:
+                raise OSError(f"The file {path} is shorter than the text to read.")
+            length -= len(piece)
+            yield piece
+
+
+def _file_block_id(path: str, offset: int, length: int) -> str:
+    hasher = Enviroment.hash_factory()
+    for piece in _range_chunks(path, offset, length):
+        hasher.update(piece)
+    return hasher.hexdigest()
+
+
+def _checked(block_id: str, pieces: Iterable[bytes]) -> Iterator[bytes]:
+    """``pieces``, which must be the content of the block ``block_id``. Raises ``OSError``
+    after the last one if they are not."""
+    hasher = Enviroment.hash_factory()
+    for piece in pieces:
+        hasher.update(piece)
+        yield piece
+    if hasher.hexdigest() != block_id:
+        raise OSError(f"The content of the block {block_id} changed before its write.")
+
+
+def _write_block(block_id: str, data) -> None:
+    """``data`` is the content of the block: bytes, or an iterable of pieces. Pieces come
+    from a file that can change after the id was made, so they are hashed again while they
+    are written. The block gets its name only if the hash is ``block_id``."""
     destination = _path(block_id)
     os.makedirs(Enviroment.block_dir, exist_ok=True)
     staging = f"{destination}.tmp-{uuid.uuid4().hex}"
     try:
         with open(staging, "wb") as f:
-            f.write(data)
+            f.writelines([data] if isinstance(data, bytes) else _checked(block_id, data))
         os.replace(staging, destination)
     finally:
         if os.path.exists(staging):
@@ -319,6 +351,35 @@ def block_texts(message, blocks: List[bytes]) -> int:
             blocks.append(block_id)
         part.text = block_pointer(block_id=block_id).SerializeToString()
     return len(parts)
+
+
+def blocked_bibliography(messages, blocks: List[bytes], extras: Sequence = ()) -> list:
+    """``descriptor_file.message_bibliography``, with a block pointer in place of the text of
+    each document that goes as a block. It adds the ids to ``blocks``, and the node holds the
+    blocks. It reads these texts in pieces.
+
+    Raises ``OSError`` if a document changes while the node reads it for its id or writes its
+    block. That block is not stored. The blocks that this call wrote before it stay.
+
+    The other texts are inline, of files that are not documents and of ``extras``: give the
+    message to ``block_texts`` also. The result of both is the one of
+    ``message_bibliography`` followed by ``block_texts``.
+    """
+    wanted = []
+
+    def pointer(path: str, offset: int, length: int) -> Optional[bytes]:
+        if length < MIN_BLOCK_TEXT:
+            return None
+        block_id = _file_block_id(path, offset, length)
+        wanted.append((block_id, length,
+                       lambda: _range_chunks(path, offset, length)))
+        return block_pointer(block_id=bytes.fromhex(block_id)).SerializeToString()
+
+    entries = descriptor_file.message_bibliography(messages, extras=extras, replace_text=pointer)
+    for block_id in map(bytes.fromhex, _ensure_blocks(wanted)):
+        if block_id not in blocks:
+            blocks.append(block_id)
+    return entries
 
 
 def _multiblock(message, blocks: List[bytes], pointers: int):
