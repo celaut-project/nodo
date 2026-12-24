@@ -6,32 +6,34 @@ reference in place of each entry. :func:`expand` puts the entry back, with the e
 that the signer signed. Both take the serialized message of a column, and find each
 bibliography in it at any depth.
 
-**Reference.** ``<type>:<digest>`` of the bytes of the whole descriptor, with blake2b-256.
-It is not the id of its authoring formal. The indexes of the references of a descriptor
-belong to one bibliography, so the digest is over the descriptor with each index at 0, and the row keeps the indexes.
+**Key.** The local hash of the descriptor (``formal_parts.local_hash``), in hexadecimal. It
+is the hash of the parts, with each reference replaced by the key of the entry that it
+names. It is the key that the node compares and indexes descriptors with, and it does not
+depend on the bibliography.
 
 **Where the bytes are.** A descriptor of ``contract/descriptors/`` is read from there. Any
-other one is a file of ``${main.STORAGE}/descriptors/``, named by its reference. A read
-checks the digest.
+other one is a file of ``${main.STORAGE}/descriptors/``, named by its key. The content is
+``formal_parts.encode``: the bytes that the key is the hash of, so a read checks a file
+with no other file.
 
 **The stored form** is the same protobuf message. Each entry of a bibliography is a stub:
-an empty text part (the mark of a stub), a text part with the reference, and the reference
-parts of the descriptor. A valid descriptor has no empty text part, so the mark is exact.
+an empty text part (the mark of a stub), a text part with the key, and the reference parts
+of the descriptor, which keep its indexes in this bibliography. A valid descriptor has no
+empty text part, so the mark is exact.
 """
 from __future__ import annotations
 
-import functools
 import hashlib
 import os
 import re
 import time
 import uuid
-from typing import Iterable, Set
+from typing import Callable, Iterable, Set
 
 from protos import celaut_pb2 as celaut
-from src.utils import descriptor_file
+from src.utils import descriptor_file, formal_parts
 from src.utils.config import ConfigManager
-from src.utils.formal_parts import parts_of
+from src.utils.formal_parts import FormalPartsError, parts_of
 
 FOLDER = "descriptors"
 # A file of the store that no row names is kept for this long: a writer makes the file
@@ -44,16 +46,11 @@ class DescriptorStoreError(ValueError):
 
 
 class MissingDescriptor(DescriptorStoreError):
-    """A reference has no file, or its file does not have its digest."""
+    """A key has no file, or its file does not have that hash."""
 
 
 def store_dir() -> str:
     return os.path.join(ConfigManager().get("STORAGE"), FOLDER)
-
-
-def reference(data: bytes) -> str:
-    """``<type>:<digest>`` of the bytes of a descriptor."""
-    return descriptor_file.formal_id(data)
 
 
 # -- One descriptor -------------------------------------------------------------------------
@@ -62,109 +59,122 @@ def _ref_parts(descriptor):
     return [p for p in parts_of(descriptor) if p.WhichOneof("part") == "ref"]
 
 
-def _canonical(descriptor) -> bytes:
-    """The bytes of ``descriptor`` that do not depend on its bibliography."""
-    copy = celaut.Descriptor()
-    copy.CopyFrom(descriptor)
-    for part in _ref_parts(copy):
-        part.ref = 0
-    return copy.SerializeToString()
-
-
-@functools.lru_cache(maxsize=None)
 def _contract() -> dict:
-    """``{reference: index}`` of the descriptors of ``contract/descriptors/``."""
-    view = descriptor_file.catalog_view()
-    return {reference(_canonical(view[i])): i for i in range(len(view))}
+    """``{key: index}`` of the descriptors of ``contract/descriptors/``. The node
+    calculates the keys one time."""
+    return descriptor_file._catalog_hashes()[1]
 
 
-def _file_bytes(path: str, ref: str):
-    """The bytes of the file at ``path`` if they have the digest of ``ref``, else None."""
+def _has_hash(path: str, key: str) -> bool:
+    """True if the file at ``path`` is there and its content has the hash ``key``."""
+    digest = hashlib.blake2b(digest_size=formal_parts.HASH_LENGTH)
     try:
         with open(path, "rb") as f:
-            data = f.read()
+            for piece in iter(lambda: f.read(1 << 20), b""):
+                digest.update(piece)
     except FileNotFoundError:
-        return None
-    return data if reference(data) == ref else None
+        return False
+    return digest.hexdigest() == key
 
 
-def _put(descriptor) -> str:
-    """The reference of ``descriptor``. After this call, :func:`_get` can read it."""
-    data = _canonical(descriptor)
-    ref = reference(data)
-    if ref in _contract():
-        return ref
-    path = os.path.join(store_dir(), ref)
-    if _file_bytes(path, ref) is not None:
+def _put(key: str, descriptor, hashes) -> None:
+    """Write the file of ``descriptor``, whose key is ``key``, if it needs one. ``hashes``
+    has the hash of each entry that it names, by its index."""
+    if key in _contract():
+        return
+    path = os.path.join(store_dir(), key)
+    if _has_hash(path, key):
         os.utime(path)  # A row is about to name it: the garbage collection must wait.
-        return ref
+        return
     os.makedirs(store_dir(), exist_ok=True)
     staging = f"{path}.tmp-{uuid.uuid4().hex}"
     try:
         with open(staging, "wb") as f:
-            f.write(data)
+            for piece in formal_parts.encoded(descriptor, hashes):
+                f.write(piece)
         os.replace(staging, path)
     finally:
         if os.path.exists(staging):
             os.remove(staging)
-    return ref
 
 
-def _get(ref: str):
-    index = _contract().get(ref)
+def _get(key: str):
+    """The descriptor of ``key``. The indexes of its references have no meaning."""
+    index = _contract().get(key)
     if index is not None:
         out = celaut.Descriptor()
         out.CopyFrom(descriptor_file.catalog_view()[index])
         return out
-    data = _file_bytes(os.path.join(store_dir(), ref), ref)
-    if data is None:
-        raise MissingDescriptor(f"no file of this node has the descriptor {ref}")
-    return celaut.Descriptor.FromString(data)
+    try:
+        with open(os.path.join(store_dir(), key), "rb") as f:
+            data = f.read()
+    except FileNotFoundError:
+        data = None
+    if data is None or hashlib.blake2b(data, digest_size=formal_parts.HASH_LENGTH).hexdigest() != key:
+        raise MissingDescriptor(f"no file of this node has the descriptor {key}")
+    out = celaut.Descriptor()
+    for kind, value in formal_parts.decode(data)[0]:
+        setattr(parts_of(out).add(), kind, value)
+    return out
 
 
-def _is_reference(text: str) -> bool:
-    return re.fullmatch(f"{descriptor_file.hash_type()}:[0-9a-f]{{64}}", text) is not None
+def _is_key(text: bytes) -> bool:
+    return re.fullmatch(rb"[0-9a-f]{64}", text) is not None
 
 
 def _is_stub(descriptor) -> bool:
-    """A stub starts with an empty text part, then a text part with a reference. No valid
+    """A stub starts with an empty text part, then a text part with a key. No valid
     descriptor has an empty text part (it is not in normal form), so a stored entry cannot
-    be a stub by accident. The format of the reference is checked before it names a file."""
+    be a stub by accident. The format of the key is checked before it names a file."""
     parts = parts_of(descriptor)
     return (len(parts) > 1
             and parts[0].WhichOneof("part") == "text" and not parts[0].text
-            and parts[1].WhichOneof("part") == "text"
-            and _is_reference(parts[1].text.decode("utf-8", "replace")))
+            and parts[1].WhichOneof("part") == "text" and _is_key(parts[1].text))
 
 
-def _stub(descriptor):
-    """The empty text part that marks a stub, the reference as a text part, and the
-    reference parts of ``descriptor``."""
+def _stub(descriptor, key: str):
+    """The empty text part that marks a stub, the key as a text part, and the reference
+    parts of ``descriptor``."""
     out = celaut.Descriptor()
     parts_of(out).add().text = b""
-    parts_of(out).add().text = _put(descriptor).encode()
+    parts_of(out).add().text = key.encode()
     for part in _ref_parts(descriptor):
         parts_of(out).add().ref = part.ref
     return out
 
 
+def _compact_bibliography(entries) -> bool:
+    """Put a stub in place of each entry, after its file is in the store. A file is written
+    after the files of the descriptors that it names."""
+    if not entries:
+        return False
+    formal_parts.check_acyclic(entries)  # A cycle or a ref out of range has no hash.
+    hashes: dict = {}
+    for i in range(len(entries)):
+        formal_parts.local_hash([(formal_parts.REF, i)], entries, memo=hashes, check=False)
+    for i in hashes:  # Each entry is after the entries that it names.
+        _put(hashes[i].hex(), entries[i], hashes)
+    stubs = [_stub(entry, hashes[i].hex()) for i, entry in enumerate(entries)]
+    del entries[:]
+    entries.extend(stubs)
+    return True
+
+
 def _restore(stub):
     if not _is_stub(stub):
         return stub  # Not a stub: an entry that was never compacted.
-    ref = parts_of(stub)[1].text.decode()
-    out = _get(ref)
+    key = parts_of(stub)[1].text.decode()
+    out = _get(key)
     parts, indexes = _ref_parts(out), [p.ref for p in _ref_parts(stub)]
     if len(parts) != len(indexes):
-        raise DescriptorStoreError(f"the stored indexes do not fit the descriptor {ref}")
+        raise DescriptorStoreError(f"the stored indexes do not fit the descriptor {key}")
     for part, index in zip(parts, indexes):
         part.ref = index
     return out
 
 
-# -- The messages that hold a Signed --------------------------------------------------------
-
-def _replace(entries, change) -> bool:
-    new = [change(entry) for entry in entries]
+def _expand_bibliography(entries) -> bool:
+    new = [_restore(entry) for entry in entries]
     if all(a.SerializeToString() == b.SerializeToString() for a, b in zip(entries, new)):
         return False
     del entries[:]
@@ -172,49 +182,70 @@ def _replace(entries, change) -> bool:
     return True
 
 
-def _nested(data: bytes, cls, compacting: bool):
+# -- The messages that hold a Signed --------------------------------------------------------
+
+# What a walk does with each bibliography: ``_compact_bibliography``,
+# ``_expand_bibliography`` or a :class:`_Keys`. It returns True if it changed the entries.
+Visit = Callable[[object], bool]
+
+
+class _Keys:
+    """A visit that changes nothing and collects the key of each stub."""
+
+    def __init__(self):
+        self.found: Set[str] = set()
+
+    def __call__(self, entries) -> bool:
+        self.found.update(parts_of(e)[1].text.decode() for e in entries if _is_stub(e))
+        return False
+
+
+def _nested(data: bytes, cls, visit: Visit):
     """The new bytes of a field that holds a serialized ``cls``, or None if no change."""
     try:
         message = cls.FromString(data)
     except Exception:
         return None
-    return message.SerializeToString() if _walk(message, compacting) else None
+    return message.SerializeToString() if _walk(message, visit) else None
 
 
-def _walk_content(body, compacting: bool) -> bool:
-    """Walk the content of a body, if its type can hold a ``Signed``. The bibliography of
-    ``body`` must hold its descriptors: the type is read from the context."""
+def _walk_content(body, visit: Visit) -> bool:
+    """Walk the content of a body, if its type can hold a ``Signed``. The type is read from
+    the context, so the bibliography of ``body`` must hold its descriptors. A
+    :class:`_Keys` reads a stored body, whose bibliography holds stubs: it needs no file of
+    the store, and reads the content as each of the types."""
     from src.identity import schemas
 
+    changed = False
     for cls in (celaut.BalanceStatement, celaut.ReputationProof):
-        if schemas.is_schema_of(body.context, cls.DESCRIPTOR.full_name, body.bibliography):
-            new = _nested(body.content, cls, compacting)
-            if new is None:
-                return False
-            body.content = new
-            return True
-    return False
+        if (isinstance(visit, _Keys)
+                or schemas.is_schema_of(body.context, cls.DESCRIPTOR.full_name, body.bibliography)):
+            new = _nested(body.content, cls, visit)
+            if new is not None:
+                body.content = new
+                changed = True
+    return changed
 
 
-def _walk(message, compacting: bool) -> bool:
-    """Change each bibliography in ``message``, in place. True if one changed."""
+def _walk(message, visit: Visit) -> bool:
+    """Visit each bibliography in ``message``, at any depth. True if one changed."""
     changed = False
     if isinstance(message, celaut.Signed):
-        new = _nested(message.body, celaut.Signed.Body, compacting)
+        new = _nested(message.body, celaut.Signed.Body, visit)
         if new is not None:
             message.body = new
             changed = True
     elif isinstance(message, celaut.Signed.Body):
-        if compacting:
-            changed = _walk_content(message, compacting)
-            changed |= _replace(message.bibliography, _stub)
+        if visit is _expand_bibliography:  # The content is read with the descriptors.
+            changed = visit(message.bibliography)
+            changed |= _walk_content(message, visit)
         else:
-            changed = _replace(message.bibliography, _restore)
-            changed |= _walk_content(message, compacting)
+            changed = _walk_content(message, visit)
+            changed |= visit(message.bibliography)
     elif isinstance(message, celaut.ReputationProof):
         for opinion in message.opinions:
             # A fault report holds a FaultEvidence. Other content has no evidence.
-            new = _nested(opinion.content, celaut.FaultEvidence, compacting)
+            new = _nested(opinion.content, celaut.FaultEvidence, visit)
             if new is not None:
                 opinion.content = new
                 changed = True
@@ -225,29 +256,34 @@ def _walk(message, compacting: bool) -> bool:
             nested = message.evidence
         elif isinstance(message, celaut.ServiceInstance):
             nested = [message.receipt] if message.HasField("receipt") else []
-            changed = _replace(message.bibliography, _stub if compacting else _restore)
+            changed = visit(message.bibliography)
         else:
             nested = []
         for signed in nested:
-            changed |= _walk(signed, compacting)
+            changed |= _walk(signed, visit)
     return changed
 
 
-def _convert(data: bytes, cls, compacting: bool) -> bytes:
-    new = _nested(data, cls, compacting)
+def _convert(data: bytes, cls, visit: Visit) -> bytes:
+    new = _nested(data, cls, visit)
     return data if new is None else new
 
 
 def compact(data: bytes, cls=celaut.Signed) -> bytes:
-    """The bytes to store for ``data``, a serialized ``cls``: a reference in place of each
+    """The bytes to store for ``data``, a serialized ``cls``: a stub in place of each
     entry of each bibliography. The files are in the store when this returns. Bytes with no
     bibliography come back as they are.
 
-    Raises :class:`DescriptorStoreError` if :func:`expand` would not give ``data`` again
-    (an encoding that is not the one of this library): the signature would not verify.
+    Raises :class:`DescriptorStoreError` if a bibliography has a cycle, a ref out of range
+    or a part with no value (its entries have no key), or if :func:`expand` would not give
+    ``data`` again (an encoding that is not the one of this library): the signature would
+    not verify.
     """
     data = bytes(data)
-    stored = _convert(data, cls, True)
+    try:
+        stored = _convert(data, cls, _compact_bibliography)
+    except FormalPartsError as e:
+        raise DescriptorStoreError(f"a {cls.__name__} cannot be stored by reference: {e}") from e
     if stored != data and expand(stored, cls) != data:
         raise DescriptorStoreError(
             f"a {cls.__name__} with this encoding cannot be stored by reference")
@@ -257,16 +293,45 @@ def compact(data: bytes, cls=celaut.Signed) -> bytes:
 def expand(stored: bytes, cls=celaut.Signed) -> bytes:
     """The bytes of which :func:`compact` made ``stored``. Raises
     :class:`MissingDescriptor` if a descriptor is not on this node."""
-    return _convert(bytes(stored), cls, False)
+    try:
+        return _convert(bytes(stored), cls, _expand_bibliography)
+    except FormalPartsError as e:
+        raise DescriptorStoreError(f"a stored {cls.__name__} cannot be read: {e}") from e
+
+
+# -- The old form ---------------------------------------------------------------------------
+
+# Before #803, the key was ``<type>:<digest>`` of the bytes of the descriptor. This is a stub
+# of that form in a serialized message: the two text parts, and the lengths of protobuf.
+_OLD_STUB = re.compile(rb"\n\x02\n\x00\n\x84\x01\n\x81\x01[0-9a-f]{64}:[0-9a-f]{64}")
+
+
+def has_old_stub(stored: bytes) -> bool:
+    """True if the stored bytes have a stub of the form before #803, at any depth. No code
+    reads that form: the node deletes what has it."""
+    return _OLD_STUB.search(bytes(stored)) is not None
+
+
+def remove_old_files() -> int:
+    """Delete the files of the store of the form before #803, whose names have a ``:``.
+    Returns how many."""
+    folder, removed = store_dir(), 0
+    if os.path.isdir(folder):
+        for name in os.listdir(folder):
+            if ":" in name:
+                os.remove(os.path.join(folder, name))
+                removed += 1
+    return removed
 
 
 # -- Garbage --------------------------------------------------------------------------------
 
-def references_in(stored: bytes) -> Set[str]:
-    """Each reference that the stored bytes name, at any depth. A reference is literal text
-    in the stored form, so this needs no file of the store."""
-    pattern = descriptor_file.hash_type().encode() + b":[0-9a-f]{64}"
-    return {m.decode() for m in re.findall(pattern, bytes(stored))}
+def references_in(stored: bytes, cls=celaut.Signed) -> Set[str]:
+    """The key of each stub of ``stored``, a stored ``cls``, at any depth. It needs no file
+    of the store."""
+    keys = _Keys()
+    _nested(bytes(stored), cls, keys)
+    return keys.found
 
 
 def collect_garbage(used: Iterable[str], min_age: float = GARBAGE_AGE_SECONDS) -> int:

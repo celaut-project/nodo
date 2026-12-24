@@ -184,17 +184,16 @@ class DescriptionTests(_ShareTree):
         self.assertTrue(shares.holds_same_network_share(ref.network_share))
         directory = vf.shared_dir(self.base, ref.share_id)
         (directory / "kept").write_text("data")
-        # The key is the one that the node made before the change.
+        # The key holds the local hash of the domain.
         self.assertEqual(ref.share_id, sf.network_share_id(
-            descriptor_file.formal_text(ref.network_share.domain.descriptor),
+            descriptor_file.local_hash(ref.network_share.domain.descriptor).encode(),
             b"cluster=prod\nname=hdfs", "x", "DATASET", b""))
         # The next member writes the description and uses the same directory.
         self.join(ref, vm="vm-b")
         self.assertIsNotNone(vf.load_share_domain(self.base, ref.share_id))
         self.assertEqual((directory / "kept").read_text(), "data")
 
-    def test_the_comparison_decides_and_not_the_key(self):
-        # A text that spells the id of a reference has the same key and another structure.
+    def test_a_text_that_spells_a_reference_has_another_key(self):
         held = _ref(_service(), HDFS_CLUSTER="prod")
         self.join(held)
         share = held.network_share
@@ -203,7 +202,7 @@ class DescriptionTests(_ShareTree):
         spelled.parts.add(text=text)
         other = sf.NetworkShare(domain=celaut.Policy(descriptor=spelled, value=share.domain.value),
                                 bibliography=[], name=share.name, env=share.env)
-        self.assertEqual(other.local_key(), held.share_id)
+        self.assertNotEqual(other.local_key(), held.share_id)
         self.assertTrue(any(p.WhichOneof("part") == "ref" for p in share.domain.descriptor.parts))
         self.assertFalse(shares.holds_same_network_share(other))
         self.assertTrue(shares.holds_same_network_share(share))

@@ -472,7 +472,7 @@ def share_id(
 
 
 def network_share_id(
-    domain_formal: bytes,
+    domain_hash: bytes,
     domain_value: bytes,
     name: str,
     env: str = "",
@@ -481,7 +481,8 @@ def network_share_id(
     """The local key of a network shared directory (#268): see :class:`NetworkShare`.
 
     SHA-256 over these fields in order, each as its length in 4 bytes big-endian and then
-    its bytes: the text ``network``; the bytes of the formal of ``Service.Network.domain``;
+    its bytes: the text ``network``; the local hash of ``Service.Network.domain`` in
+    hexadecimal (``formal_parts.local_hash``);
     the value of the domain, after ``${VAR}`` is replaced; the name of the share (its tag,
     or its path); the name of its ``env`` variable, or no bytes; the bytes of the value of
     that variable, or no bytes. The position of the network is not a field. Every member that
@@ -490,7 +491,7 @@ def network_share_id(
     """
     return _hash_fields(
         _NETWORK_DOMAIN.encode("utf-8"),
-        bytes(domain_formal),
+        bytes(domain_hash),
         bytes(domain_value),
         name.encode("utf-8"),
         env.encode("utf-8"),
@@ -515,13 +516,12 @@ class NetworkShare:
 
     def key_fields(self) -> tuple:
         """The fields of :func:`network_share_id` for this share."""
-        return (descriptor_file.formal_text(self.domain.descriptor, self.bibliography),
+        return (descriptor_file.local_hash(self.domain.descriptor, self.bibliography).encode(),
                 self.domain.value, self.name, self.env, self.env_value)
 
     def local_key(self) -> str:
-        """The key of this node for the share. Equal shares give equal keys. Different
-        shares can give one key (a text that spells the id of a reference), so a key finds a
-        candidate and :func:`same_share` decides."""
+        """The key of this node for the share. Equal shares give equal keys. The key finds
+        a candidate, and :func:`same_share` decides."""
         return network_share_id(*self.key_fields())
 
     def to_request(self) -> celaut.ShareLocationRequest:
