@@ -145,7 +145,7 @@ def _pack_and_register(service_zip_dir: str) -> Optional[str]:
     from protos import celaut_pb2, pack_pb2, gateway_bee
     from protos import registry_pb2
     from src.packers.zip_with_dockerfile import pack_zip
-    from src.utils import partial_service
+    from src.utils import block_receive, partial_service
     from src.utils.hashing import get_configured_hash_spec, hash_stream
 
     _id: Optional[str] = None
@@ -156,35 +156,37 @@ def _pack_and_register(service_zip_dir: str) -> Optional[str]:
     spinner_thread.start()
 
     try:
-        for b in grpcbb.parse_from_buffer(
-            request_iterator=pack_zip(zip=service_zip_dir),
-            indices=gateway_bee.PackOutput_indices,
-            partitions_message_mode={1: True, 2: True, 3: False}
-        ):
-            if type(b) is pack_pb2.PackOutputServiceId:
-                if not _id:
-                    _id = b.id.hex()
-            elif type(b) == registry_pb2.Metadata and _id:
-                # Metadata integrity validation.
-                metadata_integrity_validation = [hash.type for hash in b.hashtag.hash]
-                if len(metadata_integrity_validation) != len(set(metadata_integrity_validation)):
-                    _msg = "Metadata integrity validation exception on pack command.\n"
-                    for hash in list(b.hashtag.hash):
-                        _msg += f"-  {hash.type.hex()}: {hash.value.hex()}\n"
-                    print(_msg)
-                    raise Exception(_msg)
+        # Until the service is in the registry, no removal takes a block.
+        with block_receive.Receive(REGISTRY):
+            for b in grpcbb.parse_from_buffer(
+                request_iterator=pack_zip(zip=service_zip_dir),
+                indices=gateway_bee.PackOutput_indices,
+                partitions_message_mode={1: True, 2: True, 3: False}
+            ):
+                if type(b) is pack_pb2.PackOutputServiceId:
+                    if not _id:
+                        _id = b.id.hex()
+                elif type(b) == registry_pb2.Metadata and _id:
+                    # Metadata integrity validation.
+                    metadata_integrity_validation = [hash.type for hash in b.hashtag.hash]
+                    if len(metadata_integrity_validation) != len(set(metadata_integrity_validation)):
+                        _msg = "Metadata integrity validation exception on pack command.\n"
+                        for hash in list(b.hashtag.hash):
+                            _msg += f"-  {hash.type.hex()}: {hash.value.hex()}\n"
+                        print(_msg)
+                        raise Exception(_msg)
 
-                with open(f"{METADATA_REGISTRY}{_id}", "wb") as f:
-                    f.write(b.SerializeToString())
-            elif type(b) == grpcbb.Dir and b.type == pack_pb2.Service and _id:
-                # b is the ServiceWithMeta grpc-bb cache directory.
-                partial_service.store_service(_id, b.dir, registry=REGISTRY)
-            elif type(b) == pack_pb2.PackOutputError:
-                pack_registry.note_error(f"Error in the compilation process: {b.message}")
-                print(f"\nError in the compilation process: \n{b.message}")
-                return None
-            else:
-                raise Exception('\nError with the packer output:' + str(b))
+                    with open(f"{METADATA_REGISTRY}{_id}", "wb") as f:
+                        f.write(b.SerializeToString())
+                elif type(b) == grpcbb.Dir and b.type == pack_pb2.Service and _id:
+                    # b is the ServiceWithMeta grpc-bb cache directory.
+                    partial_service.store_service(_id, b.dir, registry=REGISTRY)
+                elif type(b) == pack_pb2.PackOutputError:
+                    pack_registry.note_error(f"Error in the compilation process: {b.message}")
+                    print(f"\nError in the compilation process: \n{b.message}")
+                    return None
+                else:
+                    raise Exception('\nError with the packer output:' + str(b))
     finally:
         stop_event.set()
         spinner_thread.join()

@@ -7,7 +7,7 @@ from protos import registry_pb2
 from bee_rpc.client import parse_from_buffer, read_from_file
 from bee_rpc.reader import read_bee_file
 
-from src.utils import partial_service, service_canonical
+from src.utils import block_receive, partial_service, service_canonical
 from src.utils.block_tree import block_tree
 from src.utils.config import ConfigManager
 from src.utils.hashing import get_configured_hash_spec, hash_stream
@@ -62,27 +62,17 @@ def _discard(metadata_dir: Optional[str], service_dir: Optional[str], blocks_bef
     """Remove what an import that is refused wrote (audit F3).
 
     bee-rpc writes the blocks of the file to the block directory while it reads it, so before
-    the id is checked. The blocks that the refused service needs, that were not in the block
-    directory before the import, and that no service of the registry needs, are removed. If
-    the blocks of a service of the registry cannot be read, no block is removed. The
-    directories that the file was read into are removed too.
+    the id is checked. The blocks that the refused service needs and that were not in the
+    block directory before the import are recorded for removal
+    (``block_receive.remove_later``): another call that receives blocks can need one of them.
+    They go when no call receives blocks, if no service of the registry needs them. The
+    directories that the file was read into are removed now.
     """
     try:
         if service_dir and os.path.isdir(service_dir):
-            added = [b for b in block_tree(service_dir, BLOCKDIR) if b not in blocks_before]
-        else:
-            added = []
-        if added:
-            # No store runs during the removal: a service that a store moves can need a block.
-            with partial_service.registry_lock(REGISTRY):
-                used: Set[str] = set()
-                for service in partial_service.service_names(REGISTRY):
-                    service_path = os.path.join(REGISTRY, service)
-                    if os.path.isdir(service_path):
-                        used.update(block_tree(service_path, BLOCKDIR))
-                for block in added:
-                    if block not in used:
-                        _remove_path(os.path.join(BLOCKDIR, block))
+            block_receive.remove_later(
+                [b for b in block_tree(service_dir, BLOCKDIR) if b not in blocks_before],
+                BLOCKDIR)
     except Exception as e:
         print(f"The blocks of the refused service are kept: {e}")
     for path in (metadata_dir, service_dir):
@@ -133,6 +123,14 @@ def import_bee(
         print(f"Error: The path '{path}' is not a file.")
         return
     
+    # Until the service is in the registry, no removal takes a block.
+    with block_receive.Receive(REGISTRY, BLOCKDIR):
+        return _import(path, integrity_hash, keep_metadata, omit_fs)
+
+
+def _import(path: str, integrity_hash: Optional[str], keep_metadata: bool,
+            omit_fs: bool) -> Optional[str]:
+    """``import_bee``, for a path that is a file."""
     blocks_before = _block_names()
     metadata_dir = service_dir = None
     try:

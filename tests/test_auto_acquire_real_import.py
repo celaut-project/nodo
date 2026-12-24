@@ -7,6 +7,7 @@ with bee-rpc in a directory of their own, export them, serve them from 127.0.0.1
 """
 import http.server
 import io
+import multiprocessing
 import os
 import shutil
 import tempfile
@@ -19,7 +20,7 @@ from unittest.mock import patch
 IMPORT_ERROR = None
 try:
     from bee_rpc import block_builder
-    from bee_rpc.utils import block_pointer, modify_env
+    from bee_rpc.utils import Enviroment, block_pointer, modify_env
 
     from tests.config_bootstrap import load_example_config
     load_example_config()
@@ -30,6 +31,8 @@ try:
     from src.commands import import_bee as import_module
     from src.core_services import source_application as sa
     from src.core_services import source_download as sd
+    from src.utils import block_receive, partial_service
+    from tests._block_receive import removal_can_run
     from src.utils.hashing import get_configured_hash_spec
     import src.packers.zip_with_dockerfile as packer
 except Exception as import_exc:  # pragma: no cover - environment-dependent
@@ -190,6 +193,173 @@ class RealImportTests(unittest.TestCase):
         self.assertFalse(self._download_checked(url, WANTED))
 
         self.assertIn(block, os.listdir(self.blocks))
+
+    # --- nodo#858: imports at the same time
+
+    def _import(self, path: str, service_id: str):
+        return import_module.import_bee(path, integrity_hash=service_id)
+
+    def _overlap(self, first, second):
+        """``first`` and ``second`` are calls of ``_import``. ``second`` receives its blocks
+        while ``first`` is after its own receive and before its check, and it stays there
+        until ``first`` ends. The results of both."""
+        received, first_ended, results = threading.Event(), threading.Event(), {}
+        compute, main = import_module._compute_service_hash, threading.current_thread()
+        other = threading.Thread(target=lambda: results.update(second=self._import(*second)))
+
+        def hooked(*args, **kwargs):
+            if threading.current_thread() is main:
+                other.start()
+                self.assertTrue(received.wait(30))
+            else:
+                received.set()
+                self.assertTrue(first_ended.wait(30))
+            return compute(*args, **kwargs)
+
+        with patch.object(import_module, "_compute_service_hash", hooked), \
+                redirect_stdout(io.StringIO()):
+            try:
+                results["first"] = self._import(*first)
+                self.blocks_after_first = set(os.listdir(self.blocks))
+            finally:
+                first_ended.set()
+                other.join(30)
+        return results["first"], results["second"]
+
+    def _file(self, url: str) -> str:
+        return os.path.join(self.served, url.rsplit("/", 1)[1])
+
+    def test_a_refused_import_keeps_the_block_that_an_import_in_progress_needs(self):
+        refused, block = self._make_service("refused", b"S", entry="/bin/true")
+        wanted, same_block = self._make_service("wanted", b"S", entry="/bin/false")
+        self.assertEqual(block, same_block)
+        refused_file = self._file(self._export(refused, "refused.celaut.bee"))
+        wanted_file = self._file(self._export(wanted, "wanted.celaut.bee"))
+        self._forget(refused)
+        self._forget(wanted, block)
+
+        first, second = self._overlap((refused_file, WANTED), (wanted_file, wanted))
+
+        self.assertIsNone(first)
+        self.assertEqual(second, wanted)
+        self.assertIn(block, os.listdir(self.blocks))
+        self.assertEqual(os.listdir(self.registry), [wanted])
+
+    def test_two_refused_imports_at_the_same_time_leave_no_block(self):
+        one, block_one = self._make_service("one", b"1")
+        two, block_two = self._make_service("two", b"2")
+        one_file = self._file(self._export(one, "one.celaut.bee"))
+        two_file = self._file(self._export(two, "two.celaut.bee"))
+        self._forget(one, block_one)
+        self._forget(two, block_two)
+        before = set(os.listdir(self.blocks))
+
+        self.assertEqual(self._overlap((one_file, WANTED), (two_file, WANTED)), (None, None))
+
+        self.assertIn(block_one, self.blocks_after_first)  # The second import was in progress.
+        self.assertEqual(set(os.listdir(self.blocks)), before)
+
+    def test_a_call_of_another_process_that_receives_blocks_delays_the_removal(self):
+        other, block = self._make_service("other", b"O")
+        path = self._file(self._export(other, "other.celaut.bee"))
+        self._forget(other, block)
+        context = multiprocessing.get_context("fork")
+        holds, end = context.Event(), context.Event()
+
+        def receive():
+            with block_receive.Receive(self.registry, self.blocks):
+                holds.set()
+                end.wait(30)
+
+        process = context.Process(target=receive)
+        process.start()
+        self.addCleanup(process.kill)
+        self.assertTrue(holds.wait(30))
+
+        with redirect_stdout(io.StringIO()):
+            self.assertIsNone(self._import(path, WANTED))
+        self.assertIn(block, os.listdir(self.blocks))
+
+        end.set()
+        process.join(30)
+        self.assertEqual(process.exitcode, 0)
+        self.assertNotIn(block, os.listdir(self.blocks))
+
+    def test_a_removal_waits_for_a_registry_that_can_be_read(self):
+        held, _ = self._make_service("held", b"H")
+        other, block = self._make_service("other", b"O")
+        path = self._file(self._export(other, "other.celaut.bee"))
+        self._forget(other, block)
+        manifest = os.path.join(self.registry, held, "_.json")
+        os.rename(manifest, manifest + ".away")
+
+        with redirect_stdout(io.StringIO()):
+            self.assertIsNone(self._import(path, WANTED))
+        self.assertIn(block, os.listdir(self.blocks))
+
+        os.rename(manifest + ".away", manifest)
+        block_receive.Receive(self.registry, self.blocks).release()
+
+        self.assertNotIn(block, os.listdir(self.blocks))
+        self.assertEqual(os.listdir(self.blocks.rstrip(os.sep) + ".receiving"), [])
+
+    def test_a_removal_does_not_wait_for_the_lock_of_the_registry(self):
+        block = "ab" * 32
+        path = os.path.join(self.blocks, block)
+        open(path, "wb").close()
+        block_receive.Receive(self.registry, self.blocks).release()  # It makes the folder.
+        removal = threading.Thread(
+            target=block_receive.remove_pending, args=(self.registry, self.blocks))
+        with partial_service.registry_lock(self.registry):
+            block_receive.remove_later([block], self.blocks)
+            removal.start()
+            removal.join(10)
+            self.assertFalse(removal.is_alive())
+            self.assertTrue(os.path.exists(path))
+            # It left the exclusive lock: a new call does not wait.
+            block_receive.Receive(self.registry, self.blocks).release()
+
+        block_receive.remove_pending(self.registry, self.blocks)
+
+        self.assertFalse(os.path.exists(path))
+
+    def test_the_first_call_holds_the_lock_with_no_block_folder_yet(self):
+        shutil.rmtree(self.blocks)
+        with block_receive.Receive(self.registry, self.blocks):
+            with patch.object(Enviroment, "block_dir", self.blocks):
+                self.assertFalse(removal_can_run())
+
+    def test_a_record_that_is_not_a_list_of_ids_does_not_stop_the_removal(self):
+        block = "ab" * 32
+        path = os.path.join(self.blocks, block)
+        open(path, "wb").close()
+        folder = self.blocks.rstrip(os.sep) + ".receiving"
+        with block_receive.Receive(self.registry, self.blocks):
+            block_receive.remove_later([block], self.blocks)
+            for name, content in (("a", "5"), ("b", "[1]"), ("c", "{"), ("d", '{"x": 1}')):
+                with open(os.path.join(folder, name + ".json"), "w") as f:
+                    f.write(content)
+
+        self.assertFalse(os.path.exists(path))
+        self.assertEqual(os.listdir(folder), [])
+
+    @unittest.skipIf(os.geteuid() == 0, "root writes in each folder")
+    def test_with_a_lock_folder_that_cannot_be_made_imports_work_and_remove_nothing(self):
+        wanted, _ = self._make_service("wanted", b"W")
+        other, block = self._make_service("other", b"O")
+        wanted_file = self._file(self._export(wanted, "wanted.celaut.bee"))
+        other_file = self._file(self._export(other, "other.celaut.bee"))
+        self._forget(wanted)
+        self._forget(other, block)
+        os.chmod(self.root, 0o500)  # The parent of the block folder.
+        self.addCleanup(os.chmod, self.root, 0o700)
+
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(self._import(wanted_file, wanted), wanted)
+            self.assertIsNone(self._import(other_file, WANTED))
+
+        self.assertIn(block, os.listdir(self.blocks))
+        self.assertFalse(os.path.exists(self.blocks.rstrip(os.sep) + ".receiving"))
 
     # --- audit N3
 
