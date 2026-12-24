@@ -86,6 +86,7 @@ from __future__ import annotations
 
 import collections
 import hashlib
+import io
 import json
 import os
 import shutil
@@ -94,17 +95,20 @@ import uuid
 from typing import Container, Dict, Iterable, Iterator, List, NamedTuple, Optional
 
 from bee_rpc import block_builder
+from bee_rpc.block_driver import generate_wbp_file
 from bee_rpc.client import Dir, generate_random_dir, serialize_to_buffer
 from bee_rpc.reader import block_exists, read_block, read_multiblock_directory
 from bee_rpc.utils import (
-    METADATA_FILE_NAME, WITHOUT_BLOCK_POINTERS_FILE_NAME, Enviroment, block_id_from_pointer,
-    block_pointer, encode_bytes, get_expanded_block_length, is_repeated_message_field,
+    CHUNK_SIZE, METADATA_FILE_NAME, WITHOUT_BLOCK_POINTERS_FILE_NAME, Enviroment, MessageTooLarge,
+    block_id_from_pointer, block_pointer, encode_bytes, get_expanded_block_length,
+    is_repeated_message_field,
 )
 from google.protobuf.descriptor import FieldDescriptor
 from google.protobuf.message import Message
 
 from protos import celaut_pb2 as celaut
 from src.utils import block_tree, descriptor_file, descriptor_limit, stored_form
+from src.utils.block_tree import InvalidBlockIdError, manifest_block_ids
 from src.utils.logger import LOGGER
 from src.utils.stored_form import TAIL_BYTES, Block, StoredFormError, trailing_length
 from src.utils.formal_parts import parts_of
@@ -679,6 +683,80 @@ def write_file(path: str, messages: Iterable, indices) -> None:
 
 
 # ---------------------------------------------------------------------------
+# A received directory with a tail block
+# ---------------------------------------------------------------------------
+
+def _splice(directory: str, entries: list, block_id: str, start: int) -> None:
+    """Add the content of the block ``block_id``, which starts at ``start`` in the message, to
+    ``entries``. The last entry is a part, and the content continues it. A block inside this
+    one stays a block, at its new positions. The content of the block is written by chunks."""
+    path = _path(block_id)
+    inner = os.path.join(path, METADATA_FILE_NAME)
+    last = os.path.join(directory, str(entries[-1]))
+    if not os.path.isfile(inner):  # One file, or a range of a file of the contract.
+        with open(last, "ab") as f:
+            for piece in read_block(block_id=block_id, ignore_blocks=True):
+                f.write(piece)
+        return
+    manifest_block_ids(path)  # A block id names a file: check each one.
+    with open(inner) as f:
+        inside = json.load(f)
+    at = start
+    for entry in inside:
+        if type(entry) is int:
+            part = os.path.join(path, str(entry))
+            with open(part, "rb") as source, open(os.path.join(directory, str(entries[-1])), "ab") as f:
+                shutil.copyfileobj(source, f, CHUNK_SIZE)
+            at += os.path.getsize(part)
+            continue
+        name, positions = entry
+        length = get_expanded_block_length(name)
+        if positions:
+            number = max(e for e in entries if type(e) is int) + 1
+            open(os.path.join(directory, str(number)), "wb").close()
+            entries += [[name, [start + position for position in positions]], number]
+        else:
+            _splice(directory, entries, name, at)
+        at += length
+
+
+def splice_tail_block(directory: str) -> None:
+    """Remove the tail block of the message received in ``directory``. Other input stays as
+    it is.
+
+    A tail block has no positions: it holds the last fields of the message, and no one field.
+    A sender can make this form (``_tail_to_wire``). bee-rpc receives it, but ``wbp.bin``
+    cannot have a pointer for it, and ``stored_form.read`` refuses the directory. This
+    function writes the content of the block in the parts. The expanded bytes do not change.
+    Raises ``StoredFormError`` or ``InvalidBlockIdError``.
+    """
+    manifest = os.path.join(str(directory), METADATA_FILE_NAME)
+    if not os.path.isfile(manifest):
+        return
+    directory = str(directory)
+    try:
+        manifest_block_ids(directory)
+        with open(manifest) as f:
+            entries = json.load(f)
+        tail = next((i for i, entry in enumerate(entries)
+                     if type(entry) is not int and not entry[1]), None)
+        if tail is None:
+            return
+        # bee-rpc accepts only empty parts after a tail block.
+        before = entries[:tail]
+        start = sum(os.path.getsize(os.path.join(directory, str(e))) if type(e) is int
+                    else get_expanded_block_length(e[0]) for e in before)
+        _splice(directory, before, entries[tail][0], start)
+        with open(manifest, "w") as f:
+            json.dump(before, f)
+        generate_wbp_file(directory)
+    except InvalidBlockIdError:
+        raise
+    except Exception as e:  # bee-rpc raises a plain Exception for a wrong ``_.json``.
+        raise StoredFormError(f"The last block of '{directory}' cannot be read: {e}") from e
+
+
+# ---------------------------------------------------------------------------
 # Reading: the expanded form
 # ---------------------------------------------------------------------------
 
@@ -793,22 +871,33 @@ def service_blocks(service_path: str) -> List[str]:
                               if isinstance(piece, Block) and piece.is_text))
 
 
+def _file_chunks(path: str) -> Iterator[bytes]:
+    with open(path, "rb") as f:
+        yield from iter(lambda: f.read(CHUNK_SIZE), b"")
+
+
 def read_message(item):
     """The message of a ``Dir`` that a reader got in Dir mode. Other items stay as they are.
 
     The directory holds the expanded bytes of the message, with the blocks that the node
-    kept in its block directory. This function removes the directory after it reads it.
+    kept in its block directory. This function removes the directory after it reads it, also
+    when it refuses the message. A message with more than ``Enviroment.max_inline_size``
+    bytes raises ``MessageTooLarge``, as one that bee-rpc parses in memory.
     """
     if not isinstance(item, Dir) or not isinstance(item.type, type) \
             or not issubclass(item.type, Message):
         return item
     path = str(item.dir)
     try:
-        if os.path.isdir(path):
-            data = b"".join(read_multiblock_directory(path, ignore_blocks=True))
-        else:
-            with open(path, "rb") as f:
-                data = f.read()
+        limit = Enviroment.max_inline_size
+        content = io.BytesIO()
+        for piece in (read_multiblock_directory(path, ignore_blocks=True)
+                      if os.path.isdir(path) else _file_chunks(path)):
+            if content.tell() + len(piece) > limit:
+                raise MessageTooLarge(
+                    f"The message to read in memory has more than {limit} bytes.")
+            content.write(piece)
+        data = content.getvalue()
     finally:
         if os.path.isdir(path):
             shutil.rmtree(path, ignore_errors=True)

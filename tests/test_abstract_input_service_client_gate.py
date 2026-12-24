@@ -9,6 +9,8 @@ an id it was still in the middle of sending. These pin the fix: the check defers
 instead of refusing outright when no client_id has arrived *yet*, and only becomes a
 real refusal once the stream actually ends without one ever showing up.
 """
+import os
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -18,6 +20,7 @@ try:
     load_example_config()
 
     from bee_rpc import client as bee
+    from bee_rpc.utils import Enviroment
     from protos import celaut_pb2
     from protos import registry_pb2
     from protos.gateway_bee import StartService_input_indices
@@ -54,6 +57,38 @@ def _fake_require_caller(context, client_id):
     if client_id == "known":
         return client_id
     raise ClientRequired("no usable identity")
+
+
+@unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
+class RefusedServiceTests(unittest.TestCase):
+    """A service that the node refuses leaves no file of the receive."""
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.cache = directory.name + "/"
+        patcher = patch.object(Enviroment, "cache_dir", self.cache)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def _refused(self, messages, found, reason):
+        service = celaut_pb2.Service(
+            bibliography=[celaut_pb2.Descriptor(
+                parts=[celaut_pb2.Descriptor.Part(text=b"a service")])])
+        buffers = _request(messages + [service])
+        with patch.object(aisi, "find_service_hash", return_value=(found, False)), \
+                patch.object(aisi, "add_wanted"), \
+                patch.object(aisi, "require_caller", side_effect=_fake_require_caller):
+            with self.assertRaisesRegex(Exception, reason):
+                list(_RecordingIterable(buffers, _Context()))
+        self.assertEqual([name for _, _, names in os.walk(self.cache) for name in names], [])
+
+    def test_a_service_with_no_usable_hash(self):
+        self._refused([], None, "No service hash")
+
+    def test_two_ids_of_one_hash_type(self):
+        ids = [celaut_pb2.Hash(type=b"t", value=b"a"), celaut_pb2.Hash(type=b"t", value=b"b")]
+        self._refused(ids, "a" * 64, "Two ids of one hash type")
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
