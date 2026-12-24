@@ -121,6 +121,10 @@ def _request_with_retry(
     consume: Optional[Callable[[requests.Response], None]] = None,
     **kwargs,
 ) -> requests.Response:
+    retried = (requests.exceptions.Timeout, requests.exceptions.ConnectionError)
+    if consume is not None:
+        # A streamed body that stops raises this, and it is not a ``ConnectionError``.
+        retried += (requests.exceptions.ChunkedEncodingError,)
     for attempt in range(max_retry):
         try:
             response = requests.request(
@@ -153,7 +157,7 @@ def _request_with_retry(
                 f"HTTP {response.status_code} calling {method} {url}\n{response.text[:500]}",
                 status_code=response.status_code,
             )
-        except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as exc:
+        except retried as exc:
             if attempt == max_retry - 1:
                 raise PublisherError(f"Request failed after {max_retry} attempts: {exc}") from exc
             wait_s = backoff_s * (2 ** attempt)

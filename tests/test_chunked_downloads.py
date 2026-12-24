@@ -84,7 +84,7 @@ class DownloadTests(unittest.TestCase):
         data, calls = self._download(url, {
             url: [_Response([b"https://h/1\nhtt", b"ps://h/2\n"])],
             "https://h/1": [_Response([b"one "])],
-            "https://h/2": [_Response([b"half", requests.exceptions.ConnectionError("cut")]),
+            "https://h/2": [_Response([b"half", requests.exceptions.ChunkedEncodingError("cut")]),
                             _Response([b"two"])],
         })
 
