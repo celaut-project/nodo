@@ -42,7 +42,7 @@ class _Base(unittest.TestCase):
         """None if the start goes on. If not, the message of the refusal."""
         with patch.object(nets, "sc", registry), \
              patch.object(ls, "sc", registry), \
-             patch.object(nets, "load_service_from_disk", registry.load_service_from_disk), \
+             patch.object(nets, "load_service_outline", registry.load_service_from_disk), \
              patch.object(ls, "RecursionGuard",
                           side_effect=lambda **_: contextlib.nullcontext("token")), \
              patch.object(ls.activity_window, "is_open", return_value=True), \

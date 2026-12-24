@@ -185,14 +185,12 @@ def write_scores(arch: str, measured: Mapping[str, int]) -> List[str]:
 def declared_architecture(service_id: str) -> Optional[str]:
     """The architecture a service declares, when it is in the local registry already."""
     try:
-        from src.utils.utils import read_service_from_disk
+        from src.utils.utils import read_service_outline
 
-        service = read_service_from_disk(service_id)
+        service = read_service_outline(service_id)
+        return None if service is None else canonical_of_service(service)
     except Exception:
         return None
-    if service is None:
-        return None
-    return canonical_of_service(service)
 
 
 # --- The three side effects, each replaceable in a test ------------------------------

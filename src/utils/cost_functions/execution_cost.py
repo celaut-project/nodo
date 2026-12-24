@@ -38,7 +38,7 @@ from src.utils.monetary import (
     per_volume_charge,
     prices,
 )
-from src.utils.utils import read_service_from_disk
+from src.utils.utils import read_service_outline
 from src.utils.verify import get_service_hex_main_hash
 from src.virtualizers.architecture import UnsupportedArchitectureException, check_supported_architecture
 from src.virtualizers.interface import is_built
@@ -379,7 +379,7 @@ def build_charge_mu(metadata: registry_pb2.Metadata) -> int:
         logger(f"System has no built container to run service {service_hash}.")
 
         if not check_supported_architecture(
-            service=read_service_from_disk(service_hash=service_hash),
+            service=read_service_outline(service_hash=service_hash),
         ):
             raise UnsupportedArchitectureException(arch=f"service {service_hash}")
 

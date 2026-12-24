@@ -60,7 +60,7 @@ class AuthorizeSharesTest(unittest.TestCase):
         with patch.object(ms.sc, "internal_instance_exists", return_value=is_internal), \
              patch.object(ms.sc, "get_service_id_by_container_id", return_value="svc-parent"), \
              patch.object(ms.sc, "get_local_instance_envs", return_value=envs), \
-             patch.object(ms, "load_service_from_disk", return_value=parent_spec):
+             patch.object(ms, "load_service_outline", return_value=parent_spec):
             return ms.authorize_shares(service=service, father_id=father_id, config=config)
 
     def test_a_service_without_guest_dirs_asks_nothing_of_anyone(self):
@@ -125,7 +125,7 @@ class AuthorizeSharesTest(unittest.TestCase):
     def test_an_unreadable_parent_spec_denies_rather_than_grants_nothing(self):
         with patch.object(ms.sc, "internal_instance_exists", return_value=True), \
              patch.object(ms.sc, "get_service_id_by_container_id", return_value="svc"), \
-             patch.object(ms, "load_service_from_disk",
+             patch.object(ms, "load_service_outline",
                           side_effect=ServiceNotInRegistry("svc")):
             with self.assertRaises(ms.ShareAuthorizationError) as ctx:
                 ms.authorize_shares(service=DATANODE, father_id="vm-parent")

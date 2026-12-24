@@ -50,7 +50,7 @@ class _Base(unittest.TestCase):
     def ask(self, registry, requested):
         """True if ``ResolveNetwork`` of the child answers and can open the firewall."""
         with patch.object(nets, "sc", registry), \
-             patch.object(nets, "load_service_from_disk", registry.load_service_from_disk), \
+             patch.object(nets, "load_service_outline", registry.load_service_from_disk), \
              patch.object(nets, "resolve_network", return_value=[]), \
              patch.object(nets, "allow_all_egress") as everything, \
              patch.object(nets, "grant_resolved_network") as grant:
@@ -66,7 +66,7 @@ class _Base(unittest.TestCase):
     def start(self, registry, **env):
         """The number of networks that the start of the child resolves."""
         with patch.object(nets, "sc", registry), \
-             patch.object(nets, "load_service_from_disk", registry.load_service_from_disk), \
+             patch.object(nets, "load_service_outline", registry.load_service_from_disk), \
              patch.object(rootfs, "resolve_network", return_value=[]):
             return len(rootfs.build_network_resolution(
                 service=registry.instances["child"]["spec"], father_id="parent",
@@ -182,7 +182,7 @@ class SandboxTests(_Base):
         for tag in KINDS:
             with self.subTest(tag=tag), \
                  patch.object(nets, "sc", registry), \
-                 patch.object(nets, "load_service_from_disk", registry.load_service_from_disk), \
+                 patch.object(nets, "load_service_outline", registry.load_service_from_disk), \
                  patch.object(nets, "resolve_network", return_value=[]) as resolve, \
                  patch.object(nets, "allow_all_egress") as everything, \
                  patch.object(nets, "grant_resolved_network") as grant:

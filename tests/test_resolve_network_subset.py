@@ -229,7 +229,7 @@ class CallerIdentificationTests(unittest.TestCase):
         ), patch.object(
             nets.sc, "get_service_id_by_container_id", return_value="svc-1"
         ), patch.object(
-            nets, "load_service_from_disk", side_effect=OSError("locked")
+            nets, "load_service_outline", side_effect=OSError("locked")
         ), patch.object(nets, "LOGGER") as logger:
             self.assertIsNone(nets.declared_networks_of_caller("10.0.0.9"))
         self.assertTrue(logger.called)
@@ -241,7 +241,7 @@ class CallerIdentificationTests(unittest.TestCase):
             nets.sc, "get_local_instance_id_by_uri", return_value="container-1"
         ), patch.object(
             nets.sc, "get_service_id_by_container_id", return_value="svc-1"
-        ), patch.object(nets, "load_service_from_disk", return_value=spec):
+        ), patch.object(nets, "load_service_outline", return_value=spec):
             declared = nets.declared_networks_of_caller("10.0.0.9")
         self.assertEqual([network_fixtures.names(n) for n in declared], [["pow:ergo"]])
 
@@ -495,7 +495,7 @@ class DeclaredProtocolTests(unittest.TestCase):
             return True
 
         with patch.object(nets, "sc", registry), \
-             patch.object(nets, "load_service_from_disk", registry.load_service_from_disk), \
+             patch.object(nets, "load_service_outline", registry.load_service_from_disk), \
              patch.object(nets, "resolve_pow_network",
                           side_effect=lambda *a, **k: [ResolveNetworkForPeerTests._two_slot_instance(None)]), \
              patch.object(nets, "endpoint_addresses", return_value=[]), \

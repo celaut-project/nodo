@@ -47,7 +47,7 @@ from src.utils.shared_filesystems import (
     network_refs,
     share_ref,
 )
-from src.utils.utils import load_service_from_disk
+from src.utils.utils import load_service_outline
 
 sc = SQLConnection()
 
@@ -121,7 +121,8 @@ def parent_exported_shares(father_id: str) -> List[ShareRef]:
 
     service_id = sc.get_service_id_by_container_id(id=father_id)
     try:
-        spec = load_service_from_disk(service_hash=service_id)
+        spec = load_service_outline(service_hash=service_id)
+        return exported_refs(spec, father_id, instance_env_values(father_id))
     except ServiceSpecUnavailable as e:
         raise ShareAuthorizationError(
             f"cannot establish what {father_id} exports: the spec of its service "
@@ -134,8 +135,6 @@ def parent_exported_shares(father_id: str) -> List[ShareRef]:
             f"not on the local registry ({e}). Every spec this node launches is "
             f"stored before it runs, so a missing one is an inconsistent registry."
         ) from e
-
-    return exported_refs(spec, father_id, instance_env_values(father_id))
 
 
 def _rundev_declared(father_id: str) -> List[Tuple[ShareRef, Optional[str]]]:

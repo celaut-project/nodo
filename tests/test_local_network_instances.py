@@ -133,7 +133,7 @@ def _member(spec, stored=None, ip=None, envs=None):
 class LocalNetworkInstancesTests(unittest.TestCase):
     def _members(self, registry, network, requester_id=None):
         with patch.object(nets, "sc", registry), patch.object(
-            nets, "load_service_from_disk", registry.load_service_from_disk
+            nets, "load_service_outline", registry.load_service_from_disk
         ):
             return nets.local_network_instances(network, requester_id=requester_id)
 
@@ -329,7 +329,7 @@ class ResolveNetworkWithLocalMembersTests(unittest.TestCase):
 
     def _resolve(self, registry, network, **kwargs):
         with patch.object(nets, "sc", registry), patch.object(
-            nets, "load_service_from_disk", registry.load_service_from_disk
+            nets, "load_service_outline", registry.load_service_from_disk
         ), patch.object(nets, "resolve_domain", return_value=[]):
             return nets.resolve_network(network, **kwargs)
 
@@ -365,7 +365,7 @@ class ResolveNetworkWithLocalMembersTests(unittest.TestCase):
             ),
         })
         with patch.object(nets, "sc", registry), patch.object(
-            nets, "load_service_from_disk", registry.load_service_from_disk
+            nets, "load_service_outline", registry.load_service_from_disk
         ), patch.object(
             nets, "resolve_domain", return_value=[celaut.Uri(ip="198.51.100.1", port=443)]
         ):
@@ -383,7 +383,7 @@ class ResolveNetworkWithLocalMembersTests(unittest.TestCase):
             ),
         })
         with patch.object(nets, "sc", registry), patch.object(
-            nets, "load_service_from_disk", registry.load_service_from_disk
+            nets, "load_service_outline", registry.load_service_from_disk
         ), patch.object(nets, "resolve_pow_network", return_value=[]), patch.object(
             nets, "local_network_instances"
         ) as index:
@@ -404,7 +404,7 @@ class ResolveForPeerExcludesTheCallerTests(unittest.TestCase):
             "pg-2": _member(spec, stored=_stored((5432, [("10.0.0.9", 31001)])), ip="10.0.0.9"),
         })
         with patch.object(nets, "sc", registry), patch.object(
-            nets, "load_service_from_disk", registry.load_service_from_disk
+            nets, "load_service_outline", registry.load_service_from_disk
         ), patch.object(nets, "resolve_domain", return_value=[]):
             resolution = nets.resolve_network_for_peer(network, caller_ip="10.0.0.9")
         self.assertEqual(

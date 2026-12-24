@@ -608,8 +608,8 @@ def _split_oversized_filesystem_block(service_hash: str):
     stored small from the start; the build does the same check again
     (`load_container_filesystem`), so a failure here only costs the time."""
     from src.utils.container_filesystem import split_oversized_filesystem_block
-    from src.utils.utils import load_service_from_disk
+    from src.utils.utils import load_service_outline
     try:
-        split_oversized_filesystem_block(load_service_from_disk(service_hash))
+        split_oversized_filesystem_block(load_service_outline(service_hash))
     except Exception as e:
         log.LOGGER(f'Could not give the filesystem block of {service_hash} sub-blocks: {e}')

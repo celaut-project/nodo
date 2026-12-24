@@ -20,7 +20,7 @@ from protos import celaut_pb2
 from src.database.access_functions.peers import get_peer_ids, get_peer_directions
 from src.manager.resources import mem_manager
 from src.routing import registry
-from src.utils import descriptor_blocks
+from src.utils import descriptor_blocks, formal_parts
 from src.utils.block_tree import InvalidBlockIdError
 from src.utils import logger as log
 from src.utils.registry_errors import (
@@ -69,6 +69,19 @@ def load_service_from_disk(service_hash: str) -> celaut.Service:
     ``ServiceSpecUnavailable``, not as absence: it is a race with whoever is
     mutating the registry, and the safe reading of a race is "cannot tell yet".
     """
+    def expand(stored: descriptor_blocks.StoredService) -> celaut.Service:
+        # The big texts of each bibliography are blocks. The result has the bytes that the id
+        # covers (src/utils/descriptor_blocks.py).
+        size = descriptor_blocks.expansion_size(stored)
+        with mem_manager(2 * size, timeout=WAIT_FOR_UNLOCK_MEMORY) if size else nullcontext():
+            return descriptor_blocks.expand_bibliographies(stored)
+
+    return _load_stored(service_hash, expand)
+
+
+def _load_stored(service_hash: str, build: typing.Callable):
+    """``build`` of the ``StoredService`` of ``service_hash``, with the errors of
+    ``load_service_from_disk``."""
     log.LOGGER('Getting ' + service_hash + ' service from the local registry.')
     filename: str = os.path.join(REGISTRY, service_hash)
     if not os.path.exists(filename):
@@ -81,11 +94,7 @@ def load_service_from_disk(service_hash: str) -> celaut.Service:
         log.LOGGER(f"Wait to unlock memory {mem_size}")
         with mem_manager(mem_size, timeout=WAIT_FOR_UNLOCK_MEMORY) as iolock:
             stored = descriptor_blocks.read_stored(os.path.join(REGISTRY, service_hash))
-        # The big texts of each bibliography are blocks. The result has the bytes that the id
-        # covers (src/utils/descriptor_blocks.py).
-        size = descriptor_blocks.expansion_size(stored)
-        with mem_manager(2 * size, timeout=WAIT_FOR_UNLOCK_MEMORY) if size else nullcontext():
-            service = descriptor_blocks.expand_bibliographies(stored)
+        service = build(stored)
         log.LOGGER(f"Service {service_hash} loaded.")
         return service
     except TimeoutError as e:
@@ -102,6 +111,75 @@ def load_service_from_disk(service_hash: str) -> celaut.Service:
         raise ServiceSpecUnavailable(
             f"Service {service_hash} is on the registry but could not be read: {e}"
         ) from e
+
+
+class ServiceOutline(typing.NamedTuple):
+    """What a reader that only compares or matches the descriptors of a stored service needs.
+    It has the names of the fields of a ``Service``, and the texts that are blocks stay in
+    their blocks.
+
+    ``bibliography`` is the one of ``descriptor_blocks.stored_bibliography`` (empty for a
+    service with none), so ``descriptor_file.bibliography_of`` reads it as that of a
+    ``Service``. This is not a message: do not send, serialize or store it.
+    """
+    network: typing.Sequence[celaut.Service.Network]
+    api: celaut.Service.Api
+    container: celaut.Service.Container
+    bibliography: list
+
+
+class _StoredText(formal_parts.Content):
+    """A text of an outline. It is read after the load, so a block that cannot be read then
+    is a spec that cannot be read, as at the load."""
+
+    def __init__(self, text: formal_parts.Content, service_hash: str):
+        self._text, self._service_hash = text, service_hash
+        self.key, self.size = text.key, text.size
+
+    def chunks(self) -> typing.Iterator[bytes]:
+        try:
+            yield from self._text.chunks()
+        except Exception as e:  # bee-rpc raises a plain Exception for a corrupted block.
+            raise ServiceSpecUnavailable(
+                f"Service {self._service_hash} is on the registry but could not be read: {e}"
+            ) from e
+
+
+def load_service_outline(service_hash: str) -> ServiceOutline:
+    """``load_service_from_disk`` for a reader that only compares or matches descriptors. It
+    raises the same errors, and the memory that it uses does not grow with the texts that are
+    blocks. It reads each block one time, so a service with a missing or corrupted block
+    cannot be read, as for the full load.
+    """
+    def outline(stored: descriptor_blocks.StoredService) -> ServiceOutline:
+        try:
+            message = descriptor_blocks.check_texts(stored)
+            bibliography = [
+                entry if not isinstance(entry, list) else [
+                    (kind, _StoredText(value, service_hash))
+                    if isinstance(value, formal_parts.Content) else (kind, value)
+                    for kind, value in (formal_parts.unpack(part) for part in entry)
+                ]
+                for entry in descriptor_blocks.stored_bibliography(stored) or []
+            ]
+        except (OSError, descriptor_blocks.StoredFormError, descriptor_blocks.MissingBlock,
+                InvalidBlockIdError):
+            raise
+        except Exception as e:  # bee-rpc raises a plain Exception for a corrupted block.
+            raise ServiceSpecUnavailable(
+                f"Service {service_hash} is on the registry but could not be read: {e}"
+            ) from e
+        return ServiceOutline(message.network, message.api, message.container, bibliography)
+
+    return _load_stored(service_hash, outline)
+
+
+def read_service_outline(service_hash: str) -> Optional[ServiceOutline]:
+    """``read_service_from_disk`` for ``load_service_outline``."""
+    try:
+        return load_service_outline(service_hash=service_hash)
+    except ServiceRegistryError:
+        return None
 
 
 def read_service_from_disk(service_hash: str) -> Optional[celaut.Service]:

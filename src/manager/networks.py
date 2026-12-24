@@ -8,7 +8,7 @@ from protos import celaut_pb2 as celaut
 from src.database.sql_connection import SQLConnection
 from src.utils.config import ConfigManager
 from src.utils.registry_errors import ServiceNotInRegistry, ServiceSpecUnavailable
-from src.utils.utils import load_service_from_disk
+from src.utils.utils import load_service_outline
 from src.identity.node_identity import (
     ComponentFormalError,
     parse_component_formal,
@@ -49,6 +49,11 @@ class NetworkRequestRejected(Exception):
     because a caller can act on the difference -- fix the request, retry later, or
     stop asking this node.
     """
+
+_CALLER_UNREADABLE = (
+    "the specification of the calling instance cannot be read now, so the node "
+    "cannot tell what it can reach. Ask again later."
+)
 
 # What a host name opens when its entry names no port: the pair `resolve_domain` has
 # always opened, and as much as a name on its own can say (#389).
@@ -317,7 +322,7 @@ def local_network_instances(
             known = index.get(instance_id)
             if wanted and known and known[0] == service_id and wanted not in known[1]:
                 continue  # Not a member, with no read of its service.
-            spec = load_service_from_disk(service_hash=service_id)
+            spec = load_service_outline(service_hash=service_id)
         except Exception as e:
             LOGGER(
                 f"[NETWORKS] skipping local instance {instance_id} as a network member: "
@@ -325,60 +330,67 @@ def local_network_instances(
             )
             continue
 
-        # The environment is read one time: the entry is for the domains that it gave.
-        templated = any(
-            network_domain.template_keys(declared, descriptor_file.bibliography_of(spec))
-            for declared in spec.network
-        )
-        envs = _launch_envs(instance_id) if templated else {}
-        member_networks = _declared_for_member(instance_id, spec, envs)
-        # A template with no environment can be filled later: no entry is written, and the
-        # service is read again.
-        if envs or not templated:
-            _index_member(index, instance_id, service_id, spec, member_networks)
-        if not any(
-            network_domain.same_domain(network, declared, None, descriptor_file.bibliography_of(spec))
-            for declared in member_networks
-        ):
-            continue
-
-        exposing = [slot for slot in spec.api.slot
-                    if _slot_exposes(slot, network, descriptor_file.bibliography_of(spec),
-                                     network_bibliography)]
-        if not exposing:
-            continue
-
-        serialized = sc.get_internal_instance(id=instance_id)
-        if not serialized:
-            # Registered but its definition not yet stored: the guest is still
-            # booting and its published addresses are not known.
-            continue
-        stored = celaut.ServiceInstance()
         try:
-            stored.ParseFromString(serialized)
-        except Exception as e:
+            # The environment is read one time: the entry is for the domains that it gave.
+            templated = any(
+                network_domain.template_keys(declared, descriptor_file.bibliography_of(spec))
+                for declared in spec.network
+            )
+            envs = _launch_envs(instance_id) if templated else {}
+            member_networks = _declared_for_member(instance_id, spec, envs)
+            # A template with no environment can be filled later: no entry is written, and the
+            # service is read again.
+            if envs or not templated:
+                _index_member(index, instance_id, service_id, spec, member_networks)
+            if not any(
+                network_domain.same_domain(network, declared, None, descriptor_file.bibliography_of(spec))
+                for declared in member_networks
+            ):
+                continue
+
+            exposing = [slot for slot in spec.api.slot
+                        if _slot_exposes(slot, network, descriptor_file.bibliography_of(spec),
+                                         network_bibliography)]
+            if not exposing:
+                continue
+
+            serialized = sc.get_internal_instance(id=instance_id)
+            if not serialized:
+                # Registered but its definition not yet stored: the guest is still
+                # booting and its published addresses are not known.
+                continue
+            stored = celaut.ServiceInstance()
+            try:
+                stored.ParseFromString(serialized)
+            except Exception as e:
+                LOGGER(
+                    f"[NETWORKS] skipping local instance {instance_id} as a network member: "
+                    f"its stored definition is unreadable ({e})."
+                )
+                continue
+
+            ports = {slot.port for slot in exposing}
+            uri_slots = [
+                uri_slot for uri_slot in stored.instance.uri_slot
+                if uri_slot.internal_port in ports and len(uri_slot.uri)
+            ]
+            if not uri_slots:
+                continue
+
+            # The slots are of the spec, and the contracts are of the stored instance.
+            api = celaut.Service.Api(slot=exposing)
+            descriptor_file.into_catalog_form(api, descriptor_file.bibliography_of(spec), extras)
+            contracts = celaut.Service.Api(payment_contracts=stored.instance.api.payment_contracts)
+            descriptor_file.into_catalog_form(contracts, stored.bibliography, extras)
+            api.payment_contracts.extend(contracts.payment_contracts)
+            member = celaut.Instance(api=api, uri_slot=uri_slots)
+            members.append((instance_id, member))
+        except ServiceSpecUnavailable as e:
+            # A block of the spec that could be read at the load, and not now.
             LOGGER(
                 f"[NETWORKS] skipping local instance {instance_id} as a network member: "
-                f"its stored definition is unreadable ({e})."
+                f"its spec could not be read ({type(e).__name__}: {e})."
             )
-            continue
-
-        ports = {slot.port for slot in exposing}
-        uri_slots = [
-            uri_slot for uri_slot in stored.instance.uri_slot
-            if uri_slot.internal_port in ports and len(uri_slot.uri)
-        ]
-        if not uri_slots:
-            continue
-
-        # The slots are of the spec, and the contracts are of the stored instance.
-        api = celaut.Service.Api(slot=exposing)
-        descriptor_file.into_catalog_form(api, descriptor_file.bibliography_of(spec), extras)
-        contracts = celaut.Service.Api(payment_contracts=stored.instance.api.payment_contracts)
-        descriptor_file.into_catalog_form(contracts, stored.bibliography, extras)
-        api.payment_contracts.extend(contracts.payment_contracts)
-        member = celaut.Instance(api=api, uri_slot=uri_slots)
-        members.append((instance_id, member))
     return members
 
 
@@ -842,7 +854,7 @@ def declared_networks_of_caller(caller_ip: str) -> Optional[List[celaut.Service.
         # every way of not arriving at a spec has the same consequence here:
         # ``resolve_network_for_peer`` refuses the request.
         service_id = sc.get_service_id_by_container_id(id=container_id)
-        spec = load_service_from_disk(service_hash=service_id)
+        spec = load_service_outline(service_hash=service_id)
     except Exception as e:
         LOGGER(
             f"[NETWORKS] ResolveNetwork: {caller_ip} is local instance {container_id} "
@@ -1010,20 +1022,21 @@ def resolve_network_for_peer(
     # A sandbox is answered as a caller with no declaration: addresses only, and no rule.
     # A caller from the address of this host is taken as a sandbox too, and gets no more.
     if unread and not unread.startswith(_SANDBOX_PREFIX):
-        raise NetworkRequestRejected(
-            "the specification of the calling instance cannot be read now, so the node "
-            "cannot tell what it can reach. Ask again later."
-        )
+        raise NetworkRequestRejected(_CALLER_UNREADABLE)
     # What this node resolves. A remote node gets the answer to its own request.
     asked = [network]
     if declared is not None:
-        bibliography_of_declared = getattr(declared, "bibliography", None)
-        fitting = check_network_request(declared_networks=declared, requested=network)
-        fitting = _granted_by_ancestors(
-            fitting, bibliography_of_declared,
-            sc.get_local_instance_id_by_uri(uri=caller_ip), network)
-        asked = _with_declared_protocols(
-            network, fitting, bibliography_of_declared, extras)
+        try:
+            bibliography_of_declared = getattr(declared, "bibliography", None)
+            fitting = check_network_request(declared_networks=declared, requested=network)
+            fitting = _granted_by_ancestors(
+                fitting, bibliography_of_declared,
+                sc.get_local_instance_id_by_uri(uri=caller_ip), network)
+            asked = _with_declared_protocols(
+                network, fitting, bibliography_of_declared, extras)
+        except ServiceSpecUnavailable as e:
+            LOGGER(f"[NETWORKS] ResolveNetwork: the spec of {caller_ip} could not be read ({e}).")
+            raise NetworkRequestRejected(_CALLER_UNREADABLE) from e
 
     # A local caller is on the registry by now and, declaring the network and quite
     # possibly exposing its protocols, would qualify as its own peer (#387).
@@ -1125,7 +1138,7 @@ def filter_networks_with_ancestors(networks: List[celaut.Service.Network], fathe
     unloadable spec may well load on a retry, and a spec missing for a service
     this node launched is an inconsistent registry, since the launch path stores
     every spec it runs before running it. Telling the two apart is why the spec
-    comes from ``load_service_from_disk`` and not from ``read_service_from_disk``,
+    comes from ``load_service_outline`` and not from ``read_service_from_disk``,
     whose ``None`` covers both. Answering that ``None`` by handing the caller its
     own list back skipped this generation's check *and* every ancestor above it --
     the return preceded the recursion -- and its transient half, a timeout waiting
@@ -1151,7 +1164,18 @@ def filter_networks_with_ancestors(networks: List[celaut.Service.Network], fathe
     service_id = sc.get_service_id_by_container_id(id=father_id)
 
     try:
-        spec = load_service_from_disk(service_hash=service_id)
+        spec = load_service_outline(service_hash=service_id)
+        spec_bibliography = descriptor_file.bibliography_of(spec)
+        # The ancestor grants what it declares, also with each ${VAR} filled from its launch.
+        declared = list(spec.network) + _declared_for_member(father_id, spec)
+        for network in networks:
+            concrete = concrete_of(network) if concrete_of else None
+            port = network_domain.port_of_value(concrete[0].domain.value) if concrete else None
+            for spec_net in declared:
+                if match_networks(spec_net, network, spec_bibliography, bibliography, port) or (
+                        concrete and match_networks(spec_net, concrete[0], spec_bibliography, concrete[1], port)):
+                    filtered.append(network)
+                    break  # Exit the inner loop
     except ServiceSpecUnavailable as e:
         raise NetworkAuthorizationError(
             f"Cannot authorize networks for {father_id}: the spec of its service "
@@ -1165,18 +1189,6 @@ def filter_networks_with_ancestors(networks: List[celaut.Service.Network], fathe
             "cannot be re-derived. Every spec this node launches is stored first, so a "
             "missing one is an inconsistent registry, not a normal state."
         ) from e
-
-    spec_bibliography = descriptor_file.bibliography_of(spec)
-    # The ancestor grants what it declares, also with each ${VAR} filled from its launch.
-    declared = list(spec.network) + _declared_for_member(father_id, spec)
-    for network in networks:
-        concrete = concrete_of(network) if concrete_of else None
-        port = network_domain.port_of_value(concrete[0].domain.value) if concrete else None
-        for spec_net in declared:
-            if match_networks(spec_net, network, spec_bibliography, bibliography, port) or (
-                    concrete and match_networks(spec_net, concrete[0], spec_bibliography, concrete[1], port)):
-                filtered.append(network)
-                break  # Exit the inner loop
 
     return filter_networks_with_ancestors(
         networks=filtered, father_id=sc.get_internal_father_id(id=father_id),

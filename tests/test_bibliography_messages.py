@@ -433,7 +433,7 @@ class NetworkResolutionTests(MessageCase):
                 "get_all_internal_containers_ids.return_value": ["member"],
                 "get_internal_instance.return_value": stored_instance(self.stored),
                 "get_local_instance_id_by_uri.return_value": "guest"}),
-            patch.object(networks, "load_service_from_disk", side_effect=lambda **k: self.member),
+            patch.object(networks, "load_service_outline", side_effect=lambda **k: self.member),
             patch.object(networks, "_peer_members", return_value=[]),
             patch.object(networks, "configured_endpoints", return_value=[]),
         ):
