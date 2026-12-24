@@ -1681,11 +1681,12 @@ message DescriptorPair {
 // claim about one pair of descriptors: its object. The pairs of the derivation are not
 // more claims. They are the premises of the proof of that one claim. In each pair, first
 // is the old descriptor and second is the new one. Their references point into the
-// bibliography of the Signed.Body that holds the opinion. A reader takes the first
-// descriptor of the object. It replaces each reference to the old descriptor of a pair by
-// a reference to the new one. It does this one time: it does not replace again in the
-// result. The result must be equal to the second descriptor of the object by structure.
-// The opinion does not affirm a pair. The reader must accept each pair as a synonym, by its
+// bibliography of the Signed.Body that holds the opinion. No two pairs have equal old
+// descriptors. A reader takes the first descriptor of the object. It replaces each
+// reference to the old descriptor of a pair by a reference to the new one. It does not
+// replace any other part. It does this one time: it does not replace again in the result.
+// The result must be equal to the second descriptor of the object by structure. The
+// opinion does not affirm a pair. The reader must accept each pair as a synonym, by its
 // own decision. One subset claim is not sufficient. A pair of two equal descriptors needs
 // no decision.
 message DescriptorDerivation {
