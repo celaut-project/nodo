@@ -511,8 +511,8 @@ def test_a_peer_skips_the_texts_after_a_prune_of_the_old_copies(
     for module in (storage, partial_service):
         monkeypatch.setattr(module, "BLOCKDIR", block_dir)
         monkeypatch.setattr(module, "REGISTRY", str(tmp_path))
-    monkeypatch.setattr(storage, "prune_descriptors", lambda: None)
-    storage.prune_blocks()
+    monkeypatch.setattr(storage, "_database_keys", set)
+    assert storage.prune_blocks(remove=True)
     assert os.listdir(block_dir) == []
 
     assert BeeClient.get_peer_info(channel, client_id="a" * 32) == signed

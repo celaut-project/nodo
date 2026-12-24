@@ -38,8 +38,8 @@ def _prune(storage, monkeypatch, block_dir, tmp_path):
     for module in (storage, partial_service):
         monkeypatch.setattr(module, "BLOCKDIR", block_dir)
         monkeypatch.setattr(module, "REGISTRY", str(registry))
-    monkeypatch.setattr(storage, "prune_descriptors", lambda: None)
-    storage.prune_blocks()
+    monkeypatch.setattr(storage, "_database_keys", set)
+    assert storage.prune_blocks(remove=True)
 
 
 def test_prune_deletes_a_block_that_no_service_names(block_dir, monkeypatch, tmp_path):

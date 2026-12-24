@@ -18,19 +18,28 @@ reads no file. If not, it calculates the hash of the texts of the files that cha
 no location. If a range has other bytes with the same size and time, bee-rpc finds it: it
 compares the range with the id of the block at each read, and the read fails with no byte.
 
-Only the catalogue is in the index. The descriptors of ``${main.STORAGE}/descriptors/`` are the
-other source that #803 asks for: ``_stamps`` is the place to add them.
+**The descriptor store.** The index also has the texts of the files of
+``${main.STORAGE}/descriptors/`` (src/utils/descriptor_store.py). The content of such a file
+does not change, because its name is its hash. A new write of the same descriptor changes
+only its time, so the index compares the size only, and the ``mtime_ns`` of its row is 0.
+``add_file`` adds a file that this process writes, and ``remove_file`` takes out a file that
+it deletes. The next ``build`` writes these changes to the table. A file that another process
+writes is in the index after the next ``build``.
+
+A block of the block directory that is also in the store stays where it is: a stored service
+can need it.
 """
 from __future__ import annotations
 
 import os
 import re
 import threading
+from itertools import chain
 from typing import Dict, Iterator, List, NamedTuple, Optional, Tuple
 
 from bee_rpc.utils import BlockLocation, Enviroment, modify_env
 
-from src.utils import descriptor_file
+from src.utils import descriptor_file, formal_parts
 from src.utils.logger import LOGGER
 
 MIN_INDEXED_TEXT = 512
@@ -54,6 +63,8 @@ class Row(NamedTuple):
 _lock = threading.Lock()
 _built = False
 _rows: Dict[str, Row] = {}
+# The texts of the store files that this process wrote. A build does not change them.
+_added: Dict[str, Row] = {}
 
 
 def use() -> None:
@@ -63,13 +74,14 @@ def use() -> None:
 
 
 def location(block_id: str) -> Optional[BlockLocation]:
-    """The place of the block ``block_id`` in a file of the catalogue, or None.
+    """The place of the block ``block_id`` in a file of the catalogue or of the store, or
+    None.
 
     The first call in a process loads the index. A call during ``build`` gets a text of a file
     that did not change at once. For another block it waits for the end of the build: a stored
     service can name a text that is not in the index yet.
     """
-    found = _valid(_rows.get(block_id))
+    found = _valid(_rows.get(block_id)) or _valid(_added.get(block_id))
     if found is None and not _built:
         new = None
         with _lock:
@@ -86,6 +98,31 @@ def is_published_document(block_id: str) -> bool:
     catalogue, also of some files of ``documents/`` (the stone), and it can change."""
     found = location(block_id)
     return found is not None and _is_published(found.path)
+
+
+def add_file(path: str) -> None:
+    """Add the texts of the store file at ``path``. It raises nothing: without the row, the
+    node writes the block in the block directory."""
+    try:
+        for row in _store_texts(path):
+            if row.length >= MIN_INDEXED_TEXT:
+                _added[row.block_id] = row
+    except Exception as e:
+        LOGGER(f"The descriptor file {path} was not indexed: {e}")
+
+
+def remove_file(path: str) -> None:
+    """Take out the texts of the store file at ``path``."""
+    for rows in (_rows, _added):
+        for block_id, row in list(rows.items()):
+            if row.path == path:
+                rows.pop(block_id, None)
+
+
+def store_rows() -> Dict[str, List[Row]]:
+    """A row for each text of each file of the store, by its path. A file that has a row in
+    the table with the same size is not hashed again. Raises if a file cannot be read."""
+    return _store_files(_load(), strict=True)
 
 
 def build() -> int:
@@ -112,7 +149,8 @@ def _valid(row: Optional[Row]) -> Optional[BlockLocation]:
         st = os.stat(row.path)
     except OSError:
         return None
-    if (st.st_size, st.st_mtime_ns) != (row.size, row.mtime_ns):
+    # A row of the store has no time of change (see the module docstring).
+    if st.st_size != row.size or row.mtime_ns and st.st_mtime_ns != row.mtime_ns:
         return None
     return BlockLocation(path=row.path, offset=row.offset, length=row.length)
 
@@ -127,15 +165,22 @@ def _build() -> Optional[List[Row]]:
         stored = _load()
         if not _rows:
             _rows = _index(stored)
+        catalogue = [row for row in stored if row.mtime_ns]
+        old_store = [row for row in stored if not row.mtime_ns]
         stamps = _stamps()
-        if {row.path: (row.size, row.mtime_ns) for row in stored} == stamps:
-            _rows = _index(stored)
-            return None
-        rows = list(_texts(stamps, {row[1:]: row.block_id for row in stored}))
+        changed = {row.path: (row.size, row.mtime_ns) for row in catalogue} != stamps
+        if changed:
+            catalogue = list(_texts(stamps, {row[1:]: row.block_id for row in catalogue}))
+        try:
+            store = list(chain.from_iterable(_store_files(old_store).values()))
+        except Exception as e:
+            LOGGER(f"The descriptor store was not indexed: {e}")
+            store = old_store
+        rows = catalogue + store
         _rows = _index(rows)
-        return rows
+        return rows if changed or sorted(store) != sorted(old_store) else None
     except Exception as e:
-        LOGGER(f"The index of the blocks of the catalogue was not made: {e}")
+        LOGGER(f"The index of the blocks was not made: {e}")
         return None
     finally:
         _built = True
@@ -160,6 +205,44 @@ def _stamps() -> Dict[str, Tuple[int, int]]:
         path = os.path.join(root, rel)
         st = os.stat(path)
         out[path] = (st.st_size, st.st_mtime_ns)
+    return out
+
+
+def _store_texts(path: str, known: Optional[Dict[Tuple[int, int], str]] = None) -> List[Row]:
+    """A row for each text of the store file at ``path``. ``known`` has block ids by offset
+    and length: these texts are not hashed again."""
+    with open(path, "rb") as f:
+        size = os.fstat(f.fileno()).st_size
+        ranges = [(offset, length) for kind, offset, length in formal_parts.scan(f)
+                  if kind == formal_parts.TEXT]
+    return [Row((known or {}).get((offset, length)) or descriptor_file.hash_range(
+                path, offset, length, [Enviroment.hash_factory])[0],
+                path, offset, length, size, 0)
+            for offset, length in ranges]
+
+
+def _store_files(stored: List[Row], strict: bool = False) -> Dict[str, List[Row]]:
+    """``_store_texts`` of each file of the store, by its path. ``stored`` has rows of
+    before. A file that cannot be read raises with ``strict``, and else it is not in the
+    result."""
+    # Here, not above: descriptor_store imports this module.
+    from src.utils import descriptor_store
+
+    known: Dict[str, Dict[Tuple[int, int], str]] = {}
+    sizes: Dict[str, int] = {}
+    for row in stored:
+        if not row.mtime_ns:
+            known.setdefault(row.path, {})[(row.offset, row.length)] = row.block_id
+            sizes[row.path] = row.size
+    out: Dict[str, List[Row]] = {}
+    for path in descriptor_store.files():
+        try:
+            same = sizes.get(path) == os.stat(path).st_size
+            out[path] = _store_texts(path, known.get(path) if same else None)
+        except Exception as e:
+            if strict:
+                raise ValueError(f"The descriptor file {path} cannot be read: {e}") from e
+            LOGGER(f"The descriptor file {path} was not indexed: {e}")
     return out
 
 

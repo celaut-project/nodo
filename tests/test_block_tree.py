@@ -25,6 +25,8 @@ from unittest import mock
 from tests.config_bootstrap import load_example_config
 load_example_config()
 
+from bee_rpc.utils import Enviroment
+
 from src.utils.block_tree import (
     InvalidBlockIdError,
     MissingManifestError,
@@ -168,8 +170,7 @@ class BlockIdTest(StorageCase):
         _multiblock(self.blocks + MID, [b"f", "../" + OTHER])
         with mock.patch.object(storage, "REGISTRY", self.services), \
                 mock.patch.object(storage, "BLOCKDIR", self.blocks):
-            with self.assertRaises(InvalidBlockIdError):
-                storage.prune_blocks()
+            self.assertFalse(storage.prune_blocks(remove=True))
         self.assertIn(OTHER, os.listdir(self.blocks))
 
 
@@ -270,8 +271,10 @@ class PruneBlocksTest(StorageCase):
 
     def _prune(self):
         with mock.patch.object(storage, "REGISTRY", self.services), \
-                mock.patch.object(storage, "BLOCKDIR", self.blocks):
-            storage.prune_blocks()
+                mock.patch.object(storage, "BLOCKDIR", self.blocks), \
+                mock.patch.object(Enviroment, "block_dir", self.blocks), \
+                mock.patch.object(storage, "_database_keys", set):
+            self.assertTrue(storage.prune_blocks(remove=True))
 
     def test_keeps_nested_blocks(self):
         self._prune()

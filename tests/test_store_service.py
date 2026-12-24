@@ -252,8 +252,8 @@ class PartialEntryTests(StoreFixture):
 
 
 def prune():
-    with node.Quiet(), patch.object(storage, "prune_descriptors"):
-        storage.prune_blocks()
+    with node.Quiet(), patch.object(storage, "_database_keys", set):
+        assert storage.prune_blocks(remove=True)
 
 
 class MissingBlockTests(StoreFixture):
@@ -482,8 +482,8 @@ class OutputTests(StoreFixture):
                 return super().write(text)
 
         output = Output()
-        with patch("sys.stdout", output), patch.object(storage, "prune_descriptors"):
-            storage.prune_blocks()
+        with patch("sys.stdout", output), patch.object(storage, "_database_keys", set):
+            storage.prune_blocks(remove=True)
         self.assertIn("deleted", output.getvalue())
         self.assertNotIn(True, locked)
 

@@ -1522,9 +1522,9 @@ misc:
   #     service is checked, and it is not stored.
   #   * With `misc.VALIDATE_ON_IMPORT: false` a peer is asked to skip the filesystem,
   #     and the id is not checked over it.
-  # Turning it on does not remove anything. `nodo storage:prune_blocks` removes the
-  # filesystem of the services that the node holds in full (but not of a service with a
-  # live instance). `nodo download` gets the complete service again, with this off.
+  # Turning it on does not remove anything. `nodo storage:prune_blocks --remove` removes
+  # the filesystem of the services that the node holds in full (but not of a service with
+  # a live instance). `nodo download` gets the complete service again, with this off.
   OMIT_FS: false
 
 hashing:

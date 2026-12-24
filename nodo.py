@@ -1077,8 +1077,13 @@ if __name__ == '__main__':
                 _exit(0 if db_reset_command(DATABASE_FILE, assume_yes=bool(args)) else 1)
 
             case 'storage:prune_blocks':
+                args = sys.argv[2:]
+                if any(a != "--remove" for a in args):
+                    print("Usage: nodo storage:prune_blocks [--remove]", flush=True)
+                    _exit(1)
                 from src.commands.storage import prune_blocks
-                prune_blocks()
+                if not prune_blocks(remove=bool(args)):
+                    _exit(1)
 
             case 'test':
                 _t = sys.argv[2]

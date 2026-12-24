@@ -341,6 +341,30 @@ def decode(data: bytes) -> Tuple[List[Tuple[str, object]], List[bytes]]:
     return parts, hashes
 
 
+def scan(f) -> Iterator[Tuple[str, int, int]]:
+    """``(kind, offset, length)`` of the value of each part of ``encode`` in the binary file
+    ``f``. It reads the marks and the lengths only, so no text is in memory. Raises
+    ``FormalPartsError`` for other bytes."""
+    end = f.seek(0, 2)
+    at = 0
+    while at < end:
+        f.seek(at)
+        mark = f.read(1)
+        if mark == b"T":
+            field = f.read(8)
+            if len(field) != 8:
+                raise FormalPartsError("the encoded descriptor is too short")
+            kind, offset, length = TEXT, at + 9, int.from_bytes(field, "big")
+        elif mark == b"R":
+            kind, offset, length = REF, at + 1, HASH_LENGTH
+        else:
+            raise FormalPartsError("the encoded descriptor has an unknown kind of part")
+        if length > end - offset:
+            raise FormalPartsError("the encoded descriptor is too short")
+        yield kind, offset, length
+        at = offset + length
+
+
 _ALGORITHMS: Dict[str, Callable[[bytes], "hashlib._Hash"]] = {
     "blake2b-256": lambda data: hashlib.blake2b(data, digest_size=32),
     "sha256": lambda data: hashlib.sha256(data),

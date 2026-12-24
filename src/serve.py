@@ -467,10 +467,11 @@ def serve():
     def _index_contract_blocks():
         try:
             from src.utils import descriptor_block_index, partial_service
-            log.LOGGER(f'Indexed {descriptor_block_index.build()} texts of the contract.')
+            log.LOGGER(f'Indexed {descriptor_block_index.build()} texts of the contract '
+                       'and of the descriptor store.')
             partial_service.check_blocks()
         except Exception as e:
-            log.LOGGER(f'Could not index the texts of the contract: {e}')
+            log.LOGGER(f'Could not index the blocks: {e}')
 
     threading.Thread(
         target=_index_contract_blocks, name='index-contract-blocks', daemon=True,
