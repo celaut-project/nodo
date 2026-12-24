@@ -53,8 +53,8 @@ def write(runtime_dir: Path, spec: LaunchSpec) -> None:
 
     try:
         # The digest form, as in the file of the guest: a bibliography has many megabytes.
-        envelope = descriptor_file.digest_form(
-            celaut.ConfigurationFile(network_resolution=spec.network_resolution))
+        envelope = celaut.ConfigurationFile(network_resolution=map(
+            descriptor_file.digest_form, spec.network_resolution))
         payload = {
             "assigment_ports": {str(internal): int(external)
                                 for internal, external in spec.assigment_ports.items()},
