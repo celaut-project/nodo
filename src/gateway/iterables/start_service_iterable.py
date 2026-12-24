@@ -6,8 +6,7 @@ import grpc
 from src.gateway import unknown_formal
 from src.gateway.client_gate import require_caller
 from src.gateway.iterables.abstract_input_service_iterable import AbstractInputServiceIterable
-from src.gateway.launcher.failed_start import InstanceStillRuns, stops_instance_on_failure
-from src.utils.descriptor_store import full_in
+from src.gateway.launcher.failed_start import stops_instance_on_failure
 from src.gateway.launcher.launch_service import launch_service
 from src.manager.manager import stop_instance
 from src.utils import dead_instances, logger as log
@@ -101,9 +100,8 @@ class StartServiceIterable(AbstractInputServiceIterable):
                 yield from self._answer(known)
                 return
             reference = None
-        refunds: list = []
         try:
-            instance = self._launch(reference, refunds)
+            instance = self._launch(reference)
         except Exception as e:
             if reference:
                 SQLConnection().fail_start_ref(caller, reference, str(e))
@@ -116,10 +114,6 @@ class StartServiceIterable(AbstractInputServiceIterable):
                     SQLConnection().finish_start_ref(
                         caller, reference, instance.SerializeToString(), instance.token)
             except Exception as e:
-                # A full descriptor store is a failure of this node (#819). With
-                # InstanceStillRuns, the instance keeps what the father paid.
-                if refunds and full_in(e) and not isinstance(e, InstanceStillRuns):
-                    refunds.pop()()
                 SQLConnection().fail_start_ref(caller, reference, str(e))
                 raise
 
@@ -128,7 +122,7 @@ class StartServiceIterable(AbstractInputServiceIterable):
             message_iterator=instance,
         )
 
-    def _launch(self, reference: Optional[str], refunds: list) -> celaut_pb2.ServiceInstance:
+    def _launch(self, reference: Optional[str]) -> celaut_pb2.ServiceInstance:
         if CONFIGURATION_REQUIRED and not self.configuration:
             raise Exception("Client or configuration ")
         
@@ -159,7 +153,6 @@ class StartServiceIterable(AbstractInputServiceIterable):
             recursion_guard_token=self.recursion_guard_token,
             recursion_guard_hops=self.recursion_guard_hops,
             start_ref=reference,
-            refunds=refunds,
         )
 
         # The launch starts in the middle of the request stream and takes some

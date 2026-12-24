@@ -1,6 +1,6 @@
 from __future__ import annotations
 from functools import partial
-from typing import Callable, List, Optional, Tuple
+from typing import List, Optional, Tuple
 import traceback
 
 from src.utils import descriptor_file, quantities
@@ -360,7 +360,6 @@ def _force_delegate(
         recursion_guard_token: str,
         share_nodes: Optional[List[str]] = None,
         initial_mu_requested: bool = True,
-        refunds: Optional[List[Callable]] = None,
 ) -> celaut_pb2.ServiceInstance:
     """`nodo force_execution`'s bypass: delegate straight to `forced_peer`, with
     no comparison against `local` or any other peer, and no cheapest-first
@@ -455,39 +454,23 @@ def _force_delegate(
         peer_quote=peer_offer,
         send_offer=send_offer,
     )
-    try:
-        with stops_instance_on_failure(instance.token):
-            bind_child_token(start_charge, instance.token, service_id=service_id)
+    with stops_instance_on_failure(instance.token):
+        bind_child_token(start_charge, instance.token, service_id=service_id)
 
-            # Mirrors the same post-delegation firewall step the balancer-driven loop
-            # below runs for a delegated instance (see launch_service).
-            if "rundev" not in father_id and sc.internal_instance_exists(id=father_id):
-                try:
-                    if not allow_connection_to_instance(vmachine_id=father_id, instance=instance.instance,
-                                                        bibliography=instance.bibliography):
-                        log.LOGGER(
-                            f"Firewall allow_connection_to_instance failed for parent instance {father_id}"
-                        )
-                except Exception as e:
-                    log.LOGGER(f"Exception blocking firewall rules to {father_id} for the dependency {service_id}")
-                    raise e
-    except InstanceStillRuns:
-        raise  # It runs with the balance that the father paid.
-    except Exception as e:
-        _give_back_if_full(e, refund_container)
-        raise
+        # Mirrors the same post-delegation firewall step the balancer-driven loop
+        # below runs for a delegated instance (see launch_service).
+        if "rundev" not in father_id and sc.internal_instance_exists(id=father_id):
+            try:
+                if not allow_connection_to_instance(vmachine_id=father_id, instance=instance.instance,
+                                                    bibliography=instance.bibliography):
+                    log.LOGGER(
+                        f"Firewall allow_connection_to_instance failed for parent instance {father_id}"
+                    )
+            except Exception as e:
+                log.LOGGER(f"Exception blocking firewall rules to {father_id} for the dependency {service_id}")
+                raise e
 
-    if refunds is not None:
-        refunds.extend(refund_container)
     return instance
-
-
-def _give_back_if_full(error: BaseException, refund_container: List[Callable]) -> None:
-    """A descriptor store that is full is a failure of this node (#819), so the father does
-    not pay for the start. Call it only when no instance of the start runs. A container that
-    is empty was refunded already."""
-    if refund_container and full_in(error) is not None:
-        refund_container.pop()()
 
 
 def launch_service(
@@ -500,16 +483,12 @@ def launch_service(
         recursion_guard_token: str = None,
         recursion_guard_hops: Optional[int] = None,
         start_ref: Optional[str] = None,
-        refunds: Optional[List[Callable]] = None,
 ) -> celaut_pb2.ServiceInstance:
     """Start the service here or on a peer, for ``father_id``.
 
     ``start_ref`` is the StartReference of the request, in hex (#578). The
     ``child_start`` of each candidate carries it, so that the father can tell which of
     its requests each start comes from.
-
-    ``refunds``, if given, gets the function that gives the charge of the start back, for
-    a failure of this node in what the caller does with the answer (#819).
     """
 
     with RecursionGuard(
@@ -767,7 +746,6 @@ def launch_service(
                 recursion_guard_token=recursion_guard_token,
                 share_nodes=share_nodes,
                 initial_mu_requested=initial_mu_requested,
-                refunds=refunds,
             )
 
         local_preflight_failure = _detect_local_preflight_failure(
@@ -816,7 +794,6 @@ def launch_service(
                 own=own,
                 price=price,
         ):
-            refund_container: List[Callable] = []  # The charge of this candidate only.
             try:
                 if require_parent_colocation and peer != 'local':
                     log.LOGGER(
@@ -882,6 +859,7 @@ def launch_service(
 
                 log.LOGGER(f'Service balancer select peer {short_key(peer)}')
 
+                refund_container = []
                 # The `child_start` of the father. The child does not exist yet, so
                 # its token is set on the row once it does (`bind_child_token`).
                 start_charge = []
@@ -965,8 +943,6 @@ def launch_service(
                     # this is the first point at which the instance is actually running and
                     # reachable -- counting an admission before that would count attempts.
                     demand_history.record_admission()
-                if refunds is not None:
-                    refunds.extend(refund_container)
                 return instance
 
             except InstanceStillRuns as e:
@@ -975,8 +951,6 @@ def launch_service(
                            f"instance can still run, so no other candidate is tried.")
                 raise
             except Exception as e:
-               # No instance runs: InstanceStillRuns does not come here.
-               _give_back_if_full(e, refund_container)
                store_full = full_in(e) or store_full
                log.LOGGER(f"Exception launching service on peer {short_key(peer)}: {str(e)}")
                log.LOGGER(traceback.format_exc())

@@ -1310,9 +1310,9 @@ number of 0 or more stops the node at start.
   stored service keeps its texts inline in the registry. A request that must write a
   descriptor in the store ends with `RESOURCE_EXHAUSTED`. A pack that needs a new block
   fails. The command `nodo storage:prune_blocks --remove` also removes what is recent.
-- **No charge.** A start that fails because the store is full is a failure of the node. The
-  node stops the instance and gives the charge of the start back. If it cannot stop the
-  instance, the charge stays with the instance that runs.
+- **The charge of a start.** A local start writes the descriptors of its instance before
+  the guest runs. If they do not fit, nothing runs and the node gives the charge back. A
+  write that fails after the guest ran stops the instance, and the charge stays.
 - **What is not checked.** The limit is checked before the node writes a file of the store,
   a block of a text or the block of a message. These writes do not pass the limit together.
   The blocks that bee-rpc receives (a `StartService` with a service, the answer of a peer),

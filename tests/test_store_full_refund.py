@@ -1,4 +1,5 @@
-"""A start that the node cannot do because its descriptor store is full is not charged (#819).
+"""A full descriptor store (#819) refuses a local start before its guest runs, with no charge.
+A failure after the guest ran keeps the charge.
 
 The starts are those of ``tests/test_failed_start_stops.py``.
 """
@@ -49,92 +50,114 @@ class AFullDescriptorStore(failed._Failed):
     def start(self):
         return self.launch(initial_mu=failed.INITIAL, service=service_with_a_new_descriptor())
 
-    def assert_no_charge_and_nothing_runs(self):
-        self.assertEqual(self.funds(), base.FUNDS)
+    def assert_the_charge_stays_and_nothing_runs(self):
+        self.assertEqual(self.funds(), base.FUNDS - failed.INITIAL)
         self.assertEqual(self.alive(), [])
-        self.kill.assert_called_once_with(vmachine_id="vm-1", archive=True)
 
-    def test_a_local_start_is_not_charged(self):
+    def assert_refused_with_no_charge(self):
+        local.execute.assert_not_called()
+        self.assertEqual(self.funds(), base.FUNDS)
+        self.assertEqual(self.rows(), [])
+
+    def test_a_local_start_is_refused_before_the_guest_runs(self):
         with self.assertRaisesRegex(Exception, "full") as raised:
             self.start()
         self.assertIsNotNone(descriptor_store.full_in(raised.exception))
-        self.assert_no_charge_and_nothing_runs()
+        self.assert_refused_with_no_charge()
+
+    def test_no_guest_can_use_the_charge_of_a_refused_start(self):
+        """The guest starts a child as soon as it can call the node."""
+        children = []
+
+        def execute(register_instance, **kwargs):
+            answer = self.execute(register_instance, **kwargs)
+            if answer[0] == "vm-1":
+                children.append(launcher.launch_service(
+                    service=base._service(), metadata=base._metadata(),
+                    father_ip=answer[1], father_id=answer[0], service_id=base.SERVICE_ID,
+                    configuration=base.celaut.Configuration()))
+            return answer
+
+        local.execute.side_effect = execute
+        with self.assertRaisesRegex(Exception, "full"):
+            self.start()
+        self.assertEqual(children, [])
+        self.assert_refused_with_no_charge()
 
     def test_the_start_is_charged_when_it_fits(self):
+        """The files are there while the guest boots, and a removal keeps them."""
         self.limit = 10 ** 6
+        seen = []
+
+        def execute(register_instance, **kwargs):
+            seen.append((os.listdir(self.store), descriptor_store.garbage(set())))
+            return self.execute(register_instance, **kwargs)
+
+        local.execute.side_effect = execute
         self.start()
+        (files, garbage), = seen
+        self.assertTrue(files)
+        self.assertEqual(garbage, [])
         self.assertEqual(self.funds(), base.FUNDS - failed.INITIAL)
 
-    def test_a_forced_start_is_not_charged(self):
+    def test_with_no_limit_a_launch_that_fails_writes_no_file(self):
+        self.limit = None
+        local.execute.side_effect = RuntimeError("no boot")
+        with self.assertRaisesRegex(Exception, "no boot"):
+            self.start()
+        self.assertFalse(os.path.exists(self.store))
+
+    def test_a_full_store_after_the_guest_ran_keeps_the_charge(self):
+        self.limit = 10 ** 6
+        with patch.object(local.sc, "set_local_instance_definition", side_effect=Full("full")), \
+                self.assertRaisesRegex(Exception, "full"):
+            self.start()
+        self.kill.assert_called_once_with(vmachine_id="vm-1", archive=True)
+        self.assert_the_charge_stays_and_nothing_runs()
+
+    def delegated(self):
+        """A peer that starts the child, and a store that is full after that."""
+        for name, kwargs in (
+                ("_funding_failure", {"return_value": None}),
+                ("_claim_offer", {"side_effect": lambda peer, cost, *a: (cost, None, False)}),
+                ("_client_charge_mu", {"return_value": failed.INITIAL}),
+                ("_delegation_terms", {"return_value": (0, 0)}),
+                ("delegate_execution",
+                 {"return_value": base.celaut.ServiceInstance(token="child")}),
+                ("bind_child_token", {"side_effect": Full("full")})):
+            self.patch(launcher, name, **kwargs)
+        self.patch(failed_start, "stop_instance", return_value=0)
+
+    def test_a_delegated_start_that_ran_keeps_the_charge(self):
+        self.delegated()
+        with self.candidates("peer"), self.assertRaisesRegex(Exception, "full"):
+            self.start()
+        self.assertEqual(self.funds(), base.FUNDS - failed.INITIAL)
+
+    def test_a_forced_start_that_ran_keeps_the_charge(self):
+        self.delegated()
         with patch.object(launcher.sc, "pop_forced_execution_peer", return_value="peer"), \
                 patch.object(launcher.sc, "peer_exists", return_value=True), \
                 patch.object(launcher, "estimate_cost_on_peer"), \
-                patch.object(launcher, "_funding_failure", return_value=None), \
-                patch.object(launcher, "_claim_offer",
-                             side_effect=lambda peer, cost, *a: (cost, None, False)), \
-                patch.object(launcher, "_client_charge_mu", return_value=failed.INITIAL), \
-                patch.object(launcher, "_delegation_terms", return_value=(0, 0)), \
-                patch.object(launcher, "delegate_execution",
-                             return_value=base.celaut.ServiceInstance(token="child")), \
-                patch.object(launcher, "bind_child_token", side_effect=Full("full")), \
-                patch.object(failed_start, "stop_instance", return_value=0), \
                 self.assertRaisesRegex(Full, "full"):
-            self.start()
-        self.assertEqual(self.funds(), base.FUNDS)
-
-    def test_the_charge_of_the_candidate_before_stays(self):
-        """Only the candidate that fails because the store is full is free."""
-        def delegate(**_):
-            raise RuntimeError("the peer failed")
-
-        with self.candidates("a", "b"), \
-                patch.object(launcher, "_client_charge_mu",
-                             side_effect=[failed.INITIAL, Full("full")]), \
-                patch.object(launcher, "_funding_failure", return_value=None), \
-                patch.object(launcher, "_claim_offer",
-                             side_effect=lambda peer, cost, *a: (cost, None, False)), \
-                patch.object(launcher, "_delegation_terms", return_value=(0, 0)), \
-                patch.object(launcher, "delegate_execution", side_effect=delegate), \
-                self.assertRaisesRegex(Exception, "the peer failed"):
-            self.start()
+            self.launch(initial_mu=failed.INITIAL, service=service_with_a_new_descriptor(),
+                        recursion_guard_token="forced")
         self.assertEqual(self.funds(), base.FUNDS - failed.INITIAL)
 
-    def test_an_instance_that_cannot_be_stopped_keeps_its_charge(self):
-        self.kill.side_effect = RuntimeError("kill failed")
-        with self.assertRaises(failed_start.InstanceStillRuns):
-            self.start()
-        self.assertEqual(self.funds(), base.FUNDS - failed.INITIAL)
-
-    def refer(self, error):
-        """A start with a StartReference, whose answer cannot be stored."""
+    def test_a_reference_that_does_not_fit_keeps_the_charge(self):
+        """The answer of a StartReference is stored after the guest ran."""
         iterable = object.__new__(start_service_iterable.StartServiceIterable)
         iterable.start_ref = b"\x01" * 32
         self.limit = 10 ** 6
-        service = service_with_a_new_descriptor()
-
-        def launch(*args):
-            return launcher.launch_service(
-                service=service, metadata=base._metadata(), father_ip="10.0.0.9",
-                father_id=base.FATHER, service_id=base.SERVICE_ID,
-                configuration=base.celaut.Configuration(
-                    initial_mu=base.celaut.Amount(n=str(failed.INITIAL))),
-                refunds=args[1])
 
         with patch.object(iterable, "_caller", return_value=base.FATHER, create=True), \
-                patch.object(iterable, "_launch", side_effect=launch, create=True), \
-                patch.object(self.sc, "finish_start_ref", side_effect=error), \
-                self.assertRaises(type(error)):
+                patch.object(iterable, "_launch", side_effect=lambda *_: self.start(),
+                             create=True), \
+                patch.object(self.sc, "finish_start_ref", side_effect=Full("full")), \
+                self.assertRaisesRegex(Full, "full"):
             next(iterable.generate())
-        self.assertEqual(self.alive(), [])
         self.assertEqual(self.sc.get_start_ref(base.FATHER, "01" * 32)[0], "failed")
-
-    def test_a_reference_that_does_not_fit_is_not_charged(self):
-        self.refer(Full("full"))
-        self.assertEqual(self.funds(), base.FUNDS)
-
-    def test_another_failure_of_a_reference_keeps_the_charge(self):
-        self.refer(RuntimeError("locked"))
-        self.assertEqual(self.funds(), base.FUNDS - failed.INITIAL)
+        self.assert_the_charge_stays_and_nothing_runs()
 
 
 if __name__ == "__main__":
