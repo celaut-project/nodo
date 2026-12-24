@@ -1683,9 +1683,11 @@ message DescriptorPair {
 // is the old descriptor and second is the new one. Their references point into the
 // bibliography of the Signed.Body that holds the opinion. A reader takes the first
 // descriptor of the object. It replaces each reference to the old descriptor of a pair by
-// a reference to the new one. The result must be equal to the second descriptor of the
-// object. The opinion does not affirm a pair. The reader must accept each pair by its own
-// decision. A pair of two equal descriptors needs no decision.
+// a reference to the new one. It does this one time: it does not replace again in the
+// result. The result must be equal to the second descriptor of the object by structure.
+// The opinion does not affirm a pair. The reader must accept each pair as a synonym, by its
+// own decision. One subset claim is not sufficient. A pair of two equal descriptors needs
+// no decision.
 message DescriptorDerivation {
     // The steps of the proof: the premises, not claims of the opinion.
     repeated DescriptorPair pairs = 1;
