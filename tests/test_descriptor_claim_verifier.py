@@ -3,6 +3,7 @@ import os
 import sqlite3
 import tempfile
 import unittest
+from collections import OrderedDict
 from unittest import mock
 
 IMPORT_ERROR = None
@@ -216,6 +217,19 @@ class VerifierTests(unittest.TestCase):
             self.assertEqual(self.verify(_derivation((self.two, self.one)),
                                          pair=_pair(self.second, self.first)), dc.WAITING)
             self.assertEqual(list(dc._WAITING), [(self.b, self.a, ((self.l2, self.l1),))])
+
+    def test_a_very_large_entry_does_not_empty_the_list(self):
+        kept = OrderedDict((name, (None, None, ("pair",) * size, None)) for name, size in
+                           (("a", 1), ("big", 9), ("b", 1)))
+        with mock.patch.object(dc, "MAX_KEPT_PAIRS", 2):
+            dc._trim(kept)
+            self.assertEqual(list(kept), ["a", "big", "b"])
+
+            # Only one such entry stays, and the sum of the others has its limit.
+            kept["big2"] = (None, None, ("pair",) * 9, None)
+            kept["c"] = (None, None, ("pair",), None)
+            dc._trim(kept)
+            self.assertEqual(list(kept), ["b", "big2", "c"])
 
     def test_the_newest_waiting_claim_stays_over_the_bound(self):
         with mock.patch.object(dc, "MAX_KEPT_PAIRS", 0):

@@ -7,10 +7,13 @@ of entries does not limit the memory of such a cache. Thus:
   is a shared piece: all the entries that have the same bytes use one copy.
   :func:`unpack` gives the message again, with the same bytes.
 - :class:`ByteLRU` is a mapping that keeps the sum of the bytes of its values for each
-  owner. It counts each shared piece one time for each owner. The limit in bytes is for
-  one owner: thus the bytes of an owner cannot remove the entries of another owner. There
-  is also a limit for all the owners together (``MAX_TOTAL_BYTES``), because a party can
-  make many owners. Over that limit, the owner that holds the most loses an entry first.
+  owner. It counts each shared piece one time for each owner. The first limit in bytes is
+  for one owner: under it, the bytes of an owner do not remove the entries of another
+  owner. There is also a limit for all the owners together (``MAX_TOTAL_BYTES``), because a
+  party can make many owners. It counts each shared piece one time. Over it, a write of one
+  owner can remove an entry of another owner: the owner that holds the most loses first. An
+  entry that alone is larger than the limit of one owner does not count for this total.
+  These large entries have the same total limit apart, so they can only remove each other.
 """
 import hashlib
 import threading
@@ -24,9 +27,11 @@ from google.protobuf.message import Message
 
 from protos import celaut_pb2
 
-# The bytes that one owner can hold in one cache.
+# The bytes that one owner can hold in one cache. One newest entry can be larger.
 MAX_BYTES = 64 * 1024 * 1024
-# The bytes that all the owners together can hold in one cache.
+# The bytes that all the owners together can hold in one cache, with each shared piece one
+# time. The entries that alone are larger than ``MAX_BYTES`` are not in this sum: they have a
+# sum of their own with the same limit.
 MAX_TOTAL_BYTES = 4 * MAX_BYTES
 # A smaller ``Descriptor`` stays in the bytes of its message.
 MIN_SHARED = 1024
@@ -155,6 +160,10 @@ def unpack(value: Any) -> Any:
     return value
 
 
+def _size(piece: Any) -> int:
+    return len(piece.data if type(piece) is _Shared else piece)
+
+
 def _pieces(value: Any) -> Iterator[Any]:
     if type(value) is Packed:
         yield from value.pieces
@@ -180,10 +189,20 @@ class ByteLRU(MutableMapping):
         self._uses: dict = {}
         self._held: dict = {}  # owner -> bytes
         self.bytes_held = 0  # The sum of the bytes of all the owners.
+        self._all: dict = {}  # id of a piece -> the number of its uses by all the owners
+        self.unique_bytes = 0  # The bytes of all the pieces, each one time.
+        self._sizes: dict = {}  # key -> the bytes of its entry alone
 
     def _count(self, key: Any, value: Any, step: int) -> None:
         owner = self._owner(key, value)
         for piece in _pieces(value):
+            before = self._all.get(id(piece), 0)
+            if before + step:
+                self._all[id(piece)] = before + step
+            else:
+                del self._all[id(piece)]
+            if not before or not before + step:
+                self.unique_bytes += step * _size(piece)
             use = (owner, id(piece))
             before = self._uses.get(use, 0)
             if before + step:
@@ -191,7 +210,7 @@ class ByteLRU(MutableMapping):
             else:
                 del self._uses[use]
             if not before or not before + step:
-                size = step * len(piece.data if type(piece) is _Shared else piece)
+                size = step * _size(piece)
                 self.bytes_held += size
                 self._held[owner] = self._held.get(owner, 0) + size
         if not self._held.get(owner):
@@ -202,10 +221,24 @@ class ByteLRU(MutableMapping):
         if key in self._entries:
             self._count(key, self._entries[key], -1)
         self._entries[key] = value
+        self._sizes[key] = sum({id(p): _size(p) for p in _pieces(value)}.values())
 
     def __delitem__(self, key) -> None:
         self._count(key, self._entries[key], -1)
         del self._entries[key]
+        del self._sizes[key]
+
+    def _tally(self, keys: list) -> tuple:
+        """``(all, only)`` of the entries of ``keys``: the bytes of their pieces, each one
+        time, and of these the bytes that no other entry has."""
+        uses: dict = {}
+        sizes: dict = {}
+        for key in keys:
+            for piece in _pieces(self._entries[key]):
+                uses[id(piece)] = uses.get(id(piece), 0) + 1
+                sizes[id(piece)] = _size(piece)
+        return sum(sizes.values()), sum(
+            size for piece, size in sizes.items() if self._all[piece] == uses[piece])
 
     def __getitem__(self, key):
         return self._entries[key]
@@ -222,9 +255,13 @@ class ByteLRU(MutableMapping):
     def trim(self, max_entries: int, max_bytes: int) -> None:
         """Remove the oldest entries until there are ``max_entries`` at most. Then, while the
         owner of the newest entry holds more than ``max_bytes``, remove the oldest entries
-        of that owner. Last, while all the owners hold more than ``MAX_TOTAL_BYTES``, remove
-        the oldest entry of the owner that holds the most. The newest entry always stays, also
-        when it is larger than a limit: its writer is about to read it."""
+        of that owner. Then, while the large entries (each one alone over ``max_bytes``) hold
+        more than ``MAX_TOTAL_BYTES``, remove the oldest of them, but not the newest of them.
+        Last, while the other entries hold more than ``MAX_TOTAL_BYTES``, remove the oldest
+        of them of the owner that holds the most. Each shared piece counts one time in these
+        two sums. The newest entry always stays, also when it is larger than a limit: its
+        writer is about to read it.
+"""
         while len(self._entries) > max_entries:
             del self[next(iter(self._entries))]
         if not self._entries:
@@ -238,8 +275,22 @@ class ByteLRU(MutableMapping):
                 del self[key]
                 if self._held.get(owner, 0) <= max_bytes:
                     break
-        while self.bytes_held > MAX_TOTAL_BYTES and len(self._entries) > 1:
+        large = [key for key in self._entries if self._sizes[key] > max_bytes]
+        while len(large) > 1 and self._tally(large)[0] > MAX_TOTAL_BYTES:
+            del self[large.pop(0)]
+        spared = set(large)
+        spared_held: dict = {}  # owner -> the bytes of its large entries
+        for key in large:
+            of = self._owner(key, self._entries[key])
+            spared_held[of] = spared_held.get(of, 0) + self._sizes[key]
+
+        def held(key):
+            of = self._owner(key, self._entries[key])
+            return self._held.get(of, 0) - spared_held.get(of, 0)
+
+        while self.unique_bytes - self._tally(large)[1] > MAX_TOTAL_BYTES:
+            candidates = [key for key in self._entries if key != newest and key not in spared]
+            if not candidates:
+                return
             # ``max`` gives the first of equal values: the oldest entry of that owner.
-            del self[max(
-                (key for key in self._entries if key != newest),
-                key=lambda key: self._held.get(self._owner(key, self._entries[key]), 0))]
+            del self[max(candidates, key=held)]
