@@ -952,7 +952,7 @@ fn formal_lines(model: &ContractModel, file: usize, width: usize) -> Vec<Line<'s
     if file.is_document() {
         return vec![muted_line(format!("a document: {} bytes of raw data", file.formal.len()))];
     }
-    let text = String::from_utf8_lossy(&file.formal);
+    let text = String::from_utf8_lossy(file.formal.text());
     text.lines()
         .flat_map(|line| {
             wrap_text(line, width).into_iter().map(|l| plain_line(l)).collect::<Vec<_>>()

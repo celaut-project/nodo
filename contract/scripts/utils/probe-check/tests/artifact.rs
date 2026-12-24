@@ -64,10 +64,7 @@ fn a_good_service_has_no_alert() {
 fn the_decoder_reads_the_parts() {
     let d = descriptor(&[text(b"x"), reference(300)]);
     let bib = artifact::from_protobuf(&service(&[d]), Kind::Service).unwrap();
-    assert_eq!(
-        bib[0].parts,
-        vec![Part::Text(b"x".to_vec()), Part::Ref(300)]
-    );
+    assert_eq!(bib[0].parts, vec![Part::Text(1), Part::Ref(300)]);
 }
 
 #[test]
@@ -130,10 +127,7 @@ fn a_cut_message_is_an_error() {
 fn json_reads_the_same_shape() {
     let j = br#" {"bibliography":[{"parts":[{"text":"a\u00e9\n"},{"ref":1}]},{"parts":[{"text":"z"}]},{"parts":[{"ref":0},{"ref":7}]}]} "#;
     let bib = artifact::read(j, Kind::Service).unwrap();
-    assert_eq!(
-        bib[0].parts[0],
-        Part::Text("a\u{e9}\n".as_bytes().to_vec())
-    );
+    assert_eq!(bib[0].parts[0], Part::Text("a\u{e9}\n".len() as u64));
     let r = artifact::check("j", &bib);
     assert_eq!(r.alerts.len(), 1);
     assert_eq!(r.alerts[0].kind, "ref-out-of-range");
@@ -182,4 +176,63 @@ fn the_binary_gives_exit_codes_text_and_json() {
     assert_eq!(code, 2);
     let (code, _, _) = run(&["--artifact", g, "--type", "nothing"]);
     assert_eq!(code, 2);
+}
+
+/// A source that counts the bytes that it gives.
+struct Counted<R> {
+    data: R,
+    read: std::rc::Rc<std::cell::Cell<usize>>,
+}
+
+impl<R: std::io::Read> std::io::Read for Counted<R> {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        let n = self.data.read(buffer)?;
+        self.read.set(self.read.get() + n);
+        Ok(n)
+    }
+}
+
+impl<R: std::io::Seek> std::io::Seek for Counted<R> {
+    fn seek(&mut self, to: std::io::SeekFrom) -> std::io::Result<u64> {
+        self.data.seek(to)
+    }
+}
+
+#[test]
+fn a_text_of_an_artifact_is_not_read() {
+    fn varint(mut n: usize, out: &mut Vec<u8>) {
+        while n >= 0x80 {
+            out.push(n as u8 | 0x80);
+            n >>= 7;
+        }
+        out.push(n as u8);
+    }
+    fn field(number: usize, bytes: &[u8]) -> Vec<u8> {
+        let mut out = Vec::new();
+        varint(number << 3 | 2, &mut out);
+        varint(bytes.len(), &mut out);
+        out.extend_from_slice(bytes);
+        out
+    }
+    let text = vec![b'x'; 5_000_000];
+    let data = field(8, &field(1, &field(1, &text)));
+    let read = std::rc::Rc::new(std::cell::Cell::new(0));
+    let source = Counted {
+        data: std::io::Cursor::new(&data),
+        read: read.clone(),
+    };
+    let bib = artifact::from_source(source, data.len() as u64, Kind::Service).unwrap();
+    assert_eq!(bib[0].parts, vec![Part::Text(text.len() as u64)]);
+    assert!(read.get() < 100, "{} bytes read", read.get());
+
+    let path = std::env::temp_dir().join(format!("probe-check-unread-text-{}", std::process::id()));
+    std::fs::write(&path, &data).unwrap();
+    assert_eq!(
+        artifact::read_file(&path, Kind::Service).unwrap().unwrap(),
+        bib
+    );
+    std::fs::write(&path, b"\n {\"bibliography\":[{}]}").unwrap();
+    let json = artifact::read_file(&path, Kind::Service).unwrap().unwrap();
+    assert_eq!(json.len(), 1);
+    std::fs::remove_file(path).unwrap();
 }

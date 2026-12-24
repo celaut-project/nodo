@@ -60,6 +60,9 @@ pub mod docs;
 /// says the node uses, the descriptors and the messages of `contract/`, joined by id.
 pub mod contract_model;
 
+/// A document of the contract, read in chunks.
+pub mod document;
+
 /// The OFFER page (issue #700): what the node exposes and accepts.
 pub mod offer;
 

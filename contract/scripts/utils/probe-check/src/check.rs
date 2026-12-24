@@ -93,7 +93,7 @@ impl<'a> Checker<'a> {
         if let Some(n) = self.nodes.borrow().get(&e.id) {
             return n.clone();
         }
-        let f = formal::parse(&e.formal);
+        let f = formal::parse(e.text());
         let mut ids: Vec<String> = Vec::new();
         for t in &f.terms {
             if t.kind == Kind::Id && !ids.contains(&t.text) {
@@ -102,7 +102,7 @@ impl<'a> Checker<'a> {
         }
         let is_lexicon = f.class.as_ref().is_some_and(|c| self.lexicons.contains(c));
         let (words, names) = if is_lexicon {
-            let (w, n, _) = lexicon_entries(&e.formal);
+            let (w, n, _) = lexicon_entries(e.text());
             (w, n)
         } else {
             (HashSet::new(), HashSet::new())
@@ -143,7 +143,7 @@ impl<'a> Checker<'a> {
 
     /// The alerts for the terms of one descriptor, and the ids that it names (in order).
     fn terms(&self, e: &Entry) -> (Vec<Alert>, Vec<String>) {
-        let f = formal::parse(&e.formal);
+        let f = formal::parse(e.text());
         let mut ids: Vec<String> = Vec::new();
         for t in &f.terms {
             if t.kind == Kind::Id && !ids.contains(&t.text) {
@@ -155,7 +155,7 @@ impl<'a> Checker<'a> {
             .class
             .as_ref()
             .and_then(|c| self.store.get(c))
-            .map(|c| class_line_keys(&c.formal))
+            .and_then(|c| c.bytes().ok().map(|b| class_line_keys(&b)))
             .unwrap_or_default();
         let is_class_descriptor = f.class.is_none()
             && !f.keys.is_empty()
@@ -165,18 +165,14 @@ impl<'a> Checker<'a> {
         // The key of a line of a formal of a class must be defined (rule 3.3): by a line of the
         // class descriptor, or by a lexicon of the bibliography. A lexicon is free: each key is
         // an entry.
-        let has_class = f
-            .class
-            .as_ref()
-            .and_then(|c| self.store.get(c))
-            .is_some()
+        let has_class = f.class.as_ref().and_then(|c| self.store.get(c)).is_some()
             && !f.class.as_ref().is_some_and(|c| self.lexicons.contains(c));
         let mut keys_alerted: HashSet<String> = HashSet::new();
         let (lexicon_words, lexicon_names) = self.lexicon_vocabulary(e);
         // The keys that `e` defines when it is a lexicon: they are not alerts in `e`.
         let own_keys: HashSet<String> =
             if f.class.as_ref().is_some_and(|c| self.lexicons.contains(c)) {
-                lexicon_entries(&e.formal).2
+                lexicon_entries(e.text()).2
             } else {
                 HashSet::new()
             };
@@ -323,17 +319,21 @@ impl<'a> Checker<'a> {
             // is the end of its branch, and it must name a stone in its bibliography: the
             // id of a stone is in its bytes.
             r.documents += 1;
-            if !self
-                .stones
-                .iter()
-                .any(|s| contains(&e.formal, s.as_bytes()))
-            {
-                r.alerts.push(self.alert_of(
+            let stones: Vec<&[u8]> = self.stones.iter().map(|s| s.as_bytes()).collect();
+            match e.contains_any(&stones) {
+                Ok(true) => {}
+                Ok(false) => r.alerts.push(self.alert_of(
                     e,
                     "document-without-stone",
                     "",
                     "the document does not name a stone: its bytes have no id of a stone".into(),
-                ));
+                )),
+                Err(why) => r.alerts.push(self.alert_of(
+                    e,
+                    "unreadable-document",
+                    "",
+                    format!("the document cannot be read: {why}"),
+                )),
             }
         } else {
             let (alerts, ids) = self.terms(e);
@@ -420,7 +420,7 @@ impl<'a> Checker<'a> {
     /// The first line of the formal that has `text`, or 0.
     fn line_of(&self, e: &Entry, text: &str) -> usize {
         let t = text.as_bytes();
-        e.formal
+        e.text()
             .split(|&b| b == b'\n')
             .position(|l| l.windows(t.len()).any(|w| w == t))
             .map(|i| i + 1)
@@ -440,9 +440,10 @@ fn key_defined(
 ) -> bool {
     let one = |k: &str| class_lines.contains(k) || names.contains(k) || word(k);
     if one(key)
-        || class_lines
-            .iter()
-            .any(|l| key.strip_prefix(l.as_str()).is_some_and(|r| r.starts_with('.')))
+        || class_lines.iter().any(|l| {
+            key.strip_prefix(l.as_str())
+                .is_some_and(|r| r.starts_with('.'))
+        })
     {
         return true;
     }
@@ -511,10 +512,6 @@ fn lexicon_entries(formal: &[u8]) -> (HashSet<String>, HashSet<String>, HashSet<
         }
     }
     (words, names, keys)
-}
-
-fn contains(data: &[u8], needle: &[u8]) -> bool {
-    !needle.is_empty() && data.windows(needle.len()).any(|w| w == needle)
 }
 
 fn classify_is_number(p: &str) -> bool {

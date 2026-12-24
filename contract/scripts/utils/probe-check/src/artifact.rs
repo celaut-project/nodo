@@ -5,11 +5,15 @@
 //! cycle. The module has no dependency: it has its own small decoder of protobuf and of JSON.
 
 use crate::check::{Alert, Report};
+use std::fs::File;
+use std::io::{self, BufReader, Cursor, Read, Seek, SeekFrom};
+use std::path::Path;
 
 /// One part of a descriptor, as read from the wire.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Part {
-    Text(Vec<u8>),
+    /// The number of bytes of a text. The rules need no more, so no text is kept.
+    Text(u64),
     Ref(u64),
     /// A part with no text and no reference.
     Empty,
@@ -49,118 +53,145 @@ impl Kind {
 
 // ---- Protobuf.
 
-struct Reader<'a> {
-    data: &'a [u8],
-    pos: usize,
-}
-
-enum Value<'a> {
+enum Value {
     Varint(u64),
-    Bytes(&'a [u8]),
+    /// Where the bytes are: the caller decodes them or leaves them.
+    Bytes(Message),
     Fixed,
 }
 
-impl<'a> Reader<'a> {
-    fn varint(&mut self) -> Result<u64, String> {
+/// The bytes of a message in the source: the next one to read, and the end.
+#[derive(Clone, Copy)]
+struct Message {
+    pos: u64,
+    end: u64,
+}
+
+/// A source of protobuf. It reads the keys and the numbers, and it goes over the bytes of
+/// a text.
+struct Source<R> {
+    data: R,
+    at: u64,
+}
+
+impl<R: Read + Seek> Source<R> {
+    fn go(&mut self, to: u64) -> Result<(), String> {
+        self.data
+            .seek_relative(to as i64 - self.at as i64)
+            .map_err(|e| e.to_string())?;
+        self.at = to;
+        Ok(())
+    }
+
+    fn varint(&mut self, m: &mut Message) -> Result<u64, String> {
         let mut n: u64 = 0;
         for i in 0..10 {
-            let b = *self
-                .data
-                .get(self.pos)
-                .ok_or("the message ends inside a varint")?;
-            self.pos += 1;
-            n |= ((b & 0x7f) as u64) << (7 * i);
-            if b & 0x80 == 0 {
+            if m.pos >= m.end {
+                return Err("the message ends inside a varint".into());
+            }
+            self.go(m.pos)?;
+            let mut b = [0u8];
+            self.data.read_exact(&mut b).map_err(|e| e.to_string())?;
+            self.at += 1;
+            m.pos += 1;
+            n |= ((b[0] & 0x7f) as u64) << (7 * i);
+            if b[0] & 0x80 == 0 {
                 return Ok(n);
             }
         }
         Err("a varint is too long".into())
     }
 
-    /// The next field: its number and its value. `None` at the end.
-    fn next(&mut self) -> Result<Option<(u64, Value<'a>)>, String> {
-        if self.pos >= self.data.len() {
+    /// The next field of a message: its number and its value. `None` at the end.
+    fn next(&mut self, m: &mut Message) -> Result<Option<(u64, Value)>, String> {
+        if m.pos >= m.end {
             return Ok(None);
         }
-        let key = self.varint()?;
+        let key = self.varint(m)?;
         let number = key >> 3;
         let value = match key & 7 {
-            0 => Value::Varint(self.varint()?),
+            0 => Value::Varint(self.varint(m)?),
             1 | 5 => {
                 let n = if key & 7 == 1 { 8 } else { 4 };
-                if self.data.len() - self.pos < n {
+                if m.end - m.pos < n {
                     return Err("the message ends inside a fixed field".into());
                 }
-                self.pos += n;
+                m.pos += n;
                 Value::Fixed
             }
             2 => {
-                let n = self.varint()? as usize;
-                if n > self.data.len() - self.pos {
+                let n = self.varint(m)?;
+                if n > m.end - m.pos {
                     return Err("a field is longer than the message".into());
                 }
-                let b = &self.data[self.pos..self.pos + n];
-                self.pos += n;
-                Value::Bytes(b)
+                let bytes = Message {
+                    pos: m.pos,
+                    end: m.pos + n,
+                };
+                m.pos += n;
+                Value::Bytes(bytes)
             }
             w => return Err(format!("unsupported wire type {}", w)),
         };
         Ok(Some((number, value)))
     }
-}
 
-fn decode_part(data: &[u8]) -> Result<Part, String> {
-    let mut r = Reader { data, pos: 0 };
-    let mut part = Part::Empty;
-    while let Some((n, v)) = r.next()? {
-        match (n, v) {
-            (1, Value::Bytes(b)) => part = Part::Text(b.to_vec()),
-            (2, Value::Varint(x)) => part = Part::Ref(x),
-            _ => {}
+    fn part(&mut self, mut m: Message) -> Result<Part, String> {
+        let mut part = Part::Empty;
+        while let Some((n, v)) = self.next(&mut m)? {
+            match (n, v) {
+                (1, Value::Bytes(b)) => part = Part::Text(b.end - b.pos),
+                (2, Value::Varint(x)) => part = Part::Ref(x),
+                _ => {}
+            }
         }
+        Ok(part)
     }
-    Ok(part)
-}
 
-fn decode_entry(data: &[u8]) -> Result<Entry, String> {
-    let mut r = Reader { data, pos: 0 };
-    let mut e = Entry::default();
-    while let Some((n, v)) = r.next()? {
-        if let (1, Value::Bytes(b)) = (n, v) {
-            e.parts.push(decode_part(b)?);
+    fn entry(&mut self, mut m: Message) -> Result<Entry, String> {
+        let mut e = Entry::default();
+        while let Some((n, v)) = self.next(&mut m)? {
+            if let (1, Value::Bytes(b)) = (n, v) {
+                e.parts.push(self.part(b)?);
+            }
         }
+        Ok(e)
     }
-    Ok(e)
-}
 
-/// The descriptors of the field `field` of a message.
-fn entries_of(data: &[u8], field: u64) -> Result<Vec<Entry>, String> {
-    let mut r = Reader { data, pos: 0 };
-    let mut out = Vec::new();
-    while let Some((n, v)) = r.next()? {
-        if let (true, Value::Bytes(b)) = (n == field, v) {
-            out.push(decode_entry(b)?);
+    /// The descriptors of the field `field` of a message.
+    fn entries(&mut self, mut m: Message, field: u64) -> Result<Vec<Entry>, String> {
+        let mut out = Vec::new();
+        while let Some((n, v)) = self.next(&mut m)? {
+            if let (true, Value::Bytes(b)) = (n == field, v) {
+                out.push(self.entry(b)?);
+            }
         }
+        Ok(out)
     }
-    Ok(out)
 }
 
-/// The bibliography of a serialized message of the given kind.
-pub fn from_protobuf(data: &[u8], kind: Kind) -> Result<Vec<Entry>, String> {
+/// The bibliography of a serialized message of `len` bytes that `data` gives from its start.
+pub fn from_source<R: Read + Seek>(data: R, len: u64, kind: Kind) -> Result<Vec<Entry>, String> {
+    let mut source = Source { data, at: 0 };
+    let mut all = Message { pos: 0, end: len };
     match kind {
-        Kind::Service => entries_of(data, 8),
-        Kind::Body => entries_of(data, 5),
-        Kind::Payment => entries_of(data, 5),
+        Kind::Service => source.entries(all, 8),
+        Kind::Body => source.entries(all, 5),
+        Kind::Payment => source.entries(all, 5),
         Kind::Signed => {
-            let mut r = Reader { data, pos: 0 };
-            while let Some((n, v)) = r.next()? {
-                if let (1, Value::Bytes(b)) = (n, v) {
-                    return entries_of(b, 5);
+            while let Some((n, v)) = source.next(&mut all)? {
+                if let (1, Value::Bytes(body)) = (n, v) {
+                    return source.entries(body, 5);
                 }
             }
             Ok(Vec::new())
         }
     }
+}
+
+/// The bibliography of a serialized message of the given kind.
+pub fn from_protobuf(data: &[u8], kind: Kind) -> Result<Vec<Entry>, String> {
+    from_source(Cursor::new(data), data.len() as u64, kind)
 }
 
 // ---- JSON: {"bibliography":[{"parts":[{"text":"..."}|{"ref":N}]}]}
@@ -375,7 +406,7 @@ pub fn from_json(data: &[u8]) -> Result<Vec<Entry>, String> {
                         ));
                     };
                     e.parts.push(match (field(o, "text"), field(o, "ref")) {
-                        (Some(Json::Str(s)), None) => Part::Text(s.as_bytes().to_vec()),
+                        (Some(Json::Str(s)), None) => Part::Text(s.len() as u64),
                         (None, Some(Json::Num(n))) if *n >= 0.0 && n.fract() == 0.0 => {
                             Part::Ref(*n as u64)
                         }
@@ -404,6 +435,34 @@ pub fn read(data: &[u8], kind: Kind) -> Result<Vec<Entry>, String> {
     }
 }
 
+/// [`read`] for a file. A protobuf file is not read into memory: the decoder goes over its
+/// texts. The outer error is the one of the file, the inner one is the one of the message.
+pub fn read_file(path: &Path, kind: Kind) -> io::Result<Result<Vec<Entry>, String>> {
+    let file = File::open(path)?;
+    let metadata = file.metadata()?;
+    // A pipe cannot go back to its start.
+    if !metadata.is_file() {
+        return Ok(read(&std::fs::read(path)?, kind));
+    }
+    let mut data = BufReader::new(file);
+    let json = loop {
+        let buffer = io::BufRead::fill_buf(&mut data)?;
+        if buffer.is_empty() {
+            break false;
+        }
+        if let Some(b) = buffer.iter().find(|b| !b.is_ascii_whitespace()) {
+            break *b == b'{';
+        }
+        let used = buffer.len();
+        io::BufRead::consume(&mut data, used);
+    };
+    if json {
+        return Ok(from_json(&std::fs::read(path)?));
+    }
+    data.seek(SeekFrom::Start(0))?;
+    Ok(from_source(data, metadata.len(), kind))
+}
+
 // ---- The rules.
 
 fn alert(kind: &'static str, target: &str, i: usize, message: String) -> Alert {
@@ -429,7 +488,7 @@ pub fn check(target: &str, bib: &[Entry]) -> Report {
         for (k, p) in e.parts.iter().enumerate() {
             match p {
                 Part::Text(t) => {
-                    if t.is_empty() {
+                    if *t == 0 {
                         alerts.push(alert(
                             "empty-text",
                             target,
