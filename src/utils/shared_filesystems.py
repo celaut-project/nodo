@@ -316,7 +316,9 @@ def declarations_for_service(service: celaut.Service) -> List[SharedDir]:
     """
     # Before the tree is read: a service that this node does not understand is
     # refused whether or not it holds the tree.
-    policies.check_list(service.container.init.policies, policies.PLACE_INIT, "init")
+    bibliography = descriptor_file.bibliography_of(service)
+    policies.check_list(
+        service.container.init.policies, policies.PLACE_INIT, "init", bibliography)
     policies.check_service_slots(service)
     try:
         filesystem = load_container_filesystem(service)
@@ -329,7 +331,7 @@ def declarations_for_service(service: celaut.Service) -> List[SharedDir]:
     _reject_one_network_twice(service, declarations)
     # Not ``config_file.path_of``: ``service`` can be an outline, and not a message.
     config_file.reject_entry(config_file.path_of_policies(
-        service.container.init.policies, descriptor_file.bibliography_of(service)), filesystem)
+        service.container.init.policies, bibliography), filesystem)
     return declarations
 
 
