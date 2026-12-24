@@ -113,7 +113,8 @@ def enforce_bibliography_path(service_path: Union[str, os.PathLike], what: Optio
 
     A peer can send the big texts as blocks. The rules are for the expanded bytes, which are the
     bytes that the id covers. The check needs no text in memory
-    (``descriptor_blocks.check_texts``), so its memory does not grow with the blocks.
+    (``descriptor_blocks.check_texts``). Its memory does not grow with the blocks, but the content of
+    a tail block is read into memory.
 
     A received service can have a tail block. This function first writes its content in the
     directory (``descriptor_blocks.splice_tail_block``). The expanded bytes do not change.
