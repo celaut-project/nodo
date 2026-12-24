@@ -16,8 +16,7 @@
 //! when the task returns ([`ContractState::new`]).
 
 use super::*;
-use crate::contract_model::{references, value_text, ProtoField, ProtoMessage};
-use std::cell::RefCell;
+use crate::contract_model::{references, value_text, Formal, ProtoField, ProtoMessage};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 // ---------------------------------------------------------------------------
@@ -167,7 +166,7 @@ impl Index {
             if file.is_document() {
                 continue;
             }
-            for id in references(&file.formal) {
+            for id in references(file.formal.text()) {
                 if let Some(target) = model.descriptors.find(&id) {
                     if target != at && !index.refs[at].contains(&target) {
                         index.refs[at].push(target);
@@ -212,8 +211,6 @@ pub struct ContractState {
     jump: Option<Anchor>,
     /// The detail pane pages the text of a document.
     pub paging: bool,
-    /// The number of lines of the documents that were drawn.
-    line_counts: RefCell<HashMap<usize, usize>>,
     /// Where the sub-views were drawn last frame, for the mouse.
     pub sub_areas: Vec<(Sub, Rect)>,
 }
@@ -254,23 +251,6 @@ impl ContractState {
             }
         }
     }
-
-    /// The number of lines of a document. It counts one time for each document.
-    fn lines_of(&self, model: &ContractModel, file: usize) -> usize {
-        *self
-            .line_counts
-            .borrow_mut()
-            .entry(file)
-            .or_insert_with(|| count_lines(&model.descriptors.files[file].formal))
-    }
-}
-
-fn count_lines(bytes: &[u8]) -> usize {
-    if bytes.is_empty() {
-        return 0;
-    }
-    let newlines = bytes.iter().filter(|b| **b == b'\n').count();
-    newlines + usize::from(!bytes.ends_with(b"\n"))
 }
 
 // ---------------------------------------------------------------------------
@@ -688,21 +668,34 @@ fn clean_line(bytes: &[u8]) -> String {
 }
 
 /// Lines `first..first + count` of a document, each with its number, cut to `width`.
-fn document_lines(bytes: &[u8], first: usize, count: usize, total: usize, width: usize) -> Vec<Line<'static>> {
+fn document_lines(formal: &Formal, first: usize, count: usize, total: usize, width: usize) -> Vec<Line<'static>> {
+    let Formal::Document(document) = formal else { return Vec::new() };
     let digits = total.to_string().len();
     let room = width.saturating_sub(digits + 2).max(1);
-    bytes
-        .split(|b| *b == b'\n')
-        .enumerate()
-        .skip(first)
-        .take(count.min(total.saturating_sub(first)))
-        .map(|(at, line)| {
+    // The bytes of a line that can show: the rest of a long line is not kept.
+    let cap = room.saturating_add(1).saturating_mul(8).max(4096);
+    let lines = match document.window(first, count, cap) {
+        Ok(lines) => lines,
+        Err(error) => return vec![Line::from(Span::styled(format!("cannot read the document: {error}"), muted_style()))],
+    };
+    lines
+        .iter()
+        .zip(first..)
+        .map(|(line, at)| {
             Line::from(vec![
                 Span::styled(format!("{:>digits$}  ", at + 1), muted_style()),
                 Span::styled(truncate(&clean_line(line), room), plain_style()),
             ])
         })
         .collect()
+}
+
+/// The number of lines of the formal of a document.
+fn lines_of(formal: &Formal) -> usize {
+    match formal {
+        Formal::Document(document) => document.lines(),
+        Formal::Text(_) => 0,
+    }
 }
 
 /// Text with lines that a writer broke by hand, as paragraphs. A blank line, and a line
@@ -845,7 +838,7 @@ fn file_detail(c: &ContractState, model: &ContractModel, at: usize, b: &mut Buil
     }
     b.rule("FORMAL");
     if file.is_document() {
-        let total = c.lines_of(model, at);
+        let total = lines_of(&file.formal);
         b.text(
             &format!("The formal is the exact bytes of the document. {total} lines."),
             muted_style(),
@@ -857,7 +850,7 @@ fn file_detail(c: &ContractState, model: &ContractModel, at: usize, b: &mut Buil
             b.push(Line::from(Span::styled("…", muted_style())));
         }
     } else {
-        for line in String::from_utf8_lossy(&file.formal).lines() {
+        for line in String::from_utf8_lossy(file.formal.text()).lines() {
             b.flow(formal_segments(model, line), 2);
         }
     }
@@ -874,7 +867,7 @@ fn file_detail(c: &ContractState, model: &ContractModel, at: usize, b: &mut Buil
             b.flow(vec![link_seg(format!("→ {}", rel_name(&model.descriptors.files[*target].rel)), Target::File(*target))], 2);
         }
         if c.show_closure {
-            let closure = model.descriptors.bibliography(&[file.formal.as_slice()], false).unwrap_or_default();
+            let closure = model.descriptors.bibliography(&[file.formal.text()], false).unwrap_or_default();
             b.rule(&format!("CLOSURE ({} files)", closure.len()));
             for entry in &closure {
                 b.flow(
@@ -1075,7 +1068,7 @@ fn build_detail(c: &ContractState, model: &ContractModel, width: usize, height: 
     match &target {
         Some(Target::File(at)) if c.paging && model.descriptors.files[*at].is_document() => {
             let file = &model.descriptors.files[*at];
-            let total = c.lines_of(model, *at);
+            let total = lines_of(&file.formal);
             let lines = document_lines(&file.formal, scroll, height, total, width);
             return Detail {
                 title: format!(" {} · {} bytes ", rel_name(&file.rel), file.formal.len()),
@@ -2148,7 +2141,7 @@ mod tests {
         let app = contract_app();
         let (at, _) = linking_file(&app);
         let model = model(&app);
-        let expected = model.descriptors.bibliography(&[model.descriptors.files[at].formal.as_slice()], false).unwrap().len();
+        let expected = model.descriptors.bibliography(&[model.descriptors.files[at].formal.text()], false).unwrap().len();
         let mut c = ContractState::new(model);
         c.show_closure = true;
         let mut b = Builder::new(80, usize::MAX);
@@ -2489,15 +2482,6 @@ mod tests {
         let unused = file_at(&app, "terms/promises/device-wipe.descriptor");
         assert_eq!(app.offer.contract.state_of(used), State::Used);
         assert_eq!(app.offer.contract.state_of(unused), State::NotUsed);
-    }
-
-    #[test]
-    fn count_lines_counts_like_a_reader() {
-        assert_eq!(count_lines(b""), 0);
-        assert_eq!(count_lines(b"a"), 1);
-        assert_eq!(count_lines(b"a\n"), 1);
-        assert_eq!(count_lines(b"a\nb"), 2);
-        assert_eq!(count_lines(b"a\n\nb\n"), 3);
     }
 
     #[test]

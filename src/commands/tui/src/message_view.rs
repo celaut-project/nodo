@@ -100,7 +100,7 @@ pub struct ServiceRef {
 pub struct Contract {
     /// The folder `contract/`, or every place that was looked in.
     pub looked: Result<PathBuf, Vec<PathBuf>>,
-    pub descriptors: Descriptors,
+    pub descriptors: Arc<Descriptors>,
     pub proto: ProtoDoc,
     /// Why a part is missing. Each is one line.
     pub problems: Vec<String>,
@@ -110,7 +110,7 @@ impl Default for Contract {
     fn default() -> Self {
         Contract {
             looked: Err(Vec::new()),
-            descriptors: Descriptors::default(),
+            descriptors: Arc::default(),
             proto: ProtoDoc::default(),
             problems: Vec::new(),
         }
@@ -123,7 +123,7 @@ pub fn load_contract(root: &Path) -> Contract {
     let looked = discover_contract_dir(root);
     let descriptors = match &looked {
         Ok(dir) => {
-            let descriptors = Descriptors::load(&dir.join("descriptors"));
+            let descriptors = Descriptors::shared(&dir.join("descriptors"));
             for (rel, reason) in descriptors.errors.iter().take(3) {
                 problems.push(format!("{rel}: {reason}"));
             }
@@ -131,7 +131,7 @@ pub fn load_contract(root: &Path) -> Contract {
         }
         Err(_) => {
             problems.push(format!("contract/ not found: set {CONTRACT_DIR_ENV} to the folder of the contract"));
-            Descriptors::default()
+            Arc::default()
         }
     };
     let proto = match ProtoDoc::embedded() {
@@ -1411,7 +1411,7 @@ pub(crate) mod tests_support {
                 let dir = fixture::contract();
                 Arc::new(Contract {
                     looked: Ok(dir.clone()),
-                    descriptors: Descriptors::load(&dir.join("descriptors")),
+                    descriptors: Descriptors::shared(&dir.join("descriptors")),
                     proto: ProtoDoc::embedded().unwrap(),
                     problems: Vec::new(),
                 })
@@ -2025,7 +2025,7 @@ pub(crate) mod tests {
         let mut app = app_with(RUNS);
         let bare = Arc::new(Contract {
             looked: Err(vec![PathBuf::from("/nowhere")]),
-            descriptors: Descriptors::default(),
+            descriptors: Arc::default(),
             proto: ProtoDoc::embedded().unwrap(),
             problems: vec!["contract/ not found: set NODO_CONTRACT_DIR to the folder of the contract".to_string()],
         });

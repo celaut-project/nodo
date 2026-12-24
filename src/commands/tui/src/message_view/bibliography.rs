@@ -149,7 +149,7 @@ fn names_of(message: &ServiceMessage, contract: &Contract, id: &str) -> Vec<Stri
         .and_then(|entry| entry.formal.as_ref())
         .and_then(Value::as_str)
         .map(|text| text.as_bytes().to_vec());
-    let Some(formal) = own.or_else(|| file.map(|file| file.formal.clone())) else { return Vec::new() };
+    let Some(formal) = own.or_else(|| file.map(|file| file.formal.text().to_vec())) else { return Vec::new() };
     references(&formal).into_iter().filter(|named| named != id).collect()
 }
 
