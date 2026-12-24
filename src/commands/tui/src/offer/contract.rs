@@ -17,7 +17,7 @@
 
 use super::*;
 use crate::contract_model::{references, value_text, Formal, ProtoField, ProtoMessage};
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 
 // ---------------------------------------------------------------------------
 // The table: field -> folders
