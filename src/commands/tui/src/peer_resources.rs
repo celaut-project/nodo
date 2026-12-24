@@ -56,16 +56,16 @@ fn benchmark_key(descriptor: &str) -> Option<&str> {
 }
 
 /// True if the formal of a descriptor on the wire is the formal of a descriptor file. The
-/// wire formal is a list of parts (`FormalPart`). The file formal gives the same list: its
+/// wire formal is a list of parts (`Descriptor.Part`). The file formal gives the same list: its
 /// ids are the places of the references. The two lists must have the same length. A text
 /// part must be equal to a text part. A reference part must stand where the file has an id.
 ///
 /// This check does not compare the descriptor that a reference names. The TUI has not the
 /// files of those descriptors, and only the node that owns the peer can validate the
 /// bibliography. The text and the places of the references must be equal.
-pub(crate) fn wire_matches(wire: &[protos::FormalPart], formal: &[u8]) -> bool {
+pub(crate) fn wire_matches(wire: &[protos::descriptor::Part], formal: &[u8]) -> bool {
     use crate::contract_model::{formal_parts, AuthoringPart};
-    use protos::formal_part::Part;
+    use protos::descriptor::part::Part;
     let file = formal_parts(formal);
     wire.len() == file.len()
         && wire.iter().zip(&file).all(|(w, f)| match (&w.part, f) {
@@ -78,7 +78,7 @@ pub(crate) fn wire_matches(wire: &[protos::FormalPart], formal: &[u8]) -> bool {
 /// The value of the first quantity with this formal, if it states one.
 fn value_of(list: &[protos::Quantity], formal: &[u8]) -> Option<u64> {
     list.iter()
-        .find(|quantity| quantity.descriptor.as_ref().is_some_and(|d| wire_matches(&d.formal, formal)))
+        .find(|quantity| quantity.descriptor.as_ref().is_some_and(|d| wire_matches(&d.parts, formal)))
         .and_then(|quantity| quantity.value)
 }
 
@@ -92,35 +92,31 @@ pub fn peer_of_advertisement(bytes: &[u8]) -> Result<protos::Peer, prost::Decode
     protos::Peer::decode(body.content.as_slice())
 }
 
-/// The architecture aliases the node normalises a tag through
-/// (`src/utils/arch_guard.py::ARCH_ALIASES`), so `x86_64` from one peer and
-/// `linux/amd64` from another land in the same row of the total.
-const ARCH_ALIASES: [(&str, &str); 7] = [
-    ("linux/amd64", "linux/amd64"),
-    ("amd64", "linux/amd64"),
-    ("x86_64", "linux/amd64"),
-    ("linux/arm64", "linux/arm64"),
-    ("arm64", "linux/arm64"),
-    ("arm_64", "linux/arm64"),
-    ("aarch64", "linux/arm64"),
+/// The files of the architectures that a node announces, with the canonical tag that the
+/// node uses for each (`ANNOUNCED_FORMALS` of `src/utils/architecture_match.py`).
+const ARCHITECTURES: [(&str, &str); 3] = [
+    ("linux/amd64", include_str!("../../../../contract/descriptors/architectures/linux-amd64.descriptor")),
+    ("linux/arm64", include_str!("../../../../contract/descriptors/architectures/linux-arm64.descriptor")),
+    ("linux/arm64", include_str!("../../../../contract/descriptors/architectures/linux-arm64-any-page.descriptor")),
 ];
 
-/// The canonical tag the first recognised entry of `tags` names. It is a label to group what
-/// a peer announced in a card, not a match of an architecture: the node matches by formal
-/// (`architecture_match.canonical_of`). An architecture nodo has no table for keeps its own
-/// first tag (lower-cased), so it is still shown and still summed only with itself;
-/// no tags at all reads as `unspecified`.
-pub fn canonical_arch(tags: &[String]) -> String {
-    for tag in tags {
-        let normalized = tag.trim().to_lowercase();
-        if let Some((_, canonical)) = ARCH_ALIASES.iter().find(|(alias, _)| *alias == normalized) {
-            return canonical.to_string();
-        }
+/// The label of the row of an announced architecture: the canonical tag of the file whose
+/// formal it has. It only groups what a peer announced in a card. An architecture that no
+/// file has keeps its own row, named by the first characters of the hash of its parts, so
+/// it is still shown and summed only with itself. No parts reads as `unspecified`.
+pub fn canonical_arch(architecture: Option<&protos::Descriptor>) -> String {
+    use prost::Message;
+    let Some(descriptor) = architecture.filter(|descriptor| !descriptor.parts.is_empty()) else {
+        return "unspecified".to_string();
+    };
+    if let Some((canonical, _)) = ARCHITECTURES
+        .iter()
+        .find(|(_, file)| wire_matches(&descriptor.parts, formal_of(file)))
+    {
+        return canonical.to_string();
     }
-    tags.iter()
-        .map(|tag| tag.trim().to_lowercase())
-        .find(|tag| !tag.is_empty())
-        .unwrap_or_else(|| "unspecified".to_string())
+    let digest = crate::contract_model::blake2b_256(&descriptor.encode_to_vec());
+    format!("unknown {}", &digest[..8])
 }
 
 /// `linux/amd64` as `amd64`: the OS prefix is the same on every architecture nodo
@@ -197,13 +193,7 @@ pub fn announced_resources(peer: &protos::Peer) -> Announced {
     }
     let mut offers: Vec<ArchOffer> = Vec::new();
     for entry in &peer.resources {
-        let arch = canonical_arch(
-            entry
-                .architecture
-                .as_ref()
-                .map(|architecture| architecture.tags.as_slice())
-                .unwrap_or(&[]),
-        );
+        let arch = canonical_arch(entry.architecture.as_ref());
         // One row per architecture: a peer that (wrongly) lists one twice under two
         // aliases does not get to count its machine twice. The first entry wins.
         if offers.iter().any(|offer| offer.arch == arch) {
@@ -221,7 +211,7 @@ pub fn announced_resources(peer: &protos::Peer) -> Announced {
                 .benchmarks
                 .iter()
                 .filter_map(|quantity| {
-                    let formal = quantity.descriptor.as_ref()?.formal.as_slice();
+                    let formal = quantity.descriptor.as_ref()?.parts.as_slice();
                     let key = BENCHMARK_DESCRIPTORS
                         .iter()
                         .find(|descriptor| wire_matches(formal, formal_of(descriptor)))
@@ -435,13 +425,13 @@ pub(crate) mod tests {
     /// The formal parts that a writer puts on the wire for the formal of a file: each text
     /// stays text, and each id is a reference. The tests have no bibliography, so each
     /// reference has the index of its id in the formal.
-    pub(crate) fn wire_formal(formal: &[u8]) -> Vec<protos::FormalPart> {
+    pub(crate) fn wire_formal(formal: &[u8]) -> Vec<protos::descriptor::Part> {
         use crate::contract_model::{formal_parts, AuthoringPart};
-        use protos::formal_part::Part;
+        use protos::descriptor::part::Part;
         let mut ids: Vec<String> = Vec::new();
         formal_parts(formal)
             .into_iter()
-            .map(|part| protos::FormalPart {
+            .map(|part| protos::descriptor::Part {
                 part: Some(match part {
                     AuthoringPart::Text(bytes) => Part::Text(bytes),
                     AuthoringPart::Id(id) => {
@@ -459,19 +449,31 @@ pub(crate) mod tests {
     pub(crate) fn quantity(descriptor: &str, value: Option<u64>) -> protos::Quantity {
         protos::Quantity {
             descriptor: Some(protos::Descriptor {
-                formal: wire_formal(formal_of(descriptor)),
-                ..Default::default()
+                parts: wire_formal(formal_of(descriptor)),
             }),
             value,
         }
     }
 
+    /// The architecture that `tags[0]` names: the file of the contract for `amd64`,
+    /// `arm64` and their aliases, else a text of its own. No tags: no architecture.
+    pub(crate) fn architecture(tags: &[&str]) -> Option<protos::Descriptor> {
+        let tag = tags.first()?.to_lowercase();
+        let canonical = match tag.as_str() {
+            "linux/amd64" | "amd64" | "x86_64" => "linux/amd64",
+            "linux/arm64" | "arm64" | "arm_64" | "aarch64" => "linux/arm64",
+            _ => "",
+        };
+        let formal = match ARCHITECTURES.iter().find(|(name, _)| *name == canonical) {
+            Some((_, file)) => formal_of(file).to_vec(),
+            None => format!("name={tag}").into_bytes(),
+        };
+        Some(protos::Descriptor { parts: wire_formal(&formal) })
+    }
+
     pub(crate) fn entry(tags: &[&str], sys: Sys) -> protos::ArchitectureResources {
         protos::ArchitectureResources {
-            architecture: Some(protos::Descriptor {
-                tags: tags.iter().map(|tag| tag.to_string()).collect(),
-                ..Default::default()
-            }),
+            architecture: architecture(tags),
             resources: sys.resources,
             benchmarks: sys.benchmarks,
             facts: Vec::new(),
@@ -507,13 +509,16 @@ pub(crate) mod tests {
     const GIB: u64 = 1 << 30;
 
     #[test]
-    fn aliases_land_on_one_canonical_architecture() {
-        let tags = |list: &[&str]| list.iter().map(|tag| tag.to_string()).collect::<Vec<_>>();
-        assert_eq!(canonical_arch(&tags(&["linux/amd64", "amd64", "x86_64"])), "linux/amd64");
-        assert_eq!(canonical_arch(&tags(&["X86_64"])), "linux/amd64");
-        assert_eq!(canonical_arch(&tags(&["something", "aarch64"])), "linux/arm64");
-        assert_eq!(canonical_arch(&tags(&["RISCV64"])), "riscv64");
-        assert_eq!(canonical_arch(&[]), "unspecified");
+    fn an_architecture_is_grouped_by_the_file_that_has_its_formal() {
+        let of = |tags: &[&str]| canonical_arch(architecture(tags).as_ref());
+        assert_eq!(of(&["linux/amd64"]), "linux/amd64");
+        assert_eq!(of(&["aarch64"]), "linux/arm64");
+        let any_page = protos::Descriptor { parts: wire_formal(formal_of(ARCHITECTURES[2].1)) };
+        assert_eq!(canonical_arch(Some(&any_page)), "linux/arm64");
+        assert!(of(&["riscv64"]).starts_with("unknown "));
+        assert_ne!(of(&["riscv64"]), of(&["sparc"]));
+        assert_eq!(of(&[]), "unspecified");
+        assert_eq!(canonical_arch(Some(&protos::Descriptor::default())), "unspecified");
         assert_eq!(short_arch("linux/arm64"), "arm64");
         assert_eq!(short_arch("riscv64"), "riscv64");
     }
@@ -714,14 +719,14 @@ pub(crate) mod tests {
         assert!(!wire_matches(&wire, format!("class={id}\nname=y").as_bytes()));
         assert!(!wire_matches(&wire, format!("class={id}").as_bytes()));
         assert!(!wire_matches(&wire, b"class=\nname=x"));
-        assert!(!wire_matches(&[protos::FormalPart { part: None }], b"k=v"));
+        assert!(!wire_matches(&[protos::descriptor::Part { part: None }], b"k=v"));
     }
 
     #[test]
     fn a_quantity_with_an_unknown_formal_adds_nothing() {
         let mut sys = sys(2, GIB, GIB);
         sys.resources.push(protos::Quantity {
-            descriptor: Some(protos::Descriptor { formal: wire_formal(b"class=resource\nname=unknown"), ..Default::default() }),
+            descriptor: Some(protos::Descriptor { parts: wire_formal(b"class=resource\nname=unknown") }),
             value: Some(7),
         });
         let Announced::Declared(offers) =

@@ -1086,12 +1086,7 @@ fn detail_for(
                 ('!', warn(), "NO FILE")
             };
             lines.push(header(&format!("{name}[{entry}] · {label}"), Some(mark)));
-            let prose = offer.map_or(false, |o| o.announcement.prose_sent);
-            lines.push(plain_line(format!(
-                "id {}   [c] copy   prose: {}",
-                short_id(&used.id),
-                if prose { "sent" } else { "not sent" }
-            )));
+            lines.push(plain_line(format!("id {}   [c] copy", short_id(&used.id))));
             if !used.code.is_empty() {
                 let code = match used.code.rsplit_once(':') {
                     Some((path, function)) => format!("{path} · {function}"),

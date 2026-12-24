@@ -705,38 +705,6 @@ static LEVERS: &[Lever] = &[
         warning: None,
         secret: false,
     },
-    Lever {
-        id: "announcements",
-        organelle: Organelle::Vesicles,
-        label: "announcements",
-        question: "Do announcements carry the written-out protocol spec?",
-        consequence: "Full adds ~5 KB per address. On a ledger that is storage rent for as long as the proof exists; over gRPC the bytes are transient.",
-        kind: LeverKind::Cycle(&[
-            LeverState {
-                label: "lean",
-                writes: &[
-                    ("communication.SHARE_PROSE_ON_GET_PEER_INFO", "true"),
-                    ("communication.SHARE_PROSE_ON_LEDGER", "false"),
-                ],
-            },
-            LeverState {
-                label: "full",
-                writes: &[
-                    ("communication.SHARE_PROSE_ON_GET_PEER_INFO", "true"),
-                    ("communication.SHARE_PROSE_ON_LEDGER", "true"),
-                ],
-            },
-            LeverState {
-                label: "silent",
-                writes: &[
-                    ("communication.SHARE_PROSE_ON_GET_PEER_INFO", "false"),
-                    ("communication.SHARE_PROSE_ON_LEDGER", "false"),
-                ],
-            },
-        ]),
-        warning: None,
-        secret: false,
-    },
     // --- NUCLEUS · identity & wallet ---------------------------------------
     // Three runs, in this order, and an id's prefix is what says which: `ergo-` and
     // `bitcoin-` are those ledgers', anything else is general (see `Lever::group`).

@@ -335,7 +335,7 @@ pub(crate) fn overlays() -> Vec<(&'static str, Page, Box<dyn Fn(&mut App)>)> {
             let spec = |name: &str| crate::env_form::EnvSpec {
                 name: name.to_string(),
                 tags: vec!["text".to_string()],
-                prose: "a fairly long explanation of what the variable is for 🦀 東京".to_string(),
+                description: "a fairly long explanation of what the variable is for 🦀 東京".to_string(),
             };
             let mut specs = vec![spec("A_VERY_LONG_VARIABLE_NAME_INDEED")];
             specs.extend((0..10).map(|n| spec(&format!("VAR_{n}"))));
