@@ -229,4 +229,9 @@ def import_bee(
     
     except Exception as e:
         print(f"Error importing service: {e}")
+        # Only what this call alone made. Not a block: an import that runs at the same time
+        # can need it, and its service is not in the registry yet.
+        for received in (metadata_dir, service_dir):
+            if received:
+                _remove_path(received)
         return

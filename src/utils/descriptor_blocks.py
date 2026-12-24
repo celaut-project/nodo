@@ -25,6 +25,8 @@ It also reads the form (the reader).
   (src/utils/descriptor_block_index.py). This module writes no file for the second one.
 - A message that a node gets in memory, or in Dir mode with ``read_message``, has the
   expanded bytes. bee-rpc expands the blocks.
+- To compare or identify the descriptors of a stored service, ``stored_bibliography`` gives
+  its bibliography with the big texts still in their blocks.
 - The signature of a Signed covers the bytes of Signed.body. The id of a Service is the hash
   of the bytes of the Service. Both are computed on the expanded bytes, before this module
   runs (src/identity/signed.py, src/packers/zip_with_dockerfile.py).
@@ -107,7 +109,7 @@ from google.protobuf.descriptor import FieldDescriptor
 from google.protobuf.message import Message
 
 from protos import celaut_pb2 as celaut
-from src.utils import block_tree, descriptor_file, descriptor_limit, stored_form
+from src.utils import block_tree, descriptor_file, descriptor_limit, formal_parts, stored_form
 from src.utils.block_tree import InvalidBlockIdError, manifest_block_ids
 from src.utils.logger import LOGGER
 from src.utils.stored_form import TAIL_BYTES, Block, StoredFormError, trailing_length
@@ -769,10 +771,13 @@ class StoredService(NamedTuple):
     """A service as the node stores it: the message of ``wbp.bin``, with its pointers.
 
     ``texts`` has the text parts of its bibliographies that are block pointers, by the id of
-    the block, in order. ``sizes`` has the length of the content of each of these blocks."""
+    the block, in order. ``sizes`` has the length of the content of each of these blocks.
+    ``own`` has the block id of each pointer of the bibliography of ``message`` itself, by
+    ``(entry, part)``."""
     message: celaut.Service
     texts: Dict[str, list]
     sizes: Dict[str, int]
+    own: Dict[tuple, str]
 
 
 def read_stored(service_path: str) -> StoredService:
@@ -785,7 +790,7 @@ def read_stored(service_path: str) -> StoredService:
     path = str(service_path)
     if not os.path.isdir(path):
         with open(path, "rb") as f:
-            return StoredService(celaut.Service.FromString(f.read()), {}, {})
+            return StoredService(celaut.Service.FromString(f.read()), {}, {}, {})
     # The parser does not give the place of a field. For this reason it reads a random mark in
     # the place of each pointer to a text, and then each mark becomes its pointer again.
     marks: Dict[bytes, Block] = {}
@@ -801,6 +806,12 @@ def read_stored(service_path: str) -> StoredService:
     texts: Dict[str, list] = {}
     sizes: Dict[str, int] = {}
     lengths = {len(name) for name in marks}
+    own = {
+        (e, p): marks[part.text].block_id
+        for e, entry in enumerate(message.bibliography if marks else ())
+        for p, part in enumerate(parts_of(entry))
+        if len(part.text) in lengths and part.text in marks
+    }
     for part in _texts(message) if marks else ():
         text = part.text
         block = marks.get(text) if len(text) in lengths else None
@@ -809,7 +820,39 @@ def read_stored(service_path: str) -> StoredService:
             texts.setdefault(block.block_id, []).append(part)
             if sizes.setdefault(block.block_id, block.size) != block.size:
                 raise StoredFormError(f"The block {block.block_id} has two lengths.")
-    return StoredService(message, texts, sizes)
+    return StoredService(message, texts, sizes, own)
+
+
+class _BlockText(formal_parts.Content):
+    """A text of a stored service that is in a block."""
+
+    def __init__(self, stored: StoredService, block_id: str):
+        self._stored = stored
+        self.key = block_id
+        self.size = stored.sizes[block_id]
+
+    def chunks(self) -> Iterator[bytes]:
+        return _content(self._stored, self.key)
+
+
+def stored_bibliography(stored: StoredService) -> Optional[list]:
+    """The bibliography of ``stored.message`` for ``descriptor_file.equal`` and
+    ``descriptor_file.local_hash``, with no content of a block in memory. None if it is empty,
+    as ``descriptor_file.bibliography_of``. It is not the bibliography of a nested message.
+
+    An entry with no pointer is the message of the entry. An entry with a pointer is a list of
+    parts, in which the value of the pointer is a ``formal_parts.Content``. The reader of its
+    content raises ``MissingBlock`` for a block that this node does not hold.
+    """
+    out = []
+    for e, entry in enumerate(stored.message.bibliography):
+        parts = parts_of(entry)
+        if any((e, p) in stored.own for p in range(len(parts))):
+            entry = [
+                (formal_parts.TEXT, _BlockText(stored, stored.own[e, p])) if (e, p) in stored.own
+                else part for p, part in enumerate(parts)]
+        out.append(entry)
+    return out or None
 
 
 def _content(stored: StoredService, block_id: str) -> Iterator[bytes]:

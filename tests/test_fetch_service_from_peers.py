@@ -209,6 +209,16 @@ class FetchServiceFromPeersTests(unittest.TestCase):
         self.assertEqual(os.listdir(self.registry), [])
         self.assertEqual(os.listdir(self.metadata_registry), [])
 
+    def test_a_service_that_cannot_be_stored_is_removed(self):
+        wanted = self._received(SERVICE)
+        iterate, get = self._peer_sends(("peer-a", self.received_path))
+        with iterate, get, patch.object(
+                maintain.partial_service, "store_service", side_effect=OSError("disk full")):
+            self.assertFalse(maintain.fetch_service_from_peers(wanted))
+
+        self.assertFalse(os.path.exists(self.received_path))
+        self.assertEqual(os.listdir(self.registry), [])
+
     def test_check_wanted_service_queues_a_retry_only_on_failure(self):
         with patch.object(maintain, "fetch_service_from_peers", return_value=False), \
                 patch.object(maintain, "wanted_services_retry", set()) as retry:
