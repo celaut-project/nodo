@@ -216,17 +216,17 @@ class IdentityTests(unittest.TestCase):
         self.assertNotEqual(self._id(base, HDFS_CLUSTER="p"),
                             self._id(_member(tag="x"), HDFS_CLUSTER="p"))
 
-    def test_the_local_key_does_not_change(self):
+    def test_the_local_key_is_the_hash_of_these_fields(self):
         # The key names the directory of a share on the disk. Calculated here with no code of
         # the node:
         # SHA-256 over the fields, each as its length in 4 bytes big-endian and its bytes.
         service = _member(tag="hdfs-data", env="DATASET",
                           networks=[(["hdfs"], b"cluster=${HDFS_CLUSTER}")])
         network = service.network[0]
-        domain_formal = descriptor_file.formal_text(
-            network.domain.descriptor, descriptor_file.bibliography_of(service))
+        domain_hash = descriptor_file.local_hash(
+            network.domain.descriptor, descriptor_file.bibliography_of(service)).encode()
         value = bytes(network.domain.value).replace(b"${HDFS_CLUSTER}", b"prod")
-        fields = [b"network", domain_formal, value, b"hdfs-data", b"DATASET", b"photos"]
+        fields = [b"network", domain_hash, value, b"hdfs-data", b"DATASET", b"photos"]
         material = b"".join(len(field).to_bytes(4, "big") + field for field in fields)
         expected = hashlib.sha256(material).hexdigest()
         self.assertEqual(self._id(service, HDFS_CLUSTER="prod", DATASET="photos"), expected)
@@ -261,8 +261,8 @@ class IdentityTests(unittest.TestCase):
     def test_the_value_of_the_variable_is_read_as_bytes(self):
         service = _member(tag="x", env="DATASET", networks=[(["hdfs"], b"")])
         [ref] = sf.network_refs(service, {"DATASET": b"\xff\xfe"})
-        fields = [b"network", descriptor_file.formal_text(
-            service.network[0].domain.descriptor, descriptor_file.bibliography_of(service)),
+        fields = [b"network", descriptor_file.local_hash(
+            service.network[0].domain.descriptor, descriptor_file.bibliography_of(service)).encode(),
             bytes(service.network[0].domain.value), b"x", b"DATASET", b"\xff\xfe"]
         material = b"".join(len(f).to_bytes(4, "big") + f for f in fields)
         self.assertEqual(ref.share_id, hashlib.sha256(material).hexdigest())

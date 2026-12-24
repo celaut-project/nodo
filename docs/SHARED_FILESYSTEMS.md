@@ -273,21 +273,21 @@ The rules that follow from this:
 A node names a share on its own host with a key:
 
 ```
-key = SHA-256 of: "network", formal of the domain, value of the domain
+key = SHA-256 of: "network", local hash of the domain, value of the domain
       (after ${VAR}), name, env, value of env
 ```
 
-Each field is its length in 4 bytes big-endian and then its bytes. The formal is the
-text that `descriptor_file.formal_text` gives. The key names the directory of the share
+Each field is its length in 4 bytes big-endian and then its bytes. The local hash is the
+text in hexadecimal that `descriptor_file.local_hash` gives. The key names the directory of the share
 and its virtio-fs tag. It is local: it never goes to another node, and nodes do not have
-to agree on it. It finds the candidate only. The comparison above decides, because a
-text part of a formal can spell the id of a reference. For that comparison, the node
-keeps a description of each network share that it holds (`domain.pb`, a serialized
-`ShareLocationRequest`, beside the state of the share). The first member writes it. A
-share that has no such file (made by an older version) is found by its key alone, and
-the next member that joins writes the file. The directories do not move, and there is
-no migration. An older version also wrote the digests of the share by algorithm in its
-state file and in the launch spec. The node ignores them.
+to agree on it. It finds the candidate only. The comparison above decides. For that
+comparison, the node keeps a description of each network share that it holds
+(`domain.pb`, a serialized `ShareLocationRequest`, beside the state of the share). The
+first member writes it. A share that has no such file is found by its key alone, and the
+next member that joins writes the file. An older version made the key with the text of the
+formal: the node does not find a share of that version, and there is no migration. An
+older version also wrote the digests of the share by algorithm in its state file and in
+the launch spec. The node ignores them.
 
 #### Authorizing a network share
 
