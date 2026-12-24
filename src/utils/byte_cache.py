@@ -8,7 +8,9 @@ of entries does not limit the memory of such a cache. Thus:
   :func:`unpack` gives the message again, with the same bytes.
 - :class:`ByteLRU` is a mapping that keeps the sum of the bytes of its values for each
   owner. It counts each shared piece one time for each owner. The limit in bytes is for
-  one owner: thus the bytes of an owner cannot remove the entries of another owner.
+  one owner: thus the bytes of an owner cannot remove the entries of another owner. There
+  is also a limit for all the owners together (``MAX_TOTAL_BYTES``), because a party can
+  make many owners. Over that limit, the owner that holds the most loses an entry first.
 """
 import hashlib
 import threading
@@ -24,6 +26,8 @@ from protos import celaut_pb2
 
 # The bytes that one owner can hold in one cache.
 MAX_BYTES = 64 * 1024 * 1024
+# The bytes that all the owners together can hold in one cache.
+MAX_TOTAL_BYTES = 4 * MAX_BYTES
 # A smaller ``Descriptor`` stays in the bytes of its message.
 MIN_SHARED = 1024
 
@@ -218,19 +222,24 @@ class ByteLRU(MutableMapping):
     def trim(self, max_entries: int, max_bytes: int) -> None:
         """Remove the oldest entries until there are ``max_entries`` at most. Then, while the
         owner of the newest entry holds more than ``max_bytes``, remove the oldest entries
-        of that owner. The newest entry always stays, also when it is larger than
-        ``max_bytes``: its writer is about to read it."""
+        of that owner. Last, while all the owners hold more than ``MAX_TOTAL_BYTES``, remove
+        the oldest entry of the owner that holds the most. The newest entry always stays, also
+        when it is larger than a limit: its writer is about to read it."""
         while len(self._entries) > max_entries:
             del self[next(iter(self._entries))]
         if not self._entries:
             return
         newest = next(reversed(self._entries))
         owner = self._owner(newest, self._entries[newest])
-        if self._held.get(owner, 0) <= max_bytes:
-            return
-        older = [key for key, value in self._entries.items()
-                 if key != newest and self._owner(key, value) == owner]
-        for key in older:
-            del self[key]
-            if self._held.get(owner, 0) <= max_bytes:
-                return
+        if self._held.get(owner, 0) > max_bytes:
+            older = [key for key, value in self._entries.items()
+                     if key != newest and self._owner(key, value) == owner]
+            for key in older:
+                del self[key]
+                if self._held.get(owner, 0) <= max_bytes:
+                    break
+        while self.bytes_held > MAX_TOTAL_BYTES and len(self._entries) > 1:
+            # ``max`` gives the first of equal values: the oldest entry of that owner.
+            del self[max(
+                (key for key in self._entries if key != newest),
+                key=lambda key: self._held.get(self._owner(key, self._entries[key]), 0))]

@@ -285,6 +285,9 @@ NO_DERIVATION = "no_derivation"
 # A claim that waits for a pair stays in memory. The oldest one leaves if the list is full.
 # An entry is ``(first, second, pairs, local)``: local hashes only.
 MAX_WAITING = 256
+# The pairs that each of the two lists below can hold. The author of a derivation chooses the
+# number of its pairs. The newest entry stays, also when it has more pairs.
+MAX_KEPT_PAIRS = 65536
 _WAITING: "OrderedDict[tuple, tuple]" = OrderedDict()
 # The derivations that passed stay in memory too, so that the cascade can build them
 # again. They are the same tuples as the ones of ``_WAITING``.
@@ -381,8 +384,7 @@ def verify_derivation(pair: celaut_pb2.DescriptorPair, content: bytes, bibliogra
         if status == WAITING:
             _WAITING[read] = value
             _WAITING.move_to_end(read)
-            while len(_WAITING) > MAX_WAITING:
-                _WAITING.popitem(last=False)
+            _trim(_WAITING)
         else:
             _WAITING.pop(read, None)
         if status == VERIFIED and retry:
@@ -393,8 +395,15 @@ def verify_derivation(pair: celaut_pb2.DescriptorPair, content: bytes, bibliogra
 def _keep_built(key: tuple, value: tuple) -> None:
     _BUILT[key] = value
     _BUILT.move_to_end(key)
-    while len(_BUILT) > MAX_WAITING:
-        _BUILT.popitem(last=False)
+    _trim(_BUILT)
+
+
+def _trim(kept: "OrderedDict[tuple, tuple]") -> None:
+    """Remove the oldest entries of ``kept`` until it is in its two limits."""
+    pairs = sum(len(value[2]) for value in kept.values())
+    while len(kept) > MAX_WAITING or (pairs > MAX_KEPT_PAIRS and len(kept) > 1):
+        _, value = kept.popitem(last=False)
+        pairs -= len(value[2])
 
 
 def _verify(first: str, second: str, pairs: tuple, local: frozenset,

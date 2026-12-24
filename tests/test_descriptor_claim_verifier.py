@@ -210,6 +210,18 @@ class VerifierTests(unittest.TestCase):
                                          pair=_pair(self.second, self.first)), dc.WAITING)
             self.assertEqual(list(dc._WAITING), [(self.b, self.a, ((self.l2, self.l1),))])
 
+    def test_waiting_list_has_a_bound_of_pairs(self):
+        with mock.patch.object(dc, "MAX_KEPT_PAIRS", 1):
+            self.assertEqual(self.verify(), dc.WAITING)
+            self.assertEqual(self.verify(_derivation((self.two, self.one)),
+                                         pair=_pair(self.second, self.first)), dc.WAITING)
+            self.assertEqual(list(dc._WAITING), [(self.b, self.a, ((self.l2, self.l1),))])
+
+    def test_the_newest_waiting_claim_stays_over_the_bound(self):
+        with mock.patch.object(dc, "MAX_KEPT_PAIRS", 0):
+            self.assertEqual(self.verify(), dc.WAITING)
+            self.assertEqual(len(dc._WAITING), 1)
+
 
 if __name__ == "__main__":
     unittest.main()
