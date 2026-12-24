@@ -357,6 +357,7 @@ def rdump(image_path: Path, guest_dir: str, host_dest: Path) -> bool:
     return debugfs_rdump(image_path, guest_dir, host_dest)
 
 
+@descriptor_file.one_memory_wait()
 def build_network_resolution(
     service: celaut.Service,
     father_id: str,
