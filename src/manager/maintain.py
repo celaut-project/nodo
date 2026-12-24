@@ -374,10 +374,9 @@ def fetch_service_from_peers(wanted: str) -> bool:
                                                                         'balance.')
         """
         log.LOGGER(f"Taking the service {wanted} using peer {short_key(peer)}")
-        watchdog = None
+        watchdog = service_dir = None
         try:
             client_id = get_client_id_on_other_peer(peer_id=peer)
-            service_dir = None
             channel, watchdog = _get_service_channel(peer)
             session = None
             if omit_fs:
@@ -463,6 +462,12 @@ def fetch_service_from_peers(wanted: str) -> bool:
                 continue
             log.LOGGER(f"Exception on peer {short_key(peer)} getting the service {wanted}. {str(e)}.")
             continue
+        finally:
+            # A store moves or removes what was received. What is still here was not stored.
+            if service_dir and os.path.isdir(service_dir):
+                shutil.rmtree(service_dir, ignore_errors=True)
+            elif service_dir and os.path.exists(service_dir):
+                os.remove(service_dir)
     log.LOGGER(f"Any peer was able to get the service {wanted}. (maybe there are not peers available)")
     return False
             

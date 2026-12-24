@@ -317,6 +317,23 @@ class ImportTests(Fixture):
         self.assertFalse(self.is_partial(service_id))
         self.assertEqual(sorted(os.listdir(self.blocks)), sorted(blocks))
 
+    def test_an_import_that_cannot_store_the_service_keeps_nothing(self):
+        service_id, blocks = self.make_service("svc", b"S")
+        bee = self.export(service_id)
+        self.forget(service_id, blocks)
+        for omit_fs in (True, False):
+            received = []
+
+            def fail(_id, directory, **kwargs):
+                received.append(directory)
+                raise OSError("disk full")
+
+            with patch.object(import_module.partial_service, "store_service", side_effect=fail):
+                self.assertIsNone(self.do_import(bee, omit_fs=omit_fs))
+
+            self.assertFalse(os.path.exists(received[0]))
+            self.assertEqual(os.listdir(self.blocks), [])
+
     def test_an_import_with_the_option_off_completes_a_partial_service(self):
         service_id, blocks = self.make_service("svc", b"S")
         bee = self.export(service_id)
