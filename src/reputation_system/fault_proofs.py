@@ -430,14 +430,14 @@ def _split(evidence: celaut_pb2.FaultEvidence):
 
     accused, statements, receipts = None, [], []
     for item in evidence.evidence:
-        if not signed_mod.verify(item):
+        body = signed_mod.verified_body(item)
+        if body is None:
             return None
-        signer = signed_mod.signer_hex(item)
+        signer = body.signer.hex()
         if accused is None:
             accused = signer
         elif signer != accused:
             return None
-        body = celaut_pb2.Signed.Body.FromString(item.body)
         if schemas.is_schema_of(body.context, celaut_pb2.BalanceStatement.DESCRIPTOR.full_name,
                                 body.bibliography):
             # The kinds of the movements are in catalog form from here on: their references

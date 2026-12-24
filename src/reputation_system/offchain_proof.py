@@ -251,7 +251,12 @@ def work_digest(body: bytes) -> bytes:
     ``proof_of_work/leading-zero-bits``: blake2b-256 (by its type) of the exact bytes of
     ``Signed.body``, and the zero bits from the most significant bit of the first byte.
     """
-    return hashlib.blake2b(bytes(body), digest_size=32).digest()
+    return _work_hasher(bytes(body)).digest()
+
+
+def _work_hasher(data: bytes):
+    """The hash object of :func:`work_digest`, after ``data``."""
+    return hashlib.blake2b(data, digest_size=32)
 
 
 def pow_bits(data) -> int:
@@ -295,17 +300,39 @@ def mine(body: celaut_pb2.Signed.Body, proof: celaut_pb2.ReputationProof, bits: 
          stop: Optional[threading.Event] = None, start: int = 0) -> Optional[bytes]:
     """The bytes of ``body`` with a ``pow_nonce`` in ``proof`` that gives at least ``bits``
     of work, or None if ``stop`` was set first. The signature covers the nonce: sign
-    the result (``signed.sign_body``)."""
+    the result (``signed.sign_body``). The content of ``body`` changes.
+
+    Only ``content`` changes with the nonce. Thus no try serializes the other fields again:
+    and each try hashes the fields before the content, the content and the fields after it.
+    A try makes no copy of the bibliography, and it does not write in ``body``: protobuf
+    does not release the memory of an old value of a field while the message lives.
+    """
+    body.ClearField("content")
+    head = celaut_pb2.Signed.Body(signer=body.signer)
+    for name in ("context", "scheme"):
+        if body.HasField(name):
+            getattr(head, name).CopyFrom(getattr(body, name))
+    head = head.SerializeToString()
+    rest = body.SerializeToString()
+    if not rest.startswith(head):
+        raise ValueError("The content is not after the signer and the scheme in the body.")
+    before, after = _work_hasher(head), memoryview(rest)[len(head):]
     nonce = int(start)
     while True:
         proof.pow_nonce = nonce
-        body.content = proof.SerializeToString()
-        raw = body.SerializeToString()
-        if zero_bits(work_digest(raw)) >= bits:
-            return raw
+        content = proof.SerializeToString()
+        work = before.copy()
+        work.update(celaut_pb2.Signed.Body(content=content).SerializeToString())
+        work.update(after)
+        if zero_bits(work.digest()) >= bits:
+            break
         nonce += 1
         if stop is not None and nonce % 4096 == 0 and stop.is_set():
             return None
+    after.release()
+    del rest
+    body.content = content
+    return body.SerializeToString()
 
 
 def _nested_messages(wire: celaut_pb2.ReputationProof) -> List[tuple]:
