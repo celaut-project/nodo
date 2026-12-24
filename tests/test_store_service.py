@@ -21,6 +21,7 @@ if node.IMPORT_ERROR is None:
     from protos import celaut_pb2 as celaut
     from protos import pack_pb2
     from protos.gateway_bee import StartService_input_indices
+    from tests._block_receive import removal_can_run
     from src.commands import completion, remove, services, status, storage
     from src.commands.packer.zip_with_dockerfile import local_pack
     from src.gateway import utils as gateway_utils
@@ -92,6 +93,19 @@ class StoreTests(StoreFixture):
             with self.subTest(store=store.__name__):
                 self.assertTrue(store(self.incoming()))
                 self.assert_one_entry()
+
+    def test_a_pack_lets_no_removal_of_blocks_run_until_its_store(self):
+        store, held = partial_service.store_service, []
+
+        def watched(*args, **kwargs):
+            held.append(not removal_can_run())
+            return store(*args, **kwargs)
+
+        directory = self.incoming()
+        with patch.object(partial_service, "store_service", watched):
+            self.assertTrue(self.pack(directory))
+        self.assertEqual(held, [True])
+        self.assertTrue(removal_can_run())
 
     def test_a_service_that_is_one_file(self):
         shutil.rmtree(self.entry)

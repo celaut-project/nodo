@@ -25,6 +25,7 @@ try:
     from protos import registry_pb2
     from protos.gateway_bee import StartService_input_indices
     from src.gateway.client_gate import ClientRequired
+    from tests._block_receive import removal_can_run
     import src.gateway.iterables.abstract_input_service_iterable as aisi
     from src.gateway.iterables.abstract_input_service_iterable import AbstractInputServiceIterable
 except Exception as import_exc:  # pragma: no cover - environment-dependent
@@ -138,6 +139,49 @@ class ClientOrderIndependenceTests(unittest.TestCase):
             with self.assertRaises(ClientRequired):
                 list(it)
         self.assertEqual(it.generate_calls, 0)
+
+
+@unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
+class BlockReceiveTests(unittest.TestCase):
+    """No removal of blocks runs from the receive of a service to its store (nodo#858)."""
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        blocks = os.path.join(directory.name, "blocks") + os.sep
+        os.makedirs(blocks)
+        for name, value in (("cache_dir", directory.name + "/"), ("block_dir", blocks)):
+            patcher = patch.object(Enviroment, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def test_the_lock_is_held_at_the_store_and_not_during_the_answer(self):
+        held = {}
+
+        class Iterable(_RecordingIterable):
+            def generate(self):
+                held["answer"] = not removal_can_run()
+                yield from super().generate()
+
+        def save_service(**_):
+            held["store"] = not removal_can_run()
+            return True
+
+        service = celaut_pb2.Service(
+            bibliography=[celaut_pb2.Descriptor(
+                parts=[celaut_pb2.Descriptor.Part(text=b"a service")])])
+        messages = [celaut_pb2.Client(client_id="known"),
+                    celaut_pb2.Hash(type=b"t", value=b"v"), service]
+        with patch.object(aisi, "find_service_hash", return_value=("a" * 64, False)), \
+                patch.object(aisi, "save_service", side_effect=save_service), \
+                patch.object(aisi.service_canonical, "verify_received_id"), \
+                patch.object(aisi.service_canonical, "enforce_spec_path"), \
+                patch.object(aisi.service_canonical, "enforce_bibliography_path"), \
+                patch.object(aisi, "require_caller", side_effect=_fake_require_caller):
+            list(Iterable(_request(messages), _Context()))
+
+        self.assertEqual(held, {"store": True, "answer": False})
+        self.assertTrue(removal_can_run())
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")

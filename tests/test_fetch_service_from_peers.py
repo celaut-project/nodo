@@ -21,6 +21,8 @@ try:
     import grpc
     from tests.config_bootstrap import load_example_config
     load_example_config()
+    from bee_rpc.utils import Enviroment
+    from tests._block_receive import removal_can_run
     from protos import celaut_pb2
     from protos import registry_pb2
     from src.manager import maintain
@@ -108,6 +110,24 @@ class FetchServiceFromPeersTests(unittest.TestCase):
         with open(os.path.join(self.registry, wanted), "rb") as f:
             self.assertEqual(f.read(), SERVICE)
         self.assertTrue(os.path.exists(os.path.join(self.metadata_registry, wanted)))
+
+    def test_no_removal_of_blocks_runs_from_the_receive_to_the_store(self):
+        blocks = os.path.join(self.root, "blocks") + os.sep
+        os.makedirs(blocks)
+        wanted = self._received(SERVICE)
+        iterate, get = self._peer_sends(("peer-a", self.received_path))
+        store, held = maintain.partial_service.store_service, []
+
+        def watched(*args, **kwargs):
+            held.append(not removal_can_run())
+            return store(*args, **kwargs)
+
+        with iterate, get, patch.object(Enviroment, "block_dir", blocks), \
+                patch.object(maintain.partial_service, "store_service", watched):
+            self.assertTrue(maintain.fetch_service_from_peers(wanted))
+            self.assertTrue(removal_can_run())
+
+        self.assertEqual(held, [True])
 
     def test_a_service_that_is_not_canonical_is_not_stored_and_the_peer_is_not_penalised(self):
         # The id is right: every peer holds these bytes, so no peer can give another
