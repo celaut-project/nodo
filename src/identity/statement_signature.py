@@ -9,13 +9,15 @@ exact bytes of its ``Signed.Body``, and a reader verifies those bytes as they ca
 hash of a movement is over the canonical encoding of the ``BalanceMovement``
 (``ledger.message_hash``).
 """
-from collections import OrderedDict
+import hashlib
+import threading
 from typing import Optional
 
 from protos import celaut_pb2
 from src.database import ledger
 from src.identity import signed as signed_mod
 from src.identity.node_identity import normalize_public_key_hex
+from src.utils import byte_cache
 
 
 def _hex(text: str) -> str:
@@ -54,20 +56,26 @@ def verify(signed: celaut_pb2.Signed, peer_id: str) -> bool:
     return open_statement(signed, peer_id) is not None
 
 
-# The ``Signed`` of each statement that this node read, by the bytes of its content. A
+# The ``Signed`` of each statement that this node read, by the digest of its content. A
 # statement is the evidence of a fault only in the ``Signed`` that the peer gave
 # (``FaultEvidence.evidence``), so a reader of a page finds it again here.
-_SIGNED_PAGES: "OrderedDict[bytes, bytes]" = OrderedDict()
+_SIGNED_PAGES = byte_cache.ByteLRU()
 _MAX_SIGNED_PAGES = 512
+_SIGNED_PAGES_LOCK = threading.Lock()
+
+
+def _page_key(statement) -> bytes:
+    return hashlib.sha256(statement.SerializeToString(deterministic=True)).digest()
 
 
 def remember(signed: celaut_pb2.Signed, statement: celaut_pb2.BalanceStatement) -> None:
     """Keep ``signed`` as the ``Signed`` of ``statement``."""
-    key = statement.SerializeToString(deterministic=True)
-    _SIGNED_PAGES[key] = signed.SerializeToString()
-    _SIGNED_PAGES.move_to_end(key)
-    while len(_SIGNED_PAGES) > _MAX_SIGNED_PAGES:
-        _SIGNED_PAGES.popitem(last=False)
+    key = _page_key(statement)
+    packed = byte_cache.pack(signed)
+    with _SIGNED_PAGES_LOCK:
+        _SIGNED_PAGES[key] = packed
+        _SIGNED_PAGES.move_to_end(key)
+        _SIGNED_PAGES.trim(_MAX_SIGNED_PAGES, byte_cache.MAX_BYTES)
 
 
 def signed_of(statement) -> Optional[celaut_pb2.Signed]:
@@ -77,8 +85,10 @@ def signed_of(statement) -> Optional[celaut_pb2.Signed]:
         return None
     if isinstance(statement, celaut_pb2.Signed):
         return statement
-    data = _SIGNED_PAGES.get(statement.SerializeToString(deterministic=True))
-    return None if data is None else celaut_pb2.Signed.FromString(data)
+    key = _page_key(statement)
+    with _SIGNED_PAGES_LOCK:
+        packed = _SIGNED_PAGES.get(key)
+    return byte_cache.unpack(packed)
 
 
 def content_of(statement) -> Optional[celaut_pb2.BalanceStatement]:

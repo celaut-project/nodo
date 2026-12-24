@@ -28,11 +28,11 @@ clients may legitimately start the same one at once. It keeps the ``RecursionGua
 import hashlib
 import threading
 import time
-from collections import OrderedDict
 from typing import Any, Callable, Optional, Tuple
 
 from google.protobuf.message import Message
 
+from src.utils import byte_cache
 from src.utils.singleton import Singleton
 
 DEFAULT_MAX_ENTRIES = 4096
@@ -157,7 +157,8 @@ class QueryCache(metaclass=Singleton):
     def __init__(self):
         self._lock = threading.Lock()
         # key -> (value, expires_at); value is a _Pending while being computed.
-        self._entries: "OrderedDict[str, Tuple[Any, float]]" = OrderedDict()
+        # Each answer is packed (``byte_cache.pack``), and thus counts in the byte limit.
+        self._entries = byte_cache.ByteLRU()
 
     def begin(self, key: str) -> Tuple[str, Any]:
         """``(HIT, answer)``, ``(IN_PROGRESS, pending)``, or ``(MISS, None)`` with the key claimed.
@@ -174,13 +175,18 @@ class QueryCache(metaclass=Singleton):
                     return IN_PROGRESS, value
                 if expires_at > now:
                     self._entries.move_to_end(key)
-                    return HIT, value
-                del self._entries[key]
-            self._entries[key] = (_Pending(), 0.0)
-            self._evict(now, limit)
-            return MISS, None
+                else:
+                    del self._entries[key]
+                    entry = None
+            if entry is None:
+                self._entries[key] = (_Pending(), 0.0)
+                self._evict(now, limit, key)
+                return MISS, None
+        return HIT, byte_cache.unpack(value)
 
     def finish(self, key: str, value: Any, ttl: float) -> None:
+        limit = max_entries()
+        packed = byte_cache.pack(value)
         with self._lock:
             entry = self._entries.get(key)
             if entry is None or not isinstance(entry[0], _Pending):
@@ -189,8 +195,10 @@ class QueryCache(metaclass=Singleton):
             if pending.stale:
                 del self._entries[key]
             else:
-                self._entries[key] = (value, time.monotonic() + ttl)
+                now = time.monotonic()
+                self._entries[key] = (packed, now + ttl)
                 self._entries.move_to_end(key)
+                self._evict(now, limit, key)
         pending.event.set()
 
     def recall(self, key: str) -> Tuple[str, Any]:
@@ -202,21 +210,22 @@ class QueryCache(metaclass=Singleton):
         now = time.monotonic()
         with self._lock:
             entry = self._entries.get(key)
-            if entry is not None and not isinstance(entry[0], _Pending) and entry[1] > now:
-                self._entries.move_to_end(key)
-                return HIT, entry[0]
-            return MISS, None
+            if entry is None or isinstance(entry[0], _Pending) or entry[1] <= now:
+                return MISS, None
+            self._entries.move_to_end(key)
+        return HIT, byte_cache.unpack(entry[0])
 
     def remember(self, key: str, value: Any, ttl: float) -> None:
         limit = max_entries()
+        packed = byte_cache.pack(value)
         with self._lock:
             entry = self._entries.get(key)
             if entry is not None and isinstance(entry[0], _Pending):
                 return
             now = time.monotonic()
-            self._entries[key] = (value, now + ttl)
+            self._entries[key] = (packed, now + ttl)
             self._entries.move_to_end(key)
-            self._evict(now, limit)
+            self._evict(now, limit, key)
 
     def abort(self, key: str) -> None:
         """Forget a claimed key whose computation failed: an error is never remembered.
@@ -278,17 +287,19 @@ class QueryCache(metaclass=Singleton):
         self.finish(key, value, ttl)
         return value
 
-    def _evict(self, now: float, limit: int) -> None:
+    def _evict(self, now: float, limit: int, newest: str) -> None:
         # Done entries only: dropping a pending one would let a second arrival of the
         # same key compute in parallel, which is what it exists to prevent. Expired
-        # ones go first, then the least recently used.
-        if len(self._entries) <= limit:
+        # ones go first, then the least recently used. ``newest`` stays for the byte
+        # limit, also when it is larger than the limit.
+        def over() -> bool:
+            return len(self._entries) > limit or self._entries.bytes_held > byte_cache.MAX_BYTES
+
+        if not over():
             return
-        for k in [k for k, (v, exp) in self._entries.items() if not isinstance(v, _Pending) and exp <= now]:
-            if len(self._entries) <= limit:
-                return
-            del self._entries[k]
-        for k in [k for k, (v, _) in self._entries.items() if not isinstance(v, _Pending)]:
-            if len(self._entries) <= limit:
+        done = [(k, exp) for k, (v, exp) in self._entries.items()
+                if not isinstance(v, _Pending) and k != newest]
+        for k in [k for k, exp in done if exp <= now] + [k for k, exp in done if exp > now]:
+            if not over():
                 return
             del self._entries[k]

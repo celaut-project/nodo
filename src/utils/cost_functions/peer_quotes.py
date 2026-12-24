@@ -9,29 +9,30 @@ MU that was made from it, and the launcher finds it again when it delegates (``s
 The signed quote is also the offer that goes with the start (#657), and a peer keeps its
 price for one start only (#821). ``claim`` gives each offer to one launch.
 
-In memory, and bounded: a quote that is not found gives a delegated row with no quote,
+In memory, and bounded by number and by bytes (``src/utils/byte_cache.py``): a quote that is not found gives a delegated row with no quote,
 and the charge of that instance is not checked.
 """
+import hashlib
 import threading
 import time
-from collections import OrderedDict
 from typing import Dict, Optional, Tuple
 
 from src.utils import terms
+from src.utils import byte_cache
 from src.utils import on_close
 from src.utils.cost_functions import price_bound
 
 MAX_QUOTES = 1024
 
-_quotes: "OrderedDict[tuple, object]" = OrderedDict()
-# The offers that a launch took (``claim``): the peer and the signed body, and the
-# ``valid_until`` of the offer.
+_quotes = byte_cache.ByteLRU()
+# The offers that a launch took (``claim``): the peer and the digest of the signed body,
+# and the ``valid_until`` of the offer.
 _claimed: Dict[Tuple[str, bytes], int] = {}
 _lock = threading.Lock()
 
 
 def _key(peer_id: str, local_cost) -> tuple:
-    return peer_id, local_cost.SerializeToString(deterministic=True)
+    return peer_id, hashlib.sha256(local_cost.SerializeToString(deterministic=True)).digest()
 
 
 def remember(peer_id: str, local_cost, peer_cost) -> None:
@@ -39,15 +40,13 @@ def remember(peer_id: str, local_cost, peer_cost) -> None:
     same quote in our MU. Never raises: a quote that is not kept is not checked."""
     try:
         key = _key(peer_id, local_cost)
-        kept = type(peer_cost)()
-        kept.CopyFrom(peer_cost)
+        kept = byte_cache.pack(peer_cost)
     except Exception:
         return
     with _lock:
         _quotes[key] = kept
         _quotes.move_to_end(key)
-        while len(_quotes) > MAX_QUOTES:
-            _quotes.popitem(last=False)
+        _quotes.trim(MAX_QUOTES, byte_cache.MAX_BYTES)
 
 
 def signed(peer_id: str, local_cost):
@@ -58,11 +57,7 @@ def signed(peer_id: str, local_cost):
         return None
     with _lock:
         found = _quotes.get(key)
-    if found is None:
-        return None
-    copy = type(found)()
-    copy.CopyFrom(found)
-    return copy
+    return byte_cache.unpack(found)
 
 
 def claim(peer_id: str, offer) -> bool:
@@ -78,7 +73,7 @@ def claim(peer_id: str, offer) -> bool:
     until = 0 if content is None else int(content.valid_until)
     if until <= 0:
         return True
-    key = (peer_id, bytes(offer.body))
+    key = (peer_id, hashlib.sha256(offer.body).digest())
     now = time.time()
     with _lock:
         for past in [k for k, valid_until in _claimed.items() if valid_until < now]:
