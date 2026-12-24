@@ -39,7 +39,7 @@ one whose share came up empty. The launch fails instead, before anything is
 spent; see ``src/manager/shares.py``.
 
 The last two keys mirror ``Service.Network``: ``tag`` plays the part of
-``Network.tags``, the logical domain. A share is identified by::
+``Network.domain``, the logical domain. A share is identified by::
 
     name          = share_tag        if declared, else the exported path
     discriminator = env[share_env]   if share_env is declared, else ""
@@ -81,8 +81,8 @@ subtree, and it is removed when its last member stops. Its id::
 
 ``domain_formal`` is the text of the formal of ``Service.Network.domain`` and
 ``domain_value`` its value after ``${VAR}`` substitution. Two domains with the same
-formal and the same value are one network, so they give one id, whatever their tags
-or their positions are. A side that declares a value and a side that declares none
+formal and the same value are one network, so they give one id, whatever their
+positions are. A side that declares a value and a side that declares none
 are two shares.
 
 This id is a local key of the node: it names the directory and the virtio-fs tag of
@@ -567,7 +567,7 @@ def _shifted(descriptor: celaut.Descriptor, offset: int) -> celaut.Descriptor:
 def same_share(a: NetworkShare, b: NetworkShare) -> bool:
     """True if ``a`` and ``b`` are one network share: the formals of the domains are not
     empty and equal by structure, and the value, the name, the variable and the value of
-    the variable have the same bytes. Tags and prose do not count."""
+    the variable have the same bytes."""
     return (same_declaration(a.domain.descriptor, b.domain.descriptor,
                              a.bibliography, b.bibliography)
             and a.domain.value == b.domain.value

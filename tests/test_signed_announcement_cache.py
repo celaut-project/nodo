@@ -25,7 +25,7 @@ except Exception as import_exc:  # pragma: no cover - environment-dependent
 
 def _announcement(ip="1.2.3.4", port=8080):
     peer = celaut_pb2.Peer()
-    declare_transport(peer.uri.add(ip=ip, port=port), prose=False)
+    declare_transport(peer.uri.add(ip=ip, port=port))
     return peer
 
 
@@ -87,7 +87,7 @@ class SignedAnnouncementCacheTests(unittest.TestCase):
             gateway_utils._sign_peer(_announcement())
             with_limit = _announcement()
             limit = with_limit.limits.add(value=10)
-            limit.descriptor.formal.add().text = b"name=a limit"
+            limit.descriptor.parts.add().text = b"name=a limit"
             gateway_utils._sign_peer(with_limit)
 
         self.assertEqual(len(calls), 2)

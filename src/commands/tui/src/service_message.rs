@@ -57,6 +57,10 @@ pub struct Place {
     pub path: String,
     pub kind: String,
     pub id: String,
+    /// The name of the descriptor for a person. Empty if the JSON gives none.
+    pub name: String,
+    /// The text of its parts: a string, or a blob (size and hash).
+    pub formal: Option<Value>,
     /// The index of its entry in `Service.bibliography`.
     pub in_bibliography: Option<usize>,
     /// The state for this node. `None` if the JSON does not give one.
@@ -67,6 +71,9 @@ pub struct Place {
 pub struct BibEntry {
     pub index: usize,
     pub id: String,
+    pub name: String,
+    /// The text of its parts: a string, or a blob (size and hash).
+    pub formal: Option<Value>,
     pub size_bytes: u64,
     pub named_by: Vec<String>,
 }
@@ -160,6 +167,8 @@ fn parse_place(value: &Value) -> Option<Place> {
         path: text(value, "path")?,
         kind: text(value, "kind").unwrap_or_default(),
         id: text(value, "id").unwrap_or_default(),
+        name: text(value, "name").unwrap_or_default(),
+        formal: value.get("formal").cloned(),
         in_bibliography: value.get("in_bibliography").and_then(Value::as_u64).map(|n| n as usize),
         node: value.get("node").filter(|node| node.is_object()).map(parse_node),
     })
@@ -172,6 +181,8 @@ fn parse_bibliography(value: &Value) -> Bibliography {
         .map(|(at, entry)| BibEntry {
             index: entry.get("index").and_then(Value::as_u64).map_or(at, |n| n as usize),
             id: text(entry, "id").unwrap_or_default(),
+            name: text(entry, "name").unwrap_or_default(),
+            formal: entry.get("formal").cloned(),
             size_bytes: entry.get("size_bytes").and_then(Value::as_u64).unwrap_or(0),
             named_by: texts(entry, "named_by"),
         })
@@ -281,10 +292,10 @@ impl ServiceMessage {
         self.places.iter().find(|place| place.path == path)
     }
 
-    /// The architecture tags of the service, for the header.
+    /// The name of the architecture of the service, for the header.
     pub fn architecture(&self) -> Option<String> {
-        let tags = self.message.pointer("/container/architecture/tags")?.as_array()?;
-        tags.first().and_then(Value::as_str).map(str::to_string)
+        let name = &self.place("container.architecture")?.name;
+        (!name.is_empty()).then(|| name.clone())
     }
 
     /// The entry `index` of `Service.bibliography`, if the message has it.
@@ -415,11 +426,6 @@ pub fn scalar_text(value: &Value) -> String {
         other => serde_json::to_string(other).unwrap_or_default(),
     };
     raw.chars().map(|c| if c.is_control() { ' ' } else { c }).collect()
-}
-
-fn first_tag(value: &Value, policy: bool) -> Option<String> {
-    let descriptor = if policy { value.get("descriptor")? } else { value };
-    descriptor.get("tags")?.as_array()?.first()?.as_str().map(str::to_string)
 }
 
 struct Builder<'a> {
@@ -569,7 +575,7 @@ impl<'a> Builder<'a> {
                 row.open = Some(open);
                 row.count = Some(object.len());
                 if kind != Kind::Message {
-                    row.hint = first_tag(json, kind == Kind::Policy);
+                    row.hint = self.places.get(path.as_str()).map(|place| place.name.clone()).filter(|name| !name.is_empty());
                 }
                 self.push(row);
                 if open {
@@ -866,7 +872,7 @@ pub(crate) mod tests {
         let open = HashMap::new();
         let all = rows(&message, &proto, &open, true);
         assert!(all.iter().any(|r| r.path == "api.slot[0].port" && !r.known));
-        assert!(all.iter().any(|r| r.path == "container.architecture.formal"));
+        assert!(all.iter().any(|r| r.path == "container.architecture.parts"));
     }
 
     #[test]

@@ -275,7 +275,6 @@ def _announcement(use: _Use, sign: bool = True) -> Dict[str, Any]:
         "signed": signed is not None,
         "ts": int(peer.ts),
         "digest": digest,
-        "prose_sent": bool(gateway.share_prose_on_get_peer_info()),
         "uris": [{"ip": uri.ip, "port": uri.port} for uri in peer.uri],
         "fields": fields,
         "bibliography": bibliography,

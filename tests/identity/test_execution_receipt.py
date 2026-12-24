@@ -155,7 +155,7 @@ class VectorTests(unittest.TestCase):
             self.assertEqual(got.value, want.value)
             self.assertTrue(descriptor_file.equal(
                 got.descriptor, bibliography, want.descriptor, None))
-        self.assertTrue(all(len(q.descriptor.formal) for q in c.reserved))
+        self.assertTrue(all(len(q.descriptor.parts) for q in c.reserved))
 
     def test_a_start_on_a_peer_reserves_nothing_here(self):
         c = _content(_start(resources=None).signed)
@@ -287,8 +287,8 @@ class TamperTests(unittest.TestCase):
     def test_a_scheme_this_code_does_not_verify(self):
         receipt = _start().signed
         body = celaut_pb2.Signed.Body.FromString(receipt.body)
-        del body.scheme.formal[:]
-        body.scheme.formal.add().text = b"class=signature-scheme\nname=other\n"
+        del body.scheme.parts[:]
+        body.scheme.parts.add().text = b"class=signature-scheme\nname=other\n"
         data = body.SerializeToString()
         self.assertIn("the signature does not verify",
                       er.problems(celaut_pb2.Signed(body=data, signature=_key().sign(data))))

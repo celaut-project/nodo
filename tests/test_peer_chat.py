@@ -76,7 +76,7 @@ class ClientPeerBindingTests(unittest.TestCase):
 
     def test_no_binding_data_creates_an_unassociated_client(self):
         client_id = uuid4().hex
-        result = manager.generate_client_or_pow_required(client_id=client_id)
+        result = manager.generate_client_or_pow_required(client_seed=client_id)
         self.assertEqual(result.client_id, make_client_id(client_id))
         self.assertTrue(self.sc.client_exists(client_id=result.client_id))
         self.assertIsNone(self.sc.get_peer_local_client_id(peer_id=self.peer_id))
@@ -87,15 +87,15 @@ class ClientPeerBindingTests(unittest.TestCase):
             client_seed=client_id, binding=celaut_pb2.Signed(
                 body=self._binding(client_id)["binding"].body, signature=b"\x00" * 64),
         )
-        self.assertEqual(result.client_id, client_id)
+        self.assertEqual(result.client_id, make_client_id(client_id))
         self.assertIsNone(self.sc.get_peer_local_client_id(peer_id=self.peer_id))
 
     def test_a_signature_for_a_different_client_id_does_not_associate(self):
         client_id = uuid4().hex
         other_id = uuid4().hex
         binding = self._binding(other_id)  # signed over the WRONG client_id
-        result = manager.generate_client_or_pow_required(client_id=client_id, **binding)
-        self.assertEqual(result.client_id, client_id)
+        result = manager.generate_client_or_pow_required(client_seed=client_id, **binding)
+        self.assertEqual(result.client_id, make_client_id(client_id))
         self.assertIsNone(self.sc.get_peer_local_client_id(peer_id=self.peer_id))
 
     def test_binding_to_an_unknown_peer_does_not_associate(self):
@@ -105,7 +105,7 @@ class ClientPeerBindingTests(unittest.TestCase):
         result = manager.generate_client_or_pow_required(
             client_seed=client_id, **self._binding(client_id, key=stranger_key)
         )
-        self.assertEqual(result.client_id, client_id)
+        self.assertEqual(result.client_id, make_client_id(client_id))
         self.assertIsNone(self.sc.get_peer_local_client_id(peer_id=stranger_id))
 
 

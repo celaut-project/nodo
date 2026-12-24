@@ -105,9 +105,9 @@ class is not there, the stone cannot be decoded, a wrong argument).
 
 The option `--artifact <file>` checks an artifact as a node sends it. It does not need a
 folder of descriptors, and it does not test the probe. It checks the rules of
-`FormalPart` in `contract/celaut.proto`:
+`Descriptor.Part` in `contract/celaut.proto`:
 
-- Each formal is in normal form: no empty text part, no two text parts in a row, and no
+- Each descriptor is in normal form: no empty text part, no two text parts in a row, and no
   part that has neither text nor reference.
 - Each reference is an index in range of the bibliography.
 - The graph of the references has no cycle (a depth-first search).
@@ -119,7 +119,7 @@ probe-check --artifact bibliography.json
 ```
 
 The file is protobuf bytes, or a JSON file of this shape:
-`{"bibliography":[{"formal":[{"text":"..."},{"ref":1}]}]}`. The program reads JSON if the
+`{"bibliography":[{"parts":[{"text":"..."},{"ref":1}]}]}`. The program reads JSON if the
 first byte that is not a space is `{`. For protobuf, `--type` gives the message:
 `service` (default, field 8), `signed` (the bibliography of the `Body` in the field 1),
 `body` (field 5) or `payment` (field 5). The decoder is small and has no dependency.

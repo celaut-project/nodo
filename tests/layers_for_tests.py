@@ -11,7 +11,7 @@ def layer(tag: str) -> celaut_pb2.Layer:
         protocol = descriptor_file.load_message(f"protocols/address/{tag}.descriptor")
     else:
         from tests.bibliography_helper import descriptor_of
-        protocol = descriptor_of(f"class=layer\nname={tag}", [tag])
+        protocol = descriptor_of(f"class=layer\nname={tag}")
     return celaut_pb2.Layer(protocol=protocol)
 
 

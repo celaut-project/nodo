@@ -51,7 +51,7 @@ def _resign(body):
 
 
 def _refs(descriptor):
-    return [p.ref for p in descriptor.formal if p.WhichOneof("part") == "ref"]
+    return [p.ref for p in descriptor.parts if p.WhichOneof("part") == "ref"]
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
@@ -76,7 +76,7 @@ class TheWriterTests(unittest.TestCase):
     def test_the_wire_form_has_no_digest(self):
         body = _body(signed.wrap_with(_peer(), _key()))
         for entry in body.bibliography:
-            for part in entry.formal:
+            for part in entry.parts:
                 self.assertIn(part.WhichOneof("part"), ("text", "ref"))
         # A reference is an index: a small number, not an id.
         self.assertTrue(all(ref < len(body.bibliography)
@@ -99,8 +99,8 @@ class TheWriterTests(unittest.TestCase):
 
     def test_the_documents_of_the_schema_are_in_the_bibliography(self):
         body = _body(signed.wrap_with(_peer(), _key()))
-        texts = [bytes(d.formal[0].text) for d in body.bibliography
-                 if len(d.formal) == 2 and d.formal[0].WhichOneof("part") == "text"]
+        texts = [bytes(d.parts[0].text) for d in body.bibliography
+                 if len(d.parts) == 2 and d.parts[0].WhichOneof("part") == "text"]
         for _rel, text in schemas._extracts("celaut.Peer"):
             self.assertIn(text, texts)
 
@@ -138,17 +138,17 @@ class TheReaderTests(unittest.TestCase):
         entries = []
         for entry in reversed(list(body.bibliography)):
             copy = celaut.Descriptor.FromString(entry.SerializeToString())
-            for part in copy.formal:
+            for part in copy.parts:
                 if part.WhichOneof("part") == "ref":
                     part.ref = where[part.ref]
             entries.append(copy)
         for descriptor in (body.context, body.scheme):
-            for part in descriptor.formal:
+            for part in descriptor.parts:
                 if part.WhichOneof("part") == "ref":
                     part.ref = where[part.ref]
         content = celaut.Peer.FromString(body.content)
         for descriptor in signed.descriptors_in(content):
-            for part in descriptor.formal:
+            for part in descriptor.parts:
                 if part.WhichOneof("part") == "ref":
                     part.ref = where[part.ref]
         body.content = content.SerializeToString()
@@ -166,31 +166,31 @@ class TheReaderTests(unittest.TestCase):
 
     def test_a_ref_out_of_range_is_refused(self):
         def change(descriptor, body):
-            descriptor.formal.add().ref = len(body.bibliography)
+            descriptor.parts.add().ref = len(body.bibliography)
         self.assertIsNone(signed.open_signed(self._with_content_part(change), celaut.Peer))
 
     def test_an_empty_text_part_is_refused(self):
         def change(descriptor, body):
-            descriptor.formal.add().text = b""
+            descriptor.parts.add().text = b""
         self.assertIsNone(signed.open_signed(self._with_content_part(change), celaut.Peer))
 
     def test_two_text_parts_in_a_row_are_refused(self):
         def change(descriptor, body):
-            del descriptor.formal[:]
-            descriptor.formal.add().text = b"a"
-            descriptor.formal.add().text = b"b"
+            del descriptor.parts[:]
+            descriptor.parts.add().text = b"a"
+            descriptor.parts.add().text = b"b"
         self.assertIsNone(signed.open_signed(self._with_content_part(change), celaut.Peer))
 
     def test_a_cycle_in_the_bibliography_is_refused(self):
         body = _body(signed.wrap_with(_peer(), _key()))
         # The first entry names itself.
-        body.bibliography[0].formal.add().ref = 0
+        body.bibliography[0].parts.add().ref = 0
         self.assertIsNone(signed.open_signed(_resign(body), celaut.Peer))
 
     def test_a_descriptor_of_another_text_is_not_the_scheme(self):
         body = _body(signed.wrap_with(_peer(), _key()))
-        del body.scheme.formal[:]
-        body.scheme.formal.add().text = b"name=another"
+        del body.scheme.parts[:]
+        body.scheme.parts.add().text = b"name=another"
         self.assertFalse(signed.verify(_resign(body)))
 
 

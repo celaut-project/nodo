@@ -9,20 +9,18 @@ import "buffer.proto";
 
 // A description of a thing that this contract does not define: a format, a protocol, a
 // ledger, an architecture, a signature scheme. It is the one form of each replaceable
-// component. The tags name the thing for a reader. The prose explains it to an
-// implementer. The formal defines it. Nodes compare two descriptors by the structure of
-// their formals (see FormalPart), and never by their tags or their prose. A published
-// formal never changes: a new meaning is a new formal. A descriptor with an empty
-// formal, that is, an empty list of parts, names a thing and does not identify it: a
-// reader can use it to look for the thing, and never to decide that two things are the
-// same. Where a place of this contract lets a reader
-// compare by tag, the place says so.
+// component. A descriptor is a list of parts, and the parts define the thing. It has no
+// names and no text for a reader apart from its parts. Nodes compare two descriptors by
+// the structure of their parts (see below). A published descriptor never changes: a new
+// meaning is a new descriptor. A descriptor with no parts is not valid: a reader refuses
+// it.
 //
-// A formal is a list of parts (FormalPart). A part is text or a reference. A reference
-// names another descriptor: it is an index into a bibliography. A bibliography is a field
-// of a message, with the name bibliography, that lists descriptors.
-// A reference holds no digest. The formal of a document is the bytes of the document as
-// one text part, then a reference to the stone.
+// A part is text or a reference. A reference names another descriptor: it is an index
+// into a bibliography. A bibliography is a field of a message, with the name
+// bibliography, that lists descriptors. A reference holds no digest of any hash
+// algorithm. The writer of a message chooses the order of its bibliography. The order
+// has no meaning. A document is one text part, the bytes of the document, then a
+// reference to the stone.
 //
 // These three rules are for each bibliography of this contract:
 // 1. A message has the field bibliography if it travels, is stored or is hashed on its
@@ -35,40 +33,9 @@ import "buffer.proto";
 // messages are one in the other, each one keeps its own bibliography, and the two can
 // hold the same descriptor.
 //
-// The id of a descriptor is not a part of the wire. A .descriptor file has an id as a
-// handle for the author: it is a "type:digest" text that the author computes on the text
-// of the file, and the tools of the repository write it into formals. The wire has no
-// such id. Two descriptors are equal when their formals are equal by structure. See
-// FormalPart. The tags and the prose are not a part of the comparison.
-//
-// The formal of a descriptor that is not a document is lines of key=value, in the form
-// that the stone teaches. Its line class gives a class descriptor: the formal
-// refers to it, as it refers to other descriptors. A class descriptor gives the places of this
-// contract where a descriptor of its class is valid. It also gives what each line of a
-// formal of its class means. It has no line class, as a document. Its formal has a line
-// name, a line place, and a line line.<key> for each line <key> of a formal of the
-// class. The line place gives the fields that hold a descriptor of the class. If no
-// field holds one, the line place says so, and says what uses a descriptor of the
-// class. The value of a line line.<key> starts with "must:" if each formal of the class
-// has the line <key>. It starts with "can:" if a formal can have no such line. Then it
-// says what the value of the line <key> means. A formal can have a line whose key its
-// class descriptor does not give: the value of that line says what it means.
-message Descriptor {
-    // Names, for a reader.
-    repeated string tags = 1;
-    // The text, for an implementer.
-    string prose = 2;
-    // The definition. It is what nodes compare, by structure (see FormalPart).
-    repeated FormalPart formal = 3;
-}
-
-// One part of a formal. A text part holds bytes of the formal. A reference part holds an
-// index into a bibliography. The rules of Descriptor say which one. The artifact is the
-// message that has this bibliography. A reference holds no digest of any hash algorithm. The writer of the
-// artifact chooses the order of the bibliography. The order has no meaning.
-//
-// A formal is in normal form: it has no empty text part, and it has no two text parts in
-// a row (the writer merges them). A reader refuses a formal that is not in normal form.
+// A descriptor is in normal form: it has no empty text part, and it has no two text parts
+// in a row (the writer merges them). A reader refuses a descriptor that is not in normal
+// form.
 //
 // Two descriptors, each in its own bibliography, are equal if their lists of parts have
 // the same length and, part by part:
@@ -78,18 +45,41 @@ message Descriptor {
 //   compared, so that the work stays small.
 // - any other pair: not equal.
 //
-// A reader validates an artifact before it uses it: each reference is an index in range
-// of the bibliography, the graph of the references has no cycle, and each formal is in
-// normal form. A node can compute a local hash of a descriptor to index it. It replaces
-// each reference by the local hash of the descriptor that the reference names. That hash
-// is an implementation detail and is not a part of this contract.
-message FormalPart {
-    oneof part {
-        // Bytes of the formal.
-        bytes text = 1;
-        // An index into the bibliography of the artifact (see Descriptor).
-        uint32 ref = 2;
+// A reader validates a message before it uses it: each reference is an index in range of
+// the bibliography, the graph of the references has no cycle, and each descriptor has a
+// part and is in normal form. A node can compute a local hash of a descriptor to index
+// it. It replaces each reference by the local hash of the descriptor that the reference
+// names. That hash is an implementation detail and is not a part of this contract.
+//
+// The id of a descriptor is not a part of the wire. A .descriptor file has an id as a
+// handle for the author: it is a "type:digest" text that the author computes on the text
+// of the file, and the tools of the repository write it into the files that refer to it.
+// The wire has no such id.
+//
+// The text of a descriptor that is not a document is lines of key=value, in the form that
+// the stone teaches. Its line class gives a class descriptor: the descriptor refers to
+// it, as it refers to other descriptors. A class descriptor gives the places of this
+// contract where a descriptor of its class is valid. It also gives what each line of a
+// descriptor of its class means. It has no line class, as a document. It has a line name,
+// a line place, and a line line.<key> for each line <key> of a descriptor of the class.
+// The line place gives the fields that hold a descriptor of the class. If no field holds
+// one, the line place says so, and says what uses a descriptor of the class. The value of
+// a line line.<key> starts with "must:" if each descriptor of the class has the line
+// <key>. It starts with "can:" if a descriptor can have no such line. Then it says what
+// the value of the line <key> means. A descriptor can have a line whose key its class
+// descriptor does not give: the value of that line says what it means.
+message Descriptor {
+    // One part of a descriptor.
+    message Part {
+        oneof part {
+            // Bytes of the descriptor.
+            bytes text = 1;
+            // An index into the bibliography of the message (see Descriptor).
+            uint32 ref = 2;
+        }
     }
+    // The parts. They are what nodes compare, by structure.
+    repeated Part parts = 1;
 }
 
 // One entry of a list of key-value entries, with a bytes value. In a list, a sender
@@ -103,30 +93,31 @@ message BytesKeyValue {
     optional bytes value = 2;
 }
 
-// An entry that a formal defines, with a value: a setting of a service, a condition or a
-// promise of an offer, a fact that a node attests. It is a Descriptor plus the value.
-// The formal of the entry is the formal of its descriptor. The formal defines what the
-// entry means, the form of its value, the places where it is valid, and what an absent
-// entry means. Nodes compare an entry by the structure of its formal (see FormalPart),
-// and never by its tags or its prose. In one list, two entries do not have equal
-// formals. The order of the list does not change the meaning, and a reader does not
-// refuse a list for its order. A reader refuses a list with a repeated formal. An entry with an empty formal is not valid. A value has exact numbers
-// only: a ratio is two integers.
+// An entry that a descriptor defines, with a value: a setting of a service, a condition
+// or a promise of an offer, a fact that a node attests. It is a Descriptor plus the
+// value. The descriptor of the entry defines what the entry means, the form of its value,
+// the places where it is valid, and what an absent entry means. Nodes compare an entry by
+// the structure of its descriptor (see Descriptor). In one list, two entries do not have
+// equal descriptors. The order of the list does not change the meaning, and a reader does
+// not refuse a list for its order. A reader refuses a list with a repeated descriptor. An
+// entry with a descriptor with no parts is not valid. A value has exact numbers only: a
+// ratio is two integers.
 //
-// The place of a list decides what a reader does with a formal that it does not know, or
-// with a value that it does not understand. Each list says which of the two it is:
+// The place of a list decides what a reader does with a descriptor that it does not
+// know, or with a value that it does not understand. Each list says which of the two it
+// is:
 // - A requirement binds the reader. The reader refuses: a node does not run the service,
 //   a caller does not accept the offer.
 // - An announcement only informs the reader. The reader keeps the entry and does not use
 //   it.
 // Before a reader refuses or ignores an entry, it can look for a service that implements
-// the formal. It uses such a service only if it trusts the binding of that service to
-// that formal. Where the reader finds the binding is its own decision, not a part of
-// this contract.
+// the descriptor. It uses such a service only if it trusts the binding of that service
+// to that descriptor. Where the reader finds the binding is its own decision, not a part
+// of this contract.
 message Policy {
-    // What the entry is. Its formal is what nodes compare, and it is not empty.
+    // What the entry is. It is what nodes compare, and it has at least one part.
     Descriptor descriptor = 1;
-    // The value of the entry. Its form is defined by the formal.
+    // The value of the entry. Its form is defined by the descriptor.
     bytes value = 2;
 }
 
@@ -137,22 +128,25 @@ message DescriptorKeyValue {
     string key = 1;
     // The value.
     Descriptor value = 2;
+    // What the entry is for. A person reads it. A node does not: it never decides
+    // anything from this text.
+    string description = 3;
 }
 
 // A payment contract on a ledger. The ledger gives the chain and its rules. The protocol
 // gives the kind of contract on that ledger. The xattrs give the values of this contract.
 //
-// The formal field of the protocol defines the keys of xattrs of the contract: what
-// they mean, how they are encoded and which of them are required.
+// The protocol descriptor defines the keys of xattrs of the contract: what they mean,
+// how they are encoded and which of them are required.
 message Contract {
-    // The ledger of the contract. Its formal gives the network, the units and the rules.
+    // The ledger of the contract. It gives the network, the units and the rules.
     Descriptor ledger = 1;
     // The kind of contract on the ledger. A ledger can have more than one kind of
-    // contract. Its formal defines the keys of xattrs and the way to pay. A node that
-    // does not know the formal does not use the contract: it does not pay to it. A
-    // contract has a protocol with a formal that is not empty.
+    // contract. It defines the keys of xattrs and the way to pay. A node that does not
+    // know it does not use the contract: it does not pay to it. A contract has a
+    // protocol.
     Descriptor protocol = 2;
-    // The values of this contract. The formal field of the protocol defines the keys.
+    // The values of this contract. The protocol descriptor defines the keys.
     repeated BytesKeyValue xattrs = 3;
 }
 
@@ -215,10 +209,10 @@ message Service {
             // The settings of the slot: a list of Policy in a requirement. A node that
             // does not know a setting, or does not understand its value, does not run
             // the service. A slot that does not set a setting has the default that the
-            // formal of that setting gives.
+            // descriptor of that setting gives.
             repeated Policy policies = 3;
-            // What the service charges a caller for the use of the slot. The formal of
-            // each rate says what is charged, for example each call, each byte or a
+            // What the service charges a caller for the use of the slot. The descriptor
+            // of each rate says what is charged, for example each call, each byte or a
             // subscription. Rate.target says the layer of the tree of layers where a rate
             // applies, and Rate.scope says where in that layer, for example a method.
             // This list is for the callers of the service: a node does not read it and
@@ -263,10 +257,10 @@ message Service {
             // with no requirement.
             optional Service service = 2;
             // Where a party can get the full service: a list of Policy in an
-            // announcement. The formal of each entry defines a kind of source, and the
-            // value gives the location. For example: a file in the filesystem of this
-            // service, or a registry. A node that does not know a source ignores it,
-            // and it can get the service from a source that is not in the list. A
+            // announcement. The descriptor of each entry defines a kind of source, and
+            // the value gives the location. For example: a file in the filesystem of
+            // this service, or a registry. A node that does not know a source ignores
+            // it, and it can get the service from a source that is not in the list. A
             // source never changes the service that the hash field names.
             repeated Policy sources = 3;
         }
@@ -323,8 +317,8 @@ message Service {
                 // keys. Without such a policy, a node reads nothing from here.
                 repeated BytesKeyValue xattrs = 5;
                 // Settings of the entry: a list of Policy in a requirement. A node that
-                // does not know a policy, or finds it in a place that its formal does
-                // not allow, does not run the service.
+                // does not know a policy, or finds it in a place that its descriptor
+                // does not allow, does not run the service.
                 repeated Policy policies = 6;
             }
             // The entries of the directory. No two entries have the same name: a node
@@ -354,15 +348,15 @@ message Service {
         }
 
         // The resources of one instance of the service, and the scores that it needs.
-        // Each list follows the rules of a list of Quantity. A formal of a resource is
-        // valid only in at_init and at_most, and a formal of a benchmark only in
-        // benchmarks. A node refuses a formal in the wrong list.
+        // Each list follows the rules of a list of Quantity. A descriptor of a resource
+        // is valid only in at_init and at_most, and a descriptor of a benchmark only in
+        // benchmarks. A node refuses a descriptor in the wrong list.
         message Resources {
             // The resources that the instance needs at the start. A resource that is
             // not in the list is 0 at the start.
             repeated Quantity at_init = 1;
             // The most that the instance can grow to. A resource that is not in the list
-            // cannot grow above its value in at_init. For each formal, the value in
+            // cannot grow above its value in at_init. For each descriptor, the value in
             // at_init is not more than the value in at_most. If it is, the service is
             // not valid.
             repeated Quantity at_most = 2;
@@ -370,9 +364,9 @@ message Service {
             // value and a maximum: the node meets it or does not. The node compares the
             // scores each time that it places the instance: at the start, when it wakes
             // the instance, and when it moves it. It makes no promise between two
-            // placements. A score that must be stable is a formal of a percentile (for
-            // example the 5th percentile over windows of one second), not a separate
-            // number.
+            // placements. A score that must be stable is a descriptor of a percentile
+            // (for example the 5th percentile over windows of one second), not a
+            // separate number.
             repeated Quantity benchmarks = 3;
         }
 
@@ -393,11 +387,11 @@ message Service {
         // Service.Api.Slot.protocol, with the protocols that it speaks to the gateway of
         // the node. It is a requirement. It must be a subset of the tree of layers of the
         // address of the node (the rule of a subset is in Network.protocol). The service
-        // declares only the RPCs of the gateway that it uses, as a small formal, and not
-        // the full layer of the node. The node reads that formal: it accepts the gateway
-        // layer of the tree if it is a subset of its own gateway layer. An empty list
-        // declares that the service uses no RPC of the node: it does not change its own
-        // resources and does not start dependencies. A node that does not speak a
+        // declares only the RPCs of the gateway that it uses, as a small descriptor, and
+        // not the full layer of the node. The node reads that descriptor: it accepts the
+        // gateway layer of the tree if it is a subset of its own gateway layer. An empty
+        // list declares that the service uses no RPC of the node: it does not change its
+        // own resources and does not start dependencies. A node that does not speak a
         // protocol of the list does not run the service.
         repeated Layer node_protocol = 5;
         // The environment variables that the service declares, each with its format. A
@@ -416,26 +410,25 @@ message Service {
     // which peers the service wants (domain) and which protocols these peers must speak
     // (protocol).
     message Network {
-        // The domain: a requirement. Its formal defines a kind of domain: what a member
-        // is, how a node finds the members, and which addresses the instance can reach.
-        // Its value gives the parameters of the domain, in the form that the formal
-        // defines. For example: a host name and its ports, or the identity of a database
-        // that instances share. Two domains are the same only if their formals are
-        // equal (see FormalPart) and their values have the same bytes, after the node applies
-        // the settings of the network. The tags and the prose are for a reader: a node never
-        // compares two domains by them. A node that does not know the formal does not run
-        // the service.
+        // The domain: a requirement. Its descriptor defines a kind of domain: what a
+        // member is, how a node finds the members, and which addresses the instance can
+        // reach. Its value gives the parameters of the domain, in the form that the
+        // descriptor defines. For example: a host name and its ports, or the identity of
+        // a database that instances share. Two domains are the same only if their
+        // descriptors are equal (see Descriptor) and their values have the same bytes,
+        // after the node applies the settings of the network. A node that does not know
+        // the descriptor does not run the service.
         Policy domain = 1;
         // The protocols that the peers in the domain must speak: the roots of a tree of
         // layers, as in Service.Api.Slot.protocol. The tree is a requirement, and it can
         // have more than one branch: for example a peer that must speak http and grpc.
         //
-        // The tree must be a subset of the tree of layers of the port of the peer instance
-        // (Service.Api.Slot.protocol). A tree A is a subset of a tree B if each layer of A
-        // has a layer of B with an equal formal (see FormalPart), at the same depth, under
-        // the layer of B that matches the parent of that layer of A, from the roots. The
-        // port can speak more than the tree: the layers of B that A does not name do not
-        // matter.
+        // The tree must be a subset of the tree of layers of the port of the peer
+        // instance (Service.Api.Slot.protocol). A tree A is a subset of a tree B if each
+        // layer of A has a layer of B with an equal protocol (see Descriptor), at the
+        // same depth, under the layer of B that matches the parent of that layer of A,
+        // from the roots. The port can speak more than the tree: the layers of B that A
+        // does not name do not matter.
         repeated Layer protocol = 2;
         // Settings of the network: a list of Policy in a requirement. A node that does not
         // know a setting does not run the service. A setting can change the value of the
@@ -445,17 +438,16 @@ message Service {
         repeated Policy policies = 3;
     }
 
-    // The schema of this message: a requirement. Its formal gives the full name of the
-    // type. It refers to the document of the definition of the type.
-    // That document holds the text of the messages of this schema only, with their comments.
-    // The schema also refers to the schemas of the other messages. It refers to the language
-    // of that text and of the encoding of the messages, and to the stone. The stone is the document that teaches a reader with no
-    // other knowledge to read the bytes. Its tags also give the full name of the type, for
-    // example "celaut.Service". A reader reads this field first. It reads the other fields
-    // only if it knows the formal, or if it reads the formal and decides that the two
-    // schemas agree. Otherwise it does not run the service and gives the formal in the
-    // error. The formal is not empty. A Service that a Dependency holds has its own
-    // schema too.
+    // The schema of this message: a requirement. It gives the full name of the type. It
+    // refers to the document of the definition of the type. That document holds the text
+    // of the messages of this schema only, with their comments. The schema also refers to
+    // the schemas of the other messages. It refers to the language of that text and of
+    // the encoding of the messages, and to the stone. The stone is the document that
+    // teaches a reader with no other knowledge to read the bytes. A reader reads this
+    // field first. It reads the other fields only if it knows the schema, or if it reads
+    // it and decides that the two schemas agree. Otherwise it does not run the service
+    // and gives the schema in the error. It has at least one part. A Service that a
+    // Dependency holds has its own schema too.
     Descriptor schema = 1;
     // A text that explains the service to a reader.
     string prose = 2;
@@ -483,19 +475,19 @@ message Service {
     // not refuse a list for its order.
     repeated Clause initial_environment_workload = 7;
     // The bibliography of the service: the descriptors that the reference parts of the
-    // formals of the service point to , at any depth, also documents. The
-    // formals of the entries can have references too: they point into this same list. The
-    // writer selects the entries and their order. The order has no meaning for a reader.
-    // The list is a part of the bytes of the service, so the id of the service covers it,
-    // as it covers each other field. A node that stores or forwards a Service keeps the
-    // list with no change.
+    // descriptors of the service point to , at any depth, also documents. The descriptors
+    // of the entries can have references too: they point into this same list. The writer
+    // selects the entries and their order. The order has no meaning for a reader. The
+    // list is a part of the bytes of the service, so the id of the service covers it, as
+    // it covers each other field. A node that stores or forwards a Service keeps the list
+    // with no change.
     //
     // A reader validates the list: each reference is an index in range, the graph of the
-    // references has no cycle, and each formal is in normal form. It refuses a service
-    // that fails this check. An entry that no reference points to has no effect.
+    // references has no cycle, and each descriptor is in normal form. It refuses a
+    // service that fails this check. An entry that no reference points to has no effect.
     //
-    // A service is self-contained: each reference of each formal points to an entry, so a
-    // reader with no other knowledge can read it.
+    // A service is self-contained: each reference of each descriptor points to an entry,
+    // so a reader with no other knowledge can read it.
     //
     // The rules of each bibliography are in the comment of Descriptor.
     repeated Descriptor bibliography = 8;
@@ -505,23 +497,23 @@ message Service {
 // an address make a tree. Its roots are the transports of the port (for example tcp and
 // udp on the same port number). Under a layer are the protocols that it can carry.
 //
-// A layer has more than one child only if its protocol can tell them apart (for
-// example TLS by ALPN, or gRPC by the path of the service). The formal of each child
+// A layer has more than one child only if its protocol can tell them apart (for example
+// TLS by ALPN, or gRPC by the path of the service). The descriptor of each child
 // includes the value by which its parent selects it.
 //
-// By default, a party compares two layers by the structure of their formal (see
-// FormalPart). A published layer never changes. A new version of a protocol, or a variant of it, is a
-// new formal: a node announces it as a sibling of the old one, and keeps the old one
-// while its callers need it. A caller looks for its own path, from a root and from child
-// to child, with a compatible layer at each step. If no path of the tree matches its
-// path, the caller does not call the address.
+// By default, a party compares two layers by the structure of their descriptor (see
+// Descriptor). A published layer never changes. A new version of a protocol, or a variant
+// of it, is a new descriptor: a node announces it as a sibling of the old one, and keeps
+// the old one while its callers need it. A caller looks for its own path, from a root and
+// from child to child, with a compatible layer at each step. If no path of the tree
+// matches its path, the caller does not call the address.
 //
-// A party can also read two formals and decide that they are compatible, for example
-// when one is a subset of the other. That is a decision of that party, not of the
-// contract, and that party carries its risk.
+// A party can also read two descriptors and decide that they are compatible, for
+// example when one is a subset of the other. That is a decision of that party, not of
+// the contract, and that party carries its risk.
 //
-// The children of a layer follow the rules of a list of formals: no two with the same
-// formal, sorted by formal. A reader does not refuse a list for its order. A reader can
+// The children of a layer follow the rules of a list of descriptors: no two equal,
+// sorted by their bytes. A reader does not refuse a list for its order. A reader can
 // refuse a tree that is deeper or larger than its own limit.
 message Layer {
     // The protocol of this layer.
@@ -605,7 +597,7 @@ message Configuration {
     // before its valid_until.
     optional Signed offer = 4;
     // The bibliography of the configuration: the descriptors that the reference parts of
-    // its formals point to, at any depth. It has the rules of Descriptor.
+    // its descriptors point to, at any depth. It has the rules of Descriptor.
     repeated Descriptor bibliography = 5;
 }
 
@@ -622,12 +614,12 @@ message ConfigurationFile {
         Service.Network network = 1;
         // The peers in the network that the instance can reach, each with only the
         // ports that match the network. The node lets the instance connect to these
-        // peers, and to the other addresses that the formal of the domain allows.
+        // peers, and to the other addresses that the descriptor of the domain allows.
         repeated Instance peer_instances = 2;
         // The bibliography of the resolution: the descriptors that the reference parts of
-        // its formals point to, at any depth. It has the rules of Descriptor. The answer
-        // of ResolveNetwork has it complete. In a ConfigurationFile, the setting that
-        // gives the file says if it is there.
+        // its descriptors point to, at any depth. It has the rules of Descriptor. The
+        // answer of ResolveNetwork has it complete. In a ConfigurationFile, the setting
+        // that gives the file says if it is there.
         repeated Descriptor bibliography = 3;
     }
     // The gateway of the node, as the instance can reach it.
@@ -639,7 +631,7 @@ message ConfigurationFile {
     // the node did not resolve is not here.
     repeated NetworkResolution network_resolution = 3;
     // The resources that the node gave to the instance at the start, as a list of
-    // Quantity, with only formals of resources.
+    // Quantity, with only descriptors of resources.
     repeated Quantity initial_resources = 4;
     // The devices that the node attached to the instance at the start, each with its id
     // and its address in the guest. Empty if the instance has no devices. A device
@@ -647,9 +639,9 @@ message ConfigurationFile {
     // ModifyServiceSystemResources gives it.
     repeated AttachedDevice devices = 5;
     // The bibliography of the file: the descriptors that the reference parts of its
-    // formals point to, at any depth. It has the rules of Descriptor: config and each
-    // entry of network_resolution have their own bibliographies. The setting that gives
-    // the file says if the bibliographies are there.
+    // descriptors point to, at any depth. It has the rules of Descriptor: config and
+    // each entry of network_resolution have their own bibliographies. The setting that
+    // gives the file says if the bibliographies are there.
     repeated Descriptor bibliography = 6;
 }
 
@@ -659,12 +651,12 @@ message ConfigurationFile {
 // -----------------------
 
 // A quantity of a thing that a node measures, gives or asks for. It is a Descriptor plus
-// a number, as a Policy is a Descriptor plus a value. The formal of the quantity is the
-// formal of its descriptor. The formal defines what the quantity is: the thing, its
-// unit, if it is per core or total, and how a node measures it.
+// a number, as a Policy is a Descriptor plus a value. The descriptor of the quantity
+// defines what the quantity is: the thing, its unit, if it is per core or total, and how
+// a node measures it.
 //
-// There are two classes of formal, and the class is part of the definition of the
-// formal. A list that holds quantities says which class it takes:
+// There are two classes of descriptor, and the class is part of the definition of the
+// descriptor. A list that holds quantities says which class it takes:
 // - A resource is consumed. A node reserves it for the instance, adds the resources of
 //   all its instances and keeps the sum within its capacity, enforces it, and charges
 //   for it (Peer.rates). For example: memory, disk, CPU quota.
@@ -672,19 +664,20 @@ message ConfigurationFile {
 //   the score with the minimum of each service on its own, and never adds scores. A
 //   benchmark is not enforced, is not charged, and has no sense as a maximum. For
 //   example: integer operations per second of one core, bandwidth of the memory. Each
-//   formal gives a statistic of the measures: a mean, or a percentile for a score that
-//   must be stable.
-// A node refuses a formal in a list of the wrong class.
+//   descriptor gives a statistic of the measures: a mean, or a percentile for a score
+//   that must be stable.
+// A node refuses a descriptor in a list of the wrong class.
 //
-// Nodes compare a quantity by the structure of its formal (see FormalPart), and never by
-// its tags or its prose. One rule of comparison is for all the formals: more is better.
-// A node offers enough if its value is greater than or equal to the value that is asked for.
-// A thing that is better when it is less (a latency) is a rate (operations per second).
-// In one list, two quantities do not have equal formals. The order of the list does not
-// change the meaning, and a reader does not refuse a list for its order. A quantity with
-// an empty formal is not valid. A quantity without a value says nothing. It is not 0.
+// Nodes compare a quantity by the structure of its descriptor (see Descriptor). One rule
+// of comparison is for all the descriptors: more is better. A node offers enough if its
+// value is greater than or equal to the value that is asked for. A thing that is better
+// when it is less (a latency) is a rate (operations per second). In one list, two
+// quantities do not have equal descriptors. The order of the list does not change the
+// meaning, and a reader does not refuse a list for its order. A quantity with a
+// descriptor with no parts is not valid. A quantity without a value says nothing. It is
+// not 0.
 //
-// What a node does with a formal that it does not know depends on the place:
+// What a node does with a descriptor that it does not know depends on the place:
 // - In a requirement or a limit (Container.Resources, Device.resources, a
 //   ModifyServiceSystemResources request, a GetResourceAvailability request), the node
 //   refuses. It does not run the service. In a GetResourceAvailability answer, it
@@ -693,56 +686,57 @@ message ConfigurationFile {
 //   does not use it. A node never refuses a peer because the peer measures a thing that
 //   the node does not know.
 message Quantity {
-    // What the quantity is. Its formal is what nodes compare, and it is not empty.
+    // What the quantity is. It is what nodes compare, and it has at least one part.
     Descriptor descriptor = 1;
-    // The number, in the unit that the formal defines. It has explicit presence, so a
-    // value 0 is still written.
+    // The number, in the unit that the descriptor defines. It has explicit presence, so
+    // a value 0 is still written.
     optional uint64 value = 2;
 }
 
 // What a party charges for one thing: a node for a resource that it reserves or an
 // action that it does (Peer.rates), or a service for the use of a slot
-// (Service.Api.Slot.rates). The formal names the thing and gives the unit of the price.
-// The rules of Quantity for the formal apply. A sender does not send a rate of 0. A list
-// of rates is an announcement: a reader keeps a rate that it does not know, and does
-// not use it. In one list, two rates do not have equal formals, equal targets (item by
-// item, by equal formals) and equal scopes. The order of the list has no meaning, and a
-// reader does not refuse a list for its order.
+// (Service.Api.Slot.rates). The descriptor names the thing and gives the unit of the
+// price. The rules of Quantity for the descriptor apply. A sender does not send a rate
+// of 0. A list of rates is an announcement: a reader keeps a rate that it does not know,
+// and does not use it. In one list, two rates do not have equal descriptors, equal
+// targets (item by item, by equal descriptors) and equal scopes. The order of the list
+// has no meaning, and a reader does not refuse a list for its order.
 message Rate {
     // The model of the charge and its unit: for example each call, or an hour of use with
-    // no limit. Its formal is what nodes compare. A formal does not name a protocol: the
-    // target and the scope say where the rate applies.
+    // no limit. It is what nodes compare. A target does not name a protocol: the target
+    // and the scope say where the rate applies.
     Descriptor descriptor = 1;
-    // The layer where the rate applies, in a rate of Service.Api.Slot.rates: the layers of
-    // the tree of Service.Api.Slot.protocol, from a root to the layer, one Descriptor for
-    // each layer (Layer.protocol). A target is one branch: it has no more than one layer
-    // at each depth. Nodes compare each item by the structure of its formal (see FormalPart). An empty
-    // target is the whole slot. A rate for a layer applies also to the layers above it
-    // (the layers that it carries). If more than one rate with the same formal applies to
-    // a call, the rate with the longest target is used, and then the rate with a scope
-    // over the rate with an empty scope. A rate that is not for a slot (Peer.rates) has
-    // an empty target.
+    // The layer where the rate applies, in a rate of Service.Api.Slot.rates: the layers
+    // of the tree of Service.Api.Slot.protocol, from a root to the layer, one Descriptor
+    // for each layer (Layer.protocol). A target is one branch: it has no more than one
+    // layer at each depth. Nodes compare each item by the structure of its descriptor
+    // (see Descriptor). An empty target is the whole slot. A rate for a layer applies
+    // also to the layers above it (the layers that it carries). If more than one rate
+    // with the same descriptor applies to a call, the rate with the longest target is
+    // used, and then the rate with a scope over the rate with an empty scope. A rate that
+    // is not for a slot (Peer.rates) has an empty target.
     repeated Descriptor target = 2;
-    // Where the rate applies in the layer of the target, for a formal that has a scope.
-    // The formal of that layer defines the bytes of the scope and what they name (for
-    // example the name of a method). Nodes compare a scope by its exact bytes. An empty
-    // scope is the general rate of the layer. A rate with a scope replaces the general
-    // rate for that scope.
+    // Where the rate applies in the layer of the target, for a descriptor that has a
+    // scope. The descriptor of that layer defines the bytes of the scope and what they
+    // name (for example the name of a method). Nodes compare a scope by its exact
+    // bytes. An empty scope is the general rate of the layer. A rate with a scope
+    // replaces the general rate for that scope.
     bytes scope = 3;
-    // The price, in MU, in the unit of the formal.
+    // The price, in MU, in the unit of the descriptor.
     Amount value = 4;
 }
 
-// What a node limits: a supply that is not the capacity of the node. The formal names
-// the limit and gives its unit. The rules of Quantity for the formal apply. A list of
-// limits is an announcement. A limit that is absent is not a promise of no limit: the
-// conditions and the promises of the offer (EstimatedCost) are the authority for one
-// instance. In one list, two limits do not have equal formals and equal scopes. The
-// order of the list has no meaning, and a reader does not refuse a list for its order.
+// What a node limits: a supply that is not the capacity of the node. The descriptor
+// names the limit and gives its unit. The rules of Quantity for the descriptor apply. A
+// list of limits is an announcement. A limit that is absent is not a promise of no
+// limit: the conditions and the promises of the offer (EstimatedCost) are the authority
+// for one instance. In one list, two limits do not have equal descriptors and equal
+// scopes. The order of the list has no meaning, and a reader does not refuse a list for
+// its order.
 message Limit {
-    // The limit and its unit. Its formal is what nodes compare.
+    // The limit and its unit. It is what nodes compare.
     Descriptor descriptor = 1;
-    // The number, in the unit of the formal.
+    // The number, in the unit of the descriptor.
     optional uint64 value = 2;
     // Where the limit applies, as in Rate.scope. An empty scope is the general limit.
     bytes scope = 3;
@@ -757,20 +751,20 @@ message Limit {
 // device, or a part of one. A service that needs two devices has two Device entries.
 message Device {
     // The architecture of the device: what the software of the service programs
-    // against, as for the architecture of the container. Its formal fixes the
+    // against, as for the architecture of the container. Its descriptor fixes the
     // granularity: for example a family of devices that the same software drives, or
     // one model of device. A model that the software does not need is not part of it:
     // it is a fact of the device (ArchitectureResources.facts), and a rate of a device
     // can use it as its scope (Rate.scope). What the service needs to drive the device
     // (for example the guest kernel) is not part of it either: it is a setting of the
     // start, in Container.Init.policies. A device of a node matches the entry when the
-    // two architectures have the same formal. A service that must run on more than one
-    // architecture is a set of services, one for each architecture. A Device with no
-    // architecture is not valid.
+    // two architectures have the same descriptor. A service that must run on more than
+    // one architecture is a set of services, one for each architecture. A Device with
+    // no architecture is not valid.
     Descriptor architecture = 1;
     // The resources that the service needs from the device, with the same meaning as in
-    // Container.resources, but with formals of devices. A node refuses a formal that
-    // its definition does not allow for a device.
+    // Container.resources, but with descriptors of devices. A node refuses a descriptor
+    // that its definition does not allow for a device.
     Service.Container.Resources resources = 2;
     // Settings of the device: a list of Policy in a requirement. For example: when the
     // node attaches the device, the notice that the service needs before the node
@@ -788,10 +782,10 @@ message Device {
 message ArchitectureResources {
     // The architecture.
     Descriptor architecture = 1;
-    // The resources, as Quantity with formals of resources.
+    // The resources, as Quantity with descriptors of resources.
     repeated Quantity resources = 2;
-    // The scores, as Quantity with formals of benchmarks. If the node did not measure a
-    // score, the score is absent, never 0.
+    // The scores, as Quantity with descriptors of benchmarks. If the node did not
+    // measure a score, the score is absent, never 0.
     repeated Quantity benchmarks = 3;
     // Other facts of the machine or of the device: a list of Policy in an
     // announcement. For example: the model, a stable id that a caller can select
@@ -835,33 +829,31 @@ message ArchitectureResources {
 message Signed {
     // What the party signed.
     message Body {
-        // The schema of the content. Its formal gives the full name of the type of the
-        // content. It refers to the document of the definition of the type.
-        // That document holds the text of the messages of this schema only, with their
-        // comments. The schema also refers to the schemas of the other messages. It refers
-        // to the language of that text and of the encoding of the messages, and to the
-        // stone. Its
-        // tags also give the full name of the type, for example "celaut.Peer". A reader
+        // The schema of the content. It gives the full name of the type of the content.
+        // It refers to the document of the definition of the type. That document holds
+        // the text of the messages of this schema only, with their comments. The schema
+        // also refers to the schemas of the other messages. It refers to the language of
+        // that text and of the encoding of the messages, and to the stone. A reader
         // refuses a context that is not the type that the place needs. It reads the
-        // content only if it knows the formal, or if it reads the formal and decides that
-        // the two schemas agree. The formal is not empty.
+        // content only if it knows the schema, or if it reads it and decides that the two
+        // schemas agree. It has at least one part.
         Descriptor context = 1;
         // The public key of the signer, as the bytes that the scheme defines. This
         // contract gives it no length and no encoding. Its lowercase hexadecimal is the
         // id of the signer: for a node, its peer_id.
         bytes signer = 2;
         // The signature scheme: the cryptography of signer and of signature. Nodes
-        // compare it by the structure of its formal (see FormalPart). A scheme with more than one key
-        // or algorithm is one scheme with one formal. A reader refuses a scheme with an
-        // empty formal.
+        // compare it by the structure of its parts (see Descriptor). A scheme with more
+        // than one key or algorithm is one scheme with one descriptor. A reader refuses a
+        // scheme with no parts.
         Descriptor scheme = 3;
         // The serialized message of the type that context gives.
         bytes content = 4;
         // The bibliography of the body: the descriptors that the reference parts of the
-        // formals of context, of scheme and of each Descriptor in content point to
-        // , at any depth. It has the rules of Service.bibliography: the
-        // writer selects the entries and their order, the order has no meaning, the
-        // signature covers the list, and a reader validates it. See Descriptor.
+        // descriptors of context, of scheme and of each Descriptor in content point to
+        // , at any depth. It has the rules of Service.bibliography: the writer selects
+        // the entries and their order, the order has no meaning, the signature covers
+        // the list, and a reader validates it. See Descriptor.
         repeated Descriptor bibliography = 5;
     }
     // A serialized Body: the exact bytes that the signer signed. A reader verifies the
@@ -903,14 +895,13 @@ message Client {
 // The answer of GenerateClient when the node needs a proof of work before it gives a
 // new client.
 message PoWRequired {
-    // The proof of work. Its formal is the rule of the work, as a text that a program
-    // can read.
+    // The proof of work. It is the rule of the work, as a text that a program can read.
     Descriptor descriptor = 1;
     // The challenge. Send it back without a change, with the solution. The node refuses it
     // after expires_at.
     string challenge = 2;
-    // The difficulty of the work, as a number in the unit that the formal defines. It is
-    // a copy for the caller: the node uses the difficulty in the challenge.
+    // The difficulty of the work, as a number in the unit that the descriptor defines.
+    // It is a copy for the caller: the node uses the difficulty in the challenge.
     uint32 difficulty = 3;
     // The time when the challenge stops being valid, as unix time in seconds, by the clock
     // of the node. After it, the node refuses the solution and the caller asks for a new
@@ -925,11 +916,11 @@ message PoWRequired {
     // not compare expires_at with its own clock when issued_at is not zero. Zero means that the
     // node does not send it, and then the caller compares expires_at with its own clock.
     uint64 issued_at = 5;
-    // The bibliography of the message: the descriptors that the reference parts
-    // in the formal of descriptor point to, at any depth. It has the rules
-    // of Service.bibliography: the node chooses the order, and the order has no meaning. A
-    // caller does not read a reference as an index of its own files. The caller validates
-    // the bibliography (each reference in range, no cycle, normal form). See Descriptor.
+    // The bibliography of the message: the descriptors that the reference parts in
+    // descriptor point to, at any depth. It has the rules of Service.bibliography: the
+    // node chooses the order, and the order has no meaning. A caller does not read a
+    // reference as an index of its own files. The caller validates the bibliography (each
+    // reference in range, no cycle, normal form). See Descriptor.
     repeated Descriptor bibliography = 6;
 }
 
@@ -955,7 +946,7 @@ message Peer {
     // price changes.
     repeated Rate rates = 4;
     // The limits of the node. They are for one client (the caller that pays for the
-    // instance), or as their formal says.
+    // instance), or as their descriptor says.
     repeated Limit limits = 5;
 
     // The maximum resources that the node supports, one entry for each architecture
@@ -1095,7 +1086,7 @@ message RecursionGuard {
     // example: how many nodes the tree can still go into.
     repeated Policy policies = 2;
     // The bibliography of the guard: the descriptors that the reference parts of its
-    // formals point to, at any depth. It has the rules of Descriptor.
+    // descriptors point to, at any depth. It has the rules of Descriptor.
     repeated Descriptor bibliography = 3;
 }
 
@@ -1115,7 +1106,7 @@ message ServiceInstance {
     // executor, with the token that the caller got.
     Signed receipt = 4;
     // The bibliography of the answer: the descriptors that the reference parts of its
-    // formals point to, at any depth. It has the rules of Descriptor.
+    // descriptors point to, at any depth. It has the rules of Descriptor.
     repeated Descriptor bibliography = 5;
 }
 
@@ -1143,9 +1134,9 @@ message StartReceipt {
     Amount initial_mu = 5;
     // What the node reserved for the process: the resolved figures, with the floors of
     // the node applied, and not what the manifest declared. They are what the maintenance
-    // charge prices. A list of Quantity, with only formals of resources. Empty in a start
-    // that the node gave to a peer: the executor reserved them and this node does not
-    // attest them.
+    // charge prices. A list of Quantity, with only descriptors of resources. Empty in a
+    // start that the node gave to a peer: the executor reserved them and this node does
+    // not attest them.
     repeated Quantity reserved = 6;
     // Other facts of the start that the node attests: a list of Policy in an
     // announcement. For example: the guest kernel that the instance boots, and the model
@@ -1193,15 +1184,15 @@ message ModifyDepositInput {
 }
 
 // The request of ModifyServiceSystemResources. A node that cannot change a resource of a
-// running instance refuses the request, and its reason names the formal of that
+// running instance refuses the request, and its reason names the descriptor of that
 // resource.
 message ModifyServiceSystemResourcesInput {
     // The resources that the instance asks for, as a list of Quantity with only
-    // formals of resources. A resource that is not in the list keeps the value of the
-    // instance. Each value must not be more than the at_most of the service. A request
-    // has no benchmarks. A value never hibernates or wakes the instance: only the field
-    // hibernated does. For a hibernated instance, the resources are the ones that it
-    // gets when it wakes.
+    // descriptors of resources. A resource that is not in the list keeps the value of
+    // the instance. Each value must not be more than the at_most of the service. A
+    // request has no benchmarks. A value never hibernates or wakes the instance: only
+    // the field hibernated does. For a hibernated instance, the resources are the ones
+    // that it gets when it wakes.
     repeated Quantity resources = 1;
     // The instance token. Optional. If it is set, the node changes that instance, whoever
     // sends the request, and the instance that the token names pays for the call. If the
@@ -1223,7 +1214,7 @@ message ModifyServiceSystemResourcesInput {
     // InstanceState.
     optional bool hibernated = 4;
     // The bibliography of the request: the descriptors that the reference parts of its
-    // formals point to, at any depth. It has the rules of Descriptor.
+    // descriptors point to, at any depth. It has the rules of Descriptor.
     repeated Descriptor bibliography = 5;
 }
 
@@ -1237,9 +1228,9 @@ message DeviceChange {
         // request, or its device failed.
         uint32 entry = 1;
         // The resources that the instance asks for, as a list of Quantity with only
-        // formals of resources of the device. A resource that is not in the list has
-        // its value in at_init of the entry. Each value must not be more than at_most
-        // of the entry.
+        // descriptors of resources of the device. A resource that is not in the list
+        // has its value in at_init of the entry. Each value must not be more than
+        // at_most of the entry.
         repeated Quantity resources = 2;
     }
 
@@ -1260,7 +1251,7 @@ message DeviceChange {
     repeated string detach = 2;
     // The devices to resize. Any device that the instance has, also one that the node
     // attached at the start. A node that cannot change a resource of a device refuses,
-    // and its reason names the formal of that resource.
+    // and its reason names the descriptor of that resource.
     repeated Resize resize = 3;
 }
 
@@ -1324,12 +1315,12 @@ message AttachedDevice {
 // request and gives the reason.
 //
 // The node charges a hibernated instance for the state that it keeps, at a Rate of
-// Peer.rates. The formal of that rate defines the base of the charge, for example the
-// size of the kept state. How long the node keeps a hibernated instance that cannot
+// Peer.rates. The descriptor of that rate defines the base of the charge, for example
+// the size of the kept state. How long the node keeps a hibernated instance that cannot
 // pay is a promise of the offer (EstimatedCost.promises). With no such promise, the
 // caller assumes none: the node can stop the instance.
 message InstanceState {
-    // The resources of the instance now, as a list of Quantity with only formals of
+    // The resources of the instance now, as a list of Quantity with only descriptors of
     // resources.
     repeated Quantity resources = 1;
     // The balance of the instance, in MU.
@@ -1343,7 +1334,7 @@ message InstanceState {
     // instance again.
     Instance instance = 5;
     // The bibliography of the state: the descriptors that the reference parts of its
-    // formals point to, at any depth. It has the rules of Descriptor.
+    // descriptors point to, at any depth. It has the rules of Descriptor.
     repeated Descriptor bibliography = 6;
 }
 
@@ -1357,11 +1348,11 @@ message ResourceAvailability {
     // knows it: for example the next time at which the node takes new work. 0 if the
     // node gives no time.
     uint64 opens_at = 3;
-    // The descriptors of the request whose formals the node does not know, as the
-    // request gave them. Empty if the node knows all of them.
+    // The descriptors of the request that the node does not know, as the request gave
+    // them. Empty if the node knows all of them.
     repeated Descriptor unknown_formals = 4;
     // The bibliography of the answer: the descriptors that the reference parts of its
-    // formals point to, at any depth. It has the rules of Descriptor.
+    // descriptors point to, at any depth. It has the rules of Descriptor.
     repeated Descriptor bibliography = 5;
 }
 
@@ -1370,7 +1361,7 @@ message ResourceAvailabilityRequest {
     // The container. The node reads its architecture, its resources and its devices.
     Service.Container container = 1;
     // The bibliography of the request: the descriptors that the reference parts of its
-    // formals point to, at any depth. It has the rules of Descriptor.
+    // descriptors point to, at any depth. It has the rules of Descriptor.
     repeated Descriptor bibliography = 2;
 }
 
@@ -1379,19 +1370,17 @@ message NetworkResolutionRequest {
     // The network, as in Service.network.
     Service.Network network = 1;
     // The bibliography of the request: the descriptors that the reference parts of its
-    // formals point to, at any depth. It has the rules of Descriptor.
+    // descriptors point to, at any depth. It has the rules of Descriptor.
     repeated Descriptor bibliography = 2;
 }
 
 // The request of LocateShare: a network share. Two network shares are the same only if
-// the formals of the descriptors of their domains are equal (see FormalPart), and the
-// values of their domains, their names, their env and their env_value have the same
-// bytes. The tags and the prose are for a reader: a node never compares two shares by
-// them.
+// the descriptors of their domains are equal (see Descriptor), and the values of their
+// domains, their names, their env and their env_value have the same bytes.
 message ShareLocationRequest {
     // The domain of the share: the descriptor and the value of Service.Network.domain,
-    // after the node applies the settings of the network. Required, and the formal of
-    // the descriptor is not empty. The node refuses a value that still has a ${VAR}.
+    // after the node applies the settings of the network. Required, and it has at least
+    // one part. The node refuses a value that still has a ${VAR}.
     Policy domain = 1;
     // The name of the share: its tag, or the path of its directory if it has no tag.
     string name = 2;
@@ -1401,8 +1390,8 @@ message ShareLocationRequest {
     // The value of that variable. Empty if the share has no variable, or if the
     // variable has no value.
     bytes env_value = 4;
-    // The descriptors that the reference parts of the formals of domain point to, at
-    // any depth. It has the rules of Service.bibliography: the caller chooses the
+    // The descriptors that the reference parts of the descriptors of domain point to,
+    // at any depth. It has the rules of Service.bibliography: the caller chooses the
     // order, and the order has no meaning. The node validates it and refuses a request
     // whose bibliography is not valid. See Descriptor.
     repeated Descriptor bibliography = 5;
@@ -1429,17 +1418,17 @@ message Payment {
     Contract contract = 2;
     // The amount, in MU of the node that receives the payment.
     Amount amount = 3;
-    // The values of this payment that the payer sends. The formal of the protocol of
-    // `contract` defines the keys: what they mean, how they are encoded and which of
-    // them are required. A node that finds a key that the formal does not define
+    // The values of this payment that the payer sends. The descriptor of the protocol
+    // of `contract` defines the keys: what they mean, how they are encoded and which of
+    // them are required. A node that finds a key that the descriptor does not define
     // refuses the payment.
     repeated BytesKeyValue xattrs = 4;
-    // The bibliography of the payment: the descriptors that the reference parts
-    // in the formals of the ledger and of the protocol of the contract point
-    // to, at any depth. A payment is a message with no Signed around it, so it holds its
-    // own bibliography. It has the rules of Service.bibliography: the payer chooses the
-    // order, and the order has no meaning. A payee does not read a reference as an index of
-    // its own files. The payee validates the bibliography (each reference in range, no
+    // The bibliography of the payment: the descriptors that the reference parts in the
+    // descriptors of the ledger and of the protocol of the contract point to, at any
+    // depth. A payment is a message with no Signed around it, so it holds its own
+    // bibliography. It has the rules of Service.bibliography: the payer chooses the
+    // order, and the order has no meaning. A payee does not read a reference as an index
+    // of its own files. The payee validates the bibliography (each reference in range, no
     // cycle, normal form) and refuses the payment if it is not valid. See Descriptor.
     repeated Descriptor bibliography = 5;
 }
@@ -1472,7 +1461,7 @@ message BalanceStatementRequest {
     // request. For example: how many nodes the read can still go into.
     repeated Policy policies = 5;
     // The bibliography of the request: the descriptors that the reference parts of its
-    // formals point to, at any depth. It has the rules of Descriptor.
+    // descriptors point to, at any depth. It has the rules of Descriptor.
     repeated Descriptor bibliography = 6;
 }
 
@@ -1488,15 +1477,15 @@ message BalanceMovement {
     // The balance after the movement, in MU.
     Amount balance_after = 4;
     // What the movement is, and the data of its cause: a Policy in an announcement. The
-    // formal of its descriptor gives the kind of the movement, the form of its value and
-    // what each key of the value means. A reader that does not know the formal keeps the
-    // movement and checks its chain, its seq and its amount. It cannot match the movement
-    // to a cause: a negative amount is a charge that it cannot verify, and it is not a
-    // proof of a fault.
+    // descriptor of the movement gives the kind of the movement, the form of its value
+    // and what each key of the value means. A reader that does not know the descriptor
+    // keeps the movement and checks its chain, its seq and its amount. It cannot match
+    // the movement to a cause: a negative amount is a charge that it cannot verify, and
+    // it is not a proof of a fault.
     Policy kind = 5;
     // The instance that the movement concerns, when it is not the account, or the account
-    // that the movement read: the formal of the kind says which. It is an instance_ref
-    // (see Names).
+    // that the movement read: the descriptor of the kind says which. It is an
+    // instance_ref (see Names).
     Hash instance_ref = 6;
     // The hash of the movement before this one. For the first movement, the genesis
     // hash of the account: the hash, with the algorithm of its type, of
@@ -1599,7 +1588,7 @@ message TunnelRequest {
     // can still go into.
     repeated Policy policies = 4;
     // The bibliography of the request: the descriptors that the reference parts of its
-    // formals point to, at any depth. It has the rules of Descriptor.
+    // descriptors point to, at any depth. It has the rules of Descriptor.
     repeated Descriptor bibliography = 5;
 }
 
@@ -1665,41 +1654,41 @@ message TunnelCheckpoint {
 // A receiver checks the messages with the public key of that node only, and does not
 // trust the node that sends them.
 message FaultEvidence {
-    // The reason of the fault: the full descriptor. Its formal gives which signed
-    // messages show the fault, and how a reader checks them. The references of this
-    // formal point into the bibliography of the Signed that holds the ReputationProof.
+    // The reason of the fault: the full descriptor. It gives which signed messages show
+    // the fault, and how a reader checks them. The references of this descriptor point
+    // into the bibliography of the Signed that holds the ReputationProof.
     Descriptor reason = 1;
     // Messages that the accused node signed, each as that node sent it: for example
     // pages of balance statements in the order of their seqs, execution receipts,
-    // offers. The formal of the reason gives which messages it needs. A receiver reads
-    // the type of each message in its Signed.Body.context. Empty when the publisher
-    // gives no proof: then a reader has only the word of the publisher.
+    // offers. The descriptor of the reason gives which messages it needs. A receiver
+    // reads the type of each message in its Signed.Body.context. Empty when the
+    // publisher gives no proof: then a reader has only the word of the publisher.
     repeated Signed evidence = 3;
 }
 
 // One opinion of a ReputationProof. A reputation proof on a ledger also holds opinions:
 // its protocol gives their form on that ledger.
 message ReputationOpinion {
-    // What kind of object the opinion is about. The type does not depend on a ledger:
-    // on a ledger, the protocol of the proof gives how a box marks its type. The
-    // opinions are an announcement: a reader uses only the types that it knows, and
-    // keeps the others. For example, the types of a registry of objectives (objective,
-    // coverage, benchmark, result) are for the clients, and a node does not need to
-    // know them. The references of the formal of the type point into the bibliography of
-    // the Signed that holds the ReputationProof.
+    // What kind of object the opinion is about. The type does not depend on a ledger: on
+    // a ledger, the protocol of the proof gives how a box marks its type. The opinions
+    // are an announcement: a reader uses only the types that it knows, and keeps the
+    // others. For example, the types of a registry of objectives (objective, coverage,
+    // benchmark, result) are for the clients, and a node does not need to know them. The
+    // references of the descriptor of the type point into the bibliography of the Signed
+    // that holds the ReputationProof.
     Descriptor type = 1;
-    // The object of the opinion, as the bytes that the formal of the type gives. Two
-    // objects are the same only if their bytes are equal.
+    // The object of the opinion, as the bytes that the descriptor of the type gives.
+    // Two objects are the same only if their bytes are equal.
     bytes object = 2;
     // How much of its opinion the publisher puts on the object, on the scale of the
-    // reputation of the publisher. The formal of the type can give another meaning.
+    // reputation of the publisher. The descriptor of the type can give another meaning.
     uint64 amount = 3;
     // True for an opinion for the object, false for an opinion against it.
     bool positive = 4;
-    // Content of the opinion. The formal of the type gives its full form, which does
-    // not depend on a ledger. On a ledger, the protocol of the proof gives how a box
-    // tells if it holds the content with no change or the digest of the content, and
-    // the publisher selects one of the two for each box.
+    // Content of the opinion. The descriptor of the type gives its full form, which
+    // does not depend on a ledger. On a ledger, the protocol of the proof gives how a
+    // box tells if it holds the content with no change or the digest of the content,
+    // and the publisher selects one of the two for each box.
     bytes content = 5;
 }
 
@@ -1710,8 +1699,8 @@ message ReputationOpinion {
 // ledger shows. A receiver keeps only the newest proof of each publisher.
 //
 // The bibliography of the proof is the bibliography of the Signed.Body that holds it.
-// It can hold the descriptors that the formals of the reasons and of the opinion types
-// name.
+// It can hold the descriptors that the descriptors of the reasons and of the opinion
+// types name.
 message ReputationProof {
     // When the publisher signed, in unix seconds. A receiver refuses a proof that is
     // not newer than the last proof that it accepted from the same publisher.
@@ -1736,13 +1725,13 @@ message ReputationProof {
 // node checks for each kind (its lines auth.<kind>). A node refuses a request with a
 // status code. A message that a node signs travels as a Signed.
 service Gateway {
-    // Starts a service. The caller sends a Client and the service as content hashes or
-    // as the full Service. It can also send a Configuration, a RecursionGuard and a
+    // Starts a service. The caller sends a Client and the service as content hashes or as
+    // the full Service. It can also send a Configuration, a RecursionGuard and a
     // StartReference. The node returns a ServiceInstance. The node can start the service
     // on a peer and give the addresses of that instance. If the node does not have the
     // service and the caller does not send it, the node refuses with an error. When the
-    // node refuses because it does not know a formal, the details of the error status
-    // carry the descriptor of each such formal (the celaut-gateway layer gives the form).
+    // node refuses because it does not know a descriptor, the details of the error status
+    // carry each such descriptor (the celaut-gateway layer gives the form).
     rpc StartService(stream buffer.Buffer) returns (stream buffer.Buffer) {}
     // Stops an instance. The TokenMessage gives the instance token. If the parent of
     // the instance is a client, the request must also have that Client. The node gives
@@ -1770,19 +1759,19 @@ service Gateway {
     rpc PushReputationProof(stream buffer.Buffer) returns (stream buffer.Buffer) {}
 
     // Takes a NetworkResolutionRequest and returns the addresses of the members of that
-    // network that the node can find. The node does not ask other nodes. The answer is what the
-    // node believes, not a proof: the caller must make sure that each address is correct.
-    // The node refuses a network that it does not allow or cannot resolve, and a network
-    // with a setting that changes the value of its domain at a start. If the node does
-    // not know the formal of the domain, the error gives it. For a local instance, the
-    // request must agree with a network that its service declares, after the node applies
-    // the settings of that network. The node then also lets that instance connect to the
-    // addresses.
+    // network that the node can find. The node does not ask other nodes. The answer is
+    // what the node believes, not a proof: the caller must make sure that each address is
+    // correct. The node refuses a network that it does not allow or cannot resolve, and a
+    // network with a setting that changes the value of its domain at a start. If the node
+    // does not know the descriptor of the domain, the error gives it. For a local
+    // instance, the request must agree with a network that its service declares, after
+    // the node applies the settings of that network. The node then also lets that
+    // instance connect to the addresses.
     rpc ResolveNetwork(stream buffer.Buffer) returns (stream buffer.Buffer) {}
     // Takes a ShareLocationRequest. Returns a ShareLocation that tells if the node holds
-    // that network share now. A node that does not know the formal of the domain holds
-    // no such share, and this is not an error. The node does not ask other nodes. It
-    // never reports a share from a parent to its children.
+    // that network share now. A node that does not know the descriptor of the domain
+    // holds no such share, and this is not an error. The node does not ask other nodes.
+    // It never reports a share from a parent to its children.
     rpc LocateShare(stream buffer.Buffer) returns (stream buffer.Buffer) {}
     // Sends the Signed Peer of the caller, with a Client. The node returns an Ack:
     // accepted is true if the node knows the caller now.
@@ -1816,8 +1805,8 @@ service Gateway {
     // Takes the same objects as StartService. Returns a Signed EstimatedCost: the offer
     // of this node to run the service. It starts nothing. A node that cannot run the
     // service now refuses with the reason. A service that the node does not have, and a
-    // formal that it does not know, give the errors of StartService. The node ignores a
-    // RecursionGuard here.
+    // descriptor that it does not know, give the errors of StartService. The node
+    // ignores a RecursionGuard here.
     rpc GetServiceEstimatedCost(stream buffer.Buffer) returns (stream buffer.Buffer) {}
     // Takes a ResourceAvailabilityRequest. Its container can be complete or partial: the
     // architecture, the resources, the devices and the settings of one instance. Returns

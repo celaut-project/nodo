@@ -21,8 +21,8 @@ except Exception as import_exc:  # pragma: no cover - environment-dependent
 
 
 def _descriptor(formal):
-    descriptor = celaut.Descriptor(tags=["x"])
-    descriptor.formal.add().text = formal
+    descriptor = celaut.Descriptor()
+    descriptor.parts.add().text = formal
     return descriptor
 
 

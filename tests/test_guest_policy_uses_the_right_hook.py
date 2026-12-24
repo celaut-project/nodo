@@ -58,7 +58,7 @@ def _instance(ip, port=9053):
     return celaut.Instance(
         api=celaut.Service.Api(
             slot=[network_fixtures.slot(
-                port=1, transport=celaut.Descriptor(tags=["tcp"])
+                port=1, transport="tcp"
             )]
         ),
         uri_slot=[celaut.Instance.Uri_Slot(

@@ -10,7 +10,7 @@ The rate has no scope. A reader that does not know the rate ignores it.
 === formal
 base=one request that the node accepts
 charge=the node charges Rate.value MU, one time for each request that the node accepts; the load of the node does not change it
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2b01a9852b81b46fa6a995077682790258fa6632073127f0209fcf30b6c5754c
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f54531c12539edc58709f54da27778f487ad684b8dfceeb593fcf20ab3217eb6
 example=with Rate.value 1000, each ModifyServiceSystemResources request that the node accepts charges 1000 MU to the instance; a request that the node refuses charges 0
 name=modify-resources
 of=one ModifyServiceSystemResources request that the node accepts, charged to the instance that changes

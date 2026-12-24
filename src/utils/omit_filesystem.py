@@ -14,7 +14,7 @@ This module adds that, without a change in bee-rpc. It has two parts.
   stores the filesystem as one block, or, in the older inline shape, as one block per
   large file.
 * A block that is a document of the bibliography is not part of the filesystem. The tag of
-  its field is the one of ``FormalPart.text``, and the tag of the filesystem is the one of
+  its field is the one of ``Descriptor.Part.text``, and the tag of the filesystem is the one of
   ``Service.Container.filesystem``. The session does not omit a document block, so
   bee-rpc stores it as it does without a session, and the service keeps its documents.
 * It reads the length of each of these blocks from the varint that comes just before the

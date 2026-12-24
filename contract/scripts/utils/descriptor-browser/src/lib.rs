@@ -216,7 +216,7 @@ pub fn references(formal: &[u8]) -> Vec<String> {
     out
 }
 
-/// One part of an authoring formal, as the wire holds it (`FormalPart` in `celaut.proto`):
+/// One part of an authoring formal, as the wire holds it (`Descriptor.Part` in `celaut.proto`):
 /// bytes of text, or an id that the wire replaces by a reference.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AuthoringPart {

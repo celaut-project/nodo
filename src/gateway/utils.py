@@ -24,7 +24,6 @@ from src.identity.transport_stack import (
     ONION_V3_TAG,
     declare_transport,
     declare_transport_stack,
-    share_prose_on_get_peer_info,
 )
 from src.utils.utils import (
     get_local_ip_from_network,
@@ -394,11 +393,10 @@ def _unsigned_peer(uris: List[celaut.Uri], *, quiet: bool = False) -> celaut_pb2
     asks ``GetServiceEstimatedCost`` and ``GetResourceAvailability`` for the real answer.
     """
     peer = celaut_pb2.Peer()
-    prose = share_prose_on_get_peer_info()
     for uri in uris:
         announced = peer.uri.add(ip=uri.ip, port=uri.port)
         declare_transport_stack(
-            announced, prose=prose,
+            announced,
             tag=ONION_V3_TAG if is_onion_host(uri.ip) else "tcp",
         )
 

@@ -21,13 +21,13 @@ def _foreign():
     tcp = celaut.RecursionGuard(policies=[celaut.Policy(descriptor=df.load_message(TCP))])
     entries = df.message_bibliography([tcp])
     entries.append(tcp.policies[0].descriptor)
-    foreign = celaut.Descriptor(tags=["foreign"])
-    foreign.formal.add().text = b"over "
-    foreign.formal.add().ref = len(entries) - 1
+    foreign = celaut.Descriptor()
+    foreign.parts.add().text = b"over "
+    foreign.parts.add().ref = len(entries) - 1
     entries.append(foreign)
     place = celaut.Descriptor()
-    place.formal.add().text = b"mine "
-    place.formal.add().ref = len(entries) - 1
+    place.parts.add().text = b"mine "
+    place.parts.add().ref = len(entries) - 1
     return _guard(place, bibliography=entries)
 
 
@@ -58,7 +58,7 @@ class IntoCatalogFormTests(unittest.TestCase):
             again = _guard(sent.policies[0].descriptor)
             df.into_catalog_form(again, sent.bibliography, extras)
             self.assertEqual(again.policies[0], out.policies[0])
-            self.assertEqual([list(e.tags) for e in extras], [["foreign"]])
+            self.assertEqual([bytes(e.parts[0].text) for e in extras], [b"over "])
             out.bibliography.extend(df.message_bibliography([out], extras=extras))
             df.validate(out)
             self.assertTrue(df.equal(out.policies[1].descriptor, out.bibliography,
@@ -74,12 +74,12 @@ class IntoCatalogFormTests(unittest.TestCase):
         df.into_catalog_form(direct, sent.bibliography)
         df.into_catalog_form(in_view, view)
         self.assertEqual(direct.policies[0], in_view.policies[0])
-        self.assertTrue(direct.policies[0].descriptor.formal[0].text.startswith(b"unknown formal "))
-        self.assertEqual(len(direct.policies[0].descriptor.formal), 1)
+        self.assertTrue(direct.policies[0].descriptor.parts[0].text.startswith(b"unknown formal "))
+        self.assertEqual(len(direct.policies[0].descriptor.parts), 1)
 
     def test_a_formal_with_no_reference_stays_as_it_is(self):
         text = celaut.Descriptor()
-        text.formal.add().text = b"a protocol of the author"
+        text.parts.add().text = b"a protocol of the author"
         message = _guard(text)
         df.into_catalog_form(message, [])
         self.assertEqual(message.policies[0].descriptor, text)

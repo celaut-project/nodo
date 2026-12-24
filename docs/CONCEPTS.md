@@ -373,17 +373,12 @@ which is not gRPC.
 
 ### What `["tls", "grpc"]` names
 
-A tag on its own says almost nothing: two nodes can both write `tls` and disagree on the
-extension OID, on what the signature covers, or on which RPCs exist — and neither could
-tell from the announcement. celaut has no conventions to fall back on, so an address that
-announces this stack declares what it means by it, in the three fields every replaceable
-component in celaut carries:
-
-| Field | Carries | Compared? |
-|---|---|---|
-| `tags` | The plain protocol name — `tls`, `grpc`. Not versioned: a variant is the same protocol with different parameters, and those go below. | Never |
-| `formal` | The parameters, as canonical `key=value` lines sorted by key. | **Yes — decides** |
-| `prose` | The same thing written out, with the detail an implementer needs. | **No** |
+A name on its own says almost nothing: two nodes can both write `tls` and disagree on the
+extension OID, on what the signature covers, or on which RPCs exist. celaut has no
+conventions to fall back on, so an address that announces this stack declares what it means
+by each layer. Each layer is a `Descriptor`: a list of parts, which has no tags and no text
+for a person. The parts are what nodes compare, and the authoring file of the layer (in
+`contract/descriptors/`) holds its parameters as `key=value` lines.
 
 So the announcement for `tls` carries, among others:
 
@@ -401,15 +396,7 @@ node announces without anyone remembering to.
 That makes the claim checkable, by the same component-stack comparison a signature
 scheme gets (see [The signature scheme is declared, not
 assumed](#the-signature-scheme-is-declared-not-assumed)): a peer differing in the OID,
-in the signed payload or by a single RPC is seen as speaking something else, while one
-that only worded its prose differently is not.
-
-**Prose is deliberately not compared.** Deciding that two differently-worded
-descriptions mean the same protocol is a judgement, and the service that could make it
-has the shape `(a, b) -> bool` over two texts — an LLM's job, not a node's. Prose travels
-so the descriptor can be *read*, not diffed. It is dropped from an announcement published
-to a ledger register, where every byte pays storage rent forever; nothing is lost from a
-verification, because a comparison reads only the `formal`.
+in the signed payload or by a single RPC is seen as speaking something else.
 
 A full announcement runs to roughly 5 KB per advertised address, so it is **signed once
 per change rather than once per caller**: the announcement RPC serves a cached,
@@ -478,21 +465,16 @@ what the contract has to be able to spend.
 
 ### The signature scheme is declared, not assumed
 
-`Signed.Body.scheme` is one descriptor (`tags` / `prose` / `formal`): the full scheme, with
-its curve, its algorithm and its encodings. It has the same form as a ledger, a layer of an
-address or the architecture of a container. **The formal is the name of the scheme.**
+`Signed.Body.scheme` is one `Descriptor`: the full scheme, with its curve, its algorithm
+and its encodings. It has the same form as a ledger, a layer of an address or the
+architecture of a container. **Its parts are the name of the scheme.**
 
 A node compares two descriptors with one rule, for a scheme and for each other component:
 
-* **The two formals must be equal by structure.** Each formal is a list of parts, and each
-  one is read with the bibliography of the message that holds it
-  (`node_identity.same_declaration`, `descriptor_file.equal`).
-* **The tags never decide.** A sender chooses its tags, and no node can check them. For
-  example, `ed25519` and `ed25519ph` can share a tag, and the signatures of one do not
-  verify under the other.
-* **A descriptor with no formal names nothing.** It is equal to no other descriptor, also if
-  the two have the same tags.
-* **The prose never decides.** It is text for a person.
+* **The two lists of parts must be equal by structure.** Each one is read with the
+  bibliography of the message that holds it (`node_identity.same_declaration`,
+  `descriptor_file.equal`).
+* **A descriptor with no parts names nothing.** It is equal to no other descriptor.
 
 The rule is transitive, so a node can use the local hash of a formal as the key of an index
 (`descriptor_file.local_hash`). A party can also accept a claim that two different formals

@@ -18,6 +18,7 @@ Three changes, tested here:
 
 Only mocked chains here. Nothing is signed or sent.
 """
+import os
 import sqlite3
 import unittest
 from decimal import Decimal
@@ -113,10 +114,10 @@ def _with_formal_line(protocol, line):
     """``protocol`` with the formal line ``line`` added at the end of its last text part."""
     out = celaut_pb2.Descriptor()
     out.CopyFrom(protocol)
-    if len(out.formal) and out.formal[-1].WhichOneof("part") == "text":
-        out.formal[-1].text = bytes(out.formal[-1].text) + b"\n" + line
+    if len(out.parts) and out.parts[-1].WhichOneof("part") == "text":
+        out.parts[-1].text = bytes(out.parts[-1].text) + b"\n" + line
     else:
-        out.formal.add().text = b"\n" + line
+        out.parts.add().text = b"\n" + line
     return out
 
 
@@ -124,7 +125,7 @@ def _replace_text(descriptor, old: bytes, new: bytes):
     """A copy of ``descriptor`` whose text parts have ``new`` in place of ``old``."""
     copy = celaut_pb2.Descriptor()
     copy.CopyFrom(descriptor)
-    for part in copy.formal:
+    for part in copy.parts:
         if part.WhichOneof("part") == "text":
             part.text = bytes(part.text).replace(old, new)
     return copy
@@ -153,7 +154,9 @@ class DeclarationTests(unittest.TestCase):
     def test_the_bitcoin_protocol_states_the_number(self):
         # The formal names the key; the payee states the number in the attribute.
         self.assertIn(FORMAL_KEY, _formal(_protocol()))
-        self.assertIn("min_confirmations attribute", _protocol().prose)
+        prose = descriptor_file.read(os.path.join(
+            descriptor_file.ROOT, "contracts/payment/bitcoin-p2wpkh.descriptor")).prose
+        self.assertIn("min_confirmations attribute", prose)
         self.assertEqual(get_min_confirmations(_announced(3)), "3")
         self.assertEqual(ledger_descriptors.declared_min_confirmations(_announced(3)), 3)
 
@@ -186,7 +189,7 @@ class DeclarationTests(unittest.TestCase):
 
     def test_two_numbers_are_the_same_protocol(self):
         one, three = _declaration(1), _declaration(3)
-        self.assertEqual(list(one.protocol.formal), list(three.protocol.formal))
+        self.assertEqual(list(one.protocol.parts), list(three.protocol.parts))
         self.assertNotEqual(get_min_confirmations(one), get_min_confirmations(three))
         self.assertTrue(same_payment_protocol(one.protocol, three.protocol))
         self.assertEqual(protocol_id(one.protocol), protocol_id(three.protocol))
@@ -221,7 +224,7 @@ class DeclarationTests(unittest.TestCase):
     def test_every_other_line_is_still_compared_byte_for_byte(self):
         other = _replace_text(_protocol(), b"satoshi", b"millisatoshi")
         self.assertFalse(same_payment_protocol(other, _protocol()))
-        empty = celaut_pb2.Descriptor(tags=["bitcoin-p2wpkh"])
+        empty = celaut_pb2.Descriptor()
         self.assertFalse(same_payment_protocol(empty, _protocol()))
 
     def test_a_number_a_payer_cannot_wait_for_is_refused(self):

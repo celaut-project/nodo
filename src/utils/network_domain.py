@@ -48,15 +48,15 @@ _POW_RULES = {"ergo": "concepts/ergo-proof-of-work.descriptor",
 
 @lru_cache(maxsize=None)
 def kind_descriptor(kind: str) -> celaut_pb2.Descriptor:
-    """The descriptor of the kind ``kind``, with no prose (the prose does not decide)."""
+    """The descriptor of the kind ``kind``."""
     message = descriptor_file.load_message(f"networks/{kind}.descriptor")
-    return celaut_pb2.Descriptor(tags=list(message.tags), formal=parts_of(message))
+    return celaut_pb2.Descriptor(parts=parts_of(message))
 
 
 @lru_cache(maxsize=None)
 def template_descriptor() -> celaut_pb2.Descriptor:
     message = descriptor_file.load_message(f"policies/network/{TEMPLATE}.descriptor")
-    return celaut_pb2.Descriptor(tags=list(message.tags), formal=parts_of(message))
+    return celaut_pb2.Descriptor(parts=parts_of(message))
 
 
 @lru_cache(maxsize=None)

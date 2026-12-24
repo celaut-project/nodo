@@ -29,7 +29,7 @@ def protocol_id(protocol, bibliography=None) -> bytes:
     Empty when the protocol is missing, has no formal, or its bibliography breaks a rule.
     A node does not use such a contract. Two equal protocols give the same id.
     """
-    if protocol is None or not len(getattr(protocol, "formal", ())):
+    if protocol is None or not len(getattr(protocol, "parts", ())):
         return b""
     try:
         return descriptor_file.local_hash(protocol, bibliography).encode("ascii")

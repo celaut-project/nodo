@@ -557,7 +557,7 @@ def _each(items: Iterable) -> Iterator:
             shutil.rmtree(str(made.dir), ignore_errors=True)
 
 
-# The tag of ``FormalPart.text`` (field 1, bytes): a block with this tag is a text.
+# The tag of ``Descriptor.Part.text`` (field 1, bytes): a block with this tag is a text.
 TEXT_TAG = 0x0A
 
 

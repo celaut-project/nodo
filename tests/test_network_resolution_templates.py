@@ -27,7 +27,7 @@ try:
     load_example_config()
 
     from protos import celaut_pb2 as celaut
-    from src.utils import keyvalue
+    from src.utils import descriptor_file, keyvalue
     from src.identity.node_identity import component_formal, parse_component_formal
     from src.utils import network_policy as np
     from src.virtualizers.microvm import rootfs as microvm_rootfs
@@ -177,8 +177,8 @@ class EagerResolutionTests(unittest.TestCase):
         self.assertEqual(len(resolution[0].peer_instances[0].api.slot), 1)
         self.assertEqual(len(resolution[0].peer_instances[0].uri_slot), 1)
         self.assertEqual(
-            list(resolution[0].peer_instances[0].api.slot[0].protocol[0].above[0].protocol.tags),
-            [P2P_SLOT_TAG],
+            descriptor_file.label(resolution[0].peer_instances[0].api.slot[0].protocol[0].above[0].protocol),
+            P2P_SLOT_TAG,
         )
 
 

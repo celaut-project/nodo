@@ -146,8 +146,7 @@ fn names_of(message: &ServiceMessage, contract: &Contract, id: &str) -> Vec<Stri
         return Vec::new();
     }
     let own = entry_of(&message.bibliography, id)
-        .and_then(|entry| message.bibliography_entry(entry.index))
-        .and_then(|entry| entry.get("formal"))
+        .and_then(|entry| entry.formal.as_ref())
         .and_then(Value::as_str)
         .map(|text| text.as_bytes().to_vec());
     let Some(formal) = own.or_else(|| file.map(|file| file.formal.clone())) else { return Vec::new() };
@@ -766,17 +765,11 @@ fn reading_lines(message: &ServiceMessage, contract: &Contract, row: &BibRow, wi
     if row.document {
         lines.extend(pair_lines("kind", "document: its formal is the content, and it names no descriptor", 8, width));
     }
-    let own = entry.and_then(|entry| message.bibliography_entry(entry.index));
-    let tags: Vec<String> = own
-        .and_then(|value| value.get("tags"))
-        .and_then(Value::as_array)
-        .map(|tags| tags.iter().filter_map(|tag| tag.as_str().map(str::to_string)).collect())
-        .unwrap_or_default();
-    if !tags.is_empty() {
-        lines.extend(pair_lines("tags", &tags.join(", "), 8, width));
+    if let Some(name) = entry.map(|entry| entry.name.as_str()).filter(|name| !name.is_empty()) {
+        lines.extend(pair_lines("name", name, 8, width));
     }
 
-    match prose_from(message, contract, &row.id, entry.map(|entry| entry.index), None) {
+    match prose_of(contract, &row.id) {
         Some((text, source)) => {
             section(&mut lines, &format!("PROSE \u{b7} from {source}"), width);
             lines.extend(text.lines().flat_map(|line| wrap_text(line, width)).map(plain_line));
@@ -789,7 +782,7 @@ fn reading_lines(message: &ServiceMessage, contract: &Contract, row: &BibRow, wi
 
     section(&mut lines, "FORMAL", width);
     match entry {
-        Some(_) => lines.extend(formal_lines(own.and_then(|value| value.get("formal")), width, "the entry has no formal")),
+        Some(entry) => lines.extend(formal_lines(entry.formal.as_ref(), width, "the entry has no formal")),
         None => lines.push(muted_line("no entry: the message holds no formal for this id")),
     }
 

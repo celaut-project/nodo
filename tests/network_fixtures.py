@@ -10,15 +10,21 @@ functions give the messages that the packer writes for them
 from typing import Iterable, Optional
 
 from protos import celaut_pb2 as celaut
-from src.identity.transport_stack import layers_of_stack, transport_descriptor
+from src.identity.transport_stack import (catalogue_protocol, layers_of_stack,
+                                          transport_descriptor)
 from src.utils import network_domain
+from tests.bibliography_helper import descriptor_of
 
 
 def _descriptor(protocol) -> celaut.Descriptor:
-    if isinstance(protocol, str):
-        return celaut.Descriptor(tags=[protocol])
-    return celaut.Descriptor(tags=list(protocol.tags), prose=protocol.prose,
-                             formal=list(protocol.formal))
+    """``protocol`` as a descriptor. A name gives the file of the catalogue with that name.
+    A name with no file gives a layer that no node knows: a descriptor must have a part."""
+    if not isinstance(protocol, str):
+        return celaut.Descriptor(parts=protocol.parts)
+    try:
+        return catalogue_protocol(protocol)
+    except KeyError:
+        return descriptor_of(f"class=layer\nname={protocol}")
 
 
 def network(tag: str = "", formal: bytes = b"", protocol_stack: Iterable = (),
@@ -52,9 +58,12 @@ def networks(*tags: str, formal: bytes = b"", protocol_stack: Iterable = ()):
 
 def slot(port: int = 0, transport="tcp", protocol_stack: Iterable = (), **fields):
     """A slot whose tree is the transport with the stack as one path above it."""
-    root = (transport_descriptor(transport) if isinstance(transport, str)
-            else transport_descriptor(transport.tags[0]) if transport is not None and len(transport.tags)
-            else None)
+    if isinstance(transport, str):
+        root = transport_descriptor(transport)
+        if not root.parts:  # A transport that this node does not know.
+            root = _descriptor(transport)
+    else:
+        root = _descriptor(transport) if transport is not None and transport.parts else None
     stack = [_descriptor(p) for p in protocol_stack]
     result = celaut.Service.Api.Slot(port=port, **fields)
     result.protocol.extend(layers_of_stack(([root] if root is not None else []) + stack))

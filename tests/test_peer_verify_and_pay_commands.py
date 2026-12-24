@@ -14,6 +14,7 @@ from unittest import mock
 
 from protos import celaut_pb2
 from src.payment_system.mu_conversion import MatchingPaymentSystem
+from src.utils.config import ConfigManager
 from src.utils.contract_xattrs import get_token_id, set_token_id
 from src.utils.ledger_descriptors import ergo_payment_protocol, ergo_tag
 from src.utils.payment_protocol import protocol_hash
@@ -206,10 +207,15 @@ class PayCommandTests(unittest.TestCase):
         """
         before = (5_000, 1000, "2026-07-31T09:00:00")
         after = (7_000, 1000, "2026-07-31T10:00:00")
-        _result, out = self._run(
-            balance_ok=True, scripts=[(b"s", object())], paid=True,
-            readback=[before, after], capture=True,
-        )
+        # The default display unit is MU: this operator reads ERG.
+        config = ConfigManager()
+        real_get = config.get
+        with mock.patch.object(config, "get", side_effect=lambda key, default=None: (
+                "erg" if key == "ui.DISPLAY_UNIT" else real_get(key, default))):
+            _result, out = self._run(
+                balance_ok=True, scripts=[(b"s", object())], paid=True,
+                readback=[before, after], capture=True,
+            )
         self.assertIn("Paying 1 ERG to peer peer-1", out)
         self.assertNotIn("MU", out)
         self.assertNotIn("gas", out)

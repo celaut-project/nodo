@@ -1193,44 +1193,12 @@ fn draw_detail(
 // The detail pane
 // ---------------------------------------------------------------------------
 
-/// The prose of a descriptor and where it comes from: the entry of the bibliography, else
-/// the file of `contract/descriptors/` that has the id, else the descriptor of the message.
-fn prose_of(message: &ServiceMessage, contract: &Contract, place: &Place, own: Option<&Value>) -> Option<(String, String)> {
-    prose_from(message, contract, &place.id, place.in_bibliography, own)
-}
-
-/// The same for an id, the index of its entry (if it has one) and the descriptor of the
-/// message (if the message holds one). The tab BIBLIOGRAPHY uses it too.
-fn prose_from(
-    message: &ServiceMessage,
-    contract: &Contract,
-    id: &str,
-    in_bibliography: Option<usize>,
-    own: Option<&Value>,
-) -> Option<(String, String)> {
-    let non_empty = |text: &str| (!text.trim().is_empty()).then(|| text.to_string());
-    if let Some(index) = in_bibliography {
-        let prose = message.bibliography_entry(index).and_then(|entry| entry.get("prose")).and_then(Value::as_str);
-        if let Some(text) = prose.and_then(non_empty) {
-            return Some((text, format!("the bibliography, entry {}", index + 1)));
-        }
-    }
-    if let Some(file) = contract.descriptors.find(id).map(|at| &contract.descriptors.files[at]) {
-        if let Some(text) = non_empty(&file.prose) {
-            return Some((text, format!("contract/descriptors/{}", file.rel)));
-        }
-    }
-    own.and_then(|descriptor| descriptor.get("prose")).and_then(Value::as_str).and_then(non_empty).map(|text| (text, "the message itself".to_string()))
-}
-
-/// The descriptor object of a `Descriptor` or `Policy` row.
-fn descriptor_of<'a>(row: &Row<'a>) -> Option<&'a Value> {
-    let value = row.value?;
-    match row.kind {
-        Kind::Policy => value.get("descriptor"),
-        Kind::Descriptor => Some(value),
-        _ => None,
-    }
+/// The prose of a descriptor and where it comes from: the file of `contract/descriptors/`
+/// that has the id. A descriptor in a message has no prose.
+pub(crate) fn prose_of(contract: &Contract, id: &str) -> Option<(String, String)> {
+    let file = contract.descriptors.find(id).map(|at| &contract.descriptors.files[at])?;
+    (!file.prose.trim().is_empty())
+        .then(|| (file.prose.clone(), format!("contract/descriptors/{}", file.rel)))
 }
 
 fn section(lines: &mut Vec<Line<'static>>, title: &str, width: usize) {
@@ -1346,7 +1314,6 @@ fn formal_lines(formal: Option<&Value>, width: usize, none: &str) -> Vec<Line<'s
 
 fn descriptor_lines(lines: &mut Vec<Line<'static>>, message: &ServiceMessage, contract: &Contract, row: &Row, width: usize) {
     section(lines, "DESCRIPTOR", width);
-    let own = descriptor_of(row);
     let place = row.place;
     match place {
         Some(place) => {
@@ -1360,18 +1327,13 @@ fn descriptor_lines(lines: &mut Vec<Line<'static>>, message: &ServiceMessage, co
         }
         None => lines.push(muted_line("the JSON gives no id for this path")),
     }
-    let tags: Vec<String> = own
-        .and_then(|descriptor| descriptor.get("tags"))
-        .and_then(Value::as_array)
-        .map(|tags| tags.iter().filter_map(|tag| tag.as_str().map(str::to_string)).collect())
-        .unwrap_or_default();
-    if !tags.is_empty() {
-        lines.extend(pair_lines("tags", &tags.join(", "), 4, width));
+    if let Some(name) = place.map(|place| place.name.as_str()).filter(|name| !name.is_empty()) {
+        lines.extend(pair_lines("name", name, 4, width));
     }
-    lines.extend(formal_lines(own.and_then(|descriptor| descriptor.get("formal")), width, "the message has no formal here"));
+    lines.extend(formal_lines(place.and_then(|place| place.formal.as_ref()), width, "the JSON gives no formal here"));
 
     // The prose.
-    match place.and_then(|place| prose_of(message, contract, place, own)) {
+    match place.and_then(|place| prose_of(contract, &place.id)) {
         Some((text, source)) => {
             section(lines, &format!("PROSE \u{b7} from {source}"), width);
             lines.extend(text.lines().flat_map(|line| wrap_text(line, width)).map(plain_line));
@@ -1723,35 +1685,13 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn the_prose_comes_from_the_bibliography_then_the_contract_then_not_found() {
+    fn the_prose_comes_from_the_file_of_the_contract_or_is_not_found() {
         let contract = contract();
-        // A descriptor with an entry in the bibliography that has prose.
-        let message = parse(RUNS).unwrap();
-        let place = message.place("api.slot[0].policies[0]").unwrap();
-        let (text, source) = prose_of(&message, &contract, place, None).unwrap();
-        assert!(source.starts_with("the bibliography"), "{source}");
-        assert!(!text.is_empty());
-        // No entry: the file of contract/descriptors/ that has the id.
-        let mut no_entry = message.clone();
-        no_entry.places.iter_mut().for_each(|p| p.in_bibliography = None);
-        let place = no_entry.place("api.slot[0].policies[0]").unwrap();
-        let (_, source) = prose_of(&no_entry, &contract, place, None).unwrap();
+        let file = contract.descriptors.files.iter().find(|file| !file.prose.trim().is_empty()).unwrap();
+        let (text, source) = prose_of(&contract, &file.id).unwrap();
+        assert_eq!(text, file.prose);
         assert!(source.starts_with("contract/descriptors/"), "{source}");
-        // Neither: not found.
-        let mut app = app_with(REFUSED);
-        select(&mut app, "container.init.policies[0]");
-        let mut message = parse(REFUSED).unwrap();
-        message.message["container"]["init"]["policies"][0]["descriptor"]["prose"] = Value::Null;
-        app.service_message.loaded = Some(Loaded { service_id: "x".into(), message: Ok(message), contract: contract.clone() });
-        let shown = text_of(&mut app);
-        assert!(shown.contains("not found"), "{shown}");
-        // The prose of the descriptor of the message is the last resource.
-        let mut with_own = parse(REFUSED).unwrap();
-        with_own.message["container"]["init"]["policies"][0]["descriptor"]["prose"] = serde_json::json!("My own words.");
-        let place = with_own.places.iter().find(|p| p.path == "container.init.policies[0]").unwrap().clone();
-        let own = with_own.message.pointer("/container/init/policies/0/descriptor").unwrap();
-        let (text, source) = prose_of(&with_own, &contract, &place, Some(own)).unwrap();
-        assert_eq!((text.as_str(), source.as_str()), ("My own words.", "the message itself"));
+        assert_eq!(prose_of(&contract, "sha3-256:0000"), None);
     }
 
     #[test]
@@ -1766,7 +1706,7 @@ pub(crate) mod tests {
         assert!(shown.contains(short), "{shown}");
         assert!(!shown.contains("the JSON gives no id"), "{shown}");
         assert!(!shown.contains("the JSON gives no state"), "{shown}");
-        assert!(!shown.contains("not found"), "{shown}");
+        assert!(shown.contains("wake"), "the name of the descriptor: {shown}");
         assert!(shown.contains(&format!("entry {} of", place.in_bibliography.unwrap() + 1)), "{shown}");
         assert!(shown.contains("used by this node"), "{shown}");
         // The row has the place of the policy, and the id can be copied.
@@ -1837,14 +1777,14 @@ pub(crate) mod tests {
         assert_eq!(app.service_message.selected, "container.architecture");
         press(&mut app, KeyCode::Right);
         let shown = text(&draw_app(&mut app, 104, 40));
-        assert!(shown.contains("formal"), "the node is open: {shown}");
+        assert!(shown.contains("parts"), "the node is open: {shown}");
         press(&mut app, KeyCode::Down);
-        assert_eq!(app.service_message.selected, "container.architecture.tags");
+        assert_eq!(app.service_message.selected, "container.architecture.parts");
         press(&mut app, KeyCode::Left);
         assert_eq!(app.service_message.selected, "container.architecture", "Left goes to the parent");
         press(&mut app, KeyCode::Left);
         let _ = draw_app(&mut app, 104, 40);
-        let shown_tags = app.service_message.with_tree(|_, rows| rows.iter().any(|r| r.path == "container.architecture.tags"));
+        let shown_tags = app.service_message.with_tree(|_, rows| rows.iter().any(|r| r.path == "container.architecture.parts"));
         assert_eq!(shown_tags, Some(false), "the node is closed");
         press(&mut app, KeyCode::Enter);
         assert_eq!(app.service_message.open_nodes.get("container.architecture"), Some(&true));
@@ -2091,7 +2031,6 @@ pub(crate) mod tests {
         });
         let mut message = parse(RUNS).unwrap();
         message.places.iter_mut().for_each(|p| p.in_bibliography = None);
-        message.message["api"]["slot"][0]["policies"][0]["descriptor"]["prose"] = Value::Null;
         app.service_message.loaded = Some(Loaded { service_id: "x".into(), message: Ok(message), contract: bare });
         select(&mut app, "api.slot[0].policies[0]");
         let shown = text(&draw_app(&mut app, 104, 50));

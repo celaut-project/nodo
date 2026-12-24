@@ -24,6 +24,7 @@ try:
     from src.database.sql_connection import SQLConnection
     from src.identity import schemes, signed, succession as succession_mod
     from src.identity import transport_stack
+    from src.utils import descriptor_file
     from src.reputation_system import offchain_limits, successions
     from src.utils.bee_client import BeeClient
 except Exception as import_exc:  # pragma: no cover - environment-dependent
@@ -466,12 +467,11 @@ class LayerTests(unittest.TestCase):
                              "run: python -m contract.scripts.gateway")
 
     def test_the_layer_is_above_bee_rpc_after_the_gateway(self):
-        tree = transport_stack._layer_tree("tcp", prose=False)
-        layer = tree
-        while "bee-rpc" not in layer.protocol.tags:
-            layer = next(l for l in layer.above if "grpc" in l.protocol.tags or "tls" in l.protocol.tags
-                         or "http2" in l.protocol.tags or "bee-rpc" in l.protocol.tags)
-        self.assertEqual([l.protocol.tags[0] for l in layer.above],
+        layer = transport_stack._layer_tree("tcp")
+        bee_rpc = transport_stack.layer_descriptor("bee-rpc")
+        while layer.protocol != bee_rpc:
+            layer = layer.above[0]  # The path of the node is the first layer of each above.
+        self.assertEqual([descriptor_file.label(l.protocol) for l in layer.above],
                          ["celaut-gateway", "celaut-succession"])
 
 

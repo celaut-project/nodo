@@ -13,12 +13,15 @@ not define: a resource, a benchmark, a price, a setting, a ledger, an architectu
 protocol, a schema (REASON 1.2). A new thing is a new descriptor, never a change to the
 contract.
 
-**Rule 1.2. A file is one `celaut.Descriptor`.** A descriptor has three parts:
+**Rule 1.2. A file is one `celaut.Descriptor` and its local documentation.** A file has
+three parts:
 
-- `tags`: names, for a reader;
-- `prose`: the text, for an implementer;
+- `tags`: names, for a reader of the file;
+- `prose`: the text, for an implementer who reads the file;
 - `formal`: the definition that nodes compare. In a file, it is bytes. On the wire, it
-  is a list of parts (rule 3.15).
+  is the `Descriptor`: a list of parts (rule 3.15).
+
+Only the formal goes on the wire. The tags and the prose stay in the file.
 
 A file names other descriptors by their ids. This is the authoring form: the id is a
 handle that the writer of a file uses (rule 6.1). On the wire, the formal of a
@@ -34,8 +37,9 @@ rate or a limit) is of each use, so it is never in the file.
 
 **Rule 1.3. Only the formal is the identity.** Nodes compare two descriptors by
 structural equality of their formals (REASON 2.2, rule 3.15). A change to the tags or
-to the prose does not change the identity. A change to one byte of the text of the
-formal, or to a descriptor that it names, makes a new descriptor.
+to the prose of a file changes nothing on the wire: not the identity of the descriptor
+and not the id of a service. A change to one byte of the text of the formal, or to a
+descriptor that it names, makes a new descriptor.
 
 **Rule 1.4. A published formal never changes.** A formal is published when a service,
 a signed message or a node uses it outside this repository. Before the freeze of
@@ -93,13 +97,6 @@ In the file, the line `class` holds the id of `classes/resource.descriptor` (rul
 
 `src/utils/descriptor_file.py` reads this format. It is the reference: if this text and
 the reader do not agree, report it.
-
-**Rule 2.3. The prose goes on the wire.** A writer copies the tags and the prose of the
-file into the `Descriptor` that it sends, at its place or as an entry of the
-bibliography of the message. They are also in the bytes of a `Service` that holds the
-descriptor, so a change to the prose changes the id of a service packed after the
-change. Send the full prose: the reader of the future (REASON 2.10) has no
-other text.
 
 ## 3. The formal
 
@@ -221,7 +218,8 @@ when the term has variants (so the variant is one leaf, and a change of it is a 
 of one id), or when more than one descriptor uses it. For any other term, name the
 document directly. A document is named only by its formal: the exact bytes and the
 reference to the stone (rule 3.13). Its public name (for example "RFC 768") and its
-version go in its tags and its prose. Its license notice goes in its prose (rule 3.13).
+version go in the tags and the prose of its file. Its license notice goes in the prose of
+its file (rule 3.13).
 The document gives the exact source. It does not define the names that its text uses:
 those names are keys of a lexicon.
 
@@ -267,10 +265,9 @@ is the one other token that a formal can use (rule 3.11). It is a label for one 
 defines nothing. A line `refs` that is only an id names a descriptor with no public
 name (the stone, above). Give only the names that the part that applies uses.
 
-Any document can be a document, with any license. The prose of a document gives its
+Any document can be a document, with any license. The prose of its file gives its
 license notice: who holds the copyright, and the license, as the document gives them.
-The contract does not decide if a party can keep or send a document: each node and each
-operator decides it from the notice.
+The notice is only in the file, in the repository: it does not go on the wire.
 
 **Rule 3.14. A formal does not define a thing by its own name.** A formal that says
 `chain=bitcoin` in the descriptor `bitcoin-mainnet`, or `spec=RFC9113` with no document,
@@ -296,8 +293,9 @@ node checks, written as facts (for example the layout of a block, the rule of th
 the rule of the adjustment of the difficulty). Write these rules as concepts, and name the
 paper as a document only for the reasons.
 
-**Rule 3.15. The formal on the wire is a list of parts.** In a message, the formal of a
-`Descriptor` is a list of parts (`FormalPart`). A part is a text (bytes) or a reference
+**Rule 3.15. The formal on the wire is a list of parts.** In a message, a `Descriptor`
+is the list of parts of a formal (`Descriptor.Part`), and it has no other field. It has
+one part or more. A part is a text (bytes) or a reference
 (`ref`). A `ref` is an index into the bibliography of the artifact that holds the
 `Descriptor` (REASON 2.9). A `ref` holds no digest of any hash algorithm. The writer of
 the artifact selects the order of the bibliography, and the order has no meaning.
@@ -311,7 +309,7 @@ the artifact selects the order of the bibliography, and the order has no meaning
 - **Structural equality.** Two descriptors, each one in its own bibliography, are equal
   if and only if their lists have the same length. Then, part by part, a text and a
   text have equal bytes, or a `ref` and a `ref` name two descriptors that are equal
-  (apply this rule to them). Any other pair is not equal. Tags and prose do not count.
+  (apply this rule to them). Any other pair is not equal.
 - **Memo.** An implementation keeps a memo of the pairs that it already compared. So a
   shared part is compared one time. The fully expanded formal of a descriptor can be
   hundreds of megabytes, and the documents are most of it. So nobody compares or

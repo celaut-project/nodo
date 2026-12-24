@@ -21,7 +21,7 @@ GATEWAY = "protocols/address/celaut-gateway.descriptor"
 
 def _text(text):
     descriptor = celaut.Descriptor()
-    descriptor.formal.add().text = text
+    descriptor.parts.add().text = text
     return descriptor
 
 
@@ -54,8 +54,8 @@ class CatalogViewTests(unittest.TestCase):
 
     def test_the_documents_are_the_files_of_the_folder_and_the_extras_of_its_form(self):
         document = celaut.Descriptor()
-        document.formal.add().text = b"text"
-        document.formal.add().ref = 0
+        document.parts.add().text = b"text"
+        document.parts.add().ref = 0
         view = descriptor_file.catalog_view(extras=[document, _text(b"x")])
         found = view.documents()
         self.assertIn(len(view) - 2, found)
@@ -68,23 +68,15 @@ class EqualTests(unittest.TestCase):
     def test_a_file_is_equal_to_itself_in_catalog_form_and_behind_a_bibliography(self):
         catalog = descriptor_file.load_message(GATEWAY)
         wire, entries = _wire(GATEWAY)
-        self.assertNotEqual(list(catalog.formal), list(wire.formal))
+        self.assertNotEqual(list(catalog.parts), list(wire.parts))
         self.assertTrue(descriptor_file.equal(wire, entries, catalog, None))
         self.assertTrue(descriptor_file.equal(catalog, None, wire, entries))
-
-    def test_tags_and_prose_do_not_count(self):
-        a, entries = _wire(SETTING)
-        b = celaut.Descriptor()
-        b.CopyFrom(a)
-        b.tags[:] = ["other"]
-        b.prose = "other"
-        self.assertTrue(descriptor_file.equal(a, entries, b, entries))
 
     def test_one_other_byte_is_not_equal(self):
         a, entries = _wire(GATEWAY)
         b = celaut.Descriptor()
         b.CopyFrom(a)
-        text = next(p for p in reversed(b.formal) if p.WhichOneof("part") == "text")
+        text = next(p for p in reversed(b.parts) if p.WhichOneof("part") == "text")
         text.text = text.text + b"x"
         self.assertFalse(descriptor_file.equal(a, entries, b, entries))
 
@@ -95,14 +87,14 @@ class EqualTests(unittest.TestCase):
 
     def test_the_bibliography_decides_what_a_reference_names(self):
         a = celaut.Descriptor()
-        a.formal.add().ref = 0
+        a.parts.add().ref = 0
         one, two = [_text(b"one")], [_text(b"two")]
         self.assertTrue(descriptor_file.equal(a, one, a, one))
         self.assertFalse(descriptor_file.equal(a, one, a, two))
 
     def test_a_reference_with_no_entry_raises(self):
         a = celaut.Descriptor()
-        a.formal.add().ref = 0
+        a.parts.add().ref = 0
         with self.assertRaises(formal_parts.FormalPartsError):
             descriptor_file.equal(a, [], a, [])
 
@@ -110,27 +102,26 @@ class EqualTests(unittest.TestCase):
 class ExtrasTests(unittest.TestCase):
     def test_an_extra_that_a_place_names_goes_in_the_bibliography(self):
         first_extra = len(descriptor_file.files())
-        document = celaut.Descriptor(tags=["made-up"])
-        document.formal.add().text = b"a document"
+        document = celaut.Descriptor()
+        document.parts.add().text = b"a document"
         place = celaut.Descriptor()
-        place.formal.add().text = b"see="
-        place.formal.add().ref = first_extra
+        place.parts.add().text = b"see="
+        place.parts.add().ref = first_extra
         body = celaut.Signed.Body(context=place)
         entries = descriptor_file.message_bibliography([body], extras=[document])
         self.assertEqual(len(entries), 1)
-        self.assertEqual(entries[0].tags, ["made-up"])
-        self.assertEqual(bytes(entries[0].formal[0].text), b"a document")
-        self.assertEqual(body.context.formal[1].ref, 0)
+        self.assertEqual(bytes(entries[0].parts[0].text), b"a document")
+        self.assertEqual(body.context.parts[1].ref, 0)
 
     def test_an_extra_that_nothing_names_is_left_out(self):
         document = _text(b"a document")
         body = celaut.Signed.Body(context=descriptor_file.load_message(SETTING))
         entries = descriptor_file.message_bibliography([body], extras=[document])
-        self.assertNotIn(b"a document", [bytes(e.formal[0].text) for e in entries])
+        self.assertNotIn(b"a document", [bytes(e.parts[0].text) for e in entries])
 
     def test_a_reference_past_the_extras_is_an_error(self):
         place = celaut.Descriptor()
-        place.formal.add().ref = len(descriptor_file.files()) + 1
+        place.parts.add().ref = len(descriptor_file.files()) + 1
         with self.assertRaises(descriptor_file.DescriptorFileError):
             descriptor_file.message_bibliography([celaut.Signed.Body(context=place)], extras=[_text(b"x")])
 

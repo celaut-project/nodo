@@ -4,10 +4,10 @@ The transport is TCP, as RFC 9293 specifies. Each address gives one IP address a
 
 === formal
 above=the port of the address selects the layer above: the bytes of the stream do not select it
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1108dc35eb364146e1ac59dd6edd30aa893412683ab9c73cddb423849a85df18
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ce66bf2fa6cb9046fa99920e697cb5447456c99982725ab376926b5623502f2c
 example=an address with the port 8090 gives the 2 bytes 31 and 154 in the field Destination Port of each segment that the client sends (8090 is 31 times 256, plus 154)
 kind=a stream of bytes in each direction between the client and the server, as the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:046cab9533c5c770dbb27de5617788051f5d66a3d2b67d0897d7fc6f8c397e9b gives it: the receiver gets the bytes in the order that the sender sent them, with no byte lost and no byte two times
 name=tcp
 port=the port of the server is Uri.port of the address: an integer from 1 to 65535, in the field Destination Port (16 bits, the most significant byte first) of each segment that the client sends
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:c316f972ffeb78ca7338c31801a3d60e682291ec39633bedf73c54f450b67f4f; IP is 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:d1b66708d329553a61062ad7748801bfc83a654a13130a54f37b698a9565175c
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:7c788e7820ac4d8f5340e0a27c30d42eb30e769dc9ae3119431fc379c3623d62; IP is 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:d1b66708d329553a61062ad7748801bfc83a654a13130a54f37b698a9565175c
 spec=the section 3 of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:046cab9533c5c770dbb27de5617788051f5d66a3d2b67d0897d7fc6f8c397e9b

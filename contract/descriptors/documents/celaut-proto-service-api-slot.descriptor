@@ -4,7 +4,7 @@ The extract of the file contract/celaut.proto for the schema of celaut.Service.A
 
 The script contract/scripts/schemas.py writes this file from the source. Do not edit it. After a change to the source, run the script again.
 
-The formal is the exact bytes of the extract: 1384 bytes.
+The formal is the exact bytes of the extract: 1392 bytes.
 
 License notice: the source of nodo gives no license for this file.
 
@@ -24,10 +24,10 @@ package celaut;
             // The settings of the slot: a list of Policy in a requirement. A node that
             // does not know a setting, or does not understand its value, does not run
             // the service. A slot that does not set a setting has the default that the
-            // formal of that setting gives.
+            // descriptor of that setting gives.
             repeated Policy policies = 3;
-            // What the service charges a caller for the use of the slot. The formal of
-            // each rate says what is charged, for example each call, each byte or a
+            // What the service charges a caller for the use of the slot. The descriptor
+            // of each rate says what is charged, for example each call, each byte or a
             // subscription. Rate.target says the layer of the tree of layers where a rate
             // applies, and Rate.scope says where in that layer, for example a method.
             // This list is for the callers of the service: a node does not read it and

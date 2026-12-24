@@ -443,11 +443,11 @@ class LedgerChainTests(_Database):
             genesis, "4d754ff1bc79afaa5f564f5f8afc57addbf565e6ea85946592a622db18df05c2")
         self.assertEqual(
             ledger.movement_hash(genesis, 1, 1700000000, 500, 500, "credit", None, None),
-            "2a4d5e414d27270535cce4fe2891d33b0a31b61bd08f6bb2ef3962421013d7f4")
+            "b2ac5efbdb549b5cbff860554edb6584207e617a4616e38ab2b7821f0085d977")
         self.assertEqual(
             ledger.movement_hash("ab" * 32, 2, 1700000001, -10, 490, "child_start",
                                  ledger.instance_ref("tok"), '{"rows":"3"}'),
-            "1bc079640658c5367581c7754965f2f28ac72ed4da9fafaa57ab89c5d1ab2b49")
+            "c264a24ee40bc884be39642ac0b067188aee4f31816bbd091e46f5231d39b160")
 
     def test_a_key_cannot_pass_for_a_separator(self):
         """The value of a kind is lines key=value: a key with "=" or a line end, or a value
@@ -474,13 +474,7 @@ class LedgerChainTests(_Database):
         canonical.CopyFrom(movement)
         digest = descriptor_file.local_hash(movement.kind.descriptor)
         canonical.kind.ClearField("descriptor")
-        canonical.kind.descriptor.formal.add().text = digest.encode("ascii")
-        self.assertEqual(
-            ledger.message_hash(movement),
-            hashlib.blake2b(b"celaut-balance-movement:" + canonical.SerializeToString(),
-                            digest_size=32).hexdigest())
-        # Tags and prose of the descriptor do not count, and a bibliography does not change it.
-        movement.kind.descriptor.prose = "other words"
+        canonical.kind.descriptor.parts.add().text = digest.encode("ascii")
         self.assertEqual(
             ledger.message_hash(movement),
             hashlib.blake2b(b"celaut-balance-movement:" + canonical.SerializeToString(),

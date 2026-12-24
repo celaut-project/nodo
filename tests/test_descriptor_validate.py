@@ -17,9 +17,9 @@ def _descriptor(*parts):
     out = celaut.Descriptor()
     for part in parts:
         if isinstance(part, bytes):
-            out.formal.add().text = part
+            out.parts.add().text = part
         else:
-            out.formal.add().ref = part
+            out.parts.add().ref = part
     return out
 
 
@@ -66,7 +66,7 @@ class ValidateTests(unittest.TestCase):
 
     def test_a_formal_that_is_not_in_normal_form_is_refused(self):
         for bad in (_descriptor(b""), _descriptor(b"a", b"b"),
-                    celaut.Descriptor(formal=[celaut.FormalPart()])):
+                    celaut.Descriptor(parts=[celaut.Descriptor.Part()])):
             with self.subTest(bad=str(bad)):
                 with self.assertRaises(FormalPartsError):
                     df.validate(_guard(bad))
@@ -121,7 +121,7 @@ class NestedPlacesTests(unittest.TestCase):
         _set_policy(_child_of(child), _descriptor(b"grandchild"))
 
         def texts(message):
-            return [d.formal[0].text for d in df.descriptor_places(message)]
+            return [d.parts[0].text for d in df.descriptor_places(message)]
 
         self.assertEqual(texts(service), [b"outer"])
         # The argument is not nested, and it has a bibliography too.

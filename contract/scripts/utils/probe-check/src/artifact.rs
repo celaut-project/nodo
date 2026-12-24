@@ -1,12 +1,12 @@
 //! The check of an artifact from the wire: a serialized `Service`, `Signed` (with its
 //! `Body`) or `Payment`, or a JSON file with the same shape. It applies the rules of
-//! validation of `contract/celaut.proto` (see `FormalPart`): each formal is in normal form,
+//! validation of `contract/celaut.proto` (see `Descriptor.Part`): each descriptor is in normal form,
 //! each reference is in range of the bibliography, and the graph of the references has no
 //! cycle. The module has no dependency: it has its own small decoder of protobuf and of JSON.
 
 use crate::check::{Alert, Report};
 
-/// One part of a formal, as read from the wire.
+/// One part of a descriptor, as read from the wire.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Part {
     Text(Vec<u8>),
@@ -15,10 +15,10 @@ pub enum Part {
     Empty,
 }
 
-/// A descriptor of a bibliography. Only the formal matters for the check.
+/// A descriptor of a bibliography.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Entry {
-    pub formal: Vec<Part>,
+    pub parts: Vec<Part>,
 }
 
 /// The type of the message in a protobuf file.
@@ -126,8 +126,8 @@ fn decode_entry(data: &[u8]) -> Result<Entry, String> {
     let mut r = Reader { data, pos: 0 };
     let mut e = Entry::default();
     while let Some((n, v)) = r.next()? {
-        if let (3, Value::Bytes(b)) = (n, v) {
-            e.formal.push(decode_part(b)?);
+        if let (1, Value::Bytes(b)) = (n, v) {
+            e.parts.push(decode_part(b)?);
         }
     }
     Ok(e)
@@ -163,7 +163,7 @@ pub fn from_protobuf(data: &[u8], kind: Kind) -> Result<Vec<Entry>, String> {
     }
 }
 
-// ---- JSON: {"bibliography":[{"formal":[{"text":"..."}|{"ref":N}]}]}
+// ---- JSON: {"bibliography":[{"parts":[{"text":"..."}|{"ref":N}]}]}
 
 #[derive(Debug, Clone, PartialEq)]
 enum Json {
@@ -344,7 +344,7 @@ fn field<'a>(o: &'a [(String, Json)], name: &str) -> Option<&'a Json> {
     o.iter().find(|(k, _)| k == name).map(|(_, v)| v)
 }
 
-/// The bibliography of a JSON file `{"bibliography":[{"formal":[{"text":"..."}|{"ref":N}]}]}`.
+/// The bibliography of a JSON file `{"bibliography":[{"parts":[{"text":"..."}|{"ref":N}]}]}`.
 pub fn from_json(data: &[u8]) -> Result<Vec<Entry>, String> {
     let mut p = JsonParser { s: data, pos: 0 };
     let root = p.value()?;
@@ -364,7 +364,7 @@ pub fn from_json(data: &[u8]) -> Result<Vec<Entry>, String> {
             return Err(format!("JSON: bibliography[{}] is not an object", i));
         };
         let mut e = Entry::default();
-        match field(d, "formal") {
+        match field(d, "parts") {
             None | Some(Json::Null) => {}
             Some(Json::Arr(parts)) => {
                 for part in parts {
@@ -374,7 +374,7 @@ pub fn from_json(data: &[u8]) -> Result<Vec<Entry>, String> {
                             i
                         ));
                     };
-                    e.formal.push(match (field(o, "text"), field(o, "ref")) {
+                    e.parts.push(match (field(o, "text"), field(o, "ref")) {
                         (Some(Json::Str(s)), None) => Part::Text(s.as_bytes().to_vec()),
                         (None, Some(Json::Num(n))) if *n >= 0.0 && n.fract() == 0.0 => {
                             Part::Ref(*n as u64)
@@ -386,7 +386,7 @@ pub fn from_json(data: &[u8]) -> Result<Vec<Entry>, String> {
             }
             Some(_) => {
                 return Err(format!(
-                    "JSON: \"formal\" of bibliography[{}] is not an array",
+                    "JSON: \"parts\" of bibliography[{}] is not an array",
                     i
                 ))
             }
@@ -426,7 +426,7 @@ pub fn check(target: &str, bib: &[Entry]) -> Report {
     let mut edges: Vec<Vec<usize>> = vec![Vec::new(); bib.len()];
     for (i, e) in bib.iter().enumerate() {
         let mut prev_text = false;
-        for (k, p) in e.formal.iter().enumerate() {
+        for (k, p) in e.parts.iter().enumerate() {
             match p {
                 Part::Text(t) => {
                     if t.is_empty() {

@@ -84,12 +84,12 @@ FOREIGN = b"another version of a protocol"
 def foreign_network():
     """``(network, extras)``: a network whose peers speak a protocol that names a descriptor
     that is not in the contract."""
-    network = network_fixtures.network("db", protocol_stack=[celaut.Descriptor(tags=["mine"])])
-    foreign = celaut.Descriptor(tags=["foreign"])
-    foreign.formal.add().text = FOREIGN
+    network = network_fixtures.network("db", protocol_stack=["mine"])
+    foreign = celaut.Descriptor()
+    foreign.parts.add().text = FOREIGN
     protocol = network.protocol[0].protocol
-    protocol.formal.add().text = b"over "
-    protocol.formal.add().ref = len(descriptor_file.catalog_view())
+    protocol.parts.add().text = b"over "
+    protocol.parts.add().ref = len(descriptor_file.catalog_view())
     return network, [foreign]
 
 
@@ -115,7 +115,7 @@ class ResolveNetworkTests(RpcCase):
         for ours in (answer.network.protocol[0], peer.api.slot[0].protocol[0]):
             self.assertTrue(descriptor_file.equal(
                 ours.protocol, answer.bibliography, network.protocol[0].protocol, view))
-        self.assertTrue(any(d.formal[0].text == FOREIGN for d in answer.bibliography))
+        self.assertTrue(any(d.parts[0].text == FOREIGN for d in answer.bibliography))
 
     def test_the_answer_does_not_depend_on_the_order_of_the_bibliography(self):
         network, extras = foreign_network()

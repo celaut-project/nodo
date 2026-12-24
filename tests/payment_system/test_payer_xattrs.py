@@ -37,7 +37,7 @@ def _protocol(payer_keys=None):
         # The formal is a list of parts in normal form: the line joins the last text part,
         # or is a new text part after a reference.
         line = b"\npayment.payer_xattr.keys=" + ", ".join(payer_keys).encode()
-        parts = protocol.formal
+        parts = protocol.parts
         if len(parts) and parts[-1].WhichOneof("part") == "text":
             parts[-1].text = bytes(parts[-1].text) + line
         else:
@@ -138,7 +138,7 @@ class ValidatorReceivesXattrsTests(unittest.TestCase):
         envs.payment_process_validators.return_value = {key: validator}
         manager = mock.MagicMock()
         manager.increase_local_balance_for_client.return_value = True
-        ledger = celaut_pb2.Descriptor(tags=["ergo"])
+        ledger = ledger_descriptors.ergo_payment_ledger()
         with mock.patch.object(payment_process, "sc", self.sql), \
                 mock.patch.object(payment_process, "_payment_envs", return_value=envs), \
                 mock.patch.object(payment_process, "_ledger_tag", return_value="ergo"), \

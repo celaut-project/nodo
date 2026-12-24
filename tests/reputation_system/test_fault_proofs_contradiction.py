@@ -141,7 +141,7 @@ class ReasonFileTests(unittest.TestCase):
     def test_each_provable_reason_has_a_file_that_it_reads_back(self):
         for reason in fault_proofs.PROVABLE:
             descriptor = fault_proofs.reason_descriptor(reason)
-            self.assertTrue(descriptor.formal, reason)
+            self.assertTrue(descriptor.parts, reason)
             self.assertEqual(fault_proofs.reason_of(descriptor), reason)
 
 

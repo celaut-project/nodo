@@ -7,6 +7,8 @@ IMPORT_ERROR = None
 try:
     from protos import celaut_pb2 as celaut
     from src.identity import transport_stack
+    from tests.bibliography_helper import descriptor_of
+    from tests.bibliography_helper import descriptor_of
     from src.utils import keyvalue
     from src.commands import execute as execute_cmd
 except Exception as import_exc:  # pragma: no cover - environment-dependent
@@ -37,9 +39,9 @@ class ExecuteCommandTests(unittest.TestCase):
         # The slot holds one path of layers: the transport, then the protocol above it.
         path = []
         if transport_tags:
-            path.append(celaut.Descriptor(tags=list(transport_tags)))
+            path.extend(descriptor_of(f"class=layer\nname={tag}") for tag in transport_tags)
         if protocol_tags is not None:
-            path.append(celaut.Descriptor(tags=list(protocol_tags)))
+            path.extend(descriptor_of(f"class=layer\nname={tag}") for tag in protocol_tags)
         slot.protocol.extend(transport_stack.layers_of_stack(path))
 
         uri_slot = response.instance.uri_slot.add()
@@ -49,7 +51,7 @@ class ExecuteCommandTests(unittest.TestCase):
         uri.port = 18080
         return response
 
-    def test_execute_ignores_slot_with_empty_protocol_stack(self):
+    def test_execute_prints_the_address_of_a_slot_with_no_layers(self):
         response = self._response_with_slot()
         out = io.StringIO()
 
@@ -64,11 +66,11 @@ class ExecuteCommandTests(unittest.TestCase):
                 execute_cmd.execute("svc")
 
         rendered = out.getvalue()
-        self.assertIn("No endpoints available", rendered)
+        self.assertIn("127.0.0.1:18080", rendered)
         self.assertNotIn("http://", rendered)
         mock_channel.return_value.close.assert_called_once()
 
-    def test_execute_prints_http_endpoint_when_http_is_declared_in_transport(self):
+    def test_execute_prints_the_address_with_no_scheme(self):
         response = self._response_with_slot(transport_tags=["http"])
         out = io.StringIO()
 
@@ -84,7 +86,9 @@ class ExecuteCommandTests(unittest.TestCase):
 
         rendered = out.getvalue()
         self.assertIn("Endpoints available", rendered)
-        self.assertIn("http://127.0.0.1:18080", rendered)
+        self.assertIn("127.0.0.1:18080", rendered)
+        # A node cannot tell which port speaks HTTP (#802), so it prints no scheme.
+        self.assertNotIn("http://", rendered)
         mock_channel.return_value.close.assert_called_once()
 
     def test_execute_prints_inspect_before_starting_service_loading(self):

@@ -239,12 +239,11 @@ def service_with_api(foreign=True):
         port=5000, protocol=layers, policies=[policies.make(policies.WAKE, b"on_tunnel")])]))
     with_bibliography(service)
     if foreign:
-        entry = service.bibliography.add(tags=["foreign"])
-        entry.formal.add().text = b"another version of a file"
+        entry = service.bibliography.add()
+        entry.parts.add().text = b"another version of a file"
         above = service.api.slot[0].protocol[0].above.add().protocol
-        above.tags.append("mine")
-        above.formal.add().text = b"over "
-        above.formal.add().ref = len(service.bibliography) - 1
+        above.parts.add().text = b"over "
+        above.parts.add().ref = len(service.bibliography) - 1
     return reversed_bibliography(service)
 
 
@@ -257,7 +256,7 @@ class ServiceInstanceTests(MessageCase):
         self.assertEqual(len(ours), len(theirs))
         for a, b in zip(ours, theirs):
             self.assertTrue(descriptor_file.equal(
-                a, instance.bibliography, b, service.bibliography), a.tags)
+                a, instance.bibliography, b, service.bibliography), a)
 
     def assert_stored(self, serialized, answer):
         """The node stores the instance of ``answer`` with its bibliography, and nothing else."""
@@ -408,7 +407,7 @@ def network_in(service, tag="db"):
     with_bibliography(holder := celaut.RecursionGuard(policies=[network.domain]))
     first = len(entries)
     for d in [*descriptor_file.descriptor_places(holder), *holder.bibliography]:
-        for part in d.formal:
+        for part in d.parts:
             if part.WhichOneof("part") == "ref":
                 part.ref += first
     added = service.network.add(domain=holder.policies[0], protocol=service.api.slot[0].protocol)
@@ -462,7 +461,7 @@ class NetworkResolutionTests(MessageCase):
                 self.assertEqual(len(ours), len(theirs))
                 for a, b in zip(ours, theirs):
                     self.assertTrue(descriptor_file.equal(
-                        a, message.bibliography, b, artifact.bibliography), a.tags)
+                        a, message.bibliography, b, artifact.bibliography), a)
             same(message.network, service.network[0], service)
             peer, = message.peer_instances
             same(peer.api, self.member.api, self.member)
@@ -492,7 +491,7 @@ class NetworkResolutionTests(MessageCase):
         self.assertEqual(self.opened(resolution), [("10.0.0.2", "tcp")])
         file = rootfs.build_configuration_file(None, None, [resolution], uses_gateway=False)
         self.assertEqual(
-            file.network_resolution[0].network.domain.descriptor.formal[0].text.decode(),
+            file.network_resolution[0].network.domain.descriptor.parts[0].text.decode(),
             descriptor_file.file_id("networks/celaut-instances.descriptor"))
 
     def test_the_answer_of_the_rpc(self):
@@ -510,7 +509,7 @@ class NetworkResolutionTests(MessageCase):
             networks.sc.get_internal_father_id.return_value = ""
             resolution = networks.resolve_network_for_peer(request, caller_ip="10.0.0.9")
         self.assertEqual(allow.call_args.kwargs["bibliography"], resolution.bibliography)
-        self.assertFalse(any(True for d in descriptor_file.descriptor_places(request) if not d.formal))
+        self.assertFalse(any(True for d in descriptor_file.descriptor_places(request) if not d.parts))
         declared = with_bibliography(celaut.Service(network=[request]))
         self.assert_resolution(over_the_wire(resolution), declared)
 
@@ -569,7 +568,7 @@ def config_with(formal):
     config = celaut.Configuration(
         environment_variables=[celaut.BytesKeyValue(key="A", value=b"1")],
         policies=[policies.make(policies.READ_MODE, b"ro")])
-    config.policies.add(value=b"v").descriptor.CopyFrom(descriptor_of(formal, tags=["mine"]))
+    config.policies.add(value=b"v").descriptor.CopyFrom(descriptor_of(formal))
     return with_bibliography(config)
 
 
@@ -614,8 +613,8 @@ class ConfigurationFileTests(MessageCase):
         found = list(all_descriptors(message))
         self.assertTrue(found)
         for d in found:
-            self.assertEqual((list(d.tags), d.prose, len(d.formal)), ([], "", 1))
-            self.assertRegex(d.formal[0].text, rb"\A[0-9a-f]{64}:[0-9a-f]{64}\Z")
+            self.assertEqual(len(d.parts), 1)
+            self.assertRegex(d.parts[0].text, rb"\A[0-9a-f]{64}:[0-9a-f]{64}\Z")
         for artifact in (message, *descriptor_file.nested_artifacts(message)):
             self.assertFalse(len(artifact.bibliography))
 
@@ -630,7 +629,7 @@ class ConfigurationFileTests(MessageCase):
         self.assertLess(launch.ByteSize(), 64 * 1024)
 
         def text(d):
-            return d.formal[0].text.decode()
+            return d.parts[0].text.decode()
         file_id = descriptor_file.file_id
         self.assertEqual(text(launch.gateway.api.slot[0].protocol[0].protocol),
                          file_id("protocols/address/tcp.descriptor"))
@@ -660,7 +659,7 @@ class ConfigurationFileTests(MessageCase):
         for rel in descriptor_file.files():
             if not descriptor_file.is_document(rel):
                 holder = celaut.Policy(descriptor=descriptor_file.load_message(rel))
-                self.assertEqual(descriptor_file.digest_form(holder).descriptor.formal[0].text.decode(),
+                self.assertEqual(descriptor_file.digest_form(holder).descriptor.parts[0].text.decode(),
                                  descriptor_file.file_id(rel), rel)
 
     def test_the_example_of_the_setting(self):
@@ -668,13 +667,13 @@ class ConfigurationFileTests(MessageCase):
             descriptor_file.ROOT, "policies/container_init/config-file.descriptor")).formal
         example = descriptor_file.formal_value(formal, "content.example")
         message = celaut.Configuration()
-        message.policies.add().descriptor.formal.add(text=b"name=one")
+        message.policies.add().descriptor.parts.add(text=b"name=one")
         q = message.policies.add().descriptor
-        q.formal.add(text=b"of=")
-        q.formal.add(ref=0)
-        message.bibliography.add().formal.add(text=b"name=one")
+        q.parts.add(text=b"of=")
+        q.parts.add(ref=0)
+        message.bibliography.add().parts.add(text=b"name=one")
         for policy in descriptor_file.digest_form(message).policies:
-            typ, digest = policy.descriptor.formal[0].text.decode().split(":")
+            typ, digest = policy.descriptor.parts[0].text.decode().split(":")
             self.assertIn(typ, example)
             self.assertIn(digest, example)
 
@@ -698,7 +697,7 @@ class ConfigurationFileTests(MessageCase):
 
         def ids(message):
             peer, = descriptor_file.digest_form(message).network_resolution[0].peer_instances
-            return {s.port: s.protocol[0].above[0].protocol.formal[0].text.decode() for s in peer.api.slot}
+            return {s.port: s.protocol[0].above[0].protocol.parts[0].text.decode() for s in peer.api.slot}
         with open(os.path.join(descriptor_file.ROOT, descriptor_file.INDEX), encoding="utf-8") as f:
             index = f.read()
         expected = {}
@@ -708,7 +707,7 @@ class ConfigurationFileTests(MessageCase):
         self.assertEqual(len(set(expected.values())), 2)
         for file in self.files(None, resolutions):
             peer, = file.network_resolution[0].peer_instances
-            self.assertEqual({s.port: s.protocol[0].above[0].protocol.formal[0].text.decode()
+            self.assertEqual({s.port: s.protocol[0].above[0].protocol.parts[0].text.decode()
                               for s in peer.api.slot}, expected)
         with tempfile.TemporaryDirectory() as folder:
             launch_spec.write(Path(folder), launch_spec.LaunchSpec(network_resolution=resolutions))
@@ -726,13 +725,13 @@ class ConfigurationFileTests(MessageCase):
         resolution = celaut.ConfigurationFile.NetworkResolution()
         resolution.CopyFrom(self.resolutions[0])
         slot = resolution.peer_instances[0].api.slot[0]
-        for tag in ("one", "two"):
-            slot.protocol[0].above.add(protocol=celaut.Descriptor(tags=[tag]))
-        slot.protocol.add(protocol=celaut.Descriptor(tags=["three"]))
+        for _ in ("one", "two"):
+            slot.protocol[0].above.add(protocol=celaut.Descriptor())
+        slot.protocol.add(protocol=celaut.Descriptor())
         digest = hashlib.blake2b(b"", digest_size=32).hexdigest()
         written = descriptor_file.digest_form(resolution).peer_instances[0].api.slot[0]
         for layer in (*written.protocol[0].above, written.protocol[1]):
-            self.assertEqual(layer.protocol.formal[0].text.decode(), f"{digest}:{digest}")
+            self.assertEqual(layer.protocol.parts[0].text.decode(), f"{digest}:{digest}")
         with tempfile.TemporaryDirectory() as folder:
             launch_spec.write(Path(folder), launch_spec.LaunchSpec(network_resolution=[resolution]))
             woken, = launch_spec.read(Path(folder)).network_resolution

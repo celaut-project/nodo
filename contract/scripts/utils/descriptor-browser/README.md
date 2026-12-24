@@ -33,7 +33,7 @@ a detail pane on the right. One line of key help is at the bottom.
 The detail pane shows, for a descriptor: the path, the id, the class, the tags, the prose,
 the references (the ids named in the formal, each with the file that has it) and the formal
 with line numbers. The heading of the formal also counts its parts: on the wire the formal is a
-list of text parts and references (`FormalPart`), and the program rebuilds the text from them. For a document it shows the size, the first 2048 bytes as text (or a
+list of text parts and references (`Descriptor.Part`), and the program rebuilds the text from them. For a document it shows the size, the first 2048 bytes as text (or a
 hex dump if the bytes are not text) and the id of the stone at its end. For a folder it shows
 the `REASON.md` of the folder.
 

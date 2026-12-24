@@ -65,6 +65,7 @@ def tearDownModule():
 
 
 from protos import celaut_pb2 as celaut  # noqa: E402
+from src.utils import descriptor_file
 from src.utils import quantities
 from protos import registry_pb2
 from src.utils.cost_functions import workload_admission as wa  # noqa: E402
@@ -483,7 +484,8 @@ class GroupRequestTests(unittest.TestCase):
     def test_limits_of_at_most_and_benchmark_of_at_init(self):
         workload = celaut.Service.Workload(count=1)
         container = workload.dependency.service.container
-        container.architecture.tags.append("linux/arm64")
+        container.architecture.CopyFrom(
+            descriptor_file.load_message("architectures/linux-arm64.descriptor"))
         local = registry_pb2.Resources()
         local.at_init.mem_limit = 1
         local.at_init.benchmark.add(key="int_ops_per_sec", value=500)
@@ -494,7 +496,7 @@ class GroupRequestTests(unittest.TestCase):
         request = wa.group_request(workload)
         asked = quantities.announcement_of(request)
 
-        self.assertEqual(list(request.architecture.tags), ["linux/arm64"])
+        self.assertEqual(descriptor_file.label(request.architecture), "linux-arm64")
         self.assertEqual(asked.mem_limit, 7)
         self.assertEqual(asked.disk_space, 9)
         # The minimum scores are the benchmarks of the container (the contract has no

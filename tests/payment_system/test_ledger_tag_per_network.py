@@ -19,6 +19,7 @@ from unittest import mock
 IMPORT_ERROR = None
 try:
     from protos import celaut_pb2
+    from src.utils import descriptor_file
     from src.database import migrate
     from src.database.sql_connection import SQLConnection
     from src.payment_system.contracts.bitcoin import interface as btc
@@ -61,15 +62,15 @@ class TagTests(unittest.TestCase):
             with self.subTest(network=network), _on(network):
                 self.assertEqual(ledger_descriptors.bitcoin_tag(), f"bitcoin-{network}")
                 ledger = ledger_descriptors.bitcoin_payment_ledger()
-                self.assertEqual(list(ledger.tags), [f"bitcoin-{network}"])
+                self.assertEqual(descriptor_file.label(ledger), f"bitcoin-{network}")
 
     def test_the_ergo_tag_names_the_network(self):
         with _configured(**{"ledgers.ergo.GENESIS_BLOCK_ID": MAINNET_GENESIS.upper()}):
             self.assertEqual(ledger_descriptors.ergo_tag(), "ergo-mainnet")
-            self.assertEqual(list(ledger_descriptors.ergo_payment_ledger().tags),
-                             ["ergo-mainnet"])
-            self.assertEqual(list(ledger_descriptors.ergo_reputation_ledger().tags),
-                             ["ergo-mainnet"])
+            self.assertEqual(
+                descriptor_file.label(ledger_descriptors.ergo_payment_ledger()), "ergo-mainnet")
+            self.assertEqual(
+                descriptor_file.label(ledger_descriptors.ergo_reputation_ledger()), "ergo-mainnet")
         with _configured(**{"ledgers.ergo.GENESIS_BLOCK_ID": OTHER_GENESIS}):
             self.assertEqual(ledger_descriptors.ergo_tag(), "ergo-0123456789abcdef")
         with _configured(**{"ledgers.ergo.GENESIS_BLOCK_ID": ""}):
@@ -100,7 +101,7 @@ class TagTests(unittest.TestCase):
             mainnet = ledger_descriptors.bitcoin_payment_ledger()
         with _on("regtest"):
             regtest = ledger_descriptors.bitcoin_payment_ledger()
-        self.assertNotEqual(list(mainnet.tags), list(regtest.tags))
+        self.assertNotEqual(descriptor_file.label(mainnet), descriptor_file.label(regtest))
         self.assertFalse(ledger_descriptors.same_payment_ledger(mainnet, regtest))
 
     def test_a_method_is_keyed_by_the_network_and_configured_by_the_chain(self):
@@ -195,7 +196,7 @@ class StoredRowTests(unittest.TestCase):
         mine = celaut_pb2.Contract(ledger=declaration, protocol=ours)
         set_min_confirmations(mine, 1)
         self.assertEqual(ledger_descriptors.declared_min_confirmations(mine), 1)
-        self.assertEqual(ours.formal, contract.protocol.formal)
+        self.assertEqual(ours.parts, contract.protocol.parts)
         self.assertEqual(len(list(self.sql.get_peer_contract_instances(
             btc.CONTRACT_HASH, "peer-1", "BTC", ledger=declaration
         ))), 1)

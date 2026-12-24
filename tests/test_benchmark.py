@@ -17,6 +17,7 @@ from unittest.mock import patch
 from google.protobuf import descriptor_pb2, descriptor_pool, json_format, message_factory
 
 from tests import architecture_helper
+from src.utils.architecture_match import canonical_of
 from tests.config_bootstrap import load_example_config
 from src.utils.arch_guard import normalize_arch_tag
 
@@ -572,14 +573,14 @@ class DelegationCarryThroughTests(unittest.TestCase):
             asked_for = quantities.announcement_of(request)
             self.assertEqual(keyvalue.to_dict(asked_for.benchmark), {"int_ops_per_sec": 500000})
             self.assertEqual(asked_for.mem_limit, 111)
-            self.assertEqual(list(request.architecture.tags), [])
+            self.assertFalse(request.HasField("architecture"))
 
     def test_a_group_with_an_embedded_dependency_asks_for_its_architecture(self):
         workload = celaut.Service.Workload(count=1)
         quantities.set_container(workload.dependency.service.container.resources,
                                  at_most=registry_pb2.Sysresources(mem_limit=1))
-        workload.dependency.service.container.architecture.tags.append("linux/arm64")
-        self.assertEqual(list(wa.group_request(workload).architecture.tags), ["linux/arm64"])
+        architecture_helper.set_architecture(workload.dependency.service.container, "linux/arm64")
+        self.assertEqual(canonical_of(wa.group_request(workload).architecture), "linux/arm64")
 
     def test_the_get_resource_availability_call_sends_the_message_whole(self):
         from src.utils.bee_client import BeeClient
@@ -587,7 +588,7 @@ class DelegationCarryThroughTests(unittest.TestCase):
         # Each key has a formal: a key with no formal cannot be written in the contract.
         request = celaut.ArchitectureResources()
         quantities.set_announcement(request, ar_ask(_resources(flt_ops_per_sec=77, int_ops_per_sec=4)))
-        request.architecture.tags.append("linux/amd64")
+        architecture_helper.set_architecture(request, "linux/amd64")
         with patch.object(BeeClient, "call_one", return_value=None) as call_one, \
                 patch("src.utils.bee_client.celaut_pb2_grpc.GatewayStub"):
             BeeClient.get_resource_availability(object(), request, client_id="client-1")
@@ -599,7 +600,7 @@ class DelegationCarryThroughTests(unittest.TestCase):
             message = celaut.ResourceAvailabilityRequest.FromString(sent.SerializeToString())
             wire, bibliography = message.container, message.bibliography
             self.assertEqual(len(wire.devices), 0)
-            self.assertEqual(list(wire.architecture.tags), ["linux/amd64"])
+            self.assertEqual(canonical_of(wire.architecture, bibliography), "linux/amd64")
             at_init, at_most = quantities.of_container(wire.resources, bibliography)
             self.assertEqual(
                 keyvalue.to_dict(at_init.benchmark),

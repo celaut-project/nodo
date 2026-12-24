@@ -19,7 +19,7 @@ class PaymentProtocolTests(unittest.TestCase):
     def test_the_hash_is_the_hash_of_the_formal(self):
         protocol = ledger_descriptors.ergo_payment_protocol()
         self.assertEqual(protocol_hash(protocol), sha3_256(protocol_id(protocol)).hexdigest())
-        self.assertIsNone(protocol_hash(celaut_pb2.Descriptor(tags=["ergo-p2pk"])))
+        self.assertIsNone(protocol_hash(celaut_pb2.Descriptor()))
 
     def test_the_contract_modules_use_the_hash_of_their_protocol(self):
         from src.payment_system.contracts.bitcoin import interface as bitcoin

@@ -174,7 +174,7 @@ fn hex(bytes: &[u8]) -> String {
     out
 }
 
-fn blake2b_256(data: &[u8]) -> String {
+pub(crate) fn blake2b_256(data: &[u8]) -> String {
     hex(&Blake2b::<U32>::digest(data))
 }
 
@@ -227,7 +227,7 @@ pub fn references(formal: &[u8]) -> Vec<String> {
     out
 }
 
-/// One part of an authoring formal, as the wire holds it (`FormalPart` in `celaut.proto`):
+/// One part of an authoring formal, as the wire holds it (`Descriptor.Part` in `celaut.proto`):
 /// bytes of text, or an id that the wire replaces by a reference.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AuthoringPart {
@@ -954,7 +954,6 @@ pub struct Announcement {
     pub signed: bool,
     pub ts: Option<u64>,
     pub digest: Option<String>,
-    pub prose_sent: bool,
     pub uris: Vec<Value>,
     pub fields: Vec<EntryList>,
     /// `Signed.Body.bibliography`: the ids of the descriptors that the entries need.
@@ -1093,7 +1092,6 @@ impl Offer {
                 signed: announcement.get("signed").and_then(Value::as_bool).unwrap_or(false),
                 ts: announcement.get("ts").and_then(Value::as_u64),
                 digest: text_of(announcement.get("digest")),
-                prose_sent: announcement.get("prose_sent").and_then(Value::as_bool).unwrap_or(false),
                 uris: match announcement.get("uris") {
                     Some(Value::Array(items)) => items.clone(),
                     _ => Vec::new(),

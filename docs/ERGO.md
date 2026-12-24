@@ -341,31 +341,20 @@ When a node shares information with another, it provides two key elements:
 
 ```protobuf
 message Contract {
-    message ScriptTemplate {
-        repeated string tags = 1;
-        string prose = 2;
-        bytes formal = 3;
-    }
-    message Ledger {
-        repeated string tags = 1;
-        string prose = 2;
-        bytes formal = 3;
-    }
-    ScriptTemplate template = 1;
-    bytes script = 2;  // Or Contract address on Ethereum-like networks.
-    string token_id = 3;
-    Ledger ledger = 4;
+    Descriptor ledger = 1;
+    Descriptor protocol = 2;            // The kind of contract on the ledger.
+    repeated BytesKeyValue xattrs = 3;  // Its values: script, token_id and others.
 }
 ```
 
 ##### Reputation System
 The reputation system utilizes the following fields:
-- `contract`: Contains the sigma script of the box that holds each proof
-- `ledger`: The ledger. Its `formal` decides which ledger it is, and its tags do not. Its
+- `xattrs.script`: Contains the sigma script of the box that holds each proof
+- `ledger`: The ledger. The parts of this descriptor decide which ledger it is. Its
   local name gives the chain and the network: `"ergo-mainnet"`, or
   `"ergo-"` and the first 16 hex characters of `ledgers.ergo.GENESIS_BLOCK_ID` on another
   Ergo chain
-- `token_id`: Maps to the reputation proof ID, corresponding to the `token_id` in Ergo
+- `xattrs.token_id`: Maps to the reputation proof ID, corresponding to the `token_id` in Ergo
 
 A `ReputationProof` does not point to a proof on a ledger (REASON 6.8): nothing joins the
 off-chain proof of a node to a proof on a ledger, and a reader weighs each proof on a ledger

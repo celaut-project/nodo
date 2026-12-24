@@ -4,7 +4,7 @@ The extract of the file contract/celaut.proto for the schema of celaut.StartRece
 
 The script contract/scripts/schemas.py writes this file from the source. Do not edit it. After a change to the source, run the script again.
 
-The formal is the exact bytes of the extract: 2038 bytes.
+The formal is the exact bytes of the extract: 2042 bytes.
 
 License notice: the source of nodo gives no license for this file.
 
@@ -36,9 +36,9 @@ message StartReceipt {
     Amount initial_mu = 5;
     // What the node reserved for the process: the resolved figures, with the floors of
     // the node applied, and not what the manifest declared. They are what the maintenance
-    // charge prices. A list of Quantity, with only formals of resources. Empty in a start
-    // that the node gave to a peer: the executor reserved them and this node does not
-    // attest them.
+    // charge prices. A list of Quantity, with only descriptors of resources. Empty in a
+    // start that the node gave to a peer: the executor reserved them and this node does
+    // not attest them.
     repeated Quantity reserved = 6;
     // Other facts of the start that the node attests: a list of Policy in an
     // announcement. For example: the guest kernel that the instance boots, and the model

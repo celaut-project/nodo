@@ -1,4 +1,4 @@
-"""A formal as a list of parts (``FormalPart`` in ``contract/celaut.proto``).
+"""A formal as a list of parts (``Descriptor.Part`` in ``contract/celaut.proto``).
 
 On the wire, the formal of a ``celaut.Descriptor`` is a list of parts. A part is text or a
 reference. A reference is an index into the bibliography of the artifact that holds the
@@ -6,7 +6,7 @@ descriptor. It holds no digest. This module has the helpers that need no file of
 contract: they work on parts and on a bibliography.
 
 A part has two forms. The tuple form is ``("text", bytes)`` or ``("ref", int)``. The message
-form is ``celaut.FormalPart``. Each function here reads both. A descriptor is a
+form is ``celaut.Descriptor.Part``. Each function here reads both. A descriptor is a
 ``celaut.Descriptor`` or a list of parts. A bibliography is a list of descriptors.
 
 The authoring form of a formal is the text of a descriptor file. There, a reference is an
@@ -40,8 +40,8 @@ def unpack(part) -> Tuple[str, object]:
 
 
 def parts_of(descriptor) -> Sequence:
-    """The parts of a descriptor: its ``formal``, or the list itself."""
-    return descriptor.formal if hasattr(descriptor, "formal") else descriptor
+    """The parts of a descriptor: its ``parts``, or the list itself."""
+    return descriptor.parts if hasattr(descriptor, "parts") else descriptor
 
 
 def normalize(parts: Iterable) -> List[Tuple[str, object]]:
@@ -171,11 +171,13 @@ def validate(parts_list: Iterable, bibliography: Sequence) -> None:
 
     ``parts_list`` has the descriptors (or lists of parts) at the places of the artifact.
     ``bibliography`` is its bibliography. Each formal, in the places and in the
-    bibliography, must be in normal form. Each reference must be an index in range. The
-    graph of the references must have no cycle. Raises ``FormalPartsError``.
+    bibliography, must have one part or more and be in normal form. Each reference must be
+    an index in range. The graph of the references must have no cycle. Raises ``FormalPartsError``.
     """
     size = len(bibliography)
     for descriptor in list(parts_list) + list(bibliography):
+        if not len(parts_of(descriptor)):
+            raise FormalPartsError("a descriptor has no part")
         check_normal_form(descriptor)
         for part in parts_of(descriptor):
             kind, value = unpack(part)
@@ -188,8 +190,7 @@ def equal(d1, b1: Sequence, d2, b2: Sequence) -> bool:
     """True if ``d1`` (in the bibliography ``b1``) and ``d2`` (in ``b2``) are equal.
 
     The parts have the same length, and part by part: text with text has equal bytes, and
-    ref with ref names two equal descriptors. Any other pair is not equal. Tags and prose
-    do not count. Each pair of descriptors is compared one time (a memory of the pairs), and
+    ref with ref names two equal descriptors. Any other pair is not equal. Each pair of descriptors is compared one time (a memory of the pairs), and
     the search is iterative. Both bibliographies must be valid (see ``validate``).
     """
     seen: Set[Tuple[int, int]] = set()

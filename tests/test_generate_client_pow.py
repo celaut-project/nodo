@@ -19,8 +19,6 @@ try:
     from src.gateway import client_pow
     from src.gateway.client_pow import (
         POW_FORMAL,
-        POW_PROSE,
-        POW_TAGS,
         PoWError,
         current_difficulty,
         is_uuid4_hex,
@@ -72,16 +70,10 @@ class DifficultyTests(unittest.TestCase):
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class StaticFieldsTests(unittest.TestCase):
-    """`tags`, `prose` and `formal` are fixed strings the issue spells out exactly."""
+    """`tags` and `formal` of the file are fixed strings the issue spells out exactly."""
 
     def test_tags(self):
-        self.assertEqual(POW_TAGS, ["blake2b-trailing-zeros", "blake2b"])
-
-    def test_prose(self):
-        from src.utils import descriptor_file
-        import os
-        d = descriptor_file.read(os.path.join(descriptor_file.ROOT, "proof_of_work/blake2b-trailing-zeros.descriptor"))
-        self.assertEqual(POW_PROSE, d.prose)
+        self.assertEqual(client_pow._POW.tags, ["blake2b-trailing-zeros", "blake2b"])
 
     def test_formal(self):
         self.assertIn(b"name=blake2b-trailing-zeros", POW_FORMAL)
@@ -347,9 +339,10 @@ class GenerateClientTests(unittest.TestCase):
 
         self.assertIsInstance(response, celaut_pb2.PoWRequired)
         self.assertEqual(response.difficulty, 1)
-        self.assertEqual(list(response.descriptor.tags), POW_TAGS)
-        self.assertEqual(response.descriptor.prose, POW_PROSE)
         from src.utils import descriptor_file
+        self.assertEqual(
+            descriptor_file.label(response.descriptor, response.bibliography),
+            "blake2b-trailing-zeros")
         self.assertTrue(descriptor_file.equal(
             response.descriptor, response.bibliography,
             descriptor_file.as_message(client_pow._POW), None))
@@ -840,8 +833,7 @@ class GenerateClientWireTests(unittest.TestCase):
         client = celaut_pb2.Client(client_id=uuid4().hex)
         pow_required = celaut_pb2.PoWRequired(
             descriptor=celaut_pb2.Descriptor(
-                tags=POW_TAGS, prose=POW_PROSE,
-                formal=[celaut_pb2.FormalPart(text=POW_FORMAL)]),
+                parts=[celaut_pb2.Descriptor.Part(text=POW_FORMAL)]),
             challenge="a:b:1:c", difficulty=1,
         )
 

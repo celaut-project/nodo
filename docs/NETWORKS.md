@@ -6,18 +6,14 @@ A `Network` defines **which peers a service wants to connect to** and **which pr
 
 ```proto
 message Network {
-    // Descriptive tags for classification and discovery
-    repeated string tags = 1;
+    // The kind of domain (a Descriptor) and the value with its parameters
+    Policy domain = 1;
 
-    // Human-readable description of the communication domain
-    string prose = 2;
+    // Protocols that peers in this network must speak: the roots of a tree of layers
+    repeated Layer protocol = 2;
 
-    // Formal/machine-readable description of the domain
-    // (e.g. a canonical expression)
-    bytes formal = 3;
-
-    // Protocols that peers in this network must support
-    repeated Api.Protocol protocol_stack = 4;
+    // Settings of the network
+    repeated Policy policies = 3;
 }
 ```
 
@@ -504,7 +500,7 @@ asking for different blocks or different work are not in the same domain.
 | Tag | `pow:<chain>` — `pow:ergo`, `pow:bitcoin` |
 | `formal` | The `key=value` body every celaut descriptor uses (`node_identity.component_formal`): sorted lines, UTF-8. This domain's keys are namespaced `pow.` — `pow.chain`, `pow.block_id`, `pow.min_cumulative_difficulty`, optional `pow.min_height` and `pow.max_tip_age_s`. A key outside that vocabulary is **preserved and round-tripped, not refused** and not enforced; a missing required key or a malformed value still is refused. No version key: a version belongs to the vocabulary, which `protocol_stack` names. |
 | Identity vs. selection | `pow.chain` is the only **identity** key this vocabulary defines; everything else it reads (`pow.block_id`, `pow.min_cumulative_difficulty`, `pow.min_height`, `pow.max_tip_age_s`) is **selection** and may be written `${VAR}`. A service describing the protocol itself carries its identity keys as extensions — `pow.consensus`, `ledger.model` and such — which this module preserves and does not interpret. `pow.chain` is never templatable: the tag it must agree with is what the operator's policy vetted. |
-| Not in `formal` | Which protocols the peers speak. `protocol` and `peerDiscovery` are tags/prose/formal descriptors in their own right, which is what `Service.Network.protocol_stack` (`repeated Api.Protocol`) already models — flattening them into a key here would be a second place for the same thing to be stated, and to disagree. |
+| Not in `formal` | Which protocols the peers speak. `protocol` and `peerDiscovery` are descriptors in their own right, which is what `Service.Network.protocol` (`repeated Layer`) already models — flattening them into a key here would be a second place for the same thing to be stated, and to disagree. |
 | Difficulty | **cumulative work since genesis** (Ergo `fullBlocksScore`, Bitcoin `chainwork`), not the tip block's difficulty: it is what the chain's own fork choice maximises, it is monotone, and it gives a total order peers can be compared on. Carried as a decimal string — the value outgrew a double long ago. |
 | Containment | the block must be on the peer's **main** chain (`/blocks/{id}/header` then `/blocks/at/{height}`), not merely stored: an orphan a peer kept is not a block its chain contains. |
 | Ancestors | `match_networks` compares the formals of the two kinds by structure, and each line of the value of the parent must be in the value of the child (`network_domain.grants`). A tag never decides. So a parent that gives a block grants **that** block; a parent that means "any `pow:ergo`" gives only the chain. |
@@ -550,7 +546,6 @@ which matters because this field is compared byte for byte.
     "network": [
         {
             "tags": ["pow:ergo"],
-            "prose": "An Ergo node whose main chain contains this block",
             "formal": {
                 "pow.chain": "ergo",
                 "pow.block_id": "b0244dfc267baca974a4caee06120321562784303a8a688976ae56170e4d175b",

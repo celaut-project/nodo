@@ -34,6 +34,7 @@ except Exception as exc:  # pragma: no cover - environment-dependent
     _MISSING = str(exc)
 
 from protos import celaut_pb2 as celaut
+from tests import architecture_helper
 from protos import registry_pb2
 from src.utils import quantities
 
@@ -141,7 +142,7 @@ class ResourceAvailabilityRoundTripTests(unittest.TestCase):
         quantities.set_announcement(asked, shape)
         # The question is per architecture now (#459), and the requirement rides in
         # the minimum benchmark: both have to reach the peer.
-        asked.architecture.tags.extend(["linux/amd64", "x86_64"])
+        architecture_helper.set_architecture(asked, "linux/amd64")
         self._ask(asked)
         self.assertEqual(len(self.RECEIVED), 1)
         # Not just "an ArchitectureResources arrived" -- the same one, field for field. A partitioning

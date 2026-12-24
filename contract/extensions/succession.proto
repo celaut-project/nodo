@@ -6,9 +6,9 @@ import "buffer.proto";
 
 // An optional protocol of a node: the statements that one identity of a node is replaced
 // by another. A node that serves it announces it as one more branch of the bee-rpc layer
-// of its address (see celaut.Layer), with its own formal: the layer celaut-succession. A
-// node that does not serve it does not announce that branch. Two nodes work together with
-// no succession, so this protocol is not in celaut.proto.
+// of its address (see celaut.Layer), with its own descriptor: the layer
+// celaut-succession. A node that does not serve it does not announce that branch. Two
+// nodes work together with no succession, so this protocol is not in celaut.proto.
 
 // -----------------------
 // HOW TO READ THIS FILE

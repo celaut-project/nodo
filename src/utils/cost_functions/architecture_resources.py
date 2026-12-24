@@ -81,7 +81,8 @@ def architecture_descriptors(aliases: Sequence[str]) -> list:
     (``architecture_match.ANNOUNCED_FORMALS``).
 
     Read once, as REASON 2.5 asks. Empty for an architecture that the contract does not
-    describe: the entry then has only its tags, as before.
+    describe: the announcement then has no entry for it, because a descriptor with no part
+    names nothing.
     """
     return architecture_match.descriptors_of(aliases[0] if aliases else None)
 
@@ -111,17 +112,15 @@ def announced_resources(served: Optional[Iterable[Sequence[str]]] = None) -> Lis
     cores, ram, disk = _cores_bytes_disk()
     entries = []
     for aliases in served_architectures() if served is None else served:
-        for descriptor in architecture_descriptors(aliases) or [None]:
-            entries.append(_entry(aliases, descriptor, cores, ram, disk))
+        for descriptor in architecture_descriptors(aliases):
+            entries.append(_entry(descriptor, aliases[0], cores, ram, disk))
     return entries
 
 
-def _entry(aliases: Sequence[str], descriptor, cores, ram, disk) -> celaut.ArchitectureResources:
-    """The entry of one architecture, with the tags of this node and, if the contract has it, its formal."""
+def _entry(descriptor, arch: str, cores, ram, disk) -> celaut.ArchitectureResources:
+    """The entry of the architecture of ``descriptor``."""
     entry = celaut.ArchitectureResources()
-    if descriptor is not None:
-        parts_of(entry.architecture).extend(parts_of(descriptor))
-    entry.architecture.tags.extend(aliases)
+    parts_of(entry.architecture).extend(parts_of(descriptor))
     at_most = registry_pb2.Sysresources()
     if cores:
         at_most.cpu_period = CPU_PERIOD_US
@@ -130,7 +129,7 @@ def _entry(aliases: Sequence[str], descriptor, cores, ram, disk) -> celaut.Archi
         at_most.mem_limit = int(ram)
     if disk:
         at_most.disk_space = int(disk)
-    scores = benchmark.measured(benchmark.node_scores(aliases[0]))
+    scores = benchmark.measured(benchmark.node_scores(arch))
     if hidden_mode():
         scores = {key: _two_significant_digits(value) for key, value in scores.items()}
     keyvalue.from_dict(at_most.benchmark, scores)

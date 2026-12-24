@@ -41,6 +41,6 @@ def service_envs_command(service: str, as_json: bool = False) -> bool:
         print(spec.name, flush=True)
         if spec.tags:
             print(f"  format: {', '.join(spec.tags)}", flush=True)
-        if spec.prose:
-            print(f"  {spec.prose}", flush=True)
+        if spec.description:
+            print(f"  {spec.description}", flush=True)
     return True

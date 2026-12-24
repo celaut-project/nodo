@@ -281,14 +281,13 @@ class TheSignedTests(unittest.TestCase):
         with configured():
             message = signed.wrap_with(_peer(), keys["ed25519"])
             body = celaut.Signed.Body.FromString(message.body)
-            body.scheme.formal.clear()
+            del body.scheme.parts[:]
             unknown = celaut.Signed(body=body.SerializeToString(), signature=message.signature)
             self.assertFalse(signed.verify(unknown))
             other = celaut.Signed.Body()
             other.CopyFrom(celaut.Signed.Body.FromString(message.body))
-            other.scheme.tags[:] = ["rsa"]
-            other.scheme.prose = "rsa"
-            other.scheme.formal.clear()
+            del other.scheme.parts[:]
+            other.scheme.parts.add().text = b"rsa"
             self.assertFalse(signed.verify(celaut.Signed(
                 body=other.SerializeToString(), signature=message.signature)))
 

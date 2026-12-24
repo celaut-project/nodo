@@ -33,7 +33,7 @@ CONTRACT = "proveDlog(decodePoint())"
 
 def _protocol():
     return celaut_pb2.Descriptor(
-        tags=["ergo-p2pk"], formal=[celaut_pb2.FormalPart(text=CONTRACT.encode("utf-8"))])
+        parts=[celaut_pb2.Descriptor.Part(text=CONTRACT.encode("utf-8"))])
 
 
 # The key of the database: sha3 of the local hash of the formal (it is not on the wire).
@@ -58,7 +58,7 @@ class AssetKeyedMethodTests(unittest.TestCase):
         self.addCleanup(lambda: setattr(SQLConnection, "_connection", saved))
 
         self.ledger = celaut_pb2.Descriptor(
-            formal=[celaut_pb2.FormalPart(text=b"name=ergo")])
+            parts=[celaut_pb2.Descriptor.Part(text=b"name=ergo")])
 
     def _advertise(self, asset, rate, script=SCRIPT, peer_id="LOCAL"):
         """One payment method, as `add_contract` receives it off the wire."""

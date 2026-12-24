@@ -580,15 +580,15 @@ class ResolvePowNetworkTests(unittest.TestCase):
         declares does not change which slot this node's own `pow:ergo` answer names
         its P2P one."""
         network = _network()
-        network.protocol.extend(network_fixtures.stack([celaut.Descriptor(tags=["http"])]))
+        network.protocol.extend(network_fixtures.stack(["http"]))
 
         peers = self._resolve(network=network)
 
         self.assertEqual(
-            list(peers[0].api.slot[0].protocol[0].above[0].protocol.tags),
-            [pow_networks.P2P_SLOT_TAG],
+            descriptor_file.label(peers[0].api.slot[0].protocol[0].above[0].protocol),
+            pow_networks.P2P_SLOT_TAG,
         )
-        self.assertEqual(list(peers[0].api.slot[0].protocol[0].protocol.tags), ["tcp"])
+        self.assertEqual(descriptor_file.label(peers[0].api.slot[0].protocol[0].protocol), "tcp")
 
     def test_a_malformed_formal_stops_the_resolution_rather_than_returning_peers(self):
         with self.assertRaises(pow_networks.PowFormalError):
@@ -970,7 +970,7 @@ class P2PEndpointTests(unittest.TestCase):
         self.assertEqual(len(peer.uri_slot), 2)
 
         by_tag = {
-            slot.protocol[0].above[0].protocol.tags[0]: slot for slot in peer.api.slot
+            descriptor_file.label(slot.protocol[0].above[0].protocol): slot for slot in peer.api.slot
         }
         self.assertEqual(set(by_tag), {pow_networks.P2P_SLOT_TAG, pow_networks.REST_SLOT_TAG})
         p2p_slot, rest_slot = by_tag[pow_networks.P2P_SLOT_TAG], by_tag[pow_networks.REST_SLOT_TAG]
@@ -987,7 +987,7 @@ class P2PEndpointTests(unittest.TestCase):
         the P2P slot's protocol_stack is this module's own tag, not whatever the
         requester's network declared."""
         network = _network()
-        network.protocol.extend(network_fixtures.stack([celaut.Descriptor(tags=["something-else"])]))
+        network.protocol.extend(network_fixtures.stack(["something-else"]))
 
         with patch.object(
             pow_networks, "candidate_urls", return_value=["https://only.test:9053"]
@@ -1000,10 +1000,10 @@ class P2PEndpointTests(unittest.TestCase):
 
         p2p_slot = next(
             slot for slot in peer.api.slot
-            if pow_networks.P2P_SLOT_TAG in slot.protocol[0].above[0].protocol.tags
+            if descriptor_file.label(slot.protocol[0].above[0].protocol) == pow_networks.P2P_SLOT_TAG
         )
         self.assertEqual(p2p_slot.port, 9030)
-        self.assertEqual(list(p2p_slot.protocol[0].protocol.tags), ["tcp"])
+        self.assertEqual(descriptor_file.label(p2p_slot.protocol[0].protocol), "tcp")
         self.assertEqual(list(peer.api.payment_contracts), [])
 
 
@@ -1024,14 +1024,14 @@ class NarrowInstancesForLocalGrantTests(unittest.TestCase):
                 slot=[
                     network_fixtures.slot(
                         port=9030,
-                        transport=celaut.Descriptor(tags=["tcp"]),
+                        transport="tcp",
                         protocol_stack=[
                             layer_descriptor(pow_networks.P2P_SLOT_TAG)
                         ],
                     ),
                     network_fixtures.slot(
                         port=9053,
-                        transport=celaut.Descriptor(tags=["tcp"]),
+                        transport="tcp",
                         protocol_stack=[
                             layer_descriptor(pow_networks.REST_SLOT_TAG)
                         ],
@@ -1061,8 +1061,8 @@ class NarrowInstancesForLocalGrantTests(unittest.TestCase):
         self.assertEqual(len(narrowed), 1)
         self.assertEqual(len(narrowed[0].api.slot), 1)
         self.assertEqual(
-            list(narrowed[0].api.slot[0].protocol[0].above[0].protocol.tags),
-            [pow_networks.P2P_SLOT_TAG],
+            descriptor_file.label(narrowed[0].api.slot[0].protocol[0].above[0].protocol),
+            pow_networks.P2P_SLOT_TAG,
         )
         self.assertEqual(len(narrowed[0].uri_slot), 1)
         self.assertEqual(narrowed[0].uri_slot[0].internal_port, 9030)
@@ -1081,7 +1081,7 @@ class NarrowInstancesForLocalGrantTests(unittest.TestCase):
     def test_an_unrelated_protocol_stack_still_keeps_only_p2p(self):
         """Naming some other protocol is not the same as asking for REST."""
         network = _network()
-        network.protocol.extend(network_fixtures.stack([celaut.Descriptor(tags=["something-else"])]))
+        network.protocol.extend(network_fixtures.stack(["something-else"]))
 
         narrowed = pow_networks.narrow_instances_for_local_grant(
             [self._instance()], network
@@ -1089,8 +1089,8 @@ class NarrowInstancesForLocalGrantTests(unittest.TestCase):
 
         self.assertEqual(len(narrowed[0].api.slot), 1)
         self.assertEqual(
-            list(narrowed[0].api.slot[0].protocol[0].above[0].protocol.tags),
-            [pow_networks.P2P_SLOT_TAG],
+            descriptor_file.label(narrowed[0].api.slot[0].protocol[0].above[0].protocol),
+            pow_networks.P2P_SLOT_TAG,
         )
 
     def test_narrowing_never_touches_the_original_instances(self):
@@ -1267,7 +1267,7 @@ class MatchNetworksTests(unittest.TestCase):
         """It says what the peers speak, not which domain this is."""
         a = network_fixtures.network(tags=["pow:ergo"])
         b = network_fixtures.network(tags=["pow:ergo"])
-        b.protocol.extend(network_fixtures.stack([celaut.Descriptor(tags=["http"])]))
+        b.protocol.extend(network_fixtures.stack(["http"]))
 
         self.assertTrue(self.match(a, b))
 

@@ -18,6 +18,7 @@ load_example_config()
 from protos import celaut_pb2 as celaut  # noqa: E402
 from protos import registry_pb2  # noqa: E402
 from src.utils import quantities  # noqa: E402
+from tests import architecture_helper  # noqa: E402
 from src.commands import resources as command  # noqa: E402
 from src.utils.cost_functions import architecture_resources as ar  # noqa: E402
 
@@ -26,7 +27,7 @@ GIB = 1 << 30
 
 def _entry(tags, cores, mem):
     entry = celaut.ArchitectureResources()
-    entry.architecture.tags.extend(tags)
+    architecture_helper.set_architecture(entry, tags[0])
     # The resources of an announcement are quantities.
     quantities.set_announcement(entry, registry_pb2.Sysresources(
         cpu_period=100_000, cpu_quota=cores * 100_000, mem_limit=mem))

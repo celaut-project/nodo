@@ -9,6 +9,7 @@ try:
     from src.core_services import source_application as sa
     from src.commands import execute as execute_cmd
     from protos import celaut_pb2 as celaut
+    from tests.layers_for_tests import layer
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
     core_services = None  # type: ignore[assignment]
@@ -167,7 +168,7 @@ class ExecuteFallbackTests(unittest.TestCase):
         slot = response.instance.api.slot.add()
         slot.port = 5000
         # The transport is the root of the tree of the slot.
-        slot.protocol.add(protocol=celaut.Descriptor(tags=["http"]))
+        slot.protocol.append(layer("http"))
         uri_slot = response.instance.uri_slot.add()
         uri_slot.internal_port = 5000
         uri = uri_slot.uri.add()

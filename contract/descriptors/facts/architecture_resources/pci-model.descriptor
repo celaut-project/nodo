@@ -8,7 +8,7 @@ Example: 10de:2330. A rate of a device can use this fact as its scope.
 An absent fact: the node gives no PCI model. The node is bound: it attests the fact.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5d70bf70acc6cb54e17a8a229c04a8402d96cba53c34e2d97f00d0bc12ca2df3
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:00c06c56d0441ba3e8a947ac49e0061c041983c836c3e31a067050211ddb7f91
 example=a PCI function whose configuration space starts with the bytes 134 128 51 21 has vendor 32902 and device 5427, and the value is the 9 bytes 383038363a31353333 in base 16
 name=pci-model
-value=the text of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8a0dec48db7b31ef6def1f1236ad4added7a1cf6ca4d06b1d1f4e572fe38c09c of the device
+value=the text of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:7a2042e6b91e2138564d55dd23bdc998e225dff371b803c14126d3752a84b9d1 of the device

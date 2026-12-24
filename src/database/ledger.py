@@ -335,7 +335,7 @@ def _kind_hash(descriptor, bibliography=None) -> str:
     from protos import celaut_pb2
     from src.utils import descriptor_file
     if bibliography is None:
-        return _catalog_hash(celaut_pb2.Descriptor(formal=parts_of(descriptor)).SerializeToString())
+        return _catalog_hash(celaut_pb2.Descriptor(parts=parts_of(descriptor)).SerializeToString())
     return descriptor_file.local_hash(descriptor, bibliography)
 
 

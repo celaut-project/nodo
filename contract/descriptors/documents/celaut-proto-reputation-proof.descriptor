@@ -4,7 +4,7 @@ The extract of the file contract/celaut.proto for the schema of celaut.Reputatio
 
 The script contract/scripts/schemas.py writes this file from the source. Do not edit it. After a change to the source, run the script again.
 
-The formal is the exact bytes of the extract: 1246 bytes.
+The formal is the exact bytes of the extract: 1250 bytes.
 
 License notice: the source of nodo gives no license for this file.
 
@@ -19,8 +19,8 @@ package celaut;
 // ledger shows. A receiver keeps only the newest proof of each publisher.
 //
 // The bibliography of the proof is the bibliography of the Signed.Body that holds it.
-// It can hold the descriptors that the formals of the reasons and of the opinion types
-// name.
+// It can hold the descriptors that the descriptors of the reasons and of the opinion
+// types name.
 message ReputationProof {
     // When the publisher signed, in unix seconds. A receiver refuses a proof that is
     // not newer than the last proof that it accepted from the same publisher.

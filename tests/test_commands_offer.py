@@ -174,21 +174,12 @@ class DescriptorIdTests(unittest.TestCase):
 
     def test_a_descriptor_of_no_file_has_the_id_of_its_text(self):
         descriptor = celaut_pb2.Descriptor()
-        descriptor.formal.add().text = b"class=setting\nname=made-up"
+        descriptor.parts.add().text = b"class=setting\nname=made-up"
         self.assertEqual(offer._id(descriptor), descriptor_file.formal_id(b"class=setting\nname=made-up"))
         self.assertNotIn(offer._id(descriptor), offer._files())
 
     def test_an_empty_formal_has_the_empty_id(self):
         self.assertEqual(offer._id(celaut_pb2.Descriptor()), descriptor_file.formal_id(b""))
-
-    def test_tags_and_prose_do_not_change_the_id(self):
-        rel = "classes/setting.descriptor"
-        descriptor = descriptor_file.load_message(rel)
-        other = celaut_pb2.Descriptor()
-        other.CopyFrom(descriptor)
-        other.tags[:] = ["another"]
-        other.prose = "another text"
-        self.assertEqual(offer._id(descriptor), offer._id(other))
 
     def test_the_files_are_the_ids_of_the_formals(self):
         self.assertEqual(offer._files(), {
@@ -210,8 +201,8 @@ class DescriptorIdTests(unittest.TestCase):
 class UnknownTests(unittest.TestCase):
     def test_an_id_that_no_file_has_is_unknown(self):
         contract = _bitcoin_contract()
-        del contract.contract.protocol.formal[:]
-        contract.contract.protocol.formal.add().text = b"class=payment-protocol\nname=made-up"
+        del contract.contract.protocol.parts[:]
+        contract.contract.protocol.parts.add().text = b"class=payment-protocol\nname=made-up"
         document = _document([contract])
         expected = descriptor_file.formal_id(b"class=payment-protocol\nname=made-up")
         entry = next(e for e in document["unknown"] if e["id"] == expected)
@@ -222,7 +213,7 @@ class UnknownTests(unittest.TestCase):
 
     def test_an_empty_formal_says_so(self):
         contract = _bitcoin_contract()
-        contract.contract.ledger.ClearField("formal")
+        contract.contract.ledger.ClearField("parts")
         document = _document([contract])
         empty = descriptor_file.formal_id(b"")
         entry = next(e for e in document["unknown"] if e["id"] == empty)

@@ -67,10 +67,10 @@ def sha3(data: bytes) -> str:
 
 def document(size=descriptor_blocks.MIN_BLOCK_TEXT, seed=b"d"):
     """A bibliography with a stone and a document that has the shape of the contract."""
-    entries = [pb.Descriptor(tags=["stone"]), pb.Descriptor(tags=["doc"])]
-    entries[0].formal.add(text=b"stone " * 100)
-    entries[1].formal.add(text=(seed * size)[:size])
-    entries[1].formal.add(ref=0)
+    entries = [pb.Descriptor(), pb.Descriptor()]
+    entries[0].parts.add(text=b"stone " * 100)
+    entries[1].parts.add(text=(seed * size)[:size])
+    entries[1].parts.add(ref=0)
     return entries
 
 
@@ -91,7 +91,7 @@ def test_a_signed_peer_goes_with_its_documents_as_blocks(block_dir):
         assert os.path.isdir(block_dir + sha3(signed.body))
         # Each big document is a block: the one of 22 MB is a file with its exact bytes.
         body = pb.Signed.Body.FromString(signed.body)
-        biggest = max((p.text for e in body.bibliography for p in e.formal if p.WhichOneof("part") == "text"),
+        biggest = max((p.text for e in body.bibliography for p in e.parts if p.WhichOneof("part") == "text"),
                       key=len)
         assert len(biggest) > 20_000_000
         with open(block_dir + sha3(biggest), "rb") as f:
@@ -125,10 +125,10 @@ def test_a_message_with_no_descriptors_goes_as_it_is():
     assert descriptor_blocks.wire(None) is None
 
 
-def service_dir(bibliography, prose=None):
+def service_dir(bibliography, prose=""):
     """A service in the registry: a multiblock directory with a block for its filesystem."""
     filesystem = bytes.fromhex(descriptor_blocks.ensure_block(os.urandom(5000)))
-    service = pb.Service()
+    service = pb.Service(prose=prose)
     service.container.filesystem = block_pointer(block_id=filesystem).SerializeToString()
     service.bibliography.extend(bibliography)
     service_id, directory = block_builder.build_multiblock(service, [filesystem])
@@ -144,7 +144,7 @@ def test_a_payment_goes_with_its_bibliography_as_one_block_at_the_end(block_dir)
     try:
         assert wire is not None and wire.type is pb.Payment
         assert expanded(wire.dir) == payment.SerializeToString()
-        assert os.path.isfile(block_dir + sha3(payment.bibliography[1].formal[0].text))
+        assert os.path.isfile(block_dir + sha3(payment.bibliography[1].parts[0].text))
     finally:
         shutil.rmtree(wire.dir)
     received = next(parse_from_buffer(iter(_stream(payment)), indices={1: pb.Payment},
@@ -175,14 +175,14 @@ def test_the_size_of_a_text_decides_if_it_is_a_block_and_not_its_descriptor(bloc
     big = [os.urandom(limit), os.urandom(limit), os.urandom(limit)]
     small = [os.urandom(limit - 1), os.urandom(limit - 1)]
     entries = [pb.Descriptor() for _ in range(4)]
-    entries[0].formal.add(text=big[0])
-    entries[1].formal.add(text=small[0])
-    entries[1].formal.add(ref=0)
-    entries[2].formal.add(text=small[1])
-    entries[2].formal.add(ref=0)
-    entries[2].formal.add(text=big[1])
-    entries[3].formal.add(text=big[2])
-    entries[3].formal.add(ref=0)
+    entries[0].parts.add(text=big[0])
+    entries[1].parts.add(text=small[0])
+    entries[1].parts.add(ref=0)
+    entries[2].parts.add(text=small[1])
+    entries[2].parts.add(ref=0)
+    entries[2].parts.add(text=big[1])
+    entries[3].parts.add(text=big[2])
+    entries[3].parts.add(ref=0)
     service, filesystem, _, directory = service_dir(entries)
     wire = descriptor_blocks.to_wire(Dir(dir=directory, _type=pb.Service))
     try:
@@ -195,10 +195,8 @@ def test_the_size_of_a_text_decides_if_it_is_a_block_and_not_its_descriptor(bloc
 
 
 def test_a_prose_with_characters_that_are_not_ascii_does_not_move_the_blocks(block_dir):
-    entries = document()
-    entries[1].prose = "Syntax \u2014 \u00e9\u00e8\u00fc \u201cquoted\u201d"
-    entries[0].prose = "\u2713" * 20
-    service, filesystem, _, directory = service_dir(entries)
+    service, filesystem, _, directory = service_dir(
+        document(), prose="Syntax \u2014 \u00e9\u00e8\u00fc \u201cquoted\u201d " + "\u2713" * 20)
     wire = descriptor_blocks.to_wire(Dir(dir=directory, _type=pb.Service))
     try:
         assert expanded(wire.dir) == expanded(directory)
@@ -211,10 +209,7 @@ def test_a_block_after_text_that_is_not_ascii_has_the_id_and_the_bytes_of_the_me
     """The block builder gets the message itself. Its ``string`` fields are UTF-8 on the wire, so
     a character that is not ASCII must not move the pointers that follow it."""
     bibliography = document()
-    bibliography[0].tags.append("\u00f1" * 130)
-    bibliography[0].prose = "\u2713" * 20
-    bibliography[1].prose = "h\u00e9llo \u2014 \u00f1" * 90
-    messages = (pb.Service(prose="h\u00e9llo \u00f1", bibliography=bibliography),
+    messages = (pb.Service(prose="h\u00e9llo \u2014 \u00f1" * 90, bibliography=bibliography),
                 pb.Payment(deposit_token="tok\u00e9n", bibliography=bibliography),
                 pb.Signed.Body(bibliography=bibliography))
     for message in messages:
@@ -241,7 +236,7 @@ def test_a_service_in_the_registry_goes_with_its_documents_as_blocks(block_dir):
         assert expanded(wire.dir) == original
         # The id of the service is the hash of the expanded bytes, and it did not change.
         assert sha3(expanded(wire.dir)) == sha3(original) == service_id.hex()
-        assert os.path.isfile(block_dir + sha3(service.bibliography[1].formal[0].text))
+        assert os.path.isfile(block_dir + sha3(service.bibliography[1].parts[0].text))
         # The filesystem block stays as a block.
         assert filesystem.hex() in open(os.path.join(wire.dir, "_.json")).read()
     finally:
@@ -251,11 +246,11 @@ def test_a_service_in_the_registry_goes_with_its_documents_as_blocks(block_dir):
 
 def test_a_service_that_a_peer_sent_with_blocks_reads_with_its_documents(block_dir):
     service, filesystem, _, directory = service_dir(document())
-    text = service.bibliography[1].formal[0].text
+    text = service.bibliography[1].parts[0].text
     wire = descriptor_blocks.to_wire(Dir(dir=directory, _type=pb.Service))
     try:
         stored = descriptor_blocks.read_stored(wire.dir)
-        assert stored.message.bibliography[1].formal[0].text != text
+        assert stored.message.bibliography[1].parts[0].text != text
         assert descriptor_blocks.expansion_size(stored) == len(text)
         assert list(descriptor_blocks.expand_bibliographies(stored).bibliography) == list(service.bibliography)
         os.remove(block_dir + sha3(text))
@@ -466,7 +461,7 @@ def the_peers():
 
 def texts(signed):
     body = pb.Signed.Body.FromString(signed.body)
-    return [p.text for e in body.bibliography for p in e.formal if p.WhichOneof("part") == "text"]
+    return [p.text for e in body.bibliography for p in e.parts if p.WhichOneof("part") == "text"]
 
 
 def test_get_peer_info_sends_a_block_one_time_to_a_caller_that_keeps_it(remote, channel, block_dir):
@@ -840,7 +835,7 @@ def test_the_signature_and_the_peer_are_the_same_with_inline_parts_and_with_bloc
     # a way to change the signed content.
     forged = pb.Signed.FromString(received.SerializeToString())
     body = pb.Signed.Body.FromString(forged.body)
-    big = max((p for e in body.bibliography for p in e.formal if p.WhichOneof("part") == "text"),
+    big = max((p for e in body.bibliography for p in e.parts if p.WhichOneof("part") == "text"),
               key=lambda p: len(p.text))
     big.text = big.text[:-1] + bytes([big.text[-1] ^ 1])
     forged.body = body.SerializeToString()
@@ -856,7 +851,7 @@ def test_the_id_of_a_service_is_the_same_with_inline_parts_and_with_blocks(block
     wire = descriptor_blocks.to_wire(service)
     try:
         assert wire is not None
-        assert os.path.isfile(block_dir + sha3(service.bibliography[1].formal[0].text))
+        assert os.path.isfile(block_dir + sha3(service.bibliography[1].parts[0].text))
         assert sha3(expanded(wire.dir)) == inline_id
     finally:
         shutil.rmtree(wire.dir)

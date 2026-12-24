@@ -157,7 +157,6 @@ class AnnouncementDigestTests(unittest.TestCase):
         with patch.object(gateway_utils, "_uris_for_all_interfaces",
                           return_value=[celaut.Uri(ip="81.2.3.4", port=40001)]), \
              patch.object(gateway_utils, "_local_payment_contracts", return_value=[]), \
-             patch.object(gateway_utils, "share_prose_on_get_peer_info", return_value=False), \
              patch.object(general_cost_functions, "node_advertised_rates", return_value={"cpu": 10}), \
              patch.object(ar, "executes_locally", return_value=executes_locally), \
              patch.object(host_limits, "host_totals", return_value=(8, 16 << 30, 500 << 30)), \

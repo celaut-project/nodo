@@ -54,7 +54,7 @@ def _policy(name, value):
 def _text_policy(text):
     """A policy whose formal is one text part."""
     policy = celaut_pb2.Policy()
-    policy.descriptor.formal.add().text = text
+    policy.descriptor.parts.add().text = text
     return policy
 
 
@@ -115,22 +115,22 @@ class MessageTests(unittest.TestCase):
         self.assertEqual(
             document["message"]["api"]["slot"][0]["policies"][0]["value"], "on_tunnel")
 
-    def test_a_formal_is_written_as_its_parts(self):
+    def test_a_descriptor_is_written_as_its_parts(self):
         document = _message(_service(slot_policies=[_policy("wake", b"on_tunnel")]))
-        formal = document["message"]["api"]["slot"][0]["policies"][0]["descriptor"]["formal"]
-        kinds = [next(iter(part)) for part in formal]
+        parts = document["message"]["api"]["slot"][0]["policies"][0]["descriptor"]["parts"]
+        kinds = [next(iter(part)) for part in parts]
         self.assertIn("text", kinds)
         self.assertIn("ref", kinds)
         # A text is text for a person. A reference is its index into the bibliography.
-        self.assertIsInstance(next(p["text"] for p in formal if "text" in p), str)
+        self.assertIsInstance(next(p["text"] for p in parts if "text" in p), str)
         size = len(document["message"]["bibliography"])
-        self.assertTrue(all(p["ref"] < size for p in formal if "ref" in p))
+        self.assertTrue(all(p["ref"] < size for p in parts if "ref" in p))
 
     def test_a_large_text_part_is_written_as_its_size_and_hash(self):
         service = _service(architecture=None)
         big = service.bibliography.add()
-        big.formal.add().text = b"x" * (service_message.MAX_TEXT_BYTES + 1)
-        text = _message(service)["message"]["bibliography"][0]["formal"][0]["text"]
+        big.parts.add().text = b"x" * (service_message.MAX_TEXT_BYTES + 1)
+        text = _message(service)["message"]["bibliography"][0]["parts"][0]["text"]
         self.assertEqual(text["size_bytes"], service_message.MAX_TEXT_BYTES + 1)
         self.assertIn("sha256", text)
 
@@ -168,12 +168,12 @@ class MessageTests(unittest.TestCase):
         where = {old: size - 1 - old for old in range(size)}
         entries = []
         for entry in reversed(list(service.bibliography)):
-            for part in entry.formal:
+            for part in entry.parts:
                 if part.WhichOneof("part") == "ref":
                     part.ref = where[part.ref]
             entries.append(entry)
         place = service.api.slot[0].policies[0].descriptor
-        for part in place.formal:
+        for part in place.parts:
             if part.WhichOneof("part") == "ref":
                 part.ref = where[part.ref]
         entries = [celaut_pb2.Descriptor.FromString(e.SerializeToString()) for e in entries]
@@ -196,7 +196,7 @@ class MessageTests(unittest.TestCase):
 
     def test_a_formal_with_no_part_is_unknown_and_empty(self):
         policy = celaut_pb2.Policy(value=b"on")
-        policy.descriptor.tags.append("wake")
+        policy.descriptor.SetInParent()
         document = _message(_service(slot_policies=[policy]))
         slot = [e for e in document["descriptors"] if e["path"].startswith("api.")][0]
         self.assertEqual(slot["id"], service_message.EMPTY_ID())
@@ -206,7 +206,7 @@ class MessageTests(unittest.TestCase):
         named = "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:" + "ab" * 32
         policy = _policy("wake", b"never")
         # An id left in a text part: the writer did not make it a reference.
-        policy.descriptor.formal.add().text = f"\nnote={named}".encode()
+        policy.descriptor.parts.add().text = f"\nnote={named}".encode()
         document = _message(_service(slot_policies=[policy]))
         bibliography = document["bibliography"]
         self.assertFalse(bibliography["self_contained"])
@@ -217,7 +217,7 @@ class MessageTests(unittest.TestCase):
     def test_a_reference_with_no_entry_is_missing(self):
         service = _service(slot_policies=[_policy("wake", b"never")], architecture=None)
         size = len(service.bibliography)
-        service.api.slot[0].policies[0].descriptor.formal.add().ref = size + 3
+        service.api.slot[0].policies[0].descriptor.parts.add().ref = size + 3
         document = _message(service)
         bibliography = document["bibliography"]
         self.assertFalse(bibliography["self_contained"])
@@ -229,14 +229,14 @@ class MessageTests(unittest.TestCase):
 
     def test_a_cycle_in_the_bibliography_is_a_problem(self):
         service = _service(slot_policies=[_policy("wake", b"never")])
-        service.bibliography[0].formal.add().ref = 0
+        service.bibliography[0].parts.add().ref = 0
         document = _message(service)
         self.assertFalse(document["bibliography"]["self_contained"])
         self.assertIn("cycle", document["bibliography"]["problem"])
 
     def test_a_formal_not_in_normal_form_is_a_problem(self):
         service = _service(slot_policies=[_policy("wake", b"never")])
-        service.bibliography.add().formal.add().text = b""
+        service.bibliography.add().parts.add().text = b""
         document = _message(service)
         self.assertFalse(document["bibliography"]["self_contained"])
         self.assertIn("empty", document["bibliography"]["problem"])
@@ -306,7 +306,7 @@ class VerdictTests(unittest.TestCase):
 
     def test_a_policy_with_no_formal_is_refused_as_an_unknown_setting(self):
         old = celaut_pb2.Policy(value=b"on")
-        old.descriptor.tags.append("wake")
+        old.descriptor.SetInParent()
         document = _message(_service(slot_policies=[old]), verdict=True)
         self.assertNotIn("format", document)
         self.assertNotIn("old_format", document)

@@ -25,20 +25,16 @@ fn len_field(number: u64, payload: &[u8]) -> Vec<u8> {
 }
 
 fn text(b: &[u8]) -> Vec<u8> {
-    len_field(3, &len_field(1, b))
+    len_field(1, &len_field(1, b))
 }
 fn reference(n: u64) -> Vec<u8> {
     let mut p = varint(2 << 3);
     p.extend(varint(n));
-    len_field(3, &p)
+    len_field(1, &p)
 }
-/// A descriptor with a tag, and the given parts (already encoded as field 3).
+/// A descriptor with the given parts (already encoded as field 1).
 fn descriptor(parts: &[Vec<u8>]) -> Vec<u8> {
-    let mut d = len_field(1, b"tag");
-    for p in parts {
-        d.extend(p);
-    }
-    d
+    parts.concat()
 }
 fn service(bib: &[Vec<u8>]) -> Vec<u8> {
     let mut out = len_field(1, b"other field");
@@ -69,7 +65,7 @@ fn the_decoder_reads_the_parts() {
     let d = descriptor(&[text(b"x"), reference(300)]);
     let bib = artifact::from_protobuf(&service(&[d]), Kind::Service).unwrap();
     assert_eq!(
-        bib[0].formal,
+        bib[0].parts,
         vec![Part::Text(b"x".to_vec()), Part::Ref(300)]
     );
 }
@@ -79,7 +75,7 @@ fn normal_form_range_and_empty_part_give_alerts() {
     let d0 = descriptor(&[text(b"a"), text(b"b")]);
     let d1 = descriptor(&[text(b"")]);
     let d2 = descriptor(&[reference(9)]);
-    let d3 = descriptor(&[len_field(3, b"")]);
+    let d3 = descriptor(&[len_field(1, b"")]);
     let got = kinds(&service(&[d0, d1, d2, d3]), Kind::Service);
     assert_eq!(
         got,
@@ -132,10 +128,10 @@ fn a_cut_message_is_an_error() {
 
 #[test]
 fn json_reads_the_same_shape() {
-    let j = br#" {"bibliography":[{"formal":[{"text":"a\u00e9\n"},{"ref":1}]},{"formal":[{"text":"z"}]},{"formal":[{"ref":0},{"ref":7}]}]} "#;
+    let j = br#" {"bibliography":[{"parts":[{"text":"a\u00e9\n"},{"ref":1}]},{"parts":[{"text":"z"}]},{"parts":[{"ref":0},{"ref":7}]}]} "#;
     let bib = artifact::read(j, Kind::Service).unwrap();
     assert_eq!(
-        bib[0].formal[0],
+        bib[0].parts[0],
         Part::Text("a\u{e9}\n".as_bytes().to_vec())
     );
     let r = artifact::check("j", &bib);
@@ -168,7 +164,7 @@ fn run(args: &[&str]) -> (i32, String, String) {
 #[test]
 fn the_binary_gives_exit_codes_text_and_json() {
     let good = scratch("good.bin", &service(&[descriptor(&[text(b"x")])]));
-    let bad = scratch("bad.json", br#"{"bibliography":[{"formal":[{"ref":3}]}]}"#);
+    let bad = scratch("bad.json", br#"{"bibliography":[{"parts":[{"ref":3}]}]}"#);
     let (g, b) = (good.to_str().unwrap(), bad.to_str().unwrap());
     let (code, out, _) = run(&["--artifact", g]);
     assert_eq!(code, 0);

@@ -80,16 +80,16 @@ class _PeerFixture:
         peer = celaut_pb2.Peer()
         for ip, port in uris:
             uri = peer.uri.add(ip=ip, port=port)
-            declare_transport_stack(uri, prose=False)
+            declare_transport_stack(uri)
             if transport != "tcp":
                 root = uri.protocol[0].protocol
                 if transport == "udp":
                     root.CopyFrom(descriptor_file.load_message("protocols/address/udp.descriptor"))
                 else:
                     from tests.bibliography_helper import descriptor_of
-                    root.CopyFrom(descriptor_of(f"class=layer\nname={transport}", [transport]))
+                    root.CopyFrom(descriptor_of(f"class=layer\nname={transport}"))
         rate = peer.payment_contracts.add()
-        rate.contract.ledger.formal.add().text = contract
+        rate.contract.ledger.parts.add().text = contract
         rate.mu_per_unit.n = "1"
         return peer
 
@@ -158,8 +158,8 @@ class PeerIdentityRegistrationTests(_PeerFixture, unittest.TestCase):
     def test_swapped_payment_contract_is_rejected(self):
         def swap(peer):
             ledger = peer.payment_contracts[0].contract.ledger
-            del ledger.formal[:]
-            ledger.formal.add().text = b"ATTACKER"
+            del ledger.parts[:]
+            ledger.parts.add().text = b"ATTACKER"
         peer = self._tamper(self._peer([("10.0.0.1", 9999)]), swap)
         self.assertIsNone(manager.verified_peer_public_key(peer))
 
@@ -241,21 +241,13 @@ class PeerIdentityRegistrationTests(_PeerFixture, unittest.TestCase):
         from tests.bibliography_helper import descriptor_of
         # A reader that cannot verify the scheme reads the message as not signed.
         for scheme in (
-            celaut_pb2.Descriptor(tags=["ed25519"]),
-            descriptor_of(b"class=signature-scheme\nname=x", ["ed25519ph"]),
+            celaut_pb2.Descriptor(),
+            descriptor_of(b"class=signature-scheme\nname=x"),
         ):
             peer = self._sign(self._content([("10.0.0.1", 9999)]), scheme=scheme)
             self.assertIsNone(manager.verified_peer_public_key(peer))
             self.assertIsNone(manager.add_peer_instance(peer))
         self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM peer").fetchone()[0], 0)
-
-    def test_the_scheme_is_compared_by_its_formal_not_its_tags_or_prose(self):
-        from src.identity import signed as signed_mod
-
-        ours = signed_mod.signature_scheme()
-        reworded = celaut_pb2.Descriptor(tags=["other"], prose="other words", formal=ours.formal)
-        peer = self._sign(self._content([("10.0.0.1", 9999)]), scheme=reworded)
-        self.assertEqual(manager.verified_peer_public_key(peer), self.pubkey)
 
     def test_a_context_that_is_not_the_schema_of_peer_is_refused(self):
         from src.identity import schemas

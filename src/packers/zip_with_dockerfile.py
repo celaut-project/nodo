@@ -227,9 +227,8 @@ class ZipContainerPacker:
         self.inline_len: int = 0
         self.block_count: int = 0
         self.service = pack_pb2.Service()
-        # The full descriptors that the packer took out of their places, and the
-        # filesystem whose formals the bibliography of the service also covers (REASON 2.9).
-        self.full_descriptors: dict = {}
+        # The filesystem whose descriptors the bibliography of the service also covers
+        # (REASON 2.9).
         self.root_filesystem = None
         self.metadata = registry_pb2.Metadata()
         self.path = path
@@ -862,9 +861,6 @@ class ZipContainerPacker:
                 raise ValueError(f"service.json: invalid policy: {e}") from e
             self._refuse_config_file_entry(root_filesystem)
 
-            # A policy repeats on many entries: each entry keeps only its formal, and
-            # the bibliography of the service holds the full descriptor one time (#697).
-            descriptor_file.keep_formal_of_repeated(root_filesystem, self.full_descriptors)
             self.root_filesystem = root_filesystem
             self.filesystem_block = _install_as_block(
                 *block_builder.build_multiblock(
@@ -973,15 +969,29 @@ class ZipContainerPacker:
 
         # `envs` names the variables the service asks for, each with the format "any"
         # (contract/descriptors/environment_formats/any.descriptor): a format is a
-        # Descriptor with a formal, never an empty one.
+        # Descriptor with a part, never an empty one. It is a list of names, or an object
+        # {name: description}: the description says to a person what the variable is for.
         envs = self.json.get('envs') or []
-        if not isinstance(envs, list) or not all(isinstance(name, str) and name for name in envs):
-            raise ValueError("service.json 'envs' must be a list of non-empty variable names.")
+        if isinstance(envs, list):
+            descriptions = dict.fromkeys(envs, "") if all(
+                isinstance(name, str) for name in envs) else None
+        elif isinstance(envs, dict):
+            keyvalue.check_json_object(envs, 'envs')
+            descriptions = dict(envs)
+        else:
+            descriptions = None
+        if descriptions is None or not all(
+                name and isinstance(text, str) for name, text in descriptions.items()):
+            raise ValueError(
+                "service.json 'envs' must be a list of non-empty variable names, or an "
+                "object {name: description}.")
         keyvalue.from_dict(
             self.service.container.environment_variables,
             {name: descriptor_file.load_message("environment_formats/any.descriptor")
-             for name in envs},
+             for name in descriptions},
         )
+        for entry in self.service.container.environment_variables:
+            entry.description = descriptions[entry.key]
         
         # Expected Gateway.
         
@@ -1133,9 +1143,9 @@ class ZipContainerPacker:
         The same declaration is a network's ``protocol_stack`` entry and an api slot's, so
         one function reads the two. It has one of these forms:
 
-        - A list of names (``["http2", "grpc"]``): one layer for each name, with the tags
-          and the formal of its file in ``contract/descriptors/protocols/``.
-        - An object (``{"tags": [...], "prose": ..., "formal": {...}}``): one layer, for a
+        - A list of names (``["http2", "grpc"]``): one layer for each name, with the
+          formal of its file in ``contract/descriptors/protocols/``.
+        - An object (``{"formal": {...}}``): one layer, for a
           protocol that the catalogue does not have.
 
         A protocol with no formal names nothing, so the packer refuses it: a name that the
@@ -1162,31 +1172,18 @@ class ZipContainerPacker:
 
     def _parse_protocol_descriptor(self, declaration, where: str):
         """The object form of a protocol -> one ``celaut.Descriptor``."""
+        unsent = sorted(key for key in ('tags', 'prose') if key in declaration)
+        if unsent:
+            raise ValueError(
+                f"service.json {where}: {', '.join(repr(k) for k in unsent)} are not sent: a "
+                "protocol is its 'formal' only. Remove them."
+            )
         if not declaration.get('formal'):
             raise ValueError(
                 f"service.json {where}: the object has no 'formal'. The formal says what the "
-                "protocol is: the tags and the prose name nothing."
+                "protocol is."
             )
         protocol = celaut.Descriptor()
-
-        tags = declaration.get('tags')
-        if tags is not None:
-            if isinstance(tags, str) or not isinstance(tags, list) or \
-                    not all(isinstance(tag, str) for tag in tags):
-                raise ValueError(
-                    f"service.json {where}: 'tags' must be a list of strings, got "
-                    f"{type(tags).__name__} {tags!r}."
-                )
-            protocol.tags.extend(tags)
-
-        prose = declaration.get('prose')
-        if prose is not None:
-            if not isinstance(prose, str):
-                raise ValueError(
-                    f"service.json {where}: 'prose' must be a string, got "
-                    f"{type(prose).__name__} {prose!r}."
-                )
-            protocol.prose = prose
 
         # The authoring text becomes parts, in catalog form: the bibliography of the
         # service is written for them in ``save``.
@@ -1261,8 +1258,8 @@ class ZipContainerPacker:
         building an image for a service that cannot be published) and again from
         ``parseNetwork`` for the messages themselves.
 
-        ``tags`` and ``prose`` are read exactly as before, ``[]``-style, so their
-        absence still raises ``KeyError`` -- only earlier.
+        ``tags`` is read ``[]``-style, so its absence raises ``KeyError`` -- only
+        earlier. The packer reads no other text of an entry.
 
         A `formal` this does **not** understand is still packed: the vocabulary of a
         communication domain belongs to the domain, not to the packer, and #366's
@@ -1488,13 +1485,11 @@ class ZipContainerPacker:
         spec.schema.CopyFrom(schemas.schema(spec.DESCRIPTOR.full_name))
         # The bibliography makes the service self-contained (REASON 2.9). It is a part of
         # the bytes of the service, so the id covers it.
-        descriptor_file.keep_formal_of_repeated(spec, self.full_descriptors)
         spec.ClearField("bibliography")
         # The documents of the schema are not files of the contract: they are built from the
         # definitions of Service, so they go in as extras (a reference past the files).
         spec.bibliography.extend(descriptor_file.message_bibliography(
             [spec] + ([self.root_filesystem] if self.root_filesystem is not None else []),
-            dict(self.full_descriptors),
             extras=schemas.documents(spec.DESCRIPTOR.full_name),
         ))
         # The top of what gets written to disk, so it states the hash type outright:

@@ -25,7 +25,7 @@ FAR = time.monotonic() + 3600
 
 def signed_peer(*addresses, ts=100, identity_index=0):
     """A ``Signed`` Peer as ``GetPeerInfo`` gives it: one transport declaration per
-    address, no prose, signed the way a real node signs it."""
+    address, signed the way a real node signs it."""
     from mnemonic import Mnemonic
     from src.identity import schemas, signed as signed_mod
     mnemonic = Mnemonic("english").to_mnemonic(identity_index.to_bytes(16, "big"))
@@ -33,7 +33,7 @@ def signed_peer(*addresses, ts=100, identity_index=0):
     peer = pb.Peer(ts=ts)
     for address in addresses or ("8.8.8.8",):
         uri = peer.uri.add(ip=address, port=40001, facts=[uri_facts.expiry_fact(int(time.time()) + 3600)])
-        declare_transport(uri, prose=False, tag="tcp")
+        declare_transport(uri, tag="tcp")
     # The body holds the bibliography that the references of its descriptors index.
     body = signed_mod.body_for(
         peer, bytes.fromhex(pubkey), schemas.schema("celaut.Peer")).SerializeToString()

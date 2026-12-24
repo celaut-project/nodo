@@ -11,6 +11,7 @@ from unittest import mock
 IMPORT_ERROR = None
 try:
     from protos import celaut_pb2
+    from tests.bibliography_helper import descriptor_of
     from src.payment_system import payment_process
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
@@ -52,7 +53,7 @@ class _Envs:
                 # `ledger` is the TAG a stored contract instance carries (issue #82).
                 self.settled.append((name, amount))
                 return celaut_pb2.Contract(
-                    ledger=celaut_pb2.Descriptor(tags=[ledger])
+                    ledger=descriptor_of(f"name={ledger}")
                 )
             return process_payment
 

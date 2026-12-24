@@ -27,12 +27,12 @@ ChatThread=the answer of a node to GetThread: the entries of the thread of a cli
 ChatThreadRequest=the request of GetThread: the Client, and the last sequence that the caller has.
 ConfigurationFile=the structure of celaut.proto that a node writes in the file of configuration of an instance: its gateway, its configuration and its network.
 ContractRate=the structure of celaut.proto that gives a contract and the count of mu that one unit of a resource costs when it is paid with that contract.
+Descriptor.Part=the structure of celaut.proto for one part of a descriptor: a text as bytes, or a ref to an entry of the bibliography.
 DescriptorKeyValue=the structure of celaut.proto for one pair of a key and the descriptor that is its value.
 DeviceChange=the structure of celaut.proto that says which devices to attach, to detach and to resize in a call of ModifyServiceSystemResources.
 EstimatedCost=the structure of celaut.proto that is the offer of a node to run a service: the cost, the maintenance costs, the time to which the offer is valid, the conditions and the promises.
 EventChain=the structure of celaut.proto that sums a sequence of events of a tunnel: the number of events, the number of bytes and the head, the hash of the last event.
 FaultEvidence=the structure of celaut.proto that gives a fault: the descriptor of the reason, and the signed messages that are the evidence.
-FormalPart=the structure of celaut.proto for one part of the formal of a descriptor: a text as bytes, or a ref to an entry of the bibliography.
 GenerateClient=the call of the gateway of a node that returns a new client.
 GenerateDepositToken=the call of the gateway of a node that returns a new deposit token.
 GetBalanceStatement=the call of the gateway of a node that takes a BalanceStatementRequest and returns a signed BalanceStatement.
@@ -124,7 +124,7 @@ cpu_period=the period of time over which the node counts the cpu quota of an ins
 cpu_quota=the time of the cpu that an instance can use in each period of the cpu.
 degraded_reason=the field of the session event that says why the capture is degraded. It is empty if the capture is not degraded.
 deposit_token=the deposit token of a payment: the token of the account that the payment credits.
-descriptor=a descriptor: a text of lines key=value (its formal), with tags and prose; its id is the hash of the formal. a descriptor gives the id of another descriptor: the formal of the first descriptor holds the id of the second one. each formal is a descriptor.
+descriptor=a descriptor: a text of lines key=value (its formal); its id is the hash of the formal. a descriptor gives the id of another descriptor: the formal of the first descriptor holds the id of the second one. each formal is a descriptor.
 dev_client=a reason of a credit: the mu that the node gives to a client that the operator makes for a test of the node, with a balance that the node keeps at a target.
 disk_space=the space of the disk of an instance, in bytes.
 document=a document: a descriptor whose formal is the exact bytes of a text from outside, for example a specification, then a line with the id of the stone. a formal gives the id of a document: the reader reads the document to know a term of the formal.

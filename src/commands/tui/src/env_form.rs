@@ -31,7 +31,7 @@ pub const MASK: &str = "••••••••";
 pub struct EnvSpec {
     pub name: String,
     pub tags: Vec<String>,
-    pub prose: String,
+    pub description: String,
 }
 
 fn strings(value: &serde_json::Value) -> Vec<String> {
@@ -46,7 +46,7 @@ impl EnvSpec {
         Some(Self {
             name: value.get("name")?.as_str()?.to_string(),
             tags: value.get("tags").map(strings).unwrap_or_default(),
-            prose: value.get("prose").and_then(|v| v.as_str()).unwrap_or_default().to_string(),
+            description: value.get("description").and_then(|v| v.as_str()).unwrap_or_default().to_string(),
         })
     }
 }
@@ -273,8 +273,8 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
             Style::default().fg(muted()),
         )));
     }
-    if !spec.prose.is_empty() {
-        about.push(Line::from(Span::styled(spec.prose.clone(), Style::default().fg(muted()))));
+    if !spec.description.is_empty() {
+        about.push(Line::from(Span::styled(spec.description.clone(), Style::default().fg(muted()))));
     }
     frame.render_widget(
         Paragraph::new(about).wrap(Wrap { trim: false }),
@@ -352,7 +352,7 @@ mod tests {
         EnvSpec {
             name: name.to_string(),
             tags: vec!["text".to_string()],
-            prose: format!("what {name} is for"),
+            description: format!("what {name} is for"),
         }
     }
 
@@ -417,12 +417,12 @@ mod tests {
 
     #[test]
     fn it_reads_the_envs_of_service_envs_json() {
-        let stdout = "ℹ️  acquiring…\n{\"service\": \"ab\", \"envs\": [{\"name\": \"BLOCK\", \"tags\": [\"hex\"], \"prose\": \"tip\"}], \"read_at\": 1}\n";
+        let stdout = "ℹ️  acquiring…\n{\"service\": \"ab\", \"envs\": [{\"name\": \"BLOCK\", \"tags\": [\"hex\"], \"description\": \"tip\"}], \"read_at\": 1}\n";
         let specs = parse_service_envs(stdout).unwrap();
         assert_eq!(specs.len(), 1);
         assert_eq!(specs[0].name, "BLOCK");
         assert_eq!(specs[0].tags, vec!["hex"]);
-        assert_eq!(specs[0].prose, "tip");
+        assert_eq!(specs[0].description, "tip");
     }
 
     #[test]

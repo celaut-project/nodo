@@ -717,9 +717,9 @@ class DeclarationTests(unittest.TestCase):
         from src.identity import transport_stack
         from src.identity.node_identity import parse_component_formal
         from src.utils import descriptor_file
-        _tags, prose, formal = transport_stack.gateway_component()
+        component = transport_stack.gateway_component()
         pairs = parse_component_formal(
-            descriptor_file.formal_text(transport_stack._descriptor(_tags, prose, formal, prose=False)))
+            descriptor_file.formal_text(transport_stack._descriptor(component)))
         for key in ("schema.celaut.StartReceipt", "schema.celaut.TunnelCheckpoint",
                     "schema.celaut.EventChain", "envs_digest", "event_chain"):
             self.assertIn(key, pairs)

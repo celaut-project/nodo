@@ -21,6 +21,7 @@ try:
     from protos import celaut_pb2_grpc as rpc
     from src.balancers.scoring import score
     from src.database import ledger
+    from src.utils import descriptor_file
     from src.database.migrate import create_tables
     from src.database.sql_connection import SQLConnection
     from src.gateway.gateway import Gateway
@@ -492,8 +493,8 @@ class ReceiveTests(_Db, unittest.TestCase):
         content = _content_of(reports[0])
         self.assertEqual(len(content.evidence), 1)
         self.assertEqual(fault_proofs.reason_of(content.reason), Reason.KILLED_WITH_MU)
-        self.assertEqual(list(content.reason.tags[:1]), ["killed-with-mu"])
-        self.assertTrue(content.reason.formal)
+        self.assertEqual(descriptor_file.label(content.reason), "killed-with-mu")
+        self.assertTrue(content.reason.parts)
 
     def test_evidence_against_this_node_is_not_applied(self):
         page = self._killed(self.me)
@@ -605,7 +606,7 @@ class ReceiveTests(_Db, unittest.TestCase):
             content = _content_of(report)
             self.assertEqual(list(content.evidence), [])
             self.assertEqual(fault_proofs.reason_of(content.reason), "")
-            self.assertTrue(content.reason.formal)
+            self.assertTrue(content.reason.parts)
 
     def test_the_own_proof_signs_the_fault_report(self):
         self.add_peer(self.accused.peer_id)

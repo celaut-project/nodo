@@ -18,6 +18,7 @@ try:
     from protos import celaut_pb2
     from src.database import migrate
     from src.database.sql_connection import SQLConnection
+    from src.identity import transport_stack
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
     SQLConnection = None  # type: ignore[assignment]
@@ -51,7 +52,7 @@ class PeerUriClaimTests(unittest.TestCase):
     def _add(self, peer_id, ip="10.0.0.1", port=8080):
         uri = celaut_pb2.Uri(ip=ip, port=port)
         # The transport is the root of the tree of the address.
-        uri.protocol.add(protocol=celaut_pb2.Descriptor(tags=["tcp"]))
+        uri.protocol.add(protocol=transport_stack.transport_descriptor("tcp"))
         self.sc.add_peer_uri(uri=uri, peer_id=peer_id, transport="tcp")
 
     def _owners(self, ip="10.0.0.1", port=8080):

@@ -44,15 +44,11 @@ class ReasonTests(unittest.TestCase):
                 self.assertEqual(fault_proofs.reason_of(wire, bibliography), reason)
                 self.assertEqual(fault_proofs.reason_of(other, other_bibliography), reason)
 
-    def test_tags_and_prose_do_not_count(self):
-        catalog = fault_proofs.reason_descriptor(Reason.KILLED_WITH_MU)
-        copy = celaut_pb2.Descriptor(tags=["other"], prose="Other words.", formal=catalog.formal)
-        self.assertEqual(fault_proofs.reason_of(copy), Reason.KILLED_WITH_MU)
-
     def test_another_reason_a_missing_formal_and_a_wrong_bibliography_are_not_known(self):
         catalog = fault_proofs.reason_descriptor(Reason.KILLED_WITH_MU)
         wire, bibliography = _in_bibliography(catalog)
-        self.assertEqual(fault_proofs.reason_of(celaut_pb2.Descriptor(tags=["killed-with-mu"])), "")
+        self.assertEqual(fault_proofs.reason_of(celaut_pb2.Descriptor(
+            parts=[celaut_pb2.Descriptor.Part(text=b"killed-with-mu")])), "")
         self.assertEqual(fault_proofs.reason_of(wire, []), "")
         self.assertEqual(fault_proofs.reason_of(wire, bibliography[:1]), "")
 
@@ -72,7 +68,7 @@ class TypeTests(unittest.TestCase):
 
     def test_a_text_that_only_looks_like_a_type_is_not_one(self):
         descriptor = celaut_pb2.Descriptor()
-        descriptor.formal.add().text = b"x"
+        descriptor.parts.add().text = b"x"
         self.assertIsNone(opinion_types.type_of_descriptor(descriptor))
         self.assertIsNone(opinion_types.type_of_descriptor(celaut_pb2.Descriptor()))
 
@@ -120,7 +116,8 @@ class LedgerTests(unittest.TestCase):
         self.assertTrue(same(wire, ours, bibliography, None))
         self.assertFalse(same(wire, ours, [], None))
         self.assertFalse(same(ours, ledger_descriptors.ergo_payment_ledger()))
-        self.assertFalse(same(ours, celaut_pb2.Descriptor(tags=list(ours.tags))))
+        self.assertFalse(same(ours, celaut_pb2.Descriptor(parts=[celaut_pb2.Descriptor.Part(
+            text=descriptor_file.label(ours).encode())])))
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")

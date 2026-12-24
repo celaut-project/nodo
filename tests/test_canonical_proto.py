@@ -32,12 +32,28 @@ from src.utils import canonical_proto as cp  # noqa: E402
 from src.utils import service_canonical  # noqa: E402
 from src.utils.hashing import get_configured_hash_spec, hash_stream  # noqa: E402
 
-ARCH = celaut.Descriptor.DESCRIPTOR  # Container.architecture
 SLOT = celaut.Service.Api.Slot.DESCRIPTOR
 DEPENDENCY = celaut.Service.Workload.Dependency.DESCRIPTOR
 STATEMENT = celaut.BalanceStatement.DESCRIPTOR
 BRANCH = celaut.Service.Container.Filesystem.ItemBranch.DESCRIPTOR
 FILESYSTEM = celaut.Service.Container.Filesystem.DESCRIPTOR
+
+
+def _text_message():
+    """A message with a repeated text (field 1) and one text (field 2): the two shapes that
+    the tests of the encoding need. No message of ``celaut.proto`` has them."""
+    proto = descriptor_pb2.FileDescriptorProto(
+        name="canonical_text_test.proto", package="t_text", syntax="proto3")
+    message = proto.message_type.add(name="Texts")
+    message.field.add(name="names", number=1, type=F.TYPE_STRING, label=F.LABEL_REPEATED)
+    message.field.add(name="note", number=2, type=F.TYPE_STRING, label=F.LABEL_OPTIONAL)
+    pool = descriptor_pool.DescriptorPool()
+    pool.Add(proto)
+    return message_factory.GetMessageClass(pool.FindMessageTypeByName("t_text.Texts"))
+
+
+Texts = _text_message()
+ARCH = Texts.DESCRIPTOR
 
 
 def varint(n: int) -> bytes:
@@ -67,8 +83,12 @@ def refuses(test, descriptor, data, *words, **kw):
 
 class WhatProtobufWritesIsCanonical(unittest.TestCase):
     def test_the_write_of_a_message_is_accepted(self):
-        message = celaut.Descriptor(tags=["linux/amd64", ""], prose="x")
+        message = Texts(names=["linux/amd64", ""], note="x")
         cp.check(ARCH, message.SerializeToString())
+        descriptor = celaut.Descriptor()
+        descriptor.parts.add().text = b"linux/amd64"
+        descriptor.parts.add().ref = 0
+        cp.check(celaut.Descriptor.DESCRIPTOR, descriptor.SerializeToString())
 
     def test_an_empty_message_is_accepted(self):
         cp.check(ARCH, b"")
@@ -99,7 +119,7 @@ class AnotherEncodingOfTheSameValueIsRefused(unittest.TestCase):
 
     def test_the_canonical_bytes_are_what_protobuf_writes(self):
         self.assertEqual(
-            celaut.Descriptor(tags=["linux/amd64"], prose="x").SerializeToString(),
+            Texts(names=["linux/amd64"], note="x").SerializeToString(),
             self.CANONICAL)
 
     def test_the_fields_in_another_order(self):
@@ -113,9 +133,8 @@ class AnotherEncodingOfTheSameValueIsRefused(unittest.TestCase):
         refuses(self, ARCH, field(1, 2, b"\x81\x00"), "extra bytes")
 
     def test_a_value_at_its_default(self):
-        # Field 3 (formal) is a list of FormalPart messages, not bytes: an empty element
-        # there is one empty part, which protobuf writes too. The normal form of the parts
-        # refuses it (formal_parts.check_normal_form), not the encoding.
+        # An empty element of a repeated field is one empty element, which protobuf
+        # writes too. An empty text field is at its default, which protobuf does not write.
         refuses(self, ARCH, self.CANONICAL[:13] + length(2, b""), "default")
         refuses(self, ARCH, length(2, b""), "default")
 
@@ -305,9 +324,10 @@ def _setting(value):
 
 CANONICAL_SPEC = celaut.Service(prose="hello").SerializeToString()
 # The same service with its fields in another order (protobuf reads it as the same message).
-NOT_CANONICAL_SPEC = length(2, celaut.Service.Container(
-    architecture=celaut.Descriptor(tags=["linux/amd64"])).SerializeToString()) \
-    + length(1, b"hello")
+NOT_CANONICAL_SPEC = length(3, celaut.Service.Container(
+    architecture=celaut.Descriptor(
+        parts=[celaut.Descriptor.Part(text=b"linux/amd64")])).SerializeToString()) \
+    + length(2, b"hello")
 
 
 class ThePolicy(unittest.TestCase):
@@ -369,7 +389,7 @@ class TheSpecificationAsStored(unittest.TestCase):
 
     def test_a_multiblock_directory_is_read_by_its_wbp_file(self):
         spec = celaut.Service(prose="hello")
-        spec.container.architecture.tags.append("linux/amd64")
+        spec.container.architecture.parts.add().text = b"linux/amd64"
         spec.container.filesystem = b"\x0a\x03abc"      # what a pointer holds
         directory = self._multiblock(spec)
         self.assertTrue(os.path.isfile(os.path.join(directory, "wbp.bin")))
@@ -450,8 +470,7 @@ class ThePackerChecksWhatItStores(unittest.TestCase):
         packer.filesystem_block = bytes(range(32))
         packer.metadata = registry_pb2.Metadata()
         packer.tag = None
-        # The full descriptors that the packer keeps while it packs (__init__ sets it).
-        packer.full_descriptors = {}
+        # The filesystem that the packer keeps while it packs (__init__ sets it).
         packer.root_filesystem = None
         return packer
 

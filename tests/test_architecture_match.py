@@ -1,7 +1,7 @@
-"""An architecture is matched by its formal, never by its tags (#714).
+"""An architecture is matched by its formal (#714).
 
 ``contract/descriptors/architectures/REASON.md``: two architectures are one only if their
-formals are equal. The tags are labels for a person.
+formals are equal.
 """
 import unittest
 import unittest.mock
@@ -33,8 +33,7 @@ def _in_a_bibliography(descriptor):
     """A service that holds ``descriptor`` as one that was packed: its formal points into its
     bibliography, as in a service that came from the wire."""
     service = _service(descriptor)
-    descriptor_file.keep_formal_of_repeated(service, {})
-    service.bibliography.extend(descriptor_file.message_bibliography([service], {}))
+    service.bibliography.extend(descriptor_file.message_bibliography([service]))
     return service
 
 
@@ -45,26 +44,17 @@ class CanonicalOfTests(unittest.TestCase):
                 descriptor = descriptor_file.load_message(f"architectures/{name}.descriptor")
                 self.assertEqual(architecture_match.canonical_of(descriptor), canonical)
 
-    def test_the_tags_are_not_the_match(self):
-        # The formal of arm64 with the tags of amd64 is arm64.
-        descriptor = helper.descriptor("linux/arm64")
-        del descriptor.tags[:]
-        descriptor.tags.extend(["linux/amd64", "amd64", "x86_64"])
-        self.assertEqual(architecture_match.canonical_of(descriptor), "linux/arm64")
-
-    def test_tags_with_no_formal_are_no_architecture(self):
-        for tags in (["linux/amd64"], ["amd64", "linux/arm64"], []):
-            with self.subTest(tags=tags):
-                self.assertIsNone(architecture_match.canonical_of(celaut.Descriptor(tags=tags)))
+    def test_a_descriptor_with_no_part_is_no_architecture(self):
+        self.assertIsNone(architecture_match.canonical_of(celaut.Descriptor()))
         self.assertIsNone(architecture_match.canonical_of(None))
 
     def test_a_formal_that_is_not_one_of_the_contract_is_no_architecture(self):
-        descriptor = celaut.Descriptor(tags=["linux/amd64"])
-        descriptor.formal.add().text = b"another architecture\n"
+        descriptor = celaut.Descriptor()
+        descriptor.parts.add().text = b"another architecture\n"
         self.assertIsNone(architecture_match.canonical_of(descriptor))
         # A change of one byte of a formal of the contract is another architecture.
         changed = helper.descriptor("linux/amd64")
-        changed.formal[0].text = bytes(changed.formal[0].text) + b" "
+        changed.parts[0].text = bytes(changed.parts[0].text) + b" "
         self.assertIsNone(architecture_match.canonical_of(changed))
 
     def test_a_formal_in_the_bibliography_of_a_service_is_matched(self):
@@ -81,13 +71,13 @@ class CanonicalOfTests(unittest.TestCase):
         copy.CopyFrom(service.container.architecture)
         quantities.localize_architecture(copy, service.bibliography)
         self.assertEqual(architecture_match.canonical_of(copy), "linux/arm64")
-        unknown = celaut.Descriptor(tags=["linux/arm64"])
-        unknown.formal.add().text = b"not an architecture\n"
+        unknown = celaut.Descriptor()
+        unknown.parts.add().text = b"not an architecture\n"
         quantities.localize_architecture(unknown, [])
         self.assertIsNone(architecture_match.canonical_of(unknown))
-        empty = celaut.Descriptor(tags=["linux/arm64"])
+        empty = celaut.Descriptor()
         quantities.localize_architecture(empty, [])
-        self.assertEqual(len(empty.formal), 0)
+        self.assertEqual(len(empty.parts), 0)
 
 
 class MostGeneralTests(unittest.TestCase):
@@ -117,17 +107,21 @@ class MostGeneralTests(unittest.TestCase):
 
 
 class GetArchTagTests(unittest.TestCase):
+    def setUp(self):
+        # The test is about the match, not about what the test host can boot.
+        patcher = unittest.mock.patch.object(architecture, "_SUPPORTED", {"linux/amd64"})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def test_a_service_is_run_by_the_formal_of_its_architecture(self):
         service = _service(helper.descriptor("linux/amd64"))
         self.assertEqual(architecture.get_arch_tag(service), "linux/amd64")
         self.assertTrue(architecture.check_supported_architecture(service))
 
-    def test_a_service_with_only_tags_is_not_run(self):
+    def test_a_service_with_no_architecture_is_not_run(self):
         service = _service()
-        service.container.architecture.tags.extend(["linux/amd64", "amd64"])
         self.assertIsNone(architecture.get_arch_tag(service))
         self.assertFalse(architecture.check_supported_architecture(service))
-        self.assertIsNone(architecture.get_arch_tag(_service()))
 
     def test_a_service_in_a_bibliography_is_run(self):
         service = _in_a_bibliography(helper.descriptor("linux/amd64"))
@@ -135,8 +129,7 @@ class GetArchTagTests(unittest.TestCase):
 
     def test_an_architecture_that_this_node_does_not_run_is_not_run(self):
         service = _service(helper.descriptor("linux/arm64"))
-        with unittest.mock.patch.object(architecture, "_SUPPORTED", {"linux/amd64"}):
-            self.assertIsNone(architecture.get_arch_tag(service))
+        self.assertIsNone(architecture.get_arch_tag(service))
 
     def test_the_metadata_is_not_a_place_of_the_architecture(self):
         import inspect

@@ -20,9 +20,9 @@ def _slot(port, transport_tags):
     slot = celaut.Service.Api.Slot(port=port)
     for tag in transport_tags:
         descriptor = transport_descriptor(tag)
-        if not descriptor.formal:
+        if not descriptor.parts:
             # A transport of a formal that this node does not know.
-            descriptor.formal.add().text = f"class=protocol\nname={tag}".encode("utf-8")
+            descriptor.parts.add().text = f"class=protocol\nname={tag}".encode("utf-8")
         slot.protocol.extend(layers_of_stack([descriptor]))
     return slot
 
@@ -34,10 +34,9 @@ class TransportResolverTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "missing required transport"):
             vm_firewall.resolve_slot_transport_protocols(slot, context="[TEST]")
 
-    def test_tcp_transport_is_resolved_by_its_formal_not_its_tag(self):
-        # The formal decides (REASON 2.5): a tag in other letters does not change it.
+    def test_tcp_transport_is_resolved_by_its_formal(self):
+        # The formal decides (REASON 2.5).
         slot = _slot(8080, ["tcp"])
-        slot.protocol[0].protocol.tags[:] = ["TCP"]
         protocol = vm_firewall.resolve_slot_transport_protocols(slot, context="[TEST]")
         self.assertEqual(protocol, vm_firewall.TransportProtocol.TCP)
 

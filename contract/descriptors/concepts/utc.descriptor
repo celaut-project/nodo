@@ -8,5 +8,5 @@ in this scale when the formal names this concept.
 class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:cf7cb7931d4c9f6ac39adea5598f68ff46b63c7ae37c69e44545f24a0b8afd2d
 day=a day has 86400 seconds; a day that ends with a positive leap second has 86401, a day that ends with a negative leap second has 86399
 name=utc
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:c316f972ffeb78ca7338c31801a3d60e682291ec39633bedf73c54f450b67f4f
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:7c788e7820ac4d8f5340e0a27c30d42eb30e769dc9ae3119431fc379c3623d62
 scale=the time scale UTC of Annex 1 of the file 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:b12d3e9df014f256a95625349b917ea2606863867fc04aa9658ff051b7cb6f48 (a file in the form 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:334d348fcac1916114b5ff8d392d74bd37d3c0e5a87465fd4d85582dcc6a20c7): the text of the part of Annex 1 on UTC, and the leap seconds of section 2 of that part
