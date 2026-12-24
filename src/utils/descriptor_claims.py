@@ -323,10 +323,14 @@ def read_derivation(pair: celaut_pb2.DescriptorPair, content: bytes, bibliograph
         entries = list(bibliography) + [p.second for p in derivation.pairs]
         made = celaut_pb2.Descriptor()
         made.CopyFrom(pair.first)
+        # Hash each entry once: a descriptor can name one large entry many times.
+        entry_keys: Dict[int, str] = {}
         for part in formal_parts.parts_of(made):
             if part.WhichOneof("part") == "ref":
-                old = key(bibliography[part.ref])
-                part.ref = replaced.get(old, part.ref)
+                index = part.ref
+                if index not in entry_keys:
+                    entry_keys[index] = key(bibliography[index])
+                part.ref = replaced.get(entry_keys[index], index)
         if not formal_parts.equal(made, entries, pair.second, entries):
             return None
         return key(pair.first), key(pair.second), tuple(sorted(pairs))
