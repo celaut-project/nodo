@@ -69,25 +69,62 @@ fn compress(h: &mut [u64; 8], block: &[u8], t: u128, last: bool) {
     }
 }
 
+/// The BLAKE2b digest of 32 bytes of bytes that come in parts.
+pub struct Hasher {
+    h: [u64; 8],
+    /// The bytes that are not compressed yet. The last block waits for `finish`.
+    block: [u8; 128],
+    filled: usize,
+    /// The number of bytes compressed.
+    done: u128,
+}
+
+impl Default for Hasher {
+    fn default() -> Self {
+        let mut h = IV;
+        h[0] ^= 0x0101_0000 ^ 32;
+        Hasher {
+            h,
+            block: [0; 128],
+            filled: 0,
+            done: 0,
+        }
+    }
+}
+
+impl Hasher {
+    pub fn update(&mut self, mut data: &[u8]) {
+        while !data.is_empty() {
+            // A full block is not the last one only when more bytes follow it.
+            if self.filled == 128 {
+                self.done += 128;
+                compress(&mut self.h, &self.block, self.done, false);
+                self.filled = 0;
+            }
+            let take = data.len().min(128 - self.filled);
+            self.block[self.filled..self.filled + take].copy_from_slice(&data[..take]);
+            self.filled += take;
+            data = &data[take..];
+        }
+    }
+
+    pub fn finish(mut self) -> [u8; 32] {
+        self.block[self.filled..].fill(0);
+        let total = self.done + self.filled as u128;
+        compress(&mut self.h, &self.block, total, true);
+        let mut out = [0u8; 32];
+        for i in 0..4 {
+            out[i * 8..i * 8 + 8].copy_from_slice(&self.h[i].to_le_bytes());
+        }
+        out
+    }
+}
+
 /// The BLAKE2b digest of 32 bytes of `data`.
 pub fn hash(data: &[u8]) -> [u8; 32] {
-    let mut h = IV;
-    h[0] ^= 0x0101_0000 ^ 32;
-    let mut done = 0usize;
-    // All the blocks but the last one. The last block is never empty, except for empty data.
-    while data.len() - done > 128 {
-        compress(&mut h, &data[done..done + 128], (done + 128) as u128, false);
-        done += 128;
-    }
-    let mut block = [0u8; 128];
-    let rest = &data[done..];
-    block[..rest.len()].copy_from_slice(rest);
-    compress(&mut h, &block, data.len() as u128, true);
-    let mut out = [0u8; 32];
-    for i in 0..4 {
-        out[i * 8..i * 8 + 8].copy_from_slice(&h[i].to_le_bytes());
-    }
-    out
+    let mut hasher = Hasher::default();
+    hasher.update(data);
+    hasher.finish()
 }
 
 pub fn hex(bytes: &[u8]) -> String {

@@ -117,8 +117,9 @@ fn relative(path: &Path, dir: &Path) -> Result<String, String> {
 }
 
 fn run_artifact(file: &Path, a: &Args) -> Result<bool, String> {
-    let data = std::fs::read(file).map_err(|e| format!("cannot read {}: {}", file.display(), e))?;
-    let bib = artifact::read(&data, a.kind).map_err(|e| format!("{}: {}", file.display(), e))?;
+    let bib = artifact::read_file(file, a.kind)
+        .map_err(|e| format!("cannot read {}: {}", file.display(), e))?
+        .map_err(|e| format!("{}: {}", file.display(), e))?;
     let r = artifact::check(&file.display().to_string(), &bib);
     let text = if a.json {
         report::artifact_json(&r)
@@ -212,7 +213,8 @@ fn run(a: Args) -> Result<bool, String> {
         let e = store
             .get(s)
             .ok_or(format!("the stone {} is not in {}", s, dir.display()))?;
-        let w = stone::vocabulary(&e.formal).map_err(|e| format!("stone {}: {}", s, e))?;
+        let bytes = e.bytes().map_err(|e| format!("stone {}: {}", s, e))?;
+        let w = stone::vocabulary(&bytes).map_err(|e| format!("stone {}: {}", s, e))?;
         words.extend(w);
     }
     let vocabulary = Vocabulary { words };
@@ -238,7 +240,10 @@ fn run(a: Args) -> Result<bool, String> {
             l,
             dir.display()
         ))?;
-        if probe_check::formal::parse(&e.formal).class.is_some() {
+        let bytes = e
+            .bytes()
+            .map_err(|e| format!("lexicon class {}: {}", l, e))?;
+        if probe_check::formal::parse(&bytes).class.is_some() {
             return Err(format!(
                 "{} is not a class descriptor: its formal has a line `class=`",
                 l

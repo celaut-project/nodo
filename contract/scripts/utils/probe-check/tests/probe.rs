@@ -106,7 +106,7 @@ const WORDS: &[&str] = &[
 fn check(dir: &Dir, root: &str, stone_id: &str) -> Report {
     let store = Store::load(dir.path()).unwrap();
     let vocabulary = Vocabulary {
-        words: stone::vocabulary(&store.get(stone_id).unwrap().formal).unwrap(),
+        words: stone::vocabulary(&store.get(stone_id).unwrap().bytes().unwrap()).unwrap(),
     };
     let stones: HashSet<String> = [stone_id.to_string()].into();
     let lexicons: HashSet<String> = HashSet::new();
@@ -261,7 +261,12 @@ fn a_line_that_the_class_does_not_define() {
     let (d, s) = setup("undefinedkey");
     let class = d.put(
         "classes/c.descriptor",
-        b"line.first=can: a number\nname=c\nrefs=".iter().chain(s.as_bytes()).copied().collect::<Vec<u8>>().as_slice(),
+        b"line.first=can: a number\nname=c\nrefs="
+            .iter()
+            .chain(s.as_bytes())
+            .copied()
+            .collect::<Vec<u8>>()
+            .as_slice(),
     );
     let root = d.put(
         "a/x.descriptor",
@@ -270,7 +275,10 @@ fn a_line_that_the_class_does_not_define() {
     let r = check(&d, &root, &s);
     let a = find(&r, "undefined-key");
     assert_eq!((a.term.as_str(), a.line), ("banana", 4));
-    assert_eq!(kinds(&r).iter().filter(|k| **k == "undefined-key").count(), 1);
+    assert_eq!(
+        kinds(&r).iter().filter(|k| **k == "undefined-key").count(),
+        1
+    );
 }
 
 #[test]
@@ -278,7 +286,11 @@ fn a_key_that_a_lexicon_or_a_line_prefix_defines() {
     let (d, s) = setup("keydefined");
     let class = d.put(
         "classes/c.descriptor",
-        format!("line.first=can: a number\nline.group=can: many\nname=c\nrefs={}", s).as_bytes(),
+        format!(
+            "line.first=can: a number\nline.group=can: many\nname=c\nrefs={}",
+            s
+        )
+        .as_bytes(),
     );
     // `group.anything.else` has the line `group` as its first part. `first.sum` is a key with
     // points whose parts are words of the stone. `banana` has no line and is no word.
@@ -334,7 +346,7 @@ fn a_cycle() {
         false,
     );
     let vocabulary = Vocabulary {
-        words: stone::vocabulary(&store.get(&s).unwrap().formal).unwrap(),
+        words: stone::vocabulary(&store.get(&s).unwrap().bytes().unwrap()).unwrap(),
     };
     let stones: HashSet<String> = [s.clone()].into();
     let lexicons: HashSet<String> = HashSet::new();
@@ -914,4 +926,47 @@ fn an_empty_value_defines_no_name() {
     let (code, out, _) = run(&[&file(&d, "a/x.descriptor")]);
     assert_eq!(code, 1, "{}", out);
     assert!(out.contains("unknown-name"), "{}", out);
+}
+
+#[test]
+fn a_hash_of_parts_is_the_hash_of_the_bytes() {
+    let data: Vec<u8> = (0..1000u32).map(|i| i as u8).collect();
+    for size in [1, 63, 127, 128, 129, 256, 999] {
+        for len in [0, 1, 127, 128, 129, 256, 257, 1000] {
+            let mut hasher = blake2b::Hasher::default();
+            data[..len]
+                .chunks(size)
+                .for_each(|chunk| hasher.update(chunk));
+            assert_eq!(hasher.finish(), blake2b::hash(&data[..len]), "{size} {len}");
+        }
+    }
+}
+
+#[test]
+fn a_document_stays_in_its_file() {
+    let dir = std::env::temp_dir().join(format!("probe-check-document-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("documents")).unwrap();
+    // The needle crosses the first two chunks of 64 KiB.
+    let mut formal = vec![b'x'; 64 * 1024 - 3];
+    formal.extend_from_slice(b"needle");
+    formal.resize(200_000, b'y');
+    let file = [&b"tags: d\n=== formal\n"[..], &formal, b"\n"].concat();
+    std::fs::write(dir.join("documents/a.descriptor"), file).unwrap();
+    std::fs::write(dir.join("documents/b.descriptor"), "tags: d\n=== formal\n").unwrap();
+    let store = Store::load(&dir).unwrap();
+    let entry = store
+        .get(&blake2b::id(&formal))
+        .expect("the id of the bytes");
+    assert!(entry.text().is_empty(), "the bytes are not in memory");
+    assert_eq!(*entry.bytes().unwrap(), formal[..]);
+    assert!(entry.contains_any(&[b"needle"]).unwrap());
+    assert!(!entry.contains_any(&[b"absent", b""]).unwrap());
+    assert_eq!(
+        store.skipped,
+        vec![(
+            "documents/b.descriptor".to_string(),
+            "the formal is empty".to_string()
+        )]
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
 }

@@ -5,21 +5,86 @@
 //! file, without the last newline. Only these bytes give the id of the descriptor.
 
 use crate::blake2b;
+use std::borrow::Cow;
 use std::collections::HashMap;
-use std::fs;
+use std::fs::{self, File};
+use std::io::{self, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
 pub const SUFFIX: &str = ".descriptor";
 const MARKER: &[u8] = b"\n=== formal\n";
 /// A folder with this name holds documents (rule 3.13).
 pub const DOCUMENTS: &str = "documents";
+/// The bytes that one read takes from the file of a document.
+const CHUNK: usize = 64 * 1024;
 
 pub struct Entry {
     pub id: String,
     /// The path relative to the folder, with `/`.
     pub path: String,
-    pub formal: Vec<u8>,
+    formal: Formal,
     pub is_document: bool,
+}
+
+/// The formal of an entry. The bytes of a document stay in its file.
+enum Formal {
+    Held(Vec<u8>),
+    File { path: PathBuf, start: u64, len: u64 },
+}
+
+impl Entry {
+    /// The bytes of the formal. For a document it reads the file.
+    pub fn bytes(&self) -> io::Result<Cow<'_, [u8]>> {
+        match &self.formal {
+            Formal::Held(bytes) => Ok(Cow::Borrowed(bytes)),
+            Formal::File { path, start, len } => {
+                let mut bytes = vec![0; *len as usize];
+                let mut file = File::open(path)?;
+                file.seek(SeekFrom::Start(*start))?;
+                file.read_exact(&mut bytes)?;
+                Ok(Cow::Owned(bytes))
+            }
+        }
+    }
+
+    /// The text of a formal of `key=value` lines. A document has none.
+    pub fn text(&self) -> &[u8] {
+        match &self.formal {
+            Formal::Held(bytes) => bytes,
+            Formal::File { .. } => &[],
+        }
+    }
+
+    /// True if the formal has one of `needles`. A document is read one chunk at a time.
+    pub fn contains_any(&self, needles: &[&[u8]]) -> io::Result<bool> {
+        let has = |bytes: &[u8]| {
+            needles
+                .iter()
+                .any(|n| !n.is_empty() && bytes.windows(n.len()).any(|w| w == *n))
+        };
+        let (path, start, len) = match &self.formal {
+            Formal::Held(bytes) => return Ok(has(bytes)),
+            Formal::File { path, start, len } => (path, *start, *len),
+        };
+        // The end of a chunk stays for the next one: a needle can cross two chunks.
+        let overlap = needles.iter().map(|n| n.len()).max().unwrap_or(0);
+        let mut file = File::open(path)?;
+        file.seek(SeekFrom::Start(start))?;
+        let mut file = file.take(len);
+        let mut window = Vec::new();
+        let mut chunk = vec![0; CHUNK];
+        loop {
+            let read = file.read(&mut chunk)?;
+            if read == 0 {
+                return Ok(false);
+            }
+            window.extend_from_slice(&chunk[..read]);
+            if has(&window) {
+                return Ok(true);
+            }
+            window.drain(..window.len().saturating_sub(overlap));
+        }
+    }
 }
 
 #[derive(Default)]
@@ -42,11 +107,71 @@ pub fn parse(data: &[u8]) -> Result<Vec<u8>, String> {
         .windows(MARKER.len())
         .position(|w| w == MARKER)
         .ok_or("the file has no line '=== formal'")?;
-    let formal = &data[at + MARKER.len()..data.len() - 1];
+    let start = at + MARKER.len();
+    let formal = &data[start..start.max(data.len() - 1)];
     if formal.is_empty() {
         return Err("the formal is empty".into());
     }
     Ok(formal.to_vec())
+}
+
+/// The id and the place of the formal of the file of a document. The inner error is the
+/// reason why the file is not a descriptor, as `parse` gives it.
+fn scan(path: &Path) -> io::Result<Result<(String, Formal), String>> {
+    let mut file = File::open(path)?;
+    let file_len = file.metadata()?.len();
+    let mut last = [0u8];
+    if file_len > 0 {
+        file.seek(SeekFrom::Start(file_len - 1))?;
+        file.read_exact(&mut last)?;
+    }
+    if last != *b"\n" {
+        return Ok(Err("the file must end with a newline".into()));
+    }
+    let mut first = [0u8; 5];
+    file.seek(SeekFrom::Start(0))?;
+    if file_len < 5 || file.read_exact(&mut first).is_err() || &first != b"tags:" {
+        return Ok(Err("the first line must start with 'tags:'".into()));
+    }
+    // Find the marker: keep the end of each chunk for the next one.
+    file.seek(SeekFrom::Start(0))?;
+    let mut window: Vec<u8> = Vec::new();
+    let mut chunk = vec![0; CHUNK];
+    let mut base = 0u64;
+    let start = loop {
+        let read = file.read(&mut chunk)?;
+        if read == 0 {
+            return Ok(Err("the file has no line '=== formal'".into()));
+        }
+        window.extend_from_slice(&chunk[..read]);
+        if let Some(at) = window.windows(MARKER.len()).position(|w| w == MARKER) {
+            break base + (at + MARKER.len()) as u64;
+        }
+        let keep = window.len().min(MARKER.len() - 1);
+        base += (window.len() - keep) as u64;
+        window.drain(..window.len() - keep);
+    };
+    // The formal ends before the last newline of the file.
+    let len = (file_len - start).saturating_sub(1);
+    if len == 0 {
+        return Ok(Err("the formal is empty".into()));
+    }
+    file.seek(SeekFrom::Start(start))?;
+    let mut hasher = blake2b::Hasher::default();
+    let mut left = len;
+    while left > 0 {
+        let size = left.min(CHUNK as u64) as usize;
+        file.read_exact(&mut chunk[..size])?;
+        hasher.update(&chunk[..size]);
+        left -= size as u64;
+    }
+    let id = format!("{}:{}", blake2b::HASH_TYPE, blake2b::hex(&hasher.finish()));
+    let formal = Formal::File {
+        path: path.to_path_buf(),
+        start,
+        len,
+    };
+    Ok(Ok((id, formal)))
 }
 
 fn walk(dir: &Path, out: &mut Vec<PathBuf>) -> std::io::Result<()> {
@@ -76,13 +201,16 @@ impl Store {
                 .map(|c| c.as_os_str().to_string_lossy().into_owned())
                 .collect::<Vec<_>>()
                 .join("/");
-            let data = fs::read(&p).map_err(|e| format!("cannot read {}: {}", p.display(), e))?;
-            match parse(&data) {
-                Ok(formal) => {
-                    let id = blake2b::id(&formal);
-                    let is_document = path.split('/').next() == Some(DOCUMENTS);
-                    s.add(id, path, formal, is_document);
-                }
+            let is_document = path.split('/').next() == Some(DOCUMENTS);
+            let cannot = |e: io::Error| format!("cannot read {}: {}", p.display(), e);
+            let read = if is_document {
+                scan(&p).map_err(cannot)?
+            } else {
+                let data = fs::read(&p).map_err(cannot)?;
+                parse(&data).map(|formal| (blake2b::id(&formal), Formal::Held(formal)))
+            };
+            match read {
+                Ok((id, formal)) => s.insert(id, path, formal, is_document),
                 Err(why) => s.skipped.push((path, why)),
             }
         }
@@ -92,6 +220,10 @@ impl Store {
     /// Add a descriptor with a given id. `load` uses it with the id of the bytes; a test can
     /// use it with an id that no bytes give, to make a cycle (no real cycle of hashes exists).
     pub fn add(&mut self, id: String, path: String, formal: Vec<u8>, is_document: bool) {
+        self.insert(id, path, Formal::Held(formal), is_document);
+    }
+
+    fn insert(&mut self, id: String, path: String, formal: Formal, is_document: bool) {
         // The same formal in two files is one descriptor: the first file wins.
         self.by_id.entry(id.clone()).or_insert(self.entries.len());
         self.entries.push(Entry {
