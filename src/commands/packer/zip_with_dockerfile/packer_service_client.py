@@ -36,7 +36,7 @@ import tarfile
 import tempfile
 import urllib.error
 import urllib.request
-from typing import Callable, Dict, List, Optional, Tuple
+from typing import BinaryIO, Callable, Dict, List, Optional, Tuple, Union
 
 from src.utils.block_tree import block_tree, copy_block
 
@@ -53,6 +53,17 @@ def _registry_dirs() -> Tuple[str, str, str]:
     from src.utils.config import ConfigManager
     cm = ConfigManager()
     return cm.get("REGISTRY"), cm.get("METADATA_REGISTRY"), cm.get("BLOCKDIR")
+
+
+def scratch_dir() -> Optional[str]:
+    """The folder for a large temporary file: ``CACHE``, on the disk of the node, because the
+    default temporary folder can be in memory. None (the default folder) when ``CACHE``
+    cannot be written."""
+    from src.utils.config import ConfigManager
+    cache = ConfigManager().get("CACHE")
+    if cache and os.path.isdir(cache) and os.access(cache, os.W_OK):
+        return cache
+    return None
 
 
 def _default_get_id(dependency: str) -> str:
@@ -119,7 +130,8 @@ def build_dependency_bundle(
     services_dir: str,
     metadata_dir: str,
     blocks_dir: str,
-) -> bytes:
+    out: Optional[BinaryIO] = None,
+) -> Optional[bytes]:
     """Serialise a packed dependency into the gzip-tar bundle the packer
     service's POST /registry/<id> expects:
 
@@ -128,6 +140,9 @@ def build_dependency_bundle(
         metadata          -> {metadata_dir}/<id>, if present
         blocks/<blockid>  -> each block referenced by service/_.json, and each
                              block that those blocks name, if present
+
+    With ``out`` the bundle is written there, piece by piece. With no ``out`` it is the
+    result.
     """
     service_path = os.path.join(services_dir, service_id)
     if not os.path.exists(service_path):
@@ -142,7 +157,7 @@ def build_dependency_bundle(
         block_tree(service_path, blocks_dir) if os.path.isdir(service_path) else []
     )
 
-    buf = io.BytesIO()
+    buf = io.BytesIO() if out is None else out
     with tarfile.open(fileobj=buf, mode="w:gz") as tf:
         tf.add(service_path, arcname="service")
         meta_path = os.path.join(metadata_dir, service_id)
@@ -159,7 +174,7 @@ def build_dependency_bundle(
                 copy_block(blocks_dir, block, copies)
                 if os.path.exists(os.path.join(copies, block)):
                     tf.add(os.path.join(copies, block), arcname=f"blocks/{block}")
-    return buf.getvalue()
+    return buf.getvalue() if out is None else None
 
 
 def dependency_present(base_url: str, service_id: str, timeout: int = 30) -> bool:
@@ -184,15 +199,18 @@ def dependency_present(base_url: str, service_id: str, timeout: int = 30) -> boo
 def upload_dependency(
     base_url: str,
     service_id: str,
-    bundle: bytes,
+    bundle: Union[bytes, BinaryIO],
     timeout: int = 300,
 ) -> Dict:
-    """POST the dependency bundle to {base_url}/registry/<id>."""
+    """POST the dependency bundle to {base_url}/registry/<id>. ``bundle`` is its bytes, or a
+    file that has them from its start."""
     url = base_url.rstrip("/") + f"/registry/{service_id}"
-    req = urllib.request.Request(
-        url, data=bundle, method="POST",
-        headers={"Content-Type": "application/gzip"},
-    )
+    headers = {"Content-Type": "application/gzip"}
+    if not isinstance(bundle, bytes):
+        # Without the length, urllib sends a file in chunked encoding.
+        headers["Content-Length"] = str(bundle.seek(0, os.SEEK_END))
+        bundle.seek(0)
+    req = urllib.request.Request(url, data=bundle, method="POST", headers=headers)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return json.loads(resp.read() or b"{}")
@@ -268,10 +286,11 @@ def resolve_and_upload_dependencies(
         if dependency_present(packer_service_url, service_id):
             summary["already_present"].append(service_id)
             continue
-        bundle = build_dependency_bundle(
-            service_id, services_dir, metadata_dir, blocks_dir
-        )
-        upload_dependency(packer_service_url, service_id, bundle)
+        with tempfile.TemporaryFile(dir=scratch_dir()) as bundle:
+            build_dependency_bundle(
+                service_id, services_dir, metadata_dir, blocks_dir, out=bundle
+            )
+            upload_dependency(packer_service_url, service_id, bundle)
         summary["uploaded"].append(service_id)
 
     return summary

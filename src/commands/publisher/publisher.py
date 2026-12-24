@@ -1,11 +1,12 @@
 from __future__ import annotations
+import codecs
 import json
 import math
 import os
 import tempfile
 import time
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import BinaryIO, Callable, Dict, List, Optional, Tuple
 from urllib.parse import parse_qsl, urlencode, urlparse, urlsplit, urlunsplit
 from uuid import uuid4
 
@@ -30,6 +31,8 @@ DEFAULT_SOURCE_APPLICATION_WEB_PAGE = "https://reputation-systems.github.io/sour
 # GitHub refuses a release asset of 2 GiB or more.
 MAX_ASSET_SIZE_MB = 2047
 DEFAULT_SPLIT_SIZE_MB = 2000
+# What a download reads at one time.
+_DOWNLOAD_PIECE = 1024 * 1024
 DEFAULT_PART_SIZE_MB = 1000
 RELEASE_TAG_PREFIX = "celaut-"
 MANIFEST_ASSET_NAME = "manifest"
@@ -115,6 +118,7 @@ def _request_with_retry(
     timeout_s: int = 300,
     max_retry: int = 3,
     backoff_s: int = 2,
+    consume: Optional[Callable[[requests.Response], None]] = None,
     **kwargs,
 ) -> requests.Response:
     for attempt in range(max_retry):
@@ -127,6 +131,9 @@ def _request_with_retry(
                 **kwargs,
             )
             if 200 <= response.status_code < 300:
+                # Inside the ``try``: a body that stops is tried again too.
+                if consume is not None:
+                    consume(response)
                 return response
 
             if (
@@ -662,6 +669,51 @@ def _fetch_bytes(
     return response.content
 
 
+def _fetch_to_file(
+    url: str,
+    destination: BinaryIO,
+    headers: Optional[Dict[str, str]] = None,
+    timeout_s: int = 300,
+    max_retry: int = 3,
+    backoff_s: int = 2,
+) -> None:
+    """Write the body of ``url`` at the position of ``destination``, one piece at a time."""
+    start = destination.tell()
+
+    def write(response: requests.Response) -> None:
+        with response:
+            destination.seek(start)
+            destination.truncate()  # What an attempt that failed wrote.
+            for piece in response.iter_content(_DOWNLOAD_PIECE):
+                destination.write(piece)
+
+    _request_with_retry(
+        method="GET",
+        url=url,
+        headers=headers or {},
+        timeout_s=timeout_s,
+        max_retry=max_retry,
+        backoff_s=backoff_s,
+        consume=write,
+        stream=True,
+    )
+
+
+def _manifest_text(path: Path) -> Optional[str]:
+    """The text of the file at ``path``, or None if it is not UTF-8. A file that is not text
+    is not read to its end."""
+    decoder = codecs.getincrementaldecoder("utf-8")()
+    pieces = []
+    try:
+        with path.open("rb") as f:
+            for piece in iter(lambda: f.read(_DOWNLOAD_PIECE), b""):
+                pieces.append(decoder.decode(piece))
+        pieces.append(decoder.decode(b"", final=True))
+    except UnicodeDecodeError:
+        return None
+    return "".join(pieces)
+
+
 def _build_source_application_prefilled_url(
     base_url: str,
     file_hash: str,
@@ -1068,47 +1120,39 @@ def download_from_manifest_url(manifest_url: str, output_dir: Optional[str] = No
     if len(path_parts) < 2:
         raise PublisherError(f"Invalid manifest URL path: {manifest_url}")
 
-    fetched_bytes = _fetch_bytes(
-        manifest_url,
-        headers=headers,
-        timeout_s=settings["timeout_s"],
-        max_retry=settings["max_retry"],
-        backoff_s=settings["backoff_s"],
-    )
-
-    chunk_urls: List[str] = []
-    direct_bee_bytes: Optional[bytes] = None
-    if _is_direct_bee_url(manifest_url):
-        direct_bee_bytes = fetched_bytes
-    else:
-        try:
-            manifest_text = fetched_bytes.decode("utf-8")
-        except UnicodeDecodeError:
-            # Not UTF-8 manifest text either: treat the response itself as the
-            # raw .celaut.bee artifact.
-            direct_bee_bytes = fetched_bytes
-        else:
-            chunk_urls = [line.strip() for line in manifest_text.splitlines() if line.strip()]
-            if not chunk_urls:
-                raise PublisherError("Manifest is empty. It must contain one chunk URL per line.")
-
+    fetch = {
+        "headers": headers,
+        "timeout_s": settings["timeout_s"],
+        "max_retry": settings["max_retry"],
+        "backoff_s": settings["backoff_s"],
+    }
     uuid = uuid4().hex[:8]
     output_path = target_dir / f"{uuid}.celaut.bee"
 
-    if direct_bee_bytes is not None:
-        output_path.write_bytes(direct_bee_bytes)
+    # The answer goes to a file: it can be the whole artifact.
+    chunk_urls: List[str] = []
+    direct = True
+    try:
+        with output_path.open("wb") as destination:
+            _fetch_to_file(manifest_url, destination, **fetch)
+        if not _is_direct_bee_url(manifest_url):
+            # Not UTF-8 manifest text: the response itself is the raw .celaut.bee artifact.
+            manifest_text = _manifest_text(output_path)
+            if manifest_text is not None:
+                direct = False
+                chunk_urls = [line.strip() for line in manifest_text.splitlines() if line.strip()]
+                if not chunk_urls:
+                    raise PublisherError("Manifest is empty. It must contain one chunk URL per line.")
+    except BaseException:
+        output_path.unlink(missing_ok=True)
+        raise
+
+    if direct:
         print(f"Downloaded '.celaut.bee' artifact directly from {manifest_url}", flush=True)
     else:
         with output_path.open("wb") as destination:
             for index, chunk_url in enumerate(chunk_urls):
-                data = _fetch_bytes(
-                    chunk_url,
-                    headers=headers,
-                    timeout_s=settings["timeout_s"],
-                    max_retry=settings["max_retry"],
-                    backoff_s=settings["backoff_s"],
-                )
-                destination.write(data)
+                _fetch_to_file(chunk_url, destination, **fetch)
                 print(f"Downloaded chunk {index + 1}/{len(chunk_urls)}", flush=True)
 
     imported_service_id = None

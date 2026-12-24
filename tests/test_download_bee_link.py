@@ -47,7 +47,8 @@ class DownloadDirectBeeLinkTests(unittest.TestCase):
             fetch_mock = MagicMock(return_value=b"raw-bee-bytes")
 
             with patch.object(publisher, "_get_publisher_settings", return_value=_settings(tmp_path)), \
-                 patch.object(publisher, "_fetch_bytes", fetch_mock):
+                 patch.object(publisher, "_fetch_to_file",
+                              lambda url, out, **kw: out.write(fetch_mock(url, **kw))):
                 result = publisher.download_from_manifest_url(url)
 
             fetch_mock.assert_called_once()  # single request, no per-chunk fetches
@@ -66,7 +67,8 @@ class DownloadDirectBeeLinkTests(unittest.TestCase):
             fetch_mock = MagicMock(return_value=b"\xff\xfe\x00binary")
 
             with patch.object(publisher, "_get_publisher_settings", return_value=_settings(tmp_path)), \
-                 patch.object(publisher, "_fetch_bytes", fetch_mock):
+                 patch.object(publisher, "_fetch_to_file",
+                              lambda url, out, **kw: out.write(fetch_mock(url, **kw))):
                 result = publisher.download_from_manifest_url(url)
 
             fetch_mock.assert_called_once()
@@ -94,7 +96,8 @@ class DownloadDirectBeeLinkTests(unittest.TestCase):
             fetch_mock = MagicMock(side_effect=fetch_side_effect)
 
             with patch.object(publisher, "_get_publisher_settings", return_value=_settings(tmp_path)), \
-                 patch.object(publisher, "_fetch_bytes", fetch_mock):
+                 patch.object(publisher, "_fetch_to_file",
+                              lambda url, out, **kw: out.write(fetch_mock(url, **kw))):
                 result = publisher.download_from_manifest_url(manifest_url)
 
             self.assertEqual(fetch_mock.call_count, 1 + len(chunk_urls))

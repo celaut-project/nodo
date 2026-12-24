@@ -334,6 +334,8 @@ def _pack_via_service(directory: str):
                 data=zip_file,
                 headers={"Content-Type": "application/zip"},
                 timeout=(_CONNECT_TIMEOUT, None),
+                # The answer is the whole service: it goes to a file piece by piece.
+                stream=True,
             )
 
         if response.status_code != 200:
@@ -347,19 +349,22 @@ def _pack_via_service(directory: str):
             return None
 
         service_id_header = response.headers.get("X-Service-Id")
-        if not response.content:
-            pack_registry.note_error("Packer service returned an empty body.")
-            print("\nPacker service returned an empty body; no service was produced.")
-            return None
-
         # Persist the returned `.celaut.bee` and import it through nodo's own
         # import path (validates the hash and saves to REGISTRY/METADATA_REGISTRY).
+        from src.commands.packer.zip_with_dockerfile.packer_service_client import scratch_dir
         fd, bee_path = tempfile.mkstemp(
+            dir=scratch_dir(),
             suffix=".celaut.bee",
             prefix=f"{service_id_header or 'service'}_",
         )
+        size = 0
         with os.fdopen(fd, "wb") as f:
-            f.write(response.content)
+            for piece in response.iter_content(1024 * 1024):
+                size += f.write(piece)
+        if not size:
+            pack_registry.note_error("Packer service returned an empty body.")
+            print("\nPacker service returned an empty body; no service was produced.")
+            return None
 
         print("Compilation complete.")
         if service_id_header:
