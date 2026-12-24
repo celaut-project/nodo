@@ -84,7 +84,7 @@ class AbstractInputServiceIterable:
     start_ref: bytes = b""
     answered: bool = False
 
-    # Held while the request can bring blocks that the node has to keep.
+    # Held while the node reads the request, which can bring blocks that it has to keep.
     receive: Optional[block_receive.Receive] = None
 
     def __init__(self, request_iterator, context):
@@ -191,7 +191,6 @@ class AbstractInputServiceIterable:
                     self.__receive_service(r)
                 finally:
                     _discard_received(r.dir)
-                    self._end_receive()
 
         if not self.generated:
             yield from self.repeat()
@@ -227,10 +226,8 @@ class AbstractInputServiceIterable:
                 finally:
                     self._caller_checked = decided
 
-            # The answer can last long. A partial service can still get its filesystem
-            # from this request.
-            if not is_partial(self.service_hash, REGISTRY):
-                self._end_receive()
+            # The answer can last long, and the node reads nothing during it.
+            self._end_receive()
 
             yield Buffer(signal=True)
 
@@ -247,6 +244,8 @@ class AbstractInputServiceIterable:
 
             yield from self.generate()
             self.generated = True
+            # The rest of the request can bring a service.
+            self.receive = block_receive.Receive(REGISTRY)
 
     def _parsed(self) -> Generator[object, None, None]:
         """The messages of the request, and the skip requests for the sender.

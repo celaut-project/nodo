@@ -20,7 +20,7 @@ from unittest.mock import patch
 IMPORT_ERROR = None
 try:
     from bee_rpc import block_builder
-    from bee_rpc.utils import block_pointer, modify_env
+    from bee_rpc.utils import Enviroment, block_pointer, modify_env
 
     from tests.config_bootstrap import load_example_config
     load_example_config()
@@ -31,7 +31,8 @@ try:
     from src.commands import import_bee as import_module
     from src.core_services import source_application as sa
     from src.core_services import source_download as sd
-    from src.utils import block_receive
+    from src.utils import block_receive, partial_service
+    from tests._block_receive import removal_can_run
     from src.utils.hashing import get_configured_hash_spec
     import src.packers.zip_with_dockerfile as packer
 except Exception as import_exc:  # pragma: no cover - environment-dependent
@@ -301,6 +302,64 @@ class RealImportTests(unittest.TestCase):
 
         self.assertNotIn(block, os.listdir(self.blocks))
         self.assertEqual(os.listdir(self.blocks.rstrip(os.sep) + ".receiving"), [])
+
+    def test_a_removal_does_not_wait_for_the_lock_of_the_registry(self):
+        block = "ab" * 32
+        path = os.path.join(self.blocks, block)
+        open(path, "wb").close()
+        block_receive.Receive(self.registry, self.blocks).release()  # It makes the folder.
+        removal = threading.Thread(
+            target=block_receive.remove_pending, args=(self.registry, self.blocks))
+        with partial_service.registry_lock(self.registry):
+            block_receive.remove_later([block], self.blocks)
+            removal.start()
+            removal.join(10)
+            self.assertFalse(removal.is_alive())
+            self.assertTrue(os.path.exists(path))
+            # It left the exclusive lock: a new call does not wait.
+            block_receive.Receive(self.registry, self.blocks).release()
+
+        block_receive.remove_pending(self.registry, self.blocks)
+
+        self.assertFalse(os.path.exists(path))
+
+    def test_the_first_call_holds_the_lock_with_no_block_folder_yet(self):
+        shutil.rmtree(self.blocks)
+        with block_receive.Receive(self.registry, self.blocks):
+            with patch.object(Enviroment, "block_dir", self.blocks):
+                self.assertFalse(removal_can_run())
+
+    def test_a_record_that_is_not_a_list_of_ids_does_not_stop_the_removal(self):
+        block = "ab" * 32
+        path = os.path.join(self.blocks, block)
+        open(path, "wb").close()
+        folder = self.blocks.rstrip(os.sep) + ".receiving"
+        with block_receive.Receive(self.registry, self.blocks):
+            block_receive.remove_later([block], self.blocks)
+            for name, content in (("a", "5"), ("b", "[1]"), ("c", "{"), ("d", '{"x": 1}')):
+                with open(os.path.join(folder, name + ".json"), "w") as f:
+                    f.write(content)
+
+        self.assertFalse(os.path.exists(path))
+        self.assertEqual(os.listdir(folder), [])
+
+    @unittest.skipIf(os.geteuid() == 0, "root writes in each folder")
+    def test_with_a_lock_folder_that_cannot_be_made_imports_work_and_remove_nothing(self):
+        wanted, _ = self._make_service("wanted", b"W")
+        other, block = self._make_service("other", b"O")
+        wanted_file = self._file(self._export(wanted, "wanted.celaut.bee"))
+        other_file = self._file(self._export(other, "other.celaut.bee"))
+        self._forget(wanted)
+        self._forget(other, block)
+        os.chmod(self.root, 0o500)  # The parent of the block folder.
+        self.addCleanup(os.chmod, self.root, 0o700)
+
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(self._import(wanted_file, wanted), wanted)
+            self.assertIsNone(self._import(other_file, WANTED))
+
+        self.assertIn(block, os.listdir(self.blocks))
+        self.assertFalse(os.path.exists(self.blocks.rstrip(os.sep) + ".receiving"))
 
     # --- audit N3
 

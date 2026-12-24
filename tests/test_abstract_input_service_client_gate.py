@@ -155,24 +155,25 @@ class BlockReceiveTests(unittest.TestCase):
             patcher.start()
             self.addCleanup(patcher.stop)
 
-    def test_the_lock_is_held_at_the_store_and_not_during_the_answer(self):
-        held = {}
+    def _run(self, found, services):
+        """The stores and the answer of a request, each with whether the lock was held."""
+        held = []
 
         class Iterable(_RecordingIterable):
             def generate(self):
-                held["answer"] = not removal_can_run()
+                held.append(("answer", not removal_can_run()))
                 yield from super().generate()
 
         def save_service(**_):
-            held["store"] = not removal_can_run()
+            held.append(("store", not removal_can_run()))
             return True
 
         service = celaut_pb2.Service(
             bibliography=[celaut_pb2.Descriptor(
                 parts=[celaut_pb2.Descriptor.Part(text=b"a service")])])
         messages = [celaut_pb2.Client(client_id="known"),
-                    celaut_pb2.Hash(type=b"t", value=b"v"), service]
-        with patch.object(aisi, "find_service_hash", return_value=("a" * 64, False)), \
+                    celaut_pb2.Hash(type=b"t", value=b"v")] + [service] * services
+        with patch.object(aisi, "find_service_hash", return_value=("a" * 64, found)), \
                 patch.object(aisi, "save_service", side_effect=save_service), \
                 patch.object(aisi.service_canonical, "verify_received_id"), \
                 patch.object(aisi.service_canonical, "enforce_spec_path"), \
@@ -180,8 +181,19 @@ class BlockReceiveTests(unittest.TestCase):
                 patch.object(aisi, "require_caller", side_effect=_fake_require_caller):
             list(Iterable(_request(messages), _Context()))
 
-        self.assertEqual(held, {"store": True, "answer": False})
         self.assertTrue(removal_can_run())
+        return held
+
+    def test_the_lock_is_held_at_the_store_and_not_during_the_answer(self):
+        held = self._run(found=False, services=1)
+
+        self.assertEqual(held, [("store", True), ("answer", False)])
+
+    def test_each_service_of_one_request_is_stored_with_the_lock(self):
+        # The node has the service, so it answers before it reads the two that follow.
+        held = self._run(found=True, services=2)
+
+        self.assertEqual(held, [("answer", False), ("store", True), ("store", True)])
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
