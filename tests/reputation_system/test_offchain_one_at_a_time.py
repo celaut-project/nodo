@@ -5,6 +5,7 @@ import tracemalloc
 import unittest
 from unittest.mock import patch
 
+from tests.own_process import in_own_process
 from tests.reputation_system.test_offchain_reputation import (
     IMPORT_ERROR, NOW, _Db, _Signer, _proof, _score,
 )
@@ -35,6 +36,7 @@ class OneProofAtATimeTests(_Db, unittest.TestCase):
             self.assertEqual(read.call_count, 1)
             self.assertEqual(len(list(rows)), 4)
 
+    @in_own_process
     def test_the_memory_of_the_walk_does_not_grow_with_the_number_of_proofs(self):
         from protos import celaut_pb2
 

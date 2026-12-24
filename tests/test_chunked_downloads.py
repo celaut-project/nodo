@@ -10,6 +10,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from tests.config_bootstrap import load_example_config
+from tests.own_process import in_own_process
 
 load_example_config()
 
@@ -128,6 +129,7 @@ class MemoryPeakTests(unittest.TestCase):
 
     SIZE = 64  # MB
 
+    @in_own_process
     def test_a_download_of_an_artifact_and_of_parts(self):
         for url, bodies in (
                 ("https://h/a/x.celaut.bee",
@@ -151,6 +153,7 @@ class MemoryPeakTests(unittest.TestCase):
                 self.assertLess(_peak(download), 8 * MB)
                 self.assertEqual(sizes, [self.SIZE * MB])
 
+    @in_own_process
     def test_the_answer_of_the_packer(self):
         results = []
         peak = _peak(lambda: results.append(
@@ -159,6 +162,7 @@ class MemoryPeakTests(unittest.TestCase):
         self.assertEqual(results[0][1], [self.SIZE * MB])
         self.assertLess(peak, 8 * MB)
 
+    @in_own_process
     def test_the_upload_of_a_dependency(self):
         sent = []
 

@@ -6,6 +6,7 @@ import pytest
 
 from src.utils import descriptor_file, network_domain
 from src.utils.registry_errors import ServiceSpecUnavailable
+from tests.own_process import in_own_process
 from tests.test_service_outline import (  # noqa: F401 (``stored`` is a fixture)
     MB, SIZES, _extra, _network, _peak, _registry, node, stored)
 
@@ -65,6 +66,7 @@ def test_a_text_in_memory_has_no_reservation(stored):
     assert lock.taken == []
 
 
+@in_own_process
 def test_the_peak_of_the_read_is_in_the_reservation(stored):
     for size in SIZES:
         service_id, _ = stored(size)
