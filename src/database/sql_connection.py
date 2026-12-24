@@ -9,7 +9,7 @@ from collections import deque
 from decimal import Decimal, InvalidOperation
 from hashlib import sha3_256
 from threading import Lock, local
-from typing import Callable, Dict, Generator, Iterable, List, Mapping, Sequence, Tuple, Optional
+from typing import Callable, Dict, Generator, Iterable, Iterator, List, Mapping, Sequence, Tuple, Optional
 
 from src.utils import descriptor_limit, descriptor_store, uri_facts
 from protos import celaut_pb2
@@ -5648,16 +5648,26 @@ class SQLConnection(metaclass=Singleton):
                             (publisher,)).fetchone()
         return None if row is None else int(row['ts'])
 
-    def get_offchain_proofs(self, limit: Optional[int] = None) -> List[dict]:
+    def get_offchain_proofs(self, limit: Optional[int] = None) -> Iterator[dict]:
         """``publisher``, ``ts`` and ``proof`` (serialized) of the kept proofs, in a random
-        order: a caller that takes the first ``limit`` gets a different part each time."""
-        query = 'SELECT publisher, ts, proof FROM offchain_proofs ORDER BY RANDOM()'
+        order: a caller that takes the first ``limit`` gets a different part each time.
+
+        A generator that reads one proof at a time: a proof can have many MB. A proof that
+        is deleted before its turn is not given."""
+        query = 'SELECT publisher FROM offchain_proofs ORDER BY RANDOM()'
         params: tuple = ()
         if limit is not None:
             query += ' LIMIT ?'
             params = (int(limit),)
-        read = (_with_fields(row, proof=_expand) for row in self._execute(query, params).fetchall())
-        return [row for row in read if row['proof'] is not None]
+        for name in self._execute(query, params).fetchall():
+            row = self._execute(
+                'SELECT publisher, ts, proof FROM offchain_proofs WHERE publisher = ?',
+                (name['publisher'],)).fetchone()
+            if row is None:
+                continue
+            read = _with_fields(row, proof=_expand)
+            if read['proof'] is not None:
+                yield read
 
     def get_offchain_proof_samples(self, limit: int) -> List[dict]:
         """``publisher`` and ``size`` (bytes of the proof) of up to ``limit`` kept proofs, in a random

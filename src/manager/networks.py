@@ -1,6 +1,8 @@
 from __future__ import annotations
+import hashlib
 import json
 import socket
+import weakref
 from typing import Dict, List, Optional, Sequence, Tuple
 from protos import celaut_pb2 as celaut
 from src.database.sql_connection import SQLConnection
@@ -13,6 +15,7 @@ from src.identity.node_identity import (
 )
 from src.identity.transport_stack import layer_subset
 from src.utils import descriptor_file, integer_text, network_domain
+from src.utils.formal_parts import parts_of
 from src.utils.network_domain import names_of
 from src.manager.network_templates import Missing, find_placeholders, has_placeholders, substitute
 from src.utils.logger import LOGGER
@@ -186,7 +189,8 @@ def _launch_envs(instance_id: str) -> Dict[str, bytes]:
     }
 
 
-def _declared_for_member(instance_id: str, spec: celaut.Service) -> List[celaut.Service.Network]:
+def _declared_for_member(instance_id: str, spec: celaut.Service,
+                         envs: Optional[Dict[str, bytes]] = None) -> List[celaut.Service.Network]:
     """The networks ``spec`` declares, with each ``${VAR}`` of a ``formal`` filled in
     from the environment this instance was launched with (#621).
 
@@ -197,11 +201,12 @@ def _declared_for_member(instance_id: str, spec: celaut.Service) -> List[celaut.
     network it was started for. It is the substitution ``build_network_resolution``
     makes at launch, applied where a declaration is read for membership.
 
+    ``envs`` is the launch environment, when the caller read it. Else it is read here.
+
     A network with no template is returned as it is. A variable the instance was not
     launched with leaves the declaration unfilled: it matches no completed request,
     which is the answer it had before.
     """
-    envs: Optional[Dict[str, bytes]] = None
     declared: List[celaut.Service.Network] = []
     for network in spec.network:
         if not network_domain.template_keys(network, descriptor_file.bibliography_of(spec)):
@@ -219,6 +224,34 @@ def _declared_for_member(instance_id: str, spec: celaut.Service) -> List[celaut.
         del completed.policies[:]
         declared.append(completed)
     return declared
+
+
+# The index of the domains that each local instance declares, for each registry:
+# ``{instance_id: (service_id, frozenset of _domain_key)}``. It has hashes only. A service
+# and the launch environment of an instance do not change, so an entry stays true while the
+# instance lives.
+_member_domains: "weakref.WeakKeyDictionary" = weakref.WeakKeyDictionary()
+
+
+def _domain_key(network: celaut.Service.Network, bibliography) -> Optional[Tuple[str, bytes]]:
+    """A key that two domains share when ``network_domain.same_domain`` accepts them, or None
+    for a domain with no formal, which names nothing. Raises ``ValueError`` for a formal that
+    breaks a rule."""
+    if not len(parts_of(network.domain.descriptor)):
+        return None
+    return (descriptor_file.local_hash(network.domain.descriptor, bibliography),
+            hashlib.sha256(network.domain.value).digest())
+
+
+def _index_member(index: dict, instance_id: str, service_id: str, spec: celaut.Service,
+                  declared: List[celaut.Service.Network]) -> None:
+    """Write the entry of one instance, whose domains are ``declared``."""
+    bibliography = descriptor_file.bibliography_of(spec)
+    try:
+        keys = frozenset(_domain_key(network, bibliography) for network in declared)
+    except ValueError:
+        return
+    index[instance_id] = (service_id, keys)
 
 
 def local_network_instances(
@@ -268,11 +301,22 @@ def local_network_instances(
     """
     members: List[Tuple[str, celaut.Instance]] = []
     network_bibliography = descriptor_file.catalog_view(extras=tuple(extras or ()))
-    for instance_id in sc.get_all_internal_containers_ids():
+    index = _member_domains.setdefault(sc, {})
+    try:
+        wanted = _domain_key(network, None)
+    except ValueError:
+        wanted = None  # The index cannot answer: each service is read.
+    instance_ids = sc.get_all_internal_containers_ids()
+    for gone in set(index).difference(instance_ids):
+        index.pop(gone, None)
+    for instance_id in instance_ids:
         if requester_id and instance_id == requester_id:
             continue
         try:
             service_id = sc.get_service_id_by_container_id(id=instance_id)
+            known = index.get(instance_id)
+            if wanted and known and known[0] == service_id and wanted not in known[1]:
+                continue  # Not a member, with no read of its service.
             spec = load_service_from_disk(service_hash=service_id)
         except Exception as e:
             LOGGER(
@@ -281,9 +325,20 @@ def local_network_instances(
             )
             continue
 
+        # The environment is read one time: the entry is for the domains that it gave.
+        templated = any(
+            network_domain.template_keys(declared, descriptor_file.bibliography_of(spec))
+            for declared in spec.network
+        )
+        envs = _launch_envs(instance_id) if templated else {}
+        member_networks = _declared_for_member(instance_id, spec, envs)
+        # A template with no environment can be filled later: no entry is written, and the
+        # service is read again.
+        if envs or not templated:
+            _index_member(index, instance_id, service_id, spec, member_networks)
         if not any(
             network_domain.same_domain(network, declared, None, descriptor_file.bibliography_of(spec))
-            for declared in _declared_for_member(instance_id, spec)
+            for declared in member_networks
         ):
             continue
 

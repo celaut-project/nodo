@@ -145,7 +145,7 @@ class ReceiveClaimTests(_Db, unittest.TestCase):
     def test_receive_reads_the_claims_when_the_publisher_is_not_a_peer(self):
         result, note = self._receive([_claim("descriptor-synonym", A, B)], {A})
         self.assertIsNone(result)
-        self.assertEqual(self.sql.get_offchain_proofs(), [])
+        self.assertEqual(list(self.sql.get_offchain_proofs()), [])
         note.assert_called_once()
         self.assertEqual([(c.first, c.second) for c in note.call_args[0][1]], [(A, B)])
 
@@ -153,7 +153,7 @@ class ReceiveClaimTests(_Db, unittest.TestCase):
         self.add_peer(self.publisher.peer_id)
         result, note = self._receive([_claim("descriptor-subset", A, B)], {B})
         self.assertIsNone(result)
-        self.assertEqual(len(self.sql.get_offchain_proofs()), 1)
+        self.assertEqual(len(list(self.sql.get_offchain_proofs())), 1)
         note.assert_called_once()
 
     def test_receive_drops_a_claim_with_no_local_formal(self):
@@ -166,7 +166,7 @@ class ReceiveClaimTests(_Db, unittest.TestCase):
         with patch.object(offchain_proof, "local_formal_ids", return_value={A}), \
                 patch.object(offchain_proof, "note_claims", side_effect=RuntimeError("x")):
             self.assertIsNone(offchain_proof.receive(proof.signed.SerializeToString()))
-        self.assertEqual(len(self.sql.get_offchain_proofs()), 1)
+        self.assertEqual(len(list(self.sql.get_offchain_proofs())), 1)
 
 
 if __name__ == "__main__":

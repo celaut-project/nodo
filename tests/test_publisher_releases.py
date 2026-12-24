@@ -2,7 +2,7 @@
 
 ``_upload_to_release`` runs against ``FakeReleaseProvider``, an in-memory stand-in for
 the release API that keeps the same methods as ``GitHubReleaseProvider``. The published
-assets are then fed to ``download_from_manifest_url`` through a fake ``_fetch_bytes``,
+assets are then fed to ``download_from_manifest_url`` through a fake ``_fetch_to_file``,
 so each case also checks that the download side joins the parts back.
 
 Follows the repo convention of guarding the import so the suite skips cleanly when
@@ -124,7 +124,8 @@ def _download(provider, url, tmp_path):
         "auto_import": False,
     }
     with patch.object(publisher, "_get_publisher_settings", return_value=settings), \
-         patch.object(publisher, "_fetch_bytes", side_effect=provider.fetch), \
+         patch.object(publisher, "_fetch_to_file",
+                      side_effect=lambda url, out, **kw: out.write(provider.fetch(url, **kw))), \
          redirect_stdout(io.StringIO()):
         result = publisher.download_from_manifest_url(url)
     return Path(result["output_path"]).read_bytes()
