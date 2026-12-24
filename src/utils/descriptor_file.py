@@ -41,6 +41,7 @@ id of each formal that changed since ``HEAD`` with its new id, in all the files.
 bibliography, and writes nothing.
 """
 import contextlib
+import contextvars
 import functools
 import hashlib
 import os
@@ -926,13 +927,33 @@ def label(descriptor, bibliography: Optional[Sequence] = None) -> str:
     return f"unknown {key[:SHOWN_HASH]}"
 
 
+# In a block of ``one_memory_wait``: True after a wait for memory ended with none.
+_waited: contextvars.ContextVar[Optional[bool]] = contextvars.ContextVar("waited", default=None)
+
+
+@contextlib.contextmanager
+def one_memory_wait():
+    """One request: after a wait for the memory of a text ends with none, the next reads of
+    the block do not wait. They take the memory only if it is free at that time. A block in
+    another one is part of it. Also a decorator."""
+    if _waited.get() is not None:
+        yield
+        return
+    token = _waited.set(False)
+    try:
+        yield
+    finally:
+        _waited.reset(token)
+
+
 @contextlib.contextmanager
 def _memory_for_texts(size: int):
     """Hold the memory lock while ``size`` bytes of texts are read from their blocks: twice
     the size, as ``utils.load_service_from_disk`` does. With no such text, there is no lock.
 
     Raises ``ServiceSpecUnavailable`` if the memory is not free in
-    ``builder.WAIT_FOR_UNLOCK_MEMORY`` seconds: the texts are of a stored service.
+    ``builder.WAIT_FOR_UNLOCK_MEMORY`` seconds (see ``one_memory_wait``): the texts are of
+    a stored service.
     """
     if not size:
         yield
@@ -940,11 +961,13 @@ def _memory_for_texts(size: int):
     # Imported here: this module also runs as a tool, with no node.
     from src.manager.resources import mem_manager
     from src.utils.config import ConfigManager
+    timeout = 0 if _waited.get() else ConfigManager().get("builder.WAIT_FOR_UNLOCK_MEMORY")
     try:
-        with mem_manager(2 * size,
-                         timeout=ConfigManager().get("builder.WAIT_FOR_UNLOCK_MEMORY")):
+        with mem_manager(2 * size, timeout=timeout):
             yield
     except TimeoutError as e:
+        if _waited.get() is not None:
+            _waited.set(True)
         raise ServiceSpecUnavailable(f"No memory to read {size} bytes of texts: {e}") from e
 
 

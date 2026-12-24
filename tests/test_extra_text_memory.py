@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 import pytest
 
-from src.utils import descriptor_file, network_domain
+from src.utils import descriptor_file, formal_parts, network_domain
 from src.utils.registry_errors import ServiceSpecUnavailable
 from tests.own_process import in_own_process
 from tests.test_service_outline import (  # noqa: F401 (``stored`` is a fixture)
@@ -16,16 +16,18 @@ pytestmark = pytest.mark.skipif(
 if node.IMPORT_ERROR is None:
     from src.manager import networks, resources
     from src.utils import utils as nodo_utils
+    from src.utils.config import ConfigManager
 
 
 class _Lock:
     """Records each reservation. With ``full``, no memory is free."""
 
     def __init__(self, full: bool = False):
-        self.full, self.taken, self.held = full, [], 0
+        self.full, self.taken, self.held, self.calls = full, [], 0, []
 
     def __call__(self, len, timeout=None):
         self.size = len
+        self.calls.append((len, timeout))
         return self
 
     def __enter__(self):
@@ -82,6 +84,49 @@ def test_no_memory_makes_the_spec_unavailable(stored):
         _local_form(service_id)
 
 
+def test_a_read_that_fails_releases_the_memory(stored):
+    service_id, _ = stored(MB)
+    lock = _Lock()
+    failure = ServiceSpecUnavailable("the block is gone")
+    with patch.object(resources, "mem_manager", lock), \
+            patch.object(formal_parts, "text_chunks", side_effect=failure), \
+            pytest.raises(ServiceSpecUnavailable):
+        _local_form(service_id)
+    assert (2 * MB) in [size for size, _ in lock.calls] and lock.held == 0
+
+
+def test_one_request_waits_for_the_memory_one_time(stored):
+    service_id, _ = stored(MB)
+    registry = _registry(service_id)
+    for name in ("b", "c"):
+        registry.instances[name] = registry.instances["a"]
+    lock = _Lock()
+    load = nodo_utils.load_service_outline
+
+    def load_then_fill(service_hash):
+        lock.full = False
+        out = load(service_hash)
+        lock.full = True
+        return out
+
+    wait = ConfigManager().get("builder.WAIT_FOR_UNLOCK_MEMORY")
+
+    def members():
+        lock.calls.clear()
+        assert networks.local_network_instances(_network(), extras=[]) == []
+        # The waits of the loads of the specs are not the ones of this test.
+        return [timeout for size, timeout in lock.calls if size == 2 * MB]
+
+    with patch.object(networks, "sc", registry), \
+            patch.object(networks, "load_service_outline", load_then_fill), \
+            patch.object(resources, "mem_manager", lock):
+        assert wait and members() == [wait, 0, 0]
+        assert members() == [wait, 0, 0]  # Another request waits again.
+        with descriptor_file.one_memory_wait():
+            assert members() == [wait, 0, 0]
+            assert members() == [0, 0, 0]
+
+
 def test_no_memory_skips_the_member(stored):
     service_id, _ = stored(MB)
 
@@ -104,3 +149,10 @@ def test_no_memory_skips_the_member(stored):
             assert members() == []
         finally:
             full.stop()
+
+
+def test_the_memory_lock_with_no_wait_takes_only_what_is_free():
+    with resources.mem_manager(1, timeout=0):
+        pass
+    with pytest.raises(TimeoutError):
+        resources.mem_manager(1 << 62, timeout=0).__enter__()

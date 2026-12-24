@@ -259,6 +259,7 @@ def _index_member(index: dict, instance_id: str, service_id: str, spec: celaut.S
     index[instance_id] = (service_id, keys)
 
 
+@descriptor_file.one_memory_wait()
 def local_network_instances(
     network: celaut.Service.Network,
     requester_id: Optional[str] = None,
@@ -949,6 +950,7 @@ def _granted_by_ancestors(
     return granted
 
 
+@descriptor_file.one_memory_wait()
 def resolve_network_for_peer(
     network: celaut.Service.Network,
     subject: str = "",
