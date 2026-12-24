@@ -118,8 +118,17 @@ pub fn parse(data: &[u8]) -> Result<Vec<u8>, String> {
 /// The id and the place of the formal of the file of a document. The inner error is the
 /// reason why the file is not a descriptor, as `parse` gives it.
 fn scan(path: &Path) -> io::Result<Result<(String, Formal), String>> {
-    let mut file = File::open(path)?;
+    let file = File::open(path)?;
     let file_len = file.metadata()?.len();
+    scan_open(path, file, file_len)
+}
+
+/// [`scan`] of an open file, with the length that its metadata gave.
+fn scan_open(
+    path: &Path,
+    mut file: File,
+    file_len: u64,
+) -> io::Result<Result<(String, Formal), String>> {
     let mut last = [0u8];
     if file_len > 0 {
         file.seek(SeekFrom::Start(file_len - 1))?;
@@ -152,7 +161,11 @@ fn scan(path: &Path) -> io::Result<Result<(String, Formal), String>> {
         window.drain(..window.len() - keep);
     };
     // The formal ends before the last newline of the file.
-    let len = (file_len - start).saturating_sub(1);
+    // A file that grew after its length was read can have the marker after that length.
+    let len = file_len
+        .checked_sub(start)
+        .ok_or_else(|| io::Error::other("the file changed on disk"))?
+        .saturating_sub(1);
     if len == 0 {
         return Ok(Err("the formal is empty".into()));
     }
@@ -236,5 +249,21 @@ impl Store {
 
     pub fn get(&self, id: &str) -> Option<&Entry> {
         self.by_id.get(id).map(|&i| &self.entries[i])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_file_that_grew_after_its_length_was_read_is_an_error() {
+        let path = std::env::temp_dir().join(format!("probe-check-grown-{}", std::process::id()));
+        fs::write(&path, "tags: t\n=== formal\nx\n").unwrap();
+        // The length of the file before its formal was written.
+        let error = scan_open(&path, File::open(&path).unwrap(), 8).err();
+        let error = error.expect("the scan did not fail");
+        assert!(error.to_string().contains("changed"), "{error}");
+        fs::remove_file(path).unwrap();
     }
 }

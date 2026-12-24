@@ -81,8 +81,13 @@ fn find_marker(file: &mut File) -> io::Result<Option<u64>> {
 
 /// Reads the file one time. An empty formal is not an error here: the caller checks it.
 pub fn scan(path: &Path) -> Result<Scanned, ScanError> {
-    let mut file = File::open(path)?;
+    let file = File::open(path)?;
     let file_len = file.metadata()?.len();
+    scan_open(file, file_len)
+}
+
+/// [`scan`] of an open file, with the length that its metadata gave.
+fn scan_open(mut file: File, file_len: u64) -> Result<Scanned, ScanError> {
     let mut last = [0u8];
     if file_len > 0 {
         file.seek(SeekFrom::Start(file_len - 1))?;
@@ -105,7 +110,11 @@ pub fn scan(path: &Path) -> Result<Scanned, ScanError> {
 
     // The formal ends before the last newline of the file. The marker can end the file.
     let start = at + MARKER.len() as u64;
-    let len = (file_len - start).saturating_sub(1);
+    // A file that grew after its length was read can have the marker after that length.
+    let len = file_len
+        .checked_sub(start)
+        .ok_or_else(|| io::Error::other("the file changed on disk"))?
+        .saturating_sub(1);
     file.seek(SeekFrom::Start(start))?;
     let mut blake2b = Blake2b::<U32>::new();
     let mut sha256 = Sha256::new();
@@ -134,4 +143,25 @@ pub fn scan(path: &Path) -> Result<Scanned, ScanError> {
         blake2b: hex(&blake2b.finalize()),
         sha256: hex(&sha256.finalize()),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_file_that_grew_after_its_length_was_read_is_an_error() {
+        let path = std::env::temp_dir().join(format!(
+            "descriptor-browser-grown-{}",
+            std::process::id()
+        ));
+        std::fs::write(&path, "tags: t\n=== formal\nx\n").unwrap();
+        // The length of the file before its formal was written.
+        let error = scan_open(File::open(&path).unwrap(), 8).err();
+        let Some(ScanError::Read(error)) = error else {
+            panic!("the scan did not fail")
+        };
+        assert!(error.to_string().contains("changed"), "{error}");
+        std::fs::remove_file(path).unwrap();
+    }
 }

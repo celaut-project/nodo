@@ -107,9 +107,18 @@ fn modified(metadata: &Metadata) -> Option<SystemTime> {
 
 /// Reads the file one time. An empty formal is not an error here: the caller checks it.
 pub fn scan(path: &Path) -> Result<Scanned, ScanError> {
-    let mut file = File::open(path)?;
+    let file = File::open(path)?;
     let metadata = file.metadata()?;
-    let file_len = metadata.len();
+    scan_open(path, file, metadata.len(), modified(&metadata))
+}
+
+/// [`scan`] of an open file, with the length and the time that its metadata gave.
+fn scan_open(
+    path: &Path,
+    mut file: File,
+    file_len: u64,
+    modified: Option<SystemTime>,
+) -> Result<Scanned, ScanError> {
     let mut last = [0u8];
     if file_len > 0 {
         file.seek(SeekFrom::Start(file_len - 1))?;
@@ -132,7 +141,11 @@ pub fn scan(path: &Path) -> Result<Scanned, ScanError> {
 
     // The formal ends before the last newline of the file. The marker can end the file.
     let start = at + MARKER.len() as u64;
-    let len = (file_len - start).saturating_sub(1);
+    // A file that grew after its length was read can have the marker after that length.
+    let len = file_len
+        .checked_sub(start)
+        .ok_or_else(|| io::Error::other("the file changed on disk"))?
+        .saturating_sub(1);
     let mut blake2b = Blake2b::<U32>::new();
     let mut sha256 = Sha256::new();
     let mut tail: Vec<u8> = Vec::new();
@@ -164,7 +177,7 @@ pub fn scan(path: &Path) -> Result<Scanned, ScanError> {
             tail,
             lines: newlines + usize::from(len > 0 && !ends_line),
             marks,
-            modified: modified(&metadata),
+            modified,
             file_len,
         },
         blake2b: hex(&blake2b.finalize()),
@@ -320,6 +333,18 @@ mod tests {
             assert_eq!(&read, formal);
             std::fs::remove_file(path).unwrap();
         }
+    }
+
+    #[test]
+    fn a_file_that_grew_after_its_length_was_read_is_an_error() {
+        let path = file_with("grown", b"x");
+        // The length of the file before its formal was written.
+        let error = scan_open(&path, File::open(&path).unwrap(), 8, None).err();
+        let Some(ScanError::Read(error)) = error else {
+            panic!("the scan did not fail")
+        };
+        assert!(error.to_string().contains("changed"), "{error}");
+        std::fs::remove_file(path).unwrap();
     }
 
     #[test]
