@@ -11,6 +11,9 @@ form is ``celaut.Descriptor.Part``. Each function here reads both. A descriptor 
 
 The authoring form of a formal is the text of a descriptor file. There, a reference is an
 id ``<type>:<digest>``. ``to_parts`` and ``from_parts`` convert between the two forms.
+
+The value of a text in the tuple form can be a ``Content``: a text that is not in memory.
+``text_chunks``, ``equal``, ``local_hash``, ``encoded`` and ``parts_id`` read it in pieces.
 """
 import hashlib
 import re
@@ -27,6 +30,57 @@ REF_LENGTH = 129
 
 class FormalPartsError(ValueError):
     """A list of parts or a bibliography breaks a rule of the contract."""
+
+
+class Content:
+    """The value of a text part that is not in memory (tuple form). ``size`` is its length.
+    ``chunks`` gives the text in pieces, from the start at each call. ``key`` names the
+    content: two values with the same key that is not None have the same content."""
+    size = 0
+    key = None
+
+    def __len__(self) -> int:
+        return self.size
+
+    def chunks(self) -> Iterator[bytes]:
+        raise NotImplementedError
+
+
+def _pieces(value) -> Iterator[bytes]:
+    """The text ``value`` in pieces. A text in memory is one piece, and is not copied."""
+    if isinstance(value, Content):
+        yield from value.chunks()
+    else:
+        yield bytes(value)
+
+
+def text_chunks(part) -> Iterator[bytes]:
+    """The content of a text part, in any form, in pieces. Raises ``FormalPartsError`` for a
+    reference."""
+    kind, value = unpack(part)
+    if kind != TEXT:
+        raise FormalPartsError("a ref has no content")
+    return _pieces(value)
+
+
+def _same_text(a, b) -> bool:
+    """True if two texts of the same length have the same content."""
+    if not isinstance(a, Content) and not isinstance(b, Content):
+        return bytes(a) == bytes(b)
+    if isinstance(a, Content) and isinstance(b, Content) and a.key is not None and a.key == b.key:
+        return True
+    # The two sides can cut the text at different places.
+    left, right = filter(len, _pieces(a)), filter(len, _pieces(b))
+    x = y = memoryview(b"")
+    while True:
+        x = x or memoryview(next(left, b""))
+        y = y or memoryview(next(right, b""))
+        n = min(len(x), len(y))
+        if not n:
+            return not x and not y
+        if bytes(x[:n]) != bytes(y[:n]):
+            return False
+        x, y = x[n:], y[n:]
 
 
 def unpack(part) -> Tuple[str, object]:
@@ -109,7 +163,8 @@ def parts_id(descriptor, ids: Dict[int, str]) -> str:
     h = hashlib.blake2b(digest_size=32)
     for part in parts_of(descriptor):
         kind, value = unpack(part)
-        h.update(bytes(value) if kind == TEXT else ids[value].encode())
+        for piece in _pieces(value) if kind == TEXT else (ids[value].encode(),):
+            h.update(piece)
     return f"{empty}:{h.hexdigest()}"
 
 
@@ -196,8 +251,10 @@ def equal(d1, b1: Sequence, d2, b2: Sequence) -> bool:
     """True if ``d1`` (in the bibliography ``b1``) and ``d2`` (in ``b2``) are equal.
 
     The parts have the same length, and part by part: text with text has equal bytes, and
-    ref with ref names two equal descriptors. Any other pair is not equal. Each pair of descriptors is compared one time (a memory of the pairs), and
-    the search is iterative. Both bibliographies must be valid (see ``validate``).
+    ref with ref names two equal descriptors. Any other pair is not equal. For each pair of
+    descriptors, the count, the kinds and the lengths of the texts are compared before the
+    content of a text is read. Each pair of descriptors is compared one time (a memory of the
+    pairs), and the search is iterative. Both bibliographies must be valid (see ``validate``).
     """
     seen: Set[Tuple[int, int]] = set()
     todo: List[Tuple[Sequence, Sequence]] = [(parts_of(d1), parts_of(d2))]
@@ -208,10 +265,14 @@ def equal(d1, b1: Sequence, d2, b2: Sequence) -> bool:
         for a, b in zip(p1, p2):
             ka, va = unpack(a)
             kb, vb = unpack(b)
-            if ka != kb:
+            if ka != kb or ka == TEXT and len(va) != len(vb):
                 return False
+        # A second loop: the values of the first one are not held, a text can be large.
+        for a, b in zip(p1, p2):
+            ka, va = unpack(a)
+            _, vb = unpack(b)
             if ka == TEXT:
-                if bytes(va) != bytes(vb):
+                if not _same_text(va, vb):
                     return False
                 continue
             if (va, vb) in seen:
@@ -291,15 +352,14 @@ HASH_LENGTH = 32
 
 
 def encoded(parts, hashes) -> Iterator[bytes]:
-    """The pieces of ``encode(parts, hashes)``, in order. The text of a part is one piece
-    and is not copied: a caller that hashes or writes does not make a second copy of a
-    large text."""
+    """The pieces of ``encode(parts, hashes)``, in order. A text in memory is one piece and is
+    not copied: a caller that hashes or writes does not make a second copy of a large text.
+    A ``Content`` comes in its own pieces."""
     for part in parts_of(parts):
         kind, value = unpack(part)
         if kind == TEXT:
-            value = bytes(value)
             yield b"T" + len(value).to_bytes(8, "big")
-            yield value
+            yield from _pieces(value)
         else:
             yield b"R"
             yield hashes[value]
