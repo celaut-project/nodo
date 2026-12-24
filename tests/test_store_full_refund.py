@@ -18,7 +18,7 @@ from src.gateway.launcher import failed_start  # noqa: E402
 from src.utils import descriptor_file, descriptor_limit, descriptor_store  # noqa: E402
 from tests import network_fixtures  # noqa: E402
 
-launcher, local = base.launcher, base.local
+launcher, local, delegation = base.launcher, base.local, failed.delegation
 Full = descriptor_store.DescriptorStoreFull
 
 
@@ -133,6 +133,28 @@ class AFullDescriptorStore(failed._Failed):
         with self.candidates("peer"), self.assertRaisesRegex(Exception, "full"):
             self.start()
         self.assertEqual(self.funds(), base.FUNDS - failed.INITIAL)
+
+    def test_a_delegated_start_that_does_not_fit_asks_the_peer_for_nothing(self):
+        self.patch(launcher, "_funding_failure", return_value=None)
+        self.patch(launcher, "_claim_offer",
+                   side_effect=lambda peer, cost, *a: (cost, None, False))
+        self.patch(launcher, "_client_charge_mu", return_value=failed.INITIAL)
+        self.patch(launcher, "_delegation_terms", return_value=(0, 0))
+        delegation = failed.delegation
+        from types import SimpleNamespace
+        self.patch(delegation, "matching_payment_system",
+                   return_value=SimpleNamespace(local_mu_per_unit=1, peer_mu_per_unit=1))
+        self.patch(delegation, "peer_channel")
+        self.patch(delegation, "get_client_id_on_other_peer", return_value="me")
+        self.patch(delegation.utils, "service_extended", side_effect=lambda config, **_: config)
+        self.patch(delegation, "balance_on_other_peer", return_value=10 ** 15)
+        self.patch(delegation, "priced_shape", return_value={})
+        asked = self.patch(delegation.BeeClient, "start_service")
+        with patch.object(descriptor_limit, "max_bytes", return_value=1), \
+                self.candidates("peer"), self.assertRaisesRegex(Exception, "do not fit|full"):
+            self.launch(initial_mu=failed.INITIAL, service=service_with_a_new_descriptor())
+        asked.assert_not_called()
+        self.assertEqual(self.funds(), base.FUNDS)
 
     def test_a_forced_start_that_ran_keeps_the_charge(self):
         self.delegated()

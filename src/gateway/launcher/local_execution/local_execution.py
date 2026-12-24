@@ -123,13 +123,22 @@ def _store_descriptors(service: celaut.Service, refund_container: List[Callable]
     ``descriptor_store.GARBAGE_AGE_SECONDS`` from its last write or use. If a file goes
     before the row is written, the node writes it again for the row. A full store then
     stops the instance, with no refund."""
+    try:
+        store_definition(service)
+    except descriptor_store.DescriptorStoreFull:
+        _refund(refund_container)
+        raise
+
+
+def store_definition(service: celaut.Service) -> None:
+    """With a limit of the descriptor store, write the files of the definition of an
+    instance of ``service``. Raise only for a full store."""
     if descriptor_limit.max_bytes() is None:
         return
     try:
         descriptor_store.compact(
             _definition(service, []).SerializeToString(), celaut_pb2.ServiceInstance)
     except descriptor_store.DescriptorStoreFull:
-        _refund(refund_container)
         raise
     except Exception as e:
         # The same failure comes again where the definition is stored, and has its effect there.
