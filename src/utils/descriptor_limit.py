@@ -15,6 +15,12 @@ do not pass the limit together. Other writers are not checked: the blocks that b
 receives, the copies of ``partial_service.keep_blocks`` and the filesystem blocks of an
 import or a pack. The next check counts what they wrote.
 
+**The locks.** The order is: the lock of the registry, the lock of the limit, the lock of
+the database. The removal and the block index read the database with the lock of the limit
+held. Thus no thread takes the lock of the limit inside a transaction of the database
+(:func:`admit` raises): a write to the store comes before the transaction. A write with
+only descriptors of the contract adds no file and takes no lock.
+
 **The removal.** When new bytes do not fit, the node removes what nothing needs, the oldest
 first, until they fit. It does not remove an entry that changed in the last
 ``descriptor_store.GARBAGE_AGE_SECONDS`` (a write in progress, or a use now), nor what such
@@ -285,12 +291,16 @@ def admit(missing: Callable[[], int], write: Callable[[], None]) -> None:
     ``missing`` returns the bytes that ``write`` adds, and touches each entry that the
     caller uses and that is there already. It is not called when there is no limit.
     """
+    from src.database.sql_connection import in_transaction
     from src.utils import descriptor_store, partial_service
 
     limit = max_bytes()
     if limit is None:
         write()
         return
+    if in_transaction():
+        raise RuntimeError(
+            "A descriptor write inside a database transaction would deadlock with a removal.")
     with _lock():
         size = missing()
         if not size or usage() + size <= limit:

@@ -132,6 +132,9 @@ def _put_all(entries, hashes) -> None:
     # Here, not above: descriptor_limit imports this module.
     from src.utils import descriptor_limit
 
+    if all(digest.hex() in _contract() for digest in hashes.values()):
+        return  # No file to write. A signature that a transaction stores is such a case.
+
     def missing() -> int:
         sizes = {}
         for i in hashes:

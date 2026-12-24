@@ -8,7 +8,7 @@ import time
 from collections import deque
 from decimal import Decimal, InvalidOperation
 from hashlib import sha3_256
-from threading import Lock
+from threading import Lock, local
 from typing import Callable, Dict, Generator, Iterable, List, Mapping, Sequence, Tuple, Optional
 
 from src.utils import descriptor_limit, descriptor_store, uri_facts
@@ -245,6 +245,16 @@ def _compact_page(data) -> Optional[bytes]:
 
 def _expand_page(data) -> Optional[bytes]:
     return None if data is None else _expand(data, _page_class(data))
+
+
+_transactions = local()
+
+
+def in_transaction() -> bool:
+    """True if this thread is in ``SQLConnection._transaction``, and thus holds the lock of
+    the database. It must not wait for the lock of the descriptor store limit then
+    (src/utils/descriptor_limit.py)."""
+    return getattr(_transactions, "active", False)
 
 
 def _compact_hex(signature: str) -> str:
@@ -559,12 +569,15 @@ class SQLConnection(metaclass=Singleton):
                 if connection.in_transaction:
                     connection.commit()
                 connection.execute('BEGIN IMMEDIATE')
+                _transactions.active = True
                 result = work(connection.cursor())
                 connection.commit()
                 return result
             except Exception:
                 connection.rollback()
                 raise
+            finally:
+                _transactions.active = False
 
     @staticmethod
     def _append_movement(cursor, account_id: str, amount_mu: int, balance_after_mu: int,
@@ -5546,7 +5559,8 @@ class SQLConnection(metaclass=Singleton):
                 '(accused, reason, account_ref, seq, digest, evidence, source, ts) '
                 'VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
                 (accused, reason, account_ref, int(seq), digest,
-                 stored or _compact(evidence, celaut_pb2.FaultEvidence), source, now))
+                 _compact(evidence, celaut_pb2.FaultEvidence) if stored is None else stored,
+                 source, now))
             return True
 
         return self._transaction(work)

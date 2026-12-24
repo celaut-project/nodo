@@ -19,6 +19,8 @@ from tests import test_storage_garbage as garbage
 from tests.test_descriptor_store import descriptor, key_of, with_entries
 
 from protos import celaut_pb2 as celaut
+from src.database.sql_connection import SQLConnection
+from src.manager import chat
 from src.gateway.store_full import DescriptorStoreFullInterceptor
 from src.utils import (
     descriptor_blocks, descriptor_limit, descriptor_store, partial_service,
@@ -289,6 +291,74 @@ class LimitTests(garbage.StoreFixture):
         thread.join(20)
         self.assertEqual(done, [True])
         self.assertEqual(len(os.listdir(self.store)), 1)
+
+    # --- the two locks
+
+    def threads_end(self, *threads):
+        for thread in threads:
+            thread.join(20)
+        self.assertEqual([t.name for t in threads if t.is_alive()], [], "deadlock")
+
+    def test_a_seal_in_a_transaction_and_a_removal_do_not_deadlock(self):
+        self.store_text(1)
+        self.limit = 15_000
+        self.get_old()
+        seal = chat._seal("c", 1, False, "hi", None)
+        sealing, reading = threading.Event(), threading.Event()
+        references = self.sc.descriptor_references
+
+        def slow_seal(*args):
+            sealing.set()
+            reading.wait(20)  # The other thread has the file lock now.
+            return seal(*args)
+
+        def read():
+            reading.set()
+            return references()
+
+        done = []
+        # A new lock: threads that stay in a deadlock must not stop the other tests.
+        with patch.object(SQLConnection, "_lock", threading.Lock()), \
+                patch.object(self.sc, "descriptor_references", side_effect=read):
+            chats = threading.Thread(name="chat", daemon=True, target=lambda: done.append(
+                self.sc.add_chat_message("c", 1, False, "hi", 1, keep_per_client=10,
+                                         seal=slow_seal)))
+            chats.start()
+            self.assertTrue(sealing.wait(20))
+            other = threading.Thread(name="store", daemon=True,
+                                     target=lambda: done.append(self.store_text(2)))
+            other.start()
+            self.threads_end(chats, other)
+        self.assertEqual(len(done), 2)
+        self.assertNotEqual(self.sc._execute(
+            "SELECT signature FROM chat_messages").fetchone()[0], "")
+
+    def test_no_thread_takes_the_file_lock_in_a_transaction(self):
+        self.limit = 50_000
+        signed = with_entries(self.key, descriptor(text_of(1)))
+        with self.assertRaisesRegex(RuntimeError, "transaction"):
+            self.sc._transaction(lambda cursor: descriptor_store.compact(signed))
+        self.assertEqual(os.listdir(self.store), [])
+
+    # --- a text that a file of the store has
+
+    def test_a_removal_does_not_delete_the_store_file_of_a_block_of_a_message(self):
+        key = self.store_text(1, 70_000)
+        past = time.time() - 2 * descriptor_store.GARBAGE_AGE_SECONDS
+        os.utime(os.path.join(self.store, key), (past, past))
+        body = celaut.Service()
+        body.bibliography.add().parts.add(text=text_of(1, 70_000))
+        self.limit = descriptor_limit.usage() + 1  # The block of the message does not fit.
+
+        def stamp(path):
+            st = os.stat(path)
+            return st.st_mtime, st.st_mtime  # A touch sets this time.
+
+        # The clock stays: only what this call does not use is old.
+        with patch.object(descriptor_limit, "_stamp", stamp):
+            made = descriptor_blocks.to_wire(body)
+        self.assertIsNone(made)
+        self.assertIn(key, os.listdir(self.store))
 
     def test_a_call_ends_with_resource_exhausted(self):
         self.limit = 5_000

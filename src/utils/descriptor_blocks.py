@@ -184,7 +184,7 @@ def _ensure_blocks(blocks: list) -> List[str]:
             if not block_exists(block_id):
                 sizes[block_id] = length
             else:
-                descriptor_limit.touch(_path(block_id))
+                _use_block(block_id)
         return sum(sizes.values())
 
     def write() -> None:
@@ -194,6 +194,21 @@ def _ensure_blocks(blocks: list) -> List[str]:
 
     descriptor_limit.admit(missing, write)
     return [block_id for block_id, _, _ in blocks]
+
+
+def _use_block(block_id: str) -> None:
+    """A block that the node holds is used now: a removal of the descriptor store waits. The
+    block can be a file of the block directory, or a text of a file of the store."""
+    # Here, not above: these modules import this one.
+    from src.utils import descriptor_block_index, descriptor_store
+
+    if os.path.exists(_path(block_id)):
+        descriptor_limit.touch(_path(block_id))
+        return
+    place = descriptor_block_index.location(block_id)
+    # Not a file of the contract: the index knows it by its time of change.
+    if place is not None and place.path.startswith(os.path.join(descriptor_store.store_dir(), "")):
+        descriptor_limit.touch(place.path)
 
 
 def _write_block(block_id: str, data: bytes) -> None:
