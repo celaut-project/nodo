@@ -234,7 +234,8 @@ def cascade(removed: Sequence[Tuple[str, str, str]],
     ``derivation``. It stays if it has another source. Else the node removes it, and then
     the claims that need it, and so on. After that, the node verifies again the
     derivations that it built for these claims. A derivation that has another basis
-    passes. The others wait. Give the keys of the claims that the cascade removed."""
+    passes. The others wait, within the limits of the list (``_trim``). Give the keys of the
+    claims that the cascade removed."""
     sql = sql or SQLConnection()
     gone: List[Tuple[str, str, str]] = []
     with _LOCK:
@@ -257,6 +258,8 @@ def cascade(removed: Sequence[Tuple[str, str, str]],
                 _WAITING[key] = value
         forget_cached_claims()
         retry_waiting(sql)
+        # After the retry: an entry with another basis is not lost to the limits.
+        _trim(_WAITING)
     return gone
 
 
@@ -282,9 +285,14 @@ WAITING = "waiting"
 REFUSED = "refused"
 NO_DERIVATION = "no_derivation"
 
-# A claim that waits for a pair stays in memory. The oldest one leaves if the list is full.
+# A claim that waits for a pair stays in memory. The oldest ones leave if the list is over
+# a limit (``_trim``).
 # An entry is ``(first, second, pairs, local)``: local hashes only.
 MAX_WAITING = 256
+# The pairs that each of the two lists below can hold. The author of a derivation chooses the
+# number of its pairs. An entry with more pairs than this does not count for the sum, and a
+# list keeps one such entry at most. The newest entry always stays.
+MAX_KEPT_PAIRS = 65536
 _WAITING: "OrderedDict[tuple, tuple]" = OrderedDict()
 # The derivations that passed stay in memory too, so that the cascade can build them
 # again. They are the same tuples as the ones of ``_WAITING``.
@@ -381,8 +389,7 @@ def verify_derivation(pair: celaut_pb2.DescriptorPair, content: bytes, bibliogra
         if status == WAITING:
             _WAITING[read] = value
             _WAITING.move_to_end(read)
-            while len(_WAITING) > MAX_WAITING:
-                _WAITING.popitem(last=False)
+            _trim(_WAITING)
         else:
             _WAITING.pop(read, None)
         if status == VERIFIED and retry:
@@ -393,8 +400,26 @@ def verify_derivation(pair: celaut_pb2.DescriptorPair, content: bytes, bibliogra
 def _keep_built(key: tuple, value: tuple) -> None:
     _BUILT[key] = value
     _BUILT.move_to_end(key)
-    while len(_BUILT) > MAX_WAITING:
-        _BUILT.popitem(last=False)
+    _trim(_BUILT)
+
+
+def _trim(kept: "OrderedDict[tuple, tuple]") -> None:
+    """Remove entries of ``kept``, the oldest first, until it is in its two limits. An entry
+    with more than ``MAX_KEPT_PAIRS`` pairs is not in the sum of pairs, so it does not make
+    the other entries leave; only the newest of these stays."""
+    while len(kept) > MAX_WAITING:
+        kept.popitem(last=False)
+    large = [key for key, value in kept.items() if len(value[2]) > MAX_KEPT_PAIRS]
+    for key in large[:-1]:
+        del kept[key]
+    pairs = sum(len(value[2]) for value in kept.values() if len(value[2]) <= MAX_KEPT_PAIRS)
+    for key in list(kept)[:-1]:
+        if pairs <= MAX_KEPT_PAIRS:
+            return
+        size = len(kept[key][2])
+        if size <= MAX_KEPT_PAIRS:
+            del kept[key]
+            pairs -= size
 
 
 def _verify(first: str, second: str, pairs: tuple, local: frozenset,

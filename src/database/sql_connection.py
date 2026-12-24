@@ -5606,16 +5606,26 @@ class SQLConnection(metaclass=Singleton):
             'AND account_ref = ? AND seq = ?',
             (accused, reason, account_ref, int(seq))).fetchone() is not None
 
-    def get_fault_evidence(self, limit: int) -> List[dict]:
+    def get_fault_evidence(self, limit: int) -> Iterator[dict]:
         """The newest ``limit`` evidences: ``accused``, ``reason``, ``account_ref``,
         ``seq``, ``evidence`` (serialized ``FaultEvidence``), ``source`` (``own`` or
-        ``received``) and ``ts``."""
-        rows = self._execute(
-            'SELECT accused, reason, account_ref, seq, evidence, source, ts FROM fault_evidence '
+        ``received``) and ``ts``.
+
+        A generator that reads one evidence at a time. An evidence that is deleted before its
+        turn is not given."""
+        keys = self._execute(
+            'SELECT accused, reason, account_ref, seq FROM fault_evidence '
             'ORDER BY ts DESC LIMIT ?', (int(limit),)).fetchall()
-        read = (_with_fields(row, evidence=lambda e: _expand(e, celaut_pb2.FaultEvidence))
-                for row in rows)
-        return [row for row in read if row['evidence'] is not None]
+        for key in keys:
+            row = self._execute(
+                'SELECT accused, reason, account_ref, seq, evidence, source, ts '
+                'FROM fault_evidence WHERE accused = ? AND reason = ? AND account_ref = ? '
+                'AND seq = ?', tuple(key)).fetchone()
+            if row is None:
+                continue
+            read = _with_fields(row, evidence=lambda e: _expand(e, celaut_pb2.FaultEvidence))
+            if read['evidence'] is not None:
+                yield read
 
     def get_statement_faults(self, limit: int) -> List[dict]:
         """The newest ``limit`` faults that this node scored in statements of its peers:
@@ -5777,20 +5787,24 @@ class SQLConnection(metaclass=Singleton):
             return None
         return _with_fields(row, by_old=_expand, by_new=_expand) if row else None
 
-    def get_successions(self, limit: Optional[int] = None) -> List[dict]:
-        """The successions this node holds, oldest sight first. ``[]`` when the table
-        cannot be read."""
+    def get_successions(self, limit: Optional[int] = None) -> Iterator[dict]:
+        """The successions this node holds, oldest sight first. It gives no more rows when the
+        table cannot be read.
+
+        A generator that reads one succession at a time: its signed messages can be big."""
         try:
-            query = 'SELECT * FROM successions ORDER BY seen_at, old_id'
+            query = 'SELECT old_id FROM successions ORDER BY seen_at, old_id'
             params: tuple = ()
             if limit is not None:
                 query += ' LIMIT ?'
                 params = (int(limit),)
-            rows = self._execute(query, params).fetchall()
+            for name in self._execute(query, params).fetchall():
+                row = self._execute('SELECT * FROM successions WHERE old_id = ?',
+                                    (name['old_id'],)).fetchone()
+                if row is not None:
+                    yield _with_fields(row, by_old=_expand, by_new=_expand)
         except Exception as e:
             logger.LOGGER(f'Failed to read the successions: {e}')
-            return []
-        return [_with_fields(row, by_old=_expand, by_new=_expand) for row in rows]
 
     def get_succession_pairs(self) -> List[Tuple[str, str, int, int]]:
         """``(old_id, new_id, seen_at, not_before)`` of every succession. Not the signed bytes:

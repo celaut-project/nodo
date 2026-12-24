@@ -35,8 +35,8 @@ class _FakeCursor:
             raise self._raise
         return self
 
-    def fetchall(self):
-        return self._rows
+    def __iter__(self):
+        return iter(self._rows)
 
 
 class _FakeConn:

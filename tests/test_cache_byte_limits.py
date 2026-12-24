@@ -89,6 +89,58 @@ class PeerQuoteTests(unittest.TestCase):
         self.assertEqual(peer_quotes.signed("other", _local(0)), _signed("z"))
         self.assertIsNone(peer_quotes.signed("p", _local(8)))
 
+    def test_the_owner_that_holds_the_most_loses_first_over_the_total_limit(self):
+        with patch.object(byte_cache, "MAX_TOTAL_BYTES", LIMIT):
+            peer_quotes.remember("small", _local(100), _signed("z"))
+            for i, fill in enumerate("abcdefgh"):
+                peer_quotes.remember(f"p{i % 2}", _local(i), _signed(fill, i))
+
+        self.assertLessEqual(peer_quotes._quotes.bytes_held, LIMIT)
+        self.assertEqual(peer_quotes.signed("small", _local(100)), _signed("z"))
+        self.assertIsNone(peer_quotes.signed("p0", _local(0)))
+        self.assertIsNotNone(peer_quotes.signed("p1", _local(7)))
+
+    def test_many_owners_have_a_total_limit(self):
+        with patch.object(byte_cache, "MAX_TOTAL_BYTES", LIMIT):
+            for i, fill in enumerate("abcdefgh"):
+                peer_quotes.remember(f"p{i}", _local(i + 1), _signed(fill, i + 1))
+
+        self.assertLessEqual(peer_quotes._quotes.bytes_held, LIMIT)
+        # Owners with equal bytes lose the oldest entry first.
+        self.assertIsNone(peer_quotes.signed("p0", _local(1)))
+        self.assertEqual(peer_quotes.signed("p7", _local(8)), _signed("h", 8))
+
+    def test_a_very_large_entry_does_not_remove_the_entries_of_other_peers(self):
+        large = celaut.Signed(body=celaut.Signed.Body(
+            bibliography=[_descriptor(fill) for fill in "wxyz"]).SerializeToString())
+        with patch.object(byte_cache, "MAX_TOTAL_BYTES", 2 * LIMIT):
+            peer_quotes.remember("a", _local(1), _signed("a", 1))
+            peer_quotes.remember("b", _local(2), _signed("b", 2))
+            peer_quotes.remember("big", _local(3), large)
+            peer_quotes.remember("c", _local(4), _signed("c", 4))
+
+            for peer, seconds in (("a", 1), ("b", 2), ("big", 3), ("c", 4)):
+                self.assertIsNotNone(peer_quotes.signed(peer, _local(seconds)), peer)
+
+        # The large entries have a total of their own: they remove only each other.
+        with patch.object(byte_cache, "MAX_TOTAL_BYTES", LIMIT):
+            peer_quotes.remember("big2", _local(5), large)
+
+        self.assertIsNone(peer_quotes.signed("big", _local(3)))
+        for peer, seconds in (("a", 1), ("b", 2), ("big2", 5), ("c", 4)):
+            self.assertIsNotNone(peer_quotes.signed(peer, _local(seconds)), peer)
+
+    def test_a_shared_text_counts_one_time_for_the_total(self):
+        with patch.object(byte_cache, "MAX_TOTAL_BYTES", LIMIT):
+            for i in range(8):
+                peer_quotes.remember(f"p{i}", _local(i + 1), _signed("a", i + 1))
+
+        self.assertGreater(peer_quotes._quotes.bytes_held, LIMIT)
+        self.assertLess(peer_quotes._quotes.unique_bytes, 2 * TEXT)
+        self.assertEqual(len(peer_quotes._quotes), 8)
+        peer_quotes._quotes.clear()
+        self.assertEqual(peer_quotes._quotes.unique_bytes, 0)
+
     def test_quotes_with_the_same_texts_all_stay(self):
         for i in range(30):
             peer_quotes.remember("p", _local(i), _signed("a", i))

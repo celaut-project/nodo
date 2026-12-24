@@ -133,6 +133,16 @@ class CascadeOfDerivationTests(CascadeTests):
         # The derivation waits for a new base.
         self.assertEqual(dc.waiting_claims(), [(self.a, self.b)])
 
+    def test_the_claims_that_a_cascade_makes_wait_have_the_bound(self):
+        dc.add_claim(self.l1, self.l2, dc.EQUAL, dc.OPERATOR, sql=self.sql)
+        self.assertEqual(self.derive(), dc.VERIFIED)
+        # One claim waits already.
+        dc._WAITING["other"] = (REMOTE, LOCAL, ((OTHER, THIRD),), frozenset({LOCAL}))
+        with mock.patch.object(dc, "MAX_WAITING", 1):
+            dc.remove_claim(self.l1, self.l2, dc.EQUAL, self.sql)
+
+        self.assertEqual(dc.waiting_claims(), [(self.a, self.b)])
+
     def test_removing_the_last_source_of_a_base_starts_the_cascade(self):
         dc.add_claim(self.l1, self.l2, dc.EQUAL, dc.OPERATOR, sql=self.sql)
         self.derive()
