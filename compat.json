@@ -1,5 +1,5 @@
 {
-  "celaut_proto": "2c036ab89c8c2a6c8870b811127d082f0420deaadcd5a40fbc76b175d9106b11",
+  "celaut_proto": "38f5dddc758cdd8d4a2f0f27c224584da0a91c8b2a41237e5a02fae0317e83e4",
   "config_keys": [
     "activity_window.ENABLED",
     "activity_window.FORCE_ACTUAL_ON_CLOSE_POLICY",
@@ -59,8 +59,6 @@
     "communication.SELF_ANNOUNCE_TO_CONNECTING_PEERS",
     "communication.SEND_ONLY_HASHES_ASKING_COST",
     "communication.SHARE_KNOWN_PEERS",
-    "communication.SHARE_PROSE_ON_GET_PEER_INFO",
-    "communication.SHARE_PROSE_ON_LEDGER",
     "communication.SIMPLE_RPC_TIMEOUT_SECONDS",
     "core_services.benchmark",
     "core_services.bitcoin-node",
