@@ -638,21 +638,22 @@ def compare_layer_stacks(ours: Iterable, theirs: Iterable,
     return layers
 
 
-def _formal_id(descriptor, bibliography) -> Optional[str]:
-    """The id of the formal of a descriptor, or ``None`` if the formal is empty or the
-    bibliography has no entry for a reference."""
+def _claim_key(descriptor, bibliography) -> Optional[str]:
+    """The key of a descriptor in the table of claims: its local hash. ``None`` if the
+    formal is empty or the bibliography is not valid."""
     if not len(parts_of(descriptor)):
         return None
     try:
-        return descriptor_file.formal_id(descriptor_file.formal_text(descriptor, bibliography))
+        return descriptor_file.local_hash(descriptor, bibliography)
     except (FormalPartsError, KeyError, IndexError):
         return None
 
 
 def _claim_accepts(a, a_bibliography, b, b_bibliography, subset: bool) -> bool:
-    """True if the table of claims (#758) links the formals of ``a`` and ``b``.
+    """True if the table of claims (#758) links ``a`` and ``b``.
 
-    A claim ``equal`` links them in both directions. With ``subset``, a claim also
+    A claim ``equal``, or the two subset claims of the same two descriptors, link them in
+    both directions (``descriptor_claims.equal_locals``). With ``subset``, one claim also
     links ``a`` as a subset of ``b``: ``local_subset`` when ``a`` is the local formal and
     ``b`` the remote one, ``remote_subset`` when it is the other way. The claim of the
     other direction does not link them. Any trust grade counts.
@@ -662,7 +663,7 @@ def _claim_accepts(a, a_bibliography, b, b_bibliography, subset: bool) -> bool:
     claims = descriptor_claims.cached_claims()
     if not claims:
         return False
-    a_id, b_id = _formal_id(a, a_bibliography), _formal_id(b, b_bibliography)
+    a_id, b_id = _claim_key(a, a_bibliography), _claim_key(b, b_bibliography)
     if a_id is None or b_id is None:
         return False
     # (remote id, local id, the kind of subset that puts ``a`` in ``b``)
@@ -670,11 +671,11 @@ def _claim_accepts(a, a_bibliography, b, b_bibliography, subset: bool) -> bool:
         (b_id, a_id, descriptor_claims.LOCAL_SUBSET),
         (a_id, b_id, descriptor_claims.REMOTE_SUBSET),
     ):
-        accepted = {descriptor_claims.EQUAL}
-        if subset:
-            accepted.add(subset_kind)
-        if any(claim["local_id"] == local and claim["kind"] in accepted
-               for claim in claims.get(remote, ())):
+        rows = claims.get(remote, ())
+        if local in descriptor_claims.equal_locals(remote, rows=rows):
+            return True
+        if subset and any(claim["local_id"] == local and claim["kind"] == subset_kind
+                          for claim in rows):
             return True
     return False
 
@@ -689,7 +690,7 @@ def same_layer_protocol(a, b, a_bibliography: Optional[Sequence] = None,
     tags are not compared (as an unknown transport, :func:`transport_descriptor`).
 
     The table of claims (#758) can also say that the two protocols are the same: a claim
-    ``equal``. With ``subset``, a claim that ``a`` is a subset of ``b`` is enough too. The
+    ``equal``, or the two subset claims. With ``subset``, a claim that ``a`` is a subset of ``b`` is enough too. The
     direction matters: the claim of ``b`` as a subset of ``a`` is not enough.
     """
     if _equal(a, a_bibliography, b, b_bibliography):

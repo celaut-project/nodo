@@ -11,16 +11,16 @@ if IMPORT_ERROR is None:
     from protos import celaut_pb2
     from src.reputation_system import offchain_proof
     from src.reputation_system.contracts.ergo import opinion_types
+    from src.utils import descriptor_claims as dc, descriptor_file
+    from tests.reputation_system.claim_objects import descriptor, key, pair
 
-HASH = "0" * 64
-A = f"{HASH}:{'a' * 64}"
-B = f"{HASH}:{'b' * 64}"
-C = f"{HASH}:{'c' * 64}"
+    A, B, C = key("a"), key("b"), key("c")
+    NAMES = {A: "a", B: "b", C: "c"}
 
 
 def _claim(type_name, first, second, amount=1, positive=True, content=b""):
     return celaut_pb2.ReputationOpinion(
-        type=opinion_types.descriptor_of(type_name), object=f"{first},{second}".encode(),
+        type=opinion_types.descriptor_of(type_name), object=pair(NAMES[first], NAMES[second]),
         amount=amount, positive=positive, content=content)
 
 
@@ -42,64 +42,80 @@ class TypeTests(unittest.TestCase):
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
 class ObjectTests(unittest.TestCase):
 
-    def test_a_synonym_has_the_ids_sorted(self):
-        self.assertEqual(offchain_proof.claim_object(f"{A},{B}".encode(), "descriptor-synonym"), (A, B))
-        self.assertIsNone(offchain_proof.claim_object(f"{B},{A}".encode(), "descriptor-synonym"))
+    def test_the_object_gives_the_two_local_hashes_in_its_order(self):
+        self.assertEqual(offchain_proof.claim_object(pair("a", "b"), []), (A, B))
+        self.assertEqual(offchain_proof.claim_object(pair("b", "a"), []), (B, A))
 
-    def test_a_subset_keeps_the_order_of_the_object(self):
-        self.assertEqual(offchain_proof.claim_object(f"{B},{A}".encode(), "descriptor-subset"), (B, A))
+    def test_the_object_must_follow_the_rule(self):
+        def read(first, second, bibliography=()):
+            data = celaut_pb2.DescriptorPair(first=first, second=second).SerializeToString()
+            return offchain_proof.claim_object(data, list(bibliography))
 
-    def test_the_object_must_be_exact(self):
-        read = lambda raw: offchain_proof.claim_object(raw, "descriptor-subset")
-        self.assertIsNone(read(A.encode()))
-        self.assertIsNone(read(f"{A},{A}".encode()))
-        self.assertIsNone(read(f"{A},{B},{C}".encode()))
-        self.assertIsNone(read(f"{A},{B}\n".encode()))
-        self.assertIsNone(read(f"{A}, {B}".encode()))
-        self.assertIsNone(read(f"{A},{B.upper()}".encode()))
-        self.assertIsNone(read(f"{A},{'1' * 64}:{'b' * 64}".encode()))
-        self.assertIsNone(read(b"\xff,\xfe"))
-        self.assertIsNone(read(b""))
+        good = descriptor("a")
+        ref = celaut_pb2.Descriptor(parts=[celaut_pb2.Descriptor.Part(ref=0)])
+        self.assertIsNone(read(good, good))                          # equal by structure
+        self.assertIsNone(read(good, celaut_pb2.Descriptor()))       # no part
+        self.assertIsNone(read(good, ref))                           # a ref out of range
+        self.assertIsNotNone(read(good, ref, [descriptor("b")]))
+        self.assertIsNone(offchain_proof.claim_object(b"\xff\xfe", []))
+        self.assertIsNone(offchain_proof.claim_object(b"", []))
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
-class ReaderTests(unittest.TestCase):
+class SignedClaimTests(_Db, unittest.TestCase):
+    """A claim with descriptors of the catalogue, written and read as a ``Signed`` (#791)."""
 
     def setUp(self):
+        _Db.setUp(self)
         self.publisher = _Signer()
+        dc._WAITING.clear()
+        self.addCleanup(dc._WAITING.clear)
 
-    def test_claim_opinions_read_the_two_types_and_skip_the_rest(self):
-        kept = _proof(self.publisher, [
-            _claim("descriptor-synonym", A, B, 3, content=b"from=x"),
-            _claim("descriptor-subset", C, A, 2, positive=False),
-            _claim("descriptor-subset", B, A, 0),
-            _claim("descriptor-synonym", B, A),
-            _score("ab" * 32, 5)])
-        found = offchain_proof.claim_opinions(kept)
-        self.assertEqual(found, [
-            offchain_proof.ClaimOpinion("descriptor-synonym", A, B, True, 3, b"from=x"),
-            offchain_proof.ClaimOpinion("descriptor-subset", C, A, False, 2, b"")])
-        self.assertEqual(offchain_proof.scores(kept), {"ab" * 32: (5, True)})
+    def load(self, name):
+        return descriptor_file.load_message(f"protocols/address/{name}.descriptor")
 
-    def test_an_opinion_with_no_local_formal_is_dropped(self):
-        kept = _proof(self.publisher, [
-            _claim("descriptor-synonym", A, B), _claim("descriptor-subset", C, B)])
-        self.assertEqual([(c.first, c.second) for c in
-                          offchain_proof.local_claim_opinions(kept, {A})], [(A, B)])
-        self.assertEqual([(c.first, c.second) for c in
-                          offchain_proof.local_claim_opinions(kept, {B})], [(A, B), (C, B)])
-        self.assertEqual(offchain_proof.local_claim_opinions(kept, {"x"}), [])
+    def hash_of(self, name):
+        return descriptor_file.file_hash(f"protocols/address/{name}.descriptor")
 
-    def test_the_catalogue_is_read_only_when_the_proof_has_a_claim(self):
-        kept = _proof(self.publisher, [_score("ab" * 32, 5)])
-        with patch.object(offchain_proof, "local_formal_ids") as read:
-            self.assertEqual(offchain_proof.local_claim_opinions(kept), [])
-        read.assert_not_called()
+    def signed(self, type_name, first, second, content=b""):
+        opinion = celaut_pb2.ReputationOpinion(
+            type=opinion_types.descriptor_of(type_name),
+            object=celaut_pb2.DescriptorPair(first=first, second=second).SerializeToString(),
+            content=content, amount=1, positive=True)
+        kept = _proof(self.publisher, [opinion])
+        return offchain_proof.read(kept.signed.SerializeToString(), verify=True)
 
-    def test_local_formal_ids_has_the_id_of_a_formal_of_the_catalogue(self):
-        from src.utils import descriptor_file
-        self.assertIn(descriptor_file.file_id("opinion_types/celaut-node.descriptor"),
-                      offchain_proof.local_formal_ids())
+    def test_a_reader_with_no_catalogue_reads_the_claim_from_the_signed(self):
+        # http2 names other descriptors: the writer must give them entries.
+        kept = self.signed("descriptor-subset", self.load("tcp"), self.load("http2"))
+        opinion = kept.opinions[0]
+        with patch.object(descriptor_file, "catalog_view",
+                          side_effect=AssertionError("the reader read the catalogue")):
+            found = offchain_proof.claim_object(opinion.object, kept.bibliography)
+        self.assertEqual(found, (self.hash_of("tcp"), self.hash_of("http2")))
+
+    def test_a_derivation_in_a_signed_is_read_with_the_bibliography_of_the_signed(self):
+        view = descriptor_file.catalog_view()
+
+        def on(name):
+            """``on=`` and a reference to the file of the protocol ``name``."""
+            index = view.index_of(descriptor_file.file_id(
+                f"protocols/address/{name}.descriptor"))
+            return celaut_pb2.Descriptor(parts=[
+                celaut_pb2.Descriptor.Part(text=b"on="), celaut_pb2.Descriptor.Part(ref=index)])
+
+        content = celaut_pb2.DescriptorDerivation(pairs=[celaut_pb2.DescriptorPair(
+            first=self.load("tcp"), second=self.load("udp"))]).SerializeToString()
+        kept = self.signed("descriptor-synonym", on("tcp"), on("udp"), content)
+        opinion = kept.opinions[0]
+        claim = celaut_pb2.DescriptorPair.FromString(opinion.object)
+        local = {offchain_proof.claim_object(opinion.object, kept.bibliography)[1]}
+        self.assertEqual(dc.verify_derivation(
+            claim, opinion.content, kept.bibliography, local, sql=self.sql), dc.WAITING)
+        dc.add_claim(self.hash_of("tcp"), self.hash_of("udp"), dc.EQUAL, dc.OPERATOR,
+                     sql=self.sql)
+        self.assertEqual(dc.waiting_claims(), [])
+        self.assertEqual(len(self.sql.list_descriptor_claims()), 1 + 3)
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")

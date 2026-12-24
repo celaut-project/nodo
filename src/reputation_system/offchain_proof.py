@@ -32,8 +32,9 @@ import hashlib
 import threading
 import time
 import functools
-import re
 from typing import Dict, Iterable, List, NamedTuple, Optional, Sequence, Tuple
+
+from google.protobuf.message import DecodeError
 
 from protos import celaut_pb2
 from src.identity import signed as signed_mod
@@ -41,7 +42,7 @@ from src.identity.node_identity import get_node_public_key_hex
 from src.reputation_system import fault_proofs
 from src.reputation_system.contracts.ergo import opinion_types
 from src.utils import logger as log
-from src.utils import descriptor_file
+from src.utils import descriptor_file, formal_parts
 from src.utils.config import ConfigManager
 from src.utils.formal_parts import FormalPartsError
 from src.utils.short_key import short_key
@@ -55,7 +56,7 @@ NODE_TYPE = opinion_types.CELAUT_NODE
 # The type of a fault report: the descriptor ``opinion_types/celaut-node-fault``.
 FAULT_TYPE = opinion_types.CELAUT_NODE_FAULT
 
-# The types of an opinion about a pair of descriptor ids (#758).
+# The types of an opinion about a pair of descriptors (#758).
 SYNONYM_TYPE = opinion_types.DESCRIPTOR_SYNONYM
 SUBSET_TYPE = opinion_types.DESCRIPTOR_SUBSET
 
@@ -69,9 +70,6 @@ MAX_OPINIONS = 4096
 
 # The ledger tag of an opinion that comes from an off-chain proof, in reports.
 OFFCHAIN_LEDGER = "offchain"
-
-# One id of a descriptor: ``<type>:<digest>``, both 64 characters of lowercase base 16.
-_ID = re.compile(r"[0-9a-f]{64}:[0-9a-f]{64}")
 
 # How long the proof of this node is kept before it is built again.
 OWN_PROOF_SECONDS = 300
@@ -310,15 +308,39 @@ def mine(body: celaut_pb2.Signed.Body, proof: celaut_pb2.ReputationProof, bits: 
             return None
 
 
+def _nested_messages(wire: celaut_pb2.ReputationProof) -> List[tuple]:
+    """``(opinion, field, message)`` for each field of bytes of an opinion of ``wire`` that
+    is a message with descriptors: the ``FaultEvidence`` of a fault report, the
+    ``DescriptorPair`` of a claim, and the ``DescriptorDerivation`` of a synonym."""
+    out = []
+    for opinion in wire.opinions:
+        name = type_name_of(opinion.type)
+        fields = []
+        if name == FAULT_TYPE:
+            fields.append(("content", celaut_pb2.FaultEvidence))
+        if name in (SYNONYM_TYPE, SUBSET_TYPE):
+            fields.append(("object", celaut_pb2.DescriptorPair))
+        if name == SYNONYM_TYPE:
+            fields.append(("content", celaut_pb2.DescriptorDerivation))
+        for field, cls in fields:
+            data = bytes(getattr(opinion, field))
+            if not data:
+                continue
+            try:
+                out.append((opinion, field, cls.FromString(data)))
+            except DecodeError:
+                continue
+    return out
+
+
 def _wire_body(proof: celaut_pb2.ReputationProof):
     """``(body, wire)`` for ``proof``, or None with no identity key.
 
     ``proof`` is in catalog form. ``wire`` is a copy of it whose descriptors have the
-    references of the bibliography of ``body``: the types of the opinions, and the reason
-    inside the content of each fault report. The content of a report is the bytes of a
-    ``FaultEvidence``, so this function reads it, writes the references into its reason,
-    and serializes it again. A content that does not parse stays as it is. ``proof`` does
-    not change.
+    references of the bibliography of ``body``: the types of the opinions, and the
+    descriptors that are inside bytes (:func:`_nested_messages`). This function reads
+    those bytes, writes the references into them, and serializes them again. Bytes that do
+    not parse stay as they are. ``proof`` does not change.
     """
     from src.identity import node_identity, schemas
 
@@ -327,14 +349,7 @@ def _wire_body(proof: celaut_pb2.ReputationProof):
         return None
     wire = celaut_pb2.ReputationProof()
     wire.CopyFrom(proof)
-    reports = []
-    for opinion in wire.opinions:
-        if not opinion.content or type_name_of(opinion.type) != FAULT_TYPE:
-            continue
-        try:
-            reports.append((opinion, celaut_pb2.FaultEvidence.FromString(bytes(opinion.content))))
-        except Exception:
-            continue
+    nested = _nested_messages(wire)
     body = celaut_pb2.Signed.Body(
         context=schemas.of_message(wire), signer=bytes.fromhex(hex_key),
         scheme=signed_mod.signature_scheme(bytes.fromhex(hex_key)))
@@ -342,10 +357,10 @@ def _wire_body(proof: celaut_pb2.ReputationProof):
         extras = schemas.documents(wire.DESCRIPTOR.full_name)
     except KeyError:
         extras = []
-    body.bibliography.extend(
-        signed_mod.signed_bibliography([body, wire] + [evidence for _, evidence in reports], extras))
-    for opinion, evidence in reports:
-        opinion.content = evidence.SerializeToString(deterministic=True)
+    body.bibliography.extend(signed_mod.signed_bibliography(
+        [body, wire] + [message for _, _, message in nested], extras))
+    for opinion, field, message in nested:
+        setattr(opinion, field, message.SerializeToString(deterministic=True))
     body.content = wire.SerializeToString()
     return body, wire
 
@@ -892,11 +907,12 @@ def scores(kept: Kept) -> Dict[str, tuple]:
 
 
 class ClaimOpinion(NamedTuple):
-    """An opinion about a pair of descriptor ids (#758), as a reader gets it.
+    """An opinion about a pair of descriptors (#758), as a reader gets it.
 
-    ``first`` and ``second`` are the two ids of the object, in the order of the object.
-    For ``SUBSET_TYPE``, ``first`` is the id of the subset. ``content`` is the derivation
-    (empty for a claim with no derivation).
+    ``first`` and ``second`` are the local hashes of the two descriptors of the object, in
+    the order of the object. For ``SUBSET_TYPE``, ``first`` is the one of the subset. For
+    ``SYNONYM_TYPE``, the order has a meaning only for the derivation. ``content`` is the
+    derivation (empty for a claim with no derivation).
     """
     type_name: str
     first: str
@@ -906,43 +922,51 @@ class ClaimOpinion(NamedTuple):
     content: bytes
 
 
-def claim_object(data: bytes, type_name: str) -> Optional[Tuple[str, str]]:
-    """The two ids of the object ``data`` of a claim, or None if it breaks the rule.
+def claim_object(data: bytes, bibliography: Sequence,
+                 memo: Optional[Dict[int, bytes]] = None) -> Optional[Tuple[str, str]]:
+    """The local hashes of the two descriptors of the object ``data`` of a claim, or None
+    if it breaks a rule.
 
-    The object is two ids ``<type>:<digest>``, with one comma and no other byte (REASON
-    6.3). Both ids have the same hash type. The ids of a synonym are sorted by their
-    bytes, and they are not equal. The ids of a subset are two different ids.
+    The object is a serialized ``DescriptorPair``. ``bibliography`` is the one of the
+    ``Signed`` that holds the opinion, and the caller has checked it
+    (``formal_parts.validate``). Each of the two descriptors has a part or more, in normal
+    form, with refs in range. The two are not equal by structure. ``memo`` is the one of
+    ``formal_parts.local_hash``: use one for one bibliography.
     """
+    memo = {} if memo is None else memo
     try:
-        text = bytes(data).decode("ascii")
-    except UnicodeDecodeError:
+        pair = celaut_pb2.DescriptorPair.FromString(bytes(data))
+        found = []
+        for descriptor in (pair.first, pair.second):
+            formal_parts.check_descriptor(descriptor, len(bibliography))
+            found.append(formal_parts.local_hash(
+                descriptor, bibliography, memo=memo, check=False))
+    except (DecodeError, FormalPartsError):
         return None
-    parts = text.split(",")
-    if len(parts) != 2:
-        return None
-    first, second = parts
-    for fid in parts:
-        if not _ID.fullmatch(fid):
-            return None
-    if first == second or first.split(":")[0] != second.split(":")[0]:
-        return None
-    if type_name == SYNONYM_TYPE and first > second:
-        return None
-    return first, second
+    first, second = found
+    return None if first == second else (first, second)
 
 
 def claim_opinions(kept: Kept) -> List[ClaimOpinion]:
-    """The opinions of a proof about a pair of ids, with the object read.
+    """The opinions of a proof about a pair of descriptors, with the object read.
 
-    An opinion with an object that breaks the rule is left out. It does not check that
-    an id is a local formal (see :func:`local_claim_opinions`).
+    An opinion with an object that breaks a rule is left out, and all of them are if the
+    bibliography of the proof breaks a rule. It does not check that a descriptor is a local
+    one (see :func:`local_claim_opinions`).
     """
+    claims = [(name, opinion) for name, opinion in
+              ((kept.type_name(o), o) for o in kept.opinions)
+              if name in (SYNONYM_TYPE, SUBSET_TYPE) and opinion.amount]
+    if not claims:
+        return []
+    try:
+        formal_parts.validate([], kept.bibliography)
+    except FormalPartsError:
+        return []
     out: List[ClaimOpinion] = []
-    for opinion in kept.opinions:
-        name = kept.type_name(opinion)
-        if name not in (SYNONYM_TYPE, SUBSET_TYPE) or not opinion.amount:
-            continue
-        pair = claim_object(opinion.object, name)
+    memo: Dict[int, bytes] = {}
+    for name, opinion in claims:
+        pair = claim_object(opinion.object, kept.bibliography, memo)
         if pair is None:
             continue
         out.append(ClaimOpinion(name, pair[0], pair[1], bool(opinion.positive),
@@ -951,14 +975,14 @@ def claim_opinions(kept: Kept) -> List[ClaimOpinion]:
 
 
 def local_formal_ids() -> set:
-    """The ids of the formals of the local catalogue (``descriptor_file.formal_id``)."""
-    return {fid for _, _, fid in descriptor_file.index_rows()}
+    """The local hashes of the descriptors of the local catalogue."""
+    return set(descriptor_file.catalogue_hashes())
 
 
 def local_claim_opinions(kept: Kept, local: Optional[set] = None) -> List[ClaimOpinion]:
-    """The claim opinions of a proof that name at least one local formal. An opinion with
-    no local formal has nothing to say to this node, so it is dropped. ``local`` is the
-    set of local ids; ``None`` reads the catalogue, and only if the proof has an opinion."""
+    """The claim opinions of a proof that name at least one local descriptor. An opinion
+    with none has nothing to say to this node, so it is dropped. ``local`` is the set of
+    local hashes; ``None`` reads the catalogue, and only if the proof has an opinion."""
     found = claim_opinions(kept)
     if not found:
         return []

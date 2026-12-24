@@ -13,14 +13,14 @@ try:
     from src.database.sql_connection import SQLConnection
     from protos import celaut_pb2
     from src.utils import descriptor_claims as dc
-    from src.utils import descriptor_file
+    from src.utils import formal_parts
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
 
-REMOTE = "sha256:" + "a" * 64
-LOCAL = "sha256:" + "b" * 64
-OTHER = "sha256:" + "c" * 64
-THIRD = "sha256:" + "d" * 64
+REMOTE = "a" * 64
+LOCAL = "b" * 64
+OTHER = "c" * 64
+THIRD = "d" * 64
 
 
 def _descriptor(*parts):
@@ -34,7 +34,17 @@ def _descriptor(*parts):
 
 
 def _id(descriptor, bibliography):
-    return descriptor_file.formal_id(descriptor_file.formal_text(descriptor, bibliography))
+    return formal_parts.local_hash(descriptor, bibliography)
+
+
+def _pair(first, second):
+    return celaut_pb2.DescriptorPair(first=first, second=second)
+
+
+def _derivation(*pairs):
+    """The content of a synonym: ``pairs`` of ``(old descriptor, new descriptor)``."""
+    return celaut_pb2.DescriptorDerivation(
+        pairs=[_pair(old, new) for old, new in pairs]).SerializeToString()
 
 
 NAMES = ("descriptor_claim", "descriptor_claim_basis", "descriptor_claim_source")
@@ -96,16 +106,17 @@ class CascadeOfDerivationTests(CascadeTests):
         super().setUp()
         # B is A with the leaf one replaced by the leaf two.
         leaf_one, leaf_two = _descriptor(b"leaf one"), _descriptor(b"leaf two")
-        self.bibliography = [leaf_one, leaf_two,
-                             _descriptor(b"name=", 0), _descriptor(b"name=", 1)]
+        self.bibliography = [leaf_one, leaf_two]
+        first, second = _descriptor(b"name=", 0), _descriptor(b"name=", 1)
+        self.pair = _pair(first, second)
+        self.content = _derivation((leaf_one, leaf_two))
         self.l1 = _id(leaf_one, self.bibliography)
         self.l2 = _id(leaf_two, self.bibliography)
-        self.a = _id(self.bibliography[2], self.bibliography)
-        self.b = _id(self.bibliography[3], self.bibliography)
+        self.a = _id(first, self.bibliography)
+        self.b = _id(second, self.bibliography)
 
     def derive(self):
-        content = f"from={self.a}\n{self.l1}={self.l2}".encode()
-        return dc.verify_derivation(self.a, self.b, content, self.bibliography,
+        return dc.verify_derivation(self.pair, self.content, self.bibliography,
                                     {self.b}, sql=self.sql)
 
     def derived(self):

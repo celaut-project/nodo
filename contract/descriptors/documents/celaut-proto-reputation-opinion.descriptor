@@ -4,7 +4,7 @@ The extract of the file contract/celaut.proto for the schema of celaut.Reputatio
 
 The script contract/scripts/schemas.py writes this file from the source. Do not edit it. After a change to the source, run the script again.
 
-The formal is the exact bytes of the extract: 1610 bytes.
+The formal is the exact bytes of the extract: 1696 bytes.
 
 License notice: the source of nodo gives no license for this file.
 
@@ -24,7 +24,8 @@ message ReputationOpinion {
     // that holds the ReputationProof.
     Descriptor type = 1;
     // The object of the opinion, as the bytes that the descriptor of the type gives.
-    // Two objects are the same only if their bytes are equal.
+    // The formal of the type can give when two objects are the same. If it does not,
+    // two objects are the same only if their bytes are equal.
     bytes object = 2;
     // How much of its opinion the publisher puts on the object, on the scale of the
     // reputation of the publisher. The descriptor of the type can give another meaning.

@@ -1666,6 +1666,25 @@ message FaultEvidence {
     repeated Signed evidence = 3;
 }
 
+// The two descriptors of an opinion about a pair of descriptors: the object of the types
+// descriptor-synonym and descriptor-subset, serialized in ReputationOpinion.object. The
+// references of the two descriptors point into the bibliography of the Signed.Body that
+// holds the opinion. For a subset, first is the subset.
+message DescriptorPair {
+    // The first descriptor.
+    Descriptor first = 1;
+    // The second descriptor.
+    Descriptor second = 2;
+}
+
+// The derivation of a synonym, serialized in ReputationOpinion.content. In each pair,
+// first is the old descriptor and second is the new one. Their references point into the
+// bibliography of the Signed.Body that holds the opinion.
+message DescriptorDerivation {
+    // The pairs that the derivation replaces.
+    repeated DescriptorPair pairs = 1;
+}
+
 // One opinion of a ReputationProof. A reputation proof on a ledger also holds opinions:
 // its protocol gives their form on that ledger.
 message ReputationOpinion {
@@ -1678,7 +1697,8 @@ message ReputationOpinion {
     // that holds the ReputationProof.
     Descriptor type = 1;
     // The object of the opinion, as the bytes that the descriptor of the type gives.
-    // Two objects are the same only if their bytes are equal.
+    // The formal of the type can give when two objects are the same. If it does not,
+    // two objects are the same only if their bytes are equal.
     bytes object = 2;
     // How much of its opinion the publisher puts on the object, on the scale of the
     // reputation of the publisher. The descriptor of the type can give another meaning.

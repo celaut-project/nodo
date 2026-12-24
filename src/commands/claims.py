@@ -1,8 +1,10 @@
 """``nodo claims`` -- the claims of synonym and of subset between descriptors.
 
-A claim says that a remote formal id is equal to a local formal id, or that one is a
-subset of the other. The node keeps three tables: the claims, the claims that each
-derived claim needs (the basis), and the sources of each claim.
+A claim says that a remote descriptor is equal to a local one, or that one is a subset of
+the other. The id of a descriptor is its local hash. A person can give the local hash, or,
+for a descriptor file of the contract, its name (``folder/name``) or its file id. The node
+keeps three tables: the claims, the claims that each derived claim needs (the basis), and
+the sources of each claim.
 
 Three subcommands:
 
@@ -16,6 +18,8 @@ The TUI reads ``list --json`` and calls ``accept`` and ``remove``. The cascade i
 Python, so the TUI does not write the tables.
 """
 
+import os
+import re
 import sys
 from typing import List, Optional
 
@@ -94,6 +98,25 @@ def _list(as_json: bool) -> bool:
     return True
 
 
+def _local_hash_of(value: str) -> str:
+    """The local hash that ``value`` names: a local hash, or a descriptor file of the
+    contract by its name or by its file id ``<type>:<digest>``."""
+    from src.utils import descriptor_file
+
+    if re.fullmatch(r"[0-9a-f]{64}", value):
+        return value
+    if descriptor_file.ID.fullmatch(value.encode()):
+        rel = descriptor_file.resolve(value)
+    else:
+        name = value if value.endswith(descriptor_file.SUFFIX) else value + descriptor_file.SUFFIX
+        name = os.path.normpath(name)
+        rel = name if name in descriptor_file.files(descriptor_file.ROOT) else None
+    if rel is None:
+        raise ValueError(
+            f"No descriptor file of the contract is {value!r}. Give its local hash.")
+    return descriptor_file.file_hash(rel)
+
+
 def _ids_and_kind(argv: List[str]):
     from src.commands import _catalogue as catalogue
 
@@ -101,7 +124,7 @@ def _ids_and_kind(argv: List[str]):
     kind = _take_value(argv, "--kind")
     if len(ids) != 2 or kind is None:
         raise ValueError(USAGE)
-    return ids[0], ids[1], kind
+    return _local_hash_of(ids[0]), _local_hash_of(ids[1]), kind
 
 
 def _accept(argv: List[str], as_json: bool) -> bool:

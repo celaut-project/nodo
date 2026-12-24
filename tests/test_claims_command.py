@@ -20,9 +20,9 @@ try:
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
 
-REMOTE = "sha256:" + "a" * 64
-LOCAL = "sha256:" + "b" * 64
-OTHER = "sha256:" + "c" * 64
+REMOTE = "a" * 64
+LOCAL = "b" * 64
+OTHER = "c" * 64
 NAMES = ("descriptor_claim", "descriptor_claim_basis", "descriptor_claim_source")
 
 

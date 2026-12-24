@@ -952,8 +952,8 @@ TABLES = {
         )
     ''',
     # The claims of synonym and of subset between a remote descriptor and a local
-    # one (#758). Both ids are full ids `<type>:<digest>`. The local side is the id
-    # of the formal, not its path: a path can hold another formal after an upgrade.
+    # one (#758). Both ids are local hashes of descriptors (`formal_parts.local_hash`),
+    # not paths: a path can hold another formal after an upgrade.
     # `kind` is `equal`, `remote_subset` or `local_subset`. `trust` is the grade of
     # the claim: `root` (the operator accepted it), `reputation` (a declared claim
     # above the threshold) or `derived` (the node checked the derivation). SQLite has
@@ -1327,6 +1327,8 @@ def create_tables(cursor):
     })
     retire_slot_table(cursor)
     retire_peer_chat_tables(cursor)
+    empty_claims_of_authoring_ids(cursor)
+
     retire_unmetered_column(cursor)
     ensure_peer_address_uniqueness(cursor)
     forget_peer_rates_per_whole_unit(cursor)
@@ -1561,6 +1563,18 @@ def name_the_network_in_ledger_tags(cursor) -> None:
         cursor.execute("INSERT INTO applied_migrations (name) VALUES (?)", (name,))
     except sqlite3.Error as e:
         print(f"Error moving the ledger tags to name the network: {e}")
+
+
+def empty_claims_of_authoring_ids(cursor) -> None:
+    """Delete the claims whose sides are ids ``<type>:<digest>``. A claim holds local
+    hashes now, and no comparison finds an old row."""
+    tables = (("descriptor_claim", "remote_id"), ("descriptor_claim_source", "remote_id"),
+              ("descriptor_claim_basis", "claim_remote_id"))
+    try:
+        for table, column in tables:
+            cursor.execute(f"DELETE FROM {table} WHERE instr({column}, ':') > 0")
+    except sqlite3.Error as e:
+        print(f"Error emptying the claims of descriptor ids: {e}")
 
 
 def ensure_columns(cursor, table_name: str, columns: dict) -> None:

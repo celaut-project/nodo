@@ -689,6 +689,15 @@ def local_hash(descriptor, bibliography: Optional[Sequence] = None,
     return formal_parts.local_hash(descriptor, bibliography, memo=memo)
 
 
+@functools.lru_cache(maxsize=1)
+def catalogue_hashes() -> frozenset:
+    """The local hash of each descriptor file of the contract. The node calculates them one
+    time: the files do not change while it runs. It reads one document at a time."""
+    view = catalog_view()
+    memo: Dict[int, bytes] = {}
+    return frozenset(local_hash(view[i], memo=memo) for i in range(len(view)))
+
+
 def formal_text(descriptor, bibliography: Optional[Sequence] = None) -> bytes:
     """The authoring formal of a descriptor (``formal_parts.from_parts``): its text, with each
     reference replaced by the id of the entry. ``bibliography`` is as in ``equal``:
