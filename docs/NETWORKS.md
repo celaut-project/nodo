@@ -546,7 +546,6 @@ which matters because this field is compared byte for byte.
     "network": [
         {
             "tags": ["pow:ergo"],
-            "prose": "An Ergo node whose main chain contains this block",
             "formal": {
                 "pow.chain": "ergo",
                 "pow.block_id": "b0244dfc267baca974a4caee06120321562784303a8a688976ae56170e4d175b",

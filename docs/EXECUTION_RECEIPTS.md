@@ -212,7 +212,7 @@ a content-addressed manifest. That is why a unilateral receipt is still worth ha
 
 ## Publishing a receipt
 
-Registers are scarce — the on-chain `Peer` object drops every component's `prose`
+Registers are scarce — the on-chain `Peer` object keeps only the parts of each descriptor
 because a kilobyte is the entire budget a box pays rent on forever. So what goes
 on-chain is a **digest**; the receipt body travels off-chain, content-addressed, and
 the digest proves which body was meant.

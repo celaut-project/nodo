@@ -245,7 +245,7 @@ instance that does not declare the network cannot join the share.
 Two network shares are the same if **all** of this is true:
 
 1. The descriptors of `Service.Network.domain` have a `formal` that is not empty, and
-   the two formals are equal by structure (`FormalPart` in `contract/celaut.proto`).
+   the two formals are equal by structure (`Descriptor.Part` in `contract/celaut.proto`).
 2. The values of the domains have the same bytes, after each `${VAR}` is replaced by
    the value that the member gives.
 3. The names of the shares (the tag, or the path), the names of the `env` variables and
