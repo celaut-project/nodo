@@ -9,7 +9,7 @@ program does not read a meaning from it.
 An absent fact: the node gives no place. The node is bound: it attests the fact.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:1c44051b1b70ee584bc3d24e6962c4748ead12ee72ea4114a84367590d16b9fd
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:00c06c56d0441ba3e8a947ac49e0061c041983c836c3e31a067050211ddb7f91
 example=a value of 9 bytes 114 97 99 107 32 49 32 117 51 is valid; a value of 257 bytes, or a value with the byte 10, is not valid
 name=device-place
-value=text of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:db9c9dd50acaa1e71f94452a5b8287375466a45d7684a58ef1130ade2e5df99c for a person, one line (no byte 10), at most 256 bytes; no meaning for a program
+value=text of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f395b883f128b87f2291668a24b36ce95c6ef0f48311fd45f1e5544742fab5e8 for a person, one line (no byte 10), at most 256 bytes; no meaning for a program

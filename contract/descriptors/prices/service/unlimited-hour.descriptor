@@ -13,9 +13,9 @@ scope.
 === formal
 base=3600 seconds of clock time
 charged_by=the service charges it to the caller, not the node; the node does not read this rate
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e9dee637f5c242e16905762be50fa26ef918c9d9704a1cf8949e5d983aad0316
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f54531c12539edc58709f54da27778f487ad684b8dfceeb593fcf20ab3217eb6
 example=a rate with the value 3000: the caller pays the service 3000 MU, and for 3600 seconds of clock time the service charges no call of the target
 name=unlimited-hour
-of=the use of the target for one hour: during the hour, the calls of the target are not charged with a rate of the formal 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:8001848ff03a1d378926bd6d9da5d1d239e305aad1aa709943b1bc22ff1ca107
+of=the use of the target for one hour: during the hour, the calls of the target are not charged with a rate of the formal 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:74339067735c0e65486d6395ff050252e3fa15604e998a760d9baffd09f50fef
 scope=none
 target=the layers from a root to the layer where the rate applies, in Rate.target; empty: the whole slot

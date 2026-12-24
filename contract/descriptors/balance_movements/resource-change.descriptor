@@ -5,9 +5,9 @@ A kind of movement of a balance: the resources of an instance changed.
 The value is lines key=value. A key that the movement has no use for is absent.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:03d1e73144387a46e0a4d9b3c37601b49c6f32f92f5d1fbd913d022b1c2b40ac
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:767ee0b1003b20cdbd54c787b31ca8f9a6c31fc0e586862ed2ce3d4576dbeb7d
 example=a client changes the resources of its instance at a price of 5 MU: the amount is -5 on the account of the instance, and the value is the 13 bytes 6163746f723d636c69656e740a (actor client)
 means=the resources of an instance changed (ModifyServiceSystemResources)
 name=resource-change
 refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:48d32b7890f788cf6043451c2bdc3d03a323e1ebc3174d7263ad30fbdc82dfcf
-value=lines key=value in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:db9c9dd50acaa1e71f94452a5b8287375466a45d7684a58ef1130ade2e5df99c, sorted by key, each line ends with the byte 10, a number in base 10 with no zero at the start unless it is 0; actor (optional) is operator, client or instance, the party that asked for the movement; with no actor line the node wrote the movement by its own rule
+value=lines key=value in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f395b883f128b87f2291668a24b36ce95c6ef0f48311fd45f1e5544742fab5e8, sorted by key, each line ends with the byte 10, a number in base 10 with no zero at the start unless it is 0; actor (optional) is operator, client or instance, the party that asked for the movement; with no actor line the node wrote the movement by its own rule

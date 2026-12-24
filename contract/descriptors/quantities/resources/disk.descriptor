@@ -14,10 +14,10 @@ An absent value says nothing (it is not 0). Valid in the resources of a containe
 node reserves the value and charges for it.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:5fb4952a7406d36304111a433c92aa6dc24814c0e1313ebf0c28edc08b9f8244
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:aaad4b1120d039fdb1c6804ef774499ed7ae4abf5e92536816fa0242713d0981
 example=the value 1073741824 gives a root filesystem in which the files of the service and the space for its writes are 1073741824 bytes together
 measure=the bytes that the root filesystem of the instance gives to the service on its block device (the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6f624634c45c692f64dc58302be93d8c3608b00b809bb8e4e633e0061f156547) that holds the root filesystem of the instance (the file system, definition 3.153 (File System) of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:cd5fde8ccd1b78ea7fd3c973a4460567cfd4ebe7e5527674e736b8ababe2ae84 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:0fd9e5db34624f43988be6ffa843903dddbf36b979df46e40879acd6dbc49ee8), of its root directory, definition 3.316 (Root Directory) of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:cd5fde8ccd1b78ea7fd3c973a4460567cfd4ebe7e5527674e736b8ababe2ae84 (a file in the form of the document 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:0fd9e5db34624f43988be6ffa843903dddbf36b979df46e40879acd6dbc49ee8)): the files of the service and the free space for writes, as a total; the block device is larger, because it also holds the structures of the file system and the files that the node writes at the start
 name=disk
-read_only=with the setting 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:fb1606167c3df1c603e578ab7e1258bf9de732783346a674f5521d958f5afd6f at the value ro, the device holds only the files of the service, and the value is the most that they can use
-refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:445bc04086679ae1f2ac48e0ccfa1a352aac4dacf5d979d5a33b32129be15abd
+read_only=with the setting 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2ba1f8a7348b1c96e74332b5d1d48f5eb69641e3c9b07fe5ef3d056dd831606a at the value ro, the device holds only the files of the service, and the value is the most that they can use
+refs=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:4437265134e897e205e94a0f3868fd9f59a03a30b769cb3a0afa803dde92b0b1
 unit=byte

@@ -10,7 +10,7 @@ The rate has no scope. A reader that does not know the rate ignores it.
 === formal
 base=one ServiceTunnel stream
 charge=the node charges Rate.value MU, one time for each ServiceTunnel stream; the load of the node does not change it
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e9dee637f5c242e16905762be50fa26ef918c9d9704a1cf8949e5d983aad0316
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f54531c12539edc58709f54da27778f487ad684b8dfceeb593fcf20ab3217eb6
 example=with Rate.value 10, the node charges 10 MU for each ServiceTunnel stream that it opens to an instance
 name=tunnel-open
 of=one ServiceTunnel stream that the node opens to an instance

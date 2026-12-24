@@ -10,7 +10,7 @@ The rate has no scope. A reader that does not know the rate ignores it.
 === formal
 base=one movement in an answer
 charge=for one answer, the node charges the value of the rate statement-query, plus the value of the rate statement-row times the number of movements in the answer; the load of the node does not change it
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:e9dee637f5c242e16905762be50fa26ef918c9d9704a1cf8949e5d983aad0316
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:f54531c12539edc58709f54da27778f487ad684b8dfceeb593fcf20ab3217eb6
 example=with the value 2 of this rate and the value 100 of the rate of the query, an answer with 50 movements charges 100+2*50 = 200 MU to the caller
 name=statement-row
 of=one movement in a GetBalanceStatement answer, charged to the caller with the query

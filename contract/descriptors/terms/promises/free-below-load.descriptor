@@ -10,10 +10,10 @@ price.
 With no promise, the caller assumes that the node always charges. The node is bound.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:826b9c54813b4b9009876f7c25be34aba512834b944a9c4482bec5ecac8eb13f
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ee11f4bf8d2f7ddbd7be12983703fb2801a939816c1aca980b7ae7aa69f1241f
 example=with the value 200000 and the loads 150000 (cpu), 100000 (memory) and 199999 (disk), each load is below the value, so the node charges 0 for the time; with the load 200000 for the disk, the node charges the time
 load=for each resource in resources: the part of the capacity of the node that is in use, in millionths, rounded to the closest whole number of millionths: for the cpu, the part of the time of all the cores that was in use since the last measure; for the memory, 1 minus the bytes that are available divided by all the bytes; for the disk, 1 minus the free bytes divided by all the bytes of the file system of the directory /
 name=free-below-load
-resources=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:6a86901df85ee82b1d9e74f8d2606467eccbc5f128ba667b639194a2ee5e0e4b,0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:60330e1e694018d0d435ebe4f0eb27bb3ed3fc46c111802fcc1b244bc2575f23,0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:588af5ce0c6234a1bc6ee8646d457c58501428d6c003b5f93871975dc2e8a7ec
+resources=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:72d15987c180531b9d853daacb728a35b923e44d8f97704dcc925dc015aa5387,0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:3363635952f98aa65a63eba51ddd0ac9e24ed160148a18a9516cc1c75901b792,0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:15942074d41aed1509ffd659c0844fa555819dd39a8f10a3cc7f2be630af373d
 rule=while the load of every resource in resources is below the value, the node charges 0 for the time of the instance
 value=the threshold in millionths, 1 to 1000000, base 10

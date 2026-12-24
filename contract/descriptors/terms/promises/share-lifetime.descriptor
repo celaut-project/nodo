@@ -19,7 +19,7 @@ With no promise, the caller assumes that the node can end a share when an instan
 hibernates. The node is bound.
 
 === formal
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:826b9c54813b4b9009876f7c25be34aba512834b944a9c4482bec5ecac8eb13f
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:ee11f4bf8d2f7ddbd7be12983703fb2801a939816c1aca980b7ae7aa69f1241f
 ended=a guest keeps running when its share ends, and the node does not stop or hibernate it for this reason; a guest that is hibernated when its share ends stays hibernated; the node refuses each wake of it with the reason that its share ended, and does not make the share again
 ends.network=a share with role=network ends when its last member stops for ever
 ends.shared=a share with role=shared ends when its exporter stops for ever
@@ -29,7 +29,7 @@ guest=an instance whose entry has role=guest and that its exporter started
 hibernate=a hibernation of an instance does not end a share; the directory of the share keeps its content, and the other members keep their access
 name=share-lifetime
 rule=the node removes the directory of a share only when the share ends
-share=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:d7b1ae5e24700a847a44f37ef45d50d2e7e0f6d34412879b626102a591046be1
+share=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:40d0a3f8ba151a7ff0b994d117f6a38861d851f17ae2a306bd60bc264f84756c
 stops_for_ever=the node deletes the state of the instance; a hibernated instance is not stopped for ever
 value=empty
 wake=an instance that wakes is in its share again, with the content that the share holds, and the node does not check again the grant that its start had

@@ -7,7 +7,7 @@ different node.
 
 === formal
 chain=no chain: the ledger has no block, so no first block identifies it
-class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:4eb903a61d4af53b6c31c0e98e9d58e638873f8082d532b0ba46f9715cc1f54c
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:3c87429ac46ba7475f0cccfcd12a4d2a63a7a4ec14e347627da45ab3a911066f
 consensus=no rule: a node records no payment of this ledger and compares no record with a different node. A payment on this ledger pays nothing to a party
 example=before a payment of 1000 on this ledger, the balance of the payer on each other ledger is 5000. After the payment, that balance is 5000
 model=no asset: the ledger holds no amount, and it has no account and no output
