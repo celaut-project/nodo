@@ -377,7 +377,11 @@ no type box, no type NFT and no data input.
   BLAKE2b-256 digest of the object. The **object key** is the BLAKE2b-256 digest of the
   object. It is the same in the two modes. Nodo writes mode raw when the object has at most
   `MAX_OBJECT_BYTES` (1024) bytes, and mode digest if it has more. If R5 is the proof token
-  id in mode raw, the box is a reserve box.
+  id in mode raw, the box is a reserve box. For the types `descriptor-synonym` and
+  `descriptor-subset`, R5 is the BLAKE2b-256 digest of the `Signed` that holds the opinion (of
+  its serialized `body` and `signature`), `object_digest` is true and R9 is empty. The reader
+  takes the descriptors from that `Signed`. Nodo reads only the `Signed` of the proofs that
+  it keeps, so a box of another `Signed` has no weight.
 - **R6** — `(Boolean, (Boolean, Boolean))` = `(locked, (object_digest, content_digest))`.
   `locked` is true for a locked box. `object_digest` is false if R5 is the object (mode
   raw), and true if R5 is its digest (mode digest). `content_digest` is false if R9 is the
