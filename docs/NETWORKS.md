@@ -269,7 +269,8 @@ networks, the node ignores only the ones that the value breaks, and refuses the 
 when none is left. A `${VAR}` that the ancestor did not fill limits nothing. The variables
 are matched by name.
 
-The node does not record the value of a secret name (for example `PASSWORD`). For a
+The env record of an instance does not hold the value of a secret name (for example
+`PASSWORD`). A network share that the variable divides still holds the value. For a
 secret name that a network of the service leaves open, or that divides a share that the
 service exports (`share_env`), it records a keyed digest, and compares it with the value of
 the descendant. A descendant cannot give the redaction marker `<redacted>` as the value,
