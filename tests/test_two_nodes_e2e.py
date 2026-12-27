@@ -44,7 +44,7 @@ class Node:
         self.address = f"127.0.0.1:{port}"
         _two_node_env.write_config(self.root, index, port, seed_port, slot_port)
         # No NODO_* variable of the caller reaches a node. With no proxy, each request goes
-        # direct, and the guard of the node sees it.
+        # direct, and the guard sees the connections that the Python code makes.
         self.environment = {k: v for k, v in os.environ.items()
                             if not k.startswith("NODO_") and not k.lower().endswith("_proxy")}
         self.environment.update(PYTHONPATH=_ROOT, PYTHONUNBUFFERED="1")

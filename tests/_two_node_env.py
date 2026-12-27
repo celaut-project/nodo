@@ -26,8 +26,9 @@ of the Python code of a node process, records each one, and the test fails if th
 
 * a ``socket`` connection or datagram to an address that is not loopback (a UDP ``connect``
   is permitted: it sends nothing);
-* a name lookup of another host;
-* a ``subprocess`` command that has a firewall or network tool in its first three words;
+* a ``socket.getaddrinfo`` lookup of another host;
+* a ``subprocess`` command that has one of the listed system tools (firewall, network, mount,
+  ``sudo``, ``systemctl``) in its first three words. A shell command string is one word;
 * an ``open`` for write of a path at or below ``/nodo``;
 * an ``open`` of ``/dev/kvm``.
 
