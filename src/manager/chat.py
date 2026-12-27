@@ -661,13 +661,12 @@ def export_conversation(ref: str, stream: bool = False) -> dict:
     node = row["peer_id"] if row["opened_by_us"] else node_identity.get_node_public_key_hex()
     if not node:
         raise ChatError("This node has no identity key, so it has signed nothing.")
-    unsigned = sc.get_chat_unsigned_sequence(
+    def refuse(sequence: int):
+        raise ChatError(f"The message {sequence} of {ref} has no signature.")
+
+    entries = _evidence_entries(client_id, number, sc.get_conversation_messages(
         client_id=client_id, conversation=number, limit=MAX_STORED_MESSAGES_PER_CLIENT,
-    )
-    if unsigned is not None:
-        raise ChatError(f"The message {unsigned} of {ref} has no signature.")
-    entries = _evidence_entries(ref, client_id, number, sc.get_conversation_messages(
-        client_id=client_id, conversation=number, limit=MAX_STORED_MESSAGES_PER_CLIENT,
+        on_unsigned=refuse,
     ))
     return {
         "format": EVIDENCE_FORMAT, "node": node,
@@ -676,15 +675,13 @@ def export_conversation(ref: str, stream: bool = False) -> dict:
     }
 
 
-def _evidence_entries(ref: str, client_id: str, number: int,
+def _evidence_entries(client_id: str, number: int,
                       messages: Iterator[dict]) -> Iterator[dict]:
     """The ``entries`` of :func:`export_conversation`, one for each of ``messages``."""
     for message in messages:
         signed = _to_entry(message, number, client_id)
         if signed is None:
             continue
-        if not signed.signature:  # A message that came after the check of the export.
-            raise ChatError(f"The message {message['sequence']} of {ref} has no signature.")
         item = {
             "sequence": message["sequence"], "conversation_id": number, "ts": message["ts"],
             "from_operator": bool(message["from_operator"]), "body": message["body"],
@@ -720,6 +717,8 @@ def verify_document(document: dict) -> dict:
         node, client_ref, number = document["node"], document["client_ref"], document["conversation_id"]
         # No entry is kept: a Signed has the descriptors and can be big.
         items, count, other = document["entries"], 0, False
+        if type(items) is not list:  # The check of the chain reads it a second time.
+            items = list(items)
         for item in items:
             signed = celaut_pb2.Signed.FromString(bytes.fromhex(item["signed"]))
             entry = chat_signature.content(signed)

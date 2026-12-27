@@ -3932,12 +3932,17 @@ class SQLConnection(metaclass=Singleton):
 
     def get_conversation_messages(self, client_id: str, conversation: int,
                                   limit: int = 200,
-                                  signatures: bool = True) -> Iterator[dict]:
+                                  signatures: bool = True,
+                                  on_unsigned: Optional[Callable[[int], None]] = None
+                                  ) -> Iterator[dict]:
         """The newest ``limit`` messages of one conversation, oldest first.
 
         The rows are read at the call. A ``signature`` has the descriptors and can be
         big: it is read when the iterator gives its row, so the caller holds one at a time.
         With ``signatures`` false, no message has a ``signature`` and no descriptor is read.
+
+        ``on_unsigned`` gets the sequence of the oldest of these rows with no signature, if
+        there is one. It is called before this method returns, on the rows that it gives.
         """
         result = self._execute(
             '''SELECT sequence, from_operator, body, ts, service_id, service_metadata,
@@ -3948,6 +3953,11 @@ class SQLConnection(metaclass=Singleton):
                LIMIT ?''',
             (client_id, int(conversation), max(0, int(limit))),
         )
+        rows = result.fetchall()[::-1]
+        if on_unsigned is not None:
+            unsigned = next((row['sequence'] for row in rows if not row['signature']), None)
+            if unsigned is not None:
+                on_unsigned(int(unsigned))
         return (
             {
                 'sequence': int(row['sequence']),
@@ -3960,22 +3970,8 @@ class SQLConnection(metaclass=Singleton):
                 'prev_hash': row['prev_hash'],
                 **({'signature': _chat_signature(row['signature'])} if signatures else {}),
             }
-            for row in reversed(result.fetchall())
+            for row in rows
         )
-
-    def get_chat_unsigned_sequence(self, client_id: str, conversation: int,
-                                   limit: int = 200) -> Optional[int]:
-        """The sequence of the oldest message with no signature in the newest ``limit``
-        messages of one conversation, or None. It reads no descriptor."""
-        row = self._execute(
-            '''SELECT MIN(sequence) FROM (
-                   SELECT sequence, signature FROM chat_messages
-                   WHERE client_id = ? AND conversation = ?
-                   ORDER BY sequence DESC LIMIT ?)
-               WHERE IFNULL(LENGTH(signature), 0) = 0''',
-            (client_id, int(conversation), max(0, int(limit))),
-        ).fetchone()
-        return row[0]
 
     def close_chat_conversation(self, client_id: str, number: int) -> bool:
         """Mark a conversation closed. Local bookkeeping: nothing travels to the other side."""

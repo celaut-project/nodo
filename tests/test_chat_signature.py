@@ -461,6 +461,31 @@ class EvidenceDocumentTests(unittest.TestCase):
         with self.assertRaises(chat.ChatError):
             chat.export_conversation(self.ref)
 
+    def test_a_message_stored_during_the_export_is_refused_at_the_call(self):
+        read = chat.sc.get_conversation_messages
+
+        def store_then_read(**kwargs):
+            with patch.object(node_identity, "get_identity_mnemonic", return_value=None):
+                chat.receive_chat_message(chat_pb2.ChatMessage(
+                    client_id=self.client_id, conversation_id=1, body="no key"))
+            return read(**kwargs)
+
+        with patch.object(chat.sc, "get_conversation_messages", store_then_read), \
+                self.assertRaises(chat.ChatError):
+            chat.export_conversation(self.ref, stream=True)  # No entry is read.
+
+    def test_entries_that_can_be_read_one_time_are_checked(self):
+        document = chat.export_conversation(self.ref, stream=True)
+        entries = list(document["entries"])
+
+        verdict = chat.verify_document(dict(document, entries=iter(entries)))
+        self.assertEqual((verdict["valid"], verdict["entries"]), (True, len(entries)))
+
+        signed = celaut_pb2.Signed.FromString(bytes.fromhex(entries[0]["signed"]))
+        signed.signature = bytes(len(signed.signature))
+        entries[0] = dict(entries[0], signed=signed.SerializeToString().hex())
+        self.assertFalse(chat.verify_document(dict(document, entries=iter(entries)))["valid"])
+
     def test_the_commands_write_and_check_a_file(self):
         import io
         from contextlib import redirect_stdout
