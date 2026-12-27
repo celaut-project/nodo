@@ -108,6 +108,7 @@ from dataclasses import dataclass, field
 from typing import Dict, List, Mapping, Optional, Sequence
 
 from protos import celaut_pb2 as celaut
+from src.utils import env_record
 from src.identity.node_identity import same_declaration
 from src.manager.network_templates import Missing, has_placeholders, substitute
 from src.utils import config_file, descriptor_file, formal_parts, network_domain
@@ -170,7 +171,11 @@ class ShareRef:
     network_share: Optional["NetworkShare"] = field(default=None, compare=False, hash=False)
 
     def describe(self) -> str:
-        env_part = f", {self.env}={self.discriminator or '<unset>'}" if self.env else ""
+        value = self.discriminator or "<unset>"
+        # Not the value of a secret name, nor what the node recorded for it.
+        if self.discriminator and env_record.is_secret(self.env):
+            value = "<secret>"
+        env_part = f", {self.env}={value}" if self.env else ""
         network_part = f" in network {self.network}" if self.network is not None else ""
         return f"'{self.name}'{env_part}{network_part}"
 

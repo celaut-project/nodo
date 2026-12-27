@@ -256,6 +256,30 @@ local instance may only use the networks that **every** generation above it also
 declares: the requested set is intersected with the direct
 father's spec (`match_networks`: equal formals, and each line of the value of the father), then with its father's, up to the topmost local ancestor.
 
+One declaration of the ancestor has to grant the domain and the `protocol`. Each layer that
+the ancestor asks for is in the `protocol` of the descendant (`layer_subset`). The
+descendant can ask for more layers, which selects fewer peers. A `*` ancestor grants each
+`protocol`.
+
+A `${VAR}` that a network of an ancestor leaves open, and that the launch of the ancestor
+filled, has that value for its descendants. The node refuses a descendant that gives the
+same `${VAR}` another value, in its start or in a `ResolveNetwork` request. A request that
+leaves out the key of such a `${VAR}` is refused too. If the request fits several declared
+networks, the node ignores only the ones that the value breaks, and refuses the request
+when none is left. A `${VAR}` that the ancestor did not fill limits nothing. The variables
+are matched by name.
+
+The env record of an instance does not hold the value of a secret name (for example
+`PASSWORD`). A network share that the variable divides still holds the value. For a
+secret name that a network of the service leaves open, or that divides a share that the
+service exports (`share_env`), it records a keyed digest, and compares it with the value of
+the descendant. A descendant cannot give the redaction marker `<redacted>` as the value,
+and the digest text is not the value either. Such a record fills no `${VAR}`: a descendant
+that writes the value in its declaration is refused, and the instance is not a local member
+of that domain. The key of the digest comes from the identity of the node. After a change
+of the identity, an earlier digest matches no value. With no identity, the same occurs after
+a restart of the node.
+
 * **Implementation:** `filter_networks_with_ancestors()` in `src/manager/networks.py`
 * **Consumers:** the virtualizer while building `ConfigurationFile.NetworkResolution`,
   `ResolveNetwork` of a local instance, and the network shares. One function, so that
@@ -278,7 +302,8 @@ This check reads the **declared** form of the child, not the form that its envir
 fills. A key or a `port` that the child leaves open is not covered by a fixed one: the
 ancestor has to have the same open declaration, or not fix that key. A
 host name with no `port` fixes the ports 80 and 443. A `${VAR}` that an
-ancestor filled covers a child that writes the same value in its declaration.
+ancestor filled covers a child that writes the same value in its declaration. A child that
+writes the same `${VAR}` gives it the same value, or no value at its start.
 
 The node of the parent holds this rule. It identifies the parent by the address of the
 call: a `client_id` in the request does not remove the check. Thus a peer that runs the
@@ -290,7 +315,8 @@ The node records a child that was started with a `client_id` under that client, 
 the parent. The same is true on a peer that runs the child. The later requests of such a
 child are limited by its own declaration only.
 
-The check compares domains. It does not compare `protocol`.
+The check compares the domains, the `protocol` and the values of the `${VAR}` that the
+start gives.
 
 A client at the top of the chain has no specification and limits nothing. An ancestor
 that is stopped, or whose specification cannot be read, grants nothing. A hibernated
@@ -628,7 +654,7 @@ broaden; only narrowing is granted.**
 
 #### The protocol of the request
 
-The subset rule compares the domain. It does not compare `protocol`. For a local
+The subset rule of a request compares the domain. It does not compare `protocol`. For a local
 guest, the node does not use the `protocol` of the request: it selects the slots and
 writes the firewall rules from the `protocol` of the declared network that the request
 fits. If the request fits several declared networks with different `protocol` values,
