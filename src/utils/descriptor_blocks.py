@@ -36,6 +36,8 @@ It also reads the form (the reader).
 
 What goes as blocks (to_wire), and where BeeClient calls it (wire):
 
+- A Signed that this node signs with ``sign_blocks`` (its announcement). The texts are never
+  in the memory of the process. The other Signed messages have the body in memory.
 - A Signed. Signed.body is a bytes field that holds a serialized Body. If the body has block
   pointers, the body is a block that holds blocks (a multiblock). The packer does the same
   for Service.container.filesystem. The signature goes before the body in the stream.
@@ -90,11 +92,12 @@ import collections
 import hashlib
 import io
 import json
+import mmap
 import os
 import shutil
 import threading
 import uuid
-from typing import Container, Dict, Iterable, Iterator, List, NamedTuple, Optional, Sequence
+from typing import Callable, Container, Dict, Iterable, Iterator, List, NamedTuple, Optional, Sequence
 
 from bee_rpc import block_builder
 from bee_rpc.block_driver import generate_wbp_file
@@ -365,6 +368,11 @@ def blocked_bibliography(messages, blocks: List[bytes], extras: Sequence = ()) -
     message to ``block_texts`` also. The result of both is the one of
     ``message_bibliography`` followed by ``block_texts``.
     """
+    return _blocked(messages, blocks, extras)[0]
+
+
+def _blocked(messages, blocks: List[bytes], extras: Sequence = ()) -> tuple:
+    """``blocked_bibliography``, and the number of parts that have a pointer."""
     wanted = []
 
     def pointer(path: str, offset: int, length: int) -> Optional[bytes]:
@@ -379,7 +387,7 @@ def blocked_bibliography(messages, blocks: List[bytes], extras: Sequence = ()) -
     for block_id in map(bytes.fromhex, _ensure_blocks(wanted)):
         if block_id not in blocks:
             blocks.append(block_id)
-    return entries
+    return entries, len(wanted)
 
 
 def _multiblock(message, blocks: List[bytes], pointers: int):
@@ -500,15 +508,126 @@ def _signed_to_wire(signed: celaut.Signed) -> Optional[Dir]:
     body_id = _body_block(raw)
     if body_id is None:
         return None
-    signature = celaut.Signed(signature=signed.signature).SerializeToString()
+    return _signed_directory(signed.signature, body_id, len(raw))
+
+
+def _signed_directory(signature: bytes, body_id: bytes, length: int) -> Dir:
+    """The directory of a ``Signed`` whose body is the block ``body_id``, of ``length``
+    bytes. The node holds the block."""
+    signature = celaut.Signed(signature=signature).SerializeToString()
     pointer = block_pointer(block_id=body_id).SerializeToString()
     return _write_directory(
-        first=signature + b"\x0a" + encode_bytes(len(raw)),
+        first=signature + b"\x0a" + encode_bytes(length),
         block_id=body_id,
         positions=[len(signature) + 1],
         plain=signature + b"\x0a" + encode_bytes(len(pointer)) + pointer,
         message_type=celaut.Signed,
     )
+
+
+# ---------------------------------------------------------------------------
+# A Signed that this node signs without its texts in memory
+# ---------------------------------------------------------------------------
+
+def _pointer_body(content, signer: bytes, context) -> tuple:
+    """``signed.body_for`` with a block pointer in place of each text that goes as a block:
+    ``(body, block ids, number of pointers)``. The node holds the blocks. The expansion of
+    ``body`` is the bytes of ``body_for(content, signer, context).SerializeToString()``."""
+    # Here, not above: the identity modules are not a part of the transport.
+    from src.identity import signed
+
+    blocks: List[bytes] = []
+    body, content, extras = signed.body_parts(content, signer, context)
+    entries, pointers = _blocked([body, content], blocks, extras)
+    body.bibliography.extend(entries)
+    body.content = content.SerializeToString()
+    # The texts that are not documents of the contract are still inline.
+    pointers += block_texts(body, blocks)
+    return body, blocks, pointers
+
+
+def _expanded_multiblock(content, signer: bytes, context) -> tuple:
+    """``(body_id, directory)`` of the multiblock of the body of ``content``."""
+    body, blocks, pointers = _pointer_body(content, signer, context)
+    made = _multiblock(body, blocks, pointers)
+    if made is None:
+        raise OSError("The block of a body does not have the number of pointers of the body.")
+    return made
+
+
+class SignedBlocks:
+    """A ``Signed`` that this node signed, with no text of a block in memory.
+
+    It holds the signature, the content and the id of the block of the body. The body is
+    made again from the content if the block is gone (``storage:prune_blocks``, or the
+    limit of the descriptor store). ``wire`` sends it. ``message`` gives the ``Signed``,
+    for a reader that needs the message in memory.
+    """
+
+    def __init__(self, content, signer: bytes, context, signature: bytes, body_id: bytes):
+        self._content, self._signer, self._context = content, signer, context
+        self.signature = signature
+        self.body_id = body_id
+
+    def install(self) -> None:
+        """Put the block of the body in the block directory, if it is not there."""
+        block_id = self.body_id.hex()
+        if _body_block_is_complete(block_id):
+            descriptor_limit.touch(_path(block_id))
+            if _body_block_is_complete(block_id):
+                return
+        _, directory = self._made()
+        try:
+            _install_directory(self.body_id, directory)
+        finally:
+            shutil.rmtree(directory, ignore_errors=True)
+
+    def _made(self) -> tuple:
+        body_id, directory = _expanded_multiblock(self._content, self._signer, self._context)
+        if body_id != self.body_id:
+            shutil.rmtree(directory, ignore_errors=True)
+            raise OSError("The body of a signed message changed: a file of the contract changed.")
+        return body_id, directory
+
+    def directory(self) -> Dir:
+        """The transport form. The caller removes the directory."""
+        self.install()
+        length = get_expanded_block_length(self.body_id.hex())
+        return _signed_directory(self.signature, self.body_id, length)
+
+    def message(self) -> celaut.Signed:
+        """The ``Signed``, with its texts in memory."""
+        _, directory = self._made()
+        try:
+            body = b"".join(read_multiblock_directory(directory, ignore_blocks=True))
+        finally:
+            shutil.rmtree(directory, ignore_errors=True)
+        return celaut.Signed(body=body, signature=self.signature)
+
+
+def sign_blocks(content, signer: bytes, context,
+                sign: Callable[[object], bytes]) -> SignedBlocks:
+    """A ``SignedBlocks`` of ``content`` by the key ``signer``. ``sign`` gets the bytes of
+    the body as a buffer that is a map of a file, so the texts are not in the memory of the
+    process, and gives the signature."""
+    body_id, directory = _expanded_multiblock(content, signer, context)
+    try:
+        path = os.path.join(directory, "expanded")
+        with open(path, "w+b") as f:
+            f.writelines(read_multiblock_directory(directory, ignore_blocks=True))
+            f.flush()
+            with mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as body:
+                signature = sign(body)
+        os.remove(path)
+        made = SignedBlocks(content, signer, context, signature, body_id)
+        try:
+            _install_directory(body_id, directory)
+        except Exception as e:
+            # The signature does not depend on the block. The send tries it again.
+            LOGGER(f"The block of a signed body was not stored: {e}")
+        return made
+    finally:
+        shutil.rmtree(directory, ignore_errors=True)
 
 
 def _tail_to_wire(message) -> Optional[Dir]:
@@ -635,12 +754,15 @@ def to_wire(item) -> Optional[Dir]:
     - a ``Signed``: the body is a block that holds the blocks of its texts.
     - a message with the bibliography as its last field (``Payment``, ``PoWRequired``,
       ``Service``): the end of the message is a block.
+    - a ``SignedBlocks``: a ``Signed`` that this node signed in the block form.
     - a ``Dir`` of a message that has a bibliography (a service in the registry): the
       big texts are blocks beside the block of the filesystem.
 
     Other messages go as they are.
     """
     try:
+        if isinstance(item, SignedBlocks):
+            return item.directory()
         if isinstance(item, Dir):
             return _dir_to_wire(item)
         if isinstance(item, celaut.Signed):
@@ -665,8 +787,8 @@ def wire(items):
     """
     if items is None or (isinstance(items, (list, tuple)) and not items):
         return items
-    if isinstance(items, (Message, Dir)):
-        if isinstance(items, Dir) or isinstance(items, celaut.Signed) or _has_bibliography(items):
+    if isinstance(items, (Message, Dir, SignedBlocks)):
+        if isinstance(items, (Dir, SignedBlocks)) or isinstance(items, celaut.Signed) or _has_bibliography(items):
             return _each([items])
         return items
     if isinstance(items, (bytes, str)) or not hasattr(items, "__iter__"):
@@ -678,6 +800,9 @@ def _each(items: Iterable) -> Iterator:
     for item in items:
         made = to_wire(item)
         if made is None:
+            if isinstance(item, SignedBlocks):
+                # The rule of each message: with no transport form, it goes inline.
+                item = item.message()
             yield item
             continue
         try:

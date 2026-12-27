@@ -243,7 +243,7 @@ def _announcement(use: _Use, sign: bool = True) -> Dict[str, Any]:
         if signed is not None:
             # Read the Peer back from the signed body: its descriptors hold references to
             # the bibliography of the body, and the report uses that bibliography.
-            body = gateway.celaut_pb2.Signed.Body.FromString(signed.body)
+            body = gateway.celaut_pb2.Signed.Body.FromString(signed.message().body)
             peer = gateway.celaut_pb2.Peer.FromString(body.content)
             bibliography_list = list(body.bibliography)
     except Exception:

@@ -15,7 +15,8 @@ def invite_command(argv) -> bool:
     from src.gateway.utils import generate_full_node_peer_info
 
     try:
-        raw = build_invite(generate_full_node_peer_info())
+        announcement = generate_full_node_peer_info()
+        raw = build_invite(None if announcement is None else announcement.message())
     except InviteError as e:
         print(f"Cannot build the invitation: {e}")
         return False
