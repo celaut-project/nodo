@@ -91,7 +91,7 @@ class UrisForAllInterfacesTests(unittest.TestCase):
                  "get_local_ip_from_network",
                  side_effect=lambda interface, allow_link_local=False: interfaces[interface],
              ):
-            peer = gateway_utils.generate_full_node_peer_info(fresh=True)
+            peer = gateway_utils.generate_full_node_peer_info(fresh=True).message()
         targets = peer_invite.invite_targets(
             peer_invite.parse_invite(peer_invite.build_invite(peer)))
         self.assertEqual(targets, ["10.213.195.2:40001"])

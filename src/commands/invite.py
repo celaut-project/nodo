@@ -15,9 +15,15 @@ def invite_command(argv) -> bool:
     from src.gateway.utils import generate_full_node_peer_info
 
     try:
-        raw = build_invite(generate_full_node_peer_info())
+        announcement = generate_full_node_peer_info()
+        raw = build_invite(None if announcement is None else announcement.message())
     except InviteError as e:
         print(f"Cannot build the invitation: {e}")
+        return False
+    except Exception as e:
+        # The signature writes the body in the bee-rpc cache and block directories.
+        print(f"Cannot build the invitation: this node cannot sign its announcement: "
+              f"{type(e).__name__}: {e}")
         return False
 
     if raw_target is not None:

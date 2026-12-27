@@ -16,6 +16,7 @@ from src.payment_system.ledgers import local_payment_methods, register_local_con
 from protos import celaut_pb2 as celaut, celaut_pb2
 from protos import registry_pb2
 from src.utils import logger as log
+from src.utils.descriptor_blocks import SignedBlocks
 from src.utils import keyvalue, partial_service
 from src.routing.policy import hidden_mode
 from src.routing.tor import is_onion_host
@@ -283,7 +284,7 @@ def _onion_uris() -> List[celaut.Uri]:
 # depends on who is asking, so a growing key space here would mean something else went
 # wrong. Whichever entry is oldest goes when the bound is reached.
 _SIGNED_PEER_LOCK = threading.Lock()
-_signed_peers: "OrderedDict[str, Tuple[bytes, float]]" = OrderedDict()
+_signed_peers: "OrderedDict[str, Tuple[SignedBlocks, float]]" = OrderedDict()
 _SIGNED_PEERS_MAX = 4
 
 # How long a signed announcement may be re-served. It bounds how stale a `ts` can be,
@@ -321,8 +322,8 @@ def _content_digest(peer: celaut_pb2.Peer) -> str:
     return hashlib.sha256(copy.SerializeToString(deterministic=True)).hexdigest()
 
 
-def _cached_announcement(digest: str) -> Optional[celaut_pb2.Signed]:
-    """The stored ``Signed`` announcement when it still describes ``digest``, else None.
+def _cached_announcement(digest: str) -> Optional[SignedBlocks]:
+    """The stored announcement when it still describes ``digest``, else None.
 
     The caller holds ``_SIGNED_PEER_LOCK`` across this and the signing that may follow,
     so callers that arrive together pay for one signature.
@@ -330,22 +331,23 @@ def _cached_announcement(digest: str) -> Optional[celaut_pb2.Signed]:
     entry = _signed_peers.get(digest)
     if entry is None:
         return None
-    blob, signed_at = entry
+    signed, signed_at = entry
     if time.monotonic() - signed_at > _signed_peer_ttl():
         del _signed_peers[digest]
         return None
-    return celaut_pb2.Signed.FromString(blob)
+    return signed
 
 
-def _sign_peer(peer: celaut_pb2.Peer) -> Optional[celaut_pb2.Signed]:
-    """``peer`` in a ``Signed`` by this node's identity key, or None with no key.
+def _sign_peer(peer: celaut_pb2.Peer) -> Optional[SignedBlocks]:
+    """``peer`` in a ``Signed`` by this node's identity key, or None with no key. The result
+    holds no text of a descriptor (``descriptor_blocks.SignedBlocks``).
 
     The node stamps ``ts`` and the expiry of each address, then signs the exact bytes
     of the body (``src/identity/signed.py``). The signer of the body is the identity of
     the node, so the Peer holds no key and no signature of its own. A reader refuses a
     Peer that is not in a Signed that verifies (``manager.open_peer``).
     """
-    from src.identity.signed import wrap
+    from src.identity.signed import wrap_blocks
     from src.utils.network import uri_expiry
 
     digest = _content_digest(peer)
@@ -359,9 +361,9 @@ def _sign_peer(peer: celaut_pb2.Peer) -> Optional[celaut_pb2.Signed]:
         peer.ts = ts
         for uri in peer.uri:
             uri_facts.set_expiry(uri, expiry)
-        signed = wrap(peer)
+        signed = wrap_blocks(peer)
         if signed is not None:
-            _signed_peers[digest] = (signed.SerializeToString(), time.monotonic())
+            _signed_peers[digest] = (signed, time.monotonic())
             _signed_peers.move_to_end(digest)
             while len(_signed_peers) > _SIGNED_PEERS_MAX:
                 _signed_peers.popitem(last=False)
@@ -374,7 +376,7 @@ def _sign_peer(peer: celaut_pb2.Peer) -> Optional[celaut_pb2.Signed]:
     return signed
 
 
-def _build_peer(uris: List[celaut.Uri]) -> Optional[celaut_pb2.Signed]:
+def _build_peer(uris: List[celaut.Uri]) -> Optional[SignedBlocks]:
     return _sign_peer(_unsigned_peer(uris))
 
 
@@ -546,7 +548,7 @@ def generate_node_peer_info(network: str) -> celaut_pb2.Peer:
     return _unsigned_peer([_uri_for_network(network)])
 
 
-def generate_full_node_peer_info(fresh: bool = False) -> Optional[celaut_pb2.Signed]:
+def generate_full_node_peer_info(fresh: bool = False) -> Optional[SignedBlocks]:
     """The Signed Peer with every address this node is reachable at, signed with its
     identity key (None without a key). Used for peer-to-peer discovery (GetPeerInfo, IntroducePeer
     self-announce) -- see :func:`generate_node_peer_info` for the single-network form.

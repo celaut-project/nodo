@@ -38,9 +38,9 @@ class SignedAnnouncementCacheTests(unittest.TestCase):
     def _counting_signer(self):
         """Wraps the real signer so the count is of real signatures, not of stubs."""
         calls = []
-        real = signed_module.sign_body
+        real = signed_module.wrap_blocks
         patch = unittest.mock.patch.object(
-            signed_module, "sign_body", lambda body: (calls.append(body), real(body))[1]
+            signed_module, "wrap_blocks", lambda peer: (calls.append(peer), real(peer))[1]
         )
         return calls, patch
 
@@ -52,7 +52,7 @@ class SignedAnnouncementCacheTests(unittest.TestCase):
 
         self.assertEqual(len(calls), 1)
         self.assertIsNotNone(first)
-        self.assertEqual(first.SerializeToString(), second.SerializeToString())
+        self.assertEqual(first.message(), second.message())
 
     def test_a_cached_answer_still_verifies(self):
         # The point of caching a signature is that it stays a valid one: what is served
@@ -60,11 +60,11 @@ class SignedAnnouncementCacheTests(unittest.TestCase):
         first = gateway_utils._sign_peer(_announcement())
         served = gateway_utils._sign_peer(_announcement())
 
-        opened = signed_module.open_signed(served, celaut_pb2.Peer)
+        opened = signed_module.open_signed(served.message(), celaut_pb2.Peer)
         self.assertIsNotNone(opened)
         self.assertEqual(opened.signer_hex, ni.get_node_public_key_hex())
         self.assertEqual(opened.content.ts, celaut_pb2.Peer.FromString(
-            celaut_pb2.Signed.Body.FromString(first.body).content).ts)
+            celaut_pb2.Signed.Body.FromString(first.message().body).content).ts)
         self.assertEqual([uri.ip for uri in opened.content.uri], ["1.2.3.4"])
 
     def test_changed_content_is_signed_again(self):

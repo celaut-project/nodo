@@ -346,7 +346,8 @@ class BeeClient:
 
     @staticmethod
     def introduce_peer(
-            channel, peer: celaut_pb2.Signed, client_id: str = "",
+            channel, peer: Union[celaut_pb2.Signed, descriptor_blocks.SignedBlocks],
+            client_id: str = "",
             timeout: Optional[float] = None,
     ) -> Optional[celaut_pb2.Ack]:
         input_messages = [peer, celaut_pb2.Client(client_id=client_id)] if client_id else peer
