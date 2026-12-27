@@ -271,10 +271,10 @@ class ReceivedSigned:
     def _entry(self, entry):
         """``entry``, or the list of its parts if one of its texts is in the file."""
         if not any(part.WhichOneof("part") == "text" and part.text in self._values
-                   for part in entry.parts):
+                   for part in formal_parts.parts_of(entry)):
             return entry
         out: List[object] = []
-        for part in entry.parts:
+        for part in formal_parts.parts_of(entry):
             if part.WhichOneof("part") == "text" and part.text in self._values:
                 out.append((formal_parts.TEXT, self._text(part.text)))
             else:
