@@ -3895,12 +3895,15 @@ class SQLConnection(metaclass=Singleton):
         return int(row[0] or 0)
 
     def get_chat_messages_after(self, client_id: str, after_sequence: int = 0,
-                                limit: int = 200) -> List[dict]:
+                                limit: int = 200) -> Iterator[dict]:
         """The messages of ``client_id`` with a sequence over ``after_sequence``, in order.
 
         All its conversations together, the first ``limit`` after the cursor (not the
         newest ones), so a reader that moves its cursor to the last sequence that it got
         reads everything. ``service_metadata`` is the serialized Metadata, for the wire.
+
+        The rows are read at the call. A ``signature`` has the descriptors and can be
+        big: it is read when the iterator gives its row, so the caller holds one at a time.
         """
         result = self._execute(
             '''SELECT sequence, conversation, from_operator, body, ts, service_id,
@@ -3911,7 +3914,7 @@ class SQLConnection(metaclass=Singleton):
                LIMIT ?''',
             (client_id, int(after_sequence), max(0, int(limit))),
         )
-        return [
+        return (
             {
                 'sequence': int(row['sequence']),
                 'conversation': int(row['conversation']),
@@ -3925,11 +3928,22 @@ class SQLConnection(metaclass=Singleton):
                 'signature': _chat_signature(row['signature']),
             }
             for row in result.fetchall()
-        ]
+        )
 
     def get_conversation_messages(self, client_id: str, conversation: int,
-                                  limit: int = 200) -> List[dict]:
-        """The newest ``limit`` messages of one conversation, oldest first."""
+                                  limit: int = 200,
+                                  signatures: bool = True,
+                                  on_unsigned: Optional[Callable[[int], None]] = None
+                                  ) -> Iterator[dict]:
+        """The newest ``limit`` messages of one conversation, oldest first.
+
+        The rows are read at the call. A ``signature`` has the descriptors and can be
+        big: it is read when the iterator gives its row, so the caller holds one at a time.
+        With ``signatures`` false, no message has a ``signature`` and no descriptor is read.
+
+        ``on_unsigned`` gets the sequence of the oldest of these rows with no signature, if
+        there is one. It is called before this method returns, on the rows that it gives.
+        """
         result = self._execute(
             '''SELECT sequence, from_operator, body, ts, service_id, service_metadata,
                       hash, prev_hash, signature
@@ -3939,7 +3953,12 @@ class SQLConnection(metaclass=Singleton):
                LIMIT ?''',
             (client_id, int(conversation), max(0, int(limit))),
         )
-        return [
+        rows = result.fetchall()[::-1]
+        if on_unsigned is not None:
+            unsigned = next((row['sequence'] for row in rows if not row['signature']), None)
+            if unsigned is not None:
+                on_unsigned(int(unsigned))
+        return (
             {
                 'sequence': int(row['sequence']),
                 'from_operator': bool(row['from_operator']),
@@ -3949,10 +3968,10 @@ class SQLConnection(metaclass=Singleton):
                 'service_metadata': row['service_metadata'],
                 'hash': row['hash'],
                 'prev_hash': row['prev_hash'],
-                'signature': _chat_signature(row['signature']),
+                **({'signature': _chat_signature(row['signature'])} if signatures else {}),
             }
-            for row in reversed(result.fetchall())
-        ]
+            for row in rows
+        )
 
     def close_chat_conversation(self, client_id: str, number: int) -> bool:
         """Mark a conversation closed. Local bookkeeping: nothing travels to the other side."""

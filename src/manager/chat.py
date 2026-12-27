@@ -50,7 +50,7 @@ from __future__ import annotations
 
 import os
 import time
-from typing import List, Optional, Tuple
+from typing import Iterator, List, Optional, Tuple
 
 from protos import celaut_pb2
 from protos import registry_pb2
@@ -620,10 +620,13 @@ def list_conversations(peer_id: Optional[str] = None, opened_by_us: Optional[boo
     )
 
 
-def get_conversation_history(ref: str, limit: int = 200) -> List[dict]:
-    """The stored messages of one conversation, oldest first."""
+def get_conversation_history(ref: str, limit: int = 200,
+                             signatures: bool = True) -> Iterator[dict]:
+    """The stored messages of one conversation, oldest first, one at a time. See
+    :meth:`SQLConnection.get_conversation_messages`."""
     client_id, number = parse_ref(ref)
-    return sc.get_conversation_messages(client_id=client_id, conversation=number, limit=limit)
+    return sc.get_conversation_messages(client_id=client_id, conversation=number, limit=limit,
+                                        signatures=signatures)
 
 
 def get_conversation(ref: str) -> Optional[dict]:
@@ -638,7 +641,7 @@ def get_conversation(ref: str) -> Optional[dict]:
 EVIDENCE_FORMAT = "celaut-chat-evidence/1"
 
 
-def export_conversation(ref: str) -> dict:
+def export_conversation(ref: str, stream: bool = False) -> dict:
     """The conversation ``ref`` as a document that others can check (docs/CHAT_EVIDENCE.md).
 
     It holds the id of the node that signed (``node``), a hash of the client_id
@@ -646,6 +649,10 @@ def export_conversation(ref: str) -> dict:
     signatures. :func:`verify_document` checks it with no state of any node. The entries
     are the ones that this node stores; the oldest may be removed by the cap of stored
     messages, and then the document says that it does not start at the first message.
+
+    With ``stream``, ``entries`` is an iterator that makes each entry when it is read: a
+    signature has the descriptors and can be big. The refusals are the same, and they come
+    from this call, before the first entry.
     """
     client_id, number = parse_ref(ref)
     row = sc.get_chat_thread_row(client_id=client_id, number=number)
@@ -654,15 +661,27 @@ def export_conversation(ref: str) -> dict:
     node = row["peer_id"] if row["opened_by_us"] else node_identity.get_node_public_key_hex()
     if not node:
         raise ChatError("This node has no identity key, so it has signed nothing.")
-    entries = []
-    for message in sc.get_conversation_messages(
+    def refuse(sequence: int):
+        raise ChatError(f"The message {sequence} of {ref} has no signature.")
+
+    entries = _evidence_entries(client_id, number, sc.get_conversation_messages(
         client_id=client_id, conversation=number, limit=MAX_STORED_MESSAGES_PER_CLIENT,
-    ):
+        on_unsigned=refuse,
+    ))
+    return {
+        "format": EVIDENCE_FORMAT, "node": node,
+        "client_ref": chat_signature.client_ref(client_id), "conversation_id": number,
+        "topic": row["topic"] or "", "entries": entries if stream else list(entries),
+    }
+
+
+def _evidence_entries(client_id: str, number: int,
+                      messages: Iterator[dict]) -> Iterator[dict]:
+    """The ``entries`` of :func:`export_conversation`, one for each of ``messages``."""
+    for message in messages:
         signed = _to_entry(message, number, client_id)
         if signed is None:
             continue
-        if not signed.signature:
-            raise ChatError(f"The message {message['sequence']} of {ref} has no signature.")
         item = {
             "sequence": message["sequence"], "conversation_id": number, "ts": message["ts"],
             "from_operator": bool(message["from_operator"]), "body": message["body"],
@@ -676,12 +695,7 @@ def export_conversation(ref: str) -> dict:
             item["service"] = {
                 "hashes": [[h.type.hex(), h.value.hex()] for h in metadata.hashtag.hash],
             }
-        entries.append(item)
-    return {
-        "format": EVIDENCE_FORMAT, "node": node,
-        "client_ref": chat_signature.client_ref(client_id), "conversation_id": number,
-        "topic": row["topic"] or "", "entries": entries,
-    }
+        yield item
 
 
 def verify_document(document: dict) -> dict:
@@ -701,8 +715,11 @@ def verify_document(document: dict) -> dict:
         if document.get("format") != EVIDENCE_FORMAT:
             return result(False, reason="This is not a chat evidence document.")
         node, client_ref, number = document["node"], document["client_ref"], document["conversation_id"]
-        entries = []
-        for item in document["entries"]:
+        # No entry is kept: a Signed has the descriptors and can be big.
+        items, count, other = document["entries"], 0, False
+        if type(items) is not list:  # The check of the chain reads it a second time.
+            items = list(items)
+        for item in items:
             signed = celaut_pb2.Signed.FromString(bytes.fromhex(item["signed"]))
             entry = chat_signature.content(signed)
             if entry is None:
@@ -717,13 +734,14 @@ def verify_document(document: dict) -> dict:
             if shown != signed_fields:
                 return result(False, reason=f"The entry {item['sequence']} is not the entry "
                                             f"that the node signed.", node=node)
-            entries.append((entry, signed))
+            count, other = count + 1, other or entry.conversation_id != number
     except (AttributeError, KeyError, TypeError, ValueError) as e:
         return result(False, reason=f"The document is not well formed: {e!r}.")
-    if not entries:
+    if not count:
         return result(False, reason="The document has no entry.", node=node)
-    if any(entry.conversation_id != number for entry, _ in entries):
+    if other:
         return result(False, reason="An entry is of another conversation.", node=node)
     valid, from_start, reason = chat_signature.verify_chain(
-        [signed for _, signed in entries], client_ref, node)
-    return result(valid, from_start, reason, node, len(entries))
+        (celaut_pb2.Signed.FromString(bytes.fromhex(item["signed"])) for item in items),
+        client_ref, node)
+    return result(valid, from_start, reason, node, count)

@@ -6,6 +6,25 @@ that module). The same commands work on both kinds: a conversation that a client
 node opened (answer it) and one that this node opened on a peer (write to that peer).
 """
 from datetime import datetime, timezone
+from itertools import chain, islice
+
+
+class _OneAtATime(list):
+    """An iterator that ``json.dump`` writes as an array, one item at a time: a chat
+    signature has the descriptors and can be big. It can be read one time only."""
+
+    def __init__(self, items):
+        super().__init__()
+        items = iter(items)
+        self._first = list(islice(items, 1))  # ``json`` asks first if the array is empty.
+        self._items = items
+
+    def __len__(self) -> int:
+        return len(self._first)
+
+    def __iter__(self):
+        first, self._first = self._first, []
+        return chain(iter([first.pop()] if first else []), self._items)
 
 
 def _service_suffix(entry: dict) -> str:
@@ -127,17 +146,21 @@ def show_thread(ref: str, limit: int = 200, as_json: bool = False) -> bool:
         conversation = get_conversation(ref)
         if conversation is not None and conversation["opened_by_us"]:
             _sync_quietly(peer_id=conversation["peer_id"])
-        history = get_conversation_history(ref=ref, limit=limit)
+        # Only the JSON output has the signatures.
+        history = get_conversation_history(
+            ref=ref, limit=limit, **({} if as_json else {"signatures": False}))
     except ChatError as e:
         print(f"STOP: {e}", flush=True)
         return False
     if as_json:
-        return _emit({"ref": ref, "messages": history})
-    if not history:
+        return _emit({"ref": ref, "messages": _OneAtATime(history)})
+    history = iter(history)
+    first = next(history, None)
+    if first is None:
         print(f"No stored messages in {ref}.", flush=True)
         return True
     mirror = bool(conversation and conversation["opened_by_us"])
-    for entry in history:
+    for entry in chain([first], history):
         # The operator of the node that serves the conversation wrote `from_operator`.
         # On a mirror that is the other side, not us.
         ours = (not entry["from_operator"]) if mirror else entry["from_operator"]
@@ -189,15 +212,18 @@ def export_thread(ref: str) -> bool:
     The document has a hash of the client_id, never the client_id: it is a credential.
     """
     import json
+    import sys
     from src.manager.chat import ChatError, export_conversation
 
     _sync_quietly()
     try:
-        document = export_conversation(ref)
+        document = export_conversation(ref, stream=True)
     except ChatError as e:
         print(f"STOP: {e}", flush=True)
         return False
-    print(json.dumps(document, indent=2, sort_keys=True, ensure_ascii=False), flush=True)
+    document["entries"] = _OneAtATime(document["entries"])
+    json.dump(document, sys.stdout, indent=2, sort_keys=True, ensure_ascii=False)
+    print(flush=True)
     return True
 
 

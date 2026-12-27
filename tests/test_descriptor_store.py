@@ -381,7 +381,7 @@ class DatabaseTests(_Store):
         self.sc.add_chat_message("c", 1, False, "hi", 1, sequence=1,
                                  sealed=("h", "p", data.hex()), keep_per_client=10)
         self.assertLess(len(self.column("chat_messages", "signature")), len(data) // 5)
-        self.assertEqual(self.sc.get_chat_messages_after("c")[0]["signature"], data.hex())
+        self.assertEqual(next(self.sc.get_chat_messages_after("c"))["signature"], data.hex())
 
     def test_a_missing_descriptor_keeps_the_row_and_gives_no_message(self):
         self.sc.add_peer("a", with_unknown_entry(self.key))
