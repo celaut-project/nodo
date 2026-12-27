@@ -38,7 +38,7 @@ from protos import celaut_pb2
 from protos import chat_pb2, celaut_pb2_grpc, succession_pb2, succession_pb2_grpc
 from protos import succession_bee
 from src.utils import succession_wire
-from src.utils import descriptor_blocks
+from src.utils import descriptor_blocks, received_signed
 from protos.gateway_bee import (
     GetService_output_message_mode,
     rpc_input,
@@ -216,7 +216,11 @@ class BeeClient:
     def _messages(responses):
         try:
             for item in responses:
-                yield descriptor_blocks.read_message(item)
+                if isinstance(item, bee.Dir) and item.type is celaut_pb2.Signed:
+                    # A Signed Peer: its documents stay on disk, if its wire form permits it.
+                    yield received_signed.receive(item)
+                else:
+                    yield descriptor_blocks.read_message(item)
         finally:
             responses.close()
 
@@ -251,7 +255,8 @@ class BeeClient:
     # ------------------------------------------------------------------
 
     @staticmethod
-    def get_peer_info(channel, client_id: str = "") -> Optional[celaut_pb2.Peer]:
+    def get_peer_info(channel, client_id: str = "") -> Optional[
+            Union[celaut_pb2.Signed, received_signed.ReceivedSigned]]:
         return BeeClient.call_one(
             method=celaut_pb2_grpc.GatewayStub(channel).GetPeerInfo,
             input=celaut_pb2.Client(client_id=client_id) if client_id else None,
