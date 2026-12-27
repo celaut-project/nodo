@@ -25,7 +25,8 @@ It also reads the form (the reader).
   (src/utils/descriptor_block_index.py). This module writes no file for the second one.
 - A message that a node gets in memory, or in Dir mode with ``read_message``, has the
   expanded bytes. bee-rpc expands the blocks. A ``Signed`` that ``BeeClient`` gets in Dir
-  mode (a Signed Peer) stays on disk (src/utils/received_signed.py).
+  mode (a Signed Peer) keeps its big texts on disk, if its wire form permits it
+  (src/utils/received_signed.py). If not, it is in memory.
 - To compare or identify the descriptors of a stored service, ``stored_bibliography`` gives
   its bibliography with the big texts still in their blocks.
 - The signature of a Signed covers the bytes of Signed.body. The id of a Service is the hash

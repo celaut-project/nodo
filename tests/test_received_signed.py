@@ -182,6 +182,12 @@ def compare(data: bytes, item: Dir):
     if old[0] == "error":
         return "refused"
     old, new = old[1], new[1]
+    if not isinstance(new, received_signed.ReceivedSigned):
+        # The form in memory: the same message, so the same code reads it.
+        assert new == old
+        assert opened(new) == opened(old)
+        return outcome(lambda: descriptor_store.compact(new.SerializeToString()))[0] \
+            if opened(old) else "refused"
     assert new.message() == old
     assert new.signature == old.signature
     assert opened(new) == opened(old)
@@ -242,14 +248,65 @@ def test_a_message_above_the_limit_is_refused(good, monkeypatch, directories):
     assert os.listdir(directories[0]) == []
 
 
-def test_the_split_stops_after_its_limit_of_fields(good, monkeypatch):
-    monkeypatch.setattr(received_signed, "MAX_FIELDS", 3)
-    data = seal(good + text_entry(BIG))
+GROUP = bytes([9 << 3 | 3, 9 << 3 | 4])
+# What stops the split before it reads the body of a Signed. Each one goes before the body.
+STOPS = {"a group": GROUP,
+         "a varint with more bytes": bytes([9 << 3, 0x80, 0]),
+         "too many fields": bytes([9 << 3, 0]) * received_signed.MAX_FIELDS}
+
+
+def stopped(good):
+    """Messages with a big text that the split cannot read."""
+    body = good + text_entry(BIG)
+    out = {name: stop + seal(body) for name, stop in STOPS.items()}
+    out["a body length with more bytes"] = (
+        varint(1 << 3 | 2) + varint(len(body), extra=1) + body + field(2, KEY.sign(body)))
+    out["a group in the body"] = seal(GROUP + body)
+    out["a group in an entry"] = seal(good + text_entry(BIG, more=GROUP))
+    return out
+
+
+@pytest.mark.parametrize("name", list(STOPS) + [
+    "a body length with more bytes", "a group in the body", "a group in an entry"])
+def test_a_message_that_the_split_cannot_read_is_in_memory(name, good, directories):
+    data = stopped(good)[name]
+    # Unsigned bytes before the body: an offset in the body is also an offset in them.
+    padded = field(9, b"UNSIGNED BYTES! " * (len(data) // 8)) + data
+    for message in (data, padded):
+        received = received_signed.receive(as_file(message))
+        assert received == pb.Signed.FromString(message)
+        compare(message, as_file(message))
+    assert os.listdir(directories[0]) == []
+
+
+def test_unsigned_bytes_at_the_offsets_of_a_text_are_not_read(good, directories):
+    body = good + text_entry(BIG)
+    evil = b"never signed!!! " * 8192
+    header = len(field(9, body)) - len(body)
+    # The byte ``o`` of the file is the byte ``o`` of the body, but for the text.
+    padding = bytearray(body[header:] + bytes(header))
+    at = body.rindex(BIG) - header
+    padding[at:at + len(BIG)] = evil
+    data = field(9, bytes(padding)) + GROUP + seal(body)
+    received = received_signed.receive(as_file(data))
+    assert opened(received)
+    assert bytes(peer_gossip.bibliography_of(received)[-1].parts[0].text) == BIG
+    stored = descriptor_store.compact(received.SerializeToString())
+    assert pb.Signed.FromString(descriptor_store.expand(stored)).body == body
     assert compare(data, as_file(data)) == "value"
+
+
+def test_a_text_must_be_in_the_body(good):
+    received = received_signed.receive(as_file(seal(good + text_entry(BIG))))
+    offset, length = received._range
+    received._range = (offset, length - 1)
+    with pytest.raises(RuntimeError):
+        received.parsed()
 
 
 def test_a_text_in_the_file_gives_its_bytes(good):
     received = received_signed.receive(as_file(seal(good + text_entry(BIG))))
+    assert isinstance(received, received_signed.ReceivedSigned)
     entry = received.parsed().bibliography[-1]
     del received  # The text keeps the file.
     assert bytes(entry[0][1]) == BIG
@@ -358,3 +415,23 @@ def test_the_peak_memory_does_not_grow_with_a_received_text(directories):
     assert len(stored) < MB
     assert sum(os.path.getsize(directories[1] + name)
                for name in os.listdir(directories[1])) > size
+
+
+@in_own_process
+def test_a_message_in_memory_has_no_more_copies_than_the_old_read(good, directories):
+    """A sender can force the form in memory. It needs two copies of the message at most:
+    the bytes and the parsed message, which is what ``descriptor_blocks.read_message``
+    holds."""
+    size = 100 * MB
+    handle, path = tempfile.mkstemp(dir=Enviroment.cache_dir)
+    with os.fdopen(handle, "wb") as f:
+        f.write(GROUP + varint(1 << 3 | 2) + varint(size))
+        for _ in range(size // MB):
+            f.write(b"x" * MB)
+    soft, hard = resource.getrlimit(resource.RLIMIT_DATA)
+    resource.setrlimit(resource.RLIMIT_DATA, (_status("VmData") + 2 * size + 48 * MB, hard))
+    try:
+        received = received_signed.receive(Dir(dir=path, _type=pb.Signed))
+    finally:
+        resource.setrlimit(resource.RLIMIT_DATA, (soft, hard))
+    assert isinstance(received, pb.Signed) and len(received.body) == size

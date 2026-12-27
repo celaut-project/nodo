@@ -1,4 +1,4 @@
-"""A ``Signed`` that this node received, with no big text of its bibliography in memory.
+"""A ``Signed`` that this node received: the big texts of its bibliography can stay on disk.
 
 ``descriptor_blocks.SignedBlocks`` is the same idea for a ``Signed`` that this node signs.
 
@@ -8,6 +8,13 @@ bibliography, the protobuf parser gets a short random mark in its place
 (:func:`split`), and the part becomes a ``formal_parts.Content`` that reads the file in
 pieces. All other bytes go to the parser as they are, so it accepts and refuses the same
 messages. The signature is verified over a map of the file.
+
+This is so only when :func:`split` reads the whole of the message. A group, a header with
+more bytes than necessary, a wire form that the split does not know, or more than
+``MAX_FIELDS`` fields stop it. :func:`receive` then gives a plain ``Signed`` with its texts
+in memory, as it did before this module. A sender can force this, so the memory limit of a
+received message is still ``Enviroment.max_inline_size``. No part is read from the file in
+that case: the decisions are the ones of the form in memory.
 
 This module checks no signature. ``signed.open_signed`` and ``descriptor_store`` do the
 checks of this type.
@@ -19,7 +26,7 @@ import mmap
 import os
 import shutil
 import weakref
-from typing import Dict, Iterator, List, NamedTuple, Optional, Tuple
+from typing import Dict, Iterator, List, NamedTuple, Optional, Tuple, Union
 
 from bee_rpc.client import Dir, generate_random_dir
 from bee_rpc.reader import read_multiblock_directory
@@ -31,8 +38,7 @@ from src.utils import formal_parts
 
 # A text of this size or more stays in the file.
 MIN_FILE_TEXT = 64 * 1024
-# The most fields that the split reads. A peer announcement has some hundreds. The texts
-# after this many fields go to the parser as they are.
+# The most fields that the split reads. A peer announcement has some hundreds.
 MAX_FIELDS = 100_000
 # The size of a mark. A sender cannot know the marks, so no text of its own is one.
 _MARK = 16
@@ -71,39 +77,38 @@ def _encode(value: int) -> bytes:
 
 
 def _split(view, start: int, end: int, path: tuple, minimum: int, values: dict,
-           left: list) -> list:
+           left: list) -> Optional[list]:
     """The pieces of ``view[start:end]`` with a mark in place of each value at ``path``.
 
-    At the first bytes that it does not read, the rest stays as it is: the protobuf parser
-    decides about them. So it does after ``left[0]`` fields. The number of pieces grows
-    with the number of marks, not with the number of fields.
+    None if it does not read all of the bytes, or after ``left[0]`` fields. The number of
+    pieces grows with the number of marks, not with the number of fields.
     """
     pieces = []
     kept = at = start  # ``view[kept:]`` is not in ``pieces`` yet.
-    while at < end and left[0] > 0:
+    while at < end:
         left[0] -= 1
         tag = _varint(view, at, end)
-        if tag is None:
-            break
+        if tag is None or left[0] < 0:
+            return None
         number, wire_type = tag[0] >> 3, tag[0] & 7
         value_start = tag[1]
         if wire_type == 2:
             length = _varint(view, value_start, end)
             if length is None:
-                break
+                return None
             length, value_start = length
             after = value_start + length
         elif wire_type == 0:
             skipped = _varint(view, value_start, end, limit=10)
             if skipped is None:
-                break
+                return None
             after = skipped[1]
         elif wire_type in (1, 5):
             after = value_start + (8 if wire_type == 1 else 4)
         else:  # A group, or no wire type.
-            break
+            return None
         if after > end or not number:
-            break
+            return None
         if wire_type == 2 and number == path[0]:
             if len(path) == 1:
                 if length >= minimum:
@@ -114,6 +119,8 @@ def _split(view, start: int, end: int, path: tuple, minimum: int, values: dict,
             else:
                 found = len(values)
                 inner = _split(view, value_start, after, path[1:], minimum, values, left)
+                if inner is None:
+                    return None
                 if len(values) > found:
                     pieces += [view[kept:tag[1]], _encode(sum(map(len, inner))), *inner]
                     kept = after
@@ -122,8 +129,9 @@ def _split(view, start: int, end: int, path: tuple, minimum: int, values: dict,
     return pieces
 
 
-def split(view, path: tuple, minimum: int) -> Tuple[bytes, Dict[bytes, Tuple[int, int]]]:
-    """``(light, values)`` of the serialized message ``view`` (a buffer).
+def split(view, path: tuple, minimum: int) -> Optional[Tuple[bytes, Dict[bytes, Tuple[int, int]]]]:
+    """``(light, values)`` of the serialized message ``view`` (a buffer), or None if it
+    does not read the whole of it.
 
     ``path`` has the field numbers from the message to a ``bytes`` field. In ``light``, each
     value of that field with ``minimum`` bytes or more is a mark. ``values`` has the
@@ -133,6 +141,8 @@ def split(view, path: tuple, minimum: int) -> Tuple[bytes, Dict[bytes, Tuple[int
     values: Dict[bytes, Tuple[int, int]] = {}
     with memoryview(view) as whole:
         pieces = _split(whole, 0, len(whole), path, minimum, values, [MAX_FIELDS])
+        if pieces is None:
+            return None
         light = b"".join(pieces)
         del pieces  # The map of a file cannot close while a piece of it lives.
     return light, values
@@ -170,80 +180,110 @@ class Parsed(NamedTuple):
     bibliography: list
 
 
-class ReceivedSigned:
-    """A received ``Signed``. It owns ``directory``, which holds its expanded bytes in the
-    file ``expanded``, and removes it when no object uses it.
+@contextlib.contextmanager
+def _map(path: str):
+    """The bytes of the file ``path``, as a map."""
+    with open(path, "rb") as f:
+        if not os.fstat(f.fileno()).st_size:
+            yield b""
+            return
+        with mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as view:
+            yield view
 
-    Raises ``DecodeError`` if the bytes are not a ``Signed``.
+
+class _Walk(NamedTuple):
+    """A message that :func:`split` read whole.
+
+    ``envelope`` is the ``Signed`` with a mark in place of its body. ``body_range`` is the
+    ``(offset, length)`` of the body in the file. ``light`` and ``values`` are the ones of
+    :func:`split` for the body.
     """
+    envelope: celaut.Signed
+    body_range: Tuple[int, int]
+    light: bytes
+    values: dict
 
-    def __init__(self, directory: str):
+
+def _walk(path: str) -> Optional[_Walk]:
+    """The ``_Walk`` of the file ``path``. None if the split does not read the whole of the
+    message or of its body, or if it has no body."""
+    with _map(path) as view:
+        outer = split(view, _BODY, 1)
+        if outer is None:
+            return None
+        envelope = celaut.Signed.FromString(outer[0])
+        body_range = outer[1].get(envelope.body)
+        if body_range is None:
+            return None
+        offset, length = body_range
+        with memoryview(view) as whole, whole[offset:offset + length] as body:
+            inner = split(body, _TEXTS, MIN_FILE_TEXT)
+    return None if inner is None else _Walk(envelope, body_range, *inner)
+
+
+def _in_memory(path: str) -> celaut.Signed:
+    """The ``Signed`` of the file ``path``, with its texts in memory."""
+    with open(path, "rb") as f:
+        return celaut.Signed.FromString(f.read())
+
+
+class ReceivedSigned:
+    """A received ``Signed`` that keeps its big texts in a file. It owns ``directory``,
+    which holds its expanded bytes in the file ``expanded``, and removes it when no object
+    uses it. :func:`receive` makes it."""
+
+    def __init__(self, directory: str, walk: _Walk):
         weakref.finalize(self, shutil.rmtree, directory, ignore_errors=True)
         self._file = os.path.join(directory, "expanded")
-        with self._map() as view:
-            light, values = split(view, _BODY, 1)
-        self._envelope = celaut.Signed.FromString(light)
+        self._envelope, self._range = walk.envelope, walk.body_range
         self.signature = self._envelope.signature
-        # None if the body is in ``_envelope``: it was empty, or in a form that stays.
-        self._range = values.get(self._envelope.body)
-        self._parsed: Optional[tuple] = None
-
-    @contextlib.contextmanager
-    def _map(self):
-        with open(self._file, "rb") as f:
-            if not os.fstat(f.fileno()).st_size:
-                yield b""
-                return
-            with mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as view:
-                yield view
+        self._light, self._values = walk.light, walk.values
+        self._parsed: Optional[celaut.Signed.Body] = None
 
     @contextlib.contextmanager
     def body_bytes(self):
         """The bytes of ``Signed.body``, as a buffer that is a map of the file."""
-        if self._range is None:
-            yield self._envelope.body
-            return
         offset, length = self._range
-        with self._map() as view, memoryview(view) as whole, whole[offset:offset + length] as body:
+        with _map(self._file) as view, memoryview(view) as whole, \
+                whole[offset:offset + length] as body:
             yield body
 
     def parsed(self) -> Optional[Parsed]:
         """The body, or None if it does not parse."""
         if self._parsed is None:
-            with self.body_bytes() as raw:
-                light, values = split(raw, _TEXTS, MIN_FILE_TEXT)
             try:
-                body = celaut.Signed.Body.FromString(light)
+                self._parsed = celaut.Signed.Body.FromString(self._light)
             except DecodeError:
-                self._parsed = (None,)
                 return None
-            self._parsed = (body, light, values)
-        if self._parsed[0] is None:
-            return None
         # The entries are not kept here: each one refers to this object, and a cycle would
         # keep the file until the collector of cycles runs.
-        body, light, values = self._parsed
-        base = self._range[0] if self._range is not None else 0
-        return Parsed(body, light, [self._entry(entry, values, base) for entry in body.bibliography])
+        return Parsed(self._parsed, self._light,
+                      [self._entry(entry) for entry in self._parsed.bibliography])
 
-    def _entry(self, entry, values: dict, base: int):
+    def _text(self, mark: bytes) -> _FileText:
+        """The text of ``mark``, which is in the body."""
+        offset, length = self._values[mark]
+        start, size = self._range
+        if offset < 0 or offset + length > size:
+            raise RuntimeError("A text of a received message is not in its body.")
+        return _FileText(self, start + offset, length)
+
+    def _entry(self, entry):
         """``entry``, or the list of its parts if one of its texts is in the file."""
-        if not any(part.WhichOneof("part") == "text" and part.text in values
+        if not any(part.WhichOneof("part") == "text" and part.text in self._values
                    for part in entry.parts):
             return entry
         out: List[object] = []
         for part in entry.parts:
-            if part.WhichOneof("part") == "text" and part.text in values:
-                offset, length = values[part.text]
-                out.append((formal_parts.TEXT, _FileText(self, base + offset, length)))
+            if part.WhichOneof("part") == "text" and part.text in self._values:
+                out.append((formal_parts.TEXT, self._text(part.text)))
             else:
                 out.append(part)
         return out
 
     def message(self) -> celaut.Signed:
         """The ``Signed``, with its texts in memory."""
-        with self._map() as view:
-            return celaut.Signed.FromString(bytes(view))
+        return _in_memory(self._file)
 
     def envelope(self, body: bytes) -> celaut.Signed:
         """The ``Signed`` with ``body`` in place of its body."""
@@ -253,8 +293,9 @@ class ReceivedSigned:
         return out
 
 
-def receive(item: Dir) -> ReceivedSigned:
-    """The ``ReceivedSigned`` of a ``Dir`` of a ``Signed`` that a reader got in Dir mode.
+def receive(item: Dir) -> Union[ReceivedSigned, celaut.Signed]:
+    """The ``Signed`` of a ``Dir`` that a reader got in Dir mode: a ``ReceivedSigned``, or a
+    plain ``Signed`` if the split cannot read it (see the top of this module).
 
     It removes the directory of ``item``, also when it refuses the message. The limit of
     size is the one of ``descriptor_blocks.read_message``: ``Enviroment.max_inline_size``.
@@ -279,7 +320,10 @@ def receive(item: Dir) -> ReceivedSigned:
                 shutil.move(path, expanded)
         if size > limit:
             raise MessageTooLarge(f"The message to read has more than {limit} bytes.")
-        received, directory = ReceivedSigned(directory), None
+        walk = _walk(expanded)
+        if walk is None:
+            return _in_memory(expanded)
+        received, directory = ReceivedSigned(directory, walk), None
         return received
     finally:
         if directory is not None:

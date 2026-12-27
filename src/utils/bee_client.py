@@ -217,7 +217,7 @@ class BeeClient:
         try:
             for item in responses:
                 if isinstance(item, bee.Dir) and item.type is celaut_pb2.Signed:
-                    # A Signed Peer: its documents stay on disk.
+                    # A Signed Peer: its documents stay on disk, if its wire form permits it.
                     yield received_signed.receive(item)
                 else:
                     yield descriptor_blocks.read_message(item)
@@ -255,7 +255,8 @@ class BeeClient:
     # ------------------------------------------------------------------
 
     @staticmethod
-    def get_peer_info(channel, client_id: str = "") -> Optional[received_signed.ReceivedSigned]:
+    def get_peer_info(channel, client_id: str = "") -> Optional[
+            Union[celaut_pb2.Signed, received_signed.ReceivedSigned]]:
         return BeeClient.call_one(
             method=celaut_pb2_grpc.GatewayStub(channel).GetPeerInfo,
             input=celaut_pb2.Client(client_id=client_id) if client_id else None,
