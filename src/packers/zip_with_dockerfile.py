@@ -1438,8 +1438,8 @@ class ZipContainerPacker:
         # The multiblock directory built here is the one that used to be
         # built purely to hash the filesystem and then thrown away
         # (delete_directory=True): its id already *is* that hash, so keeping
-        # it costs nothing and the metadata hash below is unchanged. A
-        # filesystem with no file over the block threshold takes this path
+        # it costs nothing. A filesystem with no file over the block
+        # threshold takes this path
         # too -- with no blocks to substitute, the object's id is the plain
         # sha3_256 of its serialization, exactly what the old
         # `calculate_hashes` branch produced.
