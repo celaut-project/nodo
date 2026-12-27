@@ -20,6 +20,8 @@ import threading
 import time
 import unittest
 
+import pytest
+
 from tests import _two_node_env
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -316,6 +318,7 @@ class TwoNodesTests(unittest.TestCase):
             self.assertEqual(node.rows("SELECT * FROM local_instances"), [], label)
         self.assertEqual(a.rows("SELECT * FROM delegated_instances"), [])
 
+    @pytest.mark.timeout(600)  # longer than a usual limit for one test
     def test_two_nodes_do_the_steps_two_times(self):
         started = time.monotonic()
         service_id = re.search(
