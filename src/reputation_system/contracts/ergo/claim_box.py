@@ -89,11 +89,13 @@ def kept_claims(local: Optional[Set[str]] = None) -> Dict[Tuple[bytes, str], Tup
 
 def is_box_of(box: dict, type_name: str, digest: bytes) -> bool:
     """True if ``box`` is an opinion of the type ``type_name`` about the ``Signed`` with the
-    digest ``digest``. The reader checks this even when the explorer has filtered."""
+    digest ``digest``, with an empty R9 in mode inline. The reader checks this even when
+    the explorer has filtered."""
     tree = box.get("ergoTree") if isinstance(box, dict) else None
     if tree is not None and (not isinstance(tree, str)
                              or tree.lower() != REPUTATION_PROOF_ERGO_TREE.lower()):
         return False
     parsed = parse_proof_box(box)
     return (parsed is not None and parsed.type_name == type_name
-            and parsed.object_by_digest and parsed.object == digest)
+            and parsed.object_by_digest and parsed.object == digest
+            and not parsed.by_id and not parsed.r9)

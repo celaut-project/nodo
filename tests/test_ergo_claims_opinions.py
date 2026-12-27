@@ -128,7 +128,33 @@ class ClaimsOpinionsTests(_Base):
             _box(SYNONYM, digest, box_id="2"),
             _box(SUBSET, digest, r6=R6_FALSE_FALSE, box_id="3"),
             _box(SUBSET, digest, ergo_tree="00", box_id="4"),
+            _box(SUBSET, digest, r9=b"x", box_id="5"),              # a content
+            _box(SUBSET, digest, r6="3d55000101", box_id="6"),      # content mode id
         ]), [])
+
+    def test_the_ids_of_a_synonym_are_sorted(self):
+        low, high = sorted((("a", A), ("b", B)), key=lambda item: item[1])
+        signed = self.signed([_claim(SYNONYM, high[0], low[0])])
+        self.keep(signed)
+        found = self.read([_box(SYNONYM, claim_box.signed_digest(signed))])
+        self.assertEqual([(c.first, c.second) for c in found], [(low[1], high[1])])
+
+    def test_one_proof_counts_one_time_for_a_claim(self):
+        from src.reputation_system import claim_weighing, onchain_credit, onchain_indexer
+
+        low, high = sorted((A, B))
+        keys = [onchain_indexer.claim_key(SYNONYM, low, high),
+                onchain_indexer.claim_key(SYNONYM, high, low),
+                onchain_indexer.claim_key(SUBSET, low, high)]
+        self.assertEqual(keys[0], keys[1])
+        # The refresh gives one row for each key and proof.
+        rows = [{"subject_id": k, "proof_id": "p", "verdict": 0.3,
+                 "burned_nanoerg": 100 * 10 ** 9, "credibility": 1.0} for k in set(keys)]
+        weights = onchain_credit.claim_weights(
+            claim_weighing.onchain_rows(rows, {high}), cap=5.0)
+        # The synonym and the subset support the claim "local_subset" or "remote_subset".
+        self.assertEqual(len(weights), 3)
+        self.assertEqual(set(weights.values()), {5.0})
 
     def test_a_signed_that_a_newer_one_replaced_gives_nothing(self):
         old = self.signed([_claim(SUBSET)])

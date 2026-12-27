@@ -321,6 +321,8 @@ def claims_opinions(local: Optional[Set[str]] = None) -> List[ClaimBox]:
     seen_boxes = set()
     found = []
     for (digest, type_name), (first, second) in claims.items():
+        if type_name == opinion_types.DESCRIPTOR_SYNONYM:
+            first, second = sorted((first, second))     # the order does not matter
         registers = {"R4": opinion_types.r4_of(type_name).hex(), "R5": digest.hex()}
         for box in _opinion_boxes(chain.api_url, registers):
             if not claim_box.is_box_of(box, type_name, digest):

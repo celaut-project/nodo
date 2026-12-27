@@ -39,7 +39,9 @@ that the transaction spends checks it.
 R6 is a pair: (locked, (object_digest, content_digest)). The first Boolean, locked, is true
 if the box is locked. The pair after it gives the mode of R5 and the mode of R9. An Ergo
 box holds at most 4096 bytes, so the publisher selects the mode of R5 and the mode of R9
-for each box.
+for each box. The types descriptor-synonym and descriptor-subset are an exception: their
+two modes are fixed, and R5 holds the digest of a Signed and not of the object, as this
+text says below.
 
 In mode raw (object_digest is false), R5 holds the object with no change. In mode digest
 (object_digest is true), R5 holds the 32 bytes of the digest of the object. A publisher

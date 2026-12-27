@@ -48,6 +48,7 @@ from time import monotonic
 from typing import Dict, List, Optional, Tuple
 
 from src.database.sql_connection import SQLConnection
+from src.reputation_system.contracts.ergo import opinion_types
 from src.utils.logger import LOGGER
 from src.utils.short_key import short_key
 
@@ -190,7 +191,10 @@ def refresh() -> int:
 
 
 def claim_key(type_name: str, first: str, second: str) -> str:
-    """The key of a claim in ``onchain_opinions``: ``<type>|<first id>,<second id>``."""
+    """The key of a claim in ``onchain_opinions``: ``<type>|<first id>,<second id>``. The
+    order of the two descriptors of a synonym does not matter, so its ids are sorted."""
+    if type_name == opinion_types.DESCRIPTOR_SYNONYM:
+        first, second = sorted((first, second))
     return f"{type_name}|{first},{second}"
 
 
