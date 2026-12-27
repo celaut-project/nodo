@@ -5,6 +5,7 @@ try:
     from protos import celaut_pb2 as celaut
     from src.utils import keyvalue, policies
     from tests.share_policies import add_share
+    from tests.bibliography_helper import with_filesystem
     from src.utils import shared_filesystems as sf
     IMPORT_ERROR = None
 except Exception as exc:  # pragma: no cover - environment-dependent
@@ -33,8 +34,7 @@ def _service(*branches):
     fs = celaut.Service.Container.Filesystem()
     for b in branches:
         fs.branch.append(b)
-    s.container.filesystem = fs.SerializeToString()
-    return s
+    return with_filesystem(s, fs)
 
 
 @unittest.skipIf(IMPORT_ERROR, f"imports unavailable: {IMPORT_ERROR}")

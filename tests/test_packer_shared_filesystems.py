@@ -24,6 +24,7 @@ try:
     from protos import celaut_pb2 as celaut
     from src.utils import descriptor_file, keyvalue
     from src.utils import policies
+    from tests.bibliography_helper import with_filesystem
     from src.utils.shared_filesystems import declarations_for_filesystem, declarations_for_service
     from src.packers.zip_with_dockerfile import (
         READ_ONLY_FILESYSTEM_KEY,
@@ -67,7 +68,7 @@ def _packer(service_json):
 def _share(branch):
     """The parsed `share` policy of a branch, read as a node reads it."""
     return policies.check_list(
-        branch.policies, policies.PLACE_ENTRY_DIRECTORY, "a directory"
+        branch.policies, policies.PLACE_ENTRY_DIRECTORY, "a directory", None
     ).get(policies.SHARE)
 
 
@@ -296,8 +297,9 @@ class SharedFilesystemsPropertyTests(unittest.TestCase):
             {"path": "/mnt/from-parent", "role": "guest", "tag": "demo-share", "access": "ro"},
         ))._apply_shared_filesystems(tree)
 
-        service = celaut.Service()
-        service.container.filesystem = tree.SerializeToString()
+        # The tree of the packer is in catalog form. A stored one has indexes.
+        self.assertEqual(len(declarations_for_filesystem(tree, None)), 2)
+        service = with_filesystem(celaut.Service(), tree)
 
         by_path = {d.path: d for d in declarations_for_service(service)}
         self.assertEqual(set(by_path), {"/shared", "/mnt/from-parent"})
@@ -305,7 +307,6 @@ class SharedFilesystemsPropertyTests(unittest.TestCase):
         self.assertEqual(by_path["/shared"].share_name, "demo-share")
         self.assertTrue(by_path["/mnt/from-parent"].guest)
         self.assertEqual(by_path["/mnt/from-parent"].access, "ro")
-        self.assertEqual(len(declarations_for_filesystem(tree)), 2)
 
 
 if __name__ == "__main__":

@@ -400,7 +400,7 @@ def is_read_only_service(service: celaut_pb2.Service, filesystem=None) -> bool:
         if filesystem is None:
             return False
     try:
-        return read_mode(filesystem) == READ_MODE_RO
+        return read_mode(filesystem, service.bibliography) == READ_MODE_RO
     except ValueError:
         # An unreadable read_mode is the build's error to raise, with the path and
         # the accepted values in it. Pricing does not get to refuse a manifest.

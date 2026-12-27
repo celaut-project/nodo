@@ -4,6 +4,7 @@ The gateway serves `Payable` from a thread pool and the validators only look for
 payment on the ledger, they do not spend it. Every concurrent call with the same
 token used to see it pending, find the same box and credit the client again.
 """
+import contextlib
 import sqlite3
 import threading
 import time
@@ -52,10 +53,12 @@ class DepositTokenClaimTests(unittest.TestCase):
             "SELECT status FROM deposit_tokens WHERE id = ?", (self.token,)
         ).fetchone()["status"]
 
-    def _validate(self, valid=True):
-        """One Payable call, with a validator that takes long enough to overlap."""
-        ledger = celaut_pb2.Descriptor(parts=[celaut_pb2.Descriptor.Part(text=b"name=ergo")])
+    @contextlib.contextmanager
+    def _payment(self, valid=True):
+        """The patches of a payment, with a validator that takes long enough to overlap.
 
+        ``mock.patch`` is not safe between threads: enter this in the thread of the test only.
+        """
         def validator(*args, **kwargs):
             self.validations += 1
             time.sleep(0.05)
@@ -72,10 +75,19 @@ class DepositTokenClaimTests(unittest.TestCase):
                 mock.patch.object(payment_process, "_donation_accrual"), \
                 mock.patch.object(payment_process, "__check_payment_process",
                                   side_effect=validator, create=True):
-            return payment_process.validate_payment_process(
-                amount=1000, ledger=ledger, contract=b"contract",
-                script=SCRIPT, token=self.token,
-            )
+            yield
+
+    def _call(self):
+        """One Payable call, inside ``_payment``."""
+        ledger = celaut_pb2.Descriptor(parts=[celaut_pb2.Descriptor.Part(text=b"name=ergo")])
+        return payment_process.validate_payment_process(
+            amount=1000, ledger=ledger, contract=b"contract",
+            script=SCRIPT, token=self.token,
+        )
+
+    def _validate(self, valid=True):
+        with self._payment(valid):
+            return self._call()
 
     def test_concurrent_calls_with_one_token_credit_once(self):
         results = []
@@ -84,11 +96,11 @@ class DepositTokenClaimTests(unittest.TestCase):
         def call():
             start.wait()
             try:
-                results.append(self._validate())
+                results.append(self._call())
             except Exception:
                 results.append("refused")
 
-        with mock.patch.object(payment_process, "sc", self.sql):
+        with self._payment():
             threads = [threading.Thread(target=call) for _ in range(CALLS)]
             for thread in threads:
                 thread.start()

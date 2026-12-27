@@ -19,6 +19,7 @@ from protos import pack_pb2  # noqa: E402
 from src.packers.zip_with_dockerfile import ZipContainerPacker  # noqa: E402
 from src.utils import config_file, policies  # noqa: E402
 from src.utils.shared_filesystems import declarations_for_service  # noqa: E402
+from tests.bibliography_helper import with_filesystem  # noqa: E402
 from src.virtualizers.microvm import rootfs  # noqa: E402
 from src.virtualizers.microvm.errors import MicroVMError  # noqa: E402
 
@@ -58,8 +59,7 @@ def _service(path=None, *branches):
         setting = config_file.policy()
         setting.value = path.encode()
         service.container.init.policies.append(setting)
-    service.container.filesystem = _tree(*branches).SerializeToString()
-    return service
+    return with_filesystem(service, _tree(*branches))
 
 
 class TheNodeWritesTheFileOnlyWithTheSetting(unittest.TestCase):

@@ -24,6 +24,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from src.utils import policies
+from tests.bibliography_helper import with_filesystem
 from tests.share_policies import declare_entry_metadata
 from src.utils.filesystem_xattrs import (
     FILESYSTEM_METADATA_KEYS,
@@ -110,13 +111,12 @@ def _ro_filesystem(*branches):
 
 def _service(filesystem=None, disk_space=None, scope="at_init"):
     container = celaut.Service.Container()
-    if filesystem is not None:
-        container.filesystem = filesystem.SerializeToString()
     if disk_space is not None:
         # The resources of a container are quantities.
         quantities.set_container(container.resources,
                                  **{scope: registry_pb2.Sysresources(disk_space=disk_space)})
-    return celaut.Service(container=container)
+    service = celaut.Service(container=container)
+    return service if filesystem is None else with_filesystem(service, filesystem)
 
 
 # ---------------------------------------------------------------- point 1 + 3
@@ -129,15 +129,15 @@ class ReadModeHelperTests(unittest.TestCase):
     def test_a_filesystem_that_says_nothing_is_writable(self):
         # Every service packed before this key existed says nothing, so this is
         # what keeps the change from touching any of them.
-        self.assertEqual(read_mode(celaut.Service.Container.Filesystem()), READ_MODE_RW)
+        self.assertEqual(read_mode(celaut.Service.Container.Filesystem(), None), READ_MODE_RW)
 
     def test_an_explicit_rw_is_writable(self):
         fs = celaut.Service.Container.Filesystem()
         _set_read_mode(fs, b"rw")
-        self.assertEqual(read_mode(fs), READ_MODE_RW)
+        self.assertEqual(read_mode(fs, None), READ_MODE_RW)
 
     def test_ro_is_read_only(self):
-        self.assertEqual(read_mode(_ro_filesystem()), READ_MODE_RO)
+        self.assertEqual(read_mode(_ro_filesystem(), None), READ_MODE_RO)
 
     def test_an_unrecognised_value_is_refused_rather_than_defaulted(self):
         # The direction that matters: a typo must not resolve to "rw" and build a
@@ -145,13 +145,13 @@ class ReadModeHelperTests(unittest.TestCase):
         fs = celaut.Service.Container.Filesystem()
         _set_read_mode(fs, b"readonly")
         with self.assertRaisesRegex(ValueError, "not valid for 'read_mode'"):
-            read_mode(fs)
+            read_mode(fs, None)
 
     def test_a_non_utf8_value_is_refused(self):
         fs = celaut.Service.Container.Filesystem()
         _set_read_mode(fs, b"\xff\xfe")
         with self.assertRaisesRegex(ValueError, "not valid for 'read_mode'"):
-            read_mode(fs)
+            read_mode(fs, None)
 
     def test_only_the_root_filesystems_read_mode_is_read(self):
         # A nested Filesystem is a subdirectory. It is not separately mounted, so
@@ -165,7 +165,7 @@ class ReadModeHelperTests(unittest.TestCase):
         root = celaut.Service.Container.Filesystem()
         root.branch.append(branch)
 
-        self.assertEqual(read_mode(root), READ_MODE_RW)
+        self.assertEqual(read_mode(root, None), READ_MODE_RW)
 
 
 # -------------------------------------------------------------------- point 2
@@ -176,7 +176,7 @@ class MetadataCompletenessGateTests(unittest.TestCase):
     """`ro` makes the metadata keys mandatory; `rw` keeps the legacy fallback."""
 
     def test_a_fully_declared_tree_passes(self):
-        assert_complete_filesystem_metadata(_ro_filesystem(_complete_branch()))
+        assert_complete_filesystem_metadata(_ro_filesystem(_complete_branch()), None)
 
     def test_a_tree_that_does_not_declare_entry_metadata_is_refused(self):
         fs = _ro_filesystem(_complete_branch())
@@ -184,7 +184,7 @@ class MetadataCompletenessGateTests(unittest.TestCase):
         _set_read_mode(fs, b"ro")
 
         with self.assertRaisesRegex(ValueError, "entry_metadata"):
-            assert_complete_filesystem_metadata(fs)
+            assert_complete_filesystem_metadata(fs, None)
 
     def test_an_entry_with_no_metadata_at_all_is_refused(self):
         # This is precisely the legacy shape: no xattrs, an exec bit guessed from
@@ -195,7 +195,7 @@ class MetadataCompletenessGateTests(unittest.TestCase):
         bare.file = b"#!/bin/sh\n"
 
         with self.assertRaisesRegex(ValueError, "incomplete filesystem metadata"):
-            assert_complete_filesystem_metadata(_ro_filesystem(bare))
+            assert_complete_filesystem_metadata(_ro_filesystem(bare), None)
 
     def test_the_refusal_names_the_path_and_the_missing_keys(self):
         partial = celaut.Service.Container.Filesystem.ItemBranch()
@@ -204,7 +204,7 @@ class MetadataCompletenessGateTests(unittest.TestCase):
         keyvalue.set_value(partial.xattrs, "mode", str(stat.S_IFREG | 0o644).encode("utf-8"))
 
         with self.assertRaises(ValueError) as ctx:
-            assert_complete_filesystem_metadata(_ro_filesystem(partial))
+            assert_complete_filesystem_metadata(_ro_filesystem(partial), None)
 
         message = str(ctx.exception)
         self.assertIn("/half.txt", message)
@@ -228,7 +228,7 @@ class MetadataCompletenessGateTests(unittest.TestCase):
         keyvalue.update(subdir.xattrs, filesystem_metadata_xattrs(_metadata(mode=stat.S_IFDIR | 0o755)))
 
         with self.assertRaisesRegex(ValueError, "/usr/deep.bin"):
-            assert_complete_filesystem_metadata(_ro_filesystem(subdir))
+            assert_complete_filesystem_metadata(_ro_filesystem(subdir), None)
 
     def test_every_contract_key_is_required(self):
         for missing_key in FILESYSTEM_METADATA_KEYS:
@@ -236,7 +236,7 @@ class MetadataCompletenessGateTests(unittest.TestCase):
                 branch = _complete_branch()
                 keyvalue.delete(branch.xattrs, missing_key)
                 with self.assertRaises(ValueError):
-                    assert_complete_filesystem_metadata(_ro_filesystem(branch))
+                    assert_complete_filesystem_metadata(_ro_filesystem(branch), None)
 
     def test_a_writable_service_still_takes_the_legacy_fallback(self):
         # The gate is not applied on the rw path at all: build() only calls it for
@@ -249,7 +249,7 @@ class MetadataCompletenessGateTests(unittest.TestCase):
         fs = celaut.Service.Container.Filesystem()
         fs.branch.append(bare)
 
-        self.assertEqual(read_mode(fs), READ_MODE_RW)
+        self.assertEqual(read_mode(fs, None), READ_MODE_RW)
 
 
 # -------------------------------------------------------------------- point 3

@@ -38,10 +38,10 @@ class SettingTests(unittest.TestCase):
         self.assertEqual(config_file.PATH, "/__config__")
 
     def test_the_setting_is_valid_on_the_init_only(self):
-        found = policies.check_list([config_file.policy()], policies.PLACE_INIT, "init")
+        found = policies.check_list([config_file.policy()], policies.PLACE_INIT, "init", None)
         self.assertEqual(found, {policies.CONFIG_FILE: "/__config__"})
         with self.assertRaisesRegex(policies.PolicyError, "not valid in this place"):
-            policies.check_list([config_file.policy()], policies.PLACE_ROOT, "root filesystem")
+            policies.check_list([config_file.policy()], policies.PLACE_ROOT, "root filesystem", None)
 
     def test_a_path_is_a_slash_and_then_names(self):
         for good in ("/__config__", "/etc/app/config.pb", "/a", "/a b/c", "/.hidden", "/a/..b"):
@@ -58,7 +58,7 @@ class SettingTests(unittest.TestCase):
         setting = config_file.policy()
         setting.value = b"/a/../b"
         with self.assertRaisesRegex(policies.PolicyError, "not valid for 'config-file'"):
-            policies.check_list([setting], policies.PLACE_INIT, "init")
+            policies.check_list([setting], policies.PLACE_INIT, "init", None)
 
     def test_the_container_has_no_config_declaration(self):
         fields = {f.name for f in celaut_pb2.Service.Container.DESCRIPTOR.fields}
@@ -83,7 +83,7 @@ class PackerTests(unittest.TestCase):
         stored = celaut_pb2.Service()
         stored.ParseFromString(_pack({"config_file": True}).SerializeToString())
         self.assertEqual(
-            policies.check_list(stored.container.init.policies, policies.PLACE_INIT, "init"),
+            policies.check_list(stored.container.init.policies, policies.PLACE_INIT, "init", None),
             {policies.CONFIG_FILE: "/__config__"})
 
     def test_it_goes_with_the_other_settings_of_the_init(self):
@@ -92,7 +92,7 @@ class PackerTests(unittest.TestCase):
         packer.service = pack_pb2.Service()
         packer.parseConfigFile()
         packer.parseNotice()
-        found = policies.check_list(packer.service.container.init.policies, policies.PLACE_INIT, "init")
+        found = policies.check_list(packer.service.container.init.policies, policies.PLACE_INIT, "init", None)
         self.assertEqual(set(found), {policies.CONFIG_FILE, policies.NOTICE})
 
     def test_the_removed_key_config_declaration_is_ignored(self):

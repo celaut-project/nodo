@@ -66,8 +66,9 @@ def _network() -> celaut.Service.Network:
     return network
 
 
-def _filesystem() -> bytes:
-    """A directory that the service exports, and two that it shares in its network."""
+def _filesystem() -> celaut.Service.Container.Filesystem:
+    """A directory that the service exports, and two that it shares in its network. In
+    catalog form."""
     filesystem = celaut.Service.Container.Filesystem()
     for name, keys in (("out", {"shared": b"true"}),
                        ("one", {"share_network": b"0", "share_tag": b"one"}),
@@ -75,7 +76,7 @@ def _filesystem() -> bytes:
         branch = filesystem.branch.add(name=name)
         branch.filesystem.SetInParent()
         share_policies.add_share(branch, keys)
-    return filesystem.SerializeToString()
+    return filesystem
 
 
 class _Node(node.Fixture):
@@ -107,9 +108,11 @@ def stored(monkeypatch):
                 descriptor_file.load_message("architectures/linux-amd64.descriptor"))
         variable = service.container.environment_variables.add(key="DATA", description="d")
         variable.value.CopyFrom(_protocol(0))
-        entries = descriptor_file.message_bibliography([service], extras=[_extra(size)])
+        filesystem = _filesystem()
+        entries = descriptor_file.message_bibliography(
+            [service, filesystem], extras=[_extra(size)])
         service.bibliography.extend(entries)
-        block = bytes.fromhex(descriptor_blocks.ensure_block(_filesystem()))
+        block = bytes.fromhex(descriptor_blocks.ensure_block(filesystem.SerializeToString()))
         service.container.filesystem = block_pointer(block_id=block).SerializeToString()
         _, built = block_builder.build_multiblock(service, [block])
         built = built.rstrip(os.sep)

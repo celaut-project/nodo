@@ -376,8 +376,10 @@ message Service {
         Descriptor architecture = 1;
         // The filesystem of the container: the serialized Filesystem. On the wire, a
         // bytes field and an embedded message field are the same bytes. A reader that
-        // must read the files parses these bytes as a Filesystem. A node that stores,
-        // hashes or forwards the Service keeps the bytes with no change.
+        // must read the files parses these bytes as a Filesystem. In a Service, the
+        // references of the descriptors in this tree are indexes of
+        // Service.bibliography. A node that stores, hashes or forwards the Service keeps
+        // the bytes with no change.
         bytes filesystem = 2;
         // How the node starts the service.
         Init init = 3;

@@ -1,5 +1,5 @@
 {
-  "celaut_proto": "9b3f76a05df6dee0e3fcfefecd7f4b049fbcdc71bf2c2b815ec52a6ef168c051",
+  "celaut_proto": "e575322d6fbac9384e1593ee831514d38e8c5b74c49c30b28f98df462c518747",
   "config_keys": [
     "activity_window.ENABLED",
     "activity_window.FORCE_ACTUAL_ON_CLOSE_POLICY",

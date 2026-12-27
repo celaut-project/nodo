@@ -246,7 +246,7 @@ def parse_filesystem_metadata_xattrs(
     )
 
 
-def read_mode(filesystem: Any) -> str:
+def read_mode(filesystem: Any, bibliography: Any) -> str:
     """Whether this service asked for a writable rootfs: ``"rw"`` or ``"ro"``.
 
     Absent is ``"rw"``, which is what every service packed without the setting
@@ -263,19 +263,24 @@ def read_mode(filesystem: Any) -> str:
 
     Read only from the tree's own ``policies``; pass the Filesystem that
     ``Container.filesystem`` points at, not one of its subdirectories.
+
+    The references of the formals are indexes of ``bibliography``: the one of the Service
+    that holds the tree. ``None`` is catalog form, for a tree that the packer has not
+    stored yet. It has no default.
     """
     try:
         parsed = policies.check_list(
             getattr(filesystem, "policies", None) or [],
             policies.PLACE_ROOT,
             "the root filesystem",
+            bibliography,
         )
     except policies.PolicyError as e:
         raise ValueError(str(e)) from e
     return parsed.get(policies.READ_MODE, READ_MODE_RW)
 
 
-def entry_metadata_declared(filesystem: Any) -> bool:
+def entry_metadata_declared(filesystem: Any, bibliography: Any) -> bool:
     """Whether the root declares ``entry_metadata``; ``ValueError`` on a bad policy list.
 
     Without it the node reads no xattr of the tree, so a tree that carries the keys
@@ -283,12 +288,12 @@ def entry_metadata_declared(filesystem: Any) -> bool:
     :func:`assert_no_undeclared_metadata`.
     """
     try:
-        return policies.entry_metadata_declared(filesystem)
+        return policies.entry_metadata_declared(filesystem, bibliography)
     except policies.PolicyError as e:
         raise ValueError(str(e)) from e
 
 
-def assert_no_undeclared_metadata(filesystem: Any) -> None:
+def assert_no_undeclared_metadata(filesystem: Any, bibliography: Any) -> None:
     """Refuse a root that has the metadata keys on an entry but no ``entry_metadata``.
 
     Such a tree was packed before the setting existed. The node reads no xattr
@@ -299,7 +304,7 @@ def assert_no_undeclared_metadata(filesystem: Any) -> None:
     setting, or when no entry has any of the keys. Recursive, nested filesystems
     included. ``filesystem`` is the root: the one that ``Container.filesystem`` holds.
     """
-    if entry_metadata_declared(filesystem):
+    if entry_metadata_declared(filesystem, bibliography):
         return
     _refuse_metadata_keys(filesystem, "/")
 
@@ -332,7 +337,7 @@ def missing_metadata_keys(xattrs: Mapping[str, bytes]) -> List[str]:
     return [key for key in FILESYSTEM_METADATA_KEYS if key not in xattrs]
 
 
-def assert_complete_filesystem_metadata(filesystem: Any) -> None:
+def assert_complete_filesystem_metadata(filesystem: Any, bibliography: Any) -> None:
     """Refuse a tree that does not declare mode/uid/gid/mtime/device for every entry.
 
     The metadata keys are optional everywhere else: an entry that carries none of
@@ -353,7 +358,7 @@ def assert_complete_filesystem_metadata(filesystem: Any) -> None:
 
     The root must also declare ``entry_metadata``: without it the node reads no key.
     """
-    if not entry_metadata_declared(filesystem):
+    if not entry_metadata_declared(filesystem, bibliography):
         raise ValueError(
             f"A {policies.READ_MODE}={READ_MODE_RO} service must declare the "
             f"{policies.ENTRY_METADATA} setting on the root filesystem: without it the "

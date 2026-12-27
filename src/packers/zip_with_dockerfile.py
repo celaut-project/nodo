@@ -227,9 +227,12 @@ class ZipContainerPacker:
         self.inline_len: int = 0
         self.block_count: int = 0
         self.service = pack_pb2.Service()
-        # The filesystem whose descriptors the bibliography of the service also covers
-        # (REASON 2.9).
+        # The tree of the container. The bibliography of the service also covers its
+        # descriptors (REASON 2.9), so ``save`` stores it as a block after it builds the
+        # bibliography.
         self.root_filesystem = None
+        # The HashTag of the metadata that gets the hashes of that block.
+        self.filesystem_tag = None
         self.metadata = registry_pb2.Metadata()
         self.path = path
         # `json_object_hook` remembers a key an object repeats, so the objects that
@@ -546,7 +549,7 @@ class ZipContainerPacker:
             policies.set_policy(branch.policies, policies.make(policies.SHARE, value))
 
         try:
-            declarations_for_filesystem(root_filesystem)
+            declarations_for_filesystem(root_filesystem, None)
         except ValueError as e:
             raise ValueError(f"service.json: invalid shared-filesystem declaration: {e}") from e
 
@@ -627,7 +630,7 @@ class ZipContainerPacker:
         # being true the packer says so instead of shipping a service every node
         # will refuse.
         try:
-            assert_complete_filesystem_metadata(root_filesystem)
+            assert_complete_filesystem_metadata(root_filesystem, None)
         except ValueError as e:
             raise ValueError(
                 f"service.json: '{READ_ONLY_FILESYSTEM_KEY}' is true but the packed "
@@ -738,7 +741,7 @@ class ZipContainerPacker:
                         normalized.append(clean)
             return normalized
 
-        def parseFilesys() -> registry_pb2.Metadata.HashTag:
+        def parseFilesys() -> None:
             # File system is already exported to filesystem/ by BuildKit
             # Add filesystem data to filesystem buffer object.
             def recursive_parsing(directory: str) -> celaut.Service.Container.Filesystem:
@@ -827,26 +830,6 @@ class ZipContainerPacker:
                         )
                     filesystem.branch.append(branch)
                 return filesystem
-            # The filesystem is stored as one block of its own rather than
-            # inlined into the spec, so that reading the spec -- to answer what
-            # ports it exposes, what it costs, whether it needs a parent-exported
-            # directory -- does not mean reading the whole rootfs. Only the build
-            # expands it. Both shapes expand to the same bytes, so this does not
-            # change the service id (see src/utils/container_filesystem.py).
-            #
-            # The multiblock directory built here is the one that used to be
-            # built purely to hash the filesystem and then thrown away
-            # (delete_directory=True): its id already *is* that hash, so keeping
-            # it costs nothing and the metadata hash below is unchanged. A
-            # filesystem with no file over the block threshold takes this path
-            # too -- with no blocks to substitute, the object's id is the plain
-            # sha3_256 of its serialization, exactly what the old
-            # `calculate_hashes` branch produced.
-            # `inherited` tells the builder what the pointers above leave unsaid, so
-            # it can read them at all. It does not change what this block expands to
-            # -- a pointer is replaced by its block's content either way -- so the
-            # filesystem block's id, and the service id above it, are the same as
-            # they would be with every type spelled out.
             root_filesystem = recursive_parsing(directory="/")
             # Before read_only: its refusal of an exported share reads these policies.
             self._apply_shared_filesystems(root_filesystem)
@@ -856,33 +839,13 @@ class ZipContainerPacker:
             # The same reader as the node's: the packer does not pack a service that a
             # node refuses (#670).
             try:
-                declarations_for_filesystem(root_filesystem)
+                declarations_for_filesystem(root_filesystem, None)
             except ValueError as e:
                 raise ValueError(f"service.json: invalid policy: {e}") from e
             self._refuse_config_file_entry(root_filesystem)
 
             self.root_filesystem = root_filesystem
-            self.filesystem_block = _install_as_block(
-                *block_builder.build_multiblock(
-                    pf_object_with_block_pointers=root_filesystem,
-                    blocks=self.blocks,
-                    inherited=hash_types_for_packing()
-                )
-            )
-            # The id of the service covers the bytes of this block, so the packer does not
-            # store a filesystem that has another encoding than the canonical one
-            # (docs/CANONICAL_ENCODING.md).
-            service_canonical.enforce_filesystem_block(self.filesystem_block.hex(), BLOCKDIR)
 
-            return registry_pb2.Metadata.HashTag(
-                hash=calculate_hashes_by_stream(
-                    value=grpcbb.read_block(
-                        block_id=self.filesystem_block.hex(),
-                        ignore_blocks=True
-                    )
-                )
-            )
-    
         res = self.json.get('resources', {})
 
         # 0 is considered as no limit.
@@ -995,23 +958,15 @@ class ZipContainerPacker:
         
         # Expected Gateway.
         
-        # Add container metadata to the global metadata.
-        self.metadata.hashtag.attr_hashtag.append(
-            registry_pb2.Metadata.HashTag.AttrHashTag(
-                key=celaut.Service.DESCRIPTOR.fields_by_name["container"].number,
-                value=[
-                    registry_pb2.Metadata.HashTag(
-                        attr_hashtag=[
-                            registry_pb2.Metadata.HashTag.AttrHashTag(
-                                key=celaut.Service.Container.DESCRIPTOR.fields_by_name["filesystem"].number,
-                                value=[parseFilesys()]
-                            )
-                        ]
-                    )
-                ]
-            )
-        )
-    
+        parseFilesys()
+        # Add container metadata to the global metadata. ``save`` writes the hashes of the
+        # filesystem: the block does not exist yet.
+        container_tag = self.metadata.hashtag.attr_hashtag.add(
+            key=celaut.Service.DESCRIPTOR.fields_by_name["container"].number)
+        self.filesystem_tag = container_tag.value.add().attr_hashtag.add(
+            key=celaut.Service.Container.DESCRIPTOR.fields_by_name["filesystem"].number
+        ).value.add()
+
     def parseApi(self):
 
         if not self.json.get('api'): return
@@ -1467,6 +1422,51 @@ class ZipContainerPacker:
         for network in self._parsed_networks():
             self.service.network.append(network)
 
+    def _store_filesystem(self) -> None:
+        """Store ``root_filesystem`` as a block, and write its hashes in the metadata.
+
+        Call it after the bibliography of the service exists: the references of the tree
+        are then indexes of ``Service.bibliography``, and the block holds those indexes.
+        """
+        # The filesystem is stored as one block of its own rather than
+        # inlined into the spec, so that reading the spec -- to answer what
+        # ports it exposes, what it costs, whether it needs a parent-exported
+        # directory -- does not mean reading the whole rootfs. Only the build
+        # expands it. Both shapes expand to the same bytes, so this does not
+        # change the service id (see src/utils/container_filesystem.py).
+        #
+        # The multiblock directory built here is the one that used to be
+        # built purely to hash the filesystem and then thrown away
+        # (delete_directory=True): its id already *is* that hash, so keeping
+        # it costs nothing. A filesystem with no file over the block
+        # threshold takes this path
+        # too -- with no blocks to substitute, the object's id is the plain
+        # sha3_256 of its serialization, exactly what the old
+        # `calculate_hashes` branch produced.
+        # `inherited` tells the builder what the pointers above leave unsaid, so
+        # it can read them at all. It does not change what this block expands to
+        # -- a pointer is replaced by its block's content either way -- so the
+        # filesystem block's id, and the service id above it, are the same as
+        # they would be with every type spelled out.
+        self.filesystem_block = _install_as_block(
+            *block_builder.build_multiblock(
+                pf_object_with_block_pointers=self.root_filesystem,
+                blocks=self.blocks,
+                inherited=hash_types_for_packing()
+            )
+        )
+        # The id of the service covers the bytes of this block, so the packer does not
+        # store a filesystem that has another encoding than the canonical one
+        # (docs/CANONICAL_ENCODING.md).
+        service_canonical.enforce_filesystem_block(self.filesystem_block.hex(), BLOCKDIR)
+
+        self.filesystem_tag.hash.extend(calculate_hashes_by_stream(
+            value=grpcbb.read_block(
+                block_id=self.filesystem_block.hex(),
+                ignore_blocks=True
+            )
+        ))
+
     def save(self) -> Tuple[str, registry_pb2.Metadata, str]:
         # What gets stored is a `celaut.Service`, the schema every reader of a
         # packed service already uses. `pack.Service` exists so that bee-rpc can
@@ -1490,12 +1490,18 @@ class ZipContainerPacker:
         # definitions of Service, so they go in as extras (a reference past the files).
         # The big documents are block pointers from the start: the packer does not read
         # them into memory.
-        blocks = [self.filesystem_block]
+        # This call writes into each reference, of the service and of the tree, the index of
+        # its entry. So the filesystem is stored after it.
+        text_blocks: List[bytes] = []
         spec.bibliography.extend(descriptor_blocks.blocked_bibliography(
             [spec] + ([self.root_filesystem] if self.root_filesystem is not None else []),
-            blocks,
+            text_blocks,
             extras=schemas.documents(spec.DESCRIPTOR.full_name),
         ))
+        if self.root_filesystem is not None:
+            self._store_filesystem()
+        blocks = [self.filesystem_block]
+        blocks += [block for block in text_blocks if block not in blocks]
         # The top of what gets written to disk, so it states the hash type outright:
         # there is nothing above it to inherit from, and this is the pointer another
         # node has to be able to read without sharing this one's configuration.

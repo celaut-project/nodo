@@ -4,6 +4,7 @@ Two instances with no common parent share a directory when both declare the same
 network and the same share. The network replaces the parent instance in the id,
 the share has no owner, and a member runs on the node that already holds it.
 """
+from tests.bibliography_helper import with_filesystem
 from tests import network_fixtures
 from tests.config_bootstrap import load_example_config
 
@@ -53,11 +54,10 @@ def _service(branches, networks=()):
     fs = celaut.Service.Container.Filesystem()
     for b in branches:
         fs.branch.append(b)
-    s.container.filesystem = fs.SerializeToString()
     for tags, formal in networks:
         for tag in tags:
             s.network.append(network_fixtures.network(tag, formal=formal or b""))
-    return s
+    return with_filesystem(s, fs)
 
 
 def _member(path="data", tag=None, env=None, network=0, networks=None, access=None):
@@ -206,8 +206,15 @@ class IdentityTests(unittest.TestCase):
         was = network_domain.kind_of(service.network[0])
         other = next(kind for kind in network_domain.KINDS if kind != was)
         before = self._id(service)
+        # A descriptor in catalog form needs a service in catalog form.
+        descriptor_file.into_catalog_form(service, service.bibliography)
+        del service.bibliography[:]
+        service.container.ClearField("filesystem")
+        was_ref = sf.SharedDir(path="/data", shared=False, guest=False, access="rw",
+                               tag="x", network=0)
+        self.assertEqual(before, sf.network_share_ref(service, was_ref, {}).share_id)
         service.network[0].domain.descriptor.CopyFrom(network_domain.kind_descriptor(other))
-        self.assertNotEqual(before, self._id(service))
+        self.assertNotEqual(before, sf.network_share_ref(service, was_ref, {}).share_id)
 
     def test_the_name_the_variable_and_its_value_are_part_of_the_id(self):
         base = _member(tag="x", env="HDFS_CLUSTER")
@@ -241,9 +248,10 @@ class IdentityTests(unittest.TestCase):
         # formal of the domain are indexes of that list, and the id of the share must not
         # depend on them (the id names the directory of the share).
         networks = [(["hdfs"], b"cluster=${HDFS_CLUSTER}")]
-        catalog = _member(tag="x", networks=networks)
-        wire = copy.deepcopy(catalog)
-        with_bibliography(wire)
+        wire = _member(tag="x", networks=networks)
+        catalog = copy.deepcopy(wire)
+        descriptor_file.into_catalog_form(catalog, catalog.bibliography)
+        del catalog.bibliography[:]
         self.assertTrue(len(wire.bibliography))
         self.assertEqual(self._ref_of(catalog, 0, HDFS_CLUSTER="prod"),
                          self._ref_of(wire, 0, HDFS_CLUSTER="prod"))

@@ -85,14 +85,14 @@ def _policies_of(tree):
     ``entry_metadata`` is on every packed tree and not what these tests are about: see
     ``_declared``.
     """
-    parsed = dict(policies.check_list(tree.policies, policies.PLACE_ROOT, "the root filesystem"))
+    parsed = dict(policies.check_list(tree.policies, policies.PLACE_ROOT, "the root filesystem", None))
     parsed.pop(policies.ENTRY_METADATA, None)
     return parsed
 
 
 def _declared(tree):
     return policies.ENTRY_METADATA in policies.check_list(
-        tree.policies, policies.PLACE_ROOT, "the root filesystem"
+        tree.policies, policies.PLACE_ROOT, "the root filesystem", None
     )
 
 
@@ -126,7 +126,7 @@ class ReadOnlyFilesystemPropertyTests(unittest.TestCase):
 
         self.assertEqual(_policies_of(tree), {"read_mode": "ro"})
         # And it reads back through the helper the builder actually uses.
-        self.assertEqual(read_mode(tree), READ_MODE_RO)
+        self.assertEqual(read_mode(tree, None), READ_MODE_RO)
 
     def test_a_nested_filesystem_does_not_get_the_key(self):
         # A subdirectory is not separately mounted; build.py reads the root's
