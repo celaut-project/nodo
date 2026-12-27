@@ -42,7 +42,7 @@ from src.utils.cost_functions.resource_availability import _DEFAULT_CPU_PERIOD_U
 from src.utils.cost_functions.general_cost_functions import RATE_STATEMENT_QUERY, RATE_STATEMENT_ROW, compute_maintenance_cost
 from src.utils.monetary import format_mu, prices
 from src.utils.hashing import get_configured_hash_id, get_configured_hash_spec, hash_stream
-from src.utils import partial_service, service_canonical
+from src.utils import block_receive, partial_service, service_canonical
 from src.utils.omit_filesystem import OmitSession, omit_session
 from src.utils.service_content import read_service_content
 from src.utils.config import ConfigManager
@@ -374,8 +374,10 @@ def fetch_service_from_peers(wanted: str) -> bool:
                                                                         'balance.')
         """
         log.LOGGER(f"Taking the service {wanted} using peer {short_key(peer)}")
-        watchdog = service_dir = None
+        watchdog = service_dir = receive = None
         try:
+            # Until the service is in the registry, no removal takes a block.
+            receive = block_receive.Receive(REGISTRY)
             client_id = get_client_id_on_other_peer(peer_id=peer)
             channel, watchdog = _get_service_channel(peer)
             session = None
@@ -468,6 +470,8 @@ def fetch_service_from_peers(wanted: str) -> bool:
                 shutil.rmtree(service_dir, ignore_errors=True)
             elif service_dir and os.path.exists(service_dir):
                 os.remove(service_dir)
+            if receive is not None:
+                receive.release()
     log.LOGGER(f"Any peer was able to get the service {wanted}. (maybe there are not peers available)")
     return False
             

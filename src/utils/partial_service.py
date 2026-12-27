@@ -159,9 +159,11 @@ _held = threading.local()
 
 
 @contextmanager
-def registry_lock(registry: Optional[str] = None) -> Generator[None, None, None]:
+def registry_lock(
+        registry: Optional[str] = None, blocking: bool = True) -> Generator[None, None, None]:
     """One store or one removal of blocks at a time in ``registry``, between the threads and
-    between the processes. It is not reentrant.
+    between the processes. It is not reentrant. With ``blocking`` off it does not wait: it
+    raises ``BlockingIOError`` if the lock is held.
 
     With the lock, no store runs, so each staging name is from a store that stopped before its
     end (for example, at a power failure). Put back the entry that such a store moved away
@@ -170,7 +172,7 @@ def registry_lock(registry: Optional[str] = None) -> Generator[None, None, None]
     registry = registry or REGISTRY
     fd = os.open(registry, os.O_RDONLY)
     try:
-        fcntl.flock(fd, fcntl.LOCK_EX)
+        fcntl.flock(fd, fcntl.LOCK_EX if blocking else fcntl.LOCK_EX | fcntl.LOCK_NB)
         _held.depth = getattr(_held, "depth", 0) + 1
         for name in os.listdir(registry):
             if name.startswith(OLD_PREFIX):

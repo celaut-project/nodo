@@ -11,7 +11,7 @@ from protos.gateway_bee import StartService_input_message_mode, rpc_input
 from src.gateway.client_gate import (
     END, ClientRequired, next_message_skipping, require_caller, require_valid_bibliography)
 from src.gateway.utils import save_service
-from src.utils import logger as log, service_canonical, start_ref
+from src.utils import block_receive, logger as log, service_canonical, start_ref
 from src.utils.bee_client import BeeClient, Buffer, Dir, StreamControl
 from src.utils.hashing import get_configured_hash_id
 from src.utils.partial_service import is_partial
@@ -83,6 +83,9 @@ class AbstractInputServiceIterable:
     # the service was read: a request asked again by its reference.
     start_ref: bytes = b""
     answered: bool = False
+
+    # Held while the node reads the request, which can bring blocks that it has to keep.
+    receive: Optional[block_receive.Receive] = None
 
     def __init__(self, request_iterator, context):
         # The parse side queues a skip request when a block that this node holds starts
@@ -223,6 +226,9 @@ class AbstractInputServiceIterable:
                 finally:
                     self._caller_checked = decided
 
+            # The answer can last long, and the node reads nothing during it.
+            self._end_receive()
+
             yield Buffer(signal=True)
 
             if not self.metadata:
@@ -238,6 +244,8 @@ class AbstractInputServiceIterable:
 
             yield from self.generate()
             self.generated = True
+            # The rest of the request can bring a service.
+            self.receive = block_receive.Receive(REGISTRY)
 
     def _parsed(self) -> Generator[object, None, None]:
         """The messages of the request, and the skip requests for the sender.
@@ -266,6 +274,7 @@ class AbstractInputServiceIterable:
     def __iter__(self):
         self.start()
         try:
+            self.receive = block_receive.Receive(REGISTRY)
             for r in self._parsed():
                 if type(r) is Buffer:
                     yield r
@@ -280,7 +289,12 @@ class AbstractInputServiceIterable:
             if not self.service_saved:
                 raise Exception(self._missing_service_reason())
         finally:
+            self._end_receive()
             self.final()
+
+    def _end_receive(self) -> None:
+        if self.receive is not None:
+            self.receive.release()
 
     def _missing_service_reason(self) -> str:
         if self.service_hash:
