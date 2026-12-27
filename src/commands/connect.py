@@ -75,9 +75,7 @@ def connect(peer: str, expected_peer_id: str = ""):
         finally:
             channel.close()
 
-        from src.utils.peer_gossip import signer_of
-        from src.manager.manager import stored_peer
-
+        from src.utils.peer_gossip import content_of, signer_of
         advertised = signer_of(peer_info) if peer_info is not None else ""
         if advertised and advertised != certificate_peer_id:
             # The address is provably held by certificate_peer_id, so an advertisement
@@ -123,7 +121,7 @@ def connect(peer: str, expected_peer_id: str = ""):
                     "from that peer, which now answers at whatever other addresses it "
                     "announced (`nodo disconnect` it if there are none)."
                 )
-            announced = stored_peer(peer_info.SerializeToString())
+            announced = content_of(peer_info)
             if announced is not None and not announced.payment_contracts:
                 print(
                     f"Note: peer {peer} advertises no payment contract, so it cannot "

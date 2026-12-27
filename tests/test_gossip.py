@@ -345,7 +345,7 @@ def test_live_grpc_multiple_messages_cap_empty_policy_and_auth(monkeypatch, tmp_
     try:
         with grpc.insecure_channel(f"127.0.0.1:{port}") as channel:
             received = list(BeeClient.list_peers(channel, client_id="allowed", timeout=TMO))
-            assert received == peers[:2]
+            assert [p.message() for p in received] == peers[:2]
             assert all(manager.verified_peer_public_key(p) == signer_of(p) for p in received)
             settings["communication.SHARE_KNOWN_PEERS"] = False
             assert list(BeeClient.list_peers(channel, client_id="allowed", timeout=TMO)) == []

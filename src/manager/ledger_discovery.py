@@ -44,7 +44,7 @@ from protos import celaut_pb2
 from src.utils.config import ConfigManager
 from src.utils.logger import LOGGER
 from src.utils.peer_address import acceptable_address  # noqa: F401 (also read from here)
-from src.utils.peer_gossip import signer_of, gossip_limit, relayable_peer
+from src.utils.peer_gossip import content_of, signer_of, gossip_limit, relayable_peer
 from src.utils.short_key import short_key
 
 DEFAULT_MAX_PEERS = 10
@@ -75,7 +75,7 @@ def acceptable_claim(peer, own_key: str) -> bool:
         return False
     if signer_of(peer).lower() == own_key:
         return False
-    content = celaut_pb2.Peer.FromString(celaut_pb2.Signed.Body.FromString(peer.body).content)
+    content = content_of(peer)
     return all(acceptable_address(uri.ip) for uri in content.uri)
 
 

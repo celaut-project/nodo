@@ -21,6 +21,7 @@ from src.utils import dead_instances
 from src.utils.instance_lock import forget as forget_instance_lock, instance_lock
 from src.utils import utils
 from src.utils.peer_gossip import bibliography_of
+from src.utils.received_signed import ReceivedSigned
 from src.utils.bee_client import BeeClient
 from src.routing import registry as routing
 from src.utils.config import ConfigManager
@@ -423,7 +424,7 @@ def open_peer(signed: celaut_pb2.Signed) -> Optional[Tuple[str, celaut_pb2.Peer]
     from src.identity.node_identity import normalize_public_key_hex
     from src.identity.signed import open_signed
 
-    if not isinstance(signed, celaut_pb2.Signed):
+    if not isinstance(signed, (celaut_pb2.Signed, ReceivedSigned)):
         return None
     opened = open_signed(signed, celaut_pb2.Peer)
     if opened is None:
@@ -433,6 +434,12 @@ def open_peer(signed: celaut_pb2.Signed) -> Optional[Tuple[str, celaut_pb2.Peer]
         log.LOGGER(f"Peer announced a non-canonical signer {short_key(opened.signer_hex)!r}; ignoring it.")
         return None
     return opened.signer_hex, opened.content
+
+
+def _advertisement(signed):
+    """``signed`` as the database takes it. The database reads a ``ReceivedSigned`` in
+    pieces."""
+    return signed if isinstance(signed, ReceivedSigned) else signed.SerializeToString()
 
 
 def stored_peer(advertisement: Optional[bytes]) -> Optional[celaut_pb2.Peer]:
@@ -525,7 +532,7 @@ def register_peer_instance(peer: celaut_pb2.Signed,
         sc.set_peer_last_ts(peer_id=peer_id, ts=peer.ts)
         return peer_id, False
 
-    if not sc.add_peer(peer_id=peer_id, advertisement=signed.SerializeToString(),
+    if not sc.add_peer(peer_id=peer_id, advertisement=_advertisement(signed),
                        learned_via_gossip=learned_via_gossip):
         return None, False
 
@@ -603,7 +610,7 @@ def update_peer_instance(peer: celaut_pb2.Peer, peer_id: str,
     log.LOGGER(f"Updating peer {short_key(peer_id)}")
     bibliography = bibliography_of(signed)
 
-    sc.set_peer_advertisement(peer_id=peer_id, advertisement=signed.SerializeToString())
+    sc.set_peer_advertisement(peer_id=peer_id, advertisement=_advertisement(signed))
 
     # Addresses. add_peer_uri upserts on (peer_id, ip, port), so re-registering a known
     # peer accumulates its reachable addresses instead of wiping them down to whatever

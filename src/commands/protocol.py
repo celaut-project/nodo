@@ -215,15 +215,13 @@ def compare_with(signed, certificate_peer_id: Optional[str]) -> Dict:
         speaks_our_transport_stack,
         transport_tags,
     )
-    from src.manager.manager import stored_peer, verified_peer_public_key
-    from src.utils.peer_gossip import bibliography_of, signer_of
+    from src.manager.manager import verified_peer_public_key
+    from src.utils.peer_gossip import bibliography_of, body_of, content_of, signer_of
 
-    peer = stored_peer(signed.SerializeToString()) if signed is not None else None
+    peer = content_of(signed) if signed is not None else None
     peer = peer if peer is not None else celaut_pb2.Peer()
-    try:
-        scheme = celaut_pb2.Signed.Body.FromString(signed.body).scheme
-    except Exception:
-        scheme = celaut_pb2.Descriptor()
+    found = body_of(signed) if signed is not None else None
+    scheme = found[0].scheme if found is not None else celaut_pb2.Descriptor()
     signer = signer_of(signed) if signed is not None else ""
     bibliography = bibliography_of(signed) if signed is not None else []
 

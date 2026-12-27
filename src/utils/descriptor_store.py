@@ -195,8 +195,9 @@ def _stub(descriptor, key: str):
     out = celaut.Descriptor()
     parts_of(out).add().text = b""
     parts_of(out).add().text = key.encode()
-    for part in _ref_parts(descriptor):
-        parts_of(out).add().ref = part.ref
+    for kind, value in map(formal_parts.unpack, parts_of(descriptor)):
+        if kind == formal_parts.REF:
+            parts_of(out).add().ref = value
     return out
 
 
@@ -205,15 +206,20 @@ def _compact_bibliography(entries) -> bool:
     after the files of the descriptors that it names."""
     if not entries:
         return False
+    stubs = _store_entries(entries)
+    del entries[:]
+    entries.extend(stubs)
+    return True
+
+
+def _store_entries(entries) -> list:
+    """Put the file of each entry in the store. Returns the stub of each one."""
     formal_parts.check_acyclic(entries)  # A cycle or a ref out of range has no hash.
     hashes: dict = {}
     for i in range(len(entries)):
         formal_parts.local_hash([(formal_parts.REF, i)], entries, memo=hashes, check=False)
     _put_all(entries, hashes)
-    stubs = [_stub(entry, hashes[i].hex()) for i, entry in enumerate(entries)]
-    del entries[:]
-    entries.extend(stubs)
-    return True
+    return [_stub(entry, hashes[i].hex()) for i, entry in enumerate(entries)]
 
 
 def _restore(stub):
@@ -268,6 +274,10 @@ def _nested(data: bytes, cls, visit: Visit, strict: bool = False):
     return message.SerializeToString() if _walk(message, visit) else None
 
 
+# The types of the content of a body that can hold a Signed.
+_WITH_SIGNED_CONTENT = (celaut.BalanceStatement, celaut.ReputationProof)
+
+
 def _walk_content(body, visit: Visit) -> bool:
     """Walk the content of a body, if its type can hold a ``Signed``. The type is read from
     the context, so the bibliography of ``body`` must hold its descriptors. A
@@ -276,7 +286,7 @@ def _walk_content(body, visit: Visit) -> bool:
     from src.identity import schemas
 
     changed = False
-    for cls in (celaut.BalanceStatement, celaut.ReputationProof):
+    for cls in _WITH_SIGNED_CONTENT:
         if (isinstance(visit, _Keys)
                 or schemas.is_schema_of(body.context, cls.DESCRIPTOR.full_name, body.bibliography)):
             new = _nested(body.content, cls, visit)
@@ -348,6 +358,46 @@ def compact(data: bytes, cls=celaut.Signed) -> bytes:
         raise DescriptorStoreError(
             f"a {cls.__name__} with this encoding cannot be stored by reference")
     return stored
+
+
+def compact_received(received) -> bytes:
+    """``compact`` of the ``Signed`` of a ``received_signed.ReceivedSigned``, with no big
+    text in memory. The result and the refusals are the same.
+
+    ``compact`` expands its result to compare it with its input. Here the input is in the
+    canonical form if the body with its marks is, and :func:`expand` gives an entry again
+    if the entry holds only its parts.
+    """
+    from src.identity import schemas
+
+    parsed = received.parsed()
+    # A content that can hold a Signed, and a body with no bibliography, need no such care.
+    if (parsed is None or not parsed.bibliography
+            or any(schemas.is_schema_of(parsed.body.context, cls.DESCRIPTOR.full_name,
+                                        parsed.bibliography)
+                   for cls in _WITH_SIGNED_CONTENT)):
+        return compact(received.message().SerializeToString())
+    try:
+        stubs = _store_entries(parsed.bibliography)
+    except FormalPartsError as e:
+        raise DescriptorStoreError(f"a Signed cannot be stored by reference: {e}") from e
+    if (parsed.body.SerializeToString() != parsed.light
+            or not all(map(_only_parts, parsed.body.bibliography))):
+        raise DescriptorStoreError("a Signed with this encoding cannot be stored by reference")
+    body = celaut.Signed.Body()
+    body.CopyFrom(parsed.body)
+    del body.bibliography[:]
+    body.bibliography.extend(stubs)
+    return received.envelope(body.SerializeToString()).SerializeToString()
+
+
+def _only_parts(entry) -> bool:
+    """True if ``entry`` has no bytes other than the ones of its parts."""
+    rebuilt = celaut.Descriptor()
+    for part in parts_of(entry):
+        kind, value = formal_parts.unpack(part)
+        setattr(parts_of(rebuilt).add(), kind, value)
+    return rebuilt.SerializeToString() == entry.SerializeToString()
 
 
 def expand(stored: bytes, cls=celaut.Signed) -> bytes:

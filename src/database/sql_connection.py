@@ -26,6 +26,7 @@ from src.utils.singleton import Singleton
 from src.utils.utils import from_amount, generate_uris_by_peer_id
 from src.utils.monetary import format_mu
 from src.utils.short_key import short_key
+from src.utils.received_signed import ReceivedSigned
 
 env_manager = ConfigManager()
 
@@ -213,6 +214,8 @@ def _stored_class(table: str, column: str, value: bytes):
 
 
 def _compact(data, cls=celaut_pb2.Signed) -> Optional[bytes]:
+    if isinstance(data, ReceivedSigned):
+        return descriptor_store.compact_received(data)
     return None if data is None else descriptor_store.compact(data, cls)
 
 

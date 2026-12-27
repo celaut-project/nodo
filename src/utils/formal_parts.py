@@ -45,6 +45,10 @@ class Content:
     def chunks(self) -> Iterator[bytes]:
         raise NotImplementedError
 
+    def __bytes__(self) -> bytes:
+        """The text in memory, for a reader that needs all of it."""
+        return b"".join(self.chunks())
+
 
 def _pieces(value) -> Iterator[bytes]:
     """The text ``value`` in pieces. A text in memory is one piece, and is not copied."""

@@ -470,7 +470,7 @@ def test_get_peer_info_sends_a_block_one_time_to_a_caller_that_keeps_it(remote, 
     pdf = max(texts(signed), key=len)
     # The caller holds no block: it receives the 25 MB, and it keeps the blocks.
     assert not os.path.exists(block_dir + sha3(pdf))
-    assert BeeClient.get_peer_info(channel, client_id="a" * 32) == signed
+    assert BeeClient.get_peer_info(channel, client_id="a" * 32).message() == signed
     assert counter.received > 25_000_000
     with open(block_dir + sha3(pdf), "rb") as f:
         assert f.read() == pdf
@@ -478,7 +478,7 @@ def test_get_peer_info_sends_a_block_one_time_to_a_caller_that_keeps_it(remote, 
     # file of the contract, and a few chunks leave before the request arrives.
     counter.reset()
     received = BeeClient.get_peer_info(channel, client_id="a" * 32)
-    assert received == signed and signed_mod.verify(received)
+    assert received.message() == signed and signed_mod.open_signed(received, pb.Peer)
     assert counter.received < 1_000_000
 
 
@@ -487,7 +487,7 @@ def test_a_node_that_has_the_contract_documents_receives_a_peer_without_them(
     channel, counter = channel
     hold_the_contract()
     signed = the_peers()[0]
-    assert BeeClient.get_peer_info(channel, client_id="a" * 32) == signed
+    assert BeeClient.get_peer_info(channel, client_id="a" * 32).message() == signed
     # Some chunks of a big document leave before the skip request arrives. How many depends
     # on the load of the machine. The call receives 25 MB without the skip.
     assert counter.received < 12_000_000
@@ -515,7 +515,7 @@ def test_a_peer_skips_the_texts_after_a_prune_of_the_old_copies(
     assert storage.prune_blocks(remove=True)
     assert os.listdir(block_dir) == []
 
-    assert BeeClient.get_peer_info(channel, client_id="a" * 32) == signed
+    assert BeeClient.get_peer_info(channel, client_id="a" * 32).message() == signed
     assert counter.received < 12_000_000
     BeeClient.introduce_peer(channel, signed, client_id="a" * 32, timeout=120)
     assert counter.sent < 5_000_000
@@ -527,7 +527,7 @@ def test_a_caller_that_holds_only_the_big_document_does_not_receive_that_one(rem
     channel, counter = channel
     signed = the_peers()[0]
     descriptor_blocks.ensure_block(max(texts(signed), key=len))
-    assert BeeClient.get_peer_info(channel, client_id="a" * 32) == signed
+    assert BeeClient.get_peer_info(channel, client_id="a" * 32).message() == signed
     # The other documents are 3 MB. A chunk of the big one can leave before the request.
     assert counter.received < 8_000_000
 
@@ -535,7 +535,7 @@ def test_a_caller_that_holds_only_the_big_document_does_not_receive_that_one(rem
 def test_list_peers_sends_the_documents_one_time(remote, channel):
     channel, counter = channel
     peers = the_peers()
-    assert list(BeeClient.list_peers(channel, client_id="a" * 32, timeout=120)) == peers
+    assert [p.message() for p in BeeClient.list_peers(channel, client_id="a" * 32, timeout=120)] == peers
     # Two peers hold the same documents. The caller keeps the blocks of the first peer and
     # asks the sender to skip them for the second. The peer sends the second Signed before
     # that request arrives, so how many chunks of it are already in flight depends on the load
@@ -546,8 +546,8 @@ def test_list_peers_sends_the_documents_one_time(remote, channel):
     assert 25_000_000 < counter.received < full - 2_000_000
     counter.reset()
     received = list(BeeClient.list_peers(channel, client_id="a" * 32, timeout=120))
-    assert received == peers
-    assert all(signed_mod.verify(p) for p in received)
+    assert [p.message() for p in received] == peers
+    assert all(signed_mod.open_signed(p, pb.Peer) for p in received)
     # The peer sends the second Signed before the skip request for its blocks arrives, so
     # some chunks are already in flight. Without the skip the call receives 50 MB.
     assert counter.received < 10_000_000
