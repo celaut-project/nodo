@@ -60,8 +60,9 @@ class Scheme(NamedTuple):
         return private_key.public_key().public_bytes(
             serialization.Encoding.Raw, serialization.PublicFormat.Raw)
 
-    def sign(self, private_key, message: bytes) -> bytes:
-        return private_key.sign(bytes(message))
+    def sign(self, private_key, message) -> bytes:
+        """``message`` is a buffer: bytes, or a map of a file. It is not copied."""
+        return private_key.sign(message)
 
     def verify(self, public_key: bytes, signature: bytes, message: bytes) -> bool:
         """True if ``signature`` is valid for ``public_key`` and ``message``. The sizes are checked."""

@@ -273,7 +273,7 @@ class AnnouncementTests(unittest.TestCase):
 
     def test_a_signed_hidden_announcement_has_no_ip_and_no_expiry(self):
         with override(routing__HIDDEN=True, network__ADDRESS_VALIDITY_SECONDS=3600):
-            signed = gateway_utils._build_peer(self._uris(routing__HIDDEN=True))
+            signed = gateway_utils._build_peer(self._uris(routing__HIDDEN=True)).message()
         # The peer is read inside its Signed.
         opened = signed_message.open_signed(signed, celaut_pb2.Peer)
         self.assertIsNotNone(opened)

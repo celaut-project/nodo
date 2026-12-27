@@ -12,7 +12,7 @@ from google.protobuf.descriptor import FieldDescriptor
 from protos import celaut_pb2 as celaut
 from src.identity import node_identity, schemes
 from src.identity.node_identity import normalize_public_key_hex
-from src.utils import descriptor_file, formal_parts
+from src.utils import descriptor_blocks, descriptor_file, formal_parts
 
 # The file of the scheme ed25519, which keeps the same bytes and the same ids.
 ED25519_REL = schemes.get(schemes.ED25519).descriptor_rel
@@ -81,6 +81,16 @@ def body_for(content, signer: bytes,
     bibliography, which holds each descriptor that they name (:func:`signed_bibliography`).
     ``content`` does not change: the body holds a serialized copy of it.
     """
+    body, content, extras = body_parts(content, signer, context)
+    body.bibliography.extend(signed_bibliography([body, content], extras))
+    body.content = content.SerializeToString()
+    return body
+
+
+def body_parts(content, signer: bytes, context: Optional[celaut.Descriptor] = None) -> tuple:
+    """What :func:`body_for` starts with: ``(body, content, extras)``. ``body`` has no
+    bibliography and no content yet, ``content`` is a copy, and ``extras`` are the documents
+    of its schema."""
     from src.identity import schemas
     if context is None:
         context = schemas.of_message(content)
@@ -90,10 +100,7 @@ def body_for(content, signer: bytes,
     except KeyError:
         extras = []
     body = celaut.Signed.Body(context=context, signer=bytes(signer), scheme=signature_scheme(signer))
-    content = _copy(content)
-    body.bibliography.extend(signed_bibliography([body, content], extras))
-    body.content = content.SerializeToString()
-    return body
+    return body, _copy(content), extras
 
 
 def body_of(content, context: Optional[celaut.Descriptor] = None) -> Optional[celaut.Signed.Body]:
@@ -144,6 +151,20 @@ def wrap(content, context: Optional[celaut.Descriptor] = None) -> Optional[celau
     # The message has the bibliography too. Release it before the Signed copies ``raw``.
     del body
     return sign_body(raw)
+
+
+def wrap_blocks(content, context: Optional[celaut.Descriptor] = None):
+    """:func:`wrap` with no text of a block in memory: a
+    ``descriptor_blocks.SignedBlocks``, whose ``Signed`` has the same bytes. None if this
+    node has no identity key."""
+    hex_key = node_identity.get_node_public_key_hex()
+    mnemonic = node_identity.get_identity_mnemonic()
+    if not hex_key or not mnemonic:
+        return None
+    private_key = node_identity._cached_keypair(mnemonic)[1]
+    return descriptor_blocks.sign_blocks(
+        _copy(content), bytes.fromhex(hex_key), context,
+        lambda body: schemes.own().sign(private_key, body))
 
 
 def scheme_of(scheme: celaut.Descriptor, bibliography=()) -> Optional[schemes.Scheme]:
