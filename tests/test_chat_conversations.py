@@ -99,7 +99,7 @@ class ServedConversationTests(_Database):
     def test_a_message_goes_into_an_existing_conversation(self):
         self.send(self.client_id, "a")
         self.assertEqual(self.send(self.client_id, "b", conversation_id=1), (1, 2))
-        history = chat.get_conversation_history(f"{self.client_id}#1")
+        history = list(chat.get_conversation_history(f"{self.client_id}#1"))
         self.assertEqual([m["body"] for m in history], ["a", "b"])
 
     def test_the_sequence_is_one_cursor_over_all_the_conversations_of_a_client(self):
@@ -370,7 +370,7 @@ class MirrorTests(_Database):
 
         self.assertEqual(chat.sync_all(), 2)
         self.assertEqual(chat.sync_all(), 0, "nothing new, nothing copied")
-        history = chat.get_conversation_history(ref)
+        history = list(chat.get_conversation_history(ref))
         self.assertEqual([(m["sequence"], m["from_operator"], m["body"]) for m in history],
                          [(1, False, "question"), (2, True, "answer one"), (3, True, "answer two")])
         [row] = chat.list_conversations()
@@ -384,14 +384,14 @@ class MirrorTests(_Database):
 
         self.assertEqual(self.remote.sent[-1].conversation_id, 1)
         self.assertEqual(self.remote.sent[-1].client_id, self.remote_client)
-        self.assertEqual([m["body"] for m in chat.get_conversation_history(ref)],
+        self.assertEqual([m["body"] for m in list(chat.get_conversation_history(ref))],
                          ["one", "answer", "two"], "the answer is not skipped by the cursor")
 
     def test_a_mirror_never_skips_a_message_that_came_before_ours(self):
         ref = chat.open_conversation(self.peer_id, topic="t", body="one")
         self.remote.add(1, True, "answer, not read yet")
         chat.reply(ref, "two")
-        self.assertEqual([m["sequence"] for m in chat.get_conversation_history(ref)], [1, 2, 3])
+        self.assertEqual([m["sequence"] for m in list(chat.get_conversation_history(ref))], [1, 2, 3])
 
     def test_a_conversation_that_this_node_does_not_know_is_created_by_the_sync(self):
         chat.open_conversation(self.peer_id, topic="t", body="one")
@@ -445,7 +445,7 @@ class MirrorTests(_Database):
         chat.open_conversation(self.peer_id, topic="t", body="one")
         self.remote.add(1, True, "x" * (chat.MAX_MESSAGE_BYTES + 1))
         chat.sync_all()
-        history = chat.get_conversation_history(f"{self.remote_client}#1")
+        history = list(chat.get_conversation_history(f"{self.remote_client}#1"))
         self.assertEqual([m["body"] for m in history], ["one"])
 
     def test_an_entry_with_a_bad_signature_is_not_stored(self):
@@ -453,7 +453,7 @@ class MirrorTests(_Database):
         entry = self.remote.add(1, True, "answer")
         entry.body = "an answer that the peer did not sign"
         chat.sync_all()
-        self.assertEqual([m["body"] for m in chat.get_conversation_history(ref)], ["one"])
+        self.assertEqual([m["body"] for m in list(chat.get_conversation_history(ref))], ["one"])
 
     def test_an_entry_signed_by_another_node_is_not_stored(self):
         ref = chat.open_conversation(self.peer_id, topic="t", body="one")
@@ -461,14 +461,14 @@ class MirrorTests(_Database):
         other.entries = list(self.remote.entries)
         self.remote.entries.append(other.add(1, True, "from a node that is not the peer"))
         chat.sync_all()
-        self.assertEqual(len(chat.get_conversation_history(ref)), 1)
+        self.assertEqual(len(list(chat.get_conversation_history(ref))), 1)
 
     def test_an_entry_with_no_signature_is_not_stored(self):
         ref = chat.open_conversation(self.peer_id, topic="t", body="one")
         entry = self.remote.add(1, True, "answer")
         _SIGNED[id(entry)].signature = b""
         chat.sync_all()
-        self.assertEqual(len(chat.get_conversation_history(ref)), 1)
+        self.assertEqual(len(list(chat.get_conversation_history(ref))), 1)
 
     def test_an_entry_that_does_not_follow_the_stored_chain_is_not_stored(self):
         ref = chat.open_conversation(self.peer_id, topic="t", body="one")
@@ -476,7 +476,7 @@ class MirrorTests(_Database):
         entry.prev_hash.CopyFrom(chat_signature.as_hash("00" * 32))  # skips the one before it
         self.remote.sign(entry)              # signed, but not after the same message
         chat.sync_all()
-        self.assertEqual(len(chat.get_conversation_history(ref)), 1)
+        self.assertEqual(len(list(chat.get_conversation_history(ref))), 1)
 
     def test_a_receipt_with_a_bad_signature_is_an_error(self):
         def bad_receipt(_channel, message):

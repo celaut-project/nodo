@@ -161,7 +161,7 @@ class ServiceCardTests(unittest.TestCase):
         return registry_pb2.Metadata.FromString(blob)
 
     def _history(self):
-        return self.sc.get_conversation_messages(client_id=self.client_id, conversation=1)
+        return list(self.sc.get_conversation_messages(client_id=self.client_id, conversation=1))
 
     def test_a_shared_service_is_stored_as_its_metadata_and_not_twice_as_text(self):
         metadata = self._metadata()
