@@ -15,6 +15,7 @@ from unittest.mock import MagicMock, patch
 try:
     from protos import celaut_pb2 as celaut
     from src.utils import keyvalue
+    from tests.bibliography_helper import with_filesystem
     from tests.share_policies import add_share
     from src.manager.shares import ShareAuthorizationError
     from src.utils.shared_filesystems import ShareRef, exported_refs
@@ -39,8 +40,7 @@ def _service(*branches):
     fs = celaut.Service.Container.Filesystem()
     for b in branches:
         fs.branch.append(b)
-    s.container.filesystem = fs.SerializeToString()
-    return s
+    return with_filesystem(s, fs)
 
 
 @unittest.skipIf(IMPORT_ERROR, f"imports unavailable: {IMPORT_ERROR}")

@@ -99,10 +99,10 @@ class SpecTests(unittest.TestCase):
 
     def test_the_setting_is_valid_on_the_init_only(self):
         found = policies.check_list(
-            [notice.policy()], policies.PLACE_INIT, "init")
+            [notice.policy()], policies.PLACE_INIT, "init", None)
         self.assertEqual(found, {policies.NOTICE: True})
         with self.assertRaisesRegex(policies.PolicyError, "not valid in this place"):
-            policies.check_list([notice.policy()], policies.PLACE_ROOT, "root filesystem")
+            policies.check_list([notice.policy()], policies.PLACE_ROOT, "root filesystem", None)
 
 
 @skip

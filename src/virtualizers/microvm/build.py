@@ -1579,7 +1579,7 @@ def build(
     # that: whether the metadata contract is mandatory for this tree, and how the
     # image is sized.
     try:
-        service_read_mode = read_mode(fs)
+        service_read_mode = read_mode(fs, service.bibliography)
     except ValueError as e:
         raise RuntimeError(f"Invalid filesystem read_mode: {e}") from e
     read_only = service_read_mode == READ_MODE_RO
@@ -1587,8 +1587,8 @@ def build(
     # Before any heavy work: a tree with the metadata keys and no `entry_metadata`
     # was packed before the setting existed, and the node would build it wrong.
     try:
-        assert_no_undeclared_metadata(fs)
-        declares_entry_metadata = entry_metadata_declared(fs)
+        assert_no_undeclared_metadata(fs, service.bibliography)
+        declares_entry_metadata = entry_metadata_declared(fs, service.bibliography)
     except ValueError as e:
         raise RuntimeError(
             f"Refusing to build service {service_id}: {e}"
@@ -1602,7 +1602,7 @@ def build(
         # nodes, and an image with no writable escape hatch cannot have any of that
         # corrected afterwards from inside the guest.
         try:
-            assert_complete_filesystem_metadata(fs)
+            assert_complete_filesystem_metadata(fs, service.bibliography)
         except ValueError as e:
             raise RuntimeError(
                 f"Refusing to build read_mode=ro service {service_id}: {e}"

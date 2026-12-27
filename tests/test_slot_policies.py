@@ -63,7 +63,7 @@ class SlotSettingsTests(unittest.TestCase):
     def test_a_setting_of_a_slot_is_refused_in_init(self):
         with self.assertRaises(policies.PolicyError):
             policies.check_list(
-                [policies.make(policies.WAKE, b"never")], policies.PLACE_INIT, "init"
+                [policies.make(policies.WAKE, b"never")], policies.PLACE_INIT, "init", None
             )
 
     def test_an_unknown_formal_and_a_repeated_one_are_refused(self):
