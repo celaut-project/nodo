@@ -395,7 +395,7 @@ def build_network_resolution(
     bibliography = descriptor_file.bibliography_of(service)
     networks = filter_networks_with_ancestors(
         networks=service.network, father_id=father_id, bibliography=bibliography,
-        concrete_of=filled_form(env, bibliography), given_of=lambda _declared: env)
+        concrete_of=filled_form(env, bibliography), given_of=lambda _declared: env.items())
 
     # Defence in depth for the operator's network policy (#280). The launcher and the
     # cost path already refuse a service whose declaration the policy rejects, so

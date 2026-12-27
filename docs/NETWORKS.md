@@ -263,9 +263,19 @@ descendant can ask for more layers, which selects fewer peers. A `*` ancestor gr
 
 A `${VAR}` that a network of an ancestor leaves open, and that the launch of the ancestor
 filled, has that value for its descendants. The node refuses a descendant that gives the
-same `${VAR}` another value, in its start or in a `ResolveNetwork` request. A `${VAR}`
-that the ancestor did not fill limits nothing. The node does not record the value of a
-secret name (for example `PASSWORD`), so it refuses each value for such a variable.
+same `${VAR}` another value, in its start or in a `ResolveNetwork` request. A request that
+leaves out the key of such a `${VAR}` is refused too. If the request fits several declared
+networks, the node ignores only the ones that the value breaks, and refuses the request
+when none is left. A `${VAR}` that the ancestor did not fill limits nothing. The variables
+are matched by name.
+
+The node does not record the value of a secret name (for example `PASSWORD`). For a
+secret name that a network of the service leaves open, it records a keyed digest, and
+compares it with the value of the descendant. The redaction marker `<redacted>` is never
+a value. Such a record fills no `${VAR}`: a descendant that writes the value in its
+declaration is refused, and the instance is not a local member of that domain. The key of
+the digest comes from the identity of the node. With no identity, a restart of the node
+makes each value different.
 
 * **Implementation:** `filter_networks_with_ancestors()` in `src/manager/networks.py`
 * **Consumers:** the virtualizer while building `ConfigurationFile.NetworkResolution`,
@@ -290,7 +300,7 @@ fills. A key or a `port` that the child leaves open is not covered by a fixed on
 ancestor has to have the same open declaration, or not fix that key. A
 host name with no `port` fixes the ports 80 and 443. A `${VAR}` that an
 ancestor filled covers a child that writes the same value in its declaration. A child that
-writes the same `${VAR}` gives it the same value, or no value.
+writes the same `${VAR}` gives it the same value, or no value at its start.
 
 The node of the parent holds this rule. It identifies the parent by the address of the
 call: a `client_id` in the request does not remove the check. Thus a peer that runs the
@@ -302,7 +312,8 @@ The node records a child that was started with a `client_id` under that client, 
 the parent. The same is true on a peer that runs the child. The later requests of such a
 child are limited by its own declaration only.
 
-The check compares the domains, the `protocol` and the values of each `${VAR}`.
+The check compares the domains, the `protocol` and the values of the `${VAR}` that the
+start gives.
 
 A client at the top of the chain has no specification and limits nothing. An ancestor
 that is stopped, or whose specification cannot be read, grants nothing. A hibernated

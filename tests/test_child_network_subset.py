@@ -5,6 +5,7 @@ delegation. It identifies the father by the address of the call. A caller that i
 local instance is not checked.
 """
 import contextlib
+import json
 import unittest
 from unittest.mock import patch
 
@@ -14,6 +15,7 @@ load_example_config()
 
 from protos import celaut_pb2 as celaut
 from src.gateway.launcher import launch_service as ls
+from src.gateway.launcher.local_execution.local_execution import _serialize_envs
 from src.manager import networks as nets
 from src.manager import shares as ms
 from src.virtualizers.microvm import rootfs
@@ -242,9 +244,12 @@ class ResolveByAChildTests(unittest.TestCase):
     """``ResolveNetwork`` of a child that its father started."""
 
     def ask(self, father, child, requested, father_envs=None):
+        """``father`` and ``child`` are one network or a list of them."""
+        father = father if isinstance(father, list) else [father]
+        child = child if isinstance(child, list) else [child]
         registry = _Registry({
-            "father": {"spec": _service(father), "father": "client-1", "envs": father_envs},
-            "child": {"spec": _service(child), "father": "father", "ip": "10.0.0.9"},
+            "father": {"spec": _service(*father), "father": "client-1", "envs": father_envs},
+            "child": {"spec": _service(*child), "father": "father", "ip": "10.0.0.9"},
         })
         with patch.object(nets, "sc", registry), \
              patch.object(nets, "load_service_outline", registry.load_service_from_disk), \
@@ -268,6 +273,83 @@ class ResolveByAChildTests(unittest.TestCase):
         father = _spoken("db", "p")
         self.assertFalse(self.ask(father, _net("db"), _spoken("db", "p")))
         self.assertTrue(self.ask(father, _spoken("db", "p"), _net("db")))
+
+
+class SeveralDeclarationsTests(ResolveByAChildTests):
+    def test_each_declaration_takes_its_own_value(self):
+        nets_ = [_net("db", cluster="${PRIMARY}"), _net("db", cluster="${REPLICA}")]
+        envs = '{"PRIMARY": "a", "REPLICA": "b"}'
+        for cluster, granted in (("a", True), ("b", True), ("c", False)):
+            with self.subTest(cluster=cluster):
+                self.assertEqual(
+                    self.ask(nets_, nets_, _net("db", cluster=cluster), envs), granted)
+
+    def test_a_fixed_declaration_beside_a_template(self):
+        nets_ = [_net("db", cluster="${CLUSTER}"), _net("db", cluster="b")]
+        self.assertTrue(self.ask(nets_, nets_, _net("db", cluster="b"), '{"CLUSTER": "a"}'))
+
+
+class LeftOutKeyTests(ResolveByAChildTests):
+    def test_a_request_cannot_leave_out_a_key_that_the_father_filled(self):
+        for declared, requested, envs in (
+                (_net("db", cluster="${C}"), _net("db"), '{"C": "a"}'),
+                (_net("example.com", port="${P}"), _net("example.com"), '{"P": "5432"}')):
+            with self.subTest(requested=requested):
+                self.assertFalse(self.ask(declared, declared, requested, envs))
+                self.assertTrue(self.ask(declared, declared, requested))
+
+    def test_one_variable_at_two_keys(self):
+        declared = _net("db", cluster="${C}", shard="${C}")
+        envs = '{"C": "a"}'
+        self.assertTrue(self.ask(declared, declared, _net("db", cluster="a", shard="a"), envs))
+        for pairs in ({"cluster": "b", "shard": "a"}, {"cluster": "a", "shard": "b"}):
+            with self.subTest(pairs=pairs):
+                self.assertFalse(self.ask(declared, declared, _net("db", **pairs), envs))
+
+
+class SecretVariableTests(ResolveByAChildTests):
+    """A secret name has a digest in the record, never its value."""
+
+    DECLARED = staticmethod(lambda: _net("db", cluster="${CLUSTER_SECRET}"))
+
+    def record(self, value):
+        return _serialize_envs(_config(CLUSTER_SECRET=value), _service(self.DECLARED()))
+
+    def start_with(self, envs, value):
+        return _Base.start(self, _registry(self.DECLARED(), envs=envs),
+                           [self.DECLARED()], env={"CLUSTER_SECRET": value})
+
+    def test_the_record_has_no_plain_secret(self):
+        self.assertNotIn("hunter2", self.record(b"hunter2"))
+        self.assertNotIn("<redacted>", self.record(b"hunter2"))
+        # No network of the service uses the name: the marker, as before.
+        self.assertIn("<redacted>",
+                      _serialize_envs(_config(CLUSTER_SECRET=b"x"), _service(_net("db"))))
+
+    def test_the_same_value_passes_and_another_one_or_the_marker_does_not(self):
+        envs = self.record(b"hunter2")
+        self.assertIsNone(self.start_with(envs, b"hunter2"))
+        for value in (b"other", b"<redacted>", json.loads(envs)["CLUSTER_SECRET"].encode()):
+            with self.subTest(value=value):
+                self.assertIsNotNone(self.start_with(envs, value))
+        declared = self.DECLARED()
+        for cluster, granted in (("hunter2", True), ("other", False), ("<redacted>", False)):
+            with self.subTest(cluster=cluster):
+                self.assertEqual(self.ask(declared, declared, _net("db", cluster=cluster), envs),
+                                 granted)
+
+    def test_a_record_with_only_the_marker_accepts_no_value(self):
+        envs = '{"CLUSTER_SECRET": "<redacted>"}'
+        for value in (b"hunter2", b"<redacted>"):
+            with self.subTest(value=value):
+                self.assertIsNotNone(self.start_with(envs, value))
+
+    def test_the_marker_and_the_digest_fill_no_declaration(self):
+        for envs in ('{"CLUSTER_SECRET": "<redacted>"}', self.record(b"hunter2")):
+            literal = _net("db", cluster=json.loads(envs)["CLUSTER_SECRET"])
+            with self.subTest(envs=envs):
+                self.assertIsNotNone(_Base.start(
+                    self, _registry(self.DECLARED(), envs=envs), [literal]))
 
 
 class AllAddressesShareTests(unittest.TestCase):

@@ -11,9 +11,10 @@ from src.virtualizers.architecture import get_arch_tag
 from src.virtualizers.interface import build, execute, get_configured_virtualizer
 from src.virtualizers.selection import select_virtualizer
 from src.manager.manager import reserve_instance_name
+from src.manager.networks import network_variables
 from src.gateway.launcher.failed_start import stops_instance_on_failure
 from src.utils import descriptor_file, descriptor_limit, descriptor_store, logger as log, utils
-from src.utils import activity_window, dead_instances, keyvalue
+from src.utils import activity_window, dead_instances, env_record, keyvalue
 from src.utils.instance_names import extract_instance_name
 from src.utils.utils import from_amount
 from src.utils.cost_functions.execution_cost import launch_price_bp, system_scarcity
@@ -39,24 +40,8 @@ sc = SQLConnection()
 env_manager = ConfigManager()
 
 
-#: Env names whose *value* is a key, not a setting. The node launches services with
-#: secrets in their environment -- a source-application signing with the Ergo wallet
-#: (``SOURCE_MNEMONIC``), a bitcoind deriving its own from ``BITCOIN_MNEMONIC`` -- and
-#: this row is a record of how an instance was configured, not a second copy of the
-#: wallet. Matched as substrings, so a name nobody has thought of yet is still caught.
-_SECRET_ENV_MARKERS = ("MNEMONIC", "PASSWORD", "PASSPHRASE", "SECRET", "PRIVATE_KEY")
-
-#: What is stored instead. The key stays, so the record still answers the question it
-#: exists for -- *was* this instance given a mnemonic? -- without keeping the words.
-_REDACTED = "<redacted>"
-
-
-def _is_secret_env(name: str) -> bool:
-    upper = str(name).upper()
-    return any(marker in upper for marker in _SECRET_ENV_MARKERS)
-
-
-def _serialize_envs(config: Optional[celaut.Configuration]) -> str:
+def _serialize_envs(config: Optional[celaut.Configuration],
+                    service: Optional[celaut.Service] = None) -> str:
     """Serialize a Configuration's ``environment_variables`` map to JSON text.
 
     The instance is launched with these envs (see ``execute()``), so persisting them
@@ -65,22 +50,25 @@ def _serialize_envs(config: Optional[celaut.Configuration]) -> str:
     Values are protobuf ``bytes``; they are decoded as UTF-8 (env vars are text).
     Returns ``None`` when there are no env vars, so the DB column stays NULL.
 
-    **A secret's value is not persisted**, only its name (see ``_SECRET_ENV_MARKERS``).
+    **A secret's value is not persisted**, only its name (``env_record.is_secret``).
     The env of a launched service is where the node's wallet goes when a service has to
     sign with it, and this column would otherwise be a second plaintext copy of the
     mnemonic — in a different file from ``config.yaml``, with different permissions, and
-    in every backup of the database. What reads this column wants a share discriminator
-    (``manager.shares.instance_env_values``), never a key, so nothing is lost by it.
+    in every backup of the database. For a secret name that a network of ``service``
+    leaves open, a keyed digest is kept (``env_record.digest``): the check of a child
+    compares it.
     """
     if config is None or not config.environment_variables:
         return None
-    envs = {
-        key: (
-            _REDACTED if _is_secret_env(key)
-            else value.decode("utf-8", errors="replace")
-        )
-        for key, value in keyvalue.items(config.environment_variables)
-    }
+    compared = network_variables(service) if service is not None else set()
+    envs = {}
+    for key, value in keyvalue.items(config.environment_variables):
+        if not env_record.is_secret(key):
+            envs[key] = value.decode("utf-8", errors="replace")
+        elif key in compared:
+            envs[key] = env_record.digest(key, value)
+        else:
+            envs[key] = env_record.REDACTED
     return json.dumps(envs, sort_keys=True) if envs else ""
 
 
@@ -513,7 +501,7 @@ def local_execution(
             service_id=service_id,
             virtualizer=configured_virtualizer,
             disk_space=disk_space,
-            envs=_serialize_envs(config),
+            envs=_serialize_envs(config, service),
             mem_limit=int(resolved_resources.mem_limit),
             cpu_period=int(resolved_resources.cpu_period),
             cpu_quota=int(resolved_resources.cpu_quota),
