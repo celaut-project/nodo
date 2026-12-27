@@ -65,10 +65,11 @@ class Scheme(NamedTuple):
         return private_key.sign(message)
 
     def verify(self, public_key: bytes, signature: bytes, message: bytes) -> bool:
-        """True if ``signature`` is valid for ``public_key`` and ``message``. The sizes are checked."""
+        """True if ``signature`` is valid for ``public_key`` and ``message``. The sizes are checked.
+        ``message`` is a buffer, as in :meth:`sign`. It is not copied."""
         if len(public_key) != self.public_key_bytes or len(signature) != self.signature_bytes:
             return False
-        return self.verify_raw(bytes(public_key), bytes(signature), bytes(message))
+        return self.verify_raw(bytes(public_key), bytes(signature), message)
 
 
 def _checked(load_public: Callable[[bytes], object]):

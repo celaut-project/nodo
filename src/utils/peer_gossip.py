@@ -13,6 +13,7 @@ from src.utils import descriptor_store, uri_facts
 from protos import celaut_pb2
 from src.utils.logger import LOGGER
 from src.utils.short_key import short_key
+from src.utils.received_signed import ReceivedSigned
 
 
 def gossip_limit(config, key: str, default: int) -> int:
@@ -48,21 +49,40 @@ def bibliography_of_advertisement(blob) -> list:
         return []
 
 
-def bibliography_of(signed) -> list:
-    """The bibliography of the body of a ``Signed`` (a list of ``Descriptor``). It is the
-    bibliography of the ``Peer`` in that body. Empty when the body does not parse."""
+def body_of(signed):
+    """``(Body, bibliography)`` of a ``Signed`` or of a ``ReceivedSigned``, or None. Read
+    the descriptors of the bibliography from the second value, never from the body."""
     try:
-        return list(celaut_pb2.Signed.Body.FromString(bytes(signed.body)).bibliography)
+        if isinstance(signed, ReceivedSigned):
+            parsed = signed.parsed()
+            return None if parsed is None else (parsed.body, parsed.bibliography)
+        body = celaut_pb2.Signed.Body.FromString(bytes(signed.body))
+        return body, list(body.bibliography)
     except Exception:
-        return []
+        return None
+
+
+def content_of(signed):
+    """The ``Peer`` of a ``Signed`` or of a ``ReceivedSigned``, with no check of the
+    signature. None if it does not parse."""
+    found = body_of(signed)
+    try:
+        return None if found is None else celaut_pb2.Peer.FromString(found[0].content)
+    except Exception:
+        return None
+
+
+def bibliography_of(signed) -> list:
+    """The bibliography of the body of a ``Signed`` (a list of descriptors). It is the
+    bibliography of the ``Peer`` in that body. Empty when the body does not parse."""
+    found = body_of(signed)
+    return [] if found is None else found[1]
 
 
 def signer_of(signed) -> str:
     """The lowercase hexadecimal of the signer of a ``Signed``, or an empty text."""
-    try:
-        return bytes(celaut_pb2.Signed.Body.FromString(signed.body).signer).hex()
-    except Exception:
-        return ""
+    found = body_of(signed)
+    return "" if found is None else bytes(found[0].signer).hex()
 
 
 def relayable_peer(signed, peer_id: str, now=None) -> bool:
@@ -72,17 +92,13 @@ def relayable_peer(signed, peer_id: str, now=None) -> bool:
     that the message names ``peer_id`` as its signer, carries a signature, and has an
     address that did not expire.
     """
-    if (not isinstance(signed, celaut_pb2.Signed) or not peer_id
+    if (not isinstance(signed, (celaut_pb2.Signed, ReceivedSigned)) or not peer_id
             or not signed.signature or signer_of(signed) != peer_id):
         return False
-    try:
-        body = celaut_pb2.Signed.Body.FromString(signed.body)
-        peer = celaut_pb2.Peer.FromString(body.content)
-    except Exception:
+    peer = content_of(signed)
+    if peer is None or not peer.uri:
         return False
-    if not peer.uri:
-        return False
-    bibliography = list(body.bibliography)
+    bibliography = bibliography_of(signed)
     now = time.time() if now is None else now
     return any(not uri_facts.expiry_of(uri, bibliography)
                or uri_facts.expiry_of(uri, bibliography) > now

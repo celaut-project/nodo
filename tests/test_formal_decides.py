@@ -146,7 +146,7 @@ class ProtocolReportTests(_Addresses):
 
     def _match(self, peer, bibliography):
         from src.utils import peer_gossip
-        with mock.patch.object(manager, "stored_peer", return_value=peer), \
+        with mock.patch.object(peer_gossip, "content_of", return_value=peer), \
                 mock.patch.object(manager, "verified_peer_public_key", return_value=PEER), \
                 mock.patch.object(peer_gossip, "bibliography_of", return_value=bibliography), \
                 mock.patch.object(peer_gossip, "signer_of", return_value=PEER):

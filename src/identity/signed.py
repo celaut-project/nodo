@@ -13,6 +13,7 @@ from protos import celaut_pb2 as celaut
 from src.identity import node_identity, schemes
 from src.identity.node_identity import normalize_public_key_hex
 from src.utils import descriptor_blocks, descriptor_file, formal_parts
+from src.utils.received_signed import ReceivedSigned
 
 # The file of the scheme ed25519, which keeps the same bytes and the same ids.
 ED25519_REL = schemes.get(schemes.ED25519).descriptor_rel
@@ -199,17 +200,21 @@ def verified_body(signed: celaut.Signed) -> Optional[celaut.Signed.Body]:
         body = celaut.Signed.Body.FromString(raw)
     except Exception:
         return None
+    return body if _verifies(body, body.bibliography, signed.signature, raw) else None
+
+
+def _verifies(body: celaut.Signed.Body, bibliography, signature: bytes, raw) -> bool:
+    """True if ``signature`` is the one of the signer of ``body`` over ``raw``, the bytes
+    from which ``body`` was read. ``bibliography`` is the one of ``body``."""
     if not body.signer:
-        return None
-    scheme = scheme_of(body.scheme, body.bibliography)
+        return False
+    scheme = scheme_of(body.scheme, bibliography)
     if scheme is None:
-        return None
+        return False
     public_key_hex = body.signer.hex()
     if normalize_public_key_hex(public_key_hex) != public_key_hex:
-        return None
-    if not scheme.verify(bytes(body.signer), bytes(signed.signature), raw):
-        return None
-    return body
+        return False
+    return scheme.verify(bytes(body.signer), bytes(signature), raw)
 
 
 def verify(signed: celaut.Signed) -> bool:
@@ -234,7 +239,7 @@ def content(signed: celaut.Signed, cls):
 class Opened(NamedTuple):
     """A ``Signed`` that verifies, with its body and its parsed content."""
     signer_hex: str
-    body: celaut.Signed.Body
+    body: Optional[celaut.Signed.Body]
     content: object
 
 
@@ -246,13 +251,36 @@ def open_signed(signed: celaut.Signed, cls) -> Optional[Opened]:
     None too if a reference of a descriptor has no entry, if the references have a cycle,
     or if a formal is not in normal form (REASON 2.9). The reader needs the bibliography to
     compare the context, so a body with a wrong bibliography is refused.
-    """
-    from src.identity import schemas
 
+    ``signed`` can be a ``received_signed.ReceivedSigned``, with the same checks. The
+    result then has no body (``Opened.body`` is None): read its bibliography with
+    ``ReceivedSigned.parsed``.
+    """
+    if isinstance(signed, ReceivedSigned):
+        return _open_received(signed, cls)
     body = None if signed is None else verified_body(signed)
     if body is None:
         return None
-    if not schemas.is_schema_of(body.context, cls.DESCRIPTOR.full_name, body.bibliography):
+    message = _content_of_body(body, body.bibliography, cls)
+    return None if message is None else Opened(bytes(body.signer).hex(), body, message)
+
+
+def _open_received(signed: ReceivedSigned, cls) -> Optional[Opened]:
+    parsed = signed.parsed()
+    if parsed is None or not signed.signature:
+        return None
+    with signed.body_bytes() as raw:
+        if not len(raw) or not _verifies(parsed.body, parsed.bibliography, signed.signature, raw):
+            return None
+    message = _content_of_body(parsed.body, parsed.bibliography, cls)
+    return None if message is None else Opened(bytes(parsed.body.signer).hex(), None, message)
+
+
+def _content_of_body(body: celaut.Signed.Body, bibliography, cls):
+    """The content of the verified ``body`` as a ``cls``, or None (:func:`open_signed`)."""
+    from src.identity import schemas
+
+    if not schemas.is_schema_of(body.context, cls.DESCRIPTOR.full_name, bibliography):
         return None
     try:
         message = cls.FromString(body.content)
@@ -262,10 +290,10 @@ def open_signed(signed: celaut.Signed, cls) -> Optional[Opened]:
         # The references of each descriptor must name an entry, and the entries must be an
         # acyclic graph in normal form (REASON 2.9).
         formal_parts.validate(
-            [body.context, body.scheme] + descriptors_in(message), body.bibliography)
+            [body.context, body.scheme] + descriptors_in(message), bibliography)
     except formal_parts.FormalPartsError:
         return None
-    return Opened(bytes(body.signer).hex(), body, message)
+    return message
 
 
 def signer_hex(signed: celaut.Signed) -> Optional[str]:
