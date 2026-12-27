@@ -5,19 +5,35 @@ node: it loads the configuration and puts the replacements in place. Call ``load
 import of a module of ``src``, because the modules keep the configuration that they read at
 import.
 
-What is replaced, and nothing else:
+What is replaced:
 
-* The virtualizer: no image is built and no VM starts. A "guest" is a TCP echo server on a
-  loopback address of its own.
+* The virtualizer: no image is built and no VM starts. A "guest" is a TCP server on a
+  loopback address of its own. It first sends the name of its node, and then it echoes.
+* The probe of ``/dev/kvm`` (``virtualizers.ch.vgic``), which the node does when it reads
+  which architectures it runs. So the node runs the architecture of the host, and the test
+  does not need KVM.
 * The firewall: the real rule code runs, and a backend in memory keeps the rules.
-* The host network: the node announces 127.0.0.1, because a test uses only loopback.
+* The host addresses: the node announces 127.0.0.1, because a test uses only loopback.
 * The read of on-chain reputation in the maintenance pass (``_two_node_server``): it goes
   to the explorer of a chain.
 * The simulated ledger: the node takes it as a ledger of its own, with a rate and a row of
   its own contract. In ``src``, a simulated contract is never announced.
+* The serve code: ``_two_node_server`` makes the gRPC server, and the test asks for each
+  maintenance pass.
 
-An audit hook refuses a connection outside loopback, a firewall or network command, and a
-write below /nodo. It records each refusal, and the test fails if there is one.
+An audit hook (``_guard``) is a check of the test, not a sandbox. It refuses these actions
+of the Python code of a node process, records each one, and the test fails if there is one:
+
+* a ``socket`` connection or datagram to an address that is not loopback (a UDP ``connect``
+  is permitted: it sends nothing);
+* a name lookup of another host;
+* a ``subprocess`` command that has a firewall or network tool in its first three words;
+* an ``open`` for write of a path at or below ``/nodo``;
+* an ``open`` of ``/dev/kvm``.
+
+It does not see the connections that the C core of gRPC makes, what a child program does,
+``os.system``, or a change below ``/nodo`` that does not open a file (``mkdir``, ``remove``,
+``rename``).
 """
 import dataclasses
 import ipaddress
@@ -29,14 +45,19 @@ import threading
 import yaml
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-#: The internal port of the slot of the test service.
-SLOT = 5000
+#: The internal port of the slot of the test service. The test picks a free port, because a
+#: guest listens on it, and a listener of the host on all addresses can have any fixed port.
+SLOT = 0
 #: A network domain of the test, with one seed that the operator of each node wrote.
 DOMAIN = "p15-domain"
 
 
-def write_config(root: str, index: int, gateway_port: int, seed_port: int) -> None:
-    """Write ``root/config.yaml`` for the node number ``index`` (1 or 2)."""
+def write_config(root: str, index: int, gateway_port: int, seed_port: int,
+                 slot_port: int) -> None:
+    """Write ``root/config.yaml`` for the node number ``index`` (1 or 2), and the port of
+    the slot of the test service."""
+    with open(os.path.join(root, "slot_port"), "w", encoding="utf-8") as f:
+        f.write(str(slot_port))
     with open(os.path.join(_ROOT, "config.example.yaml"), encoding="utf-8") as f:
         config = yaml.safe_load(f)
 
@@ -68,10 +89,7 @@ def write_config(root: str, index: int, gateway_port: int, seed_port: int) -> No
 
 
 def _guard(root: str) -> None:
-    """Refuse each action that leaves the temporary directories and loopback.
-
-    It does not see a connection that the C core of gRPC makes.
-    """
+    """Refuse and record the actions that the text of this module lists."""
     record = os.path.join(root, "violations.log")
     tools = {"nft", "ip", "iptables", "ip6tables", "sysctl", "firewall-cmd", "sudo",
              "systemctl", "mount", "ebtables"}
@@ -108,9 +126,17 @@ def _guard(root: str) -> None:
             if any(os.path.basename(word) in tools for word in words[:3]):
                 refuse(f"command {words}")
         elif event == "open":
-            path, mode = args[0], args[1]
-            if isinstance(path, str) and path.startswith("/nodo") \
-                    and mode and set(mode) & set("wax+"):
+            path, mode, flags = args
+            if isinstance(path, bytes):
+                path = os.fsdecode(path)
+            if not isinstance(path, str):
+                return
+            path = os.path.abspath(path)
+            if path == "/dev/kvm":
+                refuse("open of /dev/kvm")
+            writes = set(mode) & set("wax+") if mode else (flags or 0) & (
+                os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC | os.O_APPEND)
+            if writes and (path == "/nodo" or path.startswith("/nodo/")):
                 refuse(f"write of {path}")
 
     sys.addaudithook(hook)
@@ -118,10 +144,14 @@ def _guard(root: str) -> None:
 
 def load(root: str, index: int):
     """Make this process the node in ``root``. Return its gateway port."""
+    global SLOT
     _guard(root)
+    with open(os.path.join(root, "slot_port"), encoding="utf-8") as f:
+        SLOT = int(f.read())
     from src.utils.config import ConfigManager
     config = ConfigManager(config_path=os.path.join(root, "config.yaml"))
     config.load_config()
+    _replace_kvm_probe()  # Before an import that reads the architectures of the node.
 
     from bee_rpc.client import MAX_BLOCK_NESTING
     from bee_rpc.utils import modify_env
@@ -150,6 +180,12 @@ def load(root: str, index: int):
     _replace_firewall()
     _replace_virtualizer(index)
     return port
+
+
+def _replace_kvm_probe() -> None:
+    from src.virtualizers.ch import vgic
+
+    vgic.probe = lambda *a, **k: vgic.VgicProbe(vgic.NOT_APPLICABLE, "two-node test")
 
 
 def _recognise_simulated_ledger(index: int) -> None:
@@ -207,10 +243,16 @@ def _replace_firewall() -> None:
     firewall._BACKEND = MemoryFirewall()
 
 
-class _Guest:
-    """A TCP echo server in place of a VM."""
+def guest_name(index: int) -> bytes:
+    """What a guest of node ``index`` sends first."""
+    return f"guest of node {index}: ".encode()
 
-    def __init__(self, ip: str):
+
+class _Guest:
+    """A TCP server in place of a VM: it sends the name of its node, and then it echoes."""
+
+    def __init__(self, ip: str, name: bytes):
+        self.name = name
         self.server = socket.create_server((ip, SLOT))
         self.connections = []
         threading.Thread(target=self._accept, daemon=True).start()
@@ -224,10 +266,10 @@ class _Guest:
             self.connections.append(connection)
             threading.Thread(target=self._echo, args=(connection,), daemon=True).start()
 
-    @staticmethod
-    def _echo(connection):
+    def _echo(self, connection):
         with connection:
             try:
+                connection.sendall(self.name)
                 while data := connection.recv(4096):
                     connection.sendall(data)
             except OSError:
@@ -257,7 +299,7 @@ def _replace_virtualizer(index: int) -> None:
     def execute(system_resources, register_instance=None, **kwargs):
         from protos import registry_pb2
         vmachine_id, ip = secrets.token_hex(32), f"127.77.{index}.{next(next_ip)}"
-        guests[vmachine_id] = _Guest(ip)
+        guests[vmachine_id] = _Guest(ip, guest_name(index))
         granted = registry_pb2.Sysresources()
         granted.CopyFrom(system_resources.at_init)
         if register_instance:

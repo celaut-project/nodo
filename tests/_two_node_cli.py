@@ -29,8 +29,9 @@ def publish(tag: str) -> None:
     from src.utils import descriptor_blocks, quantities, service_canonical
     from src.utils.config import ConfigManager
     from src.utils.hashing import get_configured_hash_spec
+    from src.utils.arch_guard import host_arch_tag
     from tests import network_fixtures
-    from tests.architecture_helper import ARM64, set_architecture
+    from tests.architecture_helper import set_architecture
 
     config = ConfigManager()
     filesystem = os.path.join(config.get("CACHE"), "two-node-filesystem")
@@ -45,7 +46,7 @@ def publish(tag: str) -> None:
 
     service = celaut.Service()
     service.container.init.entry_path.extend(["bin"])
-    set_architecture(service.container, ARM64)
+    set_architecture(service.container, host_arch_tag())
     size = registry_pb2.Sysresources(
         mem_limit=256 * 2 ** 20, cpu_period=100000, cpu_quota=50000, disk_space=2 ** 30)
     quantities.set_container(service.container.resources, at_init=size, at_most=size)
