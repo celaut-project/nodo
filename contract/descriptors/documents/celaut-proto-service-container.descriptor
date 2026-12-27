@@ -4,7 +4,7 @@ The extract of the file contract/celaut.proto for the schema of celaut.Service.C
 
 The script contract/scripts/schemas.py writes this file from the source. Do not edit it. After a change to the source, run the script again.
 
-The formal is the exact bytes of the extract: 2564 bytes.
+The formal is the exact bytes of the extract: 2684 bytes.
 
 License notice: the source of nodo gives no license for this file.
 
@@ -21,8 +21,10 @@ package celaut;
         Descriptor architecture = 1;
         // The filesystem of the container: the serialized Filesystem. On the wire, a
         // bytes field and an embedded message field are the same bytes. A reader that
-        // must read the files parses these bytes as a Filesystem. A node that stores,
-        // hashes or forwards the Service keeps the bytes with no change.
+        // must read the files parses these bytes as a Filesystem. In a Service, the
+        // references of the descriptors in this tree are indexes of
+        // Service.bibliography. A node that stores, hashes or forwards the Service keeps
+        // the bytes with no change.
         bytes filesystem = 2;
         // How the node starts the service.
         Init init = 3;
