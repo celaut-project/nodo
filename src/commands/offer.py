@@ -211,6 +211,10 @@ def _announcement_entry(name: str, item, use: _Use, code: str, bibliography=None
     return {"id": ident(item.descriptor), "value": _scalars(item, skip=("descriptor",)), "code": code}
 
 
+# The start of the entry of ``errors`` that says why the announcement is not signed.
+_SIGNATURE_ERROR = "signature: "
+
+
 def _announcement(use: _Use, sign: bool = True) -> Dict[str, Any]:
     from src.gateway import utils as gateway
 
@@ -235,18 +239,17 @@ def _announcement(use: _Use, sign: bool = True) -> Dict[str, Any]:
     signed = None
     bibliography_list = None
     try:
-        if not sign:
-            raise RuntimeError("the caller asked for no signature")
         copy = type(peer)()
         copy.CopyFrom(peer)
-        signed = gateway._sign_peer(copy)
+        signed = gateway._sign_peer(copy) if sign else None
         if signed is not None:
             # Read the Peer back from the signed body: its descriptors hold references to
             # the bibliography of the body, and the report uses that bibliography.
             body = gateway.celaut_pb2.Signed.Body.FromString(signed.message().body)
             peer = gateway.celaut_pb2.Peer.FromString(body.content)
             bibliography_list = list(body.bibliography)
-    except Exception:
+    except Exception as e:
+        errors.append(f"{_SIGNATURE_ERROR}{type(e).__name__}: {e}")
         signed = None
         bibliography_list = None
 
@@ -374,7 +377,13 @@ def build(now: Optional[int] = None, sign: bool = True) -> Dict[str, Any]:
 
 def _print(document: Dict[str, Any]) -> None:
     announcement = document["announcement"]
-    print(f"Announcement ({'signed' if announcement['signed'] else 'not signed: no identity key'}), "
+    if announcement["signed"]:
+        state = "signed"
+    elif any(error.startswith(_SIGNATURE_ERROR) for error in announcement["errors"]):
+        state = "not signed: the signature failed, see below"
+    else:
+        state = "not signed: no identity key"
+    print(f"Announcement ({state}), "
           f"{len(announcement['uris'])} address(es), "
           f"{len(announcement['bibliography'])} descriptors in its bibliography")
     for name, entries in announcement["fields"].items():

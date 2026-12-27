@@ -110,6 +110,33 @@ def test_ml_dsa_signs_a_map_of_a_file():
     assert signed_mod.verify(new.message())
 
 
+def test_offer_and_invite_say_why_they_cannot_sign(monkeypatch, capsys):
+    from src.commands import invite, offer
+    from src.gateway import utils as gateway
+
+    def refused(peer):
+        raise PermissionError("the cache directory is read-only")
+
+    gateway._signed_peers.clear()
+    monkeypatch.setattr(signed_mod, "wrap_blocks", refused)
+    monkeypatch.setattr(gateway, "_uris_for_all_interfaces",
+                        lambda: [pb.Uri(ip="8.8.8.8", port=40001)])
+
+    # This test has no database.
+    monkeypatch.setattr(gateway, "_local_payment_contracts", lambda: [])
+
+    assert invite.invite_command(["--raw", "-"]) is False
+    assert "cannot sign its announcement: PermissionError" in capsys.readouterr().out
+
+    document = offer.build()
+    assert document["announcement"]["signed"] is False
+    assert ("signature: PermissionError: the cache directory is read-only"
+            in document["announcement"]["errors"])
+    offer._print(document)
+    out = capsys.readouterr().out
+    assert "not signed: the signature failed" in out and "no identity key" not in out
+
+
 def _status(name):
     with open("/proc/self/status") as f:
         return next(int(line.split()[1]) * 1024 for line in f if line.startswith(name + ":"))

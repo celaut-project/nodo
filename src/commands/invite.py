@@ -20,6 +20,11 @@ def invite_command(argv) -> bool:
     except InviteError as e:
         print(f"Cannot build the invitation: {e}")
         return False
+    except Exception as e:
+        # The signature writes the body in the bee-rpc cache and block directories.
+        print(f"Cannot build the invitation: this node cannot sign its announcement: "
+              f"{type(e).__name__}: {e}")
+        return False
 
     if raw_target is not None:
         if raw_target == "-":
