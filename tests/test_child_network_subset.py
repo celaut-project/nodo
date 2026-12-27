@@ -15,10 +15,14 @@ load_example_config()
 from protos import celaut_pb2 as celaut
 from src.gateway.launcher import launch_service as ls
 from src.manager import networks as nets
+from src.manager import shares as ms
+from src.virtualizers.microvm import rootfs
+from tests import network_fixtures
 from src.utils.registry_errors import ServiceNotInRegistry, ServiceSpecUnavailable
 from tests.test_local_network_instances import _Registry
 from tests.test_network_ancestors_alive import _net, _service
 from tests.test_network_resolution_templates import _config
+from tests.test_network_shares import _member
 
 FATHER = "10.0.0.5"
 SANDBOX = "rundev::/work/service::1"
@@ -26,6 +30,12 @@ SANDBOX = "rundev::/work/service::1"
 
 class _Reached(Exception):
     """The start passed the check, and goes on to its price."""
+
+
+def _spoken(tag, *protocols, **pairs):
+    """A network whose peers speak ``protocols``."""
+    formal = "\n".join(f"{k}={v}" for k, v in sorted(pairs.items())).encode()
+    return network_fixtures.network(tag, formal=formal, protocol_stack=protocols)
 
 
 def _registry(*father_networks, envs=None, spec=None, grandfather=None):
@@ -46,6 +56,8 @@ class _Base(unittest.TestCase):
              patch.object(ls, "RecursionGuard",
                           side_effect=lambda **_: contextlib.nullcontext("token")), \
              patch.object(ls.activity_window, "is_open", return_value=True), \
+             patch.object(ls, "local_execution") as local, \
+             patch.object(ls, "delegate_execution") as delegated, \
              patch.object(ls, "_held_price", side_effect=_Reached) as price:
             try:
                 ls.launch_service(
@@ -55,7 +67,10 @@ class _Base(unittest.TestCase):
             except _Reached:
                 return None
             except Exception as e:
+                # No path starts the child: not on this node and not on a peer.
                 price.assert_not_called()
+                local.assert_not_called()
+                delegated.assert_not_called()
                 return str(e)
         self.fail("launch_service did not stop at the price")
 
@@ -135,10 +150,12 @@ class AllowedTests(_Base):
         self.assertIsNotNone(self.start(registry, [_net("db", cluster="${C}")], env={"C": b"a"}))
 
     def test_the_open_declaration_of_the_father_is_allowed(self):
-        """The declarations are equal: the value of the launch of the child is free."""
+        """The declarations are equal: the child gives the same value, or none."""
         registry = _registry(_net("db", cluster="${CLUSTER}"), envs='{"CLUSTER": "a"}')
-        self.assertIsNone(self.start(registry, [_net("db", cluster="${CLUSTER}")],
-                                     env={"CLUSTER": b"b"}))
+        for env in ({"CLUSTER": b"a"}, {}):
+            with self.subTest(env=env):
+                self.assertIsNone(self.start(
+                    registry, [_net("db", cluster="${CLUSTER}")], env=env))
         self.assertIsNone(self.start(_registry(_net("example.com", port="${P}")),
                                      [_net("example.com", port="${P}")]))
 
@@ -152,6 +169,114 @@ class AllowedTests(_Base):
         registry = _Registry({SANDBOX: {"spec": ServiceNotInRegistry("none"),
                                         "father": "client-1", "ip": FATHER}})
         self.assertIsNone(self.start(registry, [_net("db")], client_id="client-9"))
+
+
+class ProtocolTests(_Base):
+    """The child asks for at least the layers that the father asks for."""
+
+    def test_a_child_cannot_drop_or_change_the_protocol(self):
+        registry = _registry(_spoken("db", "p"))
+        for network in (_net("db"), _spoken("db", "q")):
+            with self.subTest(network=network):
+                self.assertIn("db", self.start(registry, [network]))
+
+    def test_the_same_protocol_or_a_narrower_one_is_allowed(self):
+        for father, child in ((_spoken("db", "p"), _spoken("db", "p")),
+                              (_spoken("db", "p"), _spoken("db", "p", "q")),
+                              (_net("db"), _spoken("db", "p")),
+                              (_net("*"), _spoken("db", "p"))):
+            with self.subTest(child=child):
+                self.assertIsNone(self.start(_registry(father), [child]))
+
+    def test_one_declaration_of_the_father_grants_the_domain_and_the_protocol(self):
+        registry = _registry(_spoken("db", "p"), _spoken("cache", "q"))
+        self.assertIsNotNone(self.start(registry, [_spoken("db", "q")]))
+
+    def test_each_ancestor_limits_the_protocol(self):
+        registry = _registry(_net("db"), grandfather=[_spoken("db", "p")])
+        self.assertIsNotNone(self.start(registry, [_net("db")]))
+
+
+class OtherValueTests(_Base):
+    """A ``${VAR}`` that an ancestor filled has one value for its descendants."""
+
+    CHILD = staticmethod(lambda: _net("db", cluster="${CLUSTER}"))
+
+    def family(self, father_envs='{"CLUSTER": "a"}', **kwargs):
+        return _registry(self.CHILD(), envs=father_envs, **kwargs)
+
+    def test_another_value_is_refused_without_the_values_in_the_message(self):
+        for client_id in (None, "client-1"):
+            with self.subTest(client_id=client_id):
+                error = self.start(self.family(), [self.CHILD()], client_id=client_id,
+                                   env={"CLUSTER": b"zzz"})
+                self.assertIn("${CLUSTER}", error)
+                self.assertNotIn("zzz", error)
+
+    def test_the_value_of_a_grandfather_holds_through_a_father_that_gave_none(self):
+        registry = self.family(father_envs=None, grandfather=[self.CHILD()])
+        registry.instances["grandfather"]["envs"] = '{"CLUSTER": "a"}'
+        self.assertIsNotNone(self.start(registry, [self.CHILD()], env={"CLUSTER": b"b"}))
+        self.assertIsNone(self.start(registry, [self.CHILD()], env={"CLUSTER": b"a"}))
+
+    def test_a_variable_that_the_father_left_open_limits_nothing(self):
+        self.assertIsNone(self.start(self.family(father_envs=None), [self.CHILD()],
+                                     env={"CLUSTER": b"b"}))
+
+    def test_a_record_that_cannot_be_read_refuses(self):
+        self.assertIsNotNone(self.start(self.family(father_envs="{"), [self.CHILD()],
+                                        env={"CLUSTER": b"a"}))
+
+    def test_the_launch_on_this_node_refuses_another_value(self):
+        registry = self.family()
+        with patch.object(nets, "sc", registry), \
+             patch.object(nets, "load_service_outline", registry.load_service_from_disk), \
+             patch.object(rootfs, "resolve_network", return_value=[]):
+            with self.assertRaises(nets.NetworkAuthorizationError):
+                rootfs.build_network_resolution(
+                    service=_service(self.CHILD()), father_id="father",
+                    config=_config(CLUSTER=b"b"))
+
+
+class ResolveByAChildTests(unittest.TestCase):
+    """``ResolveNetwork`` of a child that its father started."""
+
+    def ask(self, father, child, requested, father_envs=None):
+        registry = _Registry({
+            "father": {"spec": _service(father), "father": "client-1", "envs": father_envs},
+            "child": {"spec": _service(child), "father": "father", "ip": "10.0.0.9"},
+        })
+        with patch.object(nets, "sc", registry), \
+             patch.object(nets, "load_service_outline", registry.load_service_from_disk), \
+             patch.object(nets, "resolve_network", return_value=[]), \
+             patch.object(nets, "grant_resolved_network") as grant:
+            try:
+                nets.resolve_network_for_peer(requested, caller_ip="10.0.0.9")
+            except nets.NetworkRequestRejected:
+                grant.assert_not_called()
+                return False
+        return True
+
+    def test_the_request_cannot_give_a_variable_another_value(self):
+        declared = _net("db", cluster="${CLUSTER}")
+        envs = '{"CLUSTER": "a"}'
+        self.assertTrue(self.ask(declared, declared, _net("db", cluster="a"), envs))
+        self.assertFalse(self.ask(declared, declared, _net("db", cluster="b"), envs))
+        self.assertTrue(self.ask(declared, declared, _net("db", cluster="b")))
+
+    def test_the_protocol_of_the_request_does_not_pass_the_ancestor(self):
+        father = _spoken("db", "p")
+        self.assertFalse(self.ask(father, _net("db"), _spoken("db", "p")))
+        self.assertTrue(self.ask(father, _spoken("db", "p"), _net("db")))
+
+
+class AllAddressesShareTests(unittest.TestCase):
+    def test_a_child_of_all_addresses_shares_the_disk_of_its_network(self):
+        registry = _registry(_net("*"))
+        service = _member(networks=[(["db"], b"")])
+        with patch.object(nets, "sc", registry), \
+             patch.object(nets, "load_service_outline", registry.load_service_from_disk):
+            self.assertEqual(len(ms.authorize_network_shares(service, "father")), 1)
 
 
 class ResolveNetworkTests(unittest.TestCase):
