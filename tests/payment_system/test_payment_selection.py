@@ -38,8 +38,6 @@ SECOND_KEY = None if IMPORT_ERROR else _key(SECOND, "bitcoin-mainnet", "BTC")
 class _Envs:
     """A registry with two payment systems, each with its own funding and figures."""
 
-    DEMOS = ()
-
     def __init__(self, funded, keys=None):
         self.funded = set(funded)
         self.settled = []

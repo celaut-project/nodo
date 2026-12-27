@@ -1322,7 +1322,8 @@ number of 0 or more stops the node at start.
 
 ## `general_flags`, `misc`, `logs`, `low_demand`, `publisher`
 
-- `general_flags.SIMULATE_PAYMENTS` — dry-run payments (dev).
+- `general_flags.SIMULATE_PAYMENTS` — a development flag. It does not stop real payments on a ledger that the peer and the node share. A node does not pay a peer with a
+  simulated payment and does not accept one from a peer.
 - `general_flags.SUBMIT_NETWORK_ADDRESS_TO_REPUTATION_PROOF` (`true`) — if the node publishes one
   locator (opinion type `celaut-node-locator`) on its reputation proof for each global address of
   its gateway, so that a node with no peer can find it on the Ergo chain (`docs/ERGO.md`). A

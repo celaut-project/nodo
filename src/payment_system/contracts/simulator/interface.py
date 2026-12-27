@@ -59,7 +59,7 @@ def init() -> None:
     accepts. This one must not: a simulated payment moves no money, so a peer that read
     it out of `GetPeerInfo` and paid through it would have paid into nothing. The flag
     exists to let a node exercise its own payment path, not to offer that path to
-    others -- which is why `envs.DEMOS` exists on the *payer's* side only.
+    others. A payer does not use it with a peer either, because the peer refuses it.
     """
     return None
 

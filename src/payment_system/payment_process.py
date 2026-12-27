@@ -109,8 +109,7 @@ class SettlementPlan:
     """
 
     contract_hash: str
-    #: ``None`` for a payment that settles on no chain.
-    ledger_tag: Optional[str]
+    ledger_tag: str
     #: What leaves our wallet, in our MU, after this method's own floors.
     amount: int
     #: What the peer is told to credit, in the peer's MU, at this method's rate.
@@ -120,14 +119,13 @@ class SettlementPlan:
     #: contract are two different payments with two different rates and two different
     #: floors -- so the plan carries it and every lookup below is keyed by it.
     asset: str = ""
-    is_demo: bool = False
 
     @property
     def key(self):
         """The payment method this plan settles through."""
         from src.payment_system.contracts.registry import MethodKey
 
-        return MethodKey(self.ledger_tag or "", self.contract_hash, self.asset)
+        return MethodKey(self.ledger_tag, self.contract_hash, self.asset)
 
 
 def _payment_envs():
@@ -307,8 +305,8 @@ def __peer_payment_process(peer_id: str, plans: List[SettlementPlan],
 
         # With no declaration there is no formal to compare with the rows of the peer, so
         # nothing is paid. Before the token: a plan that cannot pay must not use one.
-        declaration = None if plan.is_demo else payment_ledger(plan.ledger_tag or "")
-        if declaration is None and not plan.is_demo:
+        declaration = payment_ledger(plan.ledger_tag)
+        if declaration is None:
             _l.LOGGER(f"This node does not settle on {plan.ledger_tag}; nothing is paid.")
             continue
 
@@ -334,7 +332,7 @@ def __peer_payment_process(peer_id: str, plans: List[SettlementPlan],
             )
             # ``ledger`` below is the local name of the ledger (chain and network), which
             # is all a contract reads.
-            ledgers = [(b"", "", "")] if plan.is_demo else ledger_balancer(ledger_generator=scripts)
+            ledgers = ledger_balancer(ledger_generator=scripts)
             
             for script, ledger, _asset in ledgers:
                 
@@ -419,7 +417,7 @@ def __peer_payment_process(peer_id: str, plans: List[SettlementPlan],
                     )
                     # The payee's own payment contract, as it announced it, so the contract
                     # waits for the confirmations the payee needs, not ours (#626).
-                    payee_contract = None if plan.is_demo else payee.declared_contract(
+                    payee_contract = payee.declared_contract(
                         peer_id, ledger or plan.ledger_tag, contract_hash, connection=sc,
                     )
                     with reporting_context, id_context, payee.paying(payee_contract):
@@ -763,28 +761,8 @@ def __settlement_plans(peer_id: str, amount: int, *, floor: bool,
     from src.payment_system.mu_conversion import convert_mu, matching_payment_systems
 
     payment_envs = _payment_envs()
-    try:
-        systems = matching_payment_systems(peer_id, connection=sc)
-    except ValueError:
-        demos = tuple(payment_envs.DEMOS)
-        if not demos:
-            raise
-        # A simulated payment settles on no ledger: there is no rate to convert
-        # through, and no on-chain value for a floor to protect.
-        if method is not None and method not in demos:
-            return [], [
-                f"{method} is not shared with this peer, and the only method left is "
-                "a simulated one"
-            ]
-        demo = method if method is not None else demos[0]
-        return [
-            SettlementPlan(
-                contract_hash=getattr(demo, "contract_hash", demo),
-                ledger_tag=getattr(demo, "ledger", None),
-                asset=getattr(demo, "asset", ""),
-                amount=amount, peer_amount=amount, is_demo=True,
-            )
-        ], []
+    # No fallback to the simulated contract: a peer does not announce it and refuses it.
+    systems = matching_payment_systems(peer_id, connection=sc)
 
     floors_by_contract = payment_envs.settlement_floors()
     plans: List[SettlementPlan] = []
@@ -938,7 +916,7 @@ def increase_deposit_on_peer(peer_id: str, amount: int, on_transaction_url=None,
             format_mu(plans[0].amount),
             plans[0].peer_amount,
             " or ".join(
-                f"{plan.ledger_tag or 'simulated'}/{plan.contract_hash[:12]}"
+                f"{plan.ledger_tag}/{plan.contract_hash[:12]}"
                 for plan in plans
             ),
         )
