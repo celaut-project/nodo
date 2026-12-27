@@ -270,12 +270,14 @@ when none is left. A `${VAR}` that the ancestor did not fill limits nothing. The
 are matched by name.
 
 The node does not record the value of a secret name (for example `PASSWORD`). For a
-secret name that a network of the service leaves open, it records a keyed digest, and
-compares it with the value of the descendant. The redaction marker `<redacted>` is never
-a value. Such a record fills no `${VAR}`: a descendant that writes the value in its
-declaration is refused, and the instance is not a local member of that domain. The key of
-the digest comes from the identity of the node. With no identity, a restart of the node
-makes each value different.
+secret name that a network of the service leaves open, or that divides a share that the
+service exports (`share_env`), it records a keyed digest, and compares it with the value of
+the descendant. A descendant cannot give the redaction marker `<redacted>` as the value,
+and the digest text is not the value either. Such a record fills no `${VAR}`: a descendant
+that writes the value in its declaration is refused, and the instance is not a local member
+of that domain. The key of the digest comes from the identity of the node. After a change
+of the identity, an earlier digest matches no value. With no identity, the same occurs after
+a restart of the node.
 
 * **Implementation:** `filter_networks_with_ancestors()` in `src/manager/networks.py`
 * **Consumers:** the virtualizer while building `ConfigurationFile.NetworkResolution`,

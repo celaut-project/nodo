@@ -15,6 +15,8 @@ try:
     from tests.bibliography_helper import with_filesystem
     from tests.share_policies import add_share
     from src.manager import shares as ms
+    from src.utils.shared_filesystems import exported_refs
+    from src.gateway.launcher.local_execution.local_execution import _serialize_envs
     from src.utils.registry_errors import ServiceNotInRegistry
     IMPORT_ERROR = None
 except Exception as exc:  # pragma: no cover - environment-dependent
@@ -130,6 +132,60 @@ class AuthorizeSharesTest(unittest.TestCase):
             with self.assertRaises(ms.ShareAuthorizationError) as ctx:
                 ms.authorize_shares(service=DATANODE, father_id="vm-parent")
         self.assertIn("inconsistent registry", str(ctx.exception))
+
+
+SECRET_TAG = {"share_tag": b"keys", "share_env": b"CLUSTER_SECRET"}
+SECRET_PARENT = _service(_dir("data", dict(SECRET_TAG, shared=b"true")))
+SECRET_CHILD = _service(_dir("mnt", children=[_dir("keys", dict(SECRET_TAG, guest=b"true"))]))
+
+
+@unittest.skipIf(IMPORT_ERROR, f"imports unavailable: {IMPORT_ERROR}")
+class SecretShareTest(unittest.TestCase):
+    """A share that a secret name divides: the record has a digest, not the value."""
+
+    def _record(self, **envs):
+        return _serialize_envs(_config(**envs), SECRET_PARENT)
+
+    def _authorize(self, record, **envs):
+        with patch.object(ms.sc, "internal_instance_exists", return_value=True), \
+             patch.object(ms.sc, "get_service_id_by_container_id", return_value="svc"), \
+             patch.object(ms.sc, "get_local_instance_envs", return_value=record), \
+             patch.object(ms, "load_service_outline", return_value=SECRET_PARENT):
+            return ms.authorize_shares(
+                service=SECRET_CHILD, father_id="vm-parent", config=_config(**envs))
+
+    def test_the_value_of_the_parent_inherits_the_disk_of_the_parent(self):
+        record = self._record(CLUSTER_SECRET="hunter2")
+        self.assertNotIn("hunter2", record)
+        [ref] = self._authorize(record, CLUSTER_SECRET="hunter2")
+        [export] = exported_refs(
+            SECRET_PARENT, "vm-parent", {"CLUSTER_SECRET": b"hunter2"})
+        self.assertEqual(ref.share_id, export.share_id)
+
+    def test_another_value_the_digest_and_the_marker_are_refused(self):
+        record = self._record(CLUSTER_SECRET="hunter2")
+        digest = json.loads(record)["CLUSTER_SECRET"]
+        for envs in ({"CLUSTER_SECRET": "other"}, {"CLUSTER_SECRET": digest},
+                     {"CLUSTER_SECRET": "<redacted>"}, {}):
+            with self.subTest(envs=envs):
+                with self.assertRaises(ms.ShareAuthorizationError) as raised:
+                    self._authorize(record, **envs)
+                message = str(raised.exception)
+                for hidden in ("hunter2", digest[6:-1], "other"):
+                    self.assertNotIn(hidden, message.replace("another", ""))
+
+    def test_a_record_with_only_the_marker_accepts_no_value(self):
+        record = '{"CLUSTER_SECRET": "<redacted>"}'
+        for value in ("hunter2", "<redacted>", ""):
+            with self.subTest(value=value):
+                with self.assertRaises(ms.ShareAuthorizationError):
+                    self._authorize(record, CLUSTER_SECRET=value)
+
+    def test_a_parent_with_no_value_shares_with_a_child_with_none(self):
+        record = self._record(OTHER="x")
+        self.assertEqual(len(self._authorize(record)), 1)
+        with self.assertRaises(ms.ShareAuthorizationError):
+            self._authorize(record, CLUSTER_SECRET="hunter2")
 
 
 @unittest.skipIf(IMPORT_ERROR, f"imports unavailable: {IMPORT_ERROR}")

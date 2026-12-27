@@ -15,6 +15,7 @@ from src.manager.networks import network_variables
 from src.gateway.launcher.failed_start import stops_instance_on_failure
 from src.utils import descriptor_file, descriptor_limit, descriptor_store, logger as log, utils
 from src.utils import activity_window, dead_instances, env_record, keyvalue
+from src.utils.shared_filesystems import exported_dirs
 from src.utils.instance_names import extract_instance_name
 from src.utils.utils import from_amount
 from src.utils.cost_functions.execution_cost import launch_price_bp, system_scarcity
@@ -55,12 +56,14 @@ def _serialize_envs(config: Optional[celaut.Configuration],
     sign with it, and this column would otherwise be a second plaintext copy of the
     mnemonic — in a different file from ``config.yaml``, with different permissions, and
     in every backup of the database. For a secret name that a network of ``service``
-    leaves open, a keyed digest is kept (``env_record.digest``): the check of a child
-    compares it.
+    leaves open, or that divides a share that ``service`` exports (``share_env``), a keyed
+    digest is kept (``env_record.digest``): the check of a child compares it.
     """
     if config is None or not config.environment_variables:
         return None
-    compared = network_variables(service) if service is not None else set()
+    compared = set()
+    if service is not None:
+        compared = network_variables(service) | {d.env for d in exported_dirs(service)}
     envs = {}
     for key, value in keyvalue.items(config.environment_variables):
         if not env_record.is_secret(key):

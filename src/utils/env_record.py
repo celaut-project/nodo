@@ -1,8 +1,10 @@
 """The record of the environment that an instance was launched with.
 
 The node does not keep the value of a secret name. For a secret name that a network of
-the service leaves open (``${VAR}``), it keeps a keyed digest of the value, so that it
-can tell whether a descendant gives the same value.
+the service leaves open (``${VAR}``), or that divides a share that the service exports
+(``share_env``), it keeps a keyed digest of the value, so that it can tell whether a
+descendant gives the same value. A reader compares a value of a secret name with
+``same_value``, and never takes the recorded string as the value.
 """
 import hashlib
 import hmac
@@ -12,7 +14,8 @@ from functools import lru_cache
 # Matched as substrings, so a name nobody has thought of yet is still caught.
 _SECRET_ENV_MARKERS = ("MNEMONIC", "PASSWORD", "PASSPHRASE", "SECRET", "PRIVATE_KEY")
 
-# What is stored for a secret value. It is not a value: no reader accepts it.
+# What is stored for a secret value that the node does not compare. ``same_value`` does
+# not accept it from a descendant.
 REDACTED = "<redacted>"
 
 _PERSONALISATION = b"nodo-env-record"
@@ -29,8 +32,9 @@ def _process_key() -> bytes:
 
 
 def _key() -> bytes:
-    """From the identity of the node, so a restart keeps the digests. With no identity,
-    the key is of this process, and an earlier digest matches nothing."""
+    """From the identity of the node, so a restart keeps the digests. A change of the
+    identity changes the key, and an earlier digest matches nothing. With no identity,
+    the key is of this process, so a restart does the same."""
     from src.identity.node_identity import get_identity_mnemonic
     mnemonic = get_identity_mnemonic()
     if not mnemonic:

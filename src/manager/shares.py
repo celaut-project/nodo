@@ -36,7 +36,7 @@ from typing import Dict, List, Optional, Tuple
 from protos import celaut_pb2 as celaut
 from src.database.sql_connection import SQLConnection
 from src.utils.registry_errors import ServiceNotInRegistry, ServiceSpecUnavailable
-from src.utils import descriptor_file, keyvalue
+from src.utils import descriptor_file, env_record, keyvalue
 from src.utils.shared_filesystems import (
     ShareRef,
     SharedDir,
@@ -236,11 +236,31 @@ def _explain(wanted: ShareRef, exports: List[ShareRef]) -> str:
             f"name the same share_env for the share to be the same one."
         )
     return (
-        f"its parent exports '{wanted.name}' with {wanted.env}="
-        f"{theirs.discriminator or '<unset>'}, while this service was launched with "
-        f"{wanted.env}={wanted.discriminator or '<unset>'}. This is a configuration "
+        f"its parent exports {theirs.describe()}, while this service was launched with "
+        f"another value of {wanted.env}: {wanted.describe()}. This is a configuration "
         f"error: the two must match for it to be the same share."
     )
+
+
+def _has_the_value_of(
+    wanted: ShareRef, exports: List[ShareRef], value: Optional[bytes]
+) -> bool:
+    """True if the parent exports ``wanted``, whose variable has a secret name, with the
+    value ``value`` of the child.
+
+    The record of the parent has no value for a secret name, only a digest or the marker
+    (``env_record``). So the ids of ``exports`` are not the ids of the shares of the
+    parent. The parent and the child derive the id from the value itself: ``wanted`` has
+    the id of the parent when the values are equal.
+    """
+    for export in exports:
+        if (export.name, export.env) != (wanted.name, wanted.env):
+            continue
+        # No record: the parent was launched with no value.
+        if not export.discriminator:
+            return not wanted.discriminator
+        return env_record.same_value(wanted.env, export.discriminator, value or b"")
+    return False
 
 
 def authorize_shares(
@@ -260,8 +280,14 @@ def authorize_shares(
 
     exports = parent_exported_shares(father_id)
     granted = {e.share_id for e in exports}
+    # A rundev sandbox declares its values in a file: they are not a record of the node.
+    recorded = RUNDEV_PREFIX not in (father_id or "")
     for ref in wanted:
-        if ref.share_id not in granted:
+        if recorded and env_record.is_secret(ref.env):
+            inherited = _has_the_value_of(ref, exports, env_values.get(ref.env))
+        else:
+            inherited = ref.share_id in granted
+        if not inherited:
             raise ShareAuthorizationError(
                 f"cannot inherit '{ref.path}': {_explain(ref, exports)}"
             )
