@@ -40,6 +40,8 @@ class ProofObject(TypedDict):
     #: The name of the opinion type, from ``opinion_types``.
     type: str
     #: The object as text: the ``peer_id`` for the types of a node, the text for ``plain-text``.
+    #: For the types of a pair of descriptors, the digest of the ``Signed``
+    #: (``claim_box.proof_object``).
     value: str
 
 
@@ -136,15 +138,24 @@ def __build_proof_box(
     as long as it fits (``MAX_OBJECT_BYTES``), and else its digest (mode digest). R9 is the
     content (mode inline), as long as it fits (``MAX_INLINE_CONTENT_BYTES``). A bigger content
     raises :class:`ContentNeedsModeId` and no box is built.
+
+    For the types of a pair of descriptors, R5 is the digest of the ``Signed`` that holds
+    the opinion, in mode digest, and R9 is empty: the reader takes the object and the
+    content from that ``Signed``. A content raises ValueError.
     """
     type_name = assigned_object["type"] if assigned_object else opinion_types.PLAIN_TEXT
     # Both raise a ValueError before anything is built.
     r4 = opinion_types.r4_of(type_name)
     r5 = opinion_types.object_to_bytes(type_name, assigned_object["value"] if assigned_object else "")
-    object_by_digest = len(r5) > MAX_OBJECT_BYTES
-    if object_by_digest:
-        r5 = object_key(r5)
     content = bytes(content or b"")
+    if type_name in opinion_types.PAIR_OBJECT_TYPES:
+        if content:
+            raise ValueError("The box of a claim has no content: it is in the Signed")
+        object_by_digest = True     # R5 is already the digest of the Signed
+    else:
+        object_by_digest = len(r5) > MAX_OBJECT_BYTES
+        if object_by_digest:
+            r5 = object_key(r5)
     require_inline(content)
 
     jpype = require_java_module("jpype", feature="Ergo reputation")

@@ -14,7 +14,9 @@ format, the import fails and the node does not start.
 
 R5 holds the bytes of the object, as the type gives them. For the types of a node, they
 are the bytes of its public key: the ``peer_id`` is their lowercase base 16 text. For
-``plain-text``, they are the UTF-8 bytes of the text.
+``plain-text``, they are the UTF-8 bytes of the text. For the types of a pair of
+descriptors, the box holds in R5 the digest of the ``Signed`` that holds the opinion
+(``claim_box``), and the reader takes the object from that ``Signed``.
 """
 import hashlib
 import os
@@ -64,6 +66,9 @@ TYPE_OF_R4: Dict[bytes, str] = {r4: name for name, r4 in R4_OF_TYPE.items()}
 # The types whose object is the public key of a node.
 NODE_OBJECT_TYPES = frozenset({CELAUT_NODE, CELAUT_NODE_FAULT, CELAUT_NODE_LOCATOR})
 
+# The bytes of the digest of a ``Signed`` in R5.
+SIGNED_DIGEST_BYTES = 32
+
 # The types whose object is a serialized ``DescriptorPair``.
 PAIR_OBJECT_TYPES = frozenset({DESCRIPTOR_SYNONYM, DESCRIPTOR_SUBSET})
 
@@ -109,18 +114,26 @@ def object_to_bytes(type_name: str, value: str) -> bytes:
     """The bytes of R5 for the object ``value`` of the type ``type_name``.
 
     ``value`` is the ``peer_id`` (base 16 text of a public key) for the types of a node,
-    and the text itself for ``plain-text``. Raises ValueError if the value does not fit
+    the text itself for ``plain-text``, and the base 16 text of the digest of the ``Signed``
+    for the types of a pair of descriptors. Raises ValueError if the value does not fit
     the type.
     """
     if type_name in NODE_OBJECT_TYPES:
         return bytes.fromhex(value)
     if type_name == PLAIN_TEXT:
         return value.encode("utf-8")
+    if type_name in PAIR_OBJECT_TYPES:
+        digest = bytes.fromhex(value)
+        if len(digest) != SIGNED_DIGEST_BYTES:
+            raise ValueError(f"The digest of a Signed has {SIGNED_DIGEST_BYTES} bytes, "
+                             f"not {len(digest)}")
+        return digest
     raise ValueError(f"Unknown opinion type: {type_name!r}")
 
 
 def object_of_bytes(type_name: str, data: bytes) -> Optional[str]:
-    """The object of R5 as text (the ``peer_id`` or the text), or None if it does not fit."""
+    """R5 as text (the ``peer_id``, the text or the digest of the ``Signed``), or None if it
+    does not fit."""
     if type_name in NODE_OBJECT_TYPES:
         return bytes(data).hex()
     if type_name == PLAIN_TEXT:
@@ -128,4 +141,6 @@ def object_of_bytes(type_name: str, data: bytes) -> Optional[str]:
             return bytes(data).decode("utf-8")
         except UnicodeDecodeError:
             return None
+    if type_name in PAIR_OBJECT_TYPES and len(data) == SIGNED_DIGEST_BYTES:
+        return bytes(data).hex()
     return None

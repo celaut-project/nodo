@@ -262,11 +262,15 @@ full; then it becomes one line with its number:
 
 These wait for a decision or for other work. They are not part of #699.
 
-- **Claims of synonym and of subset on a ledger** (#791, needs a decision): the two
-  descriptors of the object index the bibliography of a `Signed`, so a box must give the
-  digest of that `Signed`, and a reader must get it from a peer. The protocol of the Ergo
-  reputation proof gives no place in the box for the digest, and no RPC gives a `Signed`
-  by its digest. Until then a claim of a ledger has no weight.
+- **Claims of synonym and of subset on a ledger** (#791, #849): R5 of the box holds the
+  digest of the `Signed` that holds the opinion, and nodo reads the claim of a box if it
+  keeps that `Signed`. Still to do:
+  - A store of the `Signed` messages by their digest, for the publisher and the reader.
+    Today nodo keeps one proof for each peer, and a newer one replaces it.
+  - A way to get a `Signed` by its digest from a peer. No RPC gives it.
+  - A command that publishes a claim. The builder of a box can write one, but the
+    transaction of the proof writes only scores and locators, and it spends the other
+    boxes of the proof.
 - **`Peer.rates` and `Peer.limits`** (deferred): #717.
 - **The facts `guest-kernel` and `device-models` of the start receipt** (blocked): #719.
 - **PR #649** (devices with VFIO, attach at the start only) is a draft. Its tags

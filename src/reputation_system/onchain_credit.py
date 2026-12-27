@@ -265,13 +265,15 @@ def claim_weights(
     """The on-chain weight of each claim about a pair of descriptor ids (#758). Pure.
 
     ``opinions`` are rows as :meth:`SQLConnection.get_onchain_claim_opinions` returns
-    them. ``subject_id`` is the claim key. The weight of a claim is the sum of the
-    :func:`contribution` of its publishing proofs: the same share, burned ERG and
-    credibility as a peer opinion. It is the raw sum. The caller joins it with the
+    them. ``subject_id`` is the claim key. More than one row of one proof can have one
+    key (a synonym and a subset support the same claim). The verdicts of those rows are
+    added first, so the cap is one for each proof and claim. The weight of a claim is the
+    sum of the :func:`contribution` of its publishing proofs: the same share, burned ERG
+    and credibility as a peer opinion. It is the raw sum. The caller joins it with the
     off-chain weight and bounds it.
     """
     excluded = {proof_id for proof_id in excluded_proof_ids if proof_id}
-    sums: Dict[str, float] = {}
+    net: Dict[tuple, list] = {}     # (claim, proof): [verdict, burned, credibility]
     for row in opinions:
         key = str(row.get("subject_id") or "")
         proof_id = str(row.get("proof_id") or "")
@@ -283,6 +285,12 @@ def claim_weights(
             credibility = float(row.get("credibility") or 0.0)
         except (TypeError, ValueError):
             continue
+        total = net.setdefault((key, proof_id), [0.0, 0, 0.0])
+        total[0] += verdict
+        total[1] = max(total[1], burned)
+        total[2] = max(total[2], credibility)
+    sums: Dict[str, float] = {}
+    for (key, _), (verdict, burned, credibility) in net.items():
         sums[key] = sums.get(key, 0.0) + contribution(verdict, burned, credibility, cap)
     return sums
 

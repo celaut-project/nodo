@@ -155,8 +155,9 @@ The synonyms and the subsets of descriptors are settled
 - The contract has no service for a pair of formals. The claims by opinion cover the case.
 - A claim that many publishers reject is a decision of each party. The contract fixes no
   threshold.
-- A claim on Ergo goes in mode `inline` if it fits (about 28 pairs of a derivation) and
-  in mode `id` if not (`contracts/reputation/REASON.md`).
+- A claim on Ergo has no content in its box. R5 holds the digest of the `Signed` that
+  holds the opinion, and the object and the derivation are in that `Signed`
+  (`contracts/reputation/ergo-reputation-proof.descriptor`, `R5.signed`).
 
 ## 2. The descriptors to write
 

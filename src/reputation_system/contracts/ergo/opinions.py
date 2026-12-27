@@ -300,11 +300,38 @@ class ClaimBox(NamedTuple):
 
 
 def claims_opinions(local: Optional[Set[str]] = None) -> List[ClaimBox]:
-    """No opinion on Ergo about a pair of descriptors has a weight yet, so this gives none.
+    """The opinions on Ergo about a pair of descriptors, for the claims whose ``Signed``
+    this node has.
 
-    The object of such an opinion is a ``DescriptorPair``. Its references point into the
-    bibliography of a ``Signed``, and the protocol of this ledger does not give where a box
-    holds the digest of that ``Signed``, nor how a reader gets it
-    (``contract/PENDING.md``). Without it the node cannot read the two descriptors.
+    R5 of such a box is the digest of the ``Signed`` that holds the opinion, and the two
+    descriptors are in that ``Signed`` (``claim_box``). The node has no way to ask for a
+    ``Signed`` by its digest. So it starts from the proofs that it keeps, and it searches
+    the boxes of each digest. A box of another ``Signed`` has no weight. With no claim in
+    the kept proofs, the node reads nothing from the chain.
+
+    ``local`` is the set of local hashes of the catalogue; a claim that names none of them
+    is left out. ``None`` reads the catalogue. Raises when the explorer cannot be reached.
     """
-    return []
+    from src.reputation_system.contracts.ergo import claim_box
+
+    claims = claim_box.kept_claims(local)
+    if not claims:
+        return []
+    chain = _Chain(explorer_api_url())
+    seen_boxes = set()
+    found = []
+    for (digest, type_name), (first, second) in claims.items():
+        if type_name == opinion_types.DESCRIPTOR_SYNONYM:
+            first, second = sorted((first, second))     # the order does not matter
+        registers = {"R4": opinion_types.r4_of(type_name).hex(), "R5": digest.hex()}
+        for box in _opinion_boxes(chain.api_url, registers):
+            if not claim_box.is_box_of(box, type_name, digest):
+                continue
+            if box.get("boxId"):
+                if box["boxId"] in seen_boxes:
+                    continue
+                seen_boxes.add(box["boxId"])
+            opinion = _opinion(box, chain)
+            if opinion:
+                found.append(ClaimBox(type_name, first, second, opinion))
+    return found

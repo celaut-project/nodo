@@ -322,6 +322,21 @@ def test_a_negative_amount_writes_a_negative_opinion():
     assert registers[4] == ("of", ("boolean", False))
 
 
+@pytest.mark.parametrize("name", ["descriptor-synonym", "descriptor-subset"])
+def test_a_box_of_a_claim_holds_the_digest_of_the_signed_in_mode_digest(name):
+    digest = bytes(range(32))
+    _, (r4, r5, r6, _r7, _r8, r9) = _write(
+        assigned_object={"type": name, "value": digest.hex()},
+    )
+    assert r4 == ("of", opinion_types.r4_of(name))
+    assert r5 == ("of", digest)                # the digest as it is, not hashed again
+    assert r6 == ("pair", ("of", ("boolean", False)),
+                  ("pair", ("of", ("boolean", True)), ("of", ("boolean", False))))
+    assert r9 == ("of", b"")
+    with pytest.raises(ValueError):
+        _write(assigned_object={"type": name, "value": digest.hex()}, content=b"x")
+
+
 def test_r5_of_a_plain_text_is_its_utf8_bytes():
     _, registers = _write(
         assigned_object={"type": opinion_types.PLAIN_TEXT, "value": "6162"}, content=b"x",
