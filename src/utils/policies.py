@@ -327,13 +327,14 @@ def check_list(
     policies: Iterable[celaut.Policy],
     place: str,
     where: str,
-    bibliography=None,
+    bibliography,
 ) -> Dict[str, object]:
     """Validate one ``policies`` list and return ``{setting name: parsed value}``.
 
     ``where`` names the place in the service for the error (``"directory '/data'"``).
     ``bibliography`` is the bibliography of the artifact that holds the policies. ``None``
-    says that they are in catalog form (policies that this node built).
+    says that they are in catalog form (policies that this node built). It has no default:
+    a caller that forgets it would read the references as indexes of the files of this node.
     Raises :class:`PolicyError` for an empty ``formal``, a repeated one (equal by
     structure), one that is not known, a known one in the wrong ``place``, and a value that
     is not valid.
@@ -392,15 +393,17 @@ def make(name: str, value: bytes) -> celaut.Policy:
     raise KeyError(name)
 
 
-def entry_metadata_declared(filesystem) -> bool:
+def entry_metadata_declared(filesystem, bibliography) -> bool:
     """Whether the root filesystem declares ``entry_metadata`` (raises :class:`PolicyError`).
 
-    Pass the Filesystem that ``Container.filesystem`` points at, like ``read_mode``.
+    Pass the Filesystem that ``Container.filesystem`` points at, and ``bibliography``, like
+    ``read_mode``.
     """
     parsed = check_list(
         getattr(filesystem, "policies", None) or [],
         PLACE_ROOT,
         "the root filesystem",
+        bibliography,
     )
     return ENTRY_METADATA in parsed
 

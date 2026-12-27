@@ -28,7 +28,7 @@ except Exception as import_exc:  # pragma: no cover - environment-dependent
 Filesystem = celaut.Service.Container.Filesystem if IMPORT_ERROR is None else None
 
 
-from tests.bibliography_helper import formal_of  # noqa: E402
+from tests.bibliography_helper import formal_of, with_filesystem  # noqa: E402
 
 
 def _policy(formal, value=b"", tags=()):
@@ -51,9 +51,8 @@ def _service(root_policies=(), init_policies=(), *branches):
     for branch in branches:
         fs.branch.append(branch)
     service = celaut.Service()
-    service.container.filesystem = fs.SerializeToString()
     service.container.init.policies.extend(init_policies)
-    return service
+    return with_filesystem(service, fs)
 
 
 def _read_mode(value):
@@ -91,15 +90,15 @@ class IdentifiedByFormalTests(unittest.TestCase):
         fs = Filesystem()
         fs.policies.append(_policy(bytes(formal), b"ro", tags=["read_mode"]))
         with self.assertRaisesRegex(ValueError, "does not know"):
-            read_mode(fs)
+            read_mode(fs, None)
 
     def test_different_tags_same_formal_is_the_same_setting(self):
         fs = Filesystem()
         fs.policies.append(_policy(policies.READ_MODE_FORMAL, b"ro"))
-        self.assertEqual(read_mode(fs), "ro")
+        self.assertEqual(read_mode(fs, None), "ro")
         fs = Filesystem()
         fs.policies.append(_policy(policies.READ_MODE_FORMAL, b"ro", tags=["anything"]))
-        self.assertEqual(read_mode(fs), "ro")
+        self.assertEqual(read_mode(fs, None), "ro")
 
     def test_an_empty_formal_is_refused(self):
         service = _service([_policy(b"", b"ro", tags=["read_mode"])])
@@ -132,7 +131,7 @@ class RefusalTests(unittest.TestCase):
         self.assertIn("read_mode", str(caught.exception))
         self.assertIn("rx", str(caught.exception))
         with self.assertRaises(ValueError):
-            read_mode(Filesystem(policies=[_read_mode(b"rx")]))
+            read_mode(Filesystem(policies=[_read_mode(b"rx")]), None)
 
     def test_an_unknown_policy_on_a_directory_names_the_directory(self):
         service = _service((), (), _dir("data", _policy(b"setting=other", tags=["x"])))
@@ -159,8 +158,8 @@ class ListTests(unittest.TestCase):
         # A sender sorts. A reader refuses repeats, not disorder: order has no meaning.
         unsorted = [_policy(b"zzz"), _policy(b"aaa")]
         with self.assertRaisesRegex(ValueError, "does not know"):
-            policies.check_list(unsorted, policies.PLACE_ROOT, "x")
-        self.assertEqual(policies.check_list([_read_mode(b"ro")], policies.PLACE_ROOT, "x"),
+            policies.check_list(unsorted, policies.PLACE_ROOT, "x", None)
+        self.assertEqual(policies.check_list([_read_mode(b"ro")], policies.PLACE_ROOT, "x", None),
                          {"read_mode": "ro"})
 
 
@@ -263,11 +262,11 @@ class ShareSettingTests(unittest.TestCase):
 class ReadModeSettingTests(unittest.TestCase):
 
     def test_ro_and_rw(self):
-        self.assertEqual(read_mode(Filesystem(policies=[_read_mode(b"ro")])), "ro")
-        self.assertEqual(read_mode(Filesystem(policies=[_read_mode(b"rw")])), "rw")
+        self.assertEqual(read_mode(Filesystem(policies=[_read_mode(b"ro")]), None), "ro")
+        self.assertEqual(read_mode(Filesystem(policies=[_read_mode(b"rw")]), None), "rw")
 
     def test_no_policy_is_writable(self):
-        self.assertEqual(read_mode(Filesystem()), "rw")
+        self.assertEqual(read_mode(Filesystem(), None), "rw")
 
 
 def _packer(service_json):
@@ -303,8 +302,8 @@ class EntryMetadataTests(unittest.TestCase):
 
     def test_the_setting_is_known_at_the_root(self):
         fs = Filesystem(policies=[entry_metadata_policy()])
-        self.assertTrue(entry_metadata_declared(fs))
-        self.assertFalse(entry_metadata_declared(Filesystem()))
+        self.assertTrue(entry_metadata_declared(fs, None))
+        self.assertFalse(entry_metadata_declared(Filesystem(), None))
         sf.declarations_for_service(_service([entry_metadata_policy()]))
 
     def test_the_keys_are_sorted_as_in_the_formal(self):
@@ -344,7 +343,7 @@ class EntryMetadataTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "empty value"):
             sf.declarations_for_service(service)
         with self.assertRaises(ValueError):
-            entry_metadata_declared(Filesystem(policies=[policies.make(policies.ENTRY_METADATA, b"1")]))
+            entry_metadata_declared(Filesystem(policies=[policies.make(policies.ENTRY_METADATA, b"1")]), None)
 
     def test_a_repeat_is_refused(self):
         service = _service([entry_metadata_policy(), entry_metadata_policy()])
@@ -354,26 +353,26 @@ class EntryMetadataTests(unittest.TestCase):
     def test_keys_without_the_policy_are_refused_and_named(self):
         fs = Filesystem(branch=[_entry("sub", nested=[_entry("deep", {"uid": b"0"})])])
         with self.assertRaises(ValueError) as caught:
-            assert_no_undeclared_metadata(fs)
+            assert_no_undeclared_metadata(fs, None)
         self.assertIn("/sub/deep", str(caught.exception))
         self.assertIn("Pack the service again", str(caught.exception))
 
     def test_one_key_is_enough_to_be_refused(self):
         fs = Filesystem(branch=[_entry("f", {"gid": b"0"})])
         with self.assertRaisesRegex(ValueError, "'/f'"):
-            assert_no_undeclared_metadata(fs)
+            assert_no_undeclared_metadata(fs, None)
 
     def test_keys_with_the_policy_are_accepted(self):
         fs = Filesystem(policies=[entry_metadata_policy()],
                         branch=[_entry("sub", _keys(), nested=[_entry("deep", _keys())])])
-        assert_no_undeclared_metadata(fs)
+        assert_no_undeclared_metadata(fs, None)
 
     def test_no_keys_and_no_policy_is_accepted(self):
-        assert_no_undeclared_metadata(Filesystem(branch=[_entry("f"), _entry("sub", nested=[_entry("g")])]))
+        assert_no_undeclared_metadata(Filesystem(branch=[_entry("f"), _entry("sub", nested=[_entry("g")])]), None)
 
     def test_read_mode_ro_needs_the_policy(self):
         fs = Filesystem(policies=[_read_mode(b"ro")], branch=[_entry("f", _keys())])
         with self.assertRaisesRegex(ValueError, "entry_metadata"):
-            assert_complete_filesystem_metadata(fs)
+            assert_complete_filesystem_metadata(fs, None)
         fs.policies.append(entry_metadata_policy())
-        assert_complete_filesystem_metadata(fs)
+        assert_complete_filesystem_metadata(fs, None)

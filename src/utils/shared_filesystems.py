@@ -178,15 +178,17 @@ class ShareRef:
 def declaration_from_policies(
     path: str,
     entry_policies,
+    bibliography,
 ) -> "SharedDir | None":
     """Build a :class:`SharedDir` for ``path`` if its policies declare a share.
+    ``bibliography`` is as in :func:`declarations_for_filesystem`.
 
     Returns ``None`` when the directory has no ``share`` policy. Raises ``ValueError``
     (a :class:`~src.utils.policies.PolicyError`) on a policy that this node does not
     accept: an unknown one, a repeated one, or a ``share`` value that is not valid.
     """
     parsed = policies.check_list(
-        entry_policies, policies.PLACE_ENTRY_DIRECTORY, f"directory '{path}'"
+        entry_policies, policies.PLACE_ENTRY_DIRECTORY, f"directory '{path}'", bibliography
     )
     value = parsed.get(policies.SHARE)
     if value is None:
@@ -223,21 +225,24 @@ def _walk(
     fs: celaut.Service.Container.Filesystem,
     parent_path: str,
     enclosing: Optional[SharedDir],
+    bibliography,
 ) -> List[SharedDir]:
     out: List[SharedDir] = []
     for branch in fs.branch:
         path = _join(parent_path, branch.name)
         is_dir = branch.HasField("filesystem")
         if is_dir:
-            decl = declaration_from_policies(path, branch.policies)
+            decl = declaration_from_policies(path, branch.policies, bibliography)
         else:
             # A file, a link or a device: no setting is valid on it.
-            policies.check_list(branch.policies, policies.PLACE_ENTRY_FILE, f"entry '{path}'")
+            policies.check_list(
+                branch.policies, policies.PLACE_ENTRY_FILE, f"entry '{path}'", bibliography)
             decl = None
         if is_dir and branch.filesystem.policies:
             # A nested filesystem is not separately mounted: nothing there could be honoured.
             policies.check_list(
-                branch.filesystem.policies, policies.PLACE_NESTED, f"the subdirectory '{path}'"
+                branch.filesystem.policies, policies.PLACE_NESTED, f"the subdirectory '{path}'",
+                bibliography,
             )
         if decl is not None and enclosing is not None:
             # Nesting is how a re-export would be smuggled in: a `shared` inside
@@ -253,7 +258,7 @@ def _walk(
         if decl is not None:
             out.append(decl)
         if is_dir:
-            out.extend(_walk(branch.filesystem, path, decl or enclosing))
+            out.extend(_walk(branch.filesystem, path, decl or enclosing, bibliography))
     return out
 
 
@@ -287,6 +292,7 @@ def _reject_duplicate_names(declarations: List[SharedDir]) -> None:
 
 def declarations_for_filesystem(
     filesystem: celaut.Service.Container.Filesystem,
+    bibliography,
 ) -> List[SharedDir]:
     """All shared/guest declarations in a container filesystem tree.
 
@@ -297,12 +303,17 @@ def declarations_for_filesystem(
     Same walk and same rules either way, so a declaration the packer refuses is
     exactly one a node would have refused later.
 
+    The references of the formals are indexes of ``bibliography``: the one of the Service
+    that holds the tree. ``None`` is catalog form, for the tree that the packer has not
+    stored yet. It has no default.
+
     Raises ``ValueError`` on anything a spec alone can be judged on: a policy that this node
     does not accept, a share on a non-directory, a nested declaration, or two of them resolving to one
     share.
     """
-    policies.check_list(filesystem.policies, policies.PLACE_ROOT, "the root filesystem")
-    declarations = _walk(filesystem, "/", None)
+    policies.check_list(
+        filesystem.policies, policies.PLACE_ROOT, "the root filesystem", bibliography)
+    declarations = _walk(filesystem, "/", None, bibliography)
     _reject_duplicate_names(declarations)
     return declarations
 
@@ -326,7 +337,8 @@ def declarations_for_service(service: celaut.Service) -> List[SharedDir]:
         # A partial service: this node cannot read the tree, so it cannot judge the
         # declarations. The node that runs the service reads its own copy and judges them.
         return []
-    declarations = declarations_for_filesystem(filesystem)
+    # A stored tree is never in catalog form: with no entry, a reference is an error.
+    declarations = declarations_for_filesystem(filesystem, service.bibliography)
     _reject_undeclared_networks(service, declarations)
     _reject_one_network_twice(service, declarations)
     # Not ``config_file.path_of``: ``service`` can be an outline, and not a message.

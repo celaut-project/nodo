@@ -12,6 +12,7 @@ from unittest.mock import patch
 try:
     from protos import celaut_pb2 as celaut
     from src.utils import keyvalue
+    from tests.bibliography_helper import with_filesystem
     from tests.share_policies import add_share
     from src.manager import shares as ms
     from src.utils.registry_errors import ServiceNotInRegistry
@@ -35,8 +36,7 @@ def _service(*branches):
     fs = celaut.Service.Container.Filesystem()
     for b in branches:
         fs.branch.append(b)
-    s.container.filesystem = fs.SerializeToString()
-    return s
+    return with_filesystem(s, fs)
 
 
 def _config(**envs):

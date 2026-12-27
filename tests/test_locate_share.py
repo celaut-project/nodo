@@ -27,7 +27,7 @@ from src.utils import descriptor_block_index, descriptor_blocks, descriptor_file
 from src.utils import shared_filesystems as sf
 from src.utils.bee_client import BeeClient
 from src.virtualizers.microvm import paths, shares, virtiofs as vf
-from tests.bibliography_helper import descriptor_of, with_bibliography
+from tests.bibliography_helper import descriptor_of, with_bibliography, with_filesystem
 from tests.share_policies import add_share
 
 DOMAIN_FORMAL = network_fixtures.network("hdfs").domain.descriptor.parts
@@ -43,14 +43,13 @@ def _service(value=b"cluster=${HDFS_CLUSTER}", descriptor=None, extra_network=No
                        "share_tag": b"x", "share_env": b"DATASET"})
     filesystem.branch.append(branch)
     service = celaut.Service()
-    service.container.filesystem = filesystem.SerializeToString()
     if extra_network:
         service.network.append(extra_network)
     network = network_fixtures.network("hdfs", formal=value)
     if descriptor is not None:
         network.domain.descriptor.CopyFrom(descriptor)
     service.network.append(network)
-    return service
+    return with_filesystem(service, filesystem)
 
 
 def _ref(service, **env):
@@ -186,7 +185,8 @@ class DescriptionTests(_ShareTree):
         (directory / "kept").write_text("data")
         # The key holds the local hash of the domain.
         self.assertEqual(ref.share_id, sf.network_share_id(
-            descriptor_file.local_hash(ref.network_share.domain.descriptor).encode(),
+            descriptor_file.local_hash(ref.network_share.domain.descriptor,
+                                       ref.network_share.bibliography).encode(),
             b"cluster=prod\nname=hdfs", "x", "DATASET", b""))
         # The next member writes the description and uses the same directory.
         self.join(ref, vm="vm-b")

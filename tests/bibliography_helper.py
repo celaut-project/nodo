@@ -15,10 +15,30 @@ def with_bibliography(message, *more):
 
     ``more`` are parts that the test holds apart (for example a root filesystem). Returns
     ``message``.
+
+    A Service that already has a bibliography and an inline filesystem (``with_filesystem``)
+    gets a new one: the two go back to catalog form first.
     """
+    tree = None
+    if (len(message.bibliography) and isinstance(message, celaut.Service)
+            and message.container.filesystem):
+        tree = celaut.Service.Container.Filesystem.FromString(message.container.filesystem)
+        descriptor_file.into_catalog_form(tree, message.bibliography)
+        descriptor_file.into_catalog_form(message, message.bibliography)
+        more = (tree, *more)
     del message.bibliography[:]
     message.bibliography.extend(descriptor_file.message_bibliography([message, *more]))
+    if tree is not None:
+        message.container.filesystem = tree.SerializeToString()
     return message
+
+
+def with_filesystem(service, tree):
+    """Put the root filesystem ``tree`` in ``service``, with the bibliography that the packer
+    writes for the two. Returns ``service``. The references of ``tree`` change to indexes."""
+    with_bibliography(service, tree)
+    service.container.filesystem = tree.SerializeToString()
+    return service
 
 
 def descriptor_of(formal=b"", tags=()):

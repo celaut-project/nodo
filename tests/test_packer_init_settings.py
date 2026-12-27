@@ -1,9 +1,8 @@
 """The node reads the settings of a service that the packer made (#861).
 
 The packer changes each reference of the formals of the ``Service`` to an index in
-``Service.bibliography``. A reader of those formals must use that bibliography. The formals of the
-filesystem keep the indexes of the catalog, because the packer writes the filesystem block before
-it makes the bibliography.
+``Service.bibliography``. A reader of those formals must use that bibliography. This includes the
+formals of the filesystem.
 
 The build is skipped, because it needs BuildKit. The image is a folder that this test writes in the
 place where the build leaves it. ``parseContainer`` and ``save`` are the real ones.
