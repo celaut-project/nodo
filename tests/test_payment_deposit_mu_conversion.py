@@ -40,7 +40,7 @@ def _method(contract, ledger="ergo", asset="ERG"):
     return MethodKey(ledger, contract, asset)
 
 
-def _envs(floors_by_contract, demos=(), ledger="ergo", asset="ERG"):
+def _envs(floors_by_contract, ledger="ergo", asset="ERG"):
     """A payment-envs registry with the floors each *method* reports.
 
     Keyed by the triple, as the real dispatch is: a method is ledger + contract +
@@ -56,7 +56,6 @@ def _envs(floors_by_contract, demos=(), ledger="ergo", asset="ERG"):
             key = MethodKey(ledger, name, asset)
         floors[key] = (lambda pair=pair: pair)
     return type("envs", (), {
-        "DEMOS": tuple(demos),
         "settlement_floors": staticmethod(lambda: floors),
     })
 
@@ -72,9 +71,9 @@ class SettlementPlanTests(unittest.TestCase):
     rejects a payment that is already on-chain (#340 §4.4).
     """
 
-    def _plans(self, amount, systems, floors_by_contract, *, floor=False, demos=(),
+    def _plans(self, amount, systems, floors_by_contract, *, floor=False,
                method=None):
-        envs = _envs(floors_by_contract, demos)
+        envs = _envs(floors_by_contract)
         with patch.object(payment_process, "format_mu", str), patch(
             "src.payment_system.mu_conversion.matching_payment_systems",
             return_value=list(systems),
@@ -240,18 +239,6 @@ class SettlementPlanTests(unittest.TestCase):
         plans, refusals = self._plans(1, [_system(1_000_000_000, 1)], {ERGO: (0, 0)})
         self.assertEqual(plans, [])
         self.assertIn("less than a single one of the peer", refusals[0])
-
-    def test_a_simulated_payment_has_no_scale_to_convert_through(self):
-        with patch(
-            "src.payment_system.mu_conversion.matching_payment_systems",
-            side_effect=ValueError("no common payment system"),
-        ), patch.object(
-            payment_process, "_payment_envs", return_value=_envs({}, demos=("demo",))
-        ):
-            plans, refusals = settlement_plans(peer_id="peer-a", amount=7, floor=False)
-        self.assertEqual([(p.amount, p.peer_amount, p.is_demo) for p in plans],
-                         [(7, 7, True)])
-        self.assertEqual(refusals, [])
 
     def test_a_real_payment_stops_when_no_payment_system_is_shared(self):
         # Not a "try the next one" case: no amount of retrying finds a currency two

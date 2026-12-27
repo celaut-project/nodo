@@ -216,9 +216,8 @@ class _Candidate:
         self.rate_path = rate_path
 
 
-# Declaration order is candidate order. The simulated contract comes first so a node
-# running with `SIMULATE_PAYMENTS` settles through it rather than through a real chain
-# it also happens to have configured.
+# Declaration order is candidate order. The simulated contract is not announced, so it is
+# never a payment system that this node shares with a peer.
 CANDIDATES: Tuple[_Candidate, ...] = (
     _Candidate("simulated", "src.payment_system.contracts.simulator.interface"),
     _Candidate(

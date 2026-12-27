@@ -195,21 +195,6 @@ class DispatchTests(unittest.TestCase):
                         set(getattr(envs, name)()), {a.CONTRACT_HASH, b.CONTRACT_HASH}
                     )
 
-    def test_demos_are_a_payer_side_notion_and_are_live(self):
-        from src.payment_system.contracts.registry import MethodKey
-
-        real, demo = _contract(contract="real"), _contract(contract="demo", is_demo=True)
-        demo.is_demo = True
-        with self._envs(real, demo):
-            self.assertEqual(
-                envs.DEMOS,
-                (MethodKey(demo.LEDGER, demo.CONTRACT_HASH, demo.NATIVE_ASSET),),
-            )
-        with self._envs(real):
-            # A live value, not a snapshot taken at import: it used to be computed the
-            # first time anything imported the module.
-            self.assertEqual(envs.DEMOS, ())
-
     def test_only_contracts_that_need_an_unspent_output_are_named(self):
         # By contract, because what it gates is the contract's periodic job.
         needs, does_not = _contract(contract="ergo-like", needs_unspent_proof=True), _contract()

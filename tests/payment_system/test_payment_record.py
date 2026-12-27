@@ -34,8 +34,6 @@ TX_ID = "9d0f1c2b3a4e5d6c7b8a99887766554433221100ffeeddccbbaa998877665544"
 class _Envs:
     """Payment-envs registry whose contract reports a transaction id, as Ergo's does."""
 
-    DEMOS = ()
-
     def __init__(self, submitted_tx_id=TX_ID):
         self._submitted_tx_id = submitted_tx_id
         self._reporter = None

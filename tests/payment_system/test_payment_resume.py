@@ -62,8 +62,6 @@ class _Envs:
     asked to pay, and either returns what `Payable` carries or raises.
     """
 
-    DEMOS = ()
-
     def __init__(self, process):
         self._process = process
         self.reporter = None

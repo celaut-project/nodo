@@ -63,31 +63,6 @@ def method_for(key: MethodKey):
     return methods().get(key)
 
 
-def __getattr__(name: str):
-    """``DEMOS`` as a live value rather than a snapshot taken at import.
-
-    It used to be a module constant computed from `SIMULATE_PAYMENTS` the first time
-    anything imported this module, which froze it against a config the operator may
-    since have changed -- and made it depend on import order in tests. PEP 562 lets it
-    stay spelled as an attribute while being answered from the registry.
-    """
-    if name == "DEMOS":
-        return demos()
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-
-
-def demos() -> Tuple[contract_hash, ...]:
-    """Contracts that settle on no chain, so a payer must not look for a ledger.
-
-    On the *payer's* side only: a simulated contract is never advertised, because a peer
-    that read it out of `GetPeerInfo` and paid through it would have paid into nothing.
-    """
-    return tuple(
-        key for key, method in methods().items()
-        if attribute(method, "is_demo")
-    )
-
-
 def payment_process_validators() -> Dict[contract_hash, validate_token]:
     return {
         key: method.payment_process_validator

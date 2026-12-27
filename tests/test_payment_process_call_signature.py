@@ -38,8 +38,6 @@ METHOD = None if IMPORT_ERROR else __import__(
 class _Envs:
     """Minimal stand-in for the payment-envs registry."""
 
-    DEMOS = ()
-
     def __init__(self, implementation):
         self._implementation = implementation
 
