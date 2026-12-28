@@ -15,6 +15,7 @@ every tick.
 import os
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 IMPORT_ERROR = None
@@ -148,6 +149,36 @@ class PanickedGuestIsReapedTests(unittest.TestCase):
             members.CH, "Kernel panic - not syncing: x", kill_effect=OSError("boom")
         )
         self.assertEqual(removed, ["vm-1"])
+
+
+@unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
+class PrunedGuestDeathReasonTests(unittest.TestCase):
+    """The death record of a pruned guest says what killed it (#917)."""
+
+    def _stop_reason(self, entry_reason):
+        from tests.config_bootstrap import load_example_config
+
+        load_example_config()
+        from src.manager import manager
+
+        entry = microvm_maintain.PruneEntry(
+            kind="runtime", vmachine_id="vm-1", path=Path("/nonexistent/vm-1"),
+            size_bytes=0, reason=entry_reason,
+        )
+        with patch.object(microvm_maintain, "load_runtime_state", return_value={"pid": 555}), \
+             patch.object(microvm_maintain, "member", return_value=members.CH), \
+             patch.object(microvm_maintain.sc, "internal_instance_exists",
+                          side_effect=[True, False]), \
+             patch.object(manager, "stop_instance") as stop:
+            microvm_maintain._tear_down_runtime(entry)
+        return stop.call_args.kwargs["reason"]
+
+    def test_a_guest_panic_is_recorded_as_one(self):
+        self.assertEqual(self._stop_reason("guest_panicked"), dead_instances.GUEST_PANIC)
+
+    def test_a_dead_process_is_recorded_as_lost(self):
+        self.assertEqual(self._stop_reason("stale_runtime_process_dead"),
+                         dead_instances.PROCESS_LOST)
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")

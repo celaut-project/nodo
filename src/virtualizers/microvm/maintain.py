@@ -506,7 +506,11 @@ def _tear_down_runtime(entry: PruneEntry) -> Tuple[Optional[Hypervisor], Optiona
             # the virtualizer interface, which imports this family.
             from src.manager.manager import stop_instance
 
-            stop_instance(token=entry.vmachine_id, reason=dead_instances.PROCESS_LOST)
+            stop_instance(
+                token=entry.vmachine_id,
+                reason=(dead_instances.GUEST_PANIC if entry.reason == "guest_panicked"
+                        else dead_instances.PROCESS_LOST),
+            )
             # Checked rather than assumed: `stop_instance` swallows a failed
             # purge and returns None, and reporting a stop that left the row
             # alive as done is how a balance nobody is spending goes

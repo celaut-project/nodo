@@ -660,7 +660,11 @@ def network_share_ref(
             f"directory '{declaration.path}' is shared in network "
             f"{declaration.network}, but Service.network has no network at that position"
         )
-    value = substitute(bytes(network.domain.value), dict(env_values or {}))
+    bibliography = descriptor_file.bibliography_of(service)
+    value = bytes(network.domain.value)
+    # Only a network with a template has variables. In all others ``${NAME}`` is text.
+    if network_domain.template_keys(network, bibliography):
+        value = substitute(value, dict(env_values or {}))
     if isinstance(value, Missing):
         problems = [f"unset: {', '.join(value.variables)}"] if value.variables else []
         problems.extend(value.malformed)
@@ -672,7 +676,7 @@ def network_share_ref(
         )
     share = NetworkShare(
         domain=celaut.Policy(descriptor=network.domain.descriptor, value=value),
-        bibliography=descriptor_file.bibliography_of(service),
+        bibliography=bibliography,
         name=declaration.share_name,
         env=declaration.env,
         env_value=_discriminator_bytes(declaration, env_values),

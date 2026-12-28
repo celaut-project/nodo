@@ -139,6 +139,11 @@ _UUID4_HEX_LENGTH: Final[int] = 32
 # validation into an endless string comparison, and caps what `solve_pow` will attempt.
 MAX_DIFFICULTY: Final[int] = 64
 
+# The longest challenge that `solve_pow` hashes. Each hash reads all of the challenge, and
+# the clock is read between hashes, so a very long one overruns the deadline. The
+# challenges of this node are less than 200 characters.
+MAX_CHALLENGE_LENGTH: Final[int] = 4096
+
 # The longest prefix that a client_id may carry (``dev-``, ``dev-external-``).
 MAX_CLIENT_ID_PREFIX_LENGTH: Final[int] = 32
 
@@ -346,7 +351,10 @@ def solve_pow(challenge: str, difficulty: int, deadline: Optional[float] = None)
 
     ``deadline`` (unix seconds) is the ``expires_at`` of the challenge. The work stops
     with `PoWError` when the clock passes it: a solution that comes later is refused.
+    A ``challenge`` longer than `MAX_CHALLENGE_LENGTH` is refused with `PoWError` too.
     """
+    if len(challenge) > MAX_CHALLENGE_LENGTH:
+        raise PoWError(f"Refusing a challenge of {len(challenge)} characters.")
     if difficulty <= 0:
         return ""
     if difficulty > MAX_DIFFICULTY:
