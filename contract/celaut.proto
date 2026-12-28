@@ -1788,6 +1788,15 @@ service Gateway {
     // takes with GetReputationProofs, and can refuse the call before it reads the proof.
     // The answer is an Ack. A node that does not accept pushed proofs refuses every call.
     rpc PushReputationProof(stream buffer.Buffer) returns (stream buffer.Buffer) {}
+    // Returns one object that the node publishes, by its digest. The caller sends a Hash
+    // and a Client. The answer is the bytes of the object: their digest, with the
+    // algorithm of Hash.type, is Hash.value. The caller checks this and does not trust the
+    // node. The node gives only the objects that it publishes for others to read: for
+    // example the Signed of a claim that it published on a ledger. If the node does not
+    // publish an object with that digest, or does not know the hash type, it refuses with
+    // NOT_FOUND. The node can limit the calls and the bytes of a caller, and the caller
+    // can limit the size of the answer.
+    rpc GetObject(stream buffer.Buffer) returns (stream buffer.Buffer) {}
 
     // Takes a NetworkResolutionRequest and returns the addresses of the members of that
     // network that the node can find. The node does not ask other nodes. The answer is

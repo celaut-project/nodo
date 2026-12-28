@@ -389,8 +389,10 @@ no type box, no type NFT and no data input.
   id in mode raw, the box is a reserve box. For the types `descriptor-synonym` and
   `descriptor-subset`, R5 is the BLAKE2b-256 digest of the `Signed` that holds the opinion (of
   its serialized `body` and `signature`), `object_digest` is true and R9 is empty. The reader
-  takes the descriptors from that `Signed`. Nodo reads only the `Signed` of the proofs that
-  it keeps, so a box of another `Signed` has no weight.
+  takes the descriptors from that `Signed`. Nodo reads the `Signed` of the proofs that it
+  keeps and of its own claims. It gets another one from its peers by the digest
+  (`GetObject`, see [REPUTATION.md](REPUTATION.md#claims-on-a-ledger-and-getobject)). A box of a
+  `Signed` that it does not get has no weight.
 - **R6** — `(Boolean, (Boolean, Boolean))` = `(locked, (object_digest, content_digest))`.
   `locked` is true for a locked box. `object_digest` is false if R5 is the object (mode
   raw), and true if R5 is its digest (mode digest). `content_digest` is false if R9 is the

@@ -1,6 +1,6 @@
 """Limits on who may take reputation proofs from this node, and who may give them (#652).
 
-``GetReputationProofs`` and ``PushReputationProof`` sit behind ``client_gate.require_caller``,
+``GetReputationProofs``, ``PushReputationProof`` and ``GetObject`` sit behind ``client_gate.require_caller``,
 which gives each caller a ``client_id`` and counts calls. That does not bound the work of
 these two RPCs, because one call can move up to a whole table of proofs. So each RPC has its
 own limits, all in ``reputation.*`` and all in memory (a restart clears them):
@@ -42,6 +42,8 @@ DEFAULTS = {
     "PUSH_CALLS_PER_CLIENT_PER_HOUR": 12,
     "PUSH_BYTES_PER_CLIENT_PER_DAY": 2 * 1024 * 1024,
     "PUSH_GLOBAL_CALLS_PER_MINUTE": 60,
+    "OBJECT_CALLS_PER_CLIENT_PER_HOUR": 64,
+    "OBJECT_GLOBAL_CALLS_PER_MINUTE": 60,
 }
 
 
@@ -118,12 +120,14 @@ _pull_global = Meter(MINUTE)
 _push_calls = Meter(HOUR)
 _push_bytes = Meter(DAY)
 _push_global = Meter(MINUTE)
+_object_calls = Meter(HOUR)
+_object_global = Meter(MINUTE)
 
 
 def reset() -> None:
     """Forget every count. For tests."""
     for meter in (_pull_calls, _pull_bytes, _pull_global, _push_calls, _push_bytes,
-                  _push_global):
+                  _push_global, _object_calls, _object_global):
         meter.clear()
 
 
@@ -145,6 +149,23 @@ def admit_pull(client: str) -> int:
 
 def charge_pull(client: str, sent: int) -> None:
     _pull_bytes.add(client, sent)
+
+
+# -- One object by its digest ---------------------------------------------------------------
+
+def admit_object(client: str) -> int:
+    """Count one call of ``GetObject`` by ``client``. Returns the most bytes that the answer
+    may hold, or raises ``Refused``. The bytes are the ones of the pulls of ``client``
+    (``PULL_BYTES_PER_CLIENT_PER_HOUR``): call ``charge_pull`` with the bytes sent."""
+    if not _object_global.take(_GLOBAL, setting("OBJECT_GLOBAL_CALLS_PER_MINUTE")):
+        raise Refused("This node is giving objects to too many callers now.")
+    if not _object_calls.take(client, setting("OBJECT_CALLS_PER_CLIENT_PER_HOUR")):
+        raise Refused(f"Client {client} asks for objects too often.")
+    left = setting("PULL_BYTES_PER_CLIENT_PER_HOUR") - _pull_bytes.used(client)
+    if left <= 0:
+        raise Refused(f"Client {client} has taken all the reputation bytes it may take for "
+                      "now.")
+    return left
 
 
 # -- Push ----------------------------------------------------------------------------------

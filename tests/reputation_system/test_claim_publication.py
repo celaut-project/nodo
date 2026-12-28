@@ -41,7 +41,7 @@ class PublishTests(_Db, unittest.TestCase):
         digest, replaces = self.publish(SUBSET)
         self.assertEqual(replaces, frozenset())
         self.assertTrue(self.submit.call_args.kwargs["force_submit"])
-        self.assertEqual(claim_box.kept_claims({key("a")}),
+        self.assertEqual(claim_box.held_claims(),
                          {(bytes.fromhex(digest), SUBSET): (key("a"), key("b"))})
 
     def test_a_claim_about_the_same_pair_replaces_the_earlier_one(self):

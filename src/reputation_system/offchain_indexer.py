@@ -302,6 +302,14 @@ def refresh() -> int:
         except Exception as e:
             claim_error = e
             proofs.append(score_proof(proof, scores, half))
+    # The claims that the node got by their digest give their derivations again too.
+    for data in sql.get_fetched_claims():
+        try:
+            fetched = offchain_proof.read(data, verify=False)
+            if fetched is not None:
+                offchain_proof.note_claims(fetched, offchain_proof.claim_opinions(fetched))
+        except Exception as e:
+            LOGGER(f"[REPUTATION] cannot verify the derivations of a fetched claim: {e}")
     rows = opinion_rows(proofs, scores, half)
     sql.replace_offchain_opinions(rows)
     try:

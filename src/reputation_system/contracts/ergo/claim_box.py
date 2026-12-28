@@ -8,10 +8,10 @@ object from the one opinion of the type of R4 in the ``Signed``. The amount and 
 polarity are the ones of the box. See the protocol of the ledger
 (``contract/descriptors/contracts/reputation/ergo-reputation-proof.descriptor``).
 
-The node has no way to get a ``Signed`` by its digest. A reader of this node only has the
-proofs that it keeps (one for each peer, the newest one) and the ``Signed`` of the claims
-that it published itself. A writer of a box must keep the ``Signed`` and make it available:
-this node keeps it (``claim_publication``), but no peer can ask for it yet.
+A writer of a box keeps the ``Signed`` and makes it available by its digest: this node
+keeps it (``claim_publication``) and serves it with ``GetObject``. A reader has the proofs
+that it keeps, the ``Signed`` of its own claims, and the ones that it gets from its peers
+by their digest (``claim_fetch``).
 """
 import hashlib
 from typing import AbstractSet, Dict, NamedTuple, Optional, Sequence, Set, Tuple
@@ -38,11 +38,16 @@ class Claim(NamedTuple):
     replaces: AbstractSet[str] = frozenset()
 
 
+def signed_bytes(signed: celaut_pb2.Signed) -> bytes:
+    """The serialized ``Signed`` with its ``body`` and its ``signature`` only. The bytes
+    that carried the message do not change it."""
+    return celaut_pb2.Signed(body=signed.body, signature=signed.signature).SerializeToString()
+
+
 def signed_digest(signed: celaut_pb2.Signed) -> bytes:
-    """The digest of ``signed``: blake2b-256 of the serialized ``Signed`` with its ``body``
-    and its ``signature`` only. The bytes that carried the message do not change it."""
-    data = celaut_pb2.Signed(body=signed.body, signature=signed.signature).SerializeToString()
-    return hashlib.blake2b(data, digest_size=opinion_types.SIGNED_DIGEST_BYTES).digest()
+    """The digest of ``signed``: blake2b-256 of :func:`signed_bytes`."""
+    return hashlib.blake2b(signed_bytes(signed),
+                           digest_size=opinion_types.SIGNED_DIGEST_BYTES).digest()
 
 
 def claim_of(kept: offchain_proof.Kept, type_name: str,
@@ -78,10 +83,10 @@ def proof_object(signed: celaut_pb2.Signed, type_name: str) -> dict:
     return {"type": type_name, "value": signed_digest(signed).hex()}
 
 
-def kept_claims(local: Optional[Set[str]] = None) -> Dict[Tuple[bytes, str], Tuple[str, str]]:
-    """``{(digest of the Signed, type): (first, second)}`` for the claims that name a
-    descriptor of ``local``, in the proofs that this node keeps and in the claims that it
-    published. ``None`` reads the catalogue, and only if a message has a claim."""
+def held_claims() -> Dict[Tuple[bytes, str], Tuple[str, str]]:
+    """``{(digest of the Signed, type): (first, second)}`` for the claims in the proofs that
+    this node keeps, in the claims that it published and in the claims that it got by their
+    digest (``claim_fetch``)."""
     from src.database.sql_connection import SQLConnection
 
     def messages():
@@ -89,6 +94,7 @@ def kept_claims(local: Optional[Set[str]] = None) -> Dict[Tuple[bytes, str], Tup
         for row in sql.get_offchain_proofs():
             yield row["proof"]
         yield from sql.get_claim_signeds()
+        yield from sql.get_fetched_claims()
 
     found: Dict[Tuple[bytes, str], Tuple[str, str]] = {}
     for data in messages():
@@ -98,11 +104,7 @@ def kept_claims(local: Optional[Set[str]] = None) -> Dict[Tuple[bytes, str], Tup
         memo: dict = {}
         for type_name in sorted(opinion_types.PAIR_OBJECT_TYPES):
             pair = claim_of(kept, type_name, memo)
-            if pair is None:
-                continue
-            if local is None:
-                local = offchain_proof.local_formal_ids()
-            if pair[0] in local or pair[1] in local:
+            if pair is not None:
                 found[(signed_digest(kept.signed), type_name)] = pair
     return found
 

@@ -913,6 +913,15 @@ TABLES = {
             created_at INTEGER NOT NULL
         )
     ''',
+    # The ``Signed`` of each claim of another node that this node got from a peer by its
+    # digest (GetObject). A row stays while a box on a ledger holds the digest.
+    "claim_fetched": '''
+        CREATE TABLE IF NOT EXISTS claim_fetched (
+            digest TEXT PRIMARY KEY,
+            signed BLOB NOT NULL,
+            created_at INTEGER NOT NULL
+        )
+    ''',
     # The successions of an identity (#730): one row for each `old_id`. `by_old` and
     # `by_new` are the two `Signed` as their signers signed them, kept to send the
     # succession again with no change. `sequence` and `not_before` are the ones of the

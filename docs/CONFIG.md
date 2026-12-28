@@ -271,6 +271,8 @@ prove it alone. See [`REPUTATION.md`](REPUTATION.md#off-chain-reputation).
 | `reputation.PUSH_CALLS_PER_CLIENT_PER_HOUR` | `12` | The pushes that one client may make in an hour. |
 | `reputation.PUSH_BYTES_PER_CLIENT_PER_DAY` | `2097152` | The bytes that one client may push in a day, refused proofs included. |
 | `reputation.PUSH_GLOBAL_CALLS_PER_MINUTE` | `60` | The pushes of all clients together in a minute. |
+| `reputation.OBJECT_CALLS_PER_CLIENT_PER_HOUR` | `64` | The calls of `GetObject` that one client may make in an hour. The bytes that it gets count in `PULL_BYTES_PER_CLIENT_PER_HOUR`. `0` refuses all. |
+| `reputation.OBJECT_GLOBAL_CALLS_PER_MINUTE` | `60` | The calls of `GetObject` of all clients together in a minute. |
 | `reputation.PUSH_OFFCHAIN_PROOFS` | `true` | Give the proof of this node to a few random peers when its fault reports change. |
 | `reputation.PUSH_OFFCHAIN_FANOUT` | `3` | The most peers that get a push. |
 | `reputation.PUSH_OFFCHAIN_MIN_INTERVAL_SECONDS` | `300` | The least time between two pushes. |

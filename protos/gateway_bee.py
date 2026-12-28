@@ -108,6 +108,11 @@ GATEWAY_RPCS: Final[Dict[str, GatewayRpc]] = {
         output={1: celaut_pb2.Ack},
         auth="client",
     ),
+    "GetObject": GatewayRpc(
+        input={1: celaut_pb2.Hash, 2: celaut_pb2.Client},
+        output={0: bytes},
+        auth="client",
+    ),
     "ResolveNetwork": GatewayRpc(
         input={1: celaut_pb2.NetworkResolutionRequest, 2: celaut_pb2.Client},
         output={1: celaut_pb2.ConfigurationFile.NetworkResolution},
