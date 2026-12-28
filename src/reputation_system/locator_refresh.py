@@ -9,8 +9,9 @@ addresses that changed are replaced.
 
 The tick does nothing when no submission recorded a digest. The first publication is the one
 at the start of the node, or the one that a person asks for (``nodo reputation``): a node with
-no wallet or no Ergo node would try, and fail, every minute. A submission that fails waits
-:data:`RETRY_SECONDS` before the next try. The tick never raises.
+no wallet or no Ergo node would try, and fail, every minute. After a submission of the tick,
+good or failed, it waits :data:`RETRY_SECONDS` before the next one: an address that changes back
+and forth must not send a transaction each minute. The tick never raises.
 """
 import hashlib
 import os
@@ -25,7 +26,7 @@ CHECK_INTERVAL_SECONDS = 60
 RETRY_SECONDS = 600
 
 _last_check: Optional[float] = None
-_last_failure: Optional[float] = None
+_last_try: Optional[float] = None
 
 
 def digest_of(contents: Iterable[bytes]) -> str:
@@ -82,13 +83,13 @@ def record_published() -> None:
 
 def locator_refresh_tick() -> None:
     """Manager-loop hook. Self-gates to its own interval; never raises."""
-    global _last_check, _last_failure
+    global _last_check, _last_try
     try:
         now = time.monotonic()
         if _last_check is not None and now - _last_check < CHECK_INTERVAL_SECONDS:
             return
         _last_check = now
-        if _last_failure is not None and now - _last_failure < RETRY_SECONDS:
+        if _last_try is not None and now - _last_try < RETRY_SECONDS:
             return
         previous = recorded_digest()
         if previous is None:
@@ -100,9 +101,9 @@ def locator_refresh_tick() -> None:
                "proof to replace its locators on Ergo.")
         from src.reputation_system import interface
 
+        _last_try = now
         if not interface.submit_reputation(force_submit=True):
-            _last_failure = now
             logger(f"[locators] the submission failed; trying again in {RETRY_SECONDS} s.")
     except Exception as e:
-        _last_failure = time.monotonic()
+        _last_try = time.monotonic()
         logger(f"[locators] tick failed: {e}")

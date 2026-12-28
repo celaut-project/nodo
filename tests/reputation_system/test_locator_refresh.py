@@ -14,7 +14,7 @@ from src.utils.config import ConfigManager
 @pytest.fixture(autouse=True)
 def fresh_tick(tmp_path):
     locator_refresh._last_check = None
-    locator_refresh._last_failure = None
+    locator_refresh._last_try = None
     with patch.object(locator_refresh, "_path", return_value=str(tmp_path / "digest")):
         yield
 
@@ -59,7 +59,7 @@ def test_the_tick_waits_for_its_interval():
 
 def test_a_failed_submission_waits_before_the_next_try():
     assert tick("old", "new", submitted=False).called
-    locator_refresh._last_check = None  # the interval is over, the wait after a failure is not
+    locator_refresh._last_check = None  # the interval is over, the wait after a try is not
     assert not tick("old", "new").called
 
 
@@ -120,3 +120,15 @@ def test_a_failed_submission_records_nothing():
             patch.object(locator_refresh, "record_published") as record:
         assert not interface.submit_reputation(force_submit=True)
     assert not record.called
+
+
+def test_a_successful_submission_waits_before_the_next_one():
+    """An address that changes back and forth does not send a transaction each minute (#788)."""
+    with patch.object(locator_refresh.time, "monotonic", return_value=1000.0):
+        assert tick("a", "b").called
+    for later in (60, locator_refresh.RETRY_SECONDS - 1):
+        with patch.object(locator_refresh.time, "monotonic", return_value=1000.0 + later):
+            assert not tick("b", "a").called
+    with patch.object(locator_refresh.time, "monotonic",
+                      return_value=1000.0 + locator_refresh.RETRY_SECONDS + 60):
+        assert tick("b", "a").called

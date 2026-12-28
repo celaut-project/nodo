@@ -1034,6 +1034,7 @@ MAX_POW_ATTEMPTS = 2
 def _mint_client_over_channel(
         channel, client_seed: str, binding: Optional[dict] = None,
         timeout: Optional[float] = None,
+        deadline: Optional[float] = None,
 ) -> Optional[str]:
     """Mint a client_id at whatever peer ``channel`` reaches, solving PoW if asked.
 
@@ -1051,9 +1052,16 @@ def _mint_client_over_channel(
     address to open its channel from).
     """
     # ``timeout`` bounds each GenerateClient call, the PoW retry too. None waits as long
-    # as the peer does.
+    # as the peer does. ``deadline`` (``time.monotonic()``) bounds the calls and the work
+    # together.
+    def call_timeout():
+        if deadline is None:
+            return timeout
+        remaining = max(0.0, deadline - time.monotonic())
+        return remaining if timeout is None else min(timeout, remaining)
+
     client_msg = BeeClient.generate_client(
-        channel, client_seed=client_seed, timeout=timeout, binding=binding
+        channel, client_seed=client_seed, timeout=call_timeout(), binding=binding
     )
 
     # The challenge has an expiry (``expires_at``, by the clock of the peer; the time that it
@@ -1071,24 +1079,29 @@ def _mint_client_over_channel(
             f'{client_msg.difficulty} for a new client.'
         )
         # None is a peer that sends no time: there is nothing to check here.
-        deadline = local_deadline(
+        expiry = local_deadline(
             client_msg.expires_at, client_msg.issued_at, received_at=time.time())
+        # The peer selects the difficulty and the expiry, so the work has our limit too.
+        if deadline is not None:
+            ours = time.time() + (deadline - time.monotonic())
+            expiry = ours if expiry is None else min(expiry, ours)
         try:
-            if deadline is not None and time.time() > deadline:
+            if expiry is not None and time.time() > expiry:
                 raise PoWError("The challenge arrived already expired.")
             solution = solve_pow(
                 challenge=client_msg.challenge, difficulty=client_msg.difficulty,
-                deadline=deadline,
+                deadline=expiry,
             )
-            if deadline is not None and time.time() > deadline:
+            if expiry is not None and time.time() > expiry:
                 raise PoWError("The challenge expired before the answer was ready.")
         except PoWError as e:
-            if attempt + 1 >= MAX_POW_ATTEMPTS:
+            out_of_time = deadline is not None and time.monotonic() >= deadline
+            if attempt + 1 >= MAX_POW_ATTEMPTS or out_of_time:
                 log.LOGGER(f'Proof of work for a new client failed: {e} No more attempts.')
                 return None
             log.LOGGER(f'{e} Asks the peer for a new challenge.')
             client_msg = BeeClient.generate_client(
-                channel, client_seed=client_seed, timeout=timeout, binding=binding
+                channel, client_seed=client_seed, timeout=call_timeout(), binding=binding
             )
             continue
         client_msg = BeeClient.generate_client(
@@ -1096,7 +1109,7 @@ def _mint_client_over_channel(
             client_seed=client_seed,
             challenge=client_msg.challenge,
             pow_solution=solution,
-            timeout=timeout,
+            timeout=call_timeout(),
             binding=binding,
         )
         break
@@ -1106,7 +1119,9 @@ def _mint_client_over_channel(
     return str(client_msg.client_id)
 
 
-def mint_client_id_on_channel(channel) -> Optional[str]:
+def mint_client_id_on_channel(
+        channel, timeout: Optional[float] = None, deadline: Optional[float] = None,
+) -> Optional[str]:
     """Mint a client_id at whatever peer ``channel`` reaches, for a peer this node has
     not registered yet (issue #428).
 
@@ -1118,8 +1133,11 @@ def mint_client_id_on_channel(channel) -> Optional[str]:
     `peer_channel`); this mints straight over the channel the caller already has open,
     with no peer_id binding attempted -- nothing is confirmed about who is on the other
     end until `GetPeerInfo`'s answer is verified, a step later.
+
+    ``timeout`` and ``deadline`` are those of :func:`_mint_client_over_channel`.
     """
-    return _mint_client_over_channel(channel, client_seed=uuid4().hex)
+    return _mint_client_over_channel(
+        channel, client_seed=uuid4().hex, timeout=timeout, deadline=deadline)
 
 
 def associate_client_id_on_channel(channel, client_id: str) -> bool:

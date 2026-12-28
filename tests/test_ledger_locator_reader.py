@@ -68,7 +68,7 @@ class Chain:
         self.peers = peers or {}
         self.fetched = []
 
-    def fetch(self, address, expected_key):
+    def fetch(self, address, expected_key, deadline=None):
         self.fetched.append((address.ip, address.port))
         answer = self.peers.get((address.ip, address.port), "default")
         if isinstance(answer, Exception):
@@ -268,7 +268,7 @@ def test_fetch_connects_with_the_target_of_the_locator_and_closes_the_channel_on
             patch("src.manager.manager.mint_client_id_on_channel", side_effect=RuntimeError("down")):
         with pytest.raises(RuntimeError):
             ergo_peers.fetch_peer(locator.Locator("2001:db8::1", PATH, 40001), b"")
-    dial.assert_called_once_with("[2001:db8::1]:40001")
+    dial.assert_called_once_with("[2001:db8::1]:40001", timeout=None)
     assert channel.close.called
 
 
