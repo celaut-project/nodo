@@ -404,10 +404,11 @@ class FreeVariableTests(ResolveByAChildTests):
         self.assertFalse(self.ask(father, child, _net("db", cluster="b", shard="y"), envs))
 
 
-class ValueShapedAsAVariableTests(ResolveByAChildTests):
+class ValueShapedAsAVariableTests(_Base):
     """The father was started with the text ``${D}`` as the value of its variable."""
 
     ENVS = '{"C": "${D}"}'
+    ask = ResolveByAChildTests.ask
 
     def test_a_variable_of_the_child_is_not_that_text(self):
         for grandfather in (None, [_net("db", cluster="${C}")]):
