@@ -618,6 +618,13 @@ def wait_guest_network_ready(
             f"Guest initramfs boot error before network ready: {initramfs_fatal}"
         )
 
+    # No output, only an error: ping did not send. The cause is on this host.
+    if last_ping_rc and last_ping_stdout == "<empty>" and last_ping_stderr != "<empty>":
+        raise MicroVMError(
+            f"ping cannot run on this host (exit code {last_ping_rc}): {last_ping_stderr}. "
+            f"The node cannot tell if the guest {vm_ip} is ready."
+        )
+
     raise MicroVMError(
         f"Guest network did not become ready within {timeout_s:.1f}s for {vm_ip}. "
         f"last_ping_rc={last_ping_rc}, last_ping_stdout={last_ping_stdout}, "

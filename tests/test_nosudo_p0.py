@@ -46,7 +46,10 @@ class WriteSysctlTests(unittest.TestCase):
         def fake_run(command, **kwargs):
             return _proc("0\n") if command[1] == "-n" else _proc()
 
-        with mock.patch.object(host, "run", side_effect=fake_run):
+        writable = mock.Mock(f_flag=0)
+        with mock.patch.object(host, "run", side_effect=fake_run), \
+                mock.patch.object(host.os, "statvfs", return_value=writable), \
+                mock.patch.object(host, "can_admin_network", return_value=False):
             with self.assertRaises(MicroVMError) as caught:
                 host.write_sysctl("net.ipv4.conf.nodo-br-ch.proxy_arp", "1")
 

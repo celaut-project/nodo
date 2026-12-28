@@ -13,6 +13,7 @@ import subprocess
 from pathlib import Path
 from typing import List, Union
 
+from src.utils.privileges import can_admin_network
 from src.virtualizers.microvm.errors import MicroVMError
 
 
@@ -55,12 +56,18 @@ def write_sysctl(key: str, value: str) -> None:
     code would carry on with the setting still off. Reading the key back is the
     only answer that holds.
     """
-    run(["sysctl", "-w", f"{key}={value}"])
+    written = run(["sysctl", "-w", f"{key}={value}"])
     current = run(["sysctl", "-n", key]).stdout.strip()
     if current != str(value):
+        if os.statvfs("/proc/sys").f_flag & os.ST_RDONLY:
+            cause = "/proc/sys is read-only. Make it writable, or set the value from outside."
+        elif not can_admin_network():
+            cause = "This process does not have CAP_NET_ADMIN."
+        else:
+            cause = f"sysctl said: {(written.stderr or '').strip() or '<nothing>'}"
         raise MicroVMError(
-            f"sysctl {key} is {current or '<empty>'} after writing {value}: the kernel "
-            "refused the write. This needs root or CAP_NET_ADMIN."
+            f"sysctl {key} is {current or '<empty>'} after the write of {value}: the kernel "
+            f"refused the write. {cause}"
         )
 
 
