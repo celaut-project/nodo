@@ -10,10 +10,10 @@ formula:
 * on-chain: ``onchain_credit.claim_weights`` sums the share, the burned ERG and the
   credibility of each proof. ``reputation_factor`` bounds the sum, as it does for a peer.
 
-A succession of an identity (#730) applies to the off-chain rows as it does for a peer
-(``successions.merge_rows``): a row of an old key is read under its last key, with less
-weight. The on-chain rows are of proofs, not of identities, so a succession does not change
-them.
+After a succession of an identity (#730), the new key replaces the old one. The off-chain
+rows of a superseded key do not count: they are not moved to the new key. This is not the rule
+for the peer scores (``successions.merge_rows``). The on-chain rows are of proofs, not of
+identities, so a succession does not change them.
 
 The id of a descriptor is its local hash, so the opinions of all the publishers about one
 pair are added. The key of a score is one claim of the table:
@@ -169,8 +169,11 @@ def weigh(proofs: Iterable, local_scores: Mapping[str, float], half: float,
 
     sql = sql or SQLConnection()
     local = offchain_proof.local_formal_ids()
+    mapping = successions.successors()
+    offchain = [row for row in offchain_rows(proofs, local_scores, half, local)
+                if successions.canonical(row["publisher"], mapping) == row["publisher"]]
     claim_scores = scores(
-        successions.merge_rows(offchain_rows(proofs, local_scores, half, local)),
+        offchain,
         onchain_rows(sql.get_onchain_claim_opinions(), local),
         prior=offchain_credit.prior(),
         voice_cap=offchain_credit.subject_voice_cap(),
