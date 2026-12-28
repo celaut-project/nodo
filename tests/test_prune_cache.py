@@ -298,7 +298,7 @@ class ReclaimTests(CacheFixture):
         ) as stop:
             microvm_maintain.reclaim(entry)
 
-        stop.assert_called_once_with(token="vm-registered", reason="process_lost")
+        stop.assert_called_once_with(token="vm-registered", reason="guest_panic")
         # `stop_instance` kills the VM itself; a second teardown here would be
         # `kill` running against a torn-down VM.
         kill_vm.assert_not_called()
