@@ -104,6 +104,11 @@ virtualization (`/dev/kvm`). It is commonly unavailable when:
   execute vCPUs on this kernel even though the earlier checks passed (often a
   container/nested-virt limitation, or a bleeding-edge host kernel that `doctor`
   warns about).
+- **Tap device** — makes a tap device and removes it. A failure means that
+  `/dev/net/tun` is denied (permissions, SELinux, or the devices of a
+  container), and no service can start.
+- **`ping`** — a start uses `ping` to learn that the guest is ready. If `ping`
+  cannot run on the host, no service can start.
 
 `doctor` also checks/repairs the `nodo.service` systemd unit; run it with `sudo`.
 

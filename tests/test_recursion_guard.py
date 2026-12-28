@@ -426,7 +426,7 @@ class StartServiceTests(unittest.TestCase):
     def test_the_balancer_still_asks_peers_while_hops_remain_and_sends_no_guard_on_the_quote(self):
         sent, asked = [], []
 
-        def _cost(channel, message_iterator, timeout=None):
+        def _cost(channel, message_iterator, timeout=None, block_skip=True):
             asked.append("peer-a")
             sent.extend(m for m in message_iterator if isinstance(m, celaut.RecursionGuard))
             return celaut.EstimatedCost()

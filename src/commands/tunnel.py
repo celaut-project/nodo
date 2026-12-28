@@ -34,6 +34,7 @@ import sys
 import threading
 from typing import List, Optional
 
+from src.database.sql_connection import SQLConnection
 from src.manager.manager import resolve_instance_token
 from src.identity.node_identity import get_node_public_key_hex
 from src.tunneling.tunnel_client import (
@@ -102,6 +103,24 @@ def describe_fee(record: dict) -> str:
             "(pricing.TUNNEL_OPEN_MU), plus traffic.")
 
 
+def delegated_reason(reference: str, slot: int) -> Optional[str]:
+    """Why this node cannot tunnel to ``reference``, when it is an instance that this
+    node delegated to a peer. None for any other reference.
+
+    The local gateway relays only to its local instances, so the tunnel must go to the
+    peer, with the token that the peer knows.
+    """
+    sc = SQLConnection()
+    row = sc.get_delegated_instance_by_alias(reference) or sc.get_delegated_row(reference)
+    if not row:
+        return None
+    token = row.get("token_delegation") or row["token"]
+    return (
+        f"Error: {reference} runs on the peer {row['peer_id']}, not on this node. "
+        f"Run: nodo tunnel {token} {slot} --peer <host:port of that peer>"
+    )
+
+
 def tunnel(
     instance: str,
     slot: int,
@@ -119,7 +138,8 @@ def tunnel(
     since only that node can resolve it.
 
     Stops on Ctrl-C or SIGTERM (``nodo tunnel_close``). False when the listener could
-    not be bound, which ``nodo.py`` turns into exit status 1.
+    not be bound, or when ``instance`` runs on a peer and ``peer`` is not given;
+    ``nodo.py`` turns it into exit status 1.
     """
     from src.commands._catalogue import emit_error, emit_json
 
@@ -132,7 +152,12 @@ def tunnel(
     if peer:
         token = instance
     else:
-        token = resolve_instance_token(reference=instance, allow_uri_fallback=True) or instance
+        token = resolve_instance_token(reference=instance, allow_uri_fallback=True)
+        if not token:
+            reason = delegated_reason(instance, slot)
+            if reason:
+                return emit_error(as_json, reason)
+            token = instance
 
     listener = socket.socket(
         socket.AF_INET, socket.SOCK_DGRAM if udp else socket.SOCK_STREAM

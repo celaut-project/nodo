@@ -539,7 +539,7 @@ class _Peer:
         self.sent, self.seen = [], []
         self.lock = threading.Lock()
 
-    def quote(self, _channel, message, timeout=None):
+    def quote(self, _channel, message, timeout=None, block_skip=True):
         with self.lock:
             self.quotes += 1
         self.seen.append(message)

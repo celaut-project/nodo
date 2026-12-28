@@ -846,6 +846,71 @@ def _doctor_virtiofsd(virtiofsd_binary: str):
     return result
 
 
+def _doctor_tap_device():
+    """Make a tap device and remove it, as a start does for each instance (#877).
+
+    A host can boot the guest of the smoke test and deny ``/dev/net/tun``. The command
+    is the one of ``virtualizers.microvm.network.create_tap``.
+    """
+    print("\nTap device:", flush=True)
+    if not can_admin_network():
+        print(
+            "[SKIP] Not tested: it needs CAP_NET_ADMIN. Run 'sudo nodo doctor' to test it.",
+            flush=True,
+        )
+        return
+
+    name = f"tapdr{os.getpid()}"
+    owner = _DAEMON_IDS[0] if _RUN_AS_DAEMON else os.geteuid()
+    add = ["ip", "tuntap", "add", "dev", name, "mode", "tap", "user", str(owner)]
+    try:
+        made = _run_quiet(add)
+    except OSError as e:
+        print(f"[FAIL] Cannot run ip: {e}. No service can start.", flush=True)
+        return
+    if made.returncode != 0:
+        # Nothing to remove: the name can be that of a device that is not from doctor.
+        print(
+            f"[FAIL] Cannot make a tap device, so no service can start: {made.stderr.strip()}",
+            flush=True,
+        )
+        print(
+            "  Suggestion: examine the access to /dev/net/tun (permissions, SELinux, "
+            "the devices of the container).",
+            flush=True,
+        )
+        return
+
+    removed = _run_quiet(["ip", "link", "del", name])
+    if removed.returncode != 0:
+        print(
+            f"[FAIL] The test tap device {name} stays on this host: {removed.stderr.strip()}. "
+            f"Remove it with 'ip link del {name}'.",
+            flush=True,
+        )
+        return
+    print("[OK] A tap device can be made and removed.", flush=True)
+
+
+def _doctor_ping():
+    """Run ``ping``, which a start uses to learn that the guest is ready (#877)."""
+    print("\nping:", flush=True)
+    try:
+        result = _run_quiet([*_RUN_AS_DAEMON, "ping", "-4", "-c", "1", "-W", "1", "127.0.0.1"])
+    except OSError as e:
+        print(f"[FAIL] Cannot run ping: {e}. No service can start.", flush=True)
+        return
+    # No output: ping did not send. A lost packet has output, and it is not this fault.
+    if result.returncode != 0 and not result.stdout.strip():
+        print(
+            f"[FAIL] ping cannot run on this host (exit code {result.returncode}), so no "
+            f"service can start: {result.stderr.strip()}",
+            flush=True,
+        )
+        return
+    print("[OK] ping runs.", flush=True)
+
+
 def _doctor_cloud_hypervisor(main_dir: str):
     """Run all Cloud Hypervisor compatibility checks."""
     cfg = _resolve_config_paths(main_dir)
@@ -1646,4 +1711,6 @@ def doctor_command(main_dir):
         _doctor_network_checks()
         return
     _doctor_cloud_hypervisor(main_dir)
+    _doctor_tap_device()
+    _doctor_ping()
     _doctor_network_checks()

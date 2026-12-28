@@ -360,6 +360,10 @@ nodo tunnel my-instance 5353 --udp --listen 5353
 nodo tunnel abcdef1234567890 8080 --peer 192.168.1.10:4040
 ```
 
+Without `--peer`, the tunnel goes through the local node, which relays only to
+its local instances. For an instance that this node delegated to a peer,
+`nodo tunnel` stops and prints the command with `--peer`.
+
 `--udp` selects the *local* socket type; the node picks the node-to-service
 transport from what the slot declares, so the two must match to be useful.
 

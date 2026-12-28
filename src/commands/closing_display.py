@@ -147,6 +147,7 @@ def quote_before_launch(service_hash: str, timeout: int = QUOTE_TIMEOUT_SECONDS)
                 service_extended(metadata=metadata, config=celaut_pb2.Configuration(),
                                  send_only_hashes=True, client_id=client_id),
                 timeout=timeout,
+                block_skip=False,
             ) or None
         finally:
             channel.close()
