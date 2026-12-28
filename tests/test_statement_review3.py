@@ -22,6 +22,7 @@ try:
 
     from protos import celaut_pb2
     from protos import registry_pb2
+    from src.gateway import nothing_ran
     from src.database import ledger
     from src.database.migrate import create_tables
     from src.database.sql_connection import SQLConnection
@@ -43,10 +44,13 @@ FATHER = "father-client"
 DAY = 86400
 
 
-def coded(code):
+def coded(code, said_nothing_ran=False):
     class Coded(grpc.RpcError):
         def code(self):
             return code
+
+        def trailing_metadata(self):
+            return ((nothing_ran.TRAILER, nothing_ran.VALUE),) if said_nothing_ran else ()
 
         def __str__(self):
             return code.name
@@ -398,7 +402,8 @@ class RefusedStartTests(_Node):
         self.peer.add(100_000, ledger.CREDIT)
         self.check()
 
-    def delegate(self, during=None, error=grpc.StatusCode.FAILED_PRECONDITION):
+    def delegate(self, during=None, error=grpc.StatusCode.FAILED_PRECONDITION,
+                 said_nothing_ran=True):
         """Ask the peer for a start of 50 000 MU, which it refuses with ``error``.
         ``during`` runs while the peer works on it. ``self.reference`` is the reference
         of the start."""
@@ -412,7 +417,7 @@ class RefusedStartTests(_Node):
         def start_service(*args, **kwargs):
             if during:
                 during()
-            raise coded(error)
+            raise coded(error, said_nothing_ran)
 
         with patch.object(delegate_mod, "matching_payment_system",
                           return_value=self.PAYMENT_SYSTEM), \
@@ -454,9 +459,19 @@ class RefusedStartTests(_Node):
 
         self.assertEqual(self.reasons(), ["statement_overcharged"])
 
+    def test_a_charge_that_the_peer_keeps_with_no_signal_is_no_fault(self):
+        """#852: the start can have run there."""
+        with patch.object(delegate_mod.orphan_starts, "stop_orphan"):
+            self.delegate(during=lambda: self.charge_start(self.reference, 50_000),
+                          said_nothing_ran=False)
+
+        self.check()
+
+        self.assertEqual(self.score_count, 0, self.reasons())
+
     def test_a_start_that_times_out_is_asked_for_again_by_its_reference(self):
         with patch.object(delegate_mod.orphan_starts, "stop_orphan") as stop_orphan:
-            self.delegate(error=grpc.StatusCode.DEADLINE_EXCEEDED)
+            self.delegate(error=grpc.StatusCode.DEADLINE_EXCEEDED, said_nothing_ran=False)
 
         self.assertEqual(stop_orphan.call_args.args[:3], (PEER, CLIENT, self.reference))
         self.assertFalse(start_ref.in_flight(self.reference))

@@ -10,6 +10,7 @@ from src.utils.config import ConfigManager
 
 from protos import celaut_pb2 as celaut, celaut_pb2
 from src.database import ledger
+from src.gateway import nothing_ran
 from src.manager import balance_statement, orphan_starts, statement_check
 from src.manager.manager import get_client_id_on_other_peer
 from src.manager.metrics import balance_on_other_peer, instance_balance_on_peer, refresh_balance_on_peer
@@ -320,8 +321,9 @@ def delegate_execution(
     returns is where the tick goes on from. It is what the peer charges this node, and the
     margin of the delegation is what the child is charged less that.
 
-    A start that fails keeps the charge of the father when the peer ran the child, or when
-    the peer gave no answer and may have run it (#852). Then it raises
+    A start that fails gives the charge back, and another candidate can be tried, only
+    when nothing ran for sure: the request was not sent, or the peer says that it started
+    no instance (``nothing_ran``). Else the charge stays (#852), and it raises
     ``InstanceStillRuns``: no other candidate is tried, because it would charge again.
 
     The start goes with a new reference of this node (#578). When the peer does not
@@ -530,24 +532,26 @@ def delegate_execution(
         return service_instance
     except Exception as e:
         log.LOGGER('Failed starting a service on peer, occurs the error: ' + str(e))
+        # Only the peer knows that nothing ran there.
+        peer_ran_nothing = external_token is None and nothing_ran.said(e)
         if external_token:
             _stop_on_peer(peer, external_token, client_id)
             # A tunnel that was opened for the child has no owner now.
             delegated_endpoints.close(token=external_token)
-        elif attempted and statement_check.unreachable(e):
-            # No answer: the peer may have the start still, or have finished it.
-            orphan_starts.stop_orphan(peer, client_id, reference_hex,
-                                      statement_check.peer_call_timeout())
-        elif attempted:
-            # The peer answered with an error. This node marks the attempt as refused, and
-            # then expects the peer to give back what it took
-            # (`statement_check.account_faults`). A peer can keep that charge: a start
-            # that fails after its instance ran is not given back.
+        elif peer_ran_nothing:
+            # The peer also gave back what it took: this node expects that
+            # (`statement_check.account_faults`).
             try:
                 SQLConnection().refuse_start_attempt(peer, reference_hex)
             except Exception as refuse_error:
                 log.LOGGER(f'Could not close the start attempt on {short_key(peer)}: {refuse_error}')
-        if external_token is not None or (attempted and statement_check.unreachable(e)):
+        elif attempted:
+            # No answer, or an error that does not say that nothing ran: the peer may
+            # have the start still, or have finished it. It may keep its charge, so the
+            # attempt is not marked as refused.
+            orphan_starts.stop_orphan(peer, client_id, reference_hex,
+                                      statement_check.peer_call_timeout())
+        if attempted and not peer_ran_nothing:
             # The guest ran on the peer, or may have run: it could use what the father
             # paid, so the charge stays, also when this node stopped it.
             raise InstanceStillRuns(e) from e
