@@ -493,6 +493,18 @@ class MirrorTests(_Database):
         self.assertIn("no valid signature", str(caught.exception))
         self.assertEqual(chat.list_conversations(), [])
 
+    def test_an_export_names_a_message_whose_signature_cannot_be_read(self):
+        ref = chat.open_conversation(self.peer_id, topic="t", body="one")
+        self.remote.add(1, True, "answer")
+        chat.sync_all()
+        newest = list(chat.get_conversation_history(ref))[-1]["sequence"]
+        self.conn.execute("UPDATE chat_messages SET signature = 'damaged' WHERE sequence = ?",
+                          (newest,))
+        for stream in (False, True):  # The refusal comes from the call, before any entry.
+            with self.assertRaises(chat.ChatError) as caught:
+                chat.export_conversation(ref, stream=stream)
+            self.assertIn(f"message {newest} ", str(caught.exception))
+
     def test_the_mirror_keeps_what_the_peer_signed_so_that_it_can_be_shown(self):
         ref = chat.open_conversation(self.peer_id, topic="t", body="one")
         self.remote.add(1, True, "answer")

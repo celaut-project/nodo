@@ -74,6 +74,11 @@ nodo chat_export <client_id#number> > conversation.json
 The file has the id of the node that signed (`node`), the hash of the client (`client_ref`)
 and the entries with their signatures. It does not have the `client_id`.
 
+The export fails and names the message if a stored message has no signature. It also fails
+if the signature of a message cannot be read and an older message can be read. When only
+the oldest messages cannot be read, the export leaves them out, and the document does not
+start at the first message.
+
 Anyone can check the file. It needs no node, no database and no network:
 
 ```text

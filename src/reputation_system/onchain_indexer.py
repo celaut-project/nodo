@@ -257,11 +257,19 @@ _last_refresh: Optional[float] = None
 def tick() -> None:
     """Refresh the standings if they are due. Self-gating, and never raises.
 
+    With no ``ledgers.ergo`` block in the configuration it reads nothing and the stored
+    rows stay.
+
     Called from the manager's short-interval loop, the same way the donation and energy
     ticks are: that loop runs every few seconds, so the gate is here rather than in
     the caller's schedule.
     """
     global _last_refresh
+    from src.payment_system.contracts.registry import is_configured
+    from src.reputation_system.envs import LEDGER
+
+    if not is_configured(LEDGER):
+        return
     now = monotonic()
     if _last_refresh is not None and now - _last_refresh < REFRESH_INTERVAL_SECONDS:
         return
