@@ -185,6 +185,38 @@ class RefreshTests(unittest.TestCase):
 
         onchain_indexer._last_refresh = None
 
+    def test_with_no_ergo_ledger_the_tick_calls_no_explorer(self):
+        from src.routing import ledger_http
+        from src.utils.config import ConfigManager
+
+        get = ConfigManager.get
+
+        def no_ledger(config, key, default=None):
+            if key == "ledgers" or key.startswith("ledgers."):
+                return default
+            return get(config, key, default)
+
+        calls = []
+
+        def call(url, *args, **kwargs):
+            calls.append(url)
+            raise OSError("no network in tests")
+
+        with mock.patch.object(ConfigManager, "get", no_ledger), \
+             mock.patch.object(ledger_http, "get", call), \
+             mock.patch.object(ledger_http, "post", call), \
+             mock.patch.object(onchain_indexer, "_last_refresh", None), \
+             mock.patch("src.database.sql_connection.SQLConnection.get_peers_id",
+                        return_value=["02" * 32]), \
+             mock.patch("src.database.sql_connection.SQLConnection.replace_onchain_opinions",
+                        side_effect=AssertionError("nothing may be written")), \
+             mock.patch("src.database.sql_connection.SQLConnection"
+                        ".replace_onchain_claim_opinions",
+                        side_effect=AssertionError("nothing may be written")):
+            onchain_indexer.tick()
+
+        self.assertEqual(calls, [])
+
     def test_the_refresh_interval_keeps_the_explorer_clear_of_a_launch(self):
         self.assertGreaterEqual(onchain_indexer.REFRESH_INTERVAL_SECONDS, 3600)
 
