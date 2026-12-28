@@ -288,7 +288,11 @@ class StatusTests(unittest.TestCase):
     def test_json_report_is_one_object_and_never_fails_on_a_down_node(self):
         _fresh_database().close()
         from src.commands import status
-        with patch("src.commands.daemon.is_serving", return_value=False), \
+        read = status.env_manager.get
+        # status reads the path at each call, and another test can change the config.
+        with patch.object(status.env_manager, "get",
+                          lambda key, *a: DATABASE_FILE if key == "DATABASE_FILE" else read(key, *a)), \
+                patch("src.commands.daemon.is_serving", return_value=False), \
                 patch("src.utils.operator_alerts.collect", return_value=[]):
             ok, out = _run(status.status, ["--json"])
         self.assertTrue(ok)
