@@ -20,6 +20,7 @@ try:
     from protos import succession_bee
     from protos.gateway_bee import rpc_input, rpc_output
     from src.gateway.iterables import abstract_input_service_iterable as aisi
+    from src.gateway.iterables import start_service_iterable
     from src.gateway.iterables.estimated_cost_iterable import GetServiceEstimatedCostIterable
     from src.gateway.iterables.start_service_iterable import StartServiceIterable
     from src.gateway.iterables.succession_iterables import PushSuccessionIterable
@@ -69,6 +70,7 @@ class ReceiveLimitTests(unittest.TestCase):
         for target, name, value in (
                 (aisi, "REGISTRY", self.registry),
                 (aisi, "METADATA_REGISTRY", self.metadata),
+                (start_service_iterable, "REGISTRY", self.registry),
                 (maintain, "REGISTRY", self.registry),
                 (maintain, "METADATA_REGISTRY", self.metadata),
                 (receive_limits, "PEER_MESSAGE_BYTES", LIMIT),
@@ -79,8 +81,9 @@ class ReceiveLimitTests(unittest.TestCase):
             self.addCleanup(patcher.stop)
 
     def assert_nothing_left(self):
+        # bee-rpc keeps its empty folder in the cache.
         for path in (self.cache, self.blocks, self.registry, self.metadata):
-            self.assertEqual(os.listdir(path), [], path)
+            self.assertEqual([name for _, _, names in os.walk(path) for name in names], [], path)
 
     # -- the information of a peer and the successions ----------------------------------
 
