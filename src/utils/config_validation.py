@@ -88,6 +88,9 @@ BITCOIN_MIN_CONFIRMATIONS_KEY = "ledgers.bitcoin.payments.MIN_CONFIRMATIONS"
 DONATION_MIN_CONFIRMATIONS_KEY = "DONATION_MIN_CONFIRMATIONS"
 DEFAULT_INSTANCES_KEY = "service_networks.default_instances"
 DESCRIPTOR_STORE_SIZE_KEY = "main.MAX_DESCRIPTOR_STORE_SIZE"
+
+SERVICE_RECEIVE_SIZE_KEY = "main.MAX_SERVICE_RECEIVE_SIZE"
+DEFAULT_MAX_SERVICE_RECEIVE_SIZE = 16 * 1024 * 1024 * 1024
 # A copy of ``network_domain.KINDS``: the load of the config must not import the protos.
 # tests/test_network_defaults.py checks that the two agree.
 NETWORK_KINDS = ("all-addresses", "host-name", "celaut-instances", "proof-of-work")
@@ -136,6 +139,14 @@ def validate_descriptor_store_config(config: Dict[str, Any]) -> None:
     if isinstance(section, dict):
         config_count(section.get("MAX_DESCRIPTOR_STORE_SIZE"), DESCRIPTOR_STORE_SIZE_KEY,
                      minimum=0)
+
+
+def validate_service_receive_config(config: Dict[str, Any]) -> None:
+    """``main.MAX_SERVICE_RECEIVE_SIZE``: empty (the default), or a number of bytes."""
+    section = config.get("main")
+    if isinstance(section, dict):
+        config_count(section.get("MAX_SERVICE_RECEIVE_SIZE"), SERVICE_RECEIVE_SIZE_KEY,
+                     minimum=1)
 
 
 def validate_min_confirmations_config(config: Dict[str, Any]) -> None:

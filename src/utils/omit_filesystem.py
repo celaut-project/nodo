@@ -209,13 +209,18 @@ def install() -> None:
         original_control = bee_client.StreamControl
 
         def save_chunks_to_block(block_buffer, buffer_iterator, signal=None, _json=None,
-                                 debug=lambda s: None, hashers=()):
+                                 debug=lambda s: None, hashers=(), limit=None):
             session = current()
             if session is not None and not hashers:
                 block_id = block_id_from_pointer(block_buffer.block)
                 if block_id in session.lengths:
                     if _json:
-                        _json.append((block_id, list(block_buffer.block.previous_lengths_position)))
+                        entry = (block_id, list(block_buffer.block.previous_lengths_position))
+                        # As bee-rpc counts the entry of a block that it stores: the limit
+                        # of the receive (``max_dir_size``) is for this entry too.
+                        if limit and limit.limit is not None:
+                            limit.add(bee_client._marker_size(entry))
+                        _json.append(entry)
                     for buffer in buffer_iterator:
                         if buffer.HasField("block") and block_id_from_pointer(buffer.block) == block_id:
                             break
@@ -223,7 +228,7 @@ def install() -> None:
                     return None
             return original_save(
                 block_buffer, buffer_iterator, signal=signal, _json=_json,
-                debug=debug, hashers=hashers,
+                debug=debug, hashers=hashers, limit=limit,
             )
 
         def virtual_length(path: str) -> Optional[int]:

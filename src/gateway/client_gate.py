@@ -404,6 +404,7 @@ def read_request_skipping(
         handle,
         timeout: Optional[float] = None,
         partitions_message_mode: Union[bool, Dict[int, bool]] = True,
+        max_dir_size: Optional[int] = None,
 ):
     """Read a request on a worker thread. Use it with ``yield from`` in a handler.
 
@@ -419,12 +420,13 @@ def read_request_skipping(
     message holds blocks (``descriptor_blocks.read_message`` reads it): bee-rpc does not rebuild
     a block that sits inside a field of a message in the other mode. ``timeout`` (default
     ``simple_rpc_timeout_seconds()``) bounds the wait for each next message. A reader that
-    waits longer raises ``TimeoutError``.
+    waits longer raises ``TimeoutError``. ``max_dir_size`` is the one of ``BeeClient.parse``.
     """
     if timeout is None:
         timeout = simple_rpc_timeout_seconds()
     parser = BeeClient.parse(request_iterator, indices=indices, control=control,
-                             partitions_message_mode=partitions_message_mode)
+                             partitions_message_mode=partitions_message_mode,
+                             max_dir_size=max_dir_size)
     executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
     wait = timeout
     try:
