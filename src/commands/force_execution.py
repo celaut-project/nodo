@@ -102,17 +102,18 @@ def force_execution(
     ask_envs: bool = False,
     initial_mu: int | None = None,
     initial_mu_from_estimate: bool = False,
-):
+) -> bool:
+    """Returns False when the service did not start (the cause is already printed)."""
     if initial_mu is not None and initial_mu_from_estimate:
         print("❌ Use either an initial MU or --initial-mu-from-estimate, not both.")
-        return
+        return False
     if initial_mu is not None and initial_mu <= 0:
         print("❌ The initial MU must be more than zero.")
-        return
+        return False
 
     if not sc.peer_exists(peer_id):
         print(f"❌ Peer '{peer_id}' is not connected. Check `nodo peers`.")
-        return
+        return False
 
     resolved = resolve_service_hash(service)
     if not resolved:
@@ -121,20 +122,20 @@ def force_execution(
 
     if not resolved:
         print("❌ Service not allowed.")
-        return
+        return False
 
     service = resolved
 
     if check_envs:
         envs = complete_envs(service_hash=service, envs=envs, interactive=ask_envs)
         if envs is None:
-            return
+            return False
 
     try:
         matching_payment_system(peer_id, connection=sc)
     except ValueError as exc:
         print(f"❌ Cannot force execution onto peer '{peer_id}': {exc}.")
-        return
+        return False
 
     if initial_mu_from_estimate:
         # Same quote and same funding as `nodo estimate` shows: cost + default periods.
@@ -143,7 +144,7 @@ def force_execution(
 
         quote = fetch_quote(service, announce=False)
         if quote is None:
-            return
+            return False
         initial_mu = suggested_initial_mu(quote)
         print(f"Initial MU suggested by the node: {format_mu(initial_mu)}")
 
@@ -170,6 +171,7 @@ def force_execution(
         sc.pop_forced_execution_peer(token)
 
     if response is None:
-        return
+        return False
 
     print_endpoints(response)
+    return True

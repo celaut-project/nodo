@@ -164,7 +164,7 @@ def launch_via_gateway(service: str, input_generator, success_message: str):
         except ServiceRegistryError as e:
             stop_event.set()
             print("❌ Failed to read service data during launch service.")
-            print(f"Reason: {e}")
+            print(f"Reason: {e}", file=sys.stderr)
             return None
     
         animation_thread.start()
@@ -191,10 +191,14 @@ def launch_via_gateway(service: str, input_generator, success_message: str):
         }
 
         print("❌ Failed to launch service.")
-        message = FRIENDLY_ERRORS.get(status_code, "Unknown error occurred.")
-        print(f"Reason: {message}")
+        # With no status of its own (UNKNOWN, for one), the details are the reason.
+        # gRPC puts this prefix before the exception of the gateway.
+        cause = (details or "").removeprefix("Exception iterating responses: ")
+        message = FRIENDLY_ERRORS.get(status_code)
+        # On stderr: the TUI shows the first line of stderr for a command that fails.
+        print(f"Reason: {message or cause or 'The gateway gave no reason.'}", file=sys.stderr)
 
-        if details:
+        if message and details:
             print(f"Details: {details}")
 
         return None
@@ -204,7 +208,7 @@ def launch_via_gateway(service: str, input_generator, success_message: str):
         if animation_thread.is_alive():
             animation_thread.join()
         print("❌ Unexpected error while launching service.")
-        print(f"Details: {str(e)}")
+        print(f"Reason: {e}", file=sys.stderr)
         return None
     finally:
         if channel is not None:
@@ -407,7 +411,7 @@ def execute(
     show_closing: bool = False,
     initial_mu: int | None = None,
     lifetime_seconds: int | None = None,
-):
+) -> bool:
     """Launch ``service`` through this node's gateway.
 
     ``show_closing`` prints what this node does at closing time before the launch (#344).
@@ -427,16 +431,18 @@ def execute(
     that time: the ``initial_mu`` is the one that ``nodo estimate`` suggests for that many
     maintenance periods. It is a budget, not a promise of a life: the node can stop the
     instance for a cause that is not the balance. The two do not go together.
+
+    Returns False when the service did not start (the cause is already printed).
     """
     if initial_mu is not None and lifetime_seconds is not None:
         print("❌ Use either --initial-mu or --for, not both.")
-        return
+        return False
     if initial_mu is not None and initial_mu <= 0:
         print("❌ The initial MU must be more than zero.")
-        return
+        return False
     if lifetime_seconds is not None and lifetime_seconds <= 0:
         print("❌ The time of --for must be more than zero.")
-        return
+        return False
 
     sink = open(os.devnull, "w") if silent else None
 
@@ -452,15 +458,15 @@ def execute(
                 resolved = resolve_service_hash(service)
 
         if not resolved:
-            print("❌ Service not allowed.")
-            return
+            print("❌ Service not allowed.", file=sys.stderr)
+            return False
 
         service = resolved
 
         if check_envs:
             envs = complete_envs(service_hash=service, envs=envs, interactive=ask_envs)
             if envs is None:
-                return
+                return False
 
         if lifetime_seconds is not None:
             # The same quote and the same funding as `nodo estimate`, for that time.
@@ -469,7 +475,7 @@ def execute(
 
             quote = fetch_quote(service, announce=False)
             if quote is None:
-                return
+                return False
             initial_mu = initial_mu_for_seconds(quote, lifetime_seconds)
             print(
                 f"Initial MU for {format_duration(lifetime_seconds)} "
@@ -495,12 +501,13 @@ def execute(
             success_message="🚀 Service launched successfully!\n",
         )
         if response is None:
-            return
+            return False
 
         print_endpoints(response)
         print_host_exposure_note(response)
         if receipt_path:
             save_start_receipt(response, receipt_path)
+        return True
 
     finally:
         if sink:

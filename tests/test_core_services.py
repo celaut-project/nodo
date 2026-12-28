@@ -1,6 +1,6 @@
 import io
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from unittest.mock import patch
 
 IMPORT_ERROR = None
@@ -200,7 +200,7 @@ class ExecuteFallbackTests(unittest.TestCase):
         with patch.object(
             execute_cmd, "resolve_service_hash", return_value=""
         ), patch.object(execute_cmd, "acquire_service", return_value=False):
-            with redirect_stdout(out):
+            with redirect_stderr(out):
                 execute_cmd.execute("svc")
         self.assertIn("Service not allowed.", out.getvalue())
 

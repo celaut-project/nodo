@@ -1,6 +1,6 @@
 """Phase 0 of running nodo without sudo (PR #466): checks that do not lie.
 
-* A sysctl write the kernel refused is a failure, although ``sysctl -w`` exits 0.
+* A sysctl write the kernel refused is a failure, also when ``sysctl -w`` exits 0.
 * The network guards accept ``CAP_NET_ADMIN``, not only uid 0.
 * The control socket directory belongs to the daemon's user, and to nobody else.
 """
@@ -41,12 +41,15 @@ class WriteSysctlTests(unittest.TestCase):
         )
 
     def test_a_refused_write_that_exited_zero_is_a_failure(self):
-        """procps prints 'permission denied ... ignoring' and exits 0; the value stays 0."""
+        """Some procps print 'permission denied ... ignoring' and exit 0; the value stays 0."""
 
         def fake_run(command, **kwargs):
             return _proc("0\n") if command[1] == "-n" else _proc()
 
-        with mock.patch.object(host, "run", side_effect=fake_run):
+        writable = mock.Mock(f_flag=0)
+        with mock.patch.object(host, "run", side_effect=fake_run), \
+                mock.patch.object(host.os, "statvfs", return_value=writable), \
+                mock.patch.object(host, "can_admin_network", return_value=False):
             with self.assertRaises(MicroVMError) as caught:
                 host.write_sysctl("net.ipv4.conf.nodo-br-ch.proxy_arp", "1")
 

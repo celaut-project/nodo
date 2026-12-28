@@ -593,7 +593,7 @@ if __name__ == '__main__':
                     print(f"Error: {str(e)}")
                     sys.exit(1)
 
-                execute(
+                started = execute(
                     service=arg,
                     envs=envs,
                     instance_name=instance_name,
@@ -604,6 +604,8 @@ if __name__ == '__main__':
                     initial_mu=initial_mu,
                     lifetime_seconds=lifetime_seconds,
                 )
+                if not started:
+                    _exit(1)
 
             case "force_execution":
                 # Testing/dev only: bypasses execution_balancer and delegates
@@ -671,7 +673,7 @@ if __name__ == '__main__':
                     print(f"Error: {str(e)}")
                     sys.exit(1)
 
-                force_execution(
+                started = force_execution(
                     peer_id=args[0],
                     service=service_arg,
                     envs=envs,
@@ -681,6 +683,8 @@ if __name__ == '__main__':
                     initial_mu=initial_mu,
                     initial_mu_from_estimate=initial_mu_from_estimate,
                 )
+                if not started:
+                    _exit(1)
 
             case "estimate":
                 from src.commands.estimate import estimate
