@@ -2,6 +2,9 @@
 submission of the proof is replaced."""
 import io
 import json
+import os
+import shutil
+import tempfile
 import unittest
 from contextlib import redirect_stdout
 from unittest import mock
@@ -12,6 +15,7 @@ if IMPORT_ERROR is None:
     from src.commands import claims as command
     from src.reputation_system import claim_publication
     from src.reputation_system.contracts.ergo import claim_box, opinion_types
+    from src.utils import descriptor_file
     from tests.reputation_system.claim_objects import descriptor, key
 
     SYNONYM, SUBSET = opinion_types.DESCRIPTOR_SYNONYM, opinion_types.DESCRIPTOR_SUBSET
@@ -78,6 +82,19 @@ class PublishTests(_Db, unittest.TestCase):
         claim, = self.submit.call_args.kwargs["claims"]
         self.assertEqual((claim.digest, claim.amount, claim.positive),
                          (found["published"], 5, False))
+
+    def test_a_relative_path_is_one_of_the_directory_of_the_shell(self):
+        with tempfile.TemporaryDirectory() as shell:
+            shutil.copy("contract/descriptors/protocols/address/udp.descriptor",
+                        os.path.join(shell, "mine.descriptor"))
+            with mock.patch.dict(os.environ, {"ORIGINAL_DIR": shell}):
+                ok, found = self.run_command("protocols/address/tcp", "mine.descriptor",
+                                             "--type", "subset", "--amount", "1")
+        self.assertTrue(ok, found)
+        tcp, udp = (descriptor_file.file_hash(f"protocols/address/{name}.descriptor")
+                    for name in ("tcp", "udp"))
+        self.assertEqual(claim_box.kept_claims({tcp}),
+                         {(bytes.fromhex(found["published"]), SUBSET): (tcp, udp)})
 
     def test_the_command_refuses_a_bad_line(self):
         pair = ("protocols/address/tcp", "protocols/address/udp")
