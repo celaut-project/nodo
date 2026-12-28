@@ -749,8 +749,8 @@ class LedgerReportTests(unittest.TestCase):
 
 @contextlib.contextmanager
 def _simulated_method(real):
-    """The simulated contract as the only payment method. With ``real``, the node announces
-    it and accepts it, as it does for a contract on a chain: only a test can do that."""
+    """The simulated contract as the only payment method. With ``real``, the node takes its
+    ledger as its own, as it does with ``SIMULATE_PAYMENTS``."""
     contract = SimpleNamespace(**{name: getattr(simulator, name) for name in dir(simulator)
                                   if not name.startswith("_")})
     contract.mu_per_base_unit = lambda: 2
@@ -760,7 +760,6 @@ def _simulated_method(real):
         stack.enter_context(mock.patch.object(
             registry, "contracts", return_value={contract.CONTRACT_HASH: contract}))
         if real:
-            contract.is_demo = False
             stack.enter_context(mock.patch.object(
                 ledger_descriptors, "_PAYMENT_LEDGERS", {simulator.LEDGER: contract.ledger}))
             stack.enter_context(mock.patch.object(
@@ -780,7 +779,7 @@ class SimulatedLedgerTests(_Database):
         self.assertEqual(simulator.ledger(), _ledger("simulated"))
         self.assertTrue(ledger_descriptors.ledger_key(simulator.ledger()))
 
-    def test_the_node_does_not_use_it_with_a_peer(self):
+    def test_without_simulation_the_node_does_not_use_it_with_a_peer(self):
         self.assertNotIn(simulator.ledger(), ledger_descriptors.payment_ledgers())
         self.assertIsNone(ledger_descriptors.payment_ledger(simulator.LEDGER))
         for name, message in _payments(self._simulated()):
@@ -789,11 +788,6 @@ class SimulatedLedgerTests(_Database):
                     message.contract, PEER, message.bibliography))
                 self.assertIsNone(payment_process._ledger_tag(
                     message.contract.ledger, message.bibliography))
-
-    def test_the_node_does_not_announce_it(self):
-        self.sql.add_contract(self._simulated())
-        with _simulated_method(real=False):
-            self.assertEqual(list(ledgers.local_payment_methods()), [])
 
     def test_a_contract_that_declares_no_ledger_is_not_announced(self):
         self.sql.add_contract(self._simulated())

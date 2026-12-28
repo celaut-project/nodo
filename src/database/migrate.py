@@ -350,8 +350,10 @@ TABLES = {
     # One attempt holds one movement. `start_seq` is the `child_start` that the attempt
     # holds, and `start_mu` its amount. A `refund` of that movement sets the attempt free
     # again. `consumed` is 1 when the attempt is closed: a `child_bound` names a child of
-    # ours for its movement. `refused_at` is when the peer refused the start. The peer
-    # must then give back the movement that the attempt holds.
+    # ours for its movement. `refused_at` is when the peer said that the start ran
+    # nothing. The peer must then give back the movement that the attempt holds. `failed`
+    # is 1 when the start failed there with no such statement: the peer may keep the
+    # movement, and there is no child to ask for.
     "start_attempts": '''
         CREATE TABLE IF NOT EXISTS start_attempts (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -364,6 +366,7 @@ TABLES = {
             start_seq INTEGER DEFAULT NULL,
             start_mu TEXT DEFAULT NULL,
             refused_at INTEGER DEFAULT NULL,
+            failed INTEGER NOT NULL DEFAULT 0,
             UNIQUE (peer_id, start_ref)
         )
     ''',

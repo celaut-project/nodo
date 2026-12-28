@@ -22,6 +22,7 @@ try:
     from protos import chat_pb2
     from protos.gateway_bee import GATEWAY_RPCS
     from src.database import migrate
+    from src.gateway.client_pow import make_client_id
     from src.database.sql_connection import SQLConnection, TRACEABILITY_TABLES
     from src.gateway import client_gate
     from src.gateway import gateway as gateway_module
@@ -80,9 +81,9 @@ class ServedConversationTests(_Database):
 
     def setUp(self):
         super().setUp()
-        self.client_id = uuid4().hex
+        self.client_id = make_client_id(uuid4().hex)
         self.sc.add_client(client_id=self.client_id, balance_mu=0, last_usage=None)
-        self.other_id = uuid4().hex
+        self.other_id = make_client_id(uuid4().hex)
         self.sc.add_client(client_id=self.other_id, balance_mu=0, last_usage=None)
 
     def send(self, client_id, body="help", conversation_id=0, **fields):
@@ -129,9 +130,19 @@ class ServedConversationTests(_Database):
             self.send(self.client_id, "nothing there", conversation_id=9)
         self.assertEqual(chat.get_client_thread(self.other_id).latest, 0)
 
+    def test_a_client_id_with_no_valid_tag_is_refused_with_no_database_read(self):
+        untagged = uuid4().hex
+        self.sc.add_client(client_id=untagged, balance_mu=0, last_usage=None)
+        with patch.object(chat.sc, "client_exists", wraps=chat.sc.client_exists) as exists:
+            for client_id in (untagged, "", uuid4().hex + "0" * 16, self.client_id[:-1]):
+                with self.subTest(client_id=client_id), self.assertRaises(chat.ChatError):
+                    self.send(client_id)
+        exists.assert_not_called()
+        self.assertEqual(chat.list_conversations(), [])
+
     def test_a_refused_message_opens_no_conversation(self):
         with self.assertRaises(chat.ChatError):
-            self.send(uuid4().hex)
+            self.send(make_client_id(uuid4().hex))
         with self.assertRaises(chat.ChatError):
             self.send(self.client_id, "")
         with self.assertRaises(chat.ChatError):
@@ -229,7 +240,7 @@ class AssociationTests(_Database):
 
     def setUp(self):
         super().setUp()
-        self.client_id = uuid4().hex
+        self.client_id = make_client_id(uuid4().hex)
         self.sc.add_client(client_id=self.client_id, balance_mu=0, last_usage=None)
         self.peer_id = "b" * 66
         self.sc.add_peer(peer_id=self.peer_id, advertisement=b"")
@@ -516,7 +527,7 @@ class MirrorTests(_Database):
                          (True, True, 2))
 
     def test_the_two_kinds_are_listed_together_under_the_peer(self):
-        client_id = uuid4().hex
+        client_id = make_client_id(uuid4().hex)
         self.sc.add_client(client_id=client_id, balance_mu=0, last_usage=None)
         self.sc.set_peer_local_client(peer_id=self.peer_id, client_id=client_id)
         chat.receive_chat_message(chat_pb2.ChatMessage(client_id=client_id, body="from the peer"))
@@ -527,7 +538,7 @@ class MirrorTests(_Database):
         self.assertEqual([r["opened_by_us"] for r in chat.list_conversations(opened_by_us=True)], [True])
 
     def test_reply_picks_the_kind_from_the_conversation(self):
-        client_id = uuid4().hex
+        client_id = make_client_id(uuid4().hex)
         self.sc.add_client(client_id=client_id, balance_mu=0, last_usage=None)
         chat.receive_chat_message(chat_pb2.ChatMessage(client_id=client_id, body="q"))
         ref = chat.open_conversation(self.peer_id, topic="t", body="one")

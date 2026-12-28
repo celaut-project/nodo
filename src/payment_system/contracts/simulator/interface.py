@@ -33,8 +33,8 @@ def protocol() -> celaut_pb2.Descriptor:
 
 
 # The local name of the ledger: the name of its file. Its formal says that it has no chain and
-# no asset. `ledger_descriptors.payment_ledgers` does not have it, so this node does not store a
-# simulated contract of a peer and refuses a payment on it.
+# no asset. `ledger_descriptors.payment_ledgers` has it only with SIMULATE_PAYMENTS. Without
+# it, this node does not store a simulated contract of a peer and refuses a payment on it.
 LEDGER = "simulated"
 simulated_ledger = descriptor_file.load_message(f"ledgers/{LEDGER}.descriptor")
 # A simulated payment settles on no chain, so nothing here can be double-spent and
@@ -53,15 +53,25 @@ def ledger() -> celaut_pb2.Descriptor:
 
 
 def init() -> None:
-    """Register nothing, deliberately.
+    """Register the contract that this node announces to its peers.
 
-    Every other contract writes a LOCAL row here so peers can read what this node
-    accepts. This one must not: a simulated payment moves no money, so a peer that read
-    it out of `GetPeerInfo` and paid through it would have paid into nothing. The flag
-    exists to let a node exercise its own payment path, not to offer that path to
-    others. A payer does not use it with a peer either, because the peer refuses it.
+    The registry calls this only with ``SIMULATE_PAYMENTS``. A peer that also simulates
+    stores the contract and pays this node with it: no money moves. The script names this
+    node, so that two peers do not have the same instance.
     """
-    return None
+    from src.database.sql_connection import SQLConnection
+    from src.identity.node_identity import get_node_public_key_hex
+
+    contract = celaut_pb2.Contract(ledger=simulated_ledger, protocol=_PROTOCOL)
+    set_token_id(contract, "")
+    set_script(contract, f"simulated:{get_node_public_key_hex()}".encode())
+    SQLConnection().add_contract(contract=contract)
+
+
+def mu_per_base_unit() -> int:
+    """One MU. There is no asset, so there is no price: the amount of the payer is the
+    amount that the payee credits."""
+    return 1
 
 
 def manager() -> None:

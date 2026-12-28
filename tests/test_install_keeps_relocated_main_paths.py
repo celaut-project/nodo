@@ -90,6 +90,7 @@ class SyncConfigMainPathsTests(unittest.TestCase):
             "DATABASE_FILE": f"{storage}/database.sqlite",
             # Not a path: the sync leaves it as it is.
             "MAX_DESCRIPTOR_STORE_SIZE": "",
+            "MAX_SERVICE_RECEIVE_SIZE": "17179869184",
         })
 
     def test_relocated_storage_database_and_blockdir_are_kept(self):

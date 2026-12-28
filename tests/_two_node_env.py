@@ -16,8 +16,6 @@ What is replaced:
 * The host addresses: the node announces 127.0.0.1, because a test uses only loopback.
 * The read of on-chain reputation in the maintenance pass (``_two_node_server``): it goes
   to the explorer of a chain.
-* The simulated ledger: the node takes it as a ledger of its own, with a rate and a row of
-  its own contract. In ``src``, a simulated contract is never announced.
 * The serve code: ``_two_node_server`` makes the gRPC server, and the test asks for each
   maintenance pass.
 
@@ -176,7 +174,6 @@ def load(root: str, index: int):
         migrate()
 
     port = int(config.get_gateway_port())
-    _recognise_simulated_ledger(index)
     _replace_host_network(port)
     _replace_firewall()
     _replace_virtualizer(index)
@@ -187,28 +184,6 @@ def _replace_kvm_probe() -> None:
     from src.virtualizers.ch import vgic
 
     vgic.probe = lambda *a, **k: vgic.VgicProbe(vgic.NOT_APPLICABLE, "two-node test")
-
-
-def _recognise_simulated_ledger(index: int) -> None:
-    from protos import celaut_pb2 as celaut
-    from src.payment_system.contracts.simulator import interface as simulator
-    from src.utils import ledger_descriptors
-    from src.utils.contract_xattrs import set_script, set_token_id
-
-    ledger_descriptors._PAYMENT_LEDGERS[simulator.LEDGER] = simulator.ledger
-    ledger_descriptors._PAYMENT_PROTOCOLS[simulator.LEDGER] = simulator.protocol
-    ledger_descriptors._TAGS[simulator.LEDGER] = lambda: simulator.LEDGER
-
-    def register_own_contract() -> None:
-        from src.database.sql_connection import SQLConnection
-        contract = celaut.Contract(ledger=simulator.ledger(), protocol=simulator.protocol())
-        set_script(contract, f"simulated-wallet-{index}".encode())
-        set_token_id(contract, "")
-        SQLConnection().add_contract(contract=contract)
-
-    simulator.is_demo = False
-    simulator.mu_per_base_unit = lambda: 1
-    simulator.init = register_own_contract
 
 
 def _replace_host_network(port: int) -> None:

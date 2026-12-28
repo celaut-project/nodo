@@ -1763,6 +1763,12 @@ service Gateway {
     // service and the caller does not send it, the node refuses with an error. When the
     // node refuses because it does not know a descriptor, the details of the error status
     // carry each such descriptor (the celaut-gateway layer gives the form).
+    //
+    // The error status of the call can say that the call started no instance (the
+    // celaut-gateway layer gives the form). The node says it only if it knows that no
+    // instance ran, on it or on a peer that it asked, and that it gave back to the caller
+    // each charge of the call. A caller that gets an error without it must assume that an
+    // instance can have run, and that the node can keep the charge.
     rpc StartService(stream buffer.Buffer) returns (stream buffer.Buffer) {}
     // Stops an instance. The TokenMessage gives the instance token. If the parent of
     // the instance is a client, the request must also have that Client. The node gives

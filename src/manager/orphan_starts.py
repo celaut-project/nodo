@@ -10,6 +10,8 @@ the same reference returns the instance that the first request created, with no 
 charge. This node asks for it and stops the child. The peer then writes what the child
 did not use as a ``refund`` of its ``child_start``.
 """
+import grpc
+
 from protos import celaut_pb2
 from src.database.sql_connection import SQLConnection
 from src.identity.grpc_transport import peer_channel
@@ -33,7 +35,8 @@ def stop_orphan(peer_id: str, client_id: str, reference: str, timeout: float,
                 books=None) -> bool:
     """Get the child of the start ``reference`` on ``peer_id`` and stop it. True when it
     is stopped. Never raises: a start that is not stopped is asked for again at the next
-    check of our account. ``books`` is a ``SQLConnection``."""
+    check of our account. A peer that answers that the start failed has no child to stop:
+    it is not asked again. ``books`` is a ``SQLConnection``."""
     try:
         instance = ask_again(peer_id, client_id, reference, timeout)
         if instance is None or not instance.token:
@@ -41,6 +44,11 @@ def stop_orphan(peer_id: str, client_id: str, reference: str, timeout: float,
         BeeClient.stop_service(peer_channel(peer_id), token=instance.token, client_id=client_id)
     except Exception as e:
         log.LOGGER(f"The child of the start {reference[:16]} on {short_key(peer_id)} is not stopped: {e}")
+        if isinstance(e, grpc.RpcError) and e.code() == grpc.StatusCode.FAILED_PRECONDITION:
+            try:
+                (books or SQLConnection()).fail_start_attempt(peer_id, reference)
+            except Exception as close_error:
+                log.LOGGER(f"Could not close the start {reference[:16]} on {short_key(peer_id)}: {close_error}")
         return False
     try:
         (books or SQLConnection()).settle_orphan_start(peer_id, reference, instance.token)

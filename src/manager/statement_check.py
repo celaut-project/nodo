@@ -753,15 +753,16 @@ def account_faults(rows: Iterable[Row], starts: Mapping[str, int],
     * A ``child_start`` that is not given back has a reference that ``ours`` accepts.
       It takes no more than the attempt of the reference sent. One attempt holds one
       movement: the peer charges a start for each candidate that it tries, and gives
-      back the start of each one that fails. A reference of ours with no attempt here
+      back the start of each one that fails before anything ran. A reference of ours with no attempt here
       gets one.
     * A ``refund`` of a ``child_start`` sets its attempt free again.
     * A ``child_bound`` that names a child of ours (``starts``) closes the attempt of
       its movement: the start of that child is paid, once. When it names a child that this
       node does not know, the attempt stays open: the start timed out here, and the
       child is an orphan that this node stops when it gets its token.
-    * An attempt that the peer refused must have what it holds given back by the head
-      of a read after the refusal.
+    * An attempt that the peer refused (it said that nothing ran) must have what it
+      holds given back by the head of a read after the refusal. A start that failed
+      with no such statement may keep its charge.
     * A ``top_up`` takes from the reservations of its child that are dated near it.
 
     ``reaches_head``: these movements go up to the head of the account. ``ours`` tells

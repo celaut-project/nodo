@@ -1,6 +1,7 @@
 import json
 from typing import List, Optional, Sequence, Tuple, TypedDict
 
+from src.payment_system.real_payments import require_real_payments
 from src.reputation_system.contracts.ergo import locator
 from src.reputation_system.contracts.ergo.proof_box import object_key, parse_proof_box
 from src.reputation_system.contracts.ergo import opinion_types
@@ -193,6 +194,7 @@ def __build_proof_box(
 def __create_reputation_proof_tx(node_url: str, wallet_mnemonic: str, proof_id: Optional[str],
                                  objects: List[Tuple[Optional[str], int, Optional[bytes]]],
                                  claims: Sequence = ()):
+    require_real_payments()
     ensure_ergpy_jvm(feature="Ergo reputation")
     appkit = require_java_module("ergpy.appkit", feature="Ergo reputation")
     jpype = require_java_module("jpype", feature="Ergo reputation")

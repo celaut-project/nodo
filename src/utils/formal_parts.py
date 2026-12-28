@@ -15,8 +15,10 @@ id ``<type>:<digest>``. ``to_parts`` and ``from_parts`` convert between the two 
 The value of a text in the tuple form can be a ``Content``: a text that is not in memory.
 ``text_chunks``, ``equal``, ``local_hash``, ``encoded`` and ``parts_id`` read it in pieces.
 """
+import collections
 import hashlib
 import re
+import threading
 from typing import Callable, Dict, Iterable, Iterator, List, Optional, Sequence, Set, Tuple
 
 TEXT = "text"
@@ -26,6 +28,56 @@ ID = re.compile(rb"\b([0-9a-f]{64}):([0-9a-f]{64})\b")
 # own (rule 3.13). A reference has this fixed length.
 STONE_REF = re.compile(rb"[0-9a-f]{64}:[0-9a-f]{64}")
 REF_LENGTH = 129
+
+
+# What the node calculated from texts that are not in memory, by the ``Content.key`` of each
+# one: local hashes and comparisons. A key names the content, so an entry does not get old.
+# A key holds digests of 32 bytes and a result is a digest or a bool, never a text, so the
+# number of entries also limits the bytes.
+_MEMO_SIZE = 4096
+_memo: "collections.OrderedDict[tuple, object]" = collections.OrderedDict()
+_memo_lock = threading.Lock()
+
+
+def _remembered(key: Optional[tuple], texts: Iterable, calculate: Callable[[], object]):
+    """``calculate()``, one time for each ``key``. A ``None`` key is not remembered. An error
+    of ``calculate`` is not remembered. ``texts`` are the values that ``calculate`` reads:
+    one that is not there now raises, also with a remembered result."""
+    if key is None:
+        return calculate()
+    with _memo_lock:
+        known = key in _memo
+        if known:
+            _memo.move_to_end(key)
+            value = _memo[key]
+    if known:
+        for text in texts:
+            if isinstance(text, Content):
+                text.check()
+        return value
+    value = calculate()
+    with _memo_lock:
+        _memo[key] = value
+        while len(_memo) > _MEMO_SIZE:
+            _memo.popitem(last=False)
+    return value
+
+
+def clear_memo() -> None:
+    """Forget what was calculated from the texts that are not in memory."""
+    with _memo_lock:
+        _memo.clear()
+
+
+def _name(value) -> Optional[bytes]:
+    """32 bytes that name the content of a text: a digest of its key, or of its bytes. None
+    for a ``Content`` with no key."""
+    if isinstance(value, Content):
+        if value.key is None:
+            return None
+        named = repr((value.key, value.size)).encode()
+        return hashlib.blake2b(named, digest_size=32, person=b"key").digest()
+    return hashlib.blake2b(value, digest_size=32, person=b"text").digest()
 
 
 class FormalPartsError(ValueError):
@@ -44,6 +96,10 @@ class Content:
 
     def chunks(self) -> Iterator[bytes]:
         raise NotImplementedError
+
+    def check(self) -> None:
+        """Raise the error of ``chunks`` for a text that is not there now. It reads no
+        content. A caller that uses what it remembered about the text calls it."""
 
     def __bytes__(self) -> bytes:
         """The text in memory, for a reader that needs all of it."""
@@ -73,6 +129,13 @@ def _same_text(a, b) -> bool:
         return bytes(a) == bytes(b)
     if isinstance(a, Content) and isinstance(b, Content) and a.key is not None and a.key == b.key:
         return True
+    left, right = _name(a), _name(b)
+    key = None if left is None or right is None else ("same", left, right)
+    return _remembered(key, (a, b), lambda: _compare(a, b))
+
+
+def _compare(a, b) -> bool:
+    """``_same_text`` with a read of the two texts."""
     # The two sides can cut the text at different places.
     left, right = filter(len, _pieces(a)), filter(len, _pieces(b))
     x = y = memoryview(b"")
@@ -453,10 +516,29 @@ def local_hash(descriptor, bibliography: Sequence, algo: str = "blake2b-256",
     hashes: Dict[int, bytes] = memo if memo is not None else {}
 
     def digest(sequence) -> bytes:
-        h = make(b"")
-        for piece in encoded(sequence, hashes):
-            h.update(piece)
-        return h.digest()
+        def calculate() -> bytes:
+            h = make(b"")
+            for piece in encoded(sequence, hashes):
+                h.update(piece)
+            return h.digest()
+
+        # Remember it only for a text that is not in memory: a read of that text is slow.
+        # A ``Content`` is only in the tuple form. Do not keep a list of unpacked parts: it
+        # would hold a second copy of each text of a message.
+        parts = parts_of(sequence)
+        if not any(isinstance(part, tuple) and isinstance(part[1], Content) for part in parts):
+            return calculate()
+        key, texts = hashlib.blake2b(digest_size=32), []
+        for part in parts:
+            kind, value = unpack(part)
+            name = hashes[value] if kind == REF else _name(value)
+            if name is None:
+                return calculate()
+            key.update(kind.encode())  # With ``algo``, the kind gives the length of the name.
+            key.update(name)
+            if isinstance(value, Content):
+                texts.append(value)
+        return _remembered(("hash", algo, key.digest()), texts, calculate)
 
     roots = [v for k, v in (unpack(p) for p in parts_of(descriptor)) if k == REF]
     for root in roots:

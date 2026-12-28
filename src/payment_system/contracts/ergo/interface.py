@@ -10,6 +10,7 @@ import requests
 from src.routing import ledger_http
 from src.database import sql_connection
 from src.payment_system.exceptions import DoubleSpendingAttempt
+from src.payment_system.real_payments import require_real_payments
 from src.payment_system.sweeps import compute_sweep_amount as _compute_sweep_amount
 from src.utils.logger import LOGGER
 from src.utils.config import ConfigManager
@@ -583,6 +584,7 @@ def _send_assets(outputs, fee_nanoerg: int) -> str:
     wallet, which AppKit builds -- so an asset this transaction is not moving is kept,
     never swept by accident.
     """
+    require_real_payments()
     _, _, jpype, org_appkit = _ergo_runtime()
     ergo = __init_ergo()
     sender_address = __get_sender_addr(WALLET_MNEMONIC())
@@ -779,6 +781,7 @@ def _settle(amount: int, deposit_token: str, ledger: str,
     which AppKit builds. It is never sent to the payee: an asset nobody asked for is not
     a payment, and forwarding one would mean paying for a transfer nobody requested.
     """
+    require_real_payments()
     with payment_lock:
         if asset is None:
             box_value = __mu_to_nanoerg(amount)

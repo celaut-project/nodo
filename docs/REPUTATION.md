@@ -303,17 +303,18 @@ Some things are not faults, and score nothing:
 - A `child_start` that this node asked for and gave up on (#578): the peer may have
   finished it after `START_SERVICE_ON_PEER_TIMEOUT`. The peer charges a start for each
   candidate that it tries, with the same reference, and it gives back the start of each
-  one that fails: a `refund` of a movement sets its reference free again. One reference
+  one that fails before anything ran: a `refund` of a movement sets its reference free again. One reference
   holds one movement that is not given back. A `child_bound` that names a child of ours
   closes the reference, and a later `child_start` with it is a fault. A start that this
-  node gave up on has a child that nobody holds: the father got an error and its MU
-  back. After the timeout, the node asks the peer again with the same reference and a
+  node gave up on has a child that nobody holds: the father got an error, and keeps the
+  charge. After the timeout, the node asks the peer again with the same reference and a
   short deadline, and stops the child that it gets. If that fails too, the next check of
   the account that shows the `child_start` asks again, at each check, until it gets the
   child and stops it. The peer then gives back what the child did not use, as a `refund`
   of the `child_start`. While the node asks, the movement is not a fault.
-- A start that the peer refused. The peer must give back the start of each candidate
-  that it tried before it answers. A movement of a refused start that is not given back
+- A start that the peer refused, which means that it said that nothing ran
+  (`celaut-nothing-ran`). The peer must give back the start of each candidate that it
+  tried before it says so. A movement of a refused start that is not given back
   by the head of a later read is a fault.
 - A peer that rejects a start because the amount is too small. The amount was the choice
   of this node.
@@ -965,10 +966,13 @@ publisher. A row that this changes has its **weight** times
 `reputation.SUCCESSION_WEIGHT_FACTOR` (0.5). The verdict is not changed, so a good and a bad
 opinion lose the same part of their weight. `r_local` (our own score of a peer) is not scaled: a
 new key has none, and the work that the old key did for this node does not count as work of the
-new key. The off-chain weight of the descriptor claims reads the publisher of each claim opinion
-in the same way, with the same factor. The on-chain weights are of proofs, not of identities, so
-a succession does not change them. An opinion of the old key about the new key is not a voice (a node does not vouch for
+new key. An opinion of the old key about the new key is not a voice (a node does not vouch for
 itself), and a candidate that is still on an old key gets the standing of its last key.
+
+The weight of the descriptor claims has a different rule: the new key replaces the old one. The
+off-chain claim opinions of a key with a successor (`canonical(id)` is not `id`) do not count.
+They are not moved to the new key, so only the opinions that the new key publishes count. The
+on-chain weights are of proofs, not of identities, so a succession does not change them.
 
 **First sight.** The first succession of an `old_id` stays. A second statement of the same old key
 with another `new_id` is refused, and this node records it in `succession_conflicts` (the old key,

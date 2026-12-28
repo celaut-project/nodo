@@ -91,6 +91,7 @@ Values below are the shipped defaults.
 | `main.METADATA_REGISTRY` | `${main.STORAGE}/__metadata__/` | Service metadata. |
 | `main.BLOCKDIR` | `${main.STORAGE}/__block__/` | Content-addressed blocks (large files). |
 | `main.DATABASE_FILE` | `${main.STORAGE}/database.sqlite` | SQLite database. |
+| `main.MAX_SERVICE_RECEIVE_SIZE` | `17179869184` | The most bytes that the node writes to disk for one service that a remote sends. See [the limits of a receive](#the-limits-of-a-receive). |
 
 > Interpolation only expands the **fully-qualified**, dot-flattened form
 > `${main.STORAGE}` — a bare `${STORAGE}` is left literal. `install.sh`
@@ -106,6 +107,23 @@ The KyA acceptance marker is `${main.MAIN_DIR}/storage/.acceptedkya` — it deri
 from `MAIN_DIR`, **not** from `main.STORAGE`, so relocating `STORAGE` does not move
 it (see
 [`USAGE.md`](USAGE.md#non-interactive-use-automation--agents-️)).
+
+### The limits of a receive
+
+A node writes some messages of a remote to disk. Each one has a limit:
+
+| Message | Limit |
+| --- | --- |
+| A service in a `StartService` or `GetServiceEstimatedCost` request, or in the `GetService` answer of a peer | `main.MAX_SERVICE_RECEIVE_SIZE` (16 GiB) |
+| The information of a peer (`GetPeerInfo`, `ListPeers`) and a succession (`Get`, `Push`) | 256 MiB, not configurable |
+
+The count is the bytes that the receive writes, so a block that the node holds does not count.
+The node refuses a larger message and removes what it wrote of it. The complete blocks that it
+stored stay, and `nodo storage:prune_blocks --remove` removes them.
+
+The limit is for one message. A stream with many messages has no limit to its total.
+`nodo import` and a local pack have no limit. A value that is not a whole number of 1 or more
+stops the node at start. Empty: the default.
 
 ## `dependencies` — local runtimes
 
@@ -291,7 +309,7 @@ prove it alone. See [`REPUTATION.md`](REPUTATION.md#off-chain-reputation).
 | `reputation.MAX_SUCCESSIONS_PER_RESPONSE` | `25` | The most successions in one answer, and in one pull. A succession that is refused counts too. |
 | `reputation.MAX_STORED_SUCCESSIONS` | `10000` | The most successions that this node keeps. Over it, a new one is refused. |
 | `reputation.SUCCESSION_PULL_BYTES_PER_CLIENT_PER_HOUR` | `268435456` | The bytes of successions that one client may take in an hour. |
-| `reputation.SUCCESSION_WEIGHT_FACTOR` | `0.5` | A number in `[0, 1]`. The off-chain opinions of and about an old key (a succession that this node holds) are read under its last key, and their weight is multiplied by this. The verdict and `r_local` are not changed. `0` ignores the opinions that a succession moved, `1` counts them in full. See [`REPUTATION.md`](REPUTATION.md#succession-of-an-identity). |
+| `reputation.SUCCESSION_WEIGHT_FACTOR` | `0.5` | A number in `[0, 1]`. The off-chain opinions of and about an old key (a succession that this node holds) are read under its last key, and their weight is multiplied by this. This applies to peer scores only: the claim opinions of an old key do not count. The verdict and `r_local` are not changed. `0` ignores the opinions that a succession moved, `1` counts them in full. See [`REPUTATION.md`](REPUTATION.md#succession-of-an-identity). |
 | `reputation.SUCCESSION_CUTOFF` | `{}` | A map of signature scheme to unix seconds, for example `ed25519: 1893456000`. A succession whose **old** key is of that scheme, and that this node first saw at or after that time, is kept and served, but it is not applied to reputation. The time is `seen_at`, the clock of this node, never a time that the signers wrote. Set it when a scheme is no longer safe: after that time anybody can sign as an old key of it, so a succession that came late proves nothing. A scheme that is not in the map has no cut-off. An entry with an unknown scheme or a bad time is ignored, and the node logs it. The same time also decides the evidence of faults: evidence of a fault of a key of that scheme that arrives at or after it is ignored, as if it did not exist. |
 | `reputation.SUCCESSION_PUSH_BYTES_PER_CLIENT_PER_DAY` | `134217728` | The bytes that one client may push in a day, refused successions included. |
 
@@ -1322,8 +1340,39 @@ number of 0 or more stops the node at start.
 
 ## `general_flags`, `misc`, `logs`, `low_demand`, `publisher`
 
-- `general_flags.SIMULATE_PAYMENTS` — a development flag. It does not stop real payments on a ledger that the peer and the node share. A node does not pay a peer with a
-  simulated payment and does not accept one from a peer.
+- `general_flags.SIMULATE_PAYMENTS` (`false`) — a development flag. With it, the node announces
+  the simulated payment contract. Two nodes can pay each other with it only if each one has the
+  flag. A node without the flag does not use the contract of a peer and refuses a payment on it.
+  No money moves: a node with the flag credits each caller that asks, so do not set it on a node
+  that serves other people.
+  The flag also blocks each real payment of the node. It signs no transaction on a chain: no
+  payment to a peer (`nodo pay` included), no sweep to a cold wallet, no donation and no
+  reputation proof or locator. `nodo pay` stops with a message.
+
+  The node also uses no payment contract on a chain:
+  - It announces only the simulated contract, in its peer information, in `nodo offer` and in
+    the configuration that it gives to a service.
+  - It does not store a contract of a peer on a chain. It does not use the ones that it has
+    stored: it shares no payment method with a peer that does not simulate. So it cannot
+    delegate to that peer or add to its deposit there.
+  - It refuses a `Payable` on a chain.
+
+  A payment can be in progress when you set the flag:
+  - A payment that this node sent: the node waits for the confirmation and calls `Payable`,
+    as usual. It signs no new transaction.
+  - A payment that a client or a peer sent to this node: the node does not credit it. The
+    money stays in the wallet of this node. The payer gets an error, and `nodo tx_history`
+    shows a `rejected` row with the deposit token. The token stays pending: if the flag is
+    off again and the payer calls `Payable` before the token expires, the node credits it.
+    A `nodo` payer does not call again, so give its money back, or credit it, by hand.
+
+  To prevent this, set the flag when no payment is in progress.
+
+  A peer removes the contracts that this node does not announce when it gets the new
+  announcement. Until then, the peer can send a real payment, which this node refuses.
+
+  When you remove the flag, the node announces its contracts on a chain again. It gets the
+  contracts of each peer at the next announcement of that peer.
 - `general_flags.SUBMIT_NETWORK_ADDRESS_TO_REPUTATION_PROOF` (`true`) — if the node publishes one
   locator (opinion type `celaut-node-locator`) on its reputation proof for each global address of
   its gateway, so that a node with no peer can find it on the Ergo chain (`docs/ERGO.md`). A

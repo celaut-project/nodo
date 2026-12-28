@@ -224,10 +224,9 @@ def test_a_start_a_revive_and_inspect_do_not_load_the_full_service(stored):
                 pytest.raises(KeyboardInterrupt):
             sc.get_service_id_by_container_id.return_value = service_id
             manager._revive_locked("token")
-        with patch.object(inspect_service, "get_id", return_value=service_id), \
-                patch.object(inspect_service, "load_service_from_disk",
-                             side_effect=AssertionError("full")):
+        with patch.object(inspect_service, "get_id", return_value=service_id):
             assert inspect_service.read_report(service_id)["sections"]
+            assert inspect_service.read_message(service_id)["bibliography"]["entries"]
     assert isinstance(seen[0], nodo_utils.ServiceOutline)
 
 

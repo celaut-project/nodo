@@ -6,6 +6,7 @@ import traceback
 from src.utils import descriptor_file, quantities
 from protos import celaut_pb2 as celaut, celaut_pb2
 from protos import registry_pb2
+from src.gateway.nothing_ran import StartOutcome
 from src.balancers.execution_balancer.execution_balancer import execution_balancer, estimate_cost_on_peer
 from src.gateway.launcher.delegate_execution.delegate_execution import delegate_execution
 from src.gateway.launcher.failed_start import InstanceStillRuns, stops_instance_on_failure
@@ -360,6 +361,7 @@ def _force_delegate(
         recursion_guard_token: str,
         share_nodes: Optional[List[str]] = None,
         initial_mu_requested: bool = True,
+        outcome: Optional[StartOutcome] = None,
 ) -> celaut_pb2.ServiceInstance:
     """`nodo force_execution`'s bypass: delegate straight to `forced_peer`, with
     no comparison against `local` or any other peer, and no cheapest-first
@@ -434,6 +436,8 @@ def _force_delegate(
             movement=start_charge,
     ):
         raise Exception(f"force_execution: error charging {father_id}.")
+    if outcome is not None:
+        outcome.charged(refund_container)
 
     paid_configuration = celaut_pb2.Configuration()
     paid_configuration.CopyFrom(configuration)
@@ -483,12 +487,14 @@ def launch_service(
         recursion_guard_token: str = None,
         recursion_guard_hops: Optional[int] = None,
         start_ref: Optional[str] = None,
+        outcome: Optional[StartOutcome] = None,
 ) -> celaut_pb2.ServiceInstance:
     """Start the service here or on a peer, for ``father_id``.
 
     ``start_ref`` is the StartReference of the request, in hex (#578). The
     ``child_start`` of each candidate carries it, so that the father can tell which of
-    its requests each start comes from.
+    its requests each start comes from. ``outcome`` counts the charges that this launch
+    keeps (#852).
     """
 
     with RecursionGuard(
@@ -747,6 +753,7 @@ def launch_service(
                 recursion_guard_token=recursion_guard_token,
                 share_nodes=share_nodes,
                 initial_mu_requested=initial_mu_requested,
+                outcome=outcome,
             )
 
         local_preflight_failure = _detect_local_preflight_failure(
@@ -874,6 +881,8 @@ def launch_service(
                         movement=start_charge,
                 ):
                     raise Exception('Launch service error charging ' + father_id)
+                if outcome is not None:
+                    outcome.charged(refund_container)
 
                 # The configuration of this candidate carries what the father paid. The
                 # configuration of the launch keeps the balance that the quotes ask for,
