@@ -174,7 +174,10 @@ class UnitValueTests(unittest.TestCase):
                 result = _bash('require_unit_paths "JAVA_HOME=$V"', V=value)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("cannot go into the systemd unit", result.stderr)
-        result = _bash('require_unit_paths "a=/nodo" "b=/home/a b/.local/share/nodo"; echo ok')
+        # In the environment: the guard (`node_isolation`) starts no program that has a
+        # node path in its arguments.
+        result = _bash('require_unit_paths "a=$INSTALL" "b=/home/a b/.local/share/nodo"; echo ok',
+                       INSTALL="/nodo")
         self.assertEqual(result.stdout.strip(), "ok")
 
     def test_every_renderer_checks_before_it_writes(self):
@@ -455,7 +458,7 @@ class InstallDirTests(unittest.TestCase):
     def test_update_and_doctor_use_the_running_install(self):
         nodo = (_ROOT / "nodo.py").read_text()
         self.assertIn("INSTALL_DIR = os.path.dirname(os.path.realpath(__file__))", nodo)
-        self.assertIn("main_dir = shlex.quote(INSTALL_DIR)", nodo)
+        self.assertIn("update_command(INSTALL_DIR,", nodo)
         self.assertIn("doctor_command(main_dir=INSTALL_DIR)", nodo)
         self.assertNotIn("shlex.quote(MAIN_DIR)", nodo)
         self.assertNotIn("doctor_command(main_dir=MAIN_DIR)", nodo)

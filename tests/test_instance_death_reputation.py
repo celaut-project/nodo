@@ -11,6 +11,10 @@ The database and the virtualizer are stubbed: the subject is the rule, not SQLit
 import unittest
 from unittest.mock import MagicMock, patch
 
+from tests.config_bootstrap import load_example_config
+
+# The database and the storage of the test, never those of a node on this machine.
+load_example_config()
 from src.manager import maintain
 from src.reputation_system.reasons import Reason
 from src.utils import dead_instances
@@ -41,6 +45,10 @@ class InstanceDeathReputationTests(unittest.TestCase):
              patch.object(maintain, "handle_internal_failure", self.handle), \
              patch.object(maintain.sc, "get_sys_req", return_value=dict(SYS_REQ)), \
              patch.object(maintain.sc, "record_instance_consumption"), \
+             patch.object(maintain.sc, "get_local_stopping", return_value=None), \
+             patch.object(maintain.sc, "get_suspended_local_instances", return_value=[]), \
+             patch.object(maintain.sc, "get_hibernated_local_instances", return_value=[]), \
+             patch.object(maintain.sc, "get_all_internal_containers_ids", return_value=["vm-1"]), \
              patch.object(maintain, "vm_maintain", side_effect=vm_maintain), \
              patch.object(maintain, "spend_mu", self.spend), \
              patch.object(maintain, "stop_instance", self.stop), \
@@ -123,6 +131,10 @@ class InstanceDeathReputationTests(unittest.TestCase):
             "cpu_quota": 100000, "charged_until": 0.0,
         }
         with patch.object(maintain.sc, "get_delegated_instances", return_value=[row]), \
+             patch.object(maintain.sc, "get_delegated_row", return_value=row), \
+             patch.object(maintain.sc, "peers_with_unsettled_starts", return_value=[]), \
+             patch.object(maintain.sc, "peers_with_client", return_value=[]), \
+             patch.object(maintain.sc, "statement_tick_due", return_value=False), \
              patch.object(maintain.sc, "settle_delegated_tick"), \
              patch.object(maintain, "_check_our_account"), \
              patch.object(maintain, "_read_child", return_value=(1000, {"peer_balance_mu": 0})), \

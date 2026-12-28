@@ -75,7 +75,7 @@ def test_the_peak_of_the_read_is_in_the_reservation(stored):
         _local_form(service_id)  # The caches of the process are not in the peak.
         # ``tracemalloc`` does not see the memory of the copy that protobuf holds.
         peak = _peak(lambda: _local_form(service_id))
-        assert peak < 2 * size + 2 * MB, (size, peak)
+        assert peak < 2 * size + 2 * MB, f"size {size}: peak {peak}, {peak - 2 * size} over twice the size"
 
 
 def test_no_memory_makes_the_spec_unavailable(stored):

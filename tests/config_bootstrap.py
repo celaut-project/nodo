@@ -16,7 +16,10 @@ def _data_dir() -> str:
 
 
 def load_example_config():
-    """Load a temporary example config before importing modules with ConfigManager globals."""
+    """Load a temporary example config before importing modules with ConfigManager globals.
+
+    Returns its path. Each directory that the node would use is in a temporary directory.
+    """
     from src.utils.config import ConfigManager
     from src.utils.singleton import Singleton
 
@@ -36,6 +39,9 @@ def load_example_config():
     data_dir = _data_dir()
     config.setdefault("main", {})["MAIN_DIR"] = data_dir
     config["main"]["STORAGE"] = os.path.join(data_dir, "storage")
+    virtualizers = config.setdefault("virtualizers", {})
+    virtualizers.setdefault("ch", {})["API_SOCKET_DIR"] = os.path.join(data_dir, "api")
+    virtualizers["ch"]["CGROUPS_BASE_DIR"] = os.path.join(data_dir, "cgroup")
     # The example says `auto`, which a node resolves by opening a port in the host
     # firewall -- as root, once. A test must not need that, and the code under test
     # refuses to run with the port unassigned, so pin one.
@@ -53,3 +59,4 @@ def load_example_config():
         certificate_and_key.cache_clear()
     except ImportError:
         pass
+    return config_path

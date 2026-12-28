@@ -30,8 +30,9 @@ dependencies:
         self.assertIn(f"exec {main_dir}/custom/venv/bin/python {main_dir}/nodo.py serve", rendered)
 
     def test_rejects_unresolved_systemd_template_placeholders(self):
-        with self.assertRaisesRegex(ValueError, "UNKNOWN_PLACEHOLDER"):
-            _render_service_template("ExecStart={{UNKNOWN_PLACEHOLDER}}\n", "/nodo")
+        with tempfile.TemporaryDirectory() as main_dir, \
+                self.assertRaisesRegex(ValueError, "UNKNOWN_PLACEHOLDER"):
+            _render_service_template("ExecStart={{UNKNOWN_PLACEHOLDER}}\n", main_dir)
 
 
 if __name__ == "__main__":
