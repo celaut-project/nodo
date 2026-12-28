@@ -2942,6 +2942,11 @@ class SQLConnection(metaclass=Singleton):
                     "DO UPDATE SET mu_per_unit = excluded.mu_per_unit",
                     (instance_value, formal, contract_hash, asset, peer_id, gas_str))
 
+    def delete_peer_contracts(self, peer_id: str, ledger: str) -> None:
+        """Remove the contracts of ``peer_id`` on the ledger with the key ``ledger``."""
+        self._execute("DELETE FROM contract_instance WHERE peer_id = ? AND formal = ?",
+                      (peer_id, ledger))
+
     def get_peer_contract_instances(self, contract_hash: str, peer_id: str = LOCAL_PEER_ID,
                                     asset: Optional[str] = None,
                                     ledger: Optional["celaut_pb2.Descriptor"] = None,

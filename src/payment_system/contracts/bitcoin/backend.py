@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import requests
+from src.payment_system.real_payments import require_real_payments
 from src.routing import ledger_http
 
 from src.utils.config import ConfigManager
@@ -221,6 +222,7 @@ class ChainBackend:
         ``OP_RETURN`` is what ties a payment to its deposit token, the way Ergo's
         register R4 does.
         """
+        require_real_payments()
         from decimal import Decimal
 
         if not outputs:

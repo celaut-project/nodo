@@ -13,6 +13,8 @@ from src.payment_system.exceptions import (
     PaymentNotConfirmed,
 )
 from src.payment_system import payee
+from src.payment_system.real_payments import real_payments_blocked
+from src.utils.ledger_descriptors import SIMULATED
 from src.payment_system.ledger_balancer import ledger_balancer
 
 from protos import celaut_pb2
@@ -761,12 +763,17 @@ def __settlement_plans(peer_id: str, amount: int, *, floor: bool,
     from src.payment_system.mu_conversion import convert_mu, matching_payment_systems
 
     payment_envs = _payment_envs()
-    # No fallback to the simulated contract: a peer does not announce it and refuses it.
+    # The simulated contract is here only when this node and the peer simulate (#871).
     systems = matching_payment_systems(peer_id, connection=sc)
+    blocked: List[str] = []
+    if real_payments_blocked():
+        blocked = [f"{system.key} is not used: SIMULATE_PAYMENTS blocks real payments"
+                   for system in systems if system.ledger_tag != SIMULATED]
+        systems = [system for system in systems if system.ledger_tag == SIMULATED]
 
     floors_by_contract = payment_envs.settlement_floors()
     plans: List[SettlementPlan] = []
-    refusals: List[str] = []
+    refusals: List[str] = blocked
 
     if method is not None:
         wanted = [system for system in systems if system.key == method]

@@ -21,6 +21,7 @@ import time
 import unittest
 
 import pytest
+import yaml
 
 from tests import _two_node_env
 
@@ -317,6 +318,43 @@ class TwoNodesTests(unittest.TestCase):
             self.assertFalse(os.path.exists(debris), f"{label}: {printed}")
             self.assertEqual(node.rows("SELECT * FROM local_instances"), [], label)
         self.assertEqual(a.rows("SELECT * FROM delegated_instances"), [])
+
+    def set_simulation(self, node: Node, simulate: bool) -> None:
+        """Restart ``node`` with ``SIMULATE_PAYMENTS`` set to ``simulate``."""
+        node.stop()
+        os.remove(os.path.join(node.root, "ready"))
+        # Only the flag changes: the file also holds the identity of the node.
+        path = os.path.join(node.root, "config.yaml")
+        with open(path, encoding="utf-8") as f:
+            config = yaml.safe_load(f)
+        config["general_flags"]["SIMULATE_PAYMENTS"] = simulate
+        with open(path, "w", encoding="utf-8") as f:
+            yaml.safe_dump(config, f)
+        node.start()
+
+    def test_no_simulated_payment_if_one_node_does_not_simulate(self):
+        a, b = self.a, self.b
+
+        def stored() -> int:
+            return len(a.rows("SELECT * FROM contract_instance WHERE peer_id = ?", peer_b))
+
+        printed = a.cli("connect", b.address)
+        peer_b = re.search(r"Added peer \S+ with id (\S+)", printed).group(1)
+        self.assertEqual(stored(), 1)
+
+        # First the payee stops, then only the payer. A connect reads the peer again.
+        for simulate_a, simulate_b in ((True, False), (False, True)):
+            with self.subTest(payer=simulate_a, payee=simulate_b):
+                self.set_simulation(a, simulate_a)
+                self.set_simulation(b, simulate_b)
+                a.cli("connect", b.address)
+                if not simulate_b:
+                    self.assertEqual(stored(), 0)
+                self.assertIn("no common payment system",
+                              a.cli("deposit", peer_b, str(DEPOSIT_MU)))
+                self.assertEqual(b.rows("SELECT * FROM payments"), [])
+                self.assertEqual(b.rows("SELECT * FROM deposit_tokens"), [])
+        self.assertEqual(a.violations() + b.violations(), "")
 
     @pytest.mark.timeout(600)  # longer than a usual limit for one test
     def test_two_nodes_do_the_steps_two_times(self):
