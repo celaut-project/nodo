@@ -270,7 +270,8 @@ when none is left. A `${VAR}` that the ancestor did not fill limits nothing. The
 are matched by name.
 
 The env record of an instance does not hold the value of a secret name (for example
-`PASSWORD`). A network share that the variable divides still holds the value. For a
+`PASSWORD`). A network share that the variable divides does not hold it on disk, but
+`LocateShare` sends it to the peers (issue #885). For a
 secret name that a network of the service leaves open, or that divides a share that the
 service exports (`share_env`), it records a keyed digest, and compares it with the value of
 the descendant. A descendant cannot give the redaction marker `<redacted>` as the value,

@@ -176,7 +176,7 @@ def materialize_shares(
         # Called only if the share has no description yet.
         records={
             ref.share_id: lambda share=ref.network_share:
-                share.to_request().SerializeToString()
+                share.as_stored().to_request().SerializeToString()
             for ref in in_network if ref.network_share is not None
         },
     )
@@ -335,7 +335,7 @@ def holds_same_network_share(share: NetworkShare) -> bool:
     except Exception as e:  # noqa: BLE001 - a damaged file is as no file
         log.LOGGER(f"[SHARES] the description of share {key[:12]} was not read: {e}")
         return True
-    return same_share(held, share)
+    return same_share(held, share.as_stored())
 
 
 def network_share_ids(mounts_state: List[Dict[str, object]]) -> List[str]:

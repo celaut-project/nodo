@@ -104,7 +104,7 @@ from __future__ import annotations
 import hashlib
 import posixpath
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Dict, List, Mapping, Optional, Sequence
 
 from protos import celaut_pb2 as celaut
@@ -505,7 +505,7 @@ def network_share_id(
     hexadecimal (``formal_parts.local_hash``);
     the value of the domain, after ``${VAR}`` is replaced; the name of the share (its tag,
     or its path); the name of its ``env`` variable, or no bytes; the bytes of the value of
-    that variable, or no bytes. The position of the network is not a field. Every member that
+    that variable (for a secret name, of its keyed digest), or no bytes. The position of the network is not a field. Every member that
     declares the same domain, name, variable and value derives this key on this node,
     whichever parent it runs under.
     """
@@ -534,10 +534,17 @@ class NetworkShare:
     env: str = ""
     env_value: bytes = b""
 
+    def as_stored(self) -> "NetworkShare":
+        """The share as the node keeps it on its disk. For a secret ``env`` name, the value
+        is the keyed digest of ``env_record``, not the value. Do not apply it two times."""
+        if not self.env_value or not env_record.is_secret(self.env):
+            return self
+        return replace(self, env_value=env_record.digest(self.env, self.env_value).encode())
+
     def key_fields(self) -> tuple:
         """The fields of :func:`network_share_id` for this share."""
         return (descriptor_file.local_hash(self.domain.descriptor, self.bibliography).encode(),
-                self.domain.value, self.name, self.env, self.env_value)
+                self.domain.value, self.name, self.env, self.as_stored().env_value)
 
     def local_key(self) -> str:
         """The key of this node for the share. Equal shares give equal keys. The key finds

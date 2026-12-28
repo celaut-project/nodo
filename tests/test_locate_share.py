@@ -33,14 +33,14 @@ from tests.share_policies import add_share
 DOMAIN_FORMAL = network_fixtures.network("hdfs").domain.descriptor.parts
 
 
-def _service(value=b"cluster=${HDFS_CLUSTER}", descriptor=None, extra_network=None):
+def _service(env="DATASET", value=b"cluster=${HDFS_CLUSTER}", descriptor=None, extra_network=None):
     """A service with a network share, in catalog form. ``extra_network`` goes first, so
     that the bibliography of the service has other entries and other indexes."""
     filesystem = celaut.Service.Container.Filesystem()
     branch = celaut.Service.Container.Filesystem.ItemBranch(name="data")
     branch.filesystem.SetInParent()
     add_share(branch, {"share_network": b"1" if extra_network else b"0",
-                       "share_tag": b"x", "share_env": b"DATASET"})
+                       "share_tag": b"x", "share_env": env.encode()})
     filesystem.branch.append(branch)
     service = celaut.Service()
     if extra_network:
@@ -154,7 +154,8 @@ class _ShareTree(unittest.TestCase):
             [mount], vm, base_dir=self.base, socket_dir=self.sockets,
             virtiofsd_binary="virtiofsd", spawn_fn=lambda command, log: 1,
             pid_alive_fn=lambda pid: False,
-            records={ref.share_id: lambda: ref.network_share.to_request().SerializeToString()}
+            records={ref.share_id: lambda: ref.network_share.as_stored()
+                     .to_request().SerializeToString()}
             if record and ref.network_share else None,
         )[1]
 
@@ -163,6 +164,26 @@ class _ShareTree(unittest.TestCase):
 
 
 class DescriptionTests(_ShareTree):
+    def test_the_disk_does_not_hold_the_value_of_a_secret_name(self):
+        ref = _ref(_service(env="DB_PASSWORD"), HDFS_CLUSTER="prod", DB_PASSWORD="hunter2")
+        self.join(ref)
+        share = ref.network_share
+        record = vf.load_share_domain(self.base, ref.share_id)
+        self.assertNotIn(b"hunter2", record)
+        # The name of the directory is not a digest that a reader can compute from a guess.
+        self.assertNotEqual(ref.share_id, sf.network_share_id(
+            descriptor_file.local_hash(share.domain.descriptor, share.bibliography).encode(),
+            share.domain.value, share.name, share.env, b"hunter2"))
+        # A peer sends the value, and the node finds the share.
+        asked = sf.NetworkShare.from_request(share.to_request())
+        self.assertTrue(shares.holds_same_network_share(asked))
+        # Another value, or the recorded digest as the value, is another share.
+        recorded = celaut.ShareLocationRequest.FromString(record).env_value
+        for value in (b"other", recorded):
+            with self.subTest(value=value):
+                other = _ref(_service(env="DB_PASSWORD"), HDFS_CLUSTER="prod", DB_PASSWORD=value.decode())
+                self.assertFalse(shares.holds_same_network_share(other.network_share))
+
     def test_the_first_member_writes_it_and_the_last_one_removes_it(self):
         ref = _ref(_service(), HDFS_CLUSTER="prod")
         first = self.join(ref)

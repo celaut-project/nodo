@@ -277,6 +277,13 @@ key = SHA-256 of: "network", local hash of the domain, value of the domain
       (after ${VAR}), name, env, value of env
 ```
 
+For a secret `env` name (for example `DB_PASSWORD`), the node does not keep the value. The
+key and `domain.pb` use the keyed digest of the value (`src/utils/env_record.py`). The key
+of the digest comes from the identity of the node. After a change of the identity, the node
+does not find such a share, and a new member gets an empty directory. With no identity, the
+same occurs after a restart of the node. `LocateShare` still sends the value to the peers
+(issue #885).
+
 Each field is its length in 4 bytes big-endian and then its bytes. The local hash is the
 text in hexadecimal that `descriptor_file.local_hash` gives. The key names the directory of the share
 and its virtio-fs tag. It is local: it never goes to another node, and nodes do not have
