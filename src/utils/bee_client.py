@@ -75,6 +75,7 @@ class BeeClient:
             request_iterator, indices, partitions_message_mode: Any = True,
             control: Optional[StreamControl] = None, timeout: Optional[float] = None,
             max_dir_size: Optional[int] = None,
+            max_inline_size: Optional[int] = None,
     ):
         """The raw, possibly-multi-message parse -- iterate this (``for r in ...``)
         when a request's envelope can carry more than one kind of message (a
@@ -92,7 +93,8 @@ class BeeClient:
         not an attack.
 
         ``max_dir_size`` is the most bytes that one message in Dir mode writes to disk
-        (``receive_limits``). A larger one raises ``MessageTooLarge``.
+        (``receive_limits``). ``max_inline_size`` is the same for a message that is parsed in
+        memory (None: the limit of bee-rpc). A larger one raises ``MessageTooLarge``.
         """
         generator = bee.parse_from_buffer(
             request_iterator=request_iterator,
@@ -100,6 +102,7 @@ class BeeClient:
             partitions_message_mode=partitions_message_mode,
             control=control,
             max_dir_size=max_dir_size,
+            max_inline_size=max_inline_size,
         )
         return BeeClient._bounded(generator, timeout) if timeout else generator
 
@@ -107,6 +110,7 @@ class BeeClient:
     def parse_one(
             request_iterator, indices, partitions_message_mode: Any = True, default=None,
             timeout: Optional[float] = None, control: Optional[StreamControl] = None,
+            max_inline_size: Optional[int] = None,
     ):
         """The common case: exactly one message is expected out of the request, or
         ``default`` when the caller sent nothing (or the wrong type). ``control`` is the
@@ -114,7 +118,8 @@ class BeeClient:
         blocks that the caller already holds."""
         return next(
             BeeClient.parse(request_iterator, indices, partitions_message_mode,
-                            control=control, timeout=timeout),
+                            control=control, timeout=timeout,
+                            max_inline_size=max_inline_size),
             default,
         )
 
@@ -312,6 +317,7 @@ class BeeClient:
             input=input_messages,
             indices_serializer=rpc_input("PushReputationProof"),
             indices_parser=rpc_output("PushReputationProof"),
+            max_inline_size=receive_limits.answer_inline_bytes("PushReputationProof"),
             timeout=timeout,
         )
 
@@ -366,6 +372,7 @@ class BeeClient:
             input=succession_wire.wire(items),
             indices_serializer=succession_bee.rpc_input("Push"),
             indices_parser=succession_bee.rpc_output("Push"),
+            max_inline_size=receive_limits.answer_inline_bytes("Push"),
             timeout=timeout,
             # The peer asks this node to skip the blocks that it holds. It stops reading at the
             # Client, so it needs one: with block_skip the request stays open.
@@ -400,6 +407,7 @@ class BeeClient:
             input=input_messages,
             indices_serializer=rpc_input("IntroducePeer"),
             indices_parser=rpc_output("IntroducePeer"),
+            max_inline_size=receive_limits.answer_inline_bytes("IntroducePeer"),
             timeout=timeout,
             # The peer asks this node to skip the blocks that it holds. It stops reading
             # at the Client, so it needs one: with no Client the peer waits for the end of
@@ -462,6 +470,7 @@ class BeeClient:
             method=celaut_pb2_grpc.GatewayStub(channel).AssociateClient,
             input=[binding, celaut_pb2.Client(client_id=client_id)],
             indices_parser=rpc_output("AssociateClient"),
+            max_inline_size=receive_limits.answer_inline_bytes("AssociateClient"),
             indices_serializer=rpc_input("AssociateClient"),
         )
 
@@ -517,6 +526,7 @@ class BeeClient:
             ],
             indices_serializer=rpc_input("LocateShare"),
             indices_parser=rpc_output("LocateShare"),
+            max_inline_size=receive_limits.answer_inline_bytes("LocateShare"),
             timeout=timeout,
             block_skip=bool(client_id),
         )
@@ -539,6 +549,7 @@ class BeeClient:
             input=celaut_pb2.Client(client_id=client_id),
             indices_serializer=rpc_input("GetClientMetrics"),
             indices_parser=rpc_output("GetClientMetrics"),
+            max_inline_size=receive_limits.answer_inline_bytes("GetClientMetrics"),
             timeout=timeout,
         )
 
@@ -596,6 +607,7 @@ class BeeClient:
             input=celaut_pb2.Client(client_id=client_id),
             indices_serializer=rpc_input("GenerateDepositToken"),
             indices_parser=rpc_output("GenerateDepositToken"),
+            max_inline_size=receive_limits.answer_inline_bytes("GenerateDepositToken"),
         )
 
     @staticmethod
@@ -612,6 +624,7 @@ class BeeClient:
             input=[payment, celaut_pb2.Client(client_id=client_id)],
             indices_serializer=rpc_input("Payable"),
             indices_parser=rpc_output("Payable"),
+            max_inline_size=receive_limits.answer_inline_bytes("Payable"),
             block_skip=True,
         )
 
@@ -701,6 +714,7 @@ class BeeClient:
             input=_with_client(celaut_pb2.TokenMessage(token=token), client_id),
             indices_serializer=rpc_input("StopService"),
             indices_parser=rpc_output("StopService"),
+            max_inline_size=receive_limits.answer_inline_bytes("StopService"),
         )
 
     @staticmethod
@@ -718,6 +732,7 @@ class BeeClient:
             ),
             indices_serializer=rpc_input("ModifyDeposit"),
             indices_parser=rpc_output("ModifyDeposit"),
+            max_inline_size=receive_limits.answer_inline_bytes("ModifyDeposit"),
             timeout=timeout,
         )
 
@@ -759,6 +774,7 @@ class BeeClient:
             input=input_messages,
             indices_serializer=rpc_input("GetService"),
             indices_parser=rpc_output("GetService"),
+            max_inline_size=receive_limits.answer_inline_bytes("GetService"),
             # A copy: bee-rpc adds its own index 0 to the dict it is handed.
             partitions_message_mode_parser=dict(GetService_output_message_mode),
             # Tell the peer which blocks of what it sends we already hold, so it

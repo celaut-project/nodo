@@ -2,6 +2,7 @@
 from protos.gateway_bee import rpc_input, rpc_output
 from src.database.sql_connection import SQLConnection
 from src.gateway.client_gate import require_caller, simple_rpc_timeout_seconds
+from src.utils import receive_limits
 from src.utils.bee_client import BeeClient, StreamControl
 from src.utils.config import ConfigManager
 from src.utils.peer_gossip import gossip_limit, iter_gossip_peers
@@ -29,6 +30,7 @@ class ListPeersIterable:
         client = BeeClient.parse_one(
             self.request_iterator, indices=rpc_input("ListPeers"),
             timeout=simple_rpc_timeout_seconds(), control=control,
+            max_inline_size=receive_limits.request_inline_bytes("ListPeers"),
         )
         require_caller(self.context, client.client_id if client else "")
         control.watch()
