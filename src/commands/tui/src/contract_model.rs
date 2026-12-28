@@ -656,8 +656,7 @@ impl Descriptors {
 /// The id at the end of a document: the reference to its stone, with no line of its own
 /// (rule 3.13). It is read by its fixed length.
 fn document_trailer(formal: &[u8]) -> Option<&[u8]> {
-    let body = formal.strip_suffix(b"\n").unwrap_or(formal);
-    let id = &body[body.len().checked_sub(129)?..];
+    let id = &formal[formal.len().checked_sub(129)?..];
     is_id(id).then_some(id)
 }
 
@@ -730,9 +729,12 @@ fn local_hash(
         let stone = document_trailer(scanned.formal.tail())
             .map(|stone| String::from_utf8_lossy(stone).into_owned());
         let text = scanned.formal.len() - stone.as_ref().map_or(0, String::len);
-        digest.update(b"T");
-        digest.update((text as u64).to_be_bytes());
-        scanned.formal.each_chunk(text, |chunk| digest.update(chunk)).ok()?;
+        // A formal that is only an id has no text part (`to_parts` of `formal_parts.py`).
+        if text > 0 {
+            digest.update(b"T");
+            digest.update((text as u64).to_be_bytes());
+            scanned.formal.each_chunk(text, |chunk| digest.update(chunk)).ok()?;
+        }
         stone.map(AuthoringPart::Id).into_iter().collect()
     } else {
         formal_parts(&parse_descriptor(&std::fs::read(root.join(rel)).ok()?).ok()?.formal)
@@ -1711,6 +1713,46 @@ mod tests {
         let part = |text: &[u8]| [&b"T"[..], &(text.len() as u64).to_be_bytes(), text].concat();
         let stone = Blake2b::<U32>::digest(part(b"stone"));
         let expected = Blake2b::<U32>::digest([part(body.as_bytes()), b"R".to_vec(), stone.to_vec()].concat());
+        let got = local_hash(&named_id, &dir, &paths, &mut HashMap::new(), 0);
+        assert_eq!(got, Some(expected.to_vec()));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// A new line after the id is a byte of the document (rule 3.13), so the document
+    /// does not end with an id: it is one text, as for `to_parts` of `formal_parts.py`.
+    #[test]
+    fn a_new_line_after_the_id_is_a_part_of_the_document() {
+        let dir = scratch("local-hash-line");
+        let (stone_id, named_id) = (formal_id(b"stone"), formal_id(b"named"));
+        std::fs::write(dir.join("documents/stone.descriptor"), "tags: s\n=== formal\nstone\n").unwrap();
+        std::fs::write(dir.join("documents/a.descriptor"), format!("tags: a\n=== formal\nbody{stone_id}\n\n")).unwrap();
+        let paths: HashMap<&str, &str> = [
+            (stone_id.as_str(), "documents/stone.descriptor"),
+            (named_id.as_str(), "documents/a.descriptor"),
+        ]
+        .into();
+        let formal = format!("body{stone_id}\n");
+        let expected = Blake2b::<U32>::digest(
+            [&b"T"[..], &(formal.len() as u64).to_be_bytes(), formal.as_bytes()].concat(),
+        );
+        let got = local_hash(&named_id, &dir, &paths, &mut HashMap::new(), 0);
+        assert_eq!(got, Some(expected.to_vec()));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_document_that_is_only_an_id_has_no_text_part() {
+        let dir = scratch("local-hash-id");
+        let (stone_id, named_id) = (formal_id(b"stone"), formal_id(b"named"));
+        std::fs::write(dir.join("documents/stone.descriptor"), "tags: s\n=== formal\nstone\n").unwrap();
+        std::fs::write(dir.join("documents/a.descriptor"), format!("tags: a\n=== formal\n{stone_id}\n")).unwrap();
+        let paths: HashMap<&str, &str> = [
+            (stone_id.as_str(), "documents/stone.descriptor"),
+            (named_id.as_str(), "documents/a.descriptor"),
+        ]
+        .into();
+        let stone = Blake2b::<U32>::digest([&b"T"[..], &5u64.to_be_bytes(), b"stone"].concat());
+        let expected = Blake2b::<U32>::digest([&b"R"[..], &stone].concat());
         let got = local_hash(&named_id, &dir, &paths, &mut HashMap::new(), 0);
         assert_eq!(got, Some(expected.to_vec()));
         std::fs::remove_dir_all(dir).unwrap();

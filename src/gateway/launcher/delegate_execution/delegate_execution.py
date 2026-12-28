@@ -3,6 +3,8 @@ import time
 import secrets
 from typing import Callable, List, Optional, Tuple
 
+import grpc
+
 from src.utils.bee_client import BeeClient
 from src.utils.config import ConfigManager
 
@@ -15,7 +17,6 @@ from src.database.sql_connection import SQLConnection
 from src.gateway.launcher.failed_start import InstanceStillRuns
 from src.tunneling import delegated_endpoints
 from src.utils import descriptor_file, start_ref, utils, logger as log
-from src.utils.descriptor_store import full_in
 from src.identity.grpc_transport import peer_channel
 from src.utils.monetary import format_mu
 from src.payment_system.mu_conversion import (
@@ -80,21 +81,33 @@ def _mu(amount) -> int:
     return int(amount.n or 0)
 
 
-def _stop_on_peer(peer: str, external_token: str, client_id: str) -> bool:
+def _connect(channel) -> None:
+    """Wait for ``channel`` to connect. A channel connects only at its first call, and a
+    failure there does not say whether the peer got the request. Raises while nothing is
+    sent, and then closes the channel."""
+    ready = grpc.channel_ready_future(channel)
+    try:
+        ready.result(timeout=statement_check.peer_call_timeout())
+    except grpc.FutureTimeoutError:
+        # Without this, gRPC keeps a thread that connects again and again to the peer.
+        ready.cancel()
+        channel.close()
+        raise ConnectionError('Launch service error: cannot connect to the peer.') from None
+
+
+def _stop_on_peer(peer: str, external_token: str, client_id: str) -> None:
     """Stop a child that ``peer`` started and that this node will not keep.
 
-    The father got his MU back and an error, so nobody holds this instance. Left alone it
+    The father got an error, so nobody holds this instance. Left alone it
     would run on the MU that this node sent until they ran out. The peer writes what it
     leaves in our account as a ``refund`` of the ``child_start``. ``client_id`` is ours on
     that peer, the father of the child there. Never raises: the start has failed already,
-    and this is only the cleanup of it. False if the child could not be stopped.
+    and this is only the cleanup of it.
     """
     try:
         BeeClient.stop_service(peer_channel(peer), token=external_token, client_id=client_id)
     except Exception as e:
         log.LOGGER(f"Could not stop the child {external_token[:8]} that {short_key(peer)} started: {e}")
-        return False
-    return True
 
 
 def _child_balance_on_peer(peer: str, external_token: str) -> Optional[int]:
@@ -307,6 +320,10 @@ def delegate_execution(
     returns is where the tick goes on from. It is what the peer charges this node, and the
     margin of the delegation is what the child is charged less that.
 
+    A start that fails keeps the charge of the father when the peer ran the child, or when
+    the peer gave no answer and may have run it (#852). Then it raises
+    ``InstanceStillRuns``: no other candidate is tried, because it would charge again.
+
     The start goes with a new reference of this node (#578). When the peer does not
     answer in time, it is asked again with the same reference and a short deadline, and
     the child that it started, if any, is stopped: the father already got an error. If
@@ -380,6 +397,10 @@ def delegate_execution(
             from src.gateway.launcher.local_execution.local_execution import store_definition
             store_definition(service)
         client_id = get_client_id_on_other_peer(peer_id=peer)
+        # Before the attempt: a peer that does not connect gets nothing, so the charge
+        # goes back and the next candidate is tried (#852).
+        channel = peer_channel(peer)
+        _connect(channel)
         # Written down before the peer is asked: the peer takes MU from our account for
         # this start, and the movement may show before this node knows the child, or when
         # it never does (a timeout). See `statement_check.account_faults`.
@@ -388,7 +409,7 @@ def delegate_execution(
         SQLConnection().add_start_attempt(peer, reference_hex, sent_peer_mu)
         attempted = True
         service_instance = BeeClient.start_service(
-            peer_channel(peer),
+            channel,
             utils.service_extended(
                 metadata=metadata,
                 config=peer_config,
@@ -509,9 +530,8 @@ def delegate_execution(
         return service_instance
     except Exception as e:
         log.LOGGER('Failed starting a service on peer, occurs the error: ' + str(e))
-        stopped = True
         if external_token:
-            stopped = _stop_on_peer(peer, external_token, client_id)
+            _stop_on_peer(peer, external_token, client_id)
             # A tunnel that was opened for the child has no owner now.
             delegated_endpoints.close(token=external_token)
         elif attempted and statement_check.unreachable(e):
@@ -519,22 +539,22 @@ def delegate_execution(
             orphan_starts.stop_orphan(peer, client_id, reference_hex,
                                       statement_check.peer_call_timeout())
         elif attempted:
-            # The peer refused the start. It gives back the start of each candidate that
-            # it tried before it answers, so the attempt holds no new movement.
+            # The peer answered with an error. This node marks the attempt as refused, and
+            # then expects the peer to give back what it took
+            # (`statement_check.account_faults`). A peer can keep that charge: a start
+            # that fails after its instance ran is not given back.
             try:
                 SQLConnection().refuse_start_attempt(peer, reference_hex)
             except Exception as refuse_error:
                 log.LOGGER(f'Could not close the start attempt on {short_key(peer)}: {refuse_error}')
-        if external_token and full_in(e):
-            # The guest ran on the peer and could use what the father paid: the charge
-            # stays. No other candidate is tried, because it would charge again.
+        if external_token is not None or (attempted and statement_check.unreachable(e)):
+            # The guest ran on the peer, or may have run: it could use what the father
+            # paid, so the charge stays, also when this node stopped it.
             raise InstanceStillRuns(e) from e
         try:
             refund_container.pop()()
         except IndexError:
             pass
-        if not stopped:
-            raise InstanceStillRuns(e) from e
         raise e
     finally:
         start_ref.end(reference_hex)

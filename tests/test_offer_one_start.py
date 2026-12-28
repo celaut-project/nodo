@@ -594,6 +594,7 @@ class TheCallerSendsEachOfferOnce(_Node):
         self.patch(balancer, "should_skip_peer", return_value=False)
         self.patch(balancer, "service_extended", side_effect=lambda config, **_: config)
         self.patch(delegation.utils, "service_extended", side_effect=lambda config, **_: config)
+        self.patch(delegation, "_connect")
         self.patch(balancer.BeeClient, "get_service_estimated_cost",
                    side_effect=lambda peer, *a, **k: peer.quote(peer, *a, **k))
         self.patch(delegation.BeeClient, "start_service",

@@ -145,6 +145,7 @@ class AFullDescriptorStore(failed._Failed):
         self.patch(delegation, "matching_payment_system",
                    return_value=SimpleNamespace(local_mu_per_unit=1, peer_mu_per_unit=1))
         self.patch(delegation, "peer_channel")
+        self.patch(delegation, "_connect")
         self.patch(delegation, "get_client_id_on_other_peer", return_value="me")
         self.patch(delegation.utils, "service_extended", side_effect=lambda config, **_: config)
         self.patch(delegation, "balance_on_other_peer", return_value=10 ** 15)

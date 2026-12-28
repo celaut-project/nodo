@@ -948,8 +948,8 @@ def launch_service(
 
             except InstanceStillRuns as e:
                 # Another candidate would give this request a second instance.
-                log.LOGGER(f"The launch of {service_id} on {short_key(peer)} failed: {e}. Its "
-                           f"instance can still run, so no other candidate is tried.")
+                log.LOGGER(f"The launch of {service_id} on {short_key(peer)} failed: {e}. No "
+                           f"other candidate is tried.")
                 raise
             except Exception as e:
                store_full = full_in(e) or store_full

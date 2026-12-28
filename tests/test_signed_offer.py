@@ -281,6 +281,7 @@ class SendingTheOffer(unittest.TestCase):
                 patch.object(module, "balance_on_other_peer", return_value=10 ** 9), \
                 patch.object(module, "get_client_id_on_other_peer", return_value="c"), \
                 patch.object(module, "peer_channel"), \
+                patch.object(module, "_connect"), \
                 patch.object(module, "SQLConnection"), \
                 patch.object(module.start_ref, "begin"), \
                 patch.object(module.utils, "service_extended",

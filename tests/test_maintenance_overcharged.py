@@ -512,6 +512,7 @@ class TheQuoteIsStoredUnconvertedTests(_Database):
                 patch.object(delegate_mod, "balance_on_other_peer", return_value=10 ** 12), \
                 patch.object(delegate_mod, "get_client_id_on_other_peer", return_value="c"), \
                 patch.object(delegate_mod, "peer_channel"), \
+                patch.object(delegate_mod, "_connect"), \
                 patch.object(delegate_mod.utils, "service_extended"), \
                 patch.object(delegate_mod.BeeClient, "start_service",
                              return_value=celaut.ServiceInstance(token=PEER_TOKEN)), \

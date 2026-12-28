@@ -8,6 +8,8 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import grpc
+
 from tests import test_offer_one_start as base
 
 from protos import celaut_pb2 as celaut  # noqa: E402
@@ -17,6 +19,8 @@ from src.manager import maintain, manager  # noqa: E402
 from src.utils import dead_instances  # noqa: E402
 
 launcher, local, delegation = base.launcher, base.local, base.delegation
+REAL_START = delegation.BeeClient.start_service
+REAL_CONNECT = getattr(delegation, "_connect", None)
 INITIAL = 10 ** 9
 
 
@@ -123,7 +127,7 @@ class ALocalStart(_Failed):
             patch.object(local.sc, "settle_stop", side_effect=RuntimeError("locked")))
 
 
-class ADelegatedStart(_Failed):
+class _Delegated(_Failed):
     CONFIG = base.TheCallerSendsEachOfferOnce.CONFIG
 
     def setUp(self):
@@ -135,6 +139,9 @@ class ADelegatedStart(_Failed):
         same = SimpleNamespace(local_mu_per_unit=1, peer_mu_per_unit=1)
         self.patch(delegation, "matching_payment_system", return_value=same)
         self.patch(delegation, "peer_channel", side_effect=peers.get)
+        # A simulated peer has no channel to connect.
+        self.patch(delegation, "_connect", side_effect=lambda channel: (
+            REAL_CONNECT(channel) if isinstance(channel, grpc.Channel) else None))
         self.patch(delegation, "get_client_id_on_other_peer", return_value="me")
         self.patch(delegation.utils, "service_extended", side_effect=lambda config, **_: config)
         self.patch(delegation.BeeClient, "start_service",
@@ -160,6 +167,11 @@ class ADelegatedStart(_Failed):
 
     check_start = base.TheCallerSendsEachOfferOnce.check_start
 
+    def candidates_of_one_peer(self):
+        return self.candidates(self.peer.signer.peer_id)
+
+
+class ADelegatedStart(_Delegated):
     def fail_after_the_start(self):
         return patch.object(launcher.demand_history, "record_admission",
                             side_effect=RuntimeError("late"))
@@ -177,9 +189,6 @@ class ADelegatedStart(_Failed):
             self.launch(initial_mu=INITIAL)
         self.check_stopped()
         self.assertEqual(self.funds(), base.FUNDS - INITIAL)
-
-    def candidates_of_one_peer(self):
-        return self.candidates(self.peer.signer.peer_id)
 
     def test_a_full_descriptor_store_after_the_peer_ran_keeps_the_charge(self):
         """#819: the guest could use what the father paid. No other peer is tried."""
@@ -208,6 +217,7 @@ class ADelegatedStart(_Failed):
             self.launch(initial_mu=INITIAL)
         self.assertIn("late", str(raised.exception))
         self.assertEqual(len(self.alive("delegated_instances")), 1)
+        self.assertEqual(self.funds(), base.FUNDS - INITIAL)
 
     def test_a_child_that_is_not_recorded_and_not_stopped_ends_the_launch(self):
         with patch.object(delegation.SQLConnection, "add_delegated_instance",
@@ -221,6 +231,68 @@ class ADelegatedStart(_Failed):
         self.assertIn("no disk", str(raised.exception))
         self.assertEqual(len(self.figures), 1)
         close.assert_called_once()
+
+
+class _NoAnswer(grpc.RpcError):
+    def code(self):
+        return grpc.StatusCode.DEADLINE_EXCEEDED
+
+
+class ADelegatedStartThatRanKeepsTheCharge(_Delegated):
+    """#852: the charge goes back only when nothing ran and the failure is of this node."""
+
+    def two_peers(self):
+        return self.candidates(self.peer.signer.peer_id, self.other.signer.peer_id)
+
+    def assert_kept_and_no_other_candidate(self, broken, error):
+        with broken, self.two_peers(), self.assertRaisesRegex(Exception, error):
+            self.launch(initial_mu=INITIAL)
+        self.assertEqual(self.funds(), base.FUNDS - INITIAL)
+        self.assertEqual(delegation.BeeClient.start_service.call_count, 1)
+
+    def test_a_child_that_this_node_cannot_record(self):
+        self.assert_kept_and_no_other_candidate(
+            patch.object(delegation.SQLConnection, "add_delegated_instance",
+                         side_effect=RuntimeError("no disk")), "no disk")
+        self.stop.assert_called_once()
+
+    def test_a_child_that_cannot_be_recorded_or_stopped(self):
+        with patch.object(delegation.BeeClient, "stop_service",
+                          side_effect=RuntimeError("peer is down")):
+            self.assert_kept_and_no_other_candidate(
+                patch.object(delegation.SQLConnection, "add_delegated_instance",
+                             side_effect=RuntimeError("no disk")), "no disk")
+
+    def test_a_start_with_no_answer(self):
+        with patch.object(delegation.orphan_starts, "stop_orphan", return_value=False) as orphan:
+            self.assert_kept_and_no_other_candidate(
+                patch.object(self.peer, "start", side_effect=_NoAnswer("late answer")),
+                "late answer")
+        orphan.assert_called_once()
+
+    def test_a_peer_with_a_closed_port(self):
+        """Nothing is sent: the charge goes back and the next candidate is tried."""
+        channel = grpc.insecure_channel("127.0.0.1:1")
+        self.addCleanup(channel.close)
+        closed, other = self.peer.signer.peer_id, self.other
+        delegation.peer_channel.side_effect = lambda peer: channel if peer == closed else other
+        # A real channel is asked as in the node.
+        delegation.BeeClient.start_service.side_effect = lambda peer, *a, **k: (
+            REAL_START(peer, *a, **k) if isinstance(peer, grpc.Channel)
+            else peer.start(peer, *a, **k))
+        self.patch(delegation.statement_check, "peer_call_timeout", return_value=1.0)
+        with patch.object(channel, "close", wraps=channel.close) as close, \
+                self.candidates(closed, other.signer.peer_id):
+            self.launch(initial_mu=INITIAL)
+        close.assert_called_once()
+        self.assertEqual(self.funds(), base.FUNDS - INITIAL)
+        self.assertEqual(len(self.figures), 1)
+
+    def test_a_peer_that_this_node_did_not_ask(self):
+        with patch.object(delegation, "balance_on_other_peer", return_value=None), \
+                self.candidates_of_one_peer(), self.assertRaisesRegex(Exception, "balance"):
+            self.launch(initial_mu=INITIAL)
+        self.assertEqual(self.funds(), base.FUNDS)
 
 
 class TheReferenceOfAStart(unittest.TestCase):
