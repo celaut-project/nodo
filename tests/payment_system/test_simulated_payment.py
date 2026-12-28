@@ -1,8 +1,8 @@
-"""A node must not send a simulated payment to a peer (#871).
+"""Two nodes pay each other with the simulated contract only when both of them simulate (#871).
 
-A node never announces the simulated payment and never accepts it from a different node
-(``ledgers/simulated.descriptor``). A payer that has no payment system in common with a peer
-must not use it: the peer refuses it, and the payer then lowers the reputation of the peer.
+With ``general_flags.SIMULATE_PAYMENTS`` a node announces the simulated contract, stores the
+one of a peer and accepts a payment on it. Without it, it does none of these.
+tests/test_two_nodes_e2e.py does the same with two nodes.
 """
 import unittest
 from unittest import mock
@@ -11,13 +11,15 @@ IMPORT_ERROR = None
 try:
     from tests.config_bootstrap import load_example_config
     load_example_config()
-    from src.payment_system import payment_process
+    from src.manager import manager
+    from src.payment_system import ledgers, payment_process
     from src.payment_system.contracts import registry
     from src.payment_system.contracts.simulator import interface as simulator
+    from src.utils.payment_protocol import protocol_id
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
 
-SCRIPT = b"simulated-wallet"
+SCRIPT = b"simulated:payee"
 
 
 def _simulation(enabled: bool):
@@ -33,6 +35,8 @@ class SimulatedPaymentTests(unittest.TestCase):
         connection = mock.MagicMock()
         connection.get_peer_payment_contracts.return_value = []
         with _simulation(True), \
+                mock.patch.object(ledgers, "get_peer_contract_instances",
+                                  return_value=iter([(SCRIPT, "simulated", "")])), \
                 mock.patch.object(payment_process, "sc", connection), \
                 mock.patch.object(payment_process, "get_peer_contract_instances",
                                   return_value=iter([])), \
@@ -50,7 +54,23 @@ class SimulatedPaymentTests(unittest.TestCase):
         payable.assert_not_called()
         reputation.assert_not_called()
 
-    def test_a_node_refuses_a_simulated_payment_with_and_without_simulation(self):
+    def test_a_node_announces_the_contract_only_when_it_simulates(self):
+        row = iter([(SCRIPT, "simulated", "")])
+        for enabled in (False, True):
+            with self.subTest(simulation=enabled), _simulation(enabled), \
+                    mock.patch.object(ledgers, "get_peer_contract_instances",
+                                      return_value=row):
+                announced = list(ledgers.local_payment_methods())
+            self.assertEqual(len(announced), int(enabled))
+        self.assertEqual(announced[0].mu_per_unit.n, "1")
+
+    def test_a_node_stores_the_contract_of_a_peer_only_when_it_simulates(self):
+        contract = simulator.process_payment(1000, "token", "", SCRIPT)
+        for enabled in (False, True):
+            with self.subTest(simulation=enabled), _simulation(enabled):
+                self.assertEqual(manager._accept_contract(contract, "peer-1"), enabled)
+
+    def test_a_node_accepts_a_simulated_payment_only_when_it_simulates(self):
         contract = simulator.process_payment(1000, "token", "", SCRIPT)
         for enabled in (False, True):
             with self.subTest(simulation=enabled):
@@ -59,15 +79,20 @@ class SimulatedPaymentTests(unittest.TestCase):
                 connection.account_id_from_deposit_token.return_value = "client"
                 with _simulation(enabled), \
                         mock.patch.object(payment_process, "sc", connection), \
-                        mock.patch.object(payment_process, "_manager_module") as manager:
+                        mock.patch.object(payment_process, "_donation_accrual"), \
+                        mock.patch.object(payment_process, "_manager_module") as manager_module:
                     payment = payment_process.payment_message("token", 1000, contract)
                     accepted = payment_process.validate_payment_process(
                         amount=1000, ledger=payment.contract.ledger,
-                        contract=simulator.protocol().SerializeToString(), script=SCRIPT,
+                        contract=protocol_id(simulator.protocol()), script=SCRIPT,
                         token="token", bibliography=payment.bibliography,
                     )
-                self.assertFalse(accepted)
-                manager.return_value.increase_local_balance_for_client.assert_not_called()
+                self.assertEqual(bool(accepted), enabled)
+                credit = manager_module.return_value.increase_local_balance_for_client
+                self.assertEqual(credit.call_count, int(enabled))
+
+    def test_the_rate_of_a_chain_comes_before_the_simulated_one(self):
+        self.assertEqual(registry.CANDIDATES[-1].name, "simulated")
 
 
 if __name__ == "__main__":

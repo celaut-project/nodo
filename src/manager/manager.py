@@ -618,6 +618,11 @@ def update_peer_instance(peer: celaut_pb2.Peer, peer_id: str,
     stored = _store_peer_uris(peer=peer, peer_id=peer_id, bibliography=bibliography)
 
     # Contracts
+    # A peer that stops its simulated payments does not announce the contract any more.
+    # Remove it, or this node offers a payment that the peer refuses.
+    from src.payment_system.contracts.simulator import interface as simulator
+    from src.utils.ledger_descriptors import ledger_key
+    sc.delete_peer_contracts(peer_id=peer_id, ledger=ledger_key(simulator.ledger()))
     if not peer.payment_contracts:
         log.LOGGER(f"Peer {short_key(peer_id)} advertises no payment contract; it cannot be paid.")
     for rate in peer.payment_contracts:

@@ -261,15 +261,6 @@ class MultipleContractAdvertisementTests(unittest.TestCase):
         self.assertEqual(get_script(by_asset["BTC"].contract), script)
         self.assertEqual([p.text for p in by_asset["BTC"].contract.ledger.parts], [b"ledger=bitcoin"])
 
-    def test_a_contract_that_settles_on_no_chain_is_never_advertised(self):
-        # A peer that read the simulated contract out of GetPeerInfo and paid through
-        # it would have paid into nothing.
-        demo = _contract(contract="simulated", ledger="simulated", asset="", is_demo=True)
-        methods = self._advertised(
-            [(PROPOSITION_BYTES, ERGO_LEDGER, demo.CONTRACT_HASH)], [demo]
-        )
-        self.assertEqual(methods, [])
-
     def test_a_contract_whose_rate_cannot_be_read_is_not_advertised(self):
         """Better silent than priced by guesswork.
 

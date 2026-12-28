@@ -70,13 +70,9 @@ def local_payment_methods() -> Generator[celaut.ContractRate, None, None]:
     the caller's job (see ``src.gateway.utils``), so answering GetPeerInfo never
     depends on the ledger runtime being reachable.
     """
-    from src.payment_system.contracts.registry import attribute, methods
+    from src.payment_system.contracts.registry import methods
 
     for contract in methods().values():
-        # A contract that settles on no chain is never advertised: a peer that read it
-        # out of GetPeerInfo and paid through it would have paid into nothing.
-        if attribute(contract, "is_demo"):
-            continue
         try:
             # Per base unit (nanoERG, satoshi, a token's smallest unit): between nodes
             # the rate is never per whole unit, which is a presentation for a person.
