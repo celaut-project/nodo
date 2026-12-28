@@ -1,5 +1,5 @@
 {
-  "celaut_proto": "cc979084de8d1931693382915b5b33663267afea0a6cb536bfa8946257092fd9",
+  "celaut_proto": "b8c2986306621f41a05716f70b9e5372240566458f58a8324caf1222345f4d9e",
   "config_keys": [
     "activity_window.ENABLED",
     "activity_window.FORCE_ACTUAL_ON_CLOSE_POLICY",
@@ -296,6 +296,8 @@
     "reputation.MAX_SUCCESSIONS_PER_RESPONSE",
     "reputation.MAX_SUCCESSION_BYTES",
     "reputation.MIN_OFFCHAIN_POW_BITS",
+    "reputation.OBJECT_CALLS_PER_CLIENT_PER_HOUR",
+    "reputation.OBJECT_GLOBAL_CALLS_PER_MINUTE",
     "reputation.OFFCHAIN_PULL_INTERVAL_SECONDS",
     "reputation.PUBLISH_FAULT_EVIDENCE",
     "reputation.PULL_BYTES_PER_CLIENT_PER_HOUR",
@@ -400,6 +402,6 @@
     "workload_admission.ON_UNSATISFIABLE",
     "workload_admission.POLICY"
   ],
-  "database": "12b5e18169eb151ebd1aa73400ab05c979d0bd5b6e859cdc47ef9547f8087c59",
+  "database": "b0bb0153f0f761aee7047c09e0c8ddf56192932730df15e6bfc68497ec049530",
   "storage_format": 1
 }

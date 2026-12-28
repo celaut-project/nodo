@@ -9,7 +9,8 @@ from tests.reputation_system.test_offchain_reputation import (
 
 if IMPORT_ERROR is None:
     from protos import celaut_pb2
-    from src.reputation_system import offchain_proof
+    from src.reputation_system import offchain_indexer, offchain_proof
+    from src.utils import formal_parts
     from src.reputation_system.contracts.ergo import opinion_types
     from src.utils import descriptor_claims as dc, descriptor_file
     from tests.reputation_system.claim_objects import descriptor, key, pair
@@ -167,6 +168,80 @@ class ReceiveClaimTests(_Db, unittest.TestCase):
                 patch.object(offchain_proof, "note_claims", side_effect=RuntimeError("x")):
             self.assertIsNone(offchain_proof.receive(proof.signed.SerializeToString()))
         self.assertEqual(len(list(self.sql.get_offchain_proofs())), 1)
+
+    def _derivation(self, times=1):
+        """A signed synonym with a derivation from the pair tcp = udp, and the set of the
+        local descriptors: the second one of the object."""
+        view = descriptor_file.catalog_view()
+
+        def load(name):
+            return descriptor_file.load_message(f"protocols/address/{name}.descriptor")
+
+        def on(name):
+            index = view.index_of(descriptor_file.file_id(
+                f"protocols/address/{name}.descriptor"))
+            return celaut_pb2.Descriptor(parts=[
+                celaut_pb2.Descriptor.Part(text=b"on="), celaut_pb2.Descriptor.Part(ref=index)])
+
+        content = celaut_pb2.DescriptorDerivation(pairs=[celaut_pb2.DescriptorPair(
+            first=load("tcp"), second=load("udp"))]).SerializeToString()
+        opinion = celaut_pb2.ReputationOpinion(
+            type=opinion_types.descriptor_of("descriptor-synonym"),
+            object=celaut_pb2.DescriptorPair(
+                first=on("tcp"), second=on("udp")).SerializeToString(),
+            content=content, amount=1, positive=True)
+        proof = self._signed([opinion] * times)
+        kept = offchain_proof.read(proof.signed.SerializeToString())
+        local = {offchain_proof.claim_object(kept.opinions[0].object, kept.bibliography)[1]}
+        return proof, local
+
+    def _accept_the_pair(self):
+        def hash_of(name):
+            return descriptor_file.file_hash(f"protocols/address/{name}.descriptor")
+
+        dc.add_claim(hash_of("tcp"), hash_of("udp"), dc.EQUAL, dc.OPERATOR, sql=self.sql)
+
+    def _clear_the_verifier(self):
+        for kept in (dc._WAITING, dc._BUILT):
+            kept.clear()
+            self.addCleanup(kept.clear)
+
+    def test_a_received_derivation_is_verified(self):
+        self._clear_the_verifier()
+        proof, local = self._derivation()
+        self._accept_the_pair()
+        with patch.object(offchain_proof, "local_formal_ids", return_value=local):
+            self.assertIsNone(offchain_proof.receive(proof.signed.SerializeToString()))
+        self.assertEqual(
+            sorted(row["source"] for row in self.sql.list_descriptor_claim_sources()),
+            ["derivation", "derivation", "derivation", "operator"])
+
+    def test_the_bibliography_of_a_proof_is_checked_one_time(self):
+        self._clear_the_verifier()
+        proof, local = self._derivation(times=3)
+        kept = offchain_proof.read(proof.signed.SerializeToString())
+        claims = offchain_proof.claim_opinions(kept)
+        self.assertEqual(len(claims), 3)
+        with patch.object(offchain_proof, "local_formal_ids", return_value=local), \
+                patch.object(formal_parts, "validate", wraps=formal_parts.validate) as check, \
+                patch.object(dc, "verify_derivation", wraps=dc.verify_derivation) as verify:
+            offchain_proof.note_claims(kept, claims)
+        self.assertEqual((verify.call_count, check.call_count), (3, 1))
+        self.assertEqual(len(dc.waiting_claims()), 1)
+
+    def test_the_scores_verify_the_kept_derivations_after_a_restart(self):
+        self._clear_the_verifier()
+        self.add_peer(self.publisher.peer_id)
+        proof, local = self._derivation()
+        with patch.object(offchain_proof, "local_formal_ids", return_value=local), \
+                patch("src.reputation_system.onchain_indexer.local_scores", return_value={}):
+            self.assertIsNone(offchain_proof.receive(proof.signed.SerializeToString()))
+            self.assertEqual(len(dc.waiting_claims()), 1)
+            dc._WAITING.clear()                             # the node starts again
+            offchain_indexer.refresh()
+            self.assertEqual(len(dc.waiting_claims()), 1)
+        self._accept_the_pair()
+        self.assertEqual(len(self.sql.list_descriptor_claims()), 1 + 3)
 
 
 if __name__ == "__main__":

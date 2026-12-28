@@ -262,15 +262,20 @@ full; then it becomes one line with its number:
 
 These wait for a decision or for other work. They are not part of #699.
 
-- **Claims of synonym and of subset on a ledger** (#791, #849): R5 of the box holds the
-  digest of the `Signed` that holds the opinion, and nodo reads the claim of a box if it
-  keeps that `Signed`. Still to do:
-  - A store of the `Signed` messages by their digest, for the publisher and the reader.
-    Today nodo keeps one proof for each peer, and a newer one replaces it.
-  - A way to get a `Signed` by its digest from a peer. No RPC gives it.
-  - A command that publishes a claim. The builder of a box can write one, but the
-    transaction of the proof writes only scores and locators, and it spends the other
-    boxes of the proof.
+- **Claims of synonym and of subset on a ledger** (#791, #849). Done: `nodo claims publish`
+  writes the box and keeps the `Signed`, the RPC `GetObject` gives it by its digest, and a
+  reader gets the `Signed` of a box that it does not hold from its peers. Limits of this
+  version, which the contract does not say:
+  - `GetObject` gives the `Signed` of the claims that the node published, and nothing else.
+    A node does not give a `Signed` that it got from another node, so a claim is available
+    only while its publisher is reachable, or a node holds it already.
+  - A reader asks only its peers. A box does not say which node published it.
+  - A reader asks only for a box whose proof has credibility, and it has limits on the
+    digests, the peers and the time of one refresh, and on what it keeps
+    (`src/reputation_system/claim_fetch.py`). It takes only a `Signed` with one opinion.
+    A box of a proof with no credibility has no derivation verified.
+  - `GetObject` does not give the other objects that a box names by digest: for example the
+    content of a box in mode `id` (see "The content of a box in mode `id`").
 - **`Peer.rates` and `Peer.limits`** (deferred): #717.
 - **The facts `guest-kernel` and `device-models` of the start receipt** (blocked): #719.
 - **PR #649** (devices with VFIO, attach at the start only) is a draft. Its tags

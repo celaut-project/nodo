@@ -58,6 +58,11 @@ class GatewayStub(object):
                 request_serializer=buffer__pb2.Buffer.SerializeToString,
                 response_deserializer=buffer__pb2.Buffer.FromString,
                 )
+        self.GetObject = channel.stream_stream(
+                '/celaut.Gateway/GetObject',
+                request_serializer=buffer__pb2.Buffer.SerializeToString,
+                response_deserializer=buffer__pb2.Buffer.FromString,
+                )
         self.ResolveNetwork = channel.stream_stream(
                 '/celaut.Gateway/ResolveNetwork',
                 request_serializer=buffer__pb2.Buffer.SerializeToString,
@@ -215,6 +220,20 @@ class GatewayServicer(object):
         """Gives the node one Signed ReputationProof. The node checks it as a proof that it
         takes with GetReputationProofs, and can refuse the call before it reads the proof.
         The answer is an Ack. A node that does not accept pushed proofs refuses every call.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def GetObject(self, request_iterator, context):
+        """Returns one object that the node publishes, by its digest. The caller sends a Hash
+        and a Client. The answer is the bytes of the object: their digest, with the
+        algorithm of Hash.type, is Hash.value. The caller checks this and does not trust the
+        node. The node gives only the objects that it publishes for others to read: for
+        example the Signed of a claim that it published on a ledger. If the node does not
+        publish an object with that digest, or does not know the hash type, it refuses with
+        NOT_FOUND. The node can limit the calls and the bytes of a caller, and the caller
+        can limit the size of the answer.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -419,6 +438,11 @@ def add_GatewayServicer_to_server(servicer, server):
             ),
             'PushReputationProof': grpc.stream_stream_rpc_method_handler(
                     servicer.PushReputationProof,
+                    request_deserializer=buffer__pb2.Buffer.FromString,
+                    response_serializer=buffer__pb2.Buffer.SerializeToString,
+            ),
+            'GetObject': grpc.stream_stream_rpc_method_handler(
+                    servicer.GetObject,
                     request_deserializer=buffer__pb2.Buffer.FromString,
                     response_serializer=buffer__pb2.Buffer.SerializeToString,
             ),
@@ -630,6 +654,23 @@ class Gateway(object):
             timeout=None,
             metadata=None):
         return grpc.experimental.stream_stream(request_iterator, target, '/celaut.Gateway/PushReputationProof',
+            buffer__pb2.Buffer.SerializeToString,
+            buffer__pb2.Buffer.FromString,
+            options, channel_credentials,
+            insecure, call_credentials, compression, wait_for_ready, timeout, metadata)
+
+    @staticmethod
+    def GetObject(request_iterator,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.stream_stream(request_iterator, target, '/celaut.Gateway/GetObject',
             buffer__pb2.Buffer.SerializeToString,
             buffer__pb2.Buffer.FromString,
             options, channel_credentials,

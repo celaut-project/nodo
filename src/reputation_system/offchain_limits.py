@@ -1,6 +1,6 @@
 """Limits on who may take reputation proofs from this node, and who may give them (#652).
 
-``GetReputationProofs`` and ``PushReputationProof`` sit behind ``client_gate.require_caller``,
+``GetReputationProofs``, ``PushReputationProof`` and ``GetObject`` sit behind ``client_gate.require_caller``,
 which gives each caller a ``client_id`` and counts calls. That does not bound the work of
 these two RPCs, because one call can move up to a whole table of proofs. So each RPC has its
 own limits, all in ``reputation.*`` and all in memory (a restart clears them):
@@ -42,6 +42,8 @@ DEFAULTS = {
     "PUSH_CALLS_PER_CLIENT_PER_HOUR": 12,
     "PUSH_BYTES_PER_CLIENT_PER_DAY": 2 * 1024 * 1024,
     "PUSH_GLOBAL_CALLS_PER_MINUTE": 60,
+    "OBJECT_CALLS_PER_CLIENT_PER_HOUR": 64,
+    "OBJECT_GLOBAL_CALLS_PER_MINUTE": 60,
 }
 
 
@@ -111,6 +113,18 @@ class Meter:
             self._events.clear()
 
 
+def _admit_call(client: str, calls: Meter, limit: int, every: Meter, global_limit: int,
+                busy: str, often: str) -> None:
+    """Count one call of ``client`` in ``calls`` and in ``every``, the meter of all clients.
+    The limit of the client goes first: a client over it takes no call of the others."""
+    if calls.used(client) >= limit:
+        raise Refused(often)
+    if not every.take(_GLOBAL, global_limit):
+        raise Refused(busy)
+    if not calls.take(client, limit):
+        raise Refused(often)
+
+
 _GLOBAL = "*"
 _pull_calls = Meter(HOUR)
 _pull_bytes = Meter(HOUR)
@@ -118,12 +132,14 @@ _pull_global = Meter(MINUTE)
 _push_calls = Meter(HOUR)
 _push_bytes = Meter(DAY)
 _push_global = Meter(MINUTE)
+_object_calls = Meter(HOUR)
+_object_global = Meter(MINUTE)
 
 
 def reset() -> None:
     """Forget every count. For tests."""
     for meter in (_pull_calls, _pull_bytes, _pull_global, _push_calls, _push_bytes,
-                  _push_global):
+                  _push_global, _object_calls, _object_global):
         meter.clear()
 
 
@@ -132,10 +148,10 @@ def reset() -> None:
 def admit_pull(client: str) -> int:
     """Count one call of ``GetReputationProofs`` by ``client``. Returns the most bytes that
     the answer may hold, or raises ``Refused``. Call ``charge_pull`` with the bytes sent."""
-    if not _pull_global.take(_GLOBAL, setting("PULL_GLOBAL_CALLS_PER_MINUTE")):
-        raise Refused("This node is giving reputation proofs to too many callers now.")
-    if not _pull_calls.take(client, setting("PULL_CALLS_PER_CLIENT_PER_HOUR")):
-        raise Refused(f"Client {client} asks for reputation proofs too often.")
+    _admit_call(client, _pull_calls, setting("PULL_CALLS_PER_CLIENT_PER_HOUR"),
+                _pull_global, setting("PULL_GLOBAL_CALLS_PER_MINUTE"),
+                "This node is giving reputation proofs to too many callers now.",
+                f"Client {client} asks for reputation proofs too often.")
     left = setting("PULL_BYTES_PER_CLIENT_PER_HOUR") - _pull_bytes.used(client)
     if left <= 0:
         raise Refused(f"Client {client} has taken all the reputation proof bytes it may "
@@ -145,6 +161,23 @@ def admit_pull(client: str) -> int:
 
 def charge_pull(client: str, sent: int) -> None:
     _pull_bytes.add(client, sent)
+
+
+# -- One object by its digest ---------------------------------------------------------------
+
+def admit_object(client: str) -> int:
+    """Count one call of ``GetObject`` by ``client``. Returns the most bytes that the answer
+    may hold, or raises ``Refused``. The bytes are the ones of the pulls of ``client``
+    (``PULL_BYTES_PER_CLIENT_PER_HOUR``): call ``charge_pull`` with the bytes sent."""
+    _admit_call(client, _object_calls, setting("OBJECT_CALLS_PER_CLIENT_PER_HOUR"),
+                _object_global, setting("OBJECT_GLOBAL_CALLS_PER_MINUTE"),
+                "This node is giving objects to too many callers now.",
+                f"Client {client} asks for objects too often.")
+    left = setting("PULL_BYTES_PER_CLIENT_PER_HOUR") - _pull_bytes.used(client)
+    if left <= 0:
+        raise Refused(f"Client {client} has taken all the reputation bytes it may take for "
+                      "now.")
+    return left
 
 
 # -- Push ----------------------------------------------------------------------------------
@@ -157,11 +190,10 @@ def admit_push(client: str, is_peer: Optional[bool]) -> int:
         raise Refused("This node does not accept pushed reputation proofs.")
     if setting("PUSH_ONLY_FROM_PEERS") and not is_peer:
         raise Refused("This node accepts pushed reputation proofs from its peers only.")
-    if not _push_global.take(_GLOBAL, setting("PUSH_GLOBAL_CALLS_PER_MINUTE")):
-        raise Refused("This node is taking pushed reputation proofs from too many callers "
-                      "now.")
-    if not _push_calls.take(client, setting("PUSH_CALLS_PER_CLIENT_PER_HOUR")):
-        raise Refused(f"Client {client} pushes reputation proofs too often.")
+    _admit_call(client, _push_calls, setting("PUSH_CALLS_PER_CLIENT_PER_HOUR"),
+                _push_global, setting("PUSH_GLOBAL_CALLS_PER_MINUTE"),
+                "This node is taking pushed reputation proofs from too many callers now.",
+                f"Client {client} pushes reputation proofs too often.")
     left = setting("PUSH_BYTES_PER_CLIENT_PER_DAY") - _push_bytes.used(client)
     if left <= 0:
         raise Refused(f"Client {client} has pushed all the reputation proof bytes it may "

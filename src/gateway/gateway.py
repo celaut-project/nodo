@@ -7,6 +7,7 @@ from protos.gateway_bee import rpc_input, rpc_output
 from src.database import ledger
 from src.database.sql_connection import SQLConnection
 from src.gateway.iterables.estimated_cost_iterable import GetServiceEstimatedCostIterable
+from src.gateway.iterables.get_object_iterable import GetObjectIterable
 from src.gateway.iterables.get_service_iterable import GetServiceIterable
 from src.gateway.iterables.observe_iterable import ObserveIterable
 from src.gateway.iterables.list_peers_iterable import ListPeersIterable
@@ -155,6 +156,9 @@ class Gateway(celaut_pb2_grpc.Gateway):
 
     def PushReputationProof(self, request_iterator, context, **kwargs):
         yield from PushReputationProofIterable(request_iterator, context)
+
+    def GetObject(self, request_iterator, context, **kwargs):
+        yield from GetObjectIterable(request_iterator, context)
 
     def ResolveNetwork(self, request_iterator, context, **kwargs):
         """Answer with the peers this node knows in the communication domain asked for.

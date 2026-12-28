@@ -51,22 +51,25 @@ def _serialize_envs(config: Optional[celaut.Configuration],
     Values are protobuf ``bytes``; they are decoded as UTF-8 (env vars are text).
     Returns ``None`` when there are no env vars, so the DB column stays NULL.
 
-    **A secret's value is not persisted**, only its name (``env_record.is_secret``).
+    **A network variable is public** and is persisted in clear, whatever its name. For
+    each other variable, **a secret's value is not persisted**, only its name
+    (``env_record.is_secret``).
     The env of a launched service is where the node's wallet goes when a service has to
     sign with it, and this column would otherwise be a second plaintext copy of the
     mnemonic — in a different file from ``config.yaml``, with different permissions, and
-    in every backup of the database. For a secret name that a network of ``service``
-    leaves open, or that divides a share that ``service`` exports (``share_env``), a keyed
-    digest is kept (``env_record.digest``): the check of a child compares it.
+    in every backup of the database. For a secret name that divides a share that
+    ``service`` exports (``share_env``), a keyed digest is kept (``env_record.digest``):
+    the check of a child compares it.
     """
     if config is None or not config.environment_variables:
         return None
-    compared = set()
+    public, compared = set(), set()
     if service is not None:
-        compared = network_variables(service) | {d.env for d in exported_dirs(service)}
+        public = network_variables(service)
+        compared = {d.env for d in exported_dirs(service)}
     envs = {}
     for key, value in keyvalue.items(config.environment_variables):
-        if not env_record.is_secret(key):
+        if key in public or not env_record.is_secret(key):
             envs[key] = value.decode("utf-8", errors="replace")
         elif key in compared:
             envs[key] = env_record.digest(key, value)

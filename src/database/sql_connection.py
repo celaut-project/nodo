@@ -104,6 +104,10 @@ TRACEABILITY_TABLES = (
     "descriptor_claim",
     "descriptor_claim_basis",
     "descriptor_claim_source",
+    # The messages of the claims that this node published (#849).
+    "claim_signed",
+    # The messages of the claims of other nodes that this node got by their digest.
+    "claim_fetched",
     # Where the texts of the catalogue are (#803). Without it each process hashes them again.
     "descriptor_block",
 )
@@ -190,6 +194,8 @@ SIGNED_COLUMNS = (
     ("local_instances", "serialized_instance"),
     ("delegated_instances", "serialized_instance"),
     ("offchain_proofs", "proof"),
+    ("claim_signed", "signed"),
+    ("claim_fetched", "signed"),
     ("fault_evidence", "evidence"),
     ("successions", "by_old"),
     ("successions", "by_new"),
@@ -460,6 +466,23 @@ def _local_capacity_changed() -> None:
     """A local instance started, stopped or was resized: the room this node reported is stale."""
     from src.utils.tools.query_cache import QueryCache
     QueryCache().invalidate("GetResourceAvailability")
+
+
+def _token_shares(scores: Dict[str, int], tokens: int) -> Dict[str, int]:
+    """``tokens`` shared among the peers in proportion to the absolute values of their
+    ``scores``, each share with the sign of its score. The absolute values of the shares
+    add to ``tokens`` exactly (largest remainder). A peer whose share is 0 is left out, so
+    the result is empty if each score is 0."""
+    total = sum(abs(score) for score in scores.values())
+    if not total:
+        return {}
+    parts = {peer: divmod(abs(score) * tokens, total) for peer, score in scores.items()}
+    shares = {peer: int(whole) for peer, (whole, _) in parts.items()}
+    by_remainder = sorted(parts, key=lambda peer: parts[peer][1], reverse=True)
+    for peer in by_remainder[:tokens - sum(shares.values())]:
+        shares[peer] += 1
+    return {peer: share if scores[peer] > 0 else -share
+            for peer, share in shares.items() if share}
 
 
 class SQLConnection(metaclass=Singleton):
@@ -2397,9 +2420,6 @@ class SQLConnection(metaclass=Singleton):
             if not rows and not force_submit:
                 return True
 
-            # Fetch the total sum of all reputation amounts from the table
-            total_amount = self.total_peer_reputation()
-
             # The reputation data of each peer
             peers_dict = {}
             for row in rows:
@@ -2412,51 +2432,39 @@ class SQLConnection(metaclass=Singleton):
             # List to hold data for peers that need to be submitted to the ledger
             needs_submit = force_submit
 
-            if peers_dict:  # If peers are found
-                logger.LOGGER(f'Peers found in the database: {peers_dict.keys()}')
-                to_submit = []
-                token_amount = TOTAL_REPUTATION_TOKEN_AMOUNT -1  # Subtract 1 to account for the node instance
+            # The peers of the proof, with their scores. The opinion is about the peer
+            # itself, addressed by its public key (issue #281), so every peer we hold a
+            # score on is publishable.
+            scores = {}
+            threshold = env_manager.get("ledgers.ergo.reputation.LEDGER_REPUTATION_SUBMISSION_THRESHOLD")
+            for peer_id, data in peers_dict.items():
+                if data['reputation_index'] - data['last_index_on_ledger'] >= threshold:
+                    logger.LOGGER(f'Peer {short_key(peer_id)} meets the submission threshold.')
+                    needs_submit = True
+                # Proof percentage doesn't need to be changed itself, but needs to be updated if others do.
+                elif data['last_index_on_ledger'] > 0:
+                    logger.LOGGER(f'Peer {short_key(peer_id)} does not meet the submission threshold, but is included in the proof.')
+                else:
+                    continue
+                scores[peer_id] = data['reputation_score']
 
-                for peer_id, data in peers_dict.items():
-                    reputation_score = data['reputation_score']
-                    reputation_index = data['reputation_index']
-                    last_index_on_ledger = data['last_index_on_ledger']
-
-                    # The opinion is about the peer itself, addressed by its public key
-                    # (issue #281), so every peer we hold a score on is publishable.
-                    # This used to be gated on knowing the peer's own proof id, which
-                    # silently dropped every peer whose proof we had never validated --
-                    # publishing an opinion set narrower than the one we actually held.
-
-                    # Calculate the percentage of the total reputation token amount
-                    if reputation_index - last_index_on_ledger >= env_manager.get("ledgers.ergo.reputation.LEDGER_REPUTATION_SUBMISSION_THRESHOLD"):
-                        logger.LOGGER(f'Peer {short_key(peer_id)} meets the submission threshold.')
-                        needs_submit = True
-                        percentage_amount = ((reputation_score / total_amount) * token_amount) if total_amount else 0
-                        to_submit.append((peer_id, percentage_amount, None))
-
-                    # Proof percentage doesn't need to be changed itself, but needs to be updated if others do.
-                    elif last_index_on_ledger > 0:
-                        logger.LOGGER(f'Peer {short_key(peer_id)} does not meet the submission threshold, but is included in the proof.')
-                        percentage_amount = ((reputation_score / total_amount) * token_amount) if total_amount else 0
-                        to_submit.append((peer_id, percentage_amount, None))
-
+            # 1 token is for the node instance, and the peers of the proof share the rest.
+            shares = _token_shares(scores, TOTAL_REPUTATION_TOKEN_AMOUNT - 1)
+            if shares:
+                to_submit = [(peer_id, amount, None) for peer_id, amount in shares.items()]
                 to_submit.append((None, 1, None))  # This will be treated as a pointer to itself, used to include the node instance in the proof
-
-            else:  # If no peers are found, submit the total amount of reputation tokens, but only if force_submit is True
-                logger.LOGGER('No peers found in the database.')
+            else:  # No peer gets a token: the node box holds the total amount.
                 to_submit = [(None, TOTAL_REPUTATION_TOKEN_AMOUNT, None)]
 
 
             # Attempt to submit the data to the ledger
-            if needs_submit and to_submit:
+            if needs_submit:
                 success = submit(to_submit)
                 if success:
                     logger.LOGGER('Reputation proofs submitted successfully.')
-                    # Update the last index on ledger for all submitted peers
-                    for peer_id, data in peers_dict.items():
-                        if any(peer_id == _e[0] for _e in to_submit):
-                            self._execute('UPDATE peer SET last_index_on_ledger = ? WHERE id = ?', (data['reputation_index'], peer_id))
+                    # Update the last index on ledger for all peers of the proof
+                    for peer_id in scores:
+                        self._execute('UPDATE peer SET last_index_on_ledger = ? WHERE id = ?', (peers_dict[peer_id]['reputation_index'], peer_id))
                     return True
                 else:
                     logger.LOGGER('Failed to submit to ledger for some or all peers.')
@@ -5693,6 +5701,82 @@ class SQLConnection(metaclass=Singleton):
             'WHERE excluded.ts > offchain_proofs.ts',
             (publisher, int(ts), _compact(proof), int(time.time()), len(proof)))
         return cursor.rowcount > 0
+
+    def store_claim_signed(self, digest: str, signed: bytes) -> bool:
+        """Keep the ``Signed`` of a claim that this node publishes, by its digest (#849)."""
+        cursor = self._execute(
+            'INSERT OR IGNORE INTO claim_signed (digest, signed, created_at) VALUES (?, ?, ?)',
+            (digest, _compact(signed), int(time.time())))
+        return cursor.rowcount > 0
+
+    def get_claim_signeds(self) -> Iterator[bytes]:
+        """The ``Signed`` of each claim that this node published, one at a time."""
+        for name in self._execute('SELECT digest FROM claim_signed ORDER BY digest').fetchall():
+            row = self._execute('SELECT signed FROM claim_signed WHERE digest = ?',
+                                (name['digest'],)).fetchone()
+            data = None if row is None else _expand(row['signed'])
+            if data is not None:
+                yield data
+
+    def get_claim_signed(self, digest: str) -> Optional[bytes]:
+        """The ``Signed`` of the claim of this node with ``digest``, or None."""
+        row = self._execute('SELECT signed FROM claim_signed WHERE digest = ?',
+                            (digest,)).fetchone()
+        return None if row is None else _expand(row['signed'])
+
+    def store_fetched_claim(self, digest: str, signed: bytes, credibility: float,
+                            max_rows: int, max_bytes: int) -> bool:
+        """Keep the ``Signed`` of a claim of another node, by its digest.
+
+        The table holds at most ``max_rows`` rows and ``max_bytes`` bytes of messages. To
+        make room, it deletes rows of less ``credibility``, the lowest and then the oldest
+        first. If these are not enough, it keeps them and does not keep the new one.
+        Returns True if the message is new in the table."""
+        rows = self._execute('SELECT digest, size, credibility FROM claim_fetched '
+                             'ORDER BY credibility, created_at, digest').fetchall()
+        if any(row['digest'] == digest for row in rows):
+            return False
+        count, total = len(rows) + 1, sum(row['size'] for row in rows) + len(signed)
+        gone = []
+        for row in rows:
+            if (count <= max_rows and total <= max_bytes) or row['credibility'] >= credibility:
+                break
+            gone.append(row['digest'])
+            count, total = count - 1, total - row['size']
+        if count > max_rows or total > max_bytes:
+            return False
+        stored = _compact(signed)
+        for old in gone:
+            self._execute('DELETE FROM claim_fetched WHERE digest = ?', (old,))
+        cursor = self._execute(
+            'INSERT INTO claim_fetched (digest, signed, size, credibility, created_at) '
+            'VALUES (?, ?, ?, ?, ?)',
+            (digest, stored, len(signed), float(credibility), int(time.time())))
+        return cursor.rowcount > 0
+
+    def set_fetched_claim_credibility(self, credibility: Dict[str, float]) -> None:
+        """The credibility of each fetched claim now, by digest."""
+        for row in self._execute('SELECT digest FROM claim_fetched').fetchall():
+            self._execute('UPDATE claim_fetched SET credibility = ? WHERE digest = ?',
+                          (float(credibility.get(row['digest'], 0.0)), row['digest']))
+
+    def get_fetched_claims(self) -> Iterator[bytes]:
+        """The ``Signed`` of each claim that this node got by its digest, one at a time."""
+        for name in self._execute('SELECT digest FROM claim_fetched ORDER BY digest').fetchall():
+            row = self._execute('SELECT signed FROM claim_fetched WHERE digest = ?',
+                                (name['digest'],)).fetchone()
+            data = None if row is None else _expand(row['signed'])
+            if data is not None:
+                yield data
+
+    def delete_fetched_claims_except(self, digests: set) -> int:
+        """Delete the fetched claims whose digest is not in ``digests``. Returns how many."""
+        gone = [row['digest'] for row in
+                self._execute('SELECT digest FROM claim_fetched').fetchall()
+                if row['digest'] not in digests]
+        for digest in gone:
+            self._execute('DELETE FROM claim_fetched WHERE digest = ?', (digest,))
+        return len(gone)
 
     def offchain_proof_ts(self, publisher: str) -> Optional[int]:
         row = self._execute('SELECT ts FROM offchain_proofs WHERE publisher = ?',

@@ -22,7 +22,8 @@ Explorer reads only -- no wallet, no JVM, no transaction. It answers the same qu
 for any node id, ours or a peer's, since nothing here depends on holding a key.
 """
 
-from typing import Dict, Iterator, List, NamedTuple, Optional, Set
+import random
+from typing import Dict, Iterator, List, NamedTuple, Optional, Sequence, Set, Tuple
 
 import requests
 from src.routing import ledger_http
@@ -299,39 +300,96 @@ class ClaimBox(NamedTuple):
     opinion: Opinion
 
 
+def _claim_boxes(api_url: str) -> List[Tuple[bytes, str, dict, ProofBox]]:
+    """``(digest, type name, box, parsed box)`` for each claim box on the chain."""
+    from src.reputation_system.contracts.ergo import claim_box
+
+    seen_boxes = set()
+    found = []
+    for type_name in sorted(opinion_types.PAIR_OBJECT_TYPES):
+        registers = {"R4": opinion_types.r4_of(type_name).hex()}
+        for box in _opinion_boxes(api_url, registers):
+            parsed = parse_proof_box(box)
+            if parsed is None or not claim_box.is_box_of(box, type_name, parsed.object):
+                continue
+            if parsed.box_id:
+                if parsed.box_id in seen_boxes:
+                    continue
+                seen_boxes.add(parsed.box_id)
+            found.append((parsed.object, type_name, box, parsed))
+    return found
+
+
+def _box_credibility(boxes: Sequence[Tuple[bytes, str, dict, ProofBox]]
+                     ) -> Dict[bytes, float]:
+    """For each digest of ``boxes``, the most credibility of the proofs that hold it. The
+    credibility is the one that the node stored for the peers (``onchain_indexer.refresh``).
+    """
+    from src.database.sql_connection import SQLConnection
+
+    credibility: Dict[str, float] = {}
+    for row in SQLConnection().get_onchain_opinions():
+        credibility[row["proof_id"]] = max(
+            credibility.get(row["proof_id"], 0.0), float(row["credibility"] or 0.0))
+    best: Dict[bytes, float] = {}
+    for digest, _type_name, _box, parsed in boxes:
+        best[digest] = max(credibility.get(parsed.proof_id, 0.0), best.get(digest, 0.0))
+    return best
+
+
+def _wanted(boxes: Sequence[Tuple[bytes, str, dict, ProofBox]],
+            held: Set[Tuple[bytes, str]],
+            credibility: Dict[bytes, float]) -> List[Tuple[bytes, str]]:
+    """The claims of ``boxes`` that this node must get from a peer, the most important
+    first: the ones of most credibility, in a random order when equal.
+
+    A claim whose publishers all have no credibility has no weight
+    (``onchain_credit.claim_weights``), so the node does not ask for it.
+    """
+    found = {(digest, type_name) for digest, type_name, *_ in boxes
+             if credibility.get(digest, 0.0) > 0 and (digest, type_name) not in held}
+    return sorted(found, key=lambda key: (-credibility[key[0]], random.random()))
+
+
 def claims_opinions(local: Optional[Set[str]] = None) -> List[ClaimBox]:
     """The opinions on Ergo about a pair of descriptors, for the claims whose ``Signed``
     this node has.
 
     R5 of such a box is the digest of the ``Signed`` that holds the opinion, and the two
-    descriptors are in that ``Signed`` (``claim_box``). The node has no way to ask for a
-    ``Signed`` by its digest. So it starts from the proofs that it keeps, and it searches
-    the boxes of each digest. A box of another ``Signed`` has no weight. With no claim in
-    the kept proofs, the node reads nothing from the chain.
+    descriptors are in that ``Signed`` (``claim_box``). The node reads the claim boxes. It
+    asks its peers for the ``Signed`` that it does not hold (``claim_fetch``), within the
+    limits there. A box of a ``Signed`` that it does not get has no weight.
 
     ``local`` is the set of local hashes of the catalogue; a claim that names none of them
     is left out. ``None`` reads the catalogue. Raises when the explorer cannot be reached.
     """
+    from src.database.sql_connection import SQLConnection
+    from src.reputation_system import claim_fetch, offchain_proof
     from src.reputation_system.contracts.ergo import claim_box
 
-    claims = claim_box.kept_claims(local)
-    if not claims:
+    boxes = _claim_boxes(explorer_api_url())
+    credibility = _box_credibility(boxes)
+    sql = SQLConnection()
+    # A Signed that the node got stays only while a box holds its digest.
+    sql.delete_fetched_claims_except({digest.hex() for digest, *_ in boxes})
+    sql.set_fetched_claim_credibility({d.hex(): value for d, value in credibility.items()})
+    held = claim_box.held_claims()
+    if claim_fetch.fetch(_wanted(boxes, set(held), credibility), credibility):
+        held = claim_box.held_claims()
+    if not held or not boxes:
         return []
+    if local is None:
+        local = offchain_proof.local_formal_ids()
     chain = _Chain(explorer_api_url())
-    seen_boxes = set()
     found = []
-    for (digest, type_name), (first, second) in claims.items():
+    for digest, type_name, box, _parsed in boxes:
+        pair = held.get((digest, type_name))
+        if pair is None or not (pair[0] in local or pair[1] in local):
+            continue
+        first, second = pair
         if type_name == opinion_types.DESCRIPTOR_SYNONYM:
             first, second = sorted((first, second))     # the order does not matter
-        registers = {"R4": opinion_types.r4_of(type_name).hex(), "R5": digest.hex()}
-        for box in _opinion_boxes(chain.api_url, registers):
-            if not claim_box.is_box_of(box, type_name, digest):
-                continue
-            if box.get("boxId"):
-                if box["boxId"] in seen_boxes:
-                    continue
-                seen_boxes.add(box["boxId"])
-            opinion = _opinion(box, chain)
-            if opinion:
-                found.append(ClaimBox(type_name, first, second, opinion))
+        opinion = _opinion(box, chain)
+        if opinion:
+            found.append(ClaimBox(type_name, first, second, opinion))
     return found

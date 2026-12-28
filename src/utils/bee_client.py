@@ -192,6 +192,7 @@ class BeeClient:
             block_skip: bool = False,
             keep_blocks: bool = False,
             max_dir_size: Optional[int] = None,
+            max_inline_size: Optional[int] = None,
     ):
         """The raw response generator -- iterate this for a streamed response
         (``GetService``'s blocks) or hand it straight back to a caller that relays it
@@ -202,6 +203,9 @@ class BeeClient:
         ``keep_blocks`` reads each response in Dir mode. bee_rpc then saves each block of
         the response in the block directory of this node, and a later call skips it. The
         caller gets the messages, not the directories.
+
+        ``max_inline_size`` is the most bytes of one response that is parsed in memory
+        (None: the default of bee_rpc). A larger one raises ``MessageTooLarge``.
         """
         def send(requests, timeout=None):
             return method(descriptor_blocks.one_body_each(requests, indices_serializer), timeout=timeout)
@@ -216,6 +220,7 @@ class BeeClient:
             timeout=timeout,
             block_skip=block_skip,
             max_dir_size=max_dir_size,
+            max_inline_size=max_inline_size,
         )
         return BeeClient._messages(responses) if keep_blocks else responses
 
@@ -243,6 +248,7 @@ class BeeClient:
             block_skip: bool = False,
             keep_blocks: bool = False,
             max_dir_size: Optional[int] = None,
+            max_inline_size: Optional[int] = None,
     ):
         """The common case: exactly one response message is expected, or
         ``default`` (a closed port, a peer that never answers, ...)."""
@@ -251,6 +257,7 @@ class BeeClient:
                 method, input, indices_parser, indices_serializer,
                 partitions_message_mode_parser, timeout, block_skip, keep_blocks,
                 max_dir_size,
+                max_inline_size,
             ),
             default,
         )
@@ -306,6 +313,24 @@ class BeeClient:
             indices_serializer=rpc_input("PushReputationProof"),
             indices_parser=rpc_output("PushReputationProof"),
             timeout=timeout,
+        )
+
+    @staticmethod
+    def get_object(
+            channel, digest: celaut_pb2.Hash, client_id: str = "",
+            timeout: Optional[float] = None, max_bytes: Optional[int] = None,
+    ) -> Optional[bytes]:
+        """The object with ``digest`` that a peer publishes, as it sends it. The caller
+        checks the digest. A peer that does not hold it raises ``grpc.RpcError`` with
+        ``NOT_FOUND``. An answer over ``max_bytes`` raises ``MessageTooLarge``."""
+        input_messages = [digest, celaut_pb2.Client(client_id=client_id)] if client_id else digest
+        return BeeClient.call_one(
+            method=celaut_pb2_grpc.GatewayStub(channel).GetObject,
+            input=input_messages,
+            indices_serializer=rpc_input("GetObject"),
+            indices_parser=rpc_output("GetObject"),
+            timeout=timeout,
+            max_inline_size=max_bytes,
         )
 
     @staticmethod

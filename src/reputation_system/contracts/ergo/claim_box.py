@@ -8,27 +8,46 @@ object from the one opinion of the type of R4 in the ``Signed``. The amount and 
 polarity are the ones of the box. See the protocol of the ledger
 (``contract/descriptors/contracts/reputation/ergo-reputation-proof.descriptor``).
 
-The node has no way to get a ``Signed`` by its digest. A reader of this node only has the
-proofs that it keeps (one for each peer, the newest one). A writer of a box must keep the
-``Signed`` and make it available: this node does not do that yet.
+A writer of a box keeps the ``Signed`` and makes it available by its digest: this node
+keeps it (``claim_publication``) and serves it with ``GetObject``. A reader has the proofs
+that it keeps, the ``Signed`` of its own claims, and the ones that it gets from its peers
+by their digest (``claim_fetch``).
 """
 import hashlib
-from typing import Dict, Optional, Set, Tuple
+from typing import AbstractSet, Dict, NamedTuple, Optional, Sequence, Set, Tuple
 
 from protos import celaut_pb2
 from src.reputation_system import offchain_proof
 from src.reputation_system.contracts.ergo import opinion_types
-from src.reputation_system.contracts.ergo.proof_box import parse_proof_box
+from src.reputation_system.contracts.ergo.proof_box import ProofBox, parse_proof_box
 from src.reputation_system.envs import REPUTATION_PROOF_ERGO_TREE
 from src.utils import formal_parts
 from src.utils.formal_parts import FormalPartsError
 
 
+class Claim(NamedTuple):
+    """A claim box that a submission writes."""
+
+    type_name: str
+    #: The digest of the ``Signed``, as base 16 text (``proof_object``).
+    digest: str
+    #: The tokens of the proof in the box: the weight of the claim.
+    amount: int
+    positive: bool
+    #: The digests of earlier claims of this node about the same pair: their boxes are spent.
+    replaces: AbstractSet[str] = frozenset()
+
+
+def signed_bytes(signed: celaut_pb2.Signed) -> bytes:
+    """The serialized ``Signed`` with its ``body`` and its ``signature`` only. The bytes
+    that carried the message do not change it."""
+    return celaut_pb2.Signed(body=signed.body, signature=signed.signature).SerializeToString()
+
+
 def signed_digest(signed: celaut_pb2.Signed) -> bytes:
-    """The digest of ``signed``: blake2b-256 of the serialized ``Signed`` with its ``body``
-    and its ``signature`` only. The bytes that carried the message do not change it."""
-    data = celaut_pb2.Signed(body=signed.body, signature=signed.signature).SerializeToString()
-    return hashlib.blake2b(data, digest_size=opinion_types.SIGNED_DIGEST_BYTES).digest()
+    """The digest of ``signed``: blake2b-256 of :func:`signed_bytes`."""
+    return hashlib.blake2b(signed_bytes(signed),
+                           digest_size=opinion_types.SIGNED_DIGEST_BYTES).digest()
 
 
 def claim_of(kept: offchain_proof.Kept, type_name: str,
@@ -64,27 +83,46 @@ def proof_object(signed: celaut_pb2.Signed, type_name: str) -> dict:
     return {"type": type_name, "value": signed_digest(signed).hex()}
 
 
-def kept_claims(local: Optional[Set[str]] = None) -> Dict[Tuple[bytes, str], Tuple[str, str]]:
+def held_claims() -> Dict[Tuple[bytes, str], Tuple[str, str]]:
     """``{(digest of the Signed, type): (first, second)}`` for the claims in the proofs that
-    this node keeps that name a descriptor of ``local``. ``None`` reads the catalogue, and
-    only if a proof has a claim."""
+    this node keeps, in the claims that it published and in the claims that it got by their
+    digest (``claim_fetch``)."""
     from src.database.sql_connection import SQLConnection
 
+    def messages():
+        sql = SQLConnection()
+        for row in sql.get_offchain_proofs():
+            yield row["proof"]
+        yield from sql.get_claim_signeds()
+        yield from sql.get_fetched_claims()
+
     found: Dict[Tuple[bytes, str], Tuple[str, str]] = {}
-    for row in SQLConnection().get_offchain_proofs():
-        kept = offchain_proof.read(row["proof"], verify=False)  # verified when it was kept
+    for data in messages():
+        kept = offchain_proof.read(data, verify=False)  # verified when it was kept
         if kept is None:
             continue
         memo: dict = {}
         for type_name in sorted(opinion_types.PAIR_OBJECT_TYPES):
             pair = claim_of(kept, type_name, memo)
-            if pair is None:
-                continue
-            if local is None:
-                local = offchain_proof.local_formal_ids()
-            if pair[0] in local or pair[1] in local:
+            if pair is not None:
                 found[(signed_digest(kept.signed), type_name)] = pair
     return found
+
+
+def kept_in_proof(boxes: Sequence[ProofBox],
+                  claims: Sequence[Claim] = ()) -> Tuple[Set[str], int]:
+    """The ids of the claim boxes that stay, and the tokens that they hold.
+
+    ``boxes`` are the unspent boxes of the proof of this node. A submission does not spend
+    a claim box: the node cannot write it again from its scores, so a claim would be lost.
+    A box that one of ``claims`` replaces is spent. A locked box stays: the contract keeps
+    its registers.
+    """
+    replaced = {(claim.type_name, digest) for claim in claims for digest in claim.replaces}
+    stay = [box for box in boxes
+            if box.type_name in opinion_types.PAIR_OBJECT_TYPES
+            and (box.locked or (box.type_name, box.object.hex()) not in replaced)]
+    return {box.box_id for box in stay}, sum(box.amount for box in stay)
 
 
 def is_box_of(box: dict, type_name: str, digest: bytes) -> bool:

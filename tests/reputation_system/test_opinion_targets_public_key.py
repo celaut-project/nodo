@@ -24,6 +24,7 @@ try:
     from src.database.migrate import create_tables
     from src.database.sql_connection import SQLConnection
     from src.reputation_system.contracts.ergo import transaction as tx_module
+    from src.utils.config import ConfigManager
 except Exception as import_exc:  # pragma: no cover - environment-dependent
     IMPORT_ERROR = import_exc
     SQLConnection = None  # type: ignore[assignment]
@@ -124,6 +125,47 @@ class PublishedOpinionTargetTests(unittest.TestCase):
         }
 
         self.assertGreater(amounts[PEER_A], amounts[PEER_B])
+
+    def _amounts(self):
+        """What is submitted as ``{target: amount}``, with each token in one box."""
+        submitted = self._submitted()
+        amounts = {target: amount for target, amount, _ in submitted}
+        self.assertEqual(len(amounts), len(submitted))
+        for amount in amounts.values():
+            self.assertIs(type(amount), int)
+            self.assertNotEqual(amount, 0)
+        total = int(ConfigManager().get("ledgers.ergo.reputation.TOTAL_REPUTATION_TOKEN_AMOUNT"))
+        self.assertEqual(sum(map(abs, amounts.values())), total)
+        return amounts
+
+    def test_a_peer_under_the_threshold_takes_no_share(self):
+        self._peer(PEER_A, score=10)
+        self._peer(PEER_B, score=1000, index=0)
+        self.assertEqual(set(self._amounts()), {PEER_A, None})
+
+    def test_a_negative_score_is_a_share_against(self):
+        self._peer(PEER_A, score=10)
+        self._peer(PEER_B, score=-30)
+        amounts = self._amounts()
+        self.assertGreater(amounts[PEER_A], 0)
+        self.assertLess(amounts[PEER_B], -amounts[PEER_A])
+
+    def test_a_score_of_zero_gets_no_box_and_does_not_stay_due(self):
+        self._peer(PEER_A, score=10)
+        self._peer(PEER_B, score=0)
+        self.assertEqual(set(self._amounts()), {PEER_A, None})
+        rows = self.connection.execute("SELECT last_index_on_ledger FROM peer").fetchall()
+        self.assertEqual([row[0] for row in rows], [1000, 1000])
+
+    def test_no_token_is_lost_in_the_division(self):
+        for number in range(7):
+            self._peer(f"{number:064x}", score=1)
+        self.assertEqual(len(self._amounts()), 8)
+
+    def test_with_no_share_the_node_box_holds_the_supply(self):
+        self._peer(PEER_A, score=0)
+        self._peer(PEER_B, score=5, index=0)
+        self.assertEqual(set(self._amounts()), {None})
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")

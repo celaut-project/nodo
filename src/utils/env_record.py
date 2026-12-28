@@ -1,10 +1,11 @@
 """The record of the environment that an instance was launched with.
 
-The node does not keep the value of a secret name. For a secret name that a network of
-the service leaves open (``${VAR}``), or that divides a share that the service exports
-(``share_env``), it keeps a keyed digest of the value, so that it can tell whether a
-descendant gives the same value. A reader compares a value of a secret name with
-``same_value``, and never takes the recorded string as the value.
+A network variable (``${VAR}`` in a network of the service) is public: the record has its
+value in clear, whatever its name. For each other variable, the node does not keep the
+value of a secret name. For a secret name that divides a share that the service exports
+(``share_env``), it keeps a keyed digest of the value, so that it can tell whether a child
+gives the same value. A reader of a share compares a value of a secret name with
+``same_value``, and never takes a digest or the marker as the value.
 """
 import hashlib
 import hmac
@@ -50,7 +51,9 @@ def digest(name: str, value: bytes) -> str:
 
 def same_value(name: str, recorded: str, value: bytes) -> bool:
     """True if ``value`` is the value that the node recorded as ``recorded``."""
-    if not is_secret(name):
+    # A secret name in clear is a network variable, which is public.
+    hidden = recorded == REDACTED or recorded.startswith("<hmac:")
+    if not is_secret(name) or not hidden:
         return recorded.encode("utf-8") == value
     if value == REDACTED.encode("utf-8"):
         return False

@@ -448,6 +448,11 @@ reputation:
   # The calls in a minute of all clients together. Making a client costs little at first
   # (free_tier.MAX_WORK_FREE_CLIENTS_PER_DIFFICULTY), so one operator can hold many.
   PULL_GLOBAL_CALLS_PER_MINUTE: 60
+  # GetObject gives the Signed of a claim that this node published, by its digest. The calls
+  # of one client in an hour and of all clients in a minute. The bytes count in
+  # PULL_BYTES_PER_CLIENT_PER_HOUR.
+  OBJECT_CALLS_PER_CLIENT_PER_HOUR: 64
+  OBJECT_GLOBAL_CALLS_PER_MINUTE: 60
   # Take proofs that other nodes give with PushReputationProof.
   ACCEPT_OFFCHAIN_PUSH: true
   # Only from a peer of this node (a client that a peer bound to its key).

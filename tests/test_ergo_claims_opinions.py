@@ -114,7 +114,8 @@ class ClaimsOpinionsTests(_Base):
         box = _box(SUBSET, digest, amount=4, r8="0100")
         found = self.read([box, box])
         self.assertEqual(self.searches,
-                         [{"R4": opinion_types.DESCRIPTOR_SUBSET_R4.hex(), "R5": digest.hex()}])
+                         [{"R4": opinion_types.r4_of(name).hex()}
+                          for name in sorted(opinion_types.PAIR_OBJECT_TYPES)])
         self.assertEqual([(c.type_name, c.first, c.second) for c in found], [(SUBSET, A, B)])
         # The weight and the polarity are the ones of the box, not of the Signed.
         self.assertEqual((found[0].opinion.amount, found[0].opinion.positive), (4, False))
@@ -161,13 +162,12 @@ class ClaimsOpinionsTests(_Base):
         self.keep(old)
         self.keep(self.signed([_score("ab" * 32, 1)], NOW + 1), NOW + 1)
         self.assertEqual(self.read([_box(SUBSET, claim_box.signed_digest(old))]), [])
-        self.assertEqual(self.searches, [])
 
-    def test_with_no_local_descriptor_no_box_is_read(self):
-        self.assertEqual(self.read([]), [])
-        self.keep(self.signed([_claim(SUBSET)]))
-        self.assertEqual(self.read([], local={"0" * 64}), [])
-        self.assertEqual(self.searches, [])
+    def test_a_claim_with_no_local_descriptor_is_left_out(self):
+        signed = self.signed([_claim(SUBSET)])
+        self.keep(signed)
+        box = _box(SUBSET, claim_box.signed_digest(signed))
+        self.assertEqual(self.read([box], local={"0" * 64}), [])
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")

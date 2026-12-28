@@ -453,6 +453,16 @@ def load_message(rel: str, root: str = ROOT):
     return _message(parts)
 
 
+def load_external(path: str, root: str = ROOT):
+    """The descriptor file at ``path``, which is not a file of ``root``, as a
+    ``celaut.Descriptor`` in catalog form. It raises ``KeyError`` with the id, for an id
+    that no file of ``root`` has: the references of the message would not be complete."""
+    parts, lost = _Catalog(root).convert(read(path).formal, False)
+    if lost:
+        raise KeyError(lost[0])
+    return _message(parts)
+
+
 def bibliography_messages(
     formals: Iterable[bytes], root: str = ROOT, *, documents: bool = True, strict: bool = True,
 ):

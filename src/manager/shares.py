@@ -339,7 +339,6 @@ def authorize_network_shares(
                     networks=[network], father_id=father_id,
                     bibliography=descriptor_file.bibliography_of(service),
                     concrete_of=filled_form(env_values, descriptor_file.bibliography_of(service)),
-                    given_of=lambda _declared: env_values.items(),
                 )
             except NetworkAuthorizationError as e:
                 raise ShareAuthorizationError(

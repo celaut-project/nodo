@@ -261,24 +261,31 @@ the ancestor asks for is in the `protocol` of the descendant (`layer_subset`). T
 descendant can ask for more layers, which selects fewer peers. A `*` ancestor grants each
 `protocol`.
 
-A `${VAR}` that a network of an ancestor leaves open, and that the launch of the ancestor
-filled, has that value for its descendants. The node refuses a descendant that gives the
-same `${VAR}` another value, in its start or in a `ResolveNetwork` request. A request that
-leaves out the key of such a `${VAR}` is refused too. If the request fits several declared
-networks, the node ignores only the ones that the value breaks, and refuses the request
-when none is left. A `${VAR}` that the ancestor did not fill limits nothing. The variables
-are matched by name.
+**A variable with a value is fixed.** Only the value counts: a filled `${VAR}` is the
+same network as that literal, whatever the name of the variable. This limits the instance
+that was launched and each of its descendants:
 
-The env record of an instance does not hold the value of a secret name (for example
-`PASSWORD`). A network share that the variable divides still holds the value. For a
-secret name that a network of the service leaves open, or that divides a share that the
-service exports (`share_env`), it records a keyed digest, and compares it with the value of
-the descendant. A descendant cannot give the redaction marker `<redacted>` as the value,
-and the digest text is not the value either. Such a record fills no `${VAR}`: a descendant
-that writes the value in its declaration is refused, and the instance is not a local member
-of that domain. The key of the digest comes from the identity of the node. After a change
-of the identity, an earlier digest matches no value. With no identity, the same occurs after
-a restart of the node.
+| Who | What it has to give at the key of the `${VAR}` |
+|---|---|
+| A `ResolveNetwork` request of the instance, or of a descendant | The value of the launch. |
+| The declaration of a descendant | The value of the launch: as a literal, or with a variable of any name that its start gives that value. |
+
+The node refuses a request or a start that does not do this: another value, an open key,
+or no key. A declaration with no `${VAR}` at that key limits no value there: to choose the
+value freely, a service declares the network without the key, and it and its descendants
+can then give each value. If several declarations grant the network, one of them is
+sufficient.
+
+**A `${VAR}` that the launch did not fill stays free** for the instance and its
+descendants. A request can give it a value. A descendant declares the key with a literal,
+or with a variable, filled or not. With a literal or a filled variable, the descendant is
+then fixed to that value.
+
+**A network variable is public.** A `${VAR}` of a network identifies the network, for
+example a public key or the identifier of a database. A network specification and its
+variables can be shared: the node records them in clear and sends them to peers. **A
+network variable must never carry a password.** A password goes inside the protocol of the
+network, after the connection.
 
 * **Implementation:** `filter_networks_with_ancestors()` in `src/manager/networks.py`
 * **Consumers:** the virtualizer while building `ConfigurationFile.NetworkResolution`,
@@ -288,9 +295,7 @@ a restart of the node.
 **The launch and `ResolveNetwork` give an instance at most what each ancestor in its record
 declares, or a part of it.** For them, an ancestor grants a network if it grants the
 declared form, or the form that the instance gets (a filled `${VAR}`, or the request).
-
-An ancestor with all the addresses (`*`) grants each network. An ancestor also grants its
-declaration with each `${VAR}` filled from the environment of its launch.
+An ancestor with all the addresses (`*`) grants each network.
 
 ### The start of a child
 
@@ -298,12 +303,13 @@ A local instance cannot start a child whose service declares a network that the 
 do not grant. The node refuses the `StartService` with the name of the network, before any
 charge, build or delegation (`refuse_wider_child()`). It does not remove the network.
 
-This check reads the **declared** form of the child, not the form that its environment
-fills. A key or a `port` that the child leaves open is not covered by a fixed one: the
-ancestor has to have the same open declaration, or not fix that key. A
-host name with no `port` fixes the ports 80 and 443. A `${VAR}` that an
-ancestor filled covers a child that writes the same value in its declaration. A child that
-writes the same `${VAR}` gives it the same value, or no value at its start.
+This check reads each network of the child with the `${VAR}` that its start gives
+filled: a filled value is the same network as that literal. Thus an ancestor with
+`cluster=a` covers a child with `cluster=${C}` that starts with `C=a`. A key or a `port`
+that stays open is not covered by a fixed one: the ancestor has to leave that key open, or
+not have it. A host name with no `port` fixes the ports 80 and 443. The values of the
+`${VAR}` of an ancestor are in
+[the ancestor chain](#authorization-the-ancestor-chain).
 
 The node of the parent holds this rule. It identifies the parent by the address of the
 call: a `client_id` in the request does not remove the check. Thus a peer that runs the
@@ -316,7 +322,8 @@ the parent. The same is true on a peer that runs the child. The later requests o
 child are limited by its own declaration only.
 
 The check compares the domains, the `protocol` and the values of the `${VAR}` that the
-start gives.
+start gives. The declaration or the record of the child holds these values, so its own
+requests are limited also on a peer, which does not know the parent.
 
 A client at the top of the chain has no specification and limits nothing. An ancestor
 that is stopped, or whose specification cannot be read, grants nothing. A hibernated
@@ -643,7 +650,8 @@ direction.
 | Any request under a declared `*` | Allowed | A declaration of all the addresses covers each domain. The rows below are for the other declarations. |
 | Same kind of domain (the formals are equal by structure) | Required | The kind selects how the node resolves the network. A request of another kind asks about another domain. The tags are not compared. |
 | Every key the declaration **fixed**, present and identical | Required | These are the identity keys plus whatever selection the author already made. |
-| **Fills** a key the declaration left `${VAR}` | Allowed | That is what the template said it was for. It may also be left templated — a caller narrowing in two steps. |
+| **Fills** a key the declaration left `${VAR}`, with no value at the launch | Allowed | That is what the template said it was for. |
+| Another value, or no key, for a `${VAR}` that the launch filled | Refused | The value of the launch is fixed ([the ancestor chain](#authorization-the-ancestor-chain)). |
 | **Adds** a key the declaration never mentioned | Allowed, with one limit | Adding narrows: every reader of a `formal` either enforces a key or carries it. The limit is `port` of a host name: a declaration with no `port` has 80 and 443, so the request can add only one of these ([hostname tags](#1-hostname-tags)). |
 | **Drops** a fixed key | Refused | Broadening. `pow.block_id` removed turns "contains block B" into "any peer" — refused as firmly as an edit precisely because it is the one that *looks* harmless. |
 | **Changes** a fixed key | Refused | A caller may complete what the author left open; it may not rewrite what the author decided. |
