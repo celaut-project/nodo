@@ -145,18 +145,23 @@ class AllowedTests(_Base):
             with self.subTest(tag=tag):
                 self.assertIsNone(self.start(_registry(_net("*")), [_net(tag)]))
 
-    def test_a_filled_template_of_the_father_grants_only_that_variable(self):
+    def test_a_filled_template_of_the_father_covers_the_same_literal_only(self):
         registry = _registry(_net("db", cluster="${CLUSTER}"), envs='{"CLUSTER": "a"}')
-        same = [_net("db", cluster="${CLUSTER}")]
-        self.assertIsNone(self.start(registry, same, env={"CLUSTER": b"a"}))
-        # A literal does not use the variable, also with the same value.
-        for cluster in ("a", "b"):
-            with self.subTest(cluster=cluster):
-                self.assertIsNotNone(self.start(registry, [_net("db", cluster=cluster)]))
-        # Another variable, and the same variable with no value or at no key.
+        self.assertIsNone(self.start(registry, [_net("db", cluster="a")]))
+        self.assertIsNotNone(self.start(registry, [_net("db", cluster="b")]))
         self.assertIsNotNone(self.start(registry, [_net("db", cluster="${C}")], env={"C": b"a"}))
-        self.assertIsNotNone(self.start(registry, same))
+        # The same variable with no value, and no key.
+        self.assertIsNotNone(self.start(registry, [_net("db", cluster="${CLUSTER}")]))
         self.assertIsNotNone(self.start(registry, [_net("db")], env={"CLUSTER": b"a"}))
+
+    def test_the_same_literal_for_a_grandchild(self):
+        for father in (_net("db", cluster="a"), _net("db", cluster="${CLUSTER}")):
+            registry = _registry(father, grandfather=[_net("db", cluster="${CLUSTER}")])
+            registry.instances["grandfather"]["envs"] = '{"CLUSTER": "a"}'
+            registry.instances["father"]["envs"] = '{"CLUSTER": "a"}'
+            with self.subTest(father=father.domain.value):
+                self.assertIsNone(self.start(registry, [_net("db", cluster="a")]))
+                self.assertIsNotNone(self.start(registry, [_net("db", cluster="b")]))
 
     def test_a_declaration_with_no_variable_gives_each_value(self):
         for father in ([_net("db")],
@@ -324,14 +329,6 @@ class OwnValueTests(unittest.TestCase):
         declared = [_net("db", cluster="${C}"), _net("db")]
         self.assertTrue(self.ask(declared, _net("db", cluster="b"), '{"C": "a"}'))
 
-    def test_a_secret_is_compared_with_its_digest(self):
-        declared = [_net("db", cluster="${CLUSTER_SECRET}")]
-        envs = _serialize_envs(_config(CLUSTER_SECRET=b"hunter2"), _service(*declared))
-        self.assertTrue(self.ask(declared, _net("db", cluster="hunter2"), envs))
-        for value in ("other", "<redacted>"):
-            with self.subTest(value=value):
-                self.assertFalse(self.ask(declared, _net("db", cluster=value), envs))
-
     def test_a_record_that_cannot_be_read_refuses(self):
         self.assertFalse(self.ask([_net("db", cluster="${C}")], _net("db", cluster="a"), "{"))
 
@@ -368,49 +365,28 @@ class LeftOutKeyTests(ResolveByAChildTests):
                 self.assertFalse(self.ask(declared, declared, _net("db", **pairs), envs))
 
 
-class SecretVariableTests(ResolveByAChildTests):
-    """A secret name has a digest in the record, never its value."""
+class SecretNameTests(ResolveByAChildTests):
+    """A network variable is public, also with a secret name."""
 
     DECLARED = staticmethod(lambda: _net("db", cluster="${CLUSTER_SECRET}"))
 
-    def record(self, value):
-        return _serialize_envs(_config(CLUSTER_SECRET=value), _service(self.DECLARED()))
+    def record(self):
+        return _serialize_envs(_config(CLUSTER_SECRET=b"abc"), _service(self.DECLARED()))
 
-    def start_with(self, envs, value):
-        return _Base.start(self, _registry(self.DECLARED(), envs=envs),
-                           [self.DECLARED()], env={"CLUSTER_SECRET": value})
-
-    def test_the_record_has_no_plain_secret(self):
-        self.assertNotIn("hunter2", self.record(b"hunter2"))
-        self.assertNotIn("<redacted>", self.record(b"hunter2"))
-        # No network of the service uses the name: the marker, as before.
+    def test_the_record_has_the_value_of_a_network_variable_only(self):
+        self.assertEqual(json.loads(self.record()), {"CLUSTER_SECRET": "abc"})
         self.assertIn("<redacted>",
                       _serialize_envs(_config(CLUSTER_SECRET=b"x"), _service(_net("db"))))
 
-    def test_the_same_value_passes_and_another_one_or_the_marker_does_not(self):
-        envs = self.record(b"hunter2")
-        self.assertIsNone(self.start_with(envs, b"hunter2"))
-        for value in (b"other", b"<redacted>", json.loads(envs)["CLUSTER_SECRET"].encode()):
-            with self.subTest(value=value):
-                self.assertIsNotNone(self.start_with(envs, value))
-        declared = self.DECLARED()
-        for cluster, granted in (("hunter2", True), ("other", False), ("<redacted>", False)):
+    def test_it_is_compared_and_fills_a_literal_as_each_variable(self):
+        declared, envs = self.DECLARED(), self.record()
+        registry = _registry(declared, envs=envs)
+        for cluster, granted in (("abc", True), ("other", False)):
             with self.subTest(cluster=cluster):
                 self.assertEqual(self.ask(declared, declared, _net("db", cluster=cluster), envs),
                                  granted)
-
-    def test_a_record_with_only_the_marker_accepts_no_value(self):
-        envs = '{"CLUSTER_SECRET": "<redacted>"}'
-        for value in (b"hunter2", b"<redacted>"):
-            with self.subTest(value=value):
-                self.assertIsNotNone(self.start_with(envs, value))
-
-    def test_the_marker_and_the_digest_fill_no_declaration(self):
-        for envs in ('{"CLUSTER_SECRET": "<redacted>"}', self.record(b"hunter2")):
-            literal = _net("db", cluster=json.loads(envs)["CLUSTER_SECRET"])
-            with self.subTest(envs=envs):
-                self.assertIsNotNone(_Base.start(
-                    self, _registry(self.DECLARED(), envs=envs), [literal]))
+                self.assertEqual(_Base.start(
+                    self, registry, [_net("db", cluster=cluster)]) is None, granted)
 
 
 class AllAddressesShareTests(unittest.TestCase):

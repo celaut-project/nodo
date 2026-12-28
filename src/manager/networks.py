@@ -176,18 +176,17 @@ def _slot_exposes(slot: celaut.Service.Api.Slot, network: celaut.Service.Network
 
 
 def _launch_envs(instance_id: str) -> Dict[str, bytes]:
-    """The values that a local instance was launched with, from the node's records.
+    """The values that a local instance was launched with, from the node's records, to fill
+    the ``${VAR}`` of its networks. The record has each network variable in clear
+    (``env_record``).
 
-    Empty when there is none, it cannot be read, or the registry does not keep it. A
-    secret name is not here: the record has no value for it, only the redaction marker
-    or a digest, and neither fills a ``${VAR}``.
+    Empty when there is none or it cannot be read.
     """
     try:
         recorded = _recorded_envs(instance_id)
     except Exception:
         return {}
-    return {name: value.encode("utf-8") for name, value in recorded.items()
-            if not env_record.is_secret(name)}
+    return {name: value.encode("utf-8") for name, value in recorded.items()}
 
 
 def _recorded_envs(instance_id: str) -> Dict[str, str]:
@@ -1169,25 +1168,26 @@ def _other_value(variables: Dict[str, str], instance_id: str, given) -> Optional
     for key, variable in variables.items():
         if variable not in envs:
             continue
-        # The values are not in the message: a variable can hold a secret.
         value = given(key, variable)
         if value is None:
             return (f"the instance {instance_id} was launched with a value for "
-                    f"${{{variable}}}, and the key {key!r} does not use it.")
-        if not env_record.same_value(variable, envs[variable], value):
+                    f"${{{variable}}}, and the network has no such value at the key {key!r}.")
+        if envs[variable].encode("utf-8") != value:
             return (f"${{{variable}}} has another value than the one of the instance "
                     f"{instance_id}.")
     return None
 
 
 def given_at_start(env, bibliography):
-    """The ``given_of`` of a start. A network has a value at ``key`` only if it declares
-    ``key=${VAR}`` with the same ``VAR``, and the start gives it: a literal does not use
-    the variable."""
+    """The ``given_of`` of a start. The value that a network has at ``key`` is the literal
+    that it declares there, or the value that the start gives to ``${VAR}`` if it declares
+    ``key=${VAR}`` with the same ``VAR``. Both are the same network."""
     def given_of(network, key, variable):
-        if _template_variables(network, bibliography).get(key) != variable:
-            return None
-        return env.get(variable)
+        template = _template_variables(network, bibliography).get(key)
+        if template is not None:
+            return env.get(variable) if template == variable else None
+        value = network_domain.values(network).get(key)
+        return None if value is None else value.encode("utf-8")
     return given_of
 
 
@@ -1343,10 +1343,10 @@ def refuse_wider_child(
     and then only its own declaration limits its later requests.
 
     ``env`` is the environment of the start of the child. When an ancestor was launched
-    with a value for a ``${VAR}`` of its declaration, the child declares the same
-    ``${VAR}`` there and the start gives the same value: no other value, no literal and
-    no open key. A peer then has the value in the record of the child, and needs no
-    knowledge of the father.
+    with a value for a ``${VAR}`` of its declaration, the child has that value there: as
+    a literal, or with the same ``${VAR}`` and the same value in its start. No other value
+    and no open key. A peer then has the value in the declaration or in the record of the
+    child, and needs no knowledge of the father.
     """
     if not instance_id or (client_id and instance_id.startswith(_SANDBOX_PREFIX)):
         return

@@ -174,6 +174,18 @@ class SecretShareTest(unittest.TestCase):
                 for hidden in ("hunter2", digest[6:-1], "other"):
                     self.assertNotIn(hidden, message.replace("another", ""))
 
+    def test_a_network_variable_is_public_and_still_divides_the_disk(self):
+        from tests.test_network_ancestors_alive import _net
+        fs = celaut.Service.Container.Filesystem(
+            branch=[_dir("data", dict(SECRET_TAG, shared=b"true"))])
+        parent = celaut.Service(network=[_net("db", cluster="${CLUSTER_SECRET}")])
+        with_filesystem(parent, fs)
+        record = _serialize_envs(_config(CLUSTER_SECRET="abc"), parent)
+        self.assertEqual(json.loads(record), {"CLUSTER_SECRET": "abc"})
+        self.assertEqual(len(self._authorize(record, CLUSTER_SECRET="abc")), 1)
+        with self.assertRaises(ms.ShareAuthorizationError):
+            self._authorize(record, CLUSTER_SECRET="other")
+
     def test_a_record_with_only_the_marker_accepts_no_value(self):
         record = '{"CLUSTER_SECRET": "<redacted>"}'
         for value in ("hunter2", "<redacted>", ""):

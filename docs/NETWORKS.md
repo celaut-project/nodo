@@ -268,10 +268,10 @@ each of its descendants:
 | Who | What it has to give at the key of the `${VAR}` |
 |---|---|
 | A `ResolveNetwork` request of the instance, or of a descendant | The value of the launch. |
-| The declaration of a descendant | The same `${VAR}`, and its start gives the same value. A literal, also with the same value, does not use the variable. |
+| The declaration of a descendant | The value of the launch as a literal, or the same `${VAR}` with the same value at its start. Both are the same network. |
 
 The node refuses a request or a start that does not do this: another value, another
-variable, or no key. The variables are matched at the key of the declaration that grants
+variable, an open key, or no key. The variables are matched at the key of the declaration that grants
 the network. A declaration with no `${VAR}` at that key limits no value there: to choose
 the value freely, a service declares the network without the key, and it and its
 descendants can then give each value. If several declarations grant the network, one of
@@ -279,16 +279,11 @@ them is sufficient.
 
 A `${VAR}` that the launch did not fill limits nothing. A request can give it a value.
 
-The env record of an instance does not hold the value of a secret name (for example
-`PASSWORD`). A network share that the variable divides still holds the value. For a
-secret name that a network of the service leaves open, or that divides a share that the
-service exports (`share_env`), it records a keyed digest, and compares it with the value of
-the descendant. A descendant cannot give the redaction marker `<redacted>` as the value,
-and the digest text is not the value either. Such a record fills no `${VAR}`: a descendant
-that writes the value in its declaration is refused, and the instance is not a local member
-of that domain. The key of the digest comes from the identity of the node. After a change
-of the identity, an earlier digest matches no value. With no identity, the same occurs after
-a restart of the node. A request of the instance is compared with the same record.
+**A network variable is public.** A `${VAR}` of a network identifies the network, for
+example a public key or the identifier of a database. A network specification and its
+variables can be shared: the node records them in clear and sends them to peers. **A
+network variable must never carry a password.** A password goes inside the protocol of the
+network, after the connection.
 
 * **Implementation:** `filter_networks_with_ancestors()` in `src/manager/networks.py`
 * **Consumers:** the virtualizer while building `ConfigurationFile.NetworkResolution`,
@@ -312,7 +307,8 @@ This check reads the **declared** form of the child, not the form that its envir
 fills. A key or a `port` that the child leaves open is not covered by a fixed one: the
 ancestor has to have the same open declaration, or not fix that key. A
 host name with no `port` fixes the ports 80 and 443. For a `${VAR}` that an ancestor
-filled, the child declares the same `${VAR}` and its start gives the same value
+filled, the child declares that value as a literal, or the same `${VAR}` with that value
+at its start
 ([above](#authorization-the-ancestor-chain)).
 
 The node of the parent holds this rule. It identifies the parent by the address of the
@@ -326,8 +322,8 @@ the parent. The same is true on a peer that runs the child. The later requests o
 child are limited by its own declaration only.
 
 The check compares the domains, the `protocol` and the values of the `${VAR}` that the
-start gives. The record of the child holds these values, so its own requests are limited
-also on a peer, which does not know the parent.
+start gives. The declaration or the record of the child holds these values, so its own
+requests are limited also on a peer, which does not know the parent.
 
 A client at the top of the chain has no specification and limits nothing. An ancestor
 that is stopped, or whose specification cannot be read, grants nothing. A hibernated
