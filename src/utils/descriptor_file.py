@@ -46,7 +46,8 @@ import functools
 import hashlib
 import os
 import re
-from typing import Callable, Dict, Iterable, List, NamedTuple, Optional, Sequence, Tuple
+from typing import (Callable, Dict, Iterable, Iterator, List, NamedTuple, Optional, Sequence,
+                    Tuple)
 
 from src.utils import formal_parts
 from src.utils.formal_parts import FormalPartsError  # noqa: F401  (part of this API)
@@ -638,6 +639,25 @@ def message_bibliography(messages, root: str = ROOT, *, documents: bool = True,
     return entries
 
 
+class _FileText(formal_parts.Content):
+    """A text of a file of the contract that stays in the file."""
+
+    def __init__(self, path: str, offset: int, length: int):
+        self._path, self._offset, self.size = path, offset, length
+        self.key = ("file", path, offset, length)
+
+    def chunks(self) -> Iterator[bytes]:
+        at, left = self._offset, self.size
+        with open(self._path, "rb") as f:
+            while left:
+                f.seek(at)
+                piece = f.read(min(CHUNK, left))
+                if not piece:
+                    raise DescriptorFileError(f"the file {self._path} is shorter than its range")
+                at, left = at + len(piece), left - len(piece)
+                yield piece
+
+
 class CatalogView:
     """The files of ``root`` (and ``extras``) as a bibliography in catalog form.
 
@@ -646,6 +666,9 @@ class CatalogView:
     for, so a document of many megabytes is read only if a comparison reaches it. Use it as
     the bibliography of a descriptor in catalog form, for ``equal`` and ``local_hash``. It
     has no cycle: a file names other files by their digests.
+
+    An entry that is a message holds its full text. The functions of this module that only
+    compare or hash use ``streamed``, which does not read a document into memory.
     """
 
     def __init__(self, root: str = ROOT, extras: Sequence = ()):
@@ -676,6 +699,18 @@ class CatalogView:
     def __iter__(self):
         return (self[i] for i in range(len(self)))
 
+    def streamed(self) -> "_Streamed":
+        """This view for a reader of parts (``formal_parts``): the text of a document
+        stays in its file."""
+        return _Streamed(self)
+
+    def _file_parts(self, i: int) -> list:
+        """The parts of the document ``i`` in tuple form. Each text is a ``Content``."""
+        path = os.path.join(self._catalog.root, self._catalog.rels[i])
+        texts = [(formal_parts.TEXT, _FileText(path, *span))
+                 for span in self._catalog.text_ranges(i)]
+        return texts + [(formal_parts.REF, ref) for ref in self._catalog.children(i)[0]]
+
     def documents(self):
         """The indexes of the entries that are documents: the files of the folder
         ``documents/``, and the extras of the form ``[text, ref]``."""
@@ -694,6 +729,29 @@ class CatalogView:
     def rels(self) -> List[str]:
         """The relative paths of the files: ``rels[i]`` is the file of entry ``i``."""
         return self._catalog.rels
+
+
+class _Streamed:
+    """``CatalogView.streamed``. An entry of a document is a list of parts in tuple form,
+    as in ``descriptor_blocks.stored_bibliography``. Each other entry is the one of the view."""
+
+    def __init__(self, view: CatalogView):
+        self._view = view
+
+    def __len__(self) -> int:
+        return len(self._view)
+
+    def __getitem__(self, i: int):
+        rels = self._view.rels
+        if isinstance(i, int) and 0 <= i < len(rels) and is_document(rels[i]):
+            return self._view._file_parts(i)
+        return self._view[i]
+
+
+def _in_pieces(bibliography: Sequence) -> Sequence:
+    """``bibliography`` for a reader of parts: a ``CatalogView`` does not read a document
+    into memory."""
+    return bibliography.streamed() if isinstance(bibliography, CatalogView) else bibliography
 
 
 _DEFAULT_VIEW: List[Optional[CatalogView]] = [None]
@@ -720,7 +778,8 @@ def equal(d1, b1: Optional[Sequence], d2, b2: Optional[Sequence]) -> bool:
     entry is then a ``FormalPartsError``, and no file of this node stands in its place.
     """
     return formal_parts.equal(
-        d1, catalog_view() if b1 is None else b1, d2, catalog_view() if b2 is None else b2)
+        d1, _in_pieces(catalog_view() if b1 is None else b1),
+        d2, _in_pieces(catalog_view() if b2 is None else b2))
 
 
 def local_hash(descriptor, bibliography: Optional[Sequence] = None,
@@ -728,15 +787,16 @@ def local_hash(descriptor, bibliography: Optional[Sequence] = None,
     """The local hash of a descriptor (``formal_parts.local_hash``). A ``None`` bibliography
     means catalog form, as in ``equal``. It is for an index of this node, not for the wire."""
     if bibliography is None:
-        return formal_parts.local_hash(descriptor, catalog_view(), memo=memo, check=False)
-    return formal_parts.local_hash(descriptor, bibliography, memo=memo)
+        return formal_parts.local_hash(
+            descriptor, _in_pieces(catalog_view()), memo=memo, check=False)
+    return formal_parts.local_hash(descriptor, _in_pieces(bibliography), memo=memo)
 
 
 @functools.lru_cache(maxsize=1)
 def catalogue_hashes() -> frozenset:
     """The local hash of each descriptor file of the contract. The node calculates them one
     time: the files do not change while it runs. It reads one document at a time."""
-    view = catalog_view()
+    view = catalog_view().streamed()
     memo: Dict[int, bytes] = {}
     return frozenset(local_hash(view[i], memo=memo) for i in range(len(view)))
 
@@ -756,7 +816,7 @@ def formal_text(descriptor, bibliography: Optional[Sequence] = None) -> bytes:
     if bibliography is None:
         bibliography = catalog_view()
     if isinstance(bibliography, CatalogView):
-        return formal_parts.from_parts(descriptor, bibliography, check=False)
+        return formal_parts.from_parts(descriptor, bibliography.streamed(), check=False)
     return formal_parts.from_parts(descriptor, bibliography)
 
 
@@ -766,7 +826,7 @@ def _id_reader(bibliography: Optional[Sequence]) -> Callable[[object], str]:
     the digests of the files, and it loads no descriptor."""
     ids: Dict[int, str] = {}
     if bibliography is not None:
-        formal_parts.check_acyclic(bibliography)
+        formal_parts.check_acyclic(_in_pieces(bibliography))
 
     def read_id(descriptor) -> str:
         if bibliography is None:
@@ -776,7 +836,7 @@ def _id_reader(bibliography: Optional[Sequence]) -> Callable[[object], str]:
                     raise FormalPartsError(f"the ref {i} is not an index of files(root)")
                 ids[i] = f"{hash_type()}:{_digests(ROOT, rels[i])[hash_type()]}"
         else:
-            formal_parts.entry_ids(descriptor, bibliography, ids)
+            formal_parts.entry_ids(descriptor, _in_pieces(bibliography), ids)
         return formal_parts.parts_id(descriptor, ids)
 
     return read_id
@@ -910,7 +970,7 @@ def _hide_formal(descriptor, key: str) -> None:
 @functools.lru_cache(maxsize=1)
 def _catalog_hashes() -> Tuple[Dict[int, bytes], Dict[str, int]]:
     """The local hash of each file of the contract: ``{index: digest}`` and ``{hash: index}``."""
-    view = catalog_view()
+    view = catalog_view().streamed()
     digests: Dict[int, bytes] = {}
     for i in range(len(view)):
         formal_parts.local_hash([(formal_parts.REF, i)], view, memo=digests, check=False)
@@ -928,8 +988,11 @@ _HIDDEN = b"unknown formal "  # The start of a formal that ``_hide_formal`` wrot
 @functools.lru_cache(maxsize=None)
 def file_tags(rel: str) -> Tuple[str, ...]:
     """The tags of the file ``rel`` of the contract: names for a person on this node. They
-    are not in a ``Descriptor``."""
-    return tuple(read(os.path.join(ROOT, rel)).tags)
+    are not in a ``Descriptor``. It reads the head of the file only."""
+    path = os.path.join(ROOT, rel)
+    offset, _ = formal_range(path)
+    with open(path, "rb") as f:
+        return tuple(_parse_head(f.read(offset - len(MARKER)))[0])
 
 
 def label(descriptor, bibliography: Optional[Sequence] = None) -> str:
@@ -954,7 +1017,7 @@ def label(descriptor, bibliography: Optional[Sequence] = None) -> str:
                 view = catalog_view() if bibliography is None else bibliography
                 # The hashes of the files are known: do not read a document again.
                 key = formal_parts.local_hash(
-                    descriptor, view, memo=dict(_catalog_hashes()[0]), check=False)
+                    descriptor, view.streamed(), memo=dict(_catalog_hashes()[0]), check=False)
             else:
                 key = local_hash(descriptor, bibliography)
         except (ValueError, KeyError, IndexError):
@@ -1048,7 +1111,7 @@ def into_catalog_form(message, bibliography: Optional[Sequence],
 
     extras_by_hash: Dict[str, int] = {}
     if extras:
-        view, known = catalog_view(extras=extras), dict(digests)
+        view, known = catalog_view(extras=extras).streamed(), dict(digests)
         for k, extra in enumerate(extras):
             extras_by_hash[formal_parts.local_hash(extra, view, memo=known, check=False)] = first_extra + k
 

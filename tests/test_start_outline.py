@@ -237,9 +237,11 @@ def test_the_memory_of_a_start_does_not_grow_with_the_size_of_a_text(stored):
     for size in SIZES:
         service_id = stored(size)
         read = lambda: _decisions(nodo_utils.load_service_outline(service_id))
-        read()  # The caches of the process are not in the peak.
+        # The first call fills the caches of the contract: it does not load a document either.
+        first = _peak(read)
+        assert first < 16 * MB, first
         peaks.append(_peak(read))
-    assert peaks[1] - peaks[0] < 2 * MB, peaks
+    assert max(peaks) < 16 * MB and peaks[1] - peaks[0] < 2 * MB, peaks
 
 
 class TestAnUnreadableTextIsNotNoDisk(node.Fixture):
