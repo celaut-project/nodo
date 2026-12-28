@@ -122,6 +122,9 @@ class ServiceOutline(typing.NamedTuple):
     text. Read their descriptors with ``dependency_bibliography(service)``, never with their
     own ``bibliography``.
 
+    ``message`` is the stored ``Service`` itself, for a reader of each of its fields. It has
+    a mark in place of each text that is a block, so read no bibliography from it.
+
     ``bibliography`` is the one of ``descriptor_blocks.stored_bibliography`` (empty for a
     service with none), so ``descriptor_file.bibliography_of`` reads it as that of a
     ``Service``. This is not a message: do not send, serialize or store it.
@@ -134,6 +137,7 @@ class ServiceOutline(typing.NamedTuple):
     possible_environment_workload: typing.Sequence[celaut.Service.Clause]
     prose: str
     dependency_bibliography: typing.Callable[[celaut.Service], typing.Optional[list]]
+    message: celaut.Service
 
 
 class _StoredText(formal_parts.Content):
@@ -187,7 +191,7 @@ def load_service_outline(service_hash: str) -> ServiceOutline:
         return ServiceOutline(message.network, message.api, message.container, bibliography,
                               message.initial_environment_workload,
                               message.possible_environment_workload, message.prose,
-                              lambda dependency: held(of_dependency(dependency)))
+                              lambda dependency: held(of_dependency(dependency)), message)
 
     return _load_stored(service_hash, outline)
 
