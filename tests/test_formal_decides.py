@@ -699,10 +699,9 @@ class LedgerPaymentTests(_Database):
     def _declared(self, message):
         """If ``payee.declared_contract`` finds the contract of ``message``."""
         peer = celaut.Peer(payment_contracts=[celaut.ContractRate(contract=message.contract)])
-        stored = SimpleNamespace(get_peer_advertisement=lambda peer_id: b"")
-        with mock.patch.object(peer_gossip, "peer_of_advertisement", return_value=peer), \
-                mock.patch.object(peer_gossip, "bibliography_of",
-                                  return_value=list(message.bibliography)):
+        stored = SimpleNamespace(get_peer_advertisement=lambda peer_id, stored: b"")
+        with mock.patch.object(peer_gossip, "announcement_of",
+                               return_value=(peer, list(message.bibliography))):
             return payee.declared_contract(PEER, MAINNET, self.hash, connection=stored)
 
     def test_the_payer_finds_the_contract_of_the_payee_by_the_formal(self):

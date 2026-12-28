@@ -162,6 +162,17 @@ class _Use:
         self.ids.setdefault(descriptor_id, []).append(where)
 
 
+def _read_back(signed):
+    """``(Signed.Body, bibliography)`` of ``signed`` (a ``descriptor_blocks.SignedBlocks``),
+    with no big text of the bibliography in memory."""
+    from src.utils import peer_gossip, received_signed
+
+    found = peer_gossip.body_of(received_signed.receive(signed.directory()))
+    if found is None:
+        raise ValueError("the signed announcement does not parse")
+    return found
+
+
 def _announcement_entry(name: str, item, use: _Use, code: str, bibliography=None,
                         memo: Optional[Dict[int, bytes]] = None) -> Dict[str, Any]:
     """One entry of a list of a ``Peer``. ``bibliography`` is the one of the artifact that
@@ -244,10 +255,10 @@ def _announcement(use: _Use, sign: bool = True) -> Dict[str, Any]:
         signed = gateway._sign_peer(copy) if sign else None
         if signed is not None:
             # Read the Peer back from the signed body: its descriptors hold references to
-            # the bibliography of the body, and the report uses that bibliography.
-            body = gateway.celaut_pb2.Signed.Body.FromString(signed.message().body)
+            # the bibliography of the body, and the report uses that bibliography. Its big
+            # texts stay on disk.
+            body, bibliography_list = _read_back(signed)
             peer = gateway.celaut_pb2.Peer.FromString(body.content)
-            bibliography_list = list(body.bibliography)
     except Exception as e:
         errors.append(f"{_SIGNATURE_ERROR}{type(e).__name__}: {e}")
         signed = None
@@ -268,12 +279,10 @@ def _announcement(use: _Use, sign: bool = True) -> Dict[str, Any]:
     else:
         from src.utils import descriptor_file
 
-        # Not signed: the bibliography that a signed Peer would hold. The places change,
-        # so use a copy.
-        copy = type(peer)()
-        copy.CopyFrom(peer)
-        entries = descriptor_file.message_bibliography([copy])
-        bibliography = [_id(entry, entries) for entry in entries]
+        # Not signed: the bibliography that a signed Peer would hold. Each entry is a
+        # file of the contract, so no document is read.
+        view = descriptor_file.catalog_view().streamed()
+        bibliography = [_id(view[i]) for i in descriptor_file.bibliography_files([peer])]
     return {
         "signed": signed is not None,
         "ts": int(peer.ts),

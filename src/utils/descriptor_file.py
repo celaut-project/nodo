@@ -635,11 +635,7 @@ def message_bibliography(messages, root: str = ROOT, *, documents: bool = True,
             catalog._cache.pop(node, None)
         return message
 
-    place_refs: List[int] = []
-    for key in sorted({formal_key(d) for d in places}):
-        d = next(p for p in places if formal_key(p) == key)
-        place_refs += _refs(check([formal_parts.unpack(p) for p in parts_of(d)]))
-    order = _post_order(place_refs, children)
+    order = _post_order(_place_refs(places, check), children)
     index = {node: position for position, node in enumerate(order)}
     entries = [entry(node, index) for node in order]
     for d in places:
@@ -647,6 +643,31 @@ def message_bibliography(messages, root: str = ROOT, *, documents: bool = True,
             if part.WhichOneof("part") == "ref":
                 part.ref = index[part.ref]
     return entries
+
+
+def _place_refs(places: list, check: Callable[[list], list]) -> List[int]:
+    """The references of the descriptors ``places``, in an order that depends only on their
+    parts. ``check`` gets the parts of each one."""
+    out: List[int] = []
+    for key in sorted({formal_key(d) for d in places}):
+        d = next(p for p in places if formal_key(p) == key)
+        out += _refs(check([formal_parts.unpack(p) for p in parts_of(d)]))
+    return out
+
+
+def bibliography_files(messages, root: str = ROOT) -> List[int]:
+    """The indexes in ``files(root)`` of the entries of ``message_bibliography(messages)``,
+    in their order. It reads no text of a document, and it changes no message. For a writer
+    of a report, for messages with no extras."""
+    catalog = _Catalog(root)
+
+    def check(parts):
+        if any(index >= len(catalog.rels) for index in _refs(parts)):
+            raise DescriptorFileError("a ref is not an index of files(root)")
+        return parts
+
+    places = [d for message in messages for d in descriptor_places(message)]
+    return _post_order(_place_refs(places, check), lambda node: catalog.children(node)[0])
 
 
 class _FileText(formal_parts.Content):
@@ -1020,6 +1041,20 @@ def _head_tags(path: str) -> List[str]:
         return _parse_head(f.read(offset - len(MARKER)))[0]
 
 
+def _hidden_key(parts) -> Optional[str]:
+    """The key in a descriptor that ``_hide_formal`` wrote, or None. The read of a text makes
+    a copy of it, and this function releases that copy."""
+    if len(parts) != 1:
+        return None
+    first = parts[0]
+    # An entry of a stored bibliography is a list of parts (``formal_parts``). A part with no
+    # text and no ref is not an error here: its hash is, in ``label``.
+    first = first[1] if isinstance(first, tuple) else first.text
+    if not isinstance(first, bytes) or not first.startswith(_HIDDEN):
+        return None
+    return first[len(_HIDDEN):].decode("ascii", errors="replace")
+
+
 def label(descriptor, bibliography: Optional[Sequence] = None) -> str:
     """The name of ``descriptor`` for a person. Never decide from it.
 
@@ -1034,16 +1069,8 @@ def label(descriptor, bibliography: Optional[Sequence] = None) -> str:
     parts = parts_of(descriptor)
     if not len(parts):
         return ""
-    # An entry of a stored bibliography is a list of parts (``formal_parts``).
-    first = parts[0] if len(parts) == 1 else None
-    # A part with no text and no ref is not an error here: its hash is, below.
-    if isinstance(first, tuple):
-        first = first[1]
-    elif first is not None:
-        first = first.text
-    if isinstance(first, bytes) and first.startswith(_HIDDEN):
-        key = first[len(_HIDDEN):].decode("ascii", errors="replace")
-    else:
+    key = _hidden_key(parts)
+    if key is None:
         try:
             if bibliography is None or isinstance(bibliography, CatalogView):
                 view = catalog_view() if bibliography is None else bibliography

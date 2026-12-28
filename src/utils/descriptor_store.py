@@ -28,7 +28,7 @@ import os
 import re
 import time
 import uuid
-from typing import Callable, Iterable, List, Optional, Set
+from typing import Callable, Iterable, Iterator, List, Optional, Set
 
 from protos import celaut_pb2 as celaut
 from src.utils import descriptor_block_index, descriptor_file, formal_parts
@@ -398,6 +398,83 @@ def _only_parts(entry) -> bool:
         kind, value = formal_parts.unpack(part)
         setattr(parts_of(rebuilt).add(), kind, value)
     return rebuilt.SerializeToString() == entry.SerializeToString()
+
+
+# -- A reader that does not expand -------------------------------------------------------------
+
+# A text of this size or more stays in its file.
+MIN_FILE_TEXT = 64 * 1024
+
+
+class _StoreText(formal_parts.Content):
+    """A text in a file of the store."""
+
+    def __init__(self, path: str, offset: int, length: int, key: str):
+        self._path, self._offset, self.size = path, offset, length
+        self.key = ("store", key, offset)  # The key of the file is the hash of its bytes.
+
+    def check(self) -> None:
+        os.stat(self._path)
+
+    def chunks(self) -> Iterator[bytes]:
+        with open(self._path, "rb") as f:
+            f.seek(self._offset)
+            left = self.size
+            while left:
+                piece = f.read(min(left, 1 << 20))
+                if not piece:
+                    raise MissingDescriptor(f"the file {self._path} became shorter")
+                left -= len(piece)
+                yield piece
+
+
+def _lazy_parts(key: str) -> list:
+    """The parts of the descriptor of ``key``, in tuple form. A big text is a ``Content``.
+    The indexes of the references have no meaning."""
+    index = _contract().get(key)
+    if index is not None:
+        source = descriptor_file.catalog_view().streamed()[index]
+        return [formal_parts.unpack(part) for part in parts_of(source)]
+    path = os.path.join(store_dir(), key)
+    if not _has_hash(path, key):
+        raise MissingDescriptor(f"no file of this node has the descriptor {key}")
+    out = []
+    with open(path, "rb") as f:
+        for kind, offset, length in list(formal_parts.scan(f)):
+            if kind == formal_parts.TEXT and length >= MIN_FILE_TEXT:
+                out.append((kind, _StoreText(path, offset, length, key)))
+                continue
+            f.seek(offset)
+            value = f.read(length)
+            out.append((kind, 0 if kind == formal_parts.REF else value))
+    return out
+
+
+def _lazy(entry):
+    if not _is_stub(entry):
+        return entry
+    key = parts_of(entry)[1].text.decode()
+    parts = _lazy_parts(key)
+    refs = [part.ref for part in _ref_parts(entry)]
+    if len(refs) != sum(kind == formal_parts.REF for kind, _ in parts):
+        raise DescriptorStoreError(f"the stored indexes do not fit the descriptor {key}")
+    indexes = iter(refs)
+    parts = [(kind, next(indexes) if kind == formal_parts.REF else value)
+             for kind, value in parts]
+    if any(isinstance(value, formal_parts.Content) for _, value in parts):
+        return parts
+    out = celaut.Descriptor()
+    for kind, value in parts:
+        setattr(parts_of(out).add(), kind, value)
+    return out
+
+
+def lazy_bibliography(entries) -> list:
+    """The bibliography of a stored body, for a reader that compares or hashes descriptors.
+    A big text stays in its file: its entry is a list of parts, as in
+    ``descriptor_blocks.stored_bibliography``. Each other entry is a message. An entry that
+    is not a stub stays as it is. Raises :class:`MissingDescriptor` as :func:`expand` does."""
+    return [_lazy(entry) for entry in entries]
 
 
 def expand(stored: bytes, cls=celaut.Signed) -> bytes:

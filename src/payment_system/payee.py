@@ -54,16 +54,15 @@ def declared_contract(peer_id: str, ledger_tag: str, contract_hash: str,
     from src.utils.payment_protocol import protocol_hash
 
     try:
-        from src.utils.peer_gossip import bibliography_of, peer_of_advertisement
+        from src.utils.peer_gossip import announcement_of
 
         ours = payment_ledger(ledger_tag)
         if ours is None:
             return None
-        blob = (connection or SQLConnection()).get_peer_advertisement(peer_id)
-        peer = peer_of_advertisement(blob)
+        peer, bibliography = announcement_of(
+            (connection or SQLConnection()).get_peer_advertisement(peer_id, stored=True))
         if peer is None:
             return None
-        bibliography = bibliography_of(celaut_pb2.Signed.FromString(blob))
         for rate in peer.payment_contracts:
             contract = rate.contract
             if not same_payment_ledger(contract.ledger, ours, bibliography):

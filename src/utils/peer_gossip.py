@@ -36,17 +36,22 @@ def peer_of_advertisement(blob):
         return None
 
 
-def bibliography_of_advertisement(blob) -> list:
-    """The bibliography of a stored advertisement (see :func:`peer_of_advertisement`), with
-    its documents, or an empty list if the bytes are absent or do not parse, or if a
-    descriptor is not on this node."""
+def announcement_of(blob):
+    """``(Peer, bibliography)`` of a stored advertisement, or ``(None, [])`` if the bytes are
+    absent or do not parse, or if a descriptor is not on this node.
+
+    ``blob`` is the stored form (a reader of the table) or the message. A big text of the
+    bibliography is not read into memory (``descriptor_store.lazy_bibliography``).
+    """
     if not blob:
-        return []
+        return None, []
     try:
-        # A caller can give the stored form (a reader of the table) or the message.
-        return bibliography_of(celaut_pb2.Signed.FromString(descriptor_store.expand(blob)))
-    except Exception:
-        return []
+        body = celaut_pb2.Signed.Body.FromString(celaut_pb2.Signed.FromString(blob).body)
+        peer = celaut_pb2.Peer.FromString(body.content)
+        return peer, descriptor_store.lazy_bibliography(body.bibliography)
+    except Exception as e:
+        LOGGER(f"A stored advertisement cannot be read: {e}")
+        return None, []
 
 
 def body_of(signed):

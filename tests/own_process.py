@@ -31,6 +31,8 @@ def in_own_process(test):
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
         # Not an assert: ``python -O`` removes the asserts of this module.
         if child.returncode != 0 or " passed" not in child.stdout:
-            raise AssertionError(child.stdout[-5000:])
+            # The end of the output is often a log: put the lines of the failure first.
+            errors = [line for line in child.stdout.splitlines() if line.startswith("E ")]
+            raise AssertionError("\n".join(errors[:20]) + "\n" + child.stdout[-5000:])
 
     return run

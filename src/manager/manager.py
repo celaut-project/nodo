@@ -993,14 +993,22 @@ def _peer_identity_binding(client_id: str = "", client_seed: str = ""):
     ``client_seed`` (for ``GenerateClient``) or only the ``client_id`` (for
     ``AssociateClient``), signed with the identity key of the node (the key of its ``Signed``
     Peer). The receiver binds the client to the signer (``associate_client_with_peer``).
-    None when this node has no identity key yet: the client is then not bound.
+    None when this node has no identity key yet, or when the files of the signature cannot
+    be written: the client is then not bound. It does not raise for that.
+
+    The node only sends it: it is a ``descriptor_blocks.SignedBlocks``, so the documents of
+    the body stay on disk. The bytes are those of ``signed.wrap``.
     """
     from src.identity import node_identity, signed
     if not node_identity.get_node_public_key_hex():
         return None
-    if client_seed:
-        return signed.wrap(celaut_pb2.Client(client_seed=client_seed))
-    return signed.wrap(celaut_pb2.Client(client_id=client_id))
+    client = celaut_pb2.Client(client_seed=client_seed) if client_seed \
+        else celaut_pb2.Client(client_id=client_id)
+    try:
+        return signed.wrap_blocks(client)
+    except OSError as e:
+        log.LOGGER(f"The client binding cannot be signed: {e}")
+        return None
 
 
 def associate_client_with_peer(client_id: str, binding,
