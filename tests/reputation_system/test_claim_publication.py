@@ -93,7 +93,7 @@ class PublishTests(_Db, unittest.TestCase):
         self.assertTrue(ok, found)
         tcp, udp = (descriptor_file.file_hash(f"protocols/address/{name}.descriptor")
                     for name in ("tcp", "udp"))
-        self.assertEqual(claim_box.kept_claims({tcp}),
+        self.assertEqual(claim_box.held_claims(),
                          {(bytes.fromhex(found["published"]), SUBSET): (tcp, udp)})
 
     def test_the_command_refuses_a_bad_line(self):
