@@ -281,8 +281,10 @@ class ADelegatedStartThatRanKeepsTheCharge(_Delegated):
             REAL_START(peer, *a, **k) if isinstance(peer, grpc.Channel)
             else peer.start(peer, *a, **k))
         self.patch(delegation.statement_check, "peer_call_timeout", return_value=1.0)
-        with self.candidates(closed, other.signer.peer_id):
+        with patch.object(channel, "close", wraps=channel.close) as close, \
+                self.candidates(closed, other.signer.peer_id):
             self.launch(initial_mu=INITIAL)
+        close.assert_called_once()
         self.assertEqual(self.funds(), base.FUNDS - INITIAL)
         self.assertEqual(len(self.figures), 1)
 

@@ -84,10 +84,14 @@ def _mu(amount) -> int:
 def _connect(channel) -> None:
     """Wait for ``channel`` to connect. A channel connects only at its first call, and a
     failure there does not say whether the peer got the request. Raises while nothing is
-    sent."""
+    sent, and then closes the channel."""
+    ready = grpc.channel_ready_future(channel)
     try:
-        grpc.channel_ready_future(channel).result(timeout=statement_check.peer_call_timeout())
+        ready.result(timeout=statement_check.peer_call_timeout())
     except grpc.FutureTimeoutError:
+        # Without this, gRPC keeps a thread that connects again and again to the peer.
+        ready.cancel()
+        channel.close()
         raise ConnectionError('Launch service error: cannot connect to the peer.') from None
 
 
