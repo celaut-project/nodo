@@ -13,7 +13,7 @@ from src.payment_system.exceptions import (
     PaymentNotConfirmed,
 )
 from src.payment_system import payee
-from src.payment_system.real_payments import real_payments_blocked
+from src.payment_system.real_payments import RealPaymentsBlocked, real_payments_blocked
 from src.utils.ledger_descriptors import SIMULATED
 from src.payment_system.ledger_balancer import ledger_balancer
 
@@ -763,17 +763,12 @@ def __settlement_plans(peer_id: str, amount: int, *, floor: bool,
     from src.payment_system.mu_conversion import convert_mu, matching_payment_systems
 
     payment_envs = _payment_envs()
-    # The simulated contract is here only when this node and the peer simulate (#871).
+    # With SIMULATE_PAYMENTS only the simulated contract can be shared (#871).
     systems = matching_payment_systems(peer_id, connection=sc)
-    blocked: List[str] = []
-    if real_payments_blocked():
-        blocked = [f"{system.key} is not used: SIMULATE_PAYMENTS blocks real payments"
-                   for system in systems if system.ledger_tag != SIMULATED]
-        systems = [system for system in systems if system.ledger_tag == SIMULATED]
 
     floors_by_contract = payment_envs.settlement_floors()
     plans: List[SettlementPlan] = []
-    refusals: List[str] = blocked
+    refusals: List[str] = []
 
     if method is not None:
         wanted = [system for system in systems if system.key == method]
@@ -965,6 +960,10 @@ def increase_deposit_on_peer(peer_id: str, amount: int, on_transaction_url=None,
 _deposit_claims = set()
 _deposit_claims_lock = Lock()
 
+# Deposit tokens of a payment on a chain that was refused because the node simulates, and
+# that already have their row. The payer calls `Payable` more than one time.
+_refused_while_simulating = set()
+
 
 def validate_payment_process(amount: int, ledger: celaut_pb2.Descriptor, contract: bytes,
                              script: bytes, token: str, asset: str = "",
@@ -985,6 +984,8 @@ def validate_payment_process(amount: int, ledger: celaut_pb2.Descriptor, contrac
     """
     if not sc.deposit_token_exists(token_id=token, status='pending'):
         raise Exception(f"Deposit token {token} doesn't exists.")
+    if real_payments_blocked():
+        _refuse_real_payment(amount, ledger, contract, token, asset, bibliography)
     with _deposit_claims_lock:
         if token in _deposit_claims:
             raise Exception(f"Deposit token {token} is already being validated.")
@@ -995,6 +996,40 @@ def validate_payment_process(amount: int, ledger: celaut_pb2.Descriptor, contrac
     finally:
         with _deposit_claims_lock:
             _deposit_claims.discard(token)
+
+
+def _refuse_real_payment(amount: int, ledger: celaut_pb2.Descriptor, contract: bytes,
+                         token: str, asset: str, bibliography) -> None:
+    """Raise :class:`RealPaymentsBlocked` if this is a payment on a chain (#871).
+
+    The money of the payer can be on the chain already: the token was given before the flag
+    was on, or the payer has an old announcement of this node. So the refusal is not silent.
+    The payer gets this error, and this node writes a 'rejected' row with the deposit token.
+    The token stays 'pending': a new call before it expires, with the flag off, is credited.
+    """
+    ledger_tag = _ledger_tag(ledger, bibliography)
+    if not ledger_tag or ledger_tag == SIMULATED:
+        return
+    reason = (
+        f"SIMULATE_PAYMENTS is on: this node does not accept a payment on {ledger_tag}. "
+        f"Deposit token {token} is not credited."
+    )
+    _l.LOGGER(reason)
+    with _deposit_claims_lock:
+        recorded = token in _refused_while_simulating
+        _refused_while_simulating.add(token)
+    if not recorded:
+        sc.record_payment(
+            direction='in',
+            status='rejected',
+            amount_mu=amount,
+            account_id=sc.account_id_from_deposit_token(token_id=token),
+            deposit_token=token,
+            ledger=ledger_tag,
+            contract_hash=sha3_256(contract).hexdigest() if contract else None,
+            token_id=asset,
+        )
+    raise RealPaymentsBlocked(reason)
 
 
 def _validate_claimed_payment(amount: int, ledger: celaut_pb2.Descriptor, contract: bytes,

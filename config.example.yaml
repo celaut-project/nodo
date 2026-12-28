@@ -1765,8 +1765,8 @@ publisher:
   AUTO_IMPORT_SERVICE_ON_DOWNLOAD: true
 
 general_flags:
-  # Development only. The node signs no transaction on a chain. Two nodes that both have it pay
-  # each other with no money (docs/CONFIG.md).
+  # Development only. The node signs no transaction on a chain and uses no payment contract on
+  # a chain. Two nodes that both have it pay each other with no money (docs/CONFIG.md).
   SIMULATE_PAYMENTS: false
   SUBMIT_REPUTATION_AT_INIT: false
   # Publish how to reach this node on its own reputation proof: one box of the opinion type
