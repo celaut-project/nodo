@@ -313,7 +313,7 @@ class ServiceInstanceTests(MessageCase):
                 patch.object(delegate, "configuration_for_peer", return_value=config), \
                 patch.object(delegate, "balance_on_other_peer", return_value=2_000_000), \
                 patch.object(delegate, "get_client_id_on_other_peer", return_value="client"), \
-                patch.object(delegate, "peer_channel"), \
+                patch.object(delegate, "peer_channel"), patch.object(delegate, "_connect"), \
                 patch.object(delegate, "_stop_on_peer") as self.stop, \
                 patch.object(delegate.BeeClient, "start_service", return_value=answer), \
                 patch.object(delegate.delegated_endpoints, "advertise_ip_for", return_value="10.9.9.9"), \

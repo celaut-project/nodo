@@ -3,6 +3,8 @@ import time
 import secrets
 from typing import Callable, List, Optional, Tuple
 
+import grpc
+
 from src.utils.bee_client import BeeClient
 from src.utils.config import ConfigManager
 
@@ -77,6 +79,16 @@ def _mu(amount) -> int:
     `estimated_cost_for_local` takes of the same field.
     """
     return int(amount.n or 0)
+
+
+def _connect(channel) -> None:
+    """Wait for ``channel`` to connect. A channel connects only at its first call, and a
+    failure there does not say whether the peer got the request. Raises while nothing is
+    sent."""
+    try:
+        grpc.channel_ready_future(channel).result(timeout=statement_check.peer_call_timeout())
+    except grpc.FutureTimeoutError:
+        raise ConnectionError('Launch service error: cannot connect to the peer.') from None
 
 
 def _stop_on_peer(peer: str, external_token: str, client_id: str) -> None:
@@ -381,6 +393,10 @@ def delegate_execution(
             from src.gateway.launcher.local_execution.local_execution import store_definition
             store_definition(service)
         client_id = get_client_id_on_other_peer(peer_id=peer)
+        # Before the attempt: a peer that does not connect gets nothing, so the charge
+        # goes back and the next candidate is tried (#852).
+        channel = peer_channel(peer)
+        _connect(channel)
         # Written down before the peer is asked: the peer takes MU from our account for
         # this start, and the movement may show before this node knows the child, or when
         # it never does (a timeout). See `statement_check.account_faults`.
@@ -389,7 +405,7 @@ def delegate_execution(
         SQLConnection().add_start_attempt(peer, reference_hex, sent_peer_mu)
         attempted = True
         service_instance = BeeClient.start_service(
-            peer_channel(peer),
+            channel,
             utils.service_extended(
                 metadata=metadata,
                 config=peer_config,
@@ -519,8 +535,10 @@ def delegate_execution(
             orphan_starts.stop_orphan(peer, client_id, reference_hex,
                                       statement_check.peer_call_timeout())
         elif attempted:
-            # The peer refused the start. It gives back the start of each candidate that
-            # it tried before it answers, so the attempt holds no new movement.
+            # The peer answered with an error. This node marks the attempt as refused, and
+            # then expects the peer to give back what it took
+            # (`statement_check.account_faults`). A peer can keep that charge: a start
+            # that fails after its instance ran is not given back.
             try:
                 SQLConnection().refuse_start_attempt(peer, reference_hex)
             except Exception as refuse_error:

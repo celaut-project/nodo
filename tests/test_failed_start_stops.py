@@ -19,6 +19,8 @@ from src.manager import maintain, manager  # noqa: E402
 from src.utils import dead_instances  # noqa: E402
 
 launcher, local, delegation = base.launcher, base.local, base.delegation
+REAL_START = delegation.BeeClient.start_service
+REAL_CONNECT = getattr(delegation, "_connect", None)
 INITIAL = 10 ** 9
 
 
@@ -137,6 +139,9 @@ class _Delegated(_Failed):
         same = SimpleNamespace(local_mu_per_unit=1, peer_mu_per_unit=1)
         self.patch(delegation, "matching_payment_system", return_value=same)
         self.patch(delegation, "peer_channel", side_effect=peers.get)
+        # A simulated peer has no channel to connect.
+        self.patch(delegation, "_connect", side_effect=lambda channel: (
+            REAL_CONNECT(channel) if isinstance(channel, grpc.Channel) else None))
         self.patch(delegation, "get_client_id_on_other_peer", return_value="me")
         self.patch(delegation.utils, "service_extended", side_effect=lambda config, **_: config)
         self.patch(delegation.BeeClient, "start_service",
@@ -264,6 +269,22 @@ class ADelegatedStartThatRanKeepsTheCharge(_Delegated):
                 patch.object(self.peer, "start", side_effect=_NoAnswer("late answer")),
                 "late answer")
         orphan.assert_called_once()
+
+    def test_a_peer_with_a_closed_port(self):
+        """Nothing is sent: the charge goes back and the next candidate is tried."""
+        channel = grpc.insecure_channel("127.0.0.1:1")
+        self.addCleanup(channel.close)
+        closed, other = self.peer.signer.peer_id, self.other
+        delegation.peer_channel.side_effect = lambda peer: channel if peer == closed else other
+        # A real channel is asked as in the node.
+        delegation.BeeClient.start_service.side_effect = lambda peer, *a, **k: (
+            REAL_START(peer, *a, **k) if isinstance(peer, grpc.Channel)
+            else peer.start(peer, *a, **k))
+        self.patch(delegation.statement_check, "peer_call_timeout", return_value=1.0)
+        with self.candidates(closed, other.signer.peer_id):
+            self.launch(initial_mu=INITIAL)
+        self.assertEqual(self.funds(), base.FUNDS - INITIAL)
+        self.assertEqual(len(self.figures), 1)
 
     def test_a_peer_that_this_node_did_not_ask(self):
         with patch.object(delegation, "balance_on_other_peer", return_value=None), \

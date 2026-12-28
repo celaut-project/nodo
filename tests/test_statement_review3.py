@@ -419,6 +419,7 @@ class RefusedStartTests(_Node):
                 patch.object(delegate_mod, "balance_on_other_peer", return_value=10 ** 12), \
                 patch.object(delegate_mod, "get_client_id_on_other_peer", return_value=CLIENT), \
                 patch.object(delegate_mod, "peer_channel"), \
+                patch.object(delegate_mod, "_connect"), \
                 patch.object(delegate_mod.utils, "service_extended", side_effect=service_extended), \
                 patch.object(delegate_mod.BeeClient, "start_service", side_effect=start_service):
             with self.assertRaises(Exception):

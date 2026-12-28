@@ -505,6 +505,7 @@ class DelegatedStartReceiptTests(unittest.TestCase):
                 mock.patch.object(delegate_mod, "balance_on_other_peer", return_value=10 ** 9), \
                 mock.patch.object(delegate_mod, "get_client_id_on_other_peer", return_value="c"), \
                 mock.patch.object(delegate_mod, "peer_channel"), \
+                mock.patch.object(delegate_mod, "_connect"), \
                 mock.patch.object(delegate_mod.BeeClient, "start_service", return_value=answer), \
                 mock.patch.object(delegate_mod.delegated_endpoints, "should_tunnel", return_value=False), \
                 mock.patch.object(delegate_mod, "_child_balance_on_peer", return_value=None), \
