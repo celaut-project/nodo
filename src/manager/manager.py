@@ -994,13 +994,16 @@ def _peer_identity_binding(client_id: str = "", client_seed: str = ""):
     ``AssociateClient``), signed with the identity key of the node (the key of its ``Signed``
     Peer). The receiver binds the client to the signer (``associate_client_with_peer``).
     None when this node has no identity key yet: the client is then not bound.
+
+    The node only sends it: it is a ``descriptor_blocks.SignedBlocks``, so the documents of
+    the body stay on disk. The bytes are those of ``signed.wrap``.
     """
     from src.identity import node_identity, signed
     if not node_identity.get_node_public_key_hex():
         return None
     if client_seed:
-        return signed.wrap(celaut_pb2.Client(client_seed=client_seed))
-    return signed.wrap(celaut_pb2.Client(client_id=client_id))
+        return signed.wrap_blocks(celaut_pb2.Client(client_seed=client_seed))
+    return signed.wrap_blocks(celaut_pb2.Client(client_id=client_id))
 
 
 def associate_client_with_peer(client_id: str, binding,

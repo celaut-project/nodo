@@ -388,7 +388,7 @@ class BeeClient:
             client_seed: str,
             challenge: str = "",
             pow_solution: str = "",
-            binding: Optional[celaut_pb2.Signed] = None,
+            binding: Optional[Union[celaut_pb2.Signed, descriptor_blocks.SignedBlocks]] = None,
             timeout: Optional[float] = None,
     ) -> Optional[Union[celaut_pb2.Client, celaut_pb2.PoWRequired]]:
         """``client_seed`` is the UUID4 that the caller chose, required; the answer holds the
@@ -428,7 +428,8 @@ class BeeClient:
 
     @staticmethod
     def associate_client(
-            channel, client_id: str, binding: celaut_pb2.Signed,
+            channel, client_id: str,
+            binding: Union[celaut_pb2.Signed, descriptor_blocks.SignedBlocks],
     ) -> Optional[celaut_pb2.Ack]:
         """Ask the node to bind ``client_id`` to this caller: ``binding`` is the
         ``Signed`` ``Client`` of the caller over ``client_id``. The answer is an Ack."""
