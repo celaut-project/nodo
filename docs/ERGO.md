@@ -246,8 +246,9 @@ selects if the node publishes locators. The code is in
   loop, each 60 s) compares the addresses of now with the ones that the last submission
   recorded (`published_locators_digest` in the cache folder). If they differ, it submits the
   proof: the boxes of the addresses that changed are spent and written again, and the others
-  stay. It does nothing until a submission has recorded a digest, and after a failure it
-  waits 10 minutes.
+  stay. It does nothing until a submission has recorded a digest. After each submission that
+  it makes, good or failed, it waits 10 minutes, so an address that changes back and forth
+  sends at most one transaction in 10 minutes.
 - **When the node stops**, the old boxes stay. A reader tries one and fails, at the cost of
   one try. When a node publishes again, it spends the boxes of its own that no longer match
   an address. With the setting off, the node writes no box and spends none.
