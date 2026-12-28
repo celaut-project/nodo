@@ -20,7 +20,7 @@ class ReadReportTests(unittest.TestCase):
         with patch.object(inspect_service, "get_id", return_value="ab" * 32), \
                 patch.object(inspect_service, "read_metadata_from_disk",
                              return_value=registry_pb2.Metadata()), \
-                patch.object(inspect_service, "load_service_from_disk",
+                patch.object(inspect_service, "load_service_outline",
                              return_value=celaut.Service()), \
                 patch.object(inspect_service, "is_partial", return_value=False), \
                 patch.object(inspect_service, "getsize", return_value=1):

@@ -1047,6 +1047,34 @@ def stored_bibliography(stored: StoredService) -> Optional[list]:
     return out or None
 
 
+def dependency_bibliographies(stored: StoredService) -> Callable[[Message], Optional[list]]:
+    """``stored_bibliography`` for a service that ``stored.message`` holds (the one of a
+    workload): the result of the function for that message. Call it after ``check_texts``.
+
+    It writes a random mark in place of each pointer of ``stored.message``, so a text of the
+    author that has the bytes of a pointer stays a text.
+    """
+    marks: Dict[bytes, _BlockText] = {}
+    for block_id, parts in stored.texts.items():
+        if stored.sizes[block_id]:  # ``check_texts`` made an empty text of an empty block.
+            mark = os.urandom(32)
+            marks[mark] = _BlockText(stored, block_id)
+            for part in parts:
+                part.text = mark
+
+    def bibliography_of(message: Message) -> Optional[list]:
+        out = []
+        for entry in message.bibliography:
+            parts = parts_of(entry)
+            if any(part.text in marks for part in parts):
+                entry = [(formal_parts.TEXT, marks[part.text]) if part.text in marks else part
+                         for part in parts]
+            out.append(entry)
+        return out or None
+
+    return bibliography_of
+
+
 def _content(stored: StoredService, block_id: str) -> Iterator[bytes]:
     """The content of the block ``block_id`` of ``stored``, in pieces. bee-rpc checks its hash."""
     if not block_exists(block_id):

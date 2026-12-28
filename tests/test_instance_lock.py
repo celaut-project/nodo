@@ -116,7 +116,7 @@ class ReviveAgainstStopTests(unittest.TestCase):
             mock.patch.object(manager.sc, "get_sys_req", return_value=sys_req),
             mock.patch.object(manager.sc, "get_internal_ip", return_value="192.168.200.7"),
             mock.patch.object(manager.sc, "resume_local_instance", side_effect=lambda _t: self.resumed),
-            mock.patch("src.utils.utils.read_service_from_disk", return_value=service),
+            mock.patch("src.utils.utils.read_service_outline", return_value=service),
             mock.patch("src.utils.cost_functions.resource_availability.get_resource_availability",
                        return_value={"can_execute": True}),
             mock.patch.object(manager, "kill", side_effect=kill),

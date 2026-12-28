@@ -220,7 +220,10 @@ WORKLOAD_FIELDS: Final[Tuple[str, ...]] = (
 )
 
 
-def group_request(workload: celaut.Service.Workload) -> celaut.ArchitectureResources:
+def group_request(
+        workload: celaut.Service.Workload,
+        bibliography_of=descriptor_file.bibliography_of,
+) -> celaut.ArchitectureResources:
     """What one descendant workload asks of whoever would run it.
 
     The shape is the one of the dependency service (#538): the limits of
@@ -231,13 +234,14 @@ def group_request(workload: celaut.Service.Workload) -> celaut.ArchitectureResou
     service's, or absent -- "whatever you natively run" -- when it does not say.
 
     The descriptors of the dependency service point into its own bibliography. The request
-    that this function returns is in catalog form.
+    that this function returns is in catalog form. ``bibliography_of`` reads that of the
+    dependency service (``ServiceOutline.dependency_bibliography``).
     """
     request = celaut.ArchitectureResources()
     if not (workload.HasField("dependency") and workload.dependency.HasField("service")):
         return request
     container = workload.dependency.service.container
-    bibliography = descriptor_file.bibliography_of(workload.dependency.service)
+    bibliography = bibliography_of(workload.dependency.service)
     if container.HasField("architecture"):
         request.architecture.CopyFrom(container.architecture)
         quantities.localize_architecture(request.architecture, bibliography)
@@ -313,11 +317,12 @@ def _unsatisfiable_workloads(
         ignore_network: Optional[str],
         *,
         stop_at_first: bool,
+        bibliography_of=descriptor_file.bibliography_of,
 ) -> List[str]:
     """Every workload of ``group`` that fits nowhere, described one per entry."""
     failures: List[str] = []
     for workload_index, workload in enumerate(group.workloads):
-        request = group_request(workload)
+        request = group_request(workload, bibliography_of)
         if workload.count == 0 or not (len(request.resources) or len(request.benchmarks)):
             continue  # No resource requirement declared; trivially satisfiable.
 
@@ -348,6 +353,7 @@ def _unsatisfiable_clauses(
     answer is already settled.
     """
     failures: List[str] = []
+    bibliography_of = getattr(service, "dependency_bibliography", descriptor_file.bibliography_of)
 
     for field in WORKLOAD_FIELDS:
         for clause_index, clause in enumerate(getattr(service, field)):
@@ -356,7 +362,7 @@ def _unsatisfiable_clauses(
             for group_index, group in enumerate(clause.any_of):
                 missing = _unsatisfiable_workloads(
                     group, f"{clause_path}.any_of[{group_index}]", ignore_network,
-                    stop_at_first=stop_at_first,
+                    stop_at_first=stop_at_first, bibliography_of=bibliography_of,
                 )
                 if not missing:
                     refused = []

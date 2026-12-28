@@ -1,6 +1,6 @@
 """Why a service spec could not be handed back from the local registry.
 
-``read_service_from_disk`` returns ``Optional[celaut.Service]``, and that ``None``
+``read_service_outline`` returns ``Optional[ServiceOutline]``, and that ``None``
 collapses two different situations: "this node does not store that spec" and
 "this node could not load it right now". A caller that only reports a miss can
 live with the collapse; a caller that makes an authorization decision cannot.

@@ -26,7 +26,7 @@ from src.utils.config import ConfigManager
 from src.utils.partial_service import is_partial
 from src.utils.registry_errors import ServiceNotInRegistry, ServiceRegistryError
 from src.utils.service_report import SECTION_KEYS, build_report, format_size
-from src.utils.utils import load_service_from_disk, read_metadata_from_disk
+from src.utils.utils import load_service_from_disk, load_service_outline, read_metadata_from_disk
 
 env_manager = ConfigManager()
 
@@ -78,7 +78,7 @@ def read_report(service: str) -> Dict[str, Any]:
     if metadata is None:
         raise ServiceNotInRegistry(f"Service '{service}' is not on the local registry.")
     partial = is_partial(service_id)
-    service_obj = load_service_from_disk(service_hash=service_id)
+    service_obj = load_service_outline(service_hash=service_id)
     return build_report(
         service_id, service_obj, metadata,
         size=None if partial else getsize(os.path.join(REGISTRY, service_id)),

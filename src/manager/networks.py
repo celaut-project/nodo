@@ -1219,7 +1219,7 @@ def filter_networks_with_ancestors(networks: List[celaut.Service.Network], fathe
     unloadable spec may well load on a retry, and a spec missing for a service
     this node launched is an inconsistent registry, since the launch path stores
     every spec it runs before running it. Telling the two apart is why the spec
-    comes from ``load_service_outline`` and not from ``read_service_from_disk``,
+    comes from ``load_service_outline`` and not from ``read_service_outline``,
     whose ``None`` covers both. Answering that ``None`` by handing the caller its
     own list back skipped this generation's check *and* every ancestor above it --
     the return preceded the recursion -- and its transient half, a timeout waiting

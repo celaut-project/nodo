@@ -62,7 +62,7 @@ def load_service_from_disk(service_hash: str) -> celaut.Service:
     :class:`ServiceNotInRegistry` when this node does not store the spec,
     :class:`ServiceSpecUnavailable` when it does but could not load it right now
     (memory-lock timeout, I/O). Callers that authorize on what a spec declares
-    must use this one rather than :func:`read_service_from_disk`, which cannot
+    must use this one rather than :func:`read_service_outline`, which cannot
     tell them apart -- see #269 and :mod:`src.utils.registry_errors`.
 
     A file that disappears between the existence check and the read surfaces as
@@ -114,10 +114,13 @@ def _load_stored(service_hash: str, build: typing.Callable):
 
 
 class ServiceOutline(typing.NamedTuple):
-    """What a reader that only compares or matches the descriptors of a stored service needs.
-    It has the names of the fields of a ``Service``, and the texts that are blocks stay in
-    their blocks. The services of ``initial_environment_workload`` have a block pointer in
-    place of such a text: do not read their descriptors.
+    """A stored service for a reader that compares or matches its descriptors: a start, a
+    revive, a price, a report. It has the names of the fields of a ``Service``, and the texts
+    that are blocks stay in their blocks.
+
+    The services of the two ``..._environment_workload`` fields have a mark in place of such a
+    text. Read their descriptors with ``dependency_bibliography(service)``, never with their
+    own ``bibliography``.
 
     ``bibliography`` is the one of ``descriptor_blocks.stored_bibliography`` (empty for a
     service with none), so ``descriptor_file.bibliography_of`` reads it as that of a
@@ -128,6 +131,9 @@ class ServiceOutline(typing.NamedTuple):
     container: celaut.Service.Container
     bibliography: list
     initial_environment_workload: typing.Sequence[celaut.Service.Clause]
+    possible_environment_workload: typing.Sequence[celaut.Service.Clause]
+    prose: str
+    dependency_bibliography: typing.Callable[[celaut.Service], typing.Optional[list]]
 
 
 class _StoredText(formal_parts.Content):
@@ -154,17 +160,22 @@ def load_service_outline(service_hash: str) -> ServiceOutline:
     blocks. It reads each block one time, so a service with a missing or corrupted block
     cannot be read, as for the full load.
     """
+    def held(bibliography: typing.Optional[list]) -> typing.Optional[list]:
+        """``bibliography`` with each text of a block as a ``_StoredText``."""
+        return None if bibliography is None else [
+            entry if not isinstance(entry, list) else [
+                (kind, _StoredText(value, service_hash))
+                if isinstance(value, formal_parts.Content) else (kind, value)
+                for kind, value in (formal_parts.unpack(part) for part in entry)
+            ]
+            for entry in bibliography
+        ]
+
     def outline(stored: descriptor_blocks.StoredService) -> ServiceOutline:
         try:
             message = descriptor_blocks.check_texts(stored)
-            bibliography = [
-                entry if not isinstance(entry, list) else [
-                    (kind, _StoredText(value, service_hash))
-                    if isinstance(value, formal_parts.Content) else (kind, value)
-                    for kind, value in (formal_parts.unpack(part) for part in entry)
-                ]
-                for entry in descriptor_blocks.stored_bibliography(stored) or []
-            ]
+            bibliography = held(descriptor_blocks.stored_bibliography(stored)) or []
+            of_dependency = descriptor_blocks.dependency_bibliographies(stored)
         except (OSError, descriptor_blocks.StoredFormError, descriptor_blocks.MissingBlock,
                 InvalidBlockIdError):
             raise
@@ -174,29 +185,23 @@ def load_service_outline(service_hash: str) -> ServiceOutline:
                 f"Service {service_hash} is on the registry but could not be read: {e}"
             ) from e
         return ServiceOutline(message.network, message.api, message.container, bibliography,
-                              message.initial_environment_workload)
+                              message.initial_environment_workload,
+                              message.possible_environment_workload, message.prose,
+                              lambda dependency: held(of_dependency(dependency)))
 
     return _load_stored(service_hash, outline)
 
 
 def read_service_outline(service_hash: str) -> Optional[ServiceOutline]:
-    """``read_service_from_disk`` for ``load_service_outline``."""
-    try:
-        return load_service_outline(service_hash=service_hash)
-    except ServiceRegistryError:
-        return None
+    """The outline, or ``None`` for any reason it could not be produced.
 
-
-def read_service_from_disk(service_hash: str) -> Optional[celaut.Service]:
-    """The spec, or ``None`` for any reason it could not be produced.
-
-    Kept for the callers that only report a miss (start, revive): to
-    them "we do not have it" and "we could not load it" are the same answer. Do
-    not use it to decide what an instance is allowed to do -- use
-    :func:`load_service_from_disk` and handle the two failures apart.
+    For the callers that only report a miss (start, revive, price): to them "we do not have
+    it" and "we could not load it" are the same answer. Do not use it to decide what an
+    instance is allowed to do -- use :func:`load_service_outline` and handle the two
+    failures apart.
     """
     try:
-        return load_service_from_disk(service_hash=service_hash)
+        return load_service_outline(service_hash=service_hash)
     except ServiceRegistryError:
         return None
 
