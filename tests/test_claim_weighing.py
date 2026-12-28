@@ -90,6 +90,22 @@ class OffchainRowsTests(unittest.TestCase):
         self.assertEqual(self.rows([_claim("descriptor-subset", LOCAL, REMOTE, 20),
                                     _claim("descriptor-subset", LOCAL, REMOTE, 20, False)]), [])
 
+    def test_a_synonym_and_a_subset_of_one_pair_give_one_row_for_each_claim(self):
+        # #848, #793: one publisher, one voice on each claim.
+        rows = self.rows([_claim("descriptor-synonym", REMOTE, LOCAL, 40),
+                          _claim("descriptor-subset", LOCAL, REMOTE, 20)])
+        self.assertEqual(sorted(r["subject_id"] for r in rows), sorted(_keys()))
+        by_kind = {cw.key_target(r["subject_id"])[2]: r["verdict"] for r in rows}
+        self.assertAlmostEqual(by_kind["local_subset"], 60 / 110)
+        self.assertAlmostEqual(by_kind["equal"], 40 / 90)
+        self.assertAlmostEqual(by_kind["remote_subset"], 40 / 90)
+
+    def test_a_synonym_and_a_subset_against_it_are_netted_on_their_claim(self):
+        rows = self.rows([_claim("descriptor-synonym", REMOTE, LOCAL, 20),
+                          _claim("descriptor-subset", REMOTE, LOCAL, 20, positive=False)])
+        self.assertEqual(sorted(r["subject_id"] for r in rows),
+                         sorted(_keys(kinds=("equal", "local_subset"))))
+
     def test_a_pair_with_no_local_formal_gives_no_row(self):
         self.assertEqual(self.rows([_claim("descriptor-subset", REMOTE, OTHER)]), [])
 
