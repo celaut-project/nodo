@@ -49,6 +49,12 @@ class _Context:
     def abort(self, code, message):
         raise Aborted(code, message)
 
+    def trailing_metadata(self):
+        return ()
+
+    def set_trailing_metadata(self, metadata):
+        self.trailers = metadata
+
 
 def _request(messages):
     return iter(list(bee.serialize_to_buffer(
