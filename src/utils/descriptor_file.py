@@ -644,7 +644,11 @@ class _FileText(formal_parts.Content):
 
     def __init__(self, path: str, offset: int, length: int):
         self._path, self._offset, self.size = path, offset, length
-        self.key = ("file", path, offset, length)
+        # With the time of change: the key must name the content.
+        self.key = ("file", path, offset, length, os.stat(path).st_mtime_ns)
+
+    def check(self) -> None:
+        os.stat(self._path)
 
     def chunks(self) -> Iterator[bytes]:
         at, left = self._offset, self.size

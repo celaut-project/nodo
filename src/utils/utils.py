@@ -152,10 +152,18 @@ class _StoredText(formal_parts.Content):
         try:
             yield from self._text.chunks()
         except Exception as e:  # bee-rpc raises a plain Exception for a corrupted block.
-            log.LOGGER(f"A text of the service {self._service_hash} could not be read: {e}")
-            raise ServiceSpecUnavailable(
-                f"Service {self._service_hash} is on the registry but could not be read: {e}"
-            ) from e
+            raise self._unreadable(e) from e
+
+    def check(self) -> None:
+        try:
+            self._text.check()
+        except Exception as e:
+            raise self._unreadable(e) from e
+
+    def _unreadable(self, e: Exception) -> ServiceSpecUnavailable:
+        log.LOGGER(f"A text of the service {self._service_hash} could not be read: {e}")
+        return ServiceSpecUnavailable(
+            f"Service {self._service_hash} is on the registry but could not be read: {e}")
 
 
 def load_service_outline(service_hash: str) -> ServiceOutline:
