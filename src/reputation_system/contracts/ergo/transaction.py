@@ -291,11 +291,16 @@ def __create_reputation_proof_tx(node_url: str, wallet_mnemonic: str, proof_id: 
             LOGGER(f"Exception submitting with the last proof_id: {str(e)}. A new one will be generated.")
             proof_id = None
 
-    # Which locator boxes stay, which are spent, and which are written. A box of the proof
-    # that is not a locator is spent, and its tokens are split again as before.
+    # Which locator boxes stay, which are spent, and which are written. A claim box stays.
+    # Each other box of the proof is spent, and its tokens are split again.
+    from src.reputation_system.contracts.ergo import claim_box
+
+    parsed_boxes = [parsed for parsed in
+                    (parse_proof_box(__input_box_to_dict(box)) for box in proof_input_boxes)
+                    if parsed is not None]
+    claim_ids, claim_tokens = claim_box.kept_in_proof(parsed_boxes)
     locator_plan = locator.plan(
-        [parsed for parsed in (parse_proof_box(__input_box_to_dict(box)) for box in proof_input_boxes)
-         if parsed is not None],
+        parsed_boxes,
         wanted_locators,
         _owner_proposition_bytes(sender_address),
         object_key(bytes.fromhex(node_public_key)),
@@ -305,11 +310,10 @@ def __create_reputation_proof_tx(node_url: str, wallet_mnemonic: str, proof_id: 
            f"{len(locator_plan.new)} are written.")
     input_boxes.extend(
         box for box in proof_input_boxes
-        if __input_box_to_dict(box).get("boxId") not in locator_plan.keep
+        if __input_box_to_dict(box).get("boxId") not in claim_ids.union(locator_plan.keep)
     )
-    # The tokens of the locators are not in the opinions. The split of the opinions is the
-    # supply less the tokens of the locators that stay and of the ones that are written.
-    available = expected_total_reputation - locator_plan.kept_tokens \
+    # The tokens of the locators and of the claims are not in the opinions about the peers.
+    available = expected_total_reputation - claim_tokens - locator_plan.kept_tokens \
         - locator.LOCATOR_TOKENS * len(locator_plan.new)
     if available != total_token_value:
         objects = locator.fit_amounts(objects, available)
@@ -418,6 +422,8 @@ def submit_reputation_proof(objects: List[Tuple[Optional[str], int, Optional[byt
     ``general_flags.SUBMIT_NETWORK_ADDRESS_TO_REPUTATION_PROOF`` is true. A box that holds an
     address that did not change is not spent. The tokens of the locators (one for each) are
     taken from the opinions about the peers.
+
+    A claim box of the proof is not spent, and its tokens are not split again.
     """
     try:
         from src.payment_system.contracts.ergo.interface import get_amount_by_addr

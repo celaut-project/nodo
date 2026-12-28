@@ -13,12 +13,12 @@ proofs that it keeps (one for each peer, the newest one). A writer of a box must
 ``Signed`` and make it available: this node does not do that yet.
 """
 import hashlib
-from typing import Dict, Optional, Set, Tuple
+from typing import Dict, Optional, Sequence, Set, Tuple
 
 from protos import celaut_pb2
 from src.reputation_system import offchain_proof
 from src.reputation_system.contracts.ergo import opinion_types
-from src.reputation_system.contracts.ergo.proof_box import parse_proof_box
+from src.reputation_system.contracts.ergo.proof_box import ProofBox, parse_proof_box
 from src.reputation_system.envs import REPUTATION_PROOF_ERGO_TREE
 from src.utils import formal_parts
 from src.utils.formal_parts import FormalPartsError
@@ -85,6 +85,16 @@ def kept_claims(local: Optional[Set[str]] = None) -> Dict[Tuple[bytes, str], Tup
             if pair[0] in local or pair[1] in local:
                 found[(signed_digest(kept.signed), type_name)] = pair
     return found
+
+
+def kept_in_proof(boxes: Sequence[ProofBox]) -> Tuple[Set[str], int]:
+    """The ids of the claim boxes in ``boxes``, and the tokens that they hold.
+
+    ``boxes`` are the unspent boxes of the proof of this node. A submission does not spend
+    a claim box: the node cannot write it again from its scores, so a claim would be lost.
+    """
+    claims = [box for box in boxes if box.type_name in opinion_types.PAIR_OBJECT_TYPES]
+    return {box.box_id for box in claims}, sum(box.amount for box in claims)
 
 
 def is_box_of(box: dict, type_name: str, digest: bytes) -> bool:
