@@ -164,6 +164,7 @@ def estimate_cost_on_peer(
                 client_id=get_client_id_on_other_peer(peer_id=peer_id),
             ),
             timeout=_shorter(_timeout_for_cost_request(), timeout),
+            block_skip=not SEND_ONLY_HASHES_ASKING_COST,
         )
         # The offer of the peer is a Signed EstimatedCost of that peer. An offer that the
         # peer did not sign is not an offer.

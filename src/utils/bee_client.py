@@ -608,7 +608,8 @@ class BeeClient:
 
     @staticmethod
     def get_service_estimated_cost(
-            channel, message_iterator, timeout: Optional[float] = None
+            channel, message_iterator, timeout: Optional[float] = None,
+            block_skip: bool = True,
     ) -> Optional[celaut_pb2.Signed]:
         """The offer of the peer: a ``Signed`` ``EstimatedCost``
         (``signed_offer.verify`` opens it).
@@ -617,6 +618,11 @@ class BeeClient:
         (``src.utils.utils.service_extended``'s output) -- the same one used to
         quote and to actually launch, so a quote and the launch it precedes are
         always priced off the same declaration.
+
+        Give ``block_skip=False`` when the request has only the hashes of the service.
+        With ``block_skip`` the request stays open until the answer ends. A node that does
+        not have the service waits for the end of the request before it says so, and the
+        call then waits until its deadline.
         """
         return BeeClient.call_one(
             method=celaut_pb2_grpc.GatewayStub(channel).GetServiceEstimatedCost,
@@ -626,7 +632,7 @@ class BeeClient:
             timeout=timeout,
             # The peer says which blocks of the Service it holds, and this node stops
             # sending them (issue #371). A peer that does not say it gets them all.
-            block_skip=True,
+            block_skip=block_skip,
         )
 
     @staticmethod

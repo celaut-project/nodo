@@ -568,7 +568,7 @@ class AskingSideTests(unittest.TestCase):
         key = ed25519.Ed25519PrivateKey.generate()
         peer_id = signed.public_bytes(key).hex()
 
-        def _cost(channel, message_iterator, timeout=None):
+        def _cost(channel, message_iterator, timeout=None, block_skip=True):
             asked.append(1)
             quote = celaut.EstimatedCost()
             quote.cost.n = "7"
@@ -598,7 +598,7 @@ class AskingSideTests(unittest.TestCase):
         asked = []
         clock = _Clock()
 
-        def _cost(channel, message_iterator, timeout=None):
+        def _cost(channel, message_iterator, timeout=None, block_skip=True):
             asked.append(1)
             return celaut.EstimatedCost()
 

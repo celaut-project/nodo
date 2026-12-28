@@ -65,6 +65,7 @@ def fetch_quote(service: str, *, announce: bool = True):
                 send_only_hashes=True,   # service is local, only hash needed
                 client_id=client_id,
             ),
+            block_skip=False,
         )
     except Exception as e:
         print("Execution feasibility: NO")
