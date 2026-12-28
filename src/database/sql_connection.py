@@ -4387,9 +4387,15 @@ class SQLConnection(metaclass=Singleton):
                       (ledger.instance_ref(instance_token), peer_id, start_ref))
 
     def refuse_start_attempt(self, peer_id: str, start_ref: str) -> None:
-        """The peer refused the start: it must give back what the attempt holds."""
+        """The peer said that the start ran nothing: it must give back what the attempt
+        holds."""
         self._execute('UPDATE start_attempts SET refused_at = ? WHERE peer_id = ? AND start_ref = ?',
                       (int(time.time()), peer_id, start_ref))
+
+    def fail_start_attempt(self, peer_id: str, start_ref: str) -> None:
+        """The start failed on the peer, and it may keep what the attempt holds."""
+        self._execute('UPDATE start_attempts SET failed = 1 WHERE peer_id = ? AND start_ref = ?',
+                      (peer_id, start_ref))
 
     def start_attempts(self, peer_id: str) -> List[tuple]:
         """The start attempts on ``peer_id``, oldest first: ``(id, start_ref, ts,
@@ -4411,10 +4417,10 @@ class SQLConnection(metaclass=Singleton):
     def orphan_starts(self, peer_id: str) -> List[str]:
         """The references of the starts on ``peer_id`` that the peer charged, and whose
         child this node never got: the start timed out here. The peer did not refuse
-        them, and did not give back what they took."""
+        them, did not say that they failed, and did not give back what they took."""
         return [row['start_ref'] for row in self._execute(
             'SELECT start_ref FROM start_attempts WHERE peer_id = ? AND start_seq IS NOT NULL '
-            'AND ref IS NULL AND consumed = 0 AND refused_at IS NULL ORDER BY ts, id',
+            'AND ref IS NULL AND consumed = 0 AND failed = 0 AND refused_at IS NULL ORDER BY ts, id',
             (peer_id,)).fetchall()]
 
     def settle_orphan_start(self, peer_id: str, start_ref: str, instance_token: str) -> None:
@@ -4429,7 +4435,8 @@ class SQLConnection(metaclass=Singleton):
         an attempt of ``since_ts`` or later whose movement no read showed yet."""
         return [row['peer_id'] for row in self._execute(
             'SELECT DISTINCT peer_id FROM start_attempts WHERE ref IS NULL AND consumed = 0 '
-            'AND refused_at IS NULL AND (start_seq IS NOT NULL OR ts >= ?)',
+            'AND refused_at IS NULL AND ((start_seq IS NOT NULL AND failed = 0) '
+            'OR (start_seq IS NULL AND ts >= ?))',
             (int(since_ts),)).fetchall()]
 
     def prune_start_attempts(self, max_age_days: int) -> int:
