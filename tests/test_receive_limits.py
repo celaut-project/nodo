@@ -150,8 +150,9 @@ class ReceiveLimitTests(unittest.TestCase):
     def test_get_service_estimated_cost(self):
         self._request_with_a_service(GetServiceEstimatedCostIterable)
 
-    def test_get_service_of_a_peer(self):
-        buffers = _stream(self._big_service(), rpc_output("GetService"))
+    def _get_service_from_a_peer(self, messages) -> list:
+        """``fetch_service_from_peers`` with a peer that answers ``messages``. The log."""
+        buffers = _stream(messages, rpc_output("GetService"))
         logged = []
         with patch.object(bee_client.celaut_pb2_grpc, "GatewayStub", _stub(buffers)), \
                 patch.object(maintain, "peers_id_iterator", lambda: iter(["peer"])), \
@@ -160,8 +161,41 @@ class ReceiveLimitTests(unittest.TestCase):
                 patch.object(maintain.log, "LOGGER", logged.append), \
                 patch.object(maintain.partial_service, "omit_fs_enabled", lambda: False):
             self.assertFalse(maintain.fetch_service_from_peers("01" * 32))
+        return logged
+
+    def test_get_service_of_a_peer(self):
+        logged = self._get_service_from_a_peer(self._big_service())
         self.assertTrue([line for line in logged if f"more than {LIMIT} bytes" in line], logged)
         self.assert_nothing_left()
+
+    def test_get_service_of_a_peer_that_answers_two_services(self):
+        service = celaut.Service(container=celaut.Service.Container(filesystem=b"x" * 100))
+        logged = self._get_service_from_a_peer([service, service])
+        self.assertTrue([line for line in logged if "more than one service" in line], logged)
+        self.assert_nothing_left()
+
+    def _request_with_two_services(self, iterable):
+        """Each service of a request is removed when the node does not keep it."""
+        service = celaut.Service(container=celaut.Service.Container(filesystem=b"x" * 100))
+        request = _stream([celaut.Hash(type=aisi.CONFIGURED_HASH_ID, value=b"\1" * 32),
+                           service, service], rpc_input("StartService"))
+        with patch.object(aisi, "add_wanted"), \
+                patch.object(aisi.AbstractInputServiceIterable, "_caller_may_want_sources",
+                             lambda _: False), \
+                patch.object(aisi.service_canonical, "verify_received_id"), \
+                patch.object(aisi.service_canonical, "enforce_spec_path"), \
+                patch.object(aisi.service_canonical, "enforce_bibliography_path"), \
+                patch.object(aisi, "save_service", return_value=False) as save, \
+                self.assertRaises(Exception):
+            list(iterable(iter(request), Mock()))
+        self.assertEqual(save.call_count, 2)
+        self.assert_nothing_left()
+
+    def test_start_service_with_two_services(self):
+        self._request_with_two_services(StartServiceIterable)
+
+    def test_estimated_cost_with_two_services(self):
+        self._request_with_two_services(GetServiceEstimatedCostIterable)
 
 
 @unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")

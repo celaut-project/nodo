@@ -399,6 +399,15 @@ def fetch_service_from_peers(wanted: str) -> bool:
                         log.LOGGER(f"    type of dir {b.type}")
 
                     if type(b) == Dir and b.type == celaut_pb2.Service:
+                        if service_dir:
+                            # An answer holds one service. Each one has its own limit of
+                            # disk, so more would pass it (``receive_limits``). The first
+                            # one is removed below.
+                            if os.path.isdir(b.dir):
+                                shutil.rmtree(b.dir, ignore_errors=True)
+                            else:
+                                os.remove(b.dir)
+                            raise ValueError("the answer holds more than one service")
                         service_dir = b.dir
 
             if not service_dir:
