@@ -967,6 +967,19 @@ The limits of one refresh:
 The limits of the node that answers are `reputation.OBJECT_CALLS_PER_CLIENT_PER_HOUR`,
 `reputation.OBJECT_GLOBAL_CALLS_PER_MINUTE` and `reputation.PULL_BYTES_PER_CLIENT_PER_HOUR`.
 
+### Reputation of a derived claim
+
+The node builds a derived claim from a derivation and from the claims that it already accepts
+(its basis). No publisher gives it an opinion score. Its reputation is the lowest reputation of
+its basis, multiplied by `reputation.DERIVED_CLAIM_WEIGHT_FACTOR` (0.5). A `root` claim of the
+basis counts 1. A derived claim can be the basis of another one, so the factor applies at each
+step. The factor is in `[0, 1]`, so a derived claim never counts more than a claim that it
+needs. A claim that also has a direct source (`operator`, `opinion` or `service`) is not
+`derived`, and the factor does not apply to it.
+
+The number does not change which claims the node accepts: a derived claim is in the table
+while its basis is.
+
 ## Succession of an identity
 
 The identity of a node is its key (`peer_id`). A node that changes its signature scheme, for
