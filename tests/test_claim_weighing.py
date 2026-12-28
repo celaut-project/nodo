@@ -14,6 +14,7 @@ if IMPORT_ERROR is None:
     from src.database.migrate import INDEXES, TABLES
     from src.database.sql_connection import SQLConnection
     from src.reputation_system import claim_weighing as cw
+    from src.reputation_system import offchain_credit, successions
     from src.utils import descriptor_claims as dc
     from src.reputation_system.contracts.ergo import opinion_types
     from src.reputation_system import offchain_proof
@@ -144,6 +145,35 @@ class TwoPublishersTests(unittest.TestCase):
                          {cw.target_key((first, second, "remote_subset"))})
         self.assertEqual(sorted(r["publisher"] for r in rows),
                          sorted(p.peer_id for p in publishers))
+
+
+@unittest.skipIf(IMPORT_ERROR is not None, f"Missing runtime dependencies: {IMPORT_ERROR}")
+class SuccessionTests(unittest.TestCase):
+    """The claims of an old key are read under its last key, as for peers (#894)."""
+
+    def setUp(self):
+        self.old, self.new = _Signer(), _Signer()
+
+    def scores(self, proofs, mapping):
+        sql = mock.Mock()
+        sql.get_onchain_claim_opinions.return_value = []
+        with mock.patch.object(offchain_proof, "local_formal_ids", return_value={LOCAL}), \
+                mock.patch.object(successions, "successors", return_value=mapping), \
+                mock.patch.object(successions, "weight_factor", return_value=0.5), \
+                mock.patch.object(offchain_credit, "prior", return_value=1.0), \
+                mock.patch.object(offchain_credit, "subject_voice_cap", return_value=0.0), \
+                mock.patch.object(cw, "apply") as apply:
+            cw.weigh(proofs, {PEER: 0.5, self.old.peer_id: 0.8}, 50.0, sql)
+        return apply.call_args.args[0]
+
+    def test_a_claim_of_an_old_key_has_half_the_voice(self):
+        proof = _proof(self.old, [_score(PEER, 40),
+                                  _claim("descriptor-subset", LOCAL, REMOTE)])
+        claim = cw.target_key((REMOTE, LOCAL, "local_subset"))
+        before = self.scores([proof], {})
+        after = self.scores([proof], {self.old.peer_id: self.new.peer_id})
+        self.assertAlmostEqual(before[claim], 0.8 * (40 / 90) / (0.8 + 1.0))
+        self.assertAlmostEqual(after[claim], 0.4 * (40 / 90) / (0.4 + 1.0))
 
 
 def _score_of(offchain=(), onchain=(), half=2.0):

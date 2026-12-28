@@ -10,6 +10,11 @@ formula:
 * on-chain: ``onchain_credit.claim_weights`` sums the share, the burned ERG and the
   credibility of each proof. ``reputation_factor`` bounds the sum, as it does for a peer.
 
+A succession of an identity (#730) applies to the off-chain rows as it does for a peer
+(``successions.merge_rows``): a row of an old key is read under its last key, with less
+weight. The on-chain rows are of proofs, not of identities, so a succession does not change
+them.
+
 The id of a descriptor is its local hash, so the opinions of all the publishers about one
 pair are added. The key of a score is one claim of the table:
 ``<remote id>|<local id>|<kind>``. An opinion about a pair of descriptors gives a score to each claim that it supports. A synonym
@@ -62,7 +67,7 @@ def key_target(key: str) -> Target:
 def offchain_rows(proofs: Iterable, local_scores: Mapping[str, float], half: float,
                   local: set) -> List[dict]:
     """``{subject_id, publisher, verdict, weight}`` of each claim that a kept proof
-    scores. A publisher has one row for each claim. Its row has the net of the signed
+    scores. A proof has one row for each claim. Its row has the net of the signed
     amounts of all its opinions that support the claim: a synonym and a subset about one
     pair support the same claim, as in ``onchain_credit.claim_weights``."""
     from src.reputation_system import offchain_credit, offchain_indexer
@@ -159,12 +164,13 @@ def weigh(proofs: Iterable, local_scores: Mapping[str, float], half: float,
     verdicts. The on-chain rows are the last ones that ``onchain_indexer`` stored, so
     an explorer that is down changes no claim. Give the result of :func:`apply`."""
     from src.database.sql_connection import SQLConnection
-    from src.reputation_system import offchain_credit, offchain_proof, onchain_credit
+    from src.reputation_system import (offchain_credit, offchain_proof, onchain_credit,
+                                       successions)
 
     sql = sql or SQLConnection()
     local = offchain_proof.local_formal_ids()
     claim_scores = scores(
-        offchain_rows(proofs, local_scores, half, local),
+        successions.merge_rows(offchain_rows(proofs, local_scores, half, local)),
         onchain_rows(sql.get_onchain_claim_opinions(), local),
         prior=offchain_credit.prior(),
         voice_cap=offchain_credit.subject_voice_cap(),
