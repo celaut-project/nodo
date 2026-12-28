@@ -3,7 +3,7 @@ import hashlib
 import json
 import socket
 import weakref
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 from protos import celaut_pb2 as celaut
 from src.database.sql_connection import SQLConnection
 from src.utils.config import ConfigManager
@@ -11,6 +11,7 @@ from src.utils.registry_errors import ServiceNotInRegistry, ServiceSpecUnavailab
 from src.utils.utils import load_service_outline
 from src.identity.node_identity import (
     ComponentFormalError,
+    component_formal,
     parse_component_formal,
 )
 from src.identity.transport_stack import layer_subset
@@ -176,18 +177,17 @@ def _slot_exposes(slot: celaut.Service.Api.Slot, network: celaut.Service.Network
 
 
 def _launch_envs(instance_id: str) -> Dict[str, bytes]:
-    """The values that a local instance was launched with, from the node's records.
+    """The values that a local instance was launched with, from the node's records, to fill
+    the ``${VAR}`` of its networks. The record has each network variable in clear
+    (``env_record``).
 
-    Empty when there is none, it cannot be read, or the registry does not keep it. A
-    secret name is not here: the record has no value for it, only the redaction marker
-    or a digest, and neither fills a ``${VAR}``.
+    Empty when there is none or it cannot be read.
     """
     try:
         recorded = _recorded_envs(instance_id)
     except Exception:
         return {}
-    return {name: value.encode("utf-8") for name, value in recorded.items()
-            if not env_record.is_secret(name)}
+    return {name: value.encode("utf-8") for name, value in recorded.items()}
 
 
 def _recorded_envs(instance_id: str) -> Dict[str, str]:
@@ -697,7 +697,8 @@ def request_fits_declaration(
       refused as firmly as altering precisely because it is the one that *looks*
       harmless.
     * **keys the declaration left templated may be filled with anything**, including
-      another template (a caller narrowing in two steps), and
+      another template (a caller narrowing in two steps). This function reads no launch:
+      a value of a launch is fixed by :func:`_granted_to_caller`, and
     * **the request may add keys the declaration never mentioned.** Adding is always a
       narrowing: every reader of a ``formal`` either enforces a key or carries it, so
       a key the author did not write can only cost the caller peers, never gain it
@@ -943,31 +944,38 @@ def grant_resolved_network(
         )
 
 
-def _granted_by_ancestors(
+def _granted_to_caller(
     fitting: List[celaut.Service.Network],
     bibliography,
     instance_id: str,
     requested: celaut.Service.Network,
 ) -> List[celaut.Service.Network]:
-    """The declarations in ``fitting`` that the ancestors of ``instance_id`` grant for
-    ``requested``. Raise :class:`NetworkRequestRejected` if there is none.
+    """The declarations in ``fitting`` that grant ``requested`` to ``instance_id``. Raise
+    :class:`NetworkRequestRejected` if there is none.
 
-    The function of the launch (:func:`filter_networks_with_ancestors`), with the
-    request as the concrete form of each declaration. So the launch drops nothing that a
-    request then gets back.
+    Two limits. A ``${VAR}`` that the launch of the instance filled keeps that value
+    (:func:`_other_value`). And each ancestor has to grant the declaration: the function
+    of the launch (:func:`filter_networks_with_ancestors`), with the request as the
+    concrete form of each declaration. So the launch drops nothing that a request then
+    gets back.
     """
     values = network_domain.values(requested)
     try:
+        own, refused = [], None
+        for declared in fitting:
+            # Another declaration can fit the same request, with no ${VAR} or another one.
+            reason = _other_value(_template_variables(declared, bibliography), instance_id,
+                                  values)
+            if reason is None:
+                own.append(declared)
+            else:
+                refused = reason
+        if not own:
+            raise NetworkRequestRejected(
+                f"the request for {names_of(requested)} is refused: {refused}")
         granted = filter_networks_with_ancestors(
-            networks=fitting, father_id=sc.get_internal_father_id(id=instance_id),
+            networks=own, father_id=sc.get_internal_father_id(id=instance_id),
             bibliography=bibliography, concrete_of=lambda _declared: (requested, None),
-            # The request gives a value to each ${VAR} that the declaration leaves
-            # open, or none (None) when it leaves out the key.
-            given_of=lambda declared: [
-                (variable, values[key].encode("utf-8") if key in values else None)
-                for key, variable in _template_variables(declared, bibliography).items()
-            ],
-            # Another declaration can fit the same request.
             drop_other_values=True)
     except NetworkAuthorizationError as e:
         raise NetworkRequestRejected(str(e)) from e
@@ -1061,7 +1069,7 @@ def resolve_network_for_peer(
         try:
             bibliography_of_declared = getattr(declared, "bibliography", None)
             fitting = check_network_request(declared_networks=declared, requested=network)
-            fitting = _granted_by_ancestors(
+            fitting = _granted_to_caller(
                 fitting, bibliography_of_declared,
                 sc.get_local_instance_id_by_uri(uri=caller_ip), network)
             asked = _with_declared_protocols(
@@ -1136,46 +1144,53 @@ def match_networks(parent: celaut.Service.Network, child: celaut.Service.Network
     """
     return network_domain.grants(parent, child, parent_bibliography, child_bibliography, port)
 
-def _other_value(network: celaut.Service.Network, bibliography,
-                 spec: celaut.Service, ancestor_id: str, given_of) -> Optional[str]:
-    """Why the values that the instance gives to the ``${VAR}`` of ``network`` break the
-    launch of the ancestor, or None.
+def _other_value(variables: Dict[str, str], instance_id: str,
+                 values: Dict[str, str],
+                 open_keys: Iterable[str] = ()) -> Optional[str]:
+    """Why a network breaks a value of the launch of ``instance_id``, or None.
 
-    Only a variable that a network of the ancestor also leaves open, and that its launch
-    filled: another value breaks it, and so does a request with no value. A variable
-    that the ancestor did not fill limits nothing. It raises
-    :class:`NetworkAuthorizationError` if the record of the ancestor cannot be read.
+    ``variables`` is ``{key: VAR}`` of the declaration of ``instance_id`` that grants the
+    network, ``values`` is the domain of the network, and ``open_keys`` are the keys that
+    the network leaves open. A ``VAR`` that the launch filled
+    needs that value at its key: only the value counts, not the name of a variable there.
+    An open key never has it, also if the value of the launch is the same text.
+    One that the launch did not fill limits nothing. It raises
+    :class:`NetworkAuthorizationError` if the record of the launch cannot be read.
     """
-    variables = set(_template_variables(network, bibliography).values())
-    if not variables or not given_of:
-        return None
-    shared = variables & network_variables(spec)
-    given = [(variable, value) for variable, value in given_of(network) if variable in shared]
-    if not given:
+    if not variables:
         return None
     try:
-        envs = _recorded_envs(ancestor_id)
+        envs = _recorded_envs(instance_id)
     except Exception as e:
         raise NetworkAuthorizationError(
-            f"Cannot authorize networks: the environment of the ancestor {ancestor_id} "
+            f"Cannot authorize networks: the environment of the instance {instance_id} "
             f"cannot be read ({e})."
         ) from e
-    for variable, value in given:
+    for key, variable in variables.items():
         if variable not in envs:
             continue
-        # The values are not in the message: a variable can hold a secret.
-        if value is None:
-            return (f"the request leaves out the key of ${{{variable}}}, which the "
-                    f"ancestor {ancestor_id} filled.")
-        if not env_record.same_value(variable, envs[variable], value):
-            return (f"${{{variable}}} has another value than the one of the ancestor "
-                    f"{ancestor_id}.")
+        if key in open_keys or values.get(key) != envs[variable]:
+            return (f"${{{variable}}} has another value than the one of the instance "
+                    f"{instance_id}, at the key {key!r}.")
     return None
+
+
+def _with_open_keys(declared: celaut.Service.Network, variables: Dict[str, str],
+                    values: Dict[str, str]) -> celaut.Service.Network:
+    """``declared`` with each key of a ``${VAR}`` as ``values`` has it, to compare the rest
+    of the domain. A key that ``values`` does not have stays, and grants nothing."""
+    if not variables:
+        return declared
+    pairs = network_domain.values(declared)
+    pairs.update({key: values[key] for key in variables if key in values})
+    network = celaut.Service.Network()
+    network.CopyFrom(declared)
+    network.domain.value = component_formal(pairs)
+    return network
 
 
 def filter_networks_with_ancestors(networks: List[celaut.Service.Network], father_id: str,
                                    bibliography=None, concrete_of=None,
-                                   given_of=None,
                                    drop_other_values: bool = False) -> List[celaut.Service.Network]:
     """Keep only the networks that every ancestor of ``father_id`` also declares.
 
@@ -1191,11 +1206,11 @@ def filter_networks_with_ancestors(networks: List[celaut.Service.Network], fathe
     it asks for is in the ``protocol`` of the network (``layer_subset``). The network can
     ask for more. All the addresses of an ancestor grant each ``protocol``.
 
-    ``given_of(network)`` gives ``(VAR, value)`` pairs, the values that the instance
-    gives to the ``${VAR}`` of ``network``. The value is None when a request leaves out
-    the key. A pair that breaks the launch of an ancestor (:func:`_other_value`) raises
-    :class:`NetworkAuthorizationError`. With ``drop_other_values``, it only removes
-    that network.
+    At a key with a ``${VAR}``, a declaration of an ancestor grants the value that its
+    launch filled (:func:`_other_value`), as a literal or as a variable of any name. With
+    no value there, it grants each value and each variable. A network that only
+    declarations with another value grant raises :class:`NetworkAuthorizationError`. With
+    ``drop_other_values``, it is only removed.
 
     The launch, ``ResolveNetwork`` and the network shares use this function, so that they
     cannot give different answers.
@@ -1247,17 +1262,14 @@ def filter_networks_with_ancestors(networks: List[celaut.Service.Network], fathe
     try:
         spec = load_service_outline(service_hash=service_id)
         spec_bibliography = descriptor_file.bibliography_of(spec)
-        # The ancestor grants what it declares, also with each ${VAR} filled from its launch.
-        declared = list(spec.network) + _declared_for_member(father_id, spec)
+        declared = [(spec_net, _template_variables(spec_net, spec_bibliography))
+                    for spec_net in spec.network]
         for network in networks:
-            refused = _other_value(network, bibliography, spec, father_id, given_of)
-            if refused:
-                if drop_other_values:
-                    continue
-                raise NetworkAuthorizationError(refused)
+            refused = None
             concrete = concrete_of(network) if concrete_of else None
             port = network_domain.port_of_value(concrete[0].domain.value) if concrete else None
-            for spec_net in declared:
+            candidates = [(network, bibliography)] + ([concrete] if concrete else [])
+            for spec_net, variables in declared:
                 # `network.protocol`, never the one of `concrete`: a request cannot
                 # choose its protocol.
                 if not (network_domain.is_all_addresses(spec_net, spec_bibliography)
@@ -1265,10 +1277,26 @@ def filter_networks_with_ancestors(networks: List[celaut.Service.Network], fathe
                                         a_bibliography=spec_bibliography,
                                         b_bibliography=bibliography)):
                     continue
-                if match_networks(spec_net, network, spec_bibliography, bibliography, port) or (
-                        concrete and match_networks(spec_net, concrete[0], spec_bibliography, concrete[1], port)):
-                    filtered.append(network)
-                    break  # Exit the inner loop
+                for candidate, candidate_bibliography in candidates:
+                    values = network_domain.values(candidate)
+                    if not match_networks(_with_open_keys(spec_net, variables, values),
+                                          candidate, spec_bibliography,
+                                          candidate_bibliography, port):
+                        continue
+                    # `bibliography` when `candidate` is a request, which has none.
+                    reason = _other_value(
+                        variables, father_id, values,
+                        _template_variables(candidate, candidate_bibliography or bibliography))
+                    if reason is None:
+                        break
+                    refused = reason
+                else:
+                    continue  # Another declaration can grant it.
+                filtered.append(network)
+                break
+            else:
+                if refused and not drop_other_values:
+                    raise NetworkAuthorizationError(refused)
     except ServiceSpecUnavailable as e:
         raise NetworkAuthorizationError(
             f"Cannot authorize networks for {father_id}: the spec of its service "
@@ -1285,7 +1313,7 @@ def filter_networks_with_ancestors(networks: List[celaut.Service.Network], fathe
 
     return filter_networks_with_ancestors(
         networks=filtered, father_id=sc.get_internal_father_id(id=father_id),
-        bibliography=bibliography, concrete_of=concrete_of, given_of=given_of,
+        bibliography=bibliography, concrete_of=concrete_of,
         drop_other_values=drop_other_values)
 
 
@@ -1307,27 +1335,31 @@ def refuse_wider_child(
     A ``nodo ggconf`` sandbox has the address of this host and no specification. With a
     ``client_id``, the request is that of a client of this host (``nodo execute``).
 
-    Each ancestor has to grant the **declared** form of each network, not the form that
-    the environment of the child fills. An open key or ``port`` of the child is thus not
-    covered by a fixed one. The child can be recorded under a client, or run on a peer,
-    and then only its own declaration limits its later requests.
+    Each ancestor has to grant each network with the ``${VAR}`` that the start gives
+    filled (:func:`filled_form`): a filled value is the same network as that literal. A
+    key or ``port`` that stays open is not covered by a fixed one. The child can be
+    recorded under a client, or run on a peer, and then only its own declaration and the
+    record of its start limit its later requests.
 
-    ``env`` is the environment of the start of the child. It cannot give a ``${VAR}``
-    another value than the one that an ancestor was launched with.
+    ``env`` is the environment of the start of the child. When an ancestor was launched
+    with a value for a ``${VAR}`` of its declaration, the child has that value there: as
+    a literal, or with a variable of any name that its start gives that value. No other
+    value and no open key. A peer then has the value in the declaration or in the record
+    of the child, and needs no knowledge of the father.
     """
     if not instance_id or (client_id and instance_id.startswith(_SANDBOX_PREFIX)):
         return
 
     bibliography = descriptor_file.bibliography_of(service)
+    filled = filled_form(env or {}, bibliography)
     for network in service.network:
         name = names_of(network, bibliography) or network.domain.value.decode("utf-8", "replace")
         try:
             if filter_networks_with_ancestors(
                     networks=[network], father_id=instance_id, bibliography=bibliography,
-                    # The declared form as the concrete one: `grants` then reads an
+                    # With nothing to fill, the declared form: `grants` then reads an
                     # unfilled `port=${VAR}` as a port, and does not let it pass.
-                    concrete_of=lambda declared: (declared, bibliography),
-                    given_of=lambda _declared: (env or {}).items()):
+                    concrete_of=lambda declared: filled(declared) or (declared, bibliography)):
                 continue
         except NetworkAuthorizationError as e:
             raise NetworkAuthorizationError(f"the network {name} is refused: {e}") from e
@@ -1339,13 +1371,18 @@ def refuse_wider_child(
 
 
 def filled_form(env, bibliography):
-    """The ``concrete_of`` of a start: each network with its ``${VAR}`` filled from
-    ``env``. None for a network with no template, or with a variable that is not given."""
+    """The ``concrete_of`` of a start: each network with the ``${VAR}`` that ``env`` gives
+    filled. A ``${VAR}`` with no value stays open. A filled value is the same network as
+    that literal. None for a network with no template, or with nothing to fill."""
     def concrete_of(network):
         if not network_domain.template_keys(network, bibliography):
             return None
-        value = substitute(network.domain.value, env)
-        if isinstance(value, Missing):
+        given = {variable: env.get(variable, f"${{{variable}}}".encode("utf-8"))
+                 for variable in find_placeholders(network.domain.value).values()}
+        value = substitute(network.domain.value, given)
+        # The same pairs: nothing to fill. ``substitute`` writes them again in its order.
+        if isinstance(value, Missing) or (network_domain.parse_value(value)
+                                          == network_domain.values(network)):
             return None
         filled = celaut.Service.Network()
         filled.CopyFrom(network)

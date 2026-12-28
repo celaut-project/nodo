@@ -1377,7 +1377,9 @@ At launch the node fills these from the launcher's
 `Configuration.environment_variables`. If every one is answered it resolves the
 network normally; if any is not, **that network alone is skipped** and omitted from
 `__config__`, to be resolved later over `Gateway.ResolveNetwork`. A missing variable
-is never an error and never aborts a launch. Full model, including the
+is never an error and never aborts a launch. A variable with a value is fixed for the
+instance and its descendants: to let them choose the value later, declare the network
+without that key. Full model, including the
 `ResolveNetwork` subset rule that bounds what a guest may later ask for:
 [`NETWORKS.md` → `${VAR}` templates](NETWORKS.md).
 
