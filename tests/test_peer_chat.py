@@ -128,7 +128,7 @@ class ServiceCardTests(unittest.TestCase):
 
         self.peer_id = "a" * 66
         self.sc.add_peer(peer_id=self.peer_id, advertisement=b"")
-        self.client_id = uuid4().hex
+        self.client_id = make_client_id(uuid4().hex)
         self.sc.add_client(client_id=self.client_id, balance_mu=0, last_usage=None)
         self.sc.set_peer_local_client(peer_id=self.peer_id, client_id=self.client_id)
 

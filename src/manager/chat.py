@@ -56,6 +56,7 @@ from protos import celaut_pb2
 from protos import registry_pb2
 from protos import chat_pb2
 from src.database.sql_connection import SQLConnection
+from src.gateway.client_pow import verify_client_id
 from src.identity import chat_signature, node_identity
 from src.identity import signed as signed_mod
 from src.identity.grpc_transport import peer_channel
@@ -302,7 +303,9 @@ def receive_chat_message(message: chat_pb2.ChatMessage) -> celaut_pb2.Signed:
     carries the number of the conversation, the sequence and the time, and the signature.
     """
     client_id = message.client_id
-    if not client_id or not sc.client_exists(client_id=client_id):
+    # The tag first (issue #727): CPU only. An id that this node did not issue costs no
+    # read of the database.
+    if not verify_client_id(client_id) or not sc.client_exists(client_id=client_id):
         raise ChatError("Unknown client_id.")
 
     body = _validated_body(message.body)
