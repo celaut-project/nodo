@@ -404,6 +404,28 @@ class FreeVariableTests(ResolveByAChildTests):
         self.assertFalse(self.ask(father, child, _net("db", cluster="b", shard="y"), envs))
 
 
+class ValueShapedAsAVariableTests(ResolveByAChildTests):
+    """The father was started with the text ``${D}`` as the value of its variable."""
+
+    ENVS = '{"C": "${D}"}'
+
+    def test_a_variable_of_the_child_is_not_that_text(self):
+        for grandfather in (None, [_net("db", cluster="${C}")]):
+            registry = _registry(_net("db", cluster="${C}"), envs=self.ENVS,
+                                 grandfather=grandfather)
+            if grandfather:
+                registry.instances["grandfather"]["envs"] = self.ENVS
+            for env in ({"D": b"b"}, {}, {"D": b"${D}"}):
+                with self.subTest(grandchild=bool(grandfather), env=env):
+                    self.assertIsNotNone(self.start(
+                        registry, [_net("db", cluster="${D}")], env=env))
+
+    def test_an_unfilled_variable_of_the_child_resolves_no_other_value(self):
+        self.assertFalse(self.ask(
+            _net("db", cluster="${C}"), _net("db", cluster="${D}"),
+            _net("db", cluster="b"), self.ENVS))
+
+
 class SeveralDeclarationsTests(ResolveByAChildTests):
     def test_each_declaration_takes_its_own_value(self):
         nets_ = [_net("db", cluster="${PRIMARY}"), _net("db", cluster="${REPLICA}")]

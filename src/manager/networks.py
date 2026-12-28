@@ -1145,12 +1145,15 @@ def match_networks(parent: celaut.Service.Network, child: celaut.Service.Network
     return network_domain.grants(parent, child, parent_bibliography, child_bibliography, port)
 
 def _other_value(variables: Dict[str, str], instance_id: str,
-                 values: Dict[str, str]) -> Optional[str]:
+                 values: Dict[str, str],
+                 open_keys: Iterable[str] = ()) -> Optional[str]:
     """Why a network breaks a value of the launch of ``instance_id``, or None.
 
     ``variables`` is ``{key: VAR}`` of the declaration of ``instance_id`` that grants the
-    network, and ``values`` is the domain of the network. A ``VAR`` that the launch filled
+    network, ``values`` is the domain of the network, and ``open_keys`` are the keys that
+    the network leaves open. A ``VAR`` that the launch filled
     needs that value at its key: only the value counts, not the name of a variable there.
+    An open key never has it, also if the value of the launch is the same text.
     One that the launch did not fill limits nothing. It raises
     :class:`NetworkAuthorizationError` if the record of the launch cannot be read.
     """
@@ -1166,7 +1169,7 @@ def _other_value(variables: Dict[str, str], instance_id: str,
     for key, variable in variables.items():
         if variable not in envs:
             continue
-        if values.get(key) != envs[variable]:
+        if key in open_keys or values.get(key) != envs[variable]:
             return (f"${{{variable}}} has another value than the one of the instance "
                     f"{instance_id}, at the key {key!r}.")
     return None
@@ -1280,7 +1283,10 @@ def filter_networks_with_ancestors(networks: List[celaut.Service.Network], fathe
                                           candidate, spec_bibliography,
                                           candidate_bibliography, port):
                         continue
-                    reason = _other_value(variables, father_id, values)
+                    # `bibliography` when `candidate` is a request, which has none.
+                    reason = _other_value(
+                        variables, father_id, values,
+                        _template_variables(candidate, candidate_bibliography or bibliography))
                     if reason is None:
                         break
                     refused = reason
