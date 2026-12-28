@@ -4,6 +4,7 @@ that are not locators cannot take more than the time of the run.
 The explorer and the ERG of a proof are replaced. The silent node is a real gRPC server on
 the loopback address, which takes each call and never answers."""
 import itertools
+import socket
 import threading
 import time
 from concurrent import futures
@@ -40,7 +41,7 @@ def silent_node():
     celaut_pb2_grpc.add_GatewayServicer_to_server(Silent(), server)
     port = server.add_insecure_port("127.0.0.1:0")
     server.start()
-    yield lambda target: (grpc.insecure_channel(f"127.0.0.1:{port}"), "ab" * 32)
+    yield lambda target, timeout=None: (grpc.insecure_channel(f"127.0.0.1:{port}"), "ab" * 32)
     release.set()
     server.stop(None)
 
@@ -102,3 +103,27 @@ def test_boxes_that_are_not_locators_leave_time_to_try_a_locator():
             patch.object(ergo_peers, "fetch_peer", return_value=None) as fetch:
         run(pages())
     assert fetch.called
+
+
+def test_a_tcp_listener_that_does_not_speak_tls_stops_at_the_deadline():
+    # The kernel accepts the connection, and the listener sends no byte. The certificate
+    # fetch has its own timeout (5 s on the clearnet), longer than the run.
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        listener.listen()
+        target = f"127.0.0.1:{listener.getsockname()[1]}"
+        with patch.object(ergo_peers.locators, "target", return_value=target):
+            started = time.monotonic()
+            assert run(iter([box(1)])) == []
+            assert time.monotonic() - started < RUN_SECONDS + 1.5
+
+
+def test_a_short_run_reads_more_than_one_locator():
+    def pages():
+        yield box(1)
+        time.sleep(0.2)
+        yield box(2, ip="1.1.1.1", proof="b2" * 32)
+
+    with patch.object(ergo_peers, "fetch_peer", return_value=None) as fetch:
+        run(pages(), seconds=4)
+    assert fetch.call_count == 2

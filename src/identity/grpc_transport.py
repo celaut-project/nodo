@@ -37,6 +37,7 @@ per instance from ``maintain``), so it is worth measuring with TLS in place and 
 designing the pool, rather than guessing now.
 """
 import ssl
+import time
 from typing import Optional, Tuple
 
 import grpc
@@ -76,13 +77,14 @@ def split_target(target: str) -> Tuple[str, int]:
     return host[1:-1] if host.startswith("[") and host.endswith("]") else host, number
 
 
-def _fetch_certificate(target: str) -> bytes:
+def _fetch_certificate(target: str, timeout: Optional[float] = None) -> bytes:
     """The certificate ``target`` serves, unverified, over a throwaway TLS connection.
 
     The connection is opened by the backend the host needs (``src.routing``): a
     ``.onion`` name goes through Tor and is never handed to the local resolver. The
     backend also sets the timeout -- a first circuit to an onion service is slow --
-    which is why this is no longer one constant.
+    which is why this is no longer one constant. ``timeout`` is the time that the caller has:
+    the connection and the handshake together take no more than it, or than the backend's.
 
     ALPN advertises ``h2`` because that is what the server is: gRPC's C-core negotiates
     HTTP/2 and can refuse a client that offers nothing.
@@ -95,7 +97,14 @@ def _fetch_certificate(target: str) -> bytes:
     context.verify_mode = ssl.CERT_NONE
     context.set_alpn_protocols(["h2"])
     backend = registry.backend_for_host(host)
-    with backend.open_socket(host, port, backend.preflight_timeout_s) as sock:
+    limit = backend.preflight_timeout_s
+    if timeout is not None:
+        # Not zero, which makes a socket non-blocking.
+        limit = max(0.001, min(limit, timeout))
+    end = time.monotonic() + limit
+    with backend.open_socket(host, port, limit) as sock:
+        if timeout is not None:
+            sock.settimeout(max(0.001, end - time.monotonic()))
         with context.wrap_socket(sock, server_hostname=TLS_SERVER_NAME) as tls:
             certificate = tls.getpeercert(binary_form=True)
     if not certificate:
@@ -103,15 +112,17 @@ def _fetch_certificate(target: str) -> bytes:
     return certificate
 
 
-def channel_and_peer_id(target: str) -> Tuple[grpc.Channel, str]:
+def channel_and_peer_id(
+    target: str, timeout: Optional[float] = None,
+) -> Tuple[grpc.Channel, str]:
     """A verified channel to ``target`` and the ``peer_id`` it turned out to belong to.
 
     For first contact, where the id is what we are trying to learn (``nodo connect
     <ip:port>``): the certificate proves its own identity key, so this is not
     trust-on-first-use -- whatever answers is either provably a node's own address or
-    refused.
+    refused. ``timeout`` bounds the read of the certificate (:func:`_fetch_certificate`).
     """
-    certificate = _fetch_certificate(target)
+    certificate = _fetch_certificate(target, timeout=timeout)
     peer_id = peer_id_from_certificate(certificate)
     credentials = grpc.ssl_channel_credentials(
         root_certificates=certificate_pem(certificate)

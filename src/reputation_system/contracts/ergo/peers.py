@@ -31,10 +31,11 @@ tried in a random order: with a fixed order, every new node would pick the same 
 it is taken when one of them passes the filter of ERG and gives its ``Peer``.
 
 Explorer reads, and one connection for each try. Every request has the deadline of
-``ledger_http`` (30 s), and the whole read stops at ``deadline``. Each call to a node has a
-timeout of :data:`RPC_TIMEOUT_SECONDS`, or the time that stays if it is less. The read of
-the boxes stops :data:`RPC_TIMEOUT_SECONDS` before ``deadline`` if it has a locator, so
-boxes that are not locators cannot use the time of the tries.
+``ledger_http`` (30 s). The read of the certificate of a node has the timeout of its routing
+backend, and each call to it has a timeout of :data:`RPC_TIMEOUT_SECONDS`; each is cut to the
+time that stays of ``deadline``. The read of the boxes, if it has a locator, keeps a part of
+the time for the tries: :data:`RPC_TIMEOUT_SECONDS`, or half of the time of the run if that is
+less. So boxes that are not locators cannot use all the time.
 """
 import random
 import time
@@ -103,13 +104,16 @@ def fetch_peer(
     object of the locator (``expected_key`` is the key of the object), and the certificate of
     the channel holds that key too, and its signature verifies. Raises when the address
     does not answer: the caller counts it as one try. ``deadline`` is a
-    ``time.monotonic()`` value for all the calls together.
+    ``time.monotonic()`` value for the read of the certificate and the calls together.
     """
     from src.identity.grpc_transport import channel_and_peer_id
     from src.manager.manager import mint_client_id_on_channel, verified_peer_public_key
     from src.utils.bee_client import BeeClient
 
-    channel, certificate_peer_id = channel_and_peer_id(locators.target(found))
+    # The read of the certificate keeps the backend's own timeout, not the 10 s of a call: a
+    # first circuit of Tor is slow. The time that stays bounds it.
+    time_left = None if deadline is None else deadline - time.monotonic()
+    channel, certificate_peer_id = channel_and_peer_id(locators.target(found), timeout=time_left)
     try:
         client_id = mint_client_id_on_channel(
             channel, timeout=RPC_TIMEOUT_SECONDS, deadline=deadline)
@@ -149,6 +153,8 @@ def well_reputed_peers(
     """
     if limit <= 0:
         return []
+    # The time that the read of the boxes keeps for the tries.
+    reserve = min(RPC_TIMEOUT_SECONDS, max(0.0, deadline - time.monotonic()) / 2)
     minimum = min_locked_nanoerg()
     api_url = explorer_api_url()
     excluded_keys = set()
@@ -162,7 +168,7 @@ def well_reputed_peers(
     by_proof: Dict[str, Dict[str, Tuple[ProofBox, locators.Locator]]] = {}
     for box in _opinion_boxes(api_url, {"R4": opinion_types.CELAUT_NODE_LOCATOR_R4.hex()}):
         # With no locator yet, the time has no other use: the read goes on.
-        if time.monotonic() >= (deadline - RPC_TIMEOUT_SECONDS if by_proof else deadline):
+        if time.monotonic() >= (deadline - reserve if by_proof else deadline):
             logger("Ledger peer discovery: out of time while reading boxes.")
             break
         try:
