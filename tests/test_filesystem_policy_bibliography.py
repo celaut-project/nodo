@@ -14,6 +14,7 @@ import tempfile
 import unittest
 
 import tests.test_packer_non_ascii_text as packer_test
+from tests import node_isolation
 
 from tests.bibliography_helper import reversed_bibliography, with_filesystem
 from tests.share_policies import add_share, declare_entry_metadata
@@ -156,7 +157,8 @@ class ANodeWithOtherFiles(unittest.TestCase):
                 f.write(service.SerializeToString())
             done = subprocess.run(
                 [sys.executable, "-B", "-c", _OTHER_NODE, stored], cwd=root,
-                env={**os.environ, "PYTHONPATH": root}, capture_output=True, text=True)
+                env={**os.environ, "PYTHONPATH": node_isolation.python_path(root)},
+                capture_output=True, text=True)
         self.assertEqual(done.returncode, 0, done.stderr)
         result = json.loads(done.stdout.strip().splitlines()[-1])
         files = result.pop("files")

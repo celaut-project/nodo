@@ -3,6 +3,17 @@
 No test reads or writes a node that is installed on this machine (``node_isolation``):
 the process, and each Python process that it starts, has a temporary config and a guard.
 
+The guard is a check of the Python audit events, not a sandbox. It does not cover:
+
+- What a program that is not Python does (a shell script, ``sqlite3``, ``rm``). Only
+  its arguments and its directory are examined: a path that it builds, or reads from a
+  file, from its standard input or from its environment, is not seen.
+- A Python child that does not import ``tests/_site/sitecustomize.py``: ``-I``, ``-E``,
+  ``-S``, or an interpreter other than ``sys.executable`` with a new environment.
+- Calls that have no audit event: ``os.stat``, ``os.path.exists``, ``os.access``,
+  ``os.readlink``, ``os.statvfs``, and native code other than ``sqlite3``.
+- A name that is relative to a directory descriptor (``dir_fd``).
+
 Most test modules construct a ``ConfigManager`` at import time, which raises
 ``FileNotFoundError`` when ``config.yaml`` is absent. The modules catch that and
 ``skipIf`` themselves, so a bare checkout runs green while skipping the bulk of

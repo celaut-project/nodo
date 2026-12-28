@@ -174,7 +174,10 @@ class UnitValueTests(unittest.TestCase):
                 result = _bash('require_unit_paths "JAVA_HOME=$V"', V=value)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("cannot go into the systemd unit", result.stderr)
-        result = _bash('require_unit_paths "a=/nodo" "b=/home/a b/.local/share/nodo"; echo ok')
+        # In the environment: the guard (`node_isolation`) starts no program that has a
+        # node path in its arguments.
+        result = _bash('require_unit_paths "a=$INSTALL" "b=/home/a b/.local/share/nodo"; echo ok',
+                       INSTALL="/nodo")
         self.assertEqual(result.stdout.strip(), "ok")
 
     def test_every_renderer_checks_before_it_writes(self):
