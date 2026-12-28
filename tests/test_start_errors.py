@@ -16,6 +16,7 @@ from src.commands import force_execution as force_cmd
 from src.utils.bee_client import BeeClient
 from src.virtualizers.microvm import host, network
 from src.virtualizers.microvm.errors import MicroVMError
+from tests.own_process import in_own_process
 
 NODO = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "nodo.py")
 CAUSE = ("Unable to launch service svc: local: MicroVMError: Command failed (1): "
@@ -57,6 +58,7 @@ class FailedStartTests(unittest.TestCase):
         self.assertEqual(err.getvalue().splitlines()[0], f"Reason: {CAUSE}")
         self.assertNotIn("Unknown error", out.getvalue())
 
+    @in_own_process  # nodo.py changes the state of the process.
     def test_nodo_execute_ends_with_code_1(self):
         # The dispatcher is the top level of nodo.py, so run it. Its preparation of
         # directories and of the block store is replaced: no file of a node is used.
@@ -86,6 +88,7 @@ class FailedStartTests(unittest.TestCase):
         self.assertIs(started, False)
         self.assertIn(f"Reason: {CAUSE}", err.getvalue())
 
+    @in_own_process  # nodo.py changes the state of the process.
     def test_nodo_force_execution_ends_with_code_1(self):
         with patch("sys.argv", ["nodo", "force_execution", "peer-1", "ab" * 32, "--no-input"]), \
                 patch("src.commands.onboarding.run", return_value=True), \
