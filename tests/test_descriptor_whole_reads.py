@@ -8,6 +8,11 @@ from unittest.mock import patch
 
 import pytest
 
+from tests.config_bootstrap import load_example_config
+
+load_example_config()  # Before ``src``: its modules keep the paths of the first config.
+
+from protos import celaut_pb2 as celaut
 from src.utils import descriptor_file
 from tests.own_process import in_own_process
 from tests.test_service_outline import MB, SIZES, _peak
@@ -33,6 +38,33 @@ def test_the_message_document_of_an_outline_is_the_one_of_the_full_load(stored):
     outline = service_message.build(
         service_id, nodo_utils.load_service_outline(service_id), _OFFER)
     assert full["bibliography"]["size_bytes"] > 2 * MB
+    assert outline == full
+
+
+def test_a_part_with_no_text_and_no_ref_is_reported_and_does_not_raise(stored, monkeypatch):
+    empty = celaut.Descriptor.Part()
+    assert descriptor_file.label(celaut.Descriptor(parts=[empty])) == "unknown"
+    assert descriptor_file.label(celaut.Descriptor(parts=[empty]), []) == "unknown"
+
+    whole = descriptor_file.message_bibliography
+
+    def bad_entries(messages, *args, **kwargs):
+        entries = list(whole(messages, *args, **kwargs))
+        # The packer refuses such a part, so it goes in after the packer read the places.
+        if hasattr(messages[0], "api"):
+            messages[0].api.slot[0].protocol.add().protocol.parts.add()
+        # One entry with only that part, and one with it next to a text that is a block.
+        return entries + [
+            celaut.Descriptor(parts=[empty]),
+            celaut.Descriptor(parts=[celaut.Descriptor.Part(text=b"b" * MB), empty])]
+
+    monkeypatch.setattr(descriptor_file, "message_bibliography", bad_entries)
+    service_id = stored(MB)
+    full = service_message.build(
+        service_id, nodo_utils.load_service_from_disk(service_id), _OFFER)
+    outline = service_message.build(
+        service_id, nodo_utils.load_service_outline(service_id), _OFFER)
+    assert full["bibliography"]["problem"]
     assert outline == full
 
 

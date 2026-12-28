@@ -71,11 +71,20 @@ def _is_map(field) -> bool:
     return field.message_type is not None and field.message_type.GetOptions().map_entry
 
 
+def _parts(descriptor) -> Iterator[Tuple[Optional[str], Any]]:
+    """``formal_parts.unpack`` of each part. A part with no text and no ref is
+    ``(None, None)``: a report does not raise for a bad message."""
+    for part in parts_of(descriptor):
+        try:
+            yield formal_parts.unpack(part)
+        except formal_parts.FormalPartsError:
+            yield None, None
+
+
 def _texts(descriptor) -> Iterator[Any]:
     """The values of the text parts of a descriptor, in any form (``formal_parts``). A value
     can be a ``formal_parts.Content``: a text that stays in its block."""
-    for part in parts_of(descriptor):
-        kind, value = formal_parts.unpack(part)
+    for kind, value in _parts(descriptor):
         if kind == formal_parts.TEXT:
             yield value
 
@@ -100,10 +109,10 @@ def _entry_dict(entry) -> Dict[str, Any]:
     if not isinstance(entry, list):
         return to_dict(entry)
     parts = []
-    for part in entry:
-        kind, value = formal_parts.unpack(part)
-        parts.append({kind: value if kind == formal_parts.REF else _chunked_bytes(
-            len(value), lambda: _pieces(value), True)})
+    for kind, value in _parts(entry):
+        parts.append({} if kind is None else {
+            kind: value if kind == formal_parts.REF else _chunked_bytes(
+                len(value), lambda: _pieces(value), True)})
     return {"parts": parts} if parts else {}
 
 
@@ -116,10 +125,9 @@ def _entry_size(entry) -> int:
         return max(1, (number.bit_length() + 6) // 7)
 
     total = 0
-    for part in entry:
-        kind, value = formal_parts.unpack(part)
-        body = 1 + (varint(value) if kind == formal_parts.REF
-                    else varint(len(value)) + len(value))
+    for kind, value in _parts(entry):
+        body = 0 if kind is None else 1 + (
+            varint(value) if kind == formal_parts.REF else varint(len(value)) + len(value))
         total += 1 + varint(body) + body
     return total
 
@@ -282,8 +290,7 @@ def used_ids(document: Dict[str, Any]) -> Dict[str, str]:
 
 def _refs(descriptor) -> List[int]:
     """The indexes in the reference parts of ``descriptor``, in order, with repeats."""
-    parts = (formal_parts.unpack(part) for part in parts_of(descriptor))
-    return [value for kind, value in parts if kind == formal_parts.REF]
+    return [value for kind, value in _parts(descriptor) if kind == formal_parts.REF]
 
 
 def _ids_in_text(descriptor) -> List[str]:
@@ -324,7 +331,7 @@ def _bibliography(service, places: List[Dict[str, Any]], files: Dict[str, str],
         if rel is not None and descriptor_file.is_document(rel):
             return True
         entry = bibliography[index]
-        parts = [formal_parts.unpack(part) for part in parts_of(entry)]
+        parts = list(_parts(entry))
         kinds = [kind for kind, _ in parts]
         # A document that is not a file of the contract (the text of a schema): its text,
         # then a reference to the stone.

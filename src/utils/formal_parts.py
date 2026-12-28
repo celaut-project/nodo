@@ -32,7 +32,8 @@ REF_LENGTH = 129
 
 # What the node calculated from texts that are not in memory, by the ``Content.key`` of each
 # one: local hashes and comparisons. A key names the content, so an entry does not get old.
-# An entry has some hundreds of bytes: keys and digests, never a text.
+# A key holds digests of 32 bytes and a result is a digest or a bool, never a text, so the
+# number of entries also limits the bytes.
 _MEMO_SIZE = 4096
 _memo: "collections.OrderedDict[tuple, object]" = collections.OrderedDict()
 _memo_lock = threading.Lock()
@@ -68,12 +69,15 @@ def clear_memo() -> None:
         _memo.clear()
 
 
-def _name(value) -> Optional[tuple]:
-    """A short name of the content of a text: its key, or the digest of its bytes. None for
-    a ``Content`` with no key."""
+def _name(value) -> Optional[bytes]:
+    """32 bytes that name the content of a text: a digest of its key, or of its bytes. None
+    for a ``Content`` with no key."""
     if isinstance(value, Content):
-        return None if value.key is None else ("key", value.key, value.size)
-    return ("bytes", hashlib.blake2b(value, digest_size=32).digest())
+        if value.key is None:
+            return None
+        named = repr((value.key, value.size)).encode()
+        return hashlib.blake2b(named, digest_size=32, person=b"key").digest()
+    return hashlib.blake2b(value, digest_size=32, person=b"text").digest()
 
 
 class FormalPartsError(ValueError):
@@ -519,14 +523,22 @@ def local_hash(descriptor, bibliography: Sequence, algo: str = "blake2b-256",
             return h.digest()
 
         # Remember it only for a text that is not in memory: a read of that text is slow.
-        parts = [unpack(part) for part in parts_of(sequence)]
-        if not any(isinstance(value, Content) for _, value in parts):
+        # A ``Content`` is only in the tuple form. Do not keep a list of unpacked parts: it
+        # would hold a second copy of each text of a message.
+        parts = parts_of(sequence)
+        if not any(isinstance(part, tuple) and isinstance(part[1], Content) for part in parts):
             return calculate()
-        names = [(kind, hashes[value]) if kind == REF else (kind, _name(value))
-                 for kind, value in parts]
-        known = all(name is not None for _, name in names)
-        return _remembered(("hash", algo, *names) if known else None,
-                           [value for kind, value in parts if kind == TEXT], calculate)
+        key, texts = hashlib.blake2b(digest_size=32), []
+        for part in parts:
+            kind, value = unpack(part)
+            name = hashes[value] if kind == REF else _name(value)
+            if name is None:
+                return calculate()
+            key.update(kind.encode())  # With ``algo``, the kind gives the length of the name.
+            key.update(name)
+            if isinstance(value, Content):
+                texts.append(value)
+        return _remembered(("hash", algo, key.digest()), texts, calculate)
 
     roots = [v for k, v in (unpack(p) for p in parts_of(descriptor)) if k == REF]
     for root in roots:

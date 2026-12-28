@@ -6,6 +6,11 @@ from unittest.mock import patch
 
 import pytest
 
+from tests.config_bootstrap import load_example_config
+
+load_example_config()  # Before ``src``: its modules keep the paths of the first config.
+
+from protos import celaut_pb2 as celaut
 from src.utils import descriptor_blocks, descriptor_file, formal_parts
 from tests.own_process import in_own_process
 from tests.test_service_outline import MB, SIZES, _peak
@@ -64,6 +69,21 @@ def test_a_text_with_no_key_is_read_each_time():
     text = _Text(b"x" * 100)
     assert _hash(text) == _hash(text)
     assert text.reads == 2
+
+
+def test_a_key_of_the_memo_does_not_grow_with_the_number_of_parts():
+    formal_parts.clear_memo()
+    parts = [("text", b"%d" % i) for i in range(200_001)] + [("text", _Text(b"big", key="k"))]
+    formal_parts.local_hash(parts, [])
+    (key,) = formal_parts._memo
+    assert len(repr(key)) < 200
+
+
+@in_own_process
+def test_the_hash_of_a_descriptor_in_memory_holds_its_text_one_time():
+    descriptor = celaut.Descriptor()
+    descriptor.parts.add(text=hashlib.shake_256(b"m").digest(32 * MB))
+    assert _peak(lambda: formal_parts.local_hash(descriptor, [])) < 40 * MB
 
 
 def test_the_memo_has_a_limit():

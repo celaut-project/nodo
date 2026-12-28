@@ -1025,7 +1025,12 @@ def label(descriptor, bibliography: Optional[Sequence] = None) -> str:
     if not len(parts):
         return ""
     # An entry of a stored bibliography is a list of parts (``formal_parts``).
-    first = formal_parts.unpack(parts[0])[1] if len(parts) == 1 else None
+    first = parts[0] if len(parts) == 1 else None
+    # A part with no text and no ref is not an error here: its hash is, below.
+    if isinstance(first, tuple):
+        first = first[1]
+    elif first is not None:
+        first = first.text
     if isinstance(first, bytes) and first.startswith(_HIDDEN):
         key = first[len(_HIDDEN):].decode("ascii", errors="replace")
     else:

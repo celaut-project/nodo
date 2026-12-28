@@ -176,9 +176,10 @@ def load_service_outline(service_hash: str) -> ServiceOutline:
         """``bibliography`` with each text of a block as a ``_StoredText``."""
         return None if bibliography is None else [
             entry if not isinstance(entry, list) else [
-                (kind, _StoredText(value, service_hash))
-                if isinstance(value, formal_parts.Content) else (kind, value)
-                for kind, value in (formal_parts.unpack(part) for part in entry)
+                (part[0], _StoredText(part[1], service_hash))
+                if isinstance(part, tuple) and isinstance(part[1], formal_parts.Content)
+                else part
+                for part in entry
             ]
             for entry in bibliography
         ]
