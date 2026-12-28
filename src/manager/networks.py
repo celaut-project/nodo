@@ -1337,10 +1337,11 @@ def refuse_wider_child(
     A ``nodo ggconf`` sandbox has the address of this host and no specification. With a
     ``client_id``, the request is that of a client of this host (``nodo execute``).
 
-    Each ancestor has to grant the **declared** form of each network, not the form that
-    the environment of the child fills. An open key or ``port`` of the child is thus not
-    covered by a fixed one. The child can be recorded under a client, or run on a peer,
-    and then only its own declaration limits its later requests.
+    Each ancestor has to grant each network with the ``${VAR}`` that the start gives
+    filled (:func:`filled_form`): a filled value is the same network as that literal. A
+    key or ``port`` that stays open is not covered by a fixed one. The child can be
+    recorded under a client, or run on a peer, and then only its own declaration and the
+    record of its start limit its later requests.
 
     ``env`` is the environment of the start of the child. When an ancestor was launched
     with a value for a ``${VAR}`` of its declaration, the child has that value there: as
@@ -1352,14 +1353,15 @@ def refuse_wider_child(
         return
 
     bibliography = descriptor_file.bibliography_of(service)
+    filled = filled_form(env or {}, bibliography)
     for network in service.network:
         name = names_of(network, bibliography) or network.domain.value.decode("utf-8", "replace")
         try:
             if filter_networks_with_ancestors(
                     networks=[network], father_id=instance_id, bibliography=bibliography,
-                    # The declared form as the concrete one: `grants` then reads an
+                    # With nothing to fill, the declared form: `grants` then reads an
                     # unfilled `port=${VAR}` as a port, and does not let it pass.
-                    concrete_of=lambda declared: (declared, bibliography),
+                    concrete_of=lambda declared: filled(declared) or (declared, bibliography),
                     given_of=given_at_start(env or {}, bibliography)):
                 continue
         except NetworkAuthorizationError as e:
@@ -1372,13 +1374,18 @@ def refuse_wider_child(
 
 
 def filled_form(env, bibliography):
-    """The ``concrete_of`` of a start: each network with its ``${VAR}`` filled from
-    ``env``. None for a network with no template, or with a variable that is not given."""
+    """The ``concrete_of`` of a start: each network with the ``${VAR}`` that ``env`` gives
+    filled. A ``${VAR}`` with no value stays open. A filled value is the same network as
+    that literal. None for a network with no template, or with nothing to fill."""
     def concrete_of(network):
         if not network_domain.template_keys(network, bibliography):
             return None
-        value = substitute(network.domain.value, env)
-        if isinstance(value, Missing):
+        given = {variable: env.get(variable, f"${{{variable}}}".encode("utf-8"))
+                 for variable in find_placeholders(network.domain.value).values()}
+        value = substitute(network.domain.value, given)
+        # The same pairs: nothing to fill. ``substitute`` writes them again in its order.
+        if isinstance(value, Missing) or (network_domain.parse_value(value)
+                                          == network_domain.values(network)):
             return None
         filled = celaut.Service.Network()
         filled.CopyFrom(network)

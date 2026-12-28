@@ -303,12 +303,13 @@ A local instance cannot start a child whose service declares a network that the 
 do not grant. The node refuses the `StartService` with the name of the network, before any
 charge, build or delegation (`refuse_wider_child()`). It does not remove the network.
 
-This check reads the **declared** form of the child, not the form that its environment
-fills. A key or a `port` that the child leaves open is not covered by a fixed one: the
-ancestor has to have the same open declaration, or not fix that key. A
-host name with no `port` fixes the ports 80 and 443. For a `${VAR}` that an ancestor
-filled, the child declares that value as a literal, or the same `${VAR}` with that value
-at its start
+This check reads each network of the child with the `${VAR}` that its start gives
+filled: a filled value is the same network as that literal. Thus an ancestor with
+`cluster=a` covers a child with `cluster=${C}` that starts with `C=a`. A key or a `port`
+that stays open is not covered by a fixed one: the ancestor has to have the same open
+declaration, or not fix that key. A host name with no `port` fixes the ports 80 and 443.
+For a `${VAR}` that an ancestor filled, the child declares that value as a literal, or the
+same `${VAR}` with that value at its start
 ([above](#authorization-the-ancestor-chain)).
 
 The node of the parent holds this rule. It identifies the parent by the address of the

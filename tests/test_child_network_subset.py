@@ -112,19 +112,33 @@ class RefusalTests(_Base):
 
 
 class OpenKeyTests(_Base):
-    """A fixed key or port of an ancestor does not cover an open one of the child."""
+    """A fixed key or port of an ancestor does not cover an open one of the child. A key
+    that the start fills is not open: it is the same network as the literal."""
 
     def test_an_open_key_that_the_start_fills_with_the_fixed_value(self):
-        for env in ({"C": b"a"}, {}):
-            with self.subTest(env=env):
-                self.assertIsNotNone(self.start(
-                    _registry(_net("db", cluster="a")), [_net("db", cluster="${C}")], env=env))
+        literal = _net("db", cluster="a")
+        for father, grandfather in ((literal, None),
+                                    (_net("db", cluster="${C}"), [literal])):
+            registry = _registry(father, envs='{"C": "a"}', grandfather=grandfather)
+            child = [_net("db", cluster="${C}")]
+            with self.subTest(grandchild=grandfather is not None):
+                self.assertIsNone(self.start(registry, child, env={"C": b"a"}))
+                self.assertIsNotNone(self.start(registry, child, env={"C": b"b"}))
+                self.assertIsNotNone(self.start(registry, child))
+
+    def test_a_key_that_stays_open_beside_a_filled_one(self):
+        registry = _registry(_net("db", cluster="a"))
+        child = [_net("db", cluster="${C}", shard="${S}")]
+        self.assertIsNone(self.start(registry, child, env={"C": b"a"}))
+        self.assertIsNotNone(self.start(registry, child, env={"S": b"a"}))
 
     def test_an_open_port_under_a_host_with_no_port(self):
-        for env in ({}, {"P": b"443"}):
+        registry = _registry(_net("example.com"))
+        child = [_net("example.com", port="${P}")]
+        self.assertIsNone(self.start(registry, child, env={"P": b"443"}))
+        for env in ({}, {"P": b"5432"}, {"P": b"${Q}"}):
             with self.subTest(env=env):
-                self.assertIsNotNone(self.start(
-                    _registry(_net("example.com")), [_net("example.com", port="${P}")], env=env))
+                self.assertIsNotNone(self.start(registry, child, env=env))
 
     def test_an_open_port_under_a_grandparent_with_no_port(self):
         registry = _registry(_net("example.com", port="${P}"),
@@ -331,6 +345,25 @@ class OwnValueTests(unittest.TestCase):
 
     def test_a_record_that_cannot_be_read_refuses(self):
         self.assertFalse(self.ask([_net("db", cluster="${C}")], _net("db", cluster="a"), "{"))
+
+
+class SameAsLiteralTests(ResolveByAChildTests):
+    def test_a_filled_child_of_a_literal_father_asks_for_that_value_only(self):
+        father, child = _net("db", cluster="a"), _net("db", cluster="${C}")
+        envs = '{"C": "a"}'
+        self.assertTrue(self.ask(father, child, _net("db", cluster="a"), child_envs=envs))
+        self.assertFalse(self.ask(father, child, _net("db", cluster="b"), child_envs=envs))
+
+    def test_the_launch_on_this_node_keeps_the_network(self):
+        registry = _registry(_net("db", cluster="a"))
+        child = _service(_net("db", cluster="${C}", shard="${S}"))
+        with patch.object(nets, "sc", registry), \
+             patch.object(nets, "load_service_outline", registry.load_service_from_disk):
+            self.assertEqual(len(nets.filter_networks_with_ancestors(
+                networks=child.network, father_id="father",
+                bibliography=child.bibliography,
+                concrete_of=nets.filled_form({"C": b"a"}, child.bibliography),
+                given_of=nets.given_at_start({"C": b"a"}, child.bibliography))), 1)
 
 
 class SeveralDeclarationsTests(ResolveByAChildTests):
