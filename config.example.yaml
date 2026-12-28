@@ -1778,8 +1778,10 @@ identity:
   # The ONE mnemonic behind this node's name. The Ed25519 keypair derived from it is
   # the node's peer_id: the key it signs GetPeerInfo with, the key other nodes store it
   # under, and the key its TLS certificate is bound to (issues #236 and #257). Leave
-  # empty (or "auto") and a fresh one is generated on first load -- a node always needs
-  # an identity.
+  # empty (or "auto") and a fresh one of 24 words (256 bits of entropy) is generated on
+  # first load -- a node always needs an identity. A key of ml-dsa-87 (category 5) can be
+  # no stronger than the words, so 12 words (128 bits) are not sufficient for it. A
+  # mnemonic that exists does not change.
   #
   # On no ledger, and deliberately not one of the wallets under `ledgers` below. What
   # links the two is an owner attestation: the wallet that publishes a reputation proof

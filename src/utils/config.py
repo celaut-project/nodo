@@ -925,7 +925,9 @@ class ConfigManager(metaclass=Singleton):
                 self._config["identity"] = identity
             configured_identity = str(identity.get("MNEMONIC") or "").strip()
             if not configured_identity or configured_identity == "auto":
-                identity["MNEMONIC"] = Mnemonic("english").generate(strength=128)
+                # 24 words: with 12, the key of a category 5 scheme (ml-dsa-87) has only
+                # 128 bits of entropy (#780).
+                identity["MNEMONIC"] = Mnemonic("english").generate(strength=256)
                 self.log("Generated new node identity mnemonic")
 
             # Each ledger owns exactly ONE wallet (WALLET_MNEMONIC) -- there is no
