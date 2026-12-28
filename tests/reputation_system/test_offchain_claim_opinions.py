@@ -10,6 +10,7 @@ from tests.reputation_system.test_offchain_reputation import (
 if IMPORT_ERROR is None:
     from protos import celaut_pb2
     from src.reputation_system import offchain_indexer, offchain_proof
+    from src.utils import formal_parts
     from src.reputation_system.contracts.ergo import opinion_types
     from src.utils import descriptor_claims as dc, descriptor_file
     from tests.reputation_system.claim_objects import descriptor, key, pair
@@ -168,7 +169,7 @@ class ReceiveClaimTests(_Db, unittest.TestCase):
             self.assertIsNone(offchain_proof.receive(proof.signed.SerializeToString()))
         self.assertEqual(len(list(self.sql.get_offchain_proofs())), 1)
 
-    def _derivation(self):
+    def _derivation(self, times=1):
         """A signed synonym with a derivation from the pair tcp = udp, and the set of the
         local descriptors: the second one of the object."""
         view = descriptor_file.catalog_view()
@@ -189,7 +190,7 @@ class ReceiveClaimTests(_Db, unittest.TestCase):
             object=celaut_pb2.DescriptorPair(
                 first=on("tcp"), second=on("udp")).SerializeToString(),
             content=content, amount=1, positive=True)
-        proof = self._signed([opinion])
+        proof = self._signed([opinion] * times)
         kept = offchain_proof.read(proof.signed.SerializeToString())
         local = {offchain_proof.claim_object(kept.opinions[0].object, kept.bibliography)[1]}
         return proof, local
@@ -214,6 +215,19 @@ class ReceiveClaimTests(_Db, unittest.TestCase):
         self.assertEqual(
             sorted(row["source"] for row in self.sql.list_descriptor_claim_sources()),
             ["derivation", "derivation", "derivation", "operator"])
+
+    def test_the_bibliography_of_a_proof_is_checked_one_time(self):
+        self._clear_the_verifier()
+        proof, local = self._derivation(times=3)
+        kept = offchain_proof.read(proof.signed.SerializeToString())
+        claims = offchain_proof.claim_opinions(kept)
+        self.assertEqual(len(claims), 3)
+        with patch.object(offchain_proof, "local_formal_ids", return_value=local), \
+                patch.object(formal_parts, "validate", wraps=formal_parts.validate) as check, \
+                patch.object(dc, "verify_derivation", wraps=dc.verify_derivation) as verify:
+            offchain_proof.note_claims(kept, claims)
+        self.assertEqual((verify.call_count, check.call_count), (3, 1))
+        self.assertEqual(len(dc.waiting_claims()), 1)
 
     def test_the_scores_verify_the_kept_derivations_after_a_restart(self):
         self._clear_the_verifier()
