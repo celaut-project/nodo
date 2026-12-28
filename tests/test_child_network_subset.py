@@ -145,19 +145,35 @@ class AllowedTests(_Base):
             with self.subTest(tag=tag):
                 self.assertIsNone(self.start(_registry(_net("*")), [_net(tag)]))
 
-    def test_a_filled_template_of_the_father_covers_the_same_literal_only(self):
+    def test_a_filled_template_of_the_father_grants_only_that_variable(self):
         registry = _registry(_net("db", cluster="${CLUSTER}"), envs='{"CLUSTER": "a"}')
-        self.assertIsNone(self.start(registry, [_net("db", cluster="a")]))
-        self.assertIsNotNone(self.start(registry, [_net("db", cluster="b")]))
+        same = [_net("db", cluster="${CLUSTER}")]
+        self.assertIsNone(self.start(registry, same, env={"CLUSTER": b"a"}))
+        # A literal does not use the variable, also with the same value.
+        for cluster in ("a", "b"):
+            with self.subTest(cluster=cluster):
+                self.assertIsNotNone(self.start(registry, [_net("db", cluster=cluster)]))
+        # Another variable, and the same variable with no value or at no key.
         self.assertIsNotNone(self.start(registry, [_net("db", cluster="${C}")], env={"C": b"a"}))
+        self.assertIsNotNone(self.start(registry, same))
+        self.assertIsNotNone(self.start(registry, [_net("db")], env={"CLUSTER": b"a"}))
+
+    def test_a_declaration_with_no_variable_gives_each_value(self):
+        for father in ([_net("db")],
+                       [_net("db", cluster="${CLUSTER}"), _net("db")]):
+            registry = _registry(*father, envs='{"CLUSTER": "a"}')
+            for child, env in ((_net("db", cluster="b"), {}),
+                               (_net("db", cluster="${C}"), {}),
+                               (_net("db", cluster="${CLUSTER}"), {"CLUSTER": b"b"}),
+                               (_net("db", cluster="${CLUSTER}"), {})):
+                with self.subTest(father=len(father), env=env):
+                    self.assertIsNone(self.start(registry, [child], env=env))
 
     def test_the_open_declaration_of_the_father_is_allowed(self):
-        """The declarations are equal: the child gives the same value, or none."""
+        """The declarations are equal: the child gives the same value."""
         registry = _registry(_net("db", cluster="${CLUSTER}"), envs='{"CLUSTER": "a"}')
-        for env in ({"CLUSTER": b"a"}, {}):
-            with self.subTest(env=env):
-                self.assertIsNone(self.start(
-                    registry, [_net("db", cluster="${CLUSTER}")], env=env))
+        self.assertIsNone(self.start(
+            registry, [_net("db", cluster="${CLUSTER}")], env={"CLUSTER": b"a"}))
         self.assertIsNone(self.start(_registry(_net("example.com", port="${P}")),
                                      [_net("example.com", port="${P}")]))
 
@@ -243,13 +259,14 @@ class OtherValueTests(_Base):
 class ResolveByAChildTests(unittest.TestCase):
     """``ResolveNetwork`` of a child that its father started."""
 
-    def ask(self, father, child, requested, father_envs=None):
+    def ask(self, father, child, requested, father_envs=None, child_envs=None):
         """``father`` and ``child`` are one network or a list of them."""
         father = father if isinstance(father, list) else [father]
         child = child if isinstance(child, list) else [child]
         registry = _Registry({
             "father": {"spec": _service(*father), "father": "client-1", "envs": father_envs},
-            "child": {"spec": _service(*child), "father": "father", "ip": "10.0.0.9"},
+            "child": {"spec": _service(*child), "father": "father", "ip": "10.0.0.9",
+                      "envs": child_envs},
         })
         with patch.object(nets, "sc", registry), \
              patch.object(nets, "load_service_outline", registry.load_service_from_disk), \
@@ -273,6 +290,50 @@ class ResolveByAChildTests(unittest.TestCase):
         father = _spoken("db", "p")
         self.assertFalse(self.ask(father, _net("db"), _spoken("db", "p")))
         self.assertTrue(self.ask(father, _spoken("db", "p"), _net("db")))
+
+
+class OwnValueTests(unittest.TestCase):
+    """``ResolveNetwork`` of an instance that a client started, so no ancestor limits it."""
+
+    def ask(self, declared, requested, envs=None):
+        registry = _Registry({"i": {"spec": _service(*declared), "father": "client-1",
+                                    "ip": "10.0.0.9", "envs": envs}})
+        with patch.object(nets, "sc", registry), \
+             patch.object(nets, "load_service_outline", registry.load_service_from_disk), \
+             patch.object(nets, "resolve_network", return_value=[]), \
+             patch.object(nets, "grant_resolved_network") as grant:
+            try:
+                nets.resolve_network_for_peer(requested, caller_ip="10.0.0.9")
+            except nets.NetworkRequestRejected:
+                grant.assert_not_called()
+                return False
+        return True
+
+    def test_an_instance_cannot_ask_for_another_value_than_its_own(self):
+        declared = [_net("db", cluster="${C}")]
+        envs = '{"C": "a"}'
+        self.assertTrue(self.ask(declared, _net("db", cluster="a"), envs))
+        self.assertTrue(self.ask(declared, _net("db", cluster="a", shard="1"), envs))
+        self.assertFalse(self.ask(declared, _net("db", cluster="b"), envs))
+        self.assertFalse(self.ask(declared, _net("db"), envs))
+
+    def test_a_variable_with_no_value_stays_open(self):
+        self.assertTrue(self.ask([_net("db", cluster="${C}")], _net("db", cluster="b")))
+
+    def test_a_declaration_with_no_variable_gives_each_value(self):
+        declared = [_net("db", cluster="${C}"), _net("db")]
+        self.assertTrue(self.ask(declared, _net("db", cluster="b"), '{"C": "a"}'))
+
+    def test_a_secret_is_compared_with_its_digest(self):
+        declared = [_net("db", cluster="${CLUSTER_SECRET}")]
+        envs = _serialize_envs(_config(CLUSTER_SECRET=b"hunter2"), _service(*declared))
+        self.assertTrue(self.ask(declared, _net("db", cluster="hunter2"), envs))
+        for value in ("other", "<redacted>"):
+            with self.subTest(value=value):
+                self.assertFalse(self.ask(declared, _net("db", cluster=value), envs))
+
+    def test_a_record_that_cannot_be_read_refuses(self):
+        self.assertFalse(self.ask([_net("db", cluster="${C}")], _net("db", cluster="a"), "{"))
 
 
 class SeveralDeclarationsTests(ResolveByAChildTests):

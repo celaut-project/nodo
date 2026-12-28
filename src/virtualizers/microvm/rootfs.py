@@ -24,7 +24,12 @@ from src.database.sql_connection import SQLConnection
 from src.identity import transport_stack
 from src.gateway.utils import generate_node_peer_info, peer_gateway_instance
 from src.manager.network_templates import Missing, substitute
-from src.manager.networks import filled_form, filter_networks_with_ancestors, resolve_network
+from src.manager.networks import (
+    filled_form,
+    filter_networks_with_ancestors,
+    given_at_start,
+    resolve_network,
+)
 from src.manager.pow_networks import narrow_instances_for_local_grant
 from src.utils import guest_env
 from src.utils import keyvalue
@@ -395,7 +400,7 @@ def build_network_resolution(
     bibliography = descriptor_file.bibliography_of(service)
     networks = filter_networks_with_ancestors(
         networks=service.network, father_id=father_id, bibliography=bibliography,
-        concrete_of=filled_form(env, bibliography), given_of=lambda _declared: env.items())
+        concrete_of=filled_form(env, bibliography), given_of=given_at_start(env, bibliography))
 
     # Defence in depth for the operator's network policy (#280). The launcher and the
     # cost path already refuse a service whose declaration the policy rejects, so
