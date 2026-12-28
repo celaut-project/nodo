@@ -42,9 +42,9 @@ sends a UUID4 as ``client_seed`` (required) and the challenge binds to it. The n
 The caller must use the returned id from then on.
 
 The secret backing the HMAC is derived from ``identity.MNEMONIC``, the node's own
-identity seed, through a personalised Blake2b -- so it survives a restart (in-flight
+identity seed, through a keyed Blake2b -- so it survives a restart (in-flight
 challenges stay valid across one) and is unrelated to the Ed25519 key derived from the
-same mnemonic, which is what the personalisation buys. A node with no identity yet
+same mnemonic, which is what the key of the Blake2b buys. A node with no identity yet
 (config never loaded) falls back to 32 random bytes held in memory for the life of the
 process: still sound, only forgetful, and the case does not arise on a running node.
 """
@@ -168,7 +168,7 @@ def client_id_key() -> bytes:
     """The key of the ``client_id`` tag. Never leaves this node.
 
     Derived from ``identity.MNEMONIC`` like ``server_secret``, with another
-    personalisation, so the two keys are independent. A change of the mnemonic changes
+    Blake2b key, so the two keys are independent. A change of the mnemonic changes
     the key, and every id issued before stops verifying. A node with no mnemonic uses
     the random key of the process.
     """

@@ -324,8 +324,9 @@ local clock.
 
 The seed is not the identity of the client. The node creates the client under
 `client_id = seed + tag`, 64 hex characters, where
-`tag = HMAC-SHA256(key, "client-id" || seed)[:16]`. The key is a personalised
-Blake2b of `identity.MNEMONIC` (personalisation `celaut-client-id`), so it is
+`tag = HMAC-SHA256(key, "client-id" || seed)[:16]`. The id of a dev client of the node
+has the prefix `dev-` before these characters, and the tag covers the prefix. The key is
+a keyed Blake2b of `identity.MNEMONIC` (Blake2b key `celaut-client-id`), so it is
 independent of the PoW key and it survives a restart. The caller must use the returned
 `client_id` from then on, in every other RPC. A seed that is used twice gives the same
 `client_id`, so the second request is refused. A peer treats a `client_id` of another

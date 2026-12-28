@@ -7,6 +7,7 @@ client_id this node already minted, which is then bounded by a shared per-client
 sliding window -- too many calls too fast and the client_id is quarantined, refused
 outright until the quarantine expires.
 """
+import os
 import unittest
 from unittest.mock import patch
 from uuid import uuid4
@@ -20,6 +21,7 @@ try:
     from protos import celaut_pb2
     from protos.gateway_bee import rpc_input, rpc_output
     from src.gateway import client_gate, client_pow
+    from src.utils import descriptor_file
     from src.gateway.client_gate import (
         ClientRequired,
         _ClientCallWindow,
@@ -154,6 +156,18 @@ class RequireCallerTests(unittest.TestCase):
         self.assertTrue(client_pow.verify_client_id(dev))
         self.assertFalse(client_pow.verify_client_id(dev[len("dev-"):]))
         self.assertFalse(client_pow.verify_client_id("x-" + dev[len("dev-"):]))
+
+    def test_the_contract_allows_the_ids_that_the_node_gives(self):
+        # #797: a dev id goes over the gateway with a prefix before its 64 characters,
+        # and an id with no tag is refused although GenerateClient gave it once.
+        dev = client_pow.make_client_id(uuid4().hex, prefix="dev-")
+        self.assertRegex(dev, r"^dev-[0-9a-f]{64}$")
+        gateway = descriptor_file.read(os.path.join(
+            descriptor_file.ROOT, "protocols/address/celaut-gateway.descriptor"))
+        lines = dict(line.split("=", 1) for line in gateway.formal.decode().split("\n"))
+        self.assertIn("64 lowercase hexadecimal characters, after an optional prefix",
+                      lines["schema.celaut.Client.1.doc"])
+        self.assertIn("with a tag that verifies", lines["auth.client"])
 
     def test_a_known_client_id_is_accepted(self):
         client_id = self._new_client()

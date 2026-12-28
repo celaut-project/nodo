@@ -873,12 +873,12 @@ message Signed {
 // Client that has only the client_id (or, in GenerateClient, only the client_seed),
 // signed by the identity key of that peer.
 message Client {
-    // The identifier of the client: 64 lowercase hexadecimal characters. The node
-    // makes it in GenerateClient, as the 32 characters of a UUID4 and a 32-character
-    // tag that only the node can compute. The caller does not choose it: it uses the
-    // one that the node returns. A node that gets a client_id of another node does not
-    // read its parts. Every request but GenerateClient has this field. GenerateClient
-    // does not read it.
+    // The identifier of the client: 64 lowercase hexadecimal characters, after an
+    // optional prefix that the node chose. The node makes the 64 characters as the 32
+    // characters of a UUID4 and a 32-character tag that only the node can compute. The
+    // caller does not choose the identifier: it uses the one that the node returns. A
+    // node that gets a client_id of another node does not read its parts. Every request
+    // but GenerateClient has this field. GenerateClient does not read it.
     string client_id = 1;
     // The challenge of a PoWRequired, without a change. Only in the GenerateClient
     // request that answers a PoWRequired.

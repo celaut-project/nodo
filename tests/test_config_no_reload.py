@@ -1,10 +1,13 @@
+import hashlib
 import re
 import tempfile
 import unittest
 from pathlib import Path
 
 import yaml
+from mnemonic import Mnemonic
 
+from src.identity import node_identity
 from src.utils.config import CONFIG_BACKUP_RETENTION, ConfigManager, backup_config_file
 from src.utils.singleton import Singleton
 
@@ -146,6 +149,38 @@ class LoadedConfigIsTheRunningConfigTests(unittest.TestCase):
             self.assertTrue(identity)
             self.assertTrue(wallet)
             self.assertNotEqual(identity, wallet)
+
+    def test_a_generated_identity_mnemonic_has_256_bits_of_entropy(self):
+        # ml-dsa-87 is of NIST category 5: 128 bits of entropy limit the key below that (#780).
+        for configured in ("", "identity:\n  MNEMONIC: auto\n"):
+            with self.subTest(configured=configured), tempfile.TemporaryDirectory() as tmpdir:
+                Singleton._instances.pop(ConfigManager, None)
+                config_path = Path(tmpdir) / "config.yaml"
+                config_path.write_text(BASE_CONFIG + configured, encoding="utf-8")
+
+                words = self._manager(config_path).get("identity.MNEMONIC")
+
+                self.assertEqual(len(words.split()), 24)
+                for scheme in ("ed25519", "ml-dsa-87"):
+                    self.assertTrue(node_identity._keypair(words, scheme)[0])
+
+    def test_an_existing_identity_mnemonic_of_12_words_keeps_its_peer_id(self):
+        words = "abandon " * 11 + "about"
+        self.assertTrue(Mnemonic("english").check(words))
+        with tempfile.TemporaryDirectory() as tmpdir:
+            config_path = Path(tmpdir) / "config.yaml"
+            config_path.write_text(
+                BASE_CONFIG + f"identity:\n  MNEMONIC: {words}\n", encoding="utf-8"
+            )
+
+            kept = self._manager(config_path).get("identity.MNEMONIC")
+
+        self.assertEqual(kept, words)
+        self.assertEqual(node_identity._keypair(kept, "ed25519")[0], \
+            "b60d40fc0dbdba460bb335d711b3bac1d30f49c1c1a2f07570df5fba8ec34833")
+        ml_dsa = node_identity._keypair(kept, "ml-dsa-87")[0]
+        self.assertEqual(hashlib.sha256(bytes.fromhex(ml_dsa)).hexdigest(), \
+            "3600af067085a595e6ddaddd1c7adb6a899d87ee4b536a94fc494847fa9b0467")
 
     def test_save_is_atomic(self):
         with tempfile.TemporaryDirectory() as tmpdir:
