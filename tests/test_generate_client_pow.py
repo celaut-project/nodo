@@ -199,6 +199,14 @@ class SolutionTests(unittest.TestCase):
 
     def test_difficulty_zero_needs_no_solution(self):
         self.assertEqual(solve_pow(self.challenge, 0), "")
+
+    def test_a_very_long_challenge_is_refused_before_any_hashing(self):
+        # The time of one hash grows with the challenge, so it overruns the deadline (#915).
+        long = "a" * (client_pow.MAX_CHALLENGE_LENGTH + 1)
+        with patch.object(client_pow, "pow_digest") as digest:
+            with self.assertRaises(PoWError):
+                solve_pow(long, 1)
+        digest.assert_not_called()
         self.assertTrue(verify_solution(self.challenge, "", 0))
 
 
