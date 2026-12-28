@@ -300,6 +300,8 @@ class DoctorUnitUserTests(unittest.TestCase):
             mock.patch.object(self.doctor, "_resolve_admin_group", return_value="sudo"),
             mock.patch.object(self.doctor, "_doctor_kvm_checks"),
             mock.patch.object(self.doctor, "_doctor_cloud_hypervisor"),
+            mock.patch.object(self.doctor, "_doctor_tap_device"),
+            mock.patch.object(self.doctor, "_doctor_ping"),
             mock.patch.object(self.doctor, "_doctor_network_checks"),
             mock.patch.object(self.doctor.subprocess, "run", side_effect=lambda c, **k: self.calls.append(c)),
             mock.patch.object(self.doctor.sys, "stdin", stdin),
