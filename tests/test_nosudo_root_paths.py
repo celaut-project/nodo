@@ -455,7 +455,7 @@ class InstallDirTests(unittest.TestCase):
     def test_update_and_doctor_use_the_running_install(self):
         nodo = (_ROOT / "nodo.py").read_text()
         self.assertIn("INSTALL_DIR = os.path.dirname(os.path.realpath(__file__))", nodo)
-        self.assertIn("main_dir = shlex.quote(INSTALL_DIR)", nodo)
+        self.assertIn("update_command(INSTALL_DIR,", nodo)
         self.assertIn("doctor_command(main_dir=INSTALL_DIR)", nodo)
         self.assertNotIn("shlex.quote(MAIN_DIR)", nodo)
         self.assertNotIn("doctor_command(main_dir=MAIN_DIR)", nodo)

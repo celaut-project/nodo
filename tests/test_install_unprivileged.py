@@ -126,7 +126,9 @@ class InstallWithoutSudoTests(unittest.TestCase):
 
     def test_nodo_update_keeps_the_install_dir_and_the_mode(self):
         nodo = (_ROOT / "nodo.py").read_text()
-        self.assertIn('install.sh --target-dir {main_dir}', nodo)
+        self.assertIn('update_command(INSTALL_DIR,', nodo)
+        update = (_ROOT / "src" / "commands" / "update.py").read_text()
+        self.assertIn('os.path.join(repo, "install.sh"), "--target-dir", repo]', update)
         self.assertIn("service_user != getpass.getuser()", nodo)
 
 

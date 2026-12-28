@@ -3,6 +3,9 @@ from unittest.mock import patch
 
 IMPORT_ERROR = None
 try:
+    from tests.config_bootstrap import load_example_config
+    # The database and the storage of the test, never those of a node on this machine.
+    load_example_config()
     from protos import celaut_pb2 as celaut
     from tests.bibliography_helper import stored_instance
     from tests import network_fixtures
@@ -39,6 +42,8 @@ class ManagerTransportCleanupTests(unittest.TestCase):
             manager.sc, "get_internal_instance", return_value=serialized_instance
         ), patch.object(
             manager.sc, "settle_stop", return_value=42
+        ), patch.object(
+            manager.sc, "account_exists", return_value=True
         ), patch.object(
             manager.dead_instances, "write_death_record"
         ), patch.object(

@@ -736,11 +736,18 @@ class FormatBalanceTests(unittest.TestCase):
     def test_numeric_matches_node_formatter(self):
         # A balance is rendered exactly like `nodo instances` does, whether the
         # catalogue hands us an int or the numeric string it actually stores.
-        from src.utils.logger import ssformat
+        from decimal import Decimal
+        from unittest.mock import patch
 
-        # 1000 MU is 1000 nanoERG, rendered as ERG for whoever is reading the panel.
-        self.assertEqual(observe.format_balance(1000), "0.000001 ERG")
-        self.assertEqual(observe.format_balance("1000"), "0.000001 ERG")
+        from src.utils import monetary
+
+        # 1000 MU is 1000 nanoERG. The unit is set here: the panel renders in the
+        # configured display unit, not always in MU.
+        erg = monetary.DisplayUnit(name="erg", symbol="ERG", mu_per_unit=Decimal(10 ** 9),
+                                   decimals=9)
+        with patch.object(monetary, "display_unit", return_value=erg):
+            self.assertEqual(observe.format_balance(1000), "0.000001 ERG")
+            self.assertEqual(observe.format_balance("1000"), "0.000001 ERG")
 
 
 class InstanceBalanceCatalogueTests(unittest.TestCase):

@@ -15,6 +15,9 @@ from unittest import mock
 
 IMPORT_ERROR = None
 try:
+    from tests.config_bootstrap import load_example_config
+    # The database and the storage of the test, never those of a node on this machine.
+    load_example_config()
     from src.manager import maintain as maintain_module
     from src.reputation_system.reasons import Reason
 except Exception as import_exc:  # pragma: no cover - environment-dependent
@@ -173,6 +176,7 @@ class CrashLoopPenaltyTests(unittest.TestCase):
                               return_value=["instance-1"]),
             mock.patch.object(maintain_module, "system_scarcity", return_value={}),
             mock.patch.object(maintain_module, "handle_internal_failure"),
+            mock.patch.object(maintain_module.sc, "get_local_stopping", return_value=None),
             mock.patch.object(maintain_module, "vm_maintain", side_effect=self._lost),
         ):
             patch.start()

@@ -23,8 +23,10 @@ def in_own_process(test):
             return test(*args, **kwargs)
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         node_id = os.environ["PYTEST_CURRENT_TEST"].rsplit(" ", 1)[0]
+        # Without the captured logs, which would push the failure out of the tail kept below.
         child = subprocess.run(
-            [sys.executable, "-m", "pytest", "-p", "no:cacheprovider", "-q", node_id],
+            [sys.executable, "-m", "pytest", "-p", "no:cacheprovider", "-q", "--show-capture=no",
+             node_id],
             cwd=root, env={**os.environ, _CHILD: "1"}, timeout=100,
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
         # Not an assert: ``python -O`` removes the asserts of this module.

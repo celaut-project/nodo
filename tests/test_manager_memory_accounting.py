@@ -3,6 +3,10 @@ from unittest.mock import patch
 
 from protos import celaut_pb2
 from protos import registry_pb2
+from tests.config_bootstrap import load_example_config
+
+# The database and the storage of the test, never those of a node on this machine.
+load_example_config()
 from src.manager.modify_resources import modify_sysreq
 from src.manager.resources import IOBigData
 import src.manager.manager as manager_module
@@ -96,6 +100,8 @@ class StopInstanceMemoryAccountingTests(unittest.TestCase):
             manager_module.sc, "get_internal_instance", return_value=None
         ), patch.object(
             manager_module.sc, "settle_stop", return_value=123
+        ), patch.object(
+            manager_module.sc, "account_exists", return_value=True
         ), patch.object(
             manager_module.dead_instances, "write_death_record"
         ), patch.object(

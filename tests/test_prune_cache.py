@@ -25,6 +25,9 @@ from unittest.mock import patch
 
 IMPORT_ERROR = None
 try:
+    from tests.config_bootstrap import load_example_config
+    # The database and the storage of the test, never those of a node on this machine.
+    load_example_config()
     from src.virtualizers.microvm import maintain as microvm_maintain
     from src.virtualizers.microvm import paths as microvm_paths
     from src.commands import prune as prune_cmd
@@ -95,6 +98,8 @@ class OrphanRuntimeScanTests(CacheFixture):
             microvm_maintain.sc, "internal_instance_exists", return_value=in_db
         ), patch.object(
             microvm_maintain, "_state_is_alive", return_value=alive
+        ), patch.object(
+            microvm_maintain.sc, "is_local_instance_suspended", return_value=False
         ):
             return microvm_maintain.scan_orphan_runtimes()
 
@@ -277,7 +282,7 @@ class ReclaimTests(CacheFixture):
 
         rows = {"vm-registered"}
 
-        def stop_instance(token):
+        def stop_instance(token, reason):
             rows.discard(token)
 
         with patch.object(
@@ -293,7 +298,7 @@ class ReclaimTests(CacheFixture):
         ) as stop:
             microvm_maintain.reclaim(entry)
 
-        stop.assert_called_once_with(token="vm-registered")
+        stop.assert_called_once_with(token="vm-registered", reason="process_lost")
         # `stop_instance` kills the VM itself; a second teardown here would be
         # `kill` running against a torn-down VM.
         kill_vm.assert_not_called()
