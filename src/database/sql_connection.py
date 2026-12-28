@@ -106,6 +106,8 @@ TRACEABILITY_TABLES = (
     "descriptor_claim_source",
     # The messages of the claims that this node published (#849).
     "claim_signed",
+    # The messages of the claims of other nodes that this node got by their digest.
+    "claim_fetched",
     # Where the texts of the catalogue are (#803). Without it each process hashes them again.
     "descriptor_block",
 )
@@ -193,6 +195,7 @@ SIGNED_COLUMNS = (
     ("delegated_instances", "serialized_instance"),
     ("offchain_proofs", "proof"),
     ("claim_signed", "signed"),
+    ("claim_fetched", "signed"),
     ("fault_evidence", "evidence"),
     ("successions", "by_old"),
     ("successions", "by_new"),
@@ -5709,6 +5712,66 @@ class SQLConnection(metaclass=Singleton):
             data = None if row is None else _expand(row['signed'])
             if data is not None:
                 yield data
+
+    def get_claim_signed(self, digest: str) -> Optional[bytes]:
+        """The ``Signed`` of the claim of this node with ``digest``, or None."""
+        row = self._execute('SELECT signed FROM claim_signed WHERE digest = ?',
+                            (digest,)).fetchone()
+        return None if row is None else _expand(row['signed'])
+
+    def store_fetched_claim(self, digest: str, signed: bytes, credibility: float,
+                            max_rows: int, max_bytes: int) -> bool:
+        """Keep the ``Signed`` of a claim of another node, by its digest.
+
+        The table holds at most ``max_rows`` rows and ``max_bytes`` bytes of messages. To
+        make room, it deletes rows of less ``credibility``, the lowest and then the oldest
+        first. If these are not enough, it keeps them and does not keep the new one.
+        Returns True if the message is new in the table."""
+        rows = self._execute('SELECT digest, size, credibility FROM claim_fetched '
+                             'ORDER BY credibility, created_at, digest').fetchall()
+        if any(row['digest'] == digest for row in rows):
+            return False
+        count, total = len(rows) + 1, sum(row['size'] for row in rows) + len(signed)
+        gone = []
+        for row in rows:
+            if (count <= max_rows and total <= max_bytes) or row['credibility'] >= credibility:
+                break
+            gone.append(row['digest'])
+            count, total = count - 1, total - row['size']
+        if count > max_rows or total > max_bytes:
+            return False
+        stored = _compact(signed)
+        for old in gone:
+            self._execute('DELETE FROM claim_fetched WHERE digest = ?', (old,))
+        cursor = self._execute(
+            'INSERT INTO claim_fetched (digest, signed, size, credibility, created_at) '
+            'VALUES (?, ?, ?, ?, ?)',
+            (digest, stored, len(signed), float(credibility), int(time.time())))
+        return cursor.rowcount > 0
+
+    def set_fetched_claim_credibility(self, credibility: Dict[str, float]) -> None:
+        """The credibility of each fetched claim now, by digest."""
+        for row in self._execute('SELECT digest FROM claim_fetched').fetchall():
+            self._execute('UPDATE claim_fetched SET credibility = ? WHERE digest = ?',
+                          (float(credibility.get(row['digest'], 0.0)), row['digest']))
+
+    def get_fetched_claims(self) -> Iterator[bytes]:
+        """The ``Signed`` of each claim that this node got by its digest, one at a time."""
+        for name in self._execute('SELECT digest FROM claim_fetched ORDER BY digest').fetchall():
+            row = self._execute('SELECT signed FROM claim_fetched WHERE digest = ?',
+                                (name['digest'],)).fetchone()
+            data = None if row is None else _expand(row['signed'])
+            if data is not None:
+                yield data
+
+    def delete_fetched_claims_except(self, digests: set) -> int:
+        """Delete the fetched claims whose digest is not in ``digests``. Returns how many."""
+        gone = [row['digest'] for row in
+                self._execute('SELECT digest FROM claim_fetched').fetchall()
+                if row['digest'] not in digests]
+        for digest in gone:
+            self._execute('DELETE FROM claim_fetched WHERE digest = ?', (digest,))
+        return len(gone)
 
     def offchain_proof_ts(self, publisher: str) -> Optional[int]:
         row = self._execute('SELECT ts FROM offchain_proofs WHERE publisher = ?',

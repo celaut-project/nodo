@@ -3,15 +3,17 @@
 The box of a claim holds the digest of a ``Signed`` ``ReputationProof`` with that one
 opinion (``claim_box``). The node signs it, keeps it, and writes the box with a submission
 of its reputation proof. A new claim of the same type about the same pair replaces the box
-of the earlier one.
+of the earlier one. A reader gets the ``Signed`` from a peer by its digest (``published``).
 """
 import time
+from typing import Optional
 
 from protos import celaut_pb2
 from src.database.sql_connection import SQLConnection
 from src.reputation_system import offchain_proof
 from src.reputation_system.contracts.ergo import claim_box, opinion_types
 from src.utils.formal_parts import parts_of
+from src.utils.hashing import BLAKE2B_ID
 
 #: The names that a person gives to the types.
 TYPES = {
@@ -34,6 +36,20 @@ def _earlier(sql: SQLConnection, type_name: str, pair: tuple) -> frozenset:
         if other is not None and _pair_key(type_name, other) == _pair_key(type_name, pair):
             found.add(claim_box.signed_digest(kept.signed).hex())
     return frozenset(found)
+
+
+def published(wanted: celaut_pb2.Hash) -> Optional[bytes]:
+    """The object with the digest ``wanted`` that this node publishes, or None.
+
+    Now the one kind of object is the ``Signed`` of a claim of this node. The bytes are the
+    ones that the digest is of (``claim_box.signed_bytes``).
+    """
+    if wanted.type != BLAKE2B_ID or len(wanted.value) != opinion_types.SIGNED_DIGEST_BYTES:
+        return None
+    data = SQLConnection().get_claim_signed(wanted.value.hex())
+    if data is None:
+        return None
+    return claim_box.signed_bytes(celaut_pb2.Signed.FromString(data))
 
 
 def publish(type_name: str, first: celaut_pb2.Descriptor, second: celaut_pb2.Descriptor,

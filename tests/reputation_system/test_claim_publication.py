@@ -45,7 +45,7 @@ class PublishTests(_Db, unittest.TestCase):
         digest, replaces = self.publish(SUBSET)
         self.assertEqual(replaces, frozenset())
         self.assertTrue(self.submit.call_args.kwargs["force_submit"])
-        self.assertEqual(claim_box.kept_claims({key("a")}),
+        self.assertEqual(claim_box.held_claims(),
                          {(bytes.fromhex(digest), SUBSET): (key("a"), key("b"))})
 
     def test_a_claim_about_the_same_pair_replaces_the_earlier_one(self):
@@ -93,7 +93,7 @@ class PublishTests(_Db, unittest.TestCase):
         self.assertTrue(ok, found)
         tcp, udp = (descriptor_file.file_hash(f"protocols/address/{name}.descriptor")
                     for name in ("tcp", "udp"))
-        self.assertEqual(claim_box.kept_claims({tcp}),
+        self.assertEqual(claim_box.held_claims(),
                          {(bytes.fromhex(found["published"]), SUBSET): (tcp, udp)})
 
     def test_the_command_refuses_a_bad_line(self):
