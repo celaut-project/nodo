@@ -122,6 +122,9 @@ class ServiceOutline(typing.NamedTuple):
     text. Read their descriptors with ``dependency_bibliography(service)``, never with their
     own ``bibliography``.
 
+    ``message`` is the stored ``Service`` itself, for a reader of each of its fields. It has
+    a mark in place of each text that is a block, so read no bibliography from it.
+
     ``bibliography`` is the one of ``descriptor_blocks.stored_bibliography`` (empty for a
     service with none), so ``descriptor_file.bibliography_of`` reads it as that of a
     ``Service``. This is not a message: do not send, serialize or store it.
@@ -134,6 +137,7 @@ class ServiceOutline(typing.NamedTuple):
     possible_environment_workload: typing.Sequence[celaut.Service.Clause]
     prose: str
     dependency_bibliography: typing.Callable[[celaut.Service], typing.Optional[list]]
+    message: celaut.Service
 
 
 class _StoredText(formal_parts.Content):
@@ -148,10 +152,18 @@ class _StoredText(formal_parts.Content):
         try:
             yield from self._text.chunks()
         except Exception as e:  # bee-rpc raises a plain Exception for a corrupted block.
-            log.LOGGER(f"A text of the service {self._service_hash} could not be read: {e}")
-            raise ServiceSpecUnavailable(
-                f"Service {self._service_hash} is on the registry but could not be read: {e}"
-            ) from e
+            raise self._unreadable(e) from e
+
+    def check(self) -> None:
+        try:
+            self._text.check()
+        except Exception as e:
+            raise self._unreadable(e) from e
+
+    def _unreadable(self, e: Exception) -> ServiceSpecUnavailable:
+        log.LOGGER(f"A text of the service {self._service_hash} could not be read: {e}")
+        return ServiceSpecUnavailable(
+            f"Service {self._service_hash} is on the registry but could not be read: {e}")
 
 
 def load_service_outline(service_hash: str) -> ServiceOutline:
@@ -164,9 +176,10 @@ def load_service_outline(service_hash: str) -> ServiceOutline:
         """``bibliography`` with each text of a block as a ``_StoredText``."""
         return None if bibliography is None else [
             entry if not isinstance(entry, list) else [
-                (kind, _StoredText(value, service_hash))
-                if isinstance(value, formal_parts.Content) else (kind, value)
-                for kind, value in (formal_parts.unpack(part) for part in entry)
+                (part[0], _StoredText(part[1], service_hash))
+                if isinstance(part, tuple) and isinstance(part[1], formal_parts.Content)
+                else part
+                for part in entry
             ]
             for entry in bibliography
         ]
@@ -187,7 +200,7 @@ def load_service_outline(service_hash: str) -> ServiceOutline:
         return ServiceOutline(message.network, message.api, message.container, bibliography,
                               message.initial_environment_workload,
                               message.possible_environment_workload, message.prose,
-                              lambda dependency: held(of_dependency(dependency)))
+                              lambda dependency: held(of_dependency(dependency)), message)
 
     return _load_stored(service_hash, outline)
 

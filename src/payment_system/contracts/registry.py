@@ -216,10 +216,9 @@ class _Candidate:
         self.rate_path = rate_path
 
 
-# Declaration order is candidate order. The simulated contract is not announced, so it is
-# never a payment system that this node shares with a peer.
+# Declaration order is candidate order. The simulated contract is the last one: a caller that
+# needs one rate for a peer (``matching_payment_system``) takes the rate of a chain.
 CANDIDATES: Tuple[_Candidate, ...] = (
-    _Candidate("simulated", "src.payment_system.contracts.simulator.interface"),
     _Candidate(
         "ergo",
         "src.payment_system.contracts.ergo.interface",
@@ -230,6 +229,7 @@ CANDIDATES: Tuple[_Candidate, ...] = (
         "src.payment_system.contracts.bitcoin.interface",
         "src.payment_system.contracts.bitcoin.rate",
     ),
+    _Candidate("simulated", "src.payment_system.contracts.simulator.interface"),
 )
 
 # Said once per process per contract, not per payment: this is reached from the payment

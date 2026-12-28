@@ -1,6 +1,7 @@
 from typing import Generator
 from protos import celaut_pb2 as celaut
 from src.database.access_functions.ledgers import get_peer_contract_instances
+from src.payment_system.real_payments import real_payments_blocked
 from src.utils.utils import to_amount
 from src.utils.logger import LOGGER
 from src.utils.contract_xattrs import set_script, set_token_id
@@ -66,16 +67,19 @@ def local_payment_methods() -> Generator[celaut.ContractRate, None, None]:
     identity instead, so the receiving peer's ``add_contract`` derives the same
     ``contract_hash`` this node looks the instance up by (#671).
 
+    With ``SIMULATE_PAYMENTS`` only the simulated contract is announced. The rows of the
+    contracts on a chain stay, for when the flag is off again. This node's own rates come
+    from this function (``mu_conversion``), so it also shares no chain with any peer.
+
     This is a plain read of what is registered; recovering a missing registration is
     the caller's job (see ``src.gateway.utils``), so answering GetPeerInfo never
     depends on the ledger runtime being reachable.
     """
     from src.payment_system.contracts.registry import attribute, methods
 
+    simulating = real_payments_blocked()
     for contract in methods().values():
-        # A contract that settles on no chain is never advertised: a peer that read it
-        # out of GetPeerInfo and paid through it would have paid into nothing.
-        if attribute(contract, "is_demo"):
+        if simulating and not attribute(contract, "is_demo"):
             continue
         try:
             # Per base unit (nanoERG, satoshi, a token's smallest unit): between nodes

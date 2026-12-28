@@ -38,7 +38,7 @@ from protos import celaut_pb2
 from protos import chat_pb2, celaut_pb2_grpc, succession_pb2, succession_pb2_grpc
 from protos import succession_bee
 from src.utils import succession_wire
-from src.utils import descriptor_blocks, received_signed
+from src.utils import descriptor_blocks, receive_limits, received_signed
 from protos.gateway_bee import (
     GetService_output_message_mode,
     rpc_input,
@@ -74,6 +74,7 @@ class BeeClient:
     def parse(
             request_iterator, indices, partitions_message_mode: Any = True,
             control: Optional[StreamControl] = None, timeout: Optional[float] = None,
+            max_dir_size: Optional[int] = None,
     ):
         """The raw, possibly-multi-message parse -- iterate this (``for r in ...``)
         when a request's envelope can carry more than one kind of message (a
@@ -89,12 +90,16 @@ class BeeClient:
         reading past its own parsing (``control``'s later ``watch()`` phase during a
         large response, ``ServiceTunnel``'s relay) -- there, a quiet stretch is normal,
         not an attack.
+
+        ``max_dir_size`` is the most bytes that one message in Dir mode writes to disk
+        (``receive_limits``). A larger one raises ``MessageTooLarge``.
         """
         generator = bee.parse_from_buffer(
             request_iterator=request_iterator,
             indices=indices,
             partitions_message_mode=partitions_message_mode,
             control=control,
+            max_dir_size=max_dir_size,
         )
         return BeeClient._bounded(generator, timeout) if timeout else generator
 
@@ -186,6 +191,7 @@ class BeeClient:
             timeout: Optional[float] = None,
             block_skip: bool = False,
             keep_blocks: bool = False,
+            max_dir_size: Optional[int] = None,
             max_inline_size: Optional[int] = None,
     ):
         """The raw response generator -- iterate this for a streamed response
@@ -213,6 +219,7 @@ class BeeClient:
             partitions_message_mode_parser=False if keep_blocks else partitions_message_mode_parser,
             timeout=timeout,
             block_skip=block_skip,
+            max_dir_size=max_dir_size,
             max_inline_size=max_inline_size,
         )
         return BeeClient._messages(responses) if keep_blocks else responses
@@ -240,6 +247,7 @@ class BeeClient:
             default=None,
             block_skip: bool = False,
             keep_blocks: bool = False,
+            max_dir_size: Optional[int] = None,
             max_inline_size: Optional[int] = None,
     ):
         """The common case: exactly one response message is expected, or
@@ -248,6 +256,7 @@ class BeeClient:
             BeeClient.call(
                 method, input, indices_parser, indices_serializer,
                 partitions_message_mode_parser, timeout, block_skip, keep_blocks,
+                max_dir_size,
                 max_inline_size,
             ),
             default,
@@ -273,6 +282,7 @@ class BeeClient:
             # node holds, and keep the blocks that it gets.
             block_skip=True,
             keep_blocks=True,
+            max_dir_size=receive_limits.PEER_MESSAGE_BYTES,
             indices_parser=rpc_output("GetPeerInfo"),
             timeout=timeout,
         )
@@ -338,6 +348,7 @@ class BeeClient:
             timeout=timeout,
             block_skip=True,
             keep_blocks=True,
+            max_dir_size=receive_limits.PEER_MESSAGE_BYTES,
         )
 
     @staticmethod
@@ -374,6 +385,7 @@ class BeeClient:
             # holds, and keep the blocks that it gets.
             block_skip=True,
             keep_blocks=True,
+            max_dir_size=receive_limits.PEER_MESSAGE_BYTES,
         )
 
     @staticmethod
@@ -756,6 +768,7 @@ class BeeClient:
             # that the peer skips cannot be hashed.
             block_skip=block_skip,
             timeout=timeout,
+            max_dir_size=receive_limits.service_bytes(),
         )
 
     @staticmethod

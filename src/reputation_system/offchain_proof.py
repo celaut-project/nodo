@@ -1034,12 +1034,14 @@ def note_claims(kept: Kept, claims: List[ClaimOpinion]) -> None:
     derived = [o for o in kept.opinions
                if o.positive and o.amount and o.content and kept.type_name(o) == SYNONYM_TYPE]
     local = local_formal_ids()
+    # One check of the bibliography for all the derivations of the proof.
+    bibliography = descriptor_claims.CheckedBibliography(kept.bibliography)
     for opinion in derived[:MAX_EVIDENCES_CHECKED]:
         try:
             pair = celaut_pb2.DescriptorPair.FromString(bytes(opinion.object))
         except DecodeError:
             continue
-        descriptor_claims.verify_derivation(pair, opinion.content, kept.bibliography, local)
+        descriptor_claims.verify_derivation(pair, opinion.content, bibliography, local)
 
 
 def opinions_about(node_id: str) -> list:

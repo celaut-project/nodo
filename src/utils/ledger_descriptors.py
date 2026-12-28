@@ -43,6 +43,8 @@ from src.utils.formal_parts import parts_of
 # Chain names: the config block (`ledgers.<chain>`) and the first part of each local name.
 ERGO = "ergo"
 BITCOIN = "bitcoin"
+# Not a chain: the ledger of a payment that moves nothing.
+SIMULATED = "simulated"
 
 # The genesis block of Ergo mainnet: the one constant of `network_domain` (#741).
 ERGO_MAINNET_GENESIS_BLOCK_ID = network_domain._FIRST_BLOCKS[ERGO]
@@ -224,11 +226,40 @@ def payee_parameters_reason(contract) -> Optional[str]:
 
 
 # ---------------------------------------------------------------------------------
+# Simulated
+# ---------------------------------------------------------------------------------
+
+def _simulator():
+    """The simulated contract, or None without ``general_flags.SIMULATE_PAYMENTS``.
+
+    This is the one gate for a peer: with None, the node does not store a simulated
+    contract of a peer, does not pay with it, and refuses a payment on it.
+    """
+    from src.payment_system.contracts import registry
+    if not registry.is_configured(SIMULATED):
+        return None
+    from src.payment_system.contracts.simulator import interface
+    return interface
+
+
+def simulated_payment_ledger():
+    simulator = _simulator()
+    return simulator.ledger() if simulator else None
+
+
+def simulated_payment_protocol():
+    simulator = _simulator()
+    return simulator.protocol() if simulator else None
+
+
+# ---------------------------------------------------------------------------------
 # By local name
 # ---------------------------------------------------------------------------------
 
-_PAYMENT_LEDGERS = {ERGO: ergo_payment_ledger, BITCOIN: bitcoin_payment_ledger}
-_PAYMENT_PROTOCOLS = {ERGO: ergo_payment_protocol, BITCOIN: bitcoin_payment_protocol}
+_PAYMENT_LEDGERS = {ERGO: ergo_payment_ledger, BITCOIN: bitcoin_payment_ledger,
+                    SIMULATED: simulated_payment_ledger}
+_PAYMENT_PROTOCOLS = {ERGO: ergo_payment_protocol, BITCOIN: bitcoin_payment_protocol,
+                      SIMULATED: simulated_payment_protocol}
 _REPUTATION_LEDGERS = {ERGO: ergo_reputation_ledger}
 _TAGS = {ERGO: ergo_tag, BITCOIN: bitcoin_tag}
 
@@ -354,7 +385,8 @@ def ledger_name(key: str) -> str:
 
 
 def payment_protocols():
-    return [build() for build in _PAYMENT_PROTOCOLS.values()]
+    return [protocol for protocol in (build() for build in _PAYMENT_PROTOCOLS.values())
+            if protocol is not None]
 
 
 def reputation_ledgers():

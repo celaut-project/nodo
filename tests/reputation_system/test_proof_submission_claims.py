@@ -109,9 +109,10 @@ class SubmissionTests(unittest.TestCase):
         self.assertEqual(found.spent, ["wallet", "self", "peer"])
         self.assertEqual([box["token_amount"] for box in found.written], [SUPPLY - 1, 1])
 
-    def test_with_no_peer_to_publish_the_node_box_holds_the_supply(self):
-        found = Submission([proof_box("self", SUPPLY)], [(None, 1, None)])
-        self.assertEqual([box["token_amount"] for box in found.written], [SUPPLY])
+    def test_equal_shares_for_and_against_keep_their_polarity(self):
+        held = [proof_box("self", 1), proof_box("peer", SUPPLY - 1, r5=bytes.fromhex(PEER))]
+        found = Submission(held, [(PEER, 500, None), (PEER, -499, None), (None, 1, None)])
+        self.assertEqual([box["token_amount"] for box in found.written], [500, -499, 1])
 
 
 class NewClaimTests(unittest.TestCase):

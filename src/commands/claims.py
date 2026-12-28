@@ -136,9 +136,12 @@ def _descriptor_of(value: str):
     of the contract by its name or by its file id."""
     from src.utils import descriptor_file
 
+    # The wrapper of ``nodo`` changes to the install directory: a relative path is one of
+    # the directory of the shell (``ORIGINAL_DIR``).
+    path = os.path.join(os.environ.get("ORIGINAL_DIR") or os.getcwd(), value)
     try:
-        if value.endswith(descriptor_file.SUFFIX) and os.path.isfile(value):
-            return descriptor_file.load_external(value)
+        if value.endswith(descriptor_file.SUFFIX) and os.path.isfile(path):
+            return descriptor_file.load_external(path)
     except KeyError as e:
         raise ValueError(f"{value} names {e.args[0]}, and no file of the contract has it.")
     except (OSError, descriptor_file.DescriptorFileError) as e:
