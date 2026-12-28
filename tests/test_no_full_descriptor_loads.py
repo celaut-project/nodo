@@ -22,7 +22,10 @@ COUNTED = FORBIDDEN | {"message_bibliography", "expand", "_expand", "wrap", "mes
 FULL_LOADS = {
     ("commands/invite.py", "message"): 1,
     ("commands/statement.py", "expand"): 1,
-    ("database/sql_connection.py", "_expand"): 9,
+    # Three of these are the claims (#849): get_claim_signeds, get_claim_signed and
+    # get_fetched_claims. A claim is verified, named and served by its whole bytes: its
+    # digest is of the Signed, and offchain_proof.read parses it whole.
+    ("database/sql_connection.py", "_expand"): 12,
     ("database/sql_connection.py", "expand"): 1,
     ("gateway/client_pow.py", "message_bibliography"): 1,
     ("gateway/iterables/resource_availability_iterable.py", "message_bibliography"): 1,

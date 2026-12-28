@@ -4,7 +4,9 @@ A document of the contract can be many megabytes. A reader or a writer that only
 hashes or names descriptors keeps each text in its file.
 """
 import os
+import sqlite3
 import tracemalloc
+from unittest import mock
 
 import pytest
 
@@ -15,8 +17,11 @@ load_example_config()
 from cryptography.hazmat.primitives.asymmetric import ed25519
 
 from protos import celaut_pb2 as celaut
+from src.commands import peers
+from src.database.migrate import create_tables
 from src.identity import node_identity
 from src.identity import signed as signed_mod
+from src.identity.transport_stack import declare_transport_stack
 from src.manager import manager
 from src.utils import descriptor_blocks, descriptor_file, descriptor_store, formal_parts
 from src.utils.peer_gossip import announcement_of, bibliography_of
@@ -150,3 +155,34 @@ def test_the_binding_of_a_client_has_the_bytes_of_the_signed_message(monkeypatch
     binding = manager._peer_identity_binding(client_seed="seed")
     assert isinstance(binding, descriptor_blocks.SignedBlocks)
     assert binding.message() == signed_mod.wrap(celaut.Client(client_seed="seed"))
+
+
+def test_the_binding_is_none_when_its_files_cannot_be_written(monkeypatch):
+    def full(*args, **kwargs):
+        raise OSError("no space left on device")
+
+    monkeypatch.setattr(node_identity, "get_node_public_key_hex", lambda: "ab" * 32)
+    monkeypatch.setattr(signed_mod, "wrap_blocks", full)
+    assert manager._peer_identity_binding(client_seed="seed") is None
+    assert manager.associate_client_id_on_channel(object(), "id") is False
+
+
+def test_peers_keeps_the_peer_of_a_row_with_an_absent_descriptor(stored, tmp_path, monkeypatch):
+    monkeypatch.setattr(peers, "sq", mock.MagicMock())
+    monkeypatch.setattr(peers, "_balance_in_local_mu", lambda *args: None)
+    data, _ = stored(b"x")
+    body = celaut.Signed.Body.FromString(celaut.Signed.FromString(data).body)
+    body.bibliography.add().CopyFrom(_descriptor(b"a formal of no file"))
+    peer = celaut.Peer.FromString(body.content)
+    declare_transport_stack(peer.uri.add(ip="10.0.0.1", port=1))
+    body.content = peer.SerializeToString()
+    row = descriptor_store.compact(
+        celaut.Signed(body=body.SerializeToString()).SerializeToString(), celaut.Signed)
+    for name in os.listdir(tmp_path):
+        os.remove(tmp_path / name)
+    connection = sqlite3.connect(":memory:")
+    create_tables(connection.cursor())
+    connection.execute("INSERT INTO peer (id, advertisement) VALUES ('a', ?)", (row,))
+    record, = peers._peer_records(connection)
+    assert record["advertisement_error"] == "a descriptor of it cannot be read on this node"
+    assert record["protocol_stack"]

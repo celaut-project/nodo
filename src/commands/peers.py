@@ -60,11 +60,14 @@ def _peer_records(connection, peer_id=None):
         protocol_stack = []
         advertisement_error = None
         if advertisement:
-            from src.utils.peer_gossip import announcement_of
+            from src.utils.peer_gossip import announcement_of, peer_of_advertisement
             announced, announced_bibliography = announcement_of(advertisement)
             if announced is None:
-                advertisement_error = "it is not a Signed Peer"
-                announced = celaut.Peer()
+                # The Peer is in the row: only a descriptor of the bibliography can be absent.
+                announced = peer_of_advertisement(advertisement)
+                advertisement_error = "it is not a Signed Peer" if announced is None \
+                    else "a descriptor of it cannot be read on this node"
+                announced = announced or celaut.Peer()
             # The stack is per-address now, so show the union across the peer's
             # addresses rather than a single gateway slot's.
             from src.identity.transport_stack import layer_paths
