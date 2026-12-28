@@ -400,7 +400,7 @@ class StartServiceTests(unittest.TestCase):
             "peer": lambda self: "ipv4:10.0.0.1:1",
             "is_active": lambda self: True,
         })()
-        with patch.object(ssi, "read_service_from_disk", return_value=celaut.Service()), \
+        with patch.object(ssi, "read_service_outline", return_value=celaut.Service()), \
                 patch.object(ssi, "get_service_hex_main_hash", return_value="abc"), \
                 patch.object(ssi, "launch_service", return_value=iter([])) as launch, \
                 patch.object(ssi.BeeClient, "respond", side_effect=lambda **kw: iter([])):

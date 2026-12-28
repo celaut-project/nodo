@@ -306,7 +306,7 @@ class UnreadableSpecFailsClosedTest(AncestorWalkTestBase):
     """
 
     def test_memory_pressure_at_the_father_aborts_instead_of_granting(self):
-        # The load-dependent branch: read_service_from_disk answered None on a
+        # The load-dependent branch: read_service_outline answered None on a
         # TimeoutError waiting to unlock memory, so the control degraded to
         # allow-all precisely when the node was busy.
         self._install(

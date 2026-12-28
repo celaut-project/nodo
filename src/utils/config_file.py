@@ -59,7 +59,8 @@ def path_of(service: Optional[celaut_pb2.Service]) -> Optional[str]:
     """The path that the setting ``config-file`` of ``service`` gives, or None if it has no
     setting. None, or anything that is not a service, has none. Raises ``ValueError`` if
     the value is not a path: a node refuses that service (``policies.check_list``)."""
-    if not isinstance(service, celaut_pb2.Service):
+    # A Service, or the outline of a stored one (utils.ServiceOutline).
+    if not isinstance(getattr(service, "container", None), celaut_pb2.Service.Container):
         return None
     return path_of_policies(service.container.init.policies, descriptor_file.bibliography_of(service))
 

@@ -125,10 +125,9 @@ def _protocol_text(protocol: celaut.Descriptor, service: celaut.Service) -> str:
     return descriptor_file.label(protocol, descriptor_file.bibliography_of(service)) or "(untagged)"
 
 
-def _architecture_label(service: celaut.Service) -> str:
+def _architecture_label(service: celaut.Service, bibliography_of=descriptor_file.bibliography_of) -> str:
     """The name of the architecture of ``service`` for a person, or empty."""
-    return descriptor_file.label(
-        service.container.architecture, descriptor_file.bibliography_of(service))
+    return descriptor_file.label(service.container.architecture, bibliography_of(service))
 
 
 def reach_of(network: celaut.Service.Network, bibliography=None) -> str:
@@ -374,34 +373,39 @@ def _api_section(service: celaut.Service) -> List[str]:
     return lines
 
 
-def _workload_text(workload: celaut.Service.Workload) -> str:
+def _workload_text(workload: celaut.Service.Workload,
+                   bibliography_of=descriptor_file.bibliography_of) -> str:
     dependency = workload.dependency
     name = _short(dependency.hash[0].value) if dependency.hash else "(by specification)"
     text = f"{workload.count} x {name}"
-    if _architecture_label(dependency.service):
-        text += f" [{_architecture_label(dependency.service)}]"
+    architecture = _architecture_label(dependency.service, bibliography_of)
+    if architecture:
+        text += f" [{architecture}]"
     if dependency.service.container.HasField("resources"):
         parts = describe_sysresources(quantities.local_resources(
-            dependency.service.container.resources, descriptor_file.bibliography_of(dependency.service)).at_init)
+            dependency.service.container.resources, bibliography_of(dependency.service)).at_init)
         if parts:
             text += " reserving " + ", ".join(parts)
     return text
 
 
-def _clauses_lines(title: str, clauses: Sequence[celaut.Service.Clause]) -> List[str]:
+def _clauses_lines(title: str, clauses: Sequence[celaut.Service.Clause],
+                   bibliography_of=descriptor_file.bibliography_of) -> List[str]:
     if not clauses:
         return []
     lines = [title]
     for number, clause in enumerate(clauses, start=1):
         lines.append(f"  Requirement {number}: one of these groups")
         for group in clause.any_of:
-            lines.append("    group: " + " AND ".join(_workload_text(w) for w in group.workloads))
+            lines.append("    group: " + " AND ".join(
+                _workload_text(w, bibliography_of) for w in group.workloads))
     return lines + [""]
 
 
 def _deps_section(service: celaut.Service) -> List[str]:
-    lines = _clauses_lines("Started at launch:", service.initial_environment_workload)
-    lines += _clauses_lines("May start while running:", service.possible_environment_workload)
+    of = getattr(service, "dependency_bibliography", descriptor_file.bibliography_of)
+    lines = _clauses_lines("Started at launch:", service.initial_environment_workload, of)
+    lines += _clauses_lines("May start while running:", service.possible_environment_workload, of)
     return lines or ["This service starts no other services."]
 
 

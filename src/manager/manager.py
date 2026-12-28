@@ -1352,14 +1352,14 @@ def revive_instance(token: str) -> bool:
 
 
 def _revive_locked(token: str) -> bool:
-    from src.utils.utils import read_service_from_disk
+    from src.utils.utils import read_service_outline
 
     if not sc.is_local_instance_suspended(id=token):
         return False
     service_id = sc.get_service_id_by_container_id(id=token)
     father_id = sc.get_internal_father_id(id=token)
     sys_req = sc.get_sys_req(id=token)
-    service = read_service_from_disk(service_hash=service_id)
+    service = read_service_outline(service_hash=service_id)
     if not service:
         raise RuntimeError(f"Service {service_id} of instance {token} is not on the local registry.")
 

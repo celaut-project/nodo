@@ -175,7 +175,7 @@ class StartServiceStopsAnInstanceNobodyReceivedTests(unittest.TestCase):
         stop = mock.MagicMock()
         respond = mock.MagicMock(return_value=iter(["answer"]))
         module = start_service_iterable
-        with mock.patch.object(module, "read_service_from_disk", return_value=celaut_pb2.Service()), \
+        with mock.patch.object(module, "read_service_outline", return_value=celaut_pb2.Service()), \
                 mock.patch.object(module, "get_service_hex_main_hash", return_value=self.SERVICE_HASH), \
                 mock.patch.object(module, "launch_service", return_value=instance), \
                 mock.patch.object(module, "stop_instance", stop), \

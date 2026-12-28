@@ -1,6 +1,6 @@
 """Unit tests for the registry loader's failure discrimination.
 
-``read_service_from_disk`` answers ``None`` for three unrelated situations: the
+``read_service_outline`` answers ``None`` for three unrelated situations: the
 spec was never stored here, the memory lock timed out, and the read failed. A
 caller that authorizes on what a spec declares cannot act on that single answer,
 so ``load_service_from_disk`` keeps them apart (#269). These tests pin which
@@ -153,14 +153,14 @@ class LoadServiceFromDiskTest(unittest.TestCase):
     def test_the_optional_wrapper_still_absorbs_every_failure(self):
         # Callers that only report a miss (inspect, cost estimation) keep the old
         # signature and the old answer.
-        self.assertIsNone(u.read_service_from_disk(service_hash="never-stored"))
+        self.assertIsNone(u.read_service_outline(service_hash="never-stored"))
 
         self._store("abcd", celaut.Service())
         u.mem_manager = _lock_times_out
-        self.assertIsNone(u.read_service_from_disk(service_hash="abcd"))
+        self.assertIsNone(u.read_service_outline(service_hash="abcd"))
 
         u.mem_manager = _no_lock
-        self.assertIsNotNone(u.read_service_from_disk(service_hash="abcd"))
+        self.assertIsNotNone(u.read_service_outline(service_hash="abcd"))
 
 
 if __name__ == "__main__":

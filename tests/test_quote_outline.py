@@ -122,7 +122,7 @@ def _ask(service_id: str, *, full: bool = False, room: bool = True, delegate: bo
         return delegate if key == "network.DELEGATE_EXECUTION" else env_get(key, default)
 
     env_get = quote.env_manager.get
-    load = nodo_utils.read_service_from_disk if full else nodo_utils.read_service_outline
+    load = nodo_utils.load_service_from_disk if full else nodo_utils.read_service_outline
     answer = []
     with patch.object(quote, "read_service_outline", load), \
             patch.object(quote.env_manager, "get", get), \

@@ -293,7 +293,7 @@ class ReviveInstanceTests(unittest.TestCase):
                 mock.patch.object(manager.sc, "get_internal_ip", return_value="192.168.200.7"), \
                 mock.patch.object(manager.sc, "resume_local_instance",
                                   side_effect=record("resume", True)), \
-                mock.patch("src.utils.utils.read_service_from_disk", return_value=service), \
+                mock.patch("src.utils.utils.read_service_outline", return_value=service), \
                 mock.patch("src.utils.cost_functions.resource_availability.get_resource_availability",
                            return_value={"can_execute": room, "reason": "memory is taken"}), \
                 mock.patch.object(manager, "kill", side_effect=record("kill", True)), \
@@ -358,7 +358,7 @@ class ReviveInstanceTests(unittest.TestCase):
                     "mem_limit": 1, "disk_space": 10 ** 9, "cpu_period": 1, "cpu_quota": 1, "arch": None}), \
                 mock.patch.object(manager.sc, "get_internal_ip", return_value="192.168.200.7"), \
                 mock.patch.object(manager.sc, "resume_local_instance", return_value=True), \
-                mock.patch("src.utils.utils.read_service_from_disk", return_value=service), \
+                mock.patch("src.utils.utils.read_service_outline", return_value=service), \
                 mock.patch("src.utils.cost_functions.resource_availability.get_resource_availability",
                            side_effect=availability), \
                 mock.patch.object(manager, "kill"), \

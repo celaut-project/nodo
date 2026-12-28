@@ -16,7 +16,7 @@ from src.utils.bee_client import BeeClient, Buffer
 from src.database.sql_connection import SQLConnection
 from protos import celaut_pb2
 from src.utils.config import ConfigManager
-from src.utils.utils import get_only_the_ip_from_context, read_metadata_from_disk, read_service_from_disk
+from src.utils.utils import get_only_the_ip_from_context, read_metadata_from_disk, read_service_outline
 from src.utils.config import ConfigManager
 from src.utils.verify import get_service_hex_main_hash
 
@@ -126,7 +126,7 @@ class StartServiceIterable(AbstractInputServiceIterable):
         if CONFIGURATION_REQUIRED and not self.configuration:
             raise Exception("Client or configuration ")
         
-        service = read_service_from_disk(service_hash=self.service_hash)
+        service = read_service_outline(service_hash=self.service_hash)
         if not service:
             raise Exception(f"No service {self.service_hash} on registry")
 

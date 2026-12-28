@@ -346,7 +346,6 @@ def declarations_for_service(service: celaut.Service) -> List[SharedDir]:
     declarations = declarations_for_filesystem(filesystem, service.bibliography)
     _reject_undeclared_networks(service, declarations)
     _reject_one_network_twice(service, declarations)
-    # Not ``config_file.path_of``: ``service`` can be an outline, and not a message.
     config_file.reject_entry(config_file.path_of_policies(
         service.container.init.policies, bibliography), filesystem)
     return declarations
@@ -555,7 +554,16 @@ class NetworkShare:
             # ``message_bibliography`` takes catalog form: the entries of this bibliography
             # are extras, which are after the files of the contract.
             first = len(descriptor_file.files())
-            extras = [_shifted(entry, first) for entry in self.bibliography]
+            # Only the entries that the domain names, at any depth: the others are not in
+            # the request, and their texts can be in blocks (``utils.ServiceOutline``).
+            named, pending = set(), [self.domain.descriptor]
+            while pending:
+                for kind, value in map(formal_parts.unpack, parts_of(pending.pop())):
+                    if kind == formal_parts.REF and value not in named and value < len(self.bibliography):
+                        named.add(value)
+                        pending.append(self.bibliography[value])
+            extras = [_shifted(entry, first) if i in named else celaut.Descriptor()
+                      for i, entry in enumerate(self.bibliography)]
             request.domain.descriptor.CopyFrom(_shifted(request.domain.descriptor, first))
         request.bibliography.extend(
             descriptor_file.message_bibliography([request.domain], extras=extras))
@@ -575,14 +583,12 @@ class NetworkShare:
                    env=request.env, env_value=request.env_value)
 
 
-def _shifted(descriptor: celaut.Descriptor, offset: int) -> celaut.Descriptor:
-    """A copy of ``descriptor`` with ``offset`` added to each reference."""
-    out = celaut.Descriptor()
-    out.CopyFrom(descriptor)
-    for part in parts_of(out):
-        if part.WhichOneof("part") == "ref":
-            part.ref += offset
-    return out
+def _shifted(descriptor, offset: int) -> celaut.Descriptor:
+    """A copy of ``descriptor`` (a ``Descriptor``, or a list of parts) with ``offset`` added
+    to each reference. It reads the texts that are in blocks."""
+    return celaut.Descriptor(parts=[
+        {"ref": value + offset} if kind == formal_parts.REF else {"text": bytes(value)}
+        for kind, value in map(formal_parts.unpack, parts_of(descriptor))])
 
 
 def same_share(a: NetworkShare, b: NetworkShare) -> bool:

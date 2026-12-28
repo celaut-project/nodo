@@ -24,6 +24,7 @@ from src.utils.arch_guard import (
 )
 from src.utils.config import ConfigManager
 from src.utils.filesystem_xattrs import READ_MODE_RO, read_mode
+from src.utils.registry_errors import ServiceRegistryError
 
 env_manager = ConfigManager()
 
@@ -365,6 +366,8 @@ def declared_disk_bytes(service: celaut_pb2.Service) -> Tuple[int, int]:
     """(at_init.disk_space, at_most.disk_space) of the manifest, 0 where it names none."""
     try:
         resources = quantities.local_resources(service.container.resources, descriptor_file.bibliography_of(service))
+    except ServiceRegistryError:
+        raise  # A text that cannot be read is not a service that names no disk.
     except Exception:
         return 0, 0
 
