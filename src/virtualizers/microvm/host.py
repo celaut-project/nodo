@@ -49,18 +49,16 @@ def ensure_command_available(command: str) -> None:
 def write_sysctl(key: str, value: str) -> None:
     """Set a sysctl and prove it took, raising ``MicroVMError`` when it did not.
 
-    procps ``sysctl -w`` prints "permission denied on key ..., ignoring" and exits
-    0 when the kernel refuses the write, so its exit code says nothing about the
-    value. Under root that never happens; under a service user without
-    ``CAP_NET_ADMIN`` it is the normal outcome, and a caller that trusted the exit
-    code would carry on with the setting still off. Reading the key back is the
-    only answer that holds.
+    When the kernel refuses the write, ``sysctl -w`` exits 1 or 0, by the version of
+    procps (some print "permission denied on key ..., ignoring" and exit 0). So the
+    exit code is not used: reading the key back is the only answer that holds.
     """
-    written = run(["sysctl", "-w", f"{key}={value}"])
+    written = run(["sysctl", "-w", f"{key}={value}"], check=False)
     current = run(["sysctl", "-n", key]).stdout.strip()
     if current != str(value):
-        if os.statvfs("/proc/sys").f_flag & os.ST_RDONLY:
-            cause = "/proc/sys is read-only. Make it writable, or set the value from outside."
+        path = "/proc/sys/" + key.replace(".", "/")
+        if os.statvfs(path).f_flag & os.ST_RDONLY:
+            cause = f"{path} is read-only. Make it writable, or set the value from outside."
         elif not can_admin_network():
             cause = "This process does not have CAP_NET_ADMIN."
         else:

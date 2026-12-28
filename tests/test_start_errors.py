@@ -5,7 +5,7 @@ import runpy
 import subprocess
 import unittest
 from concurrent import futures
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from unittest.mock import patch
 
 import grpc
@@ -48,12 +48,13 @@ class FailedStartTests(unittest.TestCase):
             self.addCleanup(patcher.stop)
 
     def test_execute_gives_the_cause_and_says_that_it_failed(self):
-        out = io.StringIO()
-        with redirect_stdout(out):
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
             started = execute_cmd.execute("svc")
 
         self.assertIs(started, False)
-        self.assertIn(f"Reason: {CAUSE}", out.getvalue())
+        # The TUI shows the first line of stderr.
+        self.assertEqual(err.getvalue().splitlines()[0], f"Reason: {CAUSE}")
         self.assertNotIn("Unknown error", out.getvalue())
 
     def test_nodo_execute_ends_with_code_1(self):
@@ -79,11 +80,11 @@ class FailedStartTests(unittest.TestCase):
                 patch.object(force_cmd, "resolve_service_hash", return_value="ab" * 32), \
                 patch.object(force_cmd, "matching_payment_system"), \
                 patch.object(force_cmd, "get_execute_client", return_value="dev-1"), \
-                redirect_stdout(io.StringIO()) as out:
+                redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()) as err:
             started = force_cmd.force_execution("peer-1", "svc")
 
         self.assertIs(started, False)
-        self.assertIn(f"Reason: {CAUSE}", out.getvalue())
+        self.assertIn(f"Reason: {CAUSE}", err.getvalue())
 
     def test_nodo_force_execution_ends_with_code_1(self):
         with patch("sys.argv", ["nodo", "force_execution", "peer-1", "ab" * 32, "--no-input"]), \
@@ -105,15 +106,21 @@ def _result(command, returncode=0, stdout="", stderr=""):
 
 
 class SysctlCauseTests(unittest.TestCase):
-    def _refused(self, *, read_only, net_admin):
-        def run(command, **_):
+    def _refused(self, *, read_only, net_admin, returncode=0):
+        def run(command, check=True, **_):
             if "-w" in command:
-                return _result(command, stderr="sysctl: permission denied on key, ignoring")
+                if returncode and check:
+                    raise MicroVMError(f"Command failed ({returncode})")
+                return _result(command, returncode, stderr="sysctl: permission denied on key")
             return _result(command, stdout="0\n")
 
-        flags = os.ST_RDONLY if read_only else 0
+        def statvfs(path):
+            # Only the file of the key is read-only, as with a mount on a part of /proc/sys.
+            ro = read_only and path == "/proc/sys/net/ipv4/ip_forward"
+            return type("S", (), {"f_flag": os.ST_RDONLY if ro else 0})()
+
         with patch.object(host, "run", run), \
-                patch.object(host.os, "statvfs", return_value=type("S", (), {"f_flag": flags})()), \
+                patch.object(host.os, "statvfs", statvfs), \
                 patch.object(host, "can_admin_network", return_value=net_admin):
             with self.assertRaises(MicroVMError) as caught:
                 host.write_sysctl("net.ipv4.ip_forward", "1")
@@ -121,8 +128,12 @@ class SysctlCauseTests(unittest.TestCase):
 
     def test_a_read_only_proc_sys_is_named(self):
         message = self._refused(read_only=True, net_admin=True)
-        self.assertIn("/proc/sys is read-only", message)
+        self.assertIn("/proc/sys/net/ipv4/ip_forward is read-only", message)
         self.assertNotIn("CAP_NET_ADMIN", message)
+
+    def test_a_sysctl_that_exits_1_gets_the_same_diagnosis(self):
+        message = self._refused(read_only=True, net_admin=True, returncode=1)
+        self.assertIn("is read-only", message)
 
     def test_a_missing_capability_is_named(self):
         self.assertIn("does not have CAP_NET_ADMIN", self._refused(read_only=False, net_admin=False))

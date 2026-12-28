@@ -1,6 +1,6 @@
 """Phase 0 of running nodo without sudo (PR #466): checks that do not lie.
 
-* A sysctl write the kernel refused is a failure, although ``sysctl -w`` exits 0.
+* A sysctl write the kernel refused is a failure, also when ``sysctl -w`` exits 0.
 * The network guards accept ``CAP_NET_ADMIN``, not only uid 0.
 * The control socket directory belongs to the daemon's user, and to nobody else.
 """
@@ -41,7 +41,7 @@ class WriteSysctlTests(unittest.TestCase):
         )
 
     def test_a_refused_write_that_exited_zero_is_a_failure(self):
-        """procps prints 'permission denied ... ignoring' and exits 0; the value stays 0."""
+        """Some procps print 'permission denied ... ignoring' and exit 0; the value stays 0."""
 
         def fake_run(command, **kwargs):
             return _proc("0\n") if command[1] == "-n" else _proc()

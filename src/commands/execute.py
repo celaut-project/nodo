@@ -164,7 +164,7 @@ def launch_via_gateway(service: str, input_generator, success_message: str):
         except ServiceRegistryError as e:
             stop_event.set()
             print("❌ Failed to read service data during launch service.")
-            print(f"Reason: {e}")
+            print(f"Reason: {e}", file=sys.stderr)
             return None
     
         animation_thread.start()
@@ -195,7 +195,8 @@ def launch_via_gateway(service: str, input_generator, success_message: str):
         # gRPC puts this prefix before the exception of the gateway.
         cause = (details or "").removeprefix("Exception iterating responses: ")
         message = FRIENDLY_ERRORS.get(status_code)
-        print(f"Reason: {message or cause or 'The gateway gave no reason.'}")
+        # On stderr: the TUI shows the first line of stderr for a command that fails.
+        print(f"Reason: {message or cause or 'The gateway gave no reason.'}", file=sys.stderr)
 
         if message and details:
             print(f"Details: {details}")
@@ -207,7 +208,7 @@ def launch_via_gateway(service: str, input_generator, success_message: str):
         if animation_thread.is_alive():
             animation_thread.join()
         print("❌ Unexpected error while launching service.")
-        print(f"Details: {str(e)}")
+        print(f"Reason: {e}", file=sys.stderr)
         return None
     finally:
         if channel is not None:
@@ -457,7 +458,7 @@ def execute(
                 resolved = resolve_service_hash(service)
 
         if not resolved:
-            print("❌ Service not allowed.")
+            print("❌ Service not allowed.", file=sys.stderr)
             return False
 
         service = resolved
