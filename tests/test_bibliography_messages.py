@@ -17,6 +17,7 @@ import grpc  # noqa: E402
 
 from protos import celaut_pb2 as celaut  # noqa: E402
 from protos import registry_pb2  # noqa: E402
+from src.gateway.launcher import failed_start  # noqa: E402
 from src.tunneling import rpc_tunnel  # noqa: E402
 from src.utils import descriptor_file, network_domain, policies, quantities  # noqa: E402
 from tests import network_fixtures  # noqa: E402
@@ -350,8 +351,10 @@ class ServiceInstanceTests(MessageCase):
 
     def test_a_peer_with_a_bibliography_that_is_not_valid_is_refused_and_stopped(self):
         for name, bad in broken(self.peer_answer()[1]):
-            with self.subTest(name), self.assertRaises(descriptor_file.FormalPartsError):
+            # The peer ran it, so the charge stays and no other candidate is tried (#852).
+            with self.subTest(name), self.assertRaises(failed_start.InstanceStillRuns) as raised:
                 self.delegate(bad)
+            self.assertIsInstance(raised.exception.__cause__, descriptor_file.FormalPartsError)
             self.stop.assert_called_once()
 
     def test_the_database_holds_a_reference_and_not_the_bytes_of_the_bibliography(self):

@@ -246,25 +246,25 @@ class DelegationOpensTheChildsLocalAccountTests(unittest.TestCase):
         self.assertIsNone(r.written)
 
     def test_a_start_that_fails_after_the_peer_answered_stops_the_child_there(self):
-        """The father got his MU back and an error: nobody holds the instance, and left
-        alone it would run on the MU that this node sent until they ran out."""
+        """The father got an error: nobody holds the instance, and left alone it would
+        run on the MU that this node sent until they ran out. The charge stays (#852)."""
         r = self._delegate(initial_mu=1_000_000, own_build_mu=100_000, peer_build_mu=200_000,
                            child_balance=1_400_000, record_error=Exception("disk is full"))
 
         self.assertIsNotNone(r.error)
-        self.assertEqual(r.refunds, [True])
+        self.assertEqual(r.refunds, [])
         r.stop_service.assert_called_once()
         self.assertEqual(r.stop_service.call_args.kwargs["token"], PEER_TOKEN)
         # The father of the child there is our client on that peer (#597).
         self.assertEqual(r.stop_service.call_args.kwargs["client_id"], "client-on-peer")
 
-    def test_a_cleanup_that_fails_does_not_hide_the_error_or_the_refund(self):
+    def test_a_cleanup_that_fails_does_not_hide_the_error(self):
         r = self._delegate(initial_mu=1_000_000, own_build_mu=100_000, peer_build_mu=200_000,
                            child_balance=1_400_000, record_error=Exception("disk is full"),
                            stop_error=Exception("peer is gone"))
 
         self.assertEqual(str(r.error), "disk is full")
-        self.assertEqual(r.refunds, [True])
+        self.assertEqual(r.refunds, [])
 
     def test_a_start_that_never_got_a_token_has_nothing_to_stop(self):
         r = self._delegate(initial_mu=1_000_000, own_build_mu=100_000, peer_build_mu=200_000,

@@ -15,7 +15,6 @@ from src.database.sql_connection import SQLConnection
 from src.gateway.launcher.failed_start import InstanceStillRuns
 from src.tunneling import delegated_endpoints
 from src.utils import descriptor_file, start_ref, utils, logger as log
-from src.utils.descriptor_store import full_in
 from src.identity.grpc_transport import peer_channel
 from src.utils.monetary import format_mu
 from src.payment_system.mu_conversion import (
@@ -80,21 +79,19 @@ def _mu(amount) -> int:
     return int(amount.n or 0)
 
 
-def _stop_on_peer(peer: str, external_token: str, client_id: str) -> bool:
+def _stop_on_peer(peer: str, external_token: str, client_id: str) -> None:
     """Stop a child that ``peer`` started and that this node will not keep.
 
-    The father got his MU back and an error, so nobody holds this instance. Left alone it
+    The father got an error, so nobody holds this instance. Left alone it
     would run on the MU that this node sent until they ran out. The peer writes what it
     leaves in our account as a ``refund`` of the ``child_start``. ``client_id`` is ours on
     that peer, the father of the child there. Never raises: the start has failed already,
-    and this is only the cleanup of it. False if the child could not be stopped.
+    and this is only the cleanup of it.
     """
     try:
         BeeClient.stop_service(peer_channel(peer), token=external_token, client_id=client_id)
     except Exception as e:
         log.LOGGER(f"Could not stop the child {external_token[:8]} that {short_key(peer)} started: {e}")
-        return False
-    return True
 
 
 def _child_balance_on_peer(peer: str, external_token: str) -> Optional[int]:
@@ -307,6 +304,10 @@ def delegate_execution(
     returns is where the tick goes on from. It is what the peer charges this node, and the
     margin of the delegation is what the child is charged less that.
 
+    A start that fails keeps the charge of the father when the peer ran the child, or when
+    the peer gave no answer and may have run it (#852). Then it raises
+    ``InstanceStillRuns``: no other candidate is tried, because it would charge again.
+
     The start goes with a new reference of this node (#578). When the peer does not
     answer in time, it is asked again with the same reference and a short deadline, and
     the child that it started, if any, is stopped: the father already got an error. If
@@ -509,9 +510,8 @@ def delegate_execution(
         return service_instance
     except Exception as e:
         log.LOGGER('Failed starting a service on peer, occurs the error: ' + str(e))
-        stopped = True
         if external_token:
-            stopped = _stop_on_peer(peer, external_token, client_id)
+            _stop_on_peer(peer, external_token, client_id)
             # A tunnel that was opened for the child has no owner now.
             delegated_endpoints.close(token=external_token)
         elif attempted and statement_check.unreachable(e):
@@ -525,16 +525,14 @@ def delegate_execution(
                 SQLConnection().refuse_start_attempt(peer, reference_hex)
             except Exception as refuse_error:
                 log.LOGGER(f'Could not close the start attempt on {short_key(peer)}: {refuse_error}')
-        if external_token and full_in(e):
-            # The guest ran on the peer and could use what the father paid: the charge
-            # stays. No other candidate is tried, because it would charge again.
+        if external_token is not None or (attempted and statement_check.unreachable(e)):
+            # The guest ran on the peer, or may have run: it could use what the father
+            # paid, so the charge stays, also when this node stopped it.
             raise InstanceStillRuns(e) from e
         try:
             refund_container.pop()()
         except IndexError:
             pass
-        if not stopped:
-            raise InstanceStillRuns(e) from e
         raise e
     finally:
         start_ref.end(reference_hex)

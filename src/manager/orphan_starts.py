@@ -2,7 +2,7 @@
 
 ``delegate_execution`` waits ``START_SERVICE_ON_PEER_TIMEOUT`` for the peer. A peer can
 finish the start after that, and charge our account for a child that nobody holds: the
-father already got an error and his MU back. The child would run on the MU that this
+father already got an error. The child would run on the MU that this
 node sent until they ran out.
 
 Each start goes with a reference of this node (``start_ref``), and ``StartService`` with
