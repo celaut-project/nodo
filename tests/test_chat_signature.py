@@ -24,6 +24,7 @@ try:
     from protos import chat_pb2
     from protos import registry_pb2
     from src.database import migrate
+    from src.gateway.client_pow import make_client_id
     from src.database.sql_connection import SQLConnection
     from src.identity import chat_signature, node_identity
     import src.manager.chat as chat
@@ -237,7 +238,7 @@ class ServingNodeSignsTests(unittest.TestCase):
         self.node = _Signer()
         self.node.__enter__()
         self.addCleanup(self.node.__exit__)
-        self.client_id = uuid4().hex
+        self.client_id = make_client_id(uuid4().hex)
         self.sc.add_client(client_id=self.client_id, balance_mu=0, last_usage=None)
         self.ref = chat_signature.client_ref(self.client_id)
 
@@ -351,7 +352,7 @@ class EvidenceDocumentTests(unittest.TestCase):
         self.node = _Signer()
         self.node.__enter__()
         self.addCleanup(self.node.__exit__)
-        self.client_id = uuid4().hex
+        self.client_id = make_client_id(uuid4().hex)
         self.sc.add_client(client_id=self.client_id, balance_mu=0, last_usage=None)
         chat.receive_chat_message(chat_pb2.ChatMessage(
             client_id=self.client_id, body="you charged me twice", topic="charge"))

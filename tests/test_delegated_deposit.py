@@ -39,6 +39,7 @@ try:
     from protos import celaut_pb2 as celaut
     from protos import registry_pb2
     from src.database import ledger
+    from src.gateway import nothing_ran
     from src.gateway.launcher.delegate_execution import delegate_execution as delegate_mod
     from src.manager import maintain, manager, statement_check
     from src.utils import dead_instances
@@ -238,8 +239,11 @@ class DelegationOpensTheChildsLocalAccountTests(unittest.TestCase):
         r.start.assert_not_called()
 
     def test_a_start_that_the_peer_rejects_refunds_the_father(self):
+        """The peer says that nothing ran (#852)."""
+        error = Exception("initial_mu is less than the build")
+        error.trailing_metadata = lambda: ((nothing_ran.TRAILER, nothing_ran.VALUE),)
         r = self._delegate(initial_mu=1_000_000, own_build_mu=100_000, peer_build_mu=200_000,
-                           start_error=Exception("initial_mu is less than the build"))
+                           start_error=error)
 
         self.assertIsNotNone(r.error)
         self.assertEqual(r.refunds, [True])

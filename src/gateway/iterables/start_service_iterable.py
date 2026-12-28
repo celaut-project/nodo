@@ -3,7 +3,7 @@ from typing import Generator, Optional
 
 import grpc
 
-from src.gateway import unknown_formal
+from src.gateway import nothing_ran, unknown_formal
 from src.gateway.client_gate import require_caller
 from src.gateway.iterables.abstract_input_service_iterable import AbstractInputServiceIterable
 from src.gateway.launcher.failed_start import stops_instance_on_failure
@@ -33,6 +33,24 @@ class StartServiceIterable(AbstractInputServiceIterable):
     # address. Found once.
     _caller_id: Optional[str] = None
 
+    _outcome: Optional[nothing_ran.StartOutcome] = None
+
+    @property
+    def outcome(self) -> nothing_ran.StartOutcome:
+        """What this call did, for the signal of its error (#852)."""
+        if self._outcome is None:
+            self._outcome = nothing_ran.StartOutcome()
+        return self._outcome
+
+    def __iter__(self):
+        try:
+            yield from super().__iter__()
+        except Exception:
+            # Each error of the call: also a refusal before the start (#852).
+            if self.outcome.nothing_ran():
+                nothing_ran.mark(self.context)
+            raise
+
     def start(self):
         log.LOGGER('Starting service by ' + str(self.context.peer()) + ' ...')
 
@@ -56,6 +74,8 @@ class StartServiceIterable(AbstractInputServiceIterable):
         started, and nothing is charged."""
         state, instance_bytes, error = known
         self.answered = True
+        # The first request with this reference can have started an instance.
+        self.outcome.may_have_run()
         reference = self.start_ref.hex()[:16]
         if state == 'running':
             self._refuse(grpc.StatusCode.ABORTED,
@@ -85,6 +105,7 @@ class StartServiceIterable(AbstractInputServiceIterable):
         known = SQLConnection().get_start_ref(caller, self.start_ref.hex())
         if known is None:
             return
+        self.outcome.may_have_run()
         if not self._caller_checked:
             self._caller_checked = True
             require_caller(self.context, self.client_id or "")
@@ -153,7 +174,9 @@ class StartServiceIterable(AbstractInputServiceIterable):
             recursion_guard_token=self.recursion_guard_token,
             recursion_guard_hops=self.recursion_guard_hops,
             start_ref=reference,
+            outcome=self.outcome,
         )
+        self.outcome.may_have_run()
 
         # The launch starts in the middle of the request stream and takes some
         # seconds. If the call ended in that time (the client cancelled it, its
