@@ -1,6 +1,8 @@
 """GetObject (#849) on a real gRPC server and client: the node serves the Signed of its
 claims by digest, and a reader gets, checks, keeps and weighs the one of another node."""
 import hashlib
+import threading
+import time
 import unittest
 from concurrent import futures
 from unittest import mock
@@ -13,7 +15,9 @@ if IMPORT_ERROR is None:
     import grpc
 
     from protos import celaut_pb2, celaut_pb2_grpc
-    from src.gateway import gateway
+    from protos.gateway_bee import rpc_output
+    from src.gateway import client_pow, gateway
+    from src.manager import manager
     from src.gateway.iterables import get_object_iterable
     from src.reputation_system import (
         claim_fetch, claim_publication, offchain_limits, offchain_proof, onchain_credit,
@@ -73,7 +77,9 @@ class _Served(_Db, unittest.TestCase):
         self.dialed = []
         mock.patch("src.identity.grpc_transport.peer_channel",
                    side_effect=self._channel).start()
-        mock.patch("src.manager.manager.get_client_id_on_other_peer", return_value="c").start()
+        self.minting = mock.patch("src.manager.manager.get_client_id_on_other_peer",
+                                  return_value="c")
+        self.minting.start()
 
     def _published(self, wanted):
         self.asked.append(bytes(wanted.value))
@@ -125,7 +131,7 @@ class ServeTests(_Served):
         self.sql.store_offchain_proof(self.publisher.peer_id, NOW,
                                       kept.signed.SerializeToString())
         other, data = self.claim(SYNONYM)
-        self.sql.store_fetched_claim(other.hex(), data)
+        self.sql.store_fetched_claim(other.hex(), data, 1.0, 10, 10 ** 6)
         for wanted, type_id in ((bytes(32), None), (digest, SHA3_256_ID), (digest[:8], None),
                                 (claim_box.signed_digest(kept.signed), None), (other, None)):
             self.assertEqual(self.refused(wanted, type_id), grpc.StatusCode.NOT_FOUND)
@@ -187,6 +193,78 @@ class FetchTests(_Served):
         self.objects.update({digest: data, forged_digest: claim_box.signed_bytes(forged)})
         self.assertEqual(claim_fetch.fetch([(digest, SYNONYM), (forged_digest, SUBSET)]), 0)
         self.assertEqual(self.fetched(), [])
+
+    def test_it_does_not_keep_a_signed_with_two_opinions(self):
+        opinions = [celaut_pb2.ReputationOpinion(
+            type=opinion_types.descriptor_of(SUBSET), object=pair("a", "b"), amount=1,
+            positive=True), _score("ab" * 32, 1)]
+        data = claim_box.signed_bytes(_proof(self.publisher, opinions, NOW).signed)
+        digest = hashlib.blake2b(data, digest_size=32).digest()
+        self.objects[digest] = data
+        self.assertEqual(claim_fetch.fetch([(digest, SUBSET)]), 0)
+        self.assertEqual(self.fetched(), [])
+
+    def test_what_it_keeps_has_a_limit_and_credibility_decides(self):
+        claims = [self.claim(ts=NOW - number) for number in range(4)]
+        self.objects.update(dict(claims))
+        size = max(len(data) for _, data in claims)
+        keys = [(digest, SUBSET) for digest, _ in claims]
+        for limit, value in (("MAX_FETCHED_BYTES", 2 * size), ("MAX_FETCHED_CLAIMS", 2)):
+            with self.subTest(limit), mock.patch.object(claim_fetch, limit, value):
+                self.sql.delete_fetched_claims_except(set())
+                claim_fetch.forget_misses()
+                credibility = dict(zip((d for d, _ in claims), (0.5, 0.2, 0.2, 0.9)))
+                self.assertEqual(claim_fetch.fetch(keys[:2], credibility), 2)
+                # The same credibility does not replace.
+                self.assertEqual(claim_fetch.fetch(keys[2:3], credibility), 0)
+                # More credibility replaces the lowest one.
+                self.assertEqual(claim_fetch.fetch(keys[3:], credibility), 1)
+                self.assertEqual(sorted(self.fetched()), sorted([claims[0][1], claims[3][1]]))
+
+    def test_a_large_claim_fits_in_the_limit(self):
+        self.assertGreaterEqual(claim_fetch.MAX_FETCHED_BYTES,
+                                offchain_proof.DEFAULT_MAX_PROOF_BYTES)
+
+    def test_a_peer_that_never_gives_a_client_does_not_hold_the_call(self):
+        release = threading.Event()
+        self.addCleanup(release.set)
+
+        def never(_self, request_iterator, context):
+            release.wait(30)
+            return iter(())
+
+        self._fetch_within_the_deadline(never)
+
+    def test_the_proof_of_work_of_a_peer_ends_at_the_deadline(self):
+        def demand(_self, request_iterator, context):
+            now = int(time.time())
+            yield from BeeClient.respond(
+                [celaut_pb2.PoWRequired(challenge="c", difficulty=client_pow.MAX_DIFFICULTY,
+                                        issued_at=now, expires_at=now + 3600)],
+                indices=rpc_output("GenerateClient"))
+
+        self._fetch_within_the_deadline(demand)
+
+    def _fetch_within_the_deadline(self, generate_client):
+        """``fetch`` with a real call for a new client on a peer whose ``GenerateClient``
+        is ``generate_client``."""
+        servicer = type("Peer", (gateway.Gateway,), {"GenerateClient": generate_client})()
+        server = grpc.server(futures.ThreadPoolExecutor(max_workers=4))
+        celaut_pb2_grpc.add_GatewayServicer_to_server(servicer, server)
+        port = server.add_insecure_port("127.0.0.1:0")
+        server.start()
+        self.addCleanup(server.stop, None)
+        self.minting.stop()
+        for name, value in (("is_peer_available", True),
+                            ("peer_channel", grpc.insecure_channel(f"127.0.0.1:{port}"))):
+            mock.patch.object(manager, name, return_value=value).start()
+        mock.patch.object(manager.sc, "get_peer_client", return_value=None).start()
+        mock.patch.object(claim_fetch, "DEADLINE_SECONDS", 1.0).start()
+        start = time.monotonic()
+        self.assertEqual(claim_fetch.fetch([(bytes(32), SUBSET)]), 0)
+        self.assertGreaterEqual(time.monotonic() - start, 0.9)
+        self.assertLess(time.monotonic() - start, 5)
+        self.assertEqual((self.asked, claim_fetch._misses), ([], {}))
 
     def test_a_digest_that_no_peer_holds_is_not_asked_again(self):
         for peer in PEERS[1:]:

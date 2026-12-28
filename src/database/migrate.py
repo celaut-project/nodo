@@ -922,6 +922,8 @@ TABLES = {
         CREATE TABLE IF NOT EXISTS claim_fetched (
             digest TEXT PRIMARY KEY,
             signed BLOB NOT NULL,
+            size INTEGER NOT NULL,
+            credibility REAL NOT NULL,
             created_at INTEGER NOT NULL
         )
     ''',

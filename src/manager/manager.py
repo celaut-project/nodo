@@ -1160,7 +1160,9 @@ def associate_client_id_on_channel(channel, client_id: str) -> bool:
     return bool(response and response.accepted)
 
 
-def get_client_id_on_other_peer(peer_id: str, timeout: Optional[float] = None) -> Optional[str]:
+def get_client_id_on_other_peer(
+        peer_id: str, timeout: Optional[float] = None, deadline: Optional[float] = None,
+) -> Optional[str]:
     """
     Retrieves or generates a client ID for a given peer. If the peer already has an associated client ID for our client,
     it returns that ID. If not, it checks if the peer is available. If the peer is available, it generates a new client ID,
@@ -1189,6 +1191,7 @@ def get_client_id_on_other_peer(peer_id: str, timeout: Optional[float] = None) -
         client_seed=client_seed,
         binding=_peer_identity_binding(client_seed=client_seed),
         timeout=timeout,
+        deadline=deadline,
     )
     if not new_client_id:
         # Preserved from before this shared the minting code with

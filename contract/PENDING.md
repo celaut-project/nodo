@@ -271,7 +271,8 @@ These wait for a decision or for other work. They are not part of #699.
     only while its publisher is reachable, or a node holds it already.
   - A reader asks only its peers. A box does not say which node published it.
   - A reader asks only for a box whose proof has credibility, and it has limits on the
-    digests, the peers and the time of one refresh (`src/reputation_system/claim_fetch.py`).
+    digests, the peers and the time of one refresh, and on what it keeps
+    (`src/reputation_system/claim_fetch.py`). It takes only a `Signed` with one opinion.
     A box of a proof with no credibility has no derivation verified.
   - `GetObject` does not give the other objects that a box names by digest: for example the
     content of a box in mode `id` (see "The content of a box in mode `id`").

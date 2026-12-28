@@ -320,14 +320,10 @@ def _claim_boxes(api_url: str) -> List[Tuple[bytes, str, dict, ProofBox]]:
     return found
 
 
-def _wanted(boxes: Sequence[Tuple[bytes, str, dict, ProofBox]],
-            held: Set[Tuple[bytes, str]]) -> List[Tuple[bytes, str]]:
-    """The claims of ``boxes`` that this node must get from a peer, the most important
-    first: the ones with the publisher of most credibility, in a random order when equal.
-
-    A claim whose publishers all have no credibility has no weight
-    (``onchain_credit.claim_weights``), so the node does not ask for it. The credibility is
-    the one that the node stored for the peers (``onchain_indexer.refresh``).
+def _box_credibility(boxes: Sequence[Tuple[bytes, str, dict, ProofBox]]
+                     ) -> Dict[bytes, float]:
+    """For each digest of ``boxes``, the most credibility of the proofs that hold it. The
+    credibility is the one that the node stored for the peers (``onchain_indexer.refresh``).
     """
     from src.database.sql_connection import SQLConnection
 
@@ -335,12 +331,24 @@ def _wanted(boxes: Sequence[Tuple[bytes, str, dict, ProofBox]],
     for row in SQLConnection().get_onchain_opinions():
         credibility[row["proof_id"]] = max(
             credibility.get(row["proof_id"], 0.0), float(row["credibility"] or 0.0))
-    best: Dict[Tuple[bytes, str], float] = {}
-    for digest, type_name, _box, parsed in boxes:
-        value = credibility.get(parsed.proof_id, 0.0)
-        if value > 0 and (digest, type_name) not in held:
-            best[(digest, type_name)] = max(value, best.get((digest, type_name), 0.0))
-    return sorted(best, key=lambda key: (-best[key], random.random()))
+    best: Dict[bytes, float] = {}
+    for digest, _type_name, _box, parsed in boxes:
+        best[digest] = max(credibility.get(parsed.proof_id, 0.0), best.get(digest, 0.0))
+    return best
+
+
+def _wanted(boxes: Sequence[Tuple[bytes, str, dict, ProofBox]],
+            held: Set[Tuple[bytes, str]],
+            credibility: Dict[bytes, float]) -> List[Tuple[bytes, str]]:
+    """The claims of ``boxes`` that this node must get from a peer, the most important
+    first: the ones of most credibility, in a random order when equal.
+
+    A claim whose publishers all have no credibility has no weight
+    (``onchain_credit.claim_weights``), so the node does not ask for it.
+    """
+    found = {(digest, type_name) for digest, type_name, *_ in boxes
+             if credibility.get(digest, 0.0) > 0 and (digest, type_name) not in held}
+    return sorted(found, key=lambda key: (-credibility[key[0]], random.random()))
 
 
 def claims_opinions(local: Optional[Set[str]] = None) -> List[ClaimBox]:
@@ -360,11 +368,14 @@ def claims_opinions(local: Optional[Set[str]] = None) -> List[ClaimBox]:
     from src.reputation_system.contracts.ergo import claim_box
 
     boxes = _claim_boxes(explorer_api_url())
-    held = claim_box.held_claims()
-    if claim_fetch.fetch(_wanted(boxes, set(held))):
-        held = claim_box.held_claims()
+    credibility = _box_credibility(boxes)
+    sql = SQLConnection()
     # A Signed that the node got stays only while a box holds its digest.
-    SQLConnection().delete_fetched_claims_except({digest.hex() for digest, *_ in boxes})
+    sql.delete_fetched_claims_except({digest.hex() for digest, *_ in boxes})
+    sql.set_fetched_claim_credibility({d.hex(): value for d, value in credibility.items()})
+    held = claim_box.held_claims()
+    if claim_fetch.fetch(_wanted(boxes, set(held), credibility), credibility):
+        held = claim_box.held_claims()
     if not held or not boxes:
         return []
     if local is None:

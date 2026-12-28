@@ -113,6 +113,18 @@ class Meter:
             self._events.clear()
 
 
+def _admit_call(client: str, calls: Meter, limit: int, every: Meter, global_limit: int,
+                busy: str, often: str) -> None:
+    """Count one call of ``client`` in ``calls`` and in ``every``, the meter of all clients.
+    The limit of the client goes first: a client over it takes no call of the others."""
+    if calls.used(client) >= limit:
+        raise Refused(often)
+    if not every.take(_GLOBAL, global_limit):
+        raise Refused(busy)
+    if not calls.take(client, limit):
+        raise Refused(often)
+
+
 _GLOBAL = "*"
 _pull_calls = Meter(HOUR)
 _pull_bytes = Meter(HOUR)
@@ -136,10 +148,10 @@ def reset() -> None:
 def admit_pull(client: str) -> int:
     """Count one call of ``GetReputationProofs`` by ``client``. Returns the most bytes that
     the answer may hold, or raises ``Refused``. Call ``charge_pull`` with the bytes sent."""
-    if not _pull_global.take(_GLOBAL, setting("PULL_GLOBAL_CALLS_PER_MINUTE")):
-        raise Refused("This node is giving reputation proofs to too many callers now.")
-    if not _pull_calls.take(client, setting("PULL_CALLS_PER_CLIENT_PER_HOUR")):
-        raise Refused(f"Client {client} asks for reputation proofs too often.")
+    _admit_call(client, _pull_calls, setting("PULL_CALLS_PER_CLIENT_PER_HOUR"),
+                _pull_global, setting("PULL_GLOBAL_CALLS_PER_MINUTE"),
+                "This node is giving reputation proofs to too many callers now.",
+                f"Client {client} asks for reputation proofs too often.")
     left = setting("PULL_BYTES_PER_CLIENT_PER_HOUR") - _pull_bytes.used(client)
     if left <= 0:
         raise Refused(f"Client {client} has taken all the reputation proof bytes it may "
@@ -157,10 +169,10 @@ def admit_object(client: str) -> int:
     """Count one call of ``GetObject`` by ``client``. Returns the most bytes that the answer
     may hold, or raises ``Refused``. The bytes are the ones of the pulls of ``client``
     (``PULL_BYTES_PER_CLIENT_PER_HOUR``): call ``charge_pull`` with the bytes sent."""
-    if not _object_global.take(_GLOBAL, setting("OBJECT_GLOBAL_CALLS_PER_MINUTE")):
-        raise Refused("This node is giving objects to too many callers now.")
-    if not _object_calls.take(client, setting("OBJECT_CALLS_PER_CLIENT_PER_HOUR")):
-        raise Refused(f"Client {client} asks for objects too often.")
+    _admit_call(client, _object_calls, setting("OBJECT_CALLS_PER_CLIENT_PER_HOUR"),
+                _object_global, setting("OBJECT_GLOBAL_CALLS_PER_MINUTE"),
+                "This node is giving objects to too many callers now.",
+                f"Client {client} asks for objects too often.")
     left = setting("PULL_BYTES_PER_CLIENT_PER_HOUR") - _pull_bytes.used(client)
     if left <= 0:
         raise Refused(f"Client {client} has taken all the reputation bytes it may take for "
@@ -178,11 +190,10 @@ def admit_push(client: str, is_peer: Optional[bool]) -> int:
         raise Refused("This node does not accept pushed reputation proofs.")
     if setting("PUSH_ONLY_FROM_PEERS") and not is_peer:
         raise Refused("This node accepts pushed reputation proofs from its peers only.")
-    if not _push_global.take(_GLOBAL, setting("PUSH_GLOBAL_CALLS_PER_MINUTE")):
-        raise Refused("This node is taking pushed reputation proofs from too many callers "
-                      "now.")
-    if not _push_calls.take(client, setting("PUSH_CALLS_PER_CLIENT_PER_HOUR")):
-        raise Refused(f"Client {client} pushes reputation proofs too often.")
+    _admit_call(client, _push_calls, setting("PUSH_CALLS_PER_CLIENT_PER_HOUR"),
+                _push_global, setting("PUSH_GLOBAL_CALLS_PER_MINUTE"),
+                "This node is taking pushed reputation proofs from too many callers now.",
+                f"Client {client} pushes reputation proofs too often.")
     left = setting("PUSH_BYTES_PER_CLIENT_PER_DAY") - _push_bytes.used(client)
     if left <= 0:
         raise Refused(f"Client {client} has pushed all the reputation proof bytes it may "

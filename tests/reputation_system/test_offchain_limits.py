@@ -104,6 +104,21 @@ class AdmitTests(unittest.TestCase):
             with self.assertRaises(offchain_limits.Refused):
                 offchain_limits.admit_pull("c")
 
+    def test_a_client_over_its_limit_takes_no_call_of_the_others(self):
+        admits = (("PULL", offchain_limits.admit_pull),
+                  ("OBJECT", offchain_limits.admit_object),
+                  ("PUSH", lambda client: offchain_limits.admit_push(client, True)))
+        for name, admit in admits:
+            offchain_limits.reset()
+            values = {f"{name}_CALLS_PER_CLIENT_PER_HOUR": 1,
+                      f"{name}_GLOBAL_CALLS_PER_MINUTE": 2}
+            with self.subTest(name), _settings(**values):
+                admit("a")
+                for _ in range(3):
+                    with self.assertRaises(offchain_limits.Refused):
+                        admit("a")
+                admit("b")
+
     def test_push_is_refused_when_it_is_off_or_from_a_stranger(self):
         with _settings(ACCEPT_OFFCHAIN_PUSH=False):
             with self.assertRaises(offchain_limits.Refused):

@@ -947,17 +947,22 @@ else with this RPC.
 
 A reader reads the claim boxes on each on-chain refresh. For a digest that it does not hold, it
 asks its peers. It keeps the answer only if the bytes have the digest, the signature verifies
-and the `Signed` holds one claim of the type of the box. The weight is the one of the box, as
+and the `Signed` holds one opinion, a claim of the type of the box. The weight is the one of the box, as
 for any claim. The node deletes a `Signed` that it got when no box holds its digest.
 
 The limits of one refresh:
 
 - Only a box of a proof with credibility is asked for. Other boxes have no weight.
-- At most 16 digests, 3 peers for each digest, and 60 seconds. The digests of the proofs with
+- At most 16 digests, 3 peers for each digest, and 60 seconds. The 60 seconds include the
+  client that the node makes on a peer, and its proof of work. The digests of the proofs with
   the most credibility go first.
 - The answer is at most `reputation.MAX_OFFCHAIN_PROOF_BYTES`.
 - A peer that does not answer, or gives other bytes, is not asked again in that refresh.
 - A digest that the node did not get is not asked again for 6 hours (kept in memory).
+- The node keeps at most 1024 of these `Signed` and 128 MiB of them together. A new one
+  replaces the ones of less credibility. If it still does not fit, the node does not keep it.
+  The descriptor files of a deleted one stay until `nodo storage:prune_blocks --remove` or
+  the limit of the descriptor store removes them (see [CONFIG.md](CONFIG.md)).
 
 The limits of the node that answers are `reputation.OBJECT_CALLS_PER_CLIENT_PER_HOUR`,
 `reputation.OBJECT_GLOBAL_CALLS_PER_MINUTE` and `reputation.PULL_BYTES_PER_CLIENT_PER_HOUR`.
