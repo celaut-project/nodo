@@ -27,7 +27,6 @@ from src.manager.network_templates import Missing, substitute
 from src.manager.networks import (
     filled_form,
     filter_networks_with_ancestors,
-    given_at_start,
     resolve_network,
 )
 from src.manager.pow_networks import narrow_instances_for_local_grant
@@ -400,7 +399,7 @@ def build_network_resolution(
     bibliography = descriptor_file.bibliography_of(service)
     networks = filter_networks_with_ancestors(
         networks=service.network, father_id=father_id, bibliography=bibliography,
-        concrete_of=filled_form(env, bibliography), given_of=given_at_start(env, bibliography))
+        concrete_of=filled_form(env, bibliography))
 
     # Defence in depth for the operator's network policy (#280). The launcher and the
     # cost path already refuse a service whose declaration the policy rejects, so

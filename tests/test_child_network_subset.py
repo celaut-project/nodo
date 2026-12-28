@@ -163,8 +163,10 @@ class AllowedTests(_Base):
         registry = _registry(_net("db", cluster="${CLUSTER}"), envs='{"CLUSTER": "a"}')
         self.assertIsNone(self.start(registry, [_net("db", cluster="a")]))
         self.assertIsNotNone(self.start(registry, [_net("db", cluster="b")]))
-        self.assertIsNotNone(self.start(registry, [_net("db", cluster="${C}")], env={"C": b"a"}))
-        # The same variable with no value, and no key.
+        # Only the value counts, not the name of the variable.
+        self.assertIsNone(self.start(registry, [_net("db", cluster="${C}")], env={"C": b"a"}))
+        self.assertIsNotNone(self.start(registry, [_net("db", cluster="${C}")], env={"C": b"b"}))
+        # A variable with no value, and no key.
         self.assertIsNotNone(self.start(registry, [_net("db", cluster="${CLUSTER}")]))
         self.assertIsNotNone(self.start(registry, [_net("db")], env={"CLUSTER": b"a"}))
 
@@ -176,6 +178,27 @@ class AllowedTests(_Base):
             with self.subTest(father=father.domain.value):
                 self.assertIsNone(self.start(registry, [_net("db", cluster="a")]))
                 self.assertIsNotNone(self.start(registry, [_net("db", cluster="b")]))
+                self.assertIsNone(self.start(
+                    registry, [_net("db", cluster="${C}")], env={"C": b"a"}))
+                self.assertIsNotNone(self.start(
+                    registry, [_net("db", cluster="${C}")], env={"C": b"b"}))
+
+    def test_a_father_with_one_value_of_two_keeps_the_other_free(self):
+        declared = _net("db", cluster="${C}", shard="${S}")
+        for grandfather in (None, [declared]):
+            registry = _registry(declared, envs='{"C": "a"}', grandfather=grandfather)
+            if grandfather:
+                registry.instances["grandfather"]["envs"] = '{"C": "a"}'
+            for child, env in ((_net("db", cluster="a", shard="${S}"), {}),
+                               (_net("db", cluster="a", shard="x"), {}),
+                               (_net("db", cluster="${D}", shard="${T}"), {"D": b"a"}),
+                               (_net("db", cluster="a", shard="${T}"), {"T": b"x"})):
+                with self.subTest(grandchild=bool(grandfather), value=child.domain.value):
+                    self.assertIsNone(self.start(registry, [child], env=env))
+            for child in (_net("db", cluster="b", shard="x"), _net("db", cluster="a"),
+                          _net("db", shard="x"), _net("db", cluster="${D}", shard="x")):
+                with self.subTest(grandchild=bool(grandfather), value=child.domain.value):
+                    self.assertIsNotNone(self.start(registry, [child]))
 
     def test_a_declaration_with_no_variable_gives_each_value(self):
         for father in ([_net("db")],
@@ -362,8 +385,23 @@ class SameAsLiteralTests(ResolveByAChildTests):
             self.assertEqual(len(nets.filter_networks_with_ancestors(
                 networks=child.network, father_id="father",
                 bibliography=child.bibliography,
-                concrete_of=nets.filled_form({"C": b"a"}, child.bibliography),
-                given_of=nets.given_at_start({"C": b"a"}, child.bibliography))), 1)
+                concrete_of=nets.filled_form({"C": b"a"}, child.bibliography))), 1)
+
+
+class FreeVariableTests(ResolveByAChildTests):
+    def test_a_child_that_fixes_an_open_key_of_the_father_is_fixed_to_it(self):
+        father = _net("db", cluster="${C}", shard="${S}")
+        envs = '{"C": "a"}'
+        for child, child_envs in ((_net("db", cluster="a", shard="x"), None),
+                                  (_net("db", cluster="a", shard="${T}"), '{"T": "x"}')):
+            with self.subTest(child=child.domain.value):
+                self.assertTrue(self.ask(
+                    father, child, _net("db", cluster="a", shard="x"), envs, child_envs))
+                self.assertFalse(self.ask(
+                    father, child, _net("db", cluster="a", shard="y"), envs, child_envs))
+        child = _net("db", cluster="a", shard="${T}")
+        self.assertTrue(self.ask(father, child, _net("db", cluster="a", shard="y"), envs))
+        self.assertFalse(self.ask(father, child, _net("db", cluster="b", shard="y"), envs))
 
 
 class SeveralDeclarationsTests(ResolveByAChildTests):

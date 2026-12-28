@@ -261,23 +261,25 @@ the ancestor asks for is in the `protocol` of the descendant (`layer_subset`). T
 descendant can ask for more layers, which selects fewer peers. A `*` ancestor grants each
 `protocol`.
 
-**A variable with a value is fixed.** A declaration with a `${VAR}` that a launch filled
-gives only that variable with that value. This limits the instance that was launched and
-each of its descendants:
+**A variable with a value is fixed.** Only the value counts: a filled `${VAR}` is the
+same network as that literal, whatever the name of the variable. This limits the instance
+that was launched and each of its descendants:
 
 | Who | What it has to give at the key of the `${VAR}` |
 |---|---|
 | A `ResolveNetwork` request of the instance, or of a descendant | The value of the launch. |
-| The declaration of a descendant | The value of the launch as a literal, or the same `${VAR}` with the same value at its start. Both are the same network. |
+| The declaration of a descendant | The value of the launch: as a literal, or with a variable of any name that its start gives that value. |
 
-The node refuses a request or a start that does not do this: another value, another
-variable, an open key, or no key. The variables are matched at the key of the declaration that grants
-the network. A declaration with no `${VAR}` at that key limits no value there: to choose
-the value freely, a service declares the network without the key, and it and its
-descendants can then give each value. If several declarations grant the network, one of
-them is sufficient.
+The node refuses a request or a start that does not do this: another value, an open key,
+or no key. A declaration with no `${VAR}` at that key limits no value there: to choose the
+value freely, a service declares the network without the key, and it and its descendants
+can then give each value. If several declarations grant the network, one of them is
+sufficient.
 
-A `${VAR}` that the launch did not fill limits nothing. A request can give it a value.
+**A `${VAR}` that the launch did not fill stays free** for the instance and its
+descendants. A request can give it a value. A descendant declares the key with a literal,
+or with a variable, filled or not. With a literal or a filled variable, the descendant is
+then fixed to that value.
 
 **A network variable is public.** A `${VAR}` of a network identifies the network, for
 example a public key or the identifier of a database. A network specification and its
@@ -293,9 +295,7 @@ network, after the connection.
 **The launch and `ResolveNetwork` give an instance at most what each ancestor in its record
 declares, or a part of it.** For them, an ancestor grants a network if it grants the
 declared form, or the form that the instance gets (a filled `${VAR}`, or the request).
-
-An ancestor with all the addresses (`*`) grants each network. An ancestor also grants its
-declaration with each `${VAR}` filled from the environment of its launch.
+An ancestor with all the addresses (`*`) grants each network.
 
 ### The start of a child
 
@@ -306,11 +306,10 @@ charge, build or delegation (`refuse_wider_child()`). It does not remove the net
 This check reads each network of the child with the `${VAR}` that its start gives
 filled: a filled value is the same network as that literal. Thus an ancestor with
 `cluster=a` covers a child with `cluster=${C}` that starts with `C=a`. A key or a `port`
-that stays open is not covered by a fixed one: the ancestor has to have the same open
-declaration, or not fix that key. A host name with no `port` fixes the ports 80 and 443.
-For a `${VAR}` that an ancestor filled, the child declares that value as a literal, or the
-same `${VAR}` with that value at its start
-([above](#authorization-the-ancestor-chain)).
+that stays open is not covered by a fixed one: the ancestor has to leave that key open, or
+not have it. A host name with no `port` fixes the ports 80 and 443. The values of the
+`${VAR}` of an ancestor are in
+[the ancestor chain](#authorization-the-ancestor-chain).
 
 The node of the parent holds this rule. It identifies the parent by the address of the
 call: a `client_id` in the request does not remove the check. Thus a peer that runs the
