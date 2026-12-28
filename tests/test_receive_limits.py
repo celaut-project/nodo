@@ -141,7 +141,9 @@ class ReceiveLimitTests(unittest.TestCase):
                 patch.object(aisi.AbstractInputServiceIterable, "_caller_may_want_sources",
                              lambda _: False), \
                 self.assertRaises(MessageTooLarge):
-            list(iterable(iter(request), Mock()))
+            context = Mock()
+            context.trailing_metadata.return_value = ()
+            list(iterable(iter(request), context))
         self.assert_nothing_left()
 
     def test_start_service(self):
@@ -187,7 +189,9 @@ class ReceiveLimitTests(unittest.TestCase):
                 patch.object(aisi.service_canonical, "enforce_bibliography_path"), \
                 patch.object(aisi, "save_service", return_value=False) as save, \
                 self.assertRaises(Exception):
-            list(iterable(iter(request), Mock()))
+            context = Mock()
+            context.trailing_metadata.return_value = ()
+            list(iterable(iter(request), context))
         self.assertEqual(save.call_count, 2)
         self.assert_nothing_left()
 
