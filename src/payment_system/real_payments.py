@@ -1,8 +1,11 @@
-"""The gate for each transaction that moves real value (#871).
+"""The gate for real payments (#871).
 
 With ``general_flags.SIMULATE_PAYMENTS`` no money leaves the node. Each function that signs a
 transaction on a chain calls :func:`require_real_payments` first: payments to peers, cold
 wallet sweeps, donations and reputation proofs, on each ledger.
+
+The node also uses no payment contract on a chain: it does not announce one, does not store
+one of a peer and does not credit a payment on one. It uses only the simulated contract.
 """
 from src.utils.config import ConfigManager
 

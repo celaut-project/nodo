@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from hashlib import sha3_256
 from typing import TYPE_CHECKING, Iterable, List, Mapping, Optional
 
+from src.payment_system.real_payments import real_payments_blocked
 from src.utils.ledger_descriptors import ledger_key, ledger_name
 
 if TYPE_CHECKING:
@@ -167,8 +168,10 @@ def matching_payment_systems(
     )
     shared = [key for key in local_rates if key in peer_rates]
     if not shared:
+        why = (" (SIMULATE_PAYMENTS is on: this node uses only the simulated contract)"
+               if real_payments_blocked() else "")
         raise ValueError(
-            f"no common payment system is registered for peer {peer_id!r}"
+            f"no common payment system is registered for peer {peer_id!r}{why}"
         )
     return [
         MatchingPaymentSystem(

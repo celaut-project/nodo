@@ -1347,8 +1347,32 @@ number of 0 or more stops the node at start.
   that serves other people.
   The flag also blocks each real payment of the node. It signs no transaction on a chain: no
   payment to a peer (`nodo pay` included), no sweep to a cold wallet, no donation and no
-  reputation proof or locator. The node still announces its payment contracts on a chain and
-  accepts a payment on them.
+  reputation proof or locator. `nodo pay` stops with a message.
+
+  The node also uses no payment contract on a chain:
+  - It announces only the simulated contract, in its peer information, in `nodo offer` and in
+    the configuration that it gives to a service.
+  - It does not store a contract of a peer on a chain. It does not use the ones that it has
+    stored: it shares no payment method with a peer that does not simulate. So it cannot
+    delegate to that peer or add to its deposit there.
+  - It refuses a `Payable` on a chain.
+
+  A payment can be in progress when you set the flag:
+  - A payment that this node sent: the node waits for the confirmation and calls `Payable`,
+    as usual. It signs no new transaction.
+  - A payment that a client or a peer sent to this node: the node does not credit it. The
+    money stays in the wallet of this node. The payer gets an error, and `nodo tx_history`
+    shows a `rejected` row with the deposit token. The token stays pending: if the flag is
+    off again and the payer calls `Payable` before the token expires, the node credits it.
+    A `nodo` payer does not call again, so give its money back, or credit it, by hand.
+
+  To prevent this, set the flag when no payment is in progress.
+
+  A peer removes the contracts that this node does not announce when it gets the new
+  announcement. Until then, the peer can send a real payment, which this node refuses.
+
+  When you remove the flag, the node announces its contracts on a chain again. It gets the
+  contracts of each peer at the next announcement of that peer.
 - `general_flags.SUBMIT_NETWORK_ADDRESS_TO_REPUTATION_PROOF` (`true`) — if the node publishes one
   locator (opinion type `celaut-node-locator`) on its reputation proof for each global address of
   its gateway, so that a node with no peer can find it on the Ergo chain (`docs/ERGO.md`). A
