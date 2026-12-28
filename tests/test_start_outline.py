@@ -240,3 +240,15 @@ def test_the_memory_of_a_start_does_not_grow_with_the_size_of_a_text(stored):
         read()  # The caches of the process are not in the peak.
         peaks.append(_peak(read))
     assert peaks[1] - peaks[0] < 2 * MB, peaks
+
+
+class TestAnUnreadableTextIsNotNoDisk(node.Fixture):
+
+    def test_the_disk_limit_does_not_hide_the_error(self):
+        from src.utils.registry_errors import ServiceSpecUnavailable
+        from src.virtualizers.microvm import limits
+
+        with patch.object(limits.quantities, "local_resources",
+                          side_effect=ServiceSpecUnavailable("gone", "gone")):
+            with self.assertRaises(ServiceSpecUnavailable):
+                limits.declared_disk_bytes(celaut.Service())
