@@ -206,9 +206,6 @@ def __create_reputation_proof_tx(node_url: str, wallet_mnemonic: str, proof_id: 
     if any(claim.amount < 1 for claim in claims):
         raise ValueError("A claim needs one token of the proof or more.")
     expected_total_reputation = int(env_manager.get('ledgers.ergo.reputation.TOTAL_REPUTATION_TOKEN_AMOUNT'))
-    # With no peer to publish, the node box holds the whole supply.
-    if not any(obj[0] for obj in objects):
-        objects = [(None, expected_total_reputation, objects[0][2])]
     self_index = next((i for i, obj in enumerate(objects) if not obj[0]), 0)
 
     sender_address = get_public_key(wallet_mnemonic)
@@ -246,17 +243,6 @@ def __create_reputation_proof_tx(node_url: str, wallet_mnemonic: str, proof_id: 
             f"No input box available: one wallet box must hold {most_needed / 10**9} ERG "
             f"(the proof boxes, {LOCKED_ERG_KEY} and the fee)."
         )
-
-    external_token_value = int(sum([obj[1] for obj in objects if obj[0]]))
-
-    if not external_token_value:
-        is_self = any(obj[0] for obj in objects)
-        num = len(objects) if not is_self else len(objects) - 1
-        total = expected_total_reputation if not is_self else expected_total_reputation - 1
-        objects = [
-            (obj[0], int(total / num), obj[2]) if obj[0] else (obj[0], obj[1], obj[2])
-            for obj in objects
-        ]
 
     # Tokens, whatever the polarity: a box against holds its tokens as one for.
     total_token_value = int(sum([abs(obj[1]) for obj in objects]))
