@@ -753,7 +753,7 @@ def account_faults(rows: Iterable[Row], starts: Mapping[str, int],
     * A ``child_start`` that is not given back has a reference that ``ours`` accepts.
       It takes no more than the attempt of the reference sent. One attempt holds one
       movement: the peer charges a start for each candidate that it tries, and gives
-      back the start of each one that fails. A reference of ours with no attempt here
+      back the start of each one that fails before anything ran. A reference of ours with no attempt here
       gets one.
     * A ``refund`` of a ``child_start`` sets its attempt free again.
     * A ``child_bound`` that names a child of ours (``starts``) closes the attempt of
